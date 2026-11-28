@@ -5985,6 +5985,7 @@ dependencies = [
  "medulla-shacl",
  "medulla-source-types",
  "medulla-storage",
+ "medulla-test-ambient-auth",
  "medulla-transaction",
  "medulla-types",
  "medulla-version",
