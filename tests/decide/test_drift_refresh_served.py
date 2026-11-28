@@ -1,12 +1,13 @@
 """MEDULLA-DECISION-ENGINE-R174.8.6: vocabulary drift refreshes only the changed shard.
 
-The entry point is the served graph write path followed by served ``Discover``. Placement is per
-graph: the engine runs four durable shards and the journey uses four graphs whose names land on
-four distinct shards, so each graph is one monitored shard. Every graph writes a reference window
-of ``Document`` nodes with embeddings; one graph then writes vocabulary its reference never saw.
-Two served ``EvaluateDrift`` calls schedule a downtime refresh for that graph alone, and the
-served ``RefreshDrift`` re-embeds its nodes, moves its shard generation and records the receipt as
-a graph node. A repeat answers the recorded receipt.
+The entry point is the served graph write path followed by served ``Discover``.
+Placement is per graph: the engine runs four durable shards and the journey uses four
+graphs whose names land on four distinct shards, so each graph is one monitored shard.
+Every graph writes a reference window of ``Document`` nodes with embeddings; one graph
+then writes vocabulary its reference never saw. Two served ``EvaluateDrift`` calls
+schedule a downtime refresh for that graph alone, and the served ``RefreshDrift`` re-
+embeds its nodes, moves its shard generation and records the receipt as a graph node.
+A repeat answers the recorded receipt.
 """
 
 from __future__ import annotations
@@ -126,8 +127,8 @@ async def _journey(engine: Any, suffix: str) -> None:
             assert policy["recorded"] == "drift_policy", policy
             await _write_documents(client, graph, 0, "known")
         for graph in graphs:
-            token = "never-seen-before" if graph == drifting else "known"
-            await _write_documents(clients[graph], graph, 1, token)
+            term = "never-seen-before" if graph == drifting else "known"
+            await _write_documents(clients[graph], graph, 1, term)
 
         async def evaluate(graph: str) -> dict[str, Any]:
             decision = dc.DecisionClient(client=clients[graph])
@@ -174,16 +175,22 @@ async def _journey(engine: Any, suffix: str) -> None:
         assert swap["generation_after"] == swap["generation_before"] + 1, receipt
 
         # Discover over the refreshed graph is served by one generation.
-        found = await clients[drifting].graph.discover(["never-seen-before"], _vector(1), k=5)
+        found = await clients[drifting].graph.discover(
+            ["never-seen-before"], _vector(1), k=5
+        )
         assert found["hits"], found
 
-        # The receipt is a graph node of the same commit as the shard pointer, so a repeat
-        # answers it and moves nothing.
+        # The receipt is a graph node of the same commit as the shard pointer, so a
+        # repeat answers it and moves nothing.
         again = await decision.log(refresh)
         assert again == receipt, again
-        pointer = await clients[drifting].nodes.properties(f"drift-shard:{drifting}/{shard}")
+        pointer = await clients[drifting].nodes.properties(
+            f"drift-shard:{drifting}/{shard}"
+        )
         assert pointer["generation"] == swap["generation_after"], pointer
-        stored = await clients[drifting].nodes.properties(f"drift-refresh:{plan['plan_digest']}")
+        stored = await clients[drifting].nodes.properties(
+            f"drift-refresh:{plan['plan_digest']}"
+        )
         assert stored["plan_digest"] == plan["plan_digest"], stored
     finally:
         for client in clients.values():
@@ -197,6 +204,9 @@ async def _journey(engine: Any, suffix: str) -> None:
 def test_vocabulary_drift_refreshes_changed_shards(tmp_path: Path) -> None:
     suffix = uuid.uuid4().hex[:8]
     with restartable_engine(
-        tmp_path, "drift", bootstrap=True, extra_env={"MEDULLA_REDB_SHARDS": str(SHARDS)}
+        tmp_path,
+        "drift",
+        bootstrap=True,
+        extra_env={"MEDULLA_REDB_SHARDS": str(SHARDS)},
     ) as engine:
         asyncio.run(_journey(engine, suffix))

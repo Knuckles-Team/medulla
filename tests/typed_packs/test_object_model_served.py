@@ -226,7 +226,7 @@ def test_refusal_carries_rule_path_and_value_digest() -> None:
             digest = receipts[0]["object_model_shape_digest"]
             assert len(str(digest)) == 64, receipts[0]
 
-            secret = "bad-offending-value"
+            secret = "bad-offending-value"  # sanitizer:ignore - synthetic test secret
             with pytest.raises(EngineResponseError) as refused:
                 await _add(
                     client,

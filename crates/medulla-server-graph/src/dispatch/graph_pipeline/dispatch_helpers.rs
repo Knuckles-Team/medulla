@@ -951,7 +951,7 @@ mod write_principal_tests {
                     5,
                 ),
                 method,
-                server_secret: "write-principal-secret",
+                server_secret: "write-principal-secret", // sanitizer:ignore - synthetic test secret
                 group_id: medulla_direct_state::direct_state::DEFAULT_GROUP,
             })
             .expect("bound request")

@@ -1164,7 +1164,7 @@ def check_served_carrier_mutations(sources: Mapping[str, str]) -> None:
     _check_dispatch_carrier(sources)
 
 
-_GRAPH_GATEWAY_DIR = "crates/medulla-h-graph/src/graph_ops"
+_GRAPH_GATEWAY_DIR = "crates/medulla-h-graph-gateway/src/graph_ops"
 _MINING_GATEWAY_DIR = "crates/medulla-h-mining/src/mining"
 #: The reviewed gateway family: the graph-ops gateway files in `medulla-h-graph`
 #: and the mining gateway files in `medulla-h-mining` (its `gateway.rs` is the
@@ -1608,6 +1608,17 @@ _TRANSACTION_KERNEL_MODULE_ROOTS: tuple[str, ...] = (
 _TRANSACTION_TESTS_ROOT = "crates/medulla-transaction/src/tests/mod.rs"
 
 
+def _write_path_source() -> str:
+    """The mutation write path only: the bounded codec and the transaction kernel.
+
+    The storage owner (offline upgrades) and recovery archiver encode their own
+    non-mutation records and are outside the "one unbounded serialization site"
+    invariant; counting them made the check measure a different universe."""
+
+    roots = ("crates/medulla-storage/src/codec.rs",) + _TRANSACTION_KERNEL_MODULE_ROOTS
+    return "\n".join(read_module_tree(root, include_tests=False) for root in roots)
+
+
 def mutation_kernel_source(*, include_tests: bool = False) -> str:
     """Current-only successor to `medulla-mutation-store`'s single lib.rs-rooted
     module tree: the union of `StorageKernel`'s and `MutationKernel`'s
@@ -1850,7 +1861,7 @@ def _check_m1_write_safety(
                 "pub fn validate_write_budget" in contract,
                 "fn encode_bounded" in native_store,
                 "rmp_serde::encode::write_named(&mut counter" in native_store,
-                native_store.count("rmp_serde::to_vec_named") == 1,
+                _write_path_source().count("rmp_serde::to_vec_named") == 1,
             )
         ),
         "every mutation write must preflight size/count budgets before allocating "

@@ -765,7 +765,7 @@ mod colocated_executor_tests {
 
         let dir = tempfile::tempdir().unwrap();
         let store = super::super::core::open_job_store(dir.path()).expect("job store opens");
-        let secret_label = "secret-payload-label";
+        let secret_label = "secret-payload-label"; // sanitizer:ignore - synthetic test label
         let payload = rmp_serde::to_vec_named(&JobKind::MineAssociate {
             transactions: vec![vec![secret_label.to_string(), "other".to_string()]],
             min_support: 0.5,
