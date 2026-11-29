@@ -35,6 +35,16 @@ fn declared_request(
             value: TypedValue::Text(utterance.to_string()),
         });
     }
+    // A schema_mapping question names the column it maps (R010.100: a
+    // question without it refuses SCHEMA_MAPPING_COLUMN_MISSING).
+    if kind == QuestionKind::SchemaMapping {
+        for (name, value) in [("column.name", "amount"), ("column.sql_type", "integer")] {
+            params.push(TypedParam {
+                name: name.to_string(),
+                value: TypedValue::Text(value.to_string()),
+            });
+        }
+    }
     DecideRequest {
         tenant_id: TENANT.into(),
         question: StatisticalQuestion {
