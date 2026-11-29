@@ -312,12 +312,8 @@ pub fn scope_blank_nodes(triple: Triple, scope: &str) -> Result<Triple, String> 
     };
     let object = match triple.object {
         Term::BlankNode(node) => Term::BlankNode(scoped(node, scope)?),
-        // `Term::Triple` exists only under oxrdf's `rdf-12` feature, which cross-crate
-        // `--all-features` builds can unify on without our `sparql-star`; the
-        // pass-through arm keeps this match exhaustive in every combination.
-        #[cfg(feature = "sparql-star")]
+        // `medulla-rdf/rdf` always turns oxrdf's `rdf-12` on, so a quoted triple is a term.
         Term::Triple(triple) => Term::Triple(Box::new(scope_blank_nodes(*triple, scope)?)),
-        other => other,
     };
     Ok(Triple::new(subject, triple.predicate, object))
 }

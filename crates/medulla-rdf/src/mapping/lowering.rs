@@ -52,7 +52,6 @@ fn lower_one_triple(triple: &Triple, accum: &mut LoweredAccum) -> Result<(), Str
                 properties.insert(predicate, literal_to_cell(literal));
             }
         }
-        #[cfg(feature = "sparql-star")]
         Term::Triple(_) => {}
         object => {
             let object_id = term_node_id(object)

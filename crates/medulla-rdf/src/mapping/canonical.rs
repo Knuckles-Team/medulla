@@ -40,7 +40,6 @@ fn canonical_term(t: &Term) -> String {
         // RDF-star (CONCEPT:MEDULLA-KG.ontology.concept-5): a quoted-triple object contributes a canonical,
         // recursively-normalized `<<s p o>>` key so the round-trip set comparison is
         // meaningful (not collapsed to a placeholder).
-        #[cfg(feature = "sparql-star")]
         Term::Triple(t) => {
             let s = match &t.subject {
                 NamedOrBlankNode::NamedNode(n) => format!("<{}>", n.as_str()),

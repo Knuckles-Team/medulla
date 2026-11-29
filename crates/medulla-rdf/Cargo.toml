@@ -21,10 +21,10 @@ name = "medulla_rdf"
 [features]
 default = []
 # W1 — RDF term model + Turtle/N-Triples parse+serialize (oxrdf + oxttl). Pure Rust.
-rdf = ["dep:oxrdf", "dep:oxttl", "dep:sha2", "medulla-types/rdf", "oxrdf/rdfc-10"]
+rdf = ["dep:oxrdf", "dep:oxttl", "dep:sha2", "medulla-types/rdf", "oxrdf/rdfc-10", "oxrdf/rdf-12", "oxttl/rdf-12"]
 # W2 — SPARQL 1.1 algebra (spargebra). Parser + algebra ONLY; we provide the
 # evaluator (compile, not embed). Pure Rust (peg is a build-time PEG generator).
-sparql = ["rdf", "dep:spargebra", "dep:regex", "medulla-types/sparql"]
+sparql = ["rdf", "dep:spargebra", "spargebra/sparql-12", "dep:regex", "medulla-types/sparql"]
 # W3 — native OWL 2 (EL⁺ completion + RL property rules) reasoner (CONCEPT:KG-2.219).
 # Parses OWL axioms from the SAME oxttl-parsed RDF as `rdf`, so it adds NO dep beyond
 # the RDF stack: implies `rdf`, links ZERO native/C crate (pure Rust — no horned-owl,
@@ -45,26 +45,18 @@ owl-dl = ["owl", "sparql"]
 # Gated separately so `cargo tree --features pi` links NONE of md-5/sha1 (all pure Rust).
 sparql-hash = ["sparql", "dep:md-5", "dep:sha1", "dep:sha2"]
 # W6c — RDF-star / SPARQL-star, RDF 1.2 (CONCEPT:MEDULLA-130): quoted-triple terms
-# `<< s p o >>` in the value model + star parse/eval. Flips on the oxrdf-family
-# `rdf-12` / spargebra `sparql-12` feature (pure Rust — NO new crate). Widens the
-# `oxrdf::Term` enum with `Triple(Box<Triple>)`; the mapping/eval match arms cfg-in
-# first-class handling only when this is on. OUT of `pi` (a Pi node stays RDF-1.1).
-# Weak JSON-LD propagation keeps rdf-12 consistent across the oxrdf family when
-# JSON-LD is also enabled. RDF/XML is implemented locally over quick-xml and uses
-# the already-unified oxrdf term model directly.
-sparql-star = [
-    "sparql",
-    "oxrdf/rdf-12",
-    "oxttl/rdf-12",
-    "spargebra/sparql-12",
-    "oxjsonld?/rdf-12",
-]
+# `<< s p o >>` in the value model + star parse/eval. RDF 1.2 is always on: `rdf` turns on
+# oxrdf/oxttl `rdf-12` and `sparql` turns on spargebra `sparql-12`, because the workspace-hack
+# crate unifies those flags into every workspace build, so a term or algebra match that was
+# exhaustive only without them stopped compiling. The match arms are therefore unconditional.
+# `sparql-star` is kept only as the name the facade features select; it adds nothing to `sparql`.
+sparql-star = ["sparql"]
 # W6c — RDF/XML reader+writer (CONCEPT:MEDULLA-131) via maintained quick-xml. Implies `rdf`.
 # OUT of `pi` (RDF/XML is a heavier serialization; N-Quads/TriG ride the in-`rdf` oxttl).
 rdf-xml = ["rdf", "dep:quick-xml"]
 # W6c — JSON-LD 1.1 reader+writer (CONCEPT:MEDULLA-131) via pure-Rust `oxjsonld`. Implies
 # `rdf`. OUT of `pi`. Expansion/compaction only; framing is a documented follow-up.
-json-ld = ["rdf", "dep:oxjsonld"]
+json-ld = ["rdf", "dep:oxjsonld", "oxjsonld/rdf-12"]
 # MEDULLA-261 — OGC GeoSPARQL baseline: the `geo:`/`geof:` vocabulary, `geo:wktLiteral`
 # parsing, and the core `geof:` spatial FILTER functions (sfWithin/sfIntersects/
 # sfContains/sfEquals/distance/buffer) lowered onto the pure-Rust `medulla-geo` leaf crate

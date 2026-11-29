@@ -202,7 +202,6 @@ pub(super) fn eval_bool_function(
         F::LangMatches => eval_bool_langmatches(ctx, args, sol),
         F::Regex => eval_bool_regex(ctx, args, sol),
         // RDF-star (CONCEPT:MEDULLA-KG.ontology.concept-5): isTRIPLE tests whether the term is a quoted triple.
-        #[cfg(feature = "sparql-star")]
         F::IsTriple => Some(term_test(ctx, args.first()?, sol, is_quoted)),
         // GeoSPARQL boolean spatial relations (CONCEPT:MEDULLA-KG.ontology.concept-10): a `geof:sf*` call parses
         // to `Function::Custom(<geof-ns>…)`; we evaluate the two operands to their WKT
@@ -323,7 +322,6 @@ pub(super) fn eval_str_function(
         // RDF-star / SPARQL-star term accessors (CONCEPT:MEDULLA-KG.ontology.concept-5): a quoted triple is a
         // first-class `Binding::Triple` term; TRIPLE constructs it and SUBJECT/PREDICATE/OBJECT project its
         // components.
-        #[cfg(feature = "sparql-star")]
         F::Triple | F::Subject | F::Predicate | F::Object | F::IsTriple => {
             eval_str_rdfstar(ctx, f, args, sol)
         }
@@ -672,7 +670,6 @@ pub(super) fn eval_str_extras(
 }
 
 // ── RDF-star / SPARQL-star term accessors (CONCEPT:MEDULLA-KG.ontology.concept-5) ────────────
-#[cfg(feature = "sparql-star")]
 pub(super) fn eval_str_rdfstar(
     ctx: &Ctx,
     f: &Function,

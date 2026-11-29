@@ -226,13 +226,11 @@ pub(super) fn civil_from_days(z: i64) -> (i64, u32, u32) {
 // ── MEDULLA-130 helpers: RDF-star quoted-triple term ──
 
 /// Whether a binding is a quoted-triple term.
-#[cfg(feature = "sparql-star")]
 pub(super) fn is_quoted(b: &Binding) -> bool {
     b.is_triple()
 }
 
 /// Project component `idx` (0=subject, 1=predicate, 2=object) of a quoted-triple term.
-#[cfg(feature = "sparql-star")]
 pub(super) fn quoted_component(b: &Binding, idx: usize) -> Option<Binding> {
     match b {
         Binding::Triple(parts) => parts.get(idx).cloned(),

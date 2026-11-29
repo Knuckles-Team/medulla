@@ -472,7 +472,6 @@ ex:x ex:tag "a" , "b" , "c" .
     /// MEDULLA-130: a quoted triple `<< s p o >>` parses (RDF 1.2 reifying-triple-term form:
     /// a base triple + an `rdf:reifies` triple whose OBJECT is a first-class
     /// `Term::Triple`) and round-trips through N-Triples-star, set-equal.
-    #[cfg(feature = "sparql-star")]
     #[test]
     fn eg130_quoted_triple_round_trips() {
         let ttl = "@prefix ex: <http://example.org/> .\nex:s ex:p << ex:a ex:b ex:c >> .";
@@ -492,7 +491,6 @@ ex:x ex:tag "a" , "b" , "c" .
 
     /// MEDULLA-130: the annotation syntax `{| p o |}` parses (RDF 1.2) and its quoted triple
     /// term round-trips.
-    #[cfg(feature = "sparql-star")]
     #[test]
     fn eg130_annotation_syntax_round_trips() {
         let ttl = "@prefix ex: <http://example.org/> .\nex:a ex:b ex:c {| ex:certainty 0.9 |} .";

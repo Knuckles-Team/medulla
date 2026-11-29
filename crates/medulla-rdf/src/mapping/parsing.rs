@@ -38,7 +38,6 @@ fn scope_turtle_triple(mut triple: Triple, scope: &str) -> Triple {
     }
     triple.object = match triple.object {
         oxrdf::Term::BlankNode(node) => scoped_turtle_node(node, scope).into(),
-        #[cfg(feature = "sparql-star")]
         oxrdf::Term::Triple(triple) => {
             oxrdf::Term::Triple(Box::new(scope_turtle_triple(*triple, scope)))
         }

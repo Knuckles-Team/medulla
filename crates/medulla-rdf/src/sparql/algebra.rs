@@ -379,7 +379,6 @@ pub(super) fn ground_term_binding(gt: &GroundTerm) -> Binding {
     match gt {
         GroundTerm::NamedNode(n) => Binding::iri(n.as_str()),
         GroundTerm::Literal(l) => Binding::from_query_literal(l),
-        #[cfg(feature = "sparql-star")]
         GroundTerm::Triple(t) => Binding::Triple(Box::new([
             Binding::iri(t.subject.as_str()),
             Binding::iri(t.predicate.as_str()),

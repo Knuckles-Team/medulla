@@ -443,7 +443,6 @@ pub(super) fn bind_object_node(pat: &TermPattern, node_id: &str, sol: &mut Solut
         // RDF-star (CONCEPT:MEDULLA-KG.ontology.concept-5): a quoted-triple object pattern does not match a
         // plain resource node (LPG persistence of quoted triples is a documented
         // follow-up; quoted triples round-trip natively via parse/serialize).
-        #[cfg(feature = "sparql-star")]
         TermPattern::Triple(_) => false,
     }
 }

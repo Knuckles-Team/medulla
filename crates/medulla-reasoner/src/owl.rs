@@ -2387,7 +2387,6 @@ fn scope_schema_blank_nodes(triple: Triple, scope: &str) -> Result<Triple, Strin
         Term::NamedNode(node) => Term::NamedNode(node),
         Term::BlankNode(node) => Term::BlankNode(scoped(node)?),
         Term::Literal(literal) => Term::Literal(literal),
-        #[cfg(feature = "sparql-star")]
         Term::Triple(triple) => Term::Triple(Box::new(scope_schema_blank_nodes(*triple, scope)?)),
     };
     Ok(Triple::new(subject, triple.predicate, object))

@@ -252,7 +252,6 @@ fn term(pattern: &TermPattern, binding: &Solution) -> Option<(String, SparqlObje
         }
         TermPattern::Variable(var) => bound(binding.get(var.as_str())?),
         TermPattern::BlankNode(node) => bound(binding.get(&bnode_var(node))?),
-        #[cfg(feature = "sparql-star")]
         TermPattern::Triple(_) => None,
     }
 }
