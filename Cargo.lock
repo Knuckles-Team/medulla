@@ -6873,6 +6873,7 @@ dependencies = [
  "medulla-sql-lang",
  "medulla-table-store",
  "medulla-tables",
+ "medulla-test-ambient-auth",
  "medulla-tsdb",
  "medulla-types",
  "medulla-uql",

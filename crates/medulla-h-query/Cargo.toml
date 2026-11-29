@@ -157,6 +157,7 @@ medulla-server = { path = "../medulla-server", features = ["alignment", "ann-red
 medulla-server-auth = { path = "../medulla-server-auth", features = ["test-support"] }
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
 medulla-server-ops = { path = "../medulla-server-ops", features = ["test-support"] }
+medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 
 [[bench]]
 name = "code_health"
