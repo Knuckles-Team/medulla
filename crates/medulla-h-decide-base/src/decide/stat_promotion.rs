@@ -475,7 +475,9 @@ pub fn qualified_champion(
         .find_map(|fact| fact.strip_prefix(&format!("{PREMISE_PREFIX}champion_at_decision=")))
         .unwrap_or("none");
     let (_, state) = read_pointer(store, tenant, &subject.pointer_key())?;
-    if state.target().unwrap_or("none") != pinned {
+    // Re-activating the target that is already active replays the move, so the pin the record
+    // took before that move is not a conflict.
+    if state.target() != Some(target) && state.target().unwrap_or("none") != pinned {
         return Err(format!(
             "{}: the champion pinned by the decision is no longer active",
             medulla_decision_statistical_types::decision::codes::PROMOTION_CAS_CONFLICT.as_str()

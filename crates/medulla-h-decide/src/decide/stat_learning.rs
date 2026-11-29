@@ -118,6 +118,8 @@ use {
 pub(super) struct LearningInputs {
     /// The verified carrier's tenant scope: where pointers live.
     served_tenant: String,
+    /// The verified tenant id: where committed decision records and reviews live.
+    record_tenant: String,
     /// The graphs the write probes, in the order it names them.
     graphs: Vec<GraphVectors>,
     /// What a generation cycle runs with; `None` for every other write.
@@ -182,6 +184,12 @@ impl Serving<'_> {
 
     fn tenant(&self) -> &str {
         &self.inputs.served_tenant
+    }
+
+    /// The tenant a champion pointer, the decisions that qualify it and the tier it grants live
+    /// under: the verified tenant `Decide` reads them by, not the carrier scope adapters use.
+    fn record_tenant(&self) -> &str {
+        &self.inputs.record_tenant
     }
 
     fn fit(&self, request: &AdapterFitRequest) -> Result<LearningRecorded, String> {
@@ -680,11 +688,17 @@ impl Serving<'_> {
                 qualified_calibration(store, self.tenant(), scorer_version, target, receipt)
             }
             PointerRef::Champion { subject } => {
-                let qualified = qualified_champion(store, self.tenant(), subject, target, receipt)?;
+                let qualified = qualified_champion(
+                    store,
+                    self.record_tenant(),
+                    subject,
+                    target,
+                    receipt,
+                )?;
                 // A policy scope moves only behind its recorded review, the invariant guard
                 // and the revision the review was made against (MEDULLA-ORCH-VOCAB-R012.7.3).
                 if let RevisionSubject::GovernedSet { scope_ref } = subject {
-                    guard_activation(store, self.tenant(), scope_ref, target, receipt)?;
+                    guard_activation(store, self.record_tenant(), scope_ref, target, receipt)?;
                 }
                 Ok(qualified)
             }
@@ -703,8 +717,12 @@ impl Serving<'_> {
             PointerRef::RerankCalibration { scorer_version } => calibration_pointer(scorer_version),
             PointerRef::Champion { subject } => subject.pointer_key(),
         };
+        let tenant = match pointer {
+            PointerRef::Champion { .. } => self.record_tenant(),
+            _ => self.tenant(),
+        };
         let at = PointerMove {
-            tenant: self.tenant(),
+            tenant,
             key,
             principal: &self.reader.principal,
             now_ms: self.ctx.now_ms,
@@ -731,13 +749,13 @@ impl Serving<'_> {
                     if let Some(tier) =
                         medulla_h_decide_base::decide::stat_promotion::promoted_tier(
                             self.ctx.store,
-                            self.tenant(),
+                            self.record_tenant(),
                             receipt_digest,
                         )?
                     {
                         medulla_h_decide_base::decide::stat_skill_tier::write_tier(
                             self.ctx.store,
-                            self.tenant(),
+                            self.record_tenant(),
                             skill_ref,
                             tier,
                         )?;
@@ -749,7 +767,7 @@ impl Serving<'_> {
                 // A champion with no earlier target has nothing to return to
                 // (MEDULLA-DECISION-ENGINE-R805.4).
                 if matches!(pointer, PointerRef::Champion { .. }) {
-                    let (_, state) = read_pointer(self.ctx.store, self.tenant(), &at.key)?;
+                    let (_, state) = read_pointer(self.ctx.store, tenant, &at.key)?;
                     if state.active.is_some() && state.stack.is_empty() {
                         return Err(format!(
                             "{}: no earlier champion to return to",
@@ -1039,6 +1057,7 @@ pub(super) async fn prepare(
     };
     Ok(Some(LearningInputs {
         served_tenant,
+        record_tenant: verified.tenant().to_string(),
         graphs,
         cycle,
         drift_lease,

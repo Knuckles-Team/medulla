@@ -793,7 +793,12 @@ async fn pointer_history_replays() {
         assert_eq!(event.transition, PointerTransition::Activated);
         assert_eq!(event.target.as_deref(), Some(target.as_str()));
         assert_eq!(event.receipt_digest.as_deref(), Some(record_id.as_str()));
-        assert_eq!(event.principal, "decider");
+        // The pointer log names the principal by its persistence id, not its agent id.
+        assert_eq!(
+            event.principal,
+            VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT)
+                .principal_persistence_id()
+        );
     }
     assert_eq!(events[2].transition, PointerTransition::RolledBack);
     assert_eq!(events[2].target.as_deref(), Some(promoted[0].0.as_str()));
