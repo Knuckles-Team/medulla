@@ -446,6 +446,11 @@ async fn review_sources_yield_eval_cases_with_digests_only() {
 #[tokio::test]
 async fn skill_corrections_feed_skill_eval_cases() {
     let h = harness().await;
+    // A correction names an action record that exists (R702.2): the skill
+    // revision's own action node.
+    let graph = core(&h).await;
+    seed_action(&graph, "skill:triage@3", TENANT, PRODUCER);
+    seed_action(&graph, "answer:9", TENANT, PRODUCER);
     let human = correction("f1", "skill:triage@3", "ask for the order id first");
     let write = plan(&h, &corrector(TENANT), record(human))
         .await
