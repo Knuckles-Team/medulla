@@ -332,11 +332,16 @@ pub async fn durable_state_read_through(
     let factory = Arc::new(
         medulla_persistence::read_through::BackendReadThroughFactory::new(backend.clone()),
     );
-    state
-        .write()
-        .await
-        .registry
-        .set_read_through_factory(factory);
+    {
+        // Lazy startup: the registry reads a cold graph's durable material back through
+        // the backend, as the engine installs it when lazy startup is on. Without the
+        // materializer a reopened graph is resident but empty of label-indexed rows.
+        let mut guard = state.write().await;
+        guard.registry.set_materializer(Arc::new(
+            medulla_persistence::read_through::BackendGraphMaterializer::new(backend.clone()),
+        ));
+        guard.registry.set_read_through_factory(factory);
+    }
     state
 }
 
