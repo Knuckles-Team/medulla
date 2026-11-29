@@ -262,7 +262,7 @@ mod colocated_executor_tests {
 
     const SECRET: &str = "colocated-executor-test-secret";
     const ISSUER: &str = "colocated-executor-test-issuer";
-    const TENANT: &str = "tenant-colocated-executor";
+    const TENANT: &str = "tenant-shared";
     const GRAPH: &str = "colocated-executor-test";
 
     fn next_nonce() -> u64 {

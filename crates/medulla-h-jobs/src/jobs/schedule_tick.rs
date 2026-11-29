@@ -864,7 +864,7 @@ mod dashboard_purge_tick_tests {
 
     const SECRET: &str = "dashboard-purge-tick-test-secret";
     const ISSUER: &str = "dashboard-purge-tick-test-issuer";
-    const TENANT: &str = "tenant-dashboard-purge-tick";
+    const TENANT: &str = "tenant-shared";
     const GRAPH: &str = "dashboard-purge-tick-test";
     const DAY_MS: u64 = 86_400_000;
 
@@ -1059,7 +1059,7 @@ mod schedule_lifecycle_tick_tests {
 
     const SECRET: &str = "schedule-lifecycle-tick-test-secret";
     const ISSUER: &str = "schedule-lifecycle-tick-test-issuer";
-    const TENANT: &str = "tenant-schedule-lifecycle-tick";
+    const TENANT: &str = "tenant-shared";
     const GRAPH: &str = "schedule-lifecycle-tick-test";
     const EVERY_MS: u64 = 2_000;
     const PERIOD_S: u64 = 12;
