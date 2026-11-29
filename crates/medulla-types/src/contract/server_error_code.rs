@@ -1422,5 +1422,19 @@ closed_error_codes! {
         SchemaContextSourceUnknown => "SCHEMA_CONTEXT_SOURCE_UNKNOWN",
         SchemaContextTableUnknown => "SCHEMA_CONTEXT_TABLE_UNKNOWN",
         SchemaContextUnmapped => "SCHEMA_CONTEXT_UNMAPPED",
+        /// MEDULLA-FEDERATED-QUERY-R007: a source wakeup names a binding the semantic owner does not hold.
+        SemanticBindingAbsent => "SEMANTIC_BINDING_ABSENT",
+        /// A source-dirty wakeup fails the owner's scope, topic, tenant or payload checks.
+        SemanticSourceWakeupRejected => "SEMANTIC_SOURCE_WAKEUP_REJECTED",
+        /// The authoritative source read for a wakeup was refused.
+        SemanticSourceReadRejected => "SEMANTIC_SOURCE_READ_REJECTED",
+        /// An authoritative source page fails its own validation.
+        SemanticSourcePageInvalid => "SEMANTIC_SOURCE_PAGE_INVALID",
+        /// An authoritative source page carries a revision that is not canonical.
+        SemanticSourceRevisionMalformed => "SEMANTIC_SOURCE_REVISION_MALFORMED",
+        /// An authoritative source page belongs to another source authority than the binding.
+        SemanticSourceAuthorityMismatch => "SEMANTIC_SOURCE_AUTHORITY_MISMATCH",
+        /// An authoritative source page is older than the binding head.
+        SemanticSourceRevisionStale => "SEMANTIC_SOURCE_REVISION_STALE",
     }
 }

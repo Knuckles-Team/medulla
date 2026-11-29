@@ -321,9 +321,7 @@ pub(super) fn read_reconciliation_page(
 ) -> Result<SemanticSqlSourceReadPage, SemanticCodeError> {
     read_port
         .read_current_sql_source_page(binding, wakeup, record, cursor)
-        .map_err(|error| {
-            SemanticCodeError::Refused(format!("authoritative SQL source read rejected: {error:?}"))
-        })
+        .map_err(|_| SemanticCodeError::SourceRefused(SourceRefusal::ReadRejected))
 }
 
 pub(super) fn source_reconciliation_wakeup_digest(
@@ -364,11 +362,8 @@ pub(super) fn validate_page_revision_against_binding(
     binding: &SemanticBinding,
     source_revision: &str,
 ) -> Result<(), SemanticCodeError> {
-    let page = SemanticSourceRevision::parse(source_revision).ok_or_else(|| {
-        SemanticCodeError::Refused(
-            "authoritative SQL source page has a non-canonical source revision".to_string(),
-        )
-    })?;
+    let page = SemanticSourceRevision::parse(source_revision)
+        .ok_or_else(|| SemanticCodeError::SourceRefused(SourceRefusal::RevisionMalformed))?;
     let binding_revision =
         SemanticSourceRevision::parse(&binding.source_revision).ok_or_else(|| {
             SemanticCodeError::Corrupt(
@@ -376,13 +371,13 @@ pub(super) fn validate_page_revision_against_binding(
             )
         })?;
     if page.authority != binding_revision.authority {
-        return Err(SemanticCodeError::Refused(
-            "authoritative SQL source page belongs to another source authority".to_string(),
+        return Err(SemanticCodeError::SourceRefused(
+            SourceRefusal::AuthorityMismatch,
         ));
     }
     if page.epoch < binding_revision.epoch {
-        return Err(SemanticCodeError::Refused(
-            "authoritative SQL source page is stale relative to the binding head".to_string(),
+        return Err(SemanticCodeError::SourceRefused(
+            SourceRefusal::RevisionStale,
         ));
     }
     Ok(())

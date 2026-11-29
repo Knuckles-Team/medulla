@@ -122,10 +122,40 @@ pub(crate) fn semantic_failure_message(
     use medulla_ann_codes::semantic_ann_codes::SemanticCodeError;
     match error {
         SemanticCodeError::Refused(_) => "CONFLICT: semantic index operation refused",
+        SemanticCodeError::SourceRefused(reason) => source_refusal_message(*reason),
         SemanticCodeError::Io(_) | SemanticCodeError::Kernel(_) => {
             "ENGINE_UNAVAILABLE: semantic index storage is unavailable"
         }
         SemanticCodeError::Corrupt(_) => "INTERNAL: semantic index state is invalid",
+    }
+}
+
+/// The declared refusal text of a source wakeup or page refusal: its own code and no source text.
+#[cfg(feature = "query")]
+fn source_refusal_message(
+    reason: medulla_ann_codes::semantic_ann_codes::SourceRefusal,
+) -> &'static str {
+    use medulla_ann_codes::semantic_ann_codes::SourceRefusal;
+    match reason {
+        SourceRefusal::BindingAbsent => {
+            "SEMANTIC_BINDING_ABSENT: source wakeup has no durable semantic binding"
+        }
+        SourceRefusal::WakeupRejected => "SEMANTIC_SOURCE_WAKEUP_REJECTED: source wakeup rejected",
+        SourceRefusal::ReadRejected => {
+            "SEMANTIC_SOURCE_READ_REJECTED: authoritative source read rejected"
+        }
+        SourceRefusal::PageInvalid => {
+            "SEMANTIC_SOURCE_PAGE_INVALID: authoritative source page rejected"
+        }
+        SourceRefusal::RevisionMalformed => {
+            "SEMANTIC_SOURCE_REVISION_MALFORMED: source page revision is not canonical"
+        }
+        SourceRefusal::AuthorityMismatch => {
+            "SEMANTIC_SOURCE_AUTHORITY_MISMATCH: source page belongs to another authority"
+        }
+        SourceRefusal::RevisionStale => {
+            "SEMANTIC_SOURCE_REVISION_STALE: source page is older than the binding head"
+        }
     }
 }
 

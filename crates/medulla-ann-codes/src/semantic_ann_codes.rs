@@ -121,6 +121,43 @@ pub enum SemanticCodeError {
     Corrupt(String),
     /// A write was refused by this owner's own row-key or identity ACL.
     Refused(String),
+    /// A source wakeup or its authoritative page was refused for a reason with a declared code.
+    SourceRefused(SourceRefusal),
+}
+
+/// Why a source wakeup or its authoritative page was refused. Each reason has one declared
+/// wire code and carries no source or backend text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceRefusal {
+    /// The owner holds no durable binding for the wakeup.
+    BindingAbsent,
+    /// The wakeup fails the owner's scope, topic, tenant or payload checks.
+    WakeupRejected,
+    /// The authoritative read for the wakeup was refused.
+    ReadRejected,
+    /// The page fails its own validation.
+    PageInvalid,
+    /// The page revision is not canonical.
+    RevisionMalformed,
+    /// The page belongs to another source authority than the binding.
+    AuthorityMismatch,
+    /// The page is older than the binding head.
+    RevisionStale,
+}
+
+impl SourceRefusal {
+    /// The declared server error code of this reason.
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::BindingAbsent => "SEMANTIC_BINDING_ABSENT",
+            Self::WakeupRejected => "SEMANTIC_SOURCE_WAKEUP_REJECTED",
+            Self::ReadRejected => "SEMANTIC_SOURCE_READ_REJECTED",
+            Self::PageInvalid => "SEMANTIC_SOURCE_PAGE_INVALID",
+            Self::RevisionMalformed => "SEMANTIC_SOURCE_REVISION_MALFORMED",
+            Self::AuthorityMismatch => "SEMANTIC_SOURCE_AUTHORITY_MISMATCH",
+            Self::RevisionStale => "SEMANTIC_SOURCE_REVISION_STALE",
+        }
+    }
 }
 
 impl std::fmt::Display for SemanticCodeError {
@@ -130,6 +167,9 @@ impl std::fmt::Display for SemanticCodeError {
             Self::Kernel(error) => write!(f, "semantic code store kernel error: {error}"),
             Self::Corrupt(error) => write!(f, "semantic code store content error: {error}"),
             Self::Refused(error) => write!(f, "semantic code store refused: {error}"),
+            Self::SourceRefused(reason) => {
+                write!(f, "semantic source refused: {}", reason.code())
+            }
         }
     }
 }

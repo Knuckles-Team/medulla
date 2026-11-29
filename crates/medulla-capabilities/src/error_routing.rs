@@ -511,6 +511,14 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             // MEDULLA-FEDERATED-QUERY-R077.2: a SQL column source that is absent or cannot be embedded.
             "COLUMN_UNKNOWN",
             "COLUMN_TYPE_UNSUPPORTED",
+            // MEDULLA-FEDERATED-QUERY-R007: the typed reasons a source wakeup or its page is refused.
+            "SEMANTIC_BINDING_ABSENT",
+            "SEMANTIC_SOURCE_WAKEUP_REJECTED",
+            "SEMANTIC_SOURCE_READ_REJECTED",
+            "SEMANTIC_SOURCE_PAGE_INVALID",
+            "SEMANTIC_SOURCE_REVISION_MALFORMED",
+            "SEMANTIC_SOURCE_AUTHORITY_MISMATCH",
+            "SEMANTIC_SOURCE_REVISION_STALE",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R039.2.5/R039.2.6: the served chunk encoding and

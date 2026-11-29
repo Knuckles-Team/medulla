@@ -450,7 +450,7 @@ where
 #[cfg(test)]
 mod error_contract_tests {
     use super::{decode_cursor, semantic_failure_response};
-    use medulla_ann_codes::semantic_ann_codes::SemanticCodeError;
+    use medulla_ann_codes::semantic_ann_codes::{SemanticCodeError, SourceRefusal};
 
     #[test]
     fn worker_errors_use_declared_codes_without_backend_text() {
@@ -464,6 +464,14 @@ mod error_contract_tests {
                 "ENGINE_UNAVAILABLE",
             ),
             (SemanticCodeError::Corrupt("private row".into()), "INTERNAL"),
+            (
+                SemanticCodeError::SourceRefused(SourceRefusal::PageInvalid),
+                "SEMANTIC_SOURCE_PAGE_INVALID",
+            ),
+            (
+                SemanticCodeError::SourceRefused(SourceRefusal::BindingAbsent),
+                "SEMANTIC_BINDING_ABSENT",
+            ),
             (
                 SemanticCodeError::Io(std::io::Error::other("private io")),
                 "ENGINE_UNAVAILABLE",

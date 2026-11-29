@@ -39,7 +39,7 @@ use super::semantic_ann_codes::reconciliation::{
 use super::semantic_ann_codes::semantic_source_reconciliation_machine::SemanticSourceReconciliationEvent;
 use super::semantic_ann_codes::{
     semantic_contract_error, ExistingTenantOwnerOpen, OperationAttribution, SemanticCodeError,
-    SemanticCodeStore, SemanticMutationReceipt,
+    SemanticCodeStore, SemanticMutationReceipt, SourceRefusal,
 };
 use medulla_semantic_index::semantic::SemanticGenerationImage;
 

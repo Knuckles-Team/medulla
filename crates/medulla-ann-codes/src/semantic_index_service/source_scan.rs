@@ -238,14 +238,13 @@ impl SemanticIndexService {
         record: &MutationOutboxRecord,
     ) -> Result<(SemanticBinding, SemanticDigest, SemanticSourceDirtyIntent), SemanticCodeError>
     {
-        let binding = self.store.read_binding()?.ok_or_else(|| {
-            SemanticCodeError::Refused("source wakeup has no durable semantic binding".to_string())
-        })?;
+        let binding = self
+            .store
+            .read_binding()?
+            .ok_or_else(|| SemanticCodeError::SourceRefused(SourceRefusal::BindingAbsent))?;
         let scope_digest = SemanticDigest::from_bytes(*record.identity.binding_digest().as_bytes());
-        let wakeup =
-            validate_source_dirty_record(&binding, scope_digest, record).map_err(|error| {
-                SemanticCodeError::Refused(format!("source wakeup rejected: {error:?}"))
-            })?;
+        let wakeup = validate_source_dirty_record(&binding, scope_digest, record)
+            .map_err(|_| SemanticCodeError::SourceRefused(SourceRefusal::WakeupRejected))?;
         Ok((binding, scope_digest, wakeup))
     }
 
@@ -260,14 +259,9 @@ impl SemanticIndexService {
     ) -> Result<SemanticSqlSourceReadPage, SemanticCodeError> {
         let page = read_port
             .read_current_sql_source_page(binding, wakeup, record, cursor)
-            .map_err(|error| {
-                SemanticCodeError::Refused(format!(
-                    "authoritative SQL source read rejected: {error:?}"
-                ))
-            })?;
-        page.validate().map_err(|error| {
-            SemanticCodeError::Refused(format!("authoritative SQL source page rejected: {error:?}"))
-        })?;
+            .map_err(|_| SemanticCodeError::SourceRefused(SourceRefusal::ReadRejected))?;
+        page.validate()
+            .map_err(|_| SemanticCodeError::SourceRefused(SourceRefusal::PageInvalid))?;
         validate_page_revision_against_binding(binding, &page.source_revision)?;
         Ok(page)
     }
