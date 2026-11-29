@@ -105,7 +105,7 @@ fn column(rows: &[Solution], var: &str) -> Vec<String> {
 }
 
 fn iri(local_name: &str) -> String {
-    format!("<http://example.org/{local_name}>")
+    format!("http://example.org/{local_name}")
 }
 
 // ── FILTER pushdown eligibility ────────────────────────────────────────────────────

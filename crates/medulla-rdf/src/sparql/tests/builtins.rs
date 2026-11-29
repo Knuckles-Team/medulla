@@ -49,7 +49,8 @@ fn eg127_term_constructors() {
         scalar(&v, "STR(UUID())").starts_with("urn:uuid:"),
         "UUID() is a urn:uuid: IRI"
     );
-    // STRDT keeps the lexical value; BNODE(str) yields a labelled blank node.
+    // STRDT keeps the lexical value; BNODE(str) yields a blank node, and STR of a blank node
+    // is a type error (SPARQL 1.1 section 17.4.2.5), so it is not a string.
     assert_eq!(
         scalar(
             &v,
@@ -57,7 +58,12 @@ fn eg127_term_constructors() {
         ),
         "42"
     );
-    assert_eq!(scalar(&v, r#"STR(BNODE("tag1"))"#), "_:tag1");
+    assert_eq!(scalar(&v, r#"isBLANK(BNODE("tag1"))"#), "true");
+    let unbound = select(&v, r#"SELECT ?x WHERE { BIND(STR(BNODE("tag1")) AS ?x) }"#).unwrap();
+    assert!(
+        unbound.solutions.iter().all(|s| s.get("x").is_none()),
+        "STR of a blank node is an error, so ?x stays unbound"
+    );
 }
 
 /// MEDULLA-127: date-time accessors over an xsd:dateTime lexical + NOW().
@@ -109,7 +115,6 @@ fn eg127_numeric_builtins() {
 
 /// MEDULLA-130: TRIPLE() constructs a first-class quoted-triple term that binds to `?t`;
 /// isTRIPLE tests it and SUBJECT/PREDICATE/OBJECT project its components.
-#[cfg(feature = "sparql-star")]
 #[test]
 fn eg130_sparql_star_accessors() {
     let v = loaded_view();

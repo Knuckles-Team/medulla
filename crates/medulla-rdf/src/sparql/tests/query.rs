@@ -463,7 +463,7 @@ fn projection_full_triple_set_matches_au_convention() {
             )
         })
         .collect();
-    let rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type".to_string();
+    let rdf_type = "<http://www.w3.org/1999/02/22-rdf-syntax-ns#type>".to_string();
     let expected: std::collections::HashSet<(String, String, String)> = [
         (
             format!("<{KG_NS}alice>"),
@@ -477,17 +477,17 @@ fn projection_full_triple_set_matches_au_convention() {
         ),
         (
             format!("<{KG_NS}alice>"),
-            format!("{KG_NS}name"),
+            format!("<{KG_NS}name>"),
             "Alice".into(),
         ),
         (
             format!("<{KG_NS}bob>"),
-            format!("{KG_NS}name"),
+            format!("<{KG_NS}name>"),
             "Bob".into(),
         ),
         (
             format!("<{KG_NS}alice>"),
-            format!("{KG_NS}knows"),
+            format!("<{KG_NS}knows>"),
             format!("<{KG_NS}bob>"),
         ),
     ]
@@ -510,7 +510,7 @@ fn identity_projection_unchanged() {
     let preds: std::collections::HashSet<String> = res
         .solutions
         .iter()
-        .filter_map(|s| s.get("p").map(|b| b.display_text().to_string()))
+        .filter_map(|s| s.get("p").map(|b| b.value_text()))
         .collect();
     assert!(
         preds.contains("knows"),

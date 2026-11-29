@@ -417,7 +417,7 @@ mod tests {
             .collect();
         assert_eq!(
             graphs,
-            vec!["<http://g/1>".to_string()],
+            vec!["http://g/1".to_string()],
             "only g1 holds ex:a"
         );
     }

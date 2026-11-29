@@ -83,7 +83,7 @@ fn an_unmatched_optional_adds_no_witness() {
             let knows = proof
                 .witnesses
                 .iter()
-                .find(|t| &t.object == friend)
+                .find(|t| t.object == format!("<{friend}>"))
                 .unwrap();
             assert_eq!(knows.object_kind, SparqlObjectKind::Resource);
         }
