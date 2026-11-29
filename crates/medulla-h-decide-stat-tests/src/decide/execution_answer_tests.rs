@@ -40,6 +40,23 @@ fn core(predicate: &str) -> String {
     format!("{CORE}{predicate}")
 }
 
+/// Run `future` under a controlled engine clock, so two assemblies of one request carry the
+/// same `created_at_ms` and therefore the same record digest.
+async fn at_fixed_time<F: std::future::Future>(future: F) -> F::Output {
+    use medulla_kernel::kernel::dispatch_support::{ReplicatedApplyScope, REPLICATED_APPLY};
+    REPLICATED_APPLY
+        .scope(
+            ReplicatedApplyScope {
+                committed_at_ms: 1_700_000_000_000,
+                placement_epoch: 0,
+                fencing_token: None,
+                identity_bootstrap: false,
+            },
+            future,
+        )
+        .await
+}
+
 async fn ask(h: &Harness, request: AgentExecutionAnswerRequest) -> Result<ExecutionAnswer, String> {
     let verified = VerifiedRequestContext::verified_for_test_in_tenant(ASKER, TENANT);
     let response = medulla_h_decide::decide::execution_answer::handle_agent_execution_answer(
@@ -93,13 +110,13 @@ async fn served_answer_fills_seven_parts() {
     let before = graph_version(&h).await;
 
     let assembly = request(Vec::new());
-    let answer = ask(
+    let answer = at_fixed_time(ask(
         &h,
         AgentExecutionAnswerRequest {
             task_iri: TASK.to_string(),
             assembly: assembly.clone(),
         },
-    )
+    ))
     .await
     .expect("answers");
 
@@ -131,7 +148,9 @@ async fn served_answer_fills_seven_parts() {
     assert_eq!(provenance.as_slice()[0].fact, "dc:source <urn:source:spec>");
 
     // The certificate digest is the digest of the sealed record AgentAssemble returns.
-    let solved = assemble(&h, assembly).await.expect("assembles");
+    let solved = at_fixed_time(assemble(&h, assembly))
+        .await
+        .expect("assembles");
     assert!(matches!(
         solved.record.outcome,
         DecisionOutcome::Solved { .. }

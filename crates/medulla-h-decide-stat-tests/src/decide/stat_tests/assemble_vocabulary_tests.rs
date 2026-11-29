@@ -194,11 +194,11 @@ async fn shield_declares_schema_and_digest_only() {
     let error = assemble(&h, refused).await.expect_err("refuses");
     assert!(error.starts_with("SHIELD_SCHEMA_STALE: "), "{error}");
 
-    // A contract naming a step no request task has refuses `INVALID_PARAMS`.
+    // A contract naming a step no request task has refuses `ASSEMBLY_INPUTS_INVALID`.
     let mut foreign = asking(&[TASK]);
     foreign.step_contracts = BoundedVec::new(vec![shield_contract("urn:step:unknown")]).unwrap();
     let error = assemble(&h, foreign).await.expect_err("refuses");
-    assert!(error.starts_with("INVALID_PARAMS: "), "{error}");
+    assert!(error.starts_with("ASSEMBLY_INPUTS_INVALID: step_contracts: "), "{error}");
 }
 
 // spec: MEDULLA-ORCH-VOCAB-R007.4

@@ -92,7 +92,7 @@ fn slot_digest(slot: &str) -> Vec<u8> {
 
 /// Every contract must name a step of the request's tasks (the steps read from the graph).
 ///
-/// An unknown step id refuses `INVALID_PARAMS`.
+/// An unknown step id refuses `ASSEMBLY_INPUTS_INVALID`.
 pub fn check_steps_exist(
     contracts: &[StepContract],
     steps: &[medulla_decision_types::decision::record::AssemblyStep],
@@ -102,10 +102,10 @@ pub fn check_steps_exist(
         .iter()
         .find(|contract| !known.contains(contract.step_id.as_str()))
     {
-        Some(contract) => Err(format!(
-            "INVALID_PARAMS: step_contracts: step {} is not a step of the request's tasks",
+        Some(contract) => Err(invalid(format!(
+            "step {} is not a step of the request's tasks",
             contract.step_id
-        )),
+        ))),
         None => Ok(()),
     }
 }
