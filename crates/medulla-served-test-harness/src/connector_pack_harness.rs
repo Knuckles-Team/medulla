@@ -97,6 +97,8 @@ fn section(archive: &mut Vec<u8>, bytes: &[u8]) -> PackSection {
 }
 
 /// A digest-honest pack of `connector` whose `streams` (name, ontology class) map to their class.
+/// A record's `body` is its document text: a record of a document class carries one,
+/// because the complete-document rule quarantines a document with no text.
 fn pack(connector: &str, streams: &[(&str, &str)]) -> (ConnectorPackIndex, Vec<u8>) {
     let mut archive = Vec::new();
     let entry = |kind, uri: String, name: &str, body: PackSection| PackEntry {
@@ -123,7 +125,7 @@ fn pack(connector: &str, streams: &[(&str, &str)]) -> (ConnectorPackIndex, Vec<u
         .map(|(stream, class)| {
             (
                 (*stream).to_string(),
-                json!({"fields": {"id": "identifier", "title": "label"}, "ontology_class": class}),
+                json!({"fields": {"id": "identifier", "title": "label", "body": "body"}, "ontology_class": class}),
             )
         })
         .collect();
@@ -176,6 +178,8 @@ pub struct Served {
     connector: String,
     /// The graph the pack's records are ingested into.
     graph: String,
+    /// The last accepted checkpoint of each stream: the next envelope of the stream chains from it.
+    checkpoints: std::sync::Mutex<std::collections::BTreeMap<String, Value>>,
 }
 
 /// How one `SourceIngest` envelope differs from the plain delta of a journey.
@@ -239,6 +243,7 @@ impl Served {
             state: Arc::new(RwLock::new(state)),
             connector: connector.to_string(),
             graph: graph.to_string(),
+            checkpoints: std::sync::Mutex::new(std::collections::BTreeMap::new()),
         };
         served.provision(streams, activation_graph).await;
         served
@@ -535,28 +540,50 @@ impl Served {
                 })
             })
             .collect();
+        let checkpoint = json!({"stream": stream, "position": {"page": PAGE.fetch_add(1, Ordering::Relaxed)},
+                                "watermark": "2026-11-13T00:00:00Z"});
+        // A stream's envelopes chain: each names the checkpoint the last accepted one committed.
+        let previous = self
+            .checkpoints
+            .lock()
+            .unwrap()
+            .get(stream)
+            .cloned()
+            .unwrap_or(Value::Null);
         let mut value = json!({
             "connector": connector, "kind": "records", "mode": "delta",
             "strict_schema": options.strict_schema,
             "records": records,
             "relationships": [], "withdrawals": [],
-            "provider_checkpoint": {"stream": stream, "position": {"page": PAGE.fetch_add(1, Ordering::Relaxed)},
-                                      "watermark": "2026-11-13T00:00:00Z"},
-            "expected_previous_checkpoint": Value::Null,
+            "provider_checkpoint": checkpoint,
+            "expected_previous_checkpoint": previous,
         });
         if !options.features.is_empty() {
             value["features"] = Value::Array(options.features.clone());
         }
         let request: SourceIngestionRequest =
             serde_json::from_value(value).expect("a valid source ingestion request");
-        self.call_on(
-            &self.graph,
-            &format!("ingest:{stream}:{}", next_id()),
-            Method::SourceIngest {
-                request: Box::new(request),
-            },
-        )
-        .await
+        let response = self
+            .call_on(
+                &self.graph,
+                &format!("ingest:{stream}:{}", next_id()),
+                Method::SourceIngest {
+                    request: Box::new(request),
+                },
+            )
+            .await;
+        if response.error.is_none()
+            && matches!(
+                ok::<SourceIngestionOutcome>("SourceIngest", response.clone()),
+                SourceIngestionOutcome::Accepted(_)
+            )
+        {
+            self.checkpoints
+                .lock()
+                .unwrap()
+                .insert(stream.to_string(), checkpoint);
+        }
+        response
     }
 
     /// The ids a UQL statement answers as a reader of `TENANT` holding only `kg:read`.

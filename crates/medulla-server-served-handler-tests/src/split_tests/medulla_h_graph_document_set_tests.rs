@@ -50,7 +50,8 @@ mod served {
     fn memory(id: &str, document: &str) -> MemoryRecord {
         MemoryRecord {
             memory_id: ResourceId::new(id).unwrap(),
-            tenant: TenantId::new(TENANT).unwrap(),
+            // The engine keys a record on the tenant's carrier scope, not the raw tenant name.
+            tenant: TenantId::new(&medulla_server_api::carrier::tenant_scope_of(TENANT)).unwrap(),
             kind: MemoryKind::Episode,
             tier: MemoryTier::Episodic,
             text: format!("note about {document}"),

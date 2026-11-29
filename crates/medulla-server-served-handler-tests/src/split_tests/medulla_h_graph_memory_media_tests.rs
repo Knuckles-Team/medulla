@@ -109,7 +109,7 @@ mod served {
             });
             self.ingest_with(
                 STREAM,
-                &[(record_id, json!({"id": record_id, "title": "beach"}))],
+                &[(record_id, json!({"id": record_id, "title": "beach", "body": text}))],
                 &IngestOptions {
                     strict_schema: true,
                     features: vec![feature],
@@ -166,8 +166,12 @@ mod served {
     }
 
     fn node_id(record_id: &str) -> String {
+        // The engine keys a record node on the tenant's carrier scope, not the raw tenant name.
         medulla_h_ingest::source_ingestion::source_record_node_id(
-            TENANT, CONNECTOR, STREAM, record_id,
+            &medulla_server_api::carrier::tenant_scope_of(TENANT),
+            CONNECTOR,
+            STREAM,
+            record_id,
         )
         .unwrap()
     }
@@ -187,7 +191,8 @@ mod served {
     fn memory(id: &str, tenant: &str, attachment: Option<MediaAttachment>) -> MemoryRecord {
         MemoryRecord {
             memory_id: ResourceId::new(id).unwrap(),
-            tenant: TenantId::new(tenant).unwrap(),
+            // The engine keys a record on the tenant's carrier scope, not the raw tenant name.
+            tenant: TenantId::new(&medulla_server_api::carrier::tenant_scope_of(tenant)).unwrap(),
             kind: MemoryKind::Episode,
             tier: MemoryTier::Episodic,
             text: "a photo from the trip".into(),

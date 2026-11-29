@@ -47,6 +47,7 @@ fn paper(canonical_id: &str) -> Value {
         "title": "A Study",
         "authors": ["Ada", "Grace"],
         "abstract": "What was found.",
+        "body": "What was found.",
         "publication_date": "2026-01-02",
         "references": [
             {"provider_id": "crossref", "record_id": "10.1234/abc", "original_id": "https://doi.org/10.1234/ABC"},
@@ -208,7 +209,15 @@ async fn receipt_bound_paper_facts_round_trip() {
         .properties(&node_id(canonical_id))
         .await
         .expect("the paper node");
-    assert_eq!(replayed, properties);
+    // The commit stamps its own wall-clock `ingest_time_ms`; every other stored fact is equal.
+    let without_ingest_time = |mut map: serde_json::Map<String, Value>| {
+        map.remove("ingest_time_ms");
+        map
+    };
+    assert_eq!(
+        without_ingest_time(replayed),
+        without_ingest_time(properties)
+    );
     assert_eq!(
         served.uql_ids("MATCH (:ResearchPaper)").await,
         vec![node_id(canonical_id)]
