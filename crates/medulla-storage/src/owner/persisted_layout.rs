@@ -271,7 +271,12 @@ mod tests {
         let normal = StorageKernel::open_owner::<KvOwner>(&path, identity(), None)
             .err()
             .expect("the kernel must not open a predecessor file");
-        assert!(!normal.contains("FORMAT_UPGRADE_REQUIRED"), "{normal}");
+        // The manifest chokepoint every open reads through names a declared predecessor too
+        // (MEDULLA-DURABLE-KERNEL-R060), so the kernel's refusal carries the same code.
+        assert!(
+            normal.starts_with("KV_FORMAT_UPGRADE_REQUIRED: "),
+            "{normal}"
+        );
     }
 
     #[test]

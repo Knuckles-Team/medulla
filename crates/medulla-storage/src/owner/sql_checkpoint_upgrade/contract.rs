@@ -33,10 +33,12 @@ pub(super) const PRE_TRIGGER_REACTIONS: [u8; 32] = [
     0xe4, 0xdf, 0x7c, 0x9e, 0x6a, 0xbf, 0xec, 0x82, 0xf2, 0xca, 0x98, 0x91, 0x7f, 0x13, 0xf7, 0xa0,
 ];
 
-/// LAYOUT-REGEN needed: the gate fixer replaces this with the printed digest of
-/// the layout before the materialized-view catalog (trigger reactions present,
-/// `__sql_matviews__` absent).
-pub(super) const PRE_MATVIEWS: [u8; 32] = [0; 32];
+/// The layout before the materialized-view catalog (trigger reactions present,
+/// `__sql_matviews__` absent), measured from its frozen census by the lineage test.
+pub(super) const PRE_MATVIEWS: [u8; 32] = [
+    0x21, 0xdc, 0x68, 0x28, 0xe2, 0x91, 0x52, 0xb7, 0x88, 0xd8, 0xdd, 0xd4, 0x4d, 0x80, 0xcc, 0x4d,
+    0xc1, 0x96, 0x4f, 0x1c, 0x81, 0x02, 0x94, 0xb4, 0x64, 0x17, 0xdc, 0xf6, 0xbe, 0xe5, 0xc3, 0x1c,
+];
 
 pub(super) fn contracts_for(manifest: &OwnerManifest) -> Result<Vec<TableContract>, String> {
     let current = expected_table_contracts(OwnerLayout::Sql);

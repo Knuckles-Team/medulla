@@ -21,11 +21,15 @@ fn file_digest(path: &Path) -> Vec<u8> {
 
 fn predecessor_manifest(predecessor: &LayoutPredecessor) -> OwnerManifest {
     let mut manifest = OwnerManifest::new(identity(), predecessor.layout).unwrap();
-    manifest.tables.retain(|table| {
-        table.ownership == crate::physical::manifest::TableOwnership::Ledger
-            || predecessor.owner_tables.contains(&table.table_id.as_str())
-    });
-    crate::owner::contract::freeze_logical_revisions(predecessor, &mut manifest.tables);
+    // The predecessor's own contracts: a table the current layout renamed in place keeps its
+    // retired name in a generation that predates the rename, and a retired table is carried.
+    manifest.tables = crate::owner::contract::predecessor_contracts_of(predecessor)
+        .into_iter()
+        .filter(|table| {
+            table.ownership == crate::physical::manifest::TableOwnership::Ledger
+                || predecessor.owner_tables.contains(&table.table_id.as_str())
+        })
+        .collect();
     manifest.layout_digest = layout_digest_over(manifest.layout, &manifest.tables);
     manifest
 }
@@ -534,6 +538,26 @@ fn agent_library_before_retry_allowances_is_a_frozen_predecessor() {
     assert!(error.contains(predecessor.label), "{error}");
 }
 
+/// The current GraphShard census without `removed`, as a sorted set. The shared census macro
+/// fills its insertion slot with each generation's tables, so a table added to the current
+/// layout does not sit at the end of the list: a predecessor is the current set minus the
+/// tables its successors added, compared by name, not by position.
+fn graph_shard_census_without(removed: &[&str]) -> Vec<&'static str> {
+    let mut tables: Vec<&'static str> = owner_table_names(OwnerLayout::GraphShard)
+        .iter()
+        .copied()
+        .filter(|table| !removed.contains(table))
+        .collect();
+    tables.sort_unstable();
+    tables
+}
+
+fn sorted_tables(tables: &[&'static str]) -> Vec<&'static str> {
+    let mut tables = tables.to_vec();
+    tables.sort_unstable();
+    tables
+}
+
 // spec: MEDULLA-PLACEMENT-R781.4
 #[test]
 fn graph_shard_before_reservation_tombstone_removal_is_a_frozen_predecessor() {
@@ -541,9 +565,8 @@ fn graph_shard_before_reservation_tombstone_removal_is_a_frozen_predecessor() {
     // The current table names without the two write-ledger tables added after it: only the
     // reservation row shape moved.
     assert_eq!(
-        predecessor.owner_tables,
-        &owner_table_names(OwnerLayout::GraphShard)
-            [..owner_table_names(OwnerLayout::GraphShard).len() - 2]
+        sorted_tables(predecessor.owner_tables),
+        graph_shard_census_without(&["write_days", "graph_creator", "work_item_transitions"])
     );
     let manifest = predecessor_manifest(predecessor);
     assert_eq!(
@@ -563,7 +586,10 @@ fn graph_shard_before_write_ledger_is_a_frozen_predecessor() {
     let predecessor = &GRAPH_SHARD_BEFORE_WRITE_LEDGER;
     // The current census without the ledger and creator tables, which close it.
     let current = owner_table_names(OwnerLayout::GraphShard);
-    assert_eq!(predecessor.owner_tables, &current[..current.len() - 2]);
+    assert_eq!(
+        sorted_tables(predecessor.owner_tables),
+        graph_shard_census_without(&["write_days", "graph_creator", "work_item_transitions"])
+    );
     assert!(!predecessor.owner_tables.contains(&"write_days"));
     assert!(!predecessor.owner_tables.contains(&"graph_creator"));
     assert!(current.contains(&"write_days"));
@@ -586,7 +612,10 @@ fn graph_shard_before_work_item_transitions_is_a_frozen_predecessor() {
     let predecessor = &GRAPH_SHARD_BEFORE_WORK_ITEM_TRANSITIONS;
     // The current census without the transition ledger, which closes it.
     let current = owner_table_names(OwnerLayout::GraphShard);
-    assert_eq!(predecessor.owner_tables, &current[..current.len() - 1]);
+    assert_eq!(
+        sorted_tables(predecessor.owner_tables),
+        graph_shard_census_without(&["work_item_transitions"])
+    );
     assert!(!predecessor.owner_tables.contains(&"work_item_transitions"));
     assert!(current.contains(&"work_item_transitions"));
     // The write-ledger generation stays in the list: every earlier predecessor remains.
@@ -624,12 +653,15 @@ fn jobs_before_task_queue_is_a_frozen_predecessor() {
         JOBS_PRE_TASK_QUEUE_DIGEST
     );
     assert_ne!(JOBS_PRE_TASK_QUEUE_DIGEST, OwnerLayout::Jobs.digest());
-    // The predecessor lacks exactly the two task-queue tables and has every other one.
+    // The predecessor lacks exactly the two task-queue tables and the dead-letter table the
+    // next generation added (`jobs_before_task_dead_letter_is_a_frozen_predecessor`), and has
+    // every other one.
     let current = owner_table_names(OwnerLayout::Jobs);
     let mut expected: Vec<&str> = current
         .iter()
         .copied()
         .filter(|table| !table.starts_with("analytics_job_task_queue_"))
+        .filter(|table| *table != "analytics_job_task_dead_letters")
         .collect();
     expected.sort_unstable();
     let mut actual = predecessor.owner_tables.to_vec();

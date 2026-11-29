@@ -405,15 +405,18 @@ fn write_kv_rows(path: &Path) {
 // spec: MEDULLA-DURABLE-KERNEL-R083.5
 #[test]
 fn frozen_kv_predecessor_contract_matches_the_previous_pin() {
-    let contracts = super::super::contract::predecessor_table_contracts(OwnerLayout::Kv)
-        .into_iter()
-        .filter(|contract| {
-            contract.ownership == TableOwnership::Ledger
-                || KV_BEFORE_NAMESPACE_COLD
-                    .owner_tables
-                    .contains(&contract.table_id.as_str())
-        })
-        .collect::<Vec<_>>();
+    let contracts = super::super::contract::predecessor_table_contracts(
+        OwnerLayout::Kv,
+        KV_BEFORE_NAMESPACE_COLD.owner_tables,
+    )
+    .into_iter()
+    .filter(|contract| {
+        contract.ownership == TableOwnership::Ledger
+            || KV_BEFORE_NAMESPACE_COLD
+                .owner_tables
+                .contains(&contract.table_id.as_str())
+    })
+    .collect::<Vec<_>>();
     assert_eq!(
         layout_digest_over(OwnerLayout::Kv, &contracts),
         super::super::lineage::KV_PRE_NAMESPACE_COLD_DIGEST

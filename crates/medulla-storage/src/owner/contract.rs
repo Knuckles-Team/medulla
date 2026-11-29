@@ -29,13 +29,20 @@ pub(crate) fn expected_table_contracts(layout: OwnerLayout) -> Vec<TableContract
         .collect()
 }
 
-/// The contracts of a declared predecessor of `layout`: the current ones, then the
-/// tables the current layout retired (see `retired_owner_table_names`), so a
-/// predecessor's frozen digest is reproduced exactly.
-pub(crate) fn predecessor_table_contracts(layout: OwnerLayout) -> Vec<TableContract> {
+/// The contracts of a declared predecessor of `layout` whose owner tables are `owner_tables`:
+/// the current ones, then the tables the current layout retired (see
+/// `retired_owner_table_names`), so a predecessor's frozen digest is reproduced exactly. A
+/// table renamed in place keeps its position under its retired name only in a predecessor
+/// that still carries the retired name; a later predecessor already has the current one.
+pub(crate) fn predecessor_table_contracts(
+    layout: OwnerLayout,
+    owner_tables: &[&str],
+) -> Vec<TableContract> {
     let mut contracts = expected_table_contracts(layout);
-    // A table renamed in place keeps its position under its retired name.
-    for (retired, current) in super::registry::renamed_owner_table_names(layout) {
+    for (retired, current) in super::registry::renamed_owner_table_names(layout)
+        .iter()
+        .filter(|(retired, _)| owner_tables.contains(retired))
+    {
         if let Some(slot) = contracts
             .iter_mut()
             .find(|contract| contract.table_id == *current)
@@ -101,7 +108,7 @@ pub(crate) fn frozen_revisions_agree(
 /// The contracts of one declared predecessor: [`predecessor_table_contracts`] at the logical
 /// schema revisions that predecessor froze.
 pub(crate) fn predecessor_contracts_of(predecessor: &LayoutPredecessor) -> Vec<TableContract> {
-    let mut contracts = predecessor_table_contracts(predecessor.layout);
+    let mut contracts = predecessor_table_contracts(predecessor.layout, predecessor.owner_tables);
     freeze_logical_revisions(predecessor, &mut contracts);
     contracts
 }

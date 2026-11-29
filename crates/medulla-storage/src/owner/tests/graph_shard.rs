@@ -209,7 +209,8 @@ fn the_shard_separates_graph_scoped_rows_from_file_wide_rows() {
         .iter()
         .filter(|name| scope_of(name) == TableScope::StorePrivate)
         .count();
-    assert_eq!((private, names.len() - private), (14, 50));
+    // The write-day, graph-creator and WorkItem-transition tables are serving tables.
+    assert_eq!((private, names.len() - private), (14, 53));
 }
 
 /// The catalog is readable by the scope that exists before any graph is known,

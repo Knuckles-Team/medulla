@@ -192,7 +192,7 @@ mod tests {
     // spec: MEDULLA-PLACEMENT-R781.4
     #[test]
     fn consistent_rows_are_rewritten() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = medulla_direct_state::direct_state::private_local_tempdir();
         let path = directory.path().join("graph-0.redb");
         create_predecessor_owner_file(
             &path,
@@ -226,7 +226,7 @@ mod tests {
     // spec: MEDULLA-PLACEMENT-R781.4
     #[test]
     fn a_disagreeing_row_fails_the_upgrade_with_its_id() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = medulla_direct_state::direct_state::private_local_tempdir();
         let path = directory.path().join("graph-0.redb");
         create_predecessor_owner_file(
             &path,
@@ -257,7 +257,7 @@ mod tests {
     // spec: MEDULLA-PLACEMENT-R781.4
     #[test]
     fn an_encrypted_shard_converts_through_the_at_rest_cipher() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = medulla_direct_state::direct_state::private_local_tempdir();
         let path = directory.path().join("graph-0.redb");
         create_predecessor_owner_file(
             &path,
@@ -305,7 +305,7 @@ mod tests {
     // spec: MEDULLA-PLACEMENT-R781.4
     #[test]
     fn an_encrypted_shard_without_the_key_fails_naming_its_row() {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = medulla_direct_state::direct_state::private_local_tempdir();
         let path = directory.path().join("graph-0.redb");
         create_predecessor_owner_file(
             &path,

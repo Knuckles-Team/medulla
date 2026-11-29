@@ -14,7 +14,9 @@ use sha2::{Digest, Sha256};
 const KV_UNDECLARED_GENERATION: LayoutPredecessor = LayoutPredecessor {
     layout: OwnerLayout::Kv,
     label: "kv store generation that no lineage declares",
-    owner_tables: &["kv"],
+    // The ledger tables alone: neither the current Kv census (`kv`) nor the retired cold-cache
+    // generation, so no lineage declares it.
+    owner_tables: &[],
     data_lost: "nothing is known about it",
     file_name: "kv.redb",
 };

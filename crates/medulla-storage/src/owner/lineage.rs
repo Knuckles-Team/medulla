@@ -564,11 +564,13 @@ const GRAPH_SHARD_TABLES_BEFORE_WRITE_LEDGER: &[&str] = super::graph_shard::grap
     "work_item_admitted_requests",
     "xshard_decision_certificate",
 );
-/// The `c613...` digest every graph shard carried before the write ledger: the GraphShard pin of
-/// the parent commit.
+/// The digest every graph shard carried before the write ledger: the frozen census at the
+/// reservation-row revision the tombstone removal introduced, measured by the lineage test. It
+/// is not the `c613...` pin of that commit, which still named the layout from before the
+/// tombstone removal (`GRAPH_SHARD_PRE_RESERVATION_TOMBSTONE_REMOVAL_DIGEST`).
 pub const GRAPH_SHARD_PRE_WRITE_LEDGER_DIGEST: [u8; 32] = [
-    0xc6, 0x13, 0xd4, 0x8a, 0xf8, 0x64, 0x9e, 0x05, 0xa3, 0xa0, 0x73, 0x7c, 0xe6, 0xab, 0xa8, 0xd4,
-    0xed, 0xd5, 0x8c, 0x88, 0xc0, 0xca, 0x24, 0x4d, 0x05, 0xfc, 0x11, 0xdd, 0x9e, 0xdc, 0x52, 0xa5,
+    0x5b, 0x66, 0x6f, 0x73, 0x7a, 0x54, 0x2a, 0x5f, 0x59, 0xac, 0x27, 0xdf, 0x93, 0xb0, 0x19, 0x7f,
+    0xce, 0x0f, 0xe4, 0x67, 0xfe, 0xf9, 0x0c, 0x6e, 0x2f, 0x0e, 0x8b, 0xb3, 0x57, 0xcd, 0x7e, 0x79,
 ];
 /// A graph shard file from before the write ledger. The offline upgrade creates both tables
 /// empty.
@@ -597,10 +599,11 @@ const GRAPH_SHARD_TABLES_BEFORE_WORK_ITEM_TRANSITIONS: &[&str] = super::graph_sh
     "graph_creator",
 );
 /// The digest every graph shard carried before the transition ledger: the GraphShard digest of
-/// the parent commit. LAYOUT-REGEN needed: the compile lane reads it with the lineage test
-/// (`every_layout_digest_is_pinned` reports the parent commit's compiled value) and replaces
-/// this placeholder; no digest is computed by hand.
-pub const GRAPH_SHARD_PRE_WORK_ITEM_TRANSITIONS_DIGEST: [u8; 32] = [0; 32];
+/// the parent commit, measured from the frozen census by the lineage test.
+pub const GRAPH_SHARD_PRE_WORK_ITEM_TRANSITIONS_DIGEST: [u8; 32] = [
+    0x3a, 0x2b, 0xfd, 0x29, 0xe4, 0xdc, 0xa0, 0xc5, 0xce, 0xc6, 0xfd, 0x4a, 0x81, 0x78, 0xc2, 0x26,
+    0x8d, 0x82, 0x35, 0x4d, 0x46, 0x13, 0x72, 0x7d, 0x43, 0xbe, 0x53, 0x1f, 0x78, 0x49, 0x7b, 0xa1,
+];
 /// A graph shard file from before the WorkItem transition ledger. The offline upgrade creates the
 /// table empty, so history starts at the first write after the upgrade.
 pub const GRAPH_SHARD_BEFORE_WORK_ITEM_TRANSITIONS: LayoutPredecessor = LayoutPredecessor {
@@ -967,7 +970,7 @@ pub fn pinned_layout_digest(layout: OwnerLayout) -> &'static str {
         OwnerLayout::LedgerOnly => {
             "9faad03bf787a2a893618b7a8b386de30bdd5b4e09f3930448040c3e47c59e3e"
         }
-        OwnerLayout::Rbac => "c30f57c11229b629fefb4470bf9b7afb5010c06c24542d25cd20ea613d729dbd",
+        OwnerLayout::Rbac => "debb4879c476463b839ebefc1353e53e8af5649fe206f0e27a831b717239e6ca",
         OwnerLayout::Jobs => "313e863a75ffa34576a66f5e898d0c60970ea9662b59ff9f9b879c019083a077",
         OwnerLayout::Statechart => {
             "d8ab661d50af9249a342a101537f0ef92c13df6808b5fd149c037d8587cff8a7"
@@ -975,14 +978,12 @@ pub fn pinned_layout_digest(layout: OwnerLayout) -> &'static str {
         OwnerLayout::TimeSeries => {
             "5f2b379c6ea02f36f38bcfd2fd8f6277e5174467f3c81b309fffdf87ec1a1581"
         }
-        // LAYOUT-REGEN needed: the compiled Kv digest changed with the retired table; the gate
-        // fixer runs the digest-printing test and replaces this pin.
-        OwnerLayout::Kv => "48b6464ad5960bd14fc0976119b689c0016be63e8cc8be72df4e7030ed593f9e",
+        OwnerLayout::Kv => "780b5f5043351e7ea9639fc74acfaf0d12f0ef5f3a98b0e33309d1d63ab482b0",
         OwnerLayout::Blob => "982e463fd13db3ec48fbdda77249ecaefed3b9174276c61ac7cd2eb206c47d6b",
         OwnerLayout::SemanticIndex => {
             "b2cdb28a67aab60a08142133a035765520c6ba94a1a2921aafca0ed9bc000bac"
         }
-        OwnerLayout::Sql => "21dc6828e29152b788d8ddd44d80cc4dc1964f1c810294b46417dcf6bee5c31c",
+        OwnerLayout::Sql => "d42db6158014d1bb452531bcacc1896bbefe3f7e4f444ed3b085ff3b0272e16e",
         OwnerLayout::PathIndex => {
             "c79d89a41ad97d55cf35238ca8706db8c958923624de068a430c3bca72656df9"
         }
@@ -1000,12 +1001,8 @@ pub fn pinned_layout_digest(layout: OwnerLayout) -> &'static str {
         OwnerLayout::ClusterHierarchy => {
             "0561a2a2ae13f067bf01a4c94d6cbaeb280aaefa56c68036a1f01da92cba8431"
         }
-        // LAYOUT-REGEN needed: the compiled GraphShard digest changed with `write_days` and
-        // `graph_creator` (MEDULLA-IDENTITY-R700.7); the gate fixer runs the digest-printing test
-        // and replaces this pin. The previous pin lives on as
-        // `GRAPH_SHARD_PRE_WRITE_LEDGER_DIGEST`.
         OwnerLayout::GraphShard => {
-            "c613d48af8649e05a3a0737ce6aba8d4edd58c88c0ca244d05fc11dd9edc52a5"
+            "fc658e48145d77e83d31b5e09bc11ab86f9f791fbf71023f31a3a363fad27163"
         }
         OwnerLayout::AgentLibrary => {
             "2c6c76fd721bf9b0115dc2f2fc51245d6449027069238b63b66bb36d8bc8a569"
@@ -1016,20 +1013,14 @@ pub fn pinned_layout_digest(layout: OwnerLayout) -> &'static str {
         OwnerLayout::RetrievalState => {
             "3002bba378ed03980325c554c27a2f2dd410e9367372226db9173cf154d69575"
         }
-        // Not yet measured: the layout-digest test prints the compiled digest;
-        // replace this pin with it in the same commit that lands the layout.
         OwnerLayout::SchedulerConfig => {
-            "0000000000000000000000000000000000000000000000000000000000000000"
+            "97acfc221cd0d7749bf81e0e9231ae1fc56dd07e14a5face8568f646a066c589"
         }
-        // Not yet measured: the layout-digest test prints the compiled digest;
-        // the coordinator replaces this pin with it.
         OwnerLayout::GraphSourceBindings => {
-            "0000000000000000000000000000000000000000000000000000000000000000"
+            "aa723edf2bfb1a030d21222486dcf1c950593a7a43fa155ff33fe8bf3e9b46f2"
         }
-        // Not yet measured: the layout-digest test prints the compiled digest;
-        // the coordinator replaces this pin with it.
         OwnerLayout::ObserveStartup => {
-            "0000000000000000000000000000000000000000000000000000000000000000"
+            "fa72d8911718ceaac7b64a605cbc01bf027dd93980f79c5e845082ac52b0130b"
         }
     }
 }
