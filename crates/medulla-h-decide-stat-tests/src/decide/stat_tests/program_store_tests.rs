@@ -803,7 +803,11 @@ mod preplan {
         assert_eq!(read.receipt.run_id, read.source_run_id);
         assert_eq!(read.verdict.policy_digest.len(), 64);
         assert_eq!(read.verdict.evidence_refs.len(), 3);
-        assert_eq!(stored_rows(&h, TENANT), 2, "the program and its pattern");
+        assert_eq!(
+            stored_rows(&h, TENANT),
+            3,
+            "the program, its pattern and its match index (R135.16.3)"
+        );
 
         // The pattern is indexed through ProgramLookup.
         let batch = decide(&h, lookup_request(&h, Some(SIGNATURE)))
@@ -823,7 +827,7 @@ mod preplan {
         // A retry with equal content answers the stored rows.
         let again = promote(&h, Some(binding()), Some(ok)).await.unwrap();
         assert!(again.replayed);
-        assert_eq!(stored_rows(&h, TENANT), 2);
+        assert_eq!(stored_rows(&h, TENANT), 3);
     }
 
     fn decode_artifact_of<T: serde::de::DeserializeOwned>(h: &Harness, key: &str) -> T {
