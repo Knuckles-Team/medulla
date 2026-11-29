@@ -98,6 +98,46 @@ pub fn bootstrapped_state() -> Arc<RwLock<ServerState>> {
     )))
 }
 
+/// [`bootstrapped_state`] plus ordinary (non-System) principals provisioned with a role that
+/// reads and writes the shared graph. The graph ACL admits only a provisioned identity, so a
+/// test that dispatches as `principals` needs them registered; node-level ownership and
+/// visibility still apply to them as to any agent.
+pub fn provisioned_state(principals: &[&str]) -> Arc<RwLock<ServerState>> {
+    use medulla_identity_core_types::acl::{
+        AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+    };
+    let mut layer = medulla_isolation::isolation::IsolationLayer::new();
+    layer
+        .try_bootstrap_system_identity(AgentIdentity {
+            agent_id: "engine-root".to_string(),
+            role: AgentRole::System,
+            teams: Vec::new(),
+            roles: Vec::new(),
+        })
+        .expect("a fresh layer bootstraps its System identity");
+    layer.add_role(Role::new("shared-graph-member".to_string()));
+    for action in [RbacAction::Read, RbacAction::Write] {
+        layer.add_grant(Grant {
+            role: "shared-graph-member".to_string(),
+            resource: ResourceSelector::Graph("__commons__".to_string()),
+            action,
+            effect: GrantEffect::Allow,
+        });
+    }
+    for principal in principals {
+        layer.register_agent(AgentIdentity {
+            agent_id: (*principal).to_string(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles: vec!["shared-graph-member".to_string()],
+        });
+    }
+    Arc::new(RwLock::new(new_state_for_test(
+        "dispatch-test-secret",
+        layer,
+    )))
+}
+
 /// Whether `response` was refused with `code`.
 pub fn refused_with(response: &Response, code: &str) -> bool {
     response

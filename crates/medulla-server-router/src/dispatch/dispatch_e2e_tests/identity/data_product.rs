@@ -24,7 +24,7 @@ const CONSUMER: &str = "usr:consumer";
 const STEWARD: &str = "usr:steward";
 
 async fn durable_state() -> Arc<RwLock<ServerState>> {
-    let state = state();
+    let state = provisioned_state(&[OWNER, CONSUMER, STEWARD]);
     #[cfg(feature = "redb")]
     {
         state.write().await.persistence = Some(std::sync::Arc::new(

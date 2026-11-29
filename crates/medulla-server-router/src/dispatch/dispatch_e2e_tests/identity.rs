@@ -22,7 +22,8 @@ const PASSWORD: &str = "correct horse battery staple";
 const SESSION: &str = "sess-0123456789abcdefghijklmnopqrstuv";
 
 use super::super::test_support::{
-    bootstrapped_state as state, send as send_method, state as unbootstrapped_state, verified,
+    bootstrapped_state as state, provisioned_state, send as send_method,
+    state as unbootstrapped_state, verified,
 };
 
 mod agent_run_delegation;
