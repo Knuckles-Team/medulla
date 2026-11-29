@@ -189,14 +189,12 @@ fn width_head(h: &Harness) -> ComponentDependency {
         synthetic: false,
         scorer: None,
     };
-    h.publish_test_component(
+    medulla_h_decide_stat_tests::decide::stat_tests::resolve_entity_tests::publish_head_behind_receipt(
+        h,
         "head-ladder",
-        AgentComponentKind::DecisionHead,
         "ladder head",
-        Some(&body),
-        None,
+        &body,
     )
-    .unwrap()
 }
 
 async fn write_verdict(h: &Harness, verdict: PairedVerdict) -> Result<RunRecordStored, String> {
