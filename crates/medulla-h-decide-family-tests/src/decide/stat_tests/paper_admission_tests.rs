@@ -349,9 +349,12 @@ async fn only_relevant_papers_are_admitted_with_claims() {
             "premise {wanted} in {facts:?}"
         );
     }
+    // The `graph_row:<id>` premises are the pipeline's record of every row it
+    // read (R121.1), admitted or not; the admission premises are the rest.
     assert!(
         !facts
             .iter()
+            .filter(|fact| !fact.starts_with("graph_row:"))
             .any(|fact| fact.contains("paper-goals") || fact.contains("paper-graph")),
         "no premise for a paper that is not admitted: {facts:?}"
     );
