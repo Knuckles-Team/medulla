@@ -329,6 +329,18 @@ pub enum KernelCode {
 }
 
 impl KernelCode {
+    /// Every kernel code.
+    pub const ALL: &'static [KernelCode] = &[
+        Self::InputShort,
+        Self::InputNonfinite,
+        Self::LengthMismatch,
+        Self::ParamInvalid,
+        Self::Singular,
+        Self::StateBudget,
+        Self::WorkBudget,
+        Self::OpUnknown,
+    ];
+
     /// The code as rendered in an error detail.
     pub fn as_str(self) -> &'static str {
         match self {

@@ -262,6 +262,8 @@ fn payload_json(response: Response) -> serde_json::Value {
 
 /// The installed Python client (`ControlLeaseClient` / `_control_lease_view`)
 /// accepts exactly these view keys; the arbora consumer reads through it.
+/// `updated_at_ms` is the engine-clock time of the lease's last write
+/// (MEDULLA-DURABLE-KERNEL-R039.6); `decided_by` appears only once decided.
 const CLIENT_VIEW_FIELDS: &[&str] = &[
     "expires_at_ms",
     "grant",
@@ -272,6 +274,7 @@ const CLIENT_VIEW_FIELDS: &[&str] = &[
     "lease_id",
     "revision",
     "status",
+    "updated_at_ms",
 ];
 
 // spec: MEDULLA-DURABLE-KERNEL-R030.1.4

@@ -203,6 +203,21 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-FINANCE-PRIMITIVES-R002.9/R002.10: a state-space definition, and the
     // filter step a source append runs, refuse with the series and kernel codes of
     // `SeriesRefusal::render`.
+    // MEDULLA-FINANCE-PRIMITIVES-R002.1.11: a numeric kernel evaluation refuses with
+    // the closed `KernelCode` set.
+    (
+        "NumericEvaluate",
+        &[
+            "KERNEL_INPUT_SHORT",
+            "KERNEL_INPUT_NONFINITE",
+            "KERNEL_LENGTH_MISMATCH",
+            "KERNEL_PARAM_INVALID",
+            "KERNEL_SINGULAR",
+            "KERNEL_STATE_BUDGET",
+            "KERNEL_WORK_BUDGET",
+            "KERNEL_OP_UNKNOWN",
+        ],
+    ),
     ("TsDefineStateSpace", STATE_SPACE_ERRORS),
     ("TsAppend", STATE_SPACE_ERRORS),
     // MEDULLA-ORCH-VOCAB-R750.752: an undefined transition and an unregistered
@@ -2900,6 +2915,21 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
             PackWriteErrorCode::ALL,
             PackWriteErrorCode::as_str,
         ));
+    }
+    if matches!(id, "ApproveSourceQuery" | "VerifySourceQueryApproval") {
+        // MEDULLA-FEDERATED-QUERY-R085.7: the ten closed source-query codes.
+        codes.extend(typed_codes(
+            medulla_result_types::source_query::SourceQueryError::ALL,
+            medulla_result_types::source_query::SourceQueryError::code,
+        ));
+    }
+    if id == "AgentComponent" {
+        // MEDULLA-TYPED-PACKS-R001.7: the prompt payload refusals.
+        codes.extend(
+            medulla_agent_types::agent_component::facts::PROMPT_REFUSALS
+                .iter()
+                .copied(),
+        );
     }
     if id == "Solve" {
         codes.extend(typed_codes(SolveErrorCode::ALL, SolveErrorCode::as_str));

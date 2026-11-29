@@ -564,6 +564,15 @@ pub const PROMPT_OUTPUT_TOO_LARGE: &str = "PROMPT_OUTPUT_TOO_LARGE";
 /// Refusal code for a render whose body store cannot be read.
 pub const PROMPT_PRODUCER_UNAVAILABLE: &str = "PROMPT_PRODUCER_UNAVAILABLE";
 
+/// Every prompt-payload refusal code the component facts emit
+/// (MEDULLA-TYPED-PACKS-R001.7).
+pub const PROMPT_REFUSALS: &[&str] = &[
+    PROMPT_IDENTITY_INVALID,
+    PROMPT_SCHEMA_INVALID,
+    PROMPT_OUTPUT_TOO_LARGE,
+    PROMPT_PRODUCER_UNAVAILABLE,
+];
+
 /// The two blueprint pins: both present or both absent, a 64-lowercase-hex
 /// body hash and the one supported schema revision.
 pub(super) fn validate_prompt_pins(

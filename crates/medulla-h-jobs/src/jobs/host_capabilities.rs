@@ -247,14 +247,17 @@ mod tests {
         ));
         {
             let mut guard = state.write().await;
-            guard
-                .registry
-                .create_graph(
-                    COMMONS_GRAPH,
-                    medulla_protocol_types::protocol::GraphType::Global,
-                    None,
-                )
-                .unwrap();
+            // The server state boots with the commons graph already present.
+            if guard.registry.get(COMMONS_GRAPH).is_none() {
+                guard
+                    .registry
+                    .create_graph(
+                        COMMONS_GRAPH,
+                        medulla_protocol_types::protocol::GraphType::Global,
+                        None,
+                    )
+                    .unwrap();
+            }
             let core = guard.registry.get(COMMONS_GRAPH).unwrap().core.clone();
             for (iri, capabilities) in nodes {
                 let props = serde_json::json!({

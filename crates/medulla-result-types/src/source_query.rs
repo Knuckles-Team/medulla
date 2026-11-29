@@ -41,6 +41,39 @@ pub enum SourceQueryError {
     VerificationUnavailable,
 }
 
+impl SourceQueryError {
+    /// Every kind, in declaration order (MEDULLA-FEDERATED-QUERY-R085.7).
+    pub const ALL: &'static [SourceQueryError] = &[
+        Self::UnsupportedDialect,
+        Self::InvalidQuery,
+        Self::LimitExceeded,
+        Self::Unauthorized,
+        Self::ApprovalExpired,
+        Self::ApprovalRevoked,
+        Self::StaleSource,
+        Self::QueryFailed,
+        Self::Cancelled,
+        Self::VerificationUnavailable,
+    ];
+
+    /// The wire code: `SOURCE_QUERY_` plus the upper-case kind
+    /// (MEDULLA-FEDERATED-QUERY-R085.7).
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::UnsupportedDialect => "SOURCE_QUERY_UNSUPPORTED_DIALECT",
+            Self::InvalidQuery => "SOURCE_QUERY_INVALID_QUERY",
+            Self::LimitExceeded => "SOURCE_QUERY_LIMIT_EXCEEDED",
+            Self::Unauthorized => "SOURCE_QUERY_UNAUTHORIZED",
+            Self::ApprovalExpired => "SOURCE_QUERY_APPROVAL_EXPIRED",
+            Self::ApprovalRevoked => "SOURCE_QUERY_APPROVAL_REVOKED",
+            Self::StaleSource => "SOURCE_QUERY_STALE_SOURCE",
+            Self::QueryFailed => "SOURCE_QUERY_QUERY_FAILED",
+            Self::Cancelled => "SOURCE_QUERY_CANCELLED",
+            Self::VerificationUnavailable => "SOURCE_QUERY_VERIFICATION_UNAVAILABLE",
+        }
+    }
+}
+
 /// The step of a source query a failure happened in. Closed. A position, not a
 /// lifecycle: a failure records it once and nothing moves it
 /// (MEDULLA-FEDERATED-QUERY-R739.2).

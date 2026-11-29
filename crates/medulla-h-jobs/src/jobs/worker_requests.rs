@@ -21,7 +21,10 @@ pub(super) fn worker_ref(
     worker_instance: &str,
 ) -> Result<String, String> {
     if !verified_worker_context {
-        return Err("analytics worker operations require a verified v2 RequestContext".to_string());
+        return Err(
+            "ACCESS_DENIED: analytics worker operations require a verified v2 RequestContext"
+                .to_string(),
+        );
     }
     let principal = caller
         .map(str::trim)
@@ -31,7 +34,10 @@ pub(super) fn worker_ref(
         })?;
     let instance = worker_instance.trim();
     if instance.is_empty() || instance.len() > 256 {
-        return Err("analytics worker_instance must be a bounded opaque value".to_string());
+        return Err(
+            "INVALID_ARGUMENT: analytics worker_instance must be a bounded opaque value"
+                .to_string(),
+        );
     }
     Ok(native_opaque_ref(
         "analytics_worker",
@@ -123,7 +129,10 @@ pub(super) fn handle_worker_claim(
             value.is_empty() || value.len() > 128 || value.chars().any(char::is_control)
         })
     {
-        return Response::err(req_id, "analytics worker capabilities are invalid");
+        return Response::err(
+            req_id,
+            "INVALID_ARGUMENT: analytics worker capabilities are invalid",
+        );
     }
     let capabilities: Vec<String> = capabilities
         .iter()
@@ -209,7 +218,10 @@ pub(super) fn handle_worker_checkpoint(
         .as_ref()
         .is_none_or(|value| is_opaque_result_ref(value));
     if !progress.is_finite() || !valid_label || !valid_state {
-        return Response::err(req_id, "analytics worker checkpoint is invalid");
+        return Response::err(
+            req_id,
+            "INVALID_ARGUMENT: analytics worker checkpoint is invalid",
+        );
     }
     let now = unix_ms();
     match store.checkpoint_fenced(

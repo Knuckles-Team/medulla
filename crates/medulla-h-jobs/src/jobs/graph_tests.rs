@@ -559,13 +559,14 @@ mod colocated_executor_tests {
             &["*"],
         )
         .await;
+        assert_eq!(refused.error.as_deref(), Some("INVALID_ARGUMENT"));
         assert!(
             refused
-                .error
+                .error_detail
                 .as_deref()
-                .is_some_and(|error| error.contains("capabilities are invalid")),
+                .is_some_and(|detail| detail.contains("capabilities are invalid")),
             "{:?}",
-            refused.error
+            refused.error_detail
         );
         for invalid in [
             "x".repeat(129),

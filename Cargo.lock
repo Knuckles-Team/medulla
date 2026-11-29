@@ -4931,6 +4931,7 @@ dependencies = [
  "medulla-mutation-types",
  "medulla-protocol-types",
  "medulla-query-types",
+ "medulla-result-types",
  "medulla-types",
  "medulla-work-types",
  "medulla-workspace-hack",

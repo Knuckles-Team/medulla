@@ -91,10 +91,7 @@ pub fn source_query_refusal(
     let failure = SourceQueryFailure::new(kind, identity, step, None)
         .or_else(|_| SourceQueryFailure::new(kind, &"0".repeat(64), step, None))
         .expect("64 zeros are a 64-hex digest");
-    format!(
-        "SOURCE_QUERY_{}: {failure}",
-        kind.to_string().to_uppercase()
-    )
+    format!("{}: {failure}", kind.code())
 }
 
 impl SourceQueryApprovalGrant {
