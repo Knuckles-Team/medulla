@@ -9,7 +9,7 @@
 //! replayed; its kept plan is dropped and the receipt says `authority_expired`. The job
 //! completes with `{ "receipts": [..] }`.
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use medulla_federation::federation::ForeignSourceRegistry;
 use medulla_federation::federation_opt::plan_evolution::{
@@ -69,14 +69,20 @@ fn policy() -> EvolutionPolicy {
 /// tenants' foreign-source registries from the shared state, evolves every candidate and
 /// finishes the job with its receipts.
 pub struct PlanEvolutionBody {
-    state: Arc<RwLock<ServerState>>,
+    state: Weak<RwLock<ServerState>>,
     runtime: tokio::runtime::Handle,
 }
 
 impl PlanEvolutionBody {
     /// A body that reads `state` on `runtime`.
+    ///
+    /// The body holds the state weakly: it is installed in a process-wide table, and a strong
+    /// clone would keep a stopped engine alive (MEDULLA-OBSERVE-R008.2).
     pub fn new(state: Arc<RwLock<ServerState>>, runtime: tokio::runtime::Handle) -> Self {
-        Self { state, runtime }
+        Self {
+            state: Arc::downgrade(&state),
+            runtime,
+        }
     }
 }
 
@@ -84,8 +90,12 @@ impl DowntimeBody for PlanEvolutionBody {
     fn step(&self, input: DowntimeStepInput<'_>) -> Result<DowntimeStep, String> {
         // The worker runs a step on a blocking thread, so waiting on the shared state here
         // never stalls the runtime's own workers.
+        let state = self
+            .state
+            .upgrade()
+            .ok_or_else(|| "UNAVAILABLE: the engine has stopped".to_string())?;
         let tenant_registries = self.runtime.block_on(async {
-            let current = self.state.read().await;
+            let current = state.read().await;
             let catalog = current.foreign_sources();
             plan_evolution::observed_tenants()
                 .into_iter()
@@ -304,14 +314,20 @@ pub fn run_planner_evolution(
 /// refits the challenger, then judges it on the shadow comparisons as the engine's own
 /// service principal and promotes it only on a passing verdict.
 pub struct PlannerEvolutionBody {
-    state: Arc<RwLock<ServerState>>,
+    state: Weak<RwLock<ServerState>>,
     runtime: tokio::runtime::Handle,
 }
 
 impl PlannerEvolutionBody {
     /// A body that reads `state` on `runtime`.
+    ///
+    /// The body holds the state weakly: it is installed in a process-wide table, and a strong
+    /// clone would keep a stopped engine alive (MEDULLA-OBSERVE-R008.2).
     pub fn new(state: Arc<RwLock<ServerState>>, runtime: tokio::runtime::Handle) -> Self {
-        Self { state, runtime }
+        Self {
+            state: Arc::downgrade(&state),
+            runtime,
+        }
     }
 }
 
@@ -320,6 +336,10 @@ impl DowntimeBody for PlannerEvolutionBody {
         let min =
             usize::try_from(medulla_server_api::knob_config::knobs().query_planner_min_records)
                 .unwrap_or(usize::MAX);
+        let state = self
+            .state
+            .upgrade()
+            .ok_or_else(|| "UNAVAILABLE: the engine has stopped".to_string())?;
         let store = medulla_exec::learned_cost::PlanRecordStore::global();
         let receipts = run_planner_evolution(store, min);
         // The worker runs a step on a blocking thread, so waiting here never stalls the
@@ -327,7 +347,7 @@ impl DowntimeBody for PlannerEvolutionBody {
         let promotion =
             self.runtime
                 .block_on(crate::planner_promotion::promote_on_shadow_evidence(
-                    &self.state,
+                    &state,
                     store,
                     min,
                 ))?;

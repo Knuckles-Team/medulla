@@ -135,11 +135,17 @@ pub fn spawn_shadow_checks(state: Arc<RwLock<ServerState>>) -> tokio::task::Join
             .view_shadow_tick_ms
             .max(1),
     );
+    // The loop holds the state weakly: it ends when the engine that owns the state is dropped,
+    // so it never keeps a stopped engine alive (MEDULLA-OBSERVE-R008.2).
+    let state = Arc::downgrade(&state);
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(period);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             interval.tick().await;
+            let Some(state) = state.upgrade() else {
+                return;
+            };
             run_tick(&state, CHECK_DEADLINE).await;
         }
     })

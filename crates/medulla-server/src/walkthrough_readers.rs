@@ -7,7 +7,7 @@
 //! synchronous. Every read is scoped by tenant: another tenant's repository or blob reads as
 //! absent.
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use medulla_server_api::state::ServerState;
 use medulla_server_api::walkthrough_readers::{BlobReader, RepositoryIndexReader};
@@ -23,23 +23,31 @@ const BRANCH_PREFIX: &str = "branch:";
 /// traits are synchronous and run inside the async `AddNode` path, where a blocking lock panics,
 /// so a lock that is not available reads as absent: the check fails closed
 /// (`WALKTHROUGH_REVISION_STALE`) and the caller retries.
+///
+/// The readers hold the state weakly: they live in the state's own seams, so a strong clone
+/// would be a reference cycle that keeps a stopped engine alive (MEDULLA-OBSERVE-R008.2). An
+/// engine that is gone reads as absent.
 fn with_state<T>(
-    state: &Arc<RwLock<ServerState>>,
+    state: &Weak<RwLock<ServerState>>,
     read: impl FnOnce(&ServerState) -> Option<T>,
 ) -> Option<T> {
-    state.try_read().ok().and_then(|guard| read(&guard))
+    let state = state.upgrade()?;
+    let guard = state.try_read().ok()?;
+    read(&guard)
 }
 
 /// Reads an artifact body from the engine blob chunk store, owned by the carrier owner scope
 /// that uploaded it.
 pub struct ServerBlobReader {
-    state: Arc<RwLock<ServerState>>,
+    state: Weak<RwLock<ServerState>>,
 }
 
 impl ServerBlobReader {
     /// A reader over the server state.
     pub fn new(state: Arc<RwLock<ServerState>>) -> Self {
-        Self { state }
+        Self {
+            state: Arc::downgrade(&state),
+        }
     }
 }
 
@@ -71,13 +79,15 @@ impl BlobReader for ServerBlobReader {
 
 /// Reads the committed repository index of the tenant's graphs.
 pub struct GraphIndexReader {
-    state: Arc<RwLock<ServerState>>,
+    state: Weak<RwLock<ServerState>>,
 }
 
 impl GraphIndexReader {
     /// A reader over the server state.
     pub fn new(state: Arc<RwLock<ServerState>>) -> Self {
-        Self { state }
+        Self {
+            state: Arc::downgrade(&state),
+        }
     }
 
     /// Run `read` over each resident graph of the tenant (`tenant__<tenant>` and every
