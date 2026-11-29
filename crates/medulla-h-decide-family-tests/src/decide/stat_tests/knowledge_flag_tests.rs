@@ -296,7 +296,14 @@ async fn flag_is_agent_asserted_and_linked_to_trace_and_correction() {
     let receipt: KnowledgeFlagReceipt = reply(&raised);
     commit(&core, &raised);
     // Every node and edge of the raise shares the one receipt id.
-    for operation in &raised.operations {
+    // The principal node the first raise creates is the shared identity the
+    // `raised_by` edge points at, not one of the flag's own nodes, so it is
+    // keyed by the principal and carries no receipt of one flag.
+    for operation in raised
+        .operations
+        .iter()
+        .filter(|operation| !operation["id"].as_str().is_some_and(|id| id.starts_with("principal:")))
+    {
         let properties = &operation["properties"];
         assert_eq!(
             properties["receipt_id"],
