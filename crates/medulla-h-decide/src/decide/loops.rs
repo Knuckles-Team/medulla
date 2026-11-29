@@ -416,6 +416,21 @@ pub mod served {
             event: EventInput,
             now_ms: u64,
         ) -> Result<MachineInstance, String> {
+            let refusal = || -> Result<String, String> {
+                let from = Self::state_of(instance)?;
+                let reason = if from.is_final() {
+                    TransitionRefusalReason::TerminalState
+                } else {
+                    TransitionRefusalReason::IllegalTransition
+                };
+                Ok(TransitionRefused {
+                    machine: LOOP_MACHINE.to_string(),
+                    from: from.stored().to_string(),
+                    event: event.name.clone(),
+                    reason,
+                }
+                .to_string())
+            };
             let outcome = self
                 .store
                 .send_event(
@@ -428,22 +443,18 @@ pub mod served {
                     StatechartError::VersionConflict { .. } => {
                         refuse(ServerErrorCode::RevisionConflict, error)
                     }
+                    // An event with no transition from the current state is a
+                    // refusal the store decides before it persists anything
+                    // (MEDULLA-ORCH-VOCAB-R750.752): the loop names it.
+                    StatechartError::InvalidTransition { ref reason, .. }
+                        if reason == medulla_statechart::NO_TRANSITION_REASON =>
+                    {
+                        refusal().unwrap_or_else(|detail| detail)
+                    }
                     other => other.to_string(),
                 })?;
             if !outcome.outcome.fired {
-                let from = Self::state_of(instance)?;
-                let reason = if from.is_final() {
-                    TransitionRefusalReason::TerminalState
-                } else {
-                    TransitionRefusalReason::IllegalTransition
-                };
-                let refused = TransitionRefused {
-                    machine: LOOP_MACHINE.to_string(),
-                    from: from.stored().to_string(),
-                    event: event.name.clone(),
-                    reason,
-                };
-                return Err(refused.to_string());
+                return Err(refusal()?);
             }
             Ok(outcome.instance)
         }
