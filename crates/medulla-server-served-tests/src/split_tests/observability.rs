@@ -48,13 +48,26 @@ impl Served {
         state.persist_dir = Some(dir.path().to_string_lossy().into_owned());
         let graphs = dir.path().join("graphs");
         std::fs::create_dir_all(&graphs).unwrap();
-        state.persistence = Some(Arc::new(
+        let backend: Arc<dyn medulla_server_api::api::persistence::PersistenceBackend> = Arc::new(
             medulla_persistence::redb_backend::RedbBackend::open(
                 graphs.to_string_lossy().into_owned(),
                 64,
             )
             .expect("open the served graph backend"),
-        ));
+        );
+        state.persistence = Some(backend.clone());
+        // Lazy startup: the registry reads a cold graph's durable material back through the
+        // backend, as the engine installs it when lazy startup is on.
+        state
+            .registry
+            .set_materializer(Arc::new(
+                medulla_persistence::read_through::BackendGraphMaterializer::new(backend.clone()),
+            ));
+        state
+            .registry
+            .set_read_through_factory(Arc::new(
+                medulla_persistence::read_through::BackendReadThroughFactory::new(backend),
+            ));
         let state = Arc::new(RwLock::new(state));
         medulla_server::seams_install::install_seams_on(&state).await;
         Self {
@@ -234,7 +247,9 @@ async fn finished_task(name: &str) -> medulla_observe::registry::tasks::TaskRow 
         }
         assert!(
             std::time::Instant::now() < deadline,
-            "task {name} did not finish within the deadline"
+            "task {name} did not finish within the deadline: {:?}; locks {:?}",
+            medulla_observe::global().get(name),
+            medulla_observe::locks().snapshot()
         );
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
@@ -1017,7 +1032,13 @@ async fn one_trace_id_follows_a_request_into_its_spawned_task() {
         )
         .await;
     std::env::remove_var("MEDULLA_LAZY_OPEN_PAGE_SIZE");
-    assert!(read.error.is_none(), "{:?}", read.error);
+    // A graph that is still paging refuses every read `PARTIAL_MATERIALIZATION`
+    // (`check_materialization_valid`): the request that opened it spawned the task either way.
+    assert!(
+        read.error.is_none() || read.error.as_deref() == Some("PARTIAL_MATERIALIZATION"),
+        "{:?}",
+        read.error
+    );
     let id = served.last_request_id();
 
     let name = format!("lazy-page-in:{graph}");
@@ -1044,7 +1065,7 @@ async fn one_trace_id_follows_a_request_into_its_spawned_task() {
     for event in &inside_task {
         let span = event
             .span_with("request_id", &id_text)
-            .expect("a task line runs inside the request's span");
+            .unwrap_or_else(|| panic!("a task line runs inside the request's span: {event:?}"));
         assert_eq!(span.field("trace_id"), Some(TRACE_HEX));
     }
     // The task's introspection row names the origin request too.
@@ -1449,7 +1470,12 @@ async fn profile_samples_the_spinning_worker() {
         report
             .stacks
             .iter()
-            .any(|stack| stack.thread.starts_with("tokio-runtime")),
+            // The Linux thread name holds 15 characters; tokio names its workers
+            // `tokio-rt-worker` (`tokio-runtime-worker` before 1.50).
+            .any(|stack| {
+                stack.thread.starts_with("tokio-rt-worker")
+                    || stack.thread.starts_with("tokio-runtime-w")
+            }),
         "the runtime workers are named by thread: {:?}",
         report
             .stacks
