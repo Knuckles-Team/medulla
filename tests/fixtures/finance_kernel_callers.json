@@ -118,6 +118,10 @@
     ],
     "callers": [
       {
+        "file": "crates/medulla-exec/src/exec/evaluate.rs",
+        "child": "MEDULLA-FINANCE-PRIMITIVES-R002.2.1.6"
+      },
+      {
         "file": "crates/medulla-finance-quant/src/quant.rs",
         "child": "MEDULLA-FINANCE-PRIMITIVES-R002.2.1.6"
       },
@@ -182,6 +186,10 @@
     ],
     "callers": [
       {
+        "file": "crates/medulla-exec/src/exec/evaluate.rs",
+        "child": "MEDULLA-FINANCE-PRIMITIVES-R002.2.1.9"
+      },
+      {
         "file": "crates/medulla-finance-market/src/market/backtest_run.rs",
         "child": "MEDULLA-FINANCE-PRIMITIVES-R002.2.1.9"
       },
@@ -245,6 +253,10 @@
       "search_best_entry_z"
     ],
     "callers": [
+      {
+        "file": "crates/medulla-exec/src/exec/evaluate.rs",
+        "child": "MEDULLA-FINANCE-PRIMITIVES-R002.2.1.12"
+      },
       {
         "file": "crates/medulla-finance-quant/src/statespace.rs",
         "child": "MEDULLA-FINANCE-PRIMITIVES-R002.2.1.12"
