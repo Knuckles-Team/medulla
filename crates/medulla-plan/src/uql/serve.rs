@@ -118,13 +118,19 @@ pub(crate) fn attach_federation_report(result: &mut UqlResult, stmt: &Statement,
         return;
     }
     match result {
-        UqlResult::Explain { stages, .. } => {
+        UqlResult::Explain {
+            stages,
+            plan_node_count,
+            ..
+        } => {
             stages.push(UqlStageReport::planned(
                 "LOCAL evaluation (per-stage reports above)".into(),
                 medulla_query_types::wire::UqlModality::Graph,
                 0.0,
             ));
             stages.extend(planned);
+            // MEDULLA-FEDERATED-QUERY-R720.6: the node count is the number of stages reported.
+            *plan_node_count = u32::try_from(stages.len()).unwrap_or(u32::MAX);
         }
         UqlResult::Profile { stages, .. } => {
             stages.push(UqlStageReport::planned(
