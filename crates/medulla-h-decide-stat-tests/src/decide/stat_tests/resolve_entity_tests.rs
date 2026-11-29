@@ -121,8 +121,25 @@ pub fn publish_acting_head(
     id: &str,
     set_threshold: f64,
 ) -> ComponentDependency {
-    let head = acting_head_body(schema_digest, set_threshold);
-    let head_digest = encode_body(&head).unwrap().content_digest;
+    publish_head_behind_receipt(
+        h,
+        id,
+        "entity pair head",
+        &acting_head_body(schema_digest, set_threshold),
+    )
+}
+
+/// Publish `head` as the decision head `id`, behind a passed evaluation
+/// receipt written for exactly its bytes: a head is admitted only when the
+/// receipt it names exists in the tenant, passed, and qualified these bytes
+/// (EH-040).
+pub fn publish_head_behind_receipt(
+    h: &Harness,
+    id: &str,
+    summary: &str,
+    head: &DecisionHeadBody,
+) -> ComponentDependency {
+    let head_digest = encode_body(head).unwrap().content_digest;
     let mut receipt = DecisionEvalReceipt {
         receipt_digest: String::new(),
         head_digest,
@@ -157,8 +174,8 @@ pub fn publish_acting_head(
     h.publish_test_component(
         id,
         AgentComponentKind::DecisionHead,
-        "entity pair head",
-        Some(&head),
+        summary,
+        Some(head),
         Some(receipt.receipt_digest.clone()),
     )
     .unwrap()
