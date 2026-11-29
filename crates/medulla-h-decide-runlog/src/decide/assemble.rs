@@ -595,8 +595,15 @@ async fn audit_scope_refusal(
                 policy_iri,
                 evidence: Default::default(),
             };
-            redb.audit_append(&medulla_kernel::persist::sanitize(graph), event)
-                .await?;
+            // The operation audit is two-phase: the reservation is appended first and the
+            // denial closes it (a close without a reservation is AUDIT_RESERVATION_REQUIRED).
+            let chain = medulla_kernel::persist::sanitize(graph);
+            let reservation = medulla_store::redb_store::OperationAuditEvent {
+                status: medulla_store::redb_store::audit_machine::AUDIT_MACHINE.initial,
+                ..event.clone()
+            };
+            redb.audit_append(&chain, reservation).await?;
+            redb.audit_append(&chain, event).await?;
         }
     }
     #[cfg(not(feature = "security"))]

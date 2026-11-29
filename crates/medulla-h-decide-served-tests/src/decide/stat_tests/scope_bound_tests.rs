@@ -63,12 +63,9 @@ fn tools_only() -> medulla_decision_types::decision::request::AssemblyRequest {
 // spec: MEDULLA-IDENTITY-R008.6
 #[tokio::test]
 async fn plan_scope_is_bounded_by_policy() {
-    use sha2::Digest;
     let verified = VerifiedRequestContext::verified_for_test_in_tenant(ASKER, TENANT);
-    let policy_iri = format!(
-        "urn:policy:run-scope:principal:sha256:{}",
-        hex::encode(sha2::Sha256::digest(ASKER.as_bytes()))
-    );
+    let policy_iri =
+        medulla_isolation::isolation::run_scope_policy_iri(&verified.principal_persistence_id());
 
     // (1) A policy that names only `tool-a` refuses a candidate set that holds `tool-b`.
     let h = harness().await;
@@ -88,7 +85,8 @@ async fn plan_scope_is_bounded_by_policy() {
 
     #[cfg(feature = "security")]
     {
-        // Exactly one operation audit event is stored, naming the tool and the policy.
+        // The two-phase operation audit stores the reservation, then the denial that closes
+        // it; the closing event names the tool and the policy.
         let backend = h
             .state
             .read()
@@ -106,8 +104,8 @@ async fn plan_scope_is_bounded_by_policy() {
                 events.push((seq, proof));
             }
         }
-        assert_eq!(events.len(), 1, "one audit event: {events:?}");
-        let line = &events[0].1.event_line;
+        assert_eq!(events.len(), 2, "reservation and denial: {events:?}");
+        let line = &events[1].1.event_line;
         assert!(line.contains("|op=AgentAssemble|"), "{line}");
         assert!(line.contains("|subject_iri=tool-b"), "{line}");
         assert!(
@@ -133,7 +131,8 @@ async fn plan_scope_is_bounded_by_policy() {
         "admission passed: {result:?}"
     );
 
-    // (3) Another tenant with no policy node in its scope is refused by the empty bound.
+    // (3) A graph with no policy node in its scope is refused by the empty bound. (A request
+    // for another tenant is refused earlier: an assembly tenant must match the verified tenant.)
     let isolated = harness().await;
     publish(
         &isolated.store,
@@ -141,8 +140,7 @@ async fn plan_scope_is_bounded_by_policy() {
         ("tool-a", AgentComponentKind::Tool),
         None,
     );
-    let other = VerifiedRequestContext::verified_for_test_in_tenant(ASKER, "tenant-other");
-    let refusal = assemble_with_policy(&isolated, &other, None, tools_only())
+    let refusal = assemble_with_policy(&isolated, &verified, None, tools_only())
         .await
         .expect_err("an empty bound refuses every tool");
     assert!(refusal.starts_with("SCOPE_EXCEEDS_POLICY"), "{refusal}");
