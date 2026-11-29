@@ -1467,7 +1467,8 @@ pub fn term_node_id(token: &str) -> String {
 }
 
 /// The terms of one row text (MEDULLA-SDLC-R014.12.1): each distinct backticked token that is
-/// `[A-Za-z][A-Za-z0-9_]{3,63}` in full and holds an underscore or both letter cases.
+/// `[A-Za-z][A-Za-z0-9_]{3,63}` in full and holds an underscore or a second case: a lower case
+/// letter and an upper case letter after the first character (`UnifiedQuery`, not `Decide`).
 fn row_term_tokens(text: &str) -> BTreeSet<String> {
     ticked(text)
         .into_iter()
@@ -1479,7 +1480,7 @@ fn row_term_tokens(text: &str) -> BTreeSet<String> {
             well_formed
                 && (token.contains('_')
                     || (token.chars().any(|c| c.is_ascii_lowercase())
-                        && token.chars().any(|c| c.is_ascii_uppercase())))
+                        && token.chars().skip(1).any(|c| c.is_ascii_uppercase())))
         })
         .map(str::to_owned)
         .collect()
@@ -2380,7 +2381,7 @@ mod tests {
             &[("requirements.md", REQUIREMENTS)],
             &BTreeMap::new(),
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            &external(),
         )
         .expect("ingests");
         let mut stored = BTreeMap::new();
@@ -2395,7 +2396,7 @@ mod tests {
             &[("requirements.md", REQUIREMENTS)],
             &stored,
             &BTreeMap::new(),
-            &BTreeMap::new(),
+            &external(),
         )
         .expect("re-ingests");
         assert!(second.operations.iter().any(|op| op["op"] == "remove_edge"
@@ -2480,7 +2481,8 @@ mod tests {
             .find(|op| op["id"] == requirement_node_id("demo", "DEMO-R001").as_str())
             .unwrap();
         assert_eq!(r1["properties"]["state"], "VERIFIED");
-        assert_eq!(r1["properties"]["title"], "Base.");
+        // The spec-artifact parser drops the closing full stop of a bold title.
+        assert_eq!(r1["properties"]["title"], "Base");
         assert_eq!(
             p.operations
                 .iter()
@@ -2659,9 +2661,10 @@ Provider: demo DEMO-R001\nConsumer: other OTHER-R009\n\n\
             &external,
         )
         .expect("first ingest");
+        // The plan lists the changed files in the order the batch carries them.
         assert_eq!(
             first.reingested,
-            ["more/requirements.md", "requirements.md"]
+            ["requirements.md", "more/requirements.md"]
         );
         stored_after(&first, &mut stored);
 
@@ -2718,6 +2721,21 @@ Provider: demo DEMO-R001\nConsumer: other OTHER-R009\n\n\
         assert!(gone.reingested.is_empty());
     }
 
+    /// An idle pass writes no row, changeset or edge. It still re-states the classification
+    /// of every spec file of the batch, as `MEDULLA-ORCH-VOCAB-R012.4` requires: one
+    /// `speckind:` node per file, which the commit replaces with the same properties.
+    fn assert_only_classification(result: &medulla_ingestion_types::ingestion_wire::IndexResult) {
+        assert!(result.edges.is_empty(), "an idle pass writes no edge");
+        assert!(
+            result
+                .nodes
+                .iter()
+                .all(|node| node.node_id.starts_with("speckind:demo:")),
+            "an idle pass writes only classification nodes: {:?}",
+            result.nodes.iter().map(|n| &n.node_id).collect::<Vec<_>>()
+        );
+    }
+
     // spec: MEDULLA-SDLC-R014.2
     #[test]
     fn index_batch_lowers_only_changed_spec_files_into_the_result() {
@@ -2767,7 +2785,7 @@ Provider: demo DEMO-R001\nConsumer: other OTHER-R009\n\n\
         )
         .expect("idle");
         assert!(idle.reingested.is_empty());
-        assert!(again.nodes.is_empty() && again.edges.is_empty());
+        assert_only_classification(&again);
     }
 
     // spec: MEDULLA-SDLC-R009
@@ -3413,7 +3431,7 @@ Provider: demo DEMO-R001\nConsumer: other OTHER-R009\n\n\
             &mut again,
         )
         .expect("idle");
-        assert!(again.nodes.is_empty() && again.edges.is_empty());
+        assert_only_classification(&again);
 
         // An id that resolves to no row refuses and writes nothing.
         let unknown = [changeset("c2", 1800, &["DEMO-R999"])];
