@@ -11,7 +11,16 @@
 //! section is read. Only metrics tokio stabilizes are read: the worker count, the global queue
 //! depth, each worker's total busy duration and park count. Metrics that need
 //! `tokio_unstable` (local queue depth, blocking-pool counts) are not reported at all.
+//!
+//! Tokio adds a worker's busy time only when the worker ends a batch of polls, so a task that
+//! never yields (the spinning loop this section exists to find) adds nothing while it spins.
+//! On Linux the sampler therefore also reads the CPU time of the runtime's worker threads from
+//! `/proc/self/task` and reports, per worker, the larger of the two busy ratios. The stable
+//! metrics do not name a worker's thread, so threads map to workers in thread-id order (the
+//! order tokio starts them); when the process holds more worker threads than this runtime has
+//! workers (several runtimes), the busiest threads are reported.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -46,8 +55,90 @@ pub struct RuntimeSnapshot {
     pub global_queue_depth: usize,
 }
 
+/// The thread names (the Linux `comm`, 15 characters at most) of tokio's runtime workers.
+const WORKER_THREAD_PREFIXES: [&str; 2] = ["tokio-rt-worker", "tokio-runtime-w"];
+/// Linux `USER_HZ`: the unit of the CPU times in `/proc/<pid>/task/<tid>/stat`.
+const CLOCK_TICKS_PER_SECOND: f64 = 100.0;
+
+/// Total CPU time (user plus system) of each runtime worker thread, by thread id, ascending.
+#[cfg(target_os = "linux")]
+fn worker_thread_cpu() -> Vec<(u32, Duration)> {
+    let Ok(entries) = std::fs::read_dir("/proc/self/task") else {
+        return Vec::new();
+    };
+    let mut threads = Vec::new();
+    for entry in entries.flatten() {
+        let Some(tid) = entry.file_name().to_str().and_then(|t| t.parse::<u32>().ok()) else {
+            continue;
+        };
+        let Ok(comm) = std::fs::read_to_string(entry.path().join("comm")) else {
+            continue;
+        };
+        if !WORKER_THREAD_PREFIXES
+            .iter()
+            .any(|prefix| comm.trim().starts_with(prefix))
+        {
+            continue;
+        }
+        let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) else {
+            continue;
+        };
+        // The command is in parentheses and may hold spaces: the fields count from its end.
+        let Some((_, rest)) = stat.rsplit_once(')') else {
+            continue;
+        };
+        let fields: Vec<&str> = rest.split_whitespace().collect();
+        // After the command: state is field 0, utime is 11 and stime is 12.
+        let ticks = |i: usize| fields.get(i).and_then(|v| v.parse::<f64>().ok());
+        if let (Some(user), Some(system)) = (ticks(11), ticks(12)) {
+            threads.push((
+                tid,
+                Duration::from_secs_f64((user + system) / CLOCK_TICKS_PER_SECOND),
+            ));
+        }
+    }
+    threads.sort_by_key(|(tid, _)| *tid);
+    threads
+}
+
+#[cfg(not(target_os = "linux"))]
+fn worker_thread_cpu() -> Vec<(u32, Duration)> {
+    Vec::new()
+}
+
+/// The busy ratio of each runtime worker thread over `wall`, by thread id, ascending.
+fn cpu_ratios(
+    now: &[(u32, Duration)],
+    start: &HashMap<u32, Duration>,
+    wall: f64,
+) -> Vec<(u32, f64)> {
+    now.iter()
+        .map(|(tid, cpu)| {
+            let before = start.get(tid).copied().unwrap_or(*cpu);
+            let ratio = if wall <= 0.0 {
+                0.0
+            } else {
+                (cpu.saturating_sub(before).as_secs_f64() / wall).clamp(0.0, 1.0)
+            };
+            (*tid, ratio)
+        })
+        .collect()
+}
+
+/// The thread ratios as one ratio per worker: in thread-id order when the counts match, else
+/// the busiest threads first.
+fn per_worker(mut threads: Vec<(u32, f64)>, workers: usize) -> Vec<f64> {
+    if threads.len() != workers {
+        threads.sort_by(|a, b| b.1.total_cmp(&a.1));
+    }
+    let mut ratios: Vec<f64> = threads.into_iter().map(|(_, ratio)| ratio).collect();
+    ratios.resize(workers, 0.0);
+    ratios
+}
+
 struct State {
     started: Instant,
+    cpu_at_start: HashMap<u32, Duration>,
     busy_at_start: Vec<Duration>,
     last: Option<Vec<f64>>,
     previous: Option<Vec<f64>>,
@@ -99,10 +190,12 @@ impl RuntimeSampler {
             .map(|index| metrics.worker_total_busy_duration(index))
             .collect();
         let now = Instant::now();
+        let cpu_now = worker_thread_cpu();
         let spin = self.spin_busy_ratio();
         let mut guard = self.state.lock();
         let state = guard.get_or_insert_with(|| State {
             started: now,
+            cpu_at_start: cpu_now.iter().copied().collect(),
             busy_at_start: busy.clone(),
             last: None,
             previous: None,
@@ -110,6 +203,7 @@ impl RuntimeSampler {
         if state.busy_at_start.len() != workers {
             *state = State {
                 started: now,
+                cpu_at_start: cpu_now.iter().copied().collect(),
                 busy_at_start: busy.clone(),
                 last: None,
                 previous: None,
@@ -118,14 +212,17 @@ impl RuntimeSampler {
         let elapsed = now.duration_since(state.started);
         let ratios_over = |state: &State| -> Vec<f64> {
             let wall = elapsed.as_secs_f64();
+            let cpu = per_worker(cpu_ratios(&cpu_now, &state.cpu_at_start, wall), workers);
             busy.iter()
                 .zip(&state.busy_at_start)
-                .map(|(now_busy, start_busy)| {
-                    if wall <= 0.0 {
+                .zip(cpu)
+                .map(|((now_busy, start_busy), cpu_ratio)| {
+                    let tokio_ratio = if wall <= 0.0 {
                         0.0
                     } else {
                         (now_busy.saturating_sub(*start_busy).as_secs_f64() / wall).clamp(0.0, 1.0)
-                    }
+                    };
+                    tokio_ratio.max(cpu_ratio)
                 })
                 .collect()
         };
@@ -135,6 +232,7 @@ impl RuntimeSampler {
             state.last = Some(ratios);
             state.started = now;
             state.busy_at_start = busy.clone();
+            state.cpu_at_start = cpu_now.iter().copied().collect();
         }
         let reported = match &state.last {
             Some(last) => last.clone(),
