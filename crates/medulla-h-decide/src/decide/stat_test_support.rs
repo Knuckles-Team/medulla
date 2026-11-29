@@ -124,6 +124,18 @@ impl Harness {
                 Arc::new(cas),
             ))));
         }
+        // The request graph every served family reads (MEDULLA-DECISION-ENGINE-R652.9): a
+        // harness opens with it registered, as a served engine does.
+        if server.registry.get("default").is_none() {
+            server
+                .registry
+                .create_graph(
+                    "default",
+                    medulla_protocol_types::protocol::GraphType::Global,
+                    None,
+                )
+                .unwrap();
+        }
         let state = Arc::new(RwLock::new(server));
         let store = state.write().await.ensure_agent_library().unwrap();
         Self {

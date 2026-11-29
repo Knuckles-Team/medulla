@@ -8,9 +8,8 @@ use medulla_agent_types::agent_guardrail::RuleInvariant;
 use medulla_decision_stats_records::decision::correction::commit_correction;
 use medulla_h_decide_base::decide::planned_write::PlannedWrite;
 use medulla_h_decide_learning::decide::correction::handle_correction_record;
+use medulla_h_decide_stat_tests::decide::stat_tests::rule_promotion_tests::publish_invariant;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_persistence_records::agent_component::test_component_draft;
-use medulla_persistence_records::agent_fixtures::mutation_context;
 use medulla_protocol_types::protocol::ResultPayload;
 use serde_json::Value;
 use {
@@ -132,30 +131,6 @@ fn commit(core: &medulla_graph_core::graph::GraphCore, write: &PlannedWrite) {
             other => panic!("unexpected operation {other}"),
         }
     }
-}
-
-fn publish_invariant(h: &Harness, invariant: &RuleInvariant) {
-    let mut draft = test_component_draft(TENANT, &invariant.invariant_iri);
-    draft.kind = AgentComponentKind::RuleInvariant;
-    draft.attributes = invariant.to_attributes();
-    h.store
-        .publish_component(
-            AgentComponentPublishRequest {
-                context: mutation_context(
-                    &h.store,
-                    TENANT,
-                    &format!("invariant-{}", invariant.invariant_iri),
-                    1,
-                    0,
-                    "agent-component:publish",
-                ),
-                evaluation_receipt_digest: None,
-                component: draft,
-                body: None,
-            },
-            None,
-        )
-        .expect("invariant publishes");
 }
 
 fn record(c: CorrectionInput) -> CorrectionOp {
@@ -299,6 +274,7 @@ async fn correction_refusals_commit_nothing() {
     assert!(rule_id.starts_with("sha256:"), "{rule_id}");
     publish_invariant(
         &h,
+        TENANT,
         &RuleInvariant {
             invariant_iri: "inv:no-such-rule".into(),
             forbidden_rule_id: rule_id.clone(),
@@ -310,6 +286,7 @@ async fn correction_refusals_commit_nothing() {
     // The same rule text under a task class the invariant does not govern is not refused.
     publish_invariant(
         &h,
+        TENANT,
         &RuleInvariant {
             invariant_iri: "inv:other-class".into(),
             forbidden_rule_id: commit_correction(&stored(correction("c5", ACTION, "other text")))

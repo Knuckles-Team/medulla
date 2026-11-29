@@ -224,10 +224,12 @@ pub fn same_answer(record: &StatisticalDecisionRecord, replayed: &Executed, deri
 }
 
 pub fn require_supported_replay(record: &StatisticalDecisionRecord) -> Result<(), String> {
-    // A harness_config record carries its evidence as its answer; it replays
-    // through its own re-derivation, never through the score replay.
-    if (record.answer.is_some() && record.question.kind != QuestionKind::HarnessConfig)
-        || record.question.kind == medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind::TaskPlan
+    // Only a task plan is evaluate-only: it is never logged, so it has no score
+    // replay. Every other family's typed answer (a promotion verdict, a triage
+    // decision, a harness_config record's evidence) replays through its own
+    // family conclusion or re-derivation.
+    if record.question.kind == QuestionKind::TaskPlan
+        || matches!(&record.answer, Some(medulla_decision_types::decision::statistical::outcome::FamilyAnswer::TaskPlan(_)))
     {
         return Err(refusal(
             StatisticalErrorCode::ParameterInvalid,
@@ -330,6 +332,30 @@ pub fn replay_feedback_loop(
     Ok(record.clone())
 }
 
+/// The declared options an advisory conclusion scored. The record keeps the
+/// declaration only by digest, but a family that concludes from its parameters
+/// alone (a promotion, a placement plan) declares exactly the option ids it
+/// scored, so replay re-declares those ids and no other attribute.
+fn declared_options_of(
+    outcome: &StatisticalOutcome,
+) -> medulla_types::contract::BoundedVec<medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption, 64> {
+    use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
+    let StatisticalOutcome::Advisory { scores, .. } = outcome else {
+        return medulla_types::contract::BoundedVec::default();
+    };
+    let options = scores
+        .as_slice()
+        .iter()
+        .map(|scored| DeclaredOption {
+            option_id: scored.option_id.clone(),
+            classification: medulla_types::contract::BoundedVec::default(),
+            numbers: medulla_types::contract::BoundedVec::default(),
+            texts: medulla_types::contract::BoundedVec::default(),
+        })
+        .collect();
+    medulla_types::contract::BoundedVec::new(options).unwrap_or_default()
+}
+
 /// The request a logged record was decided from, as far as its stored inputs
 /// carry it: the question, pins, policy and parameters. Declared options are
 /// stored only by digest, so none are rebuilt.
@@ -343,7 +369,7 @@ pub fn replay_request(
         tenant_id: record.tenant_id.clone(),
         question: record.question.clone(),
         candidates: CandidateSource::Declared {
-            options: BoundedVec::default(),
+            options: declared_options_of(&record.outcome),
         },
         feature_schema: inputs.feature_schema.clone(),
         head: inputs.head.clone(),

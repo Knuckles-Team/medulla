@@ -240,7 +240,7 @@ async fn activation_refuses_contradiction_and_stale_review() {
         forbidden_rule_id: "policy-no-secrets".to_string(),
         on_class: SCOPE.to_string(),
     };
-    publish_invariant(&h, TENANT, 1, &forbids);
+    publish_invariant(&h, TENANT, &forbids);
     let moved = check_activation(&h.store, TENANT, &stored, Some(&target)).unwrap_err();
     assert_eq!(moved.code, "POLICY_REVIEW_STALE");
 
@@ -435,7 +435,7 @@ async fn reviewed_set_promotes_through_decide_and_moves_the_pointer() {
         forbidden_rule_id: "policy-no-force-push".to_string(),
         on_class: SCOPE.to_string(),
     };
-    publish_invariant(&h, TENANT, 2, &forbids);
+    publish_invariant(&h, TENANT, &forbids);
     let generation = invariant_generation(&h.store, TENANT).unwrap();
     let forbidden = review(
         &second_set,

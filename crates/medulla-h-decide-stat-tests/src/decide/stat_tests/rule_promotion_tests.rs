@@ -25,7 +25,11 @@ pub(super) fn invariant(iri: &str, forbidden: &str) -> RuleInvariant {
     }
 }
 
-pub fn publish_invariant(h: &Harness, tenant: &str, nonce: u8, invariant: &RuleInvariant) {
+pub fn publish_invariant(h: &Harness, tenant: &str, invariant: &RuleInvariant) {
+    // The harness hands out attempt nonces; a fixed one collides with the nonce of an
+    // earlier harness publish, which the store refuses as a replay.
+    let nonce = h.nonce.get();
+    h.nonce.set(nonce + 1);
     let mut draft = test_component_draft(tenant, &invariant.invariant_iri);
     draft.kind = AgentComponentKind::RuleInvariant;
     draft.attributes = invariant.to_attributes();
@@ -107,20 +111,17 @@ async fn attach_point_reads_published_invariants() {
     publish_invariant(
         &h,
         TENANT,
-        1,
         &invariant("inv:b-no-skip-review", "rule:skip-review"),
     );
     publish_invariant(
         &h,
         TENANT,
-        2,
         &invariant("inv:a-no-unaudited", "rule:unaudited"),
     );
     // Another tenant's invariant forbids a rule this tenant may promote.
     publish_invariant(
         &h,
         FOREIGN,
-        3,
         &invariant("inv:foreign", "rule:foreign-only"),
     );
 
@@ -187,7 +188,6 @@ async fn contradicting_rule_is_rejected_and_compatible_rule_promotes() {
     publish_invariant(
         &h,
         TENANT,
-        1,
         &invariant("inv:review-required", "rule:skip-review"),
     );
     // The first contradicted invariant, in invariant order, is the one named,
@@ -195,7 +195,6 @@ async fn contradicting_rule_is_rejected_and_compatible_rule_promotes() {
     publish_invariant(
         &h,
         TENANT,
-        2,
         &invariant("inv:z-also-review", "rule:skip-review"),
     );
 
@@ -285,7 +284,6 @@ async fn rejected_rule_is_audited_not_active() {
     publish_invariant(
         &h,
         TENANT,
-        1,
         &invariant("inv:review-required", "rule:skip-review"),
     );
 
@@ -386,7 +384,7 @@ fn revoke_op(rule_id: &str, version: u64) -> DecisionLogOp {
 async fn rule_versions_move_through_approval_supersession_and_revocation() {
     use medulla_agent_types::agent_guardrail::RuleLifecycle;
     let h = Harness::new().await;
-    publish_invariant(&h, TENANT, 1, &invariant("inv:no-skip", "rule:skip"));
+    publish_invariant(&h, TENANT, &invariant("inv:no-skip", "rule:skip"));
 
     // A proposal stays Proposed, bound to its run output.
     let v1 = rule_op(&h, "governor", propose_op("rule:tier", OUTPUT_A, None))
