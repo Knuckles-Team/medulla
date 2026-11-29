@@ -1176,6 +1176,9 @@ mod tests {
         );
     }
 
+    /// A content digest as `ContentVersion` validation requires: 64 hexadecimal characters.
+    const PRIOR_DIGEST: &str = "ab01ab01ab01ab01ab01ab01ab01ab01ab01ab01ab01ab01ab01ab01ab01ab01";
+
     /// A quarantine prepared for the fixture batch, with the stream's prior checkpoint.
     fn quarantine_fixture() -> (
         medulla_source_types::source_ingestion::SourceIngestionBatch,
@@ -1187,6 +1190,18 @@ mod tests {
         let batch = medulla_source_types::source_ingestion::fixtures::request()
             .as_batch()
             .clone();
+        // A quarantined batch may carry features; the quarantine drops them.
+        let mut batch = batch;
+        batch.features = medulla_source_types::source_ingestion::SourceFeatures::new(vec![
+            medulla_source_types::source_ingestion::SourceFeature {
+                feature_id: "feature-1".into(),
+                object_id: "source:not-written".into(),
+                kind: "media_derivation".into(),
+                value_msgpack: vec![0x80],
+                model_version: "m-1".into(),
+            },
+        ])
+        .unwrap();
         let digest = SourceIngestionRequest::new(batch.clone())
             .unwrap()
             .batch_digest()
@@ -1216,7 +1231,7 @@ mod tests {
                 dead_letter: None,
                 drift_evidence: None,
                 stream_object_id: crate::source_ingestion::source_marker_id("t", &batch).unwrap(),
-                previous_stream_digest: Some("prior-digest".into()),
+                previous_stream_digest: Some(PRIOR_DIGEST.into()),
                 prior_accepted_checkpoint: Some(batch.provider_checkpoint.clone()),
                 committed_graph_version: 5,
             },
@@ -1265,7 +1280,7 @@ mod tests {
         assert_eq!(envelope.policies.len(), 2);
         assert_eq!(
             envelope.content_version.previous_digest.as_deref(),
-            Some("prior-digest")
+            Some(PRIOR_DIGEST)
         );
         // No accepted projection, and the prior accepted checkpoint is kept.
         assert!(prepared.raw_admissions.is_empty());

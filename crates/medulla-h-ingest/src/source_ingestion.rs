@@ -3519,6 +3519,20 @@ fn build_envelope(
     batch_id: &str,
     contents: EnvelopeContents,
 ) -> Result<medulla_protocol_types::change_envelope::ChangeEnvelope, String> {
+    let envelope = assemble_envelope(batch, batch_id, contents)?;
+    envelope.validate()?;
+    Ok(envelope)
+}
+
+/// The envelope of a batch before it is validated. A quarantine takes it to drop the
+/// batch's features first: they name records the quarantine never writes, so they carry no
+/// policy and would refuse validation (MEDULLA-INGEST-WORKER-R003.10.1).
+#[cfg(all(feature = "redb", feature = "blob"))]
+fn assemble_envelope(
+    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch_id: &str,
+    contents: EnvelopeContents,
+) -> Result<medulla_protocol_types::change_envelope::ChangeEnvelope, String> {
     let EnvelopeContents {
         batch_digest,
         mutation,
@@ -3595,7 +3609,6 @@ fn build_envelope(
         commit_seq: None,
         commit_descriptor_ref: None,
     };
-    envelope.validate()?;
     Ok(envelope)
 }
 
@@ -3960,7 +3973,7 @@ fn quarantine_prepared(
         policy(&stream_object_id, tenant, &subject, mapping_revision),
         policy(&node_id, tenant, &subject, mapping_revision),
     ];
-    let mut envelope = build_envelope(
+    let mut envelope = assemble_envelope(
         batch,
         batch_id,
         EnvelopeContents {
