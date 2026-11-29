@@ -457,6 +457,33 @@ async fn served_methods_enqueue_claim_and_ack_behind_their_scopes() {
     );
     let graph = "r072-served";
 
+    // A claim is admitted only for a live registered worker
+    // (MEDULLA-INGEST-WORKER-R604.3), so the served worker registers first.
+    let registered = test_support::dispatch(
+        &state,
+        test_support::request(
+            SECRET,
+            100,
+            graph,
+            Method::WorkerRegister {
+                registration: WorkerRegistration {
+                    worker_id: "w1".into(),
+                    host_iri: "host:served".into(),
+                    cores: 8,
+                    memory_bytes: 8 * 1024 * 1024 * 1024,
+                    lanes_supported: ["general".to_string()].into(),
+                },
+            },
+        ),
+    )
+    .await;
+    assert!(
+        registered.error.is_none(),
+        "{:?} {:?}",
+        registered.error,
+        registered.error_detail
+    );
+
     let enqueue_method = Method::TaskQueueEnqueue {
         queue: "ingest.scan".into(),
         kind: "scan".into(),
