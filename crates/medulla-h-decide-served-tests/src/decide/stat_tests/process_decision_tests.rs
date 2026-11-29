@@ -163,8 +163,7 @@ async fn seal_branch_plan(h: &Harness) -> String {
             step("fork", &["start"], serde_json::json!({"branch": {
                 "kind": "exclusive",
                 "arms": [
-                    {"target_task_id": "x", "condition": {"decision_iri": DECISION}},
-                    {"target_task_id": "y"}
+                    {"target_task_id": "x", "condition": {"decision_iri": DECISION}}
                 ],
                 "default_arm": "y"}})),
             step("x", &["fork"], none.clone()),

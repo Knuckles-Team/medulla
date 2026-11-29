@@ -127,6 +127,23 @@ pub fn publish_with(
         draft.facts = AgentComponentFacts::Opaque;
     }
     tweak(&mut draft);
+    // A pinned system prompt publishes with the holder of its staged body
+    // (MEDULLA-TYPED-PACKS-R002.7): the entry is its component's first revision.
+    let staged = match &draft.facts {
+        AgentComponentFacts::SystemPrompt {
+            body_sha256: Some(hex),
+            ..
+        } => Some(medulla_persistence_records::connector_pack::commit::ConnectorPackHolderCommit {
+            body_sha256: medulla_types::contract::Digest256::parse(hex).expect("pinned body digest"),
+            component_id: draft.component_id.clone(),
+            entry_revision: 1,
+            row: medulla_persistence_records::connector_pack::ConnectorPackBodyHolderRow {
+                engine_manifest_digest: format!("sha256:{}", "2".repeat(64)),
+                length: 12,
+            },
+        }),
+        _ => None,
+    };
     store
         .publish_component(
             AgentComponentPublishRequest {
@@ -142,7 +159,7 @@ pub fn publish_with(
                 component: draft,
                 body: None,
             },
-            None,
+            staged,
         )
         .expect("publishes");
 }
@@ -326,7 +343,8 @@ pub async fn assemble_with_policy(
         request,
     )
     .await;
-    if let Some(error) = response.error {
+    // The wire separates the refusal's code from its detail; a test reads both.
+    if let Some(error) = response.refusal_text() {
         return Err(error);
     }
     match response.result {
