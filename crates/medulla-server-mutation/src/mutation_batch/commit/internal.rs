@@ -597,6 +597,19 @@ pub(super) fn apply_projectable_method(core: &GraphCore, method: &Method) -> Res
             Ok(())
         }
         Method::FromMsgpack { msgpack } => core.from_msgpack(msgpack),
+        // Vectors live in the semantic store beside the snapshot; the committed row delta
+        // carries them, so the staged image must hold them for its digest to match.
+        Method::AddEmbedding { node_id, embedding } => {
+            if embedding.is_empty() || embedding.iter().any(|x| !x.is_finite()) {
+                return Err(format!(
+                    "embedding for '{node_id}' is not a finite vector"
+                ));
+            }
+            core.semantic_store
+                .write()
+                .add_embedding(node_id.clone(), embedding.clone())
+                .map_err(|error| format!("embedding for '{node_id}': {error}"))
+        }
         #[cfg(feature = "epistemic")]
         Method::RecomputeMaterialization { .. } => Ok(()),
         _ => Err("internal graph MutationBatch contains a non-projectable method".to_string()),

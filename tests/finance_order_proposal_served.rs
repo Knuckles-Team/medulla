@@ -250,9 +250,12 @@ impl Served {
 
     async fn refused(&mut self, response: Response, code: &str, before: &str) {
         let detail = response.error_detail.clone().unwrap_or_default();
+        // The served refusal carries its registered code in `error` and its prose in
+        // `error_detail`; the code is not repeated inside the detail.
         assert!(
-            response.error.is_some() && detail.contains(code),
-            "expected {code}, got {detail}"
+            response.error.as_deref() == Some(code) || detail.contains(code),
+            "expected {code}, got {:?}: {detail}",
+            response.error
         );
         assert_eq!(self.nodes().await, before, "{code} must write nothing");
     }
@@ -562,11 +565,7 @@ async fn promoted_receipt_reads_back_and_an_unpromoted_proposal_is_not_found() {
     };
     let before_promotion = served.call(read_request("prop1")).await;
     assert!(
-        before_promotion
-            .error_detail
-            .clone()
-            .unwrap_or_default()
-            .contains("ORDER_RECEIPT_NOT_FOUND"),
+        before_promotion.error.as_deref() == Some("ORDER_RECEIPT_NOT_FOUND"),
         "{:?}",
         before_promotion.error_detail
     );
@@ -578,8 +577,5 @@ async fn promoted_receipt_reads_back_and_an_unpromoted_proposal_is_not_found() {
     let answered: OrderPromoteResult = body(&read);
     assert_eq!(answered, written);
     let unknown = served.call(read_request("nope")).await;
-    assert!(unknown
-        .error_detail
-        .unwrap_or_default()
-        .contains("ORDER_RECEIPT_NOT_FOUND"));
+    assert_eq!(unknown.error.as_deref(), Some("ORDER_RECEIPT_NOT_FOUND"));
 }

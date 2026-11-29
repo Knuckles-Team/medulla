@@ -506,6 +506,8 @@ closed_error_codes! {
         PromoteReceiptIncomplete => "PROMOTE_RECEIPT_INCOMPLETE",
         OrderPromotionVetoed => "ORDER_PROMOTION_VETOED",
         PromoteWriteFailed => "PROMOTE_WRITE_FAILED",
+        // MEDULLA-FINANCE-PRIMITIVES-R015.1.4: a receipt read of an unpromoted, unknown or foreign proposal.
+        OrderReceiptNotFound => "ORDER_RECEIPT_NOT_FOUND",
         FinanceRecordVersionUnknown => "FINANCE_RECORD_VERSION_UNKNOWN",
         BatchTooLarge => "BATCH_TOO_LARGE",
         ForeignReadColumnCollision => "FOREIGN_READ_COLUMN_COLLISION",

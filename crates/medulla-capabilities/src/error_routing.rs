@@ -841,8 +841,30 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "MEMSYNC_CONTENT_MALFORMED",
             "MEMSYNC_CONTENT_TOO_LARGE",
             "MEMSYNC_DIGEST_MISMATCH",
+            "MEMSYNC_INCARNATION_EXPIRED",
             "MEMSYNC_NOT_AVAILABLE",
+            "MEMSYNC_RETENTION_EXHAUSTED",
+            "MEMSYNC_STORAGE_UNAVAILABLE",
             "MEMSYNC_VERSION_MALFORMED",
+            // MEDULLA-DURABLE-KERNEL-R863 / MEDULLA-DECISION-ENGINE-R141.104: the admission
+            // gate over a rewrite or consolidation.
+            "MEMORY_RECEIPT_NOT_ADMIT",
+            "MEMORY_RECEIPT_REQUIRED",
+            "MEMORY_RECEIPT_STALE",
+            // MEDULLA-DECISION-ENGINE-R149.4: the search-state body refusals.
+            "SEARCH_STATE_INCOMPLETE",
+            "SEARCH_STATE_MALFORMED",
+            "SEARCH_STATE_REVISION_MISMATCH",
+            "SEARCH_STATE_TOO_LARGE",
+        ],
+    ),
+    // MEDULLA-DECISION-ENGINE-R141.104: a consolidation is gated by an admit receipt.
+    (
+        "Consolidate",
+        &[
+            "MEMORY_RECEIPT_NOT_ADMIT",
+            "MEMORY_RECEIPT_REQUIRED",
+            "MEMORY_RECEIPT_STALE",
         ],
     ),
     // MEDULLA-INGEST-WORKER-R913.2: a graph with no admitted ontology refuses the slice.
