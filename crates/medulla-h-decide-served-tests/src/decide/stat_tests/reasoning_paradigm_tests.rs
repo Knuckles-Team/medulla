@@ -89,8 +89,15 @@ async fn legal_set_then_rank_and_abstain() {
         .map(|scored| scored.option_id.as_str())
         .collect();
     assert_eq!(order, ["rules", "statistical"]);
-    let facts: Vec<&str> = record
+    // The row lists the family's own premises, all with subject
+    // `reasoning_paradigm`; the pipeline's shared premises (context digest,
+    // schema, policy, knobs, declared options) carry other subjects.
+    let family_premises: Vec<_> = record
         .premises
+        .iter()
+        .filter(|premise| premise.subject == "reasoning_paradigm")
+        .collect();
+    let facts: Vec<&str> = family_premises
         .iter()
         .map(|premise| premise.fact.as_str())
         .collect();
@@ -105,8 +112,7 @@ async fn legal_set_then_rank_and_abstain() {
             "paradigm_legal:statistical",
         ]
     );
-    assert!(record
-        .premises
+    assert!(family_premises
         .iter()
         .all(|premise| premise.class == PremiseClass::Observation));
 
