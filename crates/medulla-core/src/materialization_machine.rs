@@ -248,12 +248,32 @@ mod tests {
             ("registry/material.rs", include_str!("registry/material.rs")),
         ] {
             let test_start = source.find("#[cfg(test)]").unwrap_or(source.len());
+            // `apply_phase` is the entity's one writer: it stores what
+            // `MaterializationPhase::apply` returned and nothing else.
+            let mut in_writer = false;
             for (number, line) in source[..test_start].lines().enumerate() {
                 let code = line.trim_start();
+                if code.starts_with("pub(crate) fn apply_phase") {
+                    in_writer = true;
+                }
+                if in_writer {
+                    if line == "    }" {
+                        in_writer = false;
+                    }
+                    continue;
+                }
                 assert!(
                     !code.contains(".phase =") || code.contains("=="),
                     "{file}:{} assigns the phase directly: {code}",
                     number + 1
+                );
+            }
+            if file == "registry.rs" {
+                assert!(
+                    source.contains(
+                        ".phase\n            .apply(event, MaterializationFacts { indexes_valid })"
+                    ),
+                    "the one writer stores the result of the transition function"
                 );
             }
         }
