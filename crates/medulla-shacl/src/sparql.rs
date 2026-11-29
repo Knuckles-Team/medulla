@@ -21,11 +21,11 @@
 //! `isBlank`/`isLiteral`/`isNumeric`/`bound`/`lang`/`langMatches`/`datatype`/`str`/
 //! `regex`/`contains`/`strStarts`/`strEnds`/`ucase`/`lcase`/`strlen`, `=`/
 //! `sameTerm`/`<`/`<=`/`>`/`>=`/`IN`, `&&`/`||`/`!`), integer `+`/`-`/`*`, and
-//! `GROUP BY`/`HAVING` with the `COUNT` aggregate (the concentration shape of
+//! property paths (`+ * ? / ^ |`, negated sets; step-budgeted), `EXISTS`/`NOT EXISTS`, and `GROUP BY`/`HAVING` with the `COUNT` aggregate (the concentration shape of
 //! MEDULLA-DECISION-ENGINE-R173.3 counts shipped edits against a policy minimum).
 //! Constructs the SHACL-SPARQL spec explicitly permits an implementation to
 //! decline — aggregates other than `COUNT`, `MINUS`, `VALUES`, non-`SILENT`
-//! `SERVICE`, property paths, `EXISTS`, division and non-integer arithmetic —
+//! `SERVICE`, division and non-integer arithmetic —
 //! are REJECTED (`Err`), never silently mishandled: an
 //! `sh:sparql` shape that needs one of those fails the validation run rather than
 //! producing a wrong or incomplete report. Rebinding a pre-bound variable via
@@ -38,6 +38,7 @@ use medulla_rdf::oxrdf::{Graph, NamedNode, Term};
 use spargebra::{Query, SparqlParser};
 
 mod expression;
+mod path;
 mod pattern;
 mod terms;
 

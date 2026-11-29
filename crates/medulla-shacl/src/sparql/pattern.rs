@@ -30,10 +30,14 @@ pub(super) fn eval_pattern(
             variables,
             aggregates,
         } => eval_group(ctx, inner, variables, aggregates, init),
-        GraphPattern::Path { .. }
-        | GraphPattern::Minus { .. }
-        | GraphPattern::Values { .. }
-        | GraphPattern::Service { .. } => eval_pattern_unsupported(pattern),
+        GraphPattern::Path {
+            subject,
+            path,
+            object,
+        } => super::path::eval_path(ctx.active, subject, path, object, init),
+        GraphPattern::Minus { .. } | GraphPattern::Values { .. } | GraphPattern::Service { .. } => {
+            eval_pattern_unsupported(pattern)
+        }
     }
 }
 
@@ -235,9 +239,6 @@ fn eval_slice(
 
 fn eval_pattern_unsupported(pattern: &GraphPattern) -> Result<Vec<Solution>, String> {
     match pattern {
-        GraphPattern::Path { .. } => {
-            Err("sh:sparql: SPARQL property-path triples are not supported".to_string())
-        }
         GraphPattern::Minus { .. } => Err("sh:sparql: MINUS is not supported".to_string()),
         GraphPattern::Values { .. } => Err("sh:sparql: VALUES is not supported".to_string()),
         GraphPattern::Service { silent: true, .. } => Ok(Vec::new()),

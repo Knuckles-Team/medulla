@@ -48,10 +48,12 @@ pub(super) fn eval_term(
         | Expression::Multiply(_, _)
         | Expression::UnaryPlus(_)
         | Expression::UnaryMinus(_) => eval_term_integer_arithmetic(ctx, expression, solution),
-        Expression::Exists(_)
-        | Expression::If(_, _, _)
-        | Expression::Coalesce(_)
-        | Expression::Divide(_, _) => eval_term_unsupported(expression),
+        Expression::Exists(inner) => Ok(Some(bool_term(
+            !super::pattern::eval_pattern(ctx, inner, solution)?.is_empty(),
+        ))),
+        Expression::If(_, _, _) | Expression::Coalesce(_) | Expression::Divide(_, _) => {
+            eval_term_unsupported(expression)
+        }
     }
 }
 
@@ -210,7 +212,6 @@ fn eval_term_integer_arithmetic(
 
 fn eval_term_unsupported(expression: &Expression) -> Result<Option<Term>, String> {
     match expression {
-        Expression::Exists(_) => Err("sh:sparql: EXISTS / NOT EXISTS is not supported".to_string()),
         Expression::If(_, _, _) => Err("sh:sparql: IF is not supported".to_string()),
         Expression::Coalesce(_) => Err("sh:sparql: COALESCE is not supported".to_string()),
         Expression::Divide(_, _) => Err("sh:sparql: division is not supported".to_string()),
