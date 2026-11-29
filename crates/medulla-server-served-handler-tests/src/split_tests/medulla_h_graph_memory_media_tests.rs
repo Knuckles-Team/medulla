@@ -67,6 +67,9 @@ mod served {
     const STREAM: &str = "image";
     const CAPTION: &str = "a dog on a beach";
     const PRODUCER: &str = "captioner-1";
+    /// The item's own document text. It is fixed: the derivation text under test may be empty,
+    /// and a document record with no text is quarantined before its feature is checked.
+    const ITEM_TEXT: &str = "a photo from the trip";
     const PNG_MAGIC: &[u8] = b"\x89PNG\r\n\x1a\n";
 
     /// The refusal text of a refused response, whichever field carries it.
@@ -109,7 +112,10 @@ mod served {
             });
             self.ingest_with(
                 STREAM,
-                &[(record_id, json!({"id": record_id, "title": "beach", "body": text}))],
+                &[(
+                    record_id,
+                    json!({"id": record_id, "title": "beach", "body": ITEM_TEXT}),
+                )],
                 &IngestOptions {
                     strict_schema: true,
                     features: vec![feature],
@@ -163,6 +169,15 @@ mod served {
             };
             ok("MemoryRecall", response)
         }
+    }
+
+    /// The id of the graph node of a remembered record: `memory:<tenant scope>:<memory id>`
+    /// (the engine keys it on the tenant's carrier scope).
+    fn memory_node_id(memory_id: &str) -> String {
+        format!(
+            "memory:{}:{memory_id}",
+            medulla_server_api::carrier::tenant_scope_of(TENANT)
+        )
     }
 
     fn node_id(record_id: &str) -> String {
@@ -415,7 +430,10 @@ mod served {
         assert!(kind.contains("MEDIA_DERIVATION_KIND_INVALID"), "{kind}");
 
         // No refusal changed the store.
-        assert!(served.properties("mem-refused").await.is_none());
+        assert!(served
+            .properties(&memory_node_id("mem-refused"))
+            .await
+            .is_none());
         assert_eq!(served.recall(TENANT, true).await.hits, before_recall);
         assert_eq!(
             served.uql_ids("MATCH (:MediaDerivation)").await,
@@ -468,7 +486,7 @@ mod served {
 
         // Every stored field of the citing memory node: digest, length, MIME and derivation ids.
         let node = served
-            .properties("mem-evidence")
+            .properties(&memory_node_id("mem-evidence"))
             .await
             .expect("memory node");
         let attachments = node["attachments"].as_array().expect("attachments array");

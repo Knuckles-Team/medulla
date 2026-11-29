@@ -76,6 +76,9 @@ fn envelope(key: &str, offset: u64, text: &str, links: Links<'_>) -> (String, Va
             "bookmark_id": format!("bm-{key}"),
             "record_key": key,
             "text": text,
+            // The served harness pack maps the source field `body` to the document text; a
+            // `Bookmark` extends `Document`, and a document record with no text is quarantined.
+            "body": text,
             "source_offset": offset,
             "file_sha256": format!("{:0>64}", format!("{key}f11e")),
             "export_revision": "export-1",

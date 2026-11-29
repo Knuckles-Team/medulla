@@ -798,7 +798,25 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     ),
     ("BusRoster", &["BUS_SCOPE_REQUIRED"]),
     // MEDULLA-DECISION-ENGINE-R651.3.
-    ("MemoryRemember", &["ACCESS_DENIED", "PARAMETER_INVALID"]),
+    // The remember's own refusals: media admission (R650.3), the entry and tenant size
+    // limits (R154.1) and the episode boundary rules.
+    (
+        "MemoryRemember",
+        &[
+            "ACCESS_DENIED",
+            "PARAMETER_INVALID",
+            "MEDIA_BLOB_UNKNOWN",
+            "MEDIA_TOO_LARGE",
+            "MEDIA_TYPE_MISMATCH",
+            "MEDIA_TYPE_UNSUPPORTED",
+            "MEMORY_ENTRY_TOO_LARGE",
+            "MEMORY_TENANT_QUOTA_EXCEEDED",
+            "EPISODE_BOUNDARY_MISSING",
+            "EPISODE_IMMUTABLE",
+            "EPISODE_ORDER_UNKNOWN",
+            "EPISODE_OVERLAP",
+        ],
+    ),
     // MEDULLA-DECISION-ENGINE-R656.3: a named document set narrows recall.
     (
         "MemoryRecall",
@@ -1202,6 +1220,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "ACTION_IDEMPOTENCY_CONFLICT",
             "ACTION_RECORD_INVALID",
             "FORECAST_SAMPLE_INVALID",
+            // MEDULLA-MEDIA-VOCAB-R650.3: the media derivation feature refusals.
+            "MEDIA_DERIVATION_EMPTY",
+            "MEDIA_DERIVATION_KIND_INVALID",
             // MEDULLA-INGEST-WORKER-R002.9: the instance profile refusals.
             "PROFILE_DANGLING_CLASS",
             "PROFILE_TOO_LARGE",

@@ -411,9 +411,28 @@ mod validation {
                 validate_safe_text(key)?;
                 validate_safe_text(value)?;
             }
-            validate_msgpack_privacy(&intent.payload)?;
+            validate_outbox_payload(intent)?;
         }
         Ok(())
+    }
+
+    /// The payload of one outbox intent. The graph-source wakeup of a semantic binding carries
+    /// the canonical CBOR of its typed intent, which has no free text: it is decoded and
+    /// validated by its own codec. Every other topic carries MessagePack JSON and is screened.
+    fn validate_outbox_payload(
+        intent: &medulla_mutation_types::mutation_scope::MutationOutboxIntent,
+    ) -> Result<(), String> {
+        if intent.topic == medulla_index_types::semantic_index::SEMANTIC_SOURCE_DIRTY_TOPIC {
+            return medulla_index_types::semantic_index::SemanticSourceDirtyIntent::from_canonical_cbor(
+                &intent.payload,
+            )
+            .map(|_| ())
+            .map_err(|_| {
+                "INVALID_ARGUMENT: the source-dirty outbox payload must be a valid canonical intent"
+                    .to_string()
+            });
+        }
+        validate_msgpack_privacy(&intent.payload)
     }
 
     fn validate_content(envelope: &ChangeEnvelope) -> Result<(), String> {

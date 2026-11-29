@@ -832,7 +832,15 @@ pub async fn check_attachment_types(
             {
                 continue;
             }
-            let Some(chunk) = store.get_chunk(&attachment.blob_digest)? else {
+            // The blob digest names the whole blob; its first bytes are the first chunk of the
+            // manifest, whose digest is a different value.
+            let Some(first_chunk) = store
+                .get_manifest(&attachment.blob_digest)?
+                .and_then(|manifest| manifest.chunks.into_iter().next())
+            else {
+                continue;
+            };
+            let Some(chunk) = store.get_chunk(&first_chunk)? else {
                 continue;
             };
             match medulla_modality::media_memory::sniff_mime(&chunk) {
@@ -868,9 +876,43 @@ pub async fn check_attachment_types(
 
 /// Commit the vector write of a remembered record through the existing
 /// `AddEmbedding` gateway path.
+///
+/// The vector is its own durable commit, so it carries its own attempt identity: a nonce and an
+/// idempotency key derived from the remember's, distinct from the node commit's (the replay
+/// ledger refuses a second commit under the same nonce, `REPLAY_NONCE_CONSUMED`) and
+/// deterministic, so a retried remember derives the same embedding key.
 async fn commit_embedding(ctx: &MutationCtx<'_>, write: &Method) -> Option<Response> {
     let Method::AddEmbedding { node_id, embedding } = write else {
         return None;
+    };
+    let key = format!("{}#embedding", ctx.idempotency_key);
+    let nonce = ctx.attempt_nonce.map(|attempt| {
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        hasher.update(attempt.as_bytes());
+        hasher.update(b"memory-remember-embedding");
+        medulla_types::contract::Nonce::from_bytes(hasher.finalize().into())
+    });
+    let ctx = &MutationCtx {
+        attempt_nonce: nonce,
+        idempotency_key: &key,
+        anonymous: ctx.anonymous,
+        req_id: ctx.req_id,
+        caller: ctx.caller,
+        principal: ctx.principal,
+        tenant_scope: ctx.tenant_scope,
+        graph_name: ctx.graph_name,
+        graph_type: ctx.graph_type,
+        owner: ctx.owner,
+        importing: ctx.importing,
+        isolation: ctx.isolation,
+        core: ctx.core,
+        persistence: ctx.persistence,
+        #[cfg(feature = "streaming")]
+        cdc: ctx.cdc,
+        materialization_manifest: ctx.materialization_manifest,
+        write_coalescer: ctx.write_coalescer,
+        status_writer: ctx.status_writer,
     };
     let (node_id, embedding) = (node_id.clone(), embedding.clone());
     let scope = super::gateway_graph::EmbeddingWriteScope {
