@@ -571,7 +571,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         "SchemaContext",
         &[
             "SCHEMA_CONTEXT_SOURCE_UNKNOWN",
-            "SCHEMA_CONTEXT_UNKNOWN_TABLE",
+            "SCHEMA_CONTEXT_TABLE_UNKNOWN",
             "SCHEMA_CONTEXT_UNMAPPED",
             "SCHEMA_CONTEXT_CLASS_AMBIGUOUS",
             "SCHEMA_DRIFT",
