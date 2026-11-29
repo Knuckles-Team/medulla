@@ -96,6 +96,7 @@ async fn spawn_s3() -> String {
 // spec: MEDULLA-DURABLE-KERNEL-R860.4
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn put_get_list_delete() {
+    test_support::install_tls_provider_once();
     let base = spawn_s3().await;
     let client = SignedClient {
         base: base.clone(),

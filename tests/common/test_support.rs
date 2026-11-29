@@ -113,6 +113,14 @@ where
 /// `Once` here gives both the durable-wire fixtures and lifecycle fixtures the same
 /// GOC-70-safe environment discipline without making a caller-specific state helper.
 #[cfg(feature = "redb")]
+/// Installs the process-wide rustls crypto provider the `reqwest` test client needs (the
+/// workspace builds it with `rustls-no-provider`, so no provider is bundled). Another installer
+/// winning the race is fine: any installed provider serves.
+#[allow(dead_code)]
+pub fn install_tls_provider_once() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
 pub fn provision_encryption_key_once(encryption_key: &str) {
     static ENCRYPTION_KEY: std::sync::Once = std::sync::Once::new();
     ENCRYPTION_KEY.call_once(|| {
