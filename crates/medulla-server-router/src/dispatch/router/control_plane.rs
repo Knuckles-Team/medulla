@@ -38,7 +38,12 @@ pub async fn dispatch_cluster_admin_methods(
         // reach the concrete redb backend via `as_redb`. Non-redb builds return a clean
         // "not available" error from the handler.
         | Method::Backup { .. }
-        | Method::Restore { .. }) => dispatch_cluster_admin_methods_arm_0(ctx, method).await,
+        | Method::Restore { .. }
+        // MEDULLA-CONTRACT-R054, MEDULLA-OBSERVE-R006.1, MEDULLA-OBSERVE-R010.1: the served contract
+        // read, the runtime introspection and the on-demand profile answer through the same admin seam.
+        | Method::DescribeContract { .. }
+        | Method::Introspect { .. }
+        | Method::Profile { .. }) => dispatch_cluster_admin_methods_arm_0(ctx, method).await,
 
         // ── Placement-catalog wire RPC (CONCEPT:MEDULLA-KG.sharding.placement-route-rpc, DIST-P2-4) ──
         // Self-routing, NOT graph-scoped (the catalog is cluster-wide, like the M3 admin
