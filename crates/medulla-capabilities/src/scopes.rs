@@ -126,6 +126,7 @@ pub const SCOPES: &[ScopeEntry] = &[
     entry("channel:write", User, "engine"),
     // MEDULLA-IDENTITY-R004.1: web interface chat history, rows owned by the verified subject.
     entry("chats:own", User, "graph-os"),
+    entry("classification:write", User, "engine"),
     entry("cluster:placement-read", User, "engine"),
     entry("cluster:topology-read", User, "engine"),
     entry("compute:datascience", ServiceOnly, "engine"),
@@ -143,6 +144,7 @@ pub const SCOPES: &[ScopeEntry] = &[
     // MEDULLA-CONTRACT-R054: the served contract read (method descriptors +
     // scope registry).
     entry("contract:read", User, "engine"),
+    entry("dashboard:write", User, "engine"),
     entry("decide:commit", ServiceOnly, "graph-os"),
     entry("distcompute:read", User, "engine"),
     // Catalog-admin (typed-packs research, MEDULLA-DECISION-ENGINE-R097.700), as catalog:data-product.
@@ -165,6 +167,7 @@ pub const SCOPES: &[ScopeEntry] = &[
     entry("fleet:read", User, "graph-os"),
     entry("gap:read", User, "engine"),
     entry("gap:write", User, "engine"),
+    entry("glossary:write", User, "engine"),
     entry("governance:approve-schema-repair", Approver, "engine"),
     entry("governance:approve-source-authority", Approver, "engine"),
     entry("governance:propose", Domain, "engine"),
@@ -244,6 +247,7 @@ pub const SCOPES: &[ScopeEntry] = &[
     entry("policy:capture-write", Domain, "engine"),
     entry("policy:read", User, "graph-os"),
     entry("profile:write", User, "engine"),
+    entry("quality:write", User, "engine"),
     entry("quantum:run", User, "engine"),
     entry("query:cypher", User, "engine"),
     entry("query:decide", User, "engine"),
@@ -274,6 +278,7 @@ pub const SCOPES: &[ScopeEntry] = &[
     entry("resource:read", User, "engine"),
     entry("resource:reserve", ServiceOnly, "engine"),
     entry("retention:run", Admin, "engine"),
+    entry("retrieval:feedback", User, "engine"),
     // MEDULLA-IDENTITY-R736: start, pause, resume and cancel a harness run.
     entry("runs:control", User, "engine"),
     entry("scene:read", User, "engine"),
@@ -318,6 +323,7 @@ pub const SCOPES: &[ScopeEntry] = &[
     entry("source:transcript:read", User, "engine"),
     entry("sparql:read", User, "engine"),
     entry("statechart:write", User, "engine"),
+    entry("stewardship:write", User, "engine"),
     entry("stream:admin", Admin, "engine"),
     entry("stream:read", User, "engine"),
     entry("stream:write", User, "engine"),
@@ -357,8 +363,10 @@ pub const SCOPES: &[ScopeEntry] = &[
     entry("work:write", User, "engine"),
     // MEDULLA-DURABLE-KERNEL-R074.2: registering a worker and renewing its lease.
     entry("worker:register", User, "engine"),
+    entry("workflow:read", User, "engine"),
     // MEDULLA-DECISION-ENGINE-R166.3: the workflow registry.
     entry("workflow:registry", User, "engine"),
+    entry("workflow:write", User, "engine"),
     // MEDULLA-IDENTITY-R004.1: web interface workspace files under the configured root.
     entry("workspace:read", User, "graph-os"),
     entry("workspace:write", User, "graph-os"),
