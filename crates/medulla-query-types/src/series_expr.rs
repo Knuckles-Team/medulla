@@ -274,6 +274,9 @@ pub struct EvaluateKernel {
     pub name: &'static str,
     pub channels: usize,
     pub params: &'static [&'static str],
+    /// The value channels of the report row the stage emits, which a later `RETURN` names.
+    /// `regime_hmm` also emits `mean_j` and `std_j` for each of its `STATES`.
+    pub outputs: &'static [&'static str],
 }
 
 /// The kernels `EVALUATE` names and their parameter keys
@@ -284,41 +287,49 @@ pub const EVALUATE_KERNELS: &[EvaluateKernel] = &[
         name: "diebold_mariano",
         channels: 2,
         params: &["HORIZON"],
+        outputs: &["statistic", "p_value", "a_better"],
     },
     EvaluateKernel {
         name: "deflated_sharpe",
         channels: 1,
         params: &["TRIALS", "OBSERVED"],
+        outputs: &["value"],
     },
     EvaluateKernel {
         name: "purged_cpcv",
         channels: 0,
         params: &["SAMPLES", "GROUPS", "TEST", "PURGE", "EMBARGO"],
+        outputs: &["split", "n_train", "n_test", "test_first", "test_last"],
     },
     EvaluateKernel {
         name: "probability_of_backtest_overfit",
         channels: 2,
         params: &[],
+        outputs: &["value"],
     },
     EvaluateKernel {
         name: "brier",
         channels: 2,
         params: &[],
+        outputs: &["value"],
     },
     EvaluateKernel {
         name: "ou_calibrate",
         channels: 1,
         params: &["DT"],
+        outputs: &["theta", "mu", "sigma", "half_life", "sigma_eq"],
     },
     EvaluateKernel {
         name: "adf",
         channels: 1,
         params: &["MAXLAG"],
+        outputs: &["statistic", "used_lag", "n_obs", "crit_1pct", "crit_5pct", "crit_10pct", "p_value_approx", "stationary_1pct", "stationary_5pct", "stationary_10pct"],
     },
     EvaluateKernel {
         name: "regime_hmm",
         channels: 1,
         params: &["STATES", "ITER", "TOL"],
+        outputs: &["log_likelihood", "n_iterations"],
     },
 ];
 

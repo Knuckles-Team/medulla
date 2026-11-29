@@ -96,6 +96,18 @@ impl Parser<'_> {
                 }
                 params.push(((*key).to_string(), self.number("a number")?));
             }
+            // The report row's channels are what a later `RETURN` may name.
+            self.derived.extend(kernel.outputs.iter().map(|name| (*name).to_string()));
+            if kernel.name == "regime_hmm" {
+                let states = params
+                    .iter()
+                    .find(|(key, _)| key == "STATES")
+                    .map_or(0, |(_, value)| *value as usize);
+                for state in 0..states {
+                    self.derived.insert(format!("mean_{state}"));
+                    self.derived.insert(format!("std_{state}"));
+                }
+            }
             Ok(Op::Evaluate {
                 spec: EvaluateOp { kernel: kernel.name.to_string(), channels, params },
             })
