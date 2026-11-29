@@ -178,6 +178,13 @@ fn conflict_schema_pin(
         })
 }
 
+/// A read that runs inside the Decide path's single visibility stage span.
+async fn within_visibility<T>(
+    read: impl std::future::Future<Output = Result<T, String>>,
+) -> Result<T, String> {
+    read.await
+}
+
 pub(super) async fn serve(
     state: &Arc<RwLock<ServerState>>,
     verified: &VerifiedRequestContext,
@@ -394,10 +401,11 @@ pub(super) async fn serve(
     // declares its candidates but still reads its evidence (held versions,
     // probe runs, stored contrasts, signal references, stored signatures) from
     // the graph named by its `graph` param, under the same RLS filter.
-    let graph_view = telemetry::stage_async(
-        telemetry::Stage::Visibility,
-        &family,
-        verified.tenant(),
+    // Every read below belongs to the one visibility stage: one span per
+    // stage (MEDULLA-DECISION-ENGINE-R072.100).
+    let (graph_view, graph_version, assistant_profile, observation_windows, recommend_catalog, defect_triage) =
+        telemetry::stage_async(telemetry::Stage::Visibility, &family, verified.tenant(), async {
+    let graph_view = within_visibility(
         async {
             if matches!(
                 request.question.kind,
@@ -536,10 +544,7 @@ pub(super) async fn serve(
     // A `harness_config` question that names an assistant profile reads it
     // here, under the visibility rule of the profile store, before any
     // decision input is read (MEDULLA-DECISION-ENGINE-R128.16).
-    let assistant_profile = telemetry::stage_async(
-        telemetry::Stage::Visibility,
-        &family,
-        verified.tenant(),
+    let assistant_profile = within_visibility(
         async {
             if request.question.kind == QuestionKind::HarnessConfig {
                 medulla_h_decide_learning::decide::family::harness_config::resolve_profile(
@@ -555,10 +560,7 @@ pub(super) async fn serve(
     // A `run_adjustment` question reads the observation windows of the run it
     // names, in the graph named by its `graph` param, under the ordinary read
     // ACL (MEDULLA-ORCH-VOCAB-R009.18.3).
-    let observation_windows = telemetry::stage_async(
-        telemetry::Stage::Visibility,
-        &family,
-        verified.tenant(),
+    let observation_windows = within_visibility(
         async {
             if request.question.kind != QuestionKind::RunAdjustment {
                 return Ok(None);
@@ -590,10 +592,7 @@ pub(super) async fn serve(
     // An `item_recommendation` question ranks the embedded nodes of the graph its
     // `recommend` param names, under the same ACL and RLS filter
     // (MEDULLA-DECISION-ENGINE-R175.3).
-    let recommend_catalog = telemetry::stage_async(
-        telemetry::Stage::Visibility,
-        &family,
-        verified.tenant(),
+    let recommend_catalog = within_visibility(
         medulla_h_decide_base::decide::stat_recommend::read_for_question(
             state,
             verified.agent_id(),
@@ -604,10 +603,7 @@ pub(super) async fn serve(
     // A `defect_triage` question reads its defect, frames, symbols, blame and the open defects
     // of the repository from the graph its `graph` param names, under the ordinary read ACL
     // (MEDULLA-SDLC-R004.3). The family never reads the graph itself.
-    let defect_triage = telemetry::stage_async(
-        telemetry::Stage::Visibility,
-        &family,
-        verified.tenant(),
+    let defect_triage = within_visibility(
         async {
             if request.question.kind != QuestionKind::DefectTriage {
                 return Ok(None);
@@ -649,6 +645,9 @@ pub(super) async fn serve(
                 .map(Some)
         },
     )
+    .await?;
+        Ok::<_, String>((graph_view, graph_version, assistant_profile, observation_windows, recommend_catalog, defect_triage))
+    })
     .await?;
     let principal = verified.principal_persistence_id();
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
