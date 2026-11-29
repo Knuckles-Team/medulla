@@ -865,7 +865,9 @@ async fn another_tenants_approved_change_answers_like_an_unknown_change() {
         "foreign:unknown",
     )
     .await;
-    assert!(refusal(&foreign).starts_with("SCHEMA_APPROVAL_REQUIRED"));
+    // Admission binds the request tenant to the deployment tenant, so a foreign tenant is
+    // refused before the ledger is consulted, identically whether the change exists or not.
+    assert!(refusal(&foreign).starts_with("AUTH_TENANT_MISMATCH"));
     assert_eq!(foreign.error, unknown.error);
     assert_eq!(foreign.error_detail, unknown.error_detail);
 
@@ -984,8 +986,15 @@ async fn governed_ledger_reads_are_scoped_to_the_proposing_tenant() {
         GovernedChangeOp::List,
     )
     .await;
-    assert!(foreign_list.error.is_none(), "{:?}", foreign_list.error);
-    assert!(!format!("{:?}", foreign_list.result).contains("change-read"));
+    // Admission binds the request tenant to the deployment tenant, so a foreign
+    // tenant is refused before the ledger is consulted and sees none of it.
+    assert_eq!(
+        foreign_list.error.as_deref(),
+        Some("AUTH_TENANT_MISMATCH"),
+        "{:?}",
+        foreign_list.error
+    );
+    assert!(foreign_list.result.is_none());
 }
 
 // spec: MEDULLA-SRC-AUTH-R003.3

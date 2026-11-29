@@ -843,12 +843,27 @@ mod tests {
     /// public ones, never another principal's private row.
     #[cfg(feature = "security")]
     fn limited_isolation(agent: &str) -> medulla_isolation::isolation::IsolationLayer {
+        use medulla_identity_core_types::acl::{
+            AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+        };
         let mut isolation = medulla_isolation::isolation::IsolationLayer::new();
-        isolation.register_agent(medulla_identity_core_types::acl::AgentIdentity {
+        // The graph ACL admits only a provisioned reader; row-level security then still
+        // hides every private row the agent does not own.
+        let role = format!("{agent}-bundle-member");
+        isolation.add_role(Role::new(role.clone()));
+        for action in [RbacAction::Read, RbacAction::Write] {
+            isolation.add_grant(Grant {
+                role: role.clone(),
+                resource: ResourceSelector::Graph(SOURCE.to_string()),
+                action,
+                effect: GrantEffect::Allow,
+            });
+        }
+        isolation.register_agent(AgentIdentity {
             agent_id: agent.to_string(),
-            role: medulla_identity_core_types::acl::AgentRole::Agent,
+            role: AgentRole::Agent,
             teams: Vec::new(),
-            roles: Vec::new(),
+            roles: vec![role],
         });
         isolation
     }
