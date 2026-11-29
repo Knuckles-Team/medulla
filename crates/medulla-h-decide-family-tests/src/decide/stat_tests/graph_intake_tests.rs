@@ -160,9 +160,12 @@ async fn graph_intake_routes() {
     assert!(facts
         .contains(&format!("intake:graph={AUTHORITY}/paper:1@12#{}", digest.to_hex()).as_str()));
     assert!(facts.contains(&format!("intake:file=docs/a.md#{}", file_digest.to_hex()).as_str()));
+    // One Claim premise per source (R163.5); the pipeline's own premises
+    // (context digest, schema, policy, knobs) are not intake premises.
     assert!(record
         .premises
         .iter()
+        .filter(|premise| premise.fact.starts_with("intake:"))
         .all(|premise| premise.class == PremiseClass::Claim));
     // The node content is never returned.
     assert!(!facts.iter().any(|fact| fact.contains("body")));
@@ -296,7 +299,7 @@ async fn graph_intake_evidence_binds() {
     assert_eq!(
         premise(&file_fact).provenance,
         PremiseProvenance::Request {
-            field: "intake_sources".to_string(),
+            field: "params.intake_sources".to_string(),
         }
     );
     assert_eq!(record.evidence_class, EvidenceClass::Claim);
