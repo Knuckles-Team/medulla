@@ -143,7 +143,7 @@ fn review_refuses_missing_role_self_approval_and_a_moved_target() {
 
     let request = open_change_request(
         "table:orders",
-        "sha256:new",
+        &format!("sha256:{}", "c".repeat(64)),
         &[assign(
             StewardshipScope::Asset("table:orders".into()),
             StewardRole::Steward,
