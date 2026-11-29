@@ -158,7 +158,10 @@ async fn unauthenticated_sessions_refuse() {
     let s3 =
         spawn(move |addr| async move { medulla_wire_msg::s3::serve(&addr, s3_state).await }).await;
     let s3_reply = s3_unsigned_put(&s3).await;
-    assert!(s3_reply.contains("403") && s3_reply.contains("AccessDenied"));
+    assert!(
+        s3_reply.contains("403") && s3_reply.contains("AccessDenied"),
+        "unsigned S3 put reply: {s3_reply}"
+    );
 
     // Startup policy: a non-loopback address without a configured credential
     // is refused before bind.
@@ -546,6 +549,7 @@ mod one_store {
         )
         .expect("signable request");
         let (instructions, _) = sign(signable, &params).expect("sign").into_parts();
+        test_support::install_tls_provider_once();
         let mut request = reqwest::Client::new().request(
             reqwest::Method::from_bytes(method.as_bytes()).expect("method"),
             url.as_str(),
