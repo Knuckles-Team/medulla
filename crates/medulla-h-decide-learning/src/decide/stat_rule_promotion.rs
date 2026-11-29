@@ -29,6 +29,7 @@ use medulla_decision_types::decision::statistical::log::{
 };
 use medulla_persistence_records::agent_library::current_agent_library_policy_digest;
 use medulla_types::contract::{BoundedVec, Nonce};
+use medulla_query_types::solve_scalar::digest_text;
 use {
     medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,
     medulla_decision_program_types::decision::statistical::body::content_digest_of,
@@ -89,6 +90,8 @@ fn named_resolutions(
 fn invalid(detail: impl Into<String>) -> String {
     refusal(StatisticalErrorCode::ParameterInvalid, detail.into())
 }
+
+const NONCE_DOMAIN: &str = "eg/promote-rule-attempt/v1";
 
 fn nonce_of(digest: &str) -> Result<Nonce, String> {
     let raw = hex::decode(digest.trim_start_matches("sha256:")).map_err(|e| e.to_string())?;
@@ -260,10 +263,7 @@ fn publish_revision(
                 rule.rule_id
             ),
         ),
-        (
-            &content_digest,
-            current.as_ref().map_or(0, |entry| entry.entry_revision),
-        ),
+        current.as_ref().map_or(0, |entry| entry.entry_revision),
         policy_digest,
     )?;
     let committed = ctx.store.publish_component(
@@ -279,19 +279,21 @@ fn publish_revision(
 }
 
 /// The mutation context of one agent-library write made on behalf of the decision log:
-/// `(purpose, idempotency key)`, `(nonce digest, expected revision)` and the policy digest.
+/// `(purpose, idempotency key)`, the expected revision and the policy digest. The attempt nonce
+/// is derived from the idempotency key, so one rule output promoted again at a later version
+/// (same content digest, new source revision) is a new attempt, not a replayed nonce.
 fn library_context(
     ctx: &ExecutionContext,
     reader: &LogReader,
     (purpose_id, idempotency_key): (&str, String),
-    (nonce_digest, expected_revision): (&str, u64),
+    expected_revision: u64,
     policy_digest: String,
 ) -> Result<AgentLibraryMutationContext, String> {
     Ok(AgentLibraryMutationContext {
         request_id: 0,
         principal: ctx.store.owner_principal().to_string(),
         caller_principal: reader.principal.clone(),
-        attempt_nonce: nonce_of(nonce_digest)?,
+        attempt_nonce: nonce_of(&digest_text(NONCE_DOMAIN, &idempotency_key))?,
         tenant_id: ctx.tenant_id.to_string(),
         actor_scope: "decision-log:promote-rule".to_string(),
         purpose_id: purpose_id.to_string(),

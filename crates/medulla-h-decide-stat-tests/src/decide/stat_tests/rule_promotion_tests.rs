@@ -100,7 +100,7 @@ async fn promote(
     rule_id: &str,
     ids: &[String],
 ) -> Result<RulePromotionResult, String> {
-    decode(super::log_tests::log_op(h, "governor", promote_op(rule_id, ids)).await)
+    decode(super::log_tests::log_op(h, "decider", promote_op(rule_id, ids)).await)
 }
 
 // spec: MEDULLA-DECISION-ENGINE-R129.1
@@ -174,7 +174,7 @@ async fn attach_point_reads_published_invariants() {
         resolution_ids: BoundedVec::default(),
     };
     assert!(
-        decode::<RulePromotionResult>(super::log_tests::log_op(&h, "governor", empty).await)
+        decode::<RulePromotionResult>(super::log_tests::log_op(&h, "decider", empty).await)
             .is_err()
     );
 }
