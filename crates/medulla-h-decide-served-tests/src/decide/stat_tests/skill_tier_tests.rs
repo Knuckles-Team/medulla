@@ -219,7 +219,7 @@ async fn promote_to(
 // spec: MEDULLA-DECISION-ENGINE-R714, MEDULLA-DECISION-ENGINE-R714.3, MEDULLA-DECISION-ENGINE-R714.6
 #[tokio::test]
 async fn a_skill_climbs_domain_core_and_always_on() {
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
     let core = graph_core(&h).await;
     member(&core, REVIEWER, "support");
@@ -361,7 +361,7 @@ async fn a_skill_climbs_domain_core_and_always_on() {
 // spec: MEDULLA-DECISION-ENGINE-R714.5
 #[tokio::test]
 async fn a_review_that_does_not_qualify_is_refused_and_a_downgrade_needs_an_approver() {
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
     let core = graph_core(&h).await;
     let store = h.state.write().await.ensure_agent_library().unwrap();
@@ -419,7 +419,7 @@ async fn a_review_that_does_not_qualify_is_refused_and_a_downgrade_needs_an_appr
 // spec: MEDULLA-IDENTITY-R739
 #[tokio::test]
 async fn a_tiered_promotion_needs_the_review_scope_and_the_reviewer_is_the_verified_caller() {
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
     let core = graph_core(&h).await;
     member(&core, REVIEWER, "support");
@@ -466,7 +466,7 @@ async fn a_tiered_promotion_needs_the_review_scope_and_the_reviewer_is_the_verif
 // spec: MEDULLA-IDENTITY-R739
 #[tokio::test]
 async fn platform_or_team_review_is_decided_by_the_reviewers_graph_role() {
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
     let core = graph_core(&h).await;
     let store = h.state.write().await.ensure_agent_library().unwrap();
@@ -546,7 +546,7 @@ async fn platform_or_team_review_is_decided_by_the_reviewers_graph_role() {
 // spec: MEDULLA-IDENTITY-R739
 #[tokio::test]
 async fn the_author_cannot_review_its_own_revision_and_another_reviewer_can() {
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
     let core = graph_core(&h).await;
     member(&core, REVIEWER, "support");

@@ -388,7 +388,7 @@ fn generations_of(tenant: &str, graph: &str) -> Vec<(String, u64)> {
 #[tokio::test]
 async fn refresh_refusals() {
     assert!(install() || discover_signals().is_some());
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let ledger = tempfile::tempdir().unwrap();
     with_ledger_for(&h, ledger.path(), REFUSAL_GRAPH).await;
     let tenant = served_tenant();
@@ -463,7 +463,7 @@ async fn refresh_refusals() {
 #[tokio::test]
 async fn signal_premises_and_refresh_receipt() {
     assert!(install() || discover_signals().is_some());
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let ledger = tempfile::tempdir().unwrap();
     with_ledger_for(&h, ledger.path(), RECEIPT_GRAPH).await;
     let tenant = served_tenant();

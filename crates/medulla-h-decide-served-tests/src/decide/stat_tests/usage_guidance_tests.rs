@@ -316,7 +316,7 @@ async fn other_tenant_outcomes_never_order_steps() {
         medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::OTHER,
     };
 
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     // The other tenant measures `find` as always failing and `read` as always
     // succeeding: counted here, they would put `read` before `find`.
     let theirs = pins(&h, OTHER);

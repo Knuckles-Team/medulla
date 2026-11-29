@@ -728,12 +728,25 @@ async fn person_harness() -> (
     std::sync::Arc<medulla_graph_core::graph::GraphCore>,
 ) {
     let mut isolation = medulla_isolation::isolation::IsolationLayer::new();
+    // The graph ACL admits a person only with a Read grant on the graph; row-level
+    // security then still hides every row the person neither owns nor was granted.
     for name in ["alice", "bob"] {
-        isolation.register_agent(medulla_identity_core_types::acl::AgentIdentity {
+        use medulla_identity_core_types::acl::{
+            AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+        };
+        let role = format!("{name}-reader");
+        isolation.add_role(Role::new(role.clone()));
+        isolation.add_grant(Grant {
+            role: role.clone(),
+            resource: ResourceSelector::Graph(GRAPH.to_string()),
+            action: RbacAction::Read,
+            effect: GrantEffect::Allow,
+        });
+        isolation.register_agent(AgentIdentity {
             agent_id: name.into(),
-            role: medulla_identity_core_types::acl::AgentRole::Agent,
+            role: AgentRole::Agent,
             teams: Vec::new(),
-            roles: Vec::new(),
+            roles: vec![role],
         });
     }
     let h = Harness::with_isolation(isolation).await;

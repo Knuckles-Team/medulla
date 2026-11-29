@@ -203,7 +203,7 @@ async fn missing_stale_and_mismatched_approval_refuse_without_write() {
     let max_age_ms = 86_400_000_u64;
 
     // DecisionLog Commit: the submitted record's digest is the one the receipt names.
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let RouteFixture { schema_pin, .. } = route_fixture(&h).await;
     let mut policy = DecisionPolicy::engine_default();
     policy.statistical =
