@@ -311,6 +311,8 @@ pub fn scope_blank_nodes(triple: Triple, scope: &str) -> Result<Triple, String> 
         NamedOrBlankNode::BlankNode(node) => NamedOrBlankNode::BlankNode(scoped(node, scope)?),
     };
     let object = match triple.object {
+        Term::NamedNode(node) => Term::NamedNode(node),
+        Term::Literal(literal) => Term::Literal(literal),
         Term::BlankNode(node) => Term::BlankNode(scoped(node, scope)?),
         // `medulla-rdf/rdf` always turns oxrdf's `rdf-12` on, so a quoted triple is a term.
         Term::Triple(triple) => Term::Triple(Box::new(scope_blank_nodes(*triple, scope)?)),
