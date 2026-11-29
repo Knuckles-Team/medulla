@@ -133,12 +133,14 @@ fn pack(connector: &str, streams: &[(&str, &str)]) -> (ConnectorPackIndex, Vec<u
         "sources": [],
     })
     .to_string();
-    let resource = entry(
+    let mut resource = entry(
         PackEntryKind::Resource,
         "connector://resources".to_string(),
         "connector-resources",
         section(&mut archive, mapping.as_bytes()),
     );
+    // A resource entry pins its content schema (the declaration is a JSON object).
+    resource.output_schema = Some(section(&mut archive, br#"{"type":"object"}"#));
     let mut index = ConnectorPackIndex {
         schema_version: CONNECTOR_PACK_SCHEMA_VERSION,
         connector: ResourceId::new(connector).unwrap(),
