@@ -6,7 +6,6 @@ use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
 use medulla_h_decide_stat_tests::decide::stat_tests::kernel_family_support::kernel_request;
 use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
-use medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::commit;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_h_decide_stat_tests::decide::stat_tests::task_plan_tests::request_with,
@@ -177,7 +176,31 @@ async fn seal_branch_plan(h: &Harness) -> String {
     let batch = decide(h, request_with(&pin, proposal)).await.unwrap();
     let record = batch.records.as_slice()[0].clone();
     let digest = record.task_plan().unwrap().plan_digest.clone();
-    commit(h, &record).await;
+    // A task plan is evaluate-only: `DecisionLog.commit` refuses it, so the fixture stores the
+    // sealed plan's log entry directly, as a plan sealed earlier would stand.
+    use medulla_decision_types::decision::statistical::log::{
+        DecisionLogEntry, EntryInputs, RecordVisibility, DECISION_LOG_SCHEMA_VERSION,
+    };
+    let entry = DecisionLogEntry {
+        schema_version: DECISION_LOG_SCHEMA_VERSION,
+        record: Box::new(record.clone()),
+        committed_by: medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::principal_of(
+            "decider",
+        ),
+        committed_at_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
+        visibility: RecordVisibility::Tenant,
+        inputs: EntryInputs::Inline,
+        approval: None,
+    };
+    h.store
+        .put_decision_artifacts(
+            TENANT,
+            &[(
+                medulla_persistence_records::decision_jobs::record_key(&record.record_id),
+                medulla_persistence_records::decision_jobs::encode_artifact(&entry).unwrap(),
+            )],
+        )
+        .unwrap();
     digest
 }
 
