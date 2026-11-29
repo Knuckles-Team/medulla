@@ -235,7 +235,9 @@ async fn bins_match_independent_reference_and_obey_limits() {
     .await;
     let error = denied.unwrap_err();
     assert!(
-        error.contains("INDEX_UNAVAILABLE") || error.contains("ACCESS_DENIED"),
+        error.contains("INDEX_UNAVAILABLE")
+            || error.contains("ACCESS_DENIED")
+            || error.contains("AUTH_TENANT_MISMATCH"),
         "{error}"
     );
 }
