@@ -17,6 +17,14 @@ pub(super) fn admin_audit_line(method: &Method) -> Option<String> {
         // deterministic "who/what" summary (the chain's `graph`+`seq` already
         // bind the "who" via the durable-commit call site; `redb_store`'s
         // `(graph, seq)` key plus the chain hash supply the "when"/ordering). ──
+        // MEDULLA-OBSERVE-R010.1: the on-demand profile is audited by its capability row.
+        Method::Profile { kind, seconds } => Some(format!(
+            "PROFILE|{}|{seconds}",
+            match kind {
+                medulla_types::introspect::ProfileKind::Stacks => "stacks",
+                medulla_types::introspect::ProfileKind::TaskDump => "task_dump",
+            }
+        )),
         Method::FromMsgpack { msgpack } => Some(format!(
             "FROM_MSGPACK|sha256:{}",
             hex::encode(Sha256::digest(msgpack))

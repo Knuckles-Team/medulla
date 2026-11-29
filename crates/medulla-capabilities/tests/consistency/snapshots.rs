@@ -271,6 +271,12 @@ pub(crate) const ACCESS_RS_MUTATES_UNCONDITIONAL: &[&str] = &[
     "RetentionCleanupRun",
     // MEDULLA-SRC-AUTH-R801: a reviewed policy source binds as one node commit.
     "PolicySourceBind",
+    // requires_write's unconditional tail names each of these.
+    "IndexHarnessSessionBatch",
+    "FinanceReceiptTransition",
+    "CredentialReceipt",
+    "PutObservation",
+    "StoredQueryRetire",
 ];
 
 /// Mirrors `src/server/access.rs::requires_write`'s RUNTIME-CONDITIONAL set: the Mine*/
@@ -637,6 +643,21 @@ pub(crate) const NATIVE_GRAPHREDB_DURABLE: &[&str] = &[
     "ReclaimExpiredCapacity",
     "UpdateCapacityCell",
     "ThrottleCapacityCell",
+    // Gateway-routed planners: the handler plans one BatchUpdate (or one native MutationBatch) whose
+    // commit carries the durable, audit and CDC effects; the policy row classifies them by that
+    // effect, as it does for BundleImport.
+    "CorrectionRecord",
+    "FailureIngest",
+    "KnowledgeFlag",
+    "KnowledgeCuration",
+    "FrictionReport",
+    "SkillTelemetry",
+    // The real classifier names each of these directly (kernel audit control_lines, cdc dispatch).
+    "IndexHarnessSessionBatch",
+    "FinanceReceiptTransition",
+    "CredentialReceipt",
+    "PutObservation",
+    "StoredQueryRetire",
 ];
 
 /// Mirrors `src/mutation_apply.rs::is_durable_mutation`'s message-broker/stream true set.
@@ -968,6 +989,22 @@ pub(crate) const AUDIT_RS_AUDITED: &[&str] = &[
     "DataProductRegister",
     "AccessRequestOpen",
     "AccessRequestDecide",
+    // Gateway-routed planners: the handler plans one BatchUpdate (or one native MutationBatch) whose
+    // commit carries the durable, audit and CDC effects; the policy row classifies them by that
+    // effect, as it does for BundleImport.
+    "CorrectionRecord",
+    "FailureIngest",
+    "KnowledgeFlag",
+    "KnowledgeCuration",
+    "FrictionReport",
+    "SkillTelemetry",
+    // The real classifier names each of these directly (kernel audit control_lines, cdc dispatch).
+    "IndexHarnessSessionBatch",
+    "FinanceReceiptTransition",
+    "CredentialReceipt",
+    "PutObservation",
+    "StoredQueryRetire",
+    "Profile",
 ];
 
 /// Mirrors `src/server/cdc.rs::emit_for_method`'s explicit match (everything else falls to
@@ -1113,6 +1150,20 @@ pub(crate) const CDC_RS_EMITS_CDC: &[&str] = &[
     "RetentionCleanupRun",
     // MEDULLA-SRC-AUTH-R801: a reviewed policy source binds as one node commit.
     "PolicySourceBind",
+    // Gateway-routed planners: the handler plans one BatchUpdate (or one native MutationBatch) whose
+    // commit carries the durable, audit and CDC effects; the policy row classifies them by that
+    // effect, as it does for BundleImport.
+    "CorrectionRecord",
+    "FailureIngest",
+    "KnowledgeFlag",
+    "KnowledgeCuration",
+    "FrictionReport",
+    "SkillTelemetry",
+    // The real classifier names each of these directly (kernel audit control_lines, cdc dispatch).
+    "IndexHarnessSessionBatch",
+    "FinanceReceiptTransition",
+    "CredentialReceipt",
+    "PutObservation",
 ];
 
 // ── KNOWN_DIVERGENCE ────────────────────────────────────────────────────────────────
