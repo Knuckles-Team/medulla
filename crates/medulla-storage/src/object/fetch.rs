@@ -135,6 +135,8 @@ pub struct SegmentRef {
 /// segments of its manifest.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MaterializedVersion {
+    /// The graph file name the manifest records, which a root listing cannot recover.
+    pub graph: String,
     pub version: u64,
     pub parent_version: Option<u64>,
     pub graph_name: String,
@@ -315,7 +317,12 @@ impl ObjectFetcher {
         let stated = manifest
             .body_digest()
             .map_err(|e| ObjectReadRefusal::Remote { detail: e })?;
-        if manifest.tenant != tenant || manifest.graph != graph {
+        // The root addresses a graph by its path segment, which maps every non-alphanumeric
+        // character to `_`, so a listing of the root names `restore_graph` for `restore-graph`.
+        // The manifest must sit at its own address; it names the graph's real file name.
+        if path_segment(&manifest.tenant) != path_segment(tenant)
+            || path_segment(&manifest.graph) != path_segment(graph)
+        {
             return Err(ObjectReadRefusal::InvalidManifest {
                 version,
                 detail: "manifest tenant/graph disagree with the fetcher root".to_string(),
@@ -338,6 +345,7 @@ impl ObjectFetcher {
             );
         }
         Ok(MaterializedVersion {
+            graph: manifest.graph,
             version: manifest.version,
             parent_version: manifest.parent_version,
             graph_name: manifest.graph_name,

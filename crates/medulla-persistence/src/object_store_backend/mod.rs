@@ -355,6 +355,8 @@ impl ObjectStoreBackend {
                 .materialize(OBJECT_ROOT_TENANT, &graph_fname, head.version)
                 .await
                 .map_err(read)?;
+            // The root lists a graph by its path segment; the manifest names its real file name.
+            let graph_fname = version.graph.clone();
             // Sealed values restore as stored, so the store must hold the key that
             // sealed them: refuse before anything is registered or written.
             if let Some(sealed_under) = version.seal_key_id.as_deref() {

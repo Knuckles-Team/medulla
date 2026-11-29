@@ -86,6 +86,10 @@ pub fn resolve_object_store_client(
             })
         }
     };
+    // The S3 client's HTTP stack is built without a bundled crypto provider, so the process
+    // must have one before the first client is built (the ring provider the server's TLS uses).
+    // Another installer winning the race is fine: any installed provider serves.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let client = AmazonS3Builder::from_env()
         .with_endpoint(endpoint)
         .with_bucket_name(bucket)

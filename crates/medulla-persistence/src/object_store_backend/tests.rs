@@ -637,13 +637,44 @@ async fn restore_refuses_a_root_sealed_under_a_key_the_store_lacks() {
 }
 
 // spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002.4
+/// Holds the process-wide environment write lock while a test sets `MEDULLA_STORAGE_BACKEND`,
+/// and clears the variable when it ends, even when an assertion fails: every redb open in the
+/// process reads this variable, so a leaked object-store spec refuses all of them.
+struct StorageBackendEnv {
+    _lock: tokio::sync::RwLockWriteGuard<'static, ()>,
+}
+
+impl StorageBackendEnv {
+    fn acquire() -> Self {
+        Self {
+            _lock: medulla_kernel::crypto::acquire_test_env_lock_blocking(),
+        }
+    }
+}
+
+impl Drop for StorageBackendEnv {
+    fn drop(&mut self) {
+        std::env::remove_var(crate::object_store_backend::STORAGE_BACKEND_ENV);
+    }
+}
+
+/// A pinned layout digest of the owner-store lineage: an admitted spec names one.
+fn pinned_digest() -> String {
+    medulla_storage::pinned_layout_digest(medulla_storage::OwnerLayout::GraphShard).to_string()
+}
+
 // The startup open reads the setting once and refuses before any effect. The cases share one
 // process-wide variable, so they run in one test; the secret variables are unique to it.
 #[test]
 fn open_from_env_refuses_before_the_listener() {
     use crate::object_store_backend::{open_from_env, STORAGE_BACKEND_ENV};
 
-    let spec = r#"{"variant":"object_store","endpoint":"R2_4_ENDPOINT","bucket":"R2_4_BUCKET","root":"R2_4_ROOT","durability":"object_store_conditional_put"}"#;
+    let _env = StorageBackendEnv::acquire();
+    let spec = format!(
+        r#"{{"variant":"object_store","endpoint":"R2_4_ENDPOINT","bucket":"R2_4_BUCKET","root":"R2_4_ROOT","durability":"object_store_conditional_put","layout_digest":"{}"}}"#,
+        pinned_digest()
+    );
+    let spec = spec.as_str();
 
     // Unset, empty and `local` are the redb default: nothing is opened.
     std::env::remove_var(STORAGE_BACKEND_ENV);
@@ -896,12 +927,8 @@ async fn first_commit_bootstraps_head_and_later_commits_publish() {
 fn open_from_env_refuses_an_unset_secret_and_an_unknown_variant_before_the_listener() {
     use crate::object_store_backend::{open_from_env, STORAGE_BACKEND_ENV};
     use medulla_storage::SecretRef;
-    use std::sync::Mutex;
 
-    static ENV: Mutex<()> = Mutex::new(());
-    let _guard = ENV
-        .lock()
-        .expect("a test that panicked left the environment lock poisoned");
+    let _env = StorageBackendEnv::acquire();
 
     std::env::remove_var(STORAGE_BACKEND_ENV);
     assert!(open_from_env().unwrap().is_none(), "unset opens nothing");
@@ -922,7 +949,7 @@ fn open_from_env_refuses_an_unset_secret_and_an_unknown_variant_before_the_liste
         bucket: Some(SecretRef("R2_4_BUCKET".into())),
         root: Some(SecretRef("R2_4_ROOT".into())),
         durability: Some(DurabilityClass::ObjectStoreConditionalPut),
-        layout_digest: None,
+        layout_digest: Some(pinned_digest()),
     };
     std::env::set_var(STORAGE_BACKEND_ENV, serde_json::to_string(&spec).unwrap());
     let error = open_from_env().expect_err("the unset secret refuses");
