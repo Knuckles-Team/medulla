@@ -730,7 +730,8 @@ async fn person_harness() -> (
     let mut isolation = medulla_isolation::isolation::IsolationLayer::new();
     // The graph ACL admits a person only with a Read grant on the graph; row-level
     // security then still hides every row the person neither owns nor was granted.
-    for name in ["alice", "bob"] {
+    // The service `who()` is admitted to the graph the same way; it still owns no row.
+    for name in ["alice", "bob", "agent-7"] {
         use medulla_identity_core_types::acl::{
             AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
         };

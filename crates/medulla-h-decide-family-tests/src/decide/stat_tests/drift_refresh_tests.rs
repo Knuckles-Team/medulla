@@ -454,7 +454,8 @@ async fn refresh_refusals() {
 
     // A caller without admin:decision-head cannot schedule an on-demand plan.
     let denied = evaluate_in(&h, "stranger", REFUSAL_GRAPH, RefreshPriority::OnDemand).await;
-    assert!(denied.unwrap_err().starts_with("ACCESS_DENIED"));
+    let denied = denied.unwrap_err();
+    assert!(denied.starts_with("ACCESS_DENIED"), "{denied}");
     assert_eq!(generations_of(&tenant, REFUSAL_GRAPH), moved);
 }
 

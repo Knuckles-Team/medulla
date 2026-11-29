@@ -30,10 +30,9 @@ use {
     medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::activate,
     medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::pointer_state,
 };
-use {
-    medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::commit,
-    medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::promotion_request,
-};
+use medulla_decision_types::decision::statistical::log::{DecisionLogCommitted, DecisionLogOp};
+use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
+use medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::promotion_request;
 
 use {
     medulla_h_decide_base::decide::stat_skill_tier::read_tier,
@@ -65,6 +64,25 @@ fn reviewer() -> VerifiedRequestContext {
         },
         format!("test:{REVIEWER}"),
     )
+}
+
+/// A decision is logged by the principal that made it: the reviewer decided every record here,
+/// so the reviewer commits it (the shared `commit` helper commits as the plain test principal).
+async fn commit(h: &Harness, record: &StatisticalDecisionRecord) -> DecisionLogCommitted {
+    decode(
+        medulla_h_decide::decide::log::handle_decision_log(
+            &h.state,
+            9,
+            &reviewer(),
+            DecisionLogOp::Commit {
+                record: Box::new(record.clone()),
+                evaluator: None,
+                approval: None,
+            },
+        )
+        .await,
+    )
+    .unwrap()
 }
 
 /// A promotion decided by a caller that holds the review scope.

@@ -168,7 +168,7 @@ fn abstain_code(batch: &DecisionBatch) -> String {
 // spec: MEDULLA-DECISION-ENGINE-R712.3
 #[tokio::test]
 async fn canary_decides_ramp_hold_or_rollback() {
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
     champion(&h, &pins.0).await;
     // Five identical runs spread by a few thousand ppm; the paired runs gain 100k.
@@ -269,7 +269,7 @@ async fn canary_decides_ramp_hold_or_rollback() {
 // spec: MEDULLA-DECISION-ENGINE-R712.4
 #[tokio::test]
 async fn refusal_codes() {
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
     let receipt = record_set(&h, &skill_set("revision:two", "revision:one", 150_000)).await;
 
@@ -346,7 +346,7 @@ async fn refusal_codes() {
 // spec: MEDULLA-DECISION-ENGINE-R712.5
 #[tokio::test]
 async fn premises_name_band_and_split() {
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
     champion(&h, &pins.0).await;
     learn(
