@@ -95,7 +95,7 @@ fn is_withheld(record: &StatisticalDecisionRecord) -> bool {
 // spec: MEDULLA-DECISION-ENGINE-R131.3, MEDULLA-DECISION-ENGINE-R131.6
 #[tokio::test]
 async fn breaching_action_abstains_and_commit_records_the_breach() {
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let (schema, _) = publish_route_schema(&h);
 
     // At the bound the action passes; one unit over, it is withheld.
@@ -186,7 +186,7 @@ async fn breaching_action_abstains_and_commit_records_the_breach() {
 // spec: MEDULLA-DECISION-ENGINE-R131.4
 #[tokio::test]
 async fn breach_abstains_naming_the_first_rule() {
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let (schema, _) = publish_route_schema(&h);
     let drawdown = LimitRule {
         id: "max-drawdown".to_string(),
@@ -282,7 +282,7 @@ async fn commit_and_query_breach(h: &Harness, schema: &ComponentDependency) {
 // spec: MEDULLA-DECISION-ENGINE-R131.5
 #[tokio::test]
 async fn committed_breach_writes_one_observation_linked_to_the_signal() {
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let (schema, _) = publish_route_schema(&h);
     commit_and_query_breach(&h, &schema).await;
 }

@@ -52,7 +52,9 @@ pub fn shape<'a>(request: &'a DecideRequest, kind: &str) -> Result<&'a [Declared
 
 /// The one typed body parameter, named `name`; no other parameter is allowed
 /// beside the policy's safety measurements, which the safety stage reads
-/// (MEDULLA-DECISION-ENGINE-R001.100.2).
+/// (MEDULLA-DECISION-ENGINE-R001.100.2), and the proposed action the limit
+/// stage checks, with the graph a committed breach is written to
+/// (MEDULLA-DECISION-ENGINE-R131.3, R131.6).
 pub fn body<'a>(
     request: &'a DecideRequest,
     kind: &str,
@@ -61,7 +63,12 @@ pub fn body<'a>(
     let mut own = request
         .params
         .iter()
-        .filter(|param| param.name != super::super::safety_stage::MEASUREMENTS_PARAM);
+        .filter(|param| {
+            param.name != super::super::safety_stage::MEASUREMENTS_PARAM
+                && param.name
+                    != medulla_decision_statistical_types::decision::limit_types::GUARDED_ACTION_PARAM
+                && param.name != "limit.graph"
+        });
     match (own.next(), own.next()) {
         (Some(param), None) if param.name == name => Ok(&param.value),
         _ => Err(invalid_parameter(format!(
