@@ -338,16 +338,23 @@ impl Served {
         scopes: &[&str],
         method: Method,
     ) -> Response {
+        let id = next_id();
         let request = Request {
-            id: next_id(),
+            id,
             graph: self.graph.clone(),
             auth_token: String::new(),
             agent_id: Some(principal.to_string()),
             method,
             trace_id: None,
         };
-        let context =
-            VerifiedRequestContext::verified_for_test_with_scopes(principal, tenant, scopes);
+        // One key per request, as a real client's signed envelope binds: a shared key makes
+        // the second same-tag request a conflicting replay of the first.
+        let context = VerifiedRequestContext::verified_for_test_with_scopes_and_idempotency_key(
+            principal,
+            tenant,
+            scopes,
+            &format!("test:{principal}:{id}"),
+        );
         Box::pin(
             medulla_server_router::dispatch::request_boundary::dispatch_verified_request(
                 &self.state,
@@ -369,6 +376,32 @@ impl Served {
                 roles: Vec::new(),
             },
         );
+    }
+
+    /// Register `agent_id` as a regular (non-System) identity holding the ingest graph's
+    /// read and write grants, for a caller of a write-classified method (`StoredQueryCall`
+    /// can rewrite a materialized result) whose row reads the row rules still narrow.
+    pub async fn register_graph_writer(&self, agent_id: &str) {
+        use medulla_identity_core_types::acl::{
+            AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+        };
+        let role = format!("graph-writer-{agent_id}");
+        let mut state = self.state.write().await;
+        state.isolation.add_role(Role::new(&role));
+        for action in [RbacAction::Read, RbacAction::Write] {
+            state.isolation.add_grant(Grant {
+                role: role.clone(),
+                resource: ResourceSelector::Graph(self.graph.clone()),
+                action,
+                effect: GrantEffect::Allow,
+            });
+        }
+        state.isolation.register_agent(AgentIdentity {
+            agent_id: agent_id.to_string(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles: vec![role],
+        });
     }
 
     /// Make the row `node_id` of the ingest graph private to `owner`: no other non-System

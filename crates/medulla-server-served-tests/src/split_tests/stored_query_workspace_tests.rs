@@ -318,7 +318,7 @@ async fn retire_is_a_tombstone_only_the_author_can_write() {
     let call = served
         .verified(
             TENANT,
-            &["kg:read"],
+            &["query:write"],
             Method::StoredQueryCall {
                 name: "old_report".to_string(),
                 version: None,
@@ -368,7 +368,7 @@ async fn retire_is_a_tombstone_only_the_author_can_write() {
 #[tokio::test]
 async fn call_refuses_missing_retired_out_of_scope_and_unpublished_names_identically() {
     let served = Served::provisioned(GRAPH, CONNECTOR, &[(STREAM, "ResearchPaper")]).await;
-    admit(&served, OTHER, false).await;
+    admit(&served, OTHER, true).await;
     put(&served, stored("alpha_private", 1, ShareScope::Private)).await;
     put(&served, stored("beta_shared", 1, ShareScope::Tenant)).await;
     put(&served, stored("gamma_retired", 1, ShareScope::Tenant)).await;
@@ -384,9 +384,12 @@ async fn call_refuses_missing_retired_out_of_scope_and_unpublished_names_identic
         .await;
     assert!(retired.error.is_none(), "StoredQueryRetire: {retired:?}");
 
+    // A call can rewrite a materialized result, so it is a `query:write` method.
     let call = |name: &str, version: Option<u32>| {
-        as_other(
-            &served,
+        served.verified_as(
+            OTHER,
+            TENANT,
+            &["query:write"],
             Method::StoredQueryCall {
                 name: name.to_string(),
                 version,

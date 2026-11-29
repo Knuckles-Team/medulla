@@ -462,6 +462,30 @@ impl VerifiedRequestContext {
         )
     }
 
+    /// As [`Self::verified_for_test_with_scopes`] with an explicit IDEMPOTENCY KEY, for a
+    /// fixture that issues several requests of the same method tag under one identity: the
+    /// shared `test:{agent_id}` key would make the second a conflicting replay of the first.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn verified_for_test_with_scopes_and_idempotency_key(
+        agent_id: &str,
+        tenant: &str,
+        scopes: &[&str],
+        idempotency_key: &str,
+    ) -> Self {
+        Self::from_verified_claims(
+            RequestContextClaims {
+                principal: format!("principal:{agent_id}"),
+                tenant: tenant.to_string(),
+                agent_id: agent_id.to_string(),
+                audience: "medulla".to_string(),
+                policy_version: "policy-test".to_string(),
+                scopes: scopes.iter().map(|s| s.to_string()).collect(),
+                ..RequestContextClaims::default()
+            },
+            idempotency_key.to_string(),
+        )
+    }
+
     /// Build the authenticated in-process context used only after an auxiliary broker
     /// protocol has verified its own credential and converted the principal to
     /// a secret-keyed opaque actor reference.

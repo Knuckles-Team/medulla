@@ -179,7 +179,7 @@ fn refusals_and_idempotent_replay() {
 
 // MEDULLA-DECISION-ENGINE-R869.3, R869.4: the why chain over the served ingest. Records are
 // ingested through `SourceIngest`, the question is the stored query `why_action` called through
-// `StoredQueryCall`, and the rows are read back as `kg:read` readers.
+// `StoredQueryCall` (a `query:write` method: a call can rewrite a materialized result).
 #[cfg(all(unix, feature = "shacl", feature = "security"))]
 mod why_chain {
     use medulla_identity_core_types::identity::ShareScope;
@@ -321,7 +321,7 @@ mod why_chain {
             .verified_as(
                 principal,
                 TENANT,
-                &["kg:read"],
+                &["query:write"],
                 Method::StoredQueryCall {
                     name: "why_action".to_string(),
                     version: None,
@@ -470,7 +470,7 @@ mod why_chain {
 
         // A second principal who may not read the record gets no rows.
         let reader = "reader-without-access";
-        served.register_reader(reader).await;
+        served.register_graph_writer(reader).await;
         let record_b = record_id(&served, "why-b").await;
         served.deny_row(&record_b, "someone-else").await;
         assert!(why(&served, reader, "why-b").await.is_empty());
