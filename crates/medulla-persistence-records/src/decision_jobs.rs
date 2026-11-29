@@ -82,9 +82,16 @@ fn put_absent(
     owner: &AdmittedOwnerWrite<'_, AgentLibraryOwner>,
     tenant_id: &str,
     rows: &[(String, Vec<u8>)],
+    mutable: &[String],
 ) -> Result<(), String> {
     let mut table = owner.open_table(DECISION_ARTIFACTS)?;
     for (key, bytes) in rows {
+        if mutable.contains(key) {
+            table
+                .insert((tenant_id, key.as_str()), bytes.as_slice())
+                .map_err(|error| error.to_string())?;
+            continue;
+        }
         let existing = table
             .get((tenant_id, key.as_str()))
             .map_err(|error| error.to_string())?
@@ -116,7 +123,22 @@ impl AgentLibraryStore {
         rows: &[(String, Vec<u8>)],
     ) -> Result<(), String> {
         self.maintain_control_rows(tenant_id, "decision_artifacts", |owner| {
-            put_absent(owner, tenant_id, rows)
+            put_absent(owner, tenant_id, rows, &[])
+        })
+    }
+
+    /// [`Self::put_decision_artifacts`] where the rows named in `mutable` are state rows that
+    /// move between writes (a model's revision in force, a compiled row's state): they are
+    /// written whatever they held, in the same transaction as the immutable rows, which keep
+    /// the replay-or-refuse rule.
+    pub fn put_decision_artifacts_with_state(
+        &self,
+        tenant_id: &str,
+        rows: &[(String, Vec<u8>)],
+        mutable: &[String],
+    ) -> Result<(), String> {
+        self.maintain_control_rows(tenant_id, "decision_artifacts", |owner| {
+            put_absent(owner, tenant_id, rows, mutable)
         })
     }
 

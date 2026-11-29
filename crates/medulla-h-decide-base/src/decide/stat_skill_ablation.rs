@@ -226,6 +226,12 @@ pub fn record_model_compile(
         state: CompileState::Current,
         ..compile
     };
+    // The compiled rows and the revision in force are state: a later record of the model moves
+    // them. The proposals' draft rows are immutable.
+    let mut mutable = vec![
+        format!("{prefix}{}", current.skill_ref),
+        revision_key.clone(),
+    ];
     let mut writes = vec![
         (
             format!("{prefix}{}", current.skill_ref),
@@ -235,6 +241,7 @@ pub fn record_model_compile(
     ];
     let mut proposals = Vec::new();
     for row in &stale {
+        mutable.push(format!("{prefix}{}", row.skill_ref));
         writes.push((format!("{prefix}{}", row.skill_ref), encode_artifact(row)?));
         // One draft revision per stale row: the skill is compiled again for the new revision.
         let draft = RevisionRow {
@@ -253,7 +260,8 @@ pub fn record_model_compile(
         writes.push((draft.key(), encode_artifact(&draft)?));
         proposals.push(draft.id);
     }
-    ctx.store.put_decision_artifacts(ctx.tenant_id, &writes)?;
+    ctx.store
+        .put_decision_artifacts_with_state(ctx.tenant_id, &writes, &mutable)?;
     Ok(ModelCompileRecorded {
         compile: current,
         stale,
