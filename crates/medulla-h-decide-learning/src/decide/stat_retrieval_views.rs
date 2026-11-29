@@ -215,6 +215,20 @@ fn unit_rows(runs: &[JudgedOutcome]) -> Vec<UnitRow> {
 
 /// The retrieval-learning relations of one reader: its visible outcomes and
 /// what was learned from them, and the pointers of its served tenant.
+/// Every pointer move the reader may see: the adapter and generation pointers of its served
+/// tenant scope, and the champion pointers, which move under the verified tenant id.
+fn visible_pointer_events(
+    store: &AgentLibraryStore,
+    reader: &LogReader,
+    served_tenant: &str,
+) -> Result<Vec<(String, usize, bool, PointerEvent)>, String> {
+    let mut rows = pointer_events(store, served_tenant)?;
+    if reader.tenant_id != served_tenant {
+        rows.extend(pointer_events(store, &reader.tenant_id)?);
+    }
+    Ok(rows)
+}
+
 pub(super) fn learning_relations(
     store: &AgentLibraryStore,
     reader: &LogReader,
@@ -247,7 +261,7 @@ pub(super) fn learning_relations(
         relation(
             "decision_pointers",
             POINTER_COLUMNS,
-            &pointer_events(store, served_tenant)?,
+            &visible_pointer_events(store, reader, served_tenant)?,
         ),
     ])
 }

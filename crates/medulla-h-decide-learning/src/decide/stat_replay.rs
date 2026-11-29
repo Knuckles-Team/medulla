@@ -403,6 +403,18 @@ pub async fn replay_view(
         .await
         .map(Some);
     }
+    // A `promotion` answer re-reads the receipt evidence of the graph its `graph` param names
+    // (MEDULLA-DECISION-ENGINE-R805.9, R805.12).
+    if matches!(record.outcome, StatisticalOutcome::Advisory { .. })
+        && record.question.kind == QuestionKind::Promotion
+    {
+        return super::family::promotion::evidence_view(
+            state,
+            verified.agent_id(),
+            &replay_request(record),
+        )
+        .await;
+    }
     if !matches!(record.outcome, StatisticalOutcome::Advisory { .. })
         || record.question.kind != QuestionKind::FanoutAggregate
     {

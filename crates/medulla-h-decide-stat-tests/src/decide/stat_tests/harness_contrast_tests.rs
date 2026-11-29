@@ -93,6 +93,35 @@ pub fn graph_view(
     scores: &[(&str, f64, &str)],
 ) -> medulla_graph_core::graph::GraphView {
     let core = medulla_graph_core::graph::GraphCore::new();
+    fill_graph(&core, versions, traces, scores);
+    core.analysis_snapshot()
+}
+
+/// [`graph_view`]'s evidence graph, created in the served registry as `name`: a committed
+/// record replays over the served graph its `graph` param names, not over a view the test
+/// handed the decision.
+pub async fn seed_served_graph(
+    h: &Harness,
+    name: &str,
+    versions: &[&str],
+    traces: &[&str],
+    scores: &[(&str, f64, &str)],
+) {
+    let mut guard = h.state.write().await;
+    guard
+        .registry
+        .create_graph(name, medulla_protocol_types::protocol::GraphType::Team, None)
+        .unwrap();
+    let core = guard.registry.get(name).unwrap().core.clone();
+    fill_graph(&core, versions, traces, scores);
+}
+
+fn fill_graph(
+    core: &medulla_graph_core::graph::GraphCore,
+    versions: &[&str],
+    traces: &[&str],
+    scores: &[(&str, f64, &str)],
+) {
     let put = |id: &str, props: serde_json::Value| {
         core.add_node(id.to_string(), rmp_serde::to_vec_named(&props).unwrap());
     };
@@ -136,7 +165,6 @@ pub fn graph_view(
         )
         .unwrap();
     }
-    core.analysis_snapshot()
 }
 
 pub fn trace_record(run_id: &str, steps: &[(StepKind, &str, StepOutcome)]) -> RunTraceRecord {

@@ -928,7 +928,8 @@ async fn harness_component_current_is_the_champion() {
         .collect();
     assert_eq!(activated, [first.as_str(), second.as_str()]);
 
-    // Two `Champion` revision rows, one per promoted version.
+    // A champion move retires the subject's previous champion row (MEDULLA-DECISION-ENGINE-R817):
+    // the second version holds the one `Champion` row and the first is `Retired`.
     let rows: Vec<RevisionRow> = h
         .store
         .decision_artifacts_with_prefix(TENANT, "revision:", 100)
@@ -939,13 +940,10 @@ async fn harness_component_current_is_the_champion() {
                 .unwrap()
         })
         .collect();
-    let champions: Vec<&str> = rows
-        .iter()
-        .filter(|row| row.stage == RevisionStage::Champion)
-        .map(|row| row.id.as_str())
-        .collect();
-    assert!(champions.contains(&first.as_str()) && champions.contains(&second.as_str()));
-    assert_eq!(champions.len(), 2, "{rows:?}");
+    let stage_of = |id: &str| rows.iter().find(|row| row.id == id).map(|row| row.stage);
+    assert_eq!(stage_of(&second), Some(RevisionStage::Champion), "{rows:?}");
+    assert_eq!(stage_of(&first), Some(RevisionStage::Retired), "{rows:?}");
+    assert_eq!(rows.len(), 2, "{rows:?}");
 
     // A target of another component refuses, even under a valid promote record.
     let other_target = format!(
@@ -987,6 +985,29 @@ async fn harness_component_current_is_the_champion() {
 const BUNDLE_AGENT: &str = "agent:deployer";
 #[cfg(test)]
 const BUNDLE_CLASS: &str = "eg:taskclass/deploy";
+
+/// The name of the served graph that scores the bundle's baseline run.
+#[cfg(test)]
+const BUNDLE_GRAPH: &str = "bundle-evidence";
+
+/// The bundle's baseline evidence as a served graph, and `request` naming it: the decision
+/// reads it through its `graph` param and the commit replays over the same graph.
+#[cfg(test)]
+async fn serve_bundle_graph(h: &Harness) {
+    use super::harness_contrast_tests::{seed_served_graph, BASELINE};
+    seed_served_graph(h, BUNDLE_GRAPH, &[], &[], &[(BASELINE, 0.5, "human")]).await;
+}
+
+#[cfg(test)]
+fn naming_bundle_graph(mut request: DecideRequest) -> DecideRequest {
+    let mut params = request.params.as_slice().to_vec();
+    params.push(TypedParam {
+        name: "graph".to_owned(),
+        value: TypedValue::Text(BUNDLE_GRAPH.to_owned()),
+    });
+    request.params = BoundedVec::new(params).unwrap();
+    request
+}
 
 /// Fifty stored contrasts of one agent and task class, each behind its own
 /// `Evaluated` adoption revision of `Definition { HarnessBundle, <agent>:<class> }`,
@@ -1072,7 +1093,7 @@ async fn harness_definitions_promote_and_roll_back() {
     use super::harness_contrast_tests::{decide_contrast, graph_view, BASELINE};
     use medulla_decision_types::decision::statistical::retrieval::PointerMovement;
 
-    let h = Harness::new().await;
+    let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
 
     // The component: two versions promote in turn from their rollout sets.
@@ -1134,6 +1155,7 @@ async fn harness_definitions_promote_and_roll_back() {
 
     // The adoption: fifty stored contrasts of one agent and task class.
     let (bundle, adoptions, view) = seed_harness_bundle(&h);
+    serve_bundle_graph(&h).await;
 
     let policy = DecisionPolicy::engine_default();
     let evidence = held_out_evidence(
@@ -1175,7 +1197,7 @@ async fn harness_definitions_promote_and_roll_back() {
     for target in &adoptions[..2] {
         let record = decide_contrast(
             &h,
-            &promotion_request(&pins.0, &bundle, target, target),
+            &naming_bundle_graph(promotion_request(&pins.0, &bundle, target, target)),
             &view,
         );
         let facts: Vec<&str> = record.premises.iter().map(|p| p.fact.as_str()).collect();
@@ -1325,6 +1347,7 @@ async fn served_promotion_journey() {
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
     let (bundle, adoptions, view) = seed_harness_bundle(&h);
+    serve_bundle_graph(&h).await;
 
     // The subjects whose receipt is a paired rollout set, and their two challengers each.
     let rolled = [
@@ -1399,7 +1422,7 @@ async fn served_promotion_journey() {
     for target in &adoptions[..2] {
         let record = decide_contrast(
             &h,
-            &promotion_request(&pins.0, &bundle, target, target),
+            &naming_bundle_graph(promotion_request(&pins.0, &bundle, target, target)),
             &view,
         );
         commit(&h, &record).await;
