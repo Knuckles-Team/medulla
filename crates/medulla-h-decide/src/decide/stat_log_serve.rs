@@ -313,6 +313,42 @@ pub(super) fn dispatch(
     }
 }
 
+/// A committed `defect_triage` answer replays over the facts the served `Decide` pre-fetched
+/// (MEDULLA-SDLC-R004.3): the defect id is the one option the answer scored, the graph the
+/// `graph` param it named, read under the committing caller's read access.
+async fn replay_triage_facts(
+    state: &SharedState,
+    verified: &VerifiedRequestContext,
+    op: &DecisionLogOp,
+) -> Result<Option<medulla_h_decide_base::decide::triage_read::TriageFacts>, String> {
+    use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
+    use medulla_decision_types::decision::statistical::{CandidateSource, TypedValue};
+    let DecisionLogOp::Commit { record, .. } = op else {
+        return Ok(None);
+    };
+    if record.question.kind != QuestionKind::DefectTriage {
+        return Ok(None);
+    }
+    let request = medulla_h_decide_learning::decide::stat_replay::replay_request(record);
+    let graph = request.params.iter().find_map(|p| match (&p.name, &p.value) {
+        (n, TypedValue::Text(v)) if n == "graph" && !v.is_empty() => Some(v.clone()),
+        _ => None,
+    });
+    let defect = match &request.candidates {
+        CandidateSource::Declared { options } => match options.as_slice() {
+            [only] => Some(only.option_id.clone()),
+            _ => None,
+        },
+        _ => None,
+    };
+    let (Some(graph), Some(defect)) = (graph, defect) else {
+        return Ok(None);
+    };
+    medulla_h_decide_base::decide::triage_read::read_triage_facts(state, &graph, verified, &defect)
+        .await
+        .map(Some)
+}
+
 pub(super) async fn serve(
     state: &SharedState,
     req_id: u64,
@@ -358,6 +394,7 @@ pub(super) async fn serve(
         _ => None,
     };
     let blocking_graph = run_graph.clone();
+    let replay_triage = replay_triage_facts(state, verified, &op).await?;
     let breach = breach_link(state, verified, &op).await?;
     let refresh_link = inputs
         .as_ref()
@@ -392,7 +429,7 @@ pub(super) async fn serve(
             observation_windows: None,
             type_digest: None,
             recommend_catalog: None,
-            defect_triage: None,
+            defect_triage: replay_triage.as_ref(),
         };
         match op {
             DecisionLogOp::RunRecord { record, .. } => {
