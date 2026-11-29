@@ -172,7 +172,7 @@ mod tests {
             method,
             ScopedTestCaller {
                 principal: ISSUER,
-                tenant: "tenant-shadow",
+                tenant: "tenant-shared",
                 scopes: &["*"],
                 nonce: &format!("matview-shadow-nonce-{id}"),
                 idempotency_key: &format!("matview-shadow-key-{id}"),
