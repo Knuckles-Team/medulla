@@ -245,7 +245,12 @@ async fn triage_record_replays_to_an_equal_digest() {
     assert!(facts
         .iter()
         .any(|fact| fact.starts_with("knob:triage.max_frames=")));
-    assert_eq!(entry.record.record_digest.len(), 64);
+    // The digest is the domain-separated `sha256:<hex>` text the record seals
+    // under; replaying the record re-derives the same one.
+    assert_eq!(
+        entry.record.record_digest,
+        medulla_decision_types::decision::digest::statistical_record_digest(&entry.record)
+    );
 }
 
 /// Verifies MEDULLA-SDLC-R004.6: a defect whose frame resolves to no symbol abstains with the
