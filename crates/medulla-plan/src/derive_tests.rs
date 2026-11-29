@@ -137,7 +137,7 @@ fn derive_refuses_unknown_channels_functions_and_arities() {
         ),
         (
             "TSSCAN ['a'] FROM 0 TO 1 |> DERIVE lag(v0, 1.5) AS m",
-            UqlCode::ExpectedInteger,
+            UqlCode::SeriesArg,
         ),
         (
             "TSSCAN ['a'] FROM 0 TO 1 |> RETURN m",

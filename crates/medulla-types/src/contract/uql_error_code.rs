@@ -20,6 +20,10 @@ closed_error_codes! {
         /// `PROPAGATE ... RISK HISTORY` (MEDULLA-FEDERATED-QUERY-R032.100): a layer weight
         /// outside `[0, 1]`, a duplicate layer, more than 16 layers or `to_ms <= from_ms`.
         RiskHistory => "UQL_E_RISK_HISTORY",
+        /// `DERIVE kernel(...)` (MEDULLA-FINANCE-PRIMITIVES-R002.2.3.1): a series call whose
+        /// arguments the kernel refuses (a window or count that is not a positive integer,
+        /// a non-finite number). The message names the kernel. Refused at parse time.
+        SeriesArg => "UQL_E_SERIES_ARG",
         DecisionClauseInUql => "DECISION_CLAUSE_IN_UQL",
         UnsupportedVersion => "UQL_UNSUPPORTED_VERSION",
         DuplicateBinding => "UQL_DUPLICATE_BINDING",

@@ -216,7 +216,7 @@ impl Parser<'_> {
         let expr = split_call(func, items)
             .map_err(|msg| UqlError::new(UqlCode::UnexpectedToken, msg, span))?;
         expr.check()
-            .map_err(|msg| UqlError::new(UqlCode::ExpectedInteger, msg, span))?;
+            .map_err(|msg| UqlError::new(UqlCode::SeriesArg, msg, span))?;
         Ok(expr)
     }
 
