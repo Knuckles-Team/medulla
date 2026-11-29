@@ -2414,7 +2414,8 @@
 
 :CapacityLeaseTransitionRecord a owl:Class ;
     rdfs:label "CapacityLease Transition Record" ;
-    rdfs:comment "One applied transition of a capacity lease, recorded in the same write as the state it produced (leaseId, cellId, fromState, toState, firedBy, atMs)." .
+    rdfs:comment "One applied transition of a capacity lease, recorded in the same write as the state it produced (leaseId, cellId, fromState, toState, firedBy, atMs)." ;
+    rdfs:subClassOf :DomainEntity .
 
 :leaseId a owl:DatatypeProperty ;
     rdfs:label "lease id" ;

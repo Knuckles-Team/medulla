@@ -130,15 +130,29 @@ fn edge_set_is_closed_and_shaped() {
     let shapes = parse_turtle(shapes_ttl).expect("the sdd shapes parse");
 
     // The record kinds are declared and extend an engine core class
-    // (bfo:0000015 and bfo:0000031 are core-foundation classes).
+    // (bfo:0000015 and bfo:0000031 are core-foundation classes). A class has one
+    // home module (MEDULLA-TYPED-PACKS-R105.10.2): `Release` is declared in the
+    // software module, which the sdd ontology refines without redeclaring it.
+    let software = parse_turtle(
+        sources
+            .core
+            .get("core:software@1")
+            .expect("the software vocabulary is registered")
+            .ontology_ttl
+            .as_deref()
+            .expect("the software source carries the ontology"),
+    )
+    .expect("the software ontology parses");
     for class in ["Release", "Deployment", "Defect"] {
         let iri = kg(class);
+        let declared = object_values(&ontology, &iri, RDF_TYPE)
+            .into_iter()
+            .chain(object_values(&software, &iri, RDF_TYPE))
+            .any(|kind| kind == OWL_CLASS);
+        assert!(declared, "{class} is declared as an owl:Class");
         assert!(
-            object_values(&ontology, &iri, RDF_TYPE).contains(&OWL_CLASS.to_string()),
-            "{class} is declared as an owl:Class"
-        );
-        assert!(
-            !object_values(&ontology, &iri, RDFS_SUBCLASS_OF).is_empty(),
+            !object_values(&ontology, &iri, RDFS_SUBCLASS_OF).is_empty()
+                || !object_values(&software, &iri, RDFS_SUBCLASS_OF).is_empty(),
             "{class} extends an engine core class"
         );
     }
@@ -166,6 +180,11 @@ fn edge_set_is_closed_and_shaped() {
             let Some(edge) = path.first() else {
                 continue;
             };
+            // The spec-node classification shapes (MEDULLA-ORCH-VOCAB-R012.1) share the
+            // sdd shapes document; their path is a datatype property, not a lifecycle edge.
+            if *edge == kg("classifiedByRule") {
+                continue;
+            }
             let (kind, domain, range) = EDGES
                 .iter()
                 .find(|(kind, _, _)| kg(kind.name()) == *edge)

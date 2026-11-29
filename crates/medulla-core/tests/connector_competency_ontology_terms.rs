@@ -644,7 +644,21 @@ ex:rel-1 a :ArchimateRelationship ;
     #[test]
     fn ConfigurationItem_declared() {
         let triples = triples();
+        // One home per class (MEDULLA-TYPED-PACKS-R105.10.2): the class is declared in the
+        // service-operations module; the archimate module refines it under the
+        // application layer and never declares it a second time.
+        let home = parse_turtle(&registered_ontology(
+            "core:service_operations@1",
+            "service_operations",
+        ))
+        .expect("the registered service-operations ontology parses");
         assert!(has_iri(
+            &home,
+            &format!("{KG}ConfigurationItem"),
+            RDF_TYPE,
+            OWL_CLASS
+        ));
+        assert!(!has_iri(
             &triples,
             &format!("{KG}ConfigurationItem"),
             RDF_TYPE,

@@ -107,7 +107,7 @@ fn action_record_terms_and_shape() {
     ] {
         let (ok, paths) = conforms(&data);
         assert!(!ok, "{name} must not conform");
-        assert!(paths.iter().any(|p| p.ends_with(path)), "{name}: {paths:?}");
+        assert!(paths.iter().any(|p| p.ends_with(&format!("{path}>"))), "{name}: {paths:?}");
     }
     assert!(
         !conforms(&record(Some("filing"), true, "")).0,
@@ -122,7 +122,7 @@ fn action_record_terms_and_shape() {
     );
     let (ok, paths) = conforms(&bad_digest);
     assert!(
-        !ok && paths.iter().any(|p| p.ends_with("factDigest")),
+        !ok && paths.iter().any(|p| p.ends_with("factDigest>")),
         "{paths:?}"
     );
     let negative = format!(

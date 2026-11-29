@@ -843,7 +843,7 @@ fn lot_traceability_closure_answers_both_directions() {
     let (ok, paths) =
         conforms("ex:l a :InventoryLot ; :lotQuantity 1.0 ; :lotQuantityUnit \"kg\" .\n");
     assert!(
-        !ok && paths.iter().any(|p| p.ends_with("lotOfBatch")),
+        !ok && paths.iter().any(|p| p.ends_with("lotOfBatch>")),
         "{paths:?}"
     );
     let (ok, paths) = conforms(
@@ -851,7 +851,7 @@ fn lot_traceability_closure_answers_both_directions() {
          ex:l a :InventoryLot ; :lotOfBatch ex:b ; :lotQuantity \"many\" ; :lotQuantityUnit \"kg\" .\n",
     );
     assert!(
-        !ok && paths.iter().any(|p| p.ends_with("lotQuantity")),
+        !ok && paths.iter().any(|p| p.ends_with("lotQuantity>")),
         "{paths:?}"
     );
     let (ok, paths) = conforms(
@@ -860,7 +860,7 @@ fn lot_traceability_closure_answers_both_directions() {
            :lotStatus \"lost\" .\n",
     );
     assert!(
-        !ok && paths.iter().any(|p| p.ends_with("lotStatus")),
+        !ok && paths.iter().any(|p| p.ends_with("lotStatus>")),
         "{paths:?}"
     );
 

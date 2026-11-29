@@ -86,17 +86,22 @@ fn no_module_imports_core_and_every_class_reaches_core() {
     assert!(!core.is_empty());
 
     let mut rooted = 0usize;
+    let mut unrooted: Vec<String> = Vec::new();
     for (id, classes) in &hierarchy.declared {
         if id == FOUNDATION {
             continue;
         }
         for class in classes.iter().filter(|class| !core.contains(*class)) {
-            assert!(
-                hierarchy.reaches(class, &core),
-                "{id}: class {class} has no rdfs:subClassOf path to a core class"
-            );
-            rooted += 1;
+            if hierarchy.reaches(class, &core) {
+                rooted += 1;
+            } else {
+                unrooted.push(format!("{id}: {class}"));
+            }
         }
     }
+    assert!(
+        unrooted.is_empty(),
+        "classes with no rdfs:subClassOf path to a core class: {unrooted:#?}"
+    );
     assert!(rooted > 0);
 }

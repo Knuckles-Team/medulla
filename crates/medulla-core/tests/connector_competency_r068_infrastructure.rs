@@ -15,6 +15,8 @@ use medulla_rdf::oxrdf::{NamedNode, Triple};
 // The infrastructure module's default namespace (its `:` prefix): the spec
 // rows' `:term` names expand here, not in the shared `kg#` namespace.
 const KG: &str = "https://knuckles-team.github.io/ontology/infrastructure#";
+// The one host concept is the core machine class (MEDULLA-MACHINE-R001.2).
+const MACHINE: &str = "https://knuckles-team.github.io/ontology/core#Machine";
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const OWL: &str = "http://www.w3.org/2002/07/owl#";
 const RDFS_DOMAIN: &str = "http://www.w3.org/2000/01/rdf-schema#domain";
@@ -276,8 +278,8 @@ ex:img-2 a :ContainerImage ;
             "ranAgainstHost's domain is KG:AutomationJob"
         );
         assert!(
-            has_iri(&triples, &term, RDFS_RANGE, &format!("{KG}Host")),
-            "ranAgainstHost's range is KG:Host"
+            has_iri(&triples, &term, RDFS_RANGE, MACHINE),
+            "ranAgainstHost's range is core:Machine"
         );
     }
 
@@ -574,8 +576,8 @@ ex:img-2 a :ContainerImage ;
             "lastConnectionStatus is declared as owl:DatatypeProperty"
         );
         assert!(
-            has_iri(&triples, &term, RDFS_DOMAIN, &format!("{KG}Host")),
-            "lastConnectionStatus's domain is KG:Host"
+            has_iri(&triples, &term, RDFS_DOMAIN, MACHINE),
+            "lastConnectionStatus's domain is core:Machine"
         );
         assert!(
             has_iri(&triples, &term, RDFS_RANGE, &format!("{XSD}string")),
@@ -594,8 +596,8 @@ ex:img-2 a :ContainerImage ;
             "lastConnectionError is declared as owl:DatatypeProperty"
         );
         assert!(
-            has_iri(&triples, &term, RDFS_DOMAIN, &format!("{KG}Host")),
-            "lastConnectionError's domain is KG:Host"
+            has_iri(&triples, &term, RDFS_DOMAIN, MACHINE),
+            "lastConnectionError's domain is core:Machine"
         );
         assert!(
             has_iri(&triples, &term, RDFS_RANGE, &format!("{XSD}string")),

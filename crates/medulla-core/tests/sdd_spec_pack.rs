@@ -1,5 +1,6 @@
-//! The spec-driven development ontology pack (MEDULLA-SDLC-R014.5): twelve
-//! classes that each extend a core class, seven properties, no `owl:imports` of
+//! The spec-driven development ontology pack (MEDULLA-SDLC-R014.5, with the
+//! `PlanUnknown` class and `inSection` property of MEDULLA-SDLC-R016.1): thirteen
+//! classes that each extend a core class, their properties, no `owl:imports` of
 //! the core document, and the `PACK_CLASS_UNROOTED` refusal.
 
 mod sdd_pack_support;
@@ -10,10 +11,11 @@ use sdd_pack_support::{declared_and_parents, hierarchy, registered};
 
 const PACK: &str = "core:sdd_spec@1";
 const PACK_NS: &str = "https://knuckles-team.github.io/ontology/sdd-spec#";
-const CLASSES: [&str; 12] = [
+const CLASSES: [&str; 13] = [
     "SpecFolder",
     "RequirementRow",
     "PlanSection",
+    "PlanUnknown",
     "TaskLine",
     "Contract",
     "ChecklistItem",
@@ -24,7 +26,7 @@ const CLASSES: [&str; 12] = [
     "ReleaseBundle",
     "ProjectMode",
 ];
-const PROPERTIES: [&str; 7] = [
+const PROPERTIES: [&str; 8] = [
     "dependsOn",
     "crossesSeam",
     "servesPhase",
@@ -32,6 +34,7 @@ const PROPERTIES: [&str; 7] = [
     "inBundle",
     "targetsGoal",
     "covers",
+    "inSection",
 ];
 
 // spec: MEDULLA-SDLC-R014.5

@@ -637,12 +637,14 @@
 :Span a owl:Class ;
     rdfs:label "Span" ;
     rdfs:comment "MEDULLA-ORCH-VOCAB-R009.100 -- one timed section of a run, exported by the harness and hung from its :RunTrace." ;
-    rdfs:seeAlso prov:Activity .
+    rdfs:seeAlso prov:Activity ;
+    rdfs:subClassOf :DomainEntity .
 
 :ToolCall a owl:Class ;
     rdfs:label "ToolCall" ;
     rdfs:comment "MEDULLA-ORCH-VOCAB-R009.100 -- one tool invocation of a run, hung from its :RunTrace." ;
-    rdfs:seeAlso prov:Activity .
+    rdfs:seeAlso prov:Activity ;
+    rdfs:subClassOf :DomainEntity .
 
 :hasChildRun a owl:ObjectProperty ;
     rdfs:label "hasChildRun" ;
@@ -1001,7 +1003,7 @@
     rdfs:comment """MEDULLA-ORCH-VOCAB-R010.100 -- the harness's progress record of one evolution
     proposal: the proposal and prompt it tests, the metric window it measures and the ordered
     run ids of its source traces. A :RunTrace joins by its node id, which equals a listed run id.""" ;
-    rdfs:subClassOf prov:Entity .
+    rdfs:subClassOf prov:Entity, :DomainEntity .
 
 :proposalId a owl:DatatypeProperty ;
     rdfs:label "proposalId" ;

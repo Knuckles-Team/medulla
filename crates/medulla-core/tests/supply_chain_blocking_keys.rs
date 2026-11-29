@@ -18,7 +18,8 @@ fn blocking_key_fixture_parses_and_lists_two_keys_per_concept() {
     let concepts = [
         (format!("{KG}Supplier"), "supplierKeys"),
         (format!("{INFRA}Service"), "serviceKeys"),
-        (format!("{INFRA}Host"), "hostKeys"),
+        // MEDULLA-INVENTORY-NATIVE: one host concept, the core machine class.
+        (format!("{KG}Machine"), "hostKeys"),
         (format!("{INFRA}ContainerImage"), "imageKeys"),
         (format!("{KG}Customer"), "customerKeys"),
     ];

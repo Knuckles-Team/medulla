@@ -366,10 +366,21 @@ fn analytics_terms_present() {
 #[test]
 fn ml_terms_present() {
     let triples = load_data_platform();
+    // MEDULLA-TYPED-PACKS-R105.10.3: the dataset is the core class; the module declares no
+    // second class of the same name and its ML properties range over the core class.
+    assert!(
+        !has_iri(
+            &triples,
+            &format!("{DP}Dataset"),
+            &format!("{RDF}type"),
+            &format!("{OWL}Class")
+        ),
+        "dp:Dataset is retired in favour of the core class"
+    );
     assert!(has_iri(
         &triples,
-        "https://knuckles-team.github.io/ontology/core#Dataset",
-        &format!("{RDFS}subClassOf"),
+        &format!("{DP}trainedOn"),
+        &format!("{RDFS}range"),
         "https://knuckles-team.github.io/ontology/core#Dataset"
     ));
     assert_typed(&triples, "TrainedModel", "Class");

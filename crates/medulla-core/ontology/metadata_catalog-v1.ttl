@@ -656,7 +656,8 @@ cat:inBusinessDomain a owl:ObjectProperty ;
 
 cat:Annotation a owl:Class ;
     rdfs:label "Annotation" ;
-    rdfs:comment "A comment, tag, rating or thread reply attached to any asset (MEDULLA-TYPED-PACKS-R108.12). It has an author, a time and a revision, and it outlives the asset it annotates: the thread of a deleted asset stays readable by revision." .
+    rdfs:comment "A comment, tag, rating or thread reply attached to any asset (MEDULLA-TYPED-PACKS-R108.12). It has an author, a time and a revision, and it outlives the asset it annotates: the thread of a deleted asset stays readable by revision." ;
+    rdfs:subClassOf :DomainEntity .
 
 cat:annotates a owl:ObjectProperty ;
     rdfs:label "annotates" ;

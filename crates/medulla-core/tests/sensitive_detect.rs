@@ -229,12 +229,39 @@ fn chunk_scan_counts_hit_chunks_over_candidates_without_values() {
         scan_chunks("doc:1", &chunks, &detectors, &limits, 500, &NoResources, 7).unwrap();
     let card = detections
         .iter()
-        .find(|detection| passing(std::slice::from_ref(detection), &detectors).len() == 1)
-        .expect("the card detector passes");
+        .find(|detection| detection.detector == "detector:card_number")
+        .expect("the card detector is scanned");
     assert_eq!(card.sample_hits, 2);
     assert_eq!(card.sample_size, 4);
     assert!((card.ratio - 0.5).abs() < f64::EPSILON);
     assert!(!format!("{card:?}").contains("4111"));
+    // A detector passes when its ratio reaches its threshold (0.8 for the built-ins), so two
+    // hit chunks of four do not pass.
+    assert!(passing(std::slice::from_ref(card), &detectors).is_empty());
+
+    // Four hit chunks of five reach the threshold: the card detector passes, and only it.
+    let mostly_cards = [
+        "first order paid with 4111 1111 1111 1111 today",
+        "second order card 4111111111111111.",
+        "third card (4111 1111 1111 1111)",
+        "fourth 4111 1111 1111 1111",
+        "nothing sensitive in this chunk",
+    ];
+    let detections = scan_chunks(
+        "doc:2",
+        &mostly_cards,
+        &detectors,
+        &limits,
+        500,
+        &NoResources,
+        7,
+    )
+    .unwrap();
+    let passed = passing(&detections, &detectors);
+    assert_eq!(passed.len(), 1);
+    assert_eq!(passed[0].detector, "detector:card_number");
+    assert_eq!(passed[0].sample_hits, 4);
+    assert_eq!(passed[0].sample_size, 5);
 
     // Only the first `max_chunks` chunks are scanned.
     let capped = scan_chunks("doc:1", &chunks, &detectors, &limits, 2, &NoResources, 7).unwrap();
