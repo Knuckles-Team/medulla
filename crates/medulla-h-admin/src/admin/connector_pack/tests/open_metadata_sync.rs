@@ -183,10 +183,11 @@ async fn sync_reads_terms_and_writes_catalog_nodes() {
     );
     assert!(report.conflicts.is_empty());
 
-    // Each term is a GlossaryTerm node keyed by its GUID with the sync stamps.
+    // Each term is a CatalogGlossaryTerm node (the class the catalog ontology declares for the
+    // open-metadata GlossaryTerm type) keyed by its GUID with the sync stamps.
     let nodes = h.nodes().await;
     let term = nodes.get("term-1").expect("the term node");
-    assert_eq!(term["type"], "GlossaryTerm");
+    assert_eq!(term["type"], "CatalogGlossaryTerm");
     assert_eq!(term["displayName"], "Customer");
     assert_eq!(term[EXTERNAL_GUID_PROPERTY], "term-1");
     assert_eq!(term[EXTERNAL_VERSION_PROPERTY], 3);
