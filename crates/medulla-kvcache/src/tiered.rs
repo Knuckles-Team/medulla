@@ -1407,11 +1407,14 @@ mod tests {
     /// without it the hit moves the bytes up and the row is gone.
     #[test]
     fn dk_r083_5_retained_cold_copy_keeps_the_row_after_a_hit() {
+        // HOT holds one 40-byte page, so the paged-in block stays in HOT and the second page
+        // is the one demoted; a HOT too small for the block would demote it straight back to
+        // the device and rewrite the row it had just removed.
         for retain in [true, false] {
             let device = SharedCold::default();
             let build = || {
                 let cache: TieredCache<u64, Block> =
-                    TieredCache::with_cold_store(1, 1, 1_000_000, Box::new(device.clone()));
+                    TieredCache::with_cold_store(50, 1, 1_000_000, Box::new(device.clone()));
                 if retain {
                     cache.with_retained_cold_copy()
                 } else {
