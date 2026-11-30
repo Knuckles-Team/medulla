@@ -14,7 +14,7 @@ fn fresh_open_initializes_all_pack_tables_and_reopens_empty() {
         let read = store.read().unwrap();
         assert_eq!(
             medulla_storage::owner_table_names(medulla_storage::OwnerLayout::AgentLibrary).len(),
-            24
+            25
         );
         macro_rules! empty_table {
             ($table:ident) => {
