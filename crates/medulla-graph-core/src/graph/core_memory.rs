@@ -152,6 +152,9 @@ impl GraphCore {
         let out = self.txn().evict_below(ids, threshold, delete);
         if !(out.0.is_empty() && out.1.is_empty() && out.2.is_empty()) {
             self.mark_dirty();
+            // The prune wrote its report node straight into the store, past index
+            // maintenance, so a warm label index would not list it (R617.5).
+            self.invalidate_indexes();
         }
         out
     }
@@ -171,6 +174,8 @@ impl GraphCore {
             .txn()
             .maintain(ids, now_ms, half_life_ms, evict_threshold, delete);
         self.mark_dirty();
+        // The prune report node bypassed index maintenance (see `evict_below`).
+        self.invalidate_indexes();
         out
     }
 }
