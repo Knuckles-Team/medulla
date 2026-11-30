@@ -1247,7 +1247,9 @@ mod tests {
         assert_eq!(configs, ["c1", "c2", "c3"]);
         assert_eq!(answer[0].trace_ids, ["t1", "t2", "t3"]);
         assert_eq!((answer[0].solved, answer[0].total), (2, 3));
-        assert_eq!(answer[0].cost_per_solved_task, Some(0.3));
+        // Dollar costs are summed as binary floats, so 0.60 over 2 solved is 0.3 up to rounding.
+        let per_solved = answer[0].cost_per_solved_task.expect("priced");
+        assert!((per_solved - 0.3).abs() < 1e-12, "{per_solved}");
         assert_eq!(answer[0].sufficiency, TraceSufficiency::Sufficient);
         assert_eq!(answer[1].sufficiency, TraceSufficiency::Insufficient);
         assert_eq!(answer[1].abstained, Some(NO_SOLVED_TRACE));
