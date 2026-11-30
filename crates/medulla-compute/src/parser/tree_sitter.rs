@@ -1200,7 +1200,7 @@ pub fn free() {}
 
     #[test]
     fn qualification_survives_index_repository_resolution() {
-        // resolve() strips `call_sites` — it must NOT strip the new facts.
+        // resolve() strips `call_sites` — it must NOT strip the new facts or the signature.
         let files: Vec<(String, Vec<u8>)> = vec![(
             "x.py".into(),
             b"class A:\n    def run(self):\n        return 1\n".to_vec(),
@@ -1213,6 +1213,7 @@ pub fn free() {}
             .expect("run symbol");
         assert_eq!(run.properties["qualified_symbol"], "A.run");
         assert!(run.properties.contains_key("end_line"));
-        assert!(!run.properties.contains_key("minhash"));
+        // MEDULLA-SCM-R006: the stored index keeps the similarity signature.
+        assert!(run.properties.contains_key("minhash"));
     }
 }
