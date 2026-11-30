@@ -44,6 +44,7 @@ ignore = [
     { id = "RUSTSEC-2026-0555", reason = "chrono-tz unmaintained; transitive only (arrow, datafusion, iceberg, object_store, openraft, polars); no workspace manifest names it (MEDULLA-CONTRACT-R064)" },
     { id = "RUSTSEC-2026-0559", reason = "chrono-tz-build unmaintained; transitive only (arrow, datafusion, iceberg, object_store, openraft, polars); no workspace manifest names it (MEDULLA-CONTRACT-R064)" },
     { id = "RUSTSEC-2026-0542", reason = "humantime unmaintained; transitive only (arrow, datafusion, iceberg, object_store, openraft, polars); no workspace manifest names it (MEDULLA-CONTRACT-R064)" },
+    { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml unmaintained, no fixed version exists; reached only through serde_yaml_ng 0.10 (medulla-source-types hosts-file parser, tools/xtask); removed when those move to a maintained YAML parser" },
 ]
 
 # ─────────────────────────────────────────────────────────────────────────────

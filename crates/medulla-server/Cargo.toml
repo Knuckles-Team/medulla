@@ -24,7 +24,7 @@ async-trait = { version = "0.1" }
 dashmap = "6.2"
 hex = "0.4"
 hmac = "0.12"
-jsonwebtoken = { version = "11.1", optional = true, default-features = false, features = ["rust_crypto"] }
+jsonwebtoken = { version = "12", optional = true, default-features = false, features = ["rust_crypto"] }
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-capabilities = { path = "../medulla-capabilities" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }

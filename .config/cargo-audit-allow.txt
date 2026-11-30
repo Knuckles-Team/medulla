@@ -20,3 +20,4 @@ RUSTSEC-2026-0543 expires=2027-02-10 # chrono unmaintained, not vulnerable; remo
 RUSTSEC-2026-0555 expires=2027-02-10 # chrono-tz unmaintained, not vulnerable; removal tracked by MEDULLA-CONTRACT-R064
 RUSTSEC-2026-0559 expires=2027-02-10 # chrono-tz-build unmaintained, not vulnerable; removal tracked by MEDULLA-CONTRACT-R064
 RUSTSEC-2026-0542 expires=2027-02-10 # humantime unmaintained, not vulnerable; removal tracked by MEDULLA-CONTRACT-R064
+RUSTSEC-2024-0449 expires=2027-02-17 # unsafe-libyaml unmaintained, no fixed version exists; chain serde_yaml_ng 0.10 -> medulla-source-types (hosts-file parser) and tools/xtask; remove when medulla-source-types and xtask move to a maintained YAML parser

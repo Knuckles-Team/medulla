@@ -21,11 +21,12 @@ anyhow = { version = "1.0.104" }
 arrow = { version = "58.4.0", features = ["canonical_extension_types", "chrono-tz", "ffi", "ipc_compression", "prettyprint"] }
 arrow-array = { version = "58.4.0", default-features = false, features = ["chrono-tz", "ffi"] }
 arrow-cast = { version = "58.4.0", default-features = false, features = ["prettyprint"] }
-arrow-data = { version = "58.4.0", default-features = false, features = ["ffi"] }
-arrow-schema = { version = "58.4.0", default-features = false, features = ["canonical_extension_types", "ffi"] }
+arrow-data = { version = "58.4.1", default-features = false, features = ["ffi"] }
+arrow-schema = { version = "58.4.2", default-features = false, features = ["canonical_extension_types", "ffi"] }
 base64 = { version = "0.23.1" }
 bigdecimal = { version = "0.4.11", features = ["serde"] }
 bitflags = { version = "2.13.2", default-features = false, features = ["std"] }
+block-buffer = { version = "0.12.1", default-features = false, features = ["zeroize"] }
 bon = { version = "3.10.2" }
 brotli = { version = "8.0.4" }
 brotli-decompressor = { version = "5.0.3" }
@@ -42,12 +43,15 @@ cranelift-bitset = { version = "0.136.6", default-features = false, features = [
 crc32fast = { version = "1.5.2" }
 criterion = { version = "0.8.2" }
 crossbeam-epoch = { version = "0.9.21" }
-crypto-common = { version = "0.1.7", default-features = false, features = ["getrandom", "std"] }
+crypto-common-6f8ce4dd05d13bba = { package = "crypto-common", version = "0.2.2", default-features = false, features = ["getrandom"] }
+crypto-common-c65f7effa3be6d31 = { package = "crypto-common", version = "0.1.7", default-features = false, features = ["getrandom", "std"] }
+ctutils = { version = "0.4.8", default-features = false, features = ["subtle"] }
 datafusion = { version = "54.1.0", default-features = false, features = ["nested_expressions", "sql"] }
-der = { version = "0.7.10", default-features = false, features = ["derive", "flagset", "oid", "pem", "std"] }
+der-c38e5c1d305a1b54 = { package = "der", version = "0.8.2", default-features = false, features = ["oid", "pem", "std"] }
+der-ca01ad9e24f5d932 = { package = "der", version = "0.7.10", default-features = false, features = ["derive", "flagset", "oid", "std", "zeroize"] }
 deranged = { version = "0.5.9", features = ["serde"] }
-digest-93f6ce9d446188ac = { package = "digest", version = "0.10.7", features = ["mac", "oid", "std"] }
-digest-a6292c17cd707f01 = { package = "digest", version = "0.11.3", features = ["alloc", "mac", "oid"] }
+digest-93f6ce9d446188ac = { package = "digest", version = "0.10.7", features = ["mac", "std"] }
+digest-a6292c17cd707f01 = { package = "digest", version = "0.11.3", features = ["alloc", "mac", "oid", "zeroize"] }
 either = { version = "1.19.0", features = ["use_std"] }
 fastrand = { version = "2.5.0" }
 flate2 = { version = "1.1.10", features = ["zlib-rs"] }
@@ -61,20 +65,20 @@ futures-io = { version = "0.3.34" }
 futures-sink = { version = "0.3.34" }
 futures-task = { version = "0.3.34", default-features = false, features = ["std"] }
 futures-util = { version = "0.3.34", features = ["channel", "io", "sink"] }
-generic-array = { version = "0.14.7", default-features = false, features = ["more_lengths", "zeroize"] }
 getrandom-6f8ce4dd05d13bba = { package = "getrandom", version = "0.2.17", default-features = false, features = ["std"] }
+getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4.3", default-features = false, features = ["std", "sys_rng"] }
 half = { version = "2.7.1", features = ["bytemuck", "num-traits"] }
 hashbrown-3575ec1268b04181 = { package = "hashbrown", version = "0.15.5" }
 hashbrown-582f2526e08bb6a0 = { package = "hashbrown", version = "0.14.5", default-features = false, features = ["raw"] }
 hashbrown-9067fe90e8c1f593 = { package = "hashbrown", version = "0.17.1", features = ["serde"] }
 hashbrown-986da7b5efc2b80e = { package = "hashbrown", version = "0.16.1", features = ["rayon", "serde"] }
-hmac = { version = "0.12.1", default-features = false, features = ["reset"] }
+hmac = { version = "0.13.0", default-features = false, features = ["zeroize"] }
 http = { version = "1.5.0" }
 httparse = { version = "1.10.1" }
+hybrid-array = { version = "0.4.15", default-features = false, features = ["alloc", "subtle", "zeroize"] }
 hyper = { version = "1.12.0", features = ["client", "http1", "http2"] }
 indexmap = { version = "2.14.2", features = ["serde"] }
 itertools = { version = "0.13.0" }
-lazy_static = { version = "1.5.1", default-features = false, features = ["spin_no_std"] }
 libc = { version = "0.2.191" }
 libm = { version = "0.2.16", features = ["force-soft-floats"] }
 log = { version = "0.4.34", default-features = false, features = ["std"] }
@@ -128,17 +132,18 @@ semver = { version = "1.0.28", features = ["serde"] }
 serde = { version = "1.0.229", features = ["alloc", "derive", "rc"] }
 serde_core = { version = "1.0.229", features = ["alloc", "rc"] }
 serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
-sha2 = { version = "0.10.9", features = ["oid"] }
+sha2-93f6ce9d446188ac = { package = "sha2", version = "0.10.9" }
+sha2-a6292c17cd707f01 = { package = "sha2", version = "0.11.1", features = ["zeroize"] }
 simd-adler32 = { version = "0.3.10", default-features = false, features = ["std"] }
 simdutf8 = { version = "0.1.5" }
 slab = { version = "0.4.12" }
 smallvec = { version = "1.16.3", default-features = false, features = ["const_new", "serde", "union"] }
 spargebra = { version = "0.4.7", features = ["sparql-12"] }
-spki = { version = "0.7.3", default-features = false, features = ["pem", "std"] }
+spki = { version = "0.7.3", default-features = false, features = ["std"] }
 sqlparser = { version = "0.62.0", features = ["visitor"] }
 stable_deref_trait = { version = "1.2.1" }
 strum = { version = "0.28.0", features = ["derive"] }
-subtle = { version = "2.6.1", default-features = false, features = ["i128"] }
+subtle = { version = "2.6.1", default-features = false, features = ["const-generics", "i128"] }
 syn-f595c2ba2a3f28df = { package = "syn", version = "2.0.119", features = ["extra-traits", "full", "visit", "visit-mut"] }
 tar = { version = "0.4.46" }
 time = { version = "0.3.55", features = ["serde-well-known"] }
@@ -168,11 +173,12 @@ anyhow = { version = "1.0.104" }
 arrow = { version = "58.4.0", features = ["canonical_extension_types", "chrono-tz", "ffi", "ipc_compression", "prettyprint"] }
 arrow-array = { version = "58.4.0", default-features = false, features = ["chrono-tz", "ffi"] }
 arrow-cast = { version = "58.4.0", default-features = false, features = ["prettyprint"] }
-arrow-data = { version = "58.4.0", default-features = false, features = ["ffi"] }
-arrow-schema = { version = "58.4.0", default-features = false, features = ["canonical_extension_types", "ffi"] }
+arrow-data = { version = "58.4.1", default-features = false, features = ["ffi"] }
+arrow-schema = { version = "58.4.2", default-features = false, features = ["canonical_extension_types", "ffi"] }
 base64 = { version = "0.23.1" }
 bigdecimal = { version = "0.4.11", features = ["serde"] }
 bitflags = { version = "2.13.2", default-features = false, features = ["std"] }
+block-buffer = { version = "0.12.1", default-features = false, features = ["zeroize"] }
 bon = { version = "3.10.2" }
 bon-macros = { version = "3.10.2", features = ["alloc", "std"] }
 brotli = { version = "8.0.4" }
@@ -192,12 +198,15 @@ cranelift-bitset = { version = "0.136.6", default-features = false, features = [
 crc32fast = { version = "1.5.2" }
 criterion = { version = "0.8.2" }
 crossbeam-epoch = { version = "0.9.21" }
-crypto-common = { version = "0.1.7", default-features = false, features = ["getrandom", "std"] }
+crypto-common-6f8ce4dd05d13bba = { package = "crypto-common", version = "0.2.2", default-features = false, features = ["getrandom"] }
+crypto-common-c65f7effa3be6d31 = { package = "crypto-common", version = "0.1.7", default-features = false, features = ["getrandom", "std"] }
+ctutils = { version = "0.4.8", default-features = false, features = ["subtle"] }
 datafusion = { version = "54.1.0", default-features = false, features = ["nested_expressions", "sql"] }
-der = { version = "0.7.10", default-features = false, features = ["derive", "flagset", "oid", "pem", "std"] }
+der-c38e5c1d305a1b54 = { package = "der", version = "0.8.2", default-features = false, features = ["oid", "pem", "std"] }
+der-ca01ad9e24f5d932 = { package = "der", version = "0.7.10", default-features = false, features = ["derive", "flagset", "oid", "std", "zeroize"] }
 deranged = { version = "0.5.9", features = ["serde"] }
-digest-93f6ce9d446188ac = { package = "digest", version = "0.10.7", features = ["mac", "oid", "std"] }
-digest-a6292c17cd707f01 = { package = "digest", version = "0.11.3", features = ["alloc", "mac", "oid"] }
+digest-93f6ce9d446188ac = { package = "digest", version = "0.10.7", features = ["mac", "std"] }
+digest-a6292c17cd707f01 = { package = "digest", version = "0.11.3", features = ["alloc", "mac", "oid", "zeroize"] }
 either = { version = "1.19.0", features = ["use_std"] }
 fastrand = { version = "2.5.0" }
 flate2 = { version = "1.1.10", features = ["zlib-rs"] }
@@ -211,20 +220,20 @@ futures-io = { version = "0.3.34" }
 futures-sink = { version = "0.3.34" }
 futures-task = { version = "0.3.34", default-features = false, features = ["std"] }
 futures-util = { version = "0.3.34", features = ["channel", "io", "sink"] }
-generic-array = { version = "0.14.7", default-features = false, features = ["more_lengths", "zeroize"] }
 getrandom-6f8ce4dd05d13bba = { package = "getrandom", version = "0.2.17", default-features = false, features = ["std"] }
+getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4.3", default-features = false, features = ["std", "sys_rng"] }
 half = { version = "2.7.1", features = ["bytemuck", "num-traits"] }
 hashbrown-3575ec1268b04181 = { package = "hashbrown", version = "0.15.5" }
 hashbrown-582f2526e08bb6a0 = { package = "hashbrown", version = "0.14.5", default-features = false, features = ["raw"] }
 hashbrown-9067fe90e8c1f593 = { package = "hashbrown", version = "0.17.1", features = ["serde"] }
 hashbrown-986da7b5efc2b80e = { package = "hashbrown", version = "0.16.1", features = ["rayon", "serde"] }
-hmac = { version = "0.12.1", default-features = false, features = ["reset"] }
+hmac = { version = "0.13.0", default-features = false, features = ["zeroize"] }
 http = { version = "1.5.0" }
 httparse = { version = "1.10.1" }
+hybrid-array = { version = "0.4.15", default-features = false, features = ["alloc", "subtle", "zeroize"] }
 hyper = { version = "1.12.0", features = ["client", "http1", "http2"] }
 indexmap = { version = "2.14.2", features = ["serde"] }
 itertools = { version = "0.13.0" }
-lazy_static = { version = "1.5.1", default-features = false, features = ["spin_no_std"] }
 libc = { version = "0.2.191" }
 libm = { version = "0.2.16", features = ["force-soft-floats"] }
 log = { version = "0.4.34", default-features = false, features = ["std"] }
@@ -278,17 +287,18 @@ semver = { version = "1.0.28", features = ["serde"] }
 serde = { version = "1.0.229", features = ["alloc", "derive", "rc"] }
 serde_core = { version = "1.0.229", features = ["alloc", "rc"] }
 serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
-sha2 = { version = "0.10.9", features = ["oid"] }
+sha2-93f6ce9d446188ac = { package = "sha2", version = "0.10.9" }
+sha2-a6292c17cd707f01 = { package = "sha2", version = "0.11.1", features = ["zeroize"] }
 simd-adler32 = { version = "0.3.10", default-features = false, features = ["std"] }
 simdutf8 = { version = "0.1.5" }
 slab = { version = "0.4.12" }
 smallvec = { version = "1.16.3", default-features = false, features = ["const_new", "serde", "union"] }
 spargebra = { version = "0.4.7", features = ["sparql-12"] }
-spki = { version = "0.7.3", default-features = false, features = ["pem", "std"] }
+spki = { version = "0.7.3", default-features = false, features = ["std"] }
 sqlparser = { version = "0.62.0", features = ["visitor"] }
 stable_deref_trait = { version = "1.2.1" }
 strum = { version = "0.28.0", features = ["derive"] }
-subtle = { version = "2.6.1", default-features = false, features = ["i128"] }
+subtle = { version = "2.6.1", default-features = false, features = ["const-generics", "i128"] }
 syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3.0.9", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
 syn-f595c2ba2a3f28df = { package = "syn", version = "2.0.119", features = ["extra-traits", "full", "visit", "visit-mut"] }
 tar = { version = "0.4.46" }
@@ -314,7 +324,6 @@ zstd-sys = { version = "2.1.2", default-features = false, features = ["experimen
 
 [target.x86_64-unknown-linux-gnu.dependencies]
 getrandom-468e82937335b1c9 = { package = "getrandom", version = "0.3.4", default-features = false, features = ["std"] }
-getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4.3", default-features = false, features = ["std", "sys_rng"] }
 libc = { version = "0.2.191", default-features = false, features = ["extra_traits"] }
 linux-raw-sys = { version = "0.12.1", default-features = false, features = ["auxvec", "elf", "errno", "general", "ioctl", "no_std", "prctl"] }
 rustix-d585fab2519d2d1 = { package = "rustix", version = "0.38.44", default-features = false, features = ["fs", "std", "stdio", "termios"] }
@@ -327,7 +336,6 @@ tower = { version = "0.5.3", default-features = false, features = ["balance", "b
 
 [target.x86_64-unknown-linux-gnu.build-dependencies]
 getrandom-468e82937335b1c9 = { package = "getrandom", version = "0.3.4", default-features = false, features = ["std"] }
-getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4.3", default-features = false, features = ["std", "sys_rng"] }
 libc = { version = "0.2.191", default-features = false, features = ["extra_traits"] }
 linux-raw-sys = { version = "0.12.1", default-features = false, features = ["auxvec", "elf", "errno", "general", "ioctl", "no_std", "prctl"] }
 rustix-d585fab2519d2d1 = { package = "rustix", version = "0.38.44", default-features = false, features = ["fs", "std", "stdio", "termios"] }
@@ -340,7 +348,6 @@ tower = { version = "0.5.3", default-features = false, features = ["balance", "b
 
 [target.aarch64-unknown-linux-gnu.dependencies]
 getrandom-468e82937335b1c9 = { package = "getrandom", version = "0.3.4", default-features = false, features = ["std"] }
-getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4.3", default-features = false, features = ["std", "sys_rng"] }
 libc = { version = "0.2.191", default-features = false, features = ["extra_traits"] }
 linux-raw-sys = { version = "0.12.1", default-features = false, features = ["auxvec", "elf", "errno", "general", "ioctl", "no_std", "prctl"] }
 rustix-d585fab2519d2d1 = { package = "rustix", version = "0.38.44", default-features = false, features = ["fs", "std", "stdio", "termios"] }
@@ -353,7 +360,6 @@ tower = { version = "0.5.3", default-features = false, features = ["balance", "b
 
 [target.aarch64-unknown-linux-gnu.build-dependencies]
 getrandom-468e82937335b1c9 = { package = "getrandom", version = "0.3.4", default-features = false, features = ["std"] }
-getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4.3", default-features = false, features = ["std", "sys_rng"] }
 libc = { version = "0.2.191", default-features = false, features = ["extra_traits"] }
 linux-raw-sys = { version = "0.12.1", default-features = false, features = ["auxvec", "elf", "errno", "general", "ioctl", "no_std", "prctl"] }
 rustix-d585fab2519d2d1 = { package = "rustix", version = "0.38.44", default-features = false, features = ["fs", "std", "stdio", "termios"] }
@@ -367,7 +373,6 @@ tower = { version = "0.5.3", default-features = false, features = ["balance", "b
 [target.x86_64-apple-darwin.dependencies]
 errno = { version = "0.3.14" }
 getrandom-468e82937335b1c9 = { package = "getrandom", version = "0.3.4", default-features = false, features = ["std"] }
-getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4.3", default-features = false, features = ["std", "sys_rng"] }
 libc = { version = "0.2.191", default-features = false, features = ["extra_traits"] }
 nix = { version = "0.31.3", default-features = false, features = ["fs"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["CFArray", "CFBase", "CFData", "CFDictionary", "CFError", "CFPlugInCOM", "CFRunLoop", "CFString", "CFURL", "CFUUID", "std"] }
@@ -382,7 +387,6 @@ tower = { version = "0.5.3", default-features = false, features = ["balance", "b
 [target.x86_64-apple-darwin.build-dependencies]
 errno = { version = "0.3.14" }
 getrandom-468e82937335b1c9 = { package = "getrandom", version = "0.3.4", default-features = false, features = ["std"] }
-getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4.3", default-features = false, features = ["std", "sys_rng"] }
 libc = { version = "0.2.191", default-features = false, features = ["extra_traits"] }
 nix = { version = "0.31.3", default-features = false, features = ["fs"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["CFArray", "CFBase", "CFData", "CFDictionary", "CFError", "CFPlugInCOM", "CFRunLoop", "CFString", "CFURL", "CFUUID", "std"] }
@@ -397,7 +401,6 @@ tower = { version = "0.5.3", default-features = false, features = ["balance", "b
 [target.aarch64-apple-darwin.dependencies]
 errno = { version = "0.3.14" }
 getrandom-468e82937335b1c9 = { package = "getrandom", version = "0.3.4", default-features = false, features = ["std"] }
-getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4.3", default-features = false, features = ["std", "sys_rng"] }
 libc = { version = "0.2.191", default-features = false, features = ["extra_traits"] }
 nix = { version = "0.31.3", default-features = false, features = ["fs"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["CFArray", "CFBase", "CFData", "CFDictionary", "CFError", "CFPlugInCOM", "CFRunLoop", "CFString", "CFURL", "CFUUID", "std"] }
@@ -412,7 +415,6 @@ tower = { version = "0.5.3", default-features = false, features = ["balance", "b
 [target.aarch64-apple-darwin.build-dependencies]
 errno = { version = "0.3.14" }
 getrandom-468e82937335b1c9 = { package = "getrandom", version = "0.3.4", default-features = false, features = ["std"] }
-getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4.3", default-features = false, features = ["std", "sys_rng"] }
 libc = { version = "0.2.191", default-features = false, features = ["extra_traits"] }
 nix = { version = "0.31.3", default-features = false, features = ["fs"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["CFArray", "CFBase", "CFData", "CFDictionary", "CFError", "CFPlugInCOM", "CFRunLoop", "CFString", "CFURL", "CFUUID", "std"] }
@@ -427,7 +429,6 @@ tower = { version = "0.5.3", default-features = false, features = ["balance", "b
 [target.x86_64-pc-windows-msvc.dependencies]
 errno = { version = "0.3.14" }
 getrandom-468e82937335b1c9 = { package = "getrandom", version = "0.3.4", default-features = false, features = ["std"] }
-getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4.3", default-features = false, features = ["std", "sys_rng"] }
 rustls = { version = "0.23.46", default-features = false, features = ["logging", "ring", "std", "tls12"] }
 rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }
@@ -439,7 +440,6 @@ windows-sys-d4189bed749088b6 = { package = "windows-sys", version = "0.61.2", fe
 [target.x86_64-pc-windows-msvc.build-dependencies]
 errno = { version = "0.3.14" }
 getrandom-468e82937335b1c9 = { package = "getrandom", version = "0.3.4", default-features = false, features = ["std"] }
-getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4.3", default-features = false, features = ["std", "sys_rng"] }
 rustls = { version = "0.23.46", default-features = false, features = ["logging", "ring", "std", "tls12"] }
 rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }
@@ -451,7 +451,6 @@ windows-sys-d4189bed749088b6 = { package = "windows-sys", version = "0.61.2", fe
 [target.aarch64-pc-windows-msvc.dependencies]
 errno = { version = "0.3.14" }
 getrandom-468e82937335b1c9 = { package = "getrandom", version = "0.3.4", default-features = false, features = ["std"] }
-getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4.3", default-features = false, features = ["std", "sys_rng"] }
 rustls = { version = "0.23.46", default-features = false, features = ["logging", "ring", "std", "tls12"] }
 rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }
@@ -464,7 +463,6 @@ windows-sys-d4189bed749088b6 = { package = "windows-sys", version = "0.61.2", fe
 [target.aarch64-pc-windows-msvc.build-dependencies]
 errno = { version = "0.3.14" }
 getrandom-468e82937335b1c9 = { package = "getrandom", version = "0.3.4", default-features = false, features = ["std"] }
-getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4.3", default-features = false, features = ["std", "sys_rng"] }
 rustls = { version = "0.23.46", default-features = false, features = ["logging", "ring", "std", "tls12"] }
 rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }

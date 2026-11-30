@@ -37,7 +37,7 @@ medulla-isolation = { path = "../medulla-isolation" }
 medulla-server-graph = { path = "../medulla-server-graph" }
 medulla-core = { path = "../medulla-core" }
 
-jsonwebtoken = { version = "11.1", optional = true, default-features = false, features = ["rust_crypto"] }
+jsonwebtoken = { version = "12", optional = true, default-features = false, features = ["rust_crypto"] }
 
 redb = { workspace = true, optional = true }
 
