@@ -48,7 +48,10 @@ def test_cancel_during_run_ends_cancelled_and_failed_never_revives(clean_graph):
     claimed = clean_graph.jobs.worker_claim(slot, [cancel_cap])
     assert claimed is not None and claimed["job"]["job_id"] == cancelled["job_id"]
     assert _state_name(claimed["job"]) == "Running"
-    assert claimed["job"]["state"]["Running"]["lease"]["worker_ref"] == claimed["lease"]["worker_ref"]
+    assert (
+        claimed["job"]["state"]["Running"]["lease"]["worker_ref"]
+        == claimed["lease"]["worker_ref"]
+    )
     requested = clean_graph.jobs.cancel(cancelled["job_id"])
     assert _state_name(requested) == "CancelRequested"
     done = clean_graph.jobs.worker_cancel(

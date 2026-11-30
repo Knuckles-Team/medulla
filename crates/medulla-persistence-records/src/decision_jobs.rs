@@ -245,6 +245,7 @@ impl AgentLibraryStore {
     /// its `expected` bytes (`None` = absent), else nothing is written. A review
     /// that moves a revision row and stores its receipt is one such write
     /// (MEDULLA-DECISION-ENGINE-R805.15).
+    #[allow(clippy::type_complexity)]
     pub fn swap_decision_artifacts(
         &self,
         tenant_id: &str,

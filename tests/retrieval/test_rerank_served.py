@@ -182,7 +182,9 @@ def test_receipt_fields(start_medulla_server) -> None:
         assert rerank.get("calibration_digest") in (None, "")
         assert rerank["fallback"] == "no_calibration"
         # Nothing is stored: a second compile reads the same inline receipt.
-        again = _compile(client, graph, "lighthouse keeper logbook")["evidence"]["rerank"]
+        again = _compile(client, graph, "lighthouse keeper logbook")["evidence"][
+            "rerank"
+        ]
         assert again == rerank
     finally:
         client.tenants.delete(graph)

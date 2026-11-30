@@ -112,4 +112,7 @@ def test_client_method_matches_stage_refusal(clean_graph) -> None:
         clean_graph.finance.order_stage(breaching)
     for reason in verdict["reasons"]:
         assert reason["rule_id"] in str(refusal.value)
-    assert clean_graph.finance.order_limit_check(_snapshot(10, 2000))["outcome"] == "Passed"
+    assert (
+        clean_graph.finance.order_limit_check(_snapshot(10, 2000))["outcome"]
+        == "Passed"
+    )

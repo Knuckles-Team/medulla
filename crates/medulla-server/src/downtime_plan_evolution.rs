@@ -347,9 +347,7 @@ impl DowntimeBody for PlannerEvolutionBody {
         let promotion =
             self.runtime
                 .block_on(crate::planner_promotion::promote_on_shadow_evidence(
-                    &state,
-                    store,
-                    min,
+                    &state, store, min,
                 ))?;
         let output = serde_json::json!({ "receipts": receipts, "promotion": promotion });
         let result = medulla_h_jobs::jobs::downtime_output_result(input.job, &output)?;

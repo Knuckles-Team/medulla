@@ -27,20 +27,24 @@ use serde_json::json;
 /// `placeholder` and `empty`.
 const UNKNOWN_KIND: &str = "unknown_kind";
 
+#[allow(dead_code)]
 fn kind_of(tag: &str) -> Result<MachineKeyKind, String> {
     MachineKeyKind::from_tag(tag).ok_or_else(|| format!("{tag}:{UNKNOWN_KIND}"))
 }
 
+#[allow(dead_code)]
 fn normalized(kind: &str, raw: &str) -> Result<MachineKey, String> {
     identity::normalize_key(kind_of(kind)?, raw).map_err(|refused| refused.to_string())
 }
 
+#[allow(dead_code)]
 fn key_text(key: &MachineKey) -> String {
     format!("{}:{}", key.kind.tag(), key.value)
 }
 
 /// `machine_key_ref(kind, raw)`: normalize one key and return `{iri, key}`, the anchor id of
 /// the key and its `<kind>:<value>` text.
+#[allow(dead_code)]
 pub fn machine_key_ref(kind: &str, raw: &str) -> Result<String, String> {
     let key = normalized(kind, raw)?;
     Ok(canonical_text(&json!({
@@ -51,6 +55,7 @@ pub fn machine_key_ref(kind: &str, raw: &str) -> Result<String, String> {
 
 /// `machine_normalize_key(kind, raw)`: `{kind, value}` of the normalized key, or the refusal
 /// text `<kind>:<reason>`.
+#[allow(dead_code)]
 pub fn machine_normalize_key(kind: &str, raw: &str) -> Result<String, String> {
     let key = normalized(kind, raw)?;
     Ok(canonical_text(
@@ -60,6 +65,7 @@ pub fn machine_normalize_key(kind: &str, raw: &str) -> Result<String, String> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+#[allow(dead_code)]
 struct KeyInput {
     kind: String,
     value: String,
@@ -67,6 +73,7 @@ struct KeyInput {
 
 /// `machine_iri(tenant, keys_json)`: select the best valid key of `[{kind, value}]` and return
 /// `{iri, tier, key}`. `no_valid_key` when none is valid.
+#[allow(dead_code)]
 pub fn machine_iri(tenant: &str, keys_json: &str) -> Result<String, String> {
     let inputs: Vec<KeyInput> =
         serde_json::from_str(keys_json).map_err(|_| "keys_json:malformed".to_string())?;
@@ -95,6 +102,7 @@ fn facts_of(facts_json: &str) -> Result<MachineLifecycleFacts, String> {
 
 /// `machine_lifecycle_derive(state, facts_json)`: `{event}` with the one event the facts call
 /// for in the stored `state`, or `null`.
+#[allow(dead_code)]
 pub fn machine_lifecycle_derive(state: &str, facts_json: &str) -> Result<String, String> {
     let event = derive_event(state_of(state)?, &facts_of(facts_json)?);
     Ok(canonical_text(
@@ -104,6 +112,7 @@ pub fn machine_lifecycle_derive(state: &str, facts_json: &str) -> Result<String,
 
 /// `machine_lifecycle_apply(state, event, facts_json)`: `{state, edge_id}` after one
 /// transition, or the `TRANSITION_REFUSED` detail text.
+#[allow(dead_code)]
 pub fn machine_lifecycle_apply(
     state: &str,
     event: &str,
@@ -128,12 +137,14 @@ pub fn machine_lifecycle_apply(
     ))
 }
 
+#[allow(dead_code)]
 fn refusal_text(refused: &HostsFileRefused) -> String {
     canonical_text(refused)
 }
 
 /// `normalize_hosts_file(yaml)`: the canonical JSON of the normalized hosts file, or the
 /// `HOSTS_FILE_INVALID` record as JSON.
+#[allow(dead_code)]
 pub fn normalize_hosts_file(yaml: &str) -> Result<String, String> {
     hosts::normalize_hosts_file(yaml)
         .map(|normalized| hosts::normalized_hosts_json(&normalized))
@@ -141,6 +152,7 @@ pub fn normalize_hosts_file(yaml: &str) -> Result<String, String> {
 }
 
 /// `machine_hosts_digest(yaml)`: the digest of the normalized hosts file.
+#[allow(dead_code)]
 pub fn machine_hosts_digest(yaml: &str) -> Result<String, String> {
     hosts::normalize_hosts_file(yaml)
         .map(|normalized| hosts::hosts_digest(&normalized))
@@ -148,12 +160,14 @@ pub fn machine_hosts_digest(yaml: &str) -> Result<String, String> {
 }
 
 /// `canonical_digest(text)`: `sha256:` and the lower-case hex digest of the text.
+#[allow(dead_code)]
 pub fn canonical_digest(text: &str) -> String {
     records::canonical_digest(text.as_bytes())
 }
 
 /// `machine_canonical_json(records_json)`: the canonical JSON of an `inventory-records/v1`
 /// record set.
+#[allow(dead_code)]
 pub fn machine_canonical_json(records_json: &str) -> Result<String, String> {
     let set: InventoryRecordSet =
         serde_json::from_str(records_json).map_err(|_| "records_json:malformed".to_string())?;
@@ -166,6 +180,7 @@ pub fn machine_canonical_json(records_json: &str) -> Result<String, String> {
 /// `machine_check_shapes(records_json)`: the canonical JSON of the record set when every machine
 /// and part passes the machine shapes, or `<entity>: <constraint>` for the first one that does
 /// not.
+#[allow(dead_code)]
 pub fn machine_check_shapes(records_json: &str) -> Result<String, String> {
     let set: InventoryRecordSet =
         serde_json::from_str(records_json).map_err(|_| "records_json:malformed".to_string())?;
@@ -178,6 +193,7 @@ pub fn machine_check_shapes(records_json: &str) -> Result<String, String> {
 
 /// `machine_host_entity(tenant, host_json, state)`: the `Machine` entity of one normalized host as
 /// canonical JSON, or the shape constraint the host would break.
+#[allow(dead_code)]
 pub fn machine_host_entity(tenant: &str, host_json: &str, state: &str) -> Result<String, String> {
     let host: hosts::NormalizedHost =
         serde_json::from_str(host_json).map_err(|_| "host_json:malformed".to_string())?;
@@ -189,6 +205,7 @@ pub fn machine_host_entity(tenant: &str, host_json: &str, state: &str) -> Result
 
 /// `machine_component_ids(machine_iri, kind, parts_json)`: the ids of the parts of one kind, as
 /// a JSON list in input order; `null` for a part that has no natural key.
+#[allow(dead_code)]
 pub fn machine_component_ids(
     machine_iri: &str,
     kind: &str,
@@ -205,12 +222,14 @@ pub fn machine_component_ids(
 }
 
 /// `machine_probe_id(machine_iri, probe_kind, probe_digest)`: the id of one probe snapshot.
+#[allow(dead_code)]
 pub fn machine_probe_id(machine_iri: &str, probe_kind: &str, probe_digest: &str) -> String {
     records::probe_id(machine_iri, probe_kind, probe_digest)
 }
 
 /// `machine_transition_id(machine_iri, edge_id, evidence_digest)`: the id of one transition
 /// record.
+#[allow(dead_code)]
 pub fn machine_transition_id(machine_iri: &str, edge_id: &str, evidence_digest: &str) -> String {
     records::transition_id(machine_iri, edge_id, evidence_digest)
 }

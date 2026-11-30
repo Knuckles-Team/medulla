@@ -415,10 +415,6 @@ mod tests {
             .iter()
             .filter_map(|s| s.get("g").map(|b| b.value_text()))
             .collect();
-        assert_eq!(
-            graphs,
-            vec!["http://g/1".to_string()],
-            "only g1 holds ex:a"
-        );
+        assert_eq!(graphs, vec!["http://g/1".to_string()], "only g1 holds ex:a");
     }
 }

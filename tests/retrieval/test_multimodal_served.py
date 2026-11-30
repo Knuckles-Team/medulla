@@ -68,7 +68,10 @@ def unified(
     """The served answer, validated against the generated ``RankedRows`` model."""
     result = cl._send(
         "UnifiedQuery",
-        {"plan": {"ops": ops, "report_shortfall": True}, "retrieval": {"modality": pair}},
+        {
+            "plan": {"ops": ops, "report_shortfall": True},
+            "retrieval": {"modality": pair},
+        },
         graph,
     )
     if isinstance(result, (bytes, bytearray)):
@@ -184,9 +187,7 @@ def _pinned_space() -> dict[str, Any]:
         "dimensions": 4,
         "normalize": False,
         "digest": "pinned-test-space-digest",
-        "modalities": [
-            {"modality": m, "encoder": f"pinned-{m}"} for m in _MODALITIES
-        ],
+        "modalities": [{"modality": m, "encoder": f"pinned-{m}"} for m in _MODALITIES],
     }
 
 
@@ -234,7 +235,9 @@ def test_sixteen_modality_pairs(start_medulla_server) -> None:
                 ids = [row[0] for row in answer.rows]
                 assert ids[0] == f"{target}-gamma", (query_modality, target, ids)
                 assert "foreign-gamma" not in ids
-                assert answer.receipt is not None and answer.receipt.modality is not None
+                assert (
+                    answer.receipt is not None and answer.receipt.modality is not None
+                )
                 assert answer.receipt.modality.modality_direction == (
                     f"{query_modality}->{target}"
                 )
@@ -257,7 +260,9 @@ def test_sixteen_modality_pairs(start_medulla_server) -> None:
 def _engine(tmp_path: Path, run: str, *, bootstrap: bool):
     """One engine process on a durable data directory shared across runs."""
     binary = find_server_binary()
-    assert binary, "supply a prebuilt full MEDULLA_TEST_BINARY; no cold build is attempted"
+    assert binary, (
+        "supply a prebuilt full MEDULLA_TEST_BINARY; no cold build is attempted"
+    )
     secret = secrets.token_hex(32)
     socket = str(tmp_path / "engine.sock")
     Path(socket).unlink(missing_ok=True)

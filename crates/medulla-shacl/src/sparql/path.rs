@@ -130,7 +130,7 @@ fn reach(
 ) -> Result<Vec<Term>, String> {
     budget.spend()?;
     let mut out: Vec<Term> = Vec::new();
-    let mut push = |term: Term, out: &mut Vec<Term>| {
+    let push = |term: Term, out: &mut Vec<Term>| {
         if !out.contains(&term) {
             out.push(term);
         }

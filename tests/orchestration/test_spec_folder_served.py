@@ -68,9 +68,7 @@ def _scope(repository_id: str, files: list[tuple[str, bytes]]) -> IndexRepositor
 
 def _index(client: Any, repository_id: str, files: list[tuple[str, bytes]]) -> Any:
     try:
-        return client.graph.index_repository(
-            files, scope=_scope(repository_id, files)
-        )
+        return client.graph.index_repository(files, scope=_scope(repository_id, files))
     except Exception as exc:
         text = str(exc)
         if "AST feature not enabled" in text or "requires durable persistence" in text:

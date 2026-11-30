@@ -179,7 +179,10 @@ def _semantic_column(record: dict[str, Any]) -> list[int]:
     names = matrix["feature_names"]
     column = next(i for i, n in enumerate(names) if n.endswith("semantic_similarity"))
     width = len(names)
-    return [matrix["values"][r * width + column] for r in range(len(matrix["candidate_ids"]))]
+    return [
+        matrix["values"][r * width + column]
+        for r in range(len(matrix["candidate_ids"]))
+    ]
 
 
 # spec: MEDULLA-DECISION-ENGINE-R829.3

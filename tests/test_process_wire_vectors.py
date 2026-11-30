@@ -48,9 +48,7 @@ def _expected(key: str) -> tuple[str, dict[str, Any]]:
     return request["method"], request["params"]
 
 
-@pytest.mark.parametrize(
-    "key", [k for k in VECTORS if VECTORS[k].get("method")]
-)
+@pytest.mark.parametrize("key", [k for k in VECTORS if VECTORS[k].get("method")])
 def test_models_accept_every_request_vector(key: str) -> None:
     parsed = _METHOD.validate_python(VECTORS[key])
     assert parsed.method == VECTORS[key]["method"]

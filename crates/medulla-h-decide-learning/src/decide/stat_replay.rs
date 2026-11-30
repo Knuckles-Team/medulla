@@ -229,7 +229,10 @@ pub fn require_supported_replay(record: &StatisticalDecisionRecord) -> Result<()
     // decision, a harness_config record's evidence) replays through its own
     // family conclusion or re-derivation.
     if record.question.kind == QuestionKind::TaskPlan
-        || matches!(&record.answer, Some(medulla_decision_types::decision::statistical::outcome::FamilyAnswer::TaskPlan(_)))
+        || matches!(
+            &record.answer,
+            Some(medulla_decision_types::decision::statistical::outcome::FamilyAnswer::TaskPlan(_))
+        )
     {
         return Err(refusal(
             StatisticalErrorCode::ParameterInvalid,
@@ -338,7 +341,10 @@ pub fn replay_feedback_loop(
 /// scored, so replay re-declares those ids and no other attribute.
 fn declared_options_of(
     outcome: &StatisticalOutcome,
-) -> medulla_types::contract::BoundedVec<medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption, 64> {
+) -> medulla_types::contract::BoundedVec<
+    medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption,
+    64,
+> {
     use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
     let StatisticalOutcome::Advisory { scores, .. } = outcome else {
         return medulla_types::contract::BoundedVec::default();

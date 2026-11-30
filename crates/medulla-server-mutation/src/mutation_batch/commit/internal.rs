@@ -601,9 +601,7 @@ pub(super) fn apply_projectable_method(core: &GraphCore, method: &Method) -> Res
         // carries them, so the staged image must hold them for its digest to match.
         Method::AddEmbedding { node_id, embedding } => {
             if embedding.is_empty() || embedding.iter().any(|x| !x.is_finite()) {
-                return Err(format!(
-                    "embedding for '{node_id}' is not a finite vector"
-                ));
+                return Err(format!("embedding for '{node_id}' is not a finite vector"));
             }
             core.semantic_store
                 .write()

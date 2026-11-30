@@ -362,8 +362,9 @@ pub(super) fn validate_page_revision_against_binding(
     binding: &SemanticBinding,
     source_revision: &str,
 ) -> Result<(), SemanticCodeError> {
-    let page = SemanticSourceRevision::parse(source_revision)
-        .ok_or_else(|| SemanticCodeError::SourceRefused(SourceRefusal::RevisionMalformed))?;
+    let page = SemanticSourceRevision::parse(source_revision).ok_or(
+        SemanticCodeError::SourceRefused(SourceRefusal::RevisionMalformed),
+    )?;
     let binding_revision =
         SemanticSourceRevision::parse(&binding.source_revision).ok_or_else(|| {
             SemanticCodeError::Corrupt(

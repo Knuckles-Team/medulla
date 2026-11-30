@@ -1104,7 +1104,12 @@ async fn a_perspective_claim_transition_announces_one_event_after_commit() {
     // A refused transition announces nothing.
     // A proposed claim cannot be accepted: only a supported one can (the claim state machine has
     // no proposed -> accepted edge; proposed -> retired is legal and would retire the claim).
-    let refused = planned(&h, "ada-principal", advance("c-event", ClaimState::Accepted)).await;
+    let refused = planned(
+        &h,
+        "ada-principal",
+        advance("c-event", ClaimState::Accepted),
+    )
+    .await;
     assert!(refused.response.refusal_text().is_some());
     assert!(refused.events.is_empty());
     // The committed transition announces exactly one event naming the states and the perspective.

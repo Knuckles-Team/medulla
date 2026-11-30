@@ -119,11 +119,7 @@ async fn attach_point_reads_published_invariants() {
         &invariant("inv:a-no-unaudited", "rule:unaudited"),
     );
     // Another tenant's invariant forbids a rule this tenant may promote.
-    publish_invariant(
-        &h,
-        FOREIGN,
-        &invariant("inv:foreign", "rule:foreign-only"),
-    );
+    publish_invariant(&h, FOREIGN, &invariant("inv:foreign", "rule:foreign-only"));
 
     // The store read is tenant-scoped and in invariant id order.
     let own: Vec<String> = h

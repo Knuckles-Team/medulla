@@ -99,10 +99,14 @@ def engine(tmp_path_factory):
         MEDULLA_UQL_TEXT_EMBEDDER="hash",
     )
     process = spawn_server(
-        [binary, "--socket-path", socket_path], env={**os.environ, **env}, log_path=log_path
+        [binary, "--socket-path", socket_path],
+        env={**os.environ, **env},
+        log_path=log_path,
     )
     try:
-        wait_for_server(process, socket_path, name="wire login engine", log_path=log_path)
+        wait_for_server(
+            process, socket_path, name="wire login engine", log_path=log_path
+        )
         with SyncMedullaClient.connect(
             socket_path=socket_path,
             auth_secret=SECRET,
@@ -178,7 +182,9 @@ def test_grant_login_revoke(engine) -> None:
     assert "WIRE_LOGIN_EXISTS" in str(exists.value)
 
     with pytest.raises(EngineResponseError) as malformed:
-        _wire_login(admin, "grant", {**grant, "login": f"bad-{tag}", "verifier": "nope"})
+        _wire_login(
+            admin, "grant", {**grant, "login": f"bad-{tag}", "verifier": "nope"}
+        )
     assert "IDENTITY_INVALID" in str(malformed.value)
 
     revoked = _value(_wire_login(admin, "revoke", {"login": login}))

@@ -30,20 +30,26 @@ def _elf() -> bytes:
 
 def _macho() -> bytes:
     command = struct.pack("<II", 0x1B, 24) + MACHO_ID
-    header = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, 1, len(command), 0, 0)
+    header = struct.pack(
+        "<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, 1, len(command), 0, 0
+    )
     return header + command
 
 
 def _pe() -> bytes:
     section_rva, section_raw = 0x1000, 0x200
     codeview = b"RSDS" + PE_GUID + struct.pack("<I", 1) + b"x.pdb\x00"
-    entry = struct.pack("<IIHHIIII", 0, 0, 0, 0, 2, len(codeview), section_rva + 28, section_raw + 28)
+    entry = struct.pack(
+        "<IIHHIIII", 0, 0, 0, 0, 2, len(codeview), section_rva + 28, section_raw + 28
+    )
     optional = bytearray(112 + 16 * 8)
     struct.pack_into("<H", optional, 0, 0x20B)
     struct.pack_into("<II", optional, 112 + 6 * 8, section_rva, 28)
     pe_at = 0x40
     coff = struct.pack("<HHIIIHH", 0x8664, 1, 0, 0, 0, len(optional), 0)
-    section = struct.pack("<8sIIIIIIHHI", b".rdata", 0x100, section_rva, 0x100, section_raw, 0, 0, 0, 0, 0)
+    section = struct.pack(
+        "<8sIIIIIIHHI", b".rdata", 0x100, section_rva, 0x100, section_raw, 0, 0, 0, 0, 0
+    )
     head = bytearray(pe_at) + b"PE\x00\x00" + coff + bytes(optional) + section
     head[0:2] = b"MZ"
     struct.pack_into("<I", head, 0x3C, pe_at)
@@ -53,7 +59,10 @@ def _pe() -> bytes:
 
 def _read(path: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(READER), str(path)], capture_output=True, text=True, check=False
+        [sys.executable, str(READER), str(path)],
+        capture_output=True,
+        text=True,
+        check=False,
     )
 
 

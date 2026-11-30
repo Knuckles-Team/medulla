@@ -51,9 +51,7 @@ async def test_raw_add_edge_same_as_is_refused_and_approval_still_writes():
 
         # The approved path writes the owl:sameAs edge for a matching pair.
         approval = (
-            await query.send_approve_entity_link(
-                client, {"left": left, "right": right}
-            )
+            await query.send_approve_entity_link(client, {"left": left, "right": right})
         ).payload
         assert approval["predicate"] == "owl:sameAs"
         assert await client.edges.has(left_id, right_id)

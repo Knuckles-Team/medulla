@@ -18,6 +18,7 @@ from _memory_receipts import (
 from medulla import decision_client as dc
 from medulla.client import EngineResponseError
 
+
 def test_real_decision_eval_binds_memory_candidate_and_metrics(clean_graph):
     client = clean_graph
     policy_ref, digest = pin_policy(client)

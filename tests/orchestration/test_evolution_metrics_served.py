@@ -77,9 +77,7 @@ def test_missing_trace_is_partial_not_zero(clean_graph):
         },
     )
     # Only the first of the two source traces exists.
-    clean_graph.nodes.add(
-        run_ids[0], {"node_type": "RunTrace", "status": "completed"}
-    )
+    clean_graph.nodes.add(run_ids[0], {"node_type": "RunTrace", "status": "completed"})
 
     params = {
         "proposal_id": proposal[0],

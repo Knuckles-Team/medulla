@@ -688,13 +688,8 @@ impl Serving<'_> {
                 qualified_calibration(store, self.tenant(), scorer_version, target, receipt)
             }
             PointerRef::Champion { subject } => {
-                let qualified = qualified_champion(
-                    store,
-                    self.record_tenant(),
-                    subject,
-                    target,
-                    receipt,
-                )?;
+                let qualified =
+                    qualified_champion(store, self.record_tenant(), subject, target, receipt)?;
                 // A policy scope moves only behind its recorded review, the invariant guard
                 // and the revision the review was made against (MEDULLA-ORCH-VOCAB-R012.7.3).
                 if let RevisionSubject::GovernedSet { scope_ref } = subject {

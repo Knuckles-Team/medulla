@@ -87,7 +87,9 @@ def test_two_virtual_graphs_and_engine_facts_cite_each_source_under_per_source_a
                     approve=False,
                     **digests,
                 )
-            answers.append(await client.query.uql(STATEMENT, foreign_executions=[execution]))
+            answers.append(
+                await client.query.uql(STATEMENT, foreign_executions=[execution])
+            )
         finally:
             await client.close()
 

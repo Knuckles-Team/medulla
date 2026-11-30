@@ -122,7 +122,10 @@ def test_world_envelope_is_derived_overridden_and_read_only() -> None:
 
     envelope = asyncio.run(read_world_envelope(catalog, store))
     assert envelope.version == 1
-    assert envelope.districts == (WorldDistrict("finance", 0), WorldDistrict("media", 1))
+    assert envelope.districts == (
+        WorldDistrict("finance", 0),
+        WorldDistrict("media", 1),
+    )
     assert envelope.buildings == (
         WorldBuilding("beta", "finance", 0, 0, 0, False, None),
         WorldBuilding("alpha", "media", 0, DISTRICT_PITCH, 0, False, None),
@@ -139,7 +142,9 @@ def test_world_envelope_is_derived_overridden_and_read_only() -> None:
     assert (alpha.x, alpha.z) == (5, 7)
     assert alpha.overridden and alpha.reason == "moved next to the harbor"
     assert all(
-        not b.overridden and b.reason is None for b in moved.buildings if b.server_id != "alpha"
+        not b.overridden and b.reason is None
+        for b in moved.buildings
+        if b.server_id != "alpha"
     )
     assert moved.stale_overrides == ("ghost",)
     assert all(b.server_id != "ghost" for b in moved.buildings)

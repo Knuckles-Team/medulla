@@ -86,9 +86,10 @@ def _archive_env(store: LoopbackObjectStore) -> dict[str, str]:
 
 
 def _rfc3339(moment: datetime.datetime) -> str:
-    return moment.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[
-        :-3
-    ] + "Z"
+    return (
+        moment.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
+        + "Z"
+    )
 
 
 async def _add_nodes(socket_path: str, nodes: list[str]) -> None:

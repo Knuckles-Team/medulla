@@ -43,7 +43,9 @@ def _merge(graph: str, source: str, target: str, **extra) -> dict:
     }
 
 
-async def _read_at(client: MedullaClient, graph: str, branch: str, version: int) -> list:
+async def _read_at(
+    client: MedullaClient, graph: str, branch: str, version: int
+) -> list:
     snapshot = await client._send(
         "BranchReadAt",
         {
@@ -202,7 +204,9 @@ async def _fast_forward_scenario(graph: str) -> None:
         }
 
         # Before: the target reads none of the source's data or history.
-        assert not await client._send("HasNode", {"node_id": node}, graph=graph_of_target)
+        assert not await client._send(
+            "HasNode", {"node_id": node}, graph=graph_of_target
+        )
         try:
             before = await client._send("ReadPathHistory", history)
         except Exception:
@@ -221,7 +225,9 @@ async def _fast_forward_scenario(graph: str) -> None:
         )
         assert node in [row["id"] for row in found["rows"]]
         after = await client._send("ReadPathHistory", history)
-        assert [entry["commit"] for entry in after["entries"]] == [submitted["branch_head"]]
+        assert [entry["commit"] for entry in after["entries"]] == [
+            submitted["branch_head"]
+        ]
         await client.tenants.delete(graph)
     finally:
         await client.close()
@@ -243,7 +249,9 @@ async def _trunk_scenario(graph: str) -> None:
         await client.tenants.create(graph, "Global")
         stem = uuid.uuid4().hex[:8]
         branch = f"feature/trunk-{stem}"
-        await client._send("CreateBranch", {"tenant": TEST_TENANT, "graph": graph, "name": branch})
+        await client._send(
+            "CreateBranch", {"tenant": TEST_TENANT, "graph": graph, "name": branch}
+        )
         node = f"t-{stem}"
         await _write(client, graph, branch, node, f"kt-{stem}")
         assert not await client._send("HasNode", {"node_id": node}, graph=graph)

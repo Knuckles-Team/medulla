@@ -42,9 +42,7 @@ async def test_call_routes_to_the_sender_and_refuses_unknown_ids(
         return "sent"
 
     monkeypatch.setitem(generated.SEND_BY_METHOD, "CreateGraph", sender)
-    result = await client.call(
-        "CreateGraph", {"name": "g"}, "g", idempotency_key="k"
-    )
+    result = await client.call("CreateGraph", {"name": "g"}, "g", idempotency_key="k")
     assert result == "sent"
     assert seen == [(client, {"name": "g"}, "g", "k")]
 

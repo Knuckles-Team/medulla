@@ -60,15 +60,12 @@ pub fn body<'a>(
     kind: &str,
     name: &str,
 ) -> Result<&'a TypedValue, String> {
-    let mut own = request
-        .params
-        .iter()
-        .filter(|param| {
-            param.name != super::super::safety_stage::MEASUREMENTS_PARAM
-                && param.name
-                    != medulla_decision_statistical_types::decision::limit_types::GUARDED_ACTION_PARAM
-                && param.name != "limit.graph"
-        });
+    let mut own = request.params.iter().filter(|param| {
+        param.name != super::super::safety_stage::MEASUREMENTS_PARAM
+            && param.name
+                != medulla_decision_statistical_types::decision::limit_types::GUARDED_ACTION_PARAM
+            && param.name != "limit.graph"
+    });
     match (own.next(), own.next()) {
         (Some(param), None) if param.name == name => Ok(&param.value),
         _ => Err(invalid_parameter(format!(

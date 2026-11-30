@@ -174,7 +174,9 @@ async def test_discover_returns_verdict() -> None:
     }
 
     class _Sparse(_FakeClient):
-        async def _send(self, method: str, params: Any = None, graph: Any = None, **_: Any) -> Any:
+        async def _send(
+            self, method: str, params: Any = None, graph: Any = None, **_: Any
+        ) -> Any:
             reply = await super()._send(method, params, graph)
             reply["verdict"] = verdict
             return reply

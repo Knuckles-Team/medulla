@@ -592,13 +592,14 @@ impl GraphWriter {
         // hands the op off) so the worker measures the true enqueue→acquire wait.
         let queued_bytes = op.approx_bytes();
         let tx = &self.tx;
-        self.state.try_enqueue(Box::new(op), queued_bytes, |ticket, op| {
-            tx.try_send((ticket, (Instant::now(), *op)))
-                .map_err(|error| match error {
-                    mpsc::error::TrySendError::Full((_, (_, op)))
-                    | mpsc::error::TrySendError::Closed((_, (_, op))) => Box::new(op),
-                })
-        })
+        self.state
+            .try_enqueue(Box::new(op), queued_bytes, |ticket, op| {
+                tx.try_send((ticket, (Instant::now(), *op)))
+                    .map_err(|error| match error {
+                        mpsc::error::TrySendError::Full((_, (_, op)))
+                        | mpsc::error::TrySendError::Closed((_, (_, op))) => Box::new(op),
+                    })
+            })
     }
 
     /// The active batch size, for diagnostics/tests.

@@ -36,7 +36,11 @@ def decode(value: Any) -> Any:
 
 
 def principal(agent_id: str | None = None) -> str:
-    return request_context(agent_id=agent_id)["principal"] if agent_id else request_context()["principal"]
+    return (
+        request_context(agent_id=agent_id)["principal"]
+        if agent_id
+        else request_context()["principal"]
+    )
 
 
 def stewardship(client: Any, graph: str, op: dict[str, Any]) -> dict[str, Any]:
@@ -82,5 +86,7 @@ def approved_request(opener: Any, reviewer: Any, graph: str, asset: str) -> str:
     """Steward `asset` by the opener and the reviewer, open a request, have the reviewer approve it."""
     assign_stewards(opener, graph, asset, principal(), principal(REVIEWER))
     request_id = open_request(opener, graph, asset)
-    stewardship(reviewer, graph, {"op": "review", "request_id": request_id, "approve": True})
+    stewardship(
+        reviewer, graph, {"op": "review", "request_id": request_id, "approve": True}
+    )
     return request_id

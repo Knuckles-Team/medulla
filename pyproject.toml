@@ -159,6 +159,7 @@ markers = [
 [tool.ruff]
 line-length = 88
 target-version = "py310"
+per-file-ignores = { "medulla/generated/_process_control_feature_schemas.py" = ["E501"] }
 
 [tool.ruff.lint]
 select = [ "E", "F", "I", "UP", "B", "RUF100" ]
@@ -168,6 +169,11 @@ python_version = "3.12"
 ignore_missing_imports = true
 check_untyped_defs = true
 warn_unused_ignores = true
+exclude = [
+    "scripts/check_public_specs\\.py",
+    "scripts/inject_numeric_kernel\\.py",
+    "tests/release_campaigns/.*\\.py$",
+]
 
 [tool.vulture]
 exclude = [".venv", "venv", "build", "dist", "target"]

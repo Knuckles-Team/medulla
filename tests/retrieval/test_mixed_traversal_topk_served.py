@@ -28,7 +28,9 @@ def _edge(cl: Any, graph: str, src: str, tgt: str, edge_id: str) -> None:
         {
             "source_id": src,
             "target_id": tgt,
-            "properties_msgpack": msgpack.packb({"relationship": "LINK", "edge_id": edge_id}),
+            "properties_msgpack": msgpack.packb(
+                {"relationship": "LINK", "edge_id": edge_id}
+            ),
         },
         graph,
     )

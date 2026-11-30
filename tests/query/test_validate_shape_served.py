@@ -51,13 +51,16 @@ def attached(clean_graph) -> Iterator[None]:
         )
 
 
-def _violations(graph, label: str, shape: str = "integrity:consistency") -> dict[str, list]:
+def _violations(
+    graph, label: str, shape: str = "integrity:consistency"
+) -> dict[str, list]:
     result = graph.query.uql(
         f'MATCH (:{label}) |> VALIDATE SHAPE "{shape}" PROJECT "{NS}" KEEP VIOLATING '
         "|> LIMIT 100000"
     )
     return {
-        row["id"]: json.loads(row["provenance"]["shape.violations"]) for row in result["rows"]
+        row["id"]: json.loads(row["provenance"]["shape.violations"])
+        for row in result["rows"]
     }
 
 

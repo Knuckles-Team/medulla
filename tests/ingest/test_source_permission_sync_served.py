@@ -235,7 +235,11 @@ async def test_stale_restricted_record_fails_closed() -> None:
             client, _access_batch(connector, 1, "guarded", now_ms), "fresh"
         )
         assert fresh.access is not None
-        assert (fresh.access.updated, fresh.access.refused, fresh.access.stale) == (1, 0, 0)
+        assert (fresh.access.updated, fresh.access.refused, fresh.access.stale) == (
+            1,
+            0,
+            0,
+        )
         assert _visible_source_ids(MEMBER, graph), "a freshly synced record is read"
 
         # The same record synced past the bound (knob `ingest.acl_stale_after_s`,
@@ -246,7 +250,9 @@ async def test_stale_restricted_record_fails_closed() -> None:
             "aged",
         )
         assert aged.access is not None and aged.access.stale == 0
-        assert not _visible_source_ids(MEMBER, graph), "a stale restricted record is denied"
+        assert not _visible_source_ids(MEMBER, graph), (
+            "a stale restricted record is denied"
+        )
 
         # The next batch counts the record as stale, and a fresh sync restores the read.
         renewed = await _submit(

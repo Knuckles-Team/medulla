@@ -25,7 +25,10 @@ PREVIOUS_ACTIONS = 1000.0
 
 
 def _baseline() -> dict:
-    return {**BASELINE, "dimensions": {**BASELINE["dimensions"], "object_actions": PREVIOUS_ACTIONS}}
+    return {
+        **BASELINE,
+        "dimensions": {**BASELINE["dimensions"], "object_actions": PREVIOUS_ACTIONS},
+    }
 
 
 def _records(actions: float, *, revision: str = "abc123", digest: str | None = None):

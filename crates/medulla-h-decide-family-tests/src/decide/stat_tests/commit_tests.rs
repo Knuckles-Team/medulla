@@ -320,7 +320,8 @@ async fn missing_stale_and_mismatched_approval_refuse_without_write() {
     required.approval_required = true;
     let assembled = decided_under(&store, LIBRARY_TENANT, 20, required).record;
     let verified = |key: &str, nonce: u8| {
-        let claims = VerifiedRequestContext::verified_for_test_in_tenant("caller-a", LIBRARY_TENANT);
+        let claims =
+            VerifiedRequestContext::verified_for_test_in_tenant("caller-a", LIBRARY_TENANT);
         VerifiedRequestContext::from_verified_claims_with_nonce(
             claims.claims().clone(),
             key.into(),

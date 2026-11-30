@@ -110,7 +110,8 @@ def _fixture(socket_path: str) -> str:
             try:
                 for index in range(count):
                     writer.nodes.add(
-                        f"{principal}-{index}", {"node_type": "Note", "_owner_id": principal}
+                        f"{principal}-{index}",
+                        {"node_type": "Note", "_owner_id": principal},
                     )
             finally:
                 writer.close()
@@ -163,11 +164,16 @@ def test_unsafe_plans_are_refused(tmp_path):
             widening[0] = {**widening[0], "full_role_set": ["graph:other:owner"]}
             with pytest.raises(EngineResponseError, match="OWNERSHIP_WIDENS_TENANT"):
                 system.rbac.ownership_apply(
-                    graph, widening, _digest_of(system, graph, widening), reply["signals_digest"]
+                    graph,
+                    widening,
+                    _digest_of(system, graph, widening),
+                    reply["signals_digest"],
                 )
             with pytest.raises(EngineResponseError, match="OWNERSHIP_NO_ROLLBACK"):
                 system.rbac.ownership_rollback(graph, "f" * 64)
-            assert {principal: _roles(system, principal) for principal in PRIOR} == before
+            assert {
+                principal: _roles(system, principal) for principal in PRIOR
+            } == before
         finally:
             system.close()
 
@@ -224,7 +230,9 @@ def test_apply_then_rollback_restores_prior_roles(tmp_path):
         system = _system(socket_path)
         try:
             reply = _plan(system, graph)
-            dispositions = {entry["principal"]: entry["disposition"] for entry in reply["plan"]}
+            dispositions = {
+                entry["principal"]: entry["disposition"] for entry in reply["plan"]
+            }
             assert dispositions == {P1: "owner", P2: "writer", P3: "reader"}
             _apply(system, graph, reply)
             assert _roles(system, P1) == {f"graph:{graph}:owner"}

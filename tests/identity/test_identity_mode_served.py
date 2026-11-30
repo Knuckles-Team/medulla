@@ -121,8 +121,15 @@ def _engine(root: Path):
         [prebuilt, "--socket-path", socket_path]
         if prebuilt is not None
         else [
-            "cargo", "run", "--features", "full", "--bin", "medulla-server", "--",
-            "--socket-path", socket_path,
+            "cargo",
+            "run",
+            "--features",
+            "full",
+            "--bin",
+            "medulla-server",
+            "--",
+            "--socket-path",
+            socket_path,
         ]  # fmt: skip
     )
     if os.path.exists(socket_path):
@@ -171,7 +178,9 @@ def _transition(admin, expected_epoch, to, kid):
         IdentityOpConfigTransition(
             family="config",
             op="transition",
-            request=ModeTransition(expected_epoch=expected_epoch, to=to, issuer_kid=kid),
+            request=ModeTransition(
+                expected_epoch=expected_epoch, to=to, issuer_kid=kid
+            ),
         ),
     )
 
@@ -206,7 +215,9 @@ def test_local_external_round_trip(tmp_path):
             )
         finally:
             bootstrap.close()
-        register_commons_agents(NODE_OWNER, socket_path=socket_path, auth_secret=AUTH_SECRET)
+        register_commons_agents(
+            NODE_OWNER, socket_path=socket_path, auth_secret=AUTH_SECRET
+        )
         admin = SyncMedullaClient.connect(
             socket_path=socket_path,
             auth_secret=AUTH_SECRET,
@@ -254,11 +265,21 @@ def test_local_external_round_trip(tmp_path):
             _resolve(admin, old_token)
 
             # (3) a node, then the transition refuses before any link.
-            writer.nodes.add("mode-node-1", {"node_type": "Note", "_owner_id": NODE_OWNER})
+            writer.nodes.add(
+                "mode-node-1", {"node_type": "Note", "_owner_id": NODE_OWNER}
+            )
             node_before = writer.nodes.properties("mode-node-1")
-            with pytest.raises(EngineResponseError, match="IDENTITY_PRECONDITION_FAILED"):
+            with pytest.raises(
+                EngineResponseError, match="IDENTITY_PRECONDITION_FAILED"
+            ):
                 _transition(admin, 1, AuthMode.EXTERNAL, "mode-kid-1")
-            assert _field(_send(admin, IdentityOpConfigGet(family="config", op="get")), "epoch") == 1
+            assert (
+                _field(
+                    _send(admin, IdentityOpConfigGet(family="config", op="get")),
+                    "epoch",
+                )
+                == 1
+            )
 
             # (4) link the administrator to an external identity.
             _send(
@@ -290,7 +311,10 @@ def test_local_external_round_trip(tmp_path):
             )
 
             # (5) the transition now succeeds.
-            assert _field(_transition(admin, 1, AuthMode.EXTERNAL, "mode-kid-1"), "epoch") == 2
+            assert (
+                _field(_transition(admin, 1, AuthMode.EXTERNAL, "mode-kid-1"), "epoch")
+                == 2
+            )
 
             # (6) the older session no longer resolves.
             with pytest.raises(EngineResponseError):
@@ -315,7 +339,10 @@ def test_local_external_round_trip(tmp_path):
             assert writer.nodes.properties("mode-node-1") == node_before
 
             # (8) back to local: the epoch advanced twice.
-            assert _field(_transition(admin, 2, AuthMode.LOCAL, "mode-kid-2"), "epoch") == 3
+            assert (
+                _field(_transition(admin, 2, AuthMode.LOCAL, "mode-kid-2"), "epoch")
+                == 3
+            )
 
             # (9) a call with the stale epoch refuses.
             with pytest.raises(EngineResponseError, match="IDENTITY_EPOCH_CONFLICT"):

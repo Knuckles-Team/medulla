@@ -111,7 +111,9 @@ def test_round_budget_refusals(start_medulla_server) -> None:
 
 
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R736.4")
-def test_budget_below_every_candidate_keeps_only_the_seeds(start_medulla_server) -> None:
+def test_budget_below_every_candidate_keeps_only_the_seeds(
+    start_medulla_server,
+) -> None:
     """A one-token budget fits no candidate: the forest is empty and the seeds remain."""
     graph = f"forest-{uuid.uuid4().hex[:8]}"
     cl = client()
@@ -180,9 +182,7 @@ def test_forest_fits_budget_and_keeps_supported_evidence(start_medulla_server) -
             )
         # A budget that fits the supported facts and not one more memory.
         budget = sum(_tokens(props[node_id]) for node_id in facts) + 4
-        result = run_round(
-            cl, graph, request(_SEED_PLAN, context_budget_tokens=budget)
-        )
+        result = run_round(cl, graph, request(_SEED_PLAN, context_budget_tokens=budget))
         kept = set(_ids(result))
         premise = next(
             p for p in result["premises"] if p["name"] == "retrieval.forest"

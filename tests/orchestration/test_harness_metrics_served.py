@@ -144,7 +144,9 @@ def test_config_evidence_marks_insufficient_trace_counts(clean_graph):
     assert row["channels"]["cost_per_solved_task"] == pytest.approx(0.352)
 
     # A threshold below the bound is refused.
-    with pytest.raises(Exception, match=r"\$min_traces must be an integer in \[5, 1000\]"):
+    with pytest.raises(
+        Exception, match=r"\$min_traces must be an integer in \[5, 1000\]"
+    ):
         clean_graph.query.uql(
             "harness_config_evidence",
             {"model_ref": "model-a", "task_class": "shell-task", "min_traces": 2},

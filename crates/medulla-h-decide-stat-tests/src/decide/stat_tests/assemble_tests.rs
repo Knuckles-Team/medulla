@@ -133,15 +133,18 @@ pub fn publish_with(
         AgentComponentFacts::SystemPrompt {
             body_sha256: Some(hex),
             ..
-        } => Some(medulla_persistence_records::connector_pack::commit::ConnectorPackHolderCommit {
-            body_sha256: medulla_types::contract::Digest256::parse(hex).expect("pinned body digest"),
-            component_id: draft.component_id.clone(),
-            entry_revision: 1,
-            row: medulla_persistence_records::connector_pack::ConnectorPackBodyHolderRow {
-                engine_manifest_digest: format!("sha256:{}", "2".repeat(64)),
-                length: 12,
+        } => Some(
+            medulla_persistence_records::connector_pack::commit::ConnectorPackHolderCommit {
+                body_sha256: medulla_types::contract::Digest256::parse(hex)
+                    .expect("pinned body digest"),
+                component_id: draft.component_id.clone(),
+                entry_revision: 1,
+                row: medulla_persistence_records::connector_pack::ConnectorPackBodyHolderRow {
+                    engine_manifest_digest: format!("sha256:{}", "2".repeat(64)),
+                    length: 12,
+                },
             },
-        }),
+        ),
         _ => None,
     };
     store

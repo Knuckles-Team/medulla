@@ -29,9 +29,7 @@ int main(void) {
 
 
 def _run(*args: str) -> str:
-    return subprocess.run(
-        list(args), check=True, capture_output=True, text=True
-    ).stdout
+    return subprocess.run(list(args), check=True, capture_output=True, text=True).stdout
 
 
 def _build_id(path: Path) -> str:

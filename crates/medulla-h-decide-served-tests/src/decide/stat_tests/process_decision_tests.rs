@@ -184,9 +184,10 @@ async fn seal_branch_plan(h: &Harness) -> String {
     let entry = DecisionLogEntry {
         schema_version: DECISION_LOG_SCHEMA_VERSION,
         record: Box::new(record.clone()),
-        committed_by: medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::principal_of(
-            "decider",
-        ),
+        committed_by:
+            medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::principal_of(
+                "decider",
+            ),
         committed_at_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
         visibility: RecordVisibility::Tenant,
         inputs: EntryInputs::Inline,

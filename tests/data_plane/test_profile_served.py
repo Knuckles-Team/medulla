@@ -130,7 +130,8 @@ def test_profile_ten_columns_of_a_native_dataset(start_medulla_server) -> None:
             for n in range(1000):
                 row_id = batch * 1000 + n
                 cells = [
-                    "NULL" if row_id % 10 == k else f"'v{row_id % 7}'" for k in range(10)
+                    "NULL" if row_id % 10 == k else f"'v{row_id % 7}'"
+                    for k in range(10)
                 ]
                 rows.append(f"({row_id}, {', '.join(cells)})")
             client.query.sql(f"INSERT INTO {table} VALUES {', '.join(rows)}")

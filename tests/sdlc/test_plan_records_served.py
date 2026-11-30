@@ -30,7 +30,9 @@ PROJECTION_RS = (
     / "spec_projection.rs"
 )
 PREFIX = "source_ingestion::spec_projection::tests::"
-UNIT_TEST = PREFIX + "plan_sections_carry_phase_and_cover_rows_and_unknown_phase_refuses"
+UNIT_TEST = (
+    PREFIX + "plan_sections_carry_phase_and_cover_rows_and_unknown_phase_refuses"
+)
 REINGEST_TEST = PREFIX + "a_changed_plan_file_reingests_its_sections_with_covers_edges"
 
 

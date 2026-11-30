@@ -56,7 +56,10 @@ def test_every_server_target_uploads_a_symbol_artifact_named_by_build_id() -> No
 
 
 X86_WORKFLOW = (
-    Path(__file__).resolve().parents[1] / ".github" / "workflows" / "medulla-release-x86.yml"
+    Path(__file__).resolve().parents[1]
+    / ".github"
+    / "workflows"
+    / "medulla-release-x86.yml"
 )
 
 
@@ -64,10 +67,17 @@ X86_WORKFLOW = (
 @pytest.mark.spec("MEDULLA-CONTRACT-R060.4")
 def test_linux_x86_64_symbol_artifact_is_uploaded_and_required() -> None:
     reusable = yaml.safe_load(X86_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
-    steps = next(job for job in reusable.values() if job.get("name", "").startswith("wheel linux-x86_64 (trusted tag)"))["steps"]
+    steps = next(
+        job
+        for job in reusable.values()
+        if job.get("name", "").startswith("wheel linux-x86_64 (trusted tag)")
+    )["steps"]
     packaging = [s for s in steps if "package_release_symbols.sh" in s.get("run", "")]
     assert len(packaging) == 1
-    assert "linux-x86_64 dist-server-bin/medulla-server dist-server-symbols dist-symbols" in packaging[0]["run"]
+    assert (
+        "linux-x86_64 dist-server-bin/medulla-server dist-server-symbols dist-symbols"
+        in packaging[0]["run"]
+    )
     uploads = [
         s
         for s in steps

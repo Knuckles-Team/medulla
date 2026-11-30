@@ -37,7 +37,9 @@ def _entry(path: str, op: str, blob: tuple[str, int] | None) -> dict:
     }
 
 
-def _submit(graph: str, branch: str, base: str | None, n: int, paths: list[dict]) -> dict:
+def _submit(
+    graph: str, branch: str, base: str | None, n: int, paths: list[dict]
+) -> dict:
     return {
         "request": {
             "repo": graph,
@@ -60,7 +62,9 @@ async def _symbols_by_file(client: MedullaClient) -> dict[str, set[str]]:
 
 
 async def _features(client: MedullaClient) -> set[str]:
-    return {node_id for node_id, _ in await client.nodes.list_by_label("CodeFeature", 0)}
+    return {
+        node_id for node_id, _ in await client.nodes.list_by_label("CodeFeature", 0)
+    }
 
 
 async def _scenario(graph: str) -> None:
@@ -131,7 +135,11 @@ async def _scenario(graph: str) -> None:
         third = await land(
             2,
             second["branch_head"],
-            [_entry("b.py", "modify", await blob("def beta():\n\n    return gamma()\n"))],
+            [
+                _entry(
+                    "b.py", "modify", await blob("def beta():\n\n    return gamma()\n")
+                )
+            ],
         )
         assert third["index"] == {
             "outcome": "indexed",

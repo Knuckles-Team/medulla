@@ -20,7 +20,9 @@ def _violating(clean_graph, label: str, shape: str) -> set[str]:
     return {row["id"] for row in result["rows"]}
 
 
-@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R005.700", "MEDULLA-FEDERATED-QUERY-R005.701")
+@pytest.mark.spec(
+    "MEDULLA-FEDERATED-QUERY-R005.700", "MEDULLA-FEDERATED-QUERY-R005.701"
+)
 def test_fatal_finding_blocks(clean_graph) -> None:
     tag = uuid.uuid4().hex[:8]
     label = f"IntegrityDoc{tag}"
@@ -35,7 +37,9 @@ def test_fatal_finding_blocks(clean_graph) -> None:
     assert _violating(clean_graph, label, "integrity:required_property:owner") == set()
     missing = f"integrity-noowner-{tag}"
     clean_graph.nodes.add(missing, {"type": label})
-    assert _violating(clean_graph, label, "integrity:required_property:owner") == {missing}
+    assert _violating(clean_graph, label, "integrity:required_property:owner") == {
+        missing
+    }
 
     # The conforming side of the same shape keeps the clean rows.
     conforming = clean_graph.query.uql(

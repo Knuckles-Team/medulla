@@ -168,13 +168,20 @@ def test_h_decide_split_is_within_budget() -> None:
         manifest = tomllib.loads((REPO / "crates" / crate / "Cargo.toml").read_text())
         deps = manifest.get("dependencies", {})
         for higher in crates[rank + 1 :]:
-            if crate in ("medulla-h-decide-family-tests", "medulla-h-decide-served-tests") and higher == "medulla-h-decide-stat-tests":
+            if (
+                crate
+                in ("medulla-h-decide-family-tests", "medulla-h-decide-served-tests")
+                and higher == "medulla-h-decide-stat-tests"
+            ):
                 continue
             assert higher not in deps, f"{crate} depends on the higher crate {higher}"
     # The two later test crates reach the shared test helpers of the first one.
     for crate in ("medulla-h-decide-family-tests", "medulla-h-decide-served-tests"):
         manifest = tomllib.loads((REPO / "crates" / crate / "Cargo.toml").read_text())
-        assert "test-support" in manifest["dependencies"]["medulla-h-decide-stat-tests"]["features"]
+        assert (
+            "test-support"
+            in manifest["dependencies"]["medulla-h-decide-stat-tests"]["features"]
+        )
     # The old paths are gone: a moved module is no longer a module of the kept crate.
     kept = REPO / "crates" / "medulla-h-decide" / "src" / "decide"
     for moved in ("stat_log.rs", "stat_replay.rs", "assemble.rs", "family/rank.rs"):

@@ -131,9 +131,7 @@ def test_conformance_evidence_types_state_as_the_rust_enum() -> None:
     assert issubclass(state, enum.Enum)
     assert {member.value for member in state} == {"active", "revoked"}
     # The mirror holds no transition function: the Rust machine is the only writer.
-    assert not any(
-        name in vars(evidence) for name in ("apply", "revoke", "transition")
-    )
+    assert not any(name in vars(evidence) for name in ("apply", "revoke", "transition"))
 
     fields = {
         "connector": "conn",
@@ -166,13 +164,17 @@ def _tags(union: object, key: str) -> set[str]:
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R831.11")
 def test_decision_mirrors_type_state_as_the_rust_enum() -> None:
     # A recorded training run holds an outcome, never a status lifecycle.
-    assert not any(name.startswith("TrainingRunStatus") for name in dir(policy_evolution))
+    assert not any(
+        name.startswith("TrainingRunStatus") for name in dir(policy_evolution)
+    )
     assert _tags(policy_evolution.TrainingRunOutcome, "status") == {
         "succeeded",
         "failed",
         "cancelled",
     }
-    assert set(typing.get_args(_annotation(policy_evolution.TrainingRun, "status"))) == {
+    assert set(
+        typing.get_args(_annotation(policy_evolution.TrainingRun, "status"))
+    ) == {
         policy_evolution.TrainingRunOutcomeSucceeded,
         policy_evolution.TrainingRunOutcomeFailed,
         policy_evolution.TrainingRunOutcomeCancelled,

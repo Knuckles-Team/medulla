@@ -355,7 +355,9 @@ def spawn_object_store_engine(
             returncode = process.wait(timeout=server_timeout())
             yield returncode, log_path.read_text(errors="replace")
             return
-        wait_for_server(process, socket_path, name="object-store engine", log_path=log_path)
+        wait_for_server(
+            process, socket_path, name="object-store engine", log_path=log_path
+        )
         client = SyncMedullaClient.connect(
             socket_path=socket_path, verified_context=request_context()
         )

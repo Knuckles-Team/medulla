@@ -21,8 +21,11 @@ COST_RUN_UNSTAMPED = "COST_RUN_UNSTAMPED"
 COST_RUN_UNPINNED = "COST_RUN_UNPINNED"
 REGRESSION = "COST_REGRESSION"
 GUARDED_DIMENSION = "object_actions"
-DEFAULT_BASELINE = Path(__file__).resolve().parent.parent / "benches" / "baselines" / (
-    "object_store_cost.json"
+DEFAULT_BASELINE = (
+    Path(__file__).resolve().parent.parent
+    / "benches"
+    / "baselines"
+    / ("object_store_cost.json")
 )
 REQUIRED_FIELDS = (
     "schema_version",
@@ -54,7 +57,9 @@ def evaluate(records: list[dict], baseline: dict) -> dict:
     ineligible: list[str] = []
     if any(not str(record["revision"]).strip() for record in records) or not records:
         ineligible.append(COST_RUN_UNSTAMPED)
-    if any(record["lifecycle_digest"] != baseline["lifecycle_digest"] for record in records):
+    if any(
+        record["lifecycle_digest"] != baseline["lifecycle_digest"] for record in records
+    ):
         ineligible.append(COST_RUN_UNPINNED)
     if ineligible:
         return {"eligible": False, "codes": ineligible, "failures": []}

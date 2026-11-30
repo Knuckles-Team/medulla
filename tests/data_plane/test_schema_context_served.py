@@ -41,7 +41,12 @@ def _decode(value: Any) -> Any:
 
 
 def _context(
-    client: Any, graph: str, source: str, table: str, intent: str, schema: str = "public"
+    client: Any,
+    graph: str,
+    source: str,
+    table: str,
+    intent: str,
+    schema: str = "public",
 ) -> dict:
     params = {
         "source_id": source,
@@ -89,7 +94,9 @@ def test_schema_context_answers_each_intent_and_refuses_unknown_table(
             source, {"Sql": {"dsn": dsn, "query": "SELECT 1 AS id", "id_field": "id"}}
         )
 
-        definition = _context_when_probed(client, graph, source, "sc_orders", "definition")
+        definition = _context_when_probed(
+            client, graph, source, "sc_orders", "definition"
+        )
         assert {c["name"] for c in definition["columns"]} >= {
             "id",
             "amount",
@@ -100,12 +107,14 @@ def test_schema_context_answers_each_intent_and_refuses_unknown_table(
         # The foreign key is a join from both sides.
         joins = _context(client, graph, source, "sc_orders", "joins")["joins"]
         assert any(
-            j["joined_table"] == "public.sc_customers" and j["on_column"] == "customer_id"
+            j["joined_table"] == "public.sc_customers"
+            and j["on_column"] == "customer_id"
             for j in joins
         )
         reverse = _context(client, graph, source, "sc_customers", "joins")["joins"]
         assert any(
-            j["joined_table"] == "public.sc_orders" and j["joined_column"] == "customer_id"
+            j["joined_table"] == "public.sc_orders"
+            and j["joined_column"] == "customer_id"
             for j in reverse
         )
 
@@ -130,7 +139,9 @@ def test_schema_context_answers_each_intent_and_refuses_unknown_table(
                             "ended_at_ms": 2,
                         },
                         "inputs": [{"namespace": "pg", "name": "public.sc_orders"}],
-                        "outputs": [{"namespace": "pg", "name": "public.sc_big_orders"}],
+                        "outputs": [
+                            {"namespace": "pg", "name": "public.sc_big_orders"}
+                        ],
                         "sql_text": _TABLES[2].split(" AS ", 1)[1],
                         "dialect": "postgres",
                         "catalog_source": source,

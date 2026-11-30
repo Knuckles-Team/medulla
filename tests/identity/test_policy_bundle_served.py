@@ -108,9 +108,15 @@ def test_bundle_binds_and_enforces() -> None:
 
         _identity(
             admin,
-            {"family": "policy", "op": "validate", "bundle": _bundle("b1", group, graph)},
+            {
+                "family": "policy",
+                "op": "validate",
+                "bundle": _bundle("b1", group, graph),
+            },
         )
-        assert admin.consensus.check_access(member, "write") is False, "validate binds nothing"
+        assert admin.consensus.check_access(member, "write") is False, (
+            "validate binds nothing"
+        )
 
         _identity(
             admin,

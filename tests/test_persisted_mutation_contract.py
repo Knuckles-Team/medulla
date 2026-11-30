@@ -215,13 +215,17 @@ def test_terminal_gateway_guards_have_reachable_control_flow() -> None:
 
 def test_decode_json_object_has_one_visible_owner_and_two_consumers() -> None:
     module = _gate_module()
-    family = module.read_compiler_family("crates/medulla-h-graph-gateway/src/graph_ops.rs")
+    family = module.read_compiler_family(
+        "crates/medulla-h-graph-gateway/src/graph_ops.rs"
+    )
     family_code = module._rust_code_mask(family.production)
     gateway = module._rust_code_mask(
         module.read("crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph.rs")
     )
     routes = module._rust_code_mask(
-        module.read("crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs")
+        module.read(
+            "crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs"
+        )
     )
     semantic = module._rust_code_mask(
         module.read("crates/medulla-h-graph-gateway/src/graph_ops/semantic.rs")

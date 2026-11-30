@@ -107,7 +107,10 @@ fn action_record_terms_and_shape() {
     ] {
         let (ok, paths) = conforms(&data);
         assert!(!ok, "{name} must not conform");
-        assert!(paths.iter().any(|p| p.ends_with(&format!("{path}>"))), "{name}: {paths:?}");
+        assert!(
+            paths.iter().any(|p| p.ends_with(&format!("{path}>"))),
+            "{name}: {paths:?}"
+        );
     }
     assert!(
         !conforms(&record(Some("filing"), true, "")).0,

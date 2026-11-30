@@ -62,7 +62,9 @@ def test_spatial_classes_extend_the_core_ontology() -> None:
         }
         assert parents == {CORE + "Place"}, f"{name} extends the core Place"
 
-    properties = _declared(triples, OBJECT_PROPERTY) | _declared(triples, DATATYPE_PROPERTY)
+    properties = _declared(triples, OBJECT_PROPERTY) | _declared(
+        triples, DATATYPE_PROPERTY
+    )
     assert CORE + "hasInterior" in properties
     assert CORE + "position" in properties
     core_triples = _triples("core-foundation-v1.ttl")
