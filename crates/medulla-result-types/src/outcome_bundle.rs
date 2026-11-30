@@ -177,15 +177,35 @@ pub struct StepRecord {
 pub fn step_digest(kind: StepKind, canonical_bytes: &[u8]) -> Result<Digest256, String> {
     let value: serde_json::Value = serde_json::from_slice(canonical_bytes)
         .map_err(|err| format!("step body is not JSON: {err}"))?;
-    // serde_json's default map is ordered, so re-encoding canonicalizes keys
-    // and drops insignificant whitespace.
-    let canonical =
-        serde_json::to_vec(&value).map_err(|err| format!("step body encode failed: {err}"))?;
+    // Keys are sorted explicitly: a `preserve_order` build of serde_json keeps the input
+    // order, and the digest must not depend on which features the build unified.
+    let canonical = serde_json::to_vec(&sorted_keys(value))
+        .map_err(|err| format!("step body encode failed: {err}"))?;
     let mut hasher = Sha256::new();
     hasher.update(kind.as_str().as_bytes());
     hasher.update([0u8]);
     hasher.update(&canonical);
     Ok(Digest256::from_bytes(hasher.finalize().into()))
+}
+
+/// `value` with every object's keys in ascending order.
+fn sorted_keys(value: serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Object(map) => {
+            let mut entries: Vec<_> = map.into_iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            serde_json::Value::Object(
+                entries
+                    .into_iter()
+                    .map(|(key, inner)| (key, sorted_keys(inner)))
+                    .collect(),
+            )
+        }
+        serde_json::Value::Array(items) => {
+            serde_json::Value::Array(items.into_iter().map(sorted_keys).collect())
+        }
+        other => other,
+    }
 }
 
 /// The step-record fields that carry a digest (MEDULLA-ORCH-VOCAB-R013.4).
