@@ -14,6 +14,21 @@ use medulla_persistence::durable_stores::{bundled_store_authority, BackupScope, 
 #[cfg(feature = "query")]
 pub(super) const SQL_PHYSICAL_STORE: &str = "eg-query:sql-user-tables";
 
+/// The physical identity the analytics-job store opens under. The job store is a
+/// separate durability domain outside the graph bundle, so the bundled registry does
+/// not declare it; it is restated here as [`SQL_PHYSICAL_STORE`] is, and the
+/// registered job-store upgrades are the ones that need it.
+pub(super) const JOBS_PHYSICAL_STORE: &str = "eg-jobs:analytics-jobs";
+
+/// The physical identity and layout the server opens `file_name` under: the
+/// bundled registry's declaration, or the job store's.
+fn served_authority(file_name: &str) -> Option<(&'static str, OwnerLayout)> {
+    if file_name == "jobs.redb" {
+        return Some((JOBS_PHYSICAL_STORE, OwnerLayout::Jobs));
+    }
+    bundled_store_authority(file_name)
+}
+
 /// The directory and physical-identity prefix of the tenant semantic index
 /// owner files. Restated, as [`SQL_PHYSICAL_STORE`] is: each file's identity
 /// is this prefix and its own file name, so it has no one static identity.
@@ -65,7 +80,7 @@ pub(super) fn served_identity(layout: OwnerLayout) -> Option<&'static str> {
         OwnerLayout::Sql => Some(SQL_PHYSICAL_STORE),
         _ => DURABLE_STORES
             .iter()
-            .filter_map(|store| bundled_store_authority(store.file_name))
+            .filter_map(|store| served_authority(store.file_name))
             .find(|(_, declared)| *declared == layout)
             .map(|(identity, _)| identity),
     }
@@ -129,7 +144,7 @@ fn named_files(data_dir: &Path) -> Vec<StoreFile> {
         .map(|store| (store.file_name, data_dir.join(store.file_name)))
         .filter(|(_, path)| is_regular_file(path))
         .map(|(file_name, path)| {
-            let served = bundled_store_authority(file_name).map(|(_, layout)| layout);
+            let served = served_authority(file_name).map(|(_, layout)| layout);
             StoreFile::new(data_dir, path, served)
         })
         .collect()
