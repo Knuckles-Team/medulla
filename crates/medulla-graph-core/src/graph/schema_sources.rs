@@ -1753,10 +1753,10 @@ mod tests {
     fn core_catalog_has_one_version_per_module_and_is_outside_dynamic_quota() {
         let sources = GraphSchemaSources::default();
         sources.validate().unwrap();
-        // 70 (counted entries of `core_specs`): +3 for bpmn, content and connector_seed
-        // (MEDULLA-TYPED-PACKS-R105.10.4), on top of 67 entries; the pin read 65 and had
-        // not moved for the two entries registered before this row.
-        assert_eq!(sources.core.len(), 70);
+        // 74 (counted entries of `core_specs`): +3 for bpmn, content and connector_seed
+        // (MEDULLA-TYPED-PACKS-R105.10.4) made 70; the machine vocabulary and its shapes
+        // (MEDULLA-MACHINE-R001.1) and the two later core modules since make 74.
+        assert_eq!(sources.core.len(), 74);
         assert!(sources.dynamic.is_empty());
         assert!(sources.core.keys().all(|id| id.starts_with("core:")));
     }
