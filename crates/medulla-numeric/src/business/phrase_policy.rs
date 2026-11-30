@@ -385,8 +385,13 @@ mod tests {
         );
 
         // Full-width letters fold to ordinary width.
-        let wide =
-            check_text("\u{FF33}\u{0075}pports healthy skin", "en", &policy(), trace()).unwrap();
+        let wide = check_text(
+            "\u{FF33}\u{0075}pports healthy skin",
+            "en",
+            &policy(),
+            trace(),
+        )
+        .unwrap();
         assert_eq!(wide.verdict, Verdict::Pass);
 
         // A claim that is neither approved nor forbidden needs review and is listed.

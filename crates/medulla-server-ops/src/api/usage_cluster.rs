@@ -10,15 +10,15 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use medulla_catalog_source_types::asset_usage::AssetUsage;
+#[cfg(feature = "tsdb")]
+use medulla_catalog_source_types::asset_usage::ASSET_USAGE_READS_SERIES;
 use medulla_catalog_source_types::data_product::ProductProposal;
 use medulla_core::data_product::propose_products;
 use medulla_core::stewardship::{open_change_request, TargetScopes};
 use medulla_server_api::state::ServerState;
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
-use medulla_catalog_source_types::asset_usage::AssetUsage;
-#[cfg(feature = "tsdb")]
-use medulla_catalog_source_types::asset_usage::ASSET_USAGE_READS_SERIES;
 use {
     medulla_catalog_source_types::stewardship::ChangeRequest,
     medulla_catalog_source_types::stewardship::StewardRole,
