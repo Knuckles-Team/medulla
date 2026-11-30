@@ -28,4 +28,8 @@ third-party = [
     { name = "opendal-core", path = "vendor/security-patches/opendal-core-0.57.0" },
     { name = "opendal-service-s3", path = "vendor/security-patches/opendal-service-s3-0.57.0" },
     { name = "iceberg-storage-opendal", path = "vendor/security-patches/iceberg-storage-opendal-0.10.1" },
+    # Build scripts of the DuckDB and ONNX runtime crates download through ureq with native-tls.
+    # Unifying that feature would link OpenSSL into every crate, the Python wheel included,
+    # whose TLS is rustls only. Each crate keeps the ureq features it asks for.
+    { name = "ureq" },
 ]

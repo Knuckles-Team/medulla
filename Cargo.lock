@@ -10523,7 +10523,6 @@ dependencies = [
  "tracing-core",
  "twox-hash",
  "typenum",
- "ureq",
  "uuid",
  "wasmtime-internal-core",
  "whoami",
