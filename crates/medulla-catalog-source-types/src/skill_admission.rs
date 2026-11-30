@@ -276,7 +276,13 @@ mod tests {
             .unwrap()
             .consumer_contract_digest = digest(7);
         let mut failed = breaking.clone();
-        failed.migration.as_mut().unwrap().outcome = SkillMigrationOutcome::Failed;
+        failed.migration = failed
+            .migration
+            .take()
+            .map(|migration| DeclaredSkillMigration {
+                outcome: SkillMigrationOutcome::Failed,
+                ..migration
+            });
         for refused in [wrong_old, wrong_contract, failed] {
             assert_eq!(
                 admit_skill_upgrade(&refused),
