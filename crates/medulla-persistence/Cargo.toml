@@ -39,7 +39,7 @@ medulla-query-types = { path = "../medulla-query-types" }
 parking_lot = "0.12"
 redb = { workspace = true, optional = true }
 rmp-serde = "1.3"
-object_store = { workspace = true, optional = true }
+object_store = { workspace = true, optional = true, features = ["reqwest"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"], optional = true }
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0"
