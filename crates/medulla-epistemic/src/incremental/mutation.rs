@@ -143,6 +143,14 @@ fn apply_add_edge(
         index.stale_dependents(&format!("{source_id}->{target_id}"), delta)?;
         index.stale_dependents(source_id, delta)?;
         index.stale_dependents(target_id, delta)?;
+        // A provenance edge is the registration of its source: the propagation above reaches
+        // the source through its own new dependency, and registering it again returns it to
+        // Fresh (M04), the state the graph bootstrap gives the same edge.
+        let edge = (opaque_identity(source_id), opaque_identity(target_id));
+        if index.provenance_edges.contains_key(&edge) {
+            index.register_status(&edge.0)?;
+            delta.newly_stale.remove(&edge.0);
+        }
     }
     Ok(())
 }
