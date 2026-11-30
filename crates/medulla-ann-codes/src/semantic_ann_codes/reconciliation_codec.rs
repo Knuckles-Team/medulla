@@ -20,11 +20,11 @@ pub(super) fn validate_reconciliation_checkpoint(
         checkpoint.source_wakeup_digest != zero,
         "source reconciliation wakeup identity is zero",
     )?;
-    validate_sql_source_revision(&checkpoint.source_revision)?;
     ensure(
         checkpoint.source_revision.len() <= SEMANTIC_RECONCILIATION_MAX_REVISION_BYTES,
         "source reconciliation revision exceeds the bounded size",
     )?;
+    validate_sql_source_revision(&checkpoint.source_revision)?;
     ensure(
         checkpoint.source_cursor.as_ref().is_none_or(|cursor| {
             !cursor.is_empty() && cursor.len() <= SEMANTIC_RECONCILIATION_MAX_CURSOR_BYTES

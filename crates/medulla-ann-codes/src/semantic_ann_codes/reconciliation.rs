@@ -112,22 +112,24 @@ impl SemanticCodeStore {
         )?;
         // The one transition of the checkpoint phase: a successor of a stored
         // checkpoint is the predecessor's phase advanced by `event`; the first
-        // checkpoint of a generation carries the machine's initial phase.
+        // checkpoint of a generation is the initial phase advanced by `event`.
         match expected {
             Some(prior) => {
-                let reached = prior
-                    .phase
-                    .apply(event)
-                    .map_err(|error| refused(&error.to_string()))?;
+                let advanced = prior.phase.apply(event);
+                let reached = advanced.map_err(|error| refused(&error.to_string()))?;
                 ensure(
                     reached == next.phase,
                     "source reconciliation checkpoint phase is not the event's successor",
                 )?;
             }
-            None => ensure(
-                next.phase == SEMANTIC_SOURCE_RECONCILIATION_MACHINE.initial,
-                "the first source reconciliation checkpoint must start in the initial phase",
-            )?,
+            None => {
+                let started = SEMANTIC_SOURCE_RECONCILIATION_MACHINE.initial.apply(event);
+                let reached = started.map_err(|error| refused(&error.to_string()))?;
+                ensure(
+                    reached == next.phase,
+                    "the first source reconciliation checkpoint must be the initial phase's successor",
+                )?;
+            }
         }
         let next_bytes = encode_reconciliation_checkpoint(next)?;
         let expected_bytes = expected.map(encode_reconciliation_checkpoint).transpose()?;
