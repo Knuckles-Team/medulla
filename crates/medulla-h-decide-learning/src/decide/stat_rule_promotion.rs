@@ -28,8 +28,8 @@ use medulla_decision_types::decision::statistical::log::{
     AbstentionResolver, RulePromotionResult, StoredResolution,
 };
 use medulla_persistence_records::agent_library::current_agent_library_policy_digest;
-use medulla_types::contract::{BoundedVec, Nonce};
 use medulla_query_types::solve_scalar::digest_text;
+use medulla_types::contract::{BoundedVec, Nonce};
 use {
     medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,
     medulla_decision_program_types::decision::statistical::body::content_digest_of,

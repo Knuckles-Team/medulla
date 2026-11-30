@@ -2,8 +2,10 @@
 
 Governing spec: [spec.md](../spec.md).
 
-Provider: arbora ARBORA-FLEET-R015.4 (child of ARBORA-FLEET-R015, in the arbora spec dir `fleet-catalog-and-tools`; it binds this seam to the source executor `ARBORA-FLEET-R043.7`)
+Provider: arbora ARBORA-FLEET-R015.4
 Consumer: medulla MEDULLA-FEDERATED-QUERY-R073.3
+
+The provider row is a child of ARBORA-FLEET-R015 in the arbora spec directory `fleet-catalog-and-tools`; it binds this seam to the source executor `ARBORA-FLEET-R043.7`.
 
 ## Provider
 

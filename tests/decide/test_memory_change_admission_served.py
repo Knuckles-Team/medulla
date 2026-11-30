@@ -1,12 +1,11 @@
-"""MEDULLA-DECISION-ENGINE-R141.102 served memory-change evaluation: a rewrite
-proposal and a benchmark are submitted to `DecisionEval`, bound to the stored
-head, the pinned policy and the dataset, and a receipt never changes memory."""
+"""MEDULLA-DECISION-ENGINE-R141.102 served memory-change evaluation: a rewrite proposal
+and a benchmark are submitted to `DecisionEval`, bound to the stored head, the pinned
+policy and the dataset, and a receipt never changes memory."""
 
 from __future__ import annotations
 
 import pytest
 from _memory_receipts import (
-    DOC,
     benchmark,
     pin_policy,
     proposal,
@@ -17,6 +16,7 @@ from _memory_receipts import (
 
 from medulla import decision_client as dc
 from medulla.client import EngineResponseError
+
 
 def test_real_decision_eval_binds_memory_candidate_and_metrics(clean_graph):
     client = clean_graph

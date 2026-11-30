@@ -38,7 +38,9 @@ def _tag_value(media_revision: int, producer_id: str = "producer-1") -> bytes:
     )
 
 
-def _feature(feature_id: str, object_id: str, media_revision: int, **kwargs: Any) -> dict:
+def _feature(
+    feature_id: str, object_id: str, media_revision: int, **kwargs: Any
+) -> dict:
     return {
         "feature_id": feature_id,
         "object_id": object_id,
@@ -97,9 +99,7 @@ async def test_tag_ingest_refusals_and_replay() -> None:
             "TAG_MEDIA_REVISION_STALE",
         )
 
-        accepted = _tagged(
-            connector, 2, 1, [_feature("f-ok", item_id, ITEM_REVISION)]
-        )
+        accepted = _tagged(connector, 2, 1, [_feature("f-ok", item_id, ITEM_REVISION)])
         first = await _submit(client, accepted, "tag")
         assert first.disposition is SourceIngestionDisposition.COMMITTED
         tags = await client.nodes.list_by_label("MediaTag", 0)

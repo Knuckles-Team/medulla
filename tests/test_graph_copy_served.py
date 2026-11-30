@@ -1,11 +1,12 @@
 """Served proof for MEDULLA-OBJECT-STORAGE-BACKEND-R003.2: graph copy to an object root.
 
 `medulla-server store-upgrade graph-copy` copies one graph of a stopped engine's data
-directory to an object root and publishes it only after the destination digest matches the
-source. A copy into a graph that already holds objects is refused and writes nothing. The
-digest-mismatch case, where one staged batch is corrupted and the destination is left
-empty, is proved by the store tests in `graph_copy.rs`, which can inject the corruption
-between the stage and the verify pass. The binary needs the `graph-copy` feature.
+directory to an object root and publishes it only after the destination digest matches
+the source. A copy into a graph that already holds objects is refused and writes
+nothing. The digest-mismatch case, where one staged batch is corrupted and the
+destination is left empty, is proved by the store tests in `graph_copy.rs`, which can
+inject the corruption between the stage and the verify pass. The binary needs the
+`graph-copy` feature.
 """
 
 import json
@@ -14,7 +15,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
 from conftest import find_server_binary
 
 pytestmark = [

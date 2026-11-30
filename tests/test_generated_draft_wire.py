@@ -59,7 +59,7 @@ def test_attributes_refuse_a_null_the_engine_would_have_refused() -> None:
     assert kept.model_dump(mode="json")["attributes"] == {"k": "v"}
 
 
-# spec: MEDULLA-ORCH-VOCAB-R810.1
+# spec: MEDULLA-ORCH-VOCAB-R819.1
 def test_template_list_op_round_trips_its_wire_shape() -> None:
     from pydantic import TypeAdapter
 

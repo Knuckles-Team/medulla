@@ -1,4 +1,5 @@
-"""The release symbol split keeps the build-id in both files (MEDULLA-CONTRACT-R060.1)."""
+"""The release symbol split keeps the build-id in both files
+(MEDULLA-CONTRACT-R060.1)."""
 
 from __future__ import annotations
 
@@ -29,9 +30,7 @@ int main(void) {
 
 
 def _run(*args: str) -> str:
-    return subprocess.run(
-        list(args), check=True, capture_output=True, text=True
-    ).stdout
+    return subprocess.run(list(args), check=True, capture_output=True, text=True).stdout
 
 
 def _build_id(path: Path) -> str:
@@ -76,7 +75,10 @@ def _split(binary: Path, outdir: Path) -> Path:
 @pytest.mark.spec("MEDULLA-CONTRACT-R060.1")
 @pytest.mark.skipif(
     not sys.platform.startswith("linux"),
-    reason="the Linux branch of the split script; macOS and Windows run on their own runners",
+    reason=(
+        "the Linux branch of the split script; "
+        "macOS and Windows run on their own runners"
+    ),
 )
 def test_split_keeps_build_id_and_symbolizes(tmp_path: Path) -> None:
     first = tmp_path / "first"
@@ -104,8 +106,8 @@ def test_split_keeps_build_id_and_symbolizes(tmp_path: Path) -> None:
     located = _run("addr2line", "-e", str(debug), f"0x{address.group(1)}")
     assert "probe.c" in located
 
-    # The split is a pure function of its input: the same bytes in, the same two
-    # files out.
+    # The split is a pure function of its input: the same bytes in, the same two files
+    # out.
     other = _split(second / "probe", second / "symbols")
     assert (second / "probe").read_bytes() == binary.read_bytes()
     assert other.read_bytes() == debug.read_bytes()

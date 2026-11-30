@@ -58,16 +58,12 @@ impl Served {
         state.persistence = Some(backend.clone());
         // Lazy startup: the registry reads a cold graph's durable material back through the
         // backend, as the engine installs it when lazy startup is on.
-        state
-            .registry
-            .set_materializer(Arc::new(
-                medulla_persistence::read_through::BackendGraphMaterializer::new(backend.clone()),
-            ));
-        state
-            .registry
-            .set_read_through_factory(Arc::new(
-                medulla_persistence::read_through::BackendReadThroughFactory::new(backend),
-            ));
+        state.registry.set_materializer(Arc::new(
+            medulla_persistence::read_through::BackendGraphMaterializer::new(backend.clone()),
+        ));
+        state.registry.set_read_through_factory(Arc::new(
+            medulla_persistence::read_through::BackendReadThroughFactory::new(backend),
+        ));
         let state = Arc::new(RwLock::new(state));
         medulla_server::seams_install::install_seams_on(&state).await;
         Self {

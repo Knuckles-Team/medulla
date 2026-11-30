@@ -1,9 +1,10 @@
-"""Served multimodal embedding spaces (MEDULLA-FEDERATED-QUERY-R039.1.4, R039.1.5, R039.1.7).
+"""Served multimodal embedding spaces (MEDULLA-FEDERATED-QUERY-R039.1.4, R039.1.5,
+R039.1.7).
 
-A graph's multimodal space is declared through the served ``DeclareEmbeddingSpace`` write,
-never an in-process fixture. The session server binds the ``hash`` text embedder
-(``builtin:hash``, eight dimensions, revision ``1``), so a space pinned to that tuple binds a
-registered encoder.
+A graph's multimodal space is declared through the served ``DeclareEmbeddingSpace``
+write, never an in-process fixture. The session server binds the ``hash`` text embedder
+(``builtin:hash``, eight dimensions, revision ``1``), so a space pinned to that tuple
+binds a registered encoder.
 """
 
 from __future__ import annotations
@@ -68,7 +69,10 @@ def unified(
     """The served answer, validated against the generated ``RankedRows`` model."""
     result = cl._send(
         "UnifiedQuery",
-        {"plan": {"ops": ops, "report_shortfall": True}, "retrieval": {"modality": pair}},
+        {
+            "plan": {"ops": ops, "report_shortfall": True},
+            "retrieval": {"modality": pair},
+        },
         graph,
     )
     if isinstance(result, (bytes, bytearray)):
@@ -184,9 +188,7 @@ def _pinned_space() -> dict[str, Any]:
         "dimensions": 4,
         "normalize": False,
         "digest": "pinned-test-space-digest",
-        "modalities": [
-            {"modality": m, "encoder": f"pinned-{m}"} for m in _MODALITIES
-        ],
+        "modalities": [{"modality": m, "encoder": f"pinned-{m}"} for m in _MODALITIES],
     }
 
 
@@ -197,9 +199,9 @@ def _basis(index: int) -> list[float]:
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R039.1.6")
 def test_sixteen_modality_pairs(start_medulla_server) -> None:
     """Verifies MEDULLA-FEDERATED-QUERY-R039.1.6: for each of the 16 (query modality,
-    target modality) pairs, the query is the query modality's `gamma` token and the first
-    answer row is the target modality's `gamma` node, over the pinned test encoders the
-    server loaded from its encoder directory."""
+    target modality) pairs, the query is the query modality's `gamma` token and the
+    first answer row is the target modality's `gamma` node, over the pinned test
+    encoders the server loaded from its encoder directory."""
     graph = f"multimodal-pairs-{uuid.uuid4().hex[:8]}"
     foreign = f"multimodal-foreign-{uuid.uuid4().hex[:8]}"
     cl = client()
@@ -223,7 +225,7 @@ def test_sixteen_modality_pairs(start_medulla_server) -> None:
         for query_modality in _MODALITIES:
             query = f"{_TOKEN_PREFIX[query_modality]}gamma"
             for target in _MODALITIES:
-                ops = [
+                ops: list[dict[str, Any]] = [
                     {"Scan": {"label": f"Item-{target}"}},
                     {"RankEmbed": {"text": query}},
                     {"Limit": {"k": 4}},
@@ -234,7 +236,9 @@ def test_sixteen_modality_pairs(start_medulla_server) -> None:
                 ids = [row[0] for row in answer.rows]
                 assert ids[0] == f"{target}-gamma", (query_modality, target, ids)
                 assert "foreign-gamma" not in ids
-                assert answer.receipt is not None and answer.receipt.modality is not None
+                assert (
+                    answer.receipt is not None and answer.receipt.modality is not None
+                )
                 assert answer.receipt.modality.modality_direction == (
                     f"{query_modality}->{target}"
                 )
@@ -257,7 +261,9 @@ def test_sixteen_modality_pairs(start_medulla_server) -> None:
 def _engine(tmp_path: Path, run: str, *, bootstrap: bool):
     """One engine process on a durable data directory shared across runs."""
     binary = find_server_binary()
-    assert binary, "supply a prebuilt full MEDULLA_TEST_BINARY; no cold build is attempted"
+    assert binary, (
+        "supply a prebuilt full MEDULLA_TEST_BINARY; no cold build is attempted"
+    )
     secret = secrets.token_hex(32)
     socket = str(tmp_path / "engine.sock")
     Path(socket).unlink(missing_ok=True)

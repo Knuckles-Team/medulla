@@ -1,5 +1,5 @@
-"""Served proof of the analytics job machine (MEDULLA-CQ-ORCH-R811.4): a cancel during a run
-ends in Cancelled through CancelRequested, and a Failed job never revives."""
+"""Served proof of the analytics job machine (MEDULLA-CQ-ORCH-R811.4): a cancel during a
+run ends in Cancelled through CancelRequested, and a Failed job never revives."""
 
 import uuid
 
@@ -36,7 +36,8 @@ def _state_name(job: dict) -> str:
 def test_cancel_during_run_ends_cancelled_and_failed_never_revives(clean_graph):
     nonce = uuid.uuid4().hex
     graph = _graph(clean_graph)
-    # Unique capabilities keep the server's own analytics executor from claiming either job.
+    # Unique capabilities keep the server's own analytics executor from claiming either
+    # job.
     cancel_cap = f"machine-cancel-{nonce}"
     fail_cap = f"machine-fail-{nonce}"
 
@@ -48,7 +49,10 @@ def test_cancel_during_run_ends_cancelled_and_failed_never_revives(clean_graph):
     claimed = clean_graph.jobs.worker_claim(slot, [cancel_cap])
     assert claimed is not None and claimed["job"]["job_id"] == cancelled["job_id"]
     assert _state_name(claimed["job"]) == "Running"
-    assert claimed["job"]["state"]["Running"]["lease"]["worker_ref"] == claimed["lease"]["worker_ref"]
+    assert (
+        claimed["job"]["state"]["Running"]["lease"]["worker_ref"]
+        == claimed["lease"]["worker_ref"]
+    )
     requested = clean_graph.jobs.cancel(cancelled["job_id"])
     assert _state_name(requested) == "CancelRequested"
     done = clean_graph.jobs.worker_cancel(

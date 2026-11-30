@@ -1,9 +1,11 @@
-#!/usr/bin/env python3
-"""Comparative cost gate of the object-store backend (MEDULLA-OBJECT-STORAGE-BACKEND-R005).
+# !/usr/bin/env python3
+"""Comparative cost gate of the object-store backend
+(MEDULLA-OBJECT-STORAGE-BACKEND-R005).
 
-Reads the JSON lines of ``benches/object_store_cost.rs`` and compares them with the previous
-release record in ``benches/baselines/object_store_cost.json``. The gate fails the release when
-the object actions of one cold lifecycle grow more than the baseline's tolerance (10 percent).
+Reads the JSON lines of ``benches/object_store_cost.rs`` and compares them with the
+previous release record in ``benches/baselines/object_store_cost.json``. The gate fails
+the release when the object actions of one cold lifecycle grow more than the baseline's
+tolerance (10 percent).
 
 A run is claim-eligible only when it is stamped with a revision and pinned to the same
 lifecycle as the baseline. ``COST_RUN_UNSTAMPED`` and ``COST_RUN_UNPINNED`` mark a run
@@ -21,8 +23,11 @@ COST_RUN_UNSTAMPED = "COST_RUN_UNSTAMPED"
 COST_RUN_UNPINNED = "COST_RUN_UNPINNED"
 REGRESSION = "COST_REGRESSION"
 GUARDED_DIMENSION = "object_actions"
-DEFAULT_BASELINE = Path(__file__).resolve().parent.parent / "benches" / "baselines" / (
-    "object_store_cost.json"
+DEFAULT_BASELINE = (
+    Path(__file__).resolve().parent.parent
+    / "benches"
+    / "baselines"
+    / ("object_store_cost.json")
 )
 REQUIRED_FIELDS = (
     "schema_version",
@@ -54,7 +59,9 @@ def evaluate(records: list[dict], baseline: dict) -> dict:
     ineligible: list[str] = []
     if any(not str(record["revision"]).strip() for record in records) or not records:
         ineligible.append(COST_RUN_UNSTAMPED)
-    if any(record["lifecycle_digest"] != baseline["lifecycle_digest"] for record in records):
+    if any(
+        record["lifecycle_digest"] != baseline["lifecycle_digest"] for record in records
+    ):
         ineligible.append(COST_RUN_UNPINNED)
     if ineligible:
         return {"eligible": False, "codes": ineligible, "failures": []}

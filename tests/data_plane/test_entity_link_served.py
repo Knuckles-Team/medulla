@@ -1,4 +1,5 @@
-"""Only `ApproveEntityLink` writes an `owl:sameAs` edge (MEDULLA-UNIFIED-DATA-PLANE-R030.4).
+"""Only `ApproveEntityLink` writes an `owl:sameAs` edge
+(MEDULLA-UNIFIED-DATA-PLANE-R030.4).
 
 A raw `AddEdge` that names the relation `owl:sameAs` is refused `LINK_NOT_APPROVABLE`
 and writes no edge. The approved path still writes the edge for a matching pair.
@@ -51,9 +52,7 @@ async def test_raw_add_edge_same_as_is_refused_and_approval_still_writes():
 
         # The approved path writes the owl:sameAs edge for a matching pair.
         approval = (
-            await query.send_approve_entity_link(
-                client, {"left": left, "right": right}
-            )
+            await query.send_approve_entity_link(client, {"left": left, "right": right})
         ).payload
         assert approval["predicate"] == "owl:sameAs"
         assert await client.edges.has(left_id, right_id)

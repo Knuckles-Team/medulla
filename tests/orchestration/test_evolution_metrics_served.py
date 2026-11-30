@@ -1,7 +1,7 @@
-"""MEDULLA-ORCH-VOCAB-R010.100 served evolution metrics: ``evolution_trace_metrics`` joins an
-``EvolutionProgress`` node to its ``RunTrace`` source nodes and the ``ProgramRevision`` of its
-prompt, through ``Method::Uql``. A source run id with no trace makes the answer partial; it is
-never counted as zero."""
+"""MEDULLA-ORCH-VOCAB-R010.100 served evolution metrics: ``evolution_trace_metrics``
+joins an ``EvolutionProgress`` node to its ``RunTrace`` source nodes and the
+``ProgramRevision`` of its prompt, through ``Method::Uql``. A source run id with no
+trace makes the answer partial; it is never counted as zero."""
 
 from __future__ import annotations
 
@@ -77,9 +77,7 @@ def test_missing_trace_is_partial_not_zero(clean_graph):
         },
     )
     # Only the first of the two source traces exists.
-    clean_graph.nodes.add(
-        run_ids[0], {"node_type": "RunTrace", "status": "completed"}
-    )
+    clean_graph.nodes.add(run_ids[0], {"node_type": "RunTrace", "status": "completed"})
 
     params = {
         "proposal_id": proposal[0],

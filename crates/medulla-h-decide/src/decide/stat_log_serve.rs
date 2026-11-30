@@ -330,10 +330,13 @@ async fn replay_triage_facts(
         return Ok(None);
     }
     let request = medulla_h_decide_learning::decide::stat_replay::replay_request(record);
-    let graph = request.params.iter().find_map(|p| match (&p.name, &p.value) {
-        (n, TypedValue::Text(v)) if n == "graph" && !v.is_empty() => Some(v.clone()),
-        _ => None,
-    });
+    let graph = request
+        .params
+        .iter()
+        .find_map(|p| match (&p.name, &p.value) {
+            (n, TypedValue::Text(v)) if n == "graph" && !v.is_empty() => Some(v.clone()),
+            _ => None,
+        });
     let defect = match &request.candidates {
         CandidateSource::Declared { options } => match options.as_slice() {
             [only] => Some(only.option_id.clone()),

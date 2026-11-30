@@ -1,4 +1,4 @@
-//! `Method::RunMetrics` (MEDULLA-ORCH-VOCAB-R811.1): cost, tokens and solved count per run
+//! `Method::RunMetrics` (MEDULLA-ORCH-VOCAB-R820.1): cost, tokens and solved count per run
 //! trace group, over the caller's row-projected core.
 //!
 //! The handler only reads each `:RunTrace` node into the plain `RunSample` of
@@ -102,7 +102,7 @@ mod tests {
         value.as_object().cloned().unwrap()
     }
 
-    // spec: MEDULLA-ORCH-VOCAB-R811.1
+    // spec: MEDULLA-ORCH-VOCAB-R820.1
     #[test]
     fn a_run_trace_node_reads_into_its_sample_and_other_nodes_are_not_runs() {
         let node = props(serde_json::json!({

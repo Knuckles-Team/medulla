@@ -1,7 +1,7 @@
 """Served extraction jobs of an enriched Document: MEDULLA-UNIFIED-DATA-PLANE-R651.7.7.
 
-`EnrichDocument` enqueues one `extraction` job per chunk on the `ingest` queue through the
-one ingest enqueue path. A worker claims the jobs through `TaskQueueClaim`.
+`EnrichDocument` enqueues one `extraction` job per chunk on the `ingest` queue through
+the one ingest enqueue path. A worker claims the jobs through `TaskQueueClaim`.
 """
 
 from __future__ import annotations
@@ -25,8 +25,11 @@ PAGE = "# Extraction\n\n" + "".join(
 )
 
 
-async def _claim_extraction(client: Any, worker: str, document_id: str) -> list[dict[str, Any]]:
-    """Every claimable extraction task of `document_id` (the queue is shared by the tenant)."""
+async def _claim_extraction(
+    client: Any, worker: str, document_id: str
+) -> list[dict[str, Any]]:
+    """Every claimable extraction task of `document_id` (the queue is shared by the
+    tenant)."""
     claimed: list[dict[str, Any]] = []
     while (task := await _claim(client, worker)) is not None:
         envelope = json.loads(task["payload_ref"])
@@ -50,7 +53,11 @@ async def test_enriched_chunks_extract_facts() -> None:
                 "url": "https://example.invalid/extraction",
             },
         )
-        request = {"document_id": document_id, "max_chunk_bytes": 600, "overlap_bytes": 80}
+        request = {
+            "document_id": document_id,
+            "max_chunk_bytes": 600,
+            "overlap_bytes": 80,
+        }
         receipt = await client._send("EnrichDocument", {"request": request})
         chunk_ids = receipt["chunk_ids"]
         assert len(chunk_ids) > 1
@@ -97,7 +104,13 @@ async def test_extracted_facts_are_grounded_to_their_chunk_and_document() -> Non
         )
         receipt = await client._send(
             "EnrichDocument",
-            {"request": {"document_id": document_id, "max_chunk_bytes": 600, "overlap_bytes": 80}},
+            {
+                "request": {
+                    "document_id": document_id,
+                    "max_chunk_bytes": 600,
+                    "overlap_bytes": 80,
+                }
+            },
         )
         chunk_id = receipt["chunk_ids"][0]
 
@@ -119,7 +132,12 @@ async def test_extracted_facts_are_grounded_to_their_chunk_and_document() -> Non
         assert len(first.facts.chunks) == 1
         outcome = first.facts.chunks[0]
         assert outcome.chunk_id == chunk_id
-        assert (outcome.created, outcome.unchanged, outcome.rejected, outcome.superseded) == (
+        assert (
+            outcome.created,
+            outcome.unchanged,
+            outcome.rejected,
+            outcome.superseded,
+        ) == (
             2,
             0,
             0,
@@ -127,17 +145,20 @@ async def test_extracted_facts_are_grounded_to_their_chunk_and_document() -> Non
         )
         chunk = await client.nodes.properties(chunk_id)
         assert chunk is not None
-        assert outcome.content_hash == hashlib.sha256(chunk["text"].encode()).hexdigest()
+        assert (
+            outcome.content_hash == hashlib.sha256(chunk["text"].encode()).hexdigest()
+        )
 
         # Each fact links to its chunk and to the Document.
         wrote, annotated = (entry.claim_id for entry in first.facts.entries)
         for claim_id in (wrote, annotated):
             to_chunk = await client.edges.properties(claim_id, chunk_id)
-            assert to_chunk is not None and to_chunk["relationship"] == "extractedFrom"
+            assert [edge["relationship"] for edge in to_chunk] == ["extractedFrom"]
             to_document = await client.edges.properties(claim_id, document_id)
-            assert to_document is not None and to_document["relationship"] == "derivedFrom"
+            assert [edge["relationship"] for edge in to_document] == ["derivedFrom"]
 
-        # A re-extraction of the same chunk that no longer states one fact supersedes it.
+        # A re-extraction of the same chunk that no longer states one fact supersedes
+        # it.
         second = await _submit(
             client,
             facts_batch(2, [_fact("Ada", "wrote", "Note G", 10, 30)]),

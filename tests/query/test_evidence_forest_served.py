@@ -1,8 +1,9 @@
 """Served evidence forest (MEDULLA-FEDERATED-QUERY-R736.4, R736.5).
 
-A round with `context_budget_tokens` expands the plan's rows along the graph's relations,
-selects a forest under the budget and returns the seeds and the forest as its evidence rows.
-The sufficiency judge reads those rows. Without the field the round keeps the plan's rows.
+A round with `context_budget_tokens` expands the plan's rows along the graph's
+relations, selects a forest under the budget and returns the seeds and the forest as its
+evidence rows. The sufficiency judge reads those rows. Without the field the round keeps
+the plan's rows.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ import pytest
 _RETRIEVAL = Path(__file__).resolve().parent.parent / "retrieval"
 sys.path.insert(0, str(_RETRIEVAL))
 
-from _round_served import client, put, request, run_round  # noqa: E402
+from _round_served import client, put, request, run_round
 
 _SEED_PLAN = [{"Scan": {"label": "Seed"}}]
 
@@ -63,7 +64,8 @@ def _ids(result: dict[str, Any]) -> list[str]:
 
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R736.4")
 def test_round_with_budget_returns_forest_rows(start_medulla_server) -> None:
-    """A budget returns the seed and its supported neighbours, and not an unreached node."""
+    """A budget returns the seed and its supported neighbours, and not an unreached
+    node."""
     graph = f"forest-{uuid.uuid4().hex[:8]}"
     cl = client()
     cl.tenants.create(graph)
@@ -111,8 +113,11 @@ def test_round_budget_refusals(start_medulla_server) -> None:
 
 
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R736.4")
-def test_budget_below_every_candidate_keeps_only_the_seeds(start_medulla_server) -> None:
-    """A one-token budget fits no candidate: the forest is empty and the seeds remain."""
+def test_budget_below_every_candidate_keeps_only_the_seeds(
+    start_medulla_server,
+) -> None:
+    """A one-token budget fits no candidate: the forest is empty and the seeds
+    remain."""
     graph = f"forest-{uuid.uuid4().hex[:8]}"
     cl = client()
     cl.tenants.create(graph)
@@ -137,14 +142,16 @@ def _one_hot(axis: int) -> list[float]:
 
 
 def _tokens(props: dict[str, Any]) -> int:
-    """The tokens the engine charges a memory: a quarter of its stored properties' bytes."""
+    """The tokens the engine charges a memory: a quarter of its stored properties'
+    bytes."""
     return max(1, math.ceil(len(msgpack.packb(props)) / 4))
 
 
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R736.5")
 def test_forest_fits_budget_and_keeps_supported_evidence(start_medulla_server) -> None:
-    """Planted supported facts are all kept; their duplicates and contradictions are not,
-    and the forest holds at least 20 percent fewer tokens than the top-k baseline."""
+    """Planted supported facts are all kept; their duplicates and contradictions are
+    not, and the forest holds at least 20 percent fewer tokens than the top-k
+    baseline."""
     graph = f"forest-{uuid.uuid4().hex[:8]}"
     cl = client()
     cl.tenants.create(graph)
@@ -153,7 +160,9 @@ def test_forest_fits_budget_and_keeps_supported_evidence(start_medulla_server) -
         for n in range(MEMORIES - 1 - 3 * PLANTED):
             put(cl, graph, f"filler-{n:06d}", {"type": "Memory", "text": f"filler {n}"})
         put(cl, graph, "seed-1", {"type": "Seed", "text": "the question's seed memory"})
-        facts, dups, conflicts = [], [], []
+        facts: list[str] = []
+        dups: list[str] = []
+        conflicts: list[str] = []
         props: dict[str, dict[str, Any]] = {}
         for i in range(PLANTED):
             body = f"planted evidence number {i:02d}, " + "x" * 60
@@ -180,9 +189,7 @@ def test_forest_fits_budget_and_keeps_supported_evidence(start_medulla_server) -
             )
         # A budget that fits the supported facts and not one more memory.
         budget = sum(_tokens(props[node_id]) for node_id in facts) + 4
-        result = run_round(
-            cl, graph, request(_SEED_PLAN, context_budget_tokens=budget)
-        )
+        result = run_round(cl, graph, request(_SEED_PLAN, context_budget_tokens=budget))
         kept = set(_ids(result))
         premise = next(
             p for p in result["premises"] if p["name"] == "retrieval.forest"
@@ -192,7 +199,8 @@ def test_forest_fits_budget_and_keeps_supported_evidence(start_medulla_server) -
         assert not kept & set(dups), "planted duplicates are dropped"
         assert not kept & set(conflicts), "planted contradictions are dropped"
         assert set(dups) | set(conflicts) <= set(premise["dropped"])
-        # The top-k baseline returns every neighbour at equal recall of the planted facts.
+        # The top-k baseline returns every neighbour at equal recall of the planted
+        # facts.
         baseline_tokens = sum(_tokens(item) for item in props.values())
         assert premise["tokens_used"] * 10 <= baseline_tokens * 8
     finally:

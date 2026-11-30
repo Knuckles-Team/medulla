@@ -1,8 +1,8 @@
 """Served policy rule bundle (MEDULLA-IDENTITY-R702).
 
-A bundle rides the served ``Identity`` method as the ``policy`` op family. Bound to a graph,
-it gives the members of its group write access through the one access boundary, a second
-bundle on the bound scope is refused, and unbinding removes the access.
+A bundle rides the served ``Identity`` method as the ``policy`` op family. Bound to a
+graph, it gives the members of its group write access through the one access boundary, a
+second bundle on the bound scope is refused, and unbinding removes the access.
 """
 
 from __future__ import annotations
@@ -108,9 +108,15 @@ def test_bundle_binds_and_enforces() -> None:
 
         _identity(
             admin,
-            {"family": "policy", "op": "validate", "bundle": _bundle("b1", group, graph)},
+            {
+                "family": "policy",
+                "op": "validate",
+                "bundle": _bundle("b1", group, graph),
+            },
         )
-        assert admin.consensus.check_access(member, "write") is False, "validate binds nothing"
+        assert admin.consensus.check_access(member, "write") is False, (
+            "validate binds nothing"
+        )
 
         _identity(
             admin,

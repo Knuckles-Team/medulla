@@ -97,7 +97,9 @@ def test_small_gap_abstains_with_both(start_medulla_server) -> None:
 
 
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R083.6")
-def test_supported_lower_confidence_beats_unsupported_prior(start_medulla_server) -> None:
+def test_supported_lower_confidence_beats_unsupported_prior(
+    start_medulla_server,
+) -> None:
     """One supported candidate wins even at 0.70 against an unsupported 0.95."""
     graph = f"arb-{uuid.uuid4().hex[:8]}"
     cl = client()

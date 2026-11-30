@@ -57,19 +57,19 @@ async def test_refresh_list_and_expand_round_trip() -> None:
 
         # 1) Refresh: (re)compute + durably cache the hierarchy.
         summary = await client.graph.cluster_hierarchy_refresh(resolution=1.0, seed=0)
-        assert summary["base_node_count"] == 8
-        assert summary["levels"] >= 1
-        assert summary["cached"] is True
+        assert summary.base_node_count == 8
+        assert summary.levels >= 1
+        assert summary.cached is True
 
         # 2) Clusters at level 1: two cliques -> two clusters, all 8 members
         # covered exactly once, each cluster's own type histogram all "Doc".
         level1 = await client.graph.cluster_hierarchy_clusters(level=1)
-        assert level1["level"] == 1
-        assert len(level1["clusters"]) == 2, level1["clusters"]
-        total_members = sum(c["node_count"] for c in level1["clusters"])
+        assert level1.level == 1
+        assert len(level1.clusters) == 2, level1.clusters
+        total_members = sum(c.node_count for c in level1.clusters)
         assert total_members == 8
-        for c in level1["clusters"]:
-            assert c["top_node_types"] == [["Doc", c["node_count"]]]
+        for c in level1.clusters:
+            assert c.top_node_types == [("Doc", c.node_count)]
 
         # An out-of-range level is a clean error, not a crash/hang.
         with pytest.raises(RuntimeError):
@@ -78,10 +78,10 @@ async def test_refresh_list_and_expand_round_trip() -> None:
         # 3) Expand one level-1 cluster down to its real member nodes/edges —
         # the members must be a real subset of the 8 nodes we added, and the
         # cluster must have no children (level 1 is the finest computed level).
-        first_cluster_id = level1["clusters"][0]["id"]
+        first_cluster_id = level1.clusters[0].id
         expanded = await client.graph.cluster_hierarchy_expand(first_cluster_id)
-        assert expanded["child_clusters"] == []
-        member_ids = {n["id"] for n in expanded["nodes"]}
+        assert expanded.child_clusters == []
+        member_ids = {n.id for n in expanded.nodes}
         assert member_ids, "expand must return at least one member node"
         assert member_ids <= set(clique_a) | set(clique_b)
         # Every member must be wholly inside one clique (the two cliques are

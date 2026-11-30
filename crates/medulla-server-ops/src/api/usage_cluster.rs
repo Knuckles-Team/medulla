@@ -16,10 +16,9 @@ use medulla_core::stewardship::{open_change_request, TargetScopes};
 use medulla_server_api::state::ServerState;
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
-use {
-    medulla_catalog_source_types::asset_usage::AssetUsage,
-    medulla_catalog_source_types::asset_usage::ASSET_USAGE_READS_SERIES,
-};
+use medulla_catalog_source_types::asset_usage::AssetUsage;
+#[cfg(feature = "tsdb")]
+use medulla_catalog_source_types::asset_usage::ASSET_USAGE_READS_SERIES;
 use {
     medulla_catalog_source_types::stewardship::ChangeRequest,
     medulla_catalog_source_types::stewardship::StewardRole,
@@ -91,6 +90,7 @@ pub fn proposals_from_usage(
 }
 
 /// Series name tags of one usage series: `(principal, asset)`.
+#[cfg(feature = "tsdb")]
 fn usage_tags(series: &str) -> Option<(&str, &str)> {
     let rest = series
         .strip_prefix(ASSET_USAGE_READS_SERIES)?

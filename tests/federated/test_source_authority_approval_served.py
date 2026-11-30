@@ -1,4 +1,5 @@
-"""An authority candidate attaches only under its own approval (MEDULLA-SRC-AUTH-R003.3)."""
+"""An authority candidate attaches only under its own approval
+(MEDULLA-SRC-AUTH-R003.3)."""
 
 from __future__ import annotations
 
@@ -46,8 +47,8 @@ async def test_authority_attach_needs_distinct_approver() -> None:
         assert refused.value.code == "GOVERNED_SELF_APPROVAL"
         await approve_authority(ledger, change_id, ledger.approver)
 
-        # The approved change is the approval: the attach names it and no
-        # lease is issued.
+        # The approved change is the approval: the attach names it and no lease is
+        # issued.
         lease_id = approval_lease_id(change_id)
 
         # One changed byte changes the digest and fails the match.
@@ -61,8 +62,8 @@ async def test_authority_attach_needs_distinct_approver() -> None:
             )
         assert refused.value.code == "SCHEMA_APPROVAL_MISMATCH"
 
-        # A second tenant does not see the change: it is refused exactly as an
-        # unknown change id.
+        # A second tenant does not see the change: it is refused exactly as an unknown
+        # change id.
         foreign = await MedullaClient.connect(
             socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
             verified_context=tenant_request_context("tenant:foreign"),
@@ -93,8 +94,8 @@ async def test_authority_attach_needs_distinct_approver() -> None:
         assert isinstance(attached[0].origin, SchemaSourceOriginViewApproved)
         assert attached[0].origin.approval_lease_id == lease_id
 
-        # The approval is single use: the attach wrote its spent node in its own
-        # commit, so a different second attach is refused.
+        # The approval is single use: the attach wrote its spent node in its own commit,
+        # so a different second attach is refused.
         with pytest.raises(EngineResponseError) as refused:
             await attach_approved(
                 ledger.admin, lease_id, fields, source_id, source_authority=True

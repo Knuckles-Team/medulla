@@ -1,9 +1,9 @@
 """Loopback object store and object-store engine launcher for served tests.
 
-MEDULLA-OBJECT-STORAGE-BACKEND-R002.3. `LoopbackObjectStore` is an in-memory,
-path-style S3 endpoint bound to 127.0.0.1 only, so it accepts any request
-signature. `spawn_object_store_engine` starts a real engine whose
-`MEDULLA_STORAGE_BACKEND` spec points at it. No production type is added.
+MEDULLA-OBJECT-STORAGE-BACKEND-R002.3. `LoopbackObjectStore` is an in-memory, path-style
+S3 endpoint bound to 127.0.0.1 only, so it accepts any request signature.
+`spawn_object_store_engine` starts a real engine whose `MEDULLA_STORAGE_BACKEND` spec
+points at it. No production type is added.
 """
 
 from __future__ import annotations
@@ -23,8 +23,8 @@ from xml.sax.saxutils import escape
 
 import pytest
 from conftest import (
-    request_context,
     find_server_binary,
+    request_context,
     spawn_server,
     stop_server,
     strict_server_env,
@@ -116,7 +116,7 @@ class LoopbackObjectStore:
                     return b"".join(chunks)
                 return self.rfile.read(int(self.headers.get("Content-Length", "0")))
 
-            def do_PUT(self) -> None:  # noqa: N802
+            def do_PUT(self) -> None:
                 _, key = self._key()
                 body = self._read_body()
                 if_none_match = self.headers.get("If-None-Match")
@@ -189,13 +189,13 @@ class LoopbackObjectStore:
                 ).encode()
                 self._reply(200, body, {"Content-Type": "application/xml"}, head=head)
 
-            def do_GET(self) -> None:  # noqa: N802
+            def do_GET(self) -> None:
                 self._get(head=False)
 
-            def do_HEAD(self) -> None:  # noqa: N802
+            def do_HEAD(self) -> None:
                 self._get(head=True)
 
-            def do_DELETE(self) -> None:  # noqa: N802
+            def do_DELETE(self) -> None:
                 _, key = self._key()
                 with store._lock:
                     store._objects.pop(key, None)
@@ -220,8 +220,8 @@ class LoopbackObjectStore:
             return self._objects[key]
 
     def hold_head_update(self) -> HeadHold:
-        """Park the next conditional `HEAD` put (the commit fence, step 4): the
-        kill hook of the commit tests. Create-only puts (a bootstrap) pass."""
+        """Park the next conditional `HEAD` put (the commit fence, step 4): the kill
+        hook of the commit tests. Create-only puts (a bootstrap) pass."""
 
         hold = HeadHold()
         with self._lock:
@@ -271,7 +271,8 @@ _graph_shard_digest: str | None = None
 
 
 def graph_shard_layout_digest() -> str:
-    """The `graph_shard` line of `medulla-server store-upgrade layouts`, once per session."""
+    """The `graph_shard` line of `medulla-server store-upgrade layouts`, once per
+    session."""
 
     global _graph_shard_digest
     if _graph_shard_digest is None:
@@ -304,8 +305,8 @@ def spawn_object_store_engine(
 ) -> Iterator[SyncMedullaClient | tuple[int, str]]:
     """Start an engine whose durable store is the object-store root `root`.
 
-    Yields a client, or with `expect_exit=True` waits for the process to exit
-    and yields `(returncode, log_text)`.
+    Yields a client, or with `expect_exit=True` waits for the process to exit and yields
+    `(returncode, log_text)`.
     """
 
     runtime_dir = Path(runtime_dir)
@@ -355,7 +356,9 @@ def spawn_object_store_engine(
             returncode = process.wait(timeout=server_timeout())
             yield returncode, log_path.read_text(errors="replace")
             return
-        wait_for_server(process, socket_path, name="object-store engine", log_path=log_path)
+        wait_for_server(
+            process, socket_path, name="object-store engine", log_path=log_path
+        )
         client = SyncMedullaClient.connect(
             socket_path=socket_path, verified_context=request_context()
         )

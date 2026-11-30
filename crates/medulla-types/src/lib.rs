@@ -14,7 +14,7 @@ pub mod semantic_enrichment;
 pub mod numeric_kernel;
 // MEDULLA-FINANCE-PRIMITIVES-R002.11 — the regime forecast, calibration gate and sizing input.
 pub mod regime_forecast;
-// MEDULLA-ORCH-VOCAB-R811 — the core state-machine contract: machine definition,
+// MEDULLA-ORCH-VOCAB-R820 — the core state-machine contract: machine definition,
 // the one generic transition function and the typed `TransitionRefused`.
 pub mod profile_grant_machine;
 pub mod refusal_code;
@@ -133,7 +133,7 @@ pub mod process_import;
 // MEDULLA-CQ-ORCH-R702.1: process document records (BPMN 2.0, DMN 1.3).
 pub mod process_exchange;
 pub mod run_trace_export;
-// MEDULLA-ORCH-VOCAB-R811.1: the run metrics read (cost, tokens and solved count per run trace group).
+// MEDULLA-ORCH-VOCAB-R820.1: the run metrics read (cost, tokens and solved count per run trace group).
 pub mod run_metrics;
 // MEDULLA-INGEST-WORKER-R003.21: the node body read (the stored body text of one node at a revision).
 pub mod node_body;

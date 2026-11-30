@@ -104,7 +104,7 @@ pub(super) const RLS_ROUTED: &[&str] = &[
     // MEDULLA-ORCH-VOCAB-R009.100: `handle_run_trace_export` walks the run-trace nodes of the
     // core `read_authority.project_core` projected.
     "RunTraceExport",
-    // MEDULLA-ORCH-VOCAB-R811.1: `handle_run_metrics` reads the run-trace nodes of the core
+    // MEDULLA-ORCH-VOCAB-R820.1: `handle_run_metrics` reads the run-trace nodes of the core
     // `read_authority.project_core` projected.
     "RunMetrics",
     // MEDULLA-INGEST-WORKER-R003.21: `handle_node_body` reads the node of the core

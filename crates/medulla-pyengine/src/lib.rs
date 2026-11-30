@@ -190,6 +190,7 @@ mod authority;
 
 // Machine identity, lifecycle and hosts-file functions (MEDULLA-MACHINE-R007). Pure Rust with no
 // pyo3, so it is unit-tested without an interpreter; the `python` module below exposes it.
+#[cfg(any(feature = "python", test))]
 mod machine;
 
 // ---------------------------------------------------------------------------

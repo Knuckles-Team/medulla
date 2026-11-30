@@ -3,8 +3,8 @@
 spec: MEDULLA-PLACEMENT-R751.758
 
 Every tick a schedule decides is recorded as `fired`, `skipped` or `refused`, with its
-reason and window. A fired tick links the work item it submitted. `ScheduleTicks` answers
-the last N ticks of one schedule, oldest first, each with the budget used.
+reason and window. A fired tick links the work item it submitted. `ScheduleTicks`
+answers the last N ticks of one schedule, oldest first, each with the budget used.
 """
 
 import time

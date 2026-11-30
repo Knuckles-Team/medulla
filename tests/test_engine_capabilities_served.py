@@ -1,4 +1,5 @@
-"""Served proof for MEDULLA-ENGINE-PARITY-R020.2: the engine reports its capabilities."""
+"""Served proof for MEDULLA-ENGINE-PARITY-R020.2: the engine reports its
+capabilities."""
 
 from __future__ import annotations
 

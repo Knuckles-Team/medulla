@@ -698,7 +698,7 @@ fn a_template_whose_base_pins_another_tenants_component_is_refused() {
     );
 }
 
-// spec: MEDULLA-ORCH-VOCAB-R810.1
+// spec: MEDULLA-ORCH-VOCAB-R819.1
 #[test]
 fn the_tenant_listing_pages_heads_in_id_order_and_never_crosses_tenants() {
     use medulla_agent_types::agent_template::AgentTemplateListRequest;

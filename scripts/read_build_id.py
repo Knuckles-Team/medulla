@@ -37,9 +37,13 @@ def _elf_build_id(data: bytes) -> str:
     for index in range(phnum):
         base = phoff + index * phentsize
         if bits64:
-            kind, _flags, offset, _va, _pa, filesz = struct.unpack_from(order + "IIQQQQ", data, base)[:6]
+            kind, _flags, offset, _va, _pa, filesz = struct.unpack_from(
+                order + "IIQQQQ", data, base
+            )[:6]
         else:
-            kind, offset, _va, _pa, filesz = struct.unpack_from(order + "IIIII", data, base)[:5]
+            kind, offset, _va, _pa, filesz = struct.unpack_from(
+                order + "IIIII", data, base
+            )[:5]
         if kind != PT_NOTE:
             continue
         cursor, end = offset, offset + filesz
@@ -47,7 +51,10 @@ def _elf_build_id(data: bytes) -> str:
             namesz, descsz, note_type = struct.unpack_from(order + "III", data, cursor)
             name_at = cursor + 12
             desc_at = name_at + ((namesz + 3) & ~3)
-            if note_type == NT_GNU_BUILD_ID and data[name_at : name_at + namesz] == b"GNU\x00":
+            if (
+                note_type == NT_GNU_BUILD_ID
+                and data[name_at : name_at + namesz] == b"GNU\x00"
+            ):
                 return data[desc_at : desc_at + descsz].hex()
             cursor = desc_at + ((descsz + 3) & ~3)
     raise BuildIdMissing
@@ -83,7 +90,9 @@ def _pe_build_id(data: bytes) -> str:
     table = optional + optional_size
     file_offset = None
     for index in range(sections):
-        _name, vsize, va, rawsize, rawptr = struct.unpack_from("<8sIIII", data, table + index * 40)
+        _name, vsize, va, rawsize, rawptr = struct.unpack_from(
+            "<8sIIII", data, table + index * 40
+        )
         if va <= rva < va + max(vsize, rawsize):
             file_offset = rawptr + (rva - va)
             break
@@ -94,7 +103,11 @@ def _pe_build_id(data: bytes) -> str:
         (kind,) = struct.unpack_from("<I", data, entry + 12)
         (data_size,) = struct.unpack_from("<I", data, entry + 16)
         (pointer,) = struct.unpack_from("<I", data, entry + 24)
-        if kind == IMAGE_DEBUG_TYPE_CODEVIEW and data_size >= 20 and data[pointer : pointer + 4] == b"RSDS":
+        if (
+            kind == IMAGE_DEBUG_TYPE_CODEVIEW
+            and data_size >= 20
+            and data[pointer : pointer + 4] == b"RSDS"
+        ):
             return data[pointer + 4 : pointer + 20].hex()
     raise BuildIdMissing
 
@@ -104,7 +117,12 @@ def read_build_id(data: bytes) -> str:
     try:
         if data[:4] == b"\x7fELF":
             return _elf_build_id(data)
-        if data[:4] in (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xfe\xed\xfa\xce"):
+        if data[:4] in (
+            b"\xcf\xfa\xed\xfe",
+            b"\xce\xfa\xed\xfe",
+            b"\xfe\xed\xfa\xcf",
+            b"\xfe\xed\xfa\xce",
+        ):
             return _macho_build_id(data)
         if data[:2] == b"MZ":
             return _pe_build_id(data)

@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location(
     "object_store_cost_gate", ROOT / "scripts" / "object_store_cost_gate.py"
 )
+assert _spec is not None and _spec.loader is not None
 gate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gate)
 
@@ -25,7 +26,10 @@ PREVIOUS_ACTIONS = 1000.0
 
 
 def _baseline() -> dict:
-    return {**BASELINE, "dimensions": {**BASELINE["dimensions"], "object_actions": PREVIOUS_ACTIONS}}
+    return {
+        **BASELINE,
+        "dimensions": {**BASELINE["dimensions"], "object_actions": PREVIOUS_ACTIONS},
+    }
 
 
 def _records(actions: float, *, revision: str = "abc123", digest: str | None = None):

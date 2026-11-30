@@ -1,11 +1,11 @@
 """Mixed traversal and vector queries return ``k`` or a typed shortfall
 (MEDULLA-FEDERATED-QUERY-R039).
 
-A ``Scan`` seed, a two-hop ``Traverse`` and a ``Rank`` then ``Limit k`` run as one served
-``UnifiedQuery`` whose plan sets ``report_shortfall``. The fixture has two-hop traversal,
-parallel edges with stable edge ids, and ten permitted matches that sit below the ten
-unfiltered nearest vectors, so a rank that truncated before the traversal filter would
-return none of them.
+A ``Scan`` seed, a two-hop ``Traverse`` and a ``Rank`` then ``Limit k`` run as one
+served ``UnifiedQuery`` whose plan sets ``report_shortfall``. The fixture has two-hop
+traversal, parallel edges with stable edge ids, and ten permitted matches that sit below
+the ten unfiltered nearest vectors, so a rank that truncated before the traversal filter
+would return none of them.
 """
 
 from __future__ import annotations
@@ -28,7 +28,9 @@ def _edge(cl: Any, graph: str, src: str, tgt: str, edge_id: str) -> None:
         {
             "source_id": src,
             "target_id": tgt,
-            "properties_msgpack": msgpack.packb({"relationship": "LINK", "edge_id": edge_id}),
+            "properties_msgpack": msgpack.packb(
+                {"relationship": "LINK", "edge_id": edge_id}
+            ),
         },
         graph,
     )
@@ -54,7 +56,8 @@ def _plan(k: int) -> list[dict[str, Any]]:
 
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R039")
 def test_k_or_typed_shortfall(start_medulla_server) -> None:
-    """Verifies MEDULLA-FEDERATED-QUERY-R039: exactly ``k`` rows, or a named shortfall."""
+    """Verifies MEDULLA-FEDERATED-QUERY-R039: exactly ``k`` rows, or a named
+    shortfall."""
     graph = f"topk-{uuid.uuid4().hex[:8]}"
     cl = client()
     cl.tenants.create(graph)
@@ -74,7 +77,8 @@ def test_k_or_typed_shortfall(start_medulla_server) -> None:
         for index in range(10):
             put(cl, graph, f"u{index:02d}", {"type": "Decoy"}, [1.0, 0.0])
 
-        # k permitted matches survive the traversal filter: exactly k rows, no shortfall.
+        # k permitted matches survive the traversal filter: exactly k rows, no
+        # shortfall.
         full = _ranked(cl, graph, _plan(10))
         assert len(full["rows"]) == 10
         assert all(row[0].startswith("t") for row in full["rows"])

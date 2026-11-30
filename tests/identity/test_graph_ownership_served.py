@@ -2,8 +2,8 @@
 
 A graph's creator and per-principal write counts come from the durable write ledger
 (R700.7). `GraphOwnershipPlan` turns them into a deterministic plan, `RbacAdmin`
-`ApplyOwnership` replaces each planned principal's role set in one transaction and stores
-a rollback record, and `RollbackOwnership` restores the prior sets exactly.
+`ApplyOwnership` replaces each planned principal's role set in one transaction and
+stores a rollback record, and `RollbackOwnership` restores the prior sets exactly.
 """
 
 import re
@@ -20,6 +20,7 @@ try:
         bootstrap_context,
         request_context,
     )
+
     from identity.test_share_restart_served import AUTH_SECRET, _engine
 except ModuleNotFoundError:  # package-root import
     from tests.conftest import (
@@ -88,8 +89,8 @@ def _bootstrap(socket_path: str) -> None:
 
 
 def _fixture(socket_path: str) -> str:
-    """P1 creates graph `own-<8 hex>`, P2 writes 20 nodes and P3 writes 1; each principal
-    then holds its prior role set. Returns the graph name."""
+    """P1 creates graph `own-<8 hex>`, P2 writes 20 nodes and P3 writes 1; each
+    principal then holds its prior role set. Returns the graph name."""
     graph = f"own-{uuid.uuid4().hex[:8]}"
     access = f"{graph}-access"
     system = _system(socket_path)
@@ -110,7 +111,8 @@ def _fixture(socket_path: str) -> str:
             try:
                 for index in range(count):
                     writer.nodes.add(
-                        f"{principal}-{index}", {"node_type": "Note", "_owner_id": principal}
+                        f"{principal}-{index}",
+                        {"node_type": "Note", "_owner_id": principal},
                     )
             finally:
                 writer.close()
@@ -163,11 +165,16 @@ def test_unsafe_plans_are_refused(tmp_path):
             widening[0] = {**widening[0], "full_role_set": ["graph:other:owner"]}
             with pytest.raises(EngineResponseError, match="OWNERSHIP_WIDENS_TENANT"):
                 system.rbac.ownership_apply(
-                    graph, widening, _digest_of(system, graph, widening), reply["signals_digest"]
+                    graph,
+                    widening,
+                    _digest_of(system, graph, widening),
+                    reply["signals_digest"],
                 )
             with pytest.raises(EngineResponseError, match="OWNERSHIP_NO_ROLLBACK"):
                 system.rbac.ownership_rollback(graph, "f" * 64)
-            assert {principal: _roles(system, principal) for principal in PRIOR} == before
+            assert {
+                principal: _roles(system, principal) for principal in PRIOR
+            } == before
         finally:
             system.close()
 
@@ -224,7 +231,9 @@ def test_apply_then_rollback_restores_prior_roles(tmp_path):
         system = _system(socket_path)
         try:
             reply = _plan(system, graph)
-            dispositions = {entry["principal"]: entry["disposition"] for entry in reply["plan"]}
+            dispositions = {
+                entry["principal"]: entry["disposition"] for entry in reply["plan"]
+            }
             assert dispositions == {P1: "owner", P2: "writer", P3: "reader"}
             _apply(system, graph, reply)
             assert _roles(system, P1) == {f"graph:{graph}:owner"}

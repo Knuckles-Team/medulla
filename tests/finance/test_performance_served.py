@@ -1,5 +1,6 @@
-"""R005.3.4 L4: the served performance method returns TWR, MWR and XIRR figures over a range
-with a benchmark, and refuses an unknown range, an unknown benchmark and an unbound account."""
+"""R005.3.4 L4: the served performance method returns TWR, MWR and XIRR figures over a
+range with a benchmark, and refuses an unknown range, an unknown benchmark and an
+unbound account."""
 
 from __future__ import annotations
 
@@ -63,22 +64,67 @@ def _seed(graph: Any) -> None:
     _put(graph, "Account", "acct", {"accountBindingState": '"verified"'})
     _put(graph, "Account", "loose", {"accountBindingState": '"pending"'})
     usd = {"activityCurrency": '"USD"'}
-    _activity(graph, "v1", "valuation", "account-value", "2026-01-31T00:00:00Z",
-              activityMarketValue=_dec("100"), **usd)
-    _activity(graph, "d1", "deposit", "account-cash", "2026-02-15T00:00:00Z",
-              activityAmount=_dec("10"), **usd)
-    _activity(graph, "v2", "valuation", "account-value", "2026-03-01T00:00:00Z",
-              activityMarketValue=_dec("121"), **usd)
-    _activity(graph, "b1", "benchmark_level", "SPX", "2026-01-31T00:00:00Z",
-              account="account-benchmark", activityPrice=_dec("4000"))
-    _activity(graph, "b2", "benchmark_level", "SPX", "2026-03-01T00:00:00Z",
-              account="account-benchmark", activityPrice=_dec("4400"))
+    _activity(
+        graph,
+        "v1",
+        "valuation",
+        "account-value",
+        "2026-01-31T00:00:00Z",
+        activityMarketValue=_dec("100"),
+        **usd,
+    )
+    _activity(
+        graph,
+        "d1",
+        "deposit",
+        "account-cash",
+        "2026-02-15T00:00:00Z",
+        activityAmount=_dec("10"),
+        **usd,
+    )
+    _activity(
+        graph,
+        "v2",
+        "valuation",
+        "account-value",
+        "2026-03-01T00:00:00Z",
+        activityMarketValue=_dec("121"),
+        **usd,
+    )
+    _activity(
+        graph,
+        "b1",
+        "benchmark_level",
+        "SPX",
+        "2026-01-31T00:00:00Z",
+        account="account-benchmark",
+        activityPrice=_dec("4000"),
+    )
+    _activity(
+        graph,
+        "b2",
+        "benchmark_level",
+        "SPX",
+        "2026-03-01T00:00:00Z",
+        account="account-benchmark",
+        activityPrice=_dec("4400"),
+    )
 
 
-def _ask(graph: Any, method: str, range_: str, benchmark: str | None = None,
-         account: str = "acct") -> Any:
+def _ask(
+    graph: Any,
+    method: str,
+    range_: str,
+    benchmark: str | None = None,
+    account: str = "acct",
+) -> Any:
     return graph.finance.finance_performance(
-        account, "2026-03-01T00:00:00Z", "2026-03-01T00:00:00Z", "USD", method, range_,
+        account,
+        "2026-03-01T00:00:00Z",
+        "2026-03-01T00:00:00Z",
+        "USD",
+        method,
+        range_,
         benchmark,
     )
 
@@ -108,9 +154,9 @@ def test_twr_mwr_xirr_over_ranges_with_benchmark(clean_graph) -> None:
 
 # spec: MEDULLA-FINANCE-PRIMITIVES-R005.3.4
 def test_another_tenants_records_never_enter_the_card(clean_graph) -> None:
-    """Valuations and benchmark levels another verified tenant recorded for the same account
-    and benchmark names change neither figure, and a level recorded after `known_at` is
-    invisible to the benchmark."""
+    """Valuations and benchmark levels another verified tenant recorded for the same
+    account and benchmark names change neither figure, and a level recorded after
+    `known_at` is invisible to the benchmark."""
     _seed(clean_graph)
     before = _ask(clean_graph, "twr", "1M", "SPX")
     other = "tenant:performance-other"
@@ -120,17 +166,40 @@ def test_another_tenants_records_never_enter_the_card(clean_graph) -> None:
     )
     try:
         usd = {"activityCurrency": '"USD"'}
-        _activity(stranger, "x-v1", "valuation", "account-value", "2026-03-01T00:00:00Z",
-                  tenant=other, activityMarketValue=_dec("9999"), **usd)
-        _activity(stranger, "x-b1", "benchmark_level", "SPX", "2026-03-01T00:00:00Z",
-                  account="account-benchmark", tenant=other, activityPrice=_dec("9999"))
+        _activity(
+            stranger,
+            "x-v1",
+            "valuation",
+            "account-value",
+            "2026-03-01T00:00:00Z",
+            tenant=other,
+            activityMarketValue=_dec("9999"),
+            **usd,
+        )
+        _activity(
+            stranger,
+            "x-b1",
+            "benchmark_level",
+            "SPX",
+            "2026-03-01T00:00:00Z",
+            account="account-benchmark",
+            tenant=other,
+            activityPrice=_dec("9999"),
+        )
     finally:
         stranger.close()
     after = _ask(clean_graph, "twr", "1M", "SPX")
     assert after["value"] == before["value"] == "0.11000000"
     assert after["benchmark"]["value"] == before["benchmark"]["value"] == "0.10000000"
     late = "2026-06-01T00:00:00Z"
-    _activity(clean_graph, "b3", "benchmark_level", "SPX", "2026-03-01T00:00:00Z",
-              account="account-benchmark", activityPrice=_dec("9000"),
-              recordKnownAt=_dt(late))
+    _activity(
+        clean_graph,
+        "b3",
+        "benchmark_level",
+        "SPX",
+        "2026-03-01T00:00:00Z",
+        account="account-benchmark",
+        activityPrice=_dec("9000"),
+        recordKnownAt=_dt(late),
+    )
     assert _ask(clean_graph, "twr", "1M", "SPX")["benchmark"]["value"] == "0.10000000"

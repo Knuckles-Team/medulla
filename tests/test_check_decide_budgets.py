@@ -69,7 +69,8 @@ def test_memory_scaling_growth_above_2_2_fails() -> None:
     limit = baseline["scaling_limits"]["decide/memory_scaling"]
     assert limit["max_growth_per_doubling"] == 2.2
 
-    # The same growth rule the check applies: (p95_large / p95_small)^(1 / log2(size ratio)).
+    # The same growth rule the check applies: (p95_large / p95_small)^(1 / log2(size
+    # ratio)).
     def growth(small: float, large: float, ratio: float) -> float:
         return (large / small) ** (1.0 / math.log2(ratio))
 

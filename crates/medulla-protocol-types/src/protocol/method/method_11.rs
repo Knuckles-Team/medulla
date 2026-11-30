@@ -287,7 +287,7 @@ $($variants)*
         request: Box<medulla_types::run_trace_export::RunTraceExportV1>,
     },
 
-    // ── Run metrics (MEDULLA-ORCH-VOCAB-R811.1) ────────────────────────────
+    // ── Run metrics (MEDULLA-ORCH-VOCAB-R820.1) ────────────────────────────
     /// Cost, tokens or the solved count of the caller's tenant's `:RunTrace` nodes, grouped by
     /// agent, project or termination reason, optionally inside a completion window. Cost and
     /// tokens are per solved run; a population that solved nothing answers `abstained` with no

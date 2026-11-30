@@ -5,9 +5,12 @@ use medulla_decision_policy_types::decision::held_out::RevisionSubject;
 use medulla_decision_policy_types::decision::skill_evolution::RolloutSet;
 use medulla_decision_statistical_types::decision::codes::PROMOTION_EVAL_TOO_SMALL;
 use medulla_decision_stats::decision::promotion::rollout_set_digest;
+use medulla_decision_types::decision::statistical::log::{DecisionLogCommitted, DecisionLogOp};
 use medulla_decision_types::decision::statistical::retrieval::{LearningWrite, PointerRef};
+use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
 use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
+use medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::promotion_request;
 use medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::learn;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
@@ -30,9 +33,6 @@ use {
     medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::activate,
     medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::pointer_state,
 };
-use medulla_decision_types::decision::statistical::log::{DecisionLogCommitted, DecisionLogOp};
-use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
-use medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::promotion_request;
 
 use {
     medulla_h_decide_base::decide::stat_skill_tier::read_tier,

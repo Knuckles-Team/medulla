@@ -1,7 +1,7 @@
 """Served source roles (MEDULLA-SRC-AUTH-R010.3, R010.6).
 
-`SourceCoverage` passes each source's declared `vg:sourceRole` into selection, so
-at equal rank the `live_truth` source wins over a `historical_context` one.
+`SourceCoverage` passes each source's declared `vg:sourceRole` into selection, so at
+equal rank the `live_truth` source wins over a `historical_context` one.
 """
 
 from __future__ import annotations
@@ -28,8 +28,8 @@ SOURCE = {"Mcp": {"server": "role-test-mcp", "tool": "search"}}
 def _detach_after() -> Any:
     """Detach this module's schema source after each test.
 
-    The source's authority rows live in the shared commons graph; left attached,
-    they would rank for the same class in every later coverage test of the run.
+    The source's authority rows live in the shared commons graph; left attached, they
+    would rank for the same class in every later coverage test of the run.
     """
     yield
     client = SyncMedullaClient.connect(
@@ -135,7 +135,8 @@ def test_role_conflict_audit_names_both_sources_and_roles() -> None:
     _register_pair(owner)
     _attach(CONFLICT)
     reply = _coverage(owner)
-    # The displaced source is not a `not_used` entry: the winner's evidence names it once.
+    # The displaced source is not a `not_used` entry: the winner's evidence names it
+    # once.
     [used] = reply["audit"]["used"]
     assert used["source"] == "live-incidents-mcp"
     assert used["role"] == "live_truth"

@@ -1,8 +1,10 @@
-"""Reservation result wire shape: the stored tombstone flag is gone (MEDULLA-PLACEMENT-R781.3).
+"""Reservation result wire shape: the stored tombstone flag is gone
+(MEDULLA-PLACEMENT-R781.3).
 
-A terminal reservation is recognised from its state alone. The record and the result carry no
-`tombstone` field; a result that still carries one is refused by the client, and the generated
-models forbid it. The replay of a terminal row is proved by the store tests.
+A terminal reservation is recognised from its state alone. The record and the result
+carry no `tombstone` field; a result that still carries one is refused by the client,
+and the generated models forbid it. The replay of a terminal row is proved by the store
+tests.
 """
 
 from __future__ import annotations

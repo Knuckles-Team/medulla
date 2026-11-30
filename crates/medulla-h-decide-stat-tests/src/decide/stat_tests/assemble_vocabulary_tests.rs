@@ -198,7 +198,10 @@ async fn shield_declares_schema_and_digest_only() {
     let mut foreign = asking(&[TASK]);
     foreign.step_contracts = BoundedVec::new(vec![shield_contract("urn:step:unknown")]).unwrap();
     let error = assemble(&h, foreign).await.expect_err("refuses");
-    assert!(error.starts_with("ASSEMBLY_INPUTS_INVALID: step_contracts: "), "{error}");
+    assert!(
+        error.starts_with("ASSEMBLY_INPUTS_INVALID: step_contracts: "),
+        "{error}"
+    );
 }
 
 // spec: MEDULLA-ORCH-VOCAB-R007.4

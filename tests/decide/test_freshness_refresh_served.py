@@ -1,14 +1,13 @@
 """MEDULLA-DECISION-ENGINE-R174.9.6 served search refresh.
 
 The entry point is the served ``DecisionLog`` method (``learn`` op
-``refresh_freshness``) followed by served ``Discover``. The tenant registers a
-foreign source named ``search`` whose connector gateway is the loopback
-``WebGateway`` replaying the recorded metasearch response. A refresh stores
-every result as a ``Document`` node of the tenant graph with its provenance
-(source, fetched_at, receipt) and an embedding. A repeated refresh reports every
-result unchanged; a changed content digest supersedes the row (the same node,
-carrying the previous digest) and marks its region. ``Discover`` returns the
-refreshed row.
+``refresh_freshness``) followed by served ``Discover``. The tenant registers a foreign
+source named ``search`` whose connector gateway is the loopback ``WebGateway`` replaying
+the recorded metasearch response. A refresh stores every result as a ``Document`` node
+of the tenant graph with its provenance (source, fetched_at, receipt) and an embedding.
+A repeated refresh reports every result unchanged; a changed content digest supersedes
+the row (the same node, carrying the previous digest) and marks its region. ``Discover``
+returns the refreshed row.
 """
 
 from __future__ import annotations
@@ -24,13 +23,7 @@ from conftest import TEST_TENANT, request_context
 
 from medulla import decision_client as dc
 from medulla.client import MedullaClient
-from tests.federation.conftest import (  # noqa: F401  (web_gateway is a fixture)
-    RECORDED,
-    WEB_SERVER,
-    WEB_TOOL,
-    WebGateway,
-    web_gateway,
-)
+from tests.federation.conftest import RECORDED, WEB_SERVER, WEB_TOOL, WebGateway
 
 SOURCE = {"Mcp": {"server": WEB_SERVER, "tool": WEB_TOOL}}
 
@@ -80,6 +73,7 @@ async def _journey(graph: str) -> None:
         assert hits, found
         node_id = hits[0]["id"]
         props = await client.nodes.properties(node_id)
+        assert props is not None
         assert props["url"] == "https://example.org/haystack", props
         assert props["provenance"]["receipt"] == first["refresh_id"], props
         assert props["provenance"]["fetched_at"] >= 0, props
@@ -89,8 +83,8 @@ async def _journey(graph: str) -> None:
         assert (repeated["new_count"], repeated["unchanged_count"]) == (0, 3), repeated
         assert repeated["regions"] == [], "a repeat marks no region"
 
-        # A changed content digest supersedes its row and marks its region; the
-        # source's two-second cache is crossed first.
+        # A changed content digest supersedes its row and marks its region; the source's
+        # two-second cache is crossed first.
         time.sleep(2.5)
         original = RECORDED["rows"][1]["texts"]["snippet"]
         RECORDED["rows"][1]["texts"]["snippet"] = "Where needles were found."
@@ -101,6 +95,7 @@ async def _journey(graph: str) -> None:
         assert (changed["superseded_count"], changed["unchanged_count"]) == (1, 2)
         assert len(changed["regions"]) == 1, changed
         again = await client.nodes.properties(node_id)
+        assert again is not None
         assert again["description"] == "Where needles were found.", again
         assert again["supersedes"] == props["content_digest"], again
         assert again["provenance"]["receipt"] == changed["refresh_id"], again

@@ -1,8 +1,9 @@
 """The typed consistency-violation matrix over the served UQL wire
 (MEDULLA-FEDERATED-QUERY-R005.1).
 
-`VALIDATE SHAPE "integrity:consistency"` reads the axioms of the queried graph's composed
-ontology and reports each violation with typed, kind-specific fields. The stage only reads.
+`VALIDATE SHAPE "integrity:consistency"` reads the axioms of the queried graph's
+composed ontology and reports each violation with typed, kind-specific fields. The stage
+only reads.
 """
 
 from __future__ import annotations
@@ -51,13 +52,16 @@ def attached(clean_graph) -> Iterator[None]:
         )
 
 
-def _violations(graph, label: str, shape: str = "integrity:consistency") -> dict[str, list]:
+def _violations(
+    graph, label: str, shape: str = "integrity:consistency"
+) -> dict[str, list]:
     result = graph.query.uql(
         f'MATCH (:{label}) |> VALIDATE SHAPE "{shape}" PROJECT "{NS}" KEEP VIOLATING '
         "|> LIMIT 100000"
     )
     return {
-        row["id"]: json.loads(row["provenance"]["shape.violations"]) for row in result["rows"]
+        row["id"]: json.loads(row["provenance"]["shape.violations"])
+        for row in result["rows"]
     }
 
 

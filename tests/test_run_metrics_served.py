@@ -1,4 +1,4 @@
-"""MEDULLA-ORCH-VOCAB-R811.1: the served ``RunMetrics`` read.
+"""MEDULLA-ORCH-VOCAB-R820.1: the served ``RunMetrics`` read.
 
 Cost and tokens are per solved run, a group with no solved run is left out, a
 population that solved nothing abstains instead of answering zero, and a tenant
@@ -115,8 +115,8 @@ async def _scenario(graph: str) -> None:
         await client.close()
 
 
-# spec: MEDULLA-ORCH-VOCAB-R811.1
-@pytest.mark.spec("MEDULLA-ORCH-VOCAB-R811.1")
+# spec: MEDULLA-ORCH-VOCAB-R820.1
+@pytest.mark.spec("MEDULLA-ORCH-VOCAB-R820.1")
 def test_run_metrics_groups_solved_runs_and_refuses_a_foreign_tenant():
     asyncio.run(_scenario(f"run-metrics-{uuid.uuid4().hex[:8]}"))
 
@@ -187,7 +187,7 @@ async def _technique_scenario(graph: str) -> None:
         await client.close()
 
 
-# spec: MEDULLA-ORCH-VOCAB-R811.1.1
-@pytest.mark.spec("MEDULLA-ORCH-VOCAB-R811.1.1")
+# spec: MEDULLA-ORCH-VOCAB-R820.1.1
+@pytest.mark.spec("MEDULLA-ORCH-VOCAB-R820.1.1")
 def test_run_metrics_filters_one_technique_arm_and_config():
     asyncio.run(_technique_scenario(f"run-technique-{uuid.uuid4().hex[:8]}"))

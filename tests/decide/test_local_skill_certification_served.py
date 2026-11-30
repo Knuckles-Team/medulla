@@ -1,10 +1,11 @@
 """MEDULLA-DECISION-ENGINE-R142.102 served local-skill certification.
 
-The entry point is served ``DecisionEval`` with the ``certify_local_skill`` op. A matching
-atomic receipt is attested and its attestation, with its digest, is read from the job output. A
-workflow that needs the attestation is then certified; the same workflow over another model
-pin, after the pinned inputs changed, is refused ``CERT_DEPENDENCY_STALE``, and one whose
-dependency was never attested is refused ``CERT_DEPENDENCY_MISSING``.
+The entry point is served ``DecisionEval`` with the ``certify_local_skill`` op. A
+matching atomic receipt is attested and its attestation, with its digest, is read from
+the job output. A workflow that needs the attestation is then certified; the same
+workflow over another model pin, after the pinned inputs changed, is refused
+``CERT_DEPENDENCY_STALE``, and one whose dependency was never attested is refused
+``CERT_DEPENDENCY_MISSING``.
 """
 
 from __future__ import annotations
@@ -16,10 +17,10 @@ import pytest
 from _decision_resident_fixture import publish
 from _memory_receipts import submit
 from conftest import TEST_TENANT
+
 from decide.test_task_plan_served import (  # noqa: F401  (fixture reused by name)
     authenticated_plan_client,
 )
-
 from medulla import decision_client as dc
 
 
@@ -99,7 +100,8 @@ def test_certification_journey(authenticated_plan_client):  # noqa: F811
         )
         assert _code(early).startswith("CERT_DEPENDENCY_MISSING")
 
-        # The matching atomic receipt is attested and the attestation is read by its digest.
+        # The matching atomic receipt is attested and the attestation is read by its
+        # digest.
         state = _certify(
             client, _request(f"atomic-{suffix}", atomic, [], _pins("sha256:aa"))
         )
@@ -118,8 +120,8 @@ def test_certification_journey(authenticated_plan_client):  # noqa: F811
         )
         assert ok["state"] == "succeeded", ok
 
-        # ... changing the pinned model makes the attestation stale, and a dependency that was
-        # never attested is missing.
+        # ... changing the pinned model makes the attestation stale, and a dependency
+        # that was never attested is missing.
         stale = _certify(
             client, _request(f"wf-2-{suffix}", workflow, [atomic], _pins("sha256:bb"))
         )

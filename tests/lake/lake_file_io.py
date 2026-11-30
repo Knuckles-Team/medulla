@@ -70,8 +70,12 @@ class _LakeHandler(pafs.FileSystemHandler):
     def _read_only(self, *_args, **_kwargs):
         raise PermissionError("the lake file listener is read-only")
 
-    create_dir = delete_dir = delete_dir_contents = delete_root_dir_contents = _read_only
-    delete_file = move = copy_file = open_output_stream = open_append_stream = _read_only
+    create_dir = delete_dir = delete_dir_contents = delete_root_dir_contents = (
+        _read_only
+    )
+    delete_file = move = copy_file = open_output_stream = open_append_stream = (
+        _read_only
+    )
 
 
 class LakeFileIO(PyArrowFileIO):

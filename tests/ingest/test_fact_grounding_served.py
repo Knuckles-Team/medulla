@@ -83,9 +83,7 @@ def _batch(connector: str, page: int, facts: list[dict[str, Any]]) -> dict[str, 
         "extension": {"facts": facts},
         "provider_checkpoint": {"stream": STREAM, "position": {"facts": page}},
         "expected_previous_checkpoint": (
-            None
-            if page == 1
-            else {"stream": STREAM, "position": {"facts": page - 1}}
+            None if page == 1 else {"stream": STREAM, "position": {"facts": page - 1}}
         ),
     }
 
@@ -141,10 +139,11 @@ async def test_link_needs_shared_mentions() -> None:
         receipt = await _submit(client, _batch(connector, 1, facts), "links")
         assert receipt.facts.created == 3
         assert receipt.facts.links == 1
-        entities = {
-            (await client.nodes.properties(node_id))["name"]: node_id
-            for node_id, _ in await client.nodes.list_by_label("FactEntity", 0)
-        }
+        entities: dict[str, str] = {}
+        for node_id, _ in await client.nodes.list_by_label("FactEntity", 0):
+            node_props = await client.nodes.properties(node_id)
+            assert node_props is not None
+            entities[node_props["name"]] = node_id
         assert sorted(entities) == ["Ada", "Note G"]
         ada, note = entities["Ada"], entities["Note G"]
         assert await client.edges.has(ada, note) or await client.edges.has(note, ada)
@@ -188,17 +187,22 @@ async def test_link_forms_only_on_the_second_batch() -> None:
     client, graph = await _ingest_client(connector)
     try:
         first = await _submit(
-            client, _batch(connector, 1, [_fact("Ada", "wrote", "Note G", 10, 30)]), "one"
+            client,
+            _batch(connector, 1, [_fact("Ada", "wrote", "Note G", 10, 30)]),
+            "one",
         )
         assert first.facts.links == 0
         second = await _submit(
-            client, _batch(connector, 2, [_fact("Ada", "annotated", "Note G", 40, 60)]), "two"
+            client,
+            _batch(connector, 2, [_fact("Ada", "annotated", "Note G", 40, 60)]),
+            "two",
         )
         assert second.facts.links == 1
-        entities = {
-            (await client.nodes.properties(node_id))["name"]: node_id
-            for node_id, _ in await client.nodes.list_by_label("FactEntity", 0)
-        }
+        entities: dict[str, str] = {}
+        for node_id, _ in await client.nodes.list_by_label("FactEntity", 0):
+            node_props = await client.nodes.properties(node_id)
+            assert node_props is not None
+            entities[node_props["name"]] = node_id
         assert sorted(entities) == ["Ada", "Note G"]
     finally:
         await _close(client, graph)

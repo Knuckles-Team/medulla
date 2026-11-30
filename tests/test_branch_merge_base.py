@@ -110,7 +110,11 @@ async def _scenario(graph: str) -> None:
         assert "MERGE_TARGET_STALE" in stale
 
         # Disjoint: a branch cut at another base version shares no ancestor.
-        await client._send("AddNode", {"node_id": f"m-{stem}", "properties_msgpack": b"\x80"}, graph=graph)
+        await client._send(
+            "AddNode",
+            {"node_id": f"m-{stem}", "properties_msgpack": b"\x80"},
+            graph=graph,
+        )
         late = f"feature/late-{stem}"
         await _create(client, graph, late)
         assert "BRANCH_NO_COMMON_ANCESTOR" in await _refusal(

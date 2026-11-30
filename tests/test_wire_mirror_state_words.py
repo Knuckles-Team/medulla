@@ -42,8 +42,8 @@ def test_semantic_and_audit_mirrors_type_state_as_the_rust_enum() -> None:
     for name in STAGE_MIRRORS:
         assert _annotation(getattr(models, name), "stage") is models.SemanticStage, name
     # The outbox consumer standing is a snapshot of counters, not a lifecycle
-    # (MEDULLA-DURABLE-KERNEL-R874.11): it is a model under `standing`, and the
-    # old `status` field no longer exists.
+    # (MEDULLA-DURABLE-KERNEL-R874.11): it is a model under `standing`, and the old
+    # `status` field no longer exists.
     standing = _annotation(models.SemanticOutboxStatus, "standing")
     assert standing is models.OutboxConsumerStanding
     assert "status" not in models.SemanticOutboxStatus.model_fields
@@ -131,9 +131,7 @@ def test_conformance_evidence_types_state_as_the_rust_enum() -> None:
     assert issubclass(state, enum.Enum)
     assert {member.value for member in state} == {"active", "revoked"}
     # The mirror holds no transition function: the Rust machine is the only writer.
-    assert not any(
-        name in vars(evidence) for name in ("apply", "revoke", "transition")
-    )
+    assert not any(name in vars(evidence) for name in ("apply", "revoke", "transition"))
 
     fields = {
         "connector": "conn",
@@ -166,13 +164,17 @@ def _tags(union: object, key: str) -> set[str]:
 @pytest.mark.spec("MEDULLA-DECISION-ENGINE-R831.11")
 def test_decision_mirrors_type_state_as_the_rust_enum() -> None:
     # A recorded training run holds an outcome, never a status lifecycle.
-    assert not any(name.startswith("TrainingRunStatus") for name in dir(policy_evolution))
+    assert not any(
+        name.startswith("TrainingRunStatus") for name in dir(policy_evolution)
+    )
     assert _tags(policy_evolution.TrainingRunOutcome, "status") == {
         "succeeded",
         "failed",
         "cancelled",
     }
-    assert set(typing.get_args(_annotation(policy_evolution.TrainingRun, "status"))) == {
+    assert set(
+        typing.get_args(_annotation(policy_evolution.TrainingRun, "status"))
+    ) == {
         policy_evolution.TrainingRunOutcomeSucceeded,
         policy_evolution.TrainingRunOutcomeFailed,
         policy_evolution.TrainingRunOutcomeCancelled,
@@ -237,7 +239,8 @@ def test_user_views_type_status_as_the_rust_enum() -> None:
 # spec: MEDULLA-FEDERATED-QUERY-R739.3
 @pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R739.3")
 def test_uql_proof_step_field_is_clause_not_stage() -> None:
-    """A proof step's tag is the variant name; its text field is the clause it proves."""
+    """A proof step's tag is the variant name; its text field is the clause it
+    proves."""
     for name in (
         "UqlProofStepSparqlBody",
         "UqlProofStepReasonBody",
@@ -262,7 +265,8 @@ def test_uql_proof_step_field_is_clause_not_stage() -> None:
 # spec: MEDULLA-CQ-ORCH-R821.1
 @pytest.mark.spec("MEDULLA-CQ-ORCH-R821.1")
 def test_job_mirrors_type_state_as_the_rust_enum() -> None:
-    # The claimed job carries the machine's state as the closed `JobState` union, never text.
+    # The claimed job carries the machine's state as the closed `JobState` union, never
+    # text.
     assert _annotation(models.ClaimedAnalyticsJob, "state") is models.JobState
     # The worker checkpoint's free text is progress, not a state: `stage` is `label`.
     assert "stage" not in models.JobOpWorkerCheckpointBody.model_fields
@@ -272,6 +276,7 @@ def test_job_mirrors_type_state_as_the_rust_enum() -> None:
     assert adapter.validate_python({"Submitted": {}}) == models.JobStateSubmitted(
         Submitted=models.JobStateSubmittedBody()
     )
-    for word in ("Submitted", "submitted", {"Archived": {}}):
+    words: list[object] = ["Submitted", "submitted", {"Archived": {}}]
+    for word in words:
         with pytest.raises(ValidationError):
             adapter.validate_python(word)

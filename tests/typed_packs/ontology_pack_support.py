@@ -1,9 +1,8 @@
 """Shared served-import helpers for the ontology crosswalk and concept path tests.
 
-Builds a pack of ``crosswalk`` / ``concept_path`` JSON entries, imports it
-through the hand-written Python client and the real signed import path, and
-reads the committed state back through ``OntologyInspect`` and
-``GraphSchemaClasses``.
+Builds a pack of ``crosswalk`` / ``concept_path`` JSON entries, imports it through the
+hand-written Python client and the real signed import path, and reads the committed
+state back through ``OntologyInspect`` and ``GraphSchemaClasses``.
 """
 
 from __future__ import annotations
@@ -65,7 +64,8 @@ def load_fixture() -> dict[str, Any]:
 
 
 def load_domain_fixture(name: str) -> dict[str, Any]:
-    """One domain crosswalk fixture (``medical``, ``technology``, ``labor``), hash-checked."""
+    """One domain crosswalk fixture (``medical``, ``technology``, ``labor``),
+    hash-checked."""
     raw = (FIXTURE.parent / f"{name}.json").read_bytes()
     assert hashlib.sha256(raw).hexdigest() == DOMAIN_FIXTURE_SHA256[name]
     return json.loads(raw)
@@ -162,9 +162,9 @@ async def connect() -> MedullaClient:
 async def core_revision(client: MedullaClient) -> str:
     """The pinned vocabulary revision: the composed digest of the core catalog.
 
-    The shared graph's composed digest moves as soon as any test attaches a
-    pack or an approved source to it, so the core digest is read from a fresh
-    graph whose schema is the core catalog alone.
+    The shared graph's composed digest moves as soon as any test attaches a pack or an
+    approved source to it, so the core digest is read from a fresh graph whose schema is
+    the core catalog alone.
     """
     graph = f"core-revision-{uuid.uuid4().hex[:8]}"
     await client.tenants.create(graph)
@@ -253,11 +253,11 @@ def violation_codes(result: dict[str, Any]) -> set[str]:
 
 async def attach_pack(client: MedullaClient, connector: str) -> str:
     """Attach the connector's visible pack head; returns the composed digest."""
-    # R009 gates visibility on projection and sets no latency bound. One worker
-    # projects heads in order and each projection re-reasons the core corpus
-    # (15-30 s per pack on a loaded build host), so under the full suite a head
-    # can queue behind several others; 240 s failed 3 of 5 gate runs. The budget
-    # covers that queue. Making each projection cheaper is planned engine work.
+    # R009 gates visibility on projection and sets no latency bound. One worker projects
+    # heads in order and each projection re-reasons the core corpus (15-30 s per pack on
+    # a loaded build host), so under the full suite a head can queue behind several
+    # others; 240 s failed 3 of 5 gate runs. The budget covers that queue. Making each
+    # projection cheaper is planned engine work.
     deadline = time.monotonic() + PROJECTION_WAIT_SECONDS
     while True:
         try:

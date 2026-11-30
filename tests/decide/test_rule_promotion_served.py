@@ -1,9 +1,10 @@
 """MEDULLA-DECISION-ENGINE-R129.6 served promotion over the wire client.
 
-The entry point is the served ``DecisionLog`` method, op ``promote_rule``. A logged abstention
-is resolved five times by the verified human caller. A rule that violates a stored invariant is
-refused ``RULE_CONTRADICTS_INVARIANT`` and activates nothing; a compatible rule with the same
-five resolutions promotes and appears in ``GuardrailEntailment``.
+The entry point is the served ``DecisionLog`` method, op ``promote_rule``. A logged
+abstention is resolved five times by the verified human caller. A rule that violates a
+stored invariant is refused ``RULE_CONTRADICTS_INVARIANT`` and activates nothing; a
+compatible rule with the same five resolutions promotes and appears in
+``GuardrailEntailment``.
 """
 
 from __future__ import annotations
@@ -14,11 +15,11 @@ from typing import Any
 import pytest
 from _decision_resident_fixture import publish, schema_body
 from conftest import TEST_TENANT
+from test_canonical_body_served import _library_context, _skill_draft
+
 from decide.test_task_plan_served import (  # noqa: F401  (fixture reused by name)
     authenticated_plan_client,
 )
-from test_canonical_body_served import _library_context, _skill_draft
-
 from medulla import decision_client as dc
 
 TASK_CLASS = "eg:task"

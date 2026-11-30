@@ -1,10 +1,11 @@
-"""Wiring admission of a plan through the served ``Decide`` (MEDULLA-DECISION-ENGINE-R171.6).
+"""Wiring admission of a plan through the served ``Decide``
+(MEDULLA-DECISION-ENGINE-R171.6).
 
-The client ingests a fixture repository (one manifest and two source files) into
-the graph, then submits a wired plan, a plan with one unwired feature and a plan
-with a stale architecture view digest. The wired plan is admitted, the unwired
-feature abstains ``ADMISSION_FEATURE_UNWIRED`` and the stale digest refuses
-``ADMISSION_STALE_VIEW``. No method is added: every call is ``Decide``.
+The client ingests a fixture repository (one manifest and two source files) into the
+graph, then submits a wired plan, a plan with one unwired feature and a plan with a
+stale architecture view digest. The wired plan is admitted, the unwired feature abstains
+``ADMISSION_FEATURE_UNWIRED`` and the stale digest refuses ``ADMISSION_STALE_VIEW``. No
+method is added: every call is ``Decide``.
 """
 
 from __future__ import annotations

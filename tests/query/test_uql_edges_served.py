@@ -1,9 +1,10 @@
 """The UQL EDGES source over the served wire (MEDULLA-FEDERATED-QUERY-R735).
 
-The browser relationship and graph views read edges as rows: one served ``Uql`` statement
-returns one row per edge the caller may read, with its ``source``, ``target`` and ``rel``
-and its scalar properties as typed columns. The source reads the caller's own snapshot, so a
-reader whose authority hides a node never sees an edge that touches it.
+The browser relationship and graph views read edges as rows: one served ``Uql``
+statement returns one row per edge the caller may read, with its ``source``, ``target``
+and ``rel`` and its scalar properties as typed columns. The source reads the caller's
+own snapshot, so a reader whose authority hides a node never sees an edge that touches
+it.
 """
 
 from __future__ import annotations

@@ -20,6 +20,7 @@ import datetime
 import json
 import os
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 
 import msgpack
@@ -86,9 +87,10 @@ def _archive_env(store: LoopbackObjectStore) -> dict[str, str]:
 
 
 def _rfc3339(moment: datetime.datetime) -> str:
-    return moment.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[
-        :-3
-    ] + "Z"
+    return (
+        moment.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
+        + "Z"
+    )
 
 
 async def _add_nodes(socket_path: str, nodes: list[str]) -> None:
@@ -198,7 +200,7 @@ class _Journey:
 
 
 @pytest.fixture(scope="module")
-def journey(tmp_path_factory) -> _Journey:
+def journey(tmp_path_factory) -> Iterator[_Journey]:
     store = LoopbackObjectStore()
     try:
         yield _Journey(tmp_path_factory.mktemp("pitr"), _binary(), store)

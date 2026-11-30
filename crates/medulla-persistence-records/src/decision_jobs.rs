@@ -16,6 +16,10 @@ use redb::ReadableTable;
 
 use super::agent_library::AgentLibraryStore;
 
+/// One compare-and-swap of a decision artifact row: the key, the bytes the row must
+/// still hold (`None` = absent), and the bytes to write.
+pub type ArtifactSwap = (String, Option<Vec<u8>>, Vec<u8>);
+
 /// Key of a job row.
 pub fn job_key(job_id: &str) -> String {
     format!("job:{job_id}")
@@ -248,7 +252,7 @@ impl AgentLibraryStore {
     pub fn swap_decision_artifacts(
         &self,
         tenant_id: &str,
-        swaps: &[(String, Option<Vec<u8>>, Vec<u8>)],
+        swaps: &[ArtifactSwap],
     ) -> Result<(), String> {
         self.maintain_control_rows(tenant_id, "decision_artifacts", |owner| {
             let mut table = owner.open_table(DECISION_ARTIFACTS)?;

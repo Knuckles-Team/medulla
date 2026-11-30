@@ -333,10 +333,7 @@ fn the_endpoint_distinguishes_what_the_local_evaluator_cannot() {
 
 #[test]
 fn a_language_tag_comparison_keeps_the_rows_the_local_path_keeps() {
-    let pushed = same_on_both_paths(
-        "sameTerm(?o, \"hello\"@fr)",
-        &["hello-fr"],
-    );
+    let pushed = same_on_both_paths("sameTerm(?o, \"hello\"@fr)", &["hello-fr"]);
     assert!(!pushed, "the tag is erased locally: the filter stays local");
 }
 
@@ -345,10 +342,7 @@ fn a_datatype_comparison_keeps_the_rows_the_local_path_keeps() {
     let numerals = ["one-decimal", "one-integer", "padded-integer"];
     assert!(!same_on_both_paths("?o = 1", &numerals));
     assert!(!same_on_both_paths("?o IN (1, 7)", &numerals));
-    assert!(!same_on_both_paths(
-        "sameTerm(?o, \"1\")",
-        &["one-string"]
-    ));
+    assert!(!same_on_both_paths("sameTerm(?o, \"1\")", &["one-string"]));
     assert!(!same_on_both_paths("?o > 1", &["two-integer"]));
 }
 
@@ -356,10 +350,7 @@ fn a_datatype_comparison_keeps_the_rows_the_local_path_keeps() {
 fn a_bare_iri_comparison_keeps_the_literal_that_spells_the_iri() {
     let pushed = same_on_both_paths("?o = <urn:x>", &["iri"]);
     assert!(!pushed, "the brackets are stripped locally: it stays local");
-    assert!(!same_on_both_paths(
-        "?o IN (<urn:x>, <urn:y>)",
-        &["iri"]
-    ));
+    assert!(!same_on_both_paths("?o IN (<urn:x>, <urn:y>)", &["iri"]));
 }
 
 #[test]

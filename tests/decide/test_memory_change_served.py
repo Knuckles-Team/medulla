@@ -1,9 +1,9 @@
 """MEDULLA-DECISION-ENGINE-R141.103 served proof of the memory-change gate.
 
 The entry points are served ``DecisionEval`` (a memory benchmark that admits) and served
-``Consolidate``. Three episodic records are written and the benchmark's receipt digest is named
-by ``Consolidate``. A second authorized client reads the new active revision. Repeating
-``Consolidate`` without a receipt, and with the now stale one, is refused
+``Consolidate``. Three episodic records are written and the benchmark's receipt digest
+is named by ``Consolidate``. A second authorized client reads the new active revision.
+Repeating ``Consolidate`` without a receipt, and with the now stale one, is refused
 ``MEMORY_RECEIPT_REQUIRED`` and ``MEMORY_RECEIPT_STALE`` and leaves the node unchanged.
 """
 
@@ -63,7 +63,8 @@ def test_consolidate_requires_current_admit_receipt(clean_graph):
 
     assert _consolidate(client, EPISODES, _props(), [digest]) == SEMANTIC_ID
 
-    # A second authorized client reads the new active revision, with the receipt premise.
+    # A second authorized client reads the new active revision, with the receipt
+    # premise.
     reader = SyncMedullaClient.connect(
         socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
         verified_context=request_context(),
@@ -76,8 +77,8 @@ def test_consolidate_requires_current_admit_receipt(clean_graph):
     assert active["consolidated_from_count"] == 3
     assert f"memory:receipt={digest}" in active["premises"]
 
-    # The same change without a receipt, and with the receipt now bound to a head revision that
-    # has moved, is refused and leaves the node as it was.
+    # The same change without a receipt, and with the receipt now bound to a head
+    # revision that has moved, is refused and leaves the node as it was.
     with pytest.raises(EngineResponseError, match="MEMORY_RECEIPT_REQUIRED"):
         _consolidate(client, EPISODES, _props(), [])
     with pytest.raises(EngineResponseError, match="MEMORY_RECEIPT_STALE"):

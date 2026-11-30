@@ -1,12 +1,11 @@
 """MEDULLA-SCM-R014: the served ``GitExportPack`` method, with MEDULLA-SCM-R010 import.
 
-A repository with a merge commit is built with a git client and packed with
-``git pack-objects``. The pack is uploaded through the blob methods and imported
-with ``ImportGitHistory``; ``GitExportPack`` returns the pack of the chain. A
-bare clone indexes that pack: its head commit, its tree hash and its parent
-lists (the merge keeps both parents) equal the original, and ``git fsck``
-finds no missing object. Narrowing the grant on one path then refuses the whole
-export with ``PATH_READ_DENIED``.
+A repository with a merge commit is built with a git client and packed with ``git
+pack-objects``. The pack is uploaded through the blob methods and imported with
+``ImportGitHistory``; ``GitExportPack`` returns the pack of the chain. A bare clone
+indexes that pack: its head commit, its tree hash and its parent lists (the merge keeps
+both parents) equal the original, and ``git fsck`` finds no missing object. Narrowing
+the grant on one path then refuses the whole export with ``PATH_READ_DENIED``.
 """
 
 from __future__ import annotations
@@ -44,7 +43,8 @@ def _git(cwd: Path, *args: str, stdin: bytes | None = None, n: int = 0) -> bytes
 
 
 def _build_repository(root: Path) -> tuple[str, str, bytes]:
-    """Two commits on main, two on a side branch, then a merge; returns head, tree, pack."""
+    """Two commits on main, two on a side branch, then a merge; returns head, tree,
+    pack."""
     _git(root, "init", "-q", "-b", "main")
     (root / "src").mkdir()
     (root / "secret").mkdir()
@@ -131,14 +131,23 @@ async def _scenario(graph: str, workdir: Path) -> None:
 
         exported = await client._send(
             "GitExportPack",
-            {"request": {"repo": graph, "branch": branch, "wants": [head], "haves": []}},
+            {
+                "request": {
+                    "repo": graph,
+                    "branch": branch,
+                    "wants": [head],
+                    "haves": [],
+                }
+            },
         )
         assert exported["object_format"] == "sha1"
         clone = workdir / "clone.git"
         clone.mkdir()
         _git(clone, "init", "-q", "--bare")
         assert exported["pack_ref"].startswith("cas:sha256:")
-        pack_bytes = await client.blob.fetch(exported["pack_ref"].removeprefix("cas:sha256:"))
+        pack_bytes = await client.blob.fetch(
+            exported["pack_ref"].removeprefix("cas:sha256:")
+        )
         assert len(pack_bytes) == exported["pack_bytes"]
         _git(clone, "index-pack", "--stdin", stdin=pack_bytes)
         _git(clone, "update-ref", "refs/heads/main", head)
@@ -162,8 +171,7 @@ async def _scenario(graph: str, workdir: Path) -> None:
         await client.close()
 
 
-# spec: MEDULLA-SCM-R014
-# spec: MEDULLA-SCM-R010
+# spec: MEDULLA-SCM-R014 spec: MEDULLA-SCM-R010
 @pytest.mark.spec("MEDULLA-SCM-R014")
 @pytest.mark.spec("MEDULLA-SCM-R010")
 @pytest.mark.skipif(shutil.which("git") is None, reason="needs a git client")

@@ -164,7 +164,9 @@ async def test_ingest_and_query_share_policy_generation() -> None:
             await _search(client, first["vector"], _digest(_policy()))
         # A model revision other than the bound one never publishes.
         with pytest.raises(RuntimeError, match="ENCODE_POLICY_STALE"):
-            await _encode(client, "doc-c", TOKENS, _policy(space=_space("unbound-space", DIM)))
+            await _encode(
+                client, "doc-c", TOKENS, _policy(space=_space("unbound-space", DIM))
+            )
         # Another policy has its own generation counter and never mixes into this one.
         other = _policy(mode="absolute_offset")
         absolute = await _encode(client, "doc-a", TOKENS, other)
@@ -301,7 +303,7 @@ async def test_chunked_document_one_vector() -> None:
         digest = _digest(policy)
         half = math.sqrt(0.5)
         chunk_a, chunk_b = [half, half, 0.0, 0.0], [0.0, 0.0, half, half]
-        mean = [(a + b) / 2 for a, b in zip(chunk_a, chunk_b)]
+        mean = [(a + b) / 2 for a, b in zip(chunk_a, chunk_b, strict=True)]
         norm = math.sqrt(sum(c * c for c in mean))
         expected = [c / norm for c in mean]
 
@@ -318,20 +320,27 @@ async def test_chunked_document_one_vector() -> None:
         assert [h["document_id"] for h in found["hits"]] == ["doc-4", "doc-2"]
         assert found["hits"][0]["score"] == pytest.approx(1.0, abs=1e-5)
 
-        # Local-reset and absolute-offset encodes differ under the position-aware default.
+        # Local-reset and absolute-offset encodes differ under the position-aware
+        # default.
         local = _oracle_document(TOKENS, 16, 4, False)
         assert local != pytest.approx(_oracle_document(TOKENS, 16, 4, True), abs=1e-6)
 
         # Refusals: invalid overlap, a failed chunk and an unregistered model revision.
         with pytest.raises(RuntimeError, match="ENCODE_OVERLAP_INVALID"):
             await _encode_text(
-                client, "doc-x", "alpha beta", _policy(size=2, overlap=2, model_revision=PINNED, space=PINNED_SPACE)
+                client,
+                "doc-x",
+                "alpha beta",
+                _policy(size=2, overlap=2, model_revision=PINNED, space=PINNED_SPACE),
             )
         with pytest.raises(RuntimeError, match="NO_EMBEDDING"):
             await _encode_text(client, "doc-x", "zeta omega", policy)
         with pytest.raises(RuntimeError, match="ENCODE_POLICY_STALE"):
             await _encode_text(
-                client, "doc-x", "alpha beta", _policy(space=_space("unbound-space", DIM))
+                client,
+                "doc-x",
+                "alpha beta",
+                _policy(space=_space("unbound-space", DIM)),
             )
         # The failures left the generation as it was.
         assert (await _search(client, expected, digest))["index_generation"] == 2

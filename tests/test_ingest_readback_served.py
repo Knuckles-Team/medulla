@@ -1,8 +1,8 @@
 """Served `VerifyIngestReadback`: independent readback of an ingest write.
 
-MEDULLA-REPO-INGEST-R002.100 over a dedicated engine where row-level security
-is enforced, so a caller can be denied a row the writer (a System identity)
-wrote. The reader is a registered non-System principal.
+MEDULLA-REPO-INGEST-R002.100 over a dedicated engine where row-level security is
+enforced, so a caller can be denied a row the writer (a System identity) wrote. The
+reader is a registered non-System principal.
 """
 
 from __future__ import annotations
@@ -24,11 +24,10 @@ from conftest import (
     strict_server_env,
     wait_for_server,
 )
-
-from medulla.client import EngineResponseError, SyncMedullaClient
-
 from ingest.test_source_stream_versions_served import _close, _connector, _ingest_client
 from test_skill_plan_served import _batch, _compilation, _document, _ingest
+
+from medulla.client import EngineResponseError, SyncMedullaClient
 
 RUST_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SERVER_BIN = find_server_binary() or os.path.join(
@@ -144,9 +143,9 @@ def test_matched_readback_and_each_refusal(readback_server):
     writer = _client(readback_server, TEST_AGENT_ID)
     reader = _client(readback_server, READER)
     try:
-        # The writer is the system identity, whose writes are not stamped with
-        # an owner, and a bare public tag on an unowned row is hidden: the
-        # shared facts name their owner.
+        # The writer is the system identity, whose writes are not stamped with an owner,
+        # and a bare public tag on an unowned row is hidden: the shared facts name their
+        # owner.
         shared = {"type": "Fact", "_owner": TEST_AGENT_ID, "_visibility": "public"}
         writer.nodes.add("rb:a", {**shared, "revision": 2})
         writer.nodes.add("rb:b", shared)

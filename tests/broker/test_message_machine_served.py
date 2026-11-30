@@ -51,9 +51,9 @@ async def test_ack_is_idempotent_and_a_lapsed_claimant_is_refused(
         )
         assert again is not None and again[0] == node_id
         assert await client.broker.ack(queue, node_id, consumer="c2", now_ms=now + 150)
-        first = await client.graph.properties(node_id)
+        first = await client.nodes.properties(node_id)
         assert await client.broker.ack(queue, node_id, consumer="c2", now_ms=now + 160)
-        second = await client.graph.properties(node_id)
+        second = await client.nodes.properties(node_id)
 
         assert first is not None and second is not None
         assert second["status"] == "acked"

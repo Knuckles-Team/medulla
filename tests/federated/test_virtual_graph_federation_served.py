@@ -1,11 +1,10 @@
-"""One federated read over two virtual graphs and engine facts
-(MEDULLA-CQ-CONN-R090).
+"""One federated read over two virtual graphs and engine facts (MEDULLA-CQ-CONN-R090).
 
-A caller reads a source only through a completed host-driven read of it, under a
-mapping admitted by ``ConnectorPackOp::ApproveSource``. The statement names two
-virtual graphs; only the admitted and completed one is read, the other is replaced
-by an empty table and listed as unconnected. Each foreign row cites its source;
-the engine row carries no provenance.
+A caller reads a source only through a completed host-driven read of it, under a mapping
+admitted by ``ConnectorPackOp::ApproveSource``. The statement names two virtual graphs;
+only the admitted and completed one is read, the other is replaced by an empty table and
+listed as unconnected. Each foreign row cites its source; the engine row carries no
+provenance.
 """
 
 from __future__ import annotations
@@ -21,11 +20,11 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "connector_competency"))
 
-from conftest import request_context  # noqa: E402
-from fixture_source import FixtureSource  # noqa: E402
-from host_read import completed_read  # noqa: E402
+from conftest import request_context
+from fixture_source import FixtureSource
+from host_read import completed_read
 
-from medulla.client import MedullaClient  # noqa: E402
+from medulla.client import MedullaClient
 
 OPERATION = "list_items"
 STATEMENT = (
@@ -87,7 +86,9 @@ def test_two_virtual_graphs_and_engine_facts_cite_each_source_under_per_source_a
                     approve=False,
                     **digests,
                 )
-            answers.append(await client.query.uql(STATEMENT, foreign_executions=[execution]))
+            answers.append(
+                await client.query.uql(STATEMENT, foreign_executions=[execution])
+            )
         finally:
             await client.close()
 

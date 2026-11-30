@@ -2,8 +2,8 @@
 
 The entry point is a scoped ``IndexRepository`` over a fixture spec folder. The spec
 projection of the repository index classifies each spec file by a named rule, writes one
-node per file with its rule, source path and blob digest, and writes a file no rule matches
-as a plain ``Document``. The graph is read back through ``Method::Uql``.
+node per file with its rule, source path and blob digest, and writes a file no rule
+matches as a plain ``Document``. The graph is read back through ``Method::Uql``.
 """
 
 from __future__ import annotations
@@ -68,9 +68,7 @@ def _scope(repository_id: str, files: list[tuple[str, bytes]]) -> IndexRepositor
 
 def _index(client: Any, repository_id: str, files: list[tuple[str, bytes]]) -> Any:
     try:
-        return client.graph.index_repository(
-            files, scope=_scope(repository_id, files)
-        )
+        return client.graph.index_repository(files, scope=_scope(repository_id, files))
     except Exception as exc:
         text = str(exc)
         if "AST feature not enabled" in text or "requires durable persistence" in text:

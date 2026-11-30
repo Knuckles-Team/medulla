@@ -1,9 +1,10 @@
 """The process client methods against the Rust wire vectors.
 
-``tests/fixtures/process_wire_vectors.json`` is round-tripped through the Rust ``Method`` and
-result types by ``crates/medulla-protocol-types/tests/process_wire_vectors.rs``. Here each
-client method must send exactly the vector's params, and the hand-written models must
-accept the vector's request.
+``tests/fixtures/process_wire_vectors.json`` is round-tripped through the Rust
+``Method`` and result types by
+``crates/medulla-protocol-types/tests/process_wire_vectors.rs``. Here each client method
+must send exactly the vector's params, and the hand-written models must accept the
+vector's request.
 """
 
 from __future__ import annotations
@@ -48,9 +49,7 @@ def _expected(key: str) -> tuple[str, dict[str, Any]]:
     return request["method"], request["params"]
 
 
-@pytest.mark.parametrize(
-    "key", [k for k in VECTORS if VECTORS[k].get("method")]
-)
+@pytest.mark.parametrize("key", [k for k in VECTORS if VECTORS[k].get("method")])
 def test_models_accept_every_request_vector(key: str) -> None:
     parsed = _METHOD.validate_python(VECTORS[key])
     assert parsed.method == VECTORS[key]["method"]

@@ -24,7 +24,9 @@ def test_ack_follows_head_update(tmp_path: Path) -> None:
     persist = tmp_path / "persist"
     store = LoopbackObjectStore()
     try:
-        with spawn_object_store_engine(tmp_path / "first", persist, store, ROOT) as engine:
+        with spawn_object_store_engine(
+            tmp_path / "first", persist, store, ROOT
+        ) as engine:
             for index, name in enumerate(acked):
                 engine.nodes.add(name, {"i": index})
             hold = store.hold_head_update()
@@ -39,21 +41,29 @@ def test_ack_follows_head_update(tmp_path: Path) -> None:
 
             writer = threading.Thread(target=add_unacked, daemon=True)
             writer.start()
-            assert hold.reached.wait(timeout=60), "the commit never reached the HEAD fence"
+            assert hold.reached.wait(timeout=60), (
+                "the commit never reached the HEAD fence"
+            )
             # The segment and the next manifest are in the root; HEAD is not advanced.
             head = json.loads(store.get(hold.key))
             graph_dir = hold.key.removesuffix("HEAD")
             manifests = store.keys(f"{graph_dir}manifests/")
-            assert len(manifests) == head["version"] + 2, "the unacked manifest is not published"
+            assert len(manifests) == head["version"] + 2, (
+                "the unacked manifest is not published"
+            )
             store.kill_engine()
             hold.release()
             writer.join(timeout=60)
             assert "acked" not in outcome, "the commit was acked before the HEAD update"
 
-        with spawn_object_store_engine(tmp_path / "second", persist, store, ROOT) as engine:
+        with spawn_object_store_engine(
+            tmp_path / "second", persist, store, ROOT
+        ) as engine:
             for index, name in enumerate(acked):
                 properties = engine.nodes.properties(name)
-                assert properties is not None, f"{name} was acked and is missing after the kill"
+                assert properties is not None, (
+                    f"{name} was acked and is missing after the kill"
+                )
                 assert properties["i"] == index
             assert engine.nodes.properties("unacked") is None
     finally:

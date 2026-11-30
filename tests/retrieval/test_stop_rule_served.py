@@ -1,12 +1,12 @@
 """Served stop rule over successive retrieval rounds (MEDULLA-FEDERATED-QUERY-R082.6).
 
 Each round is a real `RetrievalRound` carrying `sufficiency` and `stop` parts over a
-deterministic corpus. The test covers the progressing, saturated and exhausted uncalibrated
-outcomes and the calibrated repeat-with-margin stop. No served method reads the in-process
-span recorder, so this test asserts the wire form of a terminal verdict: the stop verdict is
-terminal, the sufficiency repair is `stop` (no continuation is described), and a further
-round sent after it is refused. That no retrieval ran for the refused round is asserted by
-the Rust twin `terminal_stop_runs_no_later_retrieval`.
+deterministic corpus. The test covers the progressing, saturated and exhausted
+uncalibrated outcomes and the calibrated repeat-with-margin stop. No served method reads
+the in-process span recorder, so this test asserts the wire form of a terminal verdict:
+the stop verdict is terminal, the sufficiency repair is `stop` (no continuation is
+described), and a further round sent after it is refused. That no retrieval ran for the
+refused round is asserted by the Rust twin `terminal_stop_runs_no_later_retrieval`.
 """
 
 from __future__ import annotations
@@ -66,7 +66,8 @@ def test_repeat_with_margin_stops(start_medulla_server) -> None:
         assert verdict["calibration_refusal"] == "ROUND_NOT_CALIBRATED"
         assert progressing["rows"], "a continuing round returns its rows"
 
-        # Saturated and uncalibrated: a measured round that added no evidence is terminal.
+        # Saturated and uncalibrated: a measured round that added no evidence is
+        # terminal.
         saturated = run_round(
             cl, graph, _round(1, _stop(calibrated_rounds=[], prior_row_ids=_DOCS))
         )
@@ -114,8 +115,8 @@ def test_repeat_with_margin_stops(start_medulla_server) -> None:
             == "continue_margin_low"
         )
 
-        # A further round sent after the terminal verdict is refused: its budget is spent,
-        # and the refusal carries no result.
+        # A further round sent after the terminal verdict is refused: its budget is
+        # spent, and the refusal carries no result.
         spent_budget = _stop(
             calibrated_rounds=[2],
             history=[_answer(1, "d", 0.6), _answer(2, "d", 0.9)],

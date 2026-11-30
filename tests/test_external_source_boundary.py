@@ -1,4 +1,5 @@
-"""A registered outside PostgreSQL source takes the join filter (MEDULLA-ENGINE-PARITY-R019.3)."""
+"""A registered outside PostgreSQL source takes the join filter
+(MEDULLA-ENGINE-PARITY-R019.3)."""
 
 from __future__ import annotations
 
@@ -14,7 +15,8 @@ SOURCE = "ext_join_source"
 
 
 def _seed_outside(dsn: str) -> None:
-    """`ext(id, k)`: ten thousand rows of which exactly one hundred carry `k = 'hit'`."""
+    """`ext(id, k)`: ten thousand rows of which exactly one hundred carry `k =
+    'hit'`."""
     with psycopg.connect(dsn, autocommit=True) as connection:
         connection.execute("DROP TABLE IF EXISTS ext")
         connection.execute("CREATE TABLE ext (id text PRIMARY KEY, k text NOT NULL)")
@@ -53,8 +55,12 @@ def test_federated_join_pushes_down(clean_graph, outside_postgres_dsn):
     )
 
     rows = report["rows"]
-    assert sorted(row["id"] for row in rows) == [f"row:{i}" for i in range(SELECTED_ROWS)]
-    remote = [clause for clause in _stage_clauses(report) if clause.startswith("REMOTE ")]
+    assert sorted(row["id"] for row in rows) == [
+        f"row:{i}" for i in range(SELECTED_ROWS)
+    ]
+    remote = [
+        clause for clause in _stage_clauses(report) if clause.startswith("REMOTE ")
+    ]
     assert remote, "the profile has no foreign stage"
     fetched = re.search(r"fetched=(\d+)", remote[0])
     assert fetched is not None, remote[0]

@@ -1,9 +1,10 @@
-"""Synthetic capability catalog for the served rank tests (MEDULLA-DECISION-ENGINE-R829.3).
+"""Synthetic capability catalog for the served rank tests
+(MEDULLA-DECISION-ENGINE-R829.3).
 
-Every name is ``<system>_<verb>_<object>``: 23 systems x 9 verbs x 7 objects =
-1,449 distinct names, ordered by a seeded digest, never by the ``random`` module.
-No system name equals a word of ``VERBS``, ``OBJECTS`` or the test query, apart
-from the named system ``quillbox`` itself. Nothing here talks to the engine.
+Every name is ``<system>_<verb>_<object>``: 23 systems x 9 verbs x 7 objects = 1,449
+distinct names, ordered by a seeded digest, never by the ``random`` module. No system
+name equals a word of ``VERBS``, ``OBJECTS`` or the test query, apart from the named
+system ``quillbox`` itself. Nothing here talks to the engine.
 """
 
 from __future__ import annotations

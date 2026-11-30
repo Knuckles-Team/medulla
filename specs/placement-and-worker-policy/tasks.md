@@ -119,3 +119,4 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. `[P]` marks
 - [ ] T114 [US4] MEDULLA-PLACEMENT-R786.7 Two methods complete the served surface: `StartCapacity` and `RevokeCapacity`.
 - [ ] T115 [US4] MEDULLA-PLACEMENT-R786.8 Describe the build-slot machine in the ontology.
 - [ ] T116 [US4] MEDULLA-PLACEMENT-R786.9 Hot-path proof: two lanes and a land gate share one slot.
+- [ ] T117 [US4] MEDULLA-PLACEMENT-R751.764 Schedule calendar

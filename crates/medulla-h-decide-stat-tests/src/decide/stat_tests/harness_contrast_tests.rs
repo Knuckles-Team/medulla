@@ -110,7 +110,11 @@ pub async fn seed_served_graph(
     let mut guard = h.state.write().await;
     guard
         .registry
-        .create_graph(name, medulla_protocol_types::protocol::GraphType::Team, None)
+        .create_graph(
+            name,
+            medulla_protocol_types::protocol::GraphType::Team,
+            None,
+        )
         .unwrap();
     let core = guard.registry.get(name).unwrap().core.clone();
     fill_graph(&core, versions, traces, scores);

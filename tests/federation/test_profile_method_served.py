@@ -1,8 +1,9 @@
-"""MEDULLA-UNIFIED-DATA-PLANE-R761.5: each column profile records its method and sample size.
+"""MEDULLA-UNIFIED-DATA-PLANE-R761.5: each column profile records its method and sample
+size.
 
-A column of an attached PostgreSQL source is profiled by a pushed aggregate; a column of a
-native table is profiled from a sample. Both job rows carry the method, the sampled row count
-and the time the profile was taken.
+A column of an attached PostgreSQL source is profiled by a pushed aggregate; a column of
+a native table is profiled from a sample. Both job rows carry the method, the sampled
+row count and the time the profile was taken.
 """
 
 from __future__ import annotations

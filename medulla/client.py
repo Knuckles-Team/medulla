@@ -8173,7 +8173,7 @@ class GraphOperationsClient:
         config_digest: str | None = None,
     ) -> dict[str, Any]:
         """Cost, tokens, latency, score or the solved count of the tenant's run
-        traces (MEDULLA-ORCH-VOCAB-R811.1, R811.1.1).
+        traces (MEDULLA-ORCH-VOCAB-R820.1, R820.1.1).
 
         ``query`` is ``cost`` or ``tokens`` (each per solved run), ``latency`` (mean
         milliseconds) or ``score`` (mean benchmark score) of the solved runs that

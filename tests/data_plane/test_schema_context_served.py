@@ -19,7 +19,8 @@ from conftest import request_context
 _TABLES = [
     "CREATE TABLE IF NOT EXISTS public.sc_customers (id int primary key, name text)",
     "CREATE TABLE IF NOT EXISTS public.sc_orders ("
-    "id int primary key, amount int, customer_id int references public.sc_customers (id))",
+    "id int primary key, amount int, customer_id int "
+    "references public.sc_customers (id))",
     "CREATE OR REPLACE VIEW public.sc_big_orders AS "
     "SELECT o.id, o.amount * 2 AS doubled FROM public.sc_orders o WHERE o.amount > 100",
 ]
@@ -41,7 +42,12 @@ def _decode(value: Any) -> Any:
 
 
 def _context(
-    client: Any, graph: str, source: str, table: str, intent: str, schema: str = "public"
+    client: Any,
+    graph: str,
+    source: str,
+    table: str,
+    intent: str,
+    schema: str = "public",
 ) -> dict:
     params = {
         "source_id": source,
@@ -70,7 +76,8 @@ def _context_when_probed(
 def test_schema_context_answers_each_intent_and_refuses_unknown_table(
     start_medulla_server,
 ) -> None:
-    """Verifies MEDULLA-UNIFIED-DATA-PLANE-R029.2: joins, class, owner and impact, served."""
+    """Verifies MEDULLA-UNIFIED-DATA-PLANE-R029.2: joins, class, owner and impact,
+    served."""
     dsn = os.environ.get("MEDULLA_TEST_PG_DSN")
     psycopg = pytest.importorskip("psycopg")
     if not dsn:
@@ -89,7 +96,9 @@ def test_schema_context_answers_each_intent_and_refuses_unknown_table(
             source, {"Sql": {"dsn": dsn, "query": "SELECT 1 AS id", "id_field": "id"}}
         )
 
-        definition = _context_when_probed(client, graph, source, "sc_orders", "definition")
+        definition = _context_when_probed(
+            client, graph, source, "sc_orders", "definition"
+        )
         assert {c["name"] for c in definition["columns"]} >= {
             "id",
             "amount",
@@ -100,12 +109,14 @@ def test_schema_context_answers_each_intent_and_refuses_unknown_table(
         # The foreign key is a join from both sides.
         joins = _context(client, graph, source, "sc_orders", "joins")["joins"]
         assert any(
-            j["joined_table"] == "public.sc_customers" and j["on_column"] == "customer_id"
+            j["joined_table"] == "public.sc_customers"
+            and j["on_column"] == "customer_id"
             for j in joins
         )
         reverse = _context(client, graph, source, "sc_customers", "joins")["joins"]
         assert any(
-            j["joined_table"] == "public.sc_orders" and j["joined_column"] == "customer_id"
+            j["joined_table"] == "public.sc_orders"
+            and j["joined_column"] == "customer_id"
             for j in reverse
         )
 
@@ -130,7 +141,9 @@ def test_schema_context_answers_each_intent_and_refuses_unknown_table(
                             "ended_at_ms": 2,
                         },
                         "inputs": [{"namespace": "pg", "name": "public.sc_orders"}],
-                        "outputs": [{"namespace": "pg", "name": "public.sc_big_orders"}],
+                        "outputs": [
+                            {"namespace": "pg", "name": "public.sc_big_orders"}
+                        ],
                         "sql_text": _TABLES[2].split(" AS ", 1)[1],
                         "dialect": "postgres",
                         "catalog_source": source,

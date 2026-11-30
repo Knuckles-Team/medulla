@@ -92,7 +92,9 @@ def test_share_refusals_change_nothing(clean_graph):
 
         # A private node the caller cannot see answers exactly as an absent node
         # does, so the refusal does not reveal that the node exists.
-        owner.nodes.add("share-refusal-hidden", {**_note(OWNER), "_shared_scope": "private"})
+        owner.nodes.add(
+            "share-refusal-hidden", {**_note(OWNER), "_shared_scope": "private"}
+        )
         with pytest.raises(EngineResponseError) as absent:
             other.rbac.share_revoke("share-refusal-absent")
         with pytest.raises(EngineResponseError) as hidden:
@@ -125,8 +127,15 @@ def _engine(root: Path):
         [prebuilt, "--socket-path", socket_path]
         if prebuilt is not None
         else [
-            "cargo", "run", "--features", "full", "--bin", "medulla-server", "--",
-            "--socket-path", socket_path,
+            "cargo",
+            "run",
+            "--features",
+            "full",
+            "--bin",
+            "medulla-server",
+            "--",
+            "--socket-path",
+            socket_path,
         ]  # fmt: skip
     )
     if os.path.exists(socket_path):
@@ -161,7 +170,9 @@ def test_org_share_revocation_persists_across_restart(tmp_path):
             )
         finally:
             bootstrap.close()
-        register_commons_agents(OWNER, OTHER, socket_path=socket_path, auth_secret=AUTH_SECRET)
+        register_commons_agents(
+            OWNER, OTHER, socket_path=socket_path, auth_secret=AUTH_SECRET
+        )
         owner = _connect(socket_path, OWNER)
         other = _connect(socket_path, OTHER)
         try:
@@ -200,9 +211,17 @@ def test_share_audit_event_readable(clean_graph):
     try:
         owner.nodes.add("share-audit-1", _note(OWNER))
         steps = (
-            ("RbacAdmin.ShareGrant", "private->org", lambda: owner.rbac.share_grant("share-audit-1", "tenant")),
-            ("RbacAdmin.ShareRevoke", "org->private", lambda: owner.rbac.share_revoke("share-audit-1")),
-        )  # fmt: skip
+            (
+                "RbacAdmin.ShareGrant",
+                "private->org",
+                lambda: owner.rbac.share_grant("share-audit-1", "tenant"),
+            ),
+            (
+                "RbacAdmin.ShareRevoke",
+                "org->private",
+                lambda: owner.rbac.share_revoke("share-audit-1"),
+            ),
+        )
         for op, transition, act in steps:
             act()
             entries = int(owner.admin.audit_verify()["entries"])

@@ -16,7 +16,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 pytest.importorskip("pyiceberg")
-from pyiceberg.catalog.rest import RestCatalog  # noqa: E402
+from pyiceberg.catalog.rest import RestCatalog
 
 URI = os.environ.get("LAKE_REST_URI")
 TOKEN = os.environ.get("LAKE_REST_TOKEN", "")

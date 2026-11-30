@@ -1,8 +1,8 @@
 """MEDULLA-UNIFIED-DATA-PLANE-R761.3: a served dataset profile job.
 
-A `DatasetProfile` job profiles a native table under the verified tenant and
-writes one tenant-private `ColumnProfile` node per column, linked to the
-catalog column it describes. A second tenant reads none of it.
+A `DatasetProfile` job profiles a native table under the verified tenant and writes one
+tenant-private `ColumnProfile` node per column, linked to the catalog column it
+describes. A second tenant reads none of it.
 """
 
 from __future__ import annotations
@@ -75,8 +75,8 @@ def test_profile_refusals(start_medulla_server) -> None:
     client.tenants.create(graph)
     try:
         before = client.nodes.count()
-        # A dataset the caller's tenant does not hold (another tenant's table refuses the
-        # same way) is forbidden at submit: no job id comes back.
+        # A dataset the caller's tenant does not hold (another tenant's table refuses
+        # the same way) is forbidden at submit: no job id comes back.
         with pytest.raises(Exception, match="PROFILE_FORBIDDEN"):
             client.jobs.submit(
                 graph,
@@ -113,7 +113,8 @@ def test_profile_refusals(start_medulla_server) -> None:
 
 @pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R761.6")
 def test_profile_ten_columns_of_a_native_dataset(start_medulla_server) -> None:
-    """Verifies MEDULLA-UNIFIED-DATA-PLANE-R761.6: ten columns over 100,000 native rows."""
+    """Verifies MEDULLA-UNIFIED-DATA-PLANE-R761.6: ten columns over 100,000 native
+    rows."""
     client = _client()
     graph = f"profile-{uuid.uuid4().hex[:8]}"
     table = f"prof10_{uuid.uuid4().hex[:8]}"
@@ -130,7 +131,8 @@ def test_profile_ten_columns_of_a_native_dataset(start_medulla_server) -> None:
             for n in range(1000):
                 row_id = batch * 1000 + n
                 cells = [
-                    "NULL" if row_id % 10 == k else f"'v{row_id % 7}'" for k in range(10)
+                    "NULL" if row_id % 10 == k else f"'v{row_id % 7}'"
+                    for k in range(10)
                 ]
                 rows.append(f"({row_id}, {', '.join(cells)})")
             client.query.sql(f"INSERT INTO {table} VALUES {', '.join(rows)}")

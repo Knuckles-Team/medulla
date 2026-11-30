@@ -174,3 +174,6 @@ Each task line reads `- [ ] T001 [P] [US1] <ID> description`. One task per leaf 
 - [ ] T196 [US9] MEDULLA-ORCH-VOCAB-R817.3 Add the shapes
 - [ ] T197 [US9] MEDULLA-ORCH-VOCAB-R817.4 Served competency query
 - [ ] T198 MEDULLA-ORCH-VOCAB-R818 Query tool_call_page
+- [ ] T199 [US9] MEDULLA-ORCH-VOCAB-R819.1 AgentTemplate.list
+- [ ] T200 [US9] MEDULLA-ORCH-VOCAB-R819.2 Instantiate refuses BINDING_WIDENS_TEMPLATE
+- [ ] T201 [US9] MEDULLA-ORCH-VOCAB-R820.1.1 A technique measure is RunMetrics with a technique, arm and configuration filter

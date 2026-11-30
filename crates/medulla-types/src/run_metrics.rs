@@ -1,4 +1,4 @@
-//! The run metrics read (MEDULLA-ORCH-VOCAB-R811.1).
+//! The run metrics read (MEDULLA-ORCH-VOCAB-R820.1).
 //!
 //! `RunMetrics` aggregates the measurements the engine already holds on the `:RunTrace` nodes of
 //! the caller's tenant: cost, tokens and solved count. It is a read of the caller's projected
@@ -331,7 +331,7 @@ mod tests {
         ]
     }
 
-    // spec: MEDULLA-ORCH-VOCAB-R811.1
+    // spec: MEDULLA-ORCH-VOCAB-R820.1
     #[test]
     fn cost_and_tokens_are_per_solved_run_and_a_group_without_a_solve_is_left_out() {
         let cost = aggregate(&request(RunMetricsQuery::Cost), population());
@@ -368,7 +368,7 @@ mod tests {
         );
     }
 
-    // spec: MEDULLA-ORCH-VOCAB-R811.1
+    // spec: MEDULLA-ORCH-VOCAB-R820.1
     #[test]
     fn a_population_without_a_solved_run_abstains_and_never_reports_a_zero_cost() {
         let only_failures = vec![sample("a", "error", 10, Some(5.0), Some(5))];
@@ -394,7 +394,7 @@ mod tests {
         assert_eq!(answer.abstained.as_deref(), Some(ABSTAIN_NO_MEASUREMENTS));
     }
 
-    // spec: MEDULLA-ORCH-VOCAB-R811.1
+    // spec: MEDULLA-ORCH-VOCAB-R820.1
     #[test]
     fn the_window_keeps_only_runs_completed_inside_it_and_an_empty_one_is_refused() {
         let mut windowed = request(RunMetricsQuery::Solved);
@@ -441,7 +441,7 @@ mod tests {
         }
     }
 
-    // spec: MEDULLA-ORCH-VOCAB-R811.1.1
+    // spec: MEDULLA-ORCH-VOCAB-R820.1.1
     #[test]
     fn a_technique_measure_is_latency_cost_and_score_of_one_technique_arm_and_config() {
         let runs = || {

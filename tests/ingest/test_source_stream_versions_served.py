@@ -1,7 +1,7 @@
 """Served `SourceIngest` stream content versions: MEDULLA-INGEST-WORKER-R910.
 
-Every batch of one connector stream advances one stream-keyed content version.
-A second batch admits, a resubmitted batch replays, a racing writer is refused
+Every batch of one connector stream advances one stream-keyed content version. A second
+batch admits, a resubmitted batch replays, a racing writer is refused
 `STALE_CONTENT_VERSION`, and the receipt names the digest chain.
 """
 
@@ -17,8 +17,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic import TypeAdapter
 from conftest import request_context
+from pydantic import TypeAdapter
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "typed_packs"))
 from ontology_pack_support import connect, import_entries
@@ -101,8 +101,8 @@ def _batch(
         "expected_previous_checkpoint": (
             None
             if previous_page is None
-            # The accepted checkpoint exactly as committed, watermark included:
-            # the cursor compare-and-set binds its whole digest.
+            # The accepted checkpoint exactly as committed, watermark included: the
+            # cursor compare-and-set binds its whole digest.
             else {
                 "stream": STREAM,
                 "position": {"page": previous_page},
@@ -251,8 +251,8 @@ def _page(
     position: dict[str, int],
     previous: dict[str, int] | None,
 ) -> dict[str, Any]:
-    """One page of a partitioned message stream as a `Records` batch: each message is one
-    record whose id is `<partition>:<offset>`, and the checkpoint position maps each
+    """One page of a partitioned message stream as a `Records` batch: each message is
+    one record whose id is `<partition>:<offset>`, and the checkpoint position maps each
     partition to the last offset of the page."""
     batch = _batch(connector, 0, None, "unused")
     batch["records"] = [
@@ -310,8 +310,8 @@ async def test_partition_offset_page_returns_checkpoint_after_commit_and_replays
         assert advanced.disposition is SourceIngestionDisposition.COMMITTED
         assert advanced.accepted_checkpoint_digest != digest
 
-        # A page that binds the position the stream has left is refused and commits nothing,
-        # so the connector keeps its offsets and resubmits.
+        # A page that binds the position the stream has left is refused and commits
+        # nothing, so the connector keeps its offsets and resubmits.
         stale = _page(connector, [(0, 4)], {"0": 4, "1": 1}, first_position)
         with pytest.raises(EngineResponseError) as refused:
             await _submit(client, stale, "stale-page")

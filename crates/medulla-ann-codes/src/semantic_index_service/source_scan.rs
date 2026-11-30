@@ -241,7 +241,9 @@ impl SemanticIndexService {
         let binding = self
             .store
             .read_binding()?
-            .ok_or_else(|| SemanticCodeError::SourceRefused(SourceRefusal::BindingAbsent))?;
+            .ok_or(SemanticCodeError::SourceRefused(
+                SourceRefusal::BindingAbsent,
+            ))?;
         let scope_digest = SemanticDigest::from_bytes(*record.identity.binding_digest().as_bytes());
         let wakeup = validate_source_dirty_record(&binding, scope_digest, record)
             .map_err(|_| SemanticCodeError::SourceRefused(SourceRefusal::WakeupRejected))?;

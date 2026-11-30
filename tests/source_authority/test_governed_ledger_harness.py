@@ -37,10 +37,13 @@ ex:source a vg:SourceConnection ; vg:sourceKind "mcp" ; vg:endpointRef ex:ep ;
     vg:foreignSourceName "SOURCE_NAME" ; vg:sourceRole "live_truth" .
 ex:ep vg:url "https://harness.example.invalid/mcp" .
 ex:contract a vg:MetadataContract ; vg:contractSource ex:source ; vg:schemaVersion "1" ;
-    vg:contentDigest "sha256:0000000000000000000000000000000000000000000000000000000000000001" ;
-    vg:discoveredEntity "incident" ; vg:discoveredField "incident.id", "incident.title" .
+    vg:contentDigest \
+"sha256:0000000000000000000000000000000000000000000000000000000000000001" ;
+    vg:discoveredEntity "incident" ; \
+vg:discoveredField "incident.id", "incident.title" .
 ex:mapping a vg:VirtualMapping ; vg:mapsContract ex:contract ;
-    vg:mapsOntologyClass kg:Incident ; vg:mapsEntity "incident" ; vg:keyField "incident.id" ;
+    vg:mapsOntologyClass kg:Incident ; vg:mapsEntity "incident" ; \
+vg:keyField "incident.id" ;
     vg:approved true ; vg:hasPredicateFieldPair ex:title .
 ex:title a vg:PredicateFieldPair ; vg:predicate rdfs:label ; vg:field "incident.title" .
 ex:authority a vg:SourceAuthority ; vg:authoritativeSource ex:source ;
@@ -57,7 +60,8 @@ async def test_harness_attaches_a_contract_and_reads_authority_rows() -> None:
     approved_id = f"approved:srcauth-{tag}"
     lease_id = f"approval:srcauth-{tag}"
     async with governed_graph() as ledger:
-        # The proposer connects the foreign source, so the coverage verdict can cover it.
+        # The proposer connects the foreign source, so the coverage verdict can cover
+        # it.
         await ledger.proposer._send(
             "RegisterForeignSource",
             {"name": source_name, "source": SOURCE_SOURCE},

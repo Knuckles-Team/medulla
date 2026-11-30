@@ -1072,7 +1072,7 @@ mod tests {
         );
     }
 
-    // spec: MEDULLA-ORCH-VOCAB-R810.2
+    // spec: MEDULLA-ORCH-VOCAB-R819.2
     #[test]
     fn a_widening_binding_refuses_with_its_declared_code() {
         let unknown = template()
@@ -1101,7 +1101,7 @@ mod tests {
         assert!(REFUSALS.contains(&BINDING_WIDENS_TEMPLATE));
     }
 
-    // spec: MEDULLA-ORCH-VOCAB-R810.1
+    // spec: MEDULLA-ORCH-VOCAB-R819.1
     #[test]
     fn a_template_list_cursor_resumes_only_for_its_tenant() {
         let cursor = encode_template_list_cursor("tenant-a", "template-7");

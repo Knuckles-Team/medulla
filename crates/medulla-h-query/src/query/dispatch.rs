@@ -116,7 +116,7 @@ async fn dispatch_query_family(
         Method::StandardsDrift { scope, standard } => {
             return Ok(handle_standards_drift(hctx, scope, standard))
         }
-        // MEDULLA-ORCH-VOCAB-R811.1: cost, tokens and solved count per run group.
+        // MEDULLA-ORCH-VOCAB-R820.1: cost, tokens and solved count per run group.
         Method::RunMetrics { request } => {
             return Ok(medulla_h_query_read::query::run_metrics::handle_run_metrics(hctx, *request))
         }
