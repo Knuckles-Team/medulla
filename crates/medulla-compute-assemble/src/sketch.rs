@@ -567,9 +567,9 @@ impl LshIndex {
     }
 
     /// The probability that two sets of Jaccard similarity `s` share no band:
-    /// `1 - (1 - s^rows)^bands`, as the task spec defines the rate.
+    /// `(1 - s^rows)^bands` (MEDULLA-INGEST-WORKER-R702.2).
     pub fn false_negative_rate(&self, s: f64) -> f64 {
-        1.0 - (1.0 - s.powi(self.rows as i32)).powi(self.bands as i32)
+        (1.0 - s.powi(self.rows as i32)).powi(self.bands as i32)
     }
 }
 
@@ -988,9 +988,9 @@ mod tests {
         let err = index.insert("short", &MinHashSketch::new(10)).unwrap_err();
         assert!(err.starts_with("LSH_SIGNATURE_MISMATCH"));
 
-        // 1 - (1 - s^rows)^bands at the defaults.
+        // (1 - s^rows)^bands at the defaults.
         let rate = layout.false_negative_rate(0.8);
-        assert!((rate - (1.0 - (1.0 - 0.8f64.powi(5)).powi(20))).abs() < 1e-12);
+        assert!((rate - (1.0 - 0.8f64.powi(5)).powi(20)).abs() < 1e-12);
         assert!(rate < 0.001, "{rate}");
         assert_eq!(layout.false_negative_rate(1.0), 0.0);
         assert_eq!(layout.false_negative_rate(0.0), 1.0);
