@@ -229,7 +229,14 @@ mod tests {
         all.extend(codes::SHARED.iter().map(|code| code.as_str()));
         all.extend(codes::FOLDED.iter().map(|code| code.as_str()));
         all.extend(codes::PROMOTION.iter().map(|code| code.as_str()));
+        // The `decision_table_eval` and `branch_select` families share one table, so that
+        // table's codes are declared once however many families register it.
+        let mut seen_tables: Vec<*const [RefusalCode]> = Vec::new();
         for (_, table) in code_registry::FAMILY_TABLES {
+            if seen_tables.contains(&std::ptr::from_ref(*table)) {
+                continue;
+            }
+            seen_tables.push(std::ptr::from_ref(*table));
             all.extend(table.iter().map(|code| code.as_str()));
         }
         all.extend(
@@ -249,10 +256,33 @@ mod tests {
         for (_, table) in code_registry::module_tables() {
             all.extend(table.iter().map(|code| code.as_str()));
         }
+        // MEDULLA-DECISION-ENGINE-R134.110 and R175.4 each name `EMPTY_CATALOG` as their own
+        // family's abstention for an empty catalog: one code, registered by both families.
+        if let Some(first) = all.iter().position(|code| *code == "EMPTY_CATALOG") {
+            let mut index = first + 1;
+            while index < all.len() {
+                if all[index] == "EMPTY_CATALOG" {
+                    all.remove(index);
+                } else {
+                    index += 1;
+                }
+            }
+        }
         let mut sorted = all.clone();
         sorted.sort_unstable();
         sorted.dedup();
-        assert_eq!(sorted.len(), all.len(), "a refusal code is declared twice");
+        let mut repeated = all.clone();
+        repeated.sort_unstable();
+        let repeated: Vec<_> = repeated
+            .windows(2)
+            .filter(|pair| pair[0] == pair[1])
+            .map(|pair| pair[0])
+            .collect();
+        assert_eq!(
+            sorted.len(),
+            all.len(),
+            "a refusal code is declared twice: {repeated:?}"
+        );
         for code in &all {
             assert!(
                 code.bytes()
