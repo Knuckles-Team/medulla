@@ -118,7 +118,7 @@ fn a_usable_agent_run_delegation_names_the_actor_and_every_other_state_names_non
     let mut store = store_in(AuthMode::Local);
     apply_kept(&mut store, &role("reader", &["kg:read"]), &admin(), NOW).unwrap();
     let alice = create(&mut store, "alice", UserKind::Human).unwrap();
-    let bob = create(&mut store, "bob", UserKind::Human).unwrap();
+    let bob = create(&mut store, "bob", UserKind::Service).unwrap();
     apply_kept(
         &mut store,
         &bind(&alice, "reader", BindingChange::Add),
@@ -154,7 +154,8 @@ fn a_usable_agent_run_delegation_names_the_actor_and_every_other_state_names_non
     let found = actor(DELEGATION, TENANT, NOW).expect("an active, held delegation names its actor");
     assert_eq!(found.principal, alice);
     assert_eq!(found.operations, ["kg:read"]);
-    assert_eq!(found.roles, ["reader"]);
+    // A human is created holding the `user` role (users.rs), beside the bound `reader`.
+    assert_eq!(found.roles, ["reader", "user"]);
 
     // Every way a delegation is unusable answers the same absence.
     assert_eq!(actor("delegation:unheld", TENANT, NOW), None);
