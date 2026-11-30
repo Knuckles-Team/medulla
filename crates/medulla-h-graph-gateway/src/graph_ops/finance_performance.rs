@@ -596,7 +596,8 @@ mod tests {
             "valuation",
             "2026-01-20T00:00:00Z",
             "998",
-            Some("2026-03-01T00:00:00Z"),
+            // Known one day after `known_at`: the cut is `known_ns <= known_at` (R005.3.2).
+            Some("2026-03-02T00:00:00Z"),
         );
         put(
             "other",
