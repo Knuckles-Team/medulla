@@ -587,8 +587,10 @@ mod tests {
         use crate::exec::topic::{InMemoryTopicBackend, TopicFusion, TopicRankingPolicy};
         let space = EmbeddingSpaceRef::pinned("topic-model", "1", "h", "p", 2, true).unwrap();
         let mut semantic = SemanticStore::new_in_space(space.clone()).unwrap();
-        // `a` is nearest the query; `c` sits on the heavier topic's centroid.
-        for (id, vector) in [("a", [1.0, 0.1]), ("b", [0.9, 0.5]), ("c", [0.2, 1.0])] {
+        // `a` is nearest the query; `c` is responsible only for the heavier topic `t`, while
+        // `a` and `b` also lie near the other stored topic `u` (a candidate's responsibility is
+        // its clipped cosine over the sum across every stored topic, R040.2.7).
+        for (id, vector) in [("a", [1.0, 0.1]), ("b", [0.9, -0.2]), ("c", [0.2, 1.0])] {
             semantic
                 .add_embedding(id.to_string(), vec![vector[0], vector[1]])
                 .unwrap();
@@ -596,7 +598,10 @@ mod tests {
         let view = GraphCore::new().analysis_snapshot();
         let input = || RowSet::from_ids(["a", "b", "c"].map(String::from));
         let backend = InMemoryTopicBackend {
-            centroids: vec![("t".to_string(), vec![0.0, 1.0])],
+            centroids: vec![
+                ("t".to_string(), vec![0.6, 0.8]),
+                ("u".to_string(), vec![1.0, -3.0]),
+            ],
             corpus_revision: 7,
             space: space.clone(),
             revisions: Default::default(),
