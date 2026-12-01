@@ -52,6 +52,8 @@ services:
       # Safe only because ports below publish on host loopback. Replace both
       # settings with native TLS/mTLS for a routable deployment.
       - GRAPH_SERVICE_TCP_ADDR=0.0.0.0:9100
+      # DEV-ONLY: MEDULLA_ALLOW_PLAINTEXT_TCP disables TLS for local RPC.
+      # Remove before production — use TLS instead.
       - MEDULLA_ALLOW_PLAINTEXT_TCP=true
       # Turn ON the Postgres wire listener inside the container (0.0.0.0 so the
       # published port reaches it). Unset ⇒ no pgwire listener.
