@@ -1,6 +1,18 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
+use std::sync::Once;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Install the rustls crypto provider once, globally. Required because
+/// `reqwest` is built with `rustls-no-provider` in the workspace and needs
+/// a provider before its first use.  The `ring` backend mirrors the provider
+/// already linked by `federation`/`ureq`/`tokio-rustls`.
+static INSTALL_RUSTLS: Once = Once::new();
+pub(crate) fn install_rustls_provider_once() {
+    INSTALL_RUSTLS.call_once(|| {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    });
+}
 
 use hmac::{Hmac, Mac};
 use medulla_isolation::isolation::IsolationLayer;

@@ -4,6 +4,8 @@
 
 use std::sync::Arc;
 
+use super::install_rustls_provider_once;
+
 use medulla_core::registry::GraphRegistry;
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_protocol_types::protocol::{Method, Request, Response, ResultPayload};

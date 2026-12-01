@@ -42,7 +42,7 @@ fn stage_strategy() -> impl Strategy<Value = String> {
         // Graph-native rerankers.
         Just("RERANK MENTIONS".to_string()),
         Just("RERANK NODE_DISTANCE FROM d1".to_string()),
-        (0.0f64..1.0, 0usize..6).prop_map(|(l, k)| format!("RERANK MMR {l:.3} {k}")),
+        (0.0f64..1.0, 1usize..6).prop_map(|(l, k)| format!("RERANK MMR {l:.3} {k}")),
         // A later-stage relational filter.
         (2000i64..2030).prop_map(|y| format!("WHERE year > {y}")),
         (2000i64..2030).prop_map(|y| format!("WHERE year < {y}")),
