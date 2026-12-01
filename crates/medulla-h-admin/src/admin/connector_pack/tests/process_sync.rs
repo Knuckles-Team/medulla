@@ -28,6 +28,18 @@ const INVOICE: &str = include_str!(
     "../../../../../medulla-core/tests/fixtures/process_equivalence/invoice-approval.bpmn"
 );
 
+/// The native-graph system of record row for the synced class: `SourceSync` refuses a class with
+/// no `system_of_record` row (MEDULLA-SRC-AUTH-R012.6, SYNC_NO_SYSTEM_OF_RECORD), and the shared
+/// fixture declares only the federated secondary.
+const SYSTEM_OF_RECORD: &str = "
+@prefix vg: <https://knuckles-team.github.io/ontology/virtual-graph#> .
+@prefix kg: <https://knuckles-team.github.io/ontology/core#> .
+@prefix ex: <urn:eg:fixture:process-sync:> .
+ex:process-model-sor a vg:SourceAuthority ; vg:authoritativeSource vg:NativeGraph ;
+    vg:authorityFor kg:ProcessModel ; vg:authorityRank 1 ; vg:authorityContract \"virtual-graph\" ;
+    vg:recordRole \"system_of_record\" .
+";
+
 /// One definition as the process engine connector delivers it.
 fn definition(revision: &str, document: &str) -> Value {
     json!({
@@ -48,7 +60,7 @@ fn spec() -> SyncSpec {
         key_field: "model_key",
         contract_class: "urn:ProcessModel",
         operation: "export_definitions",
-        authority: AUTHORITY.to_string(),
+        authority: format!("{AUTHORITY}{SYSTEM_OF_RECORD}"),
         scope: Some(SCOPE),
         row_id: |record| {
             format!(
