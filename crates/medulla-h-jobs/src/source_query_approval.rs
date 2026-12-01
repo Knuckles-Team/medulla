@@ -81,6 +81,31 @@ pub async fn try_handle(ctx: HandleContext<'_>, method: Method) -> Result<Respon
     )
 }
 
+/// The `unauthorized` refusal of an approval, carrying the typed code of the underlying refusal
+/// (`ACCESS_DENIED`, `SOURCE_BINDING_MISMATCH`, ...) so the caller sees which check refused. Only
+/// the leading code token of `cause` is kept: the detail may name a source and never rides in the
+/// reply (MEDULLA-FEDERATED-QUERY-R085.2, R085.7).
+fn unauthorized(
+    query: &medulla_result_types::source_query::SourceQueryRequest,
+    cause: &str,
+) -> String {
+    let code = cause
+        .split(':')
+        .next()
+        .map(str::trim)
+        .filter(|code| {
+            !code.is_empty()
+                && code
+                    .bytes()
+                    .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
+        })
+        .unwrap_or("UNTYPED");
+    format!(
+        "{} [refused by {code}]",
+        approval_refusal(SourceQueryError::Unauthorized, query)
+    )
+}
+
 /// The checks of an approval, in order, before any commit. Every refusal replies in the
 /// `SourceQueryFailure` shape of R085.7 (failed step `approval`).
 pub async fn admit_source_query(
@@ -108,7 +133,7 @@ pub async fn admit_source_query(
         .map_err(|kind| approval_refusal(kind, &request.query))?;
     // (2) The source is registered and its durable approval still holds.
     let carrier = CarrierAuthority::from_verified(verified)
-        .map_err(|_| approval_refusal(SourceQueryError::Unauthorized, &request.query))?;
+        .map_err(|cause| unauthorized(&request.query, &cause))?;
     {
         let state = ctx.state.read().await;
         let store = state.agent_library();
@@ -121,7 +146,7 @@ pub async fn admit_source_query(
         state
             .foreign_sources()
             .verify_registered_for(&carrier, store, source_approval, &request.query.source_ref)
-            .map_err(|_| approval_refusal(SourceQueryError::Unauthorized, &request.query))?;
+            .map_err(|cause| unauthorized(&request.query, &cause))?;
     }
     // (3) to (5) The request is pinned to the approved contract, revision and snapshot.
     if !request.query.is_pinned_to(
@@ -136,7 +161,7 @@ pub async fn admit_source_query(
     }
     // (6) The admission is derived from the verified context, never from the wire.
     let authority = source_query_authority(verified, ctx.graph_name)
-        .map_err(|_| approval_refusal(SourceQueryError::Unauthorized, &request.query))?;
+        .map_err(|cause| unauthorized(&request.query, &cause))?;
     let invalid = || approval_refusal(SourceQueryError::InvalidQuery, &request.query);
     let approval_id = Digest256::framed(
         b"eg/source-query-approval-id/v1",
