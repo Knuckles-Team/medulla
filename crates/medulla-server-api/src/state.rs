@@ -639,6 +639,23 @@ impl ServerState {
         });
         isolation
     }
+
+    /// The same isolation with every one of `agent_ids` registered as a System-role agent: a
+    /// fixture whose second principal must hold admin capability too (a write-back approver).
+    #[doc(hidden)]
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn test_isolation_for(agent_ids: impl IntoIterator<Item = String>) -> IsolationLayer {
+        let mut isolation = IsolationLayer::new();
+        for agent_id in agent_ids {
+            isolation.register_agent(medulla_identity_core_types::acl::AgentIdentity {
+                agent_id,
+                role: medulla_identity_core_types::acl::AgentRole::System,
+                teams: Vec::new(),
+                roles: Vec::new(),
+            });
+        }
+        isolation
+    }
 }
 
 impl medulla_kernel::kernel::persistence::ResidentProjectionHost for ServerState {

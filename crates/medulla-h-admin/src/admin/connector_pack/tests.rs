@@ -72,6 +72,8 @@ const SECRET: &str = "connector-pack-served-fixture-secret"; // sanitizer:ignore
 pub(in crate::admin) const TENANT: &str = "tenant-shared";
 /// The System-role agent the harness isolation registers.
 pub(in crate::admin) const ADMIN: &str = "pack-served-admin";
+/// The second System-role agent the harness isolation registers: it approves what ADMIN queued.
+pub(in crate::admin) const SECOND_APPROVER: &str = "pack-served-second-approver";
 
 /// One served engine over a private persist directory.
 pub(in crate::admin) struct Served {
@@ -90,10 +92,11 @@ fn next_id() -> u64 {
 impl Served {
     pub(in crate::admin) fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let mut state = medulla_server::seams_install::new_state_for_test(
-            SECRET,
-            ServerState::test_isolation(ADMIN),
-        );
+        // The second write-back approver (MEDULLA-DECISION-ENGINE-R615.3) holds admin capability
+        // like the admin: the approve op is gated on `admin:decision-head`.
+        let isolation =
+            ServerState::test_isolation_for([ADMIN.to_string(), SECOND_APPROVER.to_string()]);
+        let mut state = medulla_server::seams_install::new_state_for_test(SECRET, isolation);
         state.persist_dir = Some(dir.path().to_string_lossy().into_owned());
         let blob_dir = dir.path().join("blob");
         std::fs::create_dir_all(&blob_dir).unwrap();

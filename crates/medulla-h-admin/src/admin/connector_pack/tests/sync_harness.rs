@@ -363,7 +363,7 @@ impl SyncHarness {
         let key = unique("writeback");
         let response = if approver {
             self.served
-                .call_as("pack-served-second-approver", &["*"], &key, method)
+                .call_as(super::SECOND_APPROVER, &["*"], &key, method)
                 .await
         } else {
             self.served.call(&key, method).await
