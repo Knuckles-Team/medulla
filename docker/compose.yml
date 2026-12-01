@@ -21,12 +21,10 @@ services:
     environment:
       # REQUIRED — the server refuses to start without an auth secret.
       - GRAPH_SERVICE_AUTH_SECRET=${GRAPH_SERVICE_AUTH_SECRET:?set a secret, e.g. openssl rand -hex 32}
-      # This recipe publishes the RPC port on host loopback only. Routable
-      # deployments must replace this compatibility acknowledgement with
-      # GRAPH_SERVICE_TLS_CERT / _KEY (and optional _CLIENT_CA).
+      # Production: use TLS by providing GRAPH_SERVICE_TLS_CERT / _KEY.
       # DEV-ONLY: MEDULLA_ALLOW_PLAINTEXT_TCP allows TLS-free connections.
       # Remove before production — use TLS instead.
-      - MEDULLA_ALLOW_PLAINTEXT_TCP=true
+      # MEDULLA_ALLOW_PLAINTEXT_TCP=true
       # Metrics must bind the container interface for Docker publishing. Both
       # auxiliary-listener keys acknowledge that the host publication below is
       # loopback-only; do not reuse this pair with a routable host publication.
