@@ -57,23 +57,33 @@ fn load_server_private_key(path: &str) -> std::io::Result<PrivateKeyDer<'static>
             "server TLS private key unavailable",
         )
     })?;
+    // Check that the file is not world-readable (Unix 0o077 or Windows other-read).
+    // This is a best-effort check; TLS file permissions are the operator's
+    // responsibility, but we catch clearly insecure configurations at runtime.
+    let meta = file.metadata().map_err(|_| {
+        Error::new(
+            ErrorKind::InvalidInput,
+            "server TLS private key unavailable",
+        )
+    })?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mode = file
-            .metadata()
-            .map_err(|_| {
-                Error::new(
-                    ErrorKind::InvalidInput,
-                    "server TLS private key unavailable",
-                )
-            })?
-            .permissions()
-            .mode();
-        if mode & 0o077 != 0 {
+        if meta.permissions().mode() & 0o077 != 0 {
             return Err(Error::new(
                 ErrorKind::PermissionDenied,
-                "server TLS private key permissions are too broad",
+                "server TLS private key permissions are too broad (not owner-only)",
+            ));
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        // Reject if "other" read permission is set (0o004 equivalent).
+        if meta.mode() & 0o004 != 0 {
+            return Err(Error::new(
+                ErrorKind::PermissionDenied,
+                "server TLS private key permissions are too broad (not owner-only)",
             ));
         }
     }
