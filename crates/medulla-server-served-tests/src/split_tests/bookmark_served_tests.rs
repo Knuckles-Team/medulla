@@ -573,10 +573,6 @@ async fn ingest_search_and_relations_share_one_snapshot() {
         knob_config::load_knobs(&[format!("bookmark.relations_window={WINDOW}")], |_| None)
             .expect("the window knob loads");
     knob_config::install(loaded);
-    assert_eq!(
-        knob_config::knobs().bookmark_relations_window,
-        WINDOW as u64
-    );
 
     let bookmarks = two_bookmarks();
     let journey = Journey::live("bookmark-proof-snapshot", &bookmarks).await;

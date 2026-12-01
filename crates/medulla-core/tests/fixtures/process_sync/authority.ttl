@@ -26,6 +26,11 @@ ex:process-models a vg:VirtualMapping ; vg:mapsContract ex:engine-contract ;
     vg:hasPredicateFieldPair ex:process-model-name .
 ex:process-model-name a vg:PredicateFieldPair ; vg:predicate rdfs:label ; vg:field "process-definition.name" .
 
+# System-of-record authority: the native graph is the system of record for ProcessModel.
+ex:native-graph-sor a vg:SourceAuthority ; vg:authoritativeSource vg:NativeGraph ;
+    vg:authorityFor kg:ProcessModel ; vg:authorityRank 1 ; vg:authorityContract "virtual-graph" ;
+    vg:recordRole "system_of_record" .
+
 ex:decision-logic a vg:VirtualMapping ; vg:mapsContract ex:engine-contract ;
     vg:mapsOntologyClass kg:DecisionLogic ; vg:mapsEntity "decision-definition" ;
     vg:keyField "decision-definition.id" ; vg:approved true ;

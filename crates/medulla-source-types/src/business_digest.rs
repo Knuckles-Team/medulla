@@ -21,12 +21,11 @@ pub const DIGEST_CHANGED_SINCE: &str = "digest.changed_since";
 /// `digest.pending_approvals`: the `:ApprovalRequest` nodes awaiting a role the person holds
 /// through a `:RoleAssignment`, largest amount first.
 const PENDING_APPROVALS_TEXT: &str = "MATCH (:Person) WHERE id = $person \
-|> TRAVERSE <-[:assigneePerson]- \
+>| TRAVERSE <-[:assigneePerson]- \
 |> TRAVERSE -[:assignedRole]-> \
 |> TRAVERSE <-[:requestRequiredRole]- \
 |> WHERE requestStatus = 'pending' \
-|> ORDER BY requestAmountMinor DESC \
-|> RETURN requestActionKind, requestAmountMinor, valid_from";
+|> ORDER BY requestAmountMinor DESC";
 
 /// `digest.overdue`: the `:ObligationInstance` nodes (tax returns included) still open or
 /// overdue and due before `$as_of_date`.

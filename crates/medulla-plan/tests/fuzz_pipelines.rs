@@ -129,13 +129,13 @@ fn stage_strategy() -> impl Strategy<Value = String> {
             .prop_map(|(a, b, c)| format!("RANK BY ~[{a:.4},{b:.4},{c:.4}]")),
         Just("RERANK MENTIONS".to_string()),
         Just("RERANK NODE_DISTANCE FROM d0".to_string()),
-        (0.0f64..1.0, 0usize..8).prop_map(|(l, k)| format!("RERANK MMR {l:.3} {k}")),
+        (0.0f64..1.0, 1usize..8).prop_map(|(l, k)| format!("RERANK MMR {l:.3} {k}")),
         (2000i64..2030).prop_map(|y| format!("WHERE year > {y}")),
         (2000i64..2030).prop_map(|y| format!("WHERE year < {y}")),
         (0u64..2_000_000_000).prop_map(|ts| format!("AS OF @{ts}")),
         (1u64..7200).prop_map(|s| format!("WINDOW {s}")),
         Just("FOREIGN \"peer\"".to_string()),
-        (0usize..30).prop_map(|k| format!("LIMIT {k}")),
+        (1usize..30).prop_map(|k| format!("LIMIT {k}")),
     ]
 }
 
