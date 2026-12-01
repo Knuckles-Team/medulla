@@ -1091,6 +1091,9 @@ async fn approved_source(served: &Served, connector: &str) -> ApprovedSource {
 /// The scope the dedicated source-query issuer requires.
 #[cfg(feature = "federation-sql")]
 const APPROVE_SCOPE: &str = "source:approve-query";
+/// The approving principal also reads the source it approves: `verify_registered_for` requires read
+/// authority on the registered binding (MEDULLA-FEDERATED-QUERY-R085.2 admission step 2).
+const READ_SCOPE: &str = "kg:read";
 
 #[cfg(feature = "federation-sql")]
 fn source_query(
@@ -1141,7 +1144,7 @@ async fn issue_source_query(
         served
             .call_as(
                 ADMIN,
-                &[APPROVE_SCOPE],
+                &[APPROVE_SCOPE, READ_SCOPE],
                 key,
                 medulla_protocol_types::protocol::Method::ApproveSourceQuery {
                     request: Box::new(
@@ -1186,8 +1189,12 @@ async fn verify_source_query(
     key: &str,
     check: medulla_result_types::source_query::SourceQueryApprovalCheck,
 ) -> medulla_protocol_types::protocol::Response {
+    // The verifier presents the scopes the approval was issued under: the stored grant binds the
+    // carrier authority digest, which covers the scope set (R085.2, R085.3 step 6).
     served
-        .call(
+        .call_as(
+            ADMIN,
+            &[APPROVE_SCOPE, READ_SCOPE],
             key,
             medulla_protocol_types::protocol::Method::VerifySourceQueryApproval {
                 request: Box::new(check),
@@ -1726,10 +1733,13 @@ async fn uql_joins_two_approved_sources_in_one_query() {
     let other_tenant = served
         .call_verified_as_tenant("tenant-other", &["*"], uql(executions.clone()))
         .await;
+    // The response splits the typed code from its detail.
+    let other_detail = other_tenant.error_detail.clone().unwrap_or_default();
     let other_error = refused("another tenant's foreign executions", other_tenant);
+    assert_eq!(other_error, "ACCESS_DENIED");
     assert!(
-        other_error.contains("ACCESS_DENIED: foreign read belongs to another owner"),
-        "{other_error}"
+        other_detail.contains("foreign read belongs to another owner"),
+        "{other_detail}"
     );
 
     // Two sources from two opened executions join in one served `Method::Uql`.
