@@ -6,6 +6,13 @@
 //! the caller IS the trusted party; there is no network boundary to authenticate).
 //! Core ops are plain method calls.
 //!
+//! ⚠️ **Security warning:** The embedded transport drops all network-level security
+//! (HMAC auth, ACL isolation, tenant isolation, RBAC, RLS).  If the graph file is
+//! loaded from an untrusted source or the caller is not fully trusted, consider
+//! using `strict: true` in `EmbeddedOptions` to re-enable structural validation.
+//! For production deployments with untrusted data, always use the out-of-process
+//! server with `auth_mode=authenticated` or `auth_mode=oidc`.
+//!
 //! ## One core, two transports
 //!
 //! This is the *embedded* transport over the SAME engine core the out-of-process

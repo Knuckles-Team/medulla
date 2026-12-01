@@ -25,7 +25,9 @@ services:
       # deployments must replace this compatibility acknowledgement with
       # GRAPH_SERVICE_TLS_CERT / _KEY (and optional _CLIENT_CA).
       - GRAPH_SERVICE_TCP_ADDR=0.0.0.0:9100
-      - MEDULLA_ALLOW_PLAINTEXT_TCP=true
+      # WARNING: PLAINTEXT TCP — this compose example is for local development only.
+      # Production deployments MUST use TLS via GRAPH_SERVICE_TLS_CERT / GRAPH_SERVICE_TLS_KEY.
+      - MEDULLA_ALLOW_PLAINTEXT_TCP=true  # DEV-ONLY: remove before production deployment
       # Metrics must bind the container interface for Docker publishing. Both
       # auxiliary-listener keys acknowledge that the host publication below is
       # loopback-only; do not reuse this pair with a routable host publication.
