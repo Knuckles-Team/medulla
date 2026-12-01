@@ -880,6 +880,7 @@ async fn publish_native(
     served: &Served,
     key: &str,
     draft: medulla_agent_types::agent_component::AgentComponentDraft,
+    body: Option<medulla_agent_types::agent_component::ComponentBody>,
 ) {
     let mut publish_context = super::context(key);
     publish_context.principal = super::persistence_id(ADMIN);
@@ -895,7 +896,7 @@ async fn publish_native(
                             context: publish_context,
                             component: draft,
                             evaluation_receipt_digest: None,
-                            body: None,
+                            body,
                         },
                     ),
                 },
@@ -920,6 +921,7 @@ async fn native_component_event_projects() {
         &served,
         "native:tool",
         medulla_persistence_records::agent_component::test_component_draft(TENANT, "tool:dep"),
+        None,
     )
     .await;
     let store = served.state.write().await.ensure_agent_library().unwrap();
@@ -932,19 +934,32 @@ async fn native_component_event_projects() {
         "prompt:greeting",
     );
     prompt.kind = AgentComponentKind::SystemPrompt;
+    // A pinned system prompt publishes with its blueprint body (MEDULLA-TYPED-PACKS-R002.9):
+    // the body's SHA-256 is the pin and the content digest.
+    let blueprint = r#"{"task":"greet","schema_revision":1}"#;
+    let blueprint_sha = medulla_types::contract::Digest256::sha256(blueprint.as_bytes()).to_hex();
     prompt.facts = AgentComponentFacts::SystemPrompt {
         prompt_mode: PromptMode::Static,
         token_estimate: 128,
         variables: Vec::new(),
-        body_sha256: Some("a".repeat(64)),
+        body_sha256: Some(blueprint_sha.clone()),
         schema_revision: Some(PROMPT_SCHEMA_REVISION),
     };
+    prompt.content_digest = format!("sha256:{blueprint_sha}");
     prompt.requires = vec![ComponentDependency {
         component_id: "tool:dep".to_string(),
         kind: AgentComponentKind::Tool,
         definition_digest: dependency.definition_digest.clone(),
     }];
-    publish_native(&served, "native:prompt", prompt).await;
+    publish_native(
+        &served,
+        "native:prompt",
+        prompt,
+        Some(medulla_agent_types::agent_component::ComponentBody::PromptBlueprint(
+            blueprint.to_string(),
+        )),
+    )
+    .await;
 
     let subscribed = AtomicBool::new(false);
     assert!(
@@ -977,7 +992,7 @@ async fn native_component_event_projects() {
         has("prompt-revision:prompt%3Agreeting:1") && has("#PromptRevision"),
         "the prompt revision node is projected: {projected:?}"
     );
-    assert!(has(&"a".repeat(64)), "the body pin is projected");
+    assert!(has(&blueprint_sha), "the body pin is projected");
     assert!(
         has("#requires") && has("#ComponentRef") && has(&dependency.definition_digest),
         "the dependency is linked with its pinned digest: {projected:?}"
