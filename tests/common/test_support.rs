@@ -3,8 +3,18 @@
 #![allow(dead_code)]
 
 use std::sync::Arc;
+use std::sync::Once;
 
-use super::install_rustls_provider_once;
+/// Install the rustls crypto provider once, globally. Required because
+/// `reqwest` is built with `rustls-no-provider` (workspace Cargo.toml) and needs
+/// a provider before its first use.  The `ring` backend mirrors the provider
+/// already linked by `federation`/`ureq`/`tokio-rustls`.
+static INSTALL_RUSTLS: Once = Once::new();
+pub(crate) fn install_rustls_provider_once() {
+    INSTALL_RUSTLS.call_once(|| {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    });
+}
 
 use medulla_core::registry::GraphRegistry;
 use medulla_isolation::isolation::IsolationLayer;
@@ -385,6 +395,9 @@ pub fn commons_request(auth_secret: &str, id: u64, method: Method) -> Request {
 }
 
 pub fn fresh_dir(prefix: &str) -> std::path::PathBuf {
+    // Install the rustls crypto provider early, before reqwest::Client construction.
+    // Required because `reqwest` is built with `rustls-no-provider` (workspace Cargo.toml).
+    install_rustls_provider_once();
     // Two tests of one binary can start in the same clock tick; the sequence keeps each
     // test's redb startup directory (and its lock) its own.
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

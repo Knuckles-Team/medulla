@@ -92,9 +92,10 @@ pub fn rank_op(ctx: &PlanCtx, query: &[f32], input: RowSet) -> Result<RowSet, St
 /// `Limit k`, so only the top `k` of the ranking is ever read.
 pub(crate) fn rank_then_limit(ops: &[Op], at: usize) -> Option<(&[f32], usize)> {
     match (ops.get(at)?, ops.get(at + 1)?) {
-        // Combine only when k > 0: Limit 0 after Rank is valid but does not benefit from
+        // Combine only when k > 0: Limit 0 after Rank is valid but doesn't benefit from
         // the combined path (it would return an empty RowSet), and `rank_top` rejects
-        // `Some(0)` as "malformed top-0 rank".  Let the separate ops run.
+        // `Some(0)` as "malformed top-0 rank".  Let the separate ops run so that the
+        // rank produces rows and the trailing Limit(0) returns empty.
         (Op::Rank { query }, Op::Limit { k }) if *k > 0 => Some((query.as_slice(), *k)),
         _ => None,
     }
