@@ -5139,6 +5139,7 @@ dependencies = [
  "medulla-query-types",
  "medulla-rdf",
  "medulla-reasoner",
+ "medulla-result-freshness",
  "medulla-result-types",
  "medulla-semantic-index",
  "medulla-shacl",
@@ -5632,6 +5633,7 @@ dependencies = [
  "medulla-reasoner",
  "medulla-resource",
  "medulla-resource-store",
+ "medulla-result-freshness",
  "medulla-result-types",
  "medulla-retrieval",
  "medulla-semantic-index",
@@ -6981,6 +6983,7 @@ dependencies = [
  "medulla-protocol-types",
  "medulla-query-cache",
  "medulla-query-types",
+ "medulla-result-freshness",
  "medulla-result-types",
  "medulla-retrieval",
  "medulla-semantic-index",
@@ -7880,6 +7883,7 @@ dependencies = [
  "medulla-modality",
  "medulla-mutation-types",
  "medulla-query-types",
+ "medulla-result-freshness",
  "medulla-result-types",
  "medulla-source-types",
  "medulla-types",
@@ -8277,6 +8281,17 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
+]
+
+[[package]]
+name = "medulla-result-freshness"
+version = "0.1.0"
+dependencies = [
+ "medulla-types",
+ "medulla-workspace-hack",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
