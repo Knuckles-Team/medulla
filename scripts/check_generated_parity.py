@@ -672,6 +672,20 @@ def cmp_enum(d, name):
             f"extra variant {w}" for w in sorted(have - want)
         ]
     u = py_union_variants(name)
+    if (
+        u is None
+        and not si["tag"]
+        and not si["content"]
+        and name in PY_CLASSES
+        and PY_CLASSES[name]["kind"] == "model"
+    ):
+        # An externally tagged enum serializes a payload variant as a single-key
+        # object `{variant: payload}`. Python mirrors that as a model whose fields
+        # are exactly those variant keys (one optional-free key per variant when the
+        # enum has one variant, a union of such models otherwise).
+        keys = set(PY_CLASSES[name]["fields"])
+        if len(vs) == 1 and not allunit and keys == want:
+            return []
     if u is None:
         return (
             ["no python definition"]
@@ -811,13 +825,6 @@ ALLOWED = {
             r"(accepted|conflict_retained|resolved|observed|acknowledged)"
             r": extra field warnings"
         ],
-    ),
-    "StrategyKind": (
-        "Rust `StrategyKind` is an externally tagged enum with one variant, "
-        "`DollarCostAverageFixedAmount`; the generated Python model is the "
-        "single-key object that variant serializes to, so the two are "
-        "wire-identical",
-        [r"python is a model but rust is enum"],
     ),
     "SyncReceipt": (
         "Rust `SyncReceipt` is a struct flattening `SyncOutcome` plus `warnings`; "
