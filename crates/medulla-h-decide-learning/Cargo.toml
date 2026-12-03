@@ -20,6 +20,7 @@ medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
+medulla-decision-knowledge-flag = { path = "../medulla-decision-knowledge-flag" }
 medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
@@ -109,6 +110,7 @@ medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types", features = ["test-support"] }
 medulla-decision-program-types = { path = "../medulla-decision-program-types", features = ["test-support"] }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types", features = ["test-support"] }
+medulla-decision-knowledge-flag = { path = "../medulla-decision-knowledge-flag" }
 medulla-decision-types = { path = "../medulla-decision-types", features = ["test-support"] }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-persistence = { path = "../medulla-persistence", features = ["test-support"] }

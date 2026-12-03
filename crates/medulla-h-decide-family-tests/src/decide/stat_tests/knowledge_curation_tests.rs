@@ -36,11 +36,11 @@ use {
     medulla_decision_policy_types::loops::LoopOp, medulla_decision_policy_types::loops::LoopView,
 };
 use {
-    medulla_decision_statistical_types::knowledge_flag::FlagKind,
-    medulla_decision_statistical_types::knowledge_flag::FlagState,
-    medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagList,
-    medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagOp,
-    medulla_decision_statistical_types::knowledge_flag::KnowledgeKind,
+    medulla_decision_knowledge_flag::knowledge_flag::FlagKind,
+    medulla_decision_knowledge_flag::knowledge_flag::FlagState,
+    medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagList,
+    medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagOp,
+    medulla_decision_knowledge_flag::knowledge_flag::KnowledgeKind,
 };
 
 const GRAPH: &str = "__commons__";
@@ -168,7 +168,7 @@ async fn raise(
     .await
     .expect("raises");
     commit(core, &write);
-    let receipt: medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagReceipt =
+    let receipt: medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagReceipt =
         reply(&write);
     receipt.flag.flag_id
 }

@@ -454,7 +454,7 @@ pub const KNOWLEDGE_FLAG_CHART: &str = "knowledge_flag";
 pub fn flag_statechart_def() -> StatechartDef {
     machine_statechart_def(
         KNOWLEDGE_FLAG_CHART,
-        &medulla_decision_statistical_types::knowledge_flag::KNOWLEDGE_FLAG_MACHINE,
+        &medulla_decision_knowledge_flag::knowledge_flag::KNOWLEDGE_FLAG_MACHINE,
     )
 }
 
@@ -1010,7 +1010,7 @@ mod tests {
     // spec: MEDULLA-DECISION-ENGINE-R708.2
     #[test]
     fn flag_chart_matches_the_edge_table() {
-        use medulla_decision_statistical_types::knowledge_flag::KNOWLEDGE_FLAG_MACHINE;
+        use medulla_decision_knowledge_flag::knowledge_flag::KNOWLEDGE_FLAG_MACHINE;
         use medulla_types::transition_refused::{MachineEvent, MachineState};
         let chart = flag_statechart_def();
         assert!(validate(&chart).is_ok(), "the chart is well formed");

@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use medulla_decision_statistical_types::knowledge_flag::target_form;
+use medulla_decision_knowledge_flag::knowledge_flag::target_form;
 use medulla_types::refusal_code::RefusalCode;
 use {
     medulla_decision_policy_types::correction::CorrectionSource,

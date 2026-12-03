@@ -4929,6 +4929,7 @@ dependencies = [
  "medulla-agent-types",
  "medulla-catalog-types",
  "medulla-decision-friction",
+ "medulla-decision-knowledge-flag",
  "medulla-decision-policy-types",
  "medulla-decision-program-types",
  "medulla-decision-statistical-types",
@@ -5233,6 +5234,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "medulla-decision-knowledge-flag"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "medulla-types",
+ "medulla-workspace-hack",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "medulla-decision-memory"
 version = "0.1.0"
 dependencies = [
@@ -5302,6 +5315,7 @@ dependencies = [
  "base64 0.23.1",
  "hex",
  "medulla-agent-types",
+ "medulla-decision-knowledge-flag",
  "medulla-decision-statistical-types",
  "medulla-query-types",
  "medulla-source-types",
@@ -5400,6 +5414,7 @@ version = "0.1.0"
 dependencies = [
  "medulla-agent-types",
  "medulla-ann",
+ "medulla-decision-knowledge-flag",
  "medulla-decision-outcome-types",
  "medulla-decision-policy-types",
  "medulla-decision-program-types",
@@ -5426,6 +5441,7 @@ dependencies = [
  "medulla-catalog-source-types",
  "medulla-catalog-types",
  "medulla-decision-friction",
+ "medulla-decision-knowledge-flag",
  "medulla-decision-policy-types",
  "medulla-decision-program-types",
  "medulla-decision-statistical-types",
@@ -5537,6 +5553,7 @@ dependencies = [
  "medulla-cypher",
  "medulla-decision-adapter",
  "medulla-decision-friction",
+ "medulla-decision-knowledge-flag",
  "medulla-decision-memory",
  "medulla-decision-outcome-types",
  "medulla-decision-policy",
@@ -6139,6 +6156,7 @@ dependencies = [
  "medulla-compute-assemble",
  "medulla-decision-adapter",
  "medulla-decision-friction",
+ "medulla-decision-knowledge-flag",
  "medulla-decision-memory",
  "medulla-decision-outcome-types",
  "medulla-decision-policy-types",
@@ -6256,6 +6274,7 @@ dependencies = [
  "medulla-agent-types",
  "medulla-core",
  "medulla-decision-friction",
+ "medulla-decision-knowledge-flag",
  "medulla-decision-memory",
  "medulla-decision-outcome-types",
  "medulla-decision-policy",
@@ -6310,6 +6329,7 @@ dependencies = [
  "medulla-agent-types",
  "medulla-compute-assemble",
  "medulla-decision-adapter",
+ "medulla-decision-knowledge-flag",
  "medulla-decision-memory",
  "medulla-decision-outcome-types",
  "medulla-decision-policy",
@@ -7846,6 +7866,7 @@ dependencies = [
  "medulla-catalog-source-types",
  "medulla-catalog-types",
  "medulla-decision-friction",
+ "medulla-decision-knowledge-flag",
  "medulla-decision-outcome-types",
  "medulla-decision-policy-types",
  "medulla-decision-program-types",
@@ -8138,6 +8159,7 @@ dependencies = [
  "medulla-compute-assemble",
  "medulla-core",
  "medulla-decision-friction",
+ "medulla-decision-knowledge-flag",
  "medulla-decision-outcome-types",
  "medulla-decision-policy-types",
  "medulla-decision-program-types",
@@ -9765,6 +9787,7 @@ dependencies = [
  "medulla-compute-assemble",
  "medulla-core",
  "medulla-decision-friction",
+ "medulla-decision-knowledge-flag",
  "medulla-decision-outcome-types",
  "medulla-decision-policy-types",
  "medulla-decision-program-types",

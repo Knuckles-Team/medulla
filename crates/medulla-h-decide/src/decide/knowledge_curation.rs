@@ -80,9 +80,9 @@ mod served {
         medulla_decision_policy_types::knowledge_curation::CURATION_ROLE_REQUIRED,
     };
     use {
-        medulla_decision_statistical_types::knowledge_flag::FlagState,
-        medulla_decision_statistical_types::knowledge_flag::KnowledgeFlag,
-        medulla_decision_statistical_types::knowledge_flag::KnowledgeKind,
+        medulla_decision_knowledge_flag::knowledge_flag::FlagState,
+        medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlag,
+        medulla_decision_knowledge_flag::knowledge_flag::KnowledgeKind,
     };
     use {
         medulla_decision_stats_records::decision::knowledge_curation::check_contradictions,

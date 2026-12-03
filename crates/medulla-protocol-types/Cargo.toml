@@ -32,6 +32,7 @@ medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-friction = { path = "../medulla-decision-friction" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
+medulla-decision-knowledge-flag = { path = "../medulla-decision-knowledge-flag" }
 medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-result-types = { path = "../medulla-result-types" }
@@ -53,7 +54,7 @@ asr-native = ["medulla-query-types/asr-native"]
 blob = ["medulla-types/blob"]
 broker = ["medulla-types/broker"]
 compute-dist = ["medulla-types/compute-dist", "medulla-result-types/compute-dist"]
-contract-schema = ["dep:schemars", "medulla-types/contract-schema", "medulla-identity-core-types/contract-schema", "medulla-identity-types/contract-schema", "medulla-query-types/contract-schema", "medulla-catalog-source-types/contract-schema", "medulla-catalog-types/contract-schema", "medulla-identity-core-types/contract-schema", "medulla-identity-types/contract-schema", "medulla-mutation-types/contract-schema", "medulla-index-types/contract-schema", "medulla-result-types/contract-schema", "medulla-agent-types/contract-schema", "medulla-work-types/contract-schema", "medulla-source-types/contract-schema", "medulla-decision-policy-types/contract-schema", "medulla-decision-program-types/contract-schema", "medulla-decision-statistical-types/contract-schema", "medulla-decision-types/contract-schema", "medulla-decision-outcome-types/contract-schema", "medulla-finance-types/contract-schema", "medulla-ingestion-types/contract-schema", "medulla-decision-friction/contract-schema"]
+contract-schema = ["dep:schemars", "medulla-types/contract-schema", "medulla-identity-core-types/contract-schema", "medulla-identity-types/contract-schema", "medulla-query-types/contract-schema", "medulla-catalog-source-types/contract-schema", "medulla-catalog-types/contract-schema", "medulla-identity-core-types/contract-schema", "medulla-identity-types/contract-schema", "medulla-mutation-types/contract-schema", "medulla-index-types/contract-schema", "medulla-result-types/contract-schema", "medulla-agent-types/contract-schema", "medulla-work-types/contract-schema", "medulla-source-types/contract-schema", "medulla-decision-policy-types/contract-schema", "medulla-decision-program-types/contract-schema", "medulla-decision-statistical-types/contract-schema", "medulla-decision-types/contract-schema", "medulla-decision-outcome-types/contract-schema", "medulla-finance-types/contract-schema", "medulla-ingestion-types/contract-schema", "medulla-decision-friction/contract-schema", "medulla-decision-knowledge-flag/contract-schema"]
 cost = ["medulla-types/cost"]
 datascience = ["medulla-types/datascience", "medulla-query-types/datascience", "medulla-result-types/datascience", "medulla-finance-types/datascience"]
 epistemic = ["query", "medulla-types/epistemic", "medulla-query-types/epistemic"]
@@ -89,6 +90,7 @@ medulla-decision-policy-types = { path = "../medulla-decision-policy-types", fea
 medulla-decision-program-types = { path = "../medulla-decision-program-types", features = ["test-support"] }
 medulla-decision-friction = { path = "../medulla-decision-friction" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types", features = ["test-support"] }
+medulla-decision-knowledge-flag = { path = "../medulla-decision-knowledge-flag" }
 medulla-decision-types = { path = "../medulla-decision-types", features = ["test-support"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }

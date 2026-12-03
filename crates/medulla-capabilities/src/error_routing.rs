@@ -2979,7 +2979,7 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
     if id == "KnowledgeFlag" {
         // MEDULLA-DECISION-ENGINE-R708.4: the flag refusal table.
         codes.extend(
-            medulla_decision_statistical_types::knowledge_flag::REFUSALS
+            medulla_decision_knowledge_flag::knowledge_flag::REFUSALS
                 .iter()
                 .map(|code| code.as_str()),
         );

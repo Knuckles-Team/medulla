@@ -327,7 +327,7 @@ pub fn module_tables() -> Vec<(&'static str, Vec<RefusalCode>)> {
         // MEDULLA-DECISION-ENGINE-R702.4: the served correction refusals.
         ("correction", medulla_decision_policy_types::correction::REFUSALS.to_vec()),
         // MEDULLA-DECISION-ENGINE-R708.4: the knowledge flag refusals.
-        ("knowledge_flag", medulla_decision_statistical_types::knowledge_flag::REFUSALS.to_vec()),
+        ("knowledge_flag", medulla_decision_knowledge_flag::knowledge_flag::REFUSALS.to_vec()),
         // MEDULLA-DECISION-ENGINE-R710.4: the friction report refusals.
         ("friction", medulla_decision_friction::friction::REFUSALS.to_vec()),
         // MEDULLA-DECISION-ENGINE-R711.4: the skill evaluation refusals.

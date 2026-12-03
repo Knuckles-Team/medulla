@@ -285,6 +285,7 @@ units = [
   "medulla-decision-program-types",
   "medulla-decision-friction",
   "medulla-decision-statistical-types",
+  "medulla-decision-knowledge-flag",
   "medulla-decision-types",
   "medulla-finance-types",
   "medulla-identity-core-types",

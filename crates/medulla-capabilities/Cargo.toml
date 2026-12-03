@@ -64,6 +64,7 @@ medulla-decision-policy-types = { path = "../medulla-decision-policy-types", fea
 medulla-decision-program-types = { path = "../medulla-decision-program-types", features = ["test-support"] }
 medulla-decision-friction = { path = "../medulla-decision-friction" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types", features = ["test-support"] }
+medulla-decision-knowledge-flag = { path = "../medulla-decision-knowledge-flag" }
 medulla-decision-types = { path = "../medulla-decision-types", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 tempfile = "3"
@@ -165,7 +166,7 @@ asr-native = ["medulla-query-types/asr-native", "medulla-protocol-types/asr-nati
 viz = ["medulla-query-types/viz", "medulla-protocol-types/viz"]
 # MEDULLA-DECISION-ENGINE-R054.1: the decision-contract ontology generator
 # (`decision_ontology`) reads the decision types' JSON schemas.
-contract-schema = ["dep:schemars", "dep:regex", "medulla-decision-policy-types/contract-schema", "medulla-decision-program-types/contract-schema", "medulla-decision-statistical-types/contract-schema", "medulla-decision-types/contract-schema", "medulla-protocol-types/contract-schema", "medulla-protocol-types/test-support", "medulla-decision-friction/contract-schema"]
+contract-schema = ["dep:schemars", "dep:regex", "medulla-decision-policy-types/contract-schema", "medulla-decision-program-types/contract-schema", "medulla-decision-statistical-types/contract-schema", "medulla-decision-types/contract-schema", "medulla-protocol-types/contract-schema", "medulla-protocol-types/test-support", "medulla-decision-friction/contract-schema", "medulla-decision-knowledge-flag/contract-schema"]
 
 [dependencies]
 # The served method catalog (MEDULLA-CONTRACT-R057) renders as JSON.
@@ -176,6 +177,7 @@ medulla-decision-policy-types = { path = "../medulla-decision-policy-types", fea
 medulla-decision-program-types = { path = "../medulla-decision-program-types", features = ["wire-contract"] }
 medulla-decision-friction = { path = "../medulla-decision-friction" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types", features = ["wire-contract"] }
+medulla-decision-knowledge-flag = { path = "../medulla-decision-knowledge-flag" }
 medulla-decision-types = { path = "../medulla-decision-types", features = ["wire-contract"] }
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["wire-contract"] }
 medulla-agent-types = { path = "../medulla-agent-types", features = ["wire-contract"] }
