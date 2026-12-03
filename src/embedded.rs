@@ -6,6 +6,14 @@
 //! the caller IS the trusted party; there is no network boundary to authenticate).
 //! Core ops are plain method calls.
 //!
+//! ## Security warning
+//!
+//! The embedded transport drops **all** network-layer protection: HMAC signing, ACL
+//! isolation, row-level security and RBAC are unavailable because the caller IS the
+//! trusted in-process party. If untrusted data or code reaches this engine, any
+//! operation can read, modify or delete durable records. Prefer the out-of-process
+//! server with authentication enabled when the callers cannot be fully trusted.
+//!
 //! ## One core, two transports
 //!
 //! This is the *embedded* transport over the SAME engine core the out-of-process
