@@ -57,7 +57,19 @@ def _node_types(records: dict[str, Any]) -> dict[str, str]:
     return {entity["id"]: entity["node_type"] for entity in records["entities"]}
 
 
-def _declaration(connector: str) -> ConnectorPackEntryContent:
+OBSERVATION_STREAM = "machine-observations"
+OBSERVATION_FIELDS = (
+    "diskUsedFraction",
+    "fanRpm",
+    "temperatureC",
+    "load1m",
+    "observedAt",
+)
+
+
+def _declaration(
+    connector: str, *, with_observations: bool = False
+) -> ConnectorPackEntryContent:
     """One mapping per entity type, each onto the core class of the same name."""
     types = sorted(set(_node_types(RECORDS).values()))
     properties = sorted(
@@ -70,6 +82,11 @@ def _declaration(connector: str) -> ConnectorPackEntryContent:
         }
         for node_type in types
     }
+    if with_observations:
+        mappings["MachineObservation"] = {
+            "ontology_class": "MachineObservation",
+            "fields": {name: name for name in OBSERVATION_FIELDS},
+        }
     body = {"connector": connector, "schema_mappings": mappings, "sources": []}
     return ConnectorPackEntryContent(
         kind=PackEntryKind.RESOURCE,
@@ -82,7 +99,7 @@ def _declaration(connector: str) -> ConnectorPackEntryContent:
     )
 
 
-def _relations_ontology(connector: str) -> str:
+def _relations_ontology(connector: str, *, with_observations: bool = False) -> str:
     """The pack ontology: one single-range property per owner relation and link."""
     base = f"https://example.org/pack/{connector}#"
     classes = (
@@ -124,6 +141,16 @@ def _relations_ontology(connector: str) -> str:
         "p:observes a owl:ObjectProperty ; rdfs:subPropertyOf core:observes ; "
         "rdfs:domain p:ProbeSnapshot ; rdfs:range p:Machine ."
     )
+    if with_observations:
+        lines.append(
+            "p:MachineObservation a owl:Class ; "
+            "rdfs:subClassOf core:MachineObservation ."
+        )
+        lines.append(
+            "p:observesMachine a owl:ObjectProperty ; "
+            "rdfs:subPropertyOf core:observesMachine ; "
+            "rdfs:domain p:MachineObservation ; rdfs:range p:Machine ."
+        )
     lines.append(f"@prefix v: <https://example.org/pack/{connector}/view#> .")
     lines.append(
         "v:observes a owl:ObjectProperty ; rdfs:subPropertyOf core:observes ; "
@@ -132,7 +159,9 @@ def _relations_ontology(connector: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-async def _tenant_client(connector: str) -> tuple[MedullaClient, str]:
+async def _tenant_client(
+    connector: str, *, with_observations: bool = False
+) -> tuple[MedullaClient, str]:
     admin = await connect()
     graph = f"machine-{uuid.uuid4().hex[:8]}"
     try:
@@ -140,9 +169,11 @@ async def _tenant_client(connector: str) -> tuple[MedullaClient, str]:
             admin,
             connector,
             [
-                _declaration(connector),
+                _declaration(connector, with_observations=with_observations),
                 ontology_entry(
-                    connector, "machine-links", _relations_ontology(connector)
+                    connector,
+                    "machine-links",
+                    _relations_ontology(connector, with_observations=with_observations),
                 ),
             ],
         )
@@ -431,5 +462,91 @@ async def test_three_connector_records_resolve_to_one_machine_with_its_state() -
         }
         assert len(observers) == 3, observers
         assert len(probes) == 1, probes
+    finally:
+        await _close(client, graph)
+
+
+def _observation_batch(
+    connector: str, machine_id: str, observations: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """One append batch of pressure observations, each pointing at the machine."""
+    stamp = "2026-11-27T12:00:00Z"
+    ids = [f"urn:observation:{index}" for index in range(len(observations))]
+    return {
+        "connector": connector,
+        "kind": "records",
+        "mode": "append",
+        "strict_schema": False,
+        "records": [
+            {
+                "stream": OBSERVATION_STREAM,
+                "record_id": record_id,
+                "mapping_reference": (
+                    f"connector:{connector}#mappings/MachineObservation"
+                ),
+                "payload": payload,
+                "updated_at": stamp,
+                "provenance": _provenance(connector),
+            }
+            for record_id, payload in zip(ids, observations, strict=True)
+        ],
+        "relationships": [
+            {
+                "source": {"stream": OBSERVATION_STREAM, "record_id": record_id},
+                "target": {"stream": STREAM, "record_id": machine_id},
+                "relation_reference": (
+                    f"connector:{connector}#relations/MachineObservation/observesMachine"
+                ),
+                "properties": {},
+                "provenance": _provenance(connector),
+            }
+            for record_id in ids
+        ],
+        "withdrawals": [],
+        "authoritative_live_ids": [],
+        "provider_checkpoint": {
+            "stream": OBSERVATION_STREAM,
+            "position": {"page": 1},
+            "watermark": stamp,
+        },
+        "expected_previous_checkpoint": None,
+    }
+
+
+@pytest.mark.spec("MEDULLA-MACHINE-R010")
+@pytest.mark.asyncio
+async def test_the_newest_observation_answers_each_machine() -> None:
+    connector = f"{CONNECTOR}-{uuid.uuid4().hex[:6]}"
+    client, graph = await _tenant_client(connector, with_observations=True)
+    try:
+        await _submit(client, _batch(connector, RECORDS, 2, None), "machines")
+        older = {
+            "diskUsedFraction": 0.5,
+            "fanRpm": 3000,
+            "temperatureC": 41.5,
+            "load1m": 0.4,
+            "observedAt": "2026-11-27T09:00:00Z",
+        }
+        newer = {**older, "diskUsedFraction": 0.9, "observedAt": "2026-11-27T11:00:00Z"}
+        await _submit(
+            client,
+            _observation_batch(connector, _machine_id(), [older, newer]),
+            "observations",
+        )
+        stored = await _stored(client)
+        observations = {
+            rid: props
+            for rid, props in stored.items()
+            if props["type"] == ["MachineObservation"]
+        }
+        assert len(observations) == 2, sorted(observations)
+        for props in observations.values():
+            assert props["observesMachine"] == [_machine_id()]
+        # The newest observation of the machine answers its read.
+        latest = max(observations.values(), key=lambda props: props["observedAt"][0])
+        assert latest["observedAt"] == ["2026-11-27T11:00:00Z"]
+        assert float(latest["diskUsedFraction"][0]) == 0.9
+        # A machine record is untouched by the append.
+        assert stored[_machine_id()]["machineName"] == ["alpha"]
     finally:
         await _close(client, graph)
