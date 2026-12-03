@@ -146,14 +146,14 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T139 [US5] MEDULLA-CONTRACT-R066.1 The feature `source-duckdb` is outside `default` and `full`.
 - [ ] T140 [US5] MEDULLA-CONTRACT-R066.2 Release and serving builds link a prebuilt library pinned by version and checksum.
 - [ ] T141 [US5] MEDULLA-CONTRACT-R066.3 The library ships beside the server in the wheel and the serving image.
-- [ ] T142 [US5] MEDULLA-CONTRACT-R067 Every workspace crate stays within 25,000 lines of Rust and a change rebuilds only its own domain (rollup).
+- [ ] T142 [US5] MEDULLA-CONTRACT-R067 Every workspace crate stays within 15,000 lines of Rust and a change rebuilds only its own domain (rollup).
 - [ ] T143 [US5] MEDULLA-CONTRACT-R067.1 The xtask check `crate-size-budget`.
 - [ ] T144 [US5] MEDULLA-CONTRACT-R067.2 Split `medulla-decision-types` into four crates by dependency layer.
 - [ ] T145 [US5] MEDULLA-CONTRACT-R067.3 Split `medulla-catalog-types` into two crates.
 - [ ] T146 [US5] MEDULLA-CONTRACT-R067.4 Split `medulla-identity-types` into two crates.
 - [ ] T147 [US5] MEDULLA-CONTRACT-R067.5 Split `medulla-decision-stats` into two crates.
 - [ ] T148 [US5] MEDULLA-CONTRACT-R067.6 Split `medulla-compute` into two crates.
-- [ ] T149 [US5] MEDULLA-CONTRACT-R067.7 Split `medulla-h-decide` into seven crates: three lower handler crates, the kept `medulla-h-decide` and three test crates, each at most 25,000 lines.
+- [ ] T149 [US5] MEDULLA-CONTRACT-R067.7 Split `medulla-h-decide` into seven crates: three lower handler crates, the kept `medulla-h-decide` and three test crates, each at most 15,000 lines.
 - [ ] T150 [US5] MEDULLA-CONTRACT-R067.8 Split `medulla-h-admin` into two crates.
 - [ ] T151 [US5] MEDULLA-CONTRACT-R067.9 Split `medulla-h-ingest` into two crates.
 - [ ] T152 [US5] MEDULLA-CONTRACT-R067.10 Split `medulla-h-graph` into two crates.
@@ -182,3 +182,10 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T175 MEDULLA-CONTRACT-R072 apply_mutation accepts an idempotency key (rollup).
 - [ ] T176 MEDULLA-CONTRACT-R072.1 Behavior: the key is forwarded and a replay answers the first report.
 - [ ] T177 MEDULLA-CONTRACT-R072.2 Hot-path proof: a retried update applies once.
+- [ ] T178 MEDULLA-CONTRACT-R073 Workspace crates compile at opt-level 0 in dev and test; dependencies stay optimized (rollup).
+- [ ] T179 MEDULLA-CONTRACT-R073.1 The dev and test profiles.
+- [ ] T180 MEDULLA-CONTRACT-R073.2 The build-profiles check enforces the opt-level split.
+- [ ] T181 MEDULLA-CONTRACT-R074 The build budget is compile time; the size cap is 15,000 lines (rollup).
+- [ ] T182 MEDULLA-CONTRACT-R074.1 The cap is 15,000 lines.
+- [ ] T183 MEDULLA-CONTRACT-R074.2 Every crate keeps its compile time inside the dev-profile budget, measured in the validator.
+- [ ] T184 MEDULLA-CONTRACT-R074.3 Every crate over the cap is split, tests with their code, on one branch.
