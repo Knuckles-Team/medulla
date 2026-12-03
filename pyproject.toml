@@ -393,6 +393,7 @@ units = [
   "medulla-compute",
   "medulla-compute-assemble",
   "medulla-cypher",
+  "medulla-edge-index",
   "medulla-epistemic",
   "medulla-exec",
   "medulla-federation",

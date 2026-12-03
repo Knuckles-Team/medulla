@@ -5513,6 +5513,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "medulla-edge-index"
+version = "0.1.0"
+dependencies = [
+ "medulla-ann",
+ "medulla-graph-core",
+ "medulla-index-types",
+ "medulla-result-types",
+ "medulla-table-store",
+ "medulla-text",
+ "medulla-types",
+ "medulla-workspace-hack",
+ "rmp-serde",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "medulla-engine"
 version = "3.3.5"
 dependencies = [
@@ -5567,6 +5585,7 @@ dependencies = [
  "medulla-direct-state",
  "medulla-document",
  "medulla-durable",
+ "medulla-edge-index",
  "medulla-enrich",
  "medulla-epistemic",
  "medulla-exec",
@@ -8628,6 +8647,7 @@ dependencies = [
  "medulla-capabilities",
  "medulla-catalog-types",
  "medulla-cypher",
+ "medulla-edge-index",
  "medulla-epistemic",
  "medulla-exec",
  "medulla-graph-algos",
@@ -9122,6 +9142,7 @@ dependencies = [
  "medulla-decision-adapter",
  "medulla-decision-stats-records",
  "medulla-decision-types",
+ "medulla-edge-index",
  "medulla-epistemic",
  "medulla-exec",
  "medulla-federation",
