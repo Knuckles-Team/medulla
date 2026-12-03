@@ -20,7 +20,7 @@ pub fn cursor_frozen(graph: &str) -> bool {
 }
 
 #[cfg(feature = "chaos")]
-pub use faults::{freeze_cursor, spin_guarded, spin_pinned, stall_task, thaw_cursor};
+pub use faults::{freeze_cursor, spin_guarded, spin_pinned, stall_task, thaw_cursor, PinnedSpin};
 
 #[cfg(feature = "chaos")]
 mod faults {
@@ -75,15 +75,44 @@ mod faults {
         }
     }
 
-    /// The same fault with the guard bypassed: a loop that pins one runtime worker until `stop`
-    /// is set. `Introspect runtime` flags the worker `spinning` and a profile shows its frames.
-    pub fn spin_pinned(
-        stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    ) -> tokio::task::JoinHandle<()> {
-        tokio::spawn(async move {
-            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+    /// The same fault with the guard bypassed: a loop that pins one runtime worker until it is
+    /// stopped. `Introspect runtime` flags the worker `spinning` and a profile shows its frames.
+    /// The loop never yields, so a runtime cannot shut down while it runs: dropping the handle
+    /// (a test that panics before it calls [`PinnedSpin::finish`]) stops it, so a failing test
+    /// ends instead of hanging its own runtime shutdown.
+    pub fn spin_pinned() -> PinnedSpin {
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = stop.clone();
+        let task = tokio::spawn(async move {
+            while !flag.load(std::sync::atomic::Ordering::Relaxed) {
                 std::hint::spin_loop();
             }
-        })
+        });
+        PinnedSpin {
+            stop,
+            task: Some(task),
+        }
+    }
+
+    /// The handle of a [`spin_pinned`] loop. Dropping it stops the loop.
+    pub struct PinnedSpin {
+        stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        task: Option<tokio::task::JoinHandle<()>>,
+    }
+
+    impl PinnedSpin {
+        /// Stops the loop and waits for the pinned worker to be released.
+        pub async fn finish(mut self) {
+            self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            if let Some(task) = self.task.take() {
+                task.await.expect("the pinned spin loop ends cleanly");
+            }
+        }
+    }
+
+    impl Drop for PinnedSpin {
+        fn drop(&mut self) {
+            self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 }

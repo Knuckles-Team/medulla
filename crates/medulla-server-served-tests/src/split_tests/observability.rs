@@ -1659,8 +1659,7 @@ async fn chaos_stalled_task_and_spinning_loop_are_named() {
     );
 
     // With the guard bypassed the loop pins one worker: the runtime section flags it spinning.
-    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let pinned = medulla_observe::chaos::spin_pinned(stop.clone());
+    let pinned = medulla_observe::chaos::spin_pinned();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     loop {
         let page = served.page(IntrospectSection::Runtime).await;
@@ -1689,8 +1688,7 @@ async fn chaos_stalled_task_and_spinning_loop_are_named() {
         );
         assert!(report.samples > 0);
     }
-    stop.store(true, std::sync::atomic::Ordering::Relaxed);
-    pinned.await.unwrap();
+    pinned.finish().await;
 }
 
 // spec: MEDULLA-OBSERVE-R012.3
