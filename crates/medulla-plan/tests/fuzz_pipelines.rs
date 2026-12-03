@@ -251,7 +251,8 @@ proptest! {
             .iter()
             .map(|q| medulla_uql::parse(q).expect("valid UQL"))
             .collect();
-        let reference: Vec<Result<Vec<(String, Option<u32>)>, String>> = {
+        type Outcome = Result<Vec<(String, Option<u32>)>, String>;
+        let reference: Vec<Outcome> = {
             let federated = medulla_federation::federation_opt::FederatedExec::with_registry(&registry);
             let ctx = PlanCtx::new(&view, &semantic).with_foreign_executor(&federated);
             plans.iter().zip(&pipelines).map(|(p, q)| run_or_refusal(q, p, &ctx)).collect()
