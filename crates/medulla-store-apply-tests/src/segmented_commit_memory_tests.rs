@@ -113,6 +113,7 @@ fn segmented_batch(name: &str, digest: &str, source_version: u64) -> MutationBat
         method: Method::ApplyMutation {
             event_type: "authoritative_state_operation".into(),
             query: "sha256:segmented".into(),
+            idempotency_key: None,
         },
     }];
     staged
