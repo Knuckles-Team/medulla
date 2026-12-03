@@ -14,9 +14,9 @@ use std::time::{Duration, Instant};
 
 use medulla_ingestion_types::extracted_fact::{ExtractedFact, FactBatch};
 use {
-    medulla_h_ingest_repository::source_ingestion::facts::admit_facts,
-    medulla_h_ingest_repository::source_ingestion::facts::build_grounding_cache,
-    medulla_h_ingest_repository::source_ingestion::facts::DecodedFacts,
+    medulla_h_ingest_source::source_ingestion::facts::admit_facts,
+    medulla_h_ingest_source::source_ingestion::facts::build_grounding_cache,
+    medulla_h_ingest_source::source_ingestion::facts::DecodedFacts,
 };
 
 const BATCHES: usize = 10;

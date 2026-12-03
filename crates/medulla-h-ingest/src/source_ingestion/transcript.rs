@@ -252,7 +252,7 @@ pub(super) fn transcript_methods(
     });
     if let Some(map) = thread_properties.as_object_mut() {
         for (key, value) in
-            medulla_h_ingest_repository::source_ingestion::permissions::restricted_read_access(
+            medulla_h_ingest_source::source_ingestion::permissions::restricted_read_access(
                 TRANSCRIPT_READ_ACTION,
             )
         {
@@ -279,7 +279,7 @@ pub(super) fn transcript_methods(
             properties.insert("speaker".into(), speaker.as_str().into());
         }
         for (key, value) in
-            medulla_h_ingest_repository::source_ingestion::permissions::restricted_read_access(
+            medulla_h_ingest_source::source_ingestion::permissions::restricted_read_access(
                 TRANSCRIPT_READ_ACTION,
             )
         {

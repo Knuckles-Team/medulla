@@ -12,9 +12,9 @@ use medulla_types::contract::BoundedVec;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use {
-    medulla_h_ingest_repository::source_ingestion::action_record::action_node_id,
-    medulla_h_ingest_repository::source_ingestion::action_record::admit_actions,
-    medulla_h_ingest_repository::source_ingestion::action_record::ActionReads,
+    medulla_h_ingest_source::source_ingestion::action_record::action_node_id,
+    medulla_h_ingest_source::source_ingestion::action_record::admit_actions,
+    medulla_h_ingest_source::source_ingestion::action_record::ActionReads,
 };
 
 const TENANT: &str = "tenant-a";

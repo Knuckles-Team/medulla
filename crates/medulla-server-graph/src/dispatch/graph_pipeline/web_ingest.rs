@@ -196,7 +196,7 @@ async fn enrich(
             medulla_types::msgpack::decode_property_value(&bytes).ok()
         };
         // The same ChunkFacts scope key the facts batch handler derives.
-        let scope = medulla_h_ingest_repository::source_ingestion::facts::chunk_facts_scope(
+        let scope = medulla_h_ingest_source::source_ingestion::facts::chunk_facts_scope(
             ctx.verified_context,
         );
         match web::prior_fact_supersession(&scope, &prior, &read) {
