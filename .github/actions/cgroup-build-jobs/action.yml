@@ -1,0 +1,26 @@
+name: Size cargo build jobs to the runner
+description: >-
+  Set CARGO_BUILD_JOBS from the runner's cgroup CPU quota, capped so each
+  parallel compile keeps about 3 GiB inside the cgroup memory limit. The warm
+  self-hosted runners are far larger than the hosted 4-vCPU runners that a fixed
+  low job count was written for; a fixed count of 2 left a cold full-feature
+  build running past the 180-minute job limit. Leaves the variable untouched
+  when the runner has no cgroup quota.
+runs:
+  using: composite
+  steps:
+    - name: Size cargo build jobs
+      shell: bash
+      run: |
+        set -euo pipefail
+        if read -r quota period < /sys/fs/cgroup/cpu.max 2>/dev/null && [ "$quota" != max ]; then
+          jobs=$(( quota / period ))
+          if read -r mem < /sys/fs/cgroup/memory.max 2>/dev/null && [ "$mem" != max ]; then
+            mem_jobs=$(( mem / (3 * 1024 * 1024 * 1024) ))
+            [ "$mem_jobs" -lt "$jobs" ] && jobs=$mem_jobs
+          fi
+          if [ "$jobs" -ge 1 ]; then
+            echo "CARGO_BUILD_JOBS=$jobs" >> "$GITHUB_ENV"
+            echo "cargo build jobs: $jobs (cgroup quota)"
+          fi
+        fi

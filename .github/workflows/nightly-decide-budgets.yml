@@ -17,9 +17,6 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
-  # Exit 143 (SIGTERM) mid-compile on the 4-vCPU/16 GiB hosted runner is memory pressure from
-  # many parallel rustc/LTO jobs over the `full` tree; two jobs fit, as in medulla-release-x86.yml.
-  CARGO_BUILD_JOBS: "2"
 
 jobs:
   decide-budgets:
@@ -45,18 +42,21 @@ jobs:
       - id: rust-toolchain
         uses: ./.github/actions/pinned-rust-toolchain
 
+      # The warm runner's own CPU share, not the 2 jobs sized for a hosted runner.
+      - uses: ./.github/actions/cgroup-build-jobs
+
       - name: Run the decide budget benchmark
         env:
-          DECIDE_BUDGETS_REPORT: ${{ github.workspace }}/target/decide-budgets.json
+          DECIDE_BUDGETS_REPORT: ${{ github.workspace }}/target-isolated/decide-budgets.json
         run: cargo bench --features full --bench decide_budgets
 
       - name: Run the media facts qualification
         env:
-          DECIDE_BUDGETS_REPORT: ${{ github.workspace }}/target/decide-budgets.json
+          DECIDE_BUDGETS_REPORT: ${{ github.workspace }}/target-isolated/decide-budgets.json
         run: cargo bench --bench media_facts
 
       - name: Check the report against the baseline
-        run: cargo --locked xtask decide-budgets target/decide-budgets.json
+        run: cargo --locked xtask decide-budgets target-isolated/decide-budgets.json
 
       - name: Upload the report
         if: always()
@@ -64,6 +64,6 @@ jobs:
         with:
           name: decide-budgets
           path: |
-            target/decide-budgets.json
-            target/criterion
+            target-isolated/decide-budgets.json
+            target-isolated/criterion
           if-no-files-found: warn

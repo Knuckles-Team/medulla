@@ -18,9 +18,6 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
-  # Exit 143 (SIGTERM) mid-compile on the 4-vCPU/16 GiB hosted runner is memory pressure from
-  # many parallel rustc/LTO jobs over the `full` tree; two jobs fit, as in medulla-release-x86.yml.
-  CARGO_BUILD_JOBS: "2"
 
 jobs:
   work-item-budgets:
@@ -45,6 +42,9 @@ jobs:
 
       - id: rust-toolchain
         uses: ./.github/actions/pinned-rust-toolchain
+
+      # The warm runner's own CPU share, not the 2 jobs sized for a hosted runner.
+      - uses: ./.github/actions/cgroup-build-jobs
 
       # One empty graph size keeps the graph-size groups short; the three work-item groups run in full.
       - name: Run the work-item budget groups
