@@ -221,6 +221,11 @@ fn check_call(sig: Signature, args: usize, params: &[f64]) -> Result<(), String>
         ));
     }
     params.iter().try_for_each(|p| finite(*p))?;
+    // The Kalman filters take the process and observation noise (q, r), each >= 0
+    // (MEDULLA-FINANCE-PRIMITIVES-R002.2.3.1: the plan names the kernel).
+    if matches!(sig.name, "kalman" | "kbeta") && params.iter().any(|&p| p < 0.0) {
+        return Err(format!("{}() noise parameters must be >= 0", sig.name));
+    }
     let count_ok = sig.count == Real || params.iter().all(|&p| p >= 1.0 && p.fract() == 0.0);
     if count_ok {
         return Ok(());
