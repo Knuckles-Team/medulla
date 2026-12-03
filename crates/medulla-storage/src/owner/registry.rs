@@ -801,15 +801,29 @@ pub(crate) fn sql_predecessor_evidence(
     predecessor_evidence(source, OwnerLayout::Sql, owner_tables)
 }
 
-/// Owner tables a declared predecessor of `layout` carries that the current layout no
-/// longer declares, in the predecessor's table order. Their contracts and definitions
-/// serve predecessor validation and the offline upgrade only; nothing opens them at a
-/// normal open.
+/// Every owner table a declared predecessor of `layout` carries that the current layout no
+/// longer declares, including a table renamed in place (see [`renamed_owner_table_names`]).
+/// Their definitions serve predecessor validation and the offline upgrade only; nothing
+/// opens them at a normal open. This is the census the durable-table registration gate
+/// reads for a defined table the current layout does not declare.
 pub(crate) fn retired_owner_table_names(layout: OwnerLayout) -> &'static [&'static str] {
     match layout {
         OwnerLayout::Kv => &["eg_kvcache_cold"],
+        OwnerLayout::Jobs => &["analytics_jobs"],
         _ => &[],
     }
+}
+
+/// The retired tables a predecessor carries in addition to its contract list's current
+/// positions: [`retired_owner_table_names`] without the tables renamed in place, whose
+/// predecessor contract already sits in the position of the table that replaced them.
+pub(crate) fn dropped_owner_table_names(layout: OwnerLayout) -> Vec<&'static str> {
+    let renamed = renamed_owner_table_names(layout);
+    retired_owner_table_names(layout)
+        .iter()
+        .copied()
+        .filter(|name| !renamed.iter().any(|(retired, _)| retired == name))
+        .collect()
 }
 
 /// The owner tables a layout renamed in place, as `(retired name, current name)`. A
