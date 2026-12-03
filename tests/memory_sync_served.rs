@@ -602,7 +602,16 @@ async fn conflicts_survive_gc_and_retention_refusal() {
     // A document that fills the tenant's capacity is accepted; one more byte
     // anywhere is refused before any effect.
     let big = "x".repeat(1_048_576);
-    let fill: SyncOutcome = json_of(send(&state, 6, submit("c4", Some(2), &big)).await);
+    // Rewriting an existing head names the receipts that admit it (R863).
+    let fill = admitted(
+        &state,
+        submit("c4", Some(2), &big),
+        &big,
+        2,
+        medulla_decision_statistical_types::decision::memory_benchmark::ChangeKind::Rewrite,
+    )
+    .await;
+    let fill: SyncOutcome = json_of(send(&state, 6, fill).await);
     assert!(matches!(fill, SyncOutcome::Accepted { ref head } if head.revision == 3));
     let mut other = submit("c5", None, "tiny");
     if let Method::SyncMemorySnapshot { request, .. } = &mut other {

@@ -448,6 +448,15 @@ pub(super) fn validate_program_result_privacy(
         "max_operations",
         "selected",
         "promotion_identity",
+        // The reflective front and the score-source columns of `program_result_schema`
+        // (MEDULLA-DECISION-ENGINE-R800.4, R813.4): a result row carries all of them.
+        "front_digest",
+        "front_rank",
+        "front_score",
+        "front_cost_micro_usd",
+        "front_next_parent",
+        "evaluation_set_digest",
+        "skipped_without_run",
     ]);
     let actual = result
         .schema

@@ -33,6 +33,7 @@ fn documents() -> Vec<Triple> {
         include_str!("../../medulla-core/ontology/archimate-v1.ttl"),
         include_str!("../../medulla-core/ontology/sdd-v1.ttl"),
         include_str!("../../medulla-core/ontology/service_operations-v1.ttl"),
+        include_str!("../../medulla-core/ontology/connector_pack-v1.ttl"),
         include_str!("../../medulla-core/ontology/metadata_catalog-v1.ttl"),
     ])
 }
@@ -147,7 +148,7 @@ fn catalog_classes_roll_up_to_eg_core_and_align_to_w3c() {
         ),
         (
             format!("{CAT}CatalogGlossaryTerm"),
-            &[format!("{KG}Concept"), format!("{SKOS}Concept")],
+            &[format!("{KG}GlossaryTerm"), format!("{SKOS}Concept")],
         ),
     ];
     for (class, parents) in &expected {
@@ -175,6 +176,12 @@ fn catalog_classes_roll_up_to_eg_core_and_align_to_w3c() {
         classification.unsatisfiable.is_empty(),
         "unsatisfiable: {:?}",
         classification.unsatisfiable
+    );
+    // A catalog term is a core glossary term, which is itself a core concept.
+    let term = &classification.subsumers[&format!("<{CAT}CatalogGlossaryTerm>")];
+    assert!(
+        term.contains(&format!("<{KG}Concept>")),
+        "the catalog term does not reach the core concept: {term:?}"
     );
     // Every catalog class reaches the BFO root through EG core, never through a
     // W3C parent alone (packs and core modules roll up to EG core).

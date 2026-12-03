@@ -48,12 +48,34 @@ fn attached(document: &str) -> GraphSchemaSources {
 }
 
 fn attached_under(document: &str, origin: SchemaSourceOrigin) -> GraphSchemaSources {
+    try_attached_under(document, origin).expect("the source attaches")
+}
+
+fn try_attached_under(
+    document: &str,
+    origin: SchemaSourceOrigin,
+) -> Result<GraphSchemaSources, String> {
+    // A dynamic source is keyed by the authority its origin asserts
+    // (`operator`, `pack:<connector>`), never by another origin's key.
+    let key = match &origin {
+        SchemaSourceOrigin::Pack { connector, .. } => format!("pack:{connector}"),
+        _ => "operator".to_string(),
+    };
     let mut sources = GraphSchemaSources::default();
     let source = GraphSchemaSource::new(origin, None, Some(Arc::from(document)), 0).unwrap();
-    sources
-        .attach_dynamic("operator".to_string(), source)
-        .expect("the source attaches");
-    sources
+    sources.attach_dynamic(key, source)?;
+    Ok(sources)
+}
+
+/// A pack origin never asserts approval (MEDULLA-SRC-AUTH-R003.2): the seed text, which
+/// carries operator approvals, is refused under a pack origin; the same seed without its
+/// approval assertions attaches and reads as a proposal.
+fn pack_read_of(seed: &str, pack: SchemaSourceOrigin) -> CoverageFixture {
+    let refused = try_attached_under(seed, pack.clone()).expect_err("an approval claim rides no pack");
+    assert!(refused.starts_with("APPROVAL_CLAIM_REFUSED:"), "{refused}");
+    let proposal = seed.replace("vg:approved true ;", "");
+    assert!(!proposal.contains("vg:approved"), "every approval claim is stripped");
+    fixture_from_schema_sources(&attached_under(&proposal, pack)).unwrap()
 }
 
 // spec: MEDULLA-SRC-AUTH-R009.1
@@ -133,7 +155,7 @@ fn the_live_read_returns_the_same_verdict_as_the_fixture() {
         record_id: "pack-1".to_string(),
         tenant: None,
     };
-    let fixture = fixture_from_schema_sources(&attached_under(&document(1, 2), pack)).unwrap();
+    let fixture = pack_read_of(&document(1, 2), pack);
     assert!(matches!(
         incident_verdict(&fixture),
         CoverageResult::Uncovered { .. }
@@ -191,7 +213,7 @@ fn assert_pack_proposes_only(seed: &str, classes: &[String]) {
         record_id: "pack-1".to_string(),
         tenant: None,
     };
-    let fixture = fixture_from_schema_sources(&attached_under(seed, pack)).unwrap();
+    let fixture = pack_read_of(seed, pack);
     assert!(select_sources(&fixture, classes, 1)
         .iter()
         .all(|v| !matches!(v, CoverageResult::Covered { .. })));
@@ -257,9 +279,11 @@ fn component_seed_passes_shape() {
         ("gitlab-mcp".into(), names(&["github-mcp"]))
     );
     // The source repository an image is built from: the code host, GitHub second.
+    // A facet row sorts before a class row (R004.7, R005.1), so the registry's
+    // class row for the image follows both facet rows as the last alternate.
     assert_eq!(
         covered(&got, &image, Some(&built_from)),
-        ("gitlab-mcp".into(), names(&["github-mcp"]))
+        ("gitlab-mcp".into(), names(&["github-mcp", "dockerhub-mcp"]))
     );
     assert_pack_proposes_only(COMPONENT_SEED, &classes);
 }
@@ -294,7 +318,8 @@ fn workload_seed_passes_shape() {
     let fixture = seed_fixture(WORKLOAD_SEED, SchemaSourceOrigin::Operator);
     assert_eq!(fixture.rows().count(), 5);
     let image = format!("{INFRA}ContainerImage");
-    let host = format!("{INFRA}Host");
+    // The host class is the machine class (MEDULLA-MACHINE-R001.2).
+    let host = format!("{CORE}Machine");
     let temperature = format!("{INFRA}temperatureCelsius");
     let classes = vec![image.clone(), host.clone()];
     let facets = vec![(host.clone(), temperature.clone())];
