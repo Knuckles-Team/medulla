@@ -430,11 +430,12 @@ async fn every_refusal_carries_its_code(s: &mut Session) {
 async fn numeric_evaluate_rejects_oversize_input() {
     let mut s = Session::open().await;
     // The array ceiling: exactly MAX_KERNEL_INPUT is served, one more is refused.
+    // A 0.5 forecast of an event that happened scores (0.5 - 1)^2 = 0.25.
     let at_ceiling = vec![0.5; MAX_KERNEL_INPUT];
     let served = s
         .eval(Op::Brier {
-            forecasts: at_ceiling.clone(),
-            outcomes: at_ceiling,
+            forecasts: at_ceiling,
+            outcomes: vec![1.0; MAX_KERNEL_INPUT],
         })
         .await;
     assert!((float(&served) - 0.25).abs() < 1e-9);
