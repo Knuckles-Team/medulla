@@ -400,6 +400,7 @@ fn section(archive: &mut Vec<u8>, bytes: &[u8]) -> PackSection {
         offset: archive.len() as u64,
         length: bytes.len() as u64,
         sha256: Digest256::from_bytes(Sha256::digest(bytes).into()),
+        chunks: Vec::new(),
     };
     archive.extend_from_slice(bytes);
     section
@@ -459,7 +460,7 @@ pub(in crate::admin) fn build_pack_with_server(
             length: archive.len() as u64,
             sha256: Digest256::from_bytes(Sha256::digest(&archive).into()),
         },
-        entries: BoundedVec::new(entries).unwrap(),
+        pages: medulla_catalog_types::connector_pack::paginate(entries).unwrap(),
         producer: PackProducer {
             name: "pack-served-tests".to_string(),
             version: "1".to_string(),
@@ -715,8 +716,7 @@ pub(in crate::admin) async fn seed_server_only_import(
             member.body_length = stored.length;
         } else {
             let entry = index
-                .entries
-                .iter()
+                .all_entries()
                 .find(|entry| entry.uri == member.uri)
                 .unwrap();
             assert_eq!(
@@ -770,7 +770,7 @@ pub(in crate::admin) async fn seed_server_only_import(
         },
         importer: context.caller_principal.clone(),
         committed_at_ms: context.created_at_ms,
-        entries: BoundedVec::new(entries).unwrap(),
+        pages: medulla_catalog_types::connector_pack::paginate(entries).unwrap(),
         warnings: BoundedVec::new(Vec::new()).unwrap(),
         object_model_shape_digest: None,
         seed: None,

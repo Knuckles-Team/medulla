@@ -269,7 +269,7 @@ fn next_fields(
     archive: &[u8],
 ) -> Result<BTreeMap<String, String>, String> {
     let mut fields = BTreeMap::new();
-    for entry in request.index.entries.iter() {
+    for entry in request.index.all_entries() {
         if entry.kind != PackEntryKind::Tool {
             continue;
         }
@@ -365,8 +365,7 @@ fn next_contract(
     let documents = |kind: PackEntryKind| -> Result<Option<String>, String> {
         let mut picked: Vec<_> = request
             .index
-            .entries
-            .iter()
+            .all_entries()
             .filter(|entry| entry.kind == kind)
             .collect();
         picked.sort_by(|a, b| a.uri.cmp(&b.uri));
@@ -386,8 +385,7 @@ fn next_contract(
     let shapes_ttl = documents(PackEntryKind::Shapes)?;
     let kept: BTreeSet<&str> = request
         .index
-        .entries
-        .iter()
+        .all_entries()
         .map(|entry| entry.uri.as_str())
         .collect();
     let fields = next_fields(request, archive)?;
@@ -433,7 +431,7 @@ fn next_schemas(
     archive: &[u8],
 ) -> Result<BTreeMap<String, SchemaDigest>, String> {
     let mut schemas = BTreeMap::new();
-    for entry in request.index.entries.iter() {
+    for entry in request.index.all_entries() {
         for (suffix, section) in [("#in", &entry.input_schema), ("#out", &entry.output_schema)] {
             let Some(section) = section else {
                 continue;
@@ -658,8 +656,7 @@ pub fn judge(
     let (ontology_ttl, shapes_ttl) = prior_documents(chunks, tenant, prior_members)?;
     let kept_tools: BTreeSet<&str> = request
         .index
-        .entries
-        .iter()
+        .all_entries()
         .filter(|entry| entry.kind == PackEntryKind::Tool)
         .map(|entry| entry.uri.as_str())
         .collect();

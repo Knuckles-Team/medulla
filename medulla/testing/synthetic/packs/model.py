@@ -7,7 +7,7 @@ from pydantic import Field
 
 from .._model import SyntheticModel
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 ENTRY_KINDS = (
     "a2a_card",
     "mcp_server",
@@ -31,10 +31,18 @@ DECIDE_OWNED_KINDS = (
 )
 
 
+class Chunk(SyntheticModel):
+    length: int = Field(gt=0)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class Section(SyntheticModel):
     offset: int = Field(ge=0)
     length: int = Field(ge=0)
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    #: Ordered chunks of a large section (MEDULLA-TYPED-PACKS-R023.2); empty when the
+    #: section is one chunk, whose digest is its own.
+    chunks: tuple[Chunk, ...] = ()
 
 
 class Cost(SyntheticModel):
@@ -118,16 +126,29 @@ class Producer(SyntheticModel):
     version: str
 
 
+class EntryPage(SyntheticModel):
+    """One ordered, digest-chained page of index entries (R023.1)."""
+
+    position: int
+    previous_page_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+    entries: tuple[PackEntry, ...]
+
+
 class ConnectorPackIndex(SyntheticModel):
     schema_version: int
     connector: str
     server: PackEntry
     server_package_version: str
     archive: Archive
-    entries: tuple[PackEntry, ...]
+    pages: tuple[EntryPage, ...]
     producer: Producer
     catalog: CatalogBinding
     pack_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    @property
+    def entries(self) -> tuple[PackEntry, ...]:
+        """Every entry except the server, in page order."""
+        return tuple(entry for page in self.pages for entry in page.entries)
 
 
 class BuiltPack(SyntheticModel):

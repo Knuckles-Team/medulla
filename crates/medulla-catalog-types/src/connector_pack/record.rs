@@ -80,7 +80,8 @@ pub struct PackImportRecord {
     pub archive: PackArchiveFacts,
     pub importer: String,
     pub committed_at_ms: u64,
-    pub entries: BoundedVec<PackEntryRecord, { super::MAX_PACK_ENTRIES }>,
+    /// The entry records as ordered pages (MEDULLA-TYPED-PACKS-R023.1).
+    pub pages: Vec<super::PackEntryRecordPage>,
     pub warnings: BoundedVec<PackWarning, 256>,
     pub projection: PackProjectionState,
     /// SHA-256 of the shapes compiled from the pack's object-model declarations;
@@ -91,4 +92,16 @@ pub struct PackImportRecord {
     /// (MEDULLA-TYPED-PACKS-R104.5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed: Option<super::SeedImportReceipt>,
+}
+
+impl PackImportRecord {
+    /// Every entry record, in page order.
+    pub fn all_entries(&self) -> impl Iterator<Item = &PackEntryRecord> {
+        super::flatten_pages(&self.pages)
+    }
+
+    /// How many entry records the pages carry.
+    pub fn entry_count(&self) -> usize {
+        super::count_pages(&self.pages)
+    }
 }

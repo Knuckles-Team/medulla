@@ -42,7 +42,11 @@ def test_generated_pack_digest_is_the_client_digest(profile: Profile) -> None:
         index["connector"],
         McpCatalogSnapshotBinding.model_validate(index["catalog"]),
         PackEntry.model_validate(index["server"]),
-        [PackEntry.model_validate(entry) for entry in index["entries"]],
+        [
+            PackEntry.model_validate(entry)
+            for page in index["pages"]
+            for entry in page["entries"]
+        ],
     )
     assert pack.index.pack_digest == expected
 

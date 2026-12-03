@@ -670,7 +670,7 @@ pub mod tests {
             },
             importer: context.caller_principal.clone(),
             committed_at_ms: context.created_at_ms,
-            entries: BoundedVec::new(Vec::new()).unwrap(),
+            pages: Vec::new(),
             warnings: BoundedVec::new(Vec::new()).unwrap(),
             object_model_shape_digest: None,
             seed: None,

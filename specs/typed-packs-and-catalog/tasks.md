@@ -243,8 +243,8 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T230 [US4] MEDULLA-TYPED-PACKS-R109.4 Refusal
 - [ ] T231 [US4] MEDULLA-TYPED-PACKS-R109.5 Evidence
 - [ ] T232 [US4] MEDULLA-TYPED-PACKS-R109.6 Hot-path proof
-- [ ] T232a [US4] MEDULLA-TYPED-PACKS-R109.7 Delete checks the revision it read
-- [ ] T232b [US4] MEDULLA-TYPED-PACKS-R109.8 Grant and revoke one grantee
+- [ ] T369 [US4] MEDULLA-TYPED-PACKS-R109.7 Delete checks the revision it read
+- [ ] T370 [US4] MEDULLA-TYPED-PACKS-R109.8 Grant and revoke one grantee
 - [ ] T233 [US5] MEDULLA-TYPED-PACKS-R650.1 Model
 - [ ] T234 [US5] MEDULLA-TYPED-PACKS-R650.2 Behavior
 - [x] T235 [US5] MEDULLA-TYPED-PACKS-R650.3 Wiring
@@ -349,7 +349,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T348 [US8] MEDULLA-TYPED-PACKS-R812.2 Wiring: the served page carries the superclasses
 - [ ] T349 [US8] MEDULLA-TYPED-PACKS-R812.3 Python mirror: `GraphSchemaTermView.superclasses`
 - [ ] T351 [US8] MEDULLA-TYPED-PACKS-R813 Schema source reads are ordinary ontology reads (rollup)
-- [x] T352 [US8] MEDULLA-TYPED-PACKS-R813.1 `GraphSchemaList` is `owl:read`
+- [ ] T352 [US8] MEDULLA-TYPED-PACKS-R813.1 GraphSchemaList is owl:read
 - [x] T353 [US8] MEDULLA-TYPED-PACKS-R813.2 `GraphSchemaGet`: one source with its documents
 - [x] T354 [US8] MEDULLA-TYPED-PACKS-R813.3 Python mirror: `GraphSchemaGet`
 - [ ] T355 [US8] MEDULLA-TYPED-PACKS-R813.4 Schema reads redact provenance below `security:admin`

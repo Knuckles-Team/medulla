@@ -218,6 +218,7 @@ mod tests {
             offset: 0,
             length: 1,
             sha256: Digest256::from_bytes([byte; 32]),
+            chunks: Vec::new(),
         }
     }
 

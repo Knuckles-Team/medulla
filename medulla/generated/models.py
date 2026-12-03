@@ -354,11 +354,11 @@ from .concept_lineage import (
     ConceptRecord,
 )
 from .connector_pack import (
-    BoundedVec_PackEntry_8192,
+    BoundedVec_PackEntry_1024,
     BoundedVec_PackRef_64,
     BoundedVec_PackViolation_256,
     BoundedVec_PackWarning_256,
-    BoundedVec_string_8192,
+    BoundedVec_string_1024,
     ConformanceEvidence,
     ConformanceEvidenceState,
     ConnectorPackBindRequest,
@@ -399,9 +399,11 @@ from .connector_pack import (
     McpSelfServedCatalogAttestRequest,
     PackAnnotations,
     PackArchiveRef,
+    PackChunk,
     PackDispositionCounts,
     PackEntry,
     PackEntryKind,
+    PackEntryPage,
     PackHeadRef,
     PackHeadView,
     PackImportReceipt,
@@ -421,6 +423,7 @@ from .connector_pack import (
     PackRef,
     PackSection,
     PackToolMode,
+    PackUriPage,
     PackViolation,
     PackViolationCode,
     PackWarning,
@@ -24845,13 +24848,21 @@ class PackBodyReconcileReport(BaseModel):
     tenant_id: str
 
 
+class PackRetiredPage(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    entries: BoundedVec_ComponentDependency_1024
+    position: Annotated[int, Field(ge=0, le=4294967295)]
+    previous_page_digest: Digest256
+
+
 class PackRetireResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     batch_id: str
     committed_version: Annotated[int, Field(ge=0)]
     connector: str
-    retired: BoundedVec_ComponentDependency_8192
+    retired_pages: list[PackRetiredPage]
     schema_version: Annotated[int, Field(ge=0, le=65535)]
     tenant_id: str
 
@@ -34141,10 +34152,10 @@ BoundedVec_ComponentContribution_64 = Annotated[
 ]
 
 
-BoundedVec_ComponentDependency_8192 = Annotated[
+BoundedVec_ComponentDependency_1024 = Annotated[
     list[ComponentDependency],
     Field(
-        max_length=8192,
+        max_length=1024,
     ),
 ]
 
@@ -47908,7 +47919,7 @@ __all__ = [
     "BoundedVec_ComponentContribution_64",
     "BoundedVec_ComponentDependency_256",
     "BoundedVec_ComponentDependency_64",
-    "BoundedVec_ComponentDependency_8192",
+    "BoundedVec_ComponentDependency_1024",
     "BoundedVec_CoverageDerivation_32",
     "BoundedVec_DecisionEvalReceipt_50",
     "BoundedVec_DecisionReceiptTimelineEntry_50",
@@ -47942,7 +47953,7 @@ __all__ = [
     "BoundedVec_OptionAggregate_1024",
     "BoundedVec_OptionContribution_256",
     "BoundedVec_OutboxDeadLetterView_256",
-    "BoundedVec_PackEntry_8192",
+    "BoundedVec_PackEntry_1024",
     "BoundedVec_PackRef_64",
     "BoundedVec_PackViolation_256",
     "BoundedVec_PackWarning_256",
@@ -47998,7 +48009,7 @@ __all__ = [
     "BoundedVec_string_32",
     "BoundedVec_string_64",
     "BoundedVec_string_8",
-    "BoundedVec_string_8192",
+    "BoundedVec_string_1024",
     "BoundedVec_uint64_8",
     "Branch",
     "BrokerConsumeResult",
@@ -51246,7 +51257,9 @@ __all__ = [
     "PackArchiveRef",
     "PackBodyReconcileReport",
     "PackDispositionCounts",
+    "PackChunk",
     "PackEntry",
+    "PackEntryPage",
     "PackEntryKind",
     "PackHeadRef",
     "PackHeadView",
@@ -51266,11 +51279,13 @@ __all__ = [
     "PackPromptRole",
     "PackRef",
     "PackRetireResult",
+    "PackRetiredPage",
     "PackSection",
     "PackSourceApproval",
     "PackSourceKind",
     "PackSourceRegistration",
     "PackToolMode",
+    "PackUriPage",
     "PackViolation",
     "PackViolationCode",
     "PackWarning",

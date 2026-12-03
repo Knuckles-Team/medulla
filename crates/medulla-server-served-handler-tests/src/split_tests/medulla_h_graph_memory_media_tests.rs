@@ -207,7 +207,7 @@ mod served {
         MemoryRecord {
             memory_id: ResourceId::new(id).unwrap(),
             // The engine keys a record on the tenant's carrier scope, not the raw tenant name.
-            tenant: TenantId::new(&medulla_server_api::carrier::tenant_scope_of(tenant)).unwrap(),
+            tenant: TenantId::new(medulla_server_api::carrier::tenant_scope_of(tenant)).unwrap(),
             kind: MemoryKind::Episode,
             tier: MemoryTier::Episodic,
             text: "a photo from the trip".into(),

@@ -128,7 +128,7 @@ async fn retire(
     let medulla_catalog_types::connector_pack::ConnectorPackRetireRequest {
         context,
         connector,
-        uris,
+        uri_pages,
     } = request;
     admin_write::<medulla_protocol_types::result_contract::storage::ConnectorPackRetire, _>(
         AdminWrite {
@@ -139,6 +139,12 @@ async fn retire(
             purpose: "connector-pack:retire",
         },
         move |store, context| {
+            medulla_catalog_types::connector_pack::verify_pages(&uri_pages)
+                .map_err(|detail| format!("MALFORMED_INDEX: {detail}"))?;
+            let uris: Vec<String> =
+                medulla_catalog_types::connector_pack::flatten_pages(&uri_pages)
+                    .cloned()
+                    .collect();
             store.retire_connector_pack_entries(context, &connector, uris.as_slice())
         },
     )

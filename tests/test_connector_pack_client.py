@@ -248,7 +248,7 @@ class _Client:
             operation = params["op"]["op"]
             if operation == "status":
                 return {
-                    "schema_version": 2,
+                    "schema_version": 3,
                     "tenant_id": "tenant-a",
                     "connector": "connector-a",
                     "members": {"published": 0, "withdrawn": 0, "retired": 0},

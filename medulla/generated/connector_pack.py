@@ -27,7 +27,7 @@ from ._shared import (
     ToolSideEffects,
 )
 
-CONNECTOR_PACK_SCHEMA_VERSION = 2
+CONNECTOR_PACK_SCHEMA_VERSION = 3
 
 
 class ConnectorPackBindRequest(BaseModel):
@@ -53,7 +53,7 @@ class ConnectorPackIndex(BaseModel):
     archive: PackArchiveRef
     catalog: McpCatalogSnapshotBinding
     connector: str
-    entries: BoundedVec_PackEntry_8192
+    pages: list[PackEntryPage]
     pack_digest: Digest256
     producer: PackProducer
     schema_version: Annotated[int, Field(ge=0, le=65535)]
@@ -253,7 +253,7 @@ class ConnectorPackRetireRequest(BaseModel):
 
     connector: str
     context: AgentLibraryMutationContext
-    uris: BoundedVec_string_8192
+    uri_pages: list[PackUriPage]
 
 
 class ConnectorPackSourceApprovalRequest(BaseModel):
@@ -627,9 +627,33 @@ class PackRef(BaseModel):
     uri: str
 
 
+class PackChunk(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    length: Annotated[int, Field(ge=0)]
+    sha256: Digest256
+
+
+class PackEntryPage(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    entries: BoundedVec_PackEntry_1024
+    position: Annotated[int, Field(ge=0, le=4294967295)]
+    previous_page_digest: Digest256
+
+
+class PackUriPage(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    entries: BoundedVec_string_1024
+    position: Annotated[int, Field(ge=0, le=4294967295)]
+    previous_page_digest: Digest256
+
+
 class PackSection(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    chunks: list[PackChunk] = Field(default_factory=list)
     length: Annotated[int, Field(ge=0)]
     offset: Annotated[int, Field(ge=0)]
     sha256: Digest256
@@ -758,7 +782,7 @@ class PackWriteErrorCode(str, Enum):
     SOURCE_CONTRACT_MISMATCH = "SOURCE_CONTRACT_MISMATCH"
 
 
-BoundedVec_PackEntry_8192 = Annotated[list[PackEntry], Field(max_length=8192)]
+BoundedVec_PackEntry_1024 = Annotated[list[PackEntry], Field(max_length=1024)]
 
 
 BoundedVec_PackRef_64 = Annotated[list[PackRef], Field(max_length=64)]
@@ -770,7 +794,7 @@ BoundedVec_PackViolation_256 = Annotated[list[PackViolation], Field(max_length=2
 BoundedVec_PackWarning_256 = Annotated[list[PackWarning], Field(max_length=256)]
 
 
-BoundedVec_string_8192 = Annotated[list[str], Field(max_length=8192)]
+BoundedVec_string_1024 = Annotated[list[str], Field(max_length=1024)]
 
 ConnectorPackBindRequest.model_rebuild()
 
@@ -882,7 +906,11 @@ PackProjectionStateFailed.model_rebuild()
 
 PackRef.model_rebuild()
 
+PackEntryPage.model_rebuild()
+
 PackSection.model_rebuild()
+
+PackUriPage.model_rebuild()
 
 PackViolation.model_rebuild()
 
@@ -891,12 +919,12 @@ PackWarning.model_rebuild()
 
 __all__ = [
     "AgentLibraryMutationContext",
-    "BoundedVec_PackEntry_8192",
+    "BoundedVec_PackEntry_1024",
     "BoundedVec_PackRef_64",
     "BoundedVec_PackViolation_256",
     "BoundedVec_PackWarning_256",
     "BoundedVec_string_64",
-    "BoundedVec_string_8192",
+    "BoundedVec_string_1024",
     "ConnectorPackBindRequest",
     "ConnectorPackImportRequest",
     "ConnectorPackIndex",
@@ -971,8 +999,11 @@ __all__ = [
     "PackProjectionStatePending",
     "PackPromptRole",
     "PackRef",
+    "PackChunk",
+    "PackEntryPage",
     "PackSection",
     "PackToolMode",
+    "PackUriPage",
     "PackViolation",
     "PackViolationCode",
     "PackWarning",

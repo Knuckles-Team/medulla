@@ -91,6 +91,7 @@ fn section(archive: &mut Vec<u8>, bytes: &[u8]) -> PackSection {
         offset: archive.len() as u64,
         length: bytes.len() as u64,
         sha256: Digest256::from_bytes(Sha256::digest(bytes).into()),
+        chunks: Vec::new(),
     };
     archive.extend_from_slice(bytes);
     section
@@ -153,7 +154,7 @@ fn pack(connector: &str, streams: &[(&str, &str)]) -> (ConnectorPackIndex, Vec<u
             length: archive.len() as u64,
             sha256: Digest256::from_bytes(Sha256::digest(&archive).into()),
         },
-        entries: BoundedVec::new(vec![resource]).unwrap(),
+        pages: medulla_catalog_types::connector_pack::paginate(vec![resource]).unwrap(),
         producer: PackProducer {
             name: "connector-pack-served-tests".to_string(),
             version: "1".to_string(),

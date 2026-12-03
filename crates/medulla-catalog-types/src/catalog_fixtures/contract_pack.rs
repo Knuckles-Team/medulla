@@ -27,6 +27,7 @@ fn section(offset: u64, byte: u8) -> PackSection {
         offset,
         length: 128,
         sha256: raw_digest(byte),
+        chunks: Vec::new(),
     }
 }
 
@@ -124,13 +125,14 @@ pub fn index() -> ConnectorPackIndex {
             length: 4_096,
             sha256: raw_digest(0xc5),
         },
-        entries: bounded(
+        pages: crate::connector_pack::paginate(
             kinds
                 .into_iter()
                 .enumerate()
                 .map(|(position, kind)| entry(kind, &format!("entry-{position}")))
                 .collect(),
-        ),
+        )
+        .expect("the fixture entries fit their pages"),
         producer: PackProducer {
             name: "agent-packages".to_string(),
             version: "0.9.0".to_string(),
@@ -214,7 +216,10 @@ pub fn ops() -> Vec<(&'static str, ConnectorPackOp)> {
                 request: ConnectorPackRetireRequest {
                     context: mutation_context(),
                     connector: connector(),
-                    uris: bounded(vec!["mcp://connector-a/entry-0".to_string()]),
+                    uri_pages: crate::connector_pack::paginate(vec![
+                        "mcp://connector-a/entry-0".to_string()
+                    ])
+                    .expect("one URI fits a page"),
                 },
             },
         ),

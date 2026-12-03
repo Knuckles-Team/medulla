@@ -31,9 +31,6 @@ pub fn declared_sources(
             contracts.insert(subject.as_str().to_string());
         }
     }
-    if contracts.len() > medulla_catalog_types::connector_pack::MAX_PACK_ENTRIES {
-        return Err("MALFORMED_BODY: too many access contracts".into());
-    }
     let mut out = Vec::new();
     for subject in contracts {
         let mut props: BTreeMap<&str, Vec<&Term>> = BTreeMap::new();

@@ -192,12 +192,14 @@ mod tests {
             offset: 1,
             length: 3,
             sha256: Digest256::from_bytes(Sha256::digest(b"bcd").into()),
+            chunks: Vec::new(),
         };
         assert_eq!(section_bytes(bytes, &valid).unwrap(), b"bcd");
         let overflow = medulla_catalog_types::connector_pack::PackSection {
             offset: u64::MAX,
             length: 2,
             sha256: valid.sha256,
+            chunks: Vec::new(),
         };
         assert!(section_bytes(bytes, &overflow).is_err());
     }

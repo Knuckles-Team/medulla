@@ -6,17 +6,18 @@
 //! visibility/liveness authority; these Blob holders prevent GC between the
 //! earlier body batch and the later atomic catalog commit.
 
-use medulla_agent_types::agent_component::MAX_COMPONENT_BODY_BYTES;
 use medulla_types::contract::Digest256;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::store::{hex_digest, BlobManifest, BLOB_MANIFEST_VERSION};
 
-/// One pack's bodies: each entry's body, input and output schema, plus the
-/// server contract, so the batch bound follows the pack entry bound (#656).
+/// One pack's bodies: each entry's body, input and output schema, plus the server contract.
+/// A pack has no entry cap (MEDULLA-TYPED-PACKS-R023.1), so the batch bound is the archive
+/// total: every body is a distinct non-empty range of the one archive, which bounds their
+/// count by its byte length.
 const MAX_ENGINE_BODY_BATCH: usize =
-    3 * medulla_catalog_types::connector_pack::MAX_PACK_ENTRIES + 1;
+    medulla_catalog_types::connector_pack::MAX_PACK_ARCHIVE_BYTES as usize;
 const MAX_REPOSITORY_BODY_BYTES: usize = 64 * 1024 * 1024;
 const MAX_REPOSITORY_BODY_BATCH: usize = 4_096;
 const MAX_REPOSITORY_BATCH_BYTES: usize = 256 * 1024 * 1024;
@@ -81,7 +82,9 @@ fn plan_bodies<'a>(
             format!("pack:{tenant_id}"),
             format!("engine-internal:connector-pack:{tenant_id}"),
             MAX_ENGINE_BODY_BATCH,
-            MAX_COMPONENT_BODY_BYTES,
+            // A chunked section (MEDULLA-TYPED-PACKS-R023.2) joins into one body past the
+            // per-chunk bound; the archive total bounds it.
+            medulla_catalog_types::connector_pack::MAX_PACK_ARCHIVE_BYTES as usize,
         ),
         BodyPurpose::Repository(repository_id) => (
             repository_namespace(tenant_id, repository_id),
@@ -218,7 +221,7 @@ pub fn read_engine_body(
         manifest_digest,
         expected_sha256,
         expected_length,
-        MAX_COMPONENT_BODY_BYTES,
+        medulla_catalog_types::connector_pack::MAX_PACK_ARCHIVE_BYTES as usize,
     )
 }
 

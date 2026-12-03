@@ -34,6 +34,7 @@ from .generated.connector_pack import (
     PackArchiveRef,
     PackEntry,
     PackEntryKind,
+    PackEntryPage,
     PackHeadRef,
     PackImportResult,
     PackImportResultImported,
@@ -58,6 +59,9 @@ from .generated.storage import (
 )
 
 _PACK_DIGEST_DOMAIN = b"eg/connector-pack/v2"
+_PAGE_DIGEST_DOMAIN = b"eg/connector-pack-page/v1"
+# The per-page decode bound of every pack list (MEDULLA-TYPED-PACKS-R023.1).
+MAX_PACK_PAGE_ENTRIES = 1024
 _PACK_CONTENT_DIGEST_DOMAIN = b"eg/connector-pack-content/v1"
 _ENTRY_DIGEST_DOMAIN = b"eg/connector-pack-entry/v1"
 _ANNOTATIONS_DIGEST_DOMAIN = b"eg/connector-pack-annotations/v2"
@@ -330,6 +334,35 @@ def pack_digest(
     )
 
 
+def paginate_entries(entries: Sequence[PackEntry]) -> list[PackEntryPage]:
+    """Split entries into the ordered, digest-chained pages the engine imports.
+
+    Mirrors Rust ``connector_pack::paginate``: each page carries at most
+    ``MAX_PACK_PAGE_ENTRIES`` entries, its position and the digest of the page
+    before it (the zero digest for the first page).  A pack has no entry cap.
+    """
+
+    pages: list[PackEntryPage] = []
+    previous = "00" * 32
+    for position, start in enumerate(range(0, len(entries), MAX_PACK_PAGE_ENTRIES)):
+        chunk = list(entries[start : start + MAX_PACK_PAGE_ENTRIES])
+        pages.append(
+            PackEntryPage(
+                position=position, previous_page_digest=previous, entries=chunk
+            )
+        )
+        previous = framed_sha256(
+            _PAGE_DIGEST_DOMAIN,
+            [
+                struct.pack(">I", position),
+                bytes.fromhex(previous),
+                _u64(len(chunk)),
+                *(_entry_digest(entry) for entry in chunk),
+            ],
+        )
+    return pages
+
+
 @dataclass(frozen=True)
 class ConnectorPackEntryContent:
     """One generated ``PackEntry`` before its bytes receive archive offsets."""
@@ -377,7 +410,7 @@ class ConnectorPackArchive:
                 length=len(self.data),
                 sha256=self.sha256,
             ),
-            entries=list(self.entries),
+            pages=paginate_entries(self.entries),
             producer=producer,
             catalog=catalog,
             pack_digest=digest,
