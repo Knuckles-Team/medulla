@@ -11,6 +11,3 @@
 // data; every algorithm lives above this crate.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod decision;
-// MEDULLA-DECISION-ENGINE-R653.1 — improvement-loop records and the `Loops` op body.
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod friction;

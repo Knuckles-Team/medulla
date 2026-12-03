@@ -131,7 +131,7 @@ $($variants)*
     /// and saw while using a skill; the engine groups the reports by skill and moves each group
     /// along the friction machine, every move naming its evidence.
     FrictionReport {
-        op: Box<medulla_decision_program_types::friction::FrictionOp>,
+        op: Box<medulla_decision_friction::friction::FrictionOp>,
     },
     /// Skill telemetry (MEDULLA-DECISION-ENGINE-R713.3): a service ingests skill invocations, and
     /// callers read the twelve measures of a skill, a quality rank, peer skills and the run traces

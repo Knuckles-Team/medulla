@@ -9,7 +9,7 @@
 //! node. The handler commits nothing itself: it answers a [`PlannedWrite`] the router commits
 //! through the graph gateway. A refusal writes nothing.
 
-use medulla_decision_program_types::friction::FrictionOp;
+use medulla_decision_friction::friction::FrictionOp;
 use medulla_server_api::authority_context::VerifiedRequestContext;
 
 use medulla_h_decide_base::decide::planned_write::PlannedWrite;
@@ -54,31 +54,31 @@ mod served {
     use medulla_types::transition_refused::MachineState;
     use serde_json::{json, Map, Value};
     use {
-        medulla_decision_program_types::friction::required_evidence,
-        medulla_decision_program_types::friction::EvidenceKind,
-        medulla_decision_program_types::friction::FrictionFiled,
-        medulla_decision_program_types::friction::FrictionGroup,
-        medulla_decision_program_types::friction::FrictionGroupView,
-        medulla_decision_program_types::friction::FrictionGroups,
-        medulla_decision_program_types::friction::FrictionMoved,
-        medulla_decision_program_types::friction::FrictionOp,
-        medulla_decision_program_types::friction::FrictionReport,
-        medulla_decision_program_types::friction::FrictionState,
-        medulla_decision_program_types::friction::FrictionStepRow,
-        medulla_decision_program_types::friction::FrictionTransition,
-        medulla_decision_program_types::friction::FRICTION_APPROVAL_ROLE_REQUIRED,
-        medulla_decision_program_types::friction::FRICTION_EVIDENCE_REQUIRED,
-        medulla_decision_program_types::friction::FRICTION_EVIDENCE_UNKNOWN,
-        medulla_decision_program_types::friction::FRICTION_GROUP_CLASS,
-        medulla_decision_program_types::friction::FRICTION_GROUP_LIST_MAX,
-        medulla_decision_program_types::friction::FRICTION_GROUP_NOT_FOUND,
-        medulla_decision_program_types::friction::FRICTION_REPORT_CLASS,
-        medulla_decision_program_types::friction::FRICTION_SELF_APPROVED,
-        medulla_decision_program_types::friction::FRICTION_SKILL_UNKNOWN,
-        medulla_decision_program_types::friction::FRICTION_STEP_CLASS,
-        medulla_decision_program_types::friction::FRICTION_TEXT_TOO_LARGE,
-        medulla_decision_program_types::friction::FRICTION_TRANSITION_ILLEGAL,
-        medulla_decision_program_types::friction::SCOPE_APPROVE,
+        medulla_decision_friction::friction::required_evidence,
+        medulla_decision_friction::friction::EvidenceKind,
+        medulla_decision_friction::friction::FrictionFiled,
+        medulla_decision_friction::friction::FrictionGroup,
+        medulla_decision_friction::friction::FrictionGroupView,
+        medulla_decision_friction::friction::FrictionGroups,
+        medulla_decision_friction::friction::FrictionMoved,
+        medulla_decision_friction::friction::FrictionOp,
+        medulla_decision_friction::friction::FrictionReport,
+        medulla_decision_friction::friction::FrictionState,
+        medulla_decision_friction::friction::FrictionStepRow,
+        medulla_decision_friction::friction::FrictionTransition,
+        medulla_decision_friction::friction::FRICTION_APPROVAL_ROLE_REQUIRED,
+        medulla_decision_friction::friction::FRICTION_EVIDENCE_REQUIRED,
+        medulla_decision_friction::friction::FRICTION_EVIDENCE_UNKNOWN,
+        medulla_decision_friction::friction::FRICTION_GROUP_CLASS,
+        medulla_decision_friction::friction::FRICTION_GROUP_LIST_MAX,
+        medulla_decision_friction::friction::FRICTION_GROUP_NOT_FOUND,
+        medulla_decision_friction::friction::FRICTION_REPORT_CLASS,
+        medulla_decision_friction::friction::FRICTION_SELF_APPROVED,
+        medulla_decision_friction::friction::FRICTION_SKILL_UNKNOWN,
+        medulla_decision_friction::friction::FRICTION_STEP_CLASS,
+        medulla_decision_friction::friction::FRICTION_TEXT_TOO_LARGE,
+        medulla_decision_friction::friction::FRICTION_TRANSITION_ILLEGAL,
+        medulla_decision_friction::friction::SCOPE_APPROVE,
     };
 
     use super::{SCOPE_REPORT, SCOPE_TRANSITION};

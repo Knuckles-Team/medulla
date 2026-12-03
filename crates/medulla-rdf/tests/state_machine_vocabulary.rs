@@ -1698,7 +1698,7 @@ fn knowledge_flag_machine_matches_edge_table() {
 // spec: MEDULLA-DECISION-ENGINE-R710.2
 #[test]
 fn friction_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_decision_program_types::friction::FRICTION_MACHINE);
+    sm::assert_matches(&medulla_decision_friction::friction::FRICTION_MACHINE);
     sm::assert_extends_core("Friction");
 }
 
