@@ -21,7 +21,7 @@
 // `QualityFunction::Modularity` and an unrestricted search — see
 // `super::quality::QualityFunction::normalizer`'s doc for exactly why.
 //
-// `louvain::local_moving` itself is untouched (still `pub(crate)` and still
+// `louvain::local_moving` itself is untouched (still `pub` and still
 // used by `louvain::louvain` directly) — this module does not change Louvain,
 // only stops LEIDEN from re-deriving its own separate copy of it.
 

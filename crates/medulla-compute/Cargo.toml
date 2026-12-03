@@ -242,6 +242,7 @@ medulla-ingestion-types = { path = "../medulla-ingestion-types", features = ["te
 # `cargo check --examples`, or a check under another feature such as `solve`, skips it).
 # Run: `cargo run -p medulla-compute --features ast --example index_repository_json`.
 medulla-graph-algos = { path = "../medulla-graph-algos" }
+medulla-graph-community = { path = "../medulla-graph-community" }
 
 [[example]]
 name = "index_repository_json"

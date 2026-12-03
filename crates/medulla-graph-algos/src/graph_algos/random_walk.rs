@@ -5,11 +5,11 @@
 // explicitly exempted from the rest of this module's "no RNG" contract (see
 // `graph_algos`'s top-level doc) — but it is still fully deterministic for a
 // fixed seed, via the SAME dependency-free splitmix64 stream
-// [`super::louvain`]'s optional seeded shuffle uses (reimplemented locally so
+// [`medulla_graph_community::louvain`]'s optional seeded shuffle uses (reimplemented locally so
 // this module stays standalone, matching every other file in this crate).
 
-use super::graph::AdjacencyGraph;
 use medulla_compute_assemble::SplitMix64;
+use medulla_graph_community::graph::AdjacencyGraph;
 use std::hash::Hash;
 
 /// Configuration for [`random_walk`]. CONCEPT:MEDULLA-KG.compute.random-walk

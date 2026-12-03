@@ -73,7 +73,7 @@ where
     }
 
     /// Map an index-keyed score vector back to `(N, score)` pairs in node order.
-    pub(crate) fn label_scores(&self, scores: &[f64]) -> Vec<(N, f64)> {
+    pub fn label_scores(&self, scores: &[f64]) -> Vec<(N, f64)> {
         self.storage
             .nodes
             .iter()
@@ -84,7 +84,7 @@ where
 
     /// Map compact-index communities to sorted `Vec<Vec<N>>`, communities
     /// ordered by their smallest member for determinism.
-    pub(crate) fn label_partition(&self, membership: &[usize]) -> Vec<Vec<N>> {
+    pub fn label_partition(&self, membership: &[usize]) -> Vec<Vec<N>> {
         let mut groups: BTreeMap<usize, Vec<N>> = BTreeMap::new();
         for (index, &community) in membership.iter().enumerate() {
             groups

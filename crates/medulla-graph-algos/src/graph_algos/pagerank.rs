@@ -1,6 +1,6 @@
 // CONCEPT:MEDULLA-KG.compute.pagerank-power-iteration — PageRank via power iteration (Neo4j GDS `gds.pageRank` parity).
 
-use super::graph::AdjacencyGraph;
+use medulla_graph_community::graph::AdjacencyGraph;
 use std::hash::Hash;
 
 /// Configuration for [`pagerank`]. Damping 0.85 and tolerance 1e-7 mirror Neo4j

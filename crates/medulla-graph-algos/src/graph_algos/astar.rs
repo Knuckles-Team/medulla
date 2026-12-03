@@ -1,7 +1,7 @@
 // CONCEPT:MEDULLA-KG.compute.astar-search — A* shortest path with a caller-supplied heuristic.
 // Neo4j GDS `gds.shortestPath.astar` parity.
 
-use super::graph::AdjacencyGraph;
+use medulla_graph_community::graph::AdjacencyGraph;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::hash::Hash;

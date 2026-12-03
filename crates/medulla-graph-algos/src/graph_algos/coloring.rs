@@ -4,7 +4,7 @@
 // minimum — the chromatic number — is NP-hard; this is the same greedy-heuristic
 // scope GDS's own K1Coloring documents).
 
-use super::graph::AdjacencyGraph;
+use medulla_graph_community::graph::AdjacencyGraph;
 use std::collections::BTreeSet;
 use std::hash::Hash;
 
