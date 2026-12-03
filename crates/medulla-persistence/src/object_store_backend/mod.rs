@@ -503,6 +503,15 @@ impl ObjectStoreBackend {
                 )
                 .await?;
             }
+            CommitMaterial::Segmented => {
+                // Unreachable: the commit path refuses a segmented commit on a publishing
+                // shard before any write (RDF_BULK_COMMIT_BACKEND_UNSUPPORTED), so no such
+                // material is ever published. Kept as a guard, never as a recovery path.
+                return Err(
+                    "RDF_BULK_COMMIT_BACKEND_UNSUPPORTED: segmented commits are never published"
+                        .to_string(),
+                );
+            }
             CommitMaterial::CrossModal {
                 methods,
                 vectors,

@@ -80,6 +80,7 @@ pub(crate) fn prepare_and_validate_mutation_batch(
     ctx: &MutationRowCtx<'_>,
     change: Option<&ChangeEnvelope>,
     authoritative_state_msgpack: Option<&[u8]>,
+    staged_segments: Option<&medulla_kernel::graph_delta::StagedDeltaHandle>,
     crossmodal: Option<&CrossModalBatchRows<'_>>,
 ) -> Result<MutationBatchPlan, String> {
     let MutationRowCtx {
@@ -89,7 +90,8 @@ pub(crate) fn prepare_and_validate_mutation_batch(
         crypto,
     } = *ctx;
     batch.validate_write_budget()?;
-    let staged_state = resolve_mutation_authoritative_state(batch, authoritative_state_msgpack)?;
+    let staged_state =
+        resolve_mutation_authoritative_state(batch, authoritative_state_msgpack, staged_segments)?;
     let schema_sources_update = resolve_schema_sources_update(staged_state.as_ref());
     validate_mutation_batch_route_and_lowering(
         batch,
@@ -159,6 +161,7 @@ pub(crate) struct StateDispatchInput<'a, 'txn> {
     pub(crate) staged_audit_tail: &'a mut AuditTailCache,
     pub(crate) audited: bool,
     pub(crate) crossmodal_present: bool,
+    pub(crate) crashpoint: Option<crate::redb_store::store_mutation::MutationBatchCrashpoint>,
 }
 
 pub(crate) fn apply_state_dispatch_rows(
@@ -175,6 +178,7 @@ pub(crate) fn apply_state_dispatch_rows(
         staged_audit_tail,
         audited,
         crossmodal_present,
+        crashpoint,
     } = input;
     let mut generated_result: Option<Vec<u8>> = None;
     match staged_state {
@@ -200,6 +204,21 @@ pub(crate) fn apply_state_dispatch_rows(
                 #[cfg(feature = "security")]
                 staged_audit_tail,
                 audited,
+            )?;
+        }
+        Some(AuthoritativeGraphState::Segmented(segments)) => {
+            apply_segmented_delta_state(
+                write,
+                graph_fname,
+                segments,
+                batch,
+                crypto,
+                #[cfg(feature = "security")]
+                staged_audit_tail,
+                crate::redb_store::store_state::SegmentedApplyOptions {
+                    audited,
+                    crashpoint,
+                },
             )?;
         }
         None => {

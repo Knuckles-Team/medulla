@@ -16,6 +16,9 @@ pub enum MutationBatchCrashpoint {
     AfterRowsBeforeMetadata,
     BeforeCommit,
     AfterCommitBeforeAck,
+    /// A segmented commit is cut once this many segments are applied, before the commit
+    /// (MEDULLA-DURABLE-KERNEL-R879.6).
+    AfterSegment(u32),
 }
 
 /// The inputs of [`commit_mutation_batch`]: the graph, the batch, its result and commit time, and
@@ -98,9 +101,69 @@ pub fn commit_mutation_batch_state(
                 change: None,
                 source_budget: None,
                 authoritative_state_msgpack: Some(input.authoritative_state_msgpack),
+                staged_segments: None,
                 committed_at_ms: input.committed_at_ms,
                 audited: input.audited,
                 crashpoint: None,
+                write_count: input.write_count,
+            },
+            crossmodal: None,
+            result_msgpack: input.result_msgpack,
+        },
+        crypto,
+        #[cfg(feature = "security")]
+        audit_tail,
+    )
+}
+
+/// The typed refusal of a segmented commit on a backend that replays commits from published
+/// material (MEDULLA-DURABLE-KERNEL-R879.4).
+pub const RDF_BULK_COMMIT_BACKEND_UNSUPPORTED: &str = "RDF_BULK_COMMIT_BACKEND_UNSUPPORTED";
+
+/// Borrowed carrier for [`commit_mutation_batch_state_segments`]: the staged delta arrives as
+/// ordered segments, never as one blob (MEDULLA-DURABLE-KERNEL-R879.2).
+pub struct StateSegmentsCommitInput<'a> {
+    pub graph_fname: &'a str,
+    pub batch: &'a MutationBatch,
+    pub segments: &'a medulla_kernel::graph_delta::StagedDeltaHandle,
+    pub result_msgpack: Option<&'a [u8]>,
+    pub committed_at_ms: u64,
+    pub write_count: Option<&'a medulla_store::redb_store::write_ledger::WriteCount>,
+    pub audited: bool,
+    pub crashpoint: Option<MutationBatchCrashpoint>,
+}
+
+/// Commit a staged delta supplied as ordered, bounded segments in ONE owner transaction. The
+/// descriptor of `batch` must name `ROW_DELTA_SEGMENTED_ALGORITHM`; its digest is checked
+/// after the last segment and a mismatch aborts the transaction, so a refusal or a crash
+/// leaves every row and the graph version as they were.
+pub fn commit_mutation_batch_state_segments(
+    shard: &Shard,
+    input: StateSegmentsCommitInput<'_>,
+    crypto: DurableCrypto<'_>,
+    #[cfg(feature = "security")] audit_tail: &mut AuditTailCache,
+) -> Result<MutationBatchCommit, String> {
+    // A shard that publishes commits for replay (the object-store backend) cannot recover a
+    // segment set: the segments exist only for this call. Refuse before any write so a commit
+    // is never accepted that recovery could not replay.
+    if shard.publishes_commits() {
+        return Err(format!(
+            "{RDF_BULK_COMMIT_BACKEND_UNSUPPORTED}: this backend replays commits from published material and cannot replay a segmented commit"
+        ));
+    }
+    commit_mutation_batch_inner(
+        shard,
+        BatchCommitInput {
+            rows: BatchRowInput {
+                graph_fname: input.graph_fname,
+                batch: input.batch,
+                change: None,
+                source_budget: None,
+                authoritative_state_msgpack: None,
+                staged_segments: Some(input.segments),
+                committed_at_ms: input.committed_at_ms,
+                audited: input.audited,
+                crashpoint: input.crashpoint,
                 write_count: input.write_count,
             },
             crossmodal: None,
@@ -133,6 +196,8 @@ pub struct CrossModalBatchRows<'a> {
 pub(crate) enum AuthoritativeGraphState {
     Snapshot(Box<medulla_graph_core::graph::GraphSnapshot>),
     RowDelta(medulla_kernel::graph_delta::GraphRowDelta),
+    /// An ordered segment source applied in this transaction (MEDULLA-DURABLE-KERNEL-R879.2).
+    Segmented(medulla_kernel::graph_delta::StagedDeltaHandle),
 }
 
 /// Borrowed carrier for [`commit_mutation_batch_crossmodal`]'s graph-identifying
@@ -184,6 +249,9 @@ pub struct BatchRowInput<'a> {
     pub source_budget:
         Option<&'a medulla_store::redb_store::enrichment_budget::SourceBudgetAuthority>,
     pub authoritative_state_msgpack: Option<&'a [u8]>,
+    /// The ordered segments of a staged delta (MEDULLA-DURABLE-KERNEL-R879.2); exclusive with
+    /// `authoritative_state_msgpack`.
+    pub staged_segments: Option<&'a medulla_kernel::graph_delta::StagedDeltaHandle>,
     pub committed_at_ms: u64,
     /// Whether THIS commit appends tamper-evident audit-chain entries. Only
     /// consulted on the authoritative-state branches; see the note below on why
@@ -220,6 +288,7 @@ impl<'a> BatchCommitInput<'a> {
                 change: None,
                 source_budget: None,
                 authoritative_state_msgpack: None,
+                staged_segments: None,
                 committed_at_ms,
                 audited: true,
                 crashpoint: None,
@@ -535,6 +604,9 @@ fn commit_material(
             source_budget: rows.source_budget.cloned(),
         });
     }
+    if crossmodal.is_none() && rows.staged_segments.is_some() {
+        return Ok(CommitMaterial::Segmented);
+    }
     Ok(match (crossmodal, rows.authoritative_state_msgpack) {
         (Some(cross), _) => CommitMaterial::CrossModal {
             methods: cross.methods.to_vec(),
@@ -595,6 +667,7 @@ fn finish_fresh_batch(
             change: rows.change,
             source_budget: rows.source_budget,
             authoritative_state_msgpack: rows.authoritative_state_msgpack,
+            staged_segments: rows.staged_segments,
             committed_at_ms: rows.committed_at_ms,
             audited: rows.audited,
             crashpoint: rows.crashpoint,

@@ -58,6 +58,7 @@ macro_rules! persistence_mutations {
                     graph: graph_fname.to_string(),
                     batch: batch.clone(),
                     authoritative_state_msgpack: None,
+                    staged_segments: None,
                     result_msgpack: result_msgpack.map(ToOwned::to_owned),
                     committed_at_ms,
                     write_count: current_write_count(graph_fname),
@@ -88,6 +89,7 @@ macro_rules! persistence_mutations {
                     graph: graph_fname.to_string(),
                     batch: batch.clone(),
                     authoritative_state_msgpack: Some(authoritative_state_msgpack),
+                    staged_segments: None,
                     result_msgpack: result_msgpack.map(ToOwned::to_owned),
                     committed_at_ms,
                     write_count: current_write_count(graph_fname),
@@ -99,6 +101,36 @@ macro_rules! persistence_mutations {
                 .await?;
             rx.await
                 .map_err(|_| "redb writer dropped staged MutationBatch completion".to_string())?
+        }
+
+        async fn commit_mutation_batch_state_segments(
+            &self,
+            graph_fname: &str,
+            batch: &MutationBatch,
+            segments: medulla_kernel::graph_delta::StagedDeltaHandle,
+            result_msgpack: Option<&[u8]>,
+            committed_at_ms: u64,
+            audited: bool,
+        ) -> Result<MutationBatchCommit, String> {
+            let (done, rx) = oneshot::channel();
+            let cmd = Cmd::MutationBatchCommit {
+                payload: Box::new(MutationBatchPayload {
+                    graph: graph_fname.to_string(),
+                    batch: batch.clone(),
+                    authoritative_state_msgpack: None,
+                    staged_segments: Some(segments),
+                    result_msgpack: result_msgpack.map(ToOwned::to_owned),
+                    committed_at_ms,
+                    write_count: current_write_count(graph_fname),
+                    audited,
+                }),
+                done,
+            };
+            self.enqueue(graph_fname, cmd, "commit_mutation_batch_state_segments")
+                .await?;
+            rx.await.map_err(|_| {
+                "redb writer dropped segmented MutationBatch completion".to_string()
+            })?
         }
 
         async fn commit_mutation_batch_crossmodal(

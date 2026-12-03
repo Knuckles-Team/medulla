@@ -312,6 +312,21 @@ pub trait PersistenceBackend: Send + Sync {
         Err("persistence backend does not support atomic staged-state commits".to_string())
     }
 
+    /// Commit a staged graph delta supplied as ordered, bounded segments in ONE durability
+    /// transaction (MEDULLA-DURABLE-KERNEL-R879.2). `batch` must carry a descriptor naming
+    /// `ROW_DELTA_SEGMENTED_ALGORITHM`. The default fails closed.
+    async fn commit_mutation_batch_state_segments(
+        &self,
+        _graph_fname: &str,
+        _batch: &MutationBatch,
+        _segments: medulla_kernel::graph_delta::StagedDeltaHandle,
+        _result_msgpack: Option<&[u8]>,
+        _committed_at_ms: u64,
+        _audited: bool,
+    ) -> Result<MutationBatchCommit, String> {
+        Err("persistence backend does not support segmented staged-state commits".to_string())
+    }
+
     /// Commit graph rows and non-topology cross-modal projections through the
     /// universal MutationBatch kernel. Implementations must write every modality,
     /// terminal status, OCC/fencing state, idempotency row, result and outbox in one

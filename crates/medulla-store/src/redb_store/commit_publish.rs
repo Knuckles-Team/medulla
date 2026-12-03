@@ -30,6 +30,10 @@ pub enum CommitMaterial {
         authoritative_state_msgpack: Vec<u8>,
         audited: bool,
     },
+    /// A staged batch whose delta was applied as ordered segments in one transaction
+    /// (MEDULLA-DURABLE-KERNEL-R879.2). The segments are not carried: they exist only for
+    /// the duration of the commit, and no backend that replays material supports them.
+    Segmented,
     /// A cross-modal batch: the non-graph rows committed with it.
     CrossModal {
         methods: Vec<Method>,

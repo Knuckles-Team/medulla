@@ -34,6 +34,9 @@ pub struct MutationBatchPayload {
     pub(crate) graph: String,
     pub(crate) batch: MutationBatch,
     pub(crate) authoritative_state_msgpack: Option<Vec<u8>>,
+    /// The ordered segments of a staged delta (MEDULLA-DURABLE-KERNEL-R879.2); exclusive with
+    /// `authoritative_state_msgpack`.
+    pub(crate) staged_segments: Option<medulla_kernel::graph_delta::StagedDeltaHandle>,
     pub(crate) result_msgpack: Option<Vec<u8>>,
     pub(crate) committed_at_ms: u64,
     /// The counted write this batch is (MEDULLA-IDENTITY-R700.7), applied in the batch's own

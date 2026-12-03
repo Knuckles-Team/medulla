@@ -374,6 +374,7 @@ macro_rules! writer_command_arms {
                 graph,
                 batch,
                 authoritative_state_msgpack,
+                staged_segments,
                 result_msgpack,
                 committed_at_ms,
                 write_count,
@@ -383,7 +384,24 @@ macro_rules! writer_command_arms {
             // commit point.  Pending best-effort/grouped writes land first; none
             // can be folded into or acknowledged as part of half this batch.
             flush(pending);
-            let res = if let Some(state) = authoritative_state_msgpack.as_deref() {
+            let res = if let Some(segments) = staged_segments.as_ref() {
+                medulla_store_apply::redb_store::store_mutation::commit_mutation_batch_state_segments(
+                    shard,
+                    medulla_store_apply::redb_store::store_mutation::StateSegmentsCommitInput {
+                        graph_fname: &graph,
+                        batch: &batch,
+                        segments,
+                        result_msgpack: result_msgpack.as_deref(),
+                        committed_at_ms,
+                        write_count: write_count.as_ref(),
+                        audited,
+                        crashpoint: None,
+                    },
+                    crypto,
+                    #[cfg(feature = "security")]
+                    &mut pending.audit_tail,
+                )
+            } else if let Some(state) = authoritative_state_msgpack.as_deref() {
                 commit_mutation_batch_state(
                     shard,
                     medulla_store_apply::redb_store::store_mutation::StateCommitInput {

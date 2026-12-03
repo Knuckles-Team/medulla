@@ -5647,6 +5647,7 @@ impl medulla_store::redb_store::commit_publish::CommitPublisher for RecordingPub
         let kind = match &commit.entry.material {
             CommitMaterial::Compact => "compact",
             CommitMaterial::Staged { .. } => "staged",
+            CommitMaterial::Segmented => "segmented",
             CommitMaterial::CrossModal { .. } => "cross_modal",
             CommitMaterial::ChangeEnvelope { .. } => "change_envelope",
             CommitMaterial::TopUp { .. } => "top_up",
@@ -5956,4 +5957,75 @@ fn change_envelope_commits_count_each_envelope_as_a_write() {
         vec![("envelope-writer".to_string(), 3)]
     );
     let _ = std::fs::remove_file(page_path);
+}
+
+struct CountingSource(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+impl medulla_kernel::graph_delta::StagedDeltaSource for CountingSource {
+    fn next_segment(&mut self) -> Result<Option<Vec<u8>>, String> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(None)
+    }
+
+    fn max_total_bytes(&self) -> u64 {
+        u64::MAX
+    }
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R879.4
+#[test]
+fn a_segmented_commit_on_a_publishing_shard_refuses_before_any_write() {
+    let path = temp_path("segmented-publishing-refusal");
+    let db = open(&path);
+    medulla_store::redb_store::store_read::write_graph_meta(
+        &db,
+        "graph-a",
+        "graph-a",
+        medulla_protocol_types::protocol::GraphType::Global,
+    )
+    .unwrap();
+    let publisher = std::sync::Arc::new(RecordingPublisher {
+        seen: std::sync::Mutex::new(Vec::new()),
+        refuse: std::sync::atomic::AtomicBool::new(false),
+    });
+    db.attach_commit_publisher(publisher.clone()).unwrap();
+    let version_before = read_mutation_graph_version(&db, "graph-a").unwrap();
+
+    let reads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let handle: medulla_kernel::graph_delta::StagedDeltaHandle = std::sync::Arc::new(
+        std::sync::Mutex::new(Box::new(CountingSource(reads.clone()))),
+    );
+    let mutation = batch("batch-segmented-refused", "idem-segmented-refused");
+    #[cfg(feature = "security")]
+    let mut audit = AuditTailCache::new();
+    let error =
+        medulla_store_apply::redb_store::store_mutation::commit_mutation_batch_state_segments(
+            &db,
+            medulla_store_apply::redb_store::store_mutation::StateSegmentsCommitInput {
+                graph_fname: "graph-a",
+                batch: &mutation,
+                segments: &handle,
+                result_msgpack: None,
+                committed_at_ms: 200,
+                write_count: None,
+                audited: true,
+                crashpoint: None,
+            },
+            DurableCrypto::none(),
+            #[cfg(feature = "security")]
+            &mut audit,
+        )
+        .unwrap_err();
+
+    assert!(
+        error.starts_with("RDF_BULK_COMMIT_BACKEND_UNSUPPORTED"),
+        "{error}"
+    );
+    assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert!(publisher.seen.lock().unwrap().is_empty());
+    assert_eq!(
+        read_mutation_graph_version(&db, "graph-a").unwrap(),
+        version_before
+    );
+    assert_absent_after_reopen(&path, "batch-segmented-refused");
 }
