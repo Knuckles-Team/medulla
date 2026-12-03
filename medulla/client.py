@@ -1064,8 +1064,8 @@ _CLAIM_WORK_ITEM_RESULT_FIELDS = frozenset(
         "changed_work_item_ids",
     }
 )
-# The run identity a claimed item carries; absent on a refusal and on an item
-# submitted without one.
+# The run identity a claimed item carries; null on a refusal and on an item
+# submitted without one (the field is always present).
 _CLAIM_WORK_ITEM_IDENTITY_FIELDS = frozenset(
     {
         "capability_digest",
@@ -4262,11 +4262,10 @@ class WorkItemClient:
     @classmethod
     def _claim_result(cls, result: Any) -> dict[str, Any]:
         """The ClaimWorkItem answer, with its claimed/reason agreement enforced."""
-        answer = _closed_mapping(
+        answer = _exact_mapping(
             "ClaimWorkItem result",
             result,
-            _CLAIM_WORK_ITEM_RESULT_FIELDS,
-            _CLAIM_WORK_ITEM_IDENTITY_FIELDS,
+            _CLAIM_WORK_ITEM_RESULT_FIELDS | _CLAIM_WORK_ITEM_IDENTITY_FIELDS,
         )
         if answer["schema_version"] != "1":
             raise ValueError("ClaimWorkItem result schema_version must be 1")
@@ -4277,11 +4276,12 @@ class WorkItemClient:
             raise ValueError("ClaimWorkItem result claim state is inconsistent")
         if claimed:
             cls._claim_granted(answer)
-            for field in _CLAIM_WORK_ITEM_IDENTITY_FIELDS & set(answer):
-                _string(f"ClaimWorkItem result.{field}", answer[field])
+            for field in _CLAIM_WORK_ITEM_IDENTITY_FIELDS:
+                if answer[field] is not None:
+                    _string(f"ClaimWorkItem result.{field}", answer[field])
         else:
             cls._claim_refused(answer)
-            if _CLAIM_WORK_ITEM_IDENTITY_FIELDS & set(answer):
+            if any(answer[f] is not None for f in _CLAIM_WORK_ITEM_IDENTITY_FIELDS):
                 raise ValueError("negative ClaimWorkItem result carries run identity")
         return answer
 
