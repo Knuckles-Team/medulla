@@ -408,17 +408,19 @@ fn score_refusals() {
                     }),
                 ),
             ];
+            // One persistence directory serves every case: the engine opens its jobs store
+            // once per process, so a directory dropped between cases would leave it dangling.
+            let directory = tempfile::tempdir().expect("private persistence");
+            let dir = directory.path().to_string_lossy().into_owned();
+            let persistence: Arc<dyn PersistenceBackend> =
+                Arc::new(RedbBackend::open(dir.clone(), 64).expect("open persistence"));
+            let state = test_support::state_with(
+                SECRET,
+                common::current_isolation(),
+                Some(dir),
+                Some(persistence),
+            );
             for (index, (code, score)) in cases.into_iter().enumerate() {
-                let directory = tempfile::tempdir().expect("private persistence");
-                let dir = directory.path().to_string_lossy().into_owned();
-                let persistence: Arc<dyn PersistenceBackend> =
-                    Arc::new(RedbBackend::open(dir.clone(), 64).expect("open persistence"));
-                let state = test_support::state_with(
-                    SECRET,
-                    common::current_isolation(),
-                    Some(dir),
-                    Some(persistence),
-                );
                 let id = 100 * (index as u64 + 1);
                 put_node(
                     &state,
