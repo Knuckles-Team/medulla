@@ -34,6 +34,7 @@ const MAX_CANDIDATES: usize = 4096;
 pub struct TextEmbedding<'a> {
     /// The pinned space digest of the embedder; it must equal the binding's `model_digest`.
     pub model_digest: &'a str,
+    /// Embeds one query text into the engine's space.
     pub embed: &'a dyn Fn(&str) -> Result<Vec<f32>, String>,
 }
 

@@ -1310,6 +1310,7 @@ mod tests {
         let append = StagedProbe::new(vec![vec!["untouched".to_string()]]);
         run(
             &append,
+            &state,
             &set(vec![staged_segment(0)]),
             false,
             false,
