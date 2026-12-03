@@ -2863,6 +2863,17 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
         }
     }
     let id = d.id.as_str();
+    if id == "AnalyticsJob" {
+        // MEDULLA-DECISION-ENGINE-R810.4, R804.4, R813.4: a program job is refused at
+        // submit with the program table's codes and the promotion table's
+        // `EVAL_SET_NOT_INDEPENDENT`, before any job is stored.
+        codes.extend(
+            medulla_decision_types::decision::program::REFUSALS
+                .iter()
+                .map(|code| code.as_str()),
+        );
+        codes.insert(medulla_decision_types::decision::program::EVAL_SET_NOT_INDEPENDENT.as_str());
+    }
     if matches!(
         id,
         "Uql" | "NlQuery" | "NlQueryExplain" | "NlQueryPlan" | "KnowledgeStream"
