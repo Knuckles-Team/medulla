@@ -496,6 +496,24 @@ fn shard_census(shard_files: &[PathBuf]) -> Result<Vec<RecoveryStoreCounts>, Str
     Ok(census)
 }
 
+/// The census of a bundle's shard files, by content under the root each carries. A bundle may
+/// have been copied to new inodes, which [`shard_census`]'s physical-root check refuses; a
+/// bundle is proven by content and by the manifest's file digests instead
+/// (MEDULLA-DURABLE-KERNEL-R862.1).
+fn bundle_shard_census(shard_files: &[PathBuf]) -> Result<Vec<RecoveryStoreCounts>, String> {
+    shard_files
+        .iter()
+        .map(|path| {
+            medulla_storage::validate_bundle_file_read_only(path, None).map_err(|error| {
+                format!(
+                    "shard {} is not a readable owner file: {error}",
+                    path.display()
+                )
+            })
+        })
+        .collect()
+}
+
 /// Copy ONE shard file into `dst_path` (a fresh bundle file) and return the census the
 /// kernel validated on it (CONCEPT:MEDULLA-KG.sharding.reshard-on-restore). Called once per shard by
 /// [`RedbBackend::backup`](super::redb_backend::RedbBackend::backup).
@@ -653,7 +671,7 @@ fn validate_manifest_shards(dir: &Path, manifest: &BackupManifest) -> Result<Vec
     // resolving its scope binding, and the same census the backup recorded. This is
     // where the row-dimension cross-check that used to live in the restore path went —
     // measured from the artifact instead of self-reported by the copy that produced it.
-    if shard_census(&shard_files)? != manifest.shard_counts {
+    if bundle_shard_census(&shard_files)? != manifest.shard_counts {
         return Err("bundle shard totals do not match the manifest".to_string());
     }
     Ok(shard_files)
@@ -671,19 +689,16 @@ fn validate_manifest_admin_store(dir: &Path, manifest: &BackupManifest) -> Resul
     // one it was written at, and it must be validated WITHOUT mutating it —
     // its bytes are exactly what the `portable_file_digests` check in
     // `validate_manifest_file_digests` re-hashes and compares against the
-    // manifest. `open_read_only` derives the store's physical identity from
-    // `(dev, ino)` only (never the path, so a rename doesn't change it) and never
-    // opens a write transaction against the file, so validating it here cannot
-    // perturb the digest check that follows.
-    let admin = medulla_storage::open_read_only(
+    // manifest. The bundle may also be a copy on new inodes, whose persisted root no longer
+    // describes the file, so it is validated by content under the root it carries and never
+    // through a write transaction, which cannot perturb the digest check that follows.
+    let counts = medulla_storage::validate_bundle_file_read_only(
         &admin_path,
         crate::redb_backend::admin_mutations_private_integrity(),
     )?;
-    let counts = medulla_storage::validate_recovery_store_read_only(&admin)?;
     if counts != manifest.admin_mutations {
         return Err("admin mutation coordinator totals do not match the manifest".to_string());
     }
-    drop(admin);
     Ok(())
 }
 
