@@ -109,6 +109,13 @@ impl SemanticStore {
             ann.compact();
         }
     }
+
+    /// The ANN backend carries no index identity and no low-storage artifact, so there is nothing
+    /// to compact beyond [`Self::force_compact`] (MEDULLA-FEDERATED-QUERY-R040.5.6). It answers the
+    /// same call as the HNSW backend so a caller never branches on the backend feature.
+    pub fn compact_low_storage_if_identified(&self) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 fn update_ann(ann: &mut AnnIndex, node_id: &str, embedding: &[f32]) -> bool {

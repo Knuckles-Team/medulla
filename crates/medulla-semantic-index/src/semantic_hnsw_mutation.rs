@@ -136,6 +136,18 @@ impl SemanticStore {
         self.identity.as_ref()
     }
 
+    /// Compact to the low-storage artifact when this index owns an identity, and do nothing when
+    /// it does not (MEDULLA-FEDERATED-QUERY-R040.5.6). Both store backends expose this one call, so
+    /// a caller never branches on which backend feature the dependency graph selected.
+    pub fn compact_low_storage_if_identified(&self) -> Result<(), String> {
+        if self.identity().is_none() {
+            return Ok(());
+        }
+        self.compact_low_storage()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
     /// The compaction worker's low-storage step (MEDULLA-FEDERATED-QUERY-R040.5.6): drop
     /// every tombstone, then build the compact artifact with `HnswIndex::to_compact`.
     /// The manifest comes from the identity the index persisted when it was built and

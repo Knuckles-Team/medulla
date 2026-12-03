@@ -460,12 +460,9 @@ impl SecondaryIndex for VectorIndexDescriptor {
         store.force_compact();
         // MEDULLA-FEDERATED-QUERY-R040.5.6: an index that owns an identity is also compacted
         // to its low-storage artifact, from the manifest the index persisted.
-        #[cfg(not(feature = "ann"))]
-        if store.identity().is_some() {
-            store
-                .compact_low_storage()
-                .map_err(|e| IndexError::Failed(e.to_string()))?;
-        }
+        store
+            .compact_low_storage_if_identified()
+            .map_err(IndexError::Failed)?;
         Ok(())
     }
 }
