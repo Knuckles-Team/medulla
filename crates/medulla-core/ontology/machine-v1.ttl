@@ -419,3 +419,41 @@
     rdfs:comment "The digest of the evidence facts behind a transition, in the form sha256:hex." ;
     rdfs:domain :MachineLifecycleTransitionRecord ;
     rdfs:range xsd:string .
+
+# Machine pressure observations (MEDULLA-MACHINE-R010). One observation records the measures of
+# one machine at one time; the newest observation of a machine answers the machine read.
+
+:MachineObservation a owl:Class ;
+    rdfs:label "Machine Observation" ;
+    rdfs:comment "One reading of the pressure measures of a machine at one time." ;
+    rdfs:subClassOf :Observation .
+
+:observesMachine a owl:ObjectProperty ;
+    rdfs:label "observes machine" ;
+    rdfs:comment "The observation belongs to the machine." ;
+    rdfs:domain :MachineObservation ;
+    rdfs:range :Machine .
+
+:diskUsedFraction a owl:DatatypeProperty ;
+    rdfs:label "disk used fraction" ;
+    rdfs:comment "The fraction of disk space in use, from 0 to 1." ;
+    rdfs:domain :MachineObservation ;
+    rdfs:range xsd:decimal .
+
+:fanRpm a owl:DatatypeProperty ;
+    rdfs:label "fan rpm" ;
+    rdfs:comment "The speed of one fan in revolutions per minute. One value per fan." ;
+    rdfs:domain :MachineObservation ;
+    rdfs:range xsd:integer .
+
+:temperatureC a owl:DatatypeProperty ;
+    rdfs:label "temperature celsius" ;
+    rdfs:comment "A temperature in degrees Celsius." ;
+    rdfs:domain :MachineObservation ;
+    rdfs:range xsd:decimal .
+
+:load1m a owl:DatatypeProperty ;
+    rdfs:label "load over one minute" ;
+    rdfs:comment "The load average over one minute." ;
+    rdfs:domain :MachineObservation ;
+    rdfs:range xsd:decimal .
