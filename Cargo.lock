@@ -5612,6 +5612,7 @@ dependencies = [
  "medulla-h-graph-gateway",
  "medulla-h-ingest",
  "medulla-h-ingest-repository",
+ "medulla-h-ingest-source",
  "medulla-h-jobs",
  "medulla-h-mining",
  "medulla-h-query",
@@ -6719,6 +6720,7 @@ dependencies = [
  "medulla-graph-algos",
  "medulla-graph-core",
  "medulla-h-ingest-repository",
+ "medulla-h-ingest-source",
  "medulla-ingestion-types",
  "medulla-kernel",
  "medulla-modality",
@@ -6811,6 +6813,31 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "medulla-h-ingest-source"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "medulla-agent-types",
+ "medulla-capabilities",
+ "medulla-catalog-types",
+ "medulla-core",
+ "medulla-document",
+ "medulla-graph-core",
+ "medulla-ingestion-types",
+ "medulla-modality",
+ "medulla-protocol-types",
+ "medulla-rdf",
+ "medulla-server-api",
+ "medulla-source-types",
+ "medulla-types",
+ "medulla-workspace-hack",
+ "rmp-serde",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -8921,6 +8948,7 @@ dependencies = [
  "medulla-h-graph-gateway",
  "medulla-h-ingest",
  "medulla-h-ingest-repository",
+ "medulla-h-ingest-source",
  "medulla-h-jobs",
  "medulla-h-mining",
  "medulla-h-query",
@@ -9340,6 +9368,7 @@ dependencies = [
  "medulla-h-graph-gateway",
  "medulla-h-ingest",
  "medulla-h-ingest-repository",
+ "medulla-h-ingest-source",
  "medulla-h-jobs",
  "medulla-h-query-read",
  "medulla-h-retrieve",
@@ -9422,6 +9451,7 @@ dependencies = [
  "medulla-h-decide-base",
  "medulla-h-ingest",
  "medulla-h-ingest-repository",
+ "medulla-h-ingest-source",
  "medulla-h-jobs",
  "medulla-h-query-read",
  "medulla-h-retrieve",

@@ -1951,11 +1951,16 @@ fn append_policy_candidates(
         .filter_map(|op| op["properties"]["path"].as_str().map(str::to_owned))
         .collect();
     for op in
-        medulla_h_ingest_repository::source_ingestion::policy_candidates::synthesize_policy_candidates(repo, commit, files, &policy_paths)
+        medulla_h_ingest_source::source_ingestion::policy_candidates::synthesize_policy_candidates(
+            repo,
+            commit,
+            files,
+            &policy_paths,
+        )
     {
-        result
-            .nodes
-            .push(medulla_h_ingest_repository::source_ingestion::policy_candidates::candidate_index_node(&op));
+        result.nodes.push(
+            medulla_h_ingest_source::source_ingestion::policy_candidates::candidate_index_node(&op),
+        );
     }
 }
 

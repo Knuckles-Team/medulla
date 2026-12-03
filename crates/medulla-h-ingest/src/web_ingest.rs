@@ -361,7 +361,7 @@ pub fn prior_fact_supersession(
         .iter()
         .flat_map(|earlier| earlier.chunk_ids.iter().cloned())
         .collect();
-    medulla_h_ingest_repository::source_ingestion::facts::supersede_removed_chunks(
+    medulla_h_ingest_source::source_ingestion::facts::supersede_removed_chunks(
         tenant, &chunk_ids, read,
     )
 }

@@ -47,7 +47,7 @@ use medulla_server_api::state::ServerState;
 #[cfg(all(feature = "redb", feature = "blob"))]
 use crate::paper_ingest;
 #[cfg(all(feature = "redb", feature = "blob"))]
-use medulla_h_ingest_repository::source_ingestion::{
+use medulla_h_ingest_source::source_ingestion::{
     action_record, bookmark, containers, drift_gate, facts, governance, permissions, row_version,
     skill_document,
 };

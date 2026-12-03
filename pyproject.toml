@@ -466,6 +466,7 @@ units = [
   "medulla-h-graph-gateway",
   "medulla-h-ingest",
   "medulla-h-ingest-repository",
+  "medulla-h-ingest-source",
   "medulla-h-jobs",
   "medulla-h-mining",
   "medulla-h-packs",

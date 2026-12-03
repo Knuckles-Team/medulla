@@ -32,12 +32,12 @@ use medulla_source_types::schema_drift_methods::{
 use serde_json::{Map, Value};
 use tokio::sync::RwLock;
 use {
-    medulla_h_ingest_repository::source_ingestion::drift_methods::approved_proposal,
-    medulla_h_ingest_repository::source_ingestion::drift_methods::get,
-    medulla_h_ingest_repository::source_ingestion::drift_methods::list,
-    medulla_h_ingest_repository::source_ingestion::drift_methods::repair_proposal,
-    medulla_h_ingest_repository::source_ingestion::drift_methods::source_id_of,
-    medulla_h_ingest_repository::source_ingestion::drift_methods::QuarantineRow,
+    medulla_h_ingest_source::source_ingestion::drift_methods::approved_proposal,
+    medulla_h_ingest_source::source_ingestion::drift_methods::get,
+    medulla_h_ingest_source::source_ingestion::drift_methods::list,
+    medulla_h_ingest_source::source_ingestion::drift_methods::repair_proposal,
+    medulla_h_ingest_source::source_ingestion::drift_methods::source_id_of,
+    medulla_h_ingest_source::source_ingestion::drift_methods::QuarantineRow,
 };
 
 const MAX_QUARANTINES_READ: usize = 100_000;
