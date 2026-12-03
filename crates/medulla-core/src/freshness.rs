@@ -3,14 +3,18 @@
 //! the foreign sources it reads. The wire shapes and the pure parsing live in
 //! [`medulla_result_freshness::freshness`]; this module only finds the nodes.
 
-use medulla_result_types::{
-    freshness::declaration_from_props, freshness::foreign_freshness_from_props,
-    freshness::foreign_watermark_node_id, freshness::resolve_volatility,
-    freshness::ForeignSourceFreshness, freshness::ResolvedVolatility,
-    freshness::FOREIGN_SOURCE_KEY, freshness::FOREIGN_WATERMARK_LABEL,
-    freshness::MAX_STALENESS_IRI, freshness::MAX_STALENESS_KEY, freshness::VOLATILITY_CLASS_IRI,
-    freshness::VOLATILITY_CLASS_KEY,
-};
+use medulla_result_freshness::freshness::declaration_from_props;
+use medulla_result_freshness::freshness::foreign_freshness_from_props;
+use medulla_result_freshness::freshness::foreign_watermark_node_id;
+use medulla_result_freshness::freshness::resolve_volatility;
+use medulla_result_freshness::freshness::ForeignSourceFreshness;
+use medulla_result_freshness::freshness::ResolvedVolatility;
+use medulla_result_freshness::freshness::FOREIGN_SOURCE_KEY;
+use medulla_result_freshness::freshness::FOREIGN_WATERMARK_LABEL;
+use medulla_result_freshness::freshness::MAX_STALENESS_IRI;
+use medulla_result_freshness::freshness::MAX_STALENESS_KEY;
+use medulla_result_freshness::freshness::VOLATILITY_CLASS_IRI;
+use medulla_result_freshness::freshness::VOLATILITY_CLASS_KEY;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_query_cache::dep_scope::Dim;
@@ -94,9 +98,9 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_result_types::{
-        freshness::VolatilityClass, freshness::WATERMARK_AT_KEY, freshness::WATERMARK_KEY,
-    };
+    use medulla_result_freshness::freshness::VolatilityClass;
+    use medulla_result_freshness::freshness::WATERMARK_AT_KEY;
+    use medulla_result_freshness::freshness::WATERMARK_KEY;
     use serde_json::json;
 
     fn blob(value: serde_json::Value) -> Vec<u8> {

@@ -18,6 +18,7 @@ hex = "0.4"
 medulla-epistemic = { path = "../medulla-epistemic", optional = true }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-result-types = { path = "../medulla-result-types" }
+medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-server-api = { path = "../medulla-server-api" }
 medulla-tsdb = { path = "../medulla-tsdb", optional = true }
 medulla-types = { path = "../medulla-types" }

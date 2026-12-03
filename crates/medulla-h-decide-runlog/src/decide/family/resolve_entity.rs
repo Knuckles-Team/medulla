@@ -35,9 +35,9 @@
 
 use std::sync::Arc;
 
+use medulla_decision_adapter::adapter::to_q16;
 use medulla_decision_program_types::decision::knob_families::resolve_entity as resolve_entity_knobs;
 use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
-use medulla_decision_adapter::adapter::to_q16;
 use medulla_decision_stats_records::decision::candidate::CandidateView;
 use medulla_decision_types::decision::statistical::StatisticalOutcome;
 use medulla_decision_types::decision::statistical::{

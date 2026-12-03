@@ -181,8 +181,8 @@ pub fn loop_metrics(flags: &[FlagMeasure], from_ms: u64, to_ms: u64) -> LoopMetr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_decision_policy_types::knowledge_curation::CurationEdit;
     use medulla_decision_knowledge_flag::knowledge_flag::KnowledgeKind;
+    use medulla_decision_policy_types::knowledge_curation::CurationEdit;
 
     fn proposal(op: CurationEditOp, before: Option<&str>, after: &str) -> CurationProposal {
         CurationProposal {

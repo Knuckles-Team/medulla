@@ -16,6 +16,13 @@ use medulla_protocol_types::protocol::ResultPayload;
 use medulla_types::contract::Digest256;
 use serde_json::{json, Value};
 use {
+    medulla_decision_knowledge_flag::knowledge_flag::FlagKind,
+    medulla_decision_knowledge_flag::knowledge_flag::FlagState,
+    medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagList,
+    medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagOp,
+    medulla_decision_knowledge_flag::knowledge_flag::KnowledgeKind,
+};
+use {
     medulla_decision_policy_types::knowledge_curation::CurationAdmitted,
     medulla_decision_policy_types::knowledge_curation::CurationEdit,
     medulla_decision_policy_types::knowledge_curation::CurationEditOp,
@@ -34,13 +41,6 @@ use {
 };
 use {
     medulla_decision_policy_types::loops::LoopOp, medulla_decision_policy_types::loops::LoopView,
-};
-use {
-    medulla_decision_knowledge_flag::knowledge_flag::FlagKind,
-    medulla_decision_knowledge_flag::knowledge_flag::FlagState,
-    medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagList,
-    medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagOp,
-    medulla_decision_knowledge_flag::knowledge_flag::KnowledgeKind,
 };
 
 const GRAPH: &str = "__commons__";
