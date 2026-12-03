@@ -40,3 +40,4 @@ Governing spec: [spec.md](spec.md).
   benchmark lane when it lands; the method is bounded by one district layout.
 
 - `MEDULLA-WORLD-VIEW-R004`: `tests/test_world_view_city_state.py::test_snapshot_is_revisioned_and_heartbeat_is_subject_bound_and_fenced` and `::test_heartbeat_stores_activity_and_target_and_refuses_unknown_values` (L2) (planned): proves an unknown `activity_state` refuses `INVALID_ARGUMENT`; a stale revision refuses `REVISION_CONFLICT`; another subject's write refuses; an expired human node is absent from the snapshot.
+- `MEDULLA-WORLD-VIEW-R004.1`: `tests/test_world_view_city_state.py::test_human_presence_id_is_the_one_name_the_writer_and_reader_use` (L2) (planned).

@@ -29,3 +29,4 @@ Tasks mirror the rows of requirements.md, producer first: vocabulary, then rules
 - [x] T023 [US3] MEDULLA-BUSINESS-OPS-R003.3 Digest respects scope
 - [x] T024 [US2] MEDULLA-BUSINESS-OPS-R002.9 Cross-architecture byte identity
 - [x] T025 [US2] MEDULLA-BUSINESS-OPS-R002.10 No wall-clock read in rule code
+- [ ] T026 [US1] MEDULLA-BUSINESS-OPS-R001.10 Incident opening time and priority
