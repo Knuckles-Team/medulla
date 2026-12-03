@@ -394,6 +394,79 @@ fn write_three_stripe_orc(path: &std::path::Path) {
     writer.close().unwrap();
 }
 
+/// Adds the per-stripe column statistics to an ORC file written by `write_three_stripe_orc`.
+///
+/// The pinned orc-rust writer leaves the metadata section empty (its postscript says
+/// `// TODO: statistics`), but every other ORC writer writes stripe statistics, and the
+/// pruning under test reads exactly those. The file's stripes are untouched: the metadata
+/// section is inserted between the last stripe and the footer, and the postscript's
+/// `metadata_length` is updated. Stripe `n` holds ids `n*100+1 ..= n*100+100` with names
+/// `"<prefix><id>"`, the prefixes `a`, `m` and `x`.
+fn with_stripe_statistics(file: Vec<u8>) -> Vec<u8> {
+    use orc_rust::proto::{
+        ColumnStatistics, Footer, IntegerStatistics, Metadata, PostScript, StringStatistics,
+        StripeStatistics,
+    };
+    use prost::Message;
+
+    let ps_len = *file.last().unwrap() as usize;
+    let ps_start = file.len() - 1 - ps_len;
+    let mut postscript = PostScript::decode(&file[ps_start..file.len() - 1]).unwrap();
+    let footer_len = postscript.footer_length() as usize;
+    let footer_start = ps_start - footer_len;
+    let footer = Footer::decode(&file[footer_start..ps_start]).unwrap();
+    assert_eq!(footer.stripes.len(), 3, "the fixture has three stripes");
+    assert_eq!(postscript.metadata_length(), 0, "the writer wrote no metadata");
+
+    let stripe_stats = [(0i64, "a"), (1, "m"), (2, "x")]
+        .iter()
+        .map(|(stripe, prefix)| {
+            let (low, high) = (stripe * 100 + 1, stripe * 100 + 100);
+            let column = |int: Option<IntegerStatistics>, string: Option<StringStatistics>| {
+                ColumnStatistics {
+                    number_of_values: Some(100),
+                    int_statistics: int,
+                    string_statistics: string,
+                    has_null: Some(false),
+                    ..Default::default()
+                }
+            };
+            StripeStatistics {
+                // Column 0 is the root struct, column 1 `id`, column 2 `name`.
+                col_stats: vec![
+                    column(None, None),
+                    column(
+                        Some(IntegerStatistics {
+                            minimum: Some(low),
+                            maximum: Some(high),
+                            sum: None,
+                        }),
+                        None,
+                    ),
+                    column(
+                        None,
+                        Some(StringStatistics {
+                            minimum: Some(format!("{prefix}{low}")),
+                            maximum: Some(format!("{prefix}{high}")),
+                            ..Default::default()
+                        }),
+                    ),
+                ],
+            }
+        })
+        .collect();
+    let metadata = Metadata { stripe_stats }.encode_to_vec();
+
+    postscript.metadata_length = Some(metadata.len() as u64);
+    let mut out = file[..footer_start].to_vec();
+    out.extend_from_slice(&metadata);
+    out.extend_from_slice(&file[footer_start..ps_start]);
+    let postscript = postscript.encode_to_vec();
+    out.extend_from_slice(&postscript);
+    out.push(postscript.len() as u8);
+    out
+}
+
 fn id_at_least(value: i64) -> StripePredicate {
     StripePredicate {
         column: "id".into(),
@@ -409,6 +482,7 @@ fn orc_stripe_pruning_skips_non_matching_stripes() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("facts.orc");
     write_three_stripe_orc(&path);
+    std::fs::write(&path, with_stripe_statistics(std::fs::read(&path).unwrap())).unwrap();
     let bytes = bytes::Bytes::from(std::fs::read(&path).unwrap());
 
     // No predicate: every stripe is read.

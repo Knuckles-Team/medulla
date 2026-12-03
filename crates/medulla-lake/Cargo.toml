@@ -105,3 +105,6 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
 tempfile = "3"
+# The ORC fixture adds the stripe statistics the pinned orc-rust writer does not write (prost 0.13 is
+# the version orc-rust's `proto` types implement `Message` for).
+prost = "0.13"
