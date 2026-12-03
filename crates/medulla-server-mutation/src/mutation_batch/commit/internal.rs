@@ -632,6 +632,9 @@ pub trait StagedSegmentSet: Send + Sync {
 /// transaction, so the result is exactly the staged graph.
 pub struct StagedGraphCommitRequest<'a> {
     pub persistence: Option<&'a Arc<dyn PersistenceBackend>>,
+    /// The serving state: the commit evicts the graph's resident core itself, so a read after
+    /// it materializes the committed rows and no caller can leave a stale core behind.
+    pub state: &'a Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
     pub origin: super::CommitOrigin<'a>,
     pub graph: &'a str,
     pub tenant: Option<&'a str>,
@@ -743,15 +746,16 @@ fn removal_segment(node_ids: &[String]) -> Result<Vec<u8>, String> {
 /// no edge is read into a removal. Never more than one page of ids is resident.
 async fn spill_base_removals(
     persistence: &Arc<dyn PersistenceBackend>,
+    staging: &std::path::Path,
     graph_fname: &str,
     digest: &mut medulla_kernel::graph_delta::SegmentDigest,
     batch_id: &str,
     max_total_bytes: u64,
 ) -> Result<Option<RemovalSpill>, String> {
     use std::io::Write;
-    let path = std::env::temp_dir().join(format!(
-        "medulla-staged-removal-{}-{}.spill",
-        std::process::id(),
+    std::fs::create_dir_all(staging).map_err(|error| error.to_string())?;
+    let path = staging.join(format!(
+        "removal-{}.spill",
         hex::encode(Sha256::digest(batch_id.as_bytes()))
     ));
     let spill = RemovalSpill { path };
@@ -799,8 +803,9 @@ async fn spill_base_removals(
 /// commit, and the one owner transaction of
 /// `PersistenceBackend::commit_mutation_batch_state_segments` applies them. A commit over the
 /// single-write budget refuses in a clustered deployment before any write (R879.4). The
-/// resident core is not updated: the caller evicts the graph so the next read materializes
-/// the new rows page by page. A batch id already committed answers the stored commit (R879.5).
+/// resident core is evicted here, after the commit, so the next read materializes the new
+/// rows page by page; the spill lives under the store's `staging` directory and is removed
+/// on success, on failure and at the next open. A batch id already committed answers the stored commit (R879.5).
 pub async fn commit_staged_graph_delta(
     request: StagedGraphCommitRequest<'_>,
 ) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, String> {
@@ -893,8 +898,13 @@ pub async fn commit_staged_graph_delta(
 
     let mut digest = SegmentDigest::new();
     let removals = if request.replace {
+        let staging = persistence.staging_dir().ok_or_else(|| {
+            "a staged replace needs the store's staging directory, which this backend lacks"
+                .to_string()
+        })?;
         spill_base_removals(
             persistence,
+            &staging,
             &graph_fname,
             &mut digest,
             request.batch_id,
@@ -971,6 +981,14 @@ pub async fn commit_staged_graph_delta(
         )
         .await?;
     committed.validate()?;
+    // The commit wrote rows the resident core does not hold: evict it here, at the one
+    // chokepoint, so the next read materializes the committed rows page by page.
+    request
+        .state
+        .write()
+        .await
+        .registry
+        .evict_resident(request.graph);
     Ok(committed)
 }
 
@@ -1025,11 +1043,19 @@ mod tests {
         commits: AtomicUsize,
         stored: StdMutex<Option<MutationBatchRecord>>,
         drained: StdMutex<Vec<Vec<u8>>>,
+        staging: std::path::PathBuf,
     }
 
     impl StagedProbe {
         fn new(pages: Vec<Vec<String>>) -> Arc<Self> {
+            static NEXT: AtomicUsize = AtomicUsize::new(0);
+            let staging = std::env::temp_dir().join(format!(
+                "medulla-staged-probe-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::SeqCst)
+            ));
             Arc::new(Self {
+                staging,
                 pages,
                 page_reads: AtomicUsize::new(0),
                 largest_page: AtomicUsize::new(0),
@@ -1129,7 +1155,32 @@ mod tests {
             })
         }
 
+        fn staging_dir(&self) -> Option<std::path::PathBuf> {
+            Some(self.staging.clone())
+        }
+
         fn shutdown(&self) {}
+    }
+
+    fn spills(backend: &StagedProbe) -> usize {
+        std::fs::read_dir(&backend.staging).map_or(0, Iterator::count)
+    }
+
+    /// The serving state with `staged-graph` resident, as a served graph is before a commit.
+    fn serving_state() -> Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>> {
+        let mut state = medulla_server_api::state::ServerState::new_for_test(
+            "staged-test-secret",
+            medulla_server_api::state::ServerState::test_isolation("agent:staged-test"),
+        );
+        state
+            .registry
+            .create_graph(
+                "staged-graph",
+                medulla_protocol_types::protocol::GraphType::Global,
+                None,
+            )
+            .unwrap();
+        Arc::new(tokio::sync::RwLock::new(state))
     }
 
     /// Staged segments held in memory; `opens` counts how often they were read.
@@ -1182,6 +1233,7 @@ mod tests {
 
     async fn run(
         backend: &Arc<StagedProbe>,
+        state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
         segments: &Segments,
         replace: bool,
         clustered: bool,
@@ -1190,6 +1242,7 @@ mod tests {
         let persistence: Arc<dyn PersistenceBackend> = backend.clone();
         commit_staged_graph_delta(StagedGraphCommitRequest {
             persistence: Some(&persistence),
+            state,
             origin: super::super::CommitOrigin {
                 request_id: 1,
                 principal: Some("agent:staged-test"),
@@ -1225,10 +1278,17 @@ mod tests {
             .map(|page| (0..3).map(|node| format!("old-{page}-{node}")).collect())
             .collect();
         let backend = StagedProbe::new(pages.clone());
+        let state = serving_state();
         let staged = set(vec![staged_segment(0), staged_segment(1)]);
 
-        let commit = run(&backend, &staged, true, false, u64::MAX).await.unwrap();
+        assert!(state.read().await.registry.is_resident("staged-graph"));
+        let commit = run(&backend, &state, &staged, true, false, u64::MAX)
+            .await
+            .unwrap();
         assert!(!commit.replayed);
+        // The commit evicted the resident core itself, and its spill is gone.
+        assert!(!state.read().await.registry.is_resident("staged-graph"));
+        assert_eq!(spills(&backend), 0, "the spill file is removed on success");
 
         // The stored rows are read page by page: no page holds more than three of the twelve.
         assert_eq!(backend.page_reads.load(Ordering::SeqCst), 4);
@@ -1265,15 +1325,30 @@ mod tests {
     #[tokio::test]
     async fn a_staged_commit_over_the_knob_refuses_before_any_write() {
         let backend = StagedProbe::new(Vec::new());
+        let state = serving_state();
         let staged = set(vec![staged_segment(0), staged_segment(1)]);
         let total: u64 = staged.bytes.iter().map(|s| s.len() as u64).sum();
-        let error = run(&backend, &staged, false, false, total - 1)
+        let error = run(&backend, &state, &staged, false, false, total - 1)
             .await
             .unwrap_err();
         assert!(error.starts_with("STAGED_COMMIT_TOO_LARGE"), "{error}");
         assert_eq!(backend.commits.load(Ordering::SeqCst), 0);
         assert!(backend.stored.lock().unwrap().is_none());
-        run(&backend, &staged, false, false, total).await.unwrap();
+        assert!(
+            state.read().await.registry.is_resident("staged-graph"),
+            "a refusal leaves the resident core in place"
+        );
+        run(&backend, &state, &staged, false, false, total)
+            .await
+            .unwrap();
+
+        // A refusal after the base was spilled removes the spill too.
+        let failing = StagedProbe::new(vec![vec!["old".to_string()]]);
+        let error = run(&failing, &state, &staged, true, false, total - 1)
+            .await
+            .unwrap_err();
+        assert!(error.starts_with("STAGED_COMMIT_TOO_LARGE"), "{error}");
+        assert_eq!(spills(&failing), 0, "the spill file is removed on failure");
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R879.4
@@ -1287,7 +1362,8 @@ mod tests {
         ]);
         assert!(bulk.bytes.iter().map(Vec::len).sum::<usize>() > budget);
         let backend = StagedProbe::new(Vec::new());
-        let error = run(&backend, &bulk, false, true, u64::MAX)
+        let state = serving_state();
+        let error = run(&backend, &state, &bulk, false, true, u64::MAX)
             .await
             .unwrap_err();
         assert!(
@@ -1300,10 +1376,13 @@ mod tests {
             "the store is untouched"
         );
         assert!(backend.drained.lock().unwrap().is_empty());
+        assert!(state.read().await.registry.is_resident("staged-graph"));
 
         // A delta at or under the budget keeps the existing path in a clustered deployment.
         let small = set(vec![staged_segment(0)]);
-        run(&backend, &small, false, true, u64::MAX).await.unwrap();
+        run(&backend, &state, &small, false, true, u64::MAX)
+            .await
+            .unwrap();
         assert_eq!(backend.commits.load(Ordering::SeqCst), 1);
     }
 
@@ -1311,14 +1390,19 @@ mod tests {
     #[tokio::test]
     async fn a_replayed_segmented_commit_answers_the_stored_commit() {
         let backend = StagedProbe::new(vec![vec!["old".to_string()]]);
+        let state = serving_state();
         let staged = set(vec![staged_segment(0), staged_segment(1)]);
-        let first = run(&backend, &staged, true, false, u64::MAX).await.unwrap();
+        let first = run(&backend, &state, &staged, true, false, u64::MAX)
+            .await
+            .unwrap();
         assert!(!first.replayed);
         let opens = staged.opens.load(Ordering::SeqCst);
         let pages = backend.page_reads.load(Ordering::SeqCst);
         let drained = backend.drained.lock().unwrap().len();
 
-        let second = run(&backend, &staged, true, false, u64::MAX).await.unwrap();
+        let second = run(&backend, &state, &staged, true, false, u64::MAX)
+            .await
+            .unwrap();
         assert!(
             second.replayed,
             "the second submission is the stored commit"

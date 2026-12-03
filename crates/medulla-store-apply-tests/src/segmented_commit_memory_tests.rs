@@ -197,6 +197,18 @@ fn a_segmented_commit_applies_all_segments_once_and_a_bad_digest_writes_nothing(
     commit(&db, &good, &source(SEGMENTS, NODES, 16), None).unwrap();
     assert_eq!(read_mutation_graph_version(&db, GRAPH).unwrap(), before + 1);
     assert_eq!(present(&db, SEGMENTS, NODES), (SEGMENTS * NODES) as usize);
+    // A read after the commit returns the new rows, with the values the segments wrote.
+    let row = read_one_node(
+        &db,
+        GRAPH,
+        &node_id(SEGMENTS, NODES - 1),
+        DurableCrypto::none(),
+    )
+    .unwrap()
+    .expect("the last row of the last segment is readable after the commit");
+    let value: serde_json::Value = rmp_serde::from_slice(&row).unwrap();
+    assert_eq!(value["value"], NODES - 1);
+    assert_eq!(value["pad"], "x".repeat(16));
     let _ = std::fs::remove_file(path);
 }
 

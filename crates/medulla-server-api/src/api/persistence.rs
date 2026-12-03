@@ -761,6 +761,13 @@ pub trait PersistenceBackend: Send + Sync {
         Ok(None)
     }
 
+    /// The directory under the store's own data directory where a staged commit spills its
+    /// removal segments (MEDULLA-DURABLE-KERNEL-R879.3). `None` for a backend with no data
+    /// directory; a staged replace then refuses. Never the system temporary directory.
+    fn staging_dir(&self) -> Option<std::path::PathBuf> {
+        None
+    }
+
     /// Fetch the complete authoritative persistent graph image for an isolated
     /// runtime-result mutation. Unlike the lazy materializer shape this includes
     /// ledger state, and unlike a live RAM snapshot it cannot omit evicted rows.

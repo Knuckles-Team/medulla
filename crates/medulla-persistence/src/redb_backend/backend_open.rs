@@ -264,6 +264,14 @@ impl RedbBackend {
         startup_lock
             .try_lock()
             .map_err(|error| format!("redb backend startup directory is locked: {error}"))?;
+        // Recovery of staged commits: a spill left by a process that died mid-commit belongs
+        // to no commit (the one owner transaction never happened), so it is removed
+        // (MEDULLA-DURABLE-KERNEL-R879.3).
+        match std::fs::remove_dir_all(std::path::Path::new(&persist_dir).join("staging")) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("cannot clear the staging directory: {error}")),
+        }
         let requested_k = medulla_store::redb_layout::validate_shard_count(requested_k)?;
         let k = medulla_store::redb_layout::reconcile_shard_layout(
             std::path::Path::new(&persist_dir),
