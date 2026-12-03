@@ -41,21 +41,13 @@ use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifac
 use medulla_query_types::solve_scalar::digest_text;
 use std::collections::{BTreeMap, BTreeSet};
 use {
-    medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,
-    medulla_decision_program_types::decision::statistical::body::content_digest_of,
-};
-use {
-    medulla_decision_adapter::adapter::directions_of,
-    medulla_decision_adapter::adapter::to_body,
-    medulla_decision_adapter::adapter::to_q16,
-    medulla_decision_adapter::adapter::JudgedItem,
+    medulla_decision_adapter::adapter::directions_of, medulla_decision_adapter::adapter::to_body,
+    medulla_decision_adapter::adapter::to_q16, medulla_decision_adapter::adapter::JudgedItem,
 };
 use {
     medulla_decision_adapter::adapter::evaluate_for,
-    medulla_decision_adapter::adapter::feedback_labels,
-    medulla_decision_adapter::adapter::fit_for,
-    medulla_decision_adapter::adapter::fit_scoped,
-    medulla_decision_adapter::adapter::is_held_out,
+    medulla_decision_adapter::adapter::feedback_labels, medulla_decision_adapter::adapter::fit_for,
+    medulla_decision_adapter::adapter::fit_scoped, medulla_decision_adapter::adapter::is_held_out,
     medulla_decision_adapter::adapter::monitor_adapter_for,
     medulla_decision_adapter::adapter::wilson_upper,
     medulla_decision_adapter::adapter::FeedbackLabel,
@@ -63,6 +55,10 @@ use {
     medulla_decision_adapter::adapter::ScopedFitError,
     medulla_decision_adapter::adapter::ScopedFitParams,
     medulla_decision_adapter::adapter::ScopedItem,
+};
+use {
+    medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,
+    medulla_decision_program_types::decision::statistical::body::content_digest_of,
 };
 use {
     medulla_decision_stats_records::decision::retrieval::hard_negatives,

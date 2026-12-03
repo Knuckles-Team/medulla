@@ -24,13 +24,10 @@ use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_persistence_records::decision_jobs::read_pointer;
+use {medulla_decision_adapter::adapter::to_q16, medulla_decision_adapter::adapter::wilson_lower};
 use {
     medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,
     medulla_decision_program_types::decision::statistical::body::content_digest_of,
-};
-use {
-    medulla_decision_adapter::adapter::to_q16,
-    medulla_decision_adapter::adapter::wilson_lower,
 };
 
 const Q16: f64 = 65_536.0;

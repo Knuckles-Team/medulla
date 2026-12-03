@@ -263,8 +263,7 @@ async fn an_adapter_is_served_only_after_its_passing_receipt_and_rolls_back() {
 #[test]
 fn a_plan_rewrite_re_aims_every_vector_rank_only() {
     use {
-        medulla_decision_adapter::adapter::to_body,
-        medulla_decision_adapter::adapter::Direction,
+        medulla_decision_adapter::adapter::to_body, medulla_decision_adapter::adapter::Direction,
     };
     let body = to_body(
         &[Direction {

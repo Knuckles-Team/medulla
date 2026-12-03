@@ -58,6 +58,11 @@ mod served {
     use serde::{Deserialize, Serialize};
     use serde_json::{json, Map, Value};
     use {
+        medulla_decision_knowledge_flag::knowledge_flag::FlagState,
+        medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlag,
+        medulla_decision_knowledge_flag::knowledge_flag::KnowledgeKind,
+    };
+    use {
         medulla_decision_policy_types::knowledge_curation::ContradictionFinding,
         medulla_decision_policy_types::knowledge_curation::CorrectionRef,
         medulla_decision_policy_types::knowledge_curation::CurationAdmitted,
@@ -78,11 +83,6 @@ mod served {
         medulla_decision_policy_types::knowledge_curation::CURATION_PROPOSAL_CLASS,
         medulla_decision_policy_types::knowledge_curation::CURATION_PROPOSAL_NOT_FOUND,
         medulla_decision_policy_types::knowledge_curation::CURATION_ROLE_REQUIRED,
-    };
-    use {
-        medulla_decision_knowledge_flag::knowledge_flag::FlagState,
-        medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlag,
-        medulla_decision_knowledge_flag::knowledge_flag::KnowledgeKind,
     };
     use {
         medulla_decision_stats_records::decision::knowledge_curation::check_contradictions,
