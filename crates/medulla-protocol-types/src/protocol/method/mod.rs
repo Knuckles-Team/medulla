@@ -1,6 +1,4 @@
 use super::*;
-
-use super::support_00::default_transition_page;
 #[cfg(any(feature = "mining", feature = "ml-pipeline"))]
 use super::support_00::default_true;
 #[cfg(feature = "mining")]
@@ -21,6 +19,13 @@ use super::support_01::{
     default_reduce_epochs, default_svc_c, default_tsne_lr, default_tsne_perplexity,
     default_umap_min_dist, default_umap_neighbors,
 };
+
+/// serde default page size of [`Method::ListWorkItemTransitions`]
+/// (MEDULLA-DURABLE-KERNEL-R028.2.1). It lives here, not in the feature-gated `support_00`,
+/// because the method it serves is not feature-gated.
+fn default_transition_page() -> u32 {
+    medulla_work_types::work_item_read::DEFAULT_TRANSITION_PAGE
+}
 
 mod carrier;
 #[cfg(test)]

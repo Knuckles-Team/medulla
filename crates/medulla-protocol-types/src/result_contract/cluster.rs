@@ -6,6 +6,7 @@ mod sharding;
 mod topology;
 
 pub use lifecycle::*;
+#[cfg(feature = "compute-dist")]
 use medulla_result_types::compute_result::distributed::DistResult;
 pub use registry::*;
 pub use sharding::*;
