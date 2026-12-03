@@ -83,7 +83,9 @@ def _poll_materialization(
             status = _with_client(
                 engine,
                 GRAPH,
-                lambda client: client.query.materialization_status("derived-result"),
+                lambda client: client.query.materialization_status(
+                    "derived-result"
+                ).model_dump(mode="json"),
             )
         except RuntimeError:
             time.sleep(POLL_SECONDS)
@@ -466,7 +468,9 @@ def _advance_projection(engine: ExactEngine, fresh_version: int) -> dict[str, An
     immediate = _with_client(
         engine,
         GRAPH,
-        lambda client: client.query.materialization_status("derived-result"),
+        lambda client: client.query.materialization_status("derived-result").model_dump(
+            mode="json"
+        ),
     )
     stale, stale_polls = _poll_materialization(
         engine,

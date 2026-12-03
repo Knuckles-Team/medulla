@@ -1,7 +1,9 @@
 """Public Python client package for medulla."""
 
 from importlib.metadata import PackageNotFoundError, distribution
+from importlib.metadata import version as _distribution_version
 from pathlib import Path
+from typing import Any
 
 # Ordering note: `_add_editable_native_overlay` below must run before anything
 # in this package's import graph resolves `medulla.numeric` — an
@@ -21,6 +23,7 @@ from .client import (
     KnowledgeStreamCursor,
     KnowledgeStreamQuery,
     MedullaClient,
+    MedullaContractError,
     ModalityApplyOutcome,
     ModalityAuthority,
     RequestContextClaims,
@@ -124,8 +127,44 @@ def _add_editable_native_overlay() -> None:
 
 _add_editable_native_overlay()
 
+
+def medulla_version() -> str:
+    """Return the installed ``medulla`` distribution version.
+
+    Read from the package metadata. ``PackageNotFoundError`` propagates
+    unchanged when the distribution is not installed.
+    """
+    return _distribution_version("medulla")
+
+
+_TYPED_RESULT_MODELS = frozenset(
+    {"EvidenceBundle", "MaterializationStatusResult", "ShaclValidationReport"}
+)
+
+
+def __getattr__(name: str) -> Any:
+    # ``__version__`` is resolved on first access so that importing from a source
+    # checkout that is not installed still works; ``medulla_version()`` raises
+    # ``PackageNotFoundError`` there, exactly as the metadata lookup does. The
+    # typed result models load from the generated package on first use, so
+    # ``import medulla`` does not import the whole generated model module.
+    if name == "__version__":
+        return medulla_version()
+    if name in _TYPED_RESULT_MODELS:
+        from .generated import models
+
+        return getattr(models, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 __all__ = [
+    "__version__",
+    "medulla_version",
     "MedullaClient",
+    "MedullaContractError",
+    "EvidenceBundle",
+    "MaterializationStatusResult",
+    "ShaclValidationReport",
     "OtlpLogBatch",
     "ConnectorPackClient",
     "ConnectorPackArchive",

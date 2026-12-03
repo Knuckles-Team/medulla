@@ -87,10 +87,10 @@ def test_team_nodes_validate_and_query(clean_graph):
     bound = clean_graph.rdf.validate_shacl(
         shapes, PREFIXES + "ex:member a eg:TeamMember ; eg:boundToTeam ex:ops ."
     )
-    assert bound["conforms"] is True, bound
+    assert bound.conforms is True, bound
 
     unbound = clean_graph.rdf.validate_shacl(
         shapes, PREFIXES + "ex:member a eg:TeamMember ."
     )
-    assert unbound["conforms"] is False, unbound
-    assert unbound["results"], "the refusal must name the violated constraint"
+    assert unbound.conforms is False, unbound
+    assert unbound.results, "the refusal must name the violated constraint"

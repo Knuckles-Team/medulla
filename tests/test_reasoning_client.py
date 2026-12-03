@@ -27,6 +27,8 @@ class _FakeClient(MedullaClient):
         idempotency_key: str | None = None,
     ) -> Any:
         self.sent.append((method, params))
+        if method == "MaterializationStatus":
+            return {"status": "Fresh", "source_graph_version": 41}
         return {"ok": True}
 
 

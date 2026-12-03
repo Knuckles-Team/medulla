@@ -259,18 +259,16 @@ def test_shapes_reject_missing_run() -> None:
         try:
             rdf = RdfClient(client)
             accepted = await rdf.validate_shacl(_HARNESS_SHAPES, measured)
-            assert accepted["conforms"], accepted
+            assert accepted.conforms, accepted
             refused = await rdf.validate_shacl(_HARNESS_SHAPES, missing_run)
-            assert not refused["conforms"], refused
+            assert not refused.conforms, refused
             assert any(
-                result.get("path")
+                result.path
                 == "<https://knuckles-team.github.io/ontology/core#evaluationRun>"
-                or "evaluationRun" in (result.get("message") or "")
-                for result in refused["results"]
+                or "evaluationRun" in (result.message or "")
+                for result in refused.results
             ), refused
-            assert not (await rdf.validate_shacl(_HARNESS_SHAPES, zero_window))[
-                "conforms"
-            ]
+            assert not (await rdf.validate_shacl(_HARNESS_SHAPES, zero_window)).conforms
         finally:
             await client.close()
 

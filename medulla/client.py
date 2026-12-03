@@ -44,10 +44,12 @@ from typing import (
 )
 
 import msgpack
+from pydantic import ValidationError
 
 from . import generated as _gen
 from .connector_pack import ConnectorPackClient
 from .fleet_catalog import FleetCatalogClient
+from .generated._runtime import ContractViolation
 from .generated.server_registry import (
     RegisteredServerCursor,
     RegisteredServerListPage,
@@ -70,8 +72,11 @@ if TYPE_CHECKING:
         CommunityDetectionView,
         DrainHandle,
         DrainStatus,
+        EvidenceBundle,
+        MaterializationStatusResult,
         PageRankView,
         SearchTaskRejection,
+        ShaclValidationReport,
         ShortestPathView,
         SparqlResult,
         TaskAcked,
@@ -82,6 +87,11 @@ if TYPE_CHECKING:
     )
 
 logger = logging.getLogger(__name__)
+
+
+# A served payload that does not match the typed result the engine contract
+# declares raises this (the generated runtime's contract-violation error).
+MedullaContractError = ContractViolation
 
 
 class SyncCallDeadlineExceeded(TimeoutError):
@@ -14067,21 +14077,30 @@ class QueryClient:
             ).payload
         )
 
-    async def explain_provenance_by_ids(self, ids: list[str]) -> dict[str, Any]:
+    async def explain_provenance_by_ids(self, ids: list[str]) -> EvidenceBundle:
         """``EXPLAIN PROVENANCE BY IDS`` (CONCEPT:MEDULLA-KB-CURRENCY) — the ID-seeded
         sibling
         of :meth:`explain_provenance`: resolve the SAME per-row epistemic columns
         directly for ``ids``, with no ``Op`` plan needed. This is the seam a caller
         with ids from ANY other read path (a Cypher ``MATCH``, a SQL ``SELECT``, a
         prior :meth:`unified`) uses to "currency-upgrade" a plain id list into
-        calibrated, cited, time-versioned claims. Returns the IDENTICAL shape
-        :meth:`explain_provenance` does."""
-        return _evidence_bundle(
-            (
-                await _gen.query.send_explain_provenance_by_ids(
-                    self._client, {"ids": ids}
-                )
-            ).payload
+        calibrated, cited, time-versioned claims.
+
+        Returns the typed ``EvidenceBundle`` (read its fields as attributes):
+
+        * ``schema_version`` -- the bundle schema, ``"1"``.
+        * ``bundle_id`` -- the non-blank identity of this bundle.
+        * ``resolved`` -- ``True`` when every requested id resolved.
+        * ``answer_ref`` -- the reference of the answer, or ``None``.
+        * ``claims`` -- one ``EvidenceClaim`` per claim, each with its score,
+          confidence, valid and transaction time, and its source, locus,
+          contradiction, proof and policy-label references.
+        * ``policy_exclusions`` -- the unique references the policy withheld.
+        * ``next_action_refs`` -- the references of the suggested next actions.
+
+        A payload that does not validate raises :class:`MedullaContractError`."""
+        return _gen.query.decode_explain_provenance_by_ids(
+            await _gen.query.send_explain_provenance_by_ids(self._client, {"ids": ids})
         )
 
     async def explain_policy(self, plan: list[dict[str, Any]]) -> dict[str, Any]:
@@ -14184,13 +14203,21 @@ class QueryClient:
             )
         ).payload
 
-    async def materialization_status(self, id: str) -> dict[str, Any]:
-        """Seam 3 — the current status (``"Fresh"``/``"Stale"``/``"Retracted"``, or
-        ``None`` if absent) from the durable per-graph reasoning authority. The
-        result also carries its source graph version."""
-        return (
+    async def materialization_status(self, id: str) -> MaterializationStatusResult:
+        """Seam 3 — the current status of one materialization from the durable
+        per-graph reasoning authority.
+
+        Returns the typed ``MaterializationStatusResult``:
+
+        * ``status`` -- ``"Fresh"``, ``"Stale"`` or ``"Retracted"``, or ``None``
+          when the materialization is absent.
+        * ``source_graph_version`` -- the non-negative source graph version the
+          status was read at.
+
+        A payload that does not validate raises :class:`MedullaContractError`."""
+        return _gen.query.decode_materialization_status(
             await _gen.query.send_materialization_status(self._client, {"id": id})
-        ).payload
+        )
 
     async def stale_materializations(self) -> dict[str, Any]:
         """Seam 3 follow-up (SURPASS gap-closure: "give staleness a consumer") --
@@ -15171,19 +15198,32 @@ class RdfClient:
         self,
         shapes: str,
         data_graph: str,
-    ) -> dict[str, Any]:
+    ) -> ShaclValidationReport:
         """Validate inline Turtle data against inline Turtle SHACL shapes.
 
-        Validation runs in the engine's native Rust SHACL implementation and
-        returns its structured validation report.  Supplying the data graph
-        explicitly keeps connector admission independent from any graph state
-        that may already be materialized.
+        Validation runs in the engine's native Rust SHACL implementation.
+        Supplying the data graph explicitly keeps connector admission independent
+        from any graph state that may already be materialized.
+
+        Returns the typed ``ShaclValidationReport``:
+
+        * ``conforms`` -- ``True`` when the data graph satisfies every shape.
+        * ``results`` -- one ``ShaclValidationResult`` per violation, with its
+          ``focus_node``, ``path``, ``value``, ``message``, ``severity``,
+          ``source_shape`` and ``constraint_component``.
+        * ``schema_digests`` -- the digests of the schemas the report composed.
+        * ``composed_digest`` -- the digest of the composition, or ``None``.
+
+        A payload that does not validate raises :class:`MedullaContractError`.
         """
-        return (
-            await _gen.reasoning.send_shacl_validate(
+        try:
+            return await _gen.reasoning.send_shacl_validate(
                 self._client, {"shapes": shapes, "data_graph": data_graph}
             )
-        ).model_dump(mode="json")
+        except ValidationError as error:
+            raise MedullaContractError(
+                "ShaclValidate: the engine result does not match its contract model"
+            ) from error
 
     async def import_ontology(
         self,
@@ -20772,16 +20812,28 @@ class MedullaClient:
     async def shutdown(self) -> str:
         return await _gen.cluster.send_shutdown(self)
 
-    async def apply_mutation(self, event_type: str, query: str) -> dict[str, Any]:
+    async def apply_mutation(
+        self, event_type: str, query: str, *, idempotency_key: str | None = None
+    ) -> dict[str, Any]:
         """The SPARQL UPDATE report: ``operations``, ``inserted``, ``deleted``,
         ``updated_graphs`` and ``created_graphs``, then ``request_sha256`` (the SHA-256
         of
         the update text) and ``batch_id`` (the committed batch; empty for the per-graph
         gateway). The per-graph gateway and the
-        coordinated ``sparql_http_update_v1`` saga answer this same shape."""
+        coordinated ``sparql_http_update_v1`` saga answer this same shape.
+
+        ``idempotency_key`` makes a retried update safe: a second request with the
+        same key, caller and update text answers the first report (the same
+        ``batch_id``) and writes nothing, and the same key with a different update
+        text refuses ``AUDIT_IDEMPOTENCY_CONFLICT``. A blank key raises
+        ``ValueError("IDEMPOTENCY_KEY_BLANK")``; ``None`` sends no key."""
+        if idempotency_key is not None and not idempotency_key.strip():
+            raise ValueError("IDEMPOTENCY_KEY_BLANK")
         return (
             await _gen.graph.send_apply_mutation(
-                self, {"event_type": event_type, "query": query}
+                self,
+                {"event_type": event_type, "query": query},
+                idempotency_key=idempotency_key,
             )
         ).payload
 

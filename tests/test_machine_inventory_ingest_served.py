@@ -372,7 +372,7 @@ async def test_the_graph_after_ingest_conforms_to_the_machine_shapes() -> None:
     try:
         await _submit(client, _batch(connector, RECORDS, 2, None), "shapes")
         report = await client.rdf.validate_shacl(SHAPES, _turtle(await _stored(client)))
-        assert report["conforms"] is True, report
+        assert report.conforms is True, report
     finally:
         await _close(client, graph)
 

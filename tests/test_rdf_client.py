@@ -49,7 +49,7 @@ async def test_validate_shacl_sends_both_inline_graphs() -> None:
     result = await rdf.validate_shacl("shapes", "data")
 
     # The decoded report carries every model field, the optional digest included.
-    assert result == {**report, "composed_digest": None}
+    assert result.model_dump(mode="json") == {**report, "composed_digest": None}
     assert fake.sent == [("ShaclValidate", {"shapes": "shapes", "data_graph": "data"})]
 
 
