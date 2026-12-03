@@ -145,6 +145,11 @@ async fn handle_sync_memory(
         verified_context,
         ..
     } = ctx;
+    if let Err(refusal) =
+        medulla_h_graph_gateway::graph_ops::memory_snapshot::check_search_state_size(&request)
+    {
+        return Response::err(req.id, refusal);
+    }
     if let Err(error) = request.validate() {
         return Response::err(req.id, error.code.as_str());
     }

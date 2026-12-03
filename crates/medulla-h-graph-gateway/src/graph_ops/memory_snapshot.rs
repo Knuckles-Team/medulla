@@ -100,6 +100,34 @@ fn with_search_state(mut read: MemorySnapshotRead) -> MemorySnapshotRead {
     read
 }
 
+/// Refuse a `SearchState` submission or merge whose body is above
+/// `knob memory.search_state_max_bytes`. This runs before the general content
+/// ceiling of `SyncRequest::validate`, so a search state that breaks both limits
+/// reports the one its own row names (MEDULLA-DECISION-ENGINE-R149.4).
+pub fn check_search_state_size(request: &SyncRequest) -> Result<(), String> {
+    use medulla_mutation_types::memory_sync::{Resolution, SyncAction};
+    if request.doc_kind != MemoryDocKind::SearchState {
+        return Ok(());
+    }
+    let content = match &request.action {
+        SyncAction::Submit { content, .. } => content,
+        SyncAction::Resolve {
+            resolution: Resolution::Merged { content, .. },
+            ..
+        } => content,
+        _ => return Ok(()),
+    };
+    let max = super::memory_surface::search_state_max_bytes();
+    if content.len() as u64 > max {
+        return Err(MemoryError::SearchStateTooLarge(format!(
+            "body is {} bytes, above knob memory.search_state_max_bytes ({max})",
+            content.len()
+        ))
+        .to_string());
+    }
+    Ok(())
+}
+
 /// Refuse a `SearchState` document whose planned revision is not a valid
 /// search state (MEDULLA-DECISION-ENGINE-R149.3, R149.4). Only an outcome that
 /// writes a new revision is checked: a conflict keeps the head and returns the
