@@ -458,7 +458,6 @@ pub(crate) const MUTATION_APPLY_DURABLE_GRAPHREDB: &[&str] = &[
     "SetPose",
     "StartTrajectory",
     "SupersedeEdge",
-    "SyncMemorySnapshot",
     "SyncMemorySnapshotStore",
     #[cfg(feature = "modality-serving")]
     "ServedModality",
@@ -554,6 +553,10 @@ pub(crate) const NATIVE_GRAPHREDB_DURABLE: &[&str] = &[
     // EH-346/EH-347: each write self-translates into ONE `CreateNodeIfAbsent`
     // against the request graph, the same lowering shape as `FleetCatalog`.
     "PolicyEvolution",
+    // MEDULLA-DURABLE-KERNEL-R085.4: the front door plans the sync and the router
+    // commits the plan through the engine-internal `SyncMemorySnapshotStore`, which
+    // carries the durable classification above.
+    "SyncMemorySnapshot",
     "RunDatalogReasoning",
     "RunTemporalRules",
     // RF-ADR-009: SourceIngest prepares one governed ChangeEnvelope and calls

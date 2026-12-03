@@ -82,7 +82,6 @@ pub const GATEWAY_ROUTED: &[&str] = &[
     "BusRegister",
     "BusHeartbeat",
     // MEDULLA-DURABLE-KERNEL-R085.4: memory snapshot sync rows on the request graph.
-    "SyncMemorySnapshot",
     "SyncMemorySnapshotStore",
     "AddEmbedding",
     "DeclareEmbeddingSpace",
@@ -294,7 +293,6 @@ fn memory_method_name(m: &Method) -> Option<&'static str> {
         Method::BusRoster { .. } => Some("BusRoster"),
         Method::ReadMemorySnapshot { .. } => Some("ReadMemorySnapshot"),
         Method::ListMemorySnapshots { .. } => Some("ListMemorySnapshots"),
-        Method::SyncMemorySnapshot { .. } => Some("SyncMemorySnapshot"),
         Method::SyncMemorySnapshotStore { .. } => Some("SyncMemorySnapshotStore"),
         _ => None,
     }
@@ -1130,10 +1128,13 @@ fn cluster_mutation_route_admin(method: &Method) -> Option<ClusterMutationRoute>
     // `__commons__` through `dispatch_graph_op`. `PolicyEvolution` (EH-346/347)
     // lowers each write into one `CreateNodeIfAbsent` against the request graph.
     // `TelemetryDerive` (EH-408/409) self-translates its facts into one `BatchUpdate`
-    // against the request graph.
+    // against the request graph. `SyncMemorySnapshot` (R085.4) plans the sync and
+    // the router commits it as the engine-internal `SyncMemorySnapshotStore`,
+    // which carries the graph route of its own.
     if matches!(
         method,
         Method::RegisterServer { .. }
+            | Method::SyncMemorySnapshot { .. }
             | Method::FleetCatalog { .. }
             | Method::PolicyEvolution { .. }
             | Method::TelemetryDerive { .. }

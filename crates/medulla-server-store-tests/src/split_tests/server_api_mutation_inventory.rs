@@ -92,6 +92,13 @@ fn clustered_mutation_inventory_is_complete() {
     covered.insert("ProposalDecide");
     covered.insert("ActionRegister");
     covered.insert("ActionSubmit");
+    // Each translates into gateway-routed graph writes before consensus routing
+    // (see their NON_GATEWAY_COORDINATED reasons): a credential use receipt node,
+    // one run-bound visual observation, and the memory snapshot sync, which the
+    // router commits as the engine-internal `SyncMemorySnapshotStore`.
+    covered.insert("CredentialReceipt");
+    covered.insert("PutObservation");
+    covered.insert("SyncMemorySnapshot");
 
     let missing: Vec<_> = expected.difference(&covered).copied().collect();
     let stale: Vec<_> = covered.difference(&expected).copied().collect();
