@@ -930,6 +930,8 @@ knobs! {
     foreign_sqlite_busy_timeout_ms: u64 = "foreign.sqlite.busy_timeout_ms", U64(1_000), [0, 60_000], "ms", Tunable;
     /// Watermark poll interval of an attached SQLite file (MEDULLA-UNIFIED-DATA-PLANE-R015.2.2.2).
     foreign_sqlite_poll_interval_ms: u64 = "foreign.sqlite.poll_interval_ms", U64(5_000), [100, 3_600_000], "ms", Tunable;
+    /// Most bytes all segments of one staged graph commit may hold together; a commit over it refuses `STAGED_COMMIT_TOO_LARGE` (MEDULLA-DURABLE-KERNEL-R879.1).
+    graph_staged_commit_max_bytes: u64 = "graph.staged_commit_max_bytes", U64(1_073_741_824), [67_108_864, 4_294_967_296], "bytes", Tunable;
     /// Page cache each graph shard file holds in memory; a staged bulk commit's peak memory follows it, not the payload (MEDULLA-DURABLE-KERNEL-R879.6).
     store_redb_cache_bytes: u64 = "store.redb_cache_bytes", U64(268_435_456), [1_048_576, 68_719_476_736], "bytes", Tunable;
     /// Table names one metastore listing page asks for (MEDULLA-UNIFIED-DATA-PLANE-R038.4.2.1).

@@ -62,6 +62,7 @@ struct GeneratedSource {
     segments: u32,
     nodes: u32,
     pad: usize,
+    max_total: u64,
 }
 
 impl StagedDeltaSource for GeneratedSource {
@@ -74,7 +75,7 @@ impl StagedDeltaSource for GeneratedSource {
     }
 
     fn max_total_bytes(&self) -> u64 {
-        u64::MAX
+        self.max_total
     }
 }
 
@@ -89,11 +90,16 @@ fn digest_of(segments: u32, nodes: u32, pad: usize) -> (String, u64) {
 }
 
 fn source(segments: u32, nodes: u32, pad: usize) -> StagedDeltaHandle {
+    source_with_max(segments, nodes, pad, u64::MAX)
+}
+
+fn source_with_max(segments: u32, nodes: u32, pad: usize, max_total: u64) -> StagedDeltaHandle {
     std::sync::Arc::new(std::sync::Mutex::new(Box::new(GeneratedSource {
         next: 0,
         segments,
         nodes,
         pad,
+        max_total,
     })))
 }
 
@@ -158,6 +164,40 @@ fn present(db: &Shard, segments: u32, nodes: u32) -> usize {
                 .is_some()
         })
         .count()
+}
+
+// spec: MEDULLA-DURABLE-KERNEL-R879.2
+#[test]
+fn a_segmented_commit_applies_all_segments_once_and_a_bad_digest_writes_nothing() {
+    const SEGMENTS: u32 = 3;
+    const NODES: u32 = 4;
+    let path = medulla_store::redb_store::temp_path("medulla-segmented-apply", "three");
+    let db = open(&path);
+    let before = read_mutation_graph_version(&db, GRAPH).unwrap();
+    let (digest, bytes) = digest_of(SEGMENTS, NODES, 16);
+
+    // A digest that is not the segments' digest aborts the one transaction.
+    let (wrong, _) = digest_of(SEGMENTS, NODES, 17);
+    let bad = segmented_batch("batch-segmented-bad", &wrong, before);
+    let error = commit(&db, &bad, &source(SEGMENTS, NODES, 16), None).unwrap_err();
+    assert!(error.contains("digest does not match"), "{error}");
+    assert_eq!(read_mutation_graph_version(&db, GRAPH).unwrap(), before);
+    assert_eq!(present(&db, SEGMENTS, NODES), 0);
+
+    // A total over the source's limit refuses before the segment that crosses it applies.
+    let big = segmented_batch("batch-segmented-big", &digest, before);
+    let limited = source_with_max(SEGMENTS, NODES, 16, bytes - 1);
+    let error = commit(&db, &big, &limited, None).unwrap_err();
+    assert!(error.starts_with("STAGED_COMMIT_TOO_LARGE"), "{error}");
+    assert_eq!(read_mutation_graph_version(&db, GRAPH).unwrap(), before);
+    assert_eq!(present(&db, SEGMENTS, NODES), 0);
+
+    // All three segments apply once and the version advances by one.
+    let good = segmented_batch("batch-segmented-good", &digest, before);
+    commit(&db, &good, &source(SEGMENTS, NODES, 16), None).unwrap();
+    assert_eq!(read_mutation_graph_version(&db, GRAPH).unwrap(), before + 1);
+    assert_eq!(present(&db, SEGMENTS, NODES), (SEGMENTS * NODES) as usize);
+    let _ = std::fs::remove_file(path);
 }
 
 // spec: MEDULLA-DURABLE-KERNEL-R879.6

@@ -287,6 +287,11 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             // MEDULLA-CONTRACT-R072.1: the opt-in replay key of a served update.
             "IDEMPOTENCY_KEY_INVALID",
             "IDEMPOTENCY_KEY_REUSED",
+            // MEDULLA-DURABLE-KERNEL-R879.1, R879.4: a staged bulk commit over its knob, in a
+            // clustered deployment, or on a shard that publishes its commits.
+            "STAGED_COMMIT_TOO_LARGE",
+            "RDF_BULK_COMMIT_CLUSTERED_UNSUPPORTED",
+            "RDF_BULK_COMMIT_BACKEND_UNSUPPORTED",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R705.4: feedback on an unreadable document, and the

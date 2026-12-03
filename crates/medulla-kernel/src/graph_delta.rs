@@ -31,7 +31,7 @@ pub trait StagedDeltaSource: Send {
     /// The next encoded segment, or `None` when the delta is complete.
     fn next_segment(&mut self) -> Result<Option<Vec<u8>>, String>;
 
-    /// The most bytes all segments together may hold (the knob `graph_staged_commit_max_bytes`);
+    /// The most bytes all segments together may hold (the knob `graph.staged_commit_max_bytes`);
     /// the commit refuses `STAGED_COMMIT_TOO_LARGE` once the running total passes it.
     fn max_total_bytes(&self) -> u64;
 }

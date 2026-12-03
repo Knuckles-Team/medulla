@@ -758,7 +758,7 @@ pub(crate) fn apply_segmented_delta_state(
             digest.push(&bytes)?;
             if digest.bytes() > limit {
                 return Err(format!(
-                    "STAGED_COMMIT_TOO_LARGE: a staged commit may hold {limit} bytes (knob graph_staged_commit_max_bytes)"
+                    "STAGED_COMMIT_TOO_LARGE: a staged commit may hold {limit} bytes (knob graph.staged_commit_max_bytes)"
                 ));
             }
             let delta = decode_authoritative_row_delta(

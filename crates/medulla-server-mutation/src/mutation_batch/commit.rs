@@ -25,7 +25,8 @@ pub struct CommitOrigin<'a> {
 ))]
 pub use internal::commit_internal_graph_methods;
 pub use internal::{
-    commit_internal_graph_methods_with_nonce, lock_txn_coordinator, InternalGraphCommitRequest,
+    commit_internal_graph_methods_with_nonce, commit_staged_graph_delta, lock_txn_coordinator,
+    InternalGraphCommitRequest, StagedGraphCommitRequest, StagedSegmentSet, STAGED_BASE_PAGE_ROWS,
 };
 pub use lifecycle::{
     commit_lifecycle, lifecycle_identity_matches, lifecycle_was_committed, LifecycleCommitRequest,
