@@ -125,7 +125,14 @@ proptest! {
                 Op::Limit { k },
             ]),
             &ctx,
-        ).unwrap();
+        );
+        if k == 0 {
+            // MEDULLA-FEDERATED-QUERY-R039: a ranked step asked for k = 0 rows is refused.
+            let refused = limited.expect_err("RANK then LIMIT 0 must be refused");
+            prop_assert!(refused.starts_with("RETRIEVAL_K_INVALID"), "{}", refused);
+            return Ok(());
+        }
+        let limited = limited.unwrap();
 
         let expected: Vec<String> = ranked.ids().into_iter().take(k).collect();
         prop_assert_eq!(limited.ids(), expected, "LIMIT k must be the first k ranked rows");

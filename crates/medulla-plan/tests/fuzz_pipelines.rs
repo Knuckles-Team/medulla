@@ -164,6 +164,35 @@ fn trailing_limit(uql: &str) -> Option<usize> {
         .and_then(|k| k.trim().parse().ok())
 }
 
+/// True when the pipeline text asks a ranked step for `k = 0` rows: a `LIMIT 0` or a
+/// `RERANK MMR <lambda> 0`. MEDULLA-FEDERATED-QUERY-R039 refuses such a request with
+/// `RETRIEVAL_K_INVALID` (a `LIMIT 0` only when it follows a vector `RANK`).
+fn asks_zero_k(uql: &str) -> bool {
+    uql.split("|>").map(str::trim).any(|stage| {
+        stage == "LIMIT 0"
+            || (stage.starts_with("RERANK MMR ") && stage.rsplit(' ').next() == Some("0"))
+    })
+}
+
+/// Execute a plan and return its canonical rows, or its refusal. The only refusal a valid
+/// pipeline may draw is `RETRIEVAL_K_INVALID`, and only when the text asks for `k = 0`.
+fn run_or_refusal(
+    q: &str,
+    plan: &medulla_query_types::wire::Plan,
+    ctx: &PlanCtx<'_>,
+) -> Result<Vec<(String, Option<u32>)>, String> {
+    match execute(plan, ctx) {
+        Ok(rows) => Ok(stable_rows(&rows)),
+        Err(e) => {
+            assert!(
+                e.starts_with("RETRIEVAL_K_INVALID") && asks_zero_k(q),
+                "a valid pipeline may only be refused for k = 0 (R039): {e}: {q}"
+            );
+            Err(e)
+        }
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
 
@@ -178,7 +207,12 @@ proptest! {
         let federated = medulla_federation::federation_opt::FederatedExec::with_registry(&registry);
         let ctx = PlanCtx::new(&view, &semantic).with_foreign_executor(&federated);
 
-        let a = execute(&plan, &ctx).expect("a valid plan must execute without error");
+        let Ok(first) = run_or_refusal(&q, &plan, &ctx) else {
+            // R039: a k = 0 ranked step is refused, and the refusal is deterministic.
+            prop_assert!(run_or_refusal(&q, &plan, &ctx).is_err(), "refusal changed: {}", q);
+            return Ok(());
+        };
+        let a = execute(&plan, &ctx).expect("a plan that ran once must run again");
 
         // Unique ids — the closed-algebra dedup / consistent-state invariant.
         let ids = a.ids();
@@ -192,7 +226,7 @@ proptest! {
 
         // Determinism / snapshot isolation — same plan, same snapshot, byte-identical.
         let b = execute(&plan, &ctx).unwrap();
-        prop_assert_eq!(stable_rows(&a), stable_rows(&b), "non-deterministic execution: {}", q);
+        prop_assert_eq!(first, stable_rows(&b), "non-deterministic execution: {}", q);
     }
 }
 
@@ -217,16 +251,17 @@ proptest! {
             .iter()
             .map(|q| medulla_uql::parse(q).expect("valid UQL"))
             .collect();
-        let reference: Vec<Vec<(String, Option<u32>)>> = {
+        let reference: Vec<Result<Vec<(String, Option<u32>)>, String>> = {
             let federated = medulla_federation::federation_opt::FederatedExec::with_registry(&registry);
             let ctx = PlanCtx::new(&view, &semantic).with_foreign_executor(&federated);
-            plans.iter().map(|p| stable_rows(&execute(p, &ctx).unwrap())).collect()
+            plans.iter().zip(&pipelines).map(|(p, q)| run_or_refusal(q, p, &ctx)).collect()
         };
 
         // Concurrent: 8 threads, each replays the WHOLE batch against the SHARED snapshot
         // (std::thread::scope lets the closures borrow &view/&semantic — no Arc needed).
         // Every thread's every result must equal the serial reference.
         let plans_ref = &plans;
+        let pipelines_ref = &pipelines;
         let reference_ref = &reference;
         let view_ref = &view;
         let semantic_ref = &semantic;
@@ -238,7 +273,7 @@ proptest! {
                         let federated = medulla_federation::federation_opt::FederatedExec::with_registry(registry_ref);
                         let ctx = PlanCtx::new(view_ref, semantic_ref).with_foreign_executor(&federated);
                         for (i, plan) in plans_ref.iter().enumerate() {
-                            let got = stable_rows(&execute(plan, &ctx).unwrap());
+                            let got = run_or_refusal(&pipelines_ref[i], plan, &ctx);
                             assert_eq!(
                                 got, reference_ref[i],
                                 "concurrent read diverged from the serial reference (plan #{i})"
