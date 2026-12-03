@@ -39,6 +39,8 @@ use spargebra::{Query, SparqlParser};
 
 use crate::mapping::RDF_MULTI_VALUE_KEY;
 
+mod dataset_names;
+pub use dataset_names::{query_graph_names, QueryGraphNames};
 mod graph_result;
 mod term;
 use self::graph_result::*;
@@ -270,13 +272,32 @@ pub struct Dataset<'a> {
     default: &'a GraphView,
     /// `(bare graph IRI, that graph's view)` — the named graphs of the dataset.
     named: Vec<(String, &'a GraphView)>,
+    /// True when the caller already resolved the query's own `FROM` / `FROM NAMED` clauses
+    /// into `default` and `named` (MEDULLA-FEDERATED-QUERY-R746.2), so evaluation does not
+    /// scope the dataset a second time.
+    resolved: bool,
 }
 
 impl<'a> Dataset<'a> {
     /// A multi-graph dataset. `default` is the default graph; `named` is the set of
     /// named graphs keyed by their BARE graph IRI (no angle brackets).
     pub fn new(default: &'a GraphView, named: Vec<(String, &'a GraphView)>) -> Self {
-        Self { default, named }
+        Self {
+            default,
+            named,
+            resolved: false,
+        }
+    }
+
+    /// A dataset whose `default` and `named` graphs are already the result of the query's
+    /// own dataset clauses and the request's dataset parameters: `FROM` and `FROM NAMED`
+    /// in the query text do not narrow it again (MEDULLA-FEDERATED-QUERY-R746.2).
+    pub fn resolved(default: &'a GraphView, named: Vec<(String, &'a GraphView)>) -> Self {
+        Self {
+            default,
+            named,
+            resolved: true,
+        }
     }
 
     fn named_view(&self, iri: &str) -> Option<&'a GraphView> {
@@ -493,7 +514,7 @@ fn evaluate_query(
     // `merged_default` owns the FROM-union view (if any) so it outlives the borrow.
     let merged_default;
     let scoped_ds;
-    let ds: &Dataset = match query.dataset() {
+    let ds: &Dataset = match query.dataset().filter(|_| !ds.resolved) {
         Some(qd) => {
             merged_default = if qd.default.is_empty() {
                 None
@@ -515,7 +536,11 @@ fn evaluate_query(
                     .collect(),
                 None => ds.named.clone(),
             };
-            scoped_ds = Dataset { default, named };
+            scoped_ds = Dataset {
+                default,
+                named,
+                resolved: false,
+            };
             &scoped_ds
         }
         None => ds,

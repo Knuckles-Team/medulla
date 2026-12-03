@@ -162,6 +162,8 @@ async fn try_handle_sparql(
             requires_packs,
             latency_class,
             graph_media_type,
+            default_graph_uris,
+            named_graph_uris,
         } => {
             // MEDULLA-FEDERATED-QUERY-R731: an analytical query is submitted as a durable job
             // before it reaches this handler; one that arrives here is never run unbounded.
@@ -204,6 +206,26 @@ async fn try_handle_sparql(
                 }
                 Ok(None) => {}
             }
+            // MEDULLA-FEDERATED-QUERY-R746.2: the graphs the request names are checked against
+            // the caller's access and read at one registry state, or the query is refused.
+            #[cfg(feature = "security")]
+            let dataset_caller: &str = caller;
+            #[cfg(not(feature = "security"))]
+            let dataset_caller: &str = "";
+            let dataset = match super::dataset::resolve_dataset(
+                state,
+                dataset_caller,
+                &super::dataset::DatasetUris {
+                    default: default_graph_uris,
+                    named: named_graph_uris,
+                },
+                query,
+            )
+            .await
+            {
+                Ok(dataset) => dataset,
+                Err(error) => return Some(Response::err(req_id, error)),
+            };
             Some(
                 match visible_pack_graphs(state, graph_name, read_authority).await {
                     Err(error) => Response::err(req_id, error),
@@ -277,6 +299,7 @@ async fn try_handle_sparql(
                                 )
                                 .unwrap_or(usize::MAX),
                                 graph_media_type,
+                                dataset,
                             },
                             gate,
                             #[cfg(feature = "security")]

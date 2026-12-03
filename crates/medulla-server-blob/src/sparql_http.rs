@@ -46,8 +46,9 @@ use graph_store::handle_graph_store;
 #[cfg(test)]
 use graph_store::{export_graph, gsp_default_graph, gsp_target};
 pub use graph_store::{
-    parse_rdf_body, rdf_graph_write_event_update, rdf_graph_write_update, RdfBodyRefusal,
-    RdfWriteMode, RDF_BODY_MAX_TRIPLES,
+    parse_rdf_body, rdf_graph_write_event, rdf_graph_write_event_update, rdf_graph_write_update,
+    validate_graph_name, RdfBodyRefusal, RdfGraphWrite, RdfWriteMode, GRAPH_NAME_MAX_BYTES,
+    RDF_BODY_MAX_TRIPLES,
 };
 use negotiation::{choose_ct, render_query_outcome};
 #[cfg(test)]

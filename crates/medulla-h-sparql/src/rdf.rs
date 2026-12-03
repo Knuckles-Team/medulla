@@ -21,6 +21,8 @@
 
 #[cfg(feature = "rdf")]
 mod catalog_guard;
+#[cfg(feature = "sparql")]
+mod dataset;
 mod dispatch;
 #[cfg(feature = "obda")]
 mod obda;

@@ -269,6 +269,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "QUERY_BUDGET_EXCEEDED",
             // MEDULLA-FEDERATED-QUERY-R740.2: a `graph_media_type` outside the six.
             "RDF_MEDIA_TYPE_UNSUPPORTED",
+            // MEDULLA-FEDERATED-QUERY-R746.1: a dataset of more graphs than the knob allows.
+            "SPARQL_DATASET_LIMIT_EXCEEDED",
+            // MEDULLA-FEDERATED-QUERY-R746.2: the dataset graphs kept committing; retry.
+            "SPARQL_DATASET_SNAPSHOT_UNSTABLE",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R740.1: the graph write of one RDF body refuses by media type,

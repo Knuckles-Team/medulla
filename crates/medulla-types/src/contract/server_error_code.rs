@@ -314,6 +314,10 @@ closed_error_codes! {
         IdempotencyKeyInvalid => "IDEMPOTENCY_KEY_INVALID",
         /// An update key was already used, inside its retention window, by a different update text (MEDULLA-CONTRACT-R072.1).
         IdempotencyKeyReused => "IDEMPOTENCY_KEY_REUSED",
+        /// A served SPARQL query names more distinct graphs than the dataset knob allows (MEDULLA-FEDERATED-QUERY-R746.1).
+        SparqlDatasetLimitExceeded => "SPARQL_DATASET_LIMIT_EXCEEDED",
+        /// The graphs of a served SPARQL dataset kept committing while they were read, so no single registry state could be read; the request is retryable (MEDULLA-FEDERATED-QUERY-R746.2).
+        SparqlDatasetSnapshotUnstable => "SPARQL_DATASET_SNAPSHOT_UNSTABLE",
         // MEDULLA-DURABLE-KERNEL-R038.3: a namespace declaration refusal.
         DurabilityClassMismatch => "DURABILITY_CLASS_MISMATCH",
         DurabilityClassUnknown => "DURABILITY_CLASS_UNKNOWN",

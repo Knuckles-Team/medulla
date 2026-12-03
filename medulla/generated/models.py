@@ -22817,9 +22817,11 @@ class MethodSparqlParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     base_iri: str | None = None
+    default_graph_uris: list[str] = Field(default_factory=list)
     explain: bool | None = None
     graph_media_type: str | None = None
     latency_class: LatencyClass | None = None
+    named_graph_uris: list[str] = Field(default_factory=list)
     query: str
     requires_packs: list[str] = Field(default_factory=list)
     type_convention: str | None = None

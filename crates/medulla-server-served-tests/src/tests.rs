@@ -5436,6 +5436,8 @@ ex:carol a ex:Person ; ex:name "Carol" ; ex:age "40"^^xsd:integer ; ex:knows ex:
                 requires_packs: Vec::new(),
                 latency_class: Default::default(),
                 graph_media_type: None,
+                default_graph_uris: Vec::new(),
+                named_graph_uris: Vec::new(),
             },
         ),
     )

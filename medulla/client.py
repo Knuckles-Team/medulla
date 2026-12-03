@@ -178,6 +178,21 @@ def trace_id(value: str):
 _trace_id_scope = trace_id
 
 
+_ABSOLUTE_IRI = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*:(?!/*$)[^\s<>\"{}|\\^`]+$")
+
+
+def _dataset_iris(uris: Sequence[str]) -> list[str]:
+    """The dataset graph names of one ``sparql`` call: each an absolute IRI, kept byte
+    for byte (a ``#`` and percent-encoded bytes are part of the name). A relative,
+    empty or non-string entry raises before anything is sent."""
+    checked: list[str] = []
+    for uri in uris:
+        if not isinstance(uri, str) or _ABSOLUTE_IRI.match(uri) is None:
+            raise ValueError(f"SPARQL_DATASET_IRI_INVALID: {uri}")
+        checked.append(uri)
+    return checked
+
+
 def _stamp_trace_id(request: dict[str, Any]) -> None:
     """Add the ambient trace id to a request frame, outside its signed fields."""
     ambient = _TRACE_ID.get()
@@ -15494,6 +15509,8 @@ class RdfClient:
         requires_packs: list[str] | None = None,
         latency_class: Literal["interactive"] = "interactive",
         graph_media_type: str | None = None,
+        default_graph_uris: Sequence[str] | None = None,
+        named_graph_uris: Sequence[str] | None = None,
     ) -> SparqlResult: ...
 
     @overload
@@ -15507,6 +15524,8 @@ class RdfClient:
         requires_packs: list[str] | None = None,
         latency_class: Literal["analytical"],
         graph_media_type: str | None = None,
+        default_graph_uris: Sequence[str] | None = None,
+        named_graph_uris: Sequence[str] | None = None,
     ) -> dict[str, Any]: ...
 
     async def sparql(
@@ -15519,6 +15538,8 @@ class RdfClient:
         requires_packs: list[str] | None = None,
         latency_class: str = "interactive",
         graph_media_type: str | None = None,
+        default_graph_uris: Sequence[str] | None = None,
+        named_graph_uris: Sequence[str] | None = None,
     ) -> SparqlResult | dict[str, Any]:
         """Run a SPARQL ``SELECT`` and return the engine's typed ``SparqlResult``
         (EH-377): ``vars``, ``rows`` aligned to them, and one witness proof per row
@@ -15544,12 +15565,27 @@ class RdfClient:
         a ``CONSTRUCT`` or ``DESCRIBE`` query the result then carries ``graph_body``,
         the constructed graph serialized in that type; any other value refuses
         ``RDF_MEDIA_TYPE_UNSUPPORTED`` before the query runs.
+
+        ``default_graph_uris`` and ``named_graph_uris`` name the graphs the query
+        reads, as ``FROM`` and ``FROM NAMED`` do: the first set is merged into the
+        default graph and the second is the set ``GRAPH ?g`` ranges over. Each entry
+        is an absolute IRI, compared as the exact string; a relative or empty one
+        raises ``ValueError("SPARQL_DATASET_IRI_INVALID: <value>")`` before any send.
+        The engine reads every named graph at one state and refuses the whole query
+        ``ACCESS_DENIED`` when the caller may not read one of them, or
+        ``SPARQL_DATASET_LIMIT_EXCEEDED`` past the ``sparql.dataset_max_graphs`` knob.
         """
         params: dict[str, Any] = {
             "query": query,
             "base_iri": base_iri,
             "type_convention": type_convention,
         }
+        for field, uris in (
+            ("default_graph_uris", default_graph_uris),
+            ("named_graph_uris", named_graph_uris),
+        ):
+            if uris:
+                params[field] = _dataset_iris(uris)
         if graph_media_type is not None:
             params["graph_media_type"] = graph_media_type
         if explain:

@@ -698,6 +698,8 @@ knobs! {
     federated_raw_scan_cost_per_kib: f64 = "federated.raw_scan_cost_per_kib", F64(1.0), [1.0, 100.0], "cost units per KiB", Tunable;
     /// Interactive query node budget.
     query_interactive_node_budget: u64 = "query.interactive_node_budget", U64(100_000), [1_000, 10_000_000], "nodes", Tunable;
+    /// Most distinct graphs one served SPARQL query may name across its dataset parameters and clauses (MEDULLA-FEDERATED-QUERY-R746.1).
+    sparql_dataset_max_graphs: u64 = "sparql.dataset_max_graphs", U64(16), [1, 64], "graphs", Tunable;
     /// Plan records kept per tenant by the plan record store; the oldest is dropped first (MEDULLA-FEDERATED-QUERY-R732.1).
     query_plan_records: u64 = "query.plan_records", U64(4_096), [256, 65_536], "records", Tunable;
     /// Fraction of the digest space of interactive plans that also run under a challenger planner revision in shadow (MEDULLA-FEDERATED-QUERY-R732.3).

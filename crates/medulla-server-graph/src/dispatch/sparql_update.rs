@@ -1000,8 +1000,9 @@ pub async fn coordinated_sparql_http_update(
     run_coordinated_sparql_http_update(&coord, &query, default_graph).await
 }
 
-/// Write one RDF body to one graph (MEDULLA-FEDERATED-QUERY-R740.3). `query` is the JSON
-/// envelope `{media_type, mode, body}` of the `RDF_GRAPH_WRITE_EVENT`.
+/// Write one RDF body to one graph (MEDULLA-FEDERATED-QUERY-R740.3, R740.5). `query` is the
+/// JSON envelope `{media_type, mode, body, graph?}` of the `RDF_GRAPH_WRITE_EVENT`; the
+/// optional `graph` names the target, else the request graph is written.
 ///
 /// The body is parsed by the function the graph-store route calls, so both entries refuse
 /// the same bodies with the same codes before anything is planned. The resulting update
@@ -1017,18 +1018,31 @@ pub async fn coordinated_rdf_graph_write(
     query: String,
     idempotency_key: Option<&str>,
 ) -> Response {
-    let update = match medulla_server_blob::sparql_http::rdf_graph_write_event_update(&query, graph)
-    {
-        Ok(update) => update,
+    let write = match medulla_server_blob::sparql_http::rdf_graph_write_event(&query, graph) {
+        Ok(write) => write,
         Err(refusal) => return Response::err(req_id, refusal.message()),
     };
+    // MEDULLA-FEDERATED-QUERY-R740.5: a delete names a graph that exists; the write check
+    // of the coordinator is the only access check.
+    if write.mode == medulla_server_blob::sparql_http::RdfWriteMode::Delete {
+        medulla_server_api::api::reentry::ensure_graph_resident(state, &write.graph).await;
+        if !timed_read(state).await.registry.exists(&write.graph) {
+            return Response::err(
+                req_id,
+                format!(
+                    "{}: no such graph",
+                    medulla_types::contract::ServerErrorCode::GraphNotFound.as_str()
+                ),
+            );
+        }
+    }
     coordinated_sparql_http_update(
         state,
         req_id,
         caller,
         verified_context,
-        graph,
-        update,
+        &write.graph,
+        write.update,
         idempotency_key,
     )
     .await

@@ -92,6 +92,8 @@ mod medulla_wire_wire_tests;
 mod neighborhood_tests;
 #[cfg(all(test, unix, feature = "redb", feature = "security"))]
 mod observability;
+#[cfg(all(test, feature = "sparql", feature = "security", feature = "shacl"))]
+mod sparql_dataset_served_tests;
 #[cfg(all(
     test,
     unix,
