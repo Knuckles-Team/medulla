@@ -5205,6 +5205,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "medulla-decision-adapter"
+version = "0.1.0"
+dependencies = [
+ "medulla-decision-types",
+ "medulla-types",
+ "medulla-workspace-hack",
+]
+
+[[package]]
 name = "medulla-decision-eval"
 version = "0.1.0"
 dependencies = [
@@ -5513,6 +5522,7 @@ dependencies = [
  "medulla-compute-assemble",
  "medulla-core",
  "medulla-cypher",
+ "medulla-decision-adapter",
  "medulla-decision-memory",
  "medulla-decision-outcome-types",
  "medulla-decision-policy",
@@ -6113,6 +6123,7 @@ dependencies = [
  "medulla-agent-types",
  "medulla-catalog-types",
  "medulla-compute-assemble",
+ "medulla-decision-adapter",
  "medulla-decision-memory",
  "medulla-decision-outcome-types",
  "medulla-decision-policy-types",
@@ -6175,6 +6186,7 @@ dependencies = [
  "medulla-catalog-types",
  "medulla-compute-assemble",
  "medulla-core",
+ "medulla-decision-adapter",
  "medulla-decision-memory",
  "medulla-decision-outcome-types",
  "medulla-decision-plan",
@@ -6281,6 +6293,7 @@ dependencies = [
  "hex",
  "medulla-agent-types",
  "medulla-compute-assemble",
+ "medulla-decision-adapter",
  "medulla-decision-memory",
  "medulla-decision-outcome-types",
  "medulla-decision-policy",
@@ -6330,6 +6343,7 @@ dependencies = [
  "medulla-agent-types",
  "medulla-capabilities",
  "medulla-compute-assemble",
+ "medulla-decision-adapter",
  "medulla-decision-outcome-types",
  "medulla-decision-plan",
  "medulla-decision-policy-types",
@@ -6379,6 +6393,7 @@ dependencies = [
  "medulla-catalog-source-types",
  "medulla-compute-assemble",
  "medulla-core",
+ "medulla-decision-adapter",
  "medulla-decision-memory",
  "medulla-decision-outcome-types",
  "medulla-decision-policy-types",
@@ -6433,6 +6448,7 @@ dependencies = [
  "criterion",
  "hex",
  "medulla-agent-types",
+ "medulla-decision-adapter",
  "medulla-decision-memory",
  "medulla-decision-outcome-types",
  "medulla-decision-policy-types",
@@ -9048,6 +9064,7 @@ dependencies = [
  "medulla-catalog-types",
  "medulla-core",
  "medulla-cypher",
+ "medulla-decision-adapter",
  "medulla-decision-stats-records",
  "medulla-decision-types",
  "medulla-epistemic",
@@ -10398,6 +10415,7 @@ dependencies = [
  "brotli-decompressor",
  "bumpalo",
  "bytemuck",
+ "bytes",
  "cast",
  "cc",
  "chrono",

@@ -29,8 +29,8 @@ use {
     medulla_decision_program_types::decision::statistical::body::content_digest_of,
 };
 use {
-    medulla_decision_stats_records::decision::adapter::to_q16,
-    medulla_decision_stats_records::decision::adapter::wilson_lower,
+    medulla_decision_adapter::adapter::to_q16,
+    medulla_decision_adapter::adapter::wilson_lower,
 };
 
 const Q16: f64 = 65_536.0;

@@ -1945,9 +1945,9 @@ fn bench_retrieval_learning(
         generation_cycle_fixture, submit_generation_cycle, CYCLE_DIMS,
     };
     use {
-        medulla_decision_stats_records::decision::adapter::to_body,
-        medulla_decision_stats_records::decision::adapter::AdapterKernel,
-        medulla_decision_stats_records::decision::adapter::Direction,
+        medulla_decision_adapter::adapter::to_body,
+        medulla_decision_adapter::adapter::AdapterKernel,
+        medulla_decision_adapter::adapter::Direction,
     };
 
     let group_name = "decide/retrieval_learning".to_string();

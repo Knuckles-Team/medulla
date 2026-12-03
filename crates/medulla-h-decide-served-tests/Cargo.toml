@@ -47,6 +47,7 @@ medulla-isolation = { path = "../medulla-isolation" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-decision-stats = { path = "../medulla-decision-stats" }
 medulla-decision-stats-records = { path = "../medulla-decision-stats-records" }
+medulla-decision-adapter = { path = "../medulla-decision-adapter" }
 medulla-decision-memory = { path = "../medulla-decision-memory" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }

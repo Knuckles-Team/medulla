@@ -323,6 +323,7 @@ units = [
   "medulla-decision-records",
   "medulla-decision-stats",
   "medulla-decision-stats-records",
+  "medulla-decision-adapter",
   "medulla-document",
   "medulla-finance",
   "medulla-finance-market",
