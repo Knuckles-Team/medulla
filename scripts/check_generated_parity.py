@@ -34,7 +34,6 @@ def strip_rust(src):
         if src.startswith("//", i):
             j = src.find("\n", i)
             j = n if j < 0 else j
-            out.append(" " * 0 + "\n" if False else "")
             i = j
             continue
         if src.startswith("/*", i):
@@ -160,13 +159,7 @@ def case(name, rule, is_variant):
         return name
     w = words(name)
     if rule == "lowercase":
-        return (
-            "".join(w)
-            if False
-            else name.lower().replace("_", "")
-            if is_variant
-            else name.lower()
-        )
+        return name.lower().replace("_", "") if is_variant else name.lower()
     if rule == "UPPERCASE":
         return name.upper()
     if rule == "PascalCase":
