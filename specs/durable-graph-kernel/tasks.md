@@ -59,7 +59,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [x] T053 MEDULLA-DURABLE-KERNEL-R035.2 pg_dump and pg_restore round trip over the wire
 - [ ] T054 MEDULLA-DURABLE-KERNEL-R035.3 Session and lock catalog views are served read-only (L4 test over .1 and .2)
 - [x] T299 MEDULLA-DURABLE-KERNEL-R035.3.1 `PgStatActivityRow`, `exec_sql_typed_with_tables_in_graph_sessions`, the three catalog views and `READ_ONLY_CATALOG_VIEW`
-- [x] T300 MEDULLA-DURABLE-KERNEL-R035.3.2 `WireActivity` registry and guard, filtered rows into `run_read`, `42809` mapping, served-surface entries
+- [x] T300 MEDULLA-DURABLE-KERNEL-R035.3.2 The `WireActivity` registry and guard, filtered rows into `run_read`, `42809` mapping, served-surface entries
 - [ ] T055 MEDULLA-DURABLE-KERNEL-R035.4 EXPLAIN returns the engine plan over the wire
 - [ ] T056 MEDULLA-DURABLE-KERNEL-R035.5 Query cancellation stops a running statement
 - [ ] T057 MEDULLA-DURABLE-KERNEL-R035.6 A transaction-mode pooler sees no session state across transactions
@@ -182,9 +182,9 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T172 MEDULLA-DURABLE-KERNEL-R101.2 Behavior
 - [ ] T173 MEDULLA-DURABLE-KERNEL-R101.3 Wiring
 - [x] T174 MEDULLA-DURABLE-KERNEL-R101.4 Optional budget pattern in `TYPES_QUERY`, typed `DowntimeTypeRefusal`, `BudgetRequired` skip; claim-isolation test for the `downtime` capability
-- [ ] T175 MEDULLA-DURABLE-KERNEL-R101.5 `DowntimeSelectionRecord` and `DowntimeSkipReason` wire types; `dw:Selection` facts with prune to 1,000 in one internal graph commit; paged `DowntimeSelections { after, limit }` read from the commons graph; `ResultUsage.cpu_ms`/`peak_memory_bytes`; delete the in-memory selection slot
+- [ ] T175 MEDULLA-DURABLE-KERNEL-R101.5 The `DowntimeSelectionRecord` and `DowntimeSkipReason` wire types; `dw:Selection` facts with prune to 1,000 in one internal graph commit; paged `DowntimeSelections { after, limit }` read from the commons graph; `ResultUsage.cpu_ms`/`peak_memory_bytes`; delete the in-memory selection slot
 - [ ] T176 MEDULLA-DURABLE-KERNEL-R101.6 Served L4 test of idle-window run order and foreground preemption
-- [x] T298 MEDULLA-DURABLE-KERNEL-R101.7 `DowntimeBody` seam and registry; `preempt_requested`; `downtime_worker_loop` with step budget, `downtime_budget_exhausted` stop and `JobStore::yield_running_fenced`
+- [x] T298 MEDULLA-DURABLE-KERNEL-R101.7 The `DowntimeBody` seam and registry; `preempt_requested`; `downtime_worker_loop` with step budget, `downtime_budget_exhausted` stop and `JobStore::yield_running_fenced`
 - [x] T177 MEDULLA-DURABLE-KERNEL-R102.1 Served contract
 - [x] T178 MEDULLA-DURABLE-KERNEL-R102.2 Scope and authorization
 - [x] T179 MEDULLA-DURABLE-KERNEL-R102.3 Versioned compare-and-swap and bounded paginated scan
@@ -301,7 +301,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T310 [US6] MEDULLA-DURABLE-KERNEL-R876.4 Refusal
 - [ ] T311 [US6] MEDULLA-DURABLE-KERNEL-R876.5 Evidence
 - [ ] T312 [US6] MEDULLA-DURABLE-KERNEL-R876.6 Hot-path proof and budget
-- [ ] T312a [US6] MEDULLA-DURABLE-KERNEL-R876.7 Model: a subgraph node and edge carry their stored type
+- [ ] T328 [US6] MEDULLA-DURABLE-KERNEL-R876.7 Model: a subgraph node and edge carry their stored type
 - [ ] T313 [US5] MEDULLA-DURABLE-KERNEL-R877 A knowledge bundle moves one scoped dataset between deployments (rollup).
 - [ ] T314 [US1] MEDULLA-DURABLE-KERNEL-R877.1 Model: the bundle manifest and parts.
 - [ ] T315 [US1] MEDULLA-DURABLE-KERNEL-R877.2 Behavior: export reads one snapshot, import commits one batch.
