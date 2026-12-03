@@ -1605,27 +1605,7 @@ async fn uql_joins_two_approved_sources_in_one_query() {
         "FOREIGN SCAN '{}' |> FOREIGN SCAN '{}' JOIN",
         names[0], names[1]
     );
-    let plan = medulla_query_types::wire::Plan::new(
-        names
-            .iter()
-            .enumerate()
-            .map(|(index, name)| medulla_query_types::wire::Op::ForeignScan {
-                source: Box::new(medulla_query_types::wire::ForeignSourceSpec::Named {
-                    name: name.clone(),
-                }),
-                join: index != 0,
-            })
-            .collect(),
-    );
-    let plan_digest = Digest256::sha256(&rmp_serde::to_vec_named(&plan).unwrap());
-    // The query pin the server computes for this text and parameter map.
-    let params = BTreeMap::<String, medulla_query_types::wire::UqlParam>::new();
-    let query_digest = Digest256::framed(
-        b"eg/foreign-read/uql-query/v1",
-        &[text.as_bytes(), &rmp_serde::to_vec_named(&params).unwrap()],
-    )
-    .unwrap();
-    let mut executions = Vec::new();
+    let mut approvals = Vec::new();
     for registration in &registrations {
         let approved: medulla_catalog_types::connector_pack::ConnectorPackSourceApprovalResult = ok(
             "approve source",
@@ -1657,6 +1637,33 @@ async fn uql_joins_two_approved_sources_in_one_query() {
                 )
                 .await,
         );
+        approvals.push(approved);
+    }
+    // The server owns both pins: a prepared statement reports the plan digest of the plan
+    // it bound (scope included) and the query digest of this text and parameter map.
+    let prepared = served
+        .call(
+            "r722-uql-two:prepare",
+            medulla_protocol_types::protocol::Method::Uql {
+                text: text.clone(),
+                params: BTreeMap::new(),
+                prepare: true,
+                foreign_executions: BoundedVec::new(Vec::new()).unwrap(),
+                budget: None,
+            },
+        )
+        .await;
+    let (plan_digest, query_digest) =
+        match ok::<medulla_query_types::wire::UqlResult>("uql prepare", prepared) {
+            medulla_query_types::wire::UqlResult::Explain {
+                plan_digest: Some(plan_digest),
+                query_digest: Some(query_digest),
+                ..
+            } => (plan_digest, query_digest),
+            other => panic!("expected the prepared pins, got {other:?}"),
+        };
+    let mut executions = Vec::new();
+    for (registration, approved) in registrations.iter().zip(approvals) {
         let opened: ForeignReadOpenResult = ok(
             "open",
             served
