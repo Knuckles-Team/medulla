@@ -309,3 +309,10 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T317 [US1] MEDULLA-DURABLE-KERNEL-R877.4 Wiring: the two methods reach the admin handler.
 - [ ] T318 [US1] MEDULLA-DURABLE-KERNEL-R877.5 Hot-path proof: a bundle moves between two tenants.
 - [ ] T319 [US1] MEDULLA-DURABLE-KERNEL-R878 A served completion barrier replaces polling waits.
+- [ ] T320 [US1] MEDULLA-DURABLE-KERNEL-R879 A staged bulk graph write commits in one transaction fed by bounded segments (rollup).
+- [ ] T321 [US1] MEDULLA-DURABLE-KERNEL-R879.1 Model: the segment source, the digest chain and the size knob.
+- [ ] T322 [US1] MEDULLA-DURABLE-KERNEL-R879.2 Behavior: segments apply in one owner transaction and the digest is checked before commit.
+- [ ] T323 [US1] MEDULLA-DURABLE-KERNEL-R879.3 Wiring: a staged commit reads its base by page and persists the delta, not an image.
+- [ ] T324 [US1] MEDULLA-DURABLE-KERNEL-R879.4 Refusal: a bulk commit in clustered mode refuses before any write.
+- [ ] T325 [US1] MEDULLA-DURABLE-KERNEL-R879.5 Recovery and replay: a restart sees the old version or the new one, and a replay answers the stored commit.
+- [ ] T326 [US1] MEDULLA-DURABLE-KERNEL-R879.6 Hot-path proof: a cut at every segment boundary leaves the old version, and memory stays bounded.

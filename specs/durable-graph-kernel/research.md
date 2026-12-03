@@ -250,3 +250,20 @@ TrustGraph packages knowledge into context cores that carry triples, embeddings,
 | Import a connector seed graph by content digest | `MEDULLA-TYPED-PACKS-R104` | Covered |
 
 Decisions. The bundle uses one tar stream with a digest manifest, and no extra store. Export reads the caller's row-projected snapshot, so a bundle never carries a node the caller cannot read. Rejected: bundle export that bypasses row-level security for an admin. An admin who needs the full store uses the offline archive.
+
+## Segmented commit spike (row R879)
+
+Question: does one storage transaction fed by bounded segments keep process memory bounded, or does memory grow with the dirty bytes? The answer decides between one transaction and a staged-segment table with a commit record.
+
+Method: a standalone program on the 247 GiB build host opens the storage engine of the owner store (redb 4.1.0, the version the store links), begins one write transaction, inserts rows of 112 bytes under 12-byte keys in segments of 50,000 rows (each segment built, applied and dropped), reads `VmHWM` from `/proc/self/status` after every segment and after the commit, and commits once. The cache size is a parameter. CPU contention on the host inflates wall time and does not affect RSS.
+
+| Payload | Cache | Peak RSS before commit | Peak RSS after commit | Fill time | Total time | File size |
+|---|---|---|---|---|---|---|
+| 64 MiB | 64 MiB | 40 MiB | 40 MiB | 2.0 s | 6.7 s | 257 MiB |
+| 512 MiB | 64 MiB | 48 MiB | 48 MiB | 16.5 s | 31.8 s | 2,056 MiB |
+| 512 MiB | 1,024 MiB | 542 MiB | 547 MiB | 15.6 s | 46.7 s | 2,056 MiB |
+| 1,024 MiB | 64 MiB | 59 MiB | 59 MiB | 33.0 s | 76.4 s | 4,096 MiB |
+
+Finding: peak RSS is set by the cache size and does not grow with the payload (48 MiB at 512 MiB and 59 MiB at 1 GiB with a 64 MiB cache; 542 MiB at 512 MiB with a 1 GiB cache, which is the cache filling). Outcome: one transaction fed by a bounded-segment iterator. Atomicity is the transaction's own; recovery and replay need no segment collection. Two cautions: the file grows to about four times the payload for this key and value shape, so the disk budget of a bulk commit is four times the delta; and the engine's cache size must be the configured one (not the library default of 1 GiB) for the bound to hold, which R879.6 measures through the real store.
+
+Decisions. Persist the row delta, not a whole-graph image: persistence already stores the `GraphRowDelta` (`stage_internal_graph`), and the coordinator's `FromMsgpack` after-image is the only image-shaped part of the path. A bulk commit does not use the coordinator's sealed plan, because that plan holds the before and after image and is capped at 256 MiB; undo derives the before rows from the same paged base read. Clustered mode refuses with `RDF_BULK_COMMIT_CLUSTERED_UNSUPPORTED` because the consensus record bound (96 MiB) cannot carry a segment set. Rejected: a staged-segment table with a commit record (needed only if memory grew with the dirty bytes, which it does not); raising any per-write budget (they stay as security bounds and apply per segment).
