@@ -221,9 +221,9 @@ def _check_sql_wire_read_contract(wire: str) -> None:
     wire_overlay_read = rust_function(wire, "async fn overlaid_snapshot(")
     wire_uql_read = rust_function(wire, "async fn exec_uql(")
     wire_crossmodal = rust_function(wire, "async fn try_execute_crossmodal(\n")
-    wire_execute = rust_function(
-        wire, "async fn execute(&self, sql: &str) -> WireResult<WireOutcome> {"
-    )
+    # `execute` and `execute_read` delegate to `execute_statement`, which owns
+    # the carrier-authority, ACL and dispatch sequence this gate orders.
+    wire_execute = rust_function(wire, "async fn execute_statement(")
     require(
         all(
             (
@@ -234,7 +234,7 @@ def _check_sql_wire_read_contract(wire: str) -> None:
                 "self.filter_view_for_verified_actor(&mut view).await?"
                 in wire_uql_read,
                 re.search(
-                    r"exec_sql_typed_with_tables(?:_in_graph)?\(\s*&snap,"
+                    r"exec_sql_typed_with_tables(?:_in_graph(?:_sessions)?)?\(\s*&snap,"
                     r"\s*projection\.store\(\),",
                     wire_sql_read,
                 )
@@ -275,8 +275,14 @@ def main() -> None:
     )
     isolation, can_see_row = isolation_source()
     dispatch = served_dispatch_source()
-    graph_ops = read_module_tree(
-        "crates/medulla-h-graph-gateway/src/graph_ops.rs", root_dir=ROOT
+    # The graph_ops family is split: the gateway crate holds the mutation
+    # gateway, the graph crate holds the terminal primitive handlers.
+    graph_ops = "\n".join(
+        read_module_tree(path, root_dir=ROOT)
+        for path in (
+            "crates/medulla-h-graph-gateway/src/graph_ops.rs",
+            "crates/medulla-h-graph/src/graph_ops.rs",
+        )
     )
     knowledge = knowledge_stream_handler_source()
     query = "\n".join(
@@ -434,12 +440,13 @@ def main() -> None:
         call
         for call in call_blocks(
             dispatch + "\n" + read("crates/medulla-server/src/seams_install.rs"),
-            "graph_ops::try_handle",
+            "graph_ops::terminal::try_handle",
         )
-        if call.startswith("graph_ops::try_handle(")
+        if call.startswith("graph_ops::terminal::try_handle(")
     ]
     require(
-        len(calls) == 2, f"unexpected graph_ops::try_handle call count: {len(calls)}"
+        len(calls) == 2,
+        f"unexpected graph_ops::terminal::try_handle call count: {len(calls)}",
     )
     require(
         all("read_authority" in call for call in calls),
