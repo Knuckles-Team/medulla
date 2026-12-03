@@ -95,6 +95,8 @@ pub mod evolution_metrics;
 // the price table its usage statement reads.
 pub mod harness_metrics;
 pub mod harness_session_search;
+// MEDULLA-ORCH-VOCAB-R818 — the tenant's tool calls as a newest-first page.
+pub mod tool_call_page;
 // MEDULLA-DURABLE-KERNEL-R852.1/.2/.4 — health anomalies and correlated incidents.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod health_incident;

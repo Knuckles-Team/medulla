@@ -151,3 +151,50 @@ def test_config_evidence_marks_insufficient_trace_counts(clean_graph):
             "harness_config_evidence",
             {"model_ref": "model-a", "task_class": "shell-task", "min_traces": 2},
         )
+
+
+def _ingest_tool_calls(client) -> None:
+    _ingest(client)
+    for call in json.loads(FIXTURES.read_text())["tool_calls"]:
+        props = {key: value for key, value in call.items() if key not in ("id", "run")}
+        props["node_type"] = "ToolCall"
+        client.nodes.add(call["id"], props)
+        client.edges.add(call["run"], call["id"], {"relationship": "hasToolCall"})
+
+
+@pytest.mark.spec("MEDULLA-ORCH-VOCAB-R818")
+def test_tool_call_page_pages_newest_first_without_values(clean_graph):
+    # A tenant with no tool calls returns no rows.
+    empty = clean_graph.query.uql("tool_call_page")
+    assert empty["kind"] == "rows" and empty["rows"] == []
+
+    _ingest_tool_calls(clean_graph)
+    first = clean_graph.query.uql("tool_call_page", {"limit": 2})
+    assert [row["id"] for row in first["rows"]] == ["call:fixture-3", "call:fixture-2"]
+    newest = first["rows"][0]["provenance"]
+    assert newest["run"] == "trace-stuck"
+    assert newest["tool"] == "fetch" and newest["server"] == "web"
+    assert newest["outcome"] == "error" and newest["duration_ms"] == "900"
+    assert newest["sandboxed"] == "true" and newest["observed_at"] == "3000"
+    assert first["columns"] == [
+        "cursor",
+        "run",
+        "step",
+        "tool",
+        "server",
+        "outcome",
+        "duration_ms",
+        "sandboxed",
+        "observed_at",
+    ]
+
+    cursor = first["rows"][-1]["provenance"]["cursor"]
+    rest = clean_graph.query.uql("tool_call_page", {"after": cursor})
+    assert [row["id"] for row in rest["rows"]] == ["call:fixture-1"]
+
+    # A row never holds an argument or a result value, only the named columns.
+    assert "sha256" not in json.dumps(first) + json.dumps(rest)
+
+    # An unknown cursor refuses INVALID_ARGUMENT.
+    with pytest.raises(Exception, match="INVALID_ARGUMENT"):
+        clean_graph.query.uql("tool_call_page", {"after": "not-a-cursor"})

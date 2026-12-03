@@ -665,6 +665,36 @@
     rdfs:domain :RunTrace ;
     rdfs:range :ToolCall .
 
+:toolName a owl:DatatypeProperty ;
+    rdfs:label "toolName" ;
+    rdfs:comment "MEDULLA-ORCH-VOCAB-R818 -- the name of the tool a call invoked." ;
+    rdfs:domain :ToolCall ;
+    rdfs:range xsd:string .
+
+:toolServer a owl:DatatypeProperty ;
+    rdfs:label "toolServer" ;
+    rdfs:comment "MEDULLA-ORCH-VOCAB-R818 -- the server that hosts the tool a call invoked." ;
+    rdfs:domain :ToolCall ;
+    rdfs:range xsd:string .
+
+:toolOutcome a owl:DatatypeProperty ;
+    rdfs:label "toolOutcome" ;
+    rdfs:comment "MEDULLA-ORCH-VOCAB-R818 -- how the call ended: ok, refused or error." ;
+    rdfs:domain :ToolCall ;
+    rdfs:range xsd:string .
+
+:durationMs a owl:DatatypeProperty ;
+    rdfs:label "durationMs" ;
+    rdfs:comment "MEDULLA-ORCH-VOCAB-R818 -- how long the call ran, in milliseconds." ;
+    rdfs:domain :ToolCall ;
+    rdfs:range xsd:integer .
+
+:sandboxed a owl:DatatypeProperty ;
+    rdfs:label "sandboxed" ;
+    rdfs:comment "MEDULLA-ORCH-VOCAB-R818 -- whether the call ran inside a sandbox." ;
+    rdfs:domain :ToolCall ;
+    rdfs:range xsd:boolean .
+
 :declaredSpans a owl:DatatypeProperty ;
     rdfs:label "declaredSpans"@en ;
     rdfs:comment "MEDULLA-ORCH-VOCAB-R009.100 -- the span node ids a run declared it produced, as a JSON array of strings. The export is complete only when each one is present."@en ;
