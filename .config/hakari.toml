@@ -28,8 +28,17 @@ third-party = [
     { name = "opendal-core", path = "vendor/security-patches/opendal-core-0.57.0" },
     { name = "opendal-service-s3", path = "vendor/security-patches/opendal-service-s3-0.57.0" },
     { name = "iceberg-storage-opendal", path = "vendor/security-patches/iceberg-storage-opendal-0.10.1" },
-    # Build scripts of the DuckDB and ONNX runtime crates download through ureq with native-tls.
-    # Unifying that feature would link OpenSSL into every crate, the Python wheel included,
-    # whose TLS is rustls only. Each crate keeps the ureq features it asks for.
-    { name = "ureq" },
+]
+
+# The build scripts of the DuckDB and ONNX runtime crates download through ureq with native-tls.
+# Unifying that feature would link OpenSSL into every crate, the Python wheel included, whose TLS
+# is rustls only. These crates are left out of the traversal, so the feature they ask for is not
+# unified, while ureq itself stays in the hack: excluding ureq with `final-excludes` instead left
+# every dependency of ureq with a feature set `cargo hakari verify` could not prove (base64 0.23.1
+# first, then 24 more).
+[traversal-excludes]
+third-party = [
+    { name = "libduckdb-sys" },
+    { name = "ort", version = "=2.0.0-rc.12" },
+    { name = "ort-sys", version = "=2.0.0-rc.12" },
 ]

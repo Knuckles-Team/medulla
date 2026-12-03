@@ -23,7 +23,6 @@ arrow-array = { version = "58.4.0", default-features = false, features = ["chron
 arrow-cast = { version = "58.4.0", default-features = false, features = ["prettyprint"] }
 arrow-data = { version = "58.4.1", default-features = false, features = ["ffi"] }
 arrow-schema = { version = "58.4.2", default-features = false, features = ["canonical_extension_types", "ffi"] }
-base64 = { version = "0.23.1" }
 bigdecimal = { version = "0.4.11", features = ["serde"] }
 bitflags = { version = "2.13.2", default-features = false, features = ["std"] }
 block-buffer = { version = "0.12.1", default-features = false, features = ["zeroize"] }
@@ -47,8 +46,7 @@ crypto-common-6f8ce4dd05d13bba = { package = "crypto-common", version = "0.2.2",
 crypto-common-c65f7effa3be6d31 = { package = "crypto-common", version = "0.1.7", default-features = false, features = ["getrandom", "std"] }
 ctutils = { version = "0.4.8", default-features = false, features = ["subtle"] }
 datafusion = { version = "54.1.0", default-features = false, features = ["nested_expressions", "sql"] }
-der-c38e5c1d305a1b54 = { package = "der", version = "0.8.2", default-features = false, features = ["oid", "pem", "std"] }
-der-ca01ad9e24f5d932 = { package = "der", version = "0.7.10", default-features = false, features = ["derive", "flagset", "oid", "std", "zeroize"] }
+der = { version = "0.7.10", default-features = false, features = ["derive", "flagset", "oid", "std", "zeroize"] }
 deranged = { version = "0.5.9", features = ["serde"] }
 digest-93f6ce9d446188ac = { package = "digest", version = "0.10.7", features = ["mac", "std"] }
 digest-a6292c17cd707f01 = { package = "digest", version = "0.11.3", features = ["alloc", "mac", "oid", "zeroize"] }
@@ -73,7 +71,6 @@ hashbrown-582f2526e08bb6a0 = { package = "hashbrown", version = "0.14.5", defaul
 hashbrown-9067fe90e8c1f593 = { package = "hashbrown", version = "0.17.1", features = ["serde"] }
 hashbrown-986da7b5efc2b80e = { package = "hashbrown", version = "0.16.1", features = ["rayon", "serde"] }
 hmac = { version = "0.13.0", default-features = false, features = ["zeroize"] }
-http = { version = "1.5.0" }
 httparse = { version = "1.10.1" }
 hybrid-array = { version = "0.4.15", default-features = false, features = ["alloc", "subtle", "zeroize"] }
 hyper = { version = "1.12.0", features = ["client", "http1", "http2"] }
@@ -97,8 +94,6 @@ num-traits = { version = "0.2.19", features = ["i128", "libm"] }
 object = { version = "0.40.0", default-features = false, features = ["read_core", "unaligned", "write"] }
 object_store = { version = "0.14.2", features = ["aws-base", "reqwest", "ring"] }
 once_cell = { version = "1.21.4" }
-ort = { version = "2.0.0-rc.12", features = ["load-dynamic", "tls-rustls"] }
-ort-sys = { version = "2.0.0-rc.12", default-features = false, features = ["api-24", "copy-dylibs", "disable-linking", "download-binaries", "std", "tls-native", "tls-rustls"] }
 oxrdf = { version = "0.3.4", features = ["rdf-12", "rdfc-10"] }
 oxttl = { version = "0.2.4", features = ["rdf-12"] }
 peg-runtime = { version = "0.8.6", default-features = false, features = ["std"] }
@@ -145,7 +140,6 @@ stable_deref_trait = { version = "1.2.1" }
 strum = { version = "0.28.0", features = ["derive"] }
 subtle = { version = "2.6.1", default-features = false, features = ["const-generics", "i128"] }
 syn-f595c2ba2a3f28df = { package = "syn", version = "2.0.119", features = ["extra-traits", "full", "visit", "visit-mut"] }
-tar = { version = "0.4.46" }
 time = { version = "0.3.55", features = ["serde-well-known"] }
 tokio = { version = "1.53.3", features = ["full", "test-util"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["logging", "ring", "tls12"] }
@@ -175,7 +169,6 @@ arrow-array = { version = "58.4.0", default-features = false, features = ["chron
 arrow-cast = { version = "58.4.0", default-features = false, features = ["prettyprint"] }
 arrow-data = { version = "58.4.1", default-features = false, features = ["ffi"] }
 arrow-schema = { version = "58.4.2", default-features = false, features = ["canonical_extension_types", "ffi"] }
-base64 = { version = "0.23.1" }
 bigdecimal = { version = "0.4.11", features = ["serde"] }
 bitflags = { version = "2.13.2", default-features = false, features = ["std"] }
 block-buffer = { version = "0.12.1", default-features = false, features = ["zeroize"] }
@@ -202,8 +195,7 @@ crypto-common-6f8ce4dd05d13bba = { package = "crypto-common", version = "0.2.2",
 crypto-common-c65f7effa3be6d31 = { package = "crypto-common", version = "0.1.7", default-features = false, features = ["getrandom", "std"] }
 ctutils = { version = "0.4.8", default-features = false, features = ["subtle"] }
 datafusion = { version = "54.1.0", default-features = false, features = ["nested_expressions", "sql"] }
-der-c38e5c1d305a1b54 = { package = "der", version = "0.8.2", default-features = false, features = ["oid", "pem", "std"] }
-der-ca01ad9e24f5d932 = { package = "der", version = "0.7.10", default-features = false, features = ["derive", "flagset", "oid", "std", "zeroize"] }
+der = { version = "0.7.10", default-features = false, features = ["derive", "flagset", "oid", "std", "zeroize"] }
 deranged = { version = "0.5.9", features = ["serde"] }
 digest-93f6ce9d446188ac = { package = "digest", version = "0.10.7", features = ["mac", "std"] }
 digest-a6292c17cd707f01 = { package = "digest", version = "0.11.3", features = ["alloc", "mac", "oid", "zeroize"] }
@@ -228,7 +220,6 @@ hashbrown-582f2526e08bb6a0 = { package = "hashbrown", version = "0.14.5", defaul
 hashbrown-9067fe90e8c1f593 = { package = "hashbrown", version = "0.17.1", features = ["serde"] }
 hashbrown-986da7b5efc2b80e = { package = "hashbrown", version = "0.16.1", features = ["rayon", "serde"] }
 hmac = { version = "0.13.0", default-features = false, features = ["zeroize"] }
-http = { version = "1.5.0" }
 httparse = { version = "1.10.1" }
 hybrid-array = { version = "0.4.15", default-features = false, features = ["alloc", "subtle", "zeroize"] }
 hyper = { version = "1.12.0", features = ["client", "http1", "http2"] }
@@ -252,8 +243,6 @@ num-traits = { version = "0.2.19", features = ["i128", "libm"] }
 object = { version = "0.40.0", default-features = false, features = ["read_core", "unaligned", "write"] }
 object_store = { version = "0.14.2", features = ["aws-base", "reqwest", "ring"] }
 once_cell = { version = "1.21.4" }
-ort = { version = "2.0.0-rc.12", features = ["load-dynamic", "tls-rustls"] }
-ort-sys = { version = "2.0.0-rc.12", default-features = false, features = ["api-24", "copy-dylibs", "disable-linking", "download-binaries", "std", "tls-native", "tls-rustls"] }
 oxrdf = { version = "0.3.4", features = ["rdf-12", "rdfc-10"] }
 oxttl = { version = "0.2.4", features = ["rdf-12"] }
 peg-runtime = { version = "0.8.6", default-features = false, features = ["std"] }
@@ -301,7 +290,6 @@ strum = { version = "0.28.0", features = ["derive"] }
 subtle = { version = "2.6.1", default-features = false, features = ["const-generics", "i128"] }
 syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3.0.9", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
 syn-f595c2ba2a3f28df = { package = "syn", version = "2.0.119", features = ["extra-traits", "full", "visit", "visit-mut"] }
-tar = { version = "0.4.46" }
 time = { version = "0.3.55", features = ["serde-well-known"] }
 tokio = { version = "1.53.3", features = ["full", "test-util"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["logging", "ring", "tls12"] }
@@ -451,7 +439,7 @@ rustls = { version = "0.23.46", default-features = false, features = ["logging",
 rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }
 tower = { version = "0.5.3", default-features = false, features = ["balance", "buffer", "limit", "load-shed", "retry", "timeout"] }
-winapi = { version = "0.3.9", default-features = false, features = ["cfg", "consoleapi", "evntrace", "handleapi", "impl-default", "in6addr", "inaddr", "iphlpapi", "iptypes", "minwinbase", "netioapi", "ntdef", "ntsecapi", "processenv", "synchapi", "sysinfoapi", "winbase", "windef", "winerror", "winioctl", "winsock2", "winuser", "ws2def", "ws2ipdef"] }
+winapi = { version = "0.3.9", default-features = false, features = ["cfg", "consoleapi", "evntrace", "handleapi", "impl-default", "in6addr", "inaddr", "iphlpapi", "iptypes", "minwinbase", "netioapi", "ntdef", "ntsecapi", "processenv", "synchapi", "sysinfoapi", "winbase", "windef", "winerror", "winioctl", "winuser", "ws2def", "ws2ipdef"] }
 windows-sys-73dcd821b1037cfd = { package = "windows-sys", version = "0.59.0", features = ["Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Threading"] }
 windows-sys-d4189bed749088b6 = { package = "windows-sys", version = "0.61.2", features = ["Wdk_Foundation", "Wdk_Storage_FileSystem", "Wdk_System_IO", "Win32_Networking_WinSock", "Win32_Security_Authentication_Identity", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_IO", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Pipes", "Win32_System_SystemInformation", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_System_WindowsProgramming", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell"] }
 
@@ -464,7 +452,7 @@ rustls = { version = "0.23.46", default-features = false, features = ["logging",
 rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }
 tower = { version = "0.5.3", default-features = false, features = ["balance", "buffer", "limit", "load-shed", "retry", "timeout"] }
-winapi = { version = "0.3.9", default-features = false, features = ["cfg", "consoleapi", "evntrace", "handleapi", "impl-default", "in6addr", "inaddr", "iphlpapi", "iptypes", "minwinbase", "netioapi", "ntdef", "ntsecapi", "processenv", "synchapi", "sysinfoapi", "winbase", "windef", "winerror", "winioctl", "winsock2", "winuser", "ws2def", "ws2ipdef"] }
+winapi = { version = "0.3.9", default-features = false, features = ["cfg", "consoleapi", "evntrace", "handleapi", "impl-default", "in6addr", "inaddr", "iphlpapi", "iptypes", "minwinbase", "netioapi", "ntdef", "ntsecapi", "processenv", "synchapi", "sysinfoapi", "winbase", "windef", "winerror", "winioctl", "winuser", "ws2def", "ws2ipdef"] }
 windows-sys-73dcd821b1037cfd = { package = "windows-sys", version = "0.59.0", features = ["Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Threading"] }
 windows-sys-d4189bed749088b6 = { package = "windows-sys", version = "0.61.2", features = ["Wdk_Foundation", "Wdk_Storage_FileSystem", "Wdk_System_IO", "Win32_Networking_WinSock", "Win32_Security_Authentication_Identity", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_IO", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Pipes", "Win32_System_SystemInformation", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_System_WindowsProgramming", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell"] }
 
@@ -477,7 +465,7 @@ rustls = { version = "0.23.46", default-features = false, features = ["logging",
 rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }
 tower = { version = "0.5.3", default-features = false, features = ["balance", "buffer", "limit", "load-shed", "retry", "timeout"] }
-winapi = { version = "0.3.9", default-features = false, features = ["cfg", "consoleapi", "evntrace", "handleapi", "impl-default", "in6addr", "inaddr", "iphlpapi", "iptypes", "minwinbase", "netioapi", "ntdef", "ntsecapi", "processenv", "synchapi", "sysinfoapi", "winbase", "windef", "winerror", "winioctl", "winsock2", "winuser", "ws2def", "ws2ipdef"] }
+winapi = { version = "0.3.9", default-features = false, features = ["cfg", "consoleapi", "evntrace", "handleapi", "impl-default", "in6addr", "inaddr", "iphlpapi", "iptypes", "minwinbase", "netioapi", "ntdef", "ntsecapi", "processenv", "synchapi", "sysinfoapi", "winbase", "windef", "winerror", "winioctl", "winuser", "ws2def", "ws2ipdef"] }
 windows-sys-73dcd821b1037cfd = { package = "windows-sys", version = "0.59.0", features = ["Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Threading"] }
 windows-sys-b21d60becc0929df = { package = "windows-sys", version = "0.52.0", features = ["Win32_Foundation", "Win32_Networking_WinSock", "Win32_System_IO", "Win32_System_Threading", "Win32_System_WindowsProgramming"] }
 windows-sys-d4189bed749088b6 = { package = "windows-sys", version = "0.61.2", features = ["Wdk_Foundation", "Wdk_Storage_FileSystem", "Wdk_System_IO", "Win32_Networking_WinSock", "Win32_Security_Authentication_Identity", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_IO", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Pipes", "Win32_System_SystemInformation", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_System_WindowsProgramming", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell"] }
@@ -491,7 +479,7 @@ rustls = { version = "0.23.46", default-features = false, features = ["logging",
 rustls-webpki = { version = "0.103.16", default-features = false, features = ["ring", "std"] }
 simdutf8 = { version = "0.1.5", default-features = false, features = ["aarch64_neon", "public_imp"] }
 tower = { version = "0.5.3", default-features = false, features = ["balance", "buffer", "limit", "load-shed", "retry", "timeout"] }
-winapi = { version = "0.3.9", default-features = false, features = ["cfg", "consoleapi", "evntrace", "handleapi", "impl-default", "in6addr", "inaddr", "iphlpapi", "iptypes", "minwinbase", "netioapi", "ntdef", "ntsecapi", "processenv", "synchapi", "sysinfoapi", "winbase", "windef", "winerror", "winioctl", "winsock2", "winuser", "ws2def", "ws2ipdef"] }
+winapi = { version = "0.3.9", default-features = false, features = ["cfg", "consoleapi", "evntrace", "handleapi", "impl-default", "in6addr", "inaddr", "iphlpapi", "iptypes", "minwinbase", "netioapi", "ntdef", "ntsecapi", "processenv", "synchapi", "sysinfoapi", "winbase", "windef", "winerror", "winioctl", "winuser", "ws2def", "ws2ipdef"] }
 windows-sys-73dcd821b1037cfd = { package = "windows-sys", version = "0.59.0", features = ["Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Threading"] }
 windows-sys-b21d60becc0929df = { package = "windows-sys", version = "0.52.0", features = ["Win32_Foundation", "Win32_Networking_WinSock", "Win32_System_IO", "Win32_System_Threading", "Win32_System_WindowsProgramming"] }
 windows-sys-d4189bed749088b6 = { package = "windows-sys", version = "0.61.2", features = ["Wdk_Foundation", "Wdk_Storage_FileSystem", "Wdk_System_IO", "Win32_Networking_WinSock", "Win32_Security_Authentication_Identity", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_IO", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Pipes", "Win32_System_SystemInformation", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_System_WindowsProgramming", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell"] }
