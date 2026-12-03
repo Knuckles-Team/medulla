@@ -1274,7 +1274,9 @@ async fn changed_or_revoked_approval_refuses() {
 
     // Changing any request field or expiry refuses SOURCE_QUERY_UNAUTHORIZED.
     let mut sql = approved.clone();
-    sql.request.sql = "SELECT id FROM suppliers".into();
+    // Still a valid query (one placeholder, one parameter), so the refusal is step 3's
+    // digest recompute and not step 2's validation.
+    sql.request.sql = "SELECT id FROM suppliers WHERE name <> $1".into();
     let mut expiry = approved.clone();
     expiry.expires_at_ms += 1;
     for (label, changed) in [("sql", sql), ("expiry", expiry)] {
@@ -1317,7 +1319,7 @@ async fn changed_or_revoked_approval_refuses() {
     // Another principal of the tenant refuses SOURCE_QUERY_UNAUTHORIZED.
     let other = served
         .call_as(
-            "pack-served-other",
+            super::OTHER_PRINCIPAL,
             &["*"],
             "r085-verify:other",
             medulla_protocol_types::protocol::Method::VerifySourceQueryApproval {
@@ -1326,7 +1328,8 @@ async fn changed_or_revoked_approval_refuses() {
             },
         )
         .await;
-    assert!(refused("other principal", other).contains("SOURCE_QUERY_UNAUTHORIZED"));
+    let error = refused("other principal", other);
+    assert!(error.contains("SOURCE_QUERY_UNAUTHORIZED"), "{error}");
 
     // A changed observed source revision refuses SOURCE_QUERY_STALE_SOURCE.
     let mut stale = source_query_check(&approved);
@@ -1379,11 +1382,14 @@ async fn changed_or_revoked_approval_refuses() {
         verified_context: &verified,
         clock: &clock,
     };
+    // The verification is the verified owner's read: it needs the tenant carrier.
+    let carrier = medulla_server_api::carrier::CarrierAuthority::from_verified(&verified)
+        .expect("the verified context carries a tenant carrier");
     let verify_at_clock = || async {
         let call = medulla_server_auth::access::OwnerScopedCall {
             state: &served.state,
             req_id: 1,
-            carrier: None,
+            carrier: Some(&carrier),
         };
         let method = medulla_protocol_types::protocol::Method::VerifySourceQueryApproval {
             request: Box::new(source_query_check(&short)),

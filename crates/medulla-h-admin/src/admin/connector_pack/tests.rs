@@ -75,6 +75,10 @@ pub(in crate::admin) const ADMIN: &str = "pack-served-admin";
 /// The second System-role agent the harness isolation registers: it approves what ADMIN queued.
 pub(in crate::admin) const SECOND_APPROVER: &str = "pack-served-second-approver";
 
+/// A third registered agent of the same tenant: a principal other than the one an approval
+/// was issued to, which the verification must refuse by its stored grant.
+pub(in crate::admin) const OTHER_PRINCIPAL: &str = "pack-served-other";
+
 /// One served engine over a private persist directory.
 pub(in crate::admin) struct Served {
     dir: tempfile::TempDir,
@@ -94,8 +98,11 @@ impl Served {
         let dir = tempfile::tempdir().unwrap();
         // The second write-back approver (MEDULLA-DECISION-ENGINE-R615.3) holds admin capability
         // like the admin: the approve op is gated on `admin:decision-head`.
-        let isolation =
-            ServerState::test_isolation_for([ADMIN.to_string(), SECOND_APPROVER.to_string()]);
+        let isolation = ServerState::test_isolation_for([
+            ADMIN.to_string(),
+            SECOND_APPROVER.to_string(),
+            OTHER_PRINCIPAL.to_string(),
+        ]);
         let mut state = medulla_server::seams_install::new_state_for_test(SECRET, isolation);
         state.persist_dir = Some(dir.path().to_string_lossy().into_owned());
         let blob_dir = dir.path().join("blob");
