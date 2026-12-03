@@ -344,11 +344,7 @@ pub(super) async fn handle_sparql(
         (named_views, resolved),
         shapes,
         #[cfg(feature = "result-cache")]
-        core,
-        #[cfg(feature = "result-cache")]
-        hash,
-        #[cfg(feature = "result-cache")]
-        version,
+        (core, hash, version),
     )
     .await
 }
@@ -491,9 +487,7 @@ async fn evaluate_sparql(
     ),
     (named_views, resolved): (Vec<(String, Arc<GraphView>)>, bool),
     shapes: Option<SparqlShapeGate>,
-    #[cfg(feature = "result-cache")] core: Arc<GraphCore>,
-    #[cfg(feature = "result-cache")] hash: u128,
-    #[cfg(feature = "result-cache")] version: u64,
+    #[cfg(feature = "result-cache")] (core, hash, version): (Arc<GraphCore>, u128, u64),
 ) -> Response {
     #[cfg(feature = "result-cache")]
     let has_shapes = shapes.is_some() || resolved;

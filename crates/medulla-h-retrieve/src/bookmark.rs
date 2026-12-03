@@ -227,7 +227,7 @@ pub fn bookmark_index_embedder(
         .map_err(|error| error.to_string())?
         .ok_or_else(|| refusal(BOOKMARK_INDEX_STALE, "the bookmark index has no binding"))?;
     Ok(BookmarkEmbedder {
-        model_id: binding.model.model_id,
+        model_id: binding.model_id,
         dimension: binding.dimension,
     })
 }
@@ -306,8 +306,13 @@ pub fn search(
         .map_err(|error| error.to_string())?
         .ok_or_else(|| refusal(BOOKMARK_INDEX_STALE, "the bookmark index has no binding"))?;
     // Every named source is indexed by this tenant's one `bookmark` binding.
-    let indexing: Vec<&SemanticModelIdentity> =
-        vec![&binding.model; request.source_ids.len().max(1)];
+    let bound_model = SemanticModelIdentity {
+        model_id: binding.model_id.clone(),
+        model_revision: binding.model_revision.clone(),
+        preprocess_digest: binding.preprocess_digest.clone(),
+        model_digest: binding.model_digest.clone(),
+    };
+    let indexing: Vec<&SemanticModelIdentity> = vec![&bound_model; request.source_ids.len().max(1)];
     let model = resolve_embedder(&indexing)?;
     let query_vector = match &request.query_text {
         Some(text) => {
