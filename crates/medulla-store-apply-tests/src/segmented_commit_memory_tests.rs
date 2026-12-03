@@ -11,6 +11,7 @@ use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
 use medulla_protocol_types::mutation_batch::{
     MutationBatch, MutationOperation, MutationStateDescriptor,
 };
+use medulla_protocol_types::protocol::Method;
 use medulla_store_apply::redb_store::mutation_fixtures::{batch, open_with};
 use medulla_store_apply::redb_store::store_mutation::{
     commit_mutation_batch_state_segments, MutationBatchCrashpoint, StateSegmentsCommitInput,
