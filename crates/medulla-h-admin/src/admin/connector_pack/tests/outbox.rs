@@ -955,9 +955,11 @@ async fn native_component_event_projects() {
         &served,
         "native:prompt",
         prompt,
-        Some(medulla_agent_types::agent_component::ComponentBody::PromptBlueprint(
-            blueprint.to_string(),
-        )),
+        Some(
+            medulla_agent_types::agent_component::ComponentBody::PromptBlueprint(
+                blueprint.to_string(),
+            ),
+        ),
     )
     .await;
 
