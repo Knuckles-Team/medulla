@@ -119,7 +119,7 @@ $($variants)*
     /// domain term or a data access source is missing or wrong; a curator resolves it. The
     /// `KnowledgeFlag` handler is the single writer of flag state.
     KnowledgeFlag {
-        op: Box<medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagOp>,
+        op: Box<medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagOp>,
     },
     /// The knowledge curation cycle (MEDULLA-DECISION-ENGINE-R709.3): serve the curation inputs,
     /// check one proposal for contradiction and record it as an evaluated revision, close the

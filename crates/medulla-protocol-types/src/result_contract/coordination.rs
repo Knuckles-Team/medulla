@@ -287,10 +287,10 @@ method_results! {
     FailureMarkAddressed(FailureIngest / "mark_addressed") => Raw<medulla_decision_statistical_types::failure_patterns::GapTopic>;
     FailureGet(FailureIngest / "get") => Raw<medulla_decision_statistical_types::failure_patterns::GapTopic>;
     // MEDULLA-DECISION-ENGINE-R708.3: knowledge flag raise, resolve, get and list.
-    KnowledgeFlagRaise(KnowledgeFlag / "raise") => Raw<medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagReceipt>;
-    KnowledgeFlagResolve(KnowledgeFlag / "resolve") => Raw<medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagReceipt>;
-    KnowledgeFlagGet(KnowledgeFlag / "get") => Raw<medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagView>;
-    KnowledgeFlagListFlags(KnowledgeFlag / "list") => Raw<medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagList>;
+    KnowledgeFlagRaise(KnowledgeFlag / "raise") => Raw<medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagReceipt>;
+    KnowledgeFlagResolve(KnowledgeFlag / "resolve") => Raw<medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagReceipt>;
+    KnowledgeFlagGet(KnowledgeFlag / "get") => Raw<medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagView>;
+    KnowledgeFlagListFlags(KnowledgeFlag / "list") => Raw<medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagList>;
     // MEDULLA-DECISION-ENGINE-R709.3: knowledge curation inputs, propose, status and metrics.
     KnowledgeCurationInputs(KnowledgeCuration / "inputs") => Raw<medulla_decision_policy_types::knowledge_curation::CurationInputs>;
     KnowledgeCurationPropose(KnowledgeCuration / "propose") => Raw<medulla_decision_policy_types::knowledge_curation::CurationAdmitted>;

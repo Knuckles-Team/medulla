@@ -1691,7 +1691,7 @@ fn materialization_machine_matches_edge_table() {
 // spec: MEDULLA-DECISION-ENGINE-R708.2
 #[test]
 fn knowledge_flag_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_decision_statistical_types::knowledge_flag::KNOWLEDGE_FLAG_MACHINE);
+    sm::assert_matches(&medulla_decision_knowledge_flag::knowledge_flag::KNOWLEDGE_FLAG_MACHINE);
     sm::assert_extends_core("KnowledgeFlag");
 }
 
