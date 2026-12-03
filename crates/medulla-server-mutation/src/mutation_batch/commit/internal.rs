@@ -1295,7 +1295,7 @@ mod tests {
         assert_eq!(backend.largest_page.load(Ordering::SeqCst), 3);
 
         // The commit received one removal segment per page, then the staged segments.
-        let drained = backend.drained.lock().unwrap();
+        let drained = backend.drained.lock().unwrap().clone();
         assert_eq!(drained.len(), 4 + 2);
         let removed: Vec<String> = drained[..4].iter().flat_map(|s| removed_ids(s)).collect();
         let expected: Vec<String> = pages.into_iter().flatten().collect();
