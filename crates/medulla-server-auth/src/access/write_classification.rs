@@ -408,7 +408,10 @@ fn requires_write_learning_surface(method: &Method) -> Option<bool> {
 /// (finance, datascience, parse) never touch graph state and classify as Read.
 pub fn requires_write(method: &Method) -> bool {
     #[cfg(feature = "security")]
-    if matches!(method, Method::AuditAppend { .. }) {
+    if matches!(
+        method,
+        Method::AuditAppend { .. } | Method::ObserverAppend { .. }
+    ) {
         return true;
     }
     /// The runtime-conditional classifiers, in resolution order. A table rather

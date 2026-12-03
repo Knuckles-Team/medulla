@@ -361,6 +361,8 @@ fn remaining_default_domain(method: &Method, surface: MutationSurface) -> Durabi
         | Method::AuditVerify
         | Method::AuditReadEvent { .. }
         | Method::AuditList { .. }
+        | Method::ObserverAppend { .. }
+        | Method::ObserverList { .. }
         | Method::AuditAppend { .. } => {
             default_mutation_domain(surface)
         }

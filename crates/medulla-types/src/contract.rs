@@ -33,6 +33,11 @@ pub use uql_error_code::UqlCode;
 /// scope or version. No graph may take a name with this prefix.
 pub const READ_AUDIT_CHAIN_PREFIX: &str = "read-audit:";
 
+/// The logical-name prefix of a tenant's observer event log (MEDULLA-IDENTITY-R023.16). The log is
+/// stored in a scope of its own named `observer-log:<tenant>`. No graph may take a name with this
+/// prefix.
+pub const OBSERVER_LOG_PREFIX: &str = "observer-log:";
+
 /// Whether a located-evidence region is well-formed: every coordinate finite
 /// and a strictly positive extent. The wire contract and the modality artifact
 /// contract both validate image and page regions against this one definition.

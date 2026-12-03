@@ -479,6 +479,8 @@ METHOD_IDS = frozenset(
         "AuditAppend",
         "AuditReadEvent",
         "AuditList",
+        "ObserverAppend",
+        "ObserverList",
         "AuditProveInclusion",
         "RegisterIdentity",
         "RbacAdmin",

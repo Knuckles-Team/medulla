@@ -145,6 +145,8 @@ pub fn txn_limits_from_env() -> (u64, usize, usize) {
     )
 }
 
+pub use medulla_store::redb_store::observer_log::ObserverFeed;
+
 /// Shared server state behind `Arc<RwLock<>>`.
 pub struct ServerState {
     pub registry: GraphRegistry,
@@ -198,6 +200,9 @@ pub struct ServerState {
     /// The served worker registry (MEDULLA-DURABLE-KERNEL-R074.2): in-memory, owned
     /// per verified principal. A restart empties it and workers register again.
     pub worker_registry: Arc<Mutex<medulla_work_types::worker_registry::OwnedWorkerRegistry>>,
+    /// The bounded queue engine producers send observer events through
+    /// (MEDULLA-IDENTITY-R023.16); one drain task appends them to the tenant observer log.
+    pub observer_feed: Arc<ObserverFeed>,
     /// The resident capability designation index (MEDULLA-DECISION-ENGINE-R172.7),
     /// opened once by the first designation read or feed write and then shared.
     /// The index stores nothing durable; the Agent Library is its source.
@@ -551,6 +556,7 @@ impl ServerState {
             #[cfg(feature = "redb")]
             observe_startup_store: Arc::default(),
             worker_registry: Arc::default(),
+            observer_feed: Arc::default(),
             capability_index: Arc::default(),
             #[cfg(feature = "redb")]
             cold_tracker: None,

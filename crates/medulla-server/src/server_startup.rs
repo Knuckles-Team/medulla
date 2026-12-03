@@ -825,7 +825,9 @@ pub fn open_isolation_layer(
                 roles: Vec::new(),
             })
             .unwrap_or_else(|error| exit_with(error, 1));
-        info!("Explicit anonymous local-owner authority ACTIVE; no authentication credentials accepted");
+        info!(
+            "Explicit anonymous local-owner authority ACTIVE; no authentication credentials accepted"
+        );
         return isolation;
     }
     if let Err(error) = crate::validate_verified_request_context_startup(server, auth_secret) {
@@ -943,6 +945,9 @@ async fn spawn_post_bind_workers(state: SharedState) {
     crate::delivery_recovery::spawn(state.clone());
     #[cfg(all(feature = "redb", feature = "object-store"))]
     spawn_archiver(state.clone());
+    // MEDULLA-IDENTITY-R023.16: the drain of the observer feed into the tenant observer log.
+    #[cfg(feature = "redb")]
+    crate::observer_drain::spawn(state.clone());
     #[cfg(all(feature = "decide", feature = "redb"))]
     medulla_h_decide::decide::capability_feed::spawn(state);
     #[cfg(not(all(feature = "decide", feature = "redb")))]

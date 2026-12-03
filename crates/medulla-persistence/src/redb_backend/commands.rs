@@ -235,6 +235,14 @@ pub enum Cmd {
             Result<medulla_protocol_types::protocol::AuditAppendReceipt, String>,
         >,
     },
+    /// Append one observer event to the log scope of its tenant (MEDULLA-IDENTITY-R023.16).
+    ObserverAppend {
+        tenant: String,
+        draft: medulla_protocol_types::protocol::ObserverDraft,
+        at_ms: u64,
+        retention: usize,
+        reply: std::sync::mpsc::SyncSender<Result<u64, String>>,
+    },
     /// Record the creator of the graph when it has none (MEDULLA-IDENTITY-R700.7).
     RecordGraphCreator {
         graph: String,

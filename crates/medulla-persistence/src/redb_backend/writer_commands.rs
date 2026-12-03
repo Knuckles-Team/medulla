@@ -181,6 +181,20 @@ macro_rules! writer_command_arms {
             let _ = reply.send(result);
             false
         }
+        Cmd::ObserverAppend {
+            tenant,
+            draft,
+            at_ms,
+            retention,
+            reply,
+        } => {
+            flush(pending);
+            let result = medulla_store::redb_store::observer_log::append_committed(
+                shard, &tenant, &draft, at_ms, retention,
+            );
+            let _ = reply.send(result);
+            false
+        }
         Cmd::RecordGraphCreator {
             graph,
             principal,

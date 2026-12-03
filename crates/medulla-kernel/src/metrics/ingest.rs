@@ -88,6 +88,12 @@ impl KernelMetrics {
         self.admit_refused_total.with_label_values(&[lane]).inc();
     }
 
+    /// Count one observer event the feed dropped because its queue was full
+    /// (MEDULLA-IDENTITY-R023.16).
+    pub fn observer_dropped(&self, kind: &str) {
+        self.observer_dropped_total.with_label_values(&[kind]).inc();
+    }
+
     /// Every sample of the ingest worker series this registry holds, read from the one
     /// exposition the scrape endpoint serves (MEDULLA-INGEST-WORKER-R001.18).
     pub fn ingest_status(&self) -> medulla_types::ingest_lanes::IngestWorkerStatusReport {

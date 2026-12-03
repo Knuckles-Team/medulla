@@ -519,7 +519,7 @@ async fn route_source_ingestion_or_resources(
 ) -> Result<Response, Method> {
     let source_method = match method {
         Method::LineageIngest { events } => {
-            return Ok(super::lineage_ingest::route_lineage_ingest(ctx, events).await)
+            return Ok(super::lineage_ingest::route_lineage_ingest(ctx, events).await);
         }
         Method::SourceIngest { request } => {
             // MEDULLA-INGEST-WORKER-R605.3: routing runs before graph resolution.
@@ -1051,6 +1051,40 @@ async fn route_graph_audit_and_modality(
             )
             .await);
         }
+        Method::ObserverAppend {
+            kind,
+            subject,
+            state,
+            refusal,
+            attrs,
+        } => {
+            return Ok(dispatch_op_observer_append(
+                ctx.req_id,
+                ctx.verified_context.tenant(),
+                ctx.persistence.clone(),
+                medulla_protocol_types::protocol::ObserverDraft {
+                    kind,
+                    subject,
+                    state,
+                    refusal,
+                    attrs,
+                },
+            )
+            .await);
+        }
+        Method::ObserverList {
+            kinds,
+            after_seq,
+            limit,
+        } => {
+            return Ok(dispatch_op_observer_list(
+                ctx.req_id,
+                ctx.verified_context.tenant(),
+                ctx.persistence.clone(),
+                (kinds, after_seq, limit),
+            )
+            .await);
+        }
         Method::AuditAppend {
             op,
             surface,
@@ -1130,7 +1164,7 @@ async fn route_graph_audit_and_modality(
                 node_id,
                 anchor_seq,
             )
-            .await)
+            .await);
         }
         method => method,
     };
@@ -1158,7 +1192,7 @@ async fn route_graph_audit_and_modality(
                 },
                 op,
             )
-            .await)
+            .await);
         }
         method => method,
     };

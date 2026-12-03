@@ -170,6 +170,8 @@ pub enum GraphShardSource {
     BeforeWriteLedger,
     /// Before the WorkItem transition ledger (MEDULLA-DURABLE-KERNEL-R028.2.1).
     BeforeWorkItemTransitions,
+    /// Before the tenant observer event log (MEDULLA-IDENTITY-R023.16).
+    BeforeObserverEvents,
 }
 
 impl GraphShardSource {
@@ -210,6 +212,10 @@ impl GraphShardSource {
             Self::BeforeWorkItemTransitions => (
                 &super::lineage::GRAPH_SHARD_BEFORE_WORK_ITEM_TRANSITIONS,
                 super::lineage::GRAPH_SHARD_PRE_WORK_ITEM_TRANSITIONS_DIGEST,
+            ),
+            Self::BeforeObserverEvents => (
+                &super::lineage::GRAPH_SHARD_BEFORE_OBSERVER_EVENTS,
+                super::lineage::GRAPH_SHARD_PRE_OBSERVER_EVENTS_DIGEST,
             ),
         }
     }

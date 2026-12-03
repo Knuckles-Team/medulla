@@ -7,6 +7,9 @@
 use serde::{Deserialize, Serialize};
 
 // Result-contract wire bodies retain their historical protocol paths.
+pub use crate::result_contract::observer::{
+    ObserverAppended, ObserverDraft, ObserverEvent, ObserverKind, ObserverPage,
+};
 pub use crate::result_contract::security::LedgerReadResult;
 #[cfg(feature = "security")]
 pub use crate::result_contract::security::{

@@ -31,6 +31,7 @@ pub(crate) const ACCESS_RS_MUTATES_UNCONDITIONAL: &[&str] = &[
     "ApplyMultisigMutation",
     "ApplyMutation",
     "AuditAppend",
+    "ObserverAppend",
     "BatchUpdate",
     "BeginTxn",
     "BindQueue",
@@ -482,6 +483,10 @@ pub(crate) const NATIVE_GRAPHREDB_DURABLE: &[&str] = &[
     // directly against the graph's audit-chain and idempotency tables; it owns
     // no parallel entry in the generic graph mutation-applier classifier.
     "AuditAppend",
+    // The tenant observer-log append commits its own row in the shard's observer-event table
+    // (MEDULLA-IDENTITY-R023.16); it owns no entry in the generic graph mutation-applier
+    // classifier.
+    "ObserverAppend",
     "ClearLedger",
     "CompactNodesByType",
     "CreateGraph",

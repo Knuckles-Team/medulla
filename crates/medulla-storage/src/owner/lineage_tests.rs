@@ -566,7 +566,12 @@ fn graph_shard_before_reservation_tombstone_removal_is_a_frozen_predecessor() {
     // reservation row shape moved.
     assert_eq!(
         sorted_tables(predecessor.owner_tables),
-        graph_shard_census_without(&["write_days", "graph_creator", "work_item_transitions"])
+        graph_shard_census_without(&[
+            "write_days",
+            "graph_creator",
+            "work_item_transitions",
+            "observer_events",
+        ])
     );
     let manifest = predecessor_manifest(predecessor);
     assert_eq!(
@@ -588,7 +593,12 @@ fn graph_shard_before_write_ledger_is_a_frozen_predecessor() {
     let current = owner_table_names(OwnerLayout::GraphShard);
     assert_eq!(
         sorted_tables(predecessor.owner_tables),
-        graph_shard_census_without(&["write_days", "graph_creator", "work_item_transitions"])
+        graph_shard_census_without(&[
+            "write_days",
+            "graph_creator",
+            "work_item_transitions",
+            "observer_events",
+        ])
     );
     assert!(!predecessor.owner_tables.contains(&"write_days"));
     assert!(!predecessor.owner_tables.contains(&"graph_creator"));
@@ -614,7 +624,7 @@ fn graph_shard_before_work_item_transitions_is_a_frozen_predecessor() {
     let current = owner_table_names(OwnerLayout::GraphShard);
     assert_eq!(
         sorted_tables(predecessor.owner_tables),
-        graph_shard_census_without(&["work_item_transitions"])
+        graph_shard_census_without(&["work_item_transitions", "observer_events"])
     );
     assert!(!predecessor.owner_tables.contains(&"work_item_transitions"));
     assert!(current.contains(&"work_item_transitions"));
@@ -628,6 +638,33 @@ fn graph_shard_before_work_item_transitions_is_a_frozen_predecessor() {
     assert_eq!(
         manifest.layout_digest,
         GRAPH_SHARD_PRE_WORK_ITEM_TRANSITIONS_DIGEST
+    );
+    let error = validate_against_lineage(&manifest).unwrap_err();
+    assert!(error.starts_with("GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED:"));
+    assert!(error.contains(predecessor.label));
+    assert!(error.contains("store-upgrade"), "{error}");
+}
+
+// spec: MEDULLA-IDENTITY-R023.16
+#[test]
+fn graph_shard_before_observer_events_is_a_frozen_predecessor() {
+    let predecessor = &GRAPH_SHARD_BEFORE_OBSERVER_EVENTS;
+    let current = owner_table_names(OwnerLayout::GraphShard);
+    assert_eq!(
+        sorted_tables(predecessor.owner_tables),
+        graph_shard_census_without(&["observer_events"])
+    );
+    assert!(!predecessor.owner_tables.contains(&"observer_events"));
+    assert!(current.contains(&"observer_events"));
+    assert!(predecessor.owner_tables.contains(&"work_item_transitions"));
+    assert_ne!(
+        GRAPH_SHARD_PRE_OBSERVER_EVENTS_DIGEST,
+        OwnerLayout::GraphShard.digest()
+    );
+    let manifest = predecessor_manifest(predecessor);
+    assert_eq!(
+        manifest.layout_digest,
+        GRAPH_SHARD_PRE_OBSERVER_EVENTS_DIGEST
     );
     let error = validate_against_lineage(&manifest).unwrap_err();
     assert!(error.starts_with("GRAPH_SHARD_FORMAT_UPGRADE_REQUIRED:"));

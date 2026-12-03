@@ -1866,6 +1866,55 @@ class AuditChain(str, Enum):
     read = "read"
 
 
+class ObserverKind(str, Enum):
+    admission = "admission"
+    release_gate = "release_gate"
+    ci_gate = "ci_gate"
+    alert = "alert"
+    security_audit = "security_audit"
+    remediation = "remediation"
+    evolution_proposal = "evolution_proposal"
+    a2a_handoff = "a2a_handoff"
+    sandbox = "sandbox"
+    query = "query"
+    decision = "decision"
+
+
+class ObserverDraft(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    attrs: dict[str, str] = Field(default_factory=dict)
+    kind: ObserverKind
+    refusal: str | None = None
+    state: str | None = None
+    subject: str | None = None
+
+
+class ObserverEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    at_ms: Annotated[int, Field(ge=0)]
+    attrs: dict[str, str]
+    kind: ObserverKind
+    refusal: str | None
+    seq: Annotated[int, Field(ge=0)]
+    state: str | None
+    subject: str | None
+
+
+class ObserverPage(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    events: list[ObserverEvent]
+    next_after_seq: Annotated[int, Field(ge=0)] | None = None
+
+
+class ObserverAppended(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    seq: Annotated[int, Field(ge=0)]
+
+
 class AuditReport(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -14471,6 +14520,20 @@ class MethodAuditList(BaseModel):
     params: MethodAuditListParams
 
 
+class MethodObserverAppend(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["ObserverAppend"]
+    params: MethodObserverAppendParams
+
+
+class MethodObserverList(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["ObserverList"]
+    params: MethodObserverListParams
+
+
 class MethodAuditReadEvent(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -18770,6 +18833,8 @@ Method = Annotated[
         MethodAuditAppend,
         MethodAuditReadEvent,
         MethodAuditList,
+        MethodObserverAppend,
+        MethodObserverList,
         MethodAuditProveInclusion,
         MethodGetSubgraph,
         MethodGetNeighborhood,
@@ -19536,6 +19601,24 @@ class AuditListPage(BaseModel):
     graph: str
     next_after_seq: Annotated[int, Field(ge=0)] | None = None
     records: list[AuditListRecord]
+
+
+class MethodObserverAppendParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    attrs: dict[str, str] = Field(default_factory=dict)
+    kind: ObserverKind
+    refusal: str | None = None
+    state: str | None = None
+    subject: str | None = None
+
+
+class MethodObserverListParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    after_seq: Annotated[int, Field(ge=0)] | None = None
+    kinds: list[ObserverKind] | None = None
+    limit: Annotated[int, Field(ge=0)] | None = None
 
 
 class MethodAuditReadEventParams(BaseModel):
@@ -49732,6 +49815,15 @@ __all__ = [
     "MethodAuditListParams",
     "AuditListRecord",
     "AuditListPage",
+    "ObserverKind",
+    "ObserverDraft",
+    "ObserverEvent",
+    "ObserverPage",
+    "ObserverAppended",
+    "MethodObserverAppend",
+    "MethodObserverAppendParams",
+    "MethodObserverList",
+    "MethodObserverListParams",
     "MethodAuditReadEventParams",
     "MethodAuditVerify",
     "MethodBackup",

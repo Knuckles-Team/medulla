@@ -151,6 +151,9 @@ pub const SCOPES: &[ScopeEntry] = &[
     entry("domain:pack", Domain, "engine"),
     entry("edge:read", User, "engine"),
     entry("edge:write", User, "engine"),
+    // MEDULLA-IDENTITY-R023.16: the tenant observer event log; append is service-only.
+    entry("events:read", User, "engine"),
+    entry("events:write", ServiceOnly, "engine"),
     entry("explain:read", User, "engine"),
     entry("federation:admin", Admin, "engine"),
     entry("federation:read", User, "engine"),

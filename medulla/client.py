@@ -9168,6 +9168,62 @@ class LedgerClient:
         )
 
 
+class EventsClient:
+    """The tenant observer event log (MEDULLA-IDENTITY-R023.16)."""
+
+    def __init__(self, client: MedullaClient) -> None:
+        self._client = client
+
+    async def append(
+        self,
+        kind: str,
+        *,
+        subject: str | None = None,
+        state: str | None = None,
+        refusal: str | None = None,
+        attrs: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        """Append one event to the caller tenant's observer log (``events:write``).
+
+        ``kind`` is one of the closed observer kinds; ``subject`` is an IRI of at most
+        512 bytes; ``state`` and ``refusal`` are lowercase tokens; ``attrs`` holds at
+        most 16 token-keyed entries of at most 256 bytes each, and no key may name a
+        secret.
+        Answers ``{"seq": int}``.
+        """
+        params: dict[str, Any] = {"kind": kind, "attrs": dict(attrs or {})}
+        if subject is not None:
+            params["subject"] = subject
+        if state is not None:
+            params["state"] = state
+        if refusal is not None:
+            params["refusal"] = refusal
+        return (await _gen.security.send_observer_append(self._client, params)).payload
+
+    async def list(
+        self,
+        *,
+        kinds: list[str] | None = None,
+        after_seq: int | None = None,
+        limit: int | None = None,
+    ) -> dict[str, Any]:
+        """List the caller tenant's observer events (``events:read``).
+
+        One page, ascending by sequence: ``kinds`` keeps only those kinds,
+        ``after_seq`` resumes after a sequence (the previous page's
+        ``next_after_seq``), and ``limit`` is 1 to 500 (default 200). A cursor
+        older than the retained log refuses ``CURSOR_EXPIRED``.
+        """
+        params: dict[str, Any] = {}
+        if kinds is not None:
+            params["kinds"] = list(kinds)
+        if after_seq is not None:
+            params["after_seq"] = _integer("after_seq", after_seq, minimum=0)
+        if limit is not None:
+            params["limit"] = _integer("limit", limit, minimum=1)
+        return (await _gen.security.send_observer_list(self._client, params)).payload
+
+
 class ChannelsClient:
     """CONCEPT:AU-KG.query.object-graph-mapper — Dynamic Communication Channels
     Namespace"""
@@ -18581,6 +18637,7 @@ class MedullaClient:
         self.lifecycle = LifecycleClient(self)
         self.reasoning = ReasoningClient(self)
         self.ledger = LedgerClient(self)
+        self.events = EventsClient(self)
         self.channels = ChannelsClient(self)
         self.tenants = MultiTenantClient(self)
         self.resharding = ReshardingClient(self)
@@ -20872,6 +20929,7 @@ class SyncMedullaClient:
         self.lifecycle = self._SyncWrapper(self._client.lifecycle, self._loop)
         self.reasoning = self._SyncWrapper(self._client.reasoning, self._loop)
         self.ledger = self._SyncWrapper(self._client.ledger, self._loop)
+        self.events = self._SyncWrapper(self._client.events, self._loop)
         self.channels = self._SyncWrapper(self._client.channels, self._loop)
         self.tenants = self._SyncWrapper(self._client.tenants, self._loop)
         self.resharding = self._SyncWrapper(self._client.resharding, self._loop)

@@ -128,6 +128,8 @@ pub use unreadable::{NodeUnreadable, UnsealFailure};
 
 pub mod commit_publish;
 pub mod enrichment_budget;
+/// The tenant observer event log and its feed (MEDULLA-IDENTITY-R023.16).
+pub mod observer_log;
 /// The graph shard as a kernel-owned store (RF-RULING-004 step 8).
 #[cfg(feature = "redb")]
 pub mod shard;

@@ -2,6 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(feature = "security")]
+use super::observer::{ObserverAppended, ObserverPage};
+
 use {
     medulla_identity_core_types::acl::AccessDecision,
     medulla_identity_core_types::acl::AgentIdentity, medulla_identity_core_types::acl::Grant,
@@ -265,6 +268,10 @@ method_results! {
     AuditReadEvent(AuditReadEvent) => Raw<AuditEventProof>;
     #[cfg(feature = "security")]
     AuditList(AuditList) => Raw<AuditListPage>;
+    #[cfg(feature = "security")]
+    ObserverAppend(ObserverAppend) => Raw<ObserverAppended>;
+    #[cfg(feature = "security")]
+    ObserverList(ObserverList) => Raw<ObserverPage>;
     #[cfg(feature = "security")]
     AuditProveInclusion(AuditProveInclusion) => Raw<MerkleInclusionReport>;
     RegisterIdentity(RegisterIdentity) => Text<String>;

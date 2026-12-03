@@ -271,6 +271,73 @@ pub async fn dispatch_op_audit_list(
     }
 }
 
+/// `ObserverAppend` (MEDULLA-IDENTITY-R023.16): one event into the verified tenant's log.
+#[cfg(feature = "security")]
+pub async fn dispatch_op_observer_append(
+    req_id: u64,
+    tenant: &str,
+    persistence: Option<Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>>,
+    draft: medulla_protocol_types::protocol::ObserverDraft,
+) -> Response {
+    if let Err(error) = draft.validate() {
+        return Response::err(req_id, error);
+    }
+    match persistence.as_ref().and_then(|p| p.as_redb()) {
+        Some(redb) => match redb.observer_append(tenant, draft).await {
+            Ok(seq) => Response::ok(
+                req_id,
+                ResultPayload::of::<
+                    medulla_protocol_types::result_contract::security::ObserverAppend,
+                >(medulla_protocol_types::protocol::ObserverAppended { seq }),
+            ),
+            Err(error) => Response::err(req_id, format!("ObserverAppend error: {error}")),
+        },
+        None => Response::err(req_id, "ObserverAppend requires durable redb"),
+    }
+}
+
+/// `ObserverList` (MEDULLA-IDENTITY-R023.16): one page of the verified tenant's log.
+#[cfg(feature = "security")]
+pub async fn dispatch_op_observer_list(
+    req_id: u64,
+    tenant: &str,
+    persistence: Option<Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>>,
+    filter: (
+        Option<Vec<medulla_protocol_types::protocol::ObserverKind>>,
+        Option<u64>,
+        Option<u32>,
+    ),
+) -> Response {
+    use medulla_protocol_types::result_contract::observer::{
+        OBSERVER_LIST_DEFAULT_LIMIT, OBSERVER_LIST_MAX_LIMIT,
+    };
+    let (kinds, after_seq, limit) = filter;
+    let limit = limit.unwrap_or(OBSERVER_LIST_DEFAULT_LIMIT);
+    if !(1..=OBSERVER_LIST_MAX_LIMIT).contains(&limit) {
+        return Response::err(
+            req_id,
+            format!("INVALID_ARGUMENT: ObserverList limit must be 1..={OBSERVER_LIST_MAX_LIMIT}"),
+        );
+    }
+    match persistence.as_ref().and_then(|p| p.as_redb()) {
+        Some(redb) => match redb
+            .observer_list(tenant, kinds, after_seq, limit as usize)
+            .await
+        {
+            Ok(page) => Response::ok(
+                req_id,
+                ResultPayload::of::<medulla_protocol_types::result_contract::security::ObserverList>(
+                    page,
+                ),
+            ),
+            // `CURSOR_EXPIRED: ...` stays a declared code, so it is not prefixed.
+            Err(error) if error.starts_with("CURSOR_EXPIRED") => Response::err(req_id, error),
+            Err(error) => Response::err(req_id, format!("ObserverList error: {error}")),
+        },
+        None => Response::err(req_id, "ObserverList requires durable redb"),
+    }
+}
+
 #[cfg(feature = "security")]
 pub async fn dispatch_op_audit_append(
     req_id: u64,
@@ -432,7 +499,7 @@ pub async fn apply_served_modality(
             return Response::err(
                 ctx.req_id,
                 "served modality authority was not derived from verified context",
-            )
+            );
         }
     };
     let method = Method::ServedModality { op: op.clone() };
