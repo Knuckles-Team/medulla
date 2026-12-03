@@ -511,3 +511,30 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T510 [US5] MEDULLA-FEDERATED-QUERY-R744.2 Python mirror: the client returns the published views
 - [ ] T511 [US5] MEDULLA-FEDERATED-QUERY-R744.3 Wiring: the served reads answer the typed views from the cached hierarchy
 - [ ] T512 MEDULLA-FEDERATED-QUERY-R745 Every query emits one query observer event
+- [ ] T517 MEDULLA-FEDERATED-QUERY-R746 Served SPARQL evaluates over a bounded set of named graphs (rollup).
+- [ ] T518 MEDULLA-FEDERATED-QUERY-R746.1 Model: the dataset parameters of `Method::Sparql`.
+- [ ] T519 MEDULLA-FEDERATED-QUERY-R746.2 Behavior: one snapshot of the graphs the caller may read.
+- [ ] T520 MEDULLA-FEDERATED-QUERY-R746.3 Wiring: the caller's policies reach every graph of the dataset.
+- [ ] T521 MEDULLA-FEDERATED-QUERY-R746.4 Python mirror: the client names the dataset.
+- [ ] T522 MEDULLA-FEDERATED-QUERY-R746.5 Hot-path proof: a join across three graphs through the served client.
+- [ ] T523 MEDULLA-FEDERATED-QUERY-R747 A bulk RDF write is staged in chunks and committed once (rollup).
+- [ ] T524 MEDULLA-FEDERATED-QUERY-R747.1 Model: the stage record and its state machine.
+- [ ] T525 MEDULLA-FEDERATED-QUERY-R747.2 Behavior: chunks append in order and the commit verifies before it writes.
+- [ ] T526 MEDULLA-FEDERATED-QUERY-R747.3 Wiring: the router reaches the stage handlers and the scopes are declared.
+- [ ] T527 MEDULLA-FEDERATED-QUERY-R747.4 Refusal: an oversized single body names its limit and its alternative.
+- [ ] T528 MEDULLA-FEDERATED-QUERY-R747.5 Python mirror: one call writes a large graph in chunks.
+- [ ] T529 MEDULLA-FEDERATED-QUERY-R747.6 Hot-path proof: a graph larger than one frame commits atomically.
+- [ ] T530 MEDULLA-FEDERATED-QUERY-R748 Verify: materialized entailments of every rule kind answer served SPARQL.
+- [ ] T531 MEDULLA-FEDERATED-QUERY-R749 A guarded update commits only on the snapshot it was planned on (rollup).
+- [ ] T532 MEDULLA-FEDERATED-QUERY-R749.1 Behavior: the planned graph versions are checked at commit.
+- [ ] T533 MEDULLA-FEDERATED-QUERY-R749.2 Hot-path proof: two concurrent guarded updates, exactly one commits.
+- [ ] T534 MEDULLA-FEDERATED-QUERY-R750 Verify: any absolute IRI names a graph, one connection addresses several, and the native transport secures them.
+- [ ] T535 MEDULLA-FEDERATED-QUERY-R751 Hybrid discovery ranks RDF nodes by their label and description literals (rollup).
+- [ ] T536 MEDULLA-FEDERATED-QUERY-R751.1 Behavior: the lexical text falls back to the RDF literals.
+- [ ] T537 MEDULLA-FEDERATED-QUERY-R751.2 Hot-path proof: an RDF-only node is found by keyword.
+- [ ] T538 MEDULLA-FEDERATED-QUERY-R752 AddTriples accepts N-Quads and TriG (rollup).
+- [ ] T539 MEDULLA-FEDERATED-QUERY-R752.1 Behavior: the two new formats parse through the existing parsers.
+- [ ] T540 MEDULLA-FEDERATED-QUERY-R752.2 Hot-path proof: one TriG body fills two graphs.
+- [ ] T541 MEDULLA-FEDERATED-QUERY-R753 ShaclValidate validates stored graphs by name (rollup).
+- [ ] T542 MEDULLA-FEDERATED-QUERY-R753.1 Behavior: stored graphs are exported and validated on the engine.
+- [ ] T543 MEDULLA-FEDERATED-QUERY-R753.2 Hot-path proof: validation by name equals inline validation.

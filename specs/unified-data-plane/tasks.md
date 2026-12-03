@@ -216,3 +216,13 @@ Story map: US1 attach and understand a source, US2 dialect adapters and conforma
 - [ ] T202 [US6] MEDULLA-UNIFIED-DATA-PLANE-R768.4 Add `SeriesProjectionMachine` (`crates/medulla-tsdb/src/projection_machine.rs`, edges SP01-SP12), move `ProjectionStatus` into it, add `projection_status_in_wtx`, route `append_scoped`, `stage_scoped_append`, `mark_projection_ready` and `mark_projection_degraded` through `apply`, add the Turtle block and the vocabulary tests
 - [x] T204 [US6] MEDULLA-UNIFIED-DATA-PLANE-R768.6 ServedRecord/LifecycleState state machine: route 3 census findings through LifecycleState::apply
 - [x] T205 [US6] MEDULLA-UNIFIED-DATA-PLANE-R768.7 SessionRecord/SessionState state machine: route 9 census findings through SessionState::apply
+- [ ] T214 MEDULLA-UNIFIED-DATA-PLANE-R793 Verify: integrity constraints evaluate the post-state of ADD, COPY, MOVE and CLEAR.
+- [ ] T215 MEDULLA-UNIFIED-DATA-PLANE-R794 A staging graph can record ICV violations instead of refusing the write (rollup).
+- [ ] T216 MEDULLA-UNIFIED-DATA-PLANE-R794.1 Behavior: the mode is a state of the policy and changes the guard verdict.
+- [ ] T217 MEDULLA-UNIFIED-DATA-PLANE-R794.2 Hot-path proof: record mode through the served client.
+- [ ] T218 MEDULLA-UNIFIED-DATA-PLANE-R795 icv_configure targets another graph with graph administration rights (rollup).
+- [ ] T219 MEDULLA-UNIFIED-DATA-PLANE-R795.1 Behavior: the policy lands on the named graph and nowhere else.
+- [ ] T220 MEDULLA-UNIFIED-DATA-PLANE-R795.2 Hot-path proof: one connection configures two graphs.
+- [ ] T221 MEDULLA-UNIFIED-DATA-PLANE-R796 Commit-time ICV runs over the materialized inferences (rollup).
+- [ ] T222 MEDULLA-UNIFIED-DATA-PLANE-R796.1 Behavior: the guard reads the materialized entailments.
+- [ ] T223 MEDULLA-UNIFIED-DATA-PLANE-R796.2 Hot-path proof: an inferred type is enforced at commit.

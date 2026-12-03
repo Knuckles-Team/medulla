@@ -172,3 +172,13 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T165 [US4] MEDULLA-CONTRACT-R065.7 The lock is current: a clean locked resolve succeeds
 - [ ] T166 [US4] MEDULLA-CONTRACT-R066.4 The columnar-dataframe library family is behind its own feature
 - [ ] T167 [US5] MEDULLA-CONTRACT-R066.5 Every CI and release job that builds the DuckDB feature fetches the pinned prebuilt library first.
+- [ ] T168 MEDULLA-CONTRACT-R070 Every release ships a Windows wheel and the version is readable (rollup).
+- [ ] T169 MEDULLA-CONTRACT-R070.1 A publish without the Windows wheel is refused, and the Windows server job is bounded.
+- [ ] T170 MEDULLA-CONTRACT-R070.2 The package exports `medulla_version`.
+- [ ] T171 MEDULLA-CONTRACT-R070.3 Hot-path proof: the built Windows wheel installs and reports its version.
+- [ ] T172 MEDULLA-CONTRACT-R071 Result shapes are typed models in the public client (rollup).
+- [ ] T173 MEDULLA-CONTRACT-R071.1 Behavior: the three methods return the generated models.
+- [ ] T174 MEDULLA-CONTRACT-R071.2 Hot-path proof: staleness and provenance fail closed through the typed models.
+- [ ] T175 MEDULLA-CONTRACT-R072 apply_mutation accepts an idempotency key (rollup).
+- [ ] T176 MEDULLA-CONTRACT-R072.1 Behavior: the key is forwarded and a replay answers the first report.
+- [ ] T177 MEDULLA-CONTRACT-R072.2 Hot-path proof: a retried update applies once.

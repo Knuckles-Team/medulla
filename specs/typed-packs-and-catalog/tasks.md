@@ -355,3 +355,11 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T355 [US8] MEDULLA-TYPED-PACKS-R813.4 Schema reads redact provenance below `security:admin`
 - [x] T356 [US8] MEDULLA-TYPED-PACKS-R813.5 Python mirror: `GraphSchemaSourceView.provenance_redacted`
 - [ ] T357 MEDULLA-TYPED-PACKS-R011.3 Component search filters by server and upstream name
+- [ ] T358 MEDULLA-TYPED-PACKS-R815 Every bundled ontology module declares a version IRI and version info.
+- [ ] T359 MEDULLA-TYPED-PACKS-R816 Every label literal of a bundled module carries a language tag.
+- [ ] T360 MEDULLA-TYPED-PACKS-R817 Every bundled module declares its license.
+- [ ] T361 MEDULLA-TYPED-PACKS-R818 Every bundled module records its source and lineage.
+- [ ] T362 MEDULLA-TYPED-PACKS-R819 Connector-pack mappings target a tenant's own vocabulary (rollup).
+- [ ] T363 MEDULLA-TYPED-PACKS-R819.1 Behavior: the pack manifest lists its target vocabularies and the import resolves them.
+- [ ] T364 MEDULLA-TYPED-PACKS-R819.2 Hot-path proof: a pack lands facts in the tenant's own classes.
+- [ ] T365 MEDULLA-TYPED-PACKS-R820 Identity merging lives in an optional module.
