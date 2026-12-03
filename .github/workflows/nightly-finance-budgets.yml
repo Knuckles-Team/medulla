@@ -43,11 +43,11 @@ jobs:
 
       - name: Run the finance budget benchmark
         env:
-          FINANCE_BUDGETS_REPORT: ${{ github.workspace }}/target/finance-budgets.json
+          FINANCE_BUDGETS_REPORT: ${{ github.workspace }}/target-isolated/finance-budgets.json
         run: cargo bench -p medulla-h-compute --features finance --bench finance_kernels -- finance/shift_100k
 
       - name: Check the report against the baseline
-        run: cargo --locked xtask decide-budgets target/finance-budgets.json --baseline benches/baselines/finance.json
+        run: cargo --locked xtask decide-budgets target-isolated/finance-budgets.json --baseline benches/baselines/finance.json
 
       - name: Upload the report
         if: always()
@@ -55,6 +55,6 @@ jobs:
         with:
           name: finance-budgets
           path: |
-            target/finance-budgets.json
-            target/criterion
+            target-isolated/finance-budgets.json
+            target-isolated/criterion
           if-no-files-found: warn
