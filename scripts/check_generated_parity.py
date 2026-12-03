@@ -812,6 +812,13 @@ ALLOWED = {
             r": extra field warnings"
         ],
     ),
+    "StrategyKind": (
+        "Rust `StrategyKind` is an externally tagged enum with one variant, "
+        "`DollarCostAverageFixedAmount`; the generated Python model is the "
+        "single-key object that variant serializes to, so the two are "
+        "wire-identical",
+        [r"python is a model but rust is enum"],
+    ),
     "SyncReceipt": (
         "Rust `SyncReceipt` is a struct flattening `SyncOutcome` plus `warnings`; "
         "Python mirrors it as the alias `SyncReceipt = SyncOutcome` (see "

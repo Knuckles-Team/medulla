@@ -2357,6 +2357,7 @@ class CapacityAcquireRequest(BaseModel):
     now_ms: Annotated[int, Field(ge=0)]
     owner_digest: str
     priority: LeasePriority
+    queue_ttl_ms: Annotated[int, Field(ge=0)] | None = None
     schema_version: NativeControlSchemaVersion
     tenant_ref: str
     token_budget: Annotated[int, Field(ge=0)] | None = None
@@ -2371,6 +2372,7 @@ class CapacityAcquireResult(BaseModel):
     decision: CapacityDecision
     leases: list[CapacityLease]
     message: str | None = None
+    queue_position: Annotated[int, Field(ge=0)] | None = None
     schema_version: NativeControlSchemaVersion
 
 
@@ -2421,6 +2423,8 @@ class CapacityDecision(str, Enum):
     RELEASED = "released"
     RENEWED = "renewed"
     RECLAIMED = "reclaimed"
+    STARTED = "started"
+    REVOKED = "revoked"
     EXHAUSTED = "exhausted"
     STALE_EPOCH = "stale_epoch"
     STALE_FENCE = "stale_fence"
@@ -2453,13 +2457,58 @@ class CapacityLease(BaseModel):
     lease_epoch: Annotated[int, Field(ge=0)]
     lease_id: str
     priority: LeasePriority
+    queue_expires_at_ms: Annotated[int, Field(ge=0)] | None = None
+    queue_seq: Annotated[int, Field(ge=0)] | None = None
     renewed_count: Annotated[int, Field(ge=0)]
     resource_class: CapacityResourceClass
     schema_version: Annotated[int, Field(ge=0, le=65535)]
-    state: LeaseState
+    state: CapacityLeaseState
     tenant_ref: str
     token_budget: Annotated[int, Field(ge=0)] | None = None
+    transitions: list[CapacityTransitionRecord] = Field(default_factory=list)
     work_item_id: str
+
+
+class CapacityLeaseState(str, Enum):
+    REQUESTED = "requested"
+    QUEUED = "queued"
+    GRANTED = "granted"
+    RUNNING = "running"
+    RELEASED = "released"
+    EXPIRED = "expired"
+    REVOKED = "revoked"
+
+
+class CapacityLeaseEvent(str, Enum):
+    ENQUEUE = "Enqueue"
+    GRANT = "Grant"
+    START = "Start"
+    RENEW = "Renew"
+    RELEASE = "Release"
+    EXPIRE = "Expire"
+    REVOKE = "Revoke"
+
+
+class CapacityTransitionRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    actor_digest: str
+    at_ms: Annotated[int, Field(ge=0)]
+    cell_id: str
+    event: CapacityLeaseEvent
+    fence_token: Annotated[int, Field(ge=0)]
+    from_: CapacityLeaseState = Field(..., alias="from")
+    lease_id: str
+    priority: LeasePriority
+    queue_seq: Annotated[int, Field(ge=0)] | None = None
+    to: CapacityLeaseState
+
+
+class CapacityLeaseTransitions(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    entries: list[CapacityTransitionRecord]
+    lease_id: str
 
 
 class CapacityLeaseFence(BaseModel):
@@ -2529,6 +2578,7 @@ class CapacityStatusResult(BaseModel):
     leases: list[CapacityLease]
     next_cursor: str | None = None
     schema_version: NativeControlSchemaVersion
+    transitions: list[CapacityLeaseTransitions] = Field(default_factory=list)
 
 
 class CapacityThrottle(BaseModel):
@@ -48409,7 +48459,11 @@ __all__ = [
     "CapacityDemand",
     "CapacityHeadroom",
     "CapacityLease",
+    "CapacityLeaseEvent",
     "CapacityLeaseFence",
+    "CapacityLeaseState",
+    "CapacityLeaseTransitions",
+    "CapacityTransitionRecord",
     "CapacityLeaseMutationRequest",
     "CapacityMutationResult",
     "CapacityReclaimRequest",
