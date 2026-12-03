@@ -2236,7 +2236,7 @@ Hot-path proof for `MEDULLA-DECISION-ENGINE-R135.16`: `tests/decide/test_program
 - `MEDULLA-DECISION-ENGINE-R709.6`: `tests/decide/test_knowledge_curation_served.py::test_flag_trace_to_fixed_skill_and_entry` (planned, L4): proves: Hot-path proof
 - `MEDULLA-DECISION-ENGINE-R709.7`: `crates/medulla-h-decide-family-tests/src/decide/stat_tests/knowledge_curation_tests.rs::metrics_report_recurrence_and_latency` (planned, L3): proves: Closed-loop measures
 - `MEDULLA-DECISION-ENGINE-R710`: `tests/decide/test_friction_served.py::test_group_walks_the_whole_machine` (planned, L3): proves: Friction reports are grouped by skill and move through one explicit state machine (rollup)
-- `MEDULLA-DECISION-ENGINE-R710.1`: `crates/medulla-decision-program-types/src/friction.rs::tests::friction_types_round_trip_with_golden_vector` (planned, L1): proves: Model
+- `MEDULLA-DECISION-ENGINE-R710.1`: `crates/medulla-decision-friction/src/friction.rs::tests::friction_types_round_trip_with_golden_vector` (planned, L1): proves: Model
 - `MEDULLA-DECISION-ENGINE-R710.2`: `crates/medulla-store/src/loop_statechart.rs::tests::friction_machine_allows_only_the_listed_moves` (planned, L1): proves: Behavior
 - `MEDULLA-DECISION-ENGINE-R710.3`: `crates/medulla-h-decide-family-tests/src/decide/stat_tests/friction_report_tests.rs::report_feeds_failure_patterns` (planned, L3): proves: Wiring
 - `MEDULLA-DECISION-ENGINE-R710.4`: `crates/medulla-h-decide-family-tests/src/decide/stat_tests/friction_report_tests.rs::refusals_write_nothing` (planned, L3): proves: Refusal

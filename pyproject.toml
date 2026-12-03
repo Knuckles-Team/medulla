@@ -283,6 +283,7 @@ units = [
   "medulla-decision-outcome-types",
   "medulla-decision-policy-types",
   "medulla-decision-program-types",
+  "medulla-decision-friction",
   "medulla-decision-statistical-types",
   "medulla-decision-types",
   "medulla-finance-types",

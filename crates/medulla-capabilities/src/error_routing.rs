@@ -2955,7 +2955,7 @@ fn add_typed_handler_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static 
     if id == "FrictionReport" {
         // MEDULLA-DECISION-ENGINE-R710.4: the friction refusal table.
         codes.extend(
-            medulla_decision_program_types::friction::REFUSALS
+            medulla_decision_friction::friction::REFUSALS
                 .iter()
                 .map(|code| code.as_str()),
         );

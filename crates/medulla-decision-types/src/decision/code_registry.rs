@@ -329,7 +329,7 @@ pub fn module_tables() -> Vec<(&'static str, Vec<RefusalCode>)> {
         // MEDULLA-DECISION-ENGINE-R708.4: the knowledge flag refusals.
         ("knowledge_flag", medulla_decision_statistical_types::knowledge_flag::REFUSALS.to_vec()),
         // MEDULLA-DECISION-ENGINE-R710.4: the friction report refusals.
-        ("friction", medulla_decision_program_types::friction::REFUSALS.to_vec()),
+        ("friction", medulla_decision_friction::friction::REFUSALS.to_vec()),
         // MEDULLA-DECISION-ENGINE-R711.4: the skill evaluation refusals.
         ("skill_eval", medulla_decision_policy_types::skill_eval::REFUSALS.to_vec()),
         // MEDULLA-DECISION-ENGINE-R714.5, R715.1: the skill tier and always-on refusals.

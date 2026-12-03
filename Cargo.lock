@@ -4928,6 +4928,7 @@ version = "0.1.0"
 dependencies = [
  "medulla-agent-types",
  "medulla-catalog-types",
+ "medulla-decision-friction",
  "medulla-decision-policy-types",
  "medulla-decision-program-types",
  "medulla-decision-statistical-types",
@@ -5221,6 +5222,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "medulla-decision-friction"
+version = "0.1.0"
+dependencies = [
+ "medulla-types",
+ "medulla-workspace-hack",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "medulla-decision-memory"
 version = "0.1.0"
 dependencies = [
@@ -5413,6 +5425,7 @@ dependencies = [
  "medulla-agent-types",
  "medulla-catalog-source-types",
  "medulla-catalog-types",
+ "medulla-decision-friction",
  "medulla-decision-policy-types",
  "medulla-decision-program-types",
  "medulla-decision-statistical-types",
@@ -5523,6 +5536,7 @@ dependencies = [
  "medulla-core",
  "medulla-cypher",
  "medulla-decision-adapter",
+ "medulla-decision-friction",
  "medulla-decision-memory",
  "medulla-decision-outcome-types",
  "medulla-decision-policy",
@@ -6124,6 +6138,7 @@ dependencies = [
  "medulla-catalog-types",
  "medulla-compute-assemble",
  "medulla-decision-adapter",
+ "medulla-decision-friction",
  "medulla-decision-memory",
  "medulla-decision-outcome-types",
  "medulla-decision-policy-types",
@@ -6240,6 +6255,7 @@ dependencies = [
  "criterion",
  "medulla-agent-types",
  "medulla-core",
+ "medulla-decision-friction",
  "medulla-decision-memory",
  "medulla-decision-outcome-types",
  "medulla-decision-policy",
@@ -7829,6 +7845,7 @@ dependencies = [
  "medulla-agent-types",
  "medulla-catalog-source-types",
  "medulla-catalog-types",
+ "medulla-decision-friction",
  "medulla-decision-outcome-types",
  "medulla-decision-policy-types",
  "medulla-decision-program-types",
@@ -8120,6 +8137,7 @@ dependencies = [
  "medulla-compute",
  "medulla-compute-assemble",
  "medulla-core",
+ "medulla-decision-friction",
  "medulla-decision-outcome-types",
  "medulla-decision-policy-types",
  "medulla-decision-program-types",
@@ -9746,6 +9764,7 @@ dependencies = [
  "medulla-agent-types",
  "medulla-compute-assemble",
  "medulla-core",
+ "medulla-decision-friction",
  "medulla-decision-outcome-types",
  "medulla-decision-policy-types",
  "medulla-decision-program-types",

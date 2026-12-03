@@ -297,10 +297,10 @@ method_results! {
     KnowledgeCurationStatus(KnowledgeCuration / "status") => Raw<medulla_decision_policy_types::knowledge_curation::CurationStatus>;
     KnowledgeCurationMetrics(KnowledgeCuration / "metrics") => Raw<medulla_decision_policy_types::knowledge_curation::LoopMetrics>;
     // MEDULLA-DECISION-ENGINE-R710.3: friction report, transition, group and get.
-    FrictionReportFile(FrictionReport / "report") => Raw<medulla_decision_program_types::friction::FrictionFiled>;
-    FrictionReportMove(FrictionReport / "transition") => Raw<medulla_decision_program_types::friction::FrictionMoved>;
-    FrictionReportGroup(FrictionReport / "group") => Raw<medulla_decision_program_types::friction::FrictionGroups>;
-    FrictionReportGet(FrictionReport / "get") => Raw<medulla_decision_program_types::friction::FrictionGroupView>;
+    FrictionReportFile(FrictionReport / "report") => Raw<medulla_decision_friction::friction::FrictionFiled>;
+    FrictionReportMove(FrictionReport / "transition") => Raw<medulla_decision_friction::friction::FrictionMoved>;
+    FrictionReportGroup(FrictionReport / "group") => Raw<medulla_decision_friction::friction::FrictionGroups>;
+    FrictionReportGet(FrictionReport / "get") => Raw<medulla_decision_friction::friction::FrictionGroupView>;
     // MEDULLA-DECISION-ENGINE-R713.3: skill telemetry ingest, measures, rank, peers and traces.
     SkillTelemetryIngest(SkillTelemetry / "ingest") => Raw<medulla_decision_statistical_types::skill_telemetry::IngestReceipt>;
     SkillTelemetryMeasures(SkillTelemetry / "measures") => Raw<medulla_decision_statistical_types::skill_telemetry::SkillMeasures>;

@@ -441,7 +441,7 @@ pub const FRICTION_CHART: &str = "friction";
 pub fn friction_statechart_def() -> StatechartDef {
     machine_statechart_def(
         FRICTION_CHART,
-        &medulla_decision_program_types::friction::FRICTION_MACHINE,
+        &medulla_decision_friction::friction::FRICTION_MACHINE,
     )
 }
 
@@ -1041,8 +1041,8 @@ mod tests {
     fn friction_machine_allows_only_the_listed_moves() {
         use medulla_types::transition_refused::{MachineEvent, MachineState};
         use {
-            medulla_decision_program_types::friction::FrictionState,
-            medulla_decision_program_types::friction::FRICTION_MACHINE,
+            medulla_decision_friction::friction::FrictionState,
+            medulla_decision_friction::friction::FRICTION_MACHINE,
         };
         let chart = friction_statechart_def();
         assert!(validate(&chart).is_ok(), "the chart is well formed");
