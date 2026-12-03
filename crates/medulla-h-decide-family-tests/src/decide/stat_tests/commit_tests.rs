@@ -403,3 +403,103 @@ async fn missing_stale_and_mismatched_approval_refuse_without_write() {
     let replayed: DecisionCommitResult = rmp_serde::from_slice(&bytes).unwrap();
     assert!(replayed.replayed, "an approved retry answers replayed");
 }
+
+// spec: MEDULLA-DECISION-ENGINE-R902
+#[tokio::test]
+async fn a_commit_emits_one_decision_event() {
+    use medulla_protocol_types::protocol::ObserverKind;
+    use std::time::Duration;
+
+    let h = Harness::new().await;
+    let RouteFixture { schema_pin, .. } = route_fixture(&h).await;
+    let record = decide(
+        &h,
+        request(
+            &schema_pin,
+            None,
+            DecisionPolicyRef::Default,
+            QuestionSafety::Ordinary,
+        ),
+    )
+    .await
+    .unwrap()
+    .records
+    .as_slice()[0]
+        .clone();
+    let feed = h.state.read().await.observer_feed.clone();
+    // Deciding commits nothing, so nothing is emitted yet.
+    assert!(feed.recv_timeout(Duration::ZERO).is_none());
+
+    // A refused commit emits nothing: the tenant of the op is not the verified tenant.
+    let mut foreign = record.clone();
+    foreign.tenant_id = "tenant-other".to_string();
+    let refused: Result<DecisionLogCommitted, String> = decode(
+        log_op(
+            &h,
+            "decider",
+            DecisionLogOp::Commit {
+                record: Box::new(foreign),
+                evaluator: None,
+                approval: None,
+            },
+        )
+        .await,
+    );
+    assert!(refused.is_err());
+    assert!(feed.recv_timeout(Duration::ZERO).is_none());
+
+    // The commit of a record with no chosen option emits one `abstained` decision event.
+    let committed: DecisionLogCommitted = decode(
+        log_op(
+            &h,
+            "decider",
+            DecisionLogOp::Commit {
+                record: Box::new(record.clone()),
+                evaluator: None,
+                approval: None,
+            },
+        )
+        .await,
+    )
+    .unwrap();
+    let queued = feed
+        .recv_timeout(Duration::ZERO)
+        .expect("a commit emits one event");
+    assert_eq!(queued.tenant, TENANT);
+    assert_eq!(queued.draft.kind, ObserverKind::Decision);
+    assert_eq!(queued.draft.state.as_deref(), Some("abstained"));
+    assert!(queued
+        .draft
+        .subject
+        .as_deref()
+        .is_some_and(|subject| subject.ends_with(&committed.record_id)));
+    assert_eq!(
+        queued.draft.attrs.get("decision_id"),
+        Some(&committed.record_id)
+    );
+    assert!(queued.draft.attrs.contains_key("options"));
+    assert_eq!(
+        queued.draft.attrs.get("policy").map(String::as_str),
+        Some("default")
+    );
+    // The event holds neither the option text nor any evidence.
+    assert!(queued.draft.attrs.len() == 3);
+    assert!(feed.recv_timeout(Duration::ZERO).is_none());
+
+    // A retry of the same commit is a replay, not a second decision.
+    let retried: DecisionLogCommitted = decode(
+        log_op(
+            &h,
+            "decider",
+            DecisionLogOp::Commit {
+                record: Box::new(record),
+                evaluator: None,
+                approval: None,
+            },
+        )
+        .await,
+    )
+    .unwrap();
+    assert!(retried.replayed);
+    assert!(feed.recv_timeout(Duration::ZERO).is_none());
+}

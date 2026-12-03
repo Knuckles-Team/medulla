@@ -352,6 +352,56 @@ async fn replay_triage_facts(
         .map(Some)
 }
 
+/// The decision observer event of one `DecisionLogOp::Commit` (MEDULLA-DECISION-ENGINE-R902):
+/// the record's IRI as the subject, `committed` or, when the record holds no chosen option,
+/// `abstained`, and the decision id, option count and policy id as attributes. It holds no
+/// option text and no evidence.
+fn commit_event(op: &DecisionLogOp) -> Option<medulla_protocol_types::protocol::ObserverDraft> {
+    use medulla_agent_types::agent_component::DecisionPolicyRef;
+    use medulla_decision_types::decision::statistical::outcome::StatisticalOutcome;
+    use medulla_decision_types::decision::statistical::FeatureMatrixRef;
+    let DecisionLogOp::Commit { record, .. } = op else {
+        return None;
+    };
+    let chosen = matches!(
+        record.outcome,
+        StatisticalOutcome::Acted { .. } | StatisticalOutcome::Explored { .. }
+    );
+    let options = match &record.inputs.feature_matrix {
+        FeatureMatrixRef::Inline { candidate_ids, .. } => candidate_ids.as_slice().len(),
+        FeatureMatrixRef::Blob { rows, .. } => *rows as usize,
+    };
+    let policy = match &record.inputs.policy {
+        DecisionPolicyRef::Default => "default".to_string(),
+        DecisionPolicyRef::Pinned { component } => component.component_id.clone(),
+        DecisionPolicyRef::Champion { policy_id } => policy_id.clone(),
+    };
+    Some(medulla_protocol_types::protocol::ObserverDraft {
+        kind: medulla_protocol_types::protocol::ObserverKind::Decision,
+        subject: Some(format!("urn:medulla:decision-record:{}", record.record_id)),
+        state: Some(if chosen { "committed" } else { "abstained" }.to_string()),
+        refusal: None,
+        attrs: [
+            ("decision_id".to_string(), record.record_id.clone()),
+            ("options".to_string(), options.to_string()),
+            ("policy".to_string(), policy),
+        ]
+        .into_iter()
+        .collect(),
+    })
+}
+
+/// Whether a commit answer is a replay of an earlier commit, which is not a new decision.
+fn is_replay(payload: &ResultPayload) -> bool {
+    use medulla_decision_types::decision::statistical::log::DecisionLogCommitted;
+    match payload {
+        ResultPayload::Raw(bytes) => rmp_serde::from_slice::<DecisionLogCommitted>(bytes)
+            .map(|committed| committed.replayed)
+            .unwrap_or(false),
+        _ => false,
+    }
+}
+
 pub(super) async fn serve(
     state: &SharedState,
     req_id: u64,
@@ -417,6 +467,7 @@ pub(super) async fn serve(
         }
         _ => Vec::new(),
     };
+    let observer_event = commit_event(&op);
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let started = Instant::now();
     let result = tokio::task::spawn_blocking(move || {
@@ -499,6 +550,16 @@ pub(super) async fn serve(
         Ok(Served::RunRecord(staged)) => commit_run_record(state, req_id, verified, *staged).await,
         Err(error) => Err(error),
     };
+    // One call after the commit; a failed commit and a replayed one emit nothing.
+    if let (Ok(payload), Some(event)) = (&result, observer_event) {
+        if !is_replay(payload) {
+            state
+                .read()
+                .await
+                .observer_feed
+                .try_send(verified.tenant(), event);
+        }
+    }
     telemetry::logged(result.is_ok(), started);
     result
 }
