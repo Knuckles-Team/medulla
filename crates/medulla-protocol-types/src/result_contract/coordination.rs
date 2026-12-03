@@ -345,6 +345,7 @@ method_results! {
     // MEDULLA-ORCH-VOCAB-R009.100: one page of the correlated run-trace export.
     RunTraceExport(RunTraceExport) => Json<medulla_types::run_trace_export::RunTraceExportPage>;
     RunMetrics(RunMetrics) => Json<medulla_types::run_metrics::RunMetricsAnswer>;
+    UsageLiveLimits(UsageLiveLimits) => Json<medulla_types::usage_limits::UsageLiveLimitsAnswer>;
     // MEDULLA-INGEST-WORKER-R003.21: the stored body text of one node at a revision.
     NodeBody(NodeBody) => Json<medulla_types::node_body::NodeBodyAnswer>;
     ProcessModelExport(ProcessModelExport) => Json<medulla_types::process_import::ProcessModelExported>;

@@ -8181,9 +8181,11 @@ class GraphOperationsClient:
         technique: str | None = None,
         arm: str | None = None,
         config_digest: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
     ) -> dict[str, Any]:
         """Cost, tokens, latency, score or the solved count of the tenant's run
-        traces (MEDULLA-ORCH-VOCAB-R820.1, R820.1.1).
+        traces (MEDULLA-ORCH-VOCAB-R820.1, R820.1.1, R820.2).
 
         ``query`` is ``cost`` or ``tokens`` (each per solved run), ``latency`` (mean
         milliseconds) or ``score`` (mean benchmark score) of the solved runs that
@@ -8194,6 +8196,10 @@ class GraphOperationsClient:
         configuration: the three together are one technique measure. Returns
         ``{query, groups: [{key, value, trace_count}], abstained}``; a population
         with no solved run answers ``abstained`` with no groups, never a zero.
+        Groups are ordered by key and a page holds at most ``limit`` (1 to 500,
+        default 100) of them; pass the answer's ``next_cursor`` as ``cursor`` for the
+        next page. The answer also carries ``accounting_version``,
+        ``observation_interval``, ``index_watermark_ms`` and ``source_coverage``.
         Needs ``telemetry:read``.
         """
         request: dict[str, Any] = {"tenant": tenant, "query": query}
@@ -8205,6 +8211,8 @@ class GraphOperationsClient:
             ("technique", technique),
             ("arm", arm),
             ("config_digest", config_digest),
+            ("limit", limit),
+            ("cursor", cursor),
         ):
             if value is not None:
                 request[name] = value
@@ -8213,6 +8221,21 @@ class GraphOperationsClient:
         )
         if not isinstance(result, dict):
             raise RuntimeError("RunMetrics must answer with an object")
+        return result
+
+    async def usage_live_limits(self) -> dict[str, Any]:
+        """Read the engine's usage query limit (MEDULLA-ORCH-VOCAB-R820.3).
+
+        Returns ``{profile_revision, contract_revision, workload, dataset_rows,
+        query_p95_ms, unit, measurement_boundary}``, read from the ``usage.*`` engine
+        knobs. A knob that is unset refuses ``USAGE_LIMITS_UNSET``; nothing is
+        defaulted. Names no tenant. Needs ``usage:read``.
+        """
+        result = await self._client._send(
+            "UsageLiveLimits", None, None, idempotency_key=None
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("UsageLiveLimits must answer with an object")
         return result
 
     async def node_body(

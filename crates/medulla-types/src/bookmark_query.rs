@@ -32,8 +32,20 @@ pub const BOOKMARK_REVISION_MISMATCH: RefusalCode = RefusalCode::new("BOOKMARK_R
 pub const BOOKMARK_RESPONSE_TOO_LARGE: RefusalCode =
     RefusalCode::new("BOOKMARK_RESPONSE_TOO_LARGE");
 
+/// The named sources are indexed by live bindings that name different embedding models.
+pub const BOOKMARK_EMBEDDER_AMBIGUOUS: RefusalCode =
+    RefusalCode::new("BOOKMARK_EMBEDDER_AMBIGUOUS");
+/// A supplied or produced query vector whose length differs from the binding dimension.
+pub const BOOKMARK_EMBEDDING_DIMENSION: RefusalCode =
+    RefusalCode::new("BOOKMARK_EMBEDDING_DIMENSION");
+
+/// Longest `query_text`, in characters.
+pub const MAX_QUERY_TEXT_CHARS: usize = 2000;
+
 /// Every refusal code of the bookmark query family.
 pub const REFUSALS: &[RefusalCode] = &[
+    BOOKMARK_EMBEDDER_AMBIGUOUS,
+    BOOKMARK_EMBEDDING_DIMENSION,
     BOOKMARK_POLICY_INVALID,
     BOOKMARK_LIMIT_EXCEEDED,
     BOOKMARK_INDEX_STALE,
@@ -71,8 +83,13 @@ impl BookmarkQueryLimitPolicy {
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct BookmarkSemanticSearchRequest {
-    /// Non-empty and finite.
+    /// Non-empty and finite when present. Exactly one of this and `query_text` is present.
+    #[serde(default)]
     pub query_embedding: Vec<f32>,
+    /// 1 to [`MAX_QUERY_TEXT_CHARS`] characters, no control character other than space; the
+    /// engine embeds it with the model of the index (MEDULLA-MEDIA-VOCAB-R001.102.5).
+    #[serde(default)]
+    pub query_text: Option<String>,
     /// Empty means every bookmark source of the caller.
     pub source_ids: Vec<String>,
     pub limit_policy: BookmarkQueryLimitPolicy,
@@ -81,13 +98,38 @@ pub struct BookmarkSemanticSearchRequest {
 }
 
 impl BookmarkSemanticSearchRequest {
-    /// Refuse an empty or non-finite embedding and an invalid policy.
+    /// Refuse an invalid policy. The query itself is checked by [`Self::validate_query`].
     pub fn validate(&self) -> Result<(), RefusalCode> {
-        self.limit_policy.validate()?;
-        if self.query_embedding.is_empty() || self.query_embedding.iter().any(|v| !v.is_finite()) {
-            return Err(BOOKMARK_POLICY_INVALID);
+        self.limit_policy.validate()
+    }
+
+    /// Refuse a request that does not carry exactly one valid query, `INVALID_ARGUMENT: ...`.
+    pub fn validate_query(&self) -> Result<(), String> {
+        let invalid = |reason: &str| format!("INVALID_ARGUMENT: {reason}");
+        match (&self.query_text, self.query_embedding.is_empty()) {
+            (Some(_), false) => Err(invalid(
+                "send exactly one of query_embedding and query_text, not both",
+            )),
+            (None, true) => Err(invalid("send one of query_embedding and query_text")),
+            (Some(text), true) => {
+                let characters = text.chars().count();
+                if !(1..=MAX_QUERY_TEXT_CHARS).contains(&characters) {
+                    return Err(invalid(&format!(
+                        "query_text is 1 to {MAX_QUERY_TEXT_CHARS} characters"
+                    )));
+                }
+                if text.chars().any(|c| c.is_control() && c != ' ') {
+                    return Err(invalid("query_text holds a control character"));
+                }
+                Ok(())
+            }
+            (None, false) => {
+                if self.query_embedding.iter().any(|v| !v.is_finite()) {
+                    return Err(invalid("query_embedding must be finite"));
+                }
+                Ok(())
+            }
         }
-        Ok(())
     }
 }
 
@@ -145,11 +187,22 @@ pub struct BookmarkEdge {
     pub cursor: Option<String>,
 }
 
+/// The embedding model of the index a bookmark query ran against.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct BookmarkEmbedder {
+    pub model_id: String,
+    pub dimension: u32,
+}
+
 /// The evidence every response carries: what it read and under which revisions.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct BookmarkBinding {
+    /// The model that embedded the query, or that a supplied embedding was checked against.
+    pub embedder: BookmarkEmbedder,
     pub source_ids: Vec<String>,
     pub ingestion_receipt_id: String,
     pub ingestion_receipt_digest: String,
@@ -180,4 +233,54 @@ pub struct BookmarkSearchResult {
 pub struct BookmarkRelationsResult {
     pub edges: Vec<BookmarkEdge>,
     pub binding: BookmarkBinding,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(text: Option<&str>, embedding: Vec<f32>) -> BookmarkSemanticSearchRequest {
+        BookmarkSemanticSearchRequest {
+            query_embedding: embedding,
+            query_text: text.map(str::to_string),
+            source_ids: Vec::new(),
+            limit_policy: BookmarkQueryLimitPolicy {
+                max_hits: 5,
+                max_relationships: 5,
+                max_response_bytes: 1024,
+            },
+            cursor: None,
+        }
+    }
+
+    // spec: MEDULLA-MEDIA-VOCAB-R001.102.5
+    #[test]
+    fn exactly_one_query_form_is_accepted_and_text_is_bounded() {
+        assert!(request(Some("rust ownership"), vec![])
+            .validate_query()
+            .is_ok());
+        assert!(request(None, vec![0.5]).validate_query().is_ok());
+        for refused in [
+            request(Some("text"), vec![0.5]),
+            request(None, vec![]),
+            request(Some(""), vec![]),
+            request(Some("tab\there"), vec![]),
+            request(Some(&"x".repeat(MAX_QUERY_TEXT_CHARS + 1)), vec![]),
+            request(None, vec![f32::NAN]),
+        ] {
+            let error = refused.validate_query().unwrap_err();
+            assert!(error.starts_with("INVALID_ARGUMENT"), "{error}");
+        }
+        assert!(request(Some(&"x".repeat(MAX_QUERY_TEXT_CHARS)), vec![])
+            .validate_query()
+            .is_ok());
+        // A request without an embedding decodes.
+        let wire = serde_json::json!({
+            "query_text": "hello",
+            "source_ids": [],
+            "limit_policy": {"max_hits": 1, "max_relationships": 1, "max_response_bytes": 1},
+            "cursor": null,
+        });
+        assert!(serde_json::from_value::<BookmarkSemanticSearchRequest>(wire).is_ok());
+    }
 }

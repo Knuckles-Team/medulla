@@ -14,6 +14,7 @@ fn policy() -> BookmarkQueryLimitPolicy {
 fn search() -> BookmarkSemanticSearchRequest {
     BookmarkSemanticSearchRequest {
         query_embedding: vec![0.25, -0.5, 1.0],
+        query_text: None,
         source_ids: vec!["src-1".to_string()],
         limit_policy: policy(),
         cursor: None,

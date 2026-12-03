@@ -660,6 +660,8 @@ fn remaining_default_domain(method: &Method, surface: MutationSurface) -> Durabi
         | Method::OpenGraphSnapshot
         | Method::ReadGraphChanges { .. }
         | Method::GraphLiveLimits
+        // MEDULLA-ORCH-VOCAB-R820.3: answers engine configuration; it commits nothing.
+        | Method::UsageLiveLimits
         | Method::BranchDiff { .. }
         | Method::BranchReadAt { .. }
         | Method::ReadTree { .. }
@@ -702,6 +704,11 @@ fn remaining_default_domain(method: &Method, surface: MutationSurface) -> Durabi
         | Method::CodeContext { .. }
         | Method::BookmarkSemanticSearch { .. }
         | Method::BookmarkRelations { .. }
+        // MEDULLA-MEDIA-VOCAB-R001.103, R001.104: reads of stored records; they commit nothing.
+        | Method::CodeExplanationRead { .. }
+        | Method::CodeExplanationNotes { .. }
+        | Method::DesignSkillSequenceRead { .. }
+        | Method::DesignArtifactRead { .. }
         | Method::CodeHealthSweep { .. }
         | Method::CodeNavigation { .. }
         | Method::Diagnose { .. }

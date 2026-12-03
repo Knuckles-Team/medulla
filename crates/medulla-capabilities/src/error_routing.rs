@@ -1106,6 +1106,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "BOOKMARK_INDEX_STALE",
             "BOOKMARK_REVISION_MISMATCH",
             "BOOKMARK_RESPONSE_TOO_LARGE",
+            "BOOKMARK_EMBEDDER_AMBIGUOUS",
+            "BOOKMARK_EMBEDDING_DIMENSION",
         ],
     ),
     (
@@ -1118,6 +1120,11 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "BOOKMARK_RESPONSE_TOO_LARGE",
         ],
     ),
+    // MEDULLA-MEDIA-VOCAB-R001.103, R001.104: reads of stored explanation and design records.
+    ("CodeExplanationRead", &["NOT_FOUND", "STALE_REVISION"]),
+    ("CodeExplanationNotes", &["NOT_FOUND", "STALE_REVISION"]),
+    ("DesignSkillSequenceRead", &["NOT_FOUND"]),
+    ("DesignArtifactRead", &["NOT_FOUND", "DESIGN_ARTIFACT_EXTERNAL_DEPENDENCY"]),
     // MEDULLA-REPO-INGEST-R002.651.4: a conformance request for a model the graph does not hold.
     ("ProcessConformance", &["PROCESS_MODEL_UNKNOWN"]),
     // MEDULLA-REPO-INGEST-R700.3: a step budget outside its range.
@@ -1718,6 +1725,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "STRATEGY_CARD_LICENCE_MISSING",
         ],
     ),
+    // MEDULLA-ORCH-VOCAB-R820.2: a malformed `RunMetrics` page cursor.
+    ("RunMetrics", &["CURSOR_INVALID"]),
+    // MEDULLA-ORCH-VOCAB-R820.3: a usage limit knob that is unset.
+    ("UsageLiveLimits", &["USAGE_LIMITS_UNSET"]),
     // MEDULLA-DECISION-ENGINE-R817: the revision proposal list's refusal.
     ("RevisionProposalList", &["PROPOSAL_CURSOR_INVALID"]),
     // MEDULLA-DECISION-ENGINE-R173.7: the harness edit lifecycle's refusals (the machine's

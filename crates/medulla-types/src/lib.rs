@@ -50,6 +50,8 @@ pub mod participant;
 pub mod media_derivation;
 // MEDULLA-MEDIA-VOCAB-R001.102.1 — bookmark semantic search and relations wire types.
 pub mod bookmark_query;
+pub mod code_explanation;
+pub mod design_read;
 // MEDULLA-MEDIA-VOCAB-R002.5.5 — paper ingest refusals and the per-batch paper report.
 pub mod paper_ingest;
 // MEDULLA-FEDERATED-QUERY-R039.2.7 — chunk-encoding receipt and the served encoded-document types.
@@ -135,6 +137,7 @@ pub mod process_exchange;
 pub mod run_trace_export;
 // MEDULLA-ORCH-VOCAB-R820.1: the run metrics read (cost, tokens and solved count per run trace group).
 pub mod run_metrics;
+pub mod usage_limits;
 // MEDULLA-INGEST-WORKER-R003.21: the node body read (the stored body text of one node at a revision).
 pub mod node_body;
 // MEDULLA-CQ-ORCH-R705.2: architecture exchange records (ArchiMate Open Exchange Format).

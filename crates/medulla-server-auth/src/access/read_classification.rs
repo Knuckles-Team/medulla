@@ -146,6 +146,12 @@ pub(super) const RLS_ROUTED: &[&str] = &[
     "CodeContext",
     "BookmarkSemanticSearch",
     "BookmarkRelations",
+    // MEDULLA-MEDIA-VOCAB-R001.103, R001.104: the handlers read the records of the core
+    // `read_authority.project_core` projected.
+    "CodeExplanationRead",
+    "CodeExplanationNotes",
+    "DesignSkillSequenceRead",
+    "DesignArtifactRead",
     "CodeHealthSweep",
     // MEDULLA-FEDERATED-QUERY-R654.8: `handle_code_navigation` reads the code index of the core
     // `read_authority.project_core` projected.
@@ -668,6 +674,8 @@ pub(super) const NON_ROW_SCOPED: &[(&str, &str)] = &[
     ("Ping", REASON_SERVER_LIFECYCLE),
     // MEDULLA-DURABLE-KERNEL-R043.100.5: answers engine config only, no tenant row.
     ("GraphLiveLimits", REASON_SERVER_LIFECYCLE),
+    // MEDULLA-ORCH-VOCAB-R820.3: answers engine config only, no tenant row.
+    ("UsageLiveLimits", REASON_SERVER_LIFECYCLE),
     ("ResourceStatsPage", REASON_SERVER_LIFECYCLE),
     // REASON_AUDIT_CHAIN_ADMIN_GATED
     ("AuditVerify", REASON_AUDIT_CHAIN_ADMIN_GATED),

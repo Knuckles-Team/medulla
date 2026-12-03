@@ -296,6 +296,11 @@ $($variants)*
         request: Box<medulla_types::run_metrics::RunMetricsRequest>,
     },
 
+    /// The engine's own usage query limit: the p95 of one `RunMetrics` query, the run-trace
+    /// set it was measured under, and the workload and boundary of the measurement
+    /// (MEDULLA-ORCH-VOCAB-R820.3). Takes nothing, names no tenant, reads engine configuration.
+    UsageLiveLimits,
+
     // ── Node body (MEDULLA-INGEST-WORKER-R003.21) ───────────────────────────
     /// The stored body text of one node of the request graph at the revision the caller read,
     /// with the digest of the node's content. A read of the caller's projected graph: an
@@ -1137,6 +1142,24 @@ $($variants)*
     /// (MEDULLA-MEDIA-VOCAB-R001.102.2). A read; nothing is committed.
     BookmarkSemanticSearch {
         request: Box<medulla_types::bookmark_query::BookmarkSemanticSearchRequest>,
+    },
+    /// The stored explanation of one code symbol at one repository revision
+    /// (MEDULLA-MEDIA-VOCAB-R001.103). A read of `CodeExplanation` records; nothing is committed.
+    CodeExplanationRead {
+        request: Box<medulla_types::code_explanation::CodeExplanationReadRequest>,
+    },
+    /// One page of the execution notes of a stored explanation, ascending by sequence
+    /// (MEDULLA-MEDIA-VOCAB-R001.103).
+    CodeExplanationNotes {
+        request: Box<medulla_types::code_explanation::CodeExplanationNotesRequest>,
+    },
+    /// The latest stored skill sequence of each named executor (MEDULLA-MEDIA-VOCAB-R001.104).
+    DesignSkillSequenceRead {
+        request: Box<medulla_types::design_read::DesignSkillSequenceReadRequest>,
+    },
+    /// One stored design artifact by reference (MEDULLA-MEDIA-VOCAB-R001.104).
+    DesignArtifactRead {
+        request: Box<medulla_types::design_read::DesignArtifactReadRequest>,
     },
     /// The authorized relations among bookmark nodes, read at one pinned graph snapshot
     /// (MEDULLA-MEDIA-VOCAB-R001.102.3). A read; nothing is committed.

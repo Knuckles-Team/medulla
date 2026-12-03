@@ -280,6 +280,7 @@ fn search_request(
 ) -> BookmarkSemanticSearchRequest {
     BookmarkSemanticSearchRequest {
         query_embedding,
+        query_text: None,
         source_ids: Vec::new(),
         limit_policy: policy(max_hits, 100),
         cursor,
@@ -742,4 +743,56 @@ async fn ingest_search_and_relations_share_one_snapshot() {
             .await,
     );
     assert!(refused.contains("BOOKMARK_LIMIT_EXCEEDED"), "{refused}");
+}
+
+// spec: MEDULLA-MEDIA-VOCAB-R001.102.5
+#[tokio::test]
+async fn a_text_query_is_embedded_with_the_index_model_and_binds_the_embedder() {
+    let bookmarks = two_bookmarks();
+    let journey = Journey::live("bookmark-proof-text-query", &bookmarks).await;
+    let model = binding_of(&journey.served, BINDING).await.model;
+
+    // A text query is embedded with the model of the index, and the answer names that model.
+    let mut by_text = search_request(Vec::new(), 2, None);
+    by_text.query_text = Some("a note on rust ownership".to_string());
+    let answered = journey.search(by_text.clone()).await;
+    assert_eq!(answered.binding.embedder.model_id, model.model_id);
+    assert_eq!(
+        answered.binding.embedder.dimension as usize,
+        journey.dimension
+    );
+    assert_eq!(answered.binding.index_revision, journey.live_generation);
+
+    // A supplied embedding is checked against the same model and dimension.
+    let by_vector = journey
+        .search(search_request(journey.query_for(0), 2, None))
+        .await;
+    assert_eq!(by_vector.binding.embedder, answered.binding.embedder);
+
+    // A vector of another width refuses before any probe.
+    let narrow = journey
+        .search_as(
+            TENANT,
+            &["kg:read"],
+            search_request(vec![0.5; journey.dimension + 1], 2, None),
+        )
+        .await;
+    assert!(
+        refusal_of("a vector of another width", narrow).contains("BOOKMARK_EMBEDDING_DIMENSION")
+    );
+
+    // Both forms, neither form and an unusable text refuse as invalid arguments.
+    let mut both = by_text.clone();
+    both.query_embedding = journey.query_for(0);
+    let mut neither = by_text.clone();
+    neither.query_text = None;
+    let mut control = by_text.clone();
+    control.query_text = Some("tab\there".to_string());
+    for (label, request) in [("both", both), ("neither", neither), ("control", control)] {
+        let refused = journey.search_as(TENANT, &["kg:read"], request).await;
+        assert!(
+            refusal_of(label, refused).contains("INVALID_ARGUMENT"),
+            "{label}"
+        );
+    }
 }

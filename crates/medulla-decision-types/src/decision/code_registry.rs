@@ -306,7 +306,7 @@ pub fn module_tables() -> Vec<(&'static str, Vec<RefusalCode>)> {
     use medulla_catalog_source_types::asset_usage;
     use medulla_source_types::meeting_transcript;
     use medulla_types::{
-        archimate_exchange, bookmark_query, media_tag, paper_ingest, participant,
+        archimate_exchange, bookmark_query, code_explanation, design_read, media_tag, paper_ingest, participant,
         transition_refused,
     };
     use {
@@ -400,6 +400,9 @@ pub fn module_tables() -> Vec<(&'static str, Vec<RefusalCode>)> {
         ("media_tag", media_tag::REFUSALS.to_vec()),
         // MEDULLA-MEDIA-VOCAB-R001.102.4: the bookmark search and relations refusals.
         ("bookmark", bookmark_query::REFUSALS.to_vec()),
+        // MEDULLA-MEDIA-VOCAB-R001.103, R001.104: the explanation and design reads.
+        ("code_explanation", code_explanation::REFUSALS.to_vec()),
+        ("design_read", design_read::REFUSALS.to_vec()),
         // MEDULLA-MEDIA-VOCAB-R002.5.5: the paper ingest refusals.
         ("paper", paper_ingest::REFUSALS.to_vec()),
         // MEDULLA-MEDIA-VOCAB-R650.4: the media attachment and derivation refusals.

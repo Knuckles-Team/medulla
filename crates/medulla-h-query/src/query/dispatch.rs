@@ -129,6 +129,10 @@ async fn dispatch_query_family(
         Method::RunMetrics { request } => {
             return Ok(medulla_h_query_read::query::run_metrics::handle_run_metrics(hctx, *request))
         }
+        // MEDULLA-ORCH-VOCAB-R820.3: the engine's usage query limit, read from its knobs.
+        Method::UsageLiveLimits => {
+            return Ok(medulla_h_query_read::query::run_metrics::handle_usage_live_limits(hctx))
+        }
         // MEDULLA-INGEST-WORKER-R003.21: the stored body text of one node at a revision.
         Method::NodeBody { request } => {
             return Ok(medulla_h_query_read::query::node_body::handle_node_body(

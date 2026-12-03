@@ -332,6 +332,7 @@ async fn dispatch_decision_methods(
                 medulla_h_decide_base::decide::handle_revision_proposal_list(
                     state,
                     req.id,
+                    &req.graph,
                     verified_context,
                     *request,
                 )

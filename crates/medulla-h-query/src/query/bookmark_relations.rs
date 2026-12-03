@@ -12,14 +12,15 @@ use super::live_artifact::response_body;
 use super::uql_statement::handle_uql;
 use super::*;
 use medulla_h_retrieve::bookmark::{
-    bookmark_index_revision, decode_cursor, digest_of, encode_cursor, refusal, CursorBinding,
-    RELATIONS_CURSOR_DOMAIN,
+    bookmark_index_embedder, bookmark_index_revision, decode_cursor, digest_of, encode_cursor,
+    refusal, CursorBinding, RELATIONS_CURSOR_DOMAIN,
 };
 use medulla_protocol_types::result_contract::query::BookmarkRelations;
 use medulla_query_types::wire::{PredLiteral, UqlParam, UqlResult};
 use medulla_types::bookmark_query::{
-    BookmarkBinding, BookmarkEdge, BookmarkRelationsRequest, BookmarkRelationsResult,
-    BOOKMARK_LIMIT_EXCEEDED, BOOKMARK_RESPONSE_TOO_LARGE, BOOKMARK_REVISION_MISMATCH,
+    BookmarkBinding, BookmarkEdge, BookmarkEmbedder, BookmarkRelationsRequest,
+    BookmarkRelationsResult, BOOKMARK_LIMIT_EXCEEDED, BOOKMARK_RESPONSE_TOO_LARGE,
+    BOOKMARK_REVISION_MISMATCH,
 };
 use std::collections::BTreeSet;
 use {
@@ -77,9 +78,10 @@ async fn relations(
     ctx: &QueryHandlerCtx<'_>,
     request: &BookmarkRelationsRequest,
     tenant: &str,
-    index_revision: u64,
+    index: (u64, BookmarkEmbedder),
     authorization_revision: u64,
 ) -> Result<BookmarkRelationsResult, String> {
+    let (index_revision, embedder) = index;
     request
         .validate()
         .map_err(|code| refusal(code, "the request is invalid"))?;
@@ -221,6 +223,7 @@ async fn relations(
     let result = BookmarkRelationsResult {
         edges,
         binding: BookmarkBinding {
+            embedder,
             source_ids: sources.into_iter().collect(),
             ingestion_receipt_id,
             ingestion_receipt_digest,
@@ -275,11 +278,15 @@ pub(crate) async fn handle_bookmark_relations(
         Ok(revision) => revision,
         Err(error) => return Response::err(ctx.req_id, error),
     };
+    let embedder = match bookmark_index_embedder(&persist_dir, &tenant) {
+        Ok(embedder) => embedder,
+        Err(error) => return Response::err(ctx.req_id, error),
+    };
     match relations(
         ctx,
         &request,
         &tenant,
-        index_revision,
+        (index_revision, embedder),
         authorization_revision,
     )
     .await

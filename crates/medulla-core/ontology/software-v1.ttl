@@ -277,3 +277,66 @@
 <https://knuckles-team.github.io/ontology/core#UIElement> rdfs:subClassOf <https://knuckles-team.github.io/ontology/core#DomainEntity> .
 <https://knuckles-team.github.io/ontology/core#WorkspaceAction> rdfs:subClassOf <https://knuckles-team.github.io/ontology/core#DomainEntity> .
 <https://knuckles-team.github.io/ontology/core#WorkspaceObservation> rdfs:subClassOf <https://knuckles-team.github.io/ontology/core#DomainEntity> .
+
+# MEDULLA-MEDIA-VOCAB-R001.103: a stored explanation of one code symbol at one revision,
+# committed through SourceIngest by an authorized writer. The engine generates nothing.
+:CodeExplanation a owl:Class ;
+    rdfs:label "Code Explanation" ;
+    rdfs:comment "A stored explanation of one code question at one repository revision, keyed by query digest and repository revision (MEDULLA-MEDIA-VOCAB-R001.103)." ;
+    rdfs:subClassOf bfo:0000031 .
+
+:CodeExplanationNote a owl:Class ;
+    rdfs:label "Code Explanation Note" ;
+    rdfs:comment "One execution note of a CodeExplanation, ordered by sequence; never model reasoning (MEDULLA-MEDIA-VOCAB-R001.103)." ;
+    rdfs:subClassOf bfo:0000031 .
+
+:explains a owl:ObjectProperty ;
+    rdfs:label "explains" ;
+    rdfs:comment "A CodeExplanation explains code of a Repository (MEDULLA-MEDIA-VOCAB-R001.103)." ;
+    rdfs:domain :CodeExplanation ;
+    rdfs:range :Repository .
+
+:noteOf a owl:ObjectProperty ;
+    rdfs:label "note of" ;
+    rdfs:comment "A CodeExplanationNote belongs to a CodeExplanation (MEDULLA-MEDIA-VOCAB-R001.103)." ;
+    rdfs:domain :CodeExplanationNote ;
+    rdfs:range :CodeExplanation .
+
+:explanationRepositoryRevision a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:noteQueryDigest a owl:DatatypeProperty ; rdfs:domain :CodeExplanationNote ; rdfs:range xsd:string .
+:explanationQueryDigest a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:explanationSteps a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:explanationArtifactRef a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:explanationArtifactDigest a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:explanationArtifactManifest a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:explanationText a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:explanationAuthor a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:explanationModel a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:explanationCreatedAt a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:noteSequence a owl:DatatypeProperty ; rdfs:domain :CodeExplanationNote ; rdfs:range xsd:integer .
+:noteText a owl:DatatypeProperty ; rdfs:domain :CodeExplanationNote ; rdfs:range xsd:string .
+:noteCorrectionOf a owl:DatatypeProperty ; rdfs:domain :CodeExplanationNote ; rdfs:range xsd:integer .
+:noteProvenanceRef a owl:DatatypeProperty ; rdfs:domain :CodeExplanationNote ; rdfs:range xsd:string .
+
+# MEDULLA-MEDIA-VOCAB-R001.104: the ordered skill ids the engine's admission selected for one
+# executor at one revision, written through SourceIngest by the design agent.
+:SkillSequence a owl:Class ;
+    rdfs:label "Skill Sequence" ;
+    rdfs:comment "The ordered skill ids admitted for one executor at one revision, keyed by executor id and revision (MEDULLA-MEDIA-VOCAB-R001.104)." ;
+    rdfs:subClassOf bfo:0000031 .
+
+:DesignArtifact a owl:Class ;
+    rdfs:label "Design Artifact" ;
+    rdfs:comment "A self-contained design artifact held as a blob, with its manifest, digest, execution and revisions (MEDULLA-MEDIA-VOCAB-R001.104)." ;
+    rdfs:subClassOf bfo:0000031 .
+
+:sequenceExecutorId a owl:DatatypeProperty ; rdfs:domain :SkillSequence ; rdfs:range xsd:string .
+:sequenceRevision a owl:DatatypeProperty ; rdfs:domain :SkillSequence ; rdfs:range xsd:integer .
+:sequenceSkillIds a owl:DatatypeProperty ; rdfs:domain :SkillSequence ; rdfs:range xsd:string .
+:sequenceAdmissionRef a owl:DatatypeProperty ; rdfs:domain :SkillSequence ; rdfs:range xsd:string .
+:artifactRef a owl:DatatypeProperty ; rdfs:domain :DesignArtifact ; rdfs:range xsd:string .
+:artifactManifest a owl:DatatypeProperty ; rdfs:domain :DesignArtifact ; rdfs:range xsd:string .
+:artifactDigest a owl:DatatypeProperty ; rdfs:domain :DesignArtifact ; rdfs:range xsd:string .
+:artifactExecutionRef a owl:DatatypeProperty ; rdfs:domain :DesignArtifact ; rdfs:range xsd:string .
+:artifactSkillRevision a owl:DatatypeProperty ; rdfs:domain :DesignArtifact ; rdfs:range xsd:string .
+:artifactSourceRevision a owl:DatatypeProperty ; rdfs:domain :DesignArtifact ; rdfs:range xsd:string .

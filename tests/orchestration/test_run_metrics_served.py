@@ -191,3 +191,172 @@ async def _technique_scenario(graph: str) -> None:
 @pytest.mark.spec("MEDULLA-ORCH-VOCAB-R820.1.1")
 def test_run_metrics_filters_one_technique_arm_and_config():
     asyncio.run(_technique_scenario(f"run-technique-{uuid.uuid4().hex[:8]}"))
+
+
+async def _evidence_scenario(graph: str) -> None:
+    client = await MedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=request_context(),
+        timeout=30,
+    )
+    try:
+        await client.tenants.create(graph, "Global")
+        from medulla.generated import graph as generated_graph
+
+        for index, (agent, termination, at, run_cost, run_tokens) in enumerate(_RUNS):
+            props: dict[str, Any] = {
+                "node_type": "RunTrace",
+                "run_trace_id": f"evidence-trace-{index}",
+                "agentId": agent,
+                "projectId": "p",
+                "terminationReason": termination,
+                "completedAtMs": at,
+                "outputTokens": run_tokens,
+            }
+            if run_cost is not None:
+                props["costUsd"] = run_cost
+            await generated_graph.send_add_node(
+                client,
+                {
+                    "node_id": f"evidence-run:{index}",
+                    "properties_msgpack": msgpack.packb(props),
+                },
+                graph,
+            )
+        base = {"tenant": TEST_TENANT, "group_by": "agent", "query": "tokens"}
+        first = await _metrics(client, graph, {**base, "limit": 1})
+        assert first["accounting_version"] >= 1
+        assert first["observation_interval"] == {"start_ms": 10, "end_ms": 50}
+        assert first["index_watermark_ms"] == 50
+        assert first["source_coverage"] == {"expected_runs": 5, "recorded_runs": 5}
+        assert [g["key"] for g in first["groups"]] == ["a"]
+        cursor = first["next_cursor"]
+        assert cursor
+        second = await _metrics(client, graph, {**base, "limit": 1, "cursor": cursor})
+        assert [g["key"] for g in second["groups"]] == ["b"]
+        assert second.get("next_cursor") is None
+
+        windowed = await _metrics(
+            client, graph, {**base, "window": {"start_ms": 15, "end_ms": 45}}
+        )
+        assert windowed["observation_interval"] == {"start_ms": 15, "end_ms": 45}
+        assert windowed["source_coverage"] == {"expected_runs": 5, "recorded_runs": 3}
+
+        with pytest.raises(Exception, match="CURSOR_INVALID"):
+            await _metrics(client, graph, {**base, "cursor": "not-a-cursor"})
+        with pytest.raises(Exception, match="INVALID_ARGUMENT"):
+            await _metrics(client, graph, {**base, "limit": 501})
+        await client.tenants.delete(graph)
+    finally:
+        await client.close()
+
+
+# spec: MEDULLA-ORCH-VOCAB-R820.2
+@pytest.mark.spec("MEDULLA-ORCH-VOCAB-R820.2")
+def test_answer_carries_accounting_version_interval_coverage_and_pages():
+    asyncio.run(_evidence_scenario(f"run-evidence-{uuid.uuid4().hex[:8]}"))
+
+
+def _usage_engine(tmp_path_factory, knobs: list[str]):
+    """Start one engine with the given ``--knob`` values; yield socket and secret."""
+    import secrets
+
+    from conftest import (
+        TEST_AGENT_ID,
+        TEST_SIGNER_KEY,
+        bootstrap_context,
+        find_server_binary,
+        server_timeout,
+        spawn_server,
+        stop_server,
+        strict_server_env,
+        wait_for_server,
+    )
+
+    from medulla.client import SyncMedullaClient
+
+    binary = find_server_binary()
+    assert binary, (
+        "supply a prebuilt full MEDULLA_TEST_BINARY; no cold build is attempted"
+    )
+    runtime = tmp_path_factory.mktemp("usage-limits")
+    socket_path = str(runtime / "engine.sock")
+    persist = runtime / "persist"
+    persist.mkdir()
+    log_path = runtime / "engine.log"
+    secret = secrets.token_hex(32)
+    env = strict_server_env(
+        str(runtime / "security"), auth_secret=secret, persist_dir=str(persist)
+    )
+    args = [binary, "--socket-path", socket_path]
+    for knob in knobs:
+        args += ["--knob", knob]
+    process = spawn_server(args, env=env, log_path=log_path)
+    try:
+        wait_for_server(process, socket_path, name="usage engine", log_path=log_path)
+        with SyncMedullaClient.connect(
+            socket_path=socket_path,
+            auth_secret=secret,
+            verified_context=bootstrap_context(),
+            timeout=server_timeout(),
+        ) as bootstrap:
+            bootstrap.consensus.bootstrap_system_identity(
+                agent_id=TEST_AGENT_ID,
+                signer_id=TEST_AGENT_ID,
+                signer_key=TEST_SIGNER_KEY,
+            )
+        yield socket_path, secret
+    finally:
+        stop_server(process, name="usage engine", log_path=log_path)
+
+
+@pytest.fixture(scope="module")
+def configured_usage_engine(tmp_path_factory):
+    yield from _usage_engine(
+        tmp_path_factory,
+        [
+            "usage.query_p95_ms=250.5",
+            "usage.dataset_rows=100000",
+            "usage.workload=run-trace-metrics",
+            "usage.measurement_boundary=handler entry to response",
+        ],
+    )
+
+
+@pytest.fixture(scope="module")
+def unconfigured_usage_engine(tmp_path_factory):
+    yield from _usage_engine(tmp_path_factory, [])
+
+
+async def _usage_limits(socket_path: str, secret: str) -> dict:
+    client = await MedullaClient.connect(
+        socket_path=socket_path,
+        auth_secret=secret,
+        verified_context=request_context(),
+        timeout=30,
+    )
+    try:
+        return _body(await client._send("UsageLiveLimits", None, None))
+    finally:
+        await client.close()
+
+
+# spec: MEDULLA-ORCH-VOCAB-R820.3
+@pytest.mark.spec("MEDULLA-ORCH-VOCAB-R820.3")
+def test_usage_limits_publish_knob_values_or_refuse_unset(
+    configured_usage_engine, unconfigured_usage_engine
+):
+    socket_path, secret = configured_usage_engine
+    limits = asyncio.run(_usage_limits(socket_path, secret))
+    assert limits["query_p95_ms"] == 250.5
+    assert limits["dataset_rows"] == 100_000
+    assert limits["workload"] == "run-trace-metrics"
+    assert limits["measurement_boundary"] == "handler entry to response"
+    assert limits["unit"] == "ms"
+    assert limits["profile_revision"] >= 1
+    assert limits["contract_revision"]
+
+    # An engine whose usage knobs are unset publishes nothing and defaults nothing.
+    socket_path, secret = unconfigured_usage_engine
+    with pytest.raises(Exception, match="USAGE_LIMITS_UNSET"):
+        asyncio.run(_usage_limits(socket_path, secret))

@@ -18000,6 +18000,12 @@ class MethodRunMetrics(BaseModel):
     params: MethodRunMetricsParams
 
 
+class MethodUsageLiveLimits(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["UsageLiveLimits"]
+
+
 class MethodNodeBody(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -18061,6 +18067,34 @@ class MethodBookmarkSemanticSearch(BaseModel):
 
     method: Literal["BookmarkSemanticSearch"]
     params: MethodBookmarkSemanticSearchParams
+
+
+class MethodCodeExplanationRead(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["CodeExplanationRead"]
+    params: MethodCodeExplanationReadParams
+
+
+class MethodCodeExplanationNotes(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["CodeExplanationNotes"]
+    params: MethodCodeExplanationNotesParams
+
+
+class MethodDesignSkillSequenceRead(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["DesignSkillSequenceRead"]
+    params: MethodDesignSkillSequenceReadParams
+
+
+class MethodDesignArtifactRead(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["DesignArtifactRead"]
+    params: MethodDesignArtifactReadParams
 
 
 class MethodBookmarkRelations(BaseModel):
@@ -19313,6 +19347,7 @@ Method = Annotated[
         MethodProcessDocumentExport,
         MethodRunTraceExport,
         MethodRunMetrics,
+        MethodUsageLiveLimits,
         MethodNodeBody,
         MethodIndexHarnessSessionBatch,
         MethodProcessModelDeploy,
@@ -19323,6 +19358,10 @@ Method = Annotated[
         MethodProjectionRead,
         MethodBookmarkSemanticSearch,
         MethodBookmarkRelations,
+        MethodCodeExplanationRead,
+        MethodCodeExplanationNotes,
+        MethodDesignSkillSequenceRead,
+        MethodDesignArtifactRead,
         MethodSourceSync,
         MethodConceptLineage,
         MethodColumnLineage,
@@ -27183,6 +27222,47 @@ class RevisionRow(BaseModel):
     subject_ref: str
 
 
+ProgressState = Literal["awaiting_runs", "measuring", "evaluated"]
+
+
+class RunCoverage(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    expected_runs: Annotated[int, Field(ge=0, le=4294967295)]
+    missing_runs: Annotated[int, Field(ge=0, le=4294967295)]
+    recorded_runs: Annotated[int, Field(ge=0, le=4294967295)]
+
+
+class MetricWindow(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    end_ms: Annotated[int, Field(ge=0)]
+    start_ms: Annotated[int, Field(ge=0)]
+
+
+class RevisionProposalRow(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    arm: str | None = None
+    author: str
+    config_digest: str | None = None
+    coverage: RunCoverage
+    created_ms: Annotated[int, Field(ge=0)]
+    digest: str
+    evaluation_receipt_id: str | None = None
+    id: str
+    metric_window: MetricWindow | None = None
+    progress_state: ProgressState
+    revision: Annotated[int, Field(ge=0)]
+    schema_revision: Annotated[int, Field(ge=0, le=4294967295)]
+    source_run_ids: list[str]
+    stage: RevisionStage
+    subject_kind: str
+    subject_ref: str
+    technique: str | None = None
+    trace_digests: list[str]
+
+
 class RevisionReviewReceipt(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -27202,7 +27282,7 @@ class RevisionProposalPage(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     next_cursor: str | None = None
-    rows: list[RevisionRow]
+    rows: list[RevisionProposalRow]
     schema_version: Annotated[int, Field(ge=0, le=65535)]
 
 
@@ -40441,7 +40521,8 @@ class BookmarkQueryLimitPolicy(BaseModel):
 class BookmarkSemanticSearchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
-    query_embedding: list[float]
+    query_embedding: list[float] = Field(default_factory=list)
+    query_text: str | None = None
     source_ids: list[str]
     limit_policy: BookmarkQueryLimitPolicy
     cursor: str | None = None
@@ -40453,6 +40534,57 @@ class BookmarkRelationsRequest(BaseModel):
     node_ids: list[str]
     limit_policy: BookmarkQueryLimitPolicy
     cursor: str | None = None
+
+
+class CodeExplanationKey(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    query_digest: str
+    repository_revision: str
+
+
+class CodeExplanationNotesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    query_digest: str
+    after_sequence: Annotated[int, Field(ge=0)] = 0
+    limit: Annotated[int, Field(ge=0)] | None = None
+
+
+class DesignSkillSequenceReadRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    executor_id: str
+
+
+class DesignArtifactReadRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    artifact_ref: str
+
+
+class MethodCodeExplanationReadParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: CodeExplanationKey
+
+
+class MethodCodeExplanationNotesParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: CodeExplanationNotesRequest
+
+
+class MethodDesignSkillSequenceReadParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: DesignSkillSequenceReadRequest
+
+
+class MethodDesignArtifactReadParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: DesignArtifactReadRequest
 
 
 class MethodBookmarkSemanticSearchParams(BaseModel):
@@ -48257,7 +48389,11 @@ __all__ = [
     "WhyNotVerdict",
     "RevisionProposalListRequest",
     "RevisionProposalPage",
+    "RevisionProposalRow",
     "RevisionRow",
+    "ProgressState",
+    "RunCoverage",
+    "MetricWindow",
     "ReviewDecision",
     "RevisionReview",
     "RevisionReviewReceipt",
@@ -52558,6 +52694,10 @@ __all__ = [
     "BlameRun",
     "BookmarkQueryLimitPolicy",
     "BookmarkRelationsRequest",
+    "CodeExplanationKey",
+    "CodeExplanationNotesRequest",
+    "DesignArtifactReadRequest",
+    "DesignSkillSequenceReadRequest",
     "BookmarkSemanticSearchRequest",
     "BoundedVec_ComparativeCandidate_64",
     "BoundedVec_ComparativeStageBudget_3",
@@ -52937,6 +53077,14 @@ __all__ = [
     "MethodBeliefRevise",
     "MethodBeliefReviseParams",
     "MethodBookmarkRelations",
+    "MethodCodeExplanationRead",
+    "MethodCodeExplanationReadParams",
+    "MethodCodeExplanationNotes",
+    "MethodCodeExplanationNotesParams",
+    "MethodDesignSkillSequenceRead",
+    "MethodDesignSkillSequenceReadParams",
+    "MethodDesignArtifactRead",
+    "MethodDesignArtifactReadParams",
     "MethodBookmarkRelationsParams",
     "MethodBookmarkSemanticSearch",
     "MethodBookmarkSemanticSearchParams",
@@ -53031,6 +53179,7 @@ __all__ = [
     "MethodProcessDocumentExportParams",
     "MethodRunMetrics",
     "MethodRunMetricsParams",
+    "MethodUsageLiveLimits",
     "MethodNodeBody",
     "MethodNodeBodyParams",
     "MethodRunTraceExport",

@@ -564,6 +564,10 @@ knobs! {
     graph_live_frame_p95_ms: f64 = "graph_live.frame_p95_ms", F64(16.7), [1.0, 1_000.0], "ms", Tunable;
     /// Bound on a live-graph layout settling after a change, in milliseconds (MEDULLA-DURABLE-KERNEL-R043.100.5).
     graph_live_layout_settle_ms: f64 = "graph_live.layout_settle_ms", F64(2_000.0), [1.0, 60_000.0], "ms", Tunable;
+    /// 95th-percentile bound of one `RunMetrics` query, in milliseconds; 0 is unset and `UsageLiveLimits` refuses it (MEDULLA-ORCH-VOCAB-R820.3).
+    usage_query_p95_ms: f64 = "usage.query_p95_ms", F64(0.0), [0.0, 3_600_000.0], "ms", Tunable;
+    /// Size of the run-trace set the usage limit was measured under; 0 is unset and `UsageLiveLimits` refuses it (MEDULLA-ORCH-VOCAB-R820.3).
+    usage_dataset_rows: u64 = "usage.dataset_rows", U64(0), [0, 1_000_000_000_000], "rows", Tunable;
     /// Lowest risk tier (0 low, 1 medium, 2 high) a write-back proposal queues for approval at.
     writeback_queue_min_tier: u64 = "writeback.queue_min_tier", U64(2), [2, 2], "tier", Fixed;
     /// Most proposals one approval queue may hold (MEDULLA-DECISION-ENGINE-R615.3).
@@ -1135,6 +1139,7 @@ pub fn load_knobs(
         };
         let name = name.trim();
         if !ROOT_LIST_KEYS.contains(&name)
+            && !USAGE_TEXT_KEYS.contains(&name)
             && name != DEFAULT_INGEST_GRAPH_KEY
             && !KNOB_TABLE.iter().any(|spec| spec.name == name)
         {
@@ -1218,6 +1223,68 @@ pub fn default_ingest_graph() -> &'static str {
     DEFAULT_INGEST_GRAPH
         .get()
         .map_or(DEFAULT_INGEST_GRAPH_FALLBACK, String::as_str)
+}
+
+/// The text-valued key naming the workload the usage limit was measured under
+/// (MEDULLA-ORCH-VOCAB-R820.3). There is no default: unset means unset.
+pub const USAGE_WORKLOAD_KEY: &str = "usage.workload";
+/// The text-valued key naming where the usage measurement starts and stops.
+pub const USAGE_BOUNDARY_KEY: &str = "usage.measurement_boundary";
+/// Every text-valued usage key, read beside the scalar table.
+pub const USAGE_TEXT_KEYS: [&str; 2] = [USAGE_WORKLOAD_KEY, USAGE_BOUNDARY_KEY];
+
+static USAGE_WORKLOAD: OnceLock<String> = OnceLock::new();
+static USAGE_BOUNDARY: OnceLock<String> = OnceLock::new();
+
+fn usage_text_slot(key: &str) -> Option<&'static OnceLock<String>> {
+    match key {
+        USAGE_WORKLOAD_KEY => Some(&USAGE_WORKLOAD),
+        USAGE_BOUNDARY_KEY => Some(&USAGE_BOUNDARY),
+        _ => None,
+    }
+}
+
+/// Read the usage text `key` (one of [`USAGE_TEXT_KEYS`]): the last `--knob`, else its
+/// environment name, else `None`. A value over 256 bytes or holding a control character
+/// refuses startup with `KNOB_INVALID`.
+pub fn load_usage_text(
+    key: &str,
+    args: &[String],
+    env: impl Fn(&str) -> Option<String>,
+) -> Result<Option<String>, KnobRefusal> {
+    let from_cli = args.iter().rev().find_map(|arg| {
+        let (name, value) = arg.split_once('=')?;
+        (name.trim() == key).then(|| value.trim().to_string())
+    });
+    let Some(raw) = from_cli.or_else(|| env(&root_list_env_name(key))) else {
+        return Ok(None);
+    };
+    let raw = raw.trim().to_string();
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    if raw.len() > 256 || raw.chars().any(char::is_control) {
+        return Err(refusal(
+            ServerErrorCode::KnobInvalid,
+            key,
+            "value must be 1 to 256 bytes with no control character".to_string(),
+        ));
+    }
+    Ok(Some(raw))
+}
+
+/// Hand the startup-loaded usage text of `key` to the handler; the first install wins.
+pub fn install_usage_text(key: &str, value: String) {
+    if let Some(slot) = usage_text_slot(key) {
+        let _ = slot.set(value);
+    }
+}
+
+/// The configured usage text of `key`, or `None` while it is unset.
+pub fn usage_text(key: &str) -> Option<&'static str> {
+    usage_text_slot(key)
+        .and_then(OnceLock::get)
+        .map(String::as_str)
 }
 
 /// Every list-valued path key, read beside the scalar table.

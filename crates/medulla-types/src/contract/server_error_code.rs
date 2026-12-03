@@ -1303,6 +1303,10 @@ closed_error_codes! {
         ProfileNotVisible => "PROFILE_NOT_VISIBLE",
         ProfileRevisionConflict => "PROFILE_REVISION_CONFLICT",
         ProposalCursorInvalid => "PROPOSAL_CURSOR_INVALID",
+        /// MEDULLA-ORCH-VOCAB-R820.2: a `RunMetrics` cursor that is not a page cursor of that read.
+        CursorInvalid => "CURSOR_INVALID",
+        /// MEDULLA-ORCH-VOCAB-R820.3: a usage limit knob is unset or not positive.
+        UsageLimitsUnset => "USAGE_LIMITS_UNSET",
         QueryTextTooLong => "QUERY_TEXT_TOO_LONG",
         /// A `Discover` seed is absent or hidden from the caller; one code for both causes (MEDULLA-FEDERATED-QUERY-R741.2).
         SeedNotVisible => "SEED_NOT_VISIBLE",
