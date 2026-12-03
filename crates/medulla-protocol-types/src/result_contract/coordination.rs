@@ -343,7 +343,7 @@ method_results! {
     // MEDULLA-ORCH-VOCAB-R009.101.1: the harness session index write answers what it changed.
     IndexHarnessSessionBatch(IndexHarnessSessionBatch) => Json<medulla_types::harness_session::IndexHarnessSessionBatchResult>;
     // MEDULLA-ORCH-VOCAB-R009.100: one page of the correlated run-trace export.
-    RunTraceExport(RunTraceExport) => Json<medulla_types::run_trace_export::RunTraceExportPageV1>;
+    RunTraceExport(RunTraceExport) => Json<medulla_types::run_trace_export::RunTraceExportPage>;
     RunMetrics(RunMetrics) => Json<medulla_types::run_metrics::RunMetricsAnswer>;
     // MEDULLA-INGEST-WORKER-R003.21: the stored body text of one node at a revision.
     NodeBody(NodeBody) => Json<medulla_types::node_body::NodeBodyAnswer>;

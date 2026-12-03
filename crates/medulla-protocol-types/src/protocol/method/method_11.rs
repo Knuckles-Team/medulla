@@ -284,7 +284,7 @@ $($variants)*
     /// is absent. Reads only, through the caller's graph view; a foreign tenant reads as
     /// absent.
     RunTraceExport {
-        request: Box<medulla_types::run_trace_export::RunTraceExportV1>,
+        request: Box<medulla_types::run_trace_export::RunTraceExportRequest>,
     },
 
     // ── Run metrics (MEDULLA-ORCH-VOCAB-R820.1) ────────────────────────────

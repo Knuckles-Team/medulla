@@ -72,7 +72,7 @@ pub struct TimeRange {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
-pub struct RunTraceExportV1 {
+pub struct RunTraceExportRequest {
     #[serde(default = "schema_version")]
     pub schema_version: u16,
     /// The node id of the root `:RunTrace`.
@@ -127,11 +127,11 @@ pub struct RunTraceRecord {
     pub properties: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
-/// One page of the export (`RunTraceExportPageV1`).
+/// One page of the export (`RunTraceExportPage`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
-pub struct RunTraceExportPageV1 {
+pub struct RunTraceExportPage {
     #[serde(default = "schema_version")]
     pub schema_version: u16,
     pub root_run_id: String,
@@ -158,8 +158,8 @@ pub struct RunTraceExportPageV1 {
 mod tests {
     use super::*;
 
-    fn page() -> RunTraceExportPageV1 {
-        RunTraceExportPageV1 {
+    fn page() -> RunTraceExportPage {
+        RunTraceExportPage {
             schema_version: RUN_TRACE_EXPORT_SCHEMA_VERSION,
             root_run_id: "run:parent".to_string(),
             source_revision: 7,
@@ -198,7 +198,7 @@ mod tests {
         let request = r#"{"root_run_id":"run:parent","time_range":{"from_ms":1,"to_ms":9},
             "source_revision":7,"redaction_profile":"strip_content","page_size":50,
             "page_token":"sha256:00:0"}"#;
-        let decoded: RunTraceExportV1 = serde_json::from_str(request).unwrap();
+        let decoded: RunTraceExportRequest = serde_json::from_str(request).unwrap();
         assert_eq!(decoded.schema_version, RUN_TRACE_EXPORT_SCHEMA_VERSION);
         assert_eq!(decoded.redaction_profile, RedactionProfile::StripContent);
         assert_eq!(
@@ -208,15 +208,17 @@ mod tests {
                 to_ms: 9
             })
         );
-        let again: RunTraceExportV1 =
+        let again: RunTraceExportRequest =
             serde_json::from_str(&serde_json::to_string(&decoded).unwrap()).unwrap();
         assert_eq!(again, decoded);
 
-        let minimal: RunTraceExportV1 = serde_json::from_str(r#"{"root_run_id":"r"}"#).unwrap();
+        let minimal: RunTraceExportRequest =
+            serde_json::from_str(r#"{"root_run_id":"r"}"#).unwrap();
         assert_eq!(minimal.redaction_profile, RedactionProfile::DigestsOnly);
         assert!(minimal.page_size.is_none() && minimal.page_token.is_none());
         assert!(
-            serde_json::from_str::<RunTraceExportV1>(r#"{"root_run_id":"r","extra":1}"#).is_err()
+            serde_json::from_str::<RunTraceExportRequest>(r#"{"root_run_id":"r","extra":1}"#)
+                .is_err()
         );
         assert!(serde_json::from_str::<RedactionProfile>(r#""everything""#).is_err());
 
@@ -231,7 +233,7 @@ mod tests {
             !text.contains("properties"),
             "digests_only carries no content: {text}"
         );
-        let back: RunTraceExportPageV1 = serde_json::from_str(&text).unwrap();
+        let back: RunTraceExportPage = serde_json::from_str(&text).unwrap();
         assert_eq!(back, page);
     }
 
