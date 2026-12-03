@@ -18,6 +18,7 @@ use medulla_types::contract::{Digest256, ResourceId};
 use redb::ReadableTable;
 
 use super::admitted::{PackWriteEffects, PackWriteIdentity};
+use super::undecodable::UndecodableRows;
 use super::ConnectorPackHeadRow;
 use crate::agent_library::AgentLibraryStore;
 
@@ -26,14 +27,16 @@ const RELEASE_HOLD_RESULT_SCHEMA_ID: &str = "connector-pack-release-hold-result.
 impl AgentLibraryStore {
     /// The release summary the connector's current head activated, read under
     /// the verified tenant's key. A connector with no head, or a head written
-    /// before summaries existed, has none: the next import has no baseline.
+    /// before summaries existed, has none: the next import has no baseline. A head that no
+    /// longer decodes is replaced by that import (MEDULLA-TYPED-PACKS-R041.2), so it has no
+    /// baseline either.
     pub fn connector_pack_release(
         &self,
         tenant_id: &str,
         connector: &ResourceId,
     ) -> Result<Option<PackRelease>, String> {
         Ok(self
-            .connector_pack_head_row(tenant_id, connector)?
+            .connector_pack_head_row(tenant_id, connector, UndecodableRows::Replace)?
             .and_then(|head| head.release))
     }
 
@@ -44,7 +47,7 @@ impl AgentLibraryStore {
         connector: &ResourceId,
     ) -> Result<Option<PendingPackRelease>, String> {
         Ok(self
-            .connector_pack_head_row(tenant_id, connector)?
+            .connector_pack_head_row(tenant_id, connector, UndecodableRows::Refuse)?
             .and_then(|head| head.pending_release))
     }
 
@@ -52,6 +55,7 @@ impl AgentLibraryStore {
         &self,
         tenant_id: &str,
         connector: &ResourceId,
+        mode: UndecodableRows,
     ) -> Result<Option<ConnectorPackHeadRow>, String> {
         medulla_agent_types::agent_library::validate_key(tenant_id, connector.as_str())?;
         let read = self.read()?;
@@ -62,7 +66,11 @@ impl AgentLibraryStore {
         else {
             return Ok(None);
         };
-        super::undecodable::decode_stored(row.value(), "connector pack head").map(Some)
+        match super::undecodable::decode_stored(row.value(), "connector pack head") {
+            Ok(head) => Ok(Some(head)),
+            Err(_) if mode == UndecodableRows::Replace => Ok(None),
+            Err(error) => Err(error),
+        }
     }
 
     /// Store `pending` on the connector's head row in one admitted write. The
