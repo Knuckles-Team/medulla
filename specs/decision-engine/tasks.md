@@ -1055,3 +1055,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T1046 MEDULLA-DECISION-ENGINE-R802.7 Web page selection answer names its decision
 - [ ] T1047 MEDULLA-DECISION-ENGINE-R902 A committed decision emits one decision observer event
 - [ ] T1051 MEDULLA-DECISION-ENGINE-R805.15 Served write: an operator reviews a revision proposal
+- [ ] T1052 [US7] MEDULLA-DECISION-ENGINE-R817.1 Revision proposal rows carry their source runs, progress and metric keys

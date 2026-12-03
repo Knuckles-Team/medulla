@@ -130,3 +130,6 @@ Tasks mirror the leaf rows of requirements.md, producer first: vocabulary, shape
 - [ ] T123 [US7] MEDULLA-MEDIA-VOCAB-R657.1 Put
 - [ ] T124 [US7] MEDULLA-MEDIA-VOCAB-R657.2 Get without an existence oracle
 - [ ] T125 [US7] MEDULLA-MEDIA-VOCAB-R657.3 Retention tombstone
+- [ ] T126 [US7] MEDULLA-MEDIA-VOCAB-R001.102.5 Search by query text
+- [ ] T127 [US7] MEDULLA-MEDIA-VOCAB-R001.103 Code explanations are served as one stored read
+- [ ] T128 [US7] MEDULLA-MEDIA-VOCAB-R001.104 Design skill sequences are served per executor
