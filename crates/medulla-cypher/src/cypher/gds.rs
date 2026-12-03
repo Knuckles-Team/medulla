@@ -31,22 +31,23 @@ use medulla_graph_core::graph::GraphView;
 use petgraph::visit::{EdgeRef, IntoEdgeReferences};
 use serde_json::Value;
 
+use medulla_graph_algos::graph_algos::leiden;
+use medulla_graph_algos::graph_algos::louvain;
 use medulla_graph_algos::{
     graph_algos::a_star, graph_algos::all_pairs_similarity, graph_algos::article_rank,
     graph_algos::betweenness_centrality, graph_algos::closeness_centrality,
     graph_algos::degree_centrality, graph_algos::dijkstra, graph_algos::eigenvector_centrality,
     graph_algos::harmonic_centrality, graph_algos::haversine_km, graph_algos::k1_coloring,
     graph_algos::k_core, graph_algos::knn_similarity, graph_algos::knn_similarity_approx,
-    graph_algos::label_propagation, graph_algos::leiden, graph_algos::local_clustering_coefficient,
-    graph_algos::louvain, graph_algos::pagerank, graph_algos::random_walk,
-    graph_algos::steiner_tree, graph_algos::strongly_connected_components,
-    graph_algos::triangle_count, graph_algos::weakly_connected_components,
-    graph_algos::yen_k_shortest_paths, graph_algos::AdjacencyGraph, graph_algos::ArticleRankConfig,
-    graph_algos::ClosenessConfig, graph_algos::DegreeKind, graph_algos::Direction,
-    graph_algos::EigenvectorConfig, graph_algos::KnnSimilarityApproxConfig,
-    graph_algos::LabelPropagationConfig, graph_algos::LeidenConfig, graph_algos::LouvainConfig,
-    graph_algos::Metric, graph_algos::PageRankConfig, graph_algos::QualityFunction,
-    graph_algos::RandomWalkConfig,
+    graph_algos::label_propagation, graph_algos::local_clustering_coefficient,
+    graph_algos::pagerank, graph_algos::random_walk, graph_algos::steiner_tree,
+    graph_algos::strongly_connected_components, graph_algos::triangle_count,
+    graph_algos::weakly_connected_components, graph_algos::yen_k_shortest_paths,
+    graph_algos::AdjacencyGraph, graph_algos::ArticleRankConfig, graph_algos::ClosenessConfig,
+    graph_algos::DegreeKind, graph_algos::Direction, graph_algos::EigenvectorConfig,
+    graph_algos::KnnSimilarityApproxConfig, graph_algos::LabelPropagationConfig,
+    graph_algos::LeidenConfig, graph_algos::LouvainConfig, graph_algos::Metric,
+    graph_algos::PageRankConfig, graph_algos::QualityFunction, graph_algos::RandomWalkConfig,
 };
 
 use super::number_value;
@@ -547,7 +548,7 @@ impl CypherProcedure for Louvain {
 /// own key: `"modularity"` [default] or `"CPM"`, case-insensitive — EH-283),
 /// `maxLevels` (50), `maxIterations`/`maxSweeps` (100),
 /// `relationshipWeightProperty`. Yields `nodeId` / `node`, `communityId`.
-/// Routes to `medulla_graph_algos::graph_algos::leiden`
+/// Routes to `medulla_graph_community::leiden`
 /// (CONCEPT:MEDULLA-KG.compute.leiden-community-detection) — see that module's doc for the exact
 /// guarantee (every returned community's induced subgraph is connected, the
 /// defect Traag, Waltman & van Eck 2019 prove plain Louvain does not avoid).

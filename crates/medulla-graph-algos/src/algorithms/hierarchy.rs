@@ -10,7 +10,7 @@ use medulla_graph_core::graph::GraphView;
 //
 // This delegates to `crate::graph_algos::leiden_hierarchy`, alongside the
 // `community_detection` facade's delegation to canonical
-// `crate::graph_algos::louvain`. It also reads `node_properties` (which the
+// `medulla_graph_community::louvain`. It also reads `node_properties` (which the
 // topology-only Louvain facade never needs) for label filtering and the
 // `top_node_types` summary, so it takes the SAME `GraphView` shape
 // `ComputeSimilarityEdges`/MST already read (`analysis_snapshot`, not

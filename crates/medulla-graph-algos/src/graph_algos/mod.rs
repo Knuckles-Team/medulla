@@ -52,13 +52,9 @@ pub mod analogy;
 pub mod astar;
 pub mod centrality;
 pub mod coloring;
-pub mod components;
-pub mod graph;
 pub mod impact;
 pub mod kcore;
 pub mod label_propagation;
-pub mod leiden;
-pub mod louvain;
 pub mod mincut;
 pub mod pagerank;
 pub mod positional;
@@ -79,15 +75,17 @@ pub use centrality::{
     ClosenessConfig, DegreeKind, EigenvectorConfig, EigenvectorResult,
 };
 pub use coloring::k1_coloring;
-pub use components::{strongly_connected_components, weakly_connected_components};
-pub use graph::AdjacencyGraph;
 pub use kcore::k_core;
 pub use label_propagation::{label_propagation, LabelPropagationConfig, LabelPropagationResult};
-pub use leiden::{
+pub use medulla_graph_community::components::{
+    strongly_connected_components, weakly_connected_components,
+};
+pub use medulla_graph_community::graph::AdjacencyGraph;
+pub use medulla_graph_community::leiden::{
     leiden, leiden_hierarchy, HierarchyLevel, LeidenConfig, LeidenHierarchy, LeidenResult,
     QualityFunction,
 };
-pub use louvain::{louvain, LouvainConfig, LouvainResult};
+pub use medulla_graph_community::louvain::{louvain, LouvainConfig, LouvainResult};
 pub use mincut::{stoer_wagner, MincutPartition};
 pub use pagerank::{pagerank, PageRankConfig, PageRankResult};
 pub use positional::{hyperedge_scores, positional_encodings, HyperedgeError};

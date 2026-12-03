@@ -1,8 +1,8 @@
-use super::super::graph::AdjacencyGraph;
 use super::{
     cosine_from_neighbors, jaccard_from_neighbors, neighbor_norm, neighbor_vec, prepared_neighbors,
     Direction, Metric, SimilarityPair,
 };
+use medulla_graph_community::graph::AdjacencyGraph;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::hash::Hash;

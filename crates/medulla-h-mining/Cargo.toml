@@ -32,6 +32,7 @@ medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-core = { path = "../medulla-core" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
+medulla-graph-community = { path = "../medulla-graph-community" }
 medulla-mining = { path = "../medulla-mining" }
 medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-mutation = { path = "../medulla-server-mutation" }

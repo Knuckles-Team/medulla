@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 /// at all. Checking every `DEADLINE_CHECK_STRIDE` nodes keeps the
 /// `Instant::now()` cost immeasurable next to the per-node neighbour-weight
 /// `HashMap` work while capping overshoot at that many node moves.
-pub(crate) const DEADLINE_CHECK_STRIDE: usize = 1024;
+pub const DEADLINE_CHECK_STRIDE: usize = 1024;
 
 /// Configuration for [`louvain`]. CONCEPT:MEDULLA-KG.compute.louvain-community-detection
 #[derive(Debug, Clone, Copy)]
@@ -122,7 +122,7 @@ where
     result
 }
 
-pub(crate) fn run_community<N, R, F, B>(
+pub fn run_community<N, R, F, B>(
     graph: &AdjacencyGraph<N>,
     configured_resolution: f64,
     partition: F,
@@ -216,7 +216,7 @@ fn run_louvain_level(
 /// What one multilevel (Louvain / Leiden) level decided: stop (out of time, no
 /// improvement, or the partition is already stable) or continue with the
 /// aggregated next-level adjacency.
-pub(crate) enum LevelStep {
+pub enum LevelStep {
     Stop,
     Continue {
         next_current: Vec<Vec<(usize, f64)>>,
@@ -229,7 +229,7 @@ pub(crate) enum LevelStep {
 /// into, and `2m`), then densify the final mapping. A graph with no edge
 /// weight is returned as all-singletons. Returns `(membership, deadline_hit)`,
 /// where `deadline_hit` is the OR of every level's reported expiry.
-pub(crate) fn multilevel_partition(
+pub fn multilevel_partition(
     base_adj: &[Vec<(usize, f64)>],
     max_levels: usize,
     mut run_level: impl FnMut(&[Vec<(usize, f64)>], &mut [usize], f64) -> (LevelStep, bool),
@@ -256,20 +256,20 @@ pub(crate) fn multilevel_partition(
 
 /// Starting state of a multilevel (Louvain / Leiden) run over a raw symmetric
 /// weighted adjacency.
-pub(crate) struct MultilevelStart {
+pub struct MultilevelStart {
     /// Total adjacency weight, `= 2m`.
-    pub(crate) m2: f64,
+    pub m2: f64,
     /// `node_to_super[o]` tracks which current-level super-node each ORIGINAL
     /// node maps to; updated after each level. Starts as the identity.
-    pub(crate) node_to_super: Vec<usize>,
+    pub node_to_super: Vec<usize>,
     /// The current level's (super-node) adjacency. Starts as `base_adj`.
-    pub(crate) current: Vec<Vec<(usize, f64)>>,
+    pub current: Vec<Vec<(usize, f64)>>,
 }
 
 /// The shared starting state of [`louvain_partition`] and [`super::leiden`]'s
 /// multilevel loops, or `None` when the graph has no edge weight at all
 /// (every node isolated, so there is nothing to coarsen).
-pub(crate) fn multilevel_start(base_adj: &[Vec<(usize, f64)>]) -> Option<MultilevelStart> {
+pub fn multilevel_start(base_adj: &[Vec<(usize, f64)>]) -> Option<MultilevelStart> {
     let m2: f64 = base_adj
         .iter()
         .flat_map(|row| row.iter().map(|(_, w)| *w))
@@ -284,9 +284,9 @@ pub(crate) fn multilevel_start(base_adj: &[Vec<(usize, f64)>]) -> Option<Multile
     })
 }
 
-/// Densify community ids into `0..k` in first-appearance order. `pub(crate)` —
+/// Densify community ids into `0..k` in first-appearance order. `pub` —
 /// shared with [`super::leiden`], which densifies its final membership the same way.
-pub(crate) fn densify_first_appearance(labels: &[usize]) -> Vec<usize> {
+pub fn densify_first_appearance(labels: &[usize]) -> Vec<usize> {
     let mut relabel: HashMap<usize, usize> = HashMap::new();
     let mut membership = vec![0usize; labels.len()];
     for (o, &c) in labels.iter().enumerate() {
@@ -304,11 +304,11 @@ pub(crate) fn densify_first_appearance(labels: &[usize]) -> Vec<usize> {
 /// far (always complete — every node carries a community at every instant) with
 /// `deadline_hit = true`.
 ///
-/// `pub(crate)` (not `pub`) — reused as-is by [`super::leiden`]'s outer per-level
+/// `pub` (not `pub`) — reused as-is by [`super::leiden`]'s outer per-level
 /// pass (identical unconstrained local-moving), which layers its own restricted
 /// refinement phase on top rather than re-deriving this routine. Threading the
 /// deadline HERE is what gives Leiden a wall-clock bound too.
-pub(crate) fn local_moving(
+pub fn local_moving(
     adj: &[Vec<(usize, f64)>],
     resolution: f64,
     m2: f64,
@@ -413,8 +413,8 @@ fn best_louvain_community(
 }
 
 /// Aggregate communities into super-nodes; edge weights between communities sum.
-/// `pub(crate)` — reused by [`super::leiden`] to aggregate by its refined partition.
-pub(crate) fn aggregate(
+/// `pub` — reused by [`super::leiden`] to aggregate by its refined partition.
+pub fn aggregate(
     adj: &[Vec<(usize, f64)>],
     comm: &[usize],
     n_comms: usize,
@@ -436,14 +436,10 @@ pub(crate) fn aggregate(
         .collect()
 }
 
-/// Modularity `Q = Σ_c [ in_c/2m − γ (Σtot_c/2m)² ]`. `pub(crate)` — reused by
+/// Modularity `Q = Σ_c [ in_c/2m − γ (Σtot_c/2m)² ]`. `pub` — reused by
 /// [`super::leiden`] to report its own final partition's modularity with the
 /// SAME formula, so the two algorithms' `Q` values are directly comparable.
-pub(crate) fn modularity_of(
-    adj: &[Vec<(usize, f64)>],
-    membership: &[usize],
-    resolution: f64,
-) -> f64 {
+pub fn modularity_of(adj: &[Vec<(usize, f64)>], membership: &[usize], resolution: f64) -> f64 {
     let m2: f64 = adj.iter().flat_map(|row| row.iter().map(|(_, w)| *w)).sum();
     if m2 <= 0.0 {
         return 0.0;
@@ -471,14 +467,14 @@ pub(crate) fn modularity_of(
 /// Deterministic visit order. `None` ⇒ ascending; `Some(seed)` ⇒ seeded
 /// Fisher–Yates using a splitmix64 stream (dependency-free, reproducible).
 ///
-/// `pub(crate)` (not `fn`-private) — reused verbatim by
+/// `pub` (not `fn`-private) — reused verbatim by
 /// [`super::leiden::local_moving`]'s quality-generic kernel (EH-283), which
 /// needs the SAME outer-pass visit order Louvain uses so the default
 /// (modularity, unrestricted) case stays bit-for-bit identical to this
 /// kernel's own pre-existing behaviour. Widening this one function's
 /// visibility (a pure additive, non-semantic change) is the dupehound-clean
 /// alternative to Leiden re-deriving its own byte-identical copy.
-pub(crate) fn visit_order(n: usize, seed: Option<u64>) -> Vec<usize> {
+pub fn visit_order(n: usize, seed: Option<u64>) -> Vec<usize> {
     let mut order: Vec<usize> = (0..n).collect();
     if let Some(seed) = seed {
         let mut rng = SplitMix64::new(seed);

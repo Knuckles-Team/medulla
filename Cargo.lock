@@ -5030,6 +5030,7 @@ dependencies = [
  "medulla-decision-statistical-types",
  "medulla-decision-types",
  "medulla-graph-algos",
+ "medulla-graph-community",
  "medulla-graph-core",
  "medulla-ingestion-types",
  "medulla-mutation-types",
@@ -5185,6 +5186,7 @@ dependencies = [
  "medulla-compute",
  "medulla-core",
  "medulla-graph-algos",
+ "medulla-graph-community",
  "medulla-graph-core",
  "medulla-index-types",
  "medulla-mining",
@@ -5598,6 +5600,7 @@ dependencies = [
  "medulla-finance-types",
  "medulla-geo",
  "medulla-graph-algos",
+ "medulla-graph-community",
  "medulla-graph-core",
  "medulla-graphql",
  "medulla-h-admin",
@@ -5947,6 +5950,7 @@ dependencies = [
  "criterion",
  "medulla-compute-assemble",
  "medulla-core",
+ "medulla-graph-community",
  "medulla-graph-core",
  "medulla-index-types",
  "medulla-kvcache",
@@ -5961,6 +5965,17 @@ dependencies = [
  "rmp-serde",
  "serde",
  "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "medulla-graph-community"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+ "medulla-compute-assemble",
+ "medulla-workspace-hack",
+ "petgraph",
  "tracing",
 ]
 
@@ -6878,6 +6893,7 @@ dependencies = [
  "medulla-epistemic",
  "medulla-exec",
  "medulla-graph-algos",
+ "medulla-graph-community",
  "medulla-graph-core",
  "medulla-h-query-read",
  "medulla-ingestion-types",
@@ -8593,6 +8609,7 @@ dependencies = [
  "medulla-federation",
  "medulla-finance-types",
  "medulla-graph-algos",
+ "medulla-graph-community",
  "medulla-graph-core",
  "medulla-graphql",
  "medulla-identity-core-types",

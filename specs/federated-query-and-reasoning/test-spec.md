@@ -655,7 +655,7 @@ Each row below names the test that proves it as `path::name`. State `exists` mea
 | MEDULLA-FEDERATED-QUERY-R060 | `tests/leiden_community_detection_served.rs::served_cpm_differs_from_modularity_on_the_same_graph` | exists |
 | MEDULLA-FEDERATED-QUERY-R061 | `crates/medulla-plan/src/uql/tests/contract.rs::dispatch_table_and_grammar_name_the_same_keywords` | exists |
 | MEDULLA-FEDERATED-QUERY-R062 | `crates/medulla-plan/tests/result_stream_memory.rs::million_row_scan_streams_with_flat_memory` | exists |
-| MEDULLA-FEDERATED-QUERY-R063 | `crates/medulla-graph-algos/src/graph_algos/leiden/stability.rs::highest_degree_names_are_stable_across_repeated_runs` | exists |
+| MEDULLA-FEDERATED-QUERY-R063 | `crates/medulla-graph-community/src/leiden/stability.rs::highest_degree_names_are_stable_across_repeated_runs` | exists |
 | MEDULLA-FEDERATED-QUERY-R064 | `crates/medulla-plan/src/uql/tests/lexing.rs::scientific_notation_and_exact_text` | exists |
 | MEDULLA-FEDERATED-QUERY-R065 | `tests/uql_dag_served.rs::served_dag_explain_and_profile_report_each_node` | exists |
 | MEDULLA-FEDERATED-QUERY-R066 | `tests/test_federated_query_file_size.py::test_sparql_evaluator_modules_are_within_file_size_limit` | exists |

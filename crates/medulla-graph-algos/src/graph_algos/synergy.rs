@@ -1,6 +1,6 @@
 //! Synergy bridges between communities (MEDULLA-FEDERATED-QUERY-R607.8).
 //!
-//! Communities come from the shared Leiden driver ([`super::leiden::leiden`]);
+//! Communities come from the shared Leiden driver ([`medulla_graph_community::leiden::leiden`]);
 //! community ids are the rank of each community's smallest member. A bridge
 //! node's neighbours touch at least 2 communities. Its score is the number of
 //! distinct communities touched times the share of its neighbour types that no
@@ -8,8 +8,8 @@
 //! neighbour of that type lies in it). Output is the top `k` bridges by score
 //! descending then node id.
 
-use super::leiden::{leiden, LeidenConfig};
 use super::AdjacencyGraph;
+use medulla_graph_community::leiden::{leiden, LeidenConfig};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// One synergy bridge; `communities` are community ids in ascending order.

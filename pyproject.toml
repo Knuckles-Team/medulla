@@ -399,6 +399,7 @@ units = [
   "medulla-federation",
   "medulla-finance-quant",
   "medulla-graph-algos",
+  "medulla-graph-community",
   "medulla-graphql",
   "medulla-jobs",
   "medulla-kernel",

@@ -2,7 +2,7 @@
 // undirected symmetrisation of the graph. Neo4j GDS `gds.triangleCount` /
 // `gds.localClusteringCoefficient` parity.
 
-use super::graph::AdjacencyGraph;
+use medulla_graph_community::graph::AdjacencyGraph;
 use std::hash::Hash;
 
 /// Per-node undirected neighbour lists, sorted (shared by both functions below).
