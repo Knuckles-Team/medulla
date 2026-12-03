@@ -19,7 +19,7 @@ pytestmark = pytest.mark.no_engine
 ROOT = Path(__file__).resolve().parents[1]
 
 
-# spec: MEDULLA-CONTRACT-R073.1
+# spec: MEDULLA-CONTRACT-R073, MEDULLA-CONTRACT-R073.1
 def test_workspace_crates_opt0_dependencies_opt1() -> None:
     text = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
     profiles = tomllib.loads(text)["profile"]
