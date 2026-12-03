@@ -224,6 +224,7 @@ fn build_pack(connector: &str, row: usize, ontology: &[u8]) -> (ConnectorPackInd
             name: "g9-boot-critical".to_string(),
             version: "1".to_string(),
         },
+        target_vocabulary: Vec::new(),
         catalog: McpCatalogSnapshotBinding {
             configuration_revision: 1,
             catalog_generation: 1,

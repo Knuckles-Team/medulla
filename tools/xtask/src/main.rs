@@ -17,6 +17,7 @@ mod fetch_server_binary;
 mod inject_server_binary;
 mod integration_baseline;
 mod mint_lease_call_sites;
+mod ontology_lineage;
 mod orphan_modules;
 mod p2_analytics_reasoning_architecture;
 mod p2_modality_architecture;
@@ -124,6 +125,15 @@ const CHECKS: &[Check] = &[
         run: mint_lease_call_sites::run,
         standalone: false,
         needs_git: false,
+    },
+    // MEDULLA-TYPED-PACKS-R818: generation is deterministic for a tree and its history, so a shallow
+    // clone checks the same way; `--out <dir>` writes the lineage into the built catalog output.
+    Check {
+        name: ontology_lineage::NAME,
+        summary: ontology_lineage::SUMMARY,
+        run: ontology_lineage::run,
+        standalone: false,
+        needs_git: true,
     },
     Check {
         name: orphan_modules::NAME,

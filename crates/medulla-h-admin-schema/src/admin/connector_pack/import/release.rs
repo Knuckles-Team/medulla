@@ -52,6 +52,14 @@ pub trait ClassUsage: Send + Sync {
         record_id: &str,
         classes: &BTreeSet<String>,
     ) -> Result<BTreeSet<String>, String>;
+
+    /// The terms each runtime ontology the tenant (or the importing principal) imported
+    /// declares, by ontology IRI (MEDULLA-TYPED-PACKS-R819.1).
+    fn tenant_ontologies(
+        &self,
+        tenant: &str,
+        principal: &str,
+    ) -> Result<super::target_vocabulary::TenantVocabularies, String>;
 }
 
 /// The served implementation (DECISIONS PACK-CLASS-IN-USE-IS-SCOPED-AND-INDEXED).
@@ -84,6 +92,8 @@ struct UsageCandidate {
     core: Option<Arc<medulla_graph_core::graph::GraphCore>>,
     /// Whether the resident core's material is complete.
     complete: bool,
+    /// The recorded owner of a resident graph.
+    owner: Option<String>,
 }
 
 impl GraphClassUsage {
@@ -99,7 +109,9 @@ impl GraphClassUsage {
             .list()
             .into_iter()
             .map(|(name, _)| {
-                let core = state.registry.get(&name).map(|entry| entry.core.clone());
+                let entry = state.registry.get(&name);
+                let owner = entry.as_ref().and_then(|entry| entry.owner.clone());
+                let core = entry.map(|entry| entry.core.clone());
                 let complete = core.is_some()
                     && state
                         .registry
@@ -109,6 +121,7 @@ impl GraphClassUsage {
                     name,
                     core,
                     complete,
+                    owner,
                 }
             })
             .collect();
@@ -195,6 +208,61 @@ fn durable_named(
 }
 
 impl ClassUsage for GraphClassUsage {
+    fn tenant_ontologies(
+        &self,
+        tenant: &str,
+        principal: &str,
+    ) -> Result<super::target_vocabulary::TenantVocabularies, String> {
+        let owned = medulla_identity_core_types::tenancy::TenantId::new(tenant)
+            .map(|id| medulla_identity_core_types::tenancy::tenant_graph(&id))
+            .map_err(|error| format!("tenant id is invalid: {error:?}"))?;
+        let (candidates, persistence) = self.candidates();
+        let mut found = super::target_vocabulary::TenantVocabularies::new();
+        for candidate in candidates {
+            let belongs = candidate.name == owned
+                || medulla_persistence::cost::tenant_of(&candidate.name) == tenant
+                || candidate
+                    .owner
+                    .as_deref()
+                    .is_some_and(|owner| owner == tenant || owner == principal);
+            let graph_fname = medulla_kernel::persist::sanitize(&candidate.name);
+            let sources = match (&candidate.core, &persistence) {
+                (Some(core), _) => core.schema_sources(),
+                (None, Some(backend)) => match backend.graph_catalog_schema_sources(&graph_fname)? {
+                    Some(sources) => sources,
+                    None => continue,
+                },
+                (None, None) => continue,
+            };
+            for source in sources.dynamic.values() {
+                let medulla_graph_core::graph::SchemaSourceOrigin::Ontology {
+                    ontology_iri,
+                    importer,
+                    ..
+                } = &source.origin
+                else {
+                    continue;
+                };
+                // A tenant's graph, or any graph holding an ontology the caller itself imported.
+                if !belongs && importer != principal {
+                    continue;
+                }
+                let Some(document) = source.ontology_ttl.as_deref() else {
+                    continue;
+                };
+                #[cfg(feature = "rdf")]
+                let terms = super::target_vocabulary::declared_terms(document)?;
+                #[cfg(not(feature = "rdf"))]
+                let terms = {
+                    let _ = document;
+                    std::collections::BTreeSet::new()
+                };
+                found.entry(ontology_iri.clone()).or_default().extend(terms);
+            }
+        }
+        Ok(found)
+    }
+
     fn classes_in_use(
         &self,
         tenant: &str,

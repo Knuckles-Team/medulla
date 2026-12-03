@@ -3,6 +3,7 @@
 @prefix bfo: <http://purl.obolibrary.org/obo/BFO_> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 # Spec-driven development pack (MEDULLA-SDLC-R014.5). Every class extends a
 # class that already rolls up to the core foundation; this document does not
@@ -10,115 +11,118 @@
 # PACK_CLASS_UNROOTED (`refuse_unrooted_pack_classes`).
 
 <https://knuckles-team.github.io/ontology/sdd-spec> a owl:Ontology ;
-    rdfs:label "Spec-driven development pack" ;
-    rdfs:comment "Classes and properties of the spec artifact graph: specs, rows, plan sections, tasks, contracts, checklist items, principles, goals, proposals, phases, release bundles and project modes." .
+    owl:versionIRI <https://knuckles-team.github.io/ontology/sdd-spec/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Spec-driven development pack"@en ;
+    rdfs:comment "Classes and properties of the spec artifact graph: specs, rows, plan sections, tasks, contracts, checklist items, principles, goals, proposals, phases, release bundles and project modes."@en .
 
 sddspec:SpecFolder a owl:Class ;
-    rdfs:label "Spec" ;
-    rdfs:comment "One feature spec directory: its requirements, plan, test spec and tasks." ;
+    rdfs:label "Spec"@en ;
+    rdfs:comment "One feature spec directory: its requirements, plan, test spec and tasks."@en ;
     rdfs:subClassOf :Specification .
 
 sddspec:RequirementRow a owl:Class ;
-    rdfs:label "Spec requirement" ;
-    rdfs:comment "One row of a spec requirements table." ;
+    rdfs:label "Spec requirement"@en ;
+    rdfs:comment "One row of a spec requirements table."@en ;
     rdfs:subClassOf :Requirement .
 
 sddspec:PlanSection a owl:Class ;
-    rdfs:label "Plan section" ;
-    rdfs:comment "One heading-delimited section of a plan." ;
+    rdfs:label "Plan section"@en ;
+    rdfs:comment "One heading-delimited section of a plan."@en ;
     rdfs:subClassOf :Specification .
 
 sddspec:PlanUnknown a owl:Class ;
-    rdfs:label "Plan unknown" ;
-    rdfs:comment "One unresolved item of a plan's Phase 0 section: a question still to research." ;
+    rdfs:label "Plan unknown"@en ;
+    rdfs:comment "One unresolved item of a plan's Phase 0 section: a question still to research."@en ;
     rdfs:subClassOf sddspec:PlanSection .
 
 sddspec:TaskLine a owl:Class ;
-    rdfs:label "Spec task" ;
-    rdfs:comment "One task line of a tasks file: T-id, parallel flag, story, row reference and ticked state." ;
+    rdfs:label "Spec task"@en ;
+    rdfs:comment "One task line of a tasks file: T-id, parallel flag, story, row reference and ticked state."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 sddspec:Contract a owl:Class ;
-    rdfs:label "Seam contract" ;
-    rdfs:comment "One hand-written cross-repository contract file: provider, consumer, wire shape, refusal codes." ;
+    rdfs:label "Seam contract"@en ;
+    rdfs:comment "One hand-written cross-repository contract file: provider, consumer, wire shape, refusal codes."@en ;
     rdfs:subClassOf :Specification .
 
 sddspec:ChecklistItem a owl:Class ;
-    rdfs:label "Checklist item" ;
-    rdfs:comment "One line of a spec checklist." ;
+    rdfs:label "Checklist item"@en ;
+    rdfs:comment "One line of a spec checklist."@en ;
     rdfs:subClassOf :Specification .
 
 sddspec:ConstitutionPrinciple a owl:Class ;
-    rdfs:label "Constitution principle" ;
-    rdfs:comment "One article of a repository constitution." ;
+    rdfs:label "Constitution principle"@en ;
+    rdfs:comment "One article of a repository constitution."@en ;
     rdfs:subClassOf :Principle .
 
 sddspec:DeliveryGoal a owl:Class ;
-    rdfs:label "Spec goal" ;
-    rdfs:comment "A goal that rows and bundles target." ;
+    rdfs:label "Spec goal"@en ;
+    rdfs:comment "A goal that rows and bundles target."@en ;
     rdfs:subClassOf :Goal .
 
 sddspec:Proposal a owl:Class ;
-    rdfs:label "Spec proposal" ;
-    rdfs:comment "A proposed change before it becomes rows." ;
+    rdfs:label "Spec proposal"@en ;
+    rdfs:comment "A proposed change before it becomes rows."@en ;
     rdfs:subClassOf :Specification .
 
 sddspec:DeliveryPhase a owl:Class ;
-    rdfs:label "Spec phase" ;
-    rdfs:comment "A delivery phase that rows serve." ;
+    rdfs:label "Spec phase"@en ;
+    rdfs:comment "A delivery phase that rows serve."@en ;
     rdfs:subClassOf :Phase .
 
 sddspec:ReleaseBundle a owl:Class ;
-    rdfs:label "Release bundle" ;
-    rdfs:comment "A set of rows that ship together." ;
+    rdfs:label "Release bundle"@en ;
+    rdfs:comment "A set of rows that ship together."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 sddspec:ProjectMode a owl:Class ;
-    rdfs:label "Project mode" ;
-    rdfs:comment "The delivery mode a project runs in." ;
+    rdfs:label "Project mode"@en ;
+    rdfs:comment "The delivery mode a project runs in."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 sddspec:dependsOn a owl:ObjectProperty ;
-    rdfs:label "depends on" ;
-    rdfs:comment "Links a spec record to a record it needs first." ;
+    rdfs:label "depends on"@en ;
+    rdfs:comment "Links a spec record to a record it needs first."@en ;
     rdfs:domain :Specification ;
     rdfs:range :Specification .
 
 sddspec:crossesSeam a owl:ObjectProperty ;
-    rdfs:label "crosses seam" ;
-    rdfs:comment "Links a spec record to the Contract that owns the seam it touches." ;
+    rdfs:label "crosses seam"@en ;
+    rdfs:comment "Links a spec record to the Contract that owns the seam it touches."@en ;
     rdfs:range sddspec:Contract .
 
 sddspec:servesPhase a owl:ObjectProperty ;
-    rdfs:label "serves phase" ;
+    rdfs:label "serves phase"@en ;
     rdfs:range sddspec:DeliveryPhase .
 
 sddspec:governedBy a owl:ObjectProperty ;
-    rdfs:label "governed by" ;
+    rdfs:label "governed by"@en ;
     rdfs:range sddspec:ConstitutionPrinciple .
 
 sddspec:inBundle a owl:ObjectProperty ;
-    rdfs:label "in bundle" ;
+    rdfs:label "in bundle"@en ;
     rdfs:range sddspec:ReleaseBundle .
 
 sddspec:targetsGoal a owl:ObjectProperty ;
-    rdfs:label "targets goal" ;
+    rdfs:label "targets goal"@en ;
     rdfs:range sddspec:DeliveryGoal .
 
 sddspec:forRow a owl:ObjectProperty ;
-    rdfs:label "for row" ;
-    rdfs:comment "Links a task line to the requirement row it carries out." ;
+    rdfs:label "for row"@en ;
+    rdfs:comment "Links a task line to the requirement row it carries out."@en ;
     rdfs:domain sddspec:TaskLine ;
     rdfs:range sddspec:RequirementRow .
 
 sddspec:inSection a owl:ObjectProperty ;
-    rdfs:label "in section" ;
-    rdfs:comment "Links a plan unknown to the plan section that holds it." ;
+    rdfs:label "in section"@en ;
+    rdfs:comment "Links a plan unknown to the plan section that holds it."@en ;
     rdfs:domain sddspec:PlanUnknown ;
     rdfs:range sddspec:PlanSection .
 
 sddspec:covers a owl:ObjectProperty ;
-    rdfs:label "covers" ;
-    rdfs:comment "Links a plan section to a requirement row its text names." ;
+    rdfs:label "covers"@en ;
+    rdfs:comment "Links a plan section to a requirement row its text names."@en ;
     rdfs:domain sddspec:PlanSection ;
     rdfs:range sddspec:RequirementRow .

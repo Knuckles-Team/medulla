@@ -412,6 +412,7 @@ pub(super) fn build_pack_with(tools: &[(&str, Option<u32>)]) -> (ConnectorPackIn
             name: "pack-feed-served-tests".to_string(),
             version: "1".to_string(),
         },
+        target_vocabulary: Vec::new(),
         catalog: McpCatalogSnapshotBinding {
             configuration_revision: 1,
             catalog_generation: 1,

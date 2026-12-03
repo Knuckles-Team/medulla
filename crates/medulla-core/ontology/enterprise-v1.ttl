@@ -9,16 +9,17 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :DataConnector rdfs:subClassOf :TechnologyLayer .
 
 :EAFactSheet a owl:Class ;
-    rdfs:label "EA Fact Sheet" ;
+    rdfs:label "EA Fact Sheet"@en ;
     rdfs:comment """A fact sheet from any Enterprise Architecture management tool.
 Natively represents Spotify Backstage software catalog components and standard
 ArchiMate model elements. Maps to ArchiMate elements for EA-tool interoperability.
 Concrete instances link to their source tool via :externalToolId and declare
-:providesCapability :EnterpriseArchitectureCapability.""" ;
+:providesCapability :EnterpriseArchitectureCapability."""@en ;
     rdfs:subClassOf :ArchiMateElement .
 
 :Goal rdfs:subClassOf :MotivationLayer .
@@ -26,11 +27,11 @@ Concrete instances link to their source tool via :externalToolId and declare
 :Principle rdfs:subClassOf :MotivationLayer .
 
 :ProcessModel a owl:Class ;
-    rdfs:label "Process Model" ;
+    rdfs:label "Process Model"@en ;
     rdfs:comment """A reference to a process model from any process mining or BPM tool.
 Natively represents BPMN 2.0 process flows and ArchiMate processes.
 Subclass of ProcessFlow for process mining and documentation integration.
-Concrete instances may link to a source tool via :externalToolId.""" ;
+Concrete instances may link to a source tool via :externalToolId."""@en ;
     rdfs:subClassOf :ProcessFlow .
 
 :Regulation rdfs:subClassOf :MotivationLayer .
@@ -42,69 +43,72 @@ Concrete instances may link to a source tool via :externalToolId.""" ;
 :Tool rdfs:subClassOf :ApplicationLayer .
 
 :alternativesTo a owl:ObjectProperty ;
-    rdfs:label "alternatives to" ;
-    rdfs:comment "Links an ADR to alternative decisions that were considered." ;
+    rdfs:label "alternatives to"@en ;
+    rdfs:comment "Links an ADR to alternative decisions that were considered."@en ;
     rdfs:domain :ArchitectureDecisionRecord ;
     rdfs:range :ArchitectureDecisionRecord .
 
 :complianceStatus a owl:DatatypeProperty ;
-    rdfs:label "compliance status" ;
-    rdfs:comment "Values: compliant, non-compliant, waived, pending-review." ;
+    rdfs:label "compliance status"@en ;
+    rdfs:comment "Values: compliant, non-compliant, waived, pending-review."@en ;
     rdfs:range xsd:string .
 
 :decidedBy a owl:ObjectProperty ;
-    rdfs:label "decided by" ;
-    rdfs:comment "The agent or authority that made/approved this decision." ;
+    rdfs:label "decided by"@en ;
+    rdfs:comment "The agent or authority that made/approved this decision."@en ;
     rdfs:domain :ArchitectureDecisionRecord ;
     rdfs:range :Agent .
 
 :effectiveDate a owl:DatatypeProperty ;
-    rdfs:label "effective date" ;
-    rdfs:comment "Date when this governance rule becomes active." ;
+    rdfs:label "effective date"@en ;
+    rdfs:comment "Date when this governance rule becomes active."@en ;
     rdfs:range xsd:date .
 
 :enforces a owl:ObjectProperty ;
-    rdfs:label "enforces" ;
-    rdfs:comment "Links a Policy to the constraint or rule it enforces." ;
+    rdfs:label "enforces"@en ;
+    rdfs:comment "Links a Policy to the constraint or rule it enforces."@en ;
     rdfs:domain :Policy .
 
 :expirationDate a owl:DatatypeProperty ;
-    rdfs:label "expiration date" ;
-    rdfs:comment "Date when this governance rule expires or must be renewed." ;
+    rdfs:label "expiration date"@en ;
+    rdfs:comment "Date when this governance rule expires or must be renewed."@en ;
     rdfs:range xsd:date .
 
 :externalToolId a owl:DatatypeProperty ;
-    rdfs:label "external tool ID" ;
+    rdfs:label "external tool ID"@en ;
     rdfs:comment """Identifier linking this KG node to an external tool instance.
 Examples: EA tool fact sheet ID, BPM tool process ID, issue tracker key.
-The concrete tool is identified by the node's domain property.""" ;
+The concrete tool is identified by the node's domain property."""@en ;
     rdfs:range xsd:string .
 
 :governanceDomain a owl:DatatypeProperty ;
-    rdfs:label "governance domain" ;
+    rdfs:label "governance domain"@en ;
     rdfs:comment """The enterprise domain this governance rule applies to.
-Examples: security, data-privacy, accessibility, performance.""" ;
+Examples: security, data-privacy, accessibility, performance."""@en ;
     rdfs:range xsd:string .
 
 :governedBy a owl:ObjectProperty ;
-    rdfs:label "governed by" ;
+    rdfs:label "governed by"@en ;
     rdfs:comment """Links any ArchiMate element to the Policy or Principle
-that governs its design and operation.""" .
+that governs its design and operation."""@en .
 
 :impactsConcept a owl:ObjectProperty ;
-    rdfs:label "impacts concept" ;
-    rdfs:comment "Links an ADR to the concepts it directly affects." ;
+    rdfs:label "impacts concept"@en ;
+    rdfs:comment "Links an ADR to the concepts it directly affects."@en ;
     rdfs:domain :ArchitectureDecisionRecord ;
     rdfs:range :Concept .
 
 :supersedes a owl:ObjectProperty,
         owl:TransitiveProperty ;
-    rdfs:label "supersedes" ;
+    rdfs:label "supersedes"@en ;
     rdfs:comment """Transitive: if ADR-C supersedes ADR-B supersedes ADR-A,
-then ADR-C supersedes ADR-A. Enables full decision lineage queries.""" .
+then ADR-C supersedes ADR-A. Enables full decision lineage queries."""@en .
 
 <https://knuckles-team.github.io/ontology/enterprise> a owl:Ontology ;
-    rdfs:label "Enterprise Architecture Governance Ontology" ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/enterprise/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Enterprise Architecture Governance Ontology"@en ;
     rdfs:comment """Enterprise-level governance, architecture decision records, and
 ArchiMate 3.2 metamodel alignment for centralized SPARQL federation.
 
@@ -115,7 +119,7 @@ deployments can consume via owl:imports. It covers:
 - Enterprise governance properties (Policy, Principle, Goal)
 - SHACL-ready governance constraints
 
-CONCEPT:KG-2.7 — Context Graph Architecture (Enterprise Core)""" .
+CONCEPT:KG-2.7 — Context Graph Architecture (Enterprise Core)"""@en .
 
 :Agent rdfs:subClassOf :ApplicationLayer .
 
@@ -126,69 +130,69 @@ CONCEPT:KG-2.7 — Context Graph Architecture (Enterprise Core)""" .
 :ProcessFlow rdfs:subClassOf :BusinessLayer .
 
 :BusinessLayer a owl:Class ;
-    rdfs:label "Business Layer" ;
+    rdfs:label "Business Layer"@en ;
     rdfs:comment """ArchiMate Business Layer — business services, processes, actors,
-roles, collaborations, and business rules.""" ;
+roles, collaborations, and business rules."""@en ;
     rdfs:subClassOf :ArchiMateElement .
 
 :StrategyLayer a owl:Class ;
-    rdfs:label "Strategy Layer" ;
+    rdfs:label "Strategy Layer"@en ;
     rdfs:comment """ArchiMate Strategy Layer — capabilities, courses of action,
-resources, and value streams.""" ;
+resources, and value streams."""@en ;
     rdfs:subClassOf :ArchiMateElement .
 
 :TechnologyLayer a owl:Class ;
-    rdfs:label "Technology Layer" ;
+    rdfs:label "Technology Layer"@en ;
     rdfs:comment """ArchiMate Technology Layer — nodes, devices, system software,
-infrastructure services, and artifacts.""" ;
+infrastructure services, and artifacts."""@en ;
     rdfs:subClassOf :ArchiMateElement .
 
 :ApplicationLayer a owl:Class ;
-    rdfs:label "Application Layer" ;
+    rdfs:label "Application Layer"@en ;
     rdfs:comment """ArchiMate Application Layer — application components, services,
-functions, interfaces, and data objects.""" ;
+functions, interfaces, and data objects."""@en ;
     rdfs:subClassOf :ArchiMateElement .
 
 :MotivationLayer a owl:Class ;
-    rdfs:label "Motivation Layer" ;
+    rdfs:label "Motivation Layer"@en ;
     rdfs:comment """ArchiMate Motivation Layer — stakeholders, drivers, goals,
-principles, requirements, and constraints.""" ;
+principles, requirements, and constraints."""@en ;
     rdfs:subClassOf :ArchiMateElement .
 
 :ArchiMateElement a owl:Class ;
-    rdfs:label "ArchiMate Element" ;
-    rdfs:comment "Root class for ArchiMate 3.2 metamodel element mappings." .
+    rdfs:label "ArchiMate Element"@en ;
+    rdfs:comment "Root class for ArchiMate 3.2 metamodel element mappings."@en .
 
 :ArchitectureDecisionRecord a owl:Class ;
-    rdfs:label "Architecture Decision Record" ;
+    rdfs:label "Architecture Decision Record"@en ;
     rdfs:comment """Queryable decision trace capturing who decided what, why,
 under what authority, and what alternatives were considered.
 Lifecycle: proposed → accepted → deprecated → superseded.
-ArchiMate: Strategy → CourseOfAction.""" ;
+ArchiMate: Strategy → CourseOfAction."""@en ;
     rdfs:subClassOf :StrategyLayer .
 
 :enterpriseSupersedes a owl:ObjectProperty ;
-    rdfs:label "supersedes (enterprise)" ;
-    rdfs:comment "The enterprise module's meaning of the shared kg:supersedes: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)." ;
+    rdfs:label "supersedes (enterprise)"@en ;
+    rdfs:comment "The enterprise module's meaning of the shared kg:supersedes: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)."@en ;
     rdfs:subPropertyOf :supersedes ;
     rdfs:domain :ArchitectureDecisionRecord ;
     rdfs:range :ArchitectureDecisionRecord .
 
 :factSheetType a owl:DatatypeProperty ;
-    rdfs:label "fact sheet type" ;
-    rdfs:comment "The type of an EA fact sheet." ;
+    rdfs:label "fact sheet type"@en ;
+    rdfs:comment "The type of an EA fact sheet."@en ;
     rdfs:domain :EAFactSheet ;
     rdfs:range xsd:string .
 
 :lifecyclePhase a owl:DatatypeProperty ;
-    rdfs:label "lifecycle phase" ;
-    rdfs:comment "The lifecycle phase of an EA fact sheet: plan, active, phaseOut or endOfLife." ;
+    rdfs:label "lifecycle phase"@en ;
+    rdfs:comment "The lifecycle phase of an EA fact sheet: plan, active, phaseOut or endOfLife."@en ;
     rdfs:domain :EAFactSheet ;
     rdfs:range xsd:string .
 
 :activeUserCount a owl:DatatypeProperty ;
-    rdfs:label "active user count" ;
-    rdfs:comment "The number of active users of an EA fact sheet's application." ;
+    rdfs:label "active user count"@en ;
+    rdfs:comment "The number of active users of an EA fact sheet's application."@en ;
     rdfs:domain :EAFactSheet ;
     rdfs:range xsd:integer .
 

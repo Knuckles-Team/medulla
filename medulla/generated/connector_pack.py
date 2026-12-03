@@ -59,6 +59,7 @@ class ConnectorPackIndex(BaseModel):
     schema_version: Annotated[int, Field(ge=0, le=65535)]
     server: PackEntry
     server_package_version: str
+    target_vocabulary: list[str] = Field(default_factory=list)
 
 
 class ConnectorPackOpStatus(BaseModel):

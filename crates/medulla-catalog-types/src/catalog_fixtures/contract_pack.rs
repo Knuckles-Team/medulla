@@ -137,6 +137,7 @@ pub fn index() -> ConnectorPackIndex {
             name: "agent-packages".to_string(),
             version: "0.9.0".to_string(),
         },
+        target_vocabulary: Vec::new(),
         catalog: McpCatalogSnapshotBinding {
             configuration_revision: 7,
             catalog_generation: 11,

@@ -335,6 +335,27 @@ fn entry_digests(index: &ConnectorPackIndex) -> Result<(Digest256, Vec<Digest256
     Ok((server, digests))
 }
 
+/// Framing domain of a pack's declared target vocabularies.
+pub const TARGET_VOCABULARY_DIGEST_DOMAIN: &[u8] = b"eg/cp-target-vocabulary/v1";
+
+/// The sorted, de-duplicated target vocabulary list as one field, or nothing when the pack lists
+/// none, so a pack that declares no vocabulary keeps its digest (MEDULLA-TYPED-PACKS-R819.1).
+fn target_vocabulary_digest(index: &ConnectorPackIndex) -> Option<Vec<u8>> {
+    if index.target_vocabulary.is_empty() {
+        return None;
+    }
+    let mut sorted: Vec<&str> = index.target_vocabulary.iter().map(String::as_str).collect();
+    sorted.sort_unstable();
+    sorted.dedup();
+    let parts: Vec<&[u8]> = sorted.iter().map(|v| v.as_bytes()).collect();
+    Some(
+        Digest256::framed(TARGET_VOCABULARY_DIGEST_DOMAIN, &parts)
+            .expect("a bounded vocabulary list fits digest framing")
+            .as_bytes()
+            .to_vec(),
+    )
+}
+
 /// The digest of a whole pack: its connector, its catalog binding, its server
 /// entry, and every other entry's digest in URI order.
 pub fn pack_digest(index: &ConnectorPackIndex) -> Result<Digest256, String> {
@@ -348,6 +369,10 @@ pub fn pack_digest(index: &ConnectorPackIndex) -> Result<Digest256, String> {
         &count,
     ];
     fields.extend(digests.iter().map(|digest| digest.as_bytes().as_slice()));
+    let vocabulary = target_vocabulary_digest(index);
+    if let Some(vocabulary) = &vocabulary {
+        fields.push(vocabulary.as_slice());
+    }
     Digest256::framed(PACK_DIGEST_DOMAIN, &fields)
 }
 
@@ -364,6 +389,10 @@ pub fn pack_content_digest(index: &ConnectorPackIndex) -> Result<Digest256, Stri
         &count,
     ];
     fields.extend(digests.iter().map(|digest| digest.as_bytes().as_slice()));
+    let vocabulary = target_vocabulary_digest(index);
+    if let Some(vocabulary) = &vocabulary {
+        fields.push(vocabulary.as_slice());
+    }
     Digest256::framed(PACK_CONTENT_DIGEST_DOMAIN, &fields)
 }
 

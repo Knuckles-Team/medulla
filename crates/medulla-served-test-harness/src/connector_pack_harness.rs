@@ -159,6 +159,7 @@ fn pack(connector: &str, streams: &[(&str, &str)]) -> (ConnectorPackIndex, Vec<u
             name: "connector-pack-served-tests".to_string(),
             version: "1".to_string(),
         },
+        target_vocabulary: Vec::new(),
         catalog: McpCatalogSnapshotBinding {
             configuration_revision: 1,
             catalog_generation: 1,

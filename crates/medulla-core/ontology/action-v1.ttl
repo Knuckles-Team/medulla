@@ -12,68 +12,72 @@
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :actsOn a owl:ObjectProperty ;
-    rdfs:label "acts on" ;
+    rdfs:label "acts on"@en ;
     rdfs:comment """Declares the ontology object class(es) an OntologyAction
 operates over (its noun targets).  e.g. a 'screen' action actsOn a
-FinancialInstrument; a 'search' action actsOn a Concept.""" ;
+FinancialInstrument; a 'search' action actsOn a Concept."""@en ;
     rdfs:domain :OntologyAction .
 
 :actsOnObject a owl:ObjectProperty ;
-    rdfs:label "acts on object" ;
-    rdfs:comment "Links an ActionInvocation to the concrete ontology object it operated on. prov:used." ;
+    rdfs:label "acts on object"@en ;
+    rdfs:comment "Links an ActionInvocation to the concrete ontology object it operated on. prov:used."@en ;
     rdfs:domain :ActionInvocation ;
     rdfs:seeAlso prov:used .
 
 :failureReason a owl:DatatypeProperty ;
-    rdfs:label "failure reason" ;
-    rdfs:comment "The human-readable reason an ActionInvocation failed (Stirling-PDF)." ;
+    rdfs:label "failure reason"@en ;
+    rdfs:comment "The human-readable reason an ActionInvocation failed (Stirling-PDF)."@en ;
     rdfs:domain :ActionInvocation ;
     rdfs:range xsd:string .
 
 :hasParameter a owl:ObjectProperty ;
-    rdfs:label "has parameter" ;
-    rdfs:comment "Links an OntologyAction to one of its ActionParameter inputs." ;
+    rdfs:label "has parameter"@en ;
+    rdfs:comment "Links an OntologyAction to one of its ActionParameter inputs."@en ;
     rdfs:domain :OntologyAction ;
     rdfs:range :ActionParameter .
 
 :invokedBy a owl:ObjectProperty ;
-    rdfs:label "invoked by" ;
-    rdfs:comment "Links an ActionInvocation to the Agent/actor that invoked it. prov:wasAssociatedWith." ;
+    rdfs:label "invoked by"@en ;
+    rdfs:comment "Links an ActionInvocation to the Agent/actor that invoked it. prov:wasAssociatedWith."@en ;
     rdfs:domain :ActionInvocation ;
     rdfs:range bfo:0000004 ;
     rdfs:seeAlso prov:wasAssociatedWith .
 
 :invokes a owl:ObjectProperty ;
-    rdfs:label "invokes" ;
-    rdfs:comment "Links an ActionInvocation to the OntologyAction it ran." ;
+    rdfs:label "invokes"@en ;
+    rdfs:comment "Links an ActionInvocation to the OntologyAction it ran."@en ;
     rdfs:domain :ActionInvocation ;
     rdfs:range :OntologyAction .
 
 :mayBeInvokedBy a owl:ObjectProperty ;
-    rdfs:label "may be invoked by" ;
+    rdfs:label "may be invoked by"@en ;
     rdfs:comment """Inferred eligibility: an OntologyAction `mayBeInvokedBy` an
 Agent when the action `requiresCapability` some ServiceCapability that the
 Agent `providesCapability` (i.e. the capability is `providedBy` the agent).
 Materialized via the property chain ( :requiresCapability :providedBy ) — the
 same Capability/Tool substrate that powers tool swappability (CONCEPT:KG-2.7).
 This is the OWL-substrate dividend: action authorization is *reasoned*, not
-hand-wired.""" ;
+hand-wired."""@en ;
     rdfs:domain :OntologyAction ;
     rdfs:range bfo:0000004 ;
     owl:propertyChainAxiom ( :requiresCapability :providedBy ) .
 
 :producesEffect a owl:DatatypeProperty ;
-    rdfs:label "produces effect" ;
+    rdfs:label "produces effect"@en ;
     rdfs:comment """The side-effect class of an OntologyAction: one of
 'read' (no mutation), 'mutation' (writes ontology state), or 'external'
-(calls an out-of-band system).  Drives audit/approval policy.""" ;
+(calls an out-of-band system).  Drives audit/approval policy."""@en ;
     rdfs:domain :OntologyAction ;
     rdfs:range xsd:string .
 
 <https://knuckles-team.github.io/ontology/action> a owl:Ontology ;
-    rdfs:label "Ontology Action System" ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/action/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Ontology Action System"@en ;
     rdfs:comment """CONCEPT:KG-2.25 — Ontology Action System.
 
 Defines first-class, governed *verbs* that operate over ontology objects: a
@@ -86,29 +90,29 @@ Reuses the Capability Abstraction Layer (CONCEPT:KG-2.7): an OntologyAction
 `requiresCapability` some ServiceCapability, and an Agent that
 `providesCapability` that same capability is inferred (via the
 `mayBeInvokedBy` property chain) to be eligible to invoke the action — the
-"for free" reasoned-eligibility payoff of the OWL substrate.""" ;
+"for free" reasoned-eligibility payoff of the OWL substrate."""@en ;
     owl:imports <https://knuckles-team.github.io/ontology/capability> .
 
 :ActionParameter a owl:Class ;
-    rdfs:label "Action Parameter" ;
-    rdfs:comment "A typed, optionally-required input parameter to an OntologyAction." ;
+    rdfs:label "Action Parameter"@en ;
+    rdfs:comment "A typed, optionally-required input parameter to an OntologyAction."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :ActionInvocation a owl:Class ;
-    rdfs:label "Action Invocation" ;
+    rdfs:label "Action Invocation"@en ;
     rdfs:comment """An audited record of a single OntologyAction invocation: the
 action invoked, the actor (invokedBy), the target object (actsOnObject), the
 authorization outcome/status, and a link to the audit entry.  BFO:Process,
-aligned to prov:Activity.""" ;
+aligned to prov:Activity."""@en ;
     rdfs:seeAlso prov:Activity ;
     rdfs:subClassOf bfo:0000015 .
 
 :OntologyAction a owl:Class ;
-    rdfs:label "Ontology Action" ;
+    rdfs:label "Ontology Action"@en ;
     rdfs:comment """A first-class, governed verb that operates on ontology
 objects.  Parameterized (hasParameter), permission-gated (requiresCapability),
 typed over the objects it operates on (actsOn), and carries an effect class
-(producesEffect: read | mutation | external).  BFO:Process / prov:Plan.""" ;
+(producesEffect: read | mutation | external).  BFO:Process / prov:Plan."""@en ;
     rdfs:seeAlso prov:Plan ;
     rdfs:subClassOf bfo:0000015 .
 
@@ -116,84 +120,84 @@ typed over the objects it operates on (actsOn), and carries an effect class
 # action, the facts it read at the version it read them, and the rules it applied.
 # A correction is a new record whose :causedBy names the corrected one.
 :ActionRecord a owl:Class ;
-    rdfs:label "Action Record" ;
-    rdfs:comment "An append-only record of one action: its kind, its actor, the facts it read and the rules it applied, each at the version and digest it was read at. No writer updates an ActionRecord node; a correction is a new record whose :causedBy names the corrected one (MEDULLA-DECISION-ENGINE-R869.1)." ;
+    rdfs:label "Action Record"@en ;
+    rdfs:comment "An append-only record of one action: its kind, its actor, the facts it read and the rules it applied, each at the version and digest it was read at. No writer updates an ActionRecord node; a correction is a new record whose :causedBy names the corrected one (MEDULLA-DECISION-ENGINE-R869.1)."@en ;
     rdfs:subClassOf :ActionInvocation,
         [ a owl:Restriction ;
             owl:onProperty :approvedBy ;
             owl:allValuesFrom :GateDecision ] .
 
 :FactUse a owl:Class ;
-    rdfs:label "Fact Use" ;
-    rdfs:comment "One fact read by one action: the node id, the graph version it was read at and the digest of its property blob at that version (MEDULLA-DECISION-ENGINE-R869.1)." ;
+    rdfs:label "Fact Use"@en ;
+    rdfs:comment "One fact read by one action: the node id, the graph version it was read at and the digest of its property blob at that version (MEDULLA-DECISION-ENGINE-R869.1)."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :RuleUse a owl:Class ;
-    rdfs:label "Rule Use" ;
-    rdfs:comment "One rule applied by one action: the rule node id, its version and its digest (MEDULLA-DECISION-ENGINE-R869.1)." ;
+    rdfs:label "Rule Use"@en ;
+    rdfs:comment "One rule applied by one action: the rule node id, its version and its digest (MEDULLA-DECISION-ENGINE-R869.1)."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :actionKind a owl:DatatypeProperty ;
-    rdfs:label "action kind" ;
-    rdfs:comment "The kind of an ActionRecord: tool_call, approval, filing, money_movement or publish." ;
+    rdfs:label "action kind"@en ;
+    rdfs:comment "The kind of an ActionRecord: tool_call, approval, filing, money_movement or publish."@en ;
     rdfs:domain :ActionRecord ;
     rdfs:range xsd:string .
 
 :actor a owl:ObjectProperty ;
-    rdfs:label "actor" ;
-    rdfs:comment "The node of the principal that took the action." ;
+    rdfs:label "actor"@en ;
+    rdfs:comment "The node of the principal that took the action."@en ;
     rdfs:domain :ActionRecord .
 
 :usedFact a owl:ObjectProperty ;
-    rdfs:label "used fact" ;
-    rdfs:comment "Links an ActionRecord to a FactUse it read." ;
+    rdfs:label "used fact"@en ;
+    rdfs:comment "Links an ActionRecord to a FactUse it read."@en ;
     rdfs:domain :ActionRecord ;
     rdfs:range :FactUse .
 
 :factNode a owl:DatatypeProperty ;
-    rdfs:label "fact node" ;
-    rdfs:comment "The node id of the fact, a string and not an edge, so a traversal never reaches the fact's current image." ;
+    rdfs:label "fact node"@en ;
+    rdfs:comment "The node id of the fact, a string and not an edge, so a traversal never reaches the fact's current image."@en ;
     rdfs:domain :FactUse ;
     rdfs:range xsd:string .
 
 :factRevision a owl:DatatypeProperty ;
-    rdfs:label "fact revision" ;
-    rdfs:comment "The graph version the action read the node at: the version GraphCore::node_properties_at answers." ;
+    rdfs:label "fact revision"@en ;
+    rdfs:comment "The graph version the action read the node at: the version GraphCore::node_properties_at answers."@en ;
     rdfs:domain :FactUse ;
     rdfs:range xsd:integer .
 
 :factDigest a owl:DatatypeProperty ;
-    rdfs:label "fact digest" ;
-    rdfs:comment "sha256: plus 64 lowercase hex of the SHA-256 over the node's msgpack property blob at that version." ;
+    rdfs:label "fact digest"@en ;
+    rdfs:comment "sha256: plus 64 lowercase hex of the SHA-256 over the node's msgpack property blob at that version."@en ;
     rdfs:domain :FactUse ;
     rdfs:range xsd:string .
 
 :usedRule a owl:ObjectProperty ;
-    rdfs:label "used rule" ;
-    rdfs:comment "Links an ActionRecord to a RuleUse it applied." ;
+    rdfs:label "used rule"@en ;
+    rdfs:comment "Links an ActionRecord to a RuleUse it applied."@en ;
     rdfs:domain :ActionRecord ;
     rdfs:range :RuleUse .
 
 :ruleNode a owl:DatatypeProperty ;
-    rdfs:label "rule node" ;
-    rdfs:comment "The node id of the rule." ;
+    rdfs:label "rule node"@en ;
+    rdfs:comment "The node id of the rule."@en ;
     rdfs:domain :RuleUse ;
     rdfs:range xsd:string .
 
 :causedBy a owl:ObjectProperty ;
-    rdfs:label "caused by" ;
-    rdfs:comment "Links an ActionRecord to an earlier ActionRecord; a correction names the record it corrects." ;
+    rdfs:label "caused by"@en ;
+    rdfs:comment "Links an ActionRecord to an earlier ActionRecord; a correction names the record it corrects."@en ;
     rdfs:domain :ActionRecord ;
     rdfs:range :ActionRecord .
 
 :actionOutcome a owl:DatatypeProperty ;
-    rdfs:label "action outcome" ;
-    rdfs:comment "The caller's outcome text for an ActionRecord." ;
+    rdfs:label "action outcome"@en ;
+    rdfs:comment "The caller's outcome text for an ActionRecord."@en ;
     rdfs:domain :ActionRecord ;
     rdfs:range xsd:string .
 
 :noInputs a owl:DatatypeProperty ;
-    rdfs:label "no inputs" ;
-    rdfs:comment "The stated reason an ActionRecord used no fact." ;
+    rdfs:label "no inputs"@en ;
+    rdfs:comment "The stated reason an ActionRecord used no fact."@en ;
     rdfs:domain :ActionRecord ;
     rdfs:range xsd:string .

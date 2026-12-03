@@ -465,6 +465,7 @@ pub(in crate::admin) fn build_pack_with_server(
             name: "pack-served-tests".to_string(),
             version: "1".to_string(),
         },
+        target_vocabulary: Vec::new(),
         catalog: McpCatalogSnapshotBinding {
             configuration_revision: 1,
             catalog_generation: 1,

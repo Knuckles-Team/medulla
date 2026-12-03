@@ -11,873 +11,877 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 <https://knuckles-team.github.io/ontology/infrastructure> a owl:Ontology ;
-    rdfs:label "Agent-Utilities Infrastructure Ontology" ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/infrastructure/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Agent-Utilities Infrastructure Ontology"@en ;
     rdfs:comment """
         Vendor-neutral infrastructure topology ontology covering compute,
         networking, routing, DNS, observability, and enterprise-scale
         data-centre constructs (racks, chassis, GPUs, fabric switches,
         power distribution, cooling).
-    """ .
+    """@en .
 
 :BladeServer a owl:Class ;
-    rdfs:label "Blade Server" ;
-    rdfs:comment "A blade compute node housed in a chassis." ;
+    rdfs:label "Blade Server"@en ;
+    rdfs:comment "A blade compute node housed in a chassis."@en ;
     rdfs:subClassOf kg:Machine .
 
 :Chassis a owl:Class ;
-    rdfs:label "Chassis" ;
-    rdfs:comment "A blade chassis housing multiple blade servers." ;
+    rdfs:label "Chassis"@en ;
+    rdfs:comment "A blade chassis housing multiple blade servers."@en ;
     rdfs:subClassOf bfo:0000030 .
 
 :ContainerImage a owl:Class ;
-    rdfs:label "Container Image" ;
+    rdfs:label "Container Image"@en ;
     rdfs:comment """An OCI container image repository tag-set, published from a
-:ContainerRegistry and contained by a :Repository namespace (CONCEPT:KG-2.155).""" ;
+:ContainerRegistry and contained by a :Repository namespace (CONCEPT:KG-2.155)."""@en ;
     rdfs:subClassOf bfo:0000031, kg:SoftwareComponent .
 
 :DDClient a owl:Class ;
-    rdfs:label "Dynamic DNS Client" ;
-    rdfs:comment "A dynamic DNS updater process." ;
+    rdfs:label "Dynamic DNS Client"@en ;
+    rdfs:comment "A dynamic DNS updater process."@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :Device a owl:Class ;
-    rdfs:label "Device" ;
-    rdfs:comment """A physical or logical device that groups one or more :Entity states.""" ;
+    rdfs:label "Device"@en ;
+    rdfs:comment """A physical or logical device that groups one or more :Entity states."""@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :DnsRecord a owl:Class ;
-    rdfs:label "DNS Record" ;
+    rdfs:label "DNS Record"@en ;
     rdfs:comment """A single resource record (A/AAAA/CNAME/TXT/…) part_of a :DnsZone
-(CONCEPT:KG-2.157).""" ;
+(CONCEPT:KG-2.157)."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :DnsZone a owl:Class ;
-    rdfs:label "DNS Zone" ;
-    rdfs:comment "An authoritative DNS zone served by a :DNSService (CONCEPT:KG-2.157)." ;
+    rdfs:label "DNS Zone"@en ;
+    rdfs:comment "An authoritative DNS zone served by a :DNSService (CONCEPT:KG-2.157)."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Endpoint a owl:Class ;
-    rdfs:label "Endpoint" ;
-    rdfs:comment "A single probed address/route of a :Service (URL, host:port) carrying up/down, latency, and status-code health signals." ;
+    rdfs:label "Endpoint"@en ;
+    rdfs:comment "A single probed address/route of a :Service (URL, host:port) carrying up/down, latency, and status-code health signals."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :Entity a owl:Class ;
-    rdfs:label "Home Assistant Entity" ;
+    rdfs:label "Home Assistant Entity"@en ;
     rdfs:comment """A device-platform entity (entity_id + state + attributes) that is
-part_of a :Device (CONCEPT:KG-2.160).""" ;
+part_of a :Device (CONCEPT:KG-2.160)."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :BehaviourObservation a owl:Class ;
-    rdfs:label "Behaviour Observation" ;
-    rdfs:comment "One entity's observed behaviour over one telemetry window (request volume, errors, error ratio, rate, latency percentiles), rolled up by EG from the logs, metrics and spans bound to that entity through declared resolution keys. Observation-class evidence: it carries its provenance (resolution rules, source streams/series/traces, per-kind signal counts, event-time span) and OBSERVES the entity; raw points stay in the time-series store (EH-408)." ;
+    rdfs:label "Behaviour Observation"@en ;
+    rdfs:comment "One entity's observed behaviour over one telemetry window (request volume, errors, error ratio, rate, latency percentiles), rolled up by EG from the logs, metrics and spans bound to that entity through declared resolution keys. Observation-class evidence: it carries its provenance (resolution rules, source streams/series/traces, per-kind signal counts, event-time span) and OBSERVES the entity; raw points stay in the time-series store (EH-408)."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :ConformanceViolation a owl:Class ;
-    rdfs:label "Conformance Violation" ;
-    rdfs:comment "A :BehaviourObservation that contradicts its entity's declared health: erroring or slow while declared healthy, or serving while declared retired. Cites the declaration it breaks and DERIVED_FROM the observation that breaks it (EH-409)." ;
+    rdfs:label "Conformance Violation"@en ;
+    rdfs:comment "A :BehaviourObservation that contradicts its entity's declared health: erroring or slow while declared healthy, or serving while declared retired. Cites the declaration it breaks and DERIVED_FROM the observation that breaks it (EH-409)."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :HealthAnomaly a owl:Class ;
-    rdfs:label "Health Anomaly" ;
-    rdfs:comment "An entity+signal observed drifting off its :HealthBaseline (above-baseline / saturated / a caller-defined systemic kind) — produced by the meristem harness." ;
+    rdfs:label "Health Anomaly"@en ;
+    rdfs:comment "An entity+signal observed drifting off its :HealthBaseline (above-baseline / saturated / a caller-defined systemic kind) — produced by the meristem harness."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :HealthBaseline a owl:Class ;
-    rdfs:label "Health Baseline" ;
-    rdfs:comment "An entity+signal's learned fingerprint (p50/p95, idle/load envelope, inertia) computed from its :HealthTrend history by the meristem harness — the reference for anomaly detection." ;
+    rdfs:label "Health Baseline"@en ;
+    rdfs:comment "An entity+signal's learned fingerprint (p50/p95, idle/load envelope, inertia) computed from its :HealthTrend history by the meristem harness — the reference for anomaly detection."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :HealthTrend a owl:Class ;
-    rdfs:label "Health Trend" ;
-    rdfs:comment "One distilled aggregate-window reading of a named signal on an entity (min/avg/max + avg control level + sample count) — the layer-agnostic generalization of fan-manager's :ThermalTrend, produced by the meristem harness." ;
+    rdfs:label "Health Trend"@en ;
+    rdfs:comment "One distilled aggregate-window reading of a named signal on an entity (min/avg/max + avg control level + sample count) — the layer-agnostic generalization of fan-manager's :ThermalTrend, produced by the meristem harness."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :OperatingSystem a owl:Class ;
-    rdfs:label "Operating System" ;
-    rdfs:comment "The OS instance (e.g. Ubuntu) running on a kg:Machine — the OS layer of the unified infrastructure model, producing CPU/mem/disk/load/update/log-error health signals." ;
+    rdfs:label "Operating System"@en ;
+    rdfs:comment "The OS instance (e.g. Ubuntu) running on a kg:Machine — the OS layer of the unified infrastructure model, producing CPU/mem/disk/load/update/log-error health signals."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :PlatformService a owl:Class ;
-    rdfs:label "Platform Service" ;
-    rdfs:comment "A software service or platform application deployed on our infrastructure." ;
+    rdfs:label "Platform Service"@en ;
+    rdfs:comment "A software service or platform application deployed on our infrastructure."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :Tunnel a owl:Class ;
-    rdfs:label "Tunnel" ;
+    rdfs:label "Tunnel"@en ;
     rdfs:comment """An SSH/proxy tunnel a kg:Machine connects via to reach an upstream
-(CONCEPT:KG-2.158).""" ;
+(CONCEPT:KG-2.158)."""@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :DeploymentWorkload a owl:Class ;
-    rdfs:label "Deployment" ;
-    rdfs:comment "A replicated-deployment controller: the :Workload controller that keeps a replica set of stateless :Pod replicas at its declared spec (producer: container-manager). EH-410: telemetry carrying its k8s.namespace.name + k8s.deployment.name binds to it as a :Workload." ;
+    rdfs:label "Deployment"@en ;
+    rdfs:comment "A replicated-deployment controller: the :Workload controller that keeps a replica set of stateless :Pod replicas at its declared spec (producer: container-manager). EH-410: telemetry carrying its k8s.namespace.name + k8s.deployment.name binds to it as a :Workload."@en ;
     rdfs:subClassOf :Workload .
 
 :K8sService a owl:Class ;
-    rdfs:label "Kubernetes Service" ;
-    rdfs:comment "A cluster service: the stable network identity in front of a set of :Pod replicas (producer: container-manager) -- a :Service of the service-health layer." ;
+    rdfs:label "Kubernetes Service"@en ;
+    rdfs:comment "A cluster service: the stable network identity in front of a set of :Pod replicas (producer: container-manager) -- a :Service of the service-health layer."@en ;
     rdfs:subClassOf :Service .
 
 :SwarmService a owl:Class ;
-    rdfs:label "Swarm Service" ;
-    rdfs:comment "A replicated container service with a routed virtual IP (producer: container-manager) -- a :Service of the service-health layer." ;
+    rdfs:label "Swarm Service"@en ;
+    rdfs:comment "A replicated container service with a routed virtual IP (producer: container-manager) -- a :Service of the service-health layer."@en ;
     rdfs:subClassOf :Service .
 
 :Workload a owl:Class ;
-    rdfs:label "Workload" ;
-    rdfs:comment "The desired-state controller owning a set of :Pod replicas (Deployment/StatefulSet/DaemonSet) — specializes the existing :ContainerStack for the orchestration layer." ;
+    rdfs:label "Workload"@en ;
+    rdfs:comment "The desired-state controller owning a set of :Pod replicas (Deployment/StatefulSet/DaemonSet) — specializes the existing :ContainerStack for the orchestration layer."@en ;
     rdfs:subClassOf :ContainerStack .
 
 :affectsEntity a owl:ObjectProperty ;
-    rdfs:label "affects entity" ;
-    rdfs:comment "Links a :HealthTrend, :HealthBaseline, :HealthAnomaly, or kg:Incident to the entity it concerns — deliberately polymorphic (the entity may be a kg:Machine, :Node, :Pod, :Workload, :Service, :Endpoint, :NetworkPath, :Tunnel, or :OperatingSystem, from any layer)." .
+    rdfs:label "affects entity"@en ;
+    rdfs:comment "Links a :HealthTrend, :HealthBaseline, :HealthAnomaly, or kg:Incident to the entity it concerns — deliberately polymorphic (the entity may be a kg:Machine, :Node, :Pod, :Workload, :Service, :Endpoint, :NetworkPath, :Tunnel, or :OperatingSystem, from any layer)."@en .
 
 :attachedStorage a owl:ObjectProperty ;
-    rdfs:label "attached storage" ;
+    rdfs:label "attached storage"@en ;
     rdfs:domain kg:Machine ;
     rdfs:range :StorageArray .
 
 :avg a owl:DatatypeProperty ;
-    rdfs:label "avg" ;
-    rdfs:comment "Mean signal value over a :HealthTrend window." ;
+    rdfs:label "avg"@en ;
+    rdfs:comment "Mean signal value over a :HealthTrend window."@en ;
     rdfs:range xsd:decimal .
 
 :avgControl a owl:DatatypeProperty ;
-    rdfs:label "avg control" ;
-    rdfs:comment "Mean level of the paired control signal (fan %, replica count, ...) over a :HealthTrend window or :HealthBaseline." ;
+    rdfs:label "avg control"@en ;
+    rdfs:comment "Mean level of the paired control signal (fan %, replica count, ...) over a :HealthTrend window or :HealthBaseline."@en ;
     rdfs:range xsd:decimal .
 
 :belongsToStack a owl:ObjectProperty ;
-    rdfs:label "belongs to stack" ;
+    rdfs:label "belongs to stack"@en ;
     rdfs:domain :Container ;
     rdfs:range :ContainerStack .
 
 :bootstrappedBy a owl:ObjectProperty ;
-    rdfs:label "bootstrapped by" ;
-    rdfs:comment "Links deployed services to the DeploymentManifest that created them." ;
+    rdfs:label "bootstrapped by"@en ;
+    rdfs:comment "Links deployed services to the DeploymentManifest that created them."@en ;
     rdfs:domain :Container ;
     rdfs:range :DeploymentManifest .
 
 :buildsImageFor a owl:ObjectProperty ;
-    rdfs:label "builds image for" ;
+    rdfs:label "builds image for"@en ;
     rdfs:domain :ContainerRegistry ;
     rdfs:range :PlatformService .
 
 :capacityTb a owl:DatatypeProperty ;
-    rdfs:label "storage capacity (TB)" ;
+    rdfs:label "storage capacity (TB)"@en ;
     rdfs:domain :StorageArray ;
     rdfs:range xsd:float .
 
 :cidr a owl:DatatypeProperty ;
-    rdfs:label "CIDR block" ;
+    rdfs:label "CIDR block"@en ;
     rdfs:domain :NetworkSubnet ;
     rdfs:range xsd:string .
 
 :connectedToFabric a owl:ObjectProperty ;
-    rdfs:label "connected to fabric" ;
+    rdfs:label "connected to fabric"@en ;
     rdfs:domain kg:Machine ;
     rdfs:range :FabricSwitch .
 
 :connects a owl:ObjectProperty ;
-    rdfs:label "connects" ;
-    rdfs:comment "Links a :NetworkPath to each kg:Machine (or :Tunnel) endpoint it traverses." ;
+    rdfs:label "connects"@en ;
+    rdfs:comment "Links a :NetworkPath to each kg:Machine (or :Tunnel) endpoint it traverses."@en ;
     rdfs:domain :NetworkPath .
 
 :connectsVia a owl:ObjectProperty ;
-    rdfs:label "connects via" ;
+    rdfs:label "connects via"@en ;
     rdfs:domain kg:Machine ;
     rdfs:range :VPNTunnel .
 
 :cooledBy a owl:ObjectProperty ;
-    rdfs:label "cooled by" ;
+    rdfs:label "cooled by"@en ;
     rdfs:domain :Rack ;
     rdfs:range :CoolingUnit .
 
 :dependsOn a owl:ObjectProperty ;
-    rdfs:label "depends on" ;
-    rdfs:comment "Links a :Service to another :Service it depends on, for blast-radius reasoning." ;
+    rdfs:label "depends on"@en ;
+    rdfs:comment "Links a :Service to another :Service it depends on, for blast-radius reasoning."@en ;
     rdfs:domain :Service ;
     rdfs:range :Service .
 
 :deployedInPhase a owl:ObjectProperty ;
-    rdfs:label "deployed in phase" ;
-    rdfs:comment "Links a Container or PlatformService to the phase it was deployed in." ;
+    rdfs:label "deployed in phase"@en ;
+    rdfs:comment "Links a Container or PlatformService to the phase it was deployed in."@en ;
     rdfs:domain :Container ;
     rdfs:range :DeploymentPhase .
 
 :deployedOn a owl:ObjectProperty ;
-    rdfs:label "deployed on" ;
-    rdfs:comment "Links a platform service to its container stack." ;
+    rdfs:label "deployed on"@en ;
+    rdfs:comment "Links a platform service to its container stack."@en ;
     rdfs:domain :PlatformService ;
     rdfs:range :ContainerStack .
 
 :deploymentProfile a owl:DatatypeProperty ;
-    rdfs:label "deployment profile" ;
-    rdfs:comment "Values: tiny, single-node-prod, enterprise." ;
+    rdfs:label "deployment profile"@en ;
+    rdfs:comment "Values: tiny, single-node-prod, enterprise."@en ;
     rdfs:domain :DeploymentManifest ;
     rdfs:range xsd:string .
 
 :deploymentTimestamp a owl:DatatypeProperty ;
-    rdfs:label "deployment timestamp" ;
+    rdfs:label "deployment timestamp"@en ;
     rdfs:domain :DeploymentManifest ;
     rdfs:range xsd:dateTime .
 
 :dnsDomain a owl:DatatypeProperty ;
-    rdfs:label "DNS domain" ;
-    rdfs:comment "Base domain for service DNS routing (for example, a configured test or private DNS zone)." ;
+    rdfs:label "DNS domain"@en ;
+    rdfs:comment "Base domain for service DNS routing (for example, a configured test or private DNS zone)."@en ;
     rdfs:domain :DeploymentManifest ;
     rdfs:range xsd:string .
 
 :dnsType a owl:DatatypeProperty ;
-    rdfs:label "DNS type" ;
+    rdfs:label "DNS type"@en ;
     rdfs:domain :DNSService ;
     rdfs:range xsd:string .
 
 :entity a owl:DatatypeProperty ;
-    rdfs:label "entity" ;
-    rdfs:comment "The id of the entity a :HealthTrend/:HealthBaseline/:HealthAnomaly was observed on (mirrors the :affectsEntity edge as a flat, queryable string)." ;
+    rdfs:label "entity"@en ;
+    rdfs:comment "The id of the entity a :HealthTrend/:HealthBaseline/:HealthAnomaly was observed on (mirrors the :affectsEntity edge as a flat, queryable string)."@en ;
     rdfs:range xsd:string .
 
 :expected a owl:DatatypeProperty ;
-    rdfs:label "expected" ;
-    rdfs:comment "The baseline p50 a :HealthAnomaly was compared against." ;
+    rdfs:label "expected"@en ;
+    rdfs:comment "The baseline p50 a :HealthAnomaly was compared against."@en ;
     rdfs:range xsd:decimal .
 
 :exportsMetricsTo a owl:ObjectProperty ;
-    rdfs:label "exports metrics to" ;
+    rdfs:label "exports metrics to"@en ;
     rdfs:domain :MetricsExporter ;
     rdfs:range :ObservabilityStack .
 
 :gpuAvailable a owl:DatatypeProperty ;
-    rdfs:label "GPU available" ;
+    rdfs:label "GPU available"@en ;
     rdfs:domain :DeploymentManifest ;
     rdfs:range xsd:boolean .
 
 :hasAccelerator a owl:ObjectProperty ;
-    rdfs:label "has accelerator" ;
+    rdfs:label "has accelerator"@en ;
     rdfs:domain kg:Machine ;
     rdfs:range kg:Accelerator .
 
 :hasPhase a owl:ObjectProperty ;
-    rdfs:label "has phase" ;
-    rdfs:comment "Links a DeploymentManifest to its constituent phases." ;
+    rdfs:label "has phase"@en ;
+    rdfs:comment "Links a DeploymentManifest to its constituent phases."@en ;
     rdfs:domain :DeploymentManifest ;
     rdfs:range :DeploymentPhase .
 
 :hostedBy a owl:ObjectProperty ;
-    rdfs:label "hosted by" ;
-    rdfs:comment "Links a :Service to the :Pod (or :Workload) that hosts it." ;
+    rdfs:label "hosted by"@en ;
+    rdfs:comment "Links a :Service to the :Pod (or :Workload) that hosts it."@en ;
     rdfs:domain :Service .
 
 :inertia a owl:DatatypeProperty ;
-    rdfs:label "inertia" ;
-    rdfs:comment "|signal per control-unit| slope of a :HealthBaseline — how much a control step actually moves the signal." ;
+    rdfs:label "inertia"@en ;
+    rdfs:comment "|signal per control-unit| slope of a :HealthBaseline — how much a control step actually moves the signal."@en ;
     rdfs:range xsd:decimal .
 
 :isHost a owl:ObjectProperty ;
-    rdfs:label "is host" ;
-    rdfs:comment "Links an orchestration :Node to the physical/reachable kg:Machine it runs on." ;
+    rdfs:label "is host"@en ;
+    rdfs:comment "Links an orchestration :Node to the physical/reachable kg:Machine it runs on."@en ;
     rdfs:domain :Node ;
     rdfs:range kg:Machine .
 
 :kind a owl:DatatypeProperty ;
-    rdfs:label "kind" ;
-    rdfs:comment "Category of a :HealthAnomaly (above-baseline, saturated, or a caller-defined systemic kind) or an kg:Incident's synthesized cause." ;
+    rdfs:label "kind"@en ;
+    rdfs:comment "Category of a :HealthAnomaly (above-baseline, saturated, or a caller-defined systemic kind) or an kg:Incident's synthesized cause."@en ;
     rdfs:range xsd:string .
 
 :layer a owl:DatatypeProperty ;
-    rdfs:label "layer" ;
-    rdfs:comment "Which layer of the unified infrastructure model a :HealthTrend/:HealthBaseline/:HealthAnomaly belongs to: hardware, os, orchestration, service, or network." ;
+    rdfs:label "layer"@en ;
+    rdfs:comment "Which layer of the unified infrastructure model a :HealthTrend/:HealthBaseline/:HealthAnomaly belongs to: hardware, os, orchestration, service, or network."@en ;
     rdfs:range xsd:string .
 
 :managesDNSFor a owl:ObjectProperty ;
-    rdfs:label "manages DNS for" ;
+    rdfs:label "manages DNS for"@en ;
     rdfs:domain :DNSService ;
     rdfs:range :NetworkSubnet .
 
 :max a owl:DatatypeProperty ;
-    rdfs:label "max" ;
-    rdfs:comment "Maximum signal value over a :HealthTrend window." ;
+    rdfs:label "max"@en ;
+    rdfs:comment "Maximum signal value over a :HealthTrend window."@en ;
     rdfs:range xsd:decimal .
 
 :maxEnv a owl:DatatypeProperty ;
-    rdfs:label "max envelope" ;
-    rdfs:comment "Observed load/ceiling value of a :HealthBaseline's signal distribution." ;
+    rdfs:label "max envelope"@en ;
+    rdfs:comment "Observed load/ceiling value of a :HealthBaseline's signal distribution."@en ;
     rdfs:range xsd:decimal .
 
 :mcpEndpointUrl a owl:DatatypeProperty ;
-    rdfs:label "MCP endpoint URL" ;
-    rdfs:comment "The streamable-http URL for an MCP server container." ;
+    rdfs:label "MCP endpoint URL"@en ;
+    rdfs:comment "The streamable-http URL for an MCP server container."@en ;
     rdfs:domain :MCPServerDeployment ;
     rdfs:range xsd:anyURI .
 
 :min a owl:DatatypeProperty ;
-    rdfs:label "min" ;
-    rdfs:comment "Minimum signal value over a :HealthTrend window." ;
+    rdfs:label "min"@en ;
+    rdfs:comment "Minimum signal value over a :HealthTrend window."@en ;
     rdfs:range xsd:decimal .
 
 :minEnv a owl:DatatypeProperty ;
-    rdfs:label "min envelope" ;
-    rdfs:comment "Observed idle/floor value of a :HealthBaseline's signal distribution." ;
+    rdfs:label "min envelope"@en ;
+    rdfs:comment "Observed idle/floor value of a :HealthBaseline's signal distribution."@en ;
     rdfs:range xsd:decimal .
 
 :monitors a owl:ObjectProperty ;
-    rdfs:label "monitors" ;
+    rdfs:label "monitors"@en ;
     rdfs:domain :ObservabilityStack ;
     rdfs:range :PlatformService .
 
 :mountedIn a owl:ObjectProperty ;
-    rdfs:label "mounted in" ;
+    rdfs:label "mounted in"@en ;
     rdfs:domain kg:Machine ;
     rdfs:range :Rack .
 
 :observed a owl:DatatypeProperty ;
-    rdfs:label "observed" ;
-    rdfs:comment "The recent-window observed signal value of a :HealthAnomaly." ;
+    rdfs:label "observed"@en ;
+    rdfs:comment "The recent-window observed signal value of a :HealthAnomaly."@en ;
     rdfs:range xsd:decimal .
 
 :observedAt a owl:DatatypeProperty ;
-    rdfs:label "observed at" ;
-    rdfs:comment "UTC timestamp at which a :HealthTrend/:HealthBaseline/:HealthAnomaly/:Incident was recorded (timeseries key)." ;
+    rdfs:label "observed at"@en ;
+    rdfs:comment "UTC timestamp at which a :HealthTrend/:HealthBaseline/:HealthAnomaly/:Incident was recorded (timeseries key)."@en ;
     rdfs:range xsd:dateTime .
 
 :p50 a owl:DatatypeProperty ;
-    rdfs:label "p50" ;
-    rdfs:comment "Median signal value of a :HealthBaseline." ;
+    rdfs:label "p50"@en ;
+    rdfs:comment "Median signal value of a :HealthBaseline."@en ;
     rdfs:range xsd:decimal .
 
 :p95 a owl:DatatypeProperty ;
-    rdfs:label "p95" ;
-    rdfs:comment "95th-percentile signal value of a :HealthBaseline (the realistic upper envelope)." ;
+    rdfs:label "p95"@en ;
+    rdfs:comment "95th-percentile signal value of a :HealthBaseline (the realistic upper envelope)."@en ;
     rdfs:range xsd:decimal .
 
 :phaseTier a owl:DatatypeProperty ;
-    rdfs:label "phase tier" ;
-    rdfs:comment "Tier number: 0 (core infra), 1 (platform services), 2 (MCP servers)." ;
+    rdfs:label "phase tier"@en ;
+    rdfs:comment "Tier number: 0 (core infra), 1 (platform services), 2 (MCP servers)."@en ;
     rdfs:domain :DeploymentPhase ;
     rdfs:range xsd:integer .
 
 :poweredBy a owl:ObjectProperty ;
-    rdfs:label "powered by" ;
+    rdfs:label "powered by"@en ;
     rdfs:domain :Rack ;
     rdfs:range :PowerDistribution .
 
 :prerequisiteVersion a owl:DatatypeProperty ;
-    rdfs:label "prerequisite version" ;
-    rdfs:comment "Installed version of the prerequisite (Docker 24.0.7, Python 3.11.4)." ;
+    rdfs:label "prerequisite version"@en ;
+    rdfs:comment "Installed version of the prerequisite (Docker 24.0.7, Python 3.11.4)."@en ;
     rdfs:domain :DeploymentPrerequisite ;
     rdfs:range xsd:string .
 
 :proxyType a owl:DatatypeProperty ;
-    rdfs:label "proxy type" ;
+    rdfs:label "proxy type"@en ;
     rdfs:domain :ReverseProxy ;
     rdfs:range xsd:string .
 
 :requiresPrerequisite a owl:ObjectProperty ;
-    rdfs:label "requires prerequisite" ;
-    rdfs:comment "Links a DeploymentPhase to the prerequisites it needs." ;
+    rdfs:label "requires prerequisite"@en ;
+    rdfs:comment "Links a DeploymentPhase to the prerequisites it needs."@en ;
     rdfs:domain :DeploymentPhase ;
     rdfs:range :DeploymentPrerequisite .
 
 :resolvesDNSFor a owl:ObjectProperty ;
-    rdfs:label "resolves DNS for" ;
+    rdfs:label "resolves DNS for"@en ;
     rdfs:domain :DNSRewrite ;
     rdfs:range :PlatformService .
 
 :routesTo a owl:ObjectProperty ;
-    rdfs:label "routes to" ;
+    rdfs:label "routes to"@en ;
     rdfs:domain :ProxyRoute ;
     rdfs:range :PlatformService .
 
 :scheduledBy a owl:ObjectProperty ;
-    rdfs:label "scheduled by" ;
-    rdfs:comment "Links a :Pod to the :Workload whose controller scheduled it. A Pod is not a Workload; this relation is how a Pod's observed behaviour also rolls up to its Workload (EH-408)." ;
+    rdfs:label "scheduled by"@en ;
+    rdfs:comment "Links a :Pod to the :Workload whose controller scheduled it. A Pod is not a Workload; this relation is how a Pod's observed behaviour also rolls up to its Workload (EH-408)."@en ;
     rdfs:domain :Pod ;
     rdfs:range :Workload .
 
 :runsOn a owl:ObjectProperty ;
-    rdfs:label "runs on" ;
-    rdfs:comment "Links a container or service to its host hardware." ;
+    rdfs:label "runs on"@en ;
+    rdfs:comment "Links a container or service to its host hardware."@en ;
     rdfs:range kg:Machine .
 
 :runtime a owl:DatatypeProperty ;
-    rdfs:label "container runtime" ;
-    rdfs:comment "Container engine: docker, podman, containerd, cri-o." ;
+    rdfs:label "container runtime"@en ;
+    rdfs:comment "Container engine: docker, podman, containerd, cri-o."@en ;
     rdfs:domain :Container ;
     rdfs:range xsd:string .
 
 :samples a owl:DatatypeProperty ;
-    rdfs:label "samples" ;
-    rdfs:comment "Number of raw samples distilled into a :HealthTrend window." ;
+    rdfs:label "samples"@en ;
+    rdfs:comment "Number of raw samples distilled into a :HealthTrend window."@en ;
     rdfs:range xsd:integer .
 
 :servesEndpoint a owl:ObjectProperty ;
-    rdfs:label "serves endpoint" ;
-    rdfs:comment "Links an MCPServerDeployment to the PlatformService it exposes." ;
+    rdfs:label "serves endpoint"@en ;
+    rdfs:comment "Links an MCPServerDeployment to the PlatformService it exposes."@en ;
     rdfs:domain :MCPServerDeployment ;
     rdfs:range :PlatformService .
 
 :serviceCount a owl:DatatypeProperty ;
-    rdfs:label "service count" ;
-    rdfs:comment "Total number of services deployed in this manifest." ;
+    rdfs:label "service count"@en ;
+    rdfs:comment "Total number of services deployed in this manifest."@en ;
     rdfs:domain :DeploymentManifest ;
     rdfs:range xsd:integer .
 
 :signal a owl:DatatypeProperty ;
-    rdfs:label "signal" ;
-    rdfs:comment "The named numeric signal a :HealthTrend/:HealthBaseline/:HealthAnomaly measures (e.g. cpu_temp_c, disk_pct, load1, latency_ms, restart_count)." ;
+    rdfs:label "signal"@en ;
+    rdfs:comment "The named numeric signal a :HealthTrend/:HealthBaseline/:HealthAnomaly measures (e.g. cpu_temp_c, disk_pct, load1, latency_ms, restart_count)."@en ;
     rdfs:range xsd:string .
 
 :summary a owl:DatatypeProperty ;
-    rdfs:label "summary" ;
-    rdfs:comment "Human-readable synthesis of an kg:Incident's cross-layer cause." ;
+    rdfs:label "summary"@en ;
+    rdfs:comment "Human-readable synthesis of an kg:Incident's cross-layer cause."@en ;
     rdfs:range xsd:string .
 
 :targetHost a owl:DatatypeProperty ;
-    rdfs:label "target host" ;
-    rdfs:comment "Hostname or IP of the deployment target." ;
+    rdfs:label "target host"@en ;
+    rdfs:comment "Hostname or IP of the deployment target."@en ;
     rdfs:domain :DeploymentManifest ;
     rdfs:range xsd:string .
 
 :transitionedTo a owl:ObjectProperty ;
-    rdfs:label "transitioned to" ;
+    rdfs:label "transitioned to"@en ;
     rdfs:comment """Records the transition from one deployment management phase
-to another (e.g., from direct container management to orchestrator-managed).""" ;
+to another (e.g., from direct container management to orchestrator-managed)."""@en ;
     rdfs:domain :DeploymentPhase ;
     rdfs:range :DeploymentPhase .
 
 :uCapacity a owl:DatatypeProperty ;
-    rdfs:label "rack U capacity" ;
+    rdfs:label "rack U capacity"@en ;
     rdfs:domain :Rack ;
     rdfs:range xsd:integer .
 
 :usesProfile a owl:ObjectProperty ;
-    rdfs:label "uses profile" ;
-    rdfs:comment "Links a DeploymentManifest to the profile template it follows." ;
+    rdfs:label "uses profile"@en ;
+    rdfs:comment "Links a DeploymentManifest to the profile template it follows."@en ;
     rdfs:domain :DeploymentManifest ;
     rdfs:range :DeploymentProfile .
 
 :vramGb a owl:DatatypeProperty ;
-    rdfs:label "VRAM (GB)" ;
+    rdfs:label "VRAM (GB)"@en ;
     rdfs:domain kg:Accelerator ;
     rdfs:range xsd:float .
 
 :windowS a owl:DatatypeProperty ;
-    rdfs:label "window (s)" ;
-    rdfs:comment "Aggregate-window length in seconds of a :HealthTrend." ;
+    rdfs:label "window (s)"@en ;
+    rdfs:comment "Aggregate-window length in seconds of a :HealthTrend."@en ;
     rdfs:range xsd:integer .
 
 :windows a owl:DatatypeProperty ;
-    rdfs:label "windows" ;
-    rdfs:comment "Number of :HealthTrend windows folded into a :HealthBaseline." ;
+    rdfs:label "windows"@en ;
+    rdfs:comment "Number of :HealthTrend windows folded into a :HealthBaseline."@en ;
     rdfs:range xsd:integer .
 
 :zscore a owl:DatatypeProperty ;
-    rdfs:label "z score" ;
-    rdfs:comment "How many baseline standard-spreads a :HealthAnomaly's observed value sits above p50." ;
+    rdfs:label "z score"@en ;
+    rdfs:comment "How many baseline standard-spreads a :HealthAnomaly's observed value sits above p50."@en ;
     rdfs:range xsd:decimal .
 
 :temperatureCelsius a owl:DatatypeProperty ;
-    rdfs:label "temperature (Celsius)" ;
-    rdfs:comment "A host's current temperature reading in Celsius." ;
+    rdfs:label "temperature (Celsius)"@en ;
+    rdfs:comment "A host's current temperature reading in Celsius."@en ;
     rdfs:domain kg:Machine ;
     rdfs:range xsd:decimal .
 
 :temperatureLimitCelsius a owl:DatatypeProperty ;
-    rdfs:label "temperature limit (Celsius)" ;
-    rdfs:comment "The declared ceiling a host's temperature must not exceed. The limit is stated as data on the host, never hard-coded in a query." ;
+    rdfs:label "temperature limit (Celsius)"@en ;
+    rdfs:comment "The declared ceiling a host's temperature must not exceed. The limit is stated as data on the host, never hard-coded in a query."@en ;
     rdfs:domain kg:Machine ;
     rdfs:range xsd:decimal .
 
 :capacityUtilization a owl:DatatypeProperty ;
-    rdfs:label "capacity utilization" ;
-    rdfs:comment "A host's utilization of a declared capacity limit (disk, memory or cpu) as a fraction in [0,1]; 1 means the declared limit is reached." ;
+    rdfs:label "capacity utilization"@en ;
+    rdfs:comment "A host's utilization of a declared capacity limit (disk, memory or cpu) as a fraction in [0,1]; 1 means the declared limit is reached."@en ;
     rdfs:domain kg:Machine ;
     rdfs:range xsd:decimal .
 
 :capacityLimit a owl:DatatypeProperty ;
-    rdfs:label "capacity limit" ;
-    rdfs:comment "The declared capacity ceiling (disk, memory or cpu) a host's :capacityUtilization is measured against. The limit is stated as data on the host, never hard-coded in a query." ;
+    rdfs:label "capacity limit"@en ;
+    rdfs:comment "The declared capacity ceiling (disk, memory or cpu) a host's :capacityUtilization is measured against. The limit is stated as data on the host, never hard-coded in a query."@en ;
     rdfs:domain kg:Machine ;
     rdfs:range xsd:decimal .
 
 :limitOf a owl:ObjectProperty ;
-    rdfs:label "limit of" ;
-    rdfs:comment "Links a HostLimit row to the host it constrains." ;
+    rdfs:label "limit of"@en ;
+    rdfs:comment "Links a HostLimit row to the host it constrains."@en ;
     rdfs:domain :HostLimit ;
     rdfs:range kg:Machine .
 
 :limitKind a owl:DatatypeProperty ;
-    rdfs:label "limit kind" ;
-    rdfs:comment "Which limit a HostLimit row carries: temperature, disk, memory or cpu (closed by the infrastructure shapes)." ;
+    rdfs:label "limit kind"@en ;
+    rdfs:comment "Which limit a HostLimit row carries: temperature, disk, memory or cpu (closed by the infrastructure shapes)."@en ;
     rdfs:domain :HostLimit ;
     rdfs:range xsd:string .
 
 :readingValue a owl:DatatypeProperty ;
-    rdfs:label "reading value" ;
-    rdfs:comment "The observed value of a HostLimit row, in its limitUnit." ;
+    rdfs:label "reading value"@en ;
+    rdfs:comment "The observed value of a HostLimit row, in its limitUnit."@en ;
     rdfs:domain :HostLimit ;
     rdfs:range xsd:decimal .
 
 :limitValue a owl:DatatypeProperty ;
-    rdfs:label "limit value" ;
-    rdfs:comment "The declared ceiling of a HostLimit row, in its limitUnit." ;
+    rdfs:label "limit value"@en ;
+    rdfs:comment "The declared ceiling of a HostLimit row, in its limitUnit."@en ;
     rdfs:domain :HostLimit ;
     rdfs:range xsd:decimal .
 
 :limitUnit a owl:DatatypeProperty ;
-    rdfs:label "limit unit" ;
-    rdfs:comment "The unit of a HostLimit row's reading and limit (celsius, bytes, count)." ;
+    rdfs:label "limit unit"@en ;
+    rdfs:comment "The unit of a HostLimit row's reading and limit (celsius, bytes, count)."@en ;
     rdfs:domain :HostLimit ;
     rdfs:range xsd:string .
 
 :ContainerRegistry a owl:Class ;
-    rdfs:label "Container Registry" ;
-    rdfs:comment "An OCI-compliant container image registry." ;
+    rdfs:label "Container Registry"@en ;
+    rdfs:comment "An OCI-compliant container image registry."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :CoolingUnit a owl:Class ;
-    rdfs:label "Cooling Unit" ;
-    rdfs:comment "A cooling system (CRAC, CRAH, liquid cooling, immersion)." ;
+    rdfs:label "Cooling Unit"@en ;
+    rdfs:comment "A cooling system (CRAC, CRAH, liquid cooling, immersion)."@en ;
     rdfs:subClassOf bfo:0000030 .
 
 :DNSRewrite a owl:Class ;
-    rdfs:label "DNS Rewrite" ;
-    rdfs:comment "A single DNS rewrite rule mapping a domain to an answer." ;
+    rdfs:label "DNS Rewrite"@en ;
+    rdfs:comment "A single DNS rewrite rule mapping a domain to an answer."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :DeploymentProfile a owl:Class ;
-    rdfs:label "Deployment Profile" ;
+    rdfs:label "Deployment Profile"@en ;
     rdfs:comment """A named deployment configuration template: tiny (all-local),
 single-node-prod (one durable host), or enterprise (multi-host deployment).
-BFO:GenericallyDependentContinuant.""" ;
+BFO:GenericallyDependentContinuant."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :FabricSwitch a owl:Class ;
-    rdfs:label "Fabric Switch" ;
-    rdfs:comment "A network fabric switch (InfiniBand, RoCE, high-speed Ethernet)." ;
+    rdfs:label "Fabric Switch"@en ;
+    rdfs:comment "A network fabric switch (InfiniBand, RoCE, high-speed Ethernet)."@en ;
     rdfs:subClassOf bfo:0000030 .
 
 :HostLimit a owl:Class ;
-    rdfs:label "Host Limit" ;
+    rdfs:label "Host Limit"@en ;
     rdfs:comment """One normalized (reading, limit) pair on a host: a virtual row, not stored
 by default. 'Over limit' is the query condition reading > limit; no stored breach
-class exists (a stored breach would go stale between fetches).""" ;
+class exists (a stored breach would go stale between fetches)."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :MetricsExporter a owl:Class ;
-    rdfs:label "Metrics Exporter" ;
-    rdfs:comment "An agent exporting metrics to an observability stack." ;
+    rdfs:label "Metrics Exporter"@en ;
+    rdfs:comment "An agent exporting metrics to an observability stack."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :NetworkPath a owl:Class ;
-    rdfs:label "Network Path" ;
-    rdfs:comment "A measured route between two kg:Machine (or :Tunnel endpoints) carrying reachability/RTT/packet-loss health signals (producer: the tunnel connector). BFO:Process — a path is traversed, not static." ;
+    rdfs:label "Network Path"@en ;
+    rdfs:comment "A measured route between two kg:Machine (or :Tunnel endpoints) carrying reachability/RTT/packet-loss health signals (producer: the tunnel connector). BFO:Process — a path is traversed, not static."@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :Node a owl:Class ;
-    rdfs:label "Orchestration Node" ;
-    rdfs:comment "An orchestration-layer node: a cluster member that is the counterpart of a kg:Machine, linked to it via :isHost." ;
+    rdfs:label "Orchestration Node"@en ;
+    rdfs:comment "An orchestration-layer node: a cluster member that is the counterpart of a kg:Machine, linked to it via :isHost."@en ;
     rdfs:subClassOf kg:ConfigurationItem .
 
 :Pod a owl:Class ;
-    rdfs:label "Pod" ;
-    rdfs:comment "A scheduled group of one or more containers on a :Node (a cluster Pod or equivalent orchestrator unit); links to its :Node via :runsOn." ;
+    rdfs:label "Pod"@en ;
+    rdfs:comment "A scheduled group of one or more containers on a :Node (a cluster Pod or equivalent orchestrator unit); links to its :Node via :runsOn."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :PowerDistribution a owl:Class ;
-    rdfs:label "Power Distribution Unit" ;
-    rdfs:comment "A PDU providing metered power to rack equipment." ;
+    rdfs:label "Power Distribution Unit"@en ;
+    rdfs:comment "A PDU providing metered power to rack equipment."@en ;
     rdfs:subClassOf bfo:0000030 .
 
 :ProxyRoute a owl:Class ;
-    rdfs:label "Proxy Route" ;
-    rdfs:comment "An individual route rule mapping a domain to a backend service." ;
+    rdfs:label "Proxy Route"@en ;
+    rdfs:comment "An individual route rule mapping a domain to a backend service."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :ReverseProxy a owl:Class ;
-    rdfs:label "Reverse Proxy" ;
-    rdfs:comment "A traffic routing and TLS termination system providing :ReverseProxyCapability." ;
+    rdfs:label "Reverse Proxy"@en ;
+    rdfs:comment "A traffic routing and TLS termination system providing :ReverseProxyCapability."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :VPNTunnel a owl:Class ;
-    rdfs:label "VPN Tunnel" ;
-    rdfs:comment "A secure encrypted tunnel providing :VPNCapability. Links to :VPNPurpose via :hasPurpose." ;
+    rdfs:label "VPN Tunnel"@en ;
+    rdfs:comment "A secure encrypted tunnel providing :VPNCapability. Links to :VPNPurpose via :hasPurpose."@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :DNSService a owl:Class ;
-    rdfs:label "DNS Service" ;
-    rdfs:comment "A DNS resolver or authoritative name server providing :DNSCapability." ;
+    rdfs:label "DNS Service"@en ;
+    rdfs:comment "A DNS resolver or authoritative name server providing :DNSCapability."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :DeploymentPrerequisite a owl:Class ;
-    rdfs:label "Deployment Prerequisite" ;
+    rdfs:label "Deployment Prerequisite"@en ;
     rdfs:comment """A system-level dependency required before deployment can proceed
-(a container engine, Python, Git, etc.). BFO:IndependentContinuant.""" ;
+(a container engine, Python, Git, etc.). BFO:IndependentContinuant."""@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :MCPServerDeployment a owl:Class ;
-    rdfs:label "MCP Server Deployment" ;
+    rdfs:label "MCP Server Deployment"@en ;
     rdfs:comment """A deployed MCP server container serving streamable-http endpoints.
 Links the abstract MCPServerPackage to a physical Container and its
-network endpoint URL.""" ;
+network endpoint URL."""@en ;
     rdfs:subClassOf :Container .
 
 :NetworkSubnet a owl:Class ;
-    rdfs:label "Network Subnet" ;
-    rdfs:comment "A CIDR-addressed network segment (physical or overlay)." ;
+    rdfs:label "Network Subnet"@en ;
+    rdfs:comment "A CIDR-addressed network segment (physical or overlay)."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :ObservabilityStack a owl:Class ;
-    rdfs:label "Observability Stack" ;
-    rdfs:comment "An observability platform providing :MonitoringCapability." ;
+    rdfs:label "Observability Stack"@en ;
+    rdfs:comment "An observability platform providing :MonitoringCapability."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :StorageArray a owl:Class ;
-    rdfs:label "Storage Array" ;
-    rdfs:comment "A storage system (SAN, NAS, NVMe-oF, Ceph)." ;
+    rdfs:label "Storage Array"@en ;
+    rdfs:comment "A storage system (SAN, NAS, NVMe-oF, Ceph)."@en ;
     rdfs:subClassOf bfo:0000030 .
 
 :ContainerStack a owl:Class ;
-    rdfs:label "Container Stack" ;
-    rdfs:comment "A logical grouping of containers (Compose stack, replicated service, cluster Deployment)." ;
+    rdfs:label "Container Stack"@en ;
+    rdfs:comment "A logical grouping of containers (Compose stack, replicated service, cluster Deployment)."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :Service a owl:Class ;
-    rdfs:label "Service" ;
-    rdfs:comment "A monitored network service exposing one or more :Endpoint (specializes the existing :PlatformService for the service-health layer; producers: lgtm-mcp, uptime-kuma-agent)." ;
+    rdfs:label "Service"@en ;
+    rdfs:comment "A monitored network service exposing one or more :Endpoint (specializes the existing :PlatformService for the service-health layer; producers: lgtm-mcp, uptime-kuma-agent)."@en ;
     rdfs:subClassOf :PlatformService .
 
 :Rack a owl:Class ;
-    rdfs:label "Rack" ;
-    rdfs:comment "A physical server rack (42U standard or custom)." ;
+    rdfs:label "Rack"@en ;
+    rdfs:comment "A physical server rack (42U standard or custom)."@en ;
     rdfs:subClassOf bfo:0000030 .
 
 :Container a owl:Class ;
-    rdfs:label "Container" ;
-    rdfs:comment "A running container instance of an OCI runtime." ;
+    rdfs:label "Container"@en ;
+    rdfs:comment "A running container instance of an OCI runtime."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :DeploymentPhase a owl:Class ;
-    rdfs:label "Deployment Phase" ;
+    rdfs:label "Deployment Phase"@en ;
     rdfs:comment """A stage within a bootstrap deployment (Tier 0: Core Infra,
 Tier 1: Platform Services, Tier 2: MCP Servers).
-BFO:Process — unfolds over time.""" ;
+BFO:Process — unfolds over time."""@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :DeploymentManifest a owl:Class ;
-    rdfs:label "Deployment Manifest" ;
+    rdfs:label "Deployment Manifest"@en ;
     rdfs:comment """A complete deployment blueprint recording what was deployed,
 where, when, and under which profile (tiny/single-node-prod/enterprise).
-BFO:GenericallyDependentContinuant — an information entity.""" ;
+BFO:GenericallyDependentContinuant — an information entity."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :podRunsOn a owl:ObjectProperty ;
-    rdfs:label "runs on (pod)" ;
-    rdfs:comment "One of the kinds of subject :runsOn links: two rdfs:domain values on :runsOn itself would be intersected, making every subject both kinds." ;
+    rdfs:label "runs on (pod)"@en ;
+    rdfs:comment "One of the kinds of subject :runsOn links: two rdfs:domain values on :runsOn itself would be intersected, making every subject both kinds."@en ;
     rdfs:subPropertyOf :runsOn ;
     rdfs:domain :Pod .
 
 :containerRunsOn a owl:ObjectProperty ;
-    rdfs:label "runs on (container)" ;
-    rdfs:comment "One of the kinds of subject :runsOn links: two rdfs:domain values on :runsOn itself would be intersected, making every subject both kinds." ;
+    rdfs:label "runs on (container)"@en ;
+    rdfs:comment "One of the kinds of subject :runsOn links: two rdfs:domain values on :runsOn itself would be intersected, making every subject both kinds."@en ;
     rdfs:subPropertyOf :runsOn ;
     rdfs:domain :Container .
 
 :serviceRunsOn a owl:ObjectProperty ;
-    rdfs:label "runs on (service)" ;
-    rdfs:comment "Links an independently typed :Service record to the kg:Machine it runs on. A source maps it only from a Service record, never from a container or pod path, so the supply-chain physical chain cannot retype an endpoint as a Service." ;
+    rdfs:label "runs on (service)"@en ;
+    rdfs:comment "Links an independently typed :Service record to the kg:Machine it runs on. A source maps it only from a Service record, never from a container or pod path, so the supply-chain physical chain cannot retype an endpoint as a Service."@en ;
     rdfs:subPropertyOf :runsOn ;
     rdfs:domain :Service ;
     rdfs:range kg:Machine .
 
 :Namespace a owl:Class ;
-    rdfs:label "Namespace" ;
-    rdfs:comment "A named scope that partitions names and resources inside a platform, registry or catalog (a cluster namespace, a registry namespace, a table namespace)." ;
+    rdfs:label "Namespace"@en ;
+    rdfs:comment "A named scope that partitions names and resources inside a platform, registry or catalog (a cluster namespace, a registry namespace, a table namespace)."@en ;
     skos:altLabel "Cluster Namespace", "Registry Namespace", "Catalog Namespace", "Schema Namespace" ;
     rdfs:subClassOf bfo:0000004 .
 
 :Volume a owl:Class ;
-    rdfs:label "Volume" ;
-    rdfs:comment "A unit of persistent storage that can be attached to a Container or Host (a container volume, a disk volume, a managed volume)." ;
+    rdfs:label "Volume"@en ;
+    rdfs:comment "A unit of persistent storage that can be attached to a Container or Host (a container volume, a disk volume, a managed volume)."@en ;
     skos:altLabel "Container Volume", "Disk Volume", "Storage Volume" ;
     rdfs:subClassOf bfo:0000004 .
 
 :Network a owl:Class ;
-    rdfs:label "Network" ;
-    rdfs:comment "A logical network that connects containers, services or hosts and carries their traffic (a container network, an overlay network, a bridge network). A NetworkSubnet is an address range inside one." ;
+    rdfs:label "Network"@en ;
+    rdfs:comment "A logical network that connects containers, services or hosts and carries their traffic (a container network, an overlay network, a bridge network). A NetworkSubnet is an address range inside one."@en ;
     skos:altLabel "Container Network", "Overlay Network", "Bridge Network", "Virtual Network" ;
     rdfs:subClassOf bfo:0000004 .
 
 :SourceRepository a owl:Class ;
-    rdfs:label "Source Repository" ;
-    rdfs:comment "A source-code repository a :ContainerImage is built from (a project of a code host, resolved from the image's source label or the deployment's repository URL)." ;
+    rdfs:label "Source Repository"@en ;
+    rdfs:comment "A source-code repository a :ContainerImage is built from (a project of a code host, resolved from the image's source label or the deployment's repository URL)."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :builtFrom a owl:ObjectProperty ;
-    rdfs:label "built from" ;
-    rdfs:comment "The :SourceRepository a :ContainerImage is built from (CONCEPT:MEDULLA-CQ-XSRC-R002.6)." ;
+    rdfs:label "built from"@en ;
+    rdfs:comment "The :SourceRepository a :ContainerImage is built from (CONCEPT:MEDULLA-CQ-XSRC-R002.6)."@en ;
     rdfs:domain :ContainerImage ;
     rdfs:range :SourceRepository .
 
 :serviceStatus a owl:DatatypeProperty ;
-    rdfs:label "service status" ;
-    rdfs:comment "The health of a :Service: one of healthy, degraded or down (the closed set is checked in infrastructure-v1.shapes.ttl)." ;
+    rdfs:label "service status"@en ;
+    rdfs:comment "The health of a :Service: one of healthy, degraded or down (the closed set is checked in infrastructure-v1.shapes.ttl)."@en ;
     rdfs:domain :Service ;
     rdfs:range xsd:string .
 
 :lastPushedAt a owl:DatatypeProperty ;
-    rdfs:label "last pushed at" ;
-    rdfs:comment "The most recent time a :ContainerImage was pushed to its registry (Docker Hub / Harbor / GHCR)." ;
+    rdfs:label "last pushed at"@en ;
+    rdfs:comment "The most recent time a :ContainerImage was pushed to its registry (Docker Hub / Harbor / GHCR)."@en ;
     rdfs:domain :ContainerImage ;
     rdfs:range xsd:dateTime .
 
 :pullCount a owl:DatatypeProperty ;
-    rdfs:label "pull count" ;
-    rdfs:comment "The registry's reported pull count for a :ContainerImage (a non-negative counter — see infrastructure-v1.shapes.ttl)." ;
+    rdfs:label "pull count"@en ;
+    rdfs:comment "The registry's reported pull count for a :ContainerImage (a non-negative counter — see infrastructure-v1.shapes.ttl)."@en ;
     rdfs:domain :ContainerImage ;
     rdfs:range xsd:integer .
 
 :entityState a owl:DatatypeProperty ;
-    rdfs:label "entity state" ;
-    rdfs:comment "The current state string of a Home-Assistant :Entity (its reported value, or 'unavailable')." ;
+    rdfs:label "entity state"@en ;
+    rdfs:comment "The current state string of a Home-Assistant :Entity (its reported value, or 'unavailable')."@en ;
     rdfs:domain :Entity ;
     rdfs:range xsd:string .
 
 :unavailableSince a owl:DatatypeProperty ;
-    rdfs:label "unavailable since" ;
-    rdfs:comment "When a Home-Assistant :Entity last went unavailable (the start of its current unavailable window)." ;
+    rdfs:label "unavailable since"@en ;
+    rdfs:comment "When a Home-Assistant :Entity last went unavailable (the start of its current unavailable window)."@en ;
     rdfs:domain :Entity ;
     rdfs:range xsd:dateTime .
 
 :AutomationJobTemplate a owl:Class ;
-    rdfs:label "Automation Job Template" ;
-    rdfs:comment "An Ansible Tower job template: the reusable definition an :AutomationJob instantiates when it runs (Ansible Tower 'job template')." ;
+    rdfs:label "Automation Job Template"@en ;
+    rdfs:comment "An Ansible Tower job template: the reusable definition an :AutomationJob instantiates when it runs (Ansible Tower 'job template')."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :AutomationJob a owl:Class ;
-    rdfs:label "Automation Job" ;
-    rdfs:comment "One Ansible Tower job run: a :Process instance of an :AutomationJobTemplate against an inventory host. BFO:Process — unfolds over time." ;
+    rdfs:label "Automation Job"@en ;
+    rdfs:comment "One Ansible Tower job run: a :Process instance of an :AutomationJobTemplate against an inventory host. BFO:Process — unfolds over time."@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :jobStatus a owl:DatatypeProperty ;
-    rdfs:label "job status" ;
-    rdfs:comment "The status string of an Ansible Tower :AutomationJob run (successful, failed, running, canceled)." ;
+    rdfs:label "job status"@en ;
+    rdfs:comment "The status string of an Ansible Tower :AutomationJob run (successful, failed, running, canceled)."@en ;
     rdfs:domain :AutomationJob ;
     rdfs:range xsd:string .
 
 :ranAgainstHost a owl:ObjectProperty ;
-    rdfs:label "ran against host" ;
-    rdfs:comment "Links an Ansible Tower :AutomationJob run to the inventory kg:Machine it ran against." ;
+    rdfs:label "ran against host"@en ;
+    rdfs:comment "Links an Ansible Tower :AutomationJob run to the inventory kg:Machine it ran against."@en ;
     rdfs:domain :AutomationJob ;
     rdfs:range kg:Machine .
 
 :jobFromTemplate a owl:ObjectProperty ;
-    rdfs:label "job from template" ;
-    rdfs:comment "Links an :AutomationJob run to the :AutomationJobTemplate it instantiated." ;
+    rdfs:label "job from template"@en ;
+    rdfs:comment "Links an :AutomationJob run to the :AutomationJobTemplate it instantiated."@en ;
     rdfs:domain :AutomationJob ;
     rdfs:range :AutomationJobTemplate .
 
 :startedAt a owl:DatatypeProperty ;
-    rdfs:label "started at" ;
-    rdfs:comment "When an :AutomationJob run started (its launch timestamp, used to order a template's runs)." ;
+    rdfs:label "started at"@en ;
+    rdfs:comment "When an :AutomationJob run started (its launch timestamp, used to order a template's runs)."@en ;
     rdfs:domain :AutomationJob ;
     rdfs:range xsd:dateTime .
 
 :routeHostname a owl:DatatypeProperty ;
-    rdfs:label "route hostname" ;
-    rdfs:comment "The hostname a reverse-proxy :ProxyRoute matches." ;
+    rdfs:label "route hostname"@en ;
+    rdfs:comment "The hostname a reverse-proxy :ProxyRoute matches."@en ;
     rdfs:domain :ProxyRoute ;
     rdfs:range xsd:string .
 
 :upstreamAddress a owl:DatatypeProperty ;
-    rdfs:label "upstream address" ;
-    rdfs:comment "The upstream address a reverse-proxy :ProxyRoute forwards to." ;
+    rdfs:label "upstream address"@en ;
+    rdfs:comment "The upstream address a reverse-proxy :ProxyRoute forwards to."@en ;
     rdfs:domain :ProxyRoute ;
     rdfs:range xsd:string .
 
 :alertSeverity a owl:DatatypeProperty ;
-    rdfs:label "alert severity" ;
-    rdfs:comment "The severity label of a monitoring alert." ;
+    rdfs:label "alert severity"@en ;
+    rdfs:comment "The severity label of a monitoring alert."@en ;
     rdfs:domain kg:Alert ;
     rdfs:range xsd:string .
 
 :alertState a owl:DatatypeProperty ;
-    rdfs:label "alert state" ;
-    rdfs:comment "The state of a monitoring alert: firing, resolved or pending." ;
+    rdfs:label "alert state"@en ;
+    rdfs:comment "The state of a monitoring alert: firing, resolved or pending."@en ;
     rdfs:domain kg:Alert ;
     rdfs:range xsd:string .
 
 :firingSince a owl:DatatypeProperty ;
-    rdfs:label "firing since" ;
-    rdfs:comment "When a monitoring alert started firing." ;
+    rdfs:label "firing since"@en ;
+    rdfs:comment "When a monitoring alert started firing."@en ;
     rdfs:domain kg:Alert ;
     rdfs:range xsd:dateTime .
 
 :desiredReplicas a owl:DatatypeProperty ;
-    rdfs:label "desired replicas" ;
-    rdfs:comment "The replica count a :ContainerStack declares." ;
+    rdfs:label "desired replicas"@en ;
+    rdfs:comment "The replica count a :ContainerStack declares."@en ;
     rdfs:domain :ContainerStack ;
     rdfs:range xsd:integer .
 
 :runningReplicas a owl:DatatypeProperty ;
-    rdfs:label "running replicas" ;
-    rdfs:comment "The replica count of a :ContainerStack currently running." ;
+    rdfs:label "running replicas"@en ;
+    rdfs:comment "The replica count of a :ContainerStack currently running."@en ;
     rdfs:domain :ContainerStack ;
     rdfs:range xsd:integer .
 
 :stackSourceRepository a owl:ObjectProperty ;
-    rdfs:label "stack source repository" ;
-    rdfs:comment "Links a :ContainerStack to the source repository it deploys from." ;
+    rdfs:label "stack source repository"@en ;
+    rdfs:comment "Links a :ContainerStack to the source repository it deploys from."@en ;
     rdfs:domain :ContainerStack ;
     rdfs:range kg:Repository .
 
 :ManagementEnvironment a owl:Class ;
-    rdfs:label "Management Environment" ;
-    rdfs:comment "A container-management environment that hosts stacks; named so it does not collide with the probed :Endpoint." ;
+    rdfs:label "Management Environment"@en ;
+    rdfs:comment "A container-management environment that hosts stacks; named so it does not collide with the probed :Endpoint."@en ;
     rdfs:subClassOf bfo:0000040 .
 
 :pendingUpdateCount a owl:DatatypeProperty ;
-    rdfs:label "pending update count" ;
-    rdfs:comment "The number of package updates pending on an :OperatingSystem." ;
+    rdfs:label "pending update count"@en ;
+    rdfs:comment "The number of package updates pending on an :OperatingSystem."@en ;
     rdfs:domain :OperatingSystem ;
     rdfs:range xsd:integer .
 
 :uptimeSeconds a owl:DatatypeProperty ;
-    rdfs:label "uptime seconds" ;
-    rdfs:comment "Seconds since an :OperatingSystem last booted." ;
+    rdfs:label "uptime seconds"@en ;
+    rdfs:comment "Seconds since an :OperatingSystem last booted."@en ;
     rdfs:domain :OperatingSystem ;
     rdfs:range xsd:integer .
 
 :recordType a owl:DatatypeProperty ;
-    rdfs:label "record type" ;
-    rdfs:comment "The record type (A, CNAME, TXT, ...) of a :DnsRecord; the existing :dnsType is typed on :DNSService." ;
+    rdfs:label "record type"@en ;
+    rdfs:comment "The record type (A, CNAME, TXT, ...) of a :DnsRecord; the existing :dnsType is typed on :DNSService."@en ;
     rdfs:domain :DnsRecord ;
     rdfs:range xsd:string .
 
 :recordValue a owl:DatatypeProperty ;
-    rdfs:label "record value" ;
-    rdfs:comment "The value of a :DnsRecord." ;
+    rdfs:label "record value"@en ;
+    rdfs:comment "The value of a :DnsRecord."@en ;
     rdfs:domain :DnsRecord ;
     rdfs:range xsd:string .
 
 :lastConnectionStatus a owl:DatatypeProperty ;
-    rdfs:label "last connection status" ;
-    rdfs:comment "The outcome of the last remote connection to a kg:Machine: ok or failed." ;
+    rdfs:label "last connection status"@en ;
+    rdfs:comment "The outcome of the last remote connection to a kg:Machine: ok or failed."@en ;
     rdfs:domain kg:Machine ;
     rdfs:range xsd:string .
 
 :lastConnectionError a owl:DatatypeProperty ;
-    rdfs:label "last connection error" ;
-    rdfs:comment "The error text of the last failed remote connection to a kg:Machine." ;
+    rdfs:label "last connection error"@en ;
+    rdfs:comment "The error text of the last failed remote connection to a kg:Machine."@en ;
     rdfs:domain kg:Machine ;
     rdfs:range xsd:string .
 
 :stackInEnvironment a owl:ObjectProperty ;
-    rdfs:label "stack in environment" ;
-    rdfs:comment "Links a :ContainerStack to the :ManagementEnvironment that hosts it." ;
+    rdfs:label "stack in environment"@en ;
+    rdfs:comment "Links a :ContainerStack to the :ManagementEnvironment that hosts it."@en ;
     rdfs:domain :ContainerStack ;
     rdfs:range :ManagementEnvironment .
 
@@ -885,33 +889,33 @@ BFO:GenericallyDependentContinuant — an information entity.""" ;
 # The typed nodes the scale_intent verdict (MEDULLA-DECISION-ENGINE-R833) reads. Each node's properties are the record's own fields.
 
 :ScaleFailureDomain a owl:Class ;
-    rdfs:label "Scale Failure Domain" ;
-    rdfs:comment "A failure domain (host, zone, rack, cluster or device) a scale unit's replicas depend on. Node fields: domain_id, kind, status (healthy, degraded or offline), last_observed_at, authority_ref." ;
+    rdfs:label "Scale Failure Domain"@en ;
+    rdfs:comment "A failure domain (host, zone, rack, cluster or device) a scale unit's replicas depend on. Node fields: domain_id, kind, status (healthy, degraded or offline), last_observed_at, authority_ref."@en ;
     rdfs:subClassOf kg:System .
 
 :ScaleResourcePool a owl:Class ;
-    rdfs:label "Scale Resource Pool" ;
-    rdfs:comment "A pool of capacity units that scale units draw replicas from. Node fields: pool_id, revision, resource_kind, capacity_units, allocated_units, reserved_headroom_units, failure_domain_id, quota, lease_fence, offline_recovery." ;
+    rdfs:label "Scale Resource Pool"@en ;
+    rdfs:comment "A pool of capacity units that scale units draw replicas from. Node fields: pool_id, revision, resource_kind, capacity_units, allocated_units, reserved_headroom_units, failure_domain_id, quota, lease_fence, offline_recovery."@en ;
     rdfs:subClassOf kg:System .
 
 :ScaleWorkloadClass a owl:Class ;
-    rdfs:label "Scale Workload Class" ;
-    rdfs:comment "A class of workload with a cadence, a priority, a concurrency limit and a quota, bound to one resource pool. Node fields: workload_id, revision, tenant_ref, resource_pool_id, cadence, priority, max_concurrency, quota." ;
+    rdfs:label "Scale Workload Class"@en ;
+    rdfs:comment "A class of workload with a cadence, a priority, a concurrency limit and a quota, bound to one resource pool. Node fields: workload_id, revision, tenant_ref, resource_pool_id, cadence, priority, max_concurrency, quota."@en ;
     rdfs:subClassOf kg:System .
 
 :ScaleUnit a owl:Class ;
-    rdfs:label "Scale Unit" ;
-    rdfs:comment "One independently scalable unit of a workload class with replica bounds, a controller mode and one replica writer. Node fields: unit_id, revision, workload_class_id, resource_pool_id, cadence, controller_mode, delegated_controller, controller_id, replica_writer_id, min_replicas, max_replicas, reserved_headroom_replicas, tenant_quota, failure_domain_id, offline_recovery, maintenance_window, rollback_policy, depends_on." ;
+    rdfs:label "Scale Unit"@en ;
+    rdfs:comment "One independently scalable unit of a workload class with replica bounds, a controller mode and one replica writer. Node fields: unit_id, revision, workload_class_id, resource_pool_id, cadence, controller_mode, delegated_controller, controller_id, replica_writer_id, min_replicas, max_replicas, reserved_headroom_replicas, tenant_quota, failure_domain_id, offline_recovery, maintenance_window, rollback_policy, depends_on."@en ;
     rdfs:subClassOf kg:System .
 
 :ScaleControllerRegistration a owl:Class ;
-    rdfs:label "Scale Controller Registration" ;
-    rdfs:comment "The registration of the controller that writes one scale unit's replicas, with its lease fence. Node fields: unit_id, controller_id, mode, delegated_controller, writes_replicas, lease_fence." ;
+    rdfs:label "Scale Controller Registration"@en ;
+    rdfs:comment "The registration of the controller that writes one scale unit's replicas, with its lease fence. Node fields: unit_id, controller_id, mode, delegated_controller, writes_replicas, lease_fence."@en ;
     rdfs:subClassOf kg:System .
 
 :ScaleAuthorityRevision a owl:Class ;
-    rdfs:label "Scale Authority Revision" ;
-    rdfs:comment "The one node that names the revision of the scale inventory a decision is made against. Node field: authority_revision." ;
+    rdfs:label "Scale Authority Revision"@en ;
+    rdfs:comment "The one node that names the revision of the scale inventory a decision is made against. Node field: authority_revision."@en ;
     rdfs:subClassOf kg:System .
 
 # ── Core rooting (MEDULLA-TYPED-PACKS-R071.2) ───────────────────────────────────

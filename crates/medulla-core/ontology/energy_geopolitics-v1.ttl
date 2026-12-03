@@ -12,134 +12,137 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :Alliance a owl:Class ;
-    rdfs:label "Alliance" ;
-    rdfs:comment "A geopolitical or economic alliance (e.g., OPEC+)." ;
+    rdfs:label "Alliance"@en ;
+    rdfs:comment "A geopolitical or economic alliance (e.g., OPEC+)."@en ;
     rdfs:subClassOf :Organization .
 
 :Chokepoint a owl:Class ;
-    rdfs:label "Chokepoint" ;
-    rdfs:comment "A strategic bottleneck in supply chains (e.g., Strait of Hormuz)." ;
+    rdfs:label "Chokepoint"@en ;
+    rdfs:comment "A strategic bottleneck in supply chains (e.g., Strait of Hormuz)."@en ;
     rdfs:subClassOf :InfrastructureEntity .
 
 :Commodity a owl:Class ;
-    rdfs:label "Commodity" ;
-    rdfs:comment "A raw material or primary agricultural product that can be bought and sold (e.g., WTI, Brent)." ;
+    rdfs:label "Commodity"@en ;
+    rdfs:comment "A raw material or primary agricultural product that can be bought and sold (e.g., WTI, Brent)."@en ;
     rdfs:subClassOf :FinancialInstrument .
 
 :Country a owl:Class ;
-    rdfs:label "Country" ;
+    rdfs:label "Country"@en ;
     rdfs:subClassOf :GeopoliticalEntity .
 
 :DemandForecast a owl:Class ;
-    rdfs:label "Demand Forecast" ;
-    rdfs:comment "A predicted future demand for a commodity or service." ;
+    rdfs:label "Demand Forecast"@en ;
+    rdfs:comment "A predicted future demand for a commodity or service."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :DisruptionEvent a owl:Class ;
-    rdfs:label "Disruption Event" ;
-    rdfs:comment "An event representing a disruption in supply or infrastructure." ;
+    rdfs:label "Disruption Event"@en ;
+    rdfs:comment "An event representing a disruption in supply or infrastructure."@en ;
     rdfs:subClassOf :Event .
 
 :EconomicIndicator a owl:Class ;
-    rdfs:label "Economic Indicator" ;
-    rdfs:comment "A macroeconomic metric (e.g., Inflation, GDP)." ;
+    rdfs:label "Economic Indicator"@en ;
+    rdfs:comment "A macroeconomic metric (e.g., Inflation, GDP)."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :EnergyEntity a owl:Class ;
-    rdfs:label "Energy Entity" ;
-    rdfs:comment "A concept, asset, or commodity within the energy sector." ;
+    rdfs:label "Energy Entity"@en ;
+    rdfs:comment "A concept, asset, or commodity within the energy sector."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :EnergyReserve a owl:Class ;
-    rdfs:label "Energy Reserve" ;
-    rdfs:comment "A stored reserve or inventory of an energy commodity." ;
+    rdfs:label "Energy Reserve"@en ;
+    rdfs:comment "A stored reserve or inventory of an energy commodity."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :Leader a owl:Class ;
-    rdfs:label "Leader" ;
+    rdfs:label "Leader"@en ;
     rdfs:subClassOf :Person .
 
 :ProductionFacility a owl:Class ;
-    rdfs:label "Production Facility" ;
-    rdfs:comment "An asset where commodities are produced or refined." ;
+    rdfs:label "Production Facility"@en ;
+    rdfs:comment "An asset where commodities are produced or refined."@en ;
     rdfs:subClassOf :InfrastructureEntity .
 
 :Region a owl:Class ;
-    rdfs:label "Region" ;
+    rdfs:label "Region"@en ;
     rdfs:subClassOf :GeopoliticalEntity .
 
 :RiskIndex a owl:Class ;
-    rdfs:label "Risk Index" ;
-    rdfs:comment "A metric tracking geopolitical or supply chain risk (e.g., GPR score)." ;
+    rdfs:label "Risk Index"@en ;
+    rdfs:comment "A metric tracking geopolitical or supply chain risk (e.g., GPR score)."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :SanctionEvent a owl:Class ;
-    rdfs:label "Sanction Event" ;
-    rdfs:comment "An event representing the imposition or lifting of sanctions." ;
+    rdfs:label "Sanction Event"@en ;
+    rdfs:comment "An event representing the imposition or lifting of sanctions."@en ;
     rdfs:subClassOf :Event .
 
 :SupplyRoute a owl:Class ;
-    rdfs:label "Supply Route" ;
-    rdfs:comment "A physical or logistical path for transporting commodities." ;
+    rdfs:label "Supply Route"@en ;
+    rdfs:comment "A physical or logistical path for transporting commodities."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :WeatherEvent a owl:Class ;
-    rdfs:label "Weather Event" ;
-    rdfs:comment "A significant meteorological event affecting infrastructure or supply." ;
+    rdfs:label "Weather Event"@en ;
+    rdfs:comment "A significant meteorological event affecting infrastructure or supply."@en ;
     rdfs:subClassOf :Event .
 
 :affectsPriceOf a owl:ObjectProperty ;
-    rdfs:label "affects price of" .
+    rdfs:label "affects price of"@en .
 
 :controls a owl:ObjectProperty ;
-    rdfs:label "controls" ;
-    rdfs:comment "Indicates control or ownership of an entity or infrastructure." .
+    rdfs:label "controls"@en ;
+    rdfs:comment "Indicates control or ownership of an entity or infrastructure."@en .
 
 :disruptsSupplyTo a owl:ObjectProperty ;
-    rdfs:label "disrupts supply to" .
+    rdfs:label "disrupts supply to"@en .
 
 :hasRiskOn a owl:ObjectProperty ;
-    rdfs:label "has risk on" ;
-    rdfs:comment "Indicates that one entity poses a geopolitical or supply risk to another." .
+    rdfs:label "has risk on"@en ;
+    rdfs:comment "Indicates that one entity poses a geopolitical or supply risk to another."@en .
 
 :impactsDemandFor a owl:ObjectProperty ;
-    rdfs:label "impacts demand for" .
+    rdfs:label "impacts demand for"@en .
 
 :imposesSanctionOn a owl:ObjectProperty ;
-    rdfs:label "imposes sanction on" ;
+    rdfs:label "imposes sanction on"@en ;
     rdfs:domain :GeopoliticalEntity .
 
 :influencesVolatility a owl:ObjectProperty ;
-    rdfs:label "influences volatility" .
+    rdfs:label "influences volatility"@en .
 
 :predictedImpact a owl:ObjectProperty ;
-    rdfs:label "predicted impact" ;
-    rdfs:comment "Links an event or trend to its forecasted impact on another entity." .
+    rdfs:label "predicted impact"@en ;
+    rdfs:comment "Links an event or trend to its forecasted impact on another entity."@en .
 
 :suppliesTo a owl:ObjectProperty ;
-    rdfs:label "supplies to" .
+    rdfs:label "supplies to"@en .
 
 :transportsVia a owl:ObjectProperty ;
-    rdfs:label "transports via" .
+    rdfs:label "transports via"@en .
 
 <https://knuckles-team.github.io/ontology/energy_geopolitics> a owl:Ontology ;
-    rdfs:label "Energy & Geopolitics Domain Extension" ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/energy_geopolitics/v1> ;
+    owl:versionInfo "1" ;
+    rdfs:label "Energy & Geopolitics Domain Extension"@en ;
     ns1:creator "Agent OS Knowledge Graph Automation" ;
     ns1:date "2026-05-19"^^xsd:date ;
     ns1:description "Domain extension for energy supply chains, geopolitics, and associated risk analysis." ;
     ns1:title "Energy & Geopolitics Domain Extension" ;
     dc:license <https://opensource.org/licenses/MIT> ;
-    rdfs:comment "Domain extension for energy supply chains, geopolitics, and associated risk analysis." ;
+    rdfs:comment "Domain extension for energy supply chains, geopolitics, and associated risk analysis."@en ;
     prov:wasGeneratedBy <https://knuckles-team.github.io/ontology/core#ontology-builder> .
 
 :InfrastructureEntity a owl:Class ;
-    rdfs:label "Infrastructure Entity" ;
-    rdfs:comment "Physical or logical infrastructure such as a pipeline or port." ;
+    rdfs:label "Infrastructure Entity"@en ;
+    rdfs:comment "Physical or logical infrastructure such as a pipeline or port."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :GeopoliticalEntity a owl:Class ;
-    rdfs:label "Geopolitical Entity" ;
-    rdfs:comment "A geopolitical entity such as a country, region, or alliance." ;
+    rdfs:label "Geopolitical Entity"@en ;
+    rdfs:comment "A geopolitical entity such as a country, region, or alliance."@en ;
     rdfs:subClassOf :DomainEntity .

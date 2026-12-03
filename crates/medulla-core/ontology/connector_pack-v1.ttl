@@ -14,275 +14,279 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 <https://knuckles-team.github.io/ontology/connector-pack> a owl:Ontology ;
-    rdfs:label "Connector pack" ;
-    rdfs:comment "The ingest contract and connector surface of one typed connector pack: contract terms specialised from the virtual-graph vocabulary, and the connector, feature, tool, prompt and skill surface linked to the domain classes it serves." ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/connector-pack/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Connector pack"@en ;
+    rdfs:comment "The ingest contract and connector surface of one typed connector pack: contract terms specialised from the virtual-graph vocabulary, and the connector, feature, tool, prompt and skill surface linked to the domain classes it serves."@en ;
     owl:imports <https://knuckles-team.github.io/ontology/virtual-graph>, <https://knuckles-team.github.io/ontology/capability>, <https://knuckles-team.github.io/ontology/orchestration> .
 
 # --- Ingest contract (MEDULLA-TYPED-PACKS-R101.1) --------------------------------
 
 cp:IngestContract a owl:Class ;
-    rdfs:label "Ingest contract" ;
-    rdfs:comment "One connector's ingest contract: the virtual-graph metadata contract specialised for pack admission. It names exactly one connector, one version and one digest (closed by the contract shapes)." ;
+    rdfs:label "Ingest contract"@en ;
+    rdfs:comment "One connector's ingest contract: the virtual-graph metadata contract specialised for pack admission. It names exactly one connector, one version and one digest (closed by the contract shapes)."@en ;
     rdfs:subClassOf vg:MetadataContract .
 
 cp:SourceObjectMapping a owl:Class ;
-    rdfs:label "Source object" ;
-    rdfs:comment "One record object the contract ingests: the virtual-graph mapping specialised to one ontology class under one key rule." ;
+    rdfs:label "Source object"@en ;
+    rdfs:comment "One record object the contract ingests: the virtual-graph mapping specialised to one ontology class under one key rule."@en ;
     rdfs:subClassOf vg:VirtualMapping .
 
 cp:FieldMapping a owl:Class ;
-    rdfs:label "Field mapping" ;
-    rdfs:comment "One ontology-predicate-to-source-field binding of the contract: the virtual-graph predicate-field pair specialised for pack ingest." ;
+    rdfs:label "Field mapping"@en ;
+    rdfs:comment "One ontology-predicate-to-source-field binding of the contract: the virtual-graph predicate-field pair specialised for pack ingest."@en ;
     rdfs:subClassOf vg:PredicateFieldPair .
 
 cp:KeyRule a owl:Class ;
-    rdfs:label "Key rule" ;
-    rdfs:comment "The rule that identifies one record of a source object (its key fields), used for dedupe and upsert on ingest." .
+    rdfs:label "Key rule"@en ;
+    rdfs:comment "The rule that identifies one record of a source object (its key fields), used for dedupe and upsert on ingest."@en .
 
 cp:CursorPolicy a owl:Class ;
-    rdfs:label "Cursor policy" ;
-    rdfs:comment "How a connector resumes a long ingest: the cursor kind (opaque, timestamp, commit, offset or page_token) and its handling." .
+    rdfs:label "Cursor policy"@en ;
+    rdfs:comment "How a connector resumes a long ingest: the cursor kind (opaque, timestamp, commit, offset or page_token) and its handling."@en .
 
 cp:IngestAccessPolicy a owl:Class ;
-    rdfs:label "Access policy" ;
-    rdfs:comment "The tenant and role policy under which ingested records are readable: the default ACL, the ACL and tenant fields, and the read role." .
+    rdfs:label "Access policy"@en ;
+    rdfs:comment "The tenant and role policy under which ingested records are readable: the default ACL, the ACL and tenant fields, and the read role."@en .
 
 cp:PrivacyClass a owl:Class ;
-    rdfs:label "Privacy class" ;
-    rdfs:comment "The declared privacy tier of ingested data: public, internal, personal or secret (closed by the contract shapes)." .
+    rdfs:label "Privacy class"@en ;
+    rdfs:comment "The declared privacy tier of ingested data: public, internal, personal or secret (closed by the contract shapes)."@en .
 
 cp:ProvenanceRequirement a owl:Class ;
-    rdfs:label "Provenance requirement" ;
-    rdfs:comment "The provenance a contract requires from its records: at least one named required field (closed by the contract shapes)." .
+    rdfs:label "Provenance requirement"@en ;
+    rdfs:comment "The provenance a contract requires from its records: at least one named required field (closed by the contract shapes)."@en .
 
 cp:contractOf a owl:ObjectProperty ;
-    rdfs:label "contract of" ;
-    rdfs:comment "The connector one ingest contract belongs to: exactly one (closed by the contract shapes)." ;
+    rdfs:label "contract of"@en ;
+    rdfs:comment "The connector one ingest contract belongs to: exactly one (closed by the contract shapes)."@en ;
     rdfs:domain cp:IngestContract ;
     rdfs:range cp:Connector .
 
 cp:hasContract a owl:ObjectProperty ;
-    rdfs:label "has contract" ;
-    rdfs:comment "The ingest contract one connector serves: links the connector surface beside its contract." ;
+    rdfs:label "has contract"@en ;
+    rdfs:comment "The ingest contract one connector serves: links the connector surface beside its contract."@en ;
     rdfs:domain cp:Connector ;
     rdfs:range cp:IngestContract ;
     owl:inverseOf cp:contractOf .
 
 cp:contractVersion a owl:DatatypeProperty ;
-    rdfs:label "contract version" ;
-    rdfs:comment "The pack contract version (record id) one ingest contract names." ;
+    rdfs:label "contract version"@en ;
+    rdfs:comment "The pack contract version (record id) one ingest contract names."@en ;
     rdfs:domain cp:IngestContract ;
     rdfs:range xsd:string .
 
 cp:contractDigest a owl:DatatypeProperty ;
-    rdfs:label "contract digest" ;
-    rdfs:comment "The content digest one ingest contract is keyed by." ;
+    rdfs:label "contract digest"@en ;
+    rdfs:comment "The content digest one ingest contract is keyed by."@en ;
     rdfs:domain cp:IngestContract ;
     rdfs:range xsd:string .
 
 cp:hasSourceObject a owl:ObjectProperty ;
-    rdfs:label "has source object" ;
-    rdfs:comment "One record object an ingest contract ingests." ;
+    rdfs:label "has source object"@en ;
+    rdfs:comment "One record object an ingest contract ingests."@en ;
     rdfs:domain cp:IngestContract ;
     rdfs:range cp:SourceObjectMapping .
 
 cp:hasKeyRule a owl:ObjectProperty ;
-    rdfs:label "has key rule" ;
-    rdfs:comment "The one key rule that identifies the records of a source object." ;
+    rdfs:label "has key rule"@en ;
+    rdfs:comment "The one key rule that identifies the records of a source object."@en ;
     rdfs:domain cp:SourceObjectMapping ;
     rdfs:range cp:KeyRule .
 
 cp:hasCursorPolicy a owl:ObjectProperty ;
-    rdfs:label "has cursor policy" ;
-    rdfs:comment "The cursor policy one ingest contract resumes with." ;
+    rdfs:label "has cursor policy"@en ;
+    rdfs:comment "The cursor policy one ingest contract resumes with."@en ;
     rdfs:domain cp:IngestContract ;
     rdfs:range cp:CursorPolicy .
 
 cp:cursorKind a owl:DatatypeProperty ;
-    rdfs:label "cursor kind" ;
-    rdfs:comment "The kind of one cursor policy: opaque, timestamp, commit, offset or page_token (closed by the contract shapes)." ;
+    rdfs:label "cursor kind"@en ;
+    rdfs:comment "The kind of one cursor policy: opaque, timestamp, commit, offset or page_token (closed by the contract shapes)."@en ;
     rdfs:domain cp:CursorPolicy ;
     rdfs:range xsd:string .
 
 cp:hasAccessPolicy a owl:ObjectProperty ;
-    rdfs:label "has access policy" ;
-    rdfs:comment "The access policy one ingest contract reads under." ;
+    rdfs:label "has access policy"@en ;
+    rdfs:comment "The access policy one ingest contract reads under."@en ;
     rdfs:domain cp:IngestContract ;
     rdfs:range cp:IngestAccessPolicy .
 
 cp:defaultAcl a owl:DatatypeProperty ;
-    rdfs:label "default ACL" ;
-    rdfs:comment "The default access of ingested records under an access policy: quarantine, inherit or public (closed by the contract shapes)." ;
+    rdfs:label "default ACL"@en ;
+    rdfs:comment "The default access of ingested records under an access policy: quarantine, inherit or public (closed by the contract shapes)."@en ;
     rdfs:domain cp:IngestAccessPolicy ;
     rdfs:range xsd:string .
 
 cp:aclField a owl:DatatypeProperty ;
-    rdfs:label "ACL field" ;
-    rdfs:comment "The source field that carries a record's ACL override under an access policy." ;
+    rdfs:label "ACL field"@en ;
+    rdfs:comment "The source field that carries a record's ACL override under an access policy."@en ;
     rdfs:domain cp:IngestAccessPolicy ;
     rdfs:range xsd:string .
 
 cp:tenantField a owl:DatatypeProperty ;
-    rdfs:label "tenant field" ;
-    rdfs:comment "The source field that names the tenant a record belongs to under an access policy." ;
+    rdfs:label "tenant field"@en ;
+    rdfs:comment "The source field that names the tenant a record belongs to under an access policy."@en ;
     rdfs:domain cp:IngestAccessPolicy ;
     rdfs:range xsd:string .
 
 cp:readRole a owl:DatatypeProperty ;
-    rdfs:label "read role" ;
-    rdfs:comment "The role that may read records ingested under an access policy." ;
+    rdfs:label "read role"@en ;
+    rdfs:comment "The role that may read records ingested under an access policy."@en ;
     rdfs:domain cp:IngestAccessPolicy ;
     rdfs:range xsd:string .
 
 cp:privacyClass a owl:DatatypeProperty ;
-    rdfs:label "privacy class" ;
-    rdfs:comment "The privacy tier one ingest contract declares for its records: public, internal, personal or secret (closed by the contract shapes)." ;
+    rdfs:label "privacy class"@en ;
+    rdfs:comment "The privacy tier one ingest contract declares for its records: public, internal, personal or secret (closed by the contract shapes)."@en ;
     rdfs:domain cp:IngestContract ;
     rdfs:range xsd:string .
 
 cp:requiresProvenance a owl:ObjectProperty ;
-    rdfs:label "requires provenance" ;
-    rdfs:comment "The provenance requirement one ingest contract enforces on its records." ;
+    rdfs:label "requires provenance"@en ;
+    rdfs:comment "The provenance requirement one ingest contract enforces on its records."@en ;
     rdfs:domain cp:IngestContract ;
     rdfs:range cp:ProvenanceRequirement .
 
 cp:objectName a owl:DatatypeProperty ;
-    rdfs:label "object name" ;
-    rdfs:comment "The source-side record type name one source object ingests." ;
+    rdfs:label "object name"@en ;
+    rdfs:comment "The source-side record type name one source object ingests."@en ;
     rdfs:domain cp:SourceObjectMapping ;
     rdfs:range xsd:string .
 
 cp:ontologyClass a owl:ObjectProperty ;
-    rdfs:label "ontology class" ;
-    rdfs:comment "The one class of the composed schema one source object ingests into (closed by the contract shapes)." ;
+    rdfs:label "ontology class"@en ;
+    rdfs:comment "The one class of the composed schema one source object ingests into (closed by the contract shapes)."@en ;
     rdfs:domain cp:SourceObjectMapping ;
     rdfs:range owl:Class .
 
 cp:hasFieldMapping a owl:ObjectProperty ;
-    rdfs:label "has field mapping" ;
-    rdfs:comment "One source-field-to-predicate binding of a source object." ;
+    rdfs:label "has field mapping"@en ;
+    rdfs:comment "One source-field-to-predicate binding of a source object."@en ;
     rdfs:domain cp:SourceObjectMapping ;
     rdfs:range cp:FieldMapping .
 
 cp:sourceField a owl:DatatypeProperty ;
-    rdfs:label "source field" ;
-    rdfs:comment "The source field one field mapping reads." ;
+    rdfs:label "source field"@en ;
+    rdfs:comment "The source field one field mapping reads."@en ;
     rdfs:domain cp:FieldMapping ;
     rdfs:range xsd:string .
 
 cp:mapsPredicate a owl:DatatypeProperty ;
-    rdfs:label "maps predicate" ;
-    rdfs:comment "The predicate of the composed schema one field mapping writes." ;
+    rdfs:label "maps predicate"@en ;
+    rdfs:comment "The predicate of the composed schema one field mapping writes."@en ;
     rdfs:domain cp:FieldMapping ;
     rdfs:range xsd:string .
 
 cp:keyField a owl:DatatypeProperty ;
-    rdfs:label "key field" ;
-    rdfs:comment "One source field that is part of a key rule." ;
+    rdfs:label "key field"@en ;
+    rdfs:comment "One source field that is part of a key rule."@en ;
     rdfs:domain cp:KeyRule ;
     rdfs:range xsd:string .
 
 cp:requiredField a owl:DatatypeProperty ;
-    rdfs:label "required field" ;
-    rdfs:comment "One field a provenance requirement demands from every record." ;
+    rdfs:label "required field"@en ;
+    rdfs:comment "One field a provenance requirement demands from every record."@en ;
     rdfs:domain cp:ProvenanceRequirement ;
     rdfs:range xsd:string .
 
 cp:governedBy a owl:ObjectProperty ;
-    rdfs:label "governed by" ;
-    rdfs:comment "Links an ingested node to the ingest contract that governs it: the contract's classes, key rule, cursor and access policy all apply to the node." ;
+    rdfs:label "governed by"@en ;
+    rdfs:comment "Links an ingested node to the ingest contract that governs it: the contract's classes, key rule, cursor and access policy all apply to the node."@en ;
     rdfs:range cp:IngestContract .
 
 # --- Connector surface (MEDULLA-TYPED-PACKS-R102.1) ------------------------------
 
 cp:Connector a owl:Class ;
-    rdfs:label "Connector" ;
-    rdfs:comment "A connected connector (an MCP server) that serves one pack: its features, tools, prompts, skills and ingest contract. Reused by IRI from the metadata-catalog module, which specialises it under the core :Tool and dcat:DataService." .
+    rdfs:label "Connector"@en ;
+    rdfs:comment "A connected connector (an MCP server) that serves one pack: its features, tools, prompts, skills and ingest contract. Reused by IRI from the metadata-catalog module, which specialises it under the core :Tool and dcat:DataService."@en .
 
 cp:SurfaceFeature a owl:Class ;
-    rdfs:label "Feature" ;
-    rdfs:comment "One capability area a connector offers: realised by at least one tool, prompt or skill (closed by the surface shapes)." .
+    rdfs:label "Feature"@en ;
+    rdfs:comment "One capability area a connector offers: realised by at least one tool, prompt or skill (closed by the surface shapes)."@en .
 
 cp:SurfaceTool a owl:Class ;
-    rdfs:label "Connector tool" ;
-    rdfs:comment "One callable tool of the connector surface: it carries one component id and links to a domain class (closed by the surface shapes)." ;
+    rdfs:label "Connector tool"@en ;
+    rdfs:comment "One callable tool of the connector surface: it carries one component id and links to a domain class (closed by the surface shapes)."@en ;
     rdfs:subClassOf :Tool .
 
 cp:SurfacePrompt a owl:Class ;
-    rdfs:label "Connector prompt" ;
-    rdfs:comment "One prompt of the connector surface, applying to the domain class it frames." ;
+    rdfs:label "Connector prompt"@en ;
+    rdfs:comment "One prompt of the connector surface, applying to the domain class it frames."@en ;
     rdfs:subClassOf :Prompt .
 
 cp:SurfaceSkill a owl:Class ;
-    rdfs:label "Connector skill" ;
-    rdfs:comment "One skill of the connector surface, applying to the domain class it acts on." ;
+    rdfs:label "Connector skill"@en ;
+    rdfs:comment "One skill of the connector surface, applying to the domain class it acts on."@en ;
     rdfs:subClassOf :Skill .
 
 cp:providesFeature a owl:ObjectProperty ;
-    rdfs:label "provides feature" ;
-    rdfs:comment "Links a connector to each feature it provides." ;
+    rdfs:label "provides feature"@en ;
+    rdfs:comment "Links a connector to each feature it provides."@en ;
     rdfs:domain cp:Connector ;
     rdfs:range cp:SurfaceFeature .
 
 cp:realizedBy a owl:ObjectProperty ;
-    rdfs:label "realised by" ;
-    rdfs:comment "Links a feature to the tool, prompt or skill that realises it: at least one member (closed by the surface shapes)." ;
+    rdfs:label "realised by"@en ;
+    rdfs:comment "Links a feature to the tool, prompt or skill that realises it: at least one member (closed by the surface shapes)."@en ;
     rdfs:domain cp:SurfaceFeature ;
     rdfs:range [ a owl:Class ; owl:unionOf (cp:SurfaceTool cp:SurfacePrompt cp:SurfaceSkill) ] .
 
 cp:operatesOn a owl:ObjectProperty ;
-    rdfs:label "operates on" ;
-    rdfs:comment "Links a tool to the domain class its calls read or write." ;
+    rdfs:label "operates on"@en ;
+    rdfs:comment "Links a tool to the domain class its calls read or write."@en ;
     rdfs:domain cp:SurfaceTool ;
     rdfs:range owl:Class .
 
 cp:produces a owl:ObjectProperty ;
-    rdfs:label "produces" ;
-    rdfs:comment "Links a tool to the domain class of the records it emits." ;
+    rdfs:label "produces"@en ;
+    rdfs:comment "Links a tool to the domain class of the records it emits."@en ;
     rdfs:domain cp:SurfaceTool ;
     rdfs:range owl:Class .
 
 cp:executes a owl:ObjectProperty ;
-    rdfs:label "executes" ;
-    rdfs:comment "Links a tool to the domain method class it runs." ;
+    rdfs:label "executes"@en ;
+    rdfs:comment "Links a tool to the domain method class it runs."@en ;
     rdfs:domain cp:SurfaceTool ;
     rdfs:range owl:Class .
 
 cp:appliesTo a owl:ObjectProperty ;
-    rdfs:label "applies to" ;
-    rdfs:comment "Links a skill or prompt to the domain class it applies to." ;
+    rdfs:label "applies to"@en ;
+    rdfs:comment "Links a skill or prompt to the domain class it applies to."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf (cp:SurfaceSkill cp:SurfacePrompt) ] ;
     rdfs:range owl:Class .
 
 cp:providesCapability a owl:ObjectProperty ;
-    rdfs:label "provides capability" ;
-    rdfs:comment "Links a surface tool to the core ServiceCapability it fulfils, beside its operatesOn domain link (closed by the surface shapes)." ;
+    rdfs:label "provides capability"@en ;
+    rdfs:comment "Links a surface tool to the core ServiceCapability it fulfils, beside its operatesOn domain link (closed by the surface shapes)."@en ;
     rdfs:domain cp:SurfaceTool ;
     rdfs:range :ServiceCapability .
 
 cp:componentId a owl:DatatypeProperty ;
-    rdfs:label "component id" ;
-    rdfs:comment "The stable identity the engine stamps on one surface node: a tool, prompt, skill or server member." ;
+    rdfs:label "component id"@en ;
+    rdfs:comment "The stable identity the engine stamps on one surface node: a tool, prompt, skill or server member."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf (cp:Connector cp:SurfaceTool cp:SurfacePrompt cp:SurfaceSkill) ] ;
     rdfs:range xsd:string .
 
 cp:entryRevision a owl:DatatypeProperty ;
-    rdfs:label "entry revision" ;
-    rdfs:comment "The pack entry revision the engine stamps on one surface node (MEDULLA-TYPED-PACKS-R102.6)." ;
+    rdfs:label "entry revision"@en ;
+    rdfs:comment "The pack entry revision the engine stamps on one surface node (MEDULLA-TYPED-PACKS-R102.6)."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf (cp:Connector cp:SurfaceTool cp:SurfacePrompt cp:SurfaceSkill) ] ;
     rdfs:range xsd:integer .
 
 cp:packDigest a owl:DatatypeProperty ;
-    rdfs:label "pack digest" ;
-    rdfs:comment "The SHA-256 pack digest (64 lowercase hex characters) of the head one surface node was projected from (MEDULLA-TYPED-PACKS-R102.6)." ;
+    rdfs:label "pack digest"@en ;
+    rdfs:comment "The SHA-256 pack digest (64 lowercase hex characters) of the head one surface node was projected from (MEDULLA-TYPED-PACKS-R102.6)."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf (cp:Connector cp:SurfaceTool cp:SurfacePrompt cp:SurfaceSkill) ] ;
     rdfs:range xsd:string .
 
 cp:lifecycle a owl:DatatypeProperty ;
-    rdfs:label "lifecycle" ;
-    rdfs:comment "Whether one surface node's member is active, retired or withdrawn in the pack head; a withdrawn member keeps its node (MEDULLA-TYPED-PACKS-R102.2)." ;
+    rdfs:label "lifecycle"@en ;
+    rdfs:comment "Whether one surface node's member is active, retired or withdrawn in the pack head; a withdrawn member keeps its node (MEDULLA-TYPED-PACKS-R102.2)."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf (cp:Connector cp:SurfaceTool cp:SurfacePrompt cp:SurfaceSkill) ] ;
     rdfs:range xsd:string .
 

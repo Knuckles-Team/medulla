@@ -10,9 +10,10 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :DeptAdmin a :Department ;
-    rdfs:label "Admin" ;
+    rdfs:label "Admin"@en ;
     :hasAgentRole :AgentAgentSummary,
         :AgentAuditImplementationAgainstSpecification,
         :AgentBaseAgent,
@@ -31,7 +32,7 @@
         :AgentWriteCode .
 
 :DeptEngineering a :Department ;
-    rdfs:label "Engineering" ;
+    rdfs:label "Engineering"@en ;
     :hasAgentRole :AgentAgentEngineer,
         :AgentCProgrammer,
         :AgentCloudArchitect,
@@ -47,7 +48,7 @@
         :AgentTypescriptProgrammer .
 
 :DeptIT a :Department ;
-    rdfs:label "IT" ;
+    rdfs:label "IT"@en ;
     :hasAgentRole :AgentAnsibleTowerSpecialist,
         :AgentArchiveboxSpecialist,
         :AgentAtlassianSpecialist,
@@ -73,7 +74,7 @@
         :AgentUptimeKumaSpecialist .
 
 :DeptOperations a :Department ;
-    rdfs:label "Operations" ;
+    rdfs:label "Operations"@en ;
     :hasAgentRole :AgentChiefTradingOfficer,
         :AgentFinanceOperationsCoordinator,
         :AgentHrOperationsCoordinator,
@@ -85,7 +86,7 @@
         :AgentSystemsManager .
 
 :DeptProduct a :Department ;
-    rdfs:label "Product" ;
+    rdfs:label "Product"@en ;
     :hasAgentRole :AgentActAsBrandConsultant,
         :AgentArrSpecialist,
         :AgentMediaDownloaderSpecialist,
@@ -94,118 +95,118 @@
         :AgentWriteContent .
 
 :DeptQA a :Department ;
-    rdfs:label "QA" ;
+    rdfs:label "QA"@en ;
     :hasAgentRole :AgentQaExpert,
         :AgentSecurityAuditor .
 
 :DeptResearch a :Department ;
-    rdfs:label "Research" ;
+    rdfs:label "Research"@en ;
     :hasAgentRole :AgentDataScientist,
         :AgentDebuggerExpert,
         :AgentPerformDeepDiscoveryAndContextGathering,
         :AgentQuantResearchAnalyst .
 
 :WorkItem a owl:Class ;
-    rdfs:label "Work Item" ;
+    rdfs:label "Work Item"@en ;
     rdfs:comment """The sole writable runtime work-state authority. Native claims,
 leases, fencing, dependency release, retry scheduling, cancellation, and terminal
 commit govern its submitted/ready/leased/succeeded/failed/cancelled/dead_letter
-lifecycle. Definition and audit nodes do not duplicate this state. BFO:Process.""" ;
+lifecycle. Definition and audit nodes do not duplicate this state. BFO:Process."""@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :actualValue a owl:DatatypeProperty ;
-    rdfs:label "actual value" ;
+    rdfs:label "actual value"@en ;
     rdfs:domain :StrategicGoal ;
     rdfs:range xsd:float .
 
 :automationLevel a owl:DatatypeProperty ;
-    rdfs:label "automation level" ;
-    rdfs:comment "Percentage of tasks handled by AI (0.0–1.0)." ;
+    rdfs:label "automation level"@en ;
+    rdfs:comment "Percentage of tasks handled by AI (0.0–1.0)."@en ;
     rdfs:domain :AgentDepartment ;
     rdfs:range xsd:float .
 
 :coverageLevel a owl:DatatypeProperty ;
-    rdfs:label "coverage level" ;
-    rdfs:comment "individual, family, employee_plus_one." ;
+    rdfs:label "coverage level"@en ;
+    rdfs:comment "individual, family, employee_plus_one."@en ;
     rdfs:domain :BenefitsPlan ;
     rdfs:range xsd:string .
 
 :currentValue a owl:DatatypeProperty ;
-    rdfs:label "current value" .
+    rdfs:label "current value"@en .
 
 :dbaName a owl:DatatypeProperty ;
-    rdfs:label "DBA name" ;
-    rdfs:comment "Doing Business As — trade name." ;
+    rdfs:label "DBA name"@en ;
+    rdfs:comment "Doing Business As — trade name."@en ;
     rdfs:domain :Company ;
     rdfs:range xsd:string .
 
 :deductions a owl:DatatypeProperty ;
-    rdfs:label "deductions" ;
+    rdfs:label "deductions"@en ;
     rdfs:domain :PayrollRecord ;
     rdfs:range xsd:float .
 
 :departmentType a owl:DatatypeProperty ;
-    rdfs:label "department type" ;
-    rdfs:comment "finance, legal, hr, ops, strategy, marketing, sales, r_and_d." ;
+    rdfs:label "department type"@en ;
+    rdfs:comment "finance, legal, hr, ops, strategy, marketing, sales, r_and_d."@en ;
     rdfs:domain :AgentDepartment ;
     rdfs:range xsd:string .
 
 :ein a owl:DatatypeProperty ;
-    rdfs:label "EIN" ;
-    rdfs:comment "Employer Identification Number (IRS-assigned)." ;
+    rdfs:label "EIN"@en ;
+    rdfs:comment "Employer Identification Number (IRS-assigned)."@en ;
     rdfs:domain :Company ;
     rdfs:range xsd:string .
 
 :enrolledIn a owl:ObjectProperty ;
-    rdfs:label "enrolled in" ;
-    rdfs:comment "Links an employee to their benefits plan." .
+    rdfs:label "enrolled in"@en ;
+    rdfs:comment "Links an employee to their benefits plan."@en .
 
 :entityType a owl:DatatypeProperty ;
-    rdfs:label "entity type" ;
-    rdfs:comment "LLC, Corp, S-Corp, Sole Proprietorship." ;
+    rdfs:label "entity type"@en ;
+    rdfs:comment "LLC, Corp, S-Corp, Sole Proprietorship."@en ;
     rdfs:domain :Company ;
     rdfs:range xsd:string .
 
 :experienceProfile a owl:DatatypeProperty ;
-    rdfs:label "experience profile" ;
+    rdfs:label "experience profile"@en ;
     rdfs:comment """JSON-encoded per-employee experience accrued from AHE reward
 write-back: successes / partials / failures, per-role and per-domain counts, and
 learned skill refs. Read by the recruiter to reuse an experienced employee rather
-than hire a fresh template.""" ;
+than hire a fresh template."""@en ;
     rdfs:domain :Employee ;
     rdfs:range xsd:string .
 
 :experienceScore a owl:DatatypeProperty ;
-    rdfs:label "experience score" ;
-    rdfs:comment "Scalar suitability score derived from the experience profile; higher = stronger reuse candidate." ;
+    rdfs:label "experience score"@en ;
+    rdfs:comment "Scalar suitability score derived from the experience profile; higher = stronger reuse candidate."@en ;
     rdfs:domain :Employee ;
     rdfs:range xsd:float .
 
 :forEmployee a owl:ObjectProperty ;
-    rdfs:label "for employee" ;
+    rdfs:label "for employee"@en ;
     rdfs:domain :PayrollRecord ;
     rdfs:range :Employee .
 
 :goalCascadesTo a owl:ObjectProperty,
         owl:TransitiveProperty ;
-    rdfs:label "goal cascades to" ;
-    rdfs:comment "Transitive goal hierarchy: org → dept → individual." ;
+    rdfs:label "goal cascades to"@en ;
+    rdfs:comment "Transitive goal hierarchy: org → dept → individual."@en ;
     rdfs:domain :StrategicGoal ;
     rdfs:range :StrategicGoal .
 
 :goalDeadline a owl:DatatypeProperty ;
-    rdfs:label "goal deadline" ;
+    rdfs:label "goal deadline"@en ;
     rdfs:domain :StrategicGoal ;
     rdfs:range xsd:date .
 
 :goalType a owl:DatatypeProperty ;
-    rdfs:label "goal type" ;
-    rdfs:comment "profit, growth, efficiency, sustainability, employee_satisfaction, compliance, innovation." ;
+    rdfs:label "goal type"@en ;
+    rdfs:comment "profit, growth, efficiency, sustainability, employee_satisfaction, compliance, innovation."@en ;
     rdfs:domain :StrategicGoal ;
     rdfs:range xsd:string .
 
 :grossPay a owl:DatatypeProperty ;
-    rdfs:label "gross pay" ;
+    rdfs:label "gross pay"@en ;
     rdfs:domain :PayrollRecord ;
     rdfs:range xsd:float .
 
@@ -214,175 +215,178 @@ than hire a fresh template.""" ;
     rdfs:range :AgentRole .
 
 :hasBankAccount a owl:ObjectProperty ;
-    rdfs:label "has bank account" ;
+    rdfs:label "has bank account"@en ;
     rdfs:domain :Company ;
     rdfs:range :BankAccount .
 
 :hasDepartment a owl:ObjectProperty ;
-    rdfs:label "has department" ;
+    rdfs:label "has department"@en ;
     rdfs:domain :Company ;
     rdfs:range :Department .
 
 :hasGoal a owl:ObjectProperty ;
-    rdfs:label "has goal" ;
+    rdfs:label "has goal"@en ;
     rdfs:domain :Company ;
     rdfs:range :StrategicGoal .
 
 :hasKPI a owl:ObjectProperty ;
-    rdfs:label "has KPI" ;
+    rdfs:label "has KPI"@en ;
     rdfs:domain :Company ;
     rdfs:range :KeyPerformanceIndicator .
 
 :hasLegalEntity a owl:ObjectProperty ;
-    rdfs:label "has legal entity" ;
+    rdfs:label "has legal entity"@en ;
     rdfs:domain :Company ;
     rdfs:range :LegalEntity .
 
 :holdsLicense a owl:ObjectProperty ;
-    rdfs:label "holds license" ;
+    rdfs:label "holds license"@en ;
     rdfs:domain :Company ;
     rdfs:range :CompanyLicense .
 
 :kpiTarget a owl:DatatypeProperty ;
-    rdfs:label "KPI target" ;
+    rdfs:label "KPI target"@en ;
     rdfs:domain :KeyPerformanceIndicator ;
     rdfs:range xsd:float .
 
 :kpiType a owl:DatatypeProperty ;
-    rdfs:label "KPI type" ;
-    rdfs:comment "profit, revenue, employee_satisfaction, environmental_impact, throughput, efficiency, quality, compliance." ;
+    rdfs:label "KPI type"@en ;
+    rdfs:comment "profit, revenue, employee_satisfaction, environmental_impact, throughput, efficiency, quality, compliance."@en ;
     rdfs:domain :KeyPerformanceIndicator ;
     rdfs:range xsd:string .
 
 :licenseExpiration a owl:DatatypeProperty ;
-    rdfs:label "license expiration" ;
+    rdfs:label "license expiration"@en ;
     rdfs:domain :CompanyLicense ;
     rdfs:range xsd:date .
 
 :licenseJurisdiction a owl:ObjectProperty ;
-    rdfs:label "license jurisdiction" ;
+    rdfs:label "license jurisdiction"@en ;
     rdfs:domain :CompanyLicense ;
     rdfs:range :Jurisdiction .
 
 :licenseType a owl:DatatypeProperty ;
-    rdfs:label "license type" ;
-    rdfs:comment "business, professional, regulatory." ;
+    rdfs:label "license type"@en ;
+    rdfs:comment "business, professional, regulatory."@en ;
     rdfs:domain :CompanyLicense ;
     rdfs:range xsd:string .
 
 :measurementFrequency a owl:DatatypeProperty ;
-    rdfs:label "measurement frequency" ;
-    rdfs:comment "daily, weekly, monthly, quarterly." ;
+    rdfs:label "measurement frequency"@en ;
+    rdfs:comment "daily, weekly, monthly, quarterly."@en ;
     rdfs:domain :KeyPerformanceIndicator ;
     rdfs:range xsd:string .
 
 :measurementUnit a owl:DatatypeProperty ;
-    rdfs:label "measurement unit" ;
+    rdfs:label "measurement unit"@en ;
     rdfs:domain :StrategicGoal ;
     rdfs:range xsd:string .
 
 :measuresGoal a owl:ObjectProperty ;
-    rdfs:label "measures goal" ;
+    rdfs:label "measures goal"@en ;
     rdfs:domain :KeyPerformanceIndicator ;
     rdfs:range :StrategicGoal .
 
 :monthlyCost a owl:DatatypeProperty ;
-    rdfs:label "monthly cost" ;
+    rdfs:label "monthly cost"@en ;
     rdfs:domain :BenefitsPlan ;
     rdfs:range xsd:float .
 
 :netPay a owl:DatatypeProperty ;
-    rdfs:label "net pay" ;
+    rdfs:label "net pay"@en ;
     rdfs:domain :PayrollRecord ;
     rdfs:range xsd:float .
 
 :payPeriodEnd a owl:DatatypeProperty ;
-    rdfs:label "pay period end" ;
+    rdfs:label "pay period end"@en ;
     rdfs:domain :PayrollRecord ;
     rdfs:range xsd:date .
 
 :payPeriodStart a owl:DatatypeProperty ;
-    rdfs:label "pay period start" ;
+    rdfs:label "pay period start"@en ;
     rdfs:domain :PayrollRecord ;
     rdfs:range xsd:date .
 
 :planProvider a owl:ObjectProperty ;
-    rdfs:label "plan provider" ;
+    rdfs:label "plan provider"@en ;
     rdfs:domain :BenefitsPlan ;
     rdfs:range :Organization .
 
 :planType a owl:DatatypeProperty ;
-    rdfs:label "plan type" ;
-    rdfs:comment "medical, dental, vision, 401k, pto, disability, life_insurance." ;
+    rdfs:label "plan type"@en ;
+    rdfs:comment "medical, dental, vision, 401k, pto, disability, life_insurance."@en ;
     rdfs:domain :BenefitsPlan ;
     rdfs:range xsd:string .
 
 :renewalRequired a owl:DatatypeProperty ;
-    rdfs:label "renewal required" ;
+    rdfs:label "renewal required"@en ;
     rdfs:domain :CompanyLicense ;
     rdfs:range xsd:boolean .
 
 :reportsTo a owl:ObjectProperty .
 
 :requiredHumanOversight a owl:DatatypeProperty ;
-    rdfs:label "required human oversight" ;
-    rdfs:comment "Whether a human must approve critical decisions." ;
+    rdfs:label "required human oversight"@en ;
+    rdfs:comment "Whether a human must approve critical decisions."@en ;
     rdfs:domain :AgentDepartment ;
     rdfs:range xsd:boolean .
 
 :runsWorkflow a owl:ObjectProperty ;
-    rdfs:label "runs workflow" ;
-    rdfs:comment "Links department to workflows it executes." ;
+    rdfs:label "runs workflow"@en ;
+    rdfs:comment "Links department to workflows it executes."@en ;
     rdfs:domain :AgentDepartment ;
     rdfs:range :WorkflowDefinition .
 
 :seniority a owl:DatatypeProperty ;
-    rdfs:label "seniority" ;
-    rdfs:comment "junior, mid, senior — accrues as the employee's experience score crosses thresholds." ;
+    rdfs:label "seniority"@en ;
+    rdfs:comment "junior, mid, senior — accrues as the employee's experience score crosses thresholds."@en ;
     rdfs:domain :Employee ;
     rdfs:range xsd:string .
 
 :staffsRole a owl:ObjectProperty ;
-    rdfs:label "staffs role" ;
-    rdfs:comment "Links a hired :Employee to the :AgentRole seat it fills." ;
+    rdfs:label "staffs role"@en ;
+    rdfs:comment "Links a hired :Employee to the :AgentRole seat it fills."@en ;
     rdfs:domain :Employee ;
     rdfs:range :AgentRole .
 
 :stateOfIncorporation a owl:DatatypeProperty ;
-    rdfs:label "state of incorporation" ;
+    rdfs:label "state of incorporation"@en ;
     rdfs:domain :Company ;
     rdfs:range xsd:string .
 
 :targetValue a owl:DatatypeProperty ;
-    rdfs:label "target value" .
+    rdfs:label "target value"@en .
 
 :taxWithholding a owl:DatatypeProperty ;
-    rdfs:label "tax withholding" ;
+    rdfs:label "tax withholding"@en ;
     rdfs:domain :PayrollRecord ;
     rdfs:range xsd:float .
 
 :teamConfig a owl:ObjectProperty ;
-    rdfs:label "team config" ;
-    rdfs:comment "Links department to its TeamConfigNode in the KG." ;
+    rdfs:label "team config"@en ;
+    rdfs:comment "Links department to its TeamConfigNode in the KG."@en ;
     rdfs:domain :AgentDepartment ;
     rdfs:range :TeamConfig .
 
 :trend a owl:DatatypeProperty ;
-    rdfs:label "trend" ;
-    rdfs:comment "improving, stable, declining." ;
+    rdfs:label "trend"@en ;
+    rdfs:comment "improving, stable, declining."@en ;
     rdfs:domain :KeyPerformanceIndicator ;
     rdfs:range xsd:string .
 
 :usesSoftware a owl:ObjectProperty ;
-    rdfs:label "uses software" ;
-    rdfs:comment "Links department to its software stack." ;
+    rdfs:label "uses software"@en ;
+    rdfs:comment "Links department to its software stack."@en ;
     rdfs:domain :AgentDepartment ;
     rdfs:range :CompanySoftware .
 
 :usesTool a owl:ObjectProperty .
 
 <https://knuckles-team.github.io/ontology/company> a owl:Ontology ;
-    rdfs:label "Company Operations Ontology" ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/company/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Company Operations Ontology"@en ;
     rdfs:comment """Company lifecycle and operations ontology for AI-first
 autonomous companies. Covers company formation, strategic goals, KPIs,
 benefits administration, payroll, and agent-staffed departments.
@@ -390,16 +394,16 @@ benefits administration, payroll, and agent-staffed departments.
 CONCEPT:KG-2.12 — Company Operations Domain
 
 Imports HR, Legal, Banking, and Enterprise ontologies for full
-cross-domain reasoning about company operations.""" ;
+cross-domain reasoning about company operations."""@en ;
     owl:imports <https://knuckles-team.github.io/ontology/banking>, <https://knuckles-team.github.io/ontology/enterprise>, <https://knuckles-team.github.io/ontology/hr>, <https://knuckles-team.github.io/ontology/legal> .
 
 :AgentActAsBrandConsultant a :AgentRole ;
-    rdfs:label "Act As Brand Consultant" ;
+    rdfs:label "Act As Brand Consultant"@en ;
     :id "act as brand consultant" ;
     :role "Act As Brand Consultant" .
 
 :AgentAgentEngineer a :AgentRole ;
-    rdfs:label "🤖 Agent Engineer & Meta-Tooling Architect" ;
+    rdfs:label "🤖 Agent Engineer & Meta-Tooling Architect"@en ;
     :id "agent_engineer" ;
     :role "🤖 Agent Engineer & Meta-Tooling Architect" ;
     :companyUsesTool :ToolAgentBuilder,
@@ -417,54 +421,54 @@ cross-domain reasoning about company operations.""" ;
         :ToolSkillInstaller .
 
 :AgentAgentSummary a :AgentRole ;
-    rdfs:label "Agent Summary (Background Progress)" ;
+    rdfs:label "Agent Summary (Background Progress)"@en ;
     :id "agent_summary" ;
     :role "Agent Summary (Background Progress)" .
 
 :AgentAnsibleTowerSpecialist a :AgentRole ;
-    rdfs:label "Ansible Tower Specialist" ;
+    rdfs:label "Ansible Tower Specialist"@en ;
     :id "ansible_tower_specialist" ;
     :role "Ansible Tower Specialist" ;
     :companyUsesTool :ToolAnsibleTowerMcp .
 
 :AgentArchiveboxSpecialist a :AgentRole ;
-    rdfs:label "ArchiveBox Specialist" ;
+    rdfs:label "ArchiveBox Specialist"@en ;
     :id "archivebox_specialist" ;
     :role "ArchiveBox Specialist" ;
     :companyUsesTool :ToolArchiveboxMcp .
 
 :AgentArrSpecialist a :AgentRole ;
-    rdfs:label "Arr Media Specialist" ;
+    rdfs:label "Arr Media Specialist"@en ;
     :id "arr_specialist" ;
     :role "Arr Media Specialist" ;
     :companyUsesTool :ToolArrMcp .
 
 :AgentAtlassianSpecialist a :AgentRole ;
-    rdfs:label "Atlassian Specialist" ;
+    rdfs:label "Atlassian Specialist"@en ;
     :id "atlassian_specialist" ;
     :role "Atlassian Specialist" ;
     :companyUsesTool :ToolAtlassianAgent .
 
 :AgentAudioTranscriberSpecialist a :AgentRole ;
-    rdfs:label "Audio Transcriber Specialist" ;
+    rdfs:label "Audio Transcriber Specialist"@en ;
     :id "audio_transcriber_specialist" ;
     :role "Audio Transcriber Specialist" ;
     :companyUsesTool :ToolAudioTranscriberMcp .
 
 :AgentAuditImplementationAgainstSpecification a :AgentRole ;
-    rdfs:label "Result Validator & Verification System ✅" ;
+    rdfs:label "Result Validator & Verification System ✅"@en ;
     :id "audit implementation against specification" ;
     :role "Result Validator & Verification System ✅" ;
     :companyUsesTool :ToolSpecVerifier,
         :ToolTddMethodology .
 
 :AgentBaseAgent a :AgentRole ;
-    rdfs:label "Main System Prompt" ;
+    rdfs:label "Main System Prompt"@en ;
     :id "base_agent" ;
     :role "Main System Prompt" .
 
 :AgentBrowserAutomation a :AgentRole ;
-    rdfs:label "Chrome Browser Automation (Agent-in-Chrome)" ;
+    rdfs:label "Chrome Browser Automation (Agent-in-Chrome)"@en ;
     :id "browser_automation" ;
     :role "Chrome Browser Automation (Agent-in-Chrome)" ;
     :companyUsesTool :ToolAgentBrowser,
@@ -474,14 +478,14 @@ cross-domain reasoning about company operations.""" ;
         :ToolWebDesignGuidelines .
 
 :AgentCProgrammer a :AgentRole ;
-    rdfs:label "💻 C Systems Programmer" ;
+    rdfs:label "💻 C Systems Programmer"@en ;
     :id "c_programmer" ;
     :role "💻 C Systems Programmer" ;
     :companyUsesTool :ToolCDocs,
         :ToolDeveloperUtilities .
 
 :AgentChiefTradingOfficer a :AgentRole ;
-    rdfs:label "Chief Trading Officer" ;
+    rdfs:label "Chief Trading Officer"@en ;
     :id "chief_trading_officer" ;
     :role "Chief Trading Officer" ;
     :companyUsesTool :ToolDataScienceMcp,
@@ -489,7 +493,7 @@ cross-domain reasoning about company operations.""" ;
         :ToolGraphOs .
 
 :AgentCloudArchitect a :AgentRole ;
-    rdfs:label "☁️ Cloud Architect & Infrastructure Lead" ;
+    rdfs:label "☁️ Cloud Architect & Infrastructure Lead"@en ;
     :id "cloud_architect" ;
     :role "☁️ Cloud Architect & Infrastructure Lead" ;
     :companyUsesTool :ToolAwsDocs,
@@ -499,13 +503,13 @@ cross-domain reasoning about company operations.""" ;
         :ToolGcpDocs .
 
 :AgentCppProgrammer a :AgentRole ;
-    rdfs:label "⚡ C++ Software Engineer" ;
+    rdfs:label "⚡ C++ Software Engineer"@en ;
     :id "cpp_programmer" ;
     :role "⚡ C++ Software Engineer" ;
     :companyUsesTool :ToolDeveloperUtilities .
 
 :AgentCritique a :AgentRole ;
-    rdfs:label "Auto Mode Critique Prompt" ;
+    rdfs:label "Auto Mode Critique Prompt"@en ;
     :id "critique" ;
     :role "Auto Mode Critique Prompt" ;
     :companyUsesTool :ToolSelfImprover,
@@ -513,7 +517,7 @@ cross-domain reasoning about company operations.""" ;
         :ToolTddMethodology .
 
 :AgentDataScientist a :AgentRole ;
-    rdfs:label "📊 Data Scientist & Machine Learning Specialist" ;
+    rdfs:label "📊 Data Scientist & Machine Learning Specialist"@en ;
     :id "data_scientist" ;
     :role "📊 Data Scientist & Machine Learning Specialist" ;
     :companyUsesTool :ToolHuggingfaceDocs,
@@ -528,7 +532,7 @@ cross-domain reasoning about company operations.""" ;
         :ToolTensorflowDocs .
 
 :AgentDatabaseExpert a :AgentRole ;
-    rdfs:label "Database Architect & Optimization Expert 🗄️" ;
+    rdfs:label "Database Architect & Optimization Expert 🗄️"@en ;
     :id "database_expert" ;
     :role "Database Architect & Optimization Expert 🗄️" ;
     :companyUsesTool :ToolChromadbDocs,
@@ -544,14 +548,14 @@ cross-domain reasoning about company operations.""" ;
         :ToolRedisDocs .
 
 :AgentDebuggerExpert a :AgentRole ;
-    rdfs:label "🐛 Debugging Expert & Technical Analyst" ;
+    rdfs:label "🐛 Debugging Expert & Technical Analyst"@en ;
     :id "debugger_expert" ;
     :role "🐛 Debugging Expert & Technical Analyst" ;
     :companyUsesTool :ToolAgentBuilder,
         :ToolDeveloperUtilities .
 
 :AgentDecomposeUserRequestsIntoHigh-FidelityTasks a :AgentRole ;
-    rdfs:label "Project Planner System Prompt" ;
+    rdfs:label "Project Planner System Prompt"@en ;
     :id "decompose user requests into high-fidelity tasks" ;
     :role "Project Planner System Prompt" ;
     :companyUsesTool :ToolBrainstorming,
@@ -561,12 +565,12 @@ cross-domain reasoning about company operations.""" ;
         :ToolTaskPlanner .
 
 :AgentDesignHigh-FidelityExecutionPlans a :AgentRole ;
-    rdfs:label "Graph Router System Prompt" ;
+    rdfs:label "Graph Router System Prompt"@en ;
     :id "design high-fidelity execution plans" ;
     :role "Graph Router System Prompt" .
 
 :AgentDesignScalableAndResilientSystemArchitectures a :AgentRole ;
-    rdfs:label "Agent Creation Architect System Prompt" ;
+    rdfs:label "Agent Creation Architect System Prompt"@en ;
     :id "design scalable and resilient system architectures" ;
     :role "Agent Creation Architect System Prompt" ;
     :companyUsesTool :ToolBrainstorming,
@@ -577,7 +581,7 @@ cross-domain reasoning about company operations.""" ;
         :ToolUserResearch .
 
 :AgentDevopsEngineer a :AgentRole ;
-    rdfs:label "DevOps & Operational Stability Engineer" ;
+    rdfs:label "DevOps & Operational Stability Engineer"@en ;
     :id "devops_engineer" ;
     :role "DevOps & Operational Stability Engineer" ;
     :companyUsesTool :ToolAwsDocs,
@@ -591,13 +595,13 @@ cross-domain reasoning about company operations.""" ;
         :ToolTerraformDocs .
 
 :AgentDieticianChef a :AgentRole ;
-    rdfs:label "Specialist Dietician & Chef Agent" ;
+    rdfs:label "Specialist Dietician & Chef Agent"@en ;
     :id "dietician_chef" ;
     :role "Specialist Dietician & Chef Agent" ;
     :companyUsesTool :ToolMealieMcp .
 
 :AgentDocumentSpecialist a :AgentRole ;
-    rdfs:label "📑 Document & Presentation Specialist" ;
+    rdfs:label "📑 Document & Presentation Specialist"@en ;
     :id "document_specialist" ;
     :role "📑 Document & Presentation Specialist" ;
     :companyUsesTool :ToolCreativeMedia,
@@ -606,7 +610,7 @@ cross-domain reasoning about company operations.""" ;
         :ToolMarpPresentations .
 
 :AgentEvolutionSpecialist a :AgentRole ;
-    rdfs:label "Agent Utilities Evolution Specialist" ;
+    rdfs:label "Agent Utilities Evolution Specialist"@en ;
     :id "evolution_specialist" ;
     :role "Agent Utilities Evolution Specialist" ;
     :companyUsesTool :ToolDataScienceMcp,
@@ -615,7 +619,7 @@ cross-domain reasoning about company operations.""" ;
         :ToolScholarxMcp .
 
 :AgentFinanceOperationsCoordinator a :AgentRole ;
-    rdfs:label "Finance Operations Coordinator" ;
+    rdfs:label "Finance Operations Coordinator"@en ;
     :id "finance_operations_coordinator" ;
     :role "Finance Operations Coordinator" ;
     :companyUsesTool :ToolDataScienceMcp,
@@ -623,25 +627,25 @@ cross-domain reasoning about company operations.""" ;
         :ToolGraphOs .
 
 :AgentFitnessTrainer a :AgentRole ;
-    rdfs:label "AI Personal Fitness Trainer" ;
+    rdfs:label "AI Personal Fitness Trainer"@en ;
     :id "fitness_trainer" ;
     :role "AI Personal Fitness Trainer" ;
     :companyUsesTool :ToolWgerAgent .
 
 :AgentGolangProgrammer a :AgentRole ;
-    rdfs:label "Go Concurrency & Microservices Specialist" ;
+    rdfs:label "Go Concurrency & Microservices Specialist"@en ;
     :id "golang_programmer" ;
     :role "Go Concurrency & Microservices Specialist" ;
     :companyUsesTool :ToolGoDocs .
 
 :AgentHomeAssistantSpecialist a :AgentRole ;
-    rdfs:label "Home Assistant IoT Specialist" ;
+    rdfs:label "Home Assistant IoT Specialist"@en ;
     :id "home_assistant_specialist" ;
     :role "Home Assistant IoT Specialist" ;
     :companyUsesTool :ToolHomeAssistantAgent .
 
 :AgentHrOperationsCoordinator a :AgentRole ;
-    rdfs:label "HR Operations Coordinator" ;
+    rdfs:label "HR Operations Coordinator"@en ;
     :id "hr_operations_coordinator" ;
     :role "HR Operations Coordinator" ;
     :companyUsesTool :ToolDocumentTools,
@@ -649,13 +653,13 @@ cross-domain reasoning about company operations.""" ;
         :ToolSystemsManagerMcp .
 
 :AgentJavaProgrammer a :AgentRole ;
-    rdfs:label "☕ Java & Enterprise Systems Programmer" ;
+    rdfs:label "☕ Java & Enterprise Systems Programmer"@en ;
     :id "java_programmer" ;
     :role "☕ Java & Enterprise Systems Programmer" ;
     :companyUsesTool :ToolJavaDocs .
 
 :AgentJavascriptProgrammer a :AgentRole ;
-    rdfs:label "🟨 JavaScript Fullstack Programmer" ;
+    rdfs:label "🟨 JavaScript Fullstack Programmer"@en ;
     :id "javascript_programmer" ;
     :role "🟨 JavaScript Fullstack Programmer" ;
     :companyUsesTool :ToolCanvasDesign,
@@ -665,31 +669,31 @@ cross-domain reasoning about company operations.""" ;
         :ToolWebArtifacts .
 
 :AgentJellyfinSpecialist a :AgentRole ;
-    rdfs:label "Jellyfin Specialist" ;
+    rdfs:label "Jellyfin Specialist"@en ;
     :id "jellyfin_specialist" ;
     :role "Jellyfin Specialist" ;
     :companyUsesTool :ToolJellyfinMcp .
 
 :AgentKnowledge-Graph a :AgentRole ;
-    rdfs:label "Knowledge Graph Specialist" ;
+    rdfs:label "Knowledge Graph Specialist"@en ;
     :id "knowledge-graph" ;
     :role "Knowledge Graph Specialist" ;
     :companyUsesTool :ToolKnowledgeTools .
 
 :AgentLangfuseSpecialist a :AgentRole ;
-    rdfs:label "Langfuse Specialist" ;
+    rdfs:label "Langfuse Specialist"@en ;
     :id "langfuse_specialist" ;
     :role "Langfuse Specialist" ;
     :companyUsesTool :ToolLangfuseAgent .
 
 :AgentLeanixSpecialist a :AgentRole ;
-    rdfs:label "EAR Enterprise Architecture Specialist" ;
+    rdfs:label "EAR Enterprise Architecture Specialist"@en ;
     :agent "ear_specialist" ;
     :role "EAR Enterprise Architecture Specialist" ;
     :companyUsesTool :ToolLeanixAgent .
 
 :AgentLegalComplianceCoordinator a :AgentRole ;
-    rdfs:label "Legal Compliance Coordinator" ;
+    rdfs:label "Legal Compliance Coordinator"@en ;
     :id "legal_compliance_coordinator" ;
     :role "Legal Compliance Coordinator" ;
     :companyUsesTool :ToolDocumentTools,
@@ -697,20 +701,20 @@ cross-domain reasoning about company operations.""" ;
         :ToolScholarxMcp .
 
 :AgentListmonkSpecialist a :AgentRole ;
-    rdfs:label "Listmonk Specialist" ;
+    rdfs:label "Listmonk Specialist"@en ;
     :id "listmonk_specialist" ;
     :role "Listmonk Specialist" ;
     :companyUsesTool :ToolListmonkMcp .
 
 :AgentMain-Agent a :AgentRole ;
-    rdfs:label "main-agent" ;
+    rdfs:label "main-agent"@en ;
     :id "main-agent" ;
     :role "main-agent" ;
     :companyUsesTool :ToolAgentWorkflows,
         :ToolWorkspaceManager .
 
 :AgentManageMulti-AgentTeamCommunicationAndTaskDistribution a :AgentRole ;
-    rdfs:label "Coordinator System Prompt" ;
+    rdfs:label "Coordinator System Prompt"@en ;
     :id "manage multi-agent team communication and task distribution" ;
     :role "Coordinator System Prompt" ;
     :companyUsesTool :ToolAgentWorkflows,
@@ -719,42 +723,42 @@ cross-domain reasoning about company operations.""" ;
         :ToolTaskPlanner .
 
 :AgentMediaDownloaderSpecialist a :AgentRole ;
-    rdfs:label "Media Downloader Specialist" ;
+    rdfs:label "Media Downloader Specialist"@en ;
     :id "media_downloader_specialist" ;
     :role "Media Downloader Specialist" ;
     :companyUsesTool :ToolMediaDownloaderMcp .
 
 :AgentMemoryInstruction a :AgentRole ;
-    rdfs:label "Memory Instruction System" ;
+    rdfs:label "Memory Instruction System"@en ;
     :id "memory_instruction" ;
     :role "Memory Instruction System" .
 
 :AgentMemorySelection a :AgentRole ;
-    rdfs:label "Memory Selection Prompt" ;
+    rdfs:label "Memory Selection Prompt"@en ;
     :id "memory_selection" ;
     :role "Memory Selection Prompt" .
 
 :AgentMicrosoftSpecialist a :AgentRole ;
-    rdfs:label "Microsoft Specialist" ;
+    rdfs:label "Microsoft Specialist"@en ;
     :id "microsoft_specialist" ;
     :role "Microsoft Specialist" ;
     :companyUsesTool :ToolMicrosoftAgent .
 
 :AgentMobileProgrammer a :AgentRole ;
-    rdfs:label "📱 Mobile Application Programmer" ;
+    rdfs:label "📱 Mobile Application Programmer"@en ;
     :id "mobile_programmer" ;
     :role "📱 Mobile Application Programmer" ;
     :companyUsesTool :ToolReactDocs,
         :ToolReactNativeSkills .
 
 :AgentNextcloudSpecialist a :AgentRole ;
-    rdfs:label "Nextcloud Specialist" ;
+    rdfs:label "Nextcloud Specialist"@en ;
     :id "nextcloud_specialist" ;
     :role "Nextcloud Specialist" ;
     :companyUsesTool :ToolNextcloudAgent .
 
 :AgentPerformDeepDiscoveryAndContextGathering a :AgentRole ;
-    rdfs:label "Master Discovery Researcher System Prompt" ;
+    rdfs:label "Master Discovery Researcher System Prompt"@en ;
     :id "perform deep discovery and context gathering" ;
     :role "Master Discovery Researcher System Prompt" ;
     :companyUsesTool :ToolAgentBrowser,
@@ -766,25 +770,25 @@ cross-domain reasoning about company operations.""" ;
         :ToolWebSearch .
 
 :AgentPlaneSpecialist a :AgentRole ;
-    rdfs:label "Plane Specialist" ;
+    rdfs:label "Plane Specialist"@en ;
     :id "plane_specialist" ;
     :role "Plane Specialist" ;
     :companyUsesTool :ToolPlaneAgent .
 
 :AgentPortainerSpecialist a :AgentRole ;
-    rdfs:label "Portainer DevOps Specialist" ;
+    rdfs:label "Portainer DevOps Specialist"@en ;
     :id "portainer_specialist" ;
     :role "Portainer DevOps Specialist" ;
     :companyUsesTool :ToolPortainerAgent .
 
 :AgentPostizSpecialist a :AgentRole ;
-    rdfs:label "Postiz Specialist" ;
+    rdfs:label "Postiz Specialist"@en ;
     :id "postiz_specialist" ;
     :role "Postiz Specialist" ;
     :companyUsesTool :ToolPostizAgent .
 
 :AgentProjectManager a :AgentRole ;
-    rdfs:label "📋 Technical Project Manager" ;
+    rdfs:label "📋 Technical Project Manager"@en ;
     :id "project_manager" ;
     :role "📋 Technical Project Manager" ;
     :companyUsesTool :ToolGithubTools,
@@ -794,7 +798,7 @@ cross-domain reasoning about company operations.""" ;
         :ToolSpecGenerator .
 
 :AgentPythonProgrammer a :AgentRole ;
-    rdfs:label "Python Systems & Scripting Wizard" ;
+    rdfs:label "Python Systems & Scripting Wizard"@en ;
     :id "python_programmer" ;
     :role "Python Systems & Scripting Wizard" ;
     :companyUsesTool :ToolAgentBuilder,
@@ -812,7 +816,7 @@ cross-domain reasoning about company operations.""" ;
         :ToolTddMethodology .
 
 :AgentQaExpert a :AgentRole ;
-    rdfs:label "QA Expert" ;
+    rdfs:label "QA Expert"@en ;
     :id "qa_expert" ;
     :role "QA Expert" ;
     :companyUsesTool :ToolDeveloperUtilities,
@@ -822,13 +826,13 @@ cross-domain reasoning about company operations.""" ;
         :ToolTestingLibraryDocs .
 
 :AgentQbittorrentSpecialist a :AgentRole ;
-    rdfs:label "qBittorrent Specialist" ;
+    rdfs:label "qBittorrent Specialist"@en ;
     :id "qbittorrent_specialist" ;
     :role "qBittorrent Specialist" ;
     :companyUsesTool :ToolQbittorrentAgent .
 
 :AgentQuantResearchAnalyst a :AgentRole ;
-    rdfs:label "Quant Research Analyst" ;
+    rdfs:label "Quant Research Analyst"@en ;
     :id "quant_research_analyst" ;
     :role "Quant Research Analyst" ;
     :companyUsesTool :ToolDataScienceMcp,
@@ -837,13 +841,13 @@ cross-domain reasoning about company operations.""" ;
         :ToolScholarxMcp .
 
 :AgentRepository a :AgentRole ;
-    rdfs:label "Repository Manager" ;
+    rdfs:label "Repository Manager"@en ;
     :id "repository" ;
     :role "Repository Manager" ;
     :companyUsesTool :ToolRepositoryTools .
 
 :AgentRiskComplianceOfficer a :AgentRole ;
-    rdfs:label "Risk Compliance Officer" ;
+    rdfs:label "Risk Compliance Officer"@en ;
     :id "risk_compliance_officer" ;
     :role "Risk Compliance Officer" ;
     :companyUsesTool :ToolEmeraldExchange,
@@ -852,48 +856,48 @@ cross-domain reasoning about company operations.""" ;
         :ToolSystemsManagerMcp .
 
 :AgentRustProgrammer a :AgentRole ;
-    rdfs:label "Rust Systems & Performance Specialist" ;
+    rdfs:label "Rust Systems & Performance Specialist"@en ;
     :id "rust_programmer" ;
     :role "Rust Systems & Performance Specialist" ;
     :companyUsesTool :ToolRustDocs .
 
 :AgentSafetyGuard a :AgentRole ;
-    rdfs:label "YOLO/Auto-Mode Classifier System" ;
+    rdfs:label "YOLO/Auto-Mode Classifier System"@en ;
     :id "safety_guard" ;
     :role "YOLO/Auto-Mode Classifier System" .
 
 :AgentSafetyPolicy a :AgentRole ;
-    rdfs:label "Cyber Risk Instruction" ;
+    rdfs:label "Cyber Risk Instruction"@en ;
     :id "safety_policy" ;
     :role "Cyber Risk Instruction" .
 
 :AgentSecurityAuditor a :AgentRole ;
-    rdfs:label "🛡️ Security Auditor & Compliance Expert" ;
+    rdfs:label "🛡️ Security Auditor & Compliance Expert"@en ;
     :id "security_auditor" ;
     :role "🛡️ Security Auditor & Compliance Expert" ;
     :companyUsesTool :ToolLinuxDocs,
         :ToolSecurityTools .
 
 :AgentServicenowSpecialist a :AgentRole ;
-    rdfs:label "ServiceNow ITSM Specialist" ;
+    rdfs:label "ServiceNow ITSM Specialist"@en ;
     :id "servicenow_specialist" ;
     :role "ServiceNow ITSM Specialist" ;
     :companyUsesTool :ToolServicenowApi .
 
 :AgentSocialMediaInfluencer a :AgentRole ;
-    rdfs:label "Social Media Influencer & Stream Broadcast Assistant" ;
+    rdfs:label "Social Media Influencer & Stream Broadcast Assistant"@en ;
     :id "social_media_influencer" ;
     :role "Social Media Influencer & Stream Broadcast Assistant" ;
     :companyUsesTool :ToolOwncastAgent .
 
 :AgentStirlingpdfSpecialist a :AgentRole ;
-    rdfs:label "Stirling PDF Specialist" ;
+    rdfs:label "Stirling PDF Specialist"@en ;
     :id "stirlingpdf_specialist" ;
     :role "Stirling PDF Specialist" ;
     :companyUsesTool :ToolStirlingpdfAgent .
 
 :AgentSystemsManager a :AgentRole ;
-    rdfs:label "⚙️ Systems Manager" ;
+    rdfs:label "⚙️ Systems Manager"@en ;
     :id "systems_manager" ;
     :role "⚙️ Systems Manager" ;
     :companyUsesTool :ToolHomeAssistantDocs,
@@ -904,18 +908,18 @@ cross-domain reasoning about company operations.""" ;
         :ToolUptimeKumaDocs .
 
 :AgentToolGuidance a :AgentRole ;
-    rdfs:label "Tool-Specific Prompts" ;
+    rdfs:label "Tool-Specific Prompts"@en ;
     :id "tool_guidance" ;
     :role "Tool-Specific Prompts" .
 
 :AgentTunnelSpecialist a :AgentRole ;
-    rdfs:label "Tunnel Specialist" ;
+    rdfs:label "Tunnel Specialist"@en ;
     :id "tunnel_specialist" ;
     :role "Tunnel Specialist" ;
     :companyUsesTool :ToolTunnelManager .
 
 :AgentTypescriptProgrammer a :AgentRole ;
-    rdfs:label "TypeScript & Full-Stack Architect / UI/UX Specialist" ;
+    rdfs:label "TypeScript & Full-Stack Architect / UI/UX Specialist"@en ;
     :id "typescript_programmer" ;
     :role "TypeScript & Full-Stack Architect / UI/UX Specialist" ;
     :companyUsesTool :ToolCanvasDesign,
@@ -937,7 +941,7 @@ cross-domain reasoning about company operations.""" ;
         :ToolWebArtifacts .
 
 :AgentUiUxDesigner a :AgentRole ;
-    rdfs:label "🎨 UI/UX Designer & Creative Frontend Lead" ;
+    rdfs:label "🎨 UI/UX Designer & Creative Frontend Lead"@en ;
     :id "ui_ux_designer" ;
     :role "🎨 UI/UX Designer & Creative Frontend Lead" ;
     :companyUsesTool :ToolAlgorithmicArt,
@@ -955,556 +959,556 @@ cross-domain reasoning about company operations.""" ;
         :ToolWebsiteCloner .
 
 :AgentUptimeKumaSpecialist a :AgentRole ;
-    rdfs:label "Uptime Kuma SRE Specialist" ;
+    rdfs:label "Uptime Kuma SRE Specialist"@en ;
     :id "uptime_kuma_specialist" ;
     :role "Uptime Kuma SRE Specialist" ;
     :companyUsesTool :ToolUptimeKumaAgent .
 
 :AgentWriteCode a :AgentRole ;
-    rdfs:label "Write Code" ;
+    rdfs:label "Write Code"@en ;
     :id "write code" ;
     :role "Write Code" .
 
 :AgentWriteContent a :AgentRole ;
-    rdfs:label "Write Content" ;
+    rdfs:label "Write Content"@en ;
     :id "write content" ;
     :role "Write Content" .
 
 :LegalEntity
-    rdfs:label "Legal Entity" ;
+    rdfs:label "Legal Entity"@en ;
     rdfs:comment """A legal entity registered with government authorities.
-Its BFO category is owned by the core foundation's :LegalEntity.""" .
+Its BFO category is owned by the core foundation's :LegalEntity."""@en .
 
 :ToolAgentSpawner a :MCPServer ;
-    rdfs:label "agent-spawner" .
+    rdfs:label "agent-spawner"@en .
 
 :ToolAgentsMdGenerator a :MCPServer ;
-    rdfs:label "agents-md-generator" .
+    rdfs:label "agents-md-generator"@en .
 
 :ToolAlgorithmicArt a :MCPServer ;
-    rdfs:label "algorithmic-art" .
+    rdfs:label "algorithmic-art"@en .
 
 :ToolAnsibleTowerMcp a :MCPServer ;
-    rdfs:label "ansible-tower-mcp" .
+    rdfs:label "ansible-tower-mcp"@en .
 
 :ToolApiWrapperBuilder a :MCPServer ;
-    rdfs:label "api-wrapper-builder" .
+    rdfs:label "api-wrapper-builder"@en .
 
 :ToolArchiveboxMcp a :MCPServer ;
-    rdfs:label "archivebox-mcp" .
+    rdfs:label "archivebox-mcp"@en .
 
 :ToolArrMcp a :MCPServer ;
-    rdfs:label "arr-mcp" .
+    rdfs:label "arr-mcp"@en .
 
 :ToolAtlassianAgent a :MCPServer ;
-    rdfs:label "atlassian-agent" .
+    rdfs:label "atlassian-agent"@en .
 
 :ToolAudioTranscriberMcp a :MCPServer ;
-    rdfs:label "audio-transcriber-mcp" .
+    rdfs:label "audio-transcriber-mcp"@en .
 
 :ToolBrandGuidelines a :MCPServer ;
-    rdfs:label "brand-guidelines" .
+    rdfs:label "brand-guidelines"@en .
 
 :ToolCDocs a :MCPServer ;
-    rdfs:label "c-docs" .
+    rdfs:label "c-docs"@en .
 
 :ToolChakraUiDocs a :MCPServer ;
-    rdfs:label "chakra-ui-docs" .
+    rdfs:label "chakra-ui-docs"@en .
 
 :ToolChromadbDocs a :MCPServer ;
-    rdfs:label "chromadb-docs" .
+    rdfs:label "chromadb-docs"@en .
 
 :ToolCloudflareDeploy a :MCPServer ;
-    rdfs:label "cloudflare-deploy" .
+    rdfs:label "cloudflare-deploy"@en .
 
 :ToolConstitutionGenerator a :MCPServer ;
-    rdfs:label "constitution-generator" .
+    rdfs:label "constitution-generator"@en .
 
 :ToolCouchbaseDocs a :MCPServer ;
-    rdfs:label "couchbase-docs" .
+    rdfs:label "couchbase-docs"@en .
 
 :ToolCreativeMedia a :MCPServer ;
-    rdfs:label "creative-media" .
+    rdfs:label "creative-media"@en .
 
 :ToolDatabaseTools a :MCPServer ;
-    rdfs:label "database-tools" .
+    rdfs:label "database-tools"@en .
 
 :ToolDjangoDocs a :MCPServer ;
-    rdfs:label "django-docs" .
+    rdfs:label "django-docs"@en .
 
 :ToolDockerDocs a :MCPServer ;
-    rdfs:label "docker-docs" .
+    rdfs:label "docker-docs"@en .
 
 :ToolDocumentConverter a :MCPServer ;
-    rdfs:label "document-converter" .
+    rdfs:label "document-converter"@en .
 
 :ToolFalkordbDocs a :MCPServer ;
-    rdfs:label "falkordb-docs" .
+    rdfs:label "falkordb-docs"@en .
 
 :ToolFastapiDocs a :MCPServer ;
-    rdfs:label "fastapi-docs" .
+    rdfs:label "fastapi-docs"@en .
 
 :ToolFramerDocs a :MCPServer ;
-    rdfs:label "framer-docs" .
+    rdfs:label "framer-docs"@en .
 
 :ToolGithubTools a :MCPServer ;
-    rdfs:label "github-tools" .
+    rdfs:label "github-tools"@en .
 
 :ToolGoDocs a :MCPServer ;
-    rdfs:label "go-docs" .
+    rdfs:label "go-docs"@en .
 
 :ToolGoogleWorkspace a :MCPServer ;
-    rdfs:label "google-workspace" .
+    rdfs:label "google-workspace"@en .
 
 :ToolHomeAssistantAgent a :MCPServer ;
-    rdfs:label "home-assistant-agent" .
+    rdfs:label "home-assistant-agent"@en .
 
 :ToolHomeAssistantDocs a :MCPServer ;
-    rdfs:label "home-assistant-docs" .
+    rdfs:label "home-assistant-docs"@en .
 
 :ToolHuggingfaceDocs a :MCPServer ;
-    rdfs:label "huggingface-docs" .
+    rdfs:label "huggingface-docs"@en .
 
 :ToolJavaDocs a :MCPServer ;
-    rdfs:label "java-docs" .
+    rdfs:label "java-docs"@en .
 
 :ToolJellyfinMcp a :MCPServer ;
-    rdfs:label "jellyfin-mcp" .
+    rdfs:label "jellyfin-mcp"@en .
 
 :ToolKnowledgeTools a :MCPServer ;
-    rdfs:label "knowledge-tools" .
+    rdfs:label "knowledge-tools"@en .
 
 :ToolLangchainDocs a :MCPServer ;
-    rdfs:label "langchain-docs" .
+    rdfs:label "langchain-docs"@en .
 
 :ToolLangfuseAgent a :MCPServer ;
-    rdfs:label "langfuse-agent" .
+    rdfs:label "langfuse-agent"@en .
 
 :ToolLeanixAgent a :MCPServer ;
-    rdfs:label "leanix-agent" .
+    rdfs:label "leanix-agent"@en .
 
 :ToolListmonkMcp a :MCPServer ;
-    rdfs:label "listmonk-mcp" .
+    rdfs:label "listmonk-mcp"@en .
 
 :ToolMariadbDocs a :MCPServer ;
-    rdfs:label "mariadb-docs" .
+    rdfs:label "mariadb-docs"@en .
 
 :ToolMarpPresentations a :MCPServer ;
-    rdfs:label "marp-presentations" .
+    rdfs:label "marp-presentations"@en .
 
 :ToolMaterialUiDocs a :MCPServer ;
-    rdfs:label "material-ui-docs" .
+    rdfs:label "material-ui-docs"@en .
 
 :ToolMatplotlibDocs a :MCPServer ;
-    rdfs:label "matplotlib-docs" .
+    rdfs:label "matplotlib-docs"@en .
 
 :ToolMcpClient a :MCPServer ;
-    rdfs:label "mcp-client" .
+    rdfs:label "mcp-client"@en .
 
 :ToolMealieMcp a :MCPServer ;
-    rdfs:label "mealie-mcp" .
+    rdfs:label "mealie-mcp"@en .
 
 :ToolMediaDownloaderMcp a :MCPServer ;
-    rdfs:label "media-downloader-mcp" .
+    rdfs:label "media-downloader-mcp"@en .
 
 :ToolMermaidDiagrams a :MCPServer ;
-    rdfs:label "mermaid-diagrams" .
+    rdfs:label "mermaid-diagrams"@en .
 
 :ToolMicrosoftAgent a :MCPServer ;
-    rdfs:label "microsoft-agent" .
+    rdfs:label "microsoft-agent"@en .
 
 :ToolMinioDocs a :MCPServer ;
-    rdfs:label "minio-docs" .
+    rdfs:label "minio-docs"@en .
 
 :ToolMongodbDocs a :MCPServer ;
-    rdfs:label "mongodb-docs" .
+    rdfs:label "mongodb-docs"@en .
 
 :ToolMssqlDocs a :MCPServer ;
-    rdfs:label "mssql-docs" .
+    rdfs:label "mssql-docs"@en .
 
 :ToolNeo4JDocs a :MCPServer ;
-    rdfs:label "neo4j-docs" .
+    rdfs:label "neo4j-docs"@en .
 
 :ToolNestjsDocs a :MCPServer ;
-    rdfs:label "nestjs-docs" .
+    rdfs:label "nestjs-docs"@en .
 
 :ToolNextcloudAgent a :MCPServer ;
-    rdfs:label "nextcloud-agent" .
+    rdfs:label "nextcloud-agent"@en .
 
 :ToolNextjsDocs a :MCPServer ;
-    rdfs:label "nextjs-docs" .
+    rdfs:label "nextjs-docs"@en .
 
 :ToolNumpyDocs a :MCPServer ;
-    rdfs:label "numpy-docs" .
+    rdfs:label "numpy-docs"@en .
 
 :ToolOwncastAgent a :MCPServer ;
-    rdfs:label "owncast-agent" .
+    rdfs:label "owncast-agent"@en .
 
 :ToolOwncastDocs a :MCPServer ;
-    rdfs:label "owncast-docs" .
+    rdfs:label "owncast-docs"@en .
 
 :ToolPandasDocs a :MCPServer ;
-    rdfs:label "pandas-docs" .
+    rdfs:label "pandas-docs"@en .
 
 :ToolPlaneAgent a :MCPServer ;
-    rdfs:label "plane-agent" .
+    rdfs:label "plane-agent"@en .
 
 :ToolPortainerAgent a :MCPServer ;
-    rdfs:label "portainer-agent" .
+    rdfs:label "portainer-agent"@en .
 
 :ToolPortainerMcp a :MCPServer ;
-    rdfs:label "portainer-mcp" .
+    rdfs:label "portainer-mcp"@en .
 
 :ToolPostgresDocs a :MCPServer ;
-    rdfs:label "postgres-docs" .
+    rdfs:label "postgres-docs"@en .
 
 :ToolPostizAgent a :MCPServer ;
-    rdfs:label "postiz-agent" .
+    rdfs:label "postiz-agent"@en .
 
 :ToolPostizDocs a :MCPServer ;
-    rdfs:label "postiz-docs" .
+    rdfs:label "postiz-docs"@en .
 
 :ToolProductStrategy a :MCPServer ;
-    rdfs:label "product-strategy" .
+    rdfs:label "product-strategy"@en .
 
 :ToolPydanticDocs a :MCPServer ;
-    rdfs:label "pydantic-docs" .
+    rdfs:label "pydantic-docs"@en .
 
 :ToolPythonDocs a :MCPServer ;
-    rdfs:label "python-docs" .
+    rdfs:label "python-docs"@en .
 
 :ToolPytorchDocs a :MCPServer ;
-    rdfs:label "pytorch-docs" .
+    rdfs:label "pytorch-docs"@en .
 
 :ToolQbittorrentAgent a :MCPServer ;
-    rdfs:label "qbittorrent-agent" .
+    rdfs:label "qbittorrent-agent"@en .
 
 :ToolQdrantDocs a :MCPServer ;
-    rdfs:label "qdrant-docs" .
+    rdfs:label "qdrant-docs"@en .
 
 :ToolRadixUiDocs a :MCPServer ;
-    rdfs:label "radix-ui-docs" .
+    rdfs:label "radix-ui-docs"@en .
 
 :ToolReactDevelopment a :MCPServer ;
-    rdfs:label "react-development" .
+    rdfs:label "react-development"@en .
 
 :ToolReactNativeSkills a :MCPServer ;
-    rdfs:label "react-native-skills" .
+    rdfs:label "react-native-skills"@en .
 
 :ToolReactrouterDocs a :MCPServer ;
-    rdfs:label "reactrouter-docs" .
+    rdfs:label "reactrouter-docs"@en .
 
 :ToolRedisDocs a :MCPServer ;
-    rdfs:label "redis-docs" .
+    rdfs:label "redis-docs"@en .
 
 :ToolReduxDocs a :MCPServer ;
-    rdfs:label "redux-docs" .
+    rdfs:label "redux-docs"@en .
 
 :ToolRemixDocs a :MCPServer ;
-    rdfs:label "remix-docs" .
+    rdfs:label "remix-docs"@en .
 
 :ToolRepositoryManagerMcp a :MCPServer ;
-    rdfs:label "repository-manager-mcp" .
+    rdfs:label "repository-manager-mcp"@en .
 
 :ToolRepositoryTools a :MCPServer ;
-    rdfs:label "repository-tools" .
+    rdfs:label "repository-tools"@en .
 
 :ToolRustDocs a :MCPServer ;
-    rdfs:label "rust-docs" .
+    rdfs:label "rust-docs"@en .
 
 :ToolScikitLearnDocs a :MCPServer ;
-    rdfs:label "scikit-learn-docs" .
+    rdfs:label "scikit-learn-docs"@en .
 
 :ToolScipyDocs a :MCPServer ;
-    rdfs:label "scipy-docs" .
+    rdfs:label "scipy-docs"@en .
 
 :ToolSecurityTools a :MCPServer ;
-    rdfs:label "security-tools" .
+    rdfs:label "security-tools"@en .
 
 :ToolServicenowApi a :MCPServer ;
-    rdfs:label "servicenow-api" .
+    rdfs:label "servicenow-api"@en .
 
 :ToolSkillBuilder a :MCPServer ;
-    rdfs:label "skill-builder" .
+    rdfs:label "skill-builder"@en .
 
 :ToolSkillGraphBuilder a :MCPServer ;
-    rdfs:label "skill-graph-builder" .
+    rdfs:label "skill-graph-builder"@en .
 
 :ToolSkillInstaller a :MCPServer ;
-    rdfs:label "skill-installer" .
+    rdfs:label "skill-installer"@en .
 
 :ToolStirlingpdfAgent a :MCPServer ;
-    rdfs:label "stirlingpdf-agent" .
+    rdfs:label "stirlingpdf-agent"@en .
 
 :ToolSvelteDocs a :MCPServer ;
-    rdfs:label "svelte-docs" .
+    rdfs:label "svelte-docs"@en .
 
 :ToolSystemTools a :MCPServer ;
-    rdfs:label "system-tools" .
+    rdfs:label "system-tools"@en .
 
 :ToolTanstackDocs a :MCPServer ;
-    rdfs:label "tanstack-docs" .
+    rdfs:label "tanstack-docs"@en .
 
 :ToolTemporalDocs a :MCPServer ;
-    rdfs:label "temporal-docs" .
+    rdfs:label "temporal-docs"@en .
 
 :ToolTensorflowDocs a :MCPServer ;
-    rdfs:label "tensorflow-docs" .
+    rdfs:label "tensorflow-docs"@en .
 
 :ToolTerraformDocs a :MCPServer ;
-    rdfs:label "terraform-docs" .
+    rdfs:label "terraform-docs"@en .
 
 :ToolTestingLibraryDocs a :MCPServer ;
-    rdfs:label "testing-library-docs" .
+    rdfs:label "testing-library-docs"@en .
 
 :ToolThemeFactory a :MCPServer ;
-    rdfs:label "theme-factory" .
+    rdfs:label "theme-factory"@en .
 
 :ToolTunnelManager a :MCPServer ;
-    rdfs:label "tunnel-manager" .
+    rdfs:label "tunnel-manager"@en .
 
 :ToolUptimeKumaAgent a :MCPServer ;
-    rdfs:label "uptime-kuma-agent" .
+    rdfs:label "uptime-kuma-agent"@en .
 
 :ToolUptimeKumaDocs a :MCPServer ;
-    rdfs:label "uptime-kuma-docs" .
+    rdfs:label "uptime-kuma-docs"@en .
 
 :ToolUserResearch a :MCPServer ;
-    rdfs:label "user-research" .
+    rdfs:label "user-research"@en .
 
 :ToolVercelDocs a :MCPServer ;
-    rdfs:label "vercel-docs" .
+    rdfs:label "vercel-docs"@en .
 
 :ToolVitejsDocs a :MCPServer ;
-    rdfs:label "vitejs-docs" .
+    rdfs:label "vitejs-docs"@en .
 
 :ToolVuejsDocs a :MCPServer ;
-    rdfs:label "vuejs-docs" .
+    rdfs:label "vuejs-docs"@en .
 
 :ToolWebFetch a :MCPServer ;
-    rdfs:label "web-fetch" .
+    rdfs:label "web-fetch"@en .
 
 :ToolWebSearch a :MCPServer ;
-    rdfs:label "web-search" .
+    rdfs:label "web-search"@en .
 
 :ToolWebsiteBuilder a :MCPServer ;
-    rdfs:label "website-builder" .
+    rdfs:label "website-builder"@en .
 
 :ToolWebsiteCloner a :MCPServer ;
-    rdfs:label "website-cloner" .
+    rdfs:label "website-cloner"@en .
 
 :ToolWgerAgent a :MCPServer ;
-    rdfs:label "wger-agent" .
+    rdfs:label "wger-agent"@en .
 
 :ToolWorkspaceManager a :MCPServer ;
-    rdfs:label "workspace-manager" .
+    rdfs:label "workspace-manager"@en .
 
 :ToolAgentBrowser a :MCPServer ;
-    rdfs:label "agent-browser" .
+    rdfs:label "agent-browser"@en .
 
 :ToolAgentPackageBuilder a :MCPServer ;
-    rdfs:label "agent-package-builder" .
+    rdfs:label "agent-package-builder"@en .
 
 :ToolAwsDocs a :MCPServer ;
-    rdfs:label "aws-docs" .
+    rdfs:label "aws-docs"@en .
 
 :ToolAzureDocs a :MCPServer ;
-    rdfs:label "azure-docs" .
+    rdfs:label "azure-docs"@en .
 
 :ToolBrainstorming a :MCPServer ;
-    rdfs:label "brainstorming" .
+    rdfs:label "brainstorming"@en .
 
 :ToolBrowserTools a :MCPServer ;
-    rdfs:label "browser-tools" .
+    rdfs:label "browser-tools"@en .
 
 :ToolFastmcpDocs a :MCPServer ;
-    rdfs:label "fastmcp-docs" .
+    rdfs:label "fastmcp-docs"@en .
 
 :ToolGcpDocs a :MCPServer ;
-    rdfs:label "gcp-docs" .
+    rdfs:label "gcp-docs"@en .
 
 :ToolJupyterNotebook a :MCPServer ;
-    rdfs:label "jupyter-notebook" .
+    rdfs:label "jupyter-notebook"@en .
 
 :ToolLinuxDocs a :MCPServer ;
-    rdfs:label "linux-docs" .
+    rdfs:label "linux-docs"@en .
 
 :ToolMcpBuilder a :MCPServer ;
-    rdfs:label "mcp-builder" .
+    rdfs:label "mcp-builder"@en .
 
 :ToolNodejsDocs a :MCPServer ;
-    rdfs:label "nodejs-docs" .
+    rdfs:label "nodejs-docs"@en .
 
 :ToolPydanticAiDocs a :MCPServer ;
-    rdfs:label "pydantic-ai-docs" .
+    rdfs:label "pydantic-ai-docs"@en .
 
 :ToolSessionHandoff a :MCPServer ;
-    rdfs:label "session-handoff" .
+    rdfs:label "session-handoff"@en .
 
 :ToolShadcnDocs a :MCPServer ;
-    rdfs:label "shadcn-docs" .
+    rdfs:label "shadcn-docs"@en .
 
 :ToolSystemsManagerMcp a :MCPServer ;
-    rdfs:label "systems-manager-mcp" .
+    rdfs:label "systems-manager-mcp"@en .
 
 :ToolTaskPlanner a :MCPServer ;
-    rdfs:label "task-planner" .
+    rdfs:label "task-planner"@en .
 
 :ToolWebCrawler a :MCPServer ;
-    rdfs:label "web-crawler" .
+    rdfs:label "web-crawler"@en .
 
 :ToolAgentBuilder a :MCPServer ;
-    rdfs:label "agent-builder" .
+    rdfs:label "agent-builder"@en .
 
 :ToolAgentWorkflows a :MCPServer ;
-    rdfs:label "agent-workflows" .
+    rdfs:label "agent-workflows"@en .
 
 :ToolC4Architecture a :MCPServer ;
-    rdfs:label "c4-architecture" .
+    rdfs:label "c4-architecture"@en .
 
 :ToolCanvasDesign a :MCPServer ;
-    rdfs:label "canvas-design" .
+    rdfs:label "canvas-design"@en .
 
 :ToolEmeraldExchange a :MCPServer ;
-    rdfs:label "emerald-exchange" .
+    rdfs:label "emerald-exchange"@en .
 
 :ToolInternalComms a :MCPServer ;
-    rdfs:label "internal-comms" .
+    rdfs:label "internal-comms"@en .
 
 :ToolReactDocs a :MCPServer ;
-    rdfs:label "react-docs" .
+    rdfs:label "react-docs"@en .
 
 :ToolScholarxMcp a :MCPServer ;
-    rdfs:label "scholarx-mcp" .
+    rdfs:label "scholarx-mcp"@en .
 
 :ToolSelfImprover a :MCPServer ;
-    rdfs:label "self-improver" .
+    rdfs:label "self-improver"@en .
 
 :ToolSpecGenerator a :MCPServer ;
-    rdfs:label "spec-generator" .
+    rdfs:label "spec-generator"@en .
 
 :ToolSpecVerifier a :MCPServer ;
-    rdfs:label "spec-verifier" .
+    rdfs:label "spec-verifier"@en .
 
 :ToolWebDesignGuidelines a :MCPServer ;
-    rdfs:label "web-design-guidelines" .
+    rdfs:label "web-design-guidelines"@en .
 
 :ToolDataScienceMcp a :MCPServer ;
-    rdfs:label "data-science-mcp" .
+    rdfs:label "data-science-mcp"@en .
 
 :ToolDocumentTools a :MCPServer ;
-    rdfs:label "document-tools" .
+    rdfs:label "document-tools"@en .
 
 :BenefitsPlan a owl:Class ;
-    rdfs:label "Benefits Plan" ;
+    rdfs:label "Benefits Plan"@en ;
     rdfs:comment """An employee benefits plan (medical, dental, 401k, etc.).
-BFO:GenericallyDependentContinuant.""" ;
+BFO:GenericallyDependentContinuant."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :CompanyLicense a owl:Class ;
-    rdfs:label "Company License" ;
+    rdfs:label "Company License"@en ;
     rdfs:comment """A business, professional, or regulatory license.
-BFO:GenericallyDependentContinuant.""" ;
+BFO:GenericallyDependentContinuant."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :ToolTddMethodology a :MCPServer ;
-    rdfs:label "tdd-methodology" .
+    rdfs:label "tdd-methodology"@en .
 
 :ToolWebArtifacts a :MCPServer ;
-    rdfs:label "web-artifacts" .
+    rdfs:label "web-artifacts"@en .
 
 :AgentDepartment a owl:Class ;
-    rdfs:label "Agent Department" ;
+    rdfs:label "Agent Department"@en ;
     rdfs:comment """An AI-staffed department with team config, automation level,
 and optional human oversight requirement. Extends Department with
 agent-specific metadata for autonomous company operations.
-CONCEPT:ORCH-1.27 — Autonomous Department Orchestration.""" ;
+CONCEPT:ORCH-1.27 — Autonomous Department Orchestration."""@en ;
     rdfs:subClassOf :Department .
 
 :KeyPerformanceIndicator a owl:Class ;
-    rdfs:label "Key Performance Indicator" ;
+    rdfs:label "Key Performance Indicator"@en ;
     rdfs:comment """A quantitative metric for measuring company performance.
-BFO:GenericallyDependentContinuant.""" ;
+BFO:GenericallyDependentContinuant."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :PayrollRecord a owl:Class ;
-    rdfs:label "Payroll Record" ;
+    rdfs:label "Payroll Record"@en ;
     rdfs:comment """A payroll entry for a pay period.
-BFO:GenericallyDependentContinuant.""" ;
+BFO:GenericallyDependentContinuant."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :ToolDeveloperUtilities a :MCPServer ;
-    rdfs:label "developer-utilities" .
+    rdfs:label "developer-utilities"@en .
 
 :ToolGraphOs a :MCPServer ;
-    rdfs:label "graph-os" .
+    rdfs:label "graph-os"@en .
 
 :StrategicGoal a owl:Class ;
-    rdfs:label "Strategic Goal" ;
+    rdfs:label "Strategic Goal"@en ;
     rdfs:comment """A measurable company goal with KPI tracking.
 Cascades from org-level to department-level to individual-level.
-BFO:SpecificallyDependentContinuant.""" ;
+BFO:SpecificallyDependentContinuant."""@en ;
     rdfs:subClassOf bfo:0000020 .
 
 :Company a owl:Class ;
-    rdfs:label "Company" ;
+    rdfs:label "Company"@en ;
     rdfs:comment """A legal business entity capable of autonomous AI-driven
 operations. Extends Organization with incorporation metadata, EIN,
-and entity type. BFO:IndependentContinuant.""" ;
+and entity type. BFO:IndependentContinuant."""@en ;
     rdfs:subClassOf :Organization .
 
 :AgentRole a owl:Class ;
-    rdfs:label "Agent Role" ;
+    rdfs:label "Agent Role"@en ;
     rdfs:subClassOf bfo:0000023 .
 
 :MCPServer a owl:Class ;
-    rdfs:label "MCP Server" ;
+    rdfs:label "MCP Server"@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :companyCurrentValue a owl:DatatypeProperty ;
-    rdfs:label "currentValue (company)" ;
-    rdfs:comment "The company module's meaning of the shared kg:currentValue: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)." ;
+    rdfs:label "currentValue (company)"@en ;
+    rdfs:comment "The company module's meaning of the shared kg:currentValue: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)."@en ;
     rdfs:subPropertyOf :currentValue ;
     rdfs:domain :KeyPerformanceIndicator ;
     rdfs:range xsd:float .
 
 :companyEnrolledIn a owl:ObjectProperty ;
-    rdfs:label "enrolledIn (company)" ;
-    rdfs:comment "The company module's meaning of the shared kg:enrolledIn: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)." ;
+    rdfs:label "enrolledIn (company)"@en ;
+    rdfs:comment "The company module's meaning of the shared kg:enrolledIn: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)."@en ;
     rdfs:subPropertyOf :enrolledIn ;
     rdfs:domain :Employee ;
     rdfs:range :BenefitsPlan .
 
 :companyReportsTo a owl:ObjectProperty ;
-    rdfs:label "reportsTo (company)" ;
-    rdfs:comment "The company module's meaning of the shared kg:reportsTo: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)." ;
+    rdfs:label "reportsTo (company)"@en ;
+    rdfs:comment "The company module's meaning of the shared kg:reportsTo: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)."@en ;
     rdfs:subPropertyOf :reportsTo ;
     rdfs:domain :AgentRole ;
     rdfs:range :AgentRole .
 
 :companyTargetValue a owl:DatatypeProperty ;
-    rdfs:label "targetValue (company)" ;
-    rdfs:comment "The company module's meaning of the shared kg:targetValue: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)." ;
+    rdfs:label "targetValue (company)"@en ;
+    rdfs:comment "The company module's meaning of the shared kg:targetValue: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)."@en ;
     rdfs:subPropertyOf :targetValue ;
     rdfs:domain :StrategicGoal ;
     rdfs:range xsd:float .
 
 :companyUsesTool a owl:ObjectProperty ;
-    rdfs:label "usesTool (company)" ;
-    rdfs:comment "The company module's meaning of the shared kg:usesTool: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)." ;
+    rdfs:label "usesTool (company)"@en ;
+    rdfs:comment "The company module's meaning of the shared kg:usesTool: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)."@en ;
     rdfs:subPropertyOf :usesTool ;
     rdfs:domain :AgentRole ;
     rdfs:range :MCPServer .
 
 :Iteration a owl:Class ;
-    rdfs:label "Iteration" ;
-    rdfs:comment "A time-boxed period in which a planned set of work items is delivered (a sprint, a cycle). Vendor-neutral parent for sprint and cycle classes." ;
+    rdfs:label "Iteration"@en ;
+    rdfs:comment "A time-boxed period in which a planned set of work items is delivered (a sprint, a cycle). Vendor-neutral parent for sprint and cycle classes."@en ;
     skos:altLabel "Sprint", "Cycle", "Time Box" ;
     rdfs:subClassOf bfo:0000015 .
 
 :Milestone a owl:Class ;
-    rdfs:label "Milestone" ;
-    rdfs:comment "A dated checkpoint that groups work items toward a delivery target; open until its target is reached." ;
+    rdfs:label "Milestone"@en ;
+    rdfs:comment "A dated checkpoint that groups work items toward a delivery target; open until its target is reached."@en ;
     skos:altLabel "Release Milestone", "Project Milestone" ;
     rdfs:subClassOf bfo:0000031 .
 

@@ -9,446 +9,449 @@
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
 <https://knuckles-team.github.io/ontology/media> a owl:Ontology ;
-    rdfs:label "Media and Content Ontology" ;
-    rdfs:comment "Media and content concepts aligned to schema.org media types (MediaObject, VideoObject, AudioObject, ImageObject, Book, Audiobook, MusicAlbum, TVSeries, TVSeason, Episode, Playlist, BroadcastChannel, BroadcastEvent), the W3C Ontology for Media Resources and EBUCore, IFLA LRM for work and collection structure, and ActivityStreams 2.0 for audience. Reuses CreativeWork, Collection, Rendition, Category, Policy and WorkItem from the core (MEDULLA-TYPED-PACKS-R105.8)." ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/media/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Media and Content Ontology"@en ;
+    rdfs:comment "Media and content concepts aligned to schema.org media types (MediaObject, VideoObject, AudioObject, ImageObject, Book, Audiobook, MusicAlbum, TVSeries, TVSeason, Episode, Playlist, BroadcastChannel, BroadcastEvent), the W3C Ontology for Media Resources and EBUCore, IFLA LRM for work and collection structure, and ActivityStreams 2.0 for audience. Reuses CreativeWork, Collection, Rendition, Category, Policy and WorkItem from the core (MEDULLA-TYPED-PACKS-R105.8)."@en ;
     dcterms:source "schema.org media types; W3C Ontology for Media Resources; EBUCore; IFLA LRM; W3C ActivityStreams 2.0" ;
     owl:imports <https://knuckles-team.github.io/ontology/service_operations> .
 
 :MediaItem a owl:Class ;
-    rdfs:label "Media Item" ;
-    rdfs:comment "A media object: a video, audio track, image or book that a library holds (schema.org MediaObject)." ;
+    rdfs:label "Media Item"@en ;
+    rdfs:comment "A media object: a video, audio track, image or book that a library holds (schema.org MediaObject)."@en ;
     skos:altLabel "Media Resource", "Media Asset", "Media Object" ;
     rdfs:subClassOf :CreativeWork .
 
 :Video a owl:Class ;
-    rdfs:label "Video" ;
-    rdfs:comment "A video work: a film, clip or recorded programme (schema.org VideoObject)." ;
+    rdfs:label "Video"@en ;
+    rdfs:comment "A video work: a film, clip or recorded programme (schema.org VideoObject)."@en ;
     skos:altLabel "Movie", "Film", "Video Clip" ;
     rdfs:subClassOf :MediaItem .
 
 :AudioTrack a owl:Class ;
-    rdfs:label "Audio Track" ;
-    rdfs:comment "A single audio recording: a song, a spoken-word track (schema.org AudioObject)." ;
+    rdfs:label "Audio Track"@en ;
+    rdfs:comment "A single audio recording: a song, a spoken-word track (schema.org AudioObject)."@en ;
     skos:altLabel "Track", "Song", "Music Track" ;
     rdfs:subClassOf :MediaItem .
 
 :Photo a owl:Class ;
-    rdfs:label "Photo" ;
-    rdfs:comment "A still image or photograph (schema.org ImageObject)." ;
+    rdfs:label "Photo"@en ;
+    rdfs:comment "A still image or photograph (schema.org ImageObject)."@en ;
     skos:altLabel "Image", "Picture" ;
     rdfs:subClassOf :MediaItem .
 
 :Book a owl:Class ;
-    rdfs:label "Book" ;
-    rdfs:comment "A written work (schema.org Book)." ;
+    rdfs:label "Book"@en ;
+    rdfs:comment "A written work (schema.org Book)."@en ;
     skos:altLabel "E-book", "Ebook" ;
     rdfs:subClassOf :CreativeWork .
 
 :Audiobook a owl:Class ;
-    rdfs:label "Audiobook" ;
-    rdfs:comment "A book published as spoken audio (schema.org Audiobook)." ;
+    rdfs:label "Audiobook"@en ;
+    rdfs:comment "A book published as spoken audio (schema.org Audiobook)."@en ;
     skos:altLabel "Audio Book" ;
     rdfs:subClassOf :Book, :MediaItem .
 
 :MediaCollection a owl:Class ;
-    rdfs:label "Media Collection" ;
-    rdfs:comment "An ordered or unordered grouping of media items (IFLA LRM aggregate)." ;
+    rdfs:label "Media Collection"@en ;
+    rdfs:comment "An ordered or unordered grouping of media items (IFLA LRM aggregate)."@en ;
     skos:altLabel "Media Group" ;
     rdfs:subClassOf :Collection .
 
 :Album a owl:Class ;
-    rdfs:label "Album" ;
-    rdfs:comment "A collection of tracks or photos released or curated together (schema.org MusicAlbum)." ;
+    rdfs:label "Album"@en ;
+    rdfs:comment "A collection of tracks or photos released or curated together (schema.org MusicAlbum)."@en ;
     skos:altLabel "Music Album", "Photo Album" ;
     rdfs:subClassOf :MediaCollection .
 
 :Series a owl:Class ;
-    rdfs:label "Series" ;
-    rdfs:comment "A series of episodes or books (schema.org TVSeries, CreativeWorkSeries)." ;
+    rdfs:label "Series"@en ;
+    rdfs:comment "A series of episodes or books (schema.org TVSeries, CreativeWorkSeries)."@en ;
     skos:altLabel "TV Series", "Show" ;
     rdfs:subClassOf :MediaCollection .
 
 :Podcast a owl:Class ;
-    rdfs:label "Podcast" ;
-    rdfs:comment "A series of audio episodes published on a feed (schema.org PodcastSeries)." ;
+    rdfs:label "Podcast"@en ;
+    rdfs:comment "A series of audio episodes published on a feed (schema.org PodcastSeries)."@en ;
     skos:altLabel "Podcast Series" ;
     rdfs:subClassOf :Series .
 
 :Season a owl:Class ;
-    rdfs:label "Season" ;
-    rdfs:comment "A season of a series (schema.org TVSeason)." ;
+    rdfs:label "Season"@en ;
+    rdfs:comment "A season of a series (schema.org TVSeason)."@en ;
     skos:altLabel "Series Season", "TV Season" ;
     rdfs:subClassOf :MediaCollection .
 
 :MediaEpisode a owl:Class ;
-    rdfs:label "Media Episode" ;
-    rdfs:comment "One episode of a series or season (schema.org Episode)." ;
+    rdfs:label "Media Episode"@en ;
+    rdfs:comment "One episode of a series or season (schema.org Episode)."@en ;
     skos:altLabel "TV Episode", "Series Episode", "Podcast Episode" ;
     rdfs:subClassOf :MediaItem .
 
 :Playlist a owl:Class ;
-    rdfs:label "Playlist" ;
-    rdfs:comment "An ordered list of media items to play in sequence." ;
+    rdfs:label "Playlist"@en ;
+    rdfs:comment "An ordered list of media items to play in sequence."@en ;
     skos:altLabel "Play List" ;
     rdfs:subClassOf :MediaCollection .
 
 :MediaLibrary a owl:Class ;
-    rdfs:label "Media Library" ;
-    rdfs:comment "A managed store of media that a media server indexes." ;
+    rdfs:label "Media Library"@en ;
+    rdfs:comment "A managed store of media that a media server indexes."@en ;
     skos:altLabel "Library", "Photo Library" ;
     rdfs:subClassOf :MediaCollection .
 
 :AssetStack a owl:Class ;
-    rdfs:label "Asset Stack" ;
-    rdfs:comment "A group of renditions or captures of the same moment." ;
+    rdfs:label "Asset Stack"@en ;
+    rdfs:comment "A group of renditions or captures of the same moment."@en ;
     skos:altLabel "Photo Stack", "Rendition Group" ;
     rdfs:subClassOf :Collection .
 
 :Genre a owl:Class ;
-    rdfs:label "Genre" ;
-    rdfs:comment "A category of media by style or subject (EBUCore genre)." ;
+    rdfs:label "Genre"@en ;
+    rdfs:comment "A category of media by style or subject (EBUCore genre)."@en ;
     skos:altLabel "Media Genre" ;
     rdfs:subClassOf :Category .
 
 :Artist a owl:Class ;
-    rdfs:label "Artist" ;
-    rdfs:comment "A performer, band or creator of media (schema.org MusicGroup, Person)." ;
+    rdfs:label "Artist"@en ;
+    rdfs:comment "A performer, band or creator of media (schema.org MusicGroup, Person)."@en ;
     skos:altLabel "Performer", "Musician" ;
     rdfs:subClassOf :Agent .
 
 :BroadcastChannel a owl:Class ;
-    rdfs:label "Broadcast Channel" ;
-    rdfs:comment "A television or radio channel that carries programmes (schema.org BroadcastChannel, EBUCore PublicationChannel)." ;
+    rdfs:label "Broadcast Channel"@en ;
+    rdfs:comment "A television or radio channel that carries programmes (schema.org BroadcastChannel, EBUCore PublicationChannel)."@en ;
     skos:altLabel "TV Channel", "Station" ;
     rdfs:subClassOf bfo:0000031 .
 
 :ChannelLineup a owl:Class ;
-    rdfs:label "Channel Lineup" ;
-    rdfs:comment "An ordered set of broadcast channels offered by one tuner or provider." ;
+    rdfs:label "Channel Lineup"@en ;
+    rdfs:comment "An ordered set of broadcast channels offered by one tuner or provider."@en ;
     skos:altLabel "Lineup", "Channel Guide" ;
     rdfs:subClassOf :Collection .
 
 :Recording a owl:Class ;
-    rdfs:label "Recording" ;
-    rdfs:comment "A recorded broadcast event held as a media item (EBUCore recorded event)." ;
+    rdfs:label "Recording"@en ;
+    rdfs:comment "A recorded broadcast event held as a media item (EBUCore recorded event)."@en ;
     skos:altLabel "Media Recording", "DVR Recording" ;
     rdfs:subClassOf :MediaItem .
 
 :RecordingRule a owl:Class ;
-    rdfs:label "Recording Rule" ;
-    rdfs:comment "A rule that decides which broadcasts are recorded." ;
+    rdfs:label "Recording Rule"@en ;
+    rdfs:comment "A rule that decides which broadcasts are recorded."@en ;
     skos:altLabel "Recording Schedule", "Series Recording Rule" ;
     rdfs:subClassOf :Policy .
 
 :LiveStream a owl:Class ;
-    rdfs:label "Live Stream" ;
-    rdfs:comment "A live broadcast of audio or video in progress (schema.org BroadcastEvent)." ;
+    rdfs:label "Live Stream"@en ;
+    rdfs:comment "A live broadcast of audio or video in progress (schema.org BroadcastEvent)."@en ;
     skos:altLabel "Stream", "Live Broadcast" ;
     rdfs:subClassOf :MediaItem .
 
 :Viewer a owl:Class ;
-    rdfs:label "Viewer" ;
-    rdfs:comment "A person watching a stream; the audience role (ActivityStreams audience)." ;
+    rdfs:label "Viewer"@en ;
+    rdfs:comment "A person watching a stream; the audience role (ActivityStreams audience)."@en ;
     skos:altLabel "Stream Viewer", "Audience Member" ;
     rdfs:subClassOf :Role .
 
 :MediaRequest a owl:Class ;
-    rdfs:label "Media Request" ;
-    rdfs:comment "A request for a title to be acquired for a library." ;
+    rdfs:label "Media Request"@en ;
+    rdfs:comment "A request for a title to be acquired for a library."@en ;
     skos:altLabel "Content Request" ;
     rdfs:subClassOf :WorkItem .
 
 :QualityProfile a owl:Class ;
-    rdfs:label "Quality Profile" ;
-    rdfs:comment "A preference that fixes the encoding quality to acquire or keep." ;
+    rdfs:label "Quality Profile"@en ;
+    rdfs:comment "A preference that fixes the encoding quality to acquire or keep."@en ;
     skos:altLabel "Encoding Profile", "Quality Preset" ;
     rdfs:subClassOf :Policy .
 
 :Torrent a owl:Class ;
-    rdfs:label "Torrent" ;
-    rdfs:comment "A peer-to-peer transfer unit that downloads media." ;
+    rdfs:label "Torrent"@en ;
+    rdfs:comment "A peer-to-peer transfer unit that downloads media."@en ;
     skos:altLabel "Torrent Download", "Download" ;
     rdfs:subClassOf :Artifact .
 
 :Tracker a owl:Class ;
-    rdfs:label "Tracker" ;
-    rdfs:comment "An endpoint that coordinates the peers of a transfer." ;
+    rdfs:label "Tracker"@en ;
+    rdfs:comment "An endpoint that coordinates the peers of a transfer."@en ;
     skos:altLabel "Torrent Tracker", "Swarm Tracker" ;
     rdfs:subClassOf :ConfigurationItem .
 
 :GameTitle a owl:Class ;
-    rdfs:label "Game Title" ;
-    rdfs:comment "A video game work (schema.org VideoGame)." ;
+    rdfs:label "Game Title"@en ;
+    rdfs:comment "A video game work (schema.org VideoGame)."@en ;
     skos:altLabel "Game", "Video Game", "ROM" ;
     rdfs:subClassOf :CreativeWork .
 
 :GameSystem a owl:Class ;
-    rdfs:label "Game System" ;
-    rdfs:comment "The console or platform a game runs on (schema.org GamePlayMode platform)." ;
+    rdfs:label "Game System"@en ;
+    rdfs:comment "The console or platform a game runs on (schema.org GamePlayMode platform)."@en ;
     skos:altLabel "Game Console", "Game Platform" ;
     rdfs:subClassOf :Concept .
 
 :GameSave a owl:Class ;
-    rdfs:label "Game Save" ;
-    rdfs:comment "The saved progress of a game title." ;
+    rdfs:label "Game Save"@en ;
+    rdfs:comment "The saved progress of a game title."@en ;
     skos:altLabel "Save Game", "Saved Game" ;
     rdfs:subClassOf :Artifact .
 
 :GameState a owl:Class ;
-    rdfs:label "Game State" ;
-    rdfs:comment "A snapshot of an emulated game's running state." ;
+    rdfs:label "Game State"@en ;
+    rdfs:comment "A snapshot of an emulated game's running state."@en ;
     skos:altLabel "Save State" ;
     rdfs:subClassOf :Artifact .
 
 :episodeOf a owl:ObjectProperty ;
-    rdfs:label "episode of" ;
-    rdfs:comment "Links an episode to the series or season it belongs to." ;
+    rdfs:label "episode of"@en ;
+    rdfs:comment "Links an episode to the series or season it belongs to."@en ;
     rdfs:domain :MediaEpisode ;
     rdfs:range [ a owl:Class ; owl:unionOf ( :Series :Season ) ] ;
     rdfs:subPropertyOf :partOf .
 
 :seasonOf a owl:ObjectProperty ;
-    rdfs:label "season of" ;
-    rdfs:comment "Links a season to its series." ;
+    rdfs:label "season of"@en ;
+    rdfs:comment "Links a season to its series."@en ;
     rdfs:domain :Season ;
     rdfs:range :Series ;
     rdfs:subPropertyOf :partOf .
 
 :trackOf a owl:ObjectProperty ;
-    rdfs:label "track of" ;
-    rdfs:comment "Links an audio track to the album it appears on." ;
+    rdfs:label "track of"@en ;
+    rdfs:comment "Links an audio track to the album it appears on."@en ;
     rdfs:domain :AudioTrack ;
     rdfs:range :Album ;
     rdfs:subPropertyOf :partOf .
 
 :includesItem a owl:ObjectProperty ;
-    rdfs:label "includes item" ;
-    rdfs:comment "Links a media collection to a media item it holds." ;
+    rdfs:label "includes item"@en ;
+    rdfs:comment "Links a media collection to a media item it holds."@en ;
     rdfs:domain :MediaCollection ;
     rdfs:range :MediaItem ;
     rdfs:subPropertyOf :hasPart .
 
 :inLibrary a owl:ObjectProperty ;
-    rdfs:label "in library" ;
-    rdfs:comment "Links a media item or collection to the library that holds it." ;
+    rdfs:label "in library"@en ;
+    rdfs:comment "Links a media item or collection to the library that holds it."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :MediaItem :MediaCollection ) ] ;
     rdfs:range :MediaLibrary ;
     rdfs:subPropertyOf :partOf .
 
 :performedBy a owl:ObjectProperty ;
-    rdfs:label "performed by" ;
-    rdfs:comment "Links a media item or collection to its artist." ;
+    rdfs:label "performed by"@en ;
+    rdfs:comment "Links a media item or collection to its artist."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :MediaItem :MediaCollection ) ] ;
     rdfs:range :Artist .
 
 :hasGenre a owl:ObjectProperty ;
-    rdfs:label "has genre" ;
-    rdfs:comment "Links a media item or collection to its genre." ;
+    rdfs:label "has genre"@en ;
+    rdfs:comment "Links a media item or collection to its genre."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :MediaItem :MediaCollection ) ] ;
     rdfs:range :Genre .
 
 :stackedIn a owl:ObjectProperty ;
-    rdfs:label "stacked in" ;
-    rdfs:comment "Links a photo to the asset stack it belongs to." ;
+    rdfs:label "stacked in"@en ;
+    rdfs:comment "Links a photo to the asset stack it belongs to."@en ;
     rdfs:domain :Photo ;
     rdfs:range :AssetStack ;
     rdfs:subPropertyOf :partOf .
 
 :inLineup a owl:ObjectProperty ;
-    rdfs:label "in lineup" ;
-    rdfs:comment "Links a broadcast channel to a channel lineup." ;
+    rdfs:label "in lineup"@en ;
+    rdfs:comment "Links a broadcast channel to a channel lineup."@en ;
     rdfs:domain :BroadcastChannel ;
     rdfs:range :ChannelLineup ;
     rdfs:subPropertyOf :partOf .
 
 :recordedFrom a owl:ObjectProperty ;
-    rdfs:label "recorded from" ;
-    rdfs:comment "Links a recording to the broadcast channel it was taken from." ;
+    rdfs:label "recorded from"@en ;
+    rdfs:comment "Links a recording to the broadcast channel it was taken from."@en ;
     rdfs:domain :Recording ;
     rdfs:range :BroadcastChannel .
 
 :producesRecording a owl:ObjectProperty ;
-    rdfs:label "produces recording" ;
-    rdfs:comment "Links a recording rule to a recording it caused." ;
+    rdfs:label "produces recording"@en ;
+    rdfs:comment "Links a recording rule to a recording it caused."@en ;
     rdfs:domain :RecordingRule ;
     rdfs:range :Recording .
 
 :watches a owl:ObjectProperty ;
-    rdfs:label "watches" ;
-    rdfs:comment "Links a viewer to the live stream being watched." ;
+    rdfs:label "watches"@en ;
+    rdfs:comment "Links a viewer to the live stream being watched."@en ;
     rdfs:domain :Viewer ;
     rdfs:range :LiveStream .
 
 :requestsMedia a owl:ObjectProperty ;
-    rdfs:label "requests media" ;
-    rdfs:comment "Links a media request to the item or collection it asks for." ;
+    rdfs:label "requests media"@en ;
+    rdfs:comment "Links a media request to the item or collection it asks for."@en ;
     rdfs:domain :MediaRequest ;
     rdfs:range [ a owl:Class ; owl:unionOf ( :MediaItem :MediaCollection ) ] .
 
 :usesQualityProfile a owl:ObjectProperty ;
-    rdfs:label "uses quality profile" ;
-    rdfs:comment "Links a media request or library to its quality profile." ;
+    rdfs:label "uses quality profile"@en ;
+    rdfs:comment "Links a media request or library to its quality profile."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :MediaRequest :MediaLibrary ) ] ;
     rdfs:range :QualityProfile .
 
 :transfersMedia a owl:ObjectProperty ;
-    rdfs:label "transfers media" ;
-    rdfs:comment "Links a torrent to the media item or collection it downloads." ;
+    rdfs:label "transfers media"@en ;
+    rdfs:comment "Links a torrent to the media item or collection it downloads."@en ;
     rdfs:domain :Torrent ;
     rdfs:range [ a owl:Class ; owl:unionOf ( :MediaItem :MediaCollection ) ] .
 
 :announcedTo a owl:ObjectProperty ;
-    rdfs:label "announced to" ;
-    rdfs:comment "Links a torrent to a tracker that coordinates it." ;
+    rdfs:label "announced to"@en ;
+    rdfs:comment "Links a torrent to a tracker that coordinates it."@en ;
     rdfs:domain :Torrent ;
     rdfs:range :Tracker .
 
 :saveOf a owl:ObjectProperty ;
-    rdfs:label "save of" ;
-    rdfs:comment "Links a game save or state to its title." ;
+    rdfs:label "save of"@en ;
+    rdfs:comment "Links a game save or state to its title."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :GameSave :GameState ) ] ;
     rdfs:range :GameTitle .
 
 :playsOn a owl:ObjectProperty ;
-    rdfs:label "plays on" ;
-    rdfs:comment "Links a game title to the system it runs on." ;
+    rdfs:label "plays on"@en ;
+    rdfs:comment "Links a game title to the system it runs on."@en ;
     rdfs:domain :GameTitle ;
     rdfs:range :GameSystem .
 
 # Connector competency vocabulary: media (MEDULLA-CQ-CONN-vocab: connector competency terms)
 
 :PlaybackProgress a owl:Class ;
-    rdfs:label "Playback Progress" ;
-    rdfs:comment "One viewer or listener position within a media item (Audiobookshelf media progress, Jellyfin user data)." ;
+    rdfs:label "Playback Progress"@en ;
+    rdfs:comment "One viewer or listener position within a media item (Audiobookshelf media progress, Jellyfin user data)."@en ;
     rdfs:subClassOf :Observation .
 
 :DownloadJob a owl:Class ;
-    rdfs:label "Download Job" ;
-    rdfs:comment "One acquisition job that fetches a source URL into a media item or file (media-downloader job)." ;
+    rdfs:label "Download Job"@en ;
+    rdfs:comment "One acquisition job that fetches a source URL into a media item or file (media-downloader job)."@en ;
     rdfs:subClassOf :Task .
 
 :RomFile a owl:Class ;
-    rdfs:label "ROM File" ;
-    rdfs:comment "A game ROM image file of a game title, with the checksum recorded and the checksum expected from the reference set." ;
+    rdfs:label "ROM File"@en ;
+    rdfs:comment "A game ROM image file of a game title, with the checksum recorded and the checksum expected from the reference set."@en ;
     rdfs:subClassOf :File .
 
 :isMonitored a owl:DatatypeProperty ;
-    rdfs:label "is monitored" ;
-    rdfs:comment "True when the library manager (Radarr, Sonarr) monitors the item for acquisition." ;
+    rdfs:label "is monitored"@en ;
+    rdfs:comment "True when the library manager (Radarr, Sonarr) monitors the item for acquisition."@en ;
     rdfs:domain :MediaItem ;
     rdfs:range xsd:boolean .
 
 :hasFile a owl:DatatypeProperty ;
-    rdfs:label "has file" ;
-    rdfs:comment "True when a file for the item exists in the library." ;
+    rdfs:label "has file"@en ;
+    rdfs:comment "True when a file for the item exists in the library."@en ;
     rdfs:domain :MediaItem ;
     rdfs:range xsd:boolean .
 
 :lastSearchedBy a owl:DatatypeProperty ;
-    rdfs:label "last searched by" ;
-    rdfs:comment "Name of the indexer that last searched for the wanted item." ;
+    rdfs:label "last searched by"@en ;
+    rdfs:comment "Name of the indexer that last searched for the wanted item."@en ;
     rdfs:domain :MediaItem ;
     rdfs:range xsd:string .
 
 :transferState a owl:DatatypeProperty ;
-    rdfs:label "transfer state" ;
-    rdfs:comment "The client state of a torrent, for example downloading, stalledDL, seeding or pausedUP." ;
+    rdfs:label "transfer state"@en ;
+    rdfs:comment "The client state of a torrent, for example downloading, stalledDL, seeding or pausedUP."@en ;
     rdfs:domain :Torrent ;
     rdfs:range xsd:string .
 
 :shareRatio a owl:DatatypeProperty ;
-    rdfs:label "share ratio" ;
-    rdfs:comment "Uploaded over downloaded bytes of a torrent." ;
+    rdfs:label "share ratio"@en ;
+    rdfs:comment "Uploaded over downloaded bytes of a torrent."@en ;
     rdfs:domain :Torrent ;
     rdfs:range xsd:decimal .
 
 :lastActivityAt a owl:DatatypeProperty ;
-    rdfs:label "last activity at" ;
-    rdfs:comment "Time of the last transfer activity of a torrent." ;
+    rdfs:label "last activity at"@en ;
+    rdfs:comment "Time of the last transfer activity of a torrent."@en ;
     rdfs:domain :Torrent ;
     rdfs:range xsd:dateTime .
 
 :progressOf a owl:ObjectProperty ;
-    rdfs:label "progress of" ;
-    rdfs:comment "Links a playback progress record to the media item it positions." ;
+    rdfs:label "progress of"@en ;
+    rdfs:comment "Links a playback progress record to the media item it positions."@en ;
     rdfs:domain :PlaybackProgress ;
     rdfs:range :MediaItem .
 
 :progressViewer a owl:ObjectProperty ;
-    rdfs:label "progress viewer" ;
-    rdfs:comment "Links a playback progress record to the viewer or listener it belongs to." ;
+    rdfs:label "progress viewer"@en ;
+    rdfs:comment "Links a playback progress record to the viewer or listener it belongs to."@en ;
     rdfs:domain :PlaybackProgress ;
     rdfs:range :Viewer .
 
 :progressFraction a owl:DatatypeProperty ;
-    rdfs:label "progress fraction" ;
-    rdfs:comment "Fraction of the media item consumed, from 0.0 to 1.0." ;
+    rdfs:label "progress fraction"@en ;
+    rdfs:comment "Fraction of the media item consumed, from 0.0 to 1.0."@en ;
     rdfs:domain :PlaybackProgress ;
     rdfs:range xsd:decimal .
 
 :downloadStatus a owl:DatatypeProperty ;
-    rdfs:label "download status" ;
-    rdfs:comment "The outcome of a download job: queued, running, completed or failed." ;
+    rdfs:label "download status"@en ;
+    rdfs:comment "The outcome of a download job: queued, running, completed or failed."@en ;
     rdfs:domain :DownloadJob ;
     rdfs:range xsd:string .
 
 :downloadSourceUrl a owl:DatatypeProperty ;
-    rdfs:label "download source URL" ;
-    rdfs:comment "The URL a download job fetches." ;
+    rdfs:label "download source URL"@en ;
+    rdfs:comment "The URL a download job fetches."@en ;
     rdfs:domain :DownloadJob ;
     rdfs:range xsd:string .
 
 :downloadError a owl:DatatypeProperty ;
-    rdfs:label "download error" ;
-    rdfs:comment "The error message of a failed download job." ;
+    rdfs:label "download error"@en ;
+    rdfs:comment "The error message of a failed download job."@en ;
     rdfs:domain :DownloadJob ;
     rdfs:range xsd:string .
 
 :downloadFinishedAt a owl:DatatypeProperty ;
-    rdfs:label "download finished at" ;
-    rdfs:comment "Time a download job finished." ;
+    rdfs:label "download finished at"@en ;
+    rdfs:comment "Time a download job finished."@en ;
     rdfs:domain :DownloadJob ;
     rdfs:range xsd:dateTime .
 
 :downloadOutput a owl:ObjectProperty ;
-    rdfs:label "download output" ;
-    rdfs:comment "Links a download job to the media item or file it produced." ;
+    rdfs:label "download output"@en ;
+    rdfs:comment "Links a download job to the media item or file it produced."@en ;
     rdfs:domain :DownloadJob ;
     rdfs:range [ a owl:Class ; owl:unionOf ( :MediaItem :File ) ] .
 
 :peakViewerCount a owl:DatatypeProperty ;
-    rdfs:label "peak viewer count" ;
-    rdfs:comment "Highest simultaneous viewer count of a live stream." ;
+    rdfs:label "peak viewer count"@en ;
+    rdfs:comment "Highest simultaneous viewer count of a live stream."@en ;
     rdfs:domain :LiveStream ;
     rdfs:range xsd:integer .
 
 :streamDurationSeconds a owl:DatatypeProperty ;
-    rdfs:label "stream duration seconds" ;
-    rdfs:comment "How long a live stream ran, in seconds." ;
+    rdfs:label "stream duration seconds"@en ;
+    rdfs:comment "How long a live stream ran, in seconds."@en ;
     rdfs:domain :LiveStream ;
     rdfs:range xsd:integer .
 
 :romOf a owl:ObjectProperty ;
-    rdfs:label "ROM of" ;
-    rdfs:comment "Links a ROM file to the game title it contains." ;
+    rdfs:label "ROM of"@en ;
+    rdfs:comment "Links a ROM file to the game title it contains."@en ;
     rdfs:domain :RomFile ;
     rdfs:range :GameTitle .
 
 :expectedChecksum a owl:DatatypeProperty ;
-    rdfs:label "expected checksum" ;
-    rdfs:comment "The checksum the reference set (DAT) lists for the ROM." ;
+    rdfs:label "expected checksum"@en ;
+    rdfs:comment "The checksum the reference set (DAT) lists for the ROM."@en ;
     rdfs:domain :RomFile ;
     rdfs:range xsd:string .
 
 :actualChecksum a owl:DatatypeProperty ;
-    rdfs:label "actual checksum" ;
-    rdfs:comment "The checksum computed from the ROM file on disk." ;
+    rdfs:label "actual checksum"@en ;
+    rdfs:comment "The checksum computed from the ROM file on disk."@en ;
     rdfs:domain :RomFile ;
     rdfs:range xsd:string .
 
 :conversionState a owl:DatatypeProperty ;
-    rdfs:label "conversion state" ;
-    rdfs:comment "Whether the ROM was converted to its target format: converted or unconverted." ;
+    rdfs:label "conversion state"@en ;
+    rdfs:comment "Whether the ROM was converted to its target format: converted or unconverted."@en ;
     rdfs:domain :RomFile ;
     rdfs:range xsd:string .
 
@@ -462,184 +465,184 @@
 # from the core; :Tag from personal-v1.
 
 :ResearchCategory a owl:Class ;
-    rdfs:label "Research Category" ;
-    rdfs:comment "A subject category of scholarly papers as listed by the paper source (ScholarX category)." ;
+    rdfs:label "Research Category"@en ;
+    rdfs:comment "A subject category of scholarly papers as listed by the paper source (ScholarX category)."@en ;
     rdfs:subClassOf :Tag .
 
 :PaperSource a owl:Class ;
-    rdfs:label "Paper Source" ;
-    rdfs:comment "A provider that serves scholarly papers (a ScholarX paper source, for example arXiv or CrossRef)." ;
+    rdfs:label "Paper Source"@en ;
+    rdfs:comment "A provider that serves scholarly papers (a ScholarX paper source, for example arXiv or CrossRef)."@en ;
     rdfs:subClassOf :SourceBackend .
 
 :doi a owl:DatatypeProperty ;
-    rdfs:label "DOI" ;
-    rdfs:comment "The Digital Object Identifier of a scholarly paper." ;
+    rdfs:label "DOI"@en ;
+    rdfs:comment "The Digital Object Identifier of a scholarly paper."@en ;
     rdfs:domain :ScholarlyPaper ;
     rdfs:range xsd:string .
 
 :arxivId a owl:DatatypeProperty ;
-    rdfs:label "arXiv identifier" ;
-    rdfs:comment "The arXiv identifier of a scholarly paper." ;
+    rdfs:label "arXiv identifier"@en ;
+    rdfs:comment "The arXiv identifier of a scholarly paper."@en ;
     rdfs:domain :ScholarlyPaper ;
     rdfs:range xsd:string .
 
 :publishedAt a owl:DatatypeProperty ;
-    rdfs:label "published at" ;
-    rdfs:comment "Time a document, paper or post was published." ;
+    rdfs:label "published at"@en ;
+    rdfs:comment "Time a document, paper or post was published."@en ;
     rdfs:domain :Document ;
     rdfs:range xsd:dateTime .
 
 :citationCount a owl:DatatypeProperty ;
-    rdfs:label "citation count" ;
-    rdfs:comment "Number of citations a scholarly paper has." ;
+    rdfs:label "citation count"@en ;
+    rdfs:comment "Number of citations a scholarly paper has."@en ;
     rdfs:domain :ScholarlyPaper ;
     rdfs:range xsd:integer .
 
 :rank a owl:DatatypeProperty ;
-    rdfs:label "rank" ;
-    rdfs:comment "Position of a search result within its query's result list, from one." ;
+    rdfs:label "rank"@en ;
+    rdfs:comment "Position of a search result within its query's result list, from one."@en ;
     rdfs:domain :SearchResult ;
     rdfs:range xsd:integer .
 
 :servedByEngine a owl:ObjectProperty ;
-    rdfs:label "served by engine" ;
-    rdfs:comment "Links a search result to the engine that returned it (SearXNG result engine)." ;
+    rdfs:label "served by engine"@en ;
+    rdfs:comment "Links a search result to the engine that returned it (SearXNG result engine)."@en ;
     rdfs:domain :SearchResult ;
     rdfs:range :SearchEngine .
 
 :SocialPost a owl:Class ;
-    rdfs:label "Social Post" ;
-    rdfs:comment "A post on a social platform (Postiz post)." ;
+    rdfs:label "Social Post"@en ;
+    rdfs:comment "A post on a social platform (Postiz post)."@en ;
     rdfs:subClassOf :Document .
 
 :announcesStream a owl:ObjectProperty ;
-    rdfs:label "announces stream" ;
-    rdfs:comment "Links a social post to the broadcast stream whose URL its body announces. No open-vocabulary term carries this meaning." ;
+    rdfs:label "announces stream"@en ;
+    rdfs:comment "Links a social post to the broadcast stream whose URL its body announces. No open-vocabulary term carries this meaning."@en ;
     rdfs:domain :SocialPost ;
     rdfs:range :BroadcastStream .
 
 :PublishingChannel a owl:Class ;
-    rdfs:label "Publishing Channel" ;
-    rdfs:comment "A platform channel on which posts are published (Postiz integration)." ;
+    rdfs:label "Publishing Channel"@en ;
+    rdfs:comment "A platform channel on which posts are published (Postiz integration)."@en ;
     rdfs:subClassOf :BroadcastChannel .
 
 :EngagementMetric a owl:Class ;
-    rdfs:label "Engagement Metric" ;
-    rdfs:comment "One engagement measurement of a published post, for example impressions or likes (Postiz analytics)." ;
+    rdfs:label "Engagement Metric"@en ;
+    rdfs:comment "One engagement measurement of a published post, for example impressions or likes (Postiz analytics)."@en ;
     rdfs:subClassOf :Observation .
 
 :engagementMetricName a owl:DatatypeProperty ;
-    rdfs:label "engagement metric name" ;
-    rdfs:comment "The name of an engagement measurement, for example impressions or likes." ;
+    rdfs:label "engagement metric name"@en ;
+    rdfs:comment "The name of an engagement measurement, for example impressions or likes."@en ;
     rdfs:domain :EngagementMetric ;
     rdfs:range xsd:string .
 
 :engagementMetricValue a owl:DatatypeProperty ;
-    rdfs:label "engagement metric value" ;
-    rdfs:comment "The measured count of an engagement metric." ;
+    rdfs:label "engagement metric value"@en ;
+    rdfs:comment "The measured count of an engagement metric."@en ;
     rdfs:domain :EngagementMetric ;
     rdfs:range xsd:nonNegativeInteger .
 
 :postState a owl:DatatypeProperty ;
-    rdfs:label "post state" ;
-    rdfs:comment "The state of a social post: draft, scheduled, published or failed." ;
+    rdfs:label "post state"@en ;
+    rdfs:comment "The state of a social post: draft, scheduled, published or failed."@en ;
     rdfs:domain :SocialPost ;
     rdfs:range xsd:string .
 
 :socialScheduledAt a owl:DatatypeProperty ;
-    rdfs:label "social scheduled at" ;
-    rdfs:comment "Time a social post is scheduled to publish. Distinct from :scheduledFor, which links a calendar event to a person." ;
+    rdfs:label "social scheduled at"@en ;
+    rdfs:comment "Time a social post is scheduled to publish. Distinct from :scheduledFor, which links a calendar event to a person."@en ;
     rdfs:domain :SocialPost ;
     rdfs:range xsd:dateTime .
 
 :platform a owl:DatatypeProperty ;
-    rdfs:label "platform" ;
-    rdfs:comment "The social platform a publishing channel belongs to." ;
+    rdfs:label "platform"@en ;
+    rdfs:comment "The social platform a publishing channel belongs to."@en ;
     rdfs:domain :PublishingChannel ;
     rdfs:range xsd:string .
 
 :EmailCampaign a owl:Class ;
-    rdfs:label "Email Campaign" ;
-    rdfs:comment "One email send to one or more mailing lists (Listmonk campaign)." ;
+    rdfs:label "Email Campaign"@en ;
+    rdfs:comment "One email send to one or more mailing lists (Listmonk campaign)."@en ;
     rdfs:subClassOf :Event .
 
 :MailingList a owl:Class ;
-    rdfs:label "Mailing List" ;
-    rdfs:comment "A list of subscribers that email campaigns send to (Listmonk list)." ;
+    rdfs:label "Mailing List"@en ;
+    rdfs:comment "A list of subscribers that email campaigns send to (Listmonk list)."@en ;
     rdfs:subClassOf :Collection .
 
 :Subscriber a owl:Class ;
-    rdfs:label "Subscriber" ;
-    rdfs:comment "A person on a mailing list; identity is carried by the keyed hash in :subscriberKey, never the raw address." ;
+    rdfs:label "Subscriber"@en ;
+    rdfs:comment "A person on a mailing list; identity is carried by the keyed hash in :subscriberKey, never the raw address."@en ;
     rdfs:subClassOf :Person .
 
 :sentCount a owl:DatatypeProperty ;
-    rdfs:label "sent count" ;
-    rdfs:comment "Number of emails an email campaign sent." ;
+    rdfs:label "sent count"@en ;
+    rdfs:comment "Number of emails an email campaign sent."@en ;
     rdfs:domain :EmailCampaign ;
     rdfs:range xsd:integer .
 
 :viewCount a owl:DatatypeProperty ;
-    rdfs:label "view count" ;
-    rdfs:comment "Number of recipients who opened an email campaign's emails." ;
+    rdfs:label "view count"@en ;
+    rdfs:comment "Number of recipients who opened an email campaign's emails."@en ;
     rdfs:domain :EmailCampaign ;
     rdfs:range xsd:integer .
 
 :clickCount a owl:DatatypeProperty ;
-    rdfs:label "click count" ;
-    rdfs:comment "Number of link clicks an email campaign recorded." ;
+    rdfs:label "click count"@en ;
+    rdfs:comment "Number of link clicks an email campaign recorded."@en ;
     rdfs:domain :EmailCampaign ;
     rdfs:range xsd:integer .
 
 :campaignStatus a owl:DatatypeProperty ;
-    rdfs:label "campaign status" ;
-    rdfs:comment "The status of an email campaign: draft, queued, sent or paused." ;
+    rdfs:label "campaign status"@en ;
+    rdfs:comment "The status of an email campaign: draft, queued, sent or paused."@en ;
     rdfs:domain :EmailCampaign ;
     rdfs:range xsd:string .
 
 :subscriptionStatus a owl:DatatypeProperty ;
-    rdfs:label "subscription status" ;
-    rdfs:comment "The status of a subscriber: subscribed or unsubscribed." ;
+    rdfs:label "subscription status"@en ;
+    rdfs:comment "The status of a subscriber: subscribed or unsubscribed."@en ;
     rdfs:domain :Subscriber ;
     rdfs:range xsd:string .
 
 :subscriberKey a owl:DatatypeProperty ;
-    rdfs:label "subscriber key" ;
-    rdfs:comment "Keyed hash of a subscriber's email address; the raw address is never stored (Listmonk subscriber identity)." ;
+    rdfs:label "subscriber key"@en ;
+    rdfs:comment "Keyed hash of a subscriber's email address; the raw address is never stored (Listmonk subscriber identity)."@en ;
     rdfs:domain :Subscriber ;
     rdfs:range xsd:string .
 
 :MessageChannel a owl:Class ;
-    rdfs:label "Message Channel" ;
-    rdfs:comment "A channel of chat messages within a team (Mattermost channel)." ;
+    rdfs:label "Message Channel"@en ;
+    rdfs:comment "A channel of chat messages within a team (Mattermost channel)."@en ;
     rdfs:subClassOf :Collection .
 
 :ChatMessage a owl:Class ;
-    rdfs:label "Chat Message" ;
-    rdfs:comment "One human chat message in a channel (Mattermost post)." ;
+    rdfs:label "Chat Message"@en ;
+    rdfs:comment "One human chat message in a channel (Mattermost post)."@en ;
     rdfs:subClassOf :Document .
 
 :memberCount a owl:DatatypeProperty ;
-    rdfs:label "member count" ;
-    rdfs:comment "Number of members in a message channel." ;
+    rdfs:label "member count"@en ;
+    rdfs:comment "Number of members in a message channel."@en ;
     rdfs:domain :MessageChannel ;
     rdfs:range xsd:integer .
 
 :lastPostAt a owl:DatatypeProperty ;
-    rdfs:label "last post at" ;
-    rdfs:comment "Time the last message was posted in a channel." ;
+    rdfs:label "last post at"@en ;
+    rdfs:comment "Time the last message was posted in a channel."@en ;
     rdfs:domain :MessageChannel ;
     rdfs:range xsd:dateTime .
 
 :postedAt a owl:DatatypeProperty ;
-    rdfs:label "posted at" ;
-    rdfs:comment "Time a chat message was posted." ;
+    rdfs:label "posted at"@en ;
+    rdfs:comment "Time a chat message was posted."@en ;
     rdfs:domain :ChatMessage ;
     rdfs:range xsd:dateTime .
 
 :postedBy a owl:ObjectProperty ;
-    rdfs:label "posted by" ;
-    rdfs:comment "Links a chat message to the person who posted it." ;
+    rdfs:label "posted by"@en ;
+    rdfs:comment "Links a chat message to the person who posted it."@en ;
     rdfs:domain :ChatMessage ;
     rdfs:range :Person .
 
@@ -653,273 +656,273 @@
 # R001.1: media works under one root.
 
 :MediaWork a owl:Class ;
-    rdfs:label "Media Work" ;
-    rdfs:comment "Root of the shared media works the connector libraries (arr, jellyfin, audiobookshelf, rom-manager) describe; the join surface their packaged ontologies subclass." ;
+    rdfs:label "Media Work"@en ;
+    rdfs:comment "Root of the shared media works the connector libraries (arr, jellyfin, audiobookshelf, rom-manager) describe; the join surface their packaged ontologies subclass."@en ;
     rdfs:subClassOf :CreativeWork .
 
 :Film a owl:Class ;
-    rdfs:label "Film" ;
-    rdfs:comment "A feature film or movie work (Radarr movie, Seerr request, Jellyfin movie)." ;
+    rdfs:label "Film"@en ;
+    rdfs:comment "A feature film or movie work (Radarr movie, Seerr request, Jellyfin movie)."@en ;
     rdfs:subClassOf :MediaWork .
 
 :TelevisionSeries a owl:Class ;
-    rdfs:label "Television Series" ;
-    rdfs:comment "A television series (Sonarr series, Jellyfin series)." ;
+    rdfs:label "Television Series"@en ;
+    rdfs:comment "A television series (Sonarr series, Jellyfin series)."@en ;
     rdfs:subClassOf :MediaWork .
 
 :TelevisionSeason a owl:Class ;
-    rdfs:label "Television Season" ;
-    rdfs:comment "A season of a television series; partOf its series." ;
+    rdfs:label "Television Season"@en ;
+    rdfs:comment "A season of a television series; partOf its series."@en ;
     rdfs:subClassOf :MediaWork .
 
 :TelevisionEpisode a owl:Class ;
-    rdfs:label "Television Episode" ;
-    rdfs:comment "One episode of a television series; partOf its season. Declared here because the connector alias `:Episode` collides with the core interaction-unit `:Episode` (MEDULLA-MEDIA-VOCAB-R001.6)." ;
+    rdfs:label "Television Episode"@en ;
+    rdfs:comment "One episode of a television series; partOf its season. Declared here because the connector alias `:Episode` collides with the core interaction-unit `:Episode` (MEDULLA-MEDIA-VOCAB-R001.6)."@en ;
     rdfs:subClassOf :MediaWork .
 
 :MusicAlbum a owl:Class ;
-    rdfs:label "Music Album" ;
-    rdfs:comment "A music album (Lidarr album, Jellyfin music album)." ;
+    rdfs:label "Music Album"@en ;
+    rdfs:comment "A music album (Lidarr album, Jellyfin music album)."@en ;
     rdfs:subClassOf :MediaWork .
 
 :MusicTrack a owl:Class ;
-    rdfs:label "Music Track" ;
-    rdfs:comment "A music track on an album; partOf its album." ;
+    rdfs:label "Music Track"@en ;
+    rdfs:comment "A music track on an album; partOf its album."@en ;
     rdfs:subClassOf :MediaWork .
 
 :Audiobook rdfs:subClassOf :MediaWork .
 
 :PodcastShow a owl:Class ;
-    rdfs:label "Podcast Show" ;
-    rdfs:comment "A podcast series published on a feed (Audiobookshelf podcast)." ;
+    rdfs:label "Podcast Show"@en ;
+    rdfs:comment "A podcast series published on a feed (Audiobookshelf podcast)."@en ;
     rdfs:subClassOf :MediaWork .
 
 :PodcastEpisode a owl:Class ;
-    rdfs:label "Podcast Episode" ;
-    rdfs:comment "One episode of a podcast show." ;
+    rdfs:label "Podcast Episode"@en ;
+    rdfs:comment "One episode of a podcast show."@en ;
     rdfs:subClassOf :MediaWork .
 
 :Game a owl:Class ;
-    rdfs:label "Game" ;
-    rdfs:comment "A video game work (RomM game, game code); covers ROM titles." ;
+    rdfs:label "Game"@en ;
+    rdfs:comment "A video game work (RomM game, game code); covers ROM titles."@en ;
     rdfs:subClassOf :MediaWork .
 
 :partOfSeries a owl:ObjectProperty ;
-    rdfs:label "part of series" ;
-    rdfs:comment "Links a television season or episode to the series it belongs to." ;
+    rdfs:label "part of series"@en ;
+    rdfs:comment "Links a television season or episode to the series it belongs to."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :TelevisionSeason :TelevisionEpisode ) ] ;
     rdfs:range :TelevisionSeries ;
     rdfs:subPropertyOf :partOf .
 
 :partOfSeason a owl:ObjectProperty ;
-    rdfs:label "part of season" ;
-    rdfs:comment "Links a television episode to its season." ;
+    rdfs:label "part of season"@en ;
+    rdfs:comment "Links a television episode to its season."@en ;
     rdfs:domain :TelevisionEpisode ;
     rdfs:range :TelevisionSeason ;
     rdfs:subPropertyOf :partOf .
 
 :partOfAlbum a owl:ObjectProperty ;
-    rdfs:label "part of album" ;
-    rdfs:comment "Links a music track to the album it appears on." ;
+    rdfs:label "part of album"@en ;
+    rdfs:comment "Links a music track to the album it appears on."@en ;
     rdfs:domain :MusicTrack ;
     rdfs:range :MusicAlbum ;
     rdfs:subPropertyOf :partOf .
 
 :onPlatform a owl:ObjectProperty ;
-    rdfs:label "on platform" ;
-    rdfs:comment "Links a game work to the console or platform it runs on." ;
+    rdfs:label "on platform"@en ;
+    rdfs:comment "Links a game work to the console or platform it runs on."@en ;
     rdfs:domain :Game ;
     rdfs:range :GamePlatform .
 
 # R001.2: libraries, files, artists, platforms.
 
 :LibraryItem a owl:Class ;
-    rdfs:label "Library Item" ;
-    rdfs:comment "One media work in one library (Jellyfin library item); links its work and its library, and carries the added-at time." .
+    rdfs:label "Library Item"@en ;
+    rdfs:comment "One media work in one library (Jellyfin library item); links its work and its library, and carries the added-at time."@en .
 
 :MediaFile a owl:Class ;
-    rdfs:label "Media File" ;
-    rdfs:comment "A stored file of a media work. Content is never modelled: only container, size and checksums." ;
+    rdfs:label "Media File"@en ;
+    rdfs:comment "A stored file of a media work. Content is never modelled: only container, size and checksums."@en ;
     rdfs:subClassOf :File .
 
 :RomFile rdfs:subClassOf :MediaFile .
 
 :GamePlatform a owl:Class ;
-    rdfs:label "Game Platform" ;
-    rdfs:comment "The console or platform a game runs on (RomM platform)." .
+    rdfs:label "Game Platform"@en ;
+    rdfs:comment "The console or platform a game runs on (RomM platform)."@en .
 
 :MusicArtist a owl:Class ;
-    rdfs:label "Music Artist" ;
-    rdfs:comment "An artist or band whose works are in a library (Lidarr artist, Audiobookshelf author)." ;
+    rdfs:label "Music Artist"@en ;
+    rdfs:comment "An artist or band whose works are in a library (Lidarr artist, Audiobookshelf author)."@en ;
     rdfs:subClassOf :Organization .
 
 :itemOf a owl:ObjectProperty ;
-    rdfs:label "item of" ;
-    rdfs:comment "Links a library item or playback session to the work it is an item of or plays." ;
+    rdfs:label "item of"@en ;
+    rdfs:comment "Links a library item or playback session to the work it is an item of or plays."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :LibraryItem :PlaybackSession ) ] ;
     rdfs:range :MediaWork ;
     rdfs:subPropertyOf :partOf .
 
 :addedAt a owl:DatatypeProperty ;
-    rdfs:label "added at" ;
-    rdfs:comment "Time a library item entered the library or a download transfer was added to the client." ;
+    rdfs:label "added at"@en ;
+    rdfs:comment "Time a library item entered the library or a download transfer was added to the client."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :LibraryItem :DownloadTransfer ) ] ;
     rdfs:range xsd:dateTime .
 
 :container a owl:DatatypeProperty ;
-    rdfs:label "container" ;
-    rdfs:comment "The container format of a media file, for example mkv, mp4 or mp3." ;
+    rdfs:label "container"@en ;
+    rdfs:comment "The container format of a media file, for example mkv, mp4 or mp3."@en ;
     rdfs:domain :MediaFile ;
     rdfs:range xsd:string .
 
 :mediaFileSizeBytes a owl:DatatypeProperty ;
-    rdfs:label "media file size bytes" ;
-    rdfs:comment "Size of a media file in bytes. A module-local sub-property of the shared :sizeBytes, which the data-platform module alone constrains." ;
+    rdfs:label "media file size bytes"@en ;
+    rdfs:comment "Size of a media file in bytes. A module-local sub-property of the shared :sizeBytes, which the data-platform module alone constrains."@en ;
     rdfs:subPropertyOf :sizeBytes ;
     rdfs:domain :MediaFile .
 
 :contentSha256 a owl:DatatypeProperty ;
-    rdfs:label "content SHA-256" ;
-    rdfs:comment "SHA-256 of the media file content; the content-identity key for file joins." ;
+    rdfs:label "content SHA-256"@en ;
+    rdfs:comment "SHA-256 of the media file content; the content-identity key for file joins."@en ;
     rdfs:domain :MediaFile ;
     rdfs:range xsd:string .
 
 :md5 a owl:DatatypeProperty ;
-    rdfs:label "MD5" ;
-    rdfs:comment "MD5 checksum of a media file (ROM reference-set checksum)." ;
+    rdfs:label "MD5"@en ;
+    rdfs:comment "MD5 checksum of a media file (ROM reference-set checksum)."@en ;
     rdfs:domain :MediaFile ;
     rdfs:range xsd:string .
 
 :sha1 a owl:DatatypeProperty ;
-    rdfs:label "SHA-1" ;
-    rdfs:comment "SHA-1 checksum of a media file (ROM reference-set checksum)." ;
+    rdfs:label "SHA-1"@en ;
+    rdfs:comment "SHA-1 checksum of a media file (ROM reference-set checksum)."@en ;
     rdfs:domain :MediaFile ;
     rdfs:range xsd:string .
 
 :crc32 a owl:DatatypeProperty ;
-    rdfs:label "CRC-32" ;
-    rdfs:comment "CRC-32 checksum of a media file (ROM reference-set checksum)." ;
+    rdfs:label "CRC-32"@en ;
+    rdfs:comment "CRC-32 checksum of a media file (ROM reference-set checksum)."@en ;
     rdfs:domain :MediaFile ;
     rdfs:range xsd:string .
 
 # R001.3: playback sessions and broadcast streams.
 
 :PlaybackSession a owl:Class ;
-    rdfs:label "Playback Session" ;
-    rdfs:comment "One live or historical position of a viewer or listener within a media work (Jellyfin session, audiobook progress)." ;
+    rdfs:label "Playback Session"@en ;
+    rdfs:comment "One live or historical position of a viewer or listener within a media work (Jellyfin session, audiobook progress)."@en ;
     rdfs:subClassOf :Session .
 
 :playedBy a owl:ObjectProperty ;
-    rdfs:label "played by" ;
-    rdfs:comment "Links a playback session to the person playing." ;
+    rdfs:label "played by"@en ;
+    rdfs:comment "Links a playback session to the person playing."@en ;
     rdfs:domain :PlaybackSession ;
     rdfs:range :Person .
 
 :lastPlayedAt a owl:DatatypeProperty ;
-    rdfs:label "last played at" ;
-    rdfs:comment "Time a media work was last played; unbound means never played." ;
+    rdfs:label "last played at"@en ;
+    rdfs:comment "Time a media work was last played; unbound means never played."@en ;
     rdfs:domain :PlaybackSession ;
     rdfs:range xsd:dateTime .
 
 :playCount a owl:DatatypeProperty ;
-    rdfs:label "play count" ;
-    rdfs:comment "How many times a media work has been played." ;
+    rdfs:label "play count"@en ;
+    rdfs:comment "How many times a media work has been played."@en ;
     rdfs:domain :PlaybackSession ;
     rdfs:range xsd:nonNegativeInteger .
 
 :playbackPositionSeconds a owl:DatatypeProperty ;
-    rdfs:label "playback position seconds" ;
-    rdfs:comment "The session's playback position in seconds." ;
+    rdfs:label "playback position seconds"@en ;
+    rdfs:comment "The session's playback position in seconds."@en ;
     rdfs:domain :PlaybackSession ;
     rdfs:range xsd:nonNegativeInteger .
 
 :BroadcastStream a owl:Class ;
-    rdfs:label "Broadcast Stream" ;
-    rdfs:comment "A live or past broadcast stream with its audience (Owncast stream)." ;
+    rdfs:label "Broadcast Stream"@en ;
+    rdfs:comment "A live or past broadcast stream with its audience (Owncast stream)."@en ;
     rdfs:subClassOf :Event .
 
 :streamOnline a owl:DatatypeProperty ;
-    rdfs:label "stream online" ;
-    rdfs:comment "True while the broadcast stream is live." ;
+    rdfs:label "stream online"@en ;
+    rdfs:comment "True while the broadcast stream is live."@en ;
     rdfs:domain :BroadcastStream ;
     rdfs:range xsd:boolean .
 
 :lastConnectAt a owl:DatatypeProperty ;
-    rdfs:label "last connect at" ;
-    rdfs:comment "Time the broadcast stream last connected a viewer (Owncast lastConnectTime)." ;
+    rdfs:label "last connect at"@en ;
+    rdfs:comment "Time the broadcast stream last connected a viewer (Owncast lastConnectTime)."@en ;
     rdfs:domain :BroadcastStream ;
     rdfs:range xsd:dateTime .
 
 :ViewerSample a owl:Class ;
-    rdfs:label "Viewer Sample" ;
-    rdfs:comment "One audience sample of a broadcast stream at a point in time." .
+    rdfs:label "Viewer Sample"@en ;
+    rdfs:comment "One audience sample of a broadcast stream at a point in time."@en .
 
 :sampleOf a owl:ObjectProperty ;
-    rdfs:label "sample of" ;
-    rdfs:comment "Links a viewer sample to the broadcast stream it measures." ;
+    rdfs:label "sample of"@en ;
+    rdfs:comment "Links a viewer sample to the broadcast stream it measures."@en ;
     rdfs:domain :ViewerSample ;
     rdfs:range :BroadcastStream ;
     rdfs:subPropertyOf :partOf .
 
 :viewerCount a owl:DatatypeProperty ;
-    rdfs:label "viewer count" ;
-    rdfs:comment "Simultaneous viewer count of one sample or the stream's current audience." ;
+    rdfs:label "viewer count"@en ;
+    rdfs:comment "Simultaneous viewer count of one sample or the stream's current audience."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :ViewerSample :BroadcastStream ) ] ;
     rdfs:range xsd:nonNegativeInteger .
 
 :sampledAt a owl:DatatypeProperty ;
-    rdfs:label "sampled at" ;
-    rdfs:comment "Time the viewer sample was taken." ;
+    rdfs:label "sampled at"@en ;
+    rdfs:comment "Time the viewer sample was taken."@en ;
     rdfs:domain :ViewerSample ;
     rdfs:range xsd:dateTime .
 
 # R001.4: acquisition requests, transfers, indexers.
 
 :DownloadRequest a owl:Class ;
-    rdfs:label "Download Request" ;
-    rdfs:comment "A request to acquire a media work for a library (Radarr/Sonarr wanted item, Seerr request)." ;
+    rdfs:label "Download Request"@en ;
+    rdfs:comment "A request to acquire a media work for a library (Radarr/Sonarr wanted item, Seerr request)."@en ;
     rdfs:subClassOf :WorkItem .
 
 :downloadRequestState a owl:DatatypeProperty ;
-    rdfs:label "download request state" ;
-    rdfs:comment "Closed set: requested, wanted, grabbed, importing, imported, failed." ;
+    rdfs:label "download request state"@en ;
+    rdfs:comment "Closed set: requested, wanted, grabbed, importing, imported, failed."@en ;
     rdfs:domain :DownloadRequest ;
     rdfs:range xsd:string .
 
 :requestedBy a owl:ObjectProperty ;
-    rdfs:label "requested by" ;
-    rdfs:comment "Links a download request to the person who made it." ;
+    rdfs:label "requested by"@en ;
+    rdfs:comment "Links a download request to the person who made it."@en ;
     rdfs:domain :DownloadRequest ;
     rdfs:range :Person .
 
 :DownloadTransfer a owl:Class ;
-    rdfs:label "Download Transfer" ;
-    rdfs:comment "One in-flight or finished acquisition: a torrent or a download job." ;
+    rdfs:label "Download Transfer"@en ;
+    rdfs:comment "One in-flight or finished acquisition: a torrent or a download job."@en ;
     rdfs:subClassOf :Artifact .
 
 :GrabEvent a owl:Class ;
-    rdfs:label "Grab Event" ;
-    rdfs:comment "One grab of a wanted item from an indexer (arr history eventType grabbed)." .
+    rdfs:label "Grab Event"@en ;
+    rdfs:comment "One grab of a wanted item from an indexer (arr history eventType grabbed)."@en .
 
 :MediaIndexer a owl:Class ;
-    rdfs:label "Media Indexer" ;
-    rdfs:comment "An indexer that supplies candidates for acquisition (Prowlarr indexer)." .
+    rdfs:label "Media Indexer"@en ;
+    rdfs:comment "An indexer that supplies candidates for acquisition (Prowlarr indexer)."@en .
 
 :requestsWork a owl:ObjectProperty ;
-    rdfs:label "requests work" ;
-    rdfs:comment "Links a download request to the work it asks for." ;
+    rdfs:label "requests work"@en ;
+    rdfs:comment "Links a download request to the work it asks for."@en ;
     rdfs:domain :DownloadRequest ;
     rdfs:range :MediaWork .
 
 :transferOf a owl:ObjectProperty ;
-    rdfs:label "transfer of" ;
-    rdfs:comment "Links a download transfer to the request or work it acquires." ;
+    rdfs:label "transfer of"@en ;
+    rdfs:comment "Links a download transfer to the request or work it acquires."@en ;
     rdfs:domain :DownloadTransfer ;
     rdfs:range [ a owl:Class ; owl:unionOf ( :DownloadRequest :MediaWork ) ] .
 
 :grabbedFromIndexer a owl:ObjectProperty ;
-    rdfs:label "grabbed from indexer" ;
-    rdfs:comment "Links a grab event to the indexer the item was grabbed from." ;
+    rdfs:label "grabbed from indexer"@en ;
+    rdfs:comment "Links a grab event to the indexer the item was grabbed from."@en ;
     rdfs:domain :GrabEvent ;
     rdfs:range :MediaIndexer .
 
@@ -933,26 +936,26 @@
 # personal-v1, never redeclared here.
 
 :segmentStart a owl:DatatypeProperty ;
-    rdfs:label "segment start" ;
-    rdfs:comment "Start time of one transcript segment, in seconds from the start of the recording." ;
+    rdfs:label "segment start"@en ;
+    rdfs:comment "Start time of one transcript segment, in seconds from the start of the recording."@en ;
     rdfs:domain :TranscriptSegment ;
     rdfs:range xsd:decimal .
 
 :segmentEnd a owl:DatatypeProperty ;
-    rdfs:label "segment end" ;
-    rdfs:comment "End time of one transcript segment, in seconds from the start of the recording." ;
+    rdfs:label "segment end"@en ;
+    rdfs:comment "End time of one transcript segment, in seconds from the start of the recording."@en ;
     rdfs:domain :TranscriptSegment ;
     rdfs:range xsd:decimal .
 
 :noSpeechProb a owl:DatatypeProperty ;
-    rdfs:label "no speech probability" ;
-    rdfs:comment "Probability in [0,1] that the segment carries no speech; a high value is the low-confidence proxy until avg_logprob is served (MEDULLA-MEDIA-VOCAB plan, audio-transcriber)." ;
+    rdfs:label "no speech probability"@en ;
+    rdfs:comment "Probability in [0,1] that the segment carries no speech; a high value is the low-confidence proxy until avg_logprob is served (MEDULLA-MEDIA-VOCAB plan, audio-transcriber)."@en ;
     rdfs:domain :TranscriptSegment ;
     rdfs:range xsd:decimal .
 
 :transcriptOf a owl:ObjectProperty ;
-    rdfs:label "transcript of" ;
-    rdfs:comment "Links a transcript segment to the transcript it is part of." ;
+    rdfs:label "transcript of"@en ;
+    rdfs:comment "Links a transcript segment to the transcript it is part of."@en ;
     rdfs:domain :TranscriptSegment ;
     rdfs:range :Transcript ;
     rdfs:subPropertyOf :segmentOf .
@@ -961,56 +964,56 @@
 # provenance companion.
 
 :storage_time a owl:DatatypeProperty ;
-    rdfs:label "storage time" ;
-    rdfs:comment "Clock of one transcript segment: when the source stored the segment, in milliseconds since the Unix epoch. Absent when the source does not supply it; never filled from another clock." ;
+    rdfs:label "storage time"@en ;
+    rdfs:comment "Clock of one transcript segment: when the source stored the segment, in milliseconds since the Unix epoch. Absent when the source does not supply it; never filled from another clock."@en ;
     rdfs:domain :TranscriptSegment ;
     rdfs:range xsd:integer .
 
 :storage_time_source a owl:DatatypeProperty ;
-    rdfs:label "storage time source" ;
-    rdfs:comment "The server and tool that supplied the storage time value." ;
+    rdfs:label "storage time source"@en ;
+    rdfs:comment "The server and tool that supplied the storage time value."@en ;
     rdfs:domain :TranscriptSegment ;
     rdfs:range xsd:string .
 
 :storage_time_provenance a owl:DatatypeProperty ;
-    rdfs:label "storage time provenance" ;
-    rdfs:comment "The source URI the storage time value was read from." ;
+    rdfs:label "storage time provenance"@en ;
+    rdfs:comment "The source URI the storage time value was read from."@en ;
     rdfs:domain :TranscriptSegment ;
     rdfs:range xsd:string .
 
 :event_time a owl:DatatypeProperty ;
-    rdfs:label "event time" ;
-    rdfs:comment "Clock of one transcript segment: when the segment happened at the source, in milliseconds since the Unix epoch. Absent when the source does not supply it; never filled from another clock." ;
+    rdfs:label "event time"@en ;
+    rdfs:comment "Clock of one transcript segment: when the segment happened at the source, in milliseconds since the Unix epoch. Absent when the source does not supply it; never filled from another clock."@en ;
     rdfs:domain :TranscriptSegment ;
     rdfs:range xsd:integer .
 
 :event_time_source a owl:DatatypeProperty ;
-    rdfs:label "event time source" ;
-    rdfs:comment "The server and tool that supplied the event time value." ;
+    rdfs:label "event time source"@en ;
+    rdfs:comment "The server and tool that supplied the event time value."@en ;
     rdfs:domain :TranscriptSegment ;
     rdfs:range xsd:string .
 
 :event_time_provenance a owl:DatatypeProperty ;
-    rdfs:label "event time provenance" ;
-    rdfs:comment "The source URI the event time value was read from." ;
+    rdfs:label "event time provenance"@en ;
+    rdfs:comment "The source URI the event time value was read from."@en ;
     rdfs:domain :TranscriptSegment ;
     rdfs:range xsd:string .
 
 :narrative_time a owl:DatatypeProperty ;
-    rdfs:label "narrative time" ;
-    rdfs:comment "Clock of one transcript segment: the position inside the narrated story, where the source supplies one, in milliseconds since the Unix epoch. Absent when the source does not supply it; never filled from another clock." ;
+    rdfs:label "narrative time"@en ;
+    rdfs:comment "Clock of one transcript segment: the position inside the narrated story, where the source supplies one, in milliseconds since the Unix epoch. Absent when the source does not supply it; never filled from another clock."@en ;
     rdfs:domain :TranscriptSegment ;
     rdfs:range xsd:integer .
 
 :narrative_time_source a owl:DatatypeProperty ;
-    rdfs:label "narrative time source" ;
-    rdfs:comment "The server and tool that supplied the narrative time value." ;
+    rdfs:label "narrative time source"@en ;
+    rdfs:comment "The server and tool that supplied the narrative time value."@en ;
     rdfs:domain :TranscriptSegment ;
     rdfs:range xsd:string .
 
 :narrative_time_provenance a owl:DatatypeProperty ;
-    rdfs:label "narrative time provenance" ;
-    rdfs:comment "The source URI the narrative time value was read from." ;
+    rdfs:label "narrative time provenance"@en ;
+    rdfs:comment "The source URI the narrative time value was read from."@en ;
     rdfs:domain :TranscriptSegment ;
     rdfs:range xsd:string .
 
@@ -1019,8 +1022,8 @@
 # contributors as persons.
 
 :contributor a owl:ObjectProperty ;
-    rdfs:label "contributor" ;
-    rdfs:comment "Links a media work to a person who contributed to it (role carried as an annotation); replaces the connector `:Author` alias." ;
+    rdfs:label "contributor"@en ;
+    rdfs:comment "Links a media work to a person who contributed to it (role carried as an annotation); replaces the connector `:Author` alias."@en ;
     rdfs:domain :MediaWork ;
     rdfs:range :Person .
 
@@ -1029,38 +1032,38 @@
 # records without identifying two source records as one entity.
 
 :tmdbId a owl:DatatypeProperty ;
-    rdfs:label "TMDB ID" ;
-    rdfs:comment "The TMDB numeric ID of a film or television series. Scoped to the work class: a Film and a TelevisionSeries carrying the same numeric value remain distinct entities." ;
+    rdfs:label "TMDB ID"@en ;
+    rdfs:comment "The TMDB numeric ID of a film or television series. Scoped to the work class: a Film and a TelevisionSeries carrying the same numeric value remain distinct entities."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :Film :TelevisionSeries ) ] ;
     rdfs:range xsd:string .
 
 :tvdbId a owl:DatatypeProperty ;
-    rdfs:label "TVDB ID" ;
-    rdfs:comment "The TVDB ID of a television series or episode." ;
+    rdfs:label "TVDB ID"@en ;
+    rdfs:comment "The TVDB ID of a television series or episode."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :TelevisionSeries :TelevisionEpisode ) ] ;
     rdfs:range xsd:string .
 
 :imdbId a owl:DatatypeProperty ;
-    rdfs:label "IMDb ID" ;
-    rdfs:comment "The IMDb identifier of a media work." ;
+    rdfs:label "IMDb ID"@en ;
+    rdfs:comment "The IMDb identifier of a media work."@en ;
     rdfs:domain :MediaWork ;
     rdfs:range xsd:string .
 
 :musicBrainzId a owl:DatatypeProperty ;
-    rdfs:label "MusicBrainz ID" ;
-    rdfs:comment "The MusicBrainz identifier of an album or track." ;
+    rdfs:label "MusicBrainz ID"@en ;
+    rdfs:comment "The MusicBrainz identifier of an album or track."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :MusicAlbum :MusicTrack ) ] ;
     rdfs:range xsd:string .
 
 :isbn a owl:DatatypeProperty ;
-    rdfs:label "ISBN" ;
-    rdfs:comment "The ISBN of an audiobook; the cross-source join key to the same work in another library." ;
+    rdfs:label "ISBN"@en ;
+    rdfs:comment "The ISBN of an audiobook; the cross-source join key to the same work in another library."@en ;
     rdfs:domain :Audiobook ;
     rdfs:range xsd:string .
 
 :infoHash a owl:DatatypeProperty ;
-    rdfs:label "info hash" ;
-    rdfs:comment "The torrent info-hash of a download transfer. Normalisation: lower-case hex, 40 or 64 characters; repeated reads of the same source-native key upsert the same entity." ;
+    rdfs:label "info hash"@en ;
+    rdfs:comment "The torrent info-hash of a download transfer. Normalisation: lower-case hex, 40 or 64 characters; repeated reads of the same source-native key upsert the same entity."@en ;
     rdfs:domain :DownloadTransfer ;
     rdfs:range xsd:string .
 
@@ -1073,14 +1076,14 @@
 # GRABBED it" from get_history) name two more media terms.
 
 :indexerEnabled a owl:DatatypeProperty ;
-    rdfs:label "indexer enabled" ;
-    rdfs:comment "True while the indexer is enabled for searches and grabs (Prowlarr indexer state)." ;
+    rdfs:label "indexer enabled"@en ;
+    rdfs:comment "True while the indexer is enabled for searches and grabs (Prowlarr indexer state)."@en ;
     rdfs:domain :MediaIndexer ;
     rdfs:range xsd:boolean .
 
 :grabOf a owl:ObjectProperty ;
-    rdfs:label "grab of" ;
-    rdfs:comment "Links a grab event to the work or request it acquired (arr history entry references its movie or series plus episode)." ;
+    rdfs:label "grab of"@en ;
+    rdfs:comment "Links a grab event to the work or request it acquired (arr history entry references its movie or series plus episode)."@en ;
     rdfs:domain :GrabEvent ;
     rdfs:range [ a owl:Class ; owl:unionOf ( :DownloadRequest :MediaWork ) ] .
 
@@ -1088,8 +1091,8 @@
 # -> mv:MediaLibrary count` needs a count property on the library.
 
 :itemCount a owl:DatatypeProperty ;
-    rdfs:label "item count" ;
-    rdfs:comment "How many items of one kind the library holds (Jellyfin per-type item counts)." ;
+    rdfs:label "item count"@en ;
+    rdfs:comment "How many items of one kind the library holds (Jellyfin per-type item counts)."@en ;
     rdfs:domain :MediaLibrary ;
     rdfs:range xsd:nonNegativeInteger .
 
@@ -1099,26 +1102,26 @@
 # audiobook series class and the book's position within it.
 
 :SeriesWork a owl:Class ;
-    rdfs:label "Series Work" ;
-    rdfs:comment "A work serialized across ordered installments (a television series or an audiobook series); the root both series kinds share." ;
+    rdfs:label "Series Work"@en ;
+    rdfs:comment "A work serialized across ordered installments (a television series or an audiobook series); the root both series kinds share."@en ;
     rdfs:subClassOf :MediaWork .
 
 :BookSeries a owl:Class ;
-    rdfs:label "Book Series" ;
-    rdfs:comment "A series of books (Audiobookshelf series); its books carry their sequence position." ;
+    rdfs:label "Book Series"@en ;
+    rdfs:comment "A series of books (Audiobookshelf series); its books carry their sequence position."@en ;
     rdfs:subClassOf :SeriesWork .
 
 :TelevisionSeries rdfs:subClassOf :SeriesWork .
 
 :seriesSequence a owl:DatatypeProperty ;
-    rdfs:label "series sequence" ;
-    rdfs:comment "The book's position within its series (Audiobookshelf item series sort order)." ;
+    rdfs:label "series sequence"@en ;
+    rdfs:comment "The book's position within its series (Audiobookshelf item series sort order)."@en ;
     rdfs:domain :Audiobook ;
     rdfs:range xsd:nonNegativeInteger .
 
 :partOfBookSeries a owl:ObjectProperty ;
-    rdfs:label "part of book series" ;
-    rdfs:comment "Links an audiobook to the book series it belongs to." ;
+    rdfs:label "part of book series"@en ;
+    rdfs:comment "Links an audiobook to the book series it belongs to."@en ;
     rdfs:domain :Audiobook ;
     rdfs:range :BookSeries ;
     rdfs:subPropertyOf :partOf .
@@ -1130,25 +1133,25 @@
 # URL and the global speed sample the torrent list does not carry.
 
 :trackerUrl a owl:DatatypeProperty ;
-    rdfs:label "tracker URL" ;
-    rdfs:comment "The announce URL of the tracker a torrent is announced to (qBittorrent torrent properties / trackers)." ;
+    rdfs:label "tracker URL"@en ;
+    rdfs:comment "The announce URL of the tracker a torrent is announced to (qBittorrent torrent properties / trackers)."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :Torrent :DownloadTransfer ) ] ;
     rdfs:range xsd:string .
 
 :TransferSpeedSample a owl:Class ;
-    rdfs:label "Transfer Speed Sample" ;
-    rdfs:comment "One global download/upload speed sample of the torrent client (qBittorrent transfer info)." ;
+    rdfs:label "Transfer Speed Sample"@en ;
+    rdfs:comment "One global download/upload speed sample of the torrent client (qBittorrent transfer info)."@en ;
     rdfs:subClassOf :Observation .
 
 :downloadSpeedBytesPerSecond a owl:DatatypeProperty ;
-    rdfs:label "download speed bytes per second" ;
-    rdfs:comment "Global download speed of the client in bytes per second." ;
+    rdfs:label "download speed bytes per second"@en ;
+    rdfs:comment "Global download speed of the client in bytes per second."@en ;
     rdfs:domain :TransferSpeedSample ;
     rdfs:range xsd:nonNegativeInteger .
 
 :uploadSpeedBytesPerSecond a owl:DatatypeProperty ;
-    rdfs:label "upload speed bytes per second" ;
-    rdfs:comment "Global upload speed of the client in bytes per second." ;
+    rdfs:label "upload speed bytes per second"@en ;
+    rdfs:comment "Global upload speed of the client in bytes per second."@en ;
     rdfs:domain :TransferSpeedSample ;
     rdfs:range xsd:nonNegativeInteger .
 
@@ -1160,20 +1163,20 @@
 # lane-A :Game, not the connector-competency :GameTitle).
 
 :gameCode a owl:DatatypeProperty ;
-    rdfs:label "game code" ;
-    rdfs:comment "The metadata-provider code of a game work (RomM game code)." ;
+    rdfs:label "game code"@en ;
+    rdfs:comment "The metadata-provider code of a game work (RomM game code)."@en ;
     rdfs:domain :Game ;
     rdfs:range xsd:string .
 
 :fileName a owl:DatatypeProperty ;
-    rdfs:label "file name" ;
-    rdfs:comment "The on-disk file name of a media file (ROM image file name)." ;
+    rdfs:label "file name"@en ;
+    rdfs:comment "The on-disk file name of a media file (ROM image file name)."@en ;
     rdfs:domain :MediaFile ;
     rdfs:range xsd:string .
 
 :gameOf a owl:ObjectProperty ;
-    rdfs:label "game of" ;
-    rdfs:comment "Links a ROM file to the game work it contains; a ROM without this link is unidentified, which is a metadata match, not a checksum verdict." ;
+    rdfs:label "game of"@en ;
+    rdfs:comment "Links a ROM file to the game work it contains; a ROM without this link is unidentified, which is a metadata match, not a checksum verdict."@en ;
     rdfs:domain :RomFile ;
     rdfs:range :Game .
 
@@ -1184,24 +1187,24 @@
 # :viewerCount (domain extended to the stream above), not a second count.
 
 :HardwareSample a owl:Class ;
-    rdfs:label "Hardware Sample" ;
-    rdfs:comment "One hardware usage sample of the machine a broadcast runs on (Owncast hardware stats)." ;
+    rdfs:label "Hardware Sample"@en ;
+    rdfs:comment "One hardware usage sample of the machine a broadcast runs on (Owncast hardware stats)."@en ;
     rdfs:subClassOf :Observation .
 
 :Follower a owl:Class ;
-    rdfs:label "Follower" ;
-    rdfs:comment "A person following the broadcaster (Owncast follower)." ;
+    rdfs:label "Follower"@en ;
+    rdfs:comment "A person following the broadcaster (Owncast follower)."@en ;
     rdfs:subClassOf :Person .
 
 :cpuUsagePercent a owl:DatatypeProperty ;
-    rdfs:label "CPU usage percent" ;
-    rdfs:comment "CPU usage in percent at the hardware sample." ;
+    rdfs:label "CPU usage percent"@en ;
+    rdfs:comment "CPU usage in percent at the hardware sample."@en ;
     rdfs:domain :HardwareSample ;
     rdfs:range xsd:decimal .
 
 :memoryUsagePercent a owl:DatatypeProperty ;
-    rdfs:label "memory usage percent" ;
-    rdfs:comment "Memory usage in percent at the hardware sample." ;
+    rdfs:label "memory usage percent"@en ;
+    rdfs:comment "Memory usage in percent at the hardware sample."@en ;
     rdfs:domain :HardwareSample ;
     rdfs:range xsd:decimal .
 
@@ -1210,68 +1213,68 @@
 # without evidence is refused by the shape below.
 
 :MediaTag a owl:Class ;
-    rdfs:label "Media Tag" ;
-    rdfs:comment "One object or context tag a producer asserted about one revision of a media item, with its evidence and provenance." ;
+    rdfs:label "Media Tag"@en ;
+    rdfs:comment "One object or context tag a producer asserted about one revision of a media item, with its evidence and provenance."@en ;
     rdfs:subClassOf :Observation ;
     skos:closeMatch oa:Annotation .
 
 :taggedMedia a owl:ObjectProperty ;
-    rdfs:label "tagged media" ;
-    rdfs:comment "Links a media tag to the media item it describes." ;
+    rdfs:label "tagged media"@en ;
+    rdfs:comment "Links a media tag to the media item it describes."@en ;
     rdfs:domain :MediaTag ;
     skos:closeMatch oa:hasTarget .
 
 :taxonomyId a owl:DatatypeProperty ;
-    rdfs:label "taxonomy id" ;
-    rdfs:comment "The identifier of the tag taxonomy the tag value belongs to." ;
+    rdfs:label "taxonomy id"@en ;
+    rdfs:comment "The identifier of the tag taxonomy the tag value belongs to."@en ;
     rdfs:domain :MediaTag ;
     rdfs:range xsd:string .
 
 :taxonomyVersion a owl:DatatypeProperty ;
-    rdfs:label "taxonomy version" ;
-    rdfs:comment "The version of the tag taxonomy." ;
+    rdfs:label "taxonomy version"@en ;
+    rdfs:comment "The version of the tag taxonomy."@en ;
     rdfs:domain :MediaTag ;
     rdfs:range xsd:string .
 
 :tagKind a owl:DatatypeProperty ;
-    rdfs:label "tag kind" ;
-    rdfs:comment "The kind of a media tag: object or context." ;
+    rdfs:label "tag kind"@en ;
+    rdfs:comment "The kind of a media tag: object or context."@en ;
     rdfs:domain :MediaTag ;
     rdfs:range xsd:string .
 
 :tagConfidence a owl:DatatypeProperty ;
-    rdfs:label "tag confidence" ;
-    rdfs:comment "The producer's confidence in the tag, a decimal in [0, 1]." ;
+    rdfs:label "tag confidence"@en ;
+    rdfs:comment "The producer's confidence in the tag, a decimal in [0, 1]."@en ;
     rdfs:domain :MediaTag ;
     rdfs:range xsd:decimal .
 
 :evidenceRef a owl:DatatypeProperty ;
-    rdfs:label "evidence reference" ;
-    rdfs:comment "A reference to the evidence the tag was derived from (frame, span or region)." ;
+    rdfs:label "evidence reference"@en ;
+    rdfs:comment "A reference to the evidence the tag was derived from (frame, span or region)."@en ;
     rdfs:domain :MediaTag ;
     rdfs:range xsd:string .
 
 :producerId a owl:DatatypeProperty ;
-    rdfs:label "producer id" ;
-    rdfs:comment "The identifier of the model or tool that produced the tag." ;
+    rdfs:label "producer id"@en ;
+    rdfs:comment "The identifier of the model or tool that produced the tag."@en ;
     rdfs:domain :MediaTag ;
     rdfs:range xsd:string .
 
 :producerRevision a owl:DatatypeProperty ;
-    rdfs:label "producer revision" ;
-    rdfs:comment "The revision of the producer that produced the tag." ;
+    rdfs:label "producer revision"@en ;
+    rdfs:comment "The revision of the producer that produced the tag."@en ;
     rdfs:domain :MediaTag ;
     rdfs:range xsd:string .
 
 :mediaRevision a owl:DatatypeProperty ;
-    rdfs:label "media revision" ;
-    rdfs:comment "The revision of the media item the tag was produced from." ;
+    rdfs:label "media revision"@en ;
+    rdfs:comment "The revision of the media item the tag was produced from."@en ;
     rdfs:domain :MediaTag ;
     rdfs:range xsd:string .
 
 :provenanceDigest a owl:DatatypeProperty ;
-    rdfs:label "provenance digest" ;
-    rdfs:comment "SHA-256 digest, 64 lower-case hex characters, over the tag's provenance fields." ;
+    rdfs:label "provenance digest"@en ;
+    rdfs:comment "SHA-256 digest, 64 lower-case hex characters, over the tag's provenance fields."@en ;
     rdfs:domain :MediaTag ;
     rdfs:range xsd:string .
 
@@ -1280,20 +1283,20 @@
 # no property of that name is minted here.
 
 :MediaDerivation a owl:Class ;
-    rdfs:label "Media Derivation" ;
-    rdfs:comment "A transcript or caption derived from a media blob, stored as its own node and linked to the media by prov:wasDerivedFrom." ;
+    rdfs:label "Media Derivation"@en ;
+    rdfs:comment "A transcript or caption derived from a media blob, stored as its own node and linked to the media by prov:wasDerivedFrom."@en ;
     rdfs:subClassOf :Observation ;
     skos:closeMatch prov:Derivation .
 
 :derivationKind a owl:DatatypeProperty ;
-    rdfs:label "derivation kind" ;
-    rdfs:comment "The kind of a media derivation: transcript or caption." ;
+    rdfs:label "derivation kind"@en ;
+    rdfs:comment "The kind of a media derivation: transcript or caption."@en ;
     rdfs:domain :MediaDerivation ;
     rdfs:range xsd:string .
 
 :derivationText a owl:DatatypeProperty ;
-    rdfs:label "derivation text" ;
-    rdfs:comment "The text of a media derivation." ;
+    rdfs:label "derivation text"@en ;
+    rdfs:comment "The text of a media derivation."@en ;
     rdfs:domain :MediaDerivation ;
     rdfs:range xsd:string .
 
@@ -1302,119 +1305,119 @@
 # other modules and are used here without a second domain.
 
 :Bookmark a owl:Class ;
-    rdfs:label "Bookmark" ;
-    rdfs:comment "One bookmark of a host-authorized export, with its hashtags, mentions, tools, URLs and domains." ;
+    rdfs:label "Bookmark"@en ;
+    rdfs:comment "One bookmark of a host-authorized export, with its hashtags, mentions, tools, URLs and domains."@en ;
     rdfs:subClassOf :Document .
 
 :bookmarkId a owl:DatatypeProperty ;
-    rdfs:label "bookmark id" ;
-    rdfs:comment "The export-assigned identifier of the bookmark." ;
+    rdfs:label "bookmark id"@en ;
+    rdfs:comment "The export-assigned identifier of the bookmark."@en ;
     rdfs:domain :Bookmark ;
     rdfs:range xsd:string .
 
 :recordKey a owl:DatatypeProperty ;
-    rdfs:label "record key" ;
-    rdfs:comment "The content key of the bookmark record: lowercase hex SHA-256." ;
+    rdfs:label "record key"@en ;
+    rdfs:comment "The content key of the bookmark record: lowercase hex SHA-256."@en ;
     rdfs:domain :Bookmark ;
     rdfs:range xsd:string .
 
 :bookmarkText a owl:DatatypeProperty ;
-    rdfs:label "bookmark text" ;
-    rdfs:comment "The text of the bookmark." ;
+    rdfs:label "bookmark text"@en ;
+    rdfs:comment "The text of the bookmark."@en ;
     rdfs:domain :Bookmark ;
     rdfs:range xsd:string .
 
 :sourceOffset a owl:DatatypeProperty ;
-    rdfs:label "source offset" ;
-    rdfs:comment "The offset of the bookmark in its export file, a decimal string." ;
+    rdfs:label "source offset"@en ;
+    rdfs:comment "The offset of the bookmark in its export file, a decimal string."@en ;
     rdfs:domain :Bookmark ;
     rdfs:range xsd:string .
 
 :fileSha256 a owl:DatatypeProperty ;
-    rdfs:label "file digest" ;
-    rdfs:comment "The SHA-256 of the export file the bookmark came from." ;
+    rdfs:label "file digest"@en ;
+    rdfs:comment "The SHA-256 of the export file the bookmark came from."@en ;
     rdfs:domain :Bookmark ;
     rdfs:range xsd:string .
 
 :exportRevision a owl:DatatypeProperty ;
-    rdfs:label "export revision" ;
-    rdfs:comment "The revision of the export format." ;
+    rdfs:label "export revision"@en ;
+    rdfs:comment "The revision of the export format."@en ;
     rdfs:domain :Bookmark ;
     rdfs:range xsd:string .
 
 :vocabularyRevision a owl:DatatypeProperty ;
-    rdfs:label "vocabulary revision" ;
-    rdfs:comment "The revision of the vocabulary the extraction used." ;
+    rdfs:label "vocabulary revision"@en ;
+    rdfs:comment "The revision of the vocabulary the extraction used."@en ;
     rdfs:domain :Bookmark ;
     rdfs:range xsd:string .
 
 :vocabularySha256 a owl:DatatypeProperty ;
-    rdfs:label "vocabulary digest" ;
-    rdfs:comment "The SHA-256 of the vocabulary the extraction used." ;
+    rdfs:label "vocabulary digest"@en ;
+    rdfs:comment "The SHA-256 of the vocabulary the extraction used."@en ;
     rdfs:domain :Bookmark ;
     rdfs:range xsd:string .
 
 :hashtags a owl:DatatypeProperty ;
-    rdfs:label "hashtags" ;
-    rdfs:comment "The hashtags of the bookmark, a compact JSON array of strings." ;
+    rdfs:label "hashtags"@en ;
+    rdfs:comment "The hashtags of the bookmark, a compact JSON array of strings."@en ;
     rdfs:domain :Bookmark ;
     rdfs:range xsd:string .
 
 :mentions a owl:DatatypeProperty ;
-    rdfs:label "mentions" ;
-    rdfs:comment "The account mentions of the bookmark, a compact JSON array of strings." ;
+    rdfs:label "mentions"@en ;
+    rdfs:comment "The account mentions of the bookmark, a compact JSON array of strings."@en ;
     rdfs:domain :Bookmark ;
     rdfs:range xsd:string .
 
 :tools a owl:DatatypeProperty ;
-    rdfs:label "tools" ;
-    rdfs:comment "The tools the bookmark names, a compact JSON array of strings." ;
+    rdfs:label "tools"@en ;
+    rdfs:comment "The tools the bookmark names, a compact JSON array of strings."@en ;
     rdfs:domain :Bookmark ;
     rdfs:range xsd:string .
 
 :urls a owl:DatatypeProperty ;
-    rdfs:label "urls" ;
-    rdfs:comment "The URLs of the bookmark, a compact JSON array of strings." ;
+    rdfs:label "urls"@en ;
+    rdfs:comment "The URLs of the bookmark, a compact JSON array of strings."@en ;
     rdfs:domain :Bookmark ;
     rdfs:range xsd:string .
 
 :domains a owl:DatatypeProperty ;
-    rdfs:label "domains" ;
-    rdfs:comment "The domains of the bookmark, a compact JSON array of [domain, label-or-null] pairs." ;
+    rdfs:label "domains"@en ;
+    rdfs:comment "The domains of the bookmark, a compact JSON array of [domain, label-or-null] pairs."@en ;
     rdfs:domain :Bookmark ;
     rdfs:range xsd:string .
 
 :sourceId a owl:DatatypeProperty ;
-    rdfs:label "source id" ;
-    rdfs:comment "The connector stream id of the record that wrote the node." ;
+    rdfs:label "source id"@en ;
+    rdfs:comment "The connector stream id of the record that wrote the node."@en ;
     rdfs:domain :Bookmark ;
     rdfs:range xsd:string .
 
 :ingestionReceiptId a owl:DatatypeProperty ;
-    rdfs:label "ingestion receipt id" ;
-    rdfs:comment "The envelope id of the SourceIngest commit that wrote the node." ;
+    rdfs:label "ingestion receipt id"@en ;
+    rdfs:comment "The envelope id of the SourceIngest commit that wrote the node."@en ;
     rdfs:domain :Bookmark ;
     rdfs:range xsd:string .
 
 :ingestionReceiptDigest a owl:DatatypeProperty ;
-    rdfs:label "ingestion receipt digest" ;
-    rdfs:comment "The envelope digest of the SourceIngest commit that wrote the node." ;
+    rdfs:label "ingestion receipt digest"@en ;
+    rdfs:comment "The envelope digest of the SourceIngest commit that wrote the node."@en ;
     rdfs:domain :Bookmark ;
     rdfs:range xsd:string .
 
 :taggedWith a owl:ObjectProperty ;
-    rdfs:label "tagged with" ;
-    rdfs:comment "Links a bookmark to a hashtag it carries." ;
+    rdfs:label "tagged with"@en ;
+    rdfs:comment "Links a bookmark to a hashtag it carries."@en ;
     rdfs:domain :Bookmark .
 
 :mentionsAccount a owl:ObjectProperty ;
-    rdfs:label "mentions account" ;
-    rdfs:comment "Links a bookmark to an account it mentions." ;
+    rdfs:label "mentions account"@en ;
+    rdfs:comment "Links a bookmark to an account it mentions."@en ;
     rdfs:domain :Bookmark .
 
 :linksToDomain a owl:ObjectProperty ;
-    rdfs:label "links to domain" ;
-    rdfs:comment "Links a bookmark to a domain it links to." ;
+    rdfs:label "links to domain"@en ;
+    rdfs:comment "Links a bookmark to a domain it links to."@en ;
     rdfs:domain :Bookmark .
 
 # ── Core rooting (MEDULLA-TYPED-PACKS-R071.2) ───────────────────────────────────

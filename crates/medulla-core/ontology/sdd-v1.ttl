@@ -10,263 +10,267 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :acceptedBy a owl:ObjectProperty ;
-    rdfs:label "accepted by" ;
-    rdfs:comment "Links AcceptanceCriteria to the Requirement it validates." ;
+    rdfs:label "accepted by"@en ;
+    rdfs:comment "Links AcceptanceCriteria to the Requirement it validates."@en ;
     rdfs:domain :AcceptanceCriteria ;
     rdfs:range :Requirement .
 
 :apiVersion a owl:DatatypeProperty ;
-    rdfs:label "API version" ;
-    rdfs:comment "Semantic version of the API contract." ;
+    rdfs:label "API version"@en ;
+    rdfs:comment "Semantic version of the API contract."@en ;
     rdfs:domain :APIContract ;
     rdfs:range xsd:string .
 
 :approach a owl:DatatypeProperty ;
-    rdfs:label "approach" ;
-    rdfs:comment "Detailed engineering approach or strategy defined by this plan." ;
+    rdfs:label "approach"@en ;
+    rdfs:comment "Detailed engineering approach or strategy defined by this plan."@en ;
     rdfs:domain :ImplementationPlan ;
     rdfs:range xsd:string .
 
 :assignedAgent a owl:ObjectProperty ;
-    rdfs:label "assigned agent" ;
-    rdfs:comment "Links a Specification/Task to the A2AAgentCard agent assigned to it." ;
+    rdfs:label "assigned agent"@en ;
+    rdfs:comment "Links a Specification/Task to the A2AAgentCard agent assigned to it."@en ;
     rdfs:range :A2AAgentCard .
 
 :chatSessionId a owl:DatatypeProperty ;
-    rdfs:label "chat session ID" ;
-    rdfs:comment "Unique identifier of the chat session where this plan version was created." ;
+    rdfs:label "chat session ID"@en ;
+    rdfs:comment "Unique identifier of the chat session where this plan version was created."@en ;
     rdfs:domain :ImplementationPlan ;
     rdfs:range xsd:string .
 
 :constrainedBy a owl:ObjectProperty ;
-    rdfs:label "constrained by" ;
-    rdfs:comment "Links a SoftwareFeature to ComplianceConstraints it must satisfy." ;
+    rdfs:label "constrained by"@en ;
+    rdfs:comment "Links a SoftwareFeature to ComplianceConstraints it must satisfy."@en ;
     rdfs:domain :SoftwareFeature ;
     rdfs:range :ComplianceConstraint .
 
 :derivedFrom a owl:ObjectProperty,
         owl:TransitiveProperty ;
-    rdfs:label "derived from" ;
-    rdfs:comment "Transitive: traces Requirement lineage back through Specifications. The shared kg:derivedFrom's domain and range are owned by the core foundation; an SDD-local rdfs:domain/rdfs:range here would retype every derivedFrom edge in the graph as Requirement -> Specification." .
+    rdfs:label "derived from"@en ;
+    rdfs:comment "Transitive: traces Requirement lineage back through Specifications. The shared kg:derivedFrom's domain and range are owned by the core foundation; an SDD-local rdfs:domain/rdfs:range here would retype every derivedFrom edge in the graph as Requirement -> Specification."@en .
 
 :exposesAPI a owl:ObjectProperty ;
-    rdfs:label "exposes API" ;
-    rdfs:comment "Links a SoftwareComponent to the API Contract(s) it exposes." ;
+    rdfs:label "exposes API"@en ;
+    rdfs:comment "Links a SoftwareComponent to the API Contract(s) it exposes."@en ;
     rdfs:domain :SoftwareComponent ;
     rdfs:range :APIContract .
 
 :guidelineFor a owl:ObjectProperty ;
-    rdfs:label "guideline for" ;
-    rdfs:comment "Links a DesignGuideline to the domain or layer it governs." ;
+    rdfs:label "guideline for"@en ;
+    rdfs:comment "Links a DesignGuideline to the domain or layer it governs."@en ;
     rdfs:domain :DesignGuideline .
 
 :implementedBy a owl:ObjectProperty ;
-    rdfs:label "implemented by" ;
-    rdfs:comment "Links a SoftwareFeature to the SoftwareComponent(s) that deliver it." ;
+    rdfs:label "implemented by"@en ;
+    rdfs:comment "Links a SoftwareFeature to the SoftwareComponent(s) that deliver it."@en ;
     rdfs:domain :SoftwareFeature ;
     rdfs:range :SoftwareComponent .
 
 :planForFeature a owl:ObjectProperty ;
-    rdfs:label "plan for feature" ;
-    rdfs:comment "Links an ImplementationPlan to the SoftwareFeature it is designed to deliver." ;
+    rdfs:label "plan for feature"@en ;
+    rdfs:comment "Links an ImplementationPlan to the SoftwareFeature it is designed to deliver."@en ;
     rdfs:domain :ImplementationPlan ;
     rdfs:range :SoftwareFeature .
 
 :planHash a owl:DatatypeProperty ;
-    rdfs:label "plan hash" ;
-    rdfs:comment "MD5 or SHA-256 hash of the plan content to uniquely identify changes." ;
+    rdfs:label "plan hash"@en ;
+    rdfs:comment "MD5 or SHA-256 hash of the plan content to uniquely identify changes."@en ;
     rdfs:domain :ImplementationPlan ;
     rdfs:range xsd:string .
 
 :priority a owl:DatatypeProperty ;
-    rdfs:label "priority" ;
-    rdfs:comment "Priority of a requirement (critical, high, medium, low) or of a work item such as an incident (for example P1)." ;
+    rdfs:label "priority"@en ;
+    rdfs:comment "Priority of a requirement (critical, high, medium, low) or of a work item such as an incident (for example P1)."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :Requirement :WorkItem ) ] ;
     rdfs:range xsd:string .
 
 :realizes a owl:ObjectProperty ;
-    rdfs:label "realizes" ;
+    rdfs:label "realizes"@en ;
     rdfs:comment """Links an SDD artifact to the ArchiMate element it realizes.
-Example: SoftwareFeature realizes ApplicationFunction.""" .
+Example: SoftwareFeature realizes ApplicationFunction."""@en .
 
 :specifies a owl:ObjectProperty ;
-    rdfs:label "specifies" ;
-    rdfs:comment "Links a Specification to the SoftwareFeature(s) it defines." .
+    rdfs:label "specifies"@en ;
+    rdfs:comment "Links a Specification to the SoftwareFeature(s) it defines."@en .
 
 :storyPoints a owl:DatatypeProperty ;
-    rdfs:label "story points" ;
-    rdfs:comment "Effort estimation in story points." ;
+    rdfs:label "story points"@en ;
+    rdfs:comment "Effort estimation in story points."@en ;
     rdfs:domain :UserStory ;
     rdfs:range xsd:integer .
 
 :supersedesPlan a owl:ObjectProperty ;
-    rdfs:label "supersedes plan" ;
-    rdfs:comment "Links an ImplementationPlan to the previous version it supersedes." ;
+    rdfs:label "supersedes plan"@en ;
+    rdfs:comment "Links an ImplementationPlan to the previous version it supersedes."@en ;
     rdfs:domain :ImplementationPlan ;
     rdfs:range :ImplementationPlan .
 
 :testStatus a owl:DatatypeProperty ;
-    rdfs:label "test status" ;
-    rdfs:comment "Test execution status: passed, failed, skipped, pending." ;
+    rdfs:label "test status"@en ;
+    rdfs:comment "Test execution status: passed, failed, skipped, pending."@en ;
     rdfs:domain :TestCase ;
     rdfs:range xsd:string .
 
 :testedBy a owl:ObjectProperty ;
-    rdfs:label "tested by" ;
-    rdfs:comment "Links a Requirement to the TestCase(s) that verify it." ;
+    rdfs:label "tested by"@en ;
+    rdfs:comment "Links a Requirement to the TestCase(s) that verify it."@en ;
     rdfs:domain :Requirement ;
     rdfs:range :TestCase .
 
 :trackedBy a owl:DatatypeProperty ;
-    rdfs:label "tracked by" ;
+    rdfs:label "tracked by"@en ;
     rdfs:comment """The external tracker id a Specification/SoftwareFeature is tracked
 by (e.g. a Jira issue key or Plane work-item id), formatted '<tool>:<id>'. Written by
-the spec↔ticket link flow (CONCEPT:KG-2.9).""" ;
+the spec↔ticket link flow (CONCEPT:KG-2.9)."""@en ;
     rdfs:domain :Specification ;
     rdfs:range xsd:string .
 
 :version a owl:DatatypeProperty ;
-    rdfs:label "version" ;
-    rdfs:comment "Version iteration number of the implementation plan or task list." ;
+    rdfs:label "version"@en ;
+    rdfs:comment "Version iteration number of the implementation plan or task list."@en ;
     rdfs:domain :ImplementationPlan ;
     rdfs:range xsd:integer .
 
 <https://knuckles-team.github.io/ontology/sdd> a owl:Ontology ;
-    rdfs:label "Spec-Driven Development Ontology" ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/sdd/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Spec-Driven Development Ontology"@en ;
     rdfs:comment """SDD-specific extensions for software specification, feature
     management, requirements engineering, and quality assurance.
     Maps to ArchiMate 3.2 for enterprise architecture governance.
 
-    CONCEPT:KG-2.7 — Context Graph Architecture (SDD Layer)""" .
+    CONCEPT:KG-2.7 — Context Graph Architecture (SDD Layer)"""@en .
 
 :AcceptanceCriteria a owl:Class ;
-    rdfs:label "Acceptance Criteria" ;
+    rdfs:label "Acceptance Criteria"@en ;
     rdfs:comment """Testable conditions that define when a Requirement is met.
     Subclass of Specification. ArchiMate: Motivation → Requirement.
-    Links to TestCases for automated verification.""" ;
+    Links to TestCases for automated verification."""@en ;
     rdfs:subClassOf :Specification .
 
 :ComplianceConstraint a owl:Class ;
-    rdfs:label "Compliance Constraint" ;
+    rdfs:label "Compliance Constraint"@en ;
     rdfs:comment """A regulatory or policy constraint on software development.
     Subclass of Regulation. ArchiMate: Motivation → Constraint.
-    May be enforced via SHACL shapes for automated validation.""" ;
+    May be enforced via SHACL shapes for automated validation."""@en ;
     rdfs:subClassOf :Regulation .
 
 :DesignGuideline a owl:Class ;
-    rdfs:label "Design Guideline" ;
+    rdfs:label "Design Guideline"@en ;
     rdfs:comment """An enterprise design standard or coding guideline.
     Subclass of Principle. ArchiMate: Motivation → Principle.
-    Inherited from the enterprise core ontology, overridable by domains.""" ;
+    Inherited from the enterprise core ontology, overridable by domains."""@en ;
     rdfs:subClassOf :Principle .
 
 :UserStory a owl:Class ;
-    rdfs:label "User Story" ;
+    rdfs:label "User Story"@en ;
     rdfs:comment """A user-facing requirement in 'As a… I want… So that…' format.
     Subclass of Requirement. ArchiMate: Motivation → Requirement.
-    Bridges business intent to technical implementation.""" ;
+    Bridges business intent to technical implementation."""@en ;
     rdfs:subClassOf :Requirement .
 
 :APIContract a owl:Class ;
-    rdfs:label "API Contract" ;
+    rdfs:label "API Contract"@en ;
     rdfs:comment """A formal API interface contract (OpenAPI, GraphQL, gRPC).
     BFO:GenericallyDependentContinuant. ArchiMate: Application → ApplicationInterface.
-    Specifies the boundary between SoftwareComponents.""" ;
+    Specifies the boundary between SoftwareComponents."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :SoftwareComponent
-    rdfs:label "Software Component" ;
+    rdfs:label "Software Component"@en ;
     rdfs:comment """A modular, deployable unit of software.
     BFO:GenericallyDependentContinuant. ArchiMate: Application → ApplicationComponent.
-    May be a microservice, library, module, or package.""" ;
+    May be a microservice, library, module, or package."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 # Spec node kinds (MEDULLA-ORCH-VOCAB-R012.1). Each extends exactly one engine
 # core class; a document reuses :Specification.
 :SpecTask a owl:Class ;
-    rdfs:label "Spec Task" ;
-    rdfs:comment "A task row of a spec folder." ;
+    rdfs:label "Spec Task"@en ;
+    rdfs:comment "A task row of a spec folder."@en ;
     rdfs:subClassOf :Action .
 
 :SpecGoal a owl:Class ;
-    rdfs:label "Spec Goal" ;
-    rdfs:comment "A goal stated in a spec folder." ;
+    rdfs:label "Spec Goal"@en ;
+    rdfs:comment "A goal stated in a spec folder."@en ;
     rdfs:subClassOf :Goal .
 
 :SpecMemory a owl:Class ;
-    rdfs:label "Spec Memory" ;
-    rdfs:comment "A memory file of a spec folder." ;
+    rdfs:label "Spec Memory"@en ;
+    rdfs:comment "A memory file of a spec folder."@en ;
     rdfs:subClassOf :Memory .
 
 :SpecPolicy a owl:Class ;
-    rdfs:label "Spec Policy" ;
-    rdfs:comment "A policy file of a spec folder." ;
+    rdfs:label "Spec Policy"@en ;
+    rdfs:comment "A policy file of a spec folder."@en ;
     rdfs:subClassOf :Policy .
 
 :classifiedByRule a owl:DatatypeProperty ;
-    rdfs:label "classified by rule" ;
-    rdfs:comment "The named rule that decided the kind of a spec node." ;
+    rdfs:label "classified by rule"@en ;
+    rdfs:comment "The named rule that decided the kind of a spec node."@en ;
     rdfs:range xsd:string .
 
 :TestCase a owl:Class ;
-    rdfs:label "Test Case" ;
+    rdfs:label "Test Case"@en ;
     rdfs:comment """An executable test verifying a Requirement or AcceptanceCriteria.
     BFO:Process (an activity that produces a pass/fail result).
-    ArchiMate: Application → ApplicationFunction.""" ;
+    ArchiMate: Application → ApplicationFunction."""@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :SoftwareFeature a owl:Class ;
-    rdfs:label "Software Feature" ;
+    rdfs:label "Software Feature"@en ;
     rdfs:comment """A discrete, deliverable software capability.
     BFO:GenericallyDependentContinuant. ArchiMate: Application → ApplicationFunction.
-    Realized via SoftwareComponents and traced to Requirements.""" ;
+    Realized via SoftwareComponents and traced to Requirements."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Requirement a owl:Class ;
-    rdfs:label "Requirement" ;
+    rdfs:label "Requirement"@en ;
     rdfs:comment """A functional or non-functional requirement derived from a Specification.
     Subclass of Specification. ArchiMate: Motivation → Requirement.
-    Must be testable and linked to AcceptanceCriteria.""" ;
+    Must be testable and linked to AcceptanceCriteria."""@en ;
     rdfs:subClassOf :Specification .
 
 :Specification a owl:Class ;
-    rdfs:label "Specification" ;
+    rdfs:label "Specification"@en ;
     rdfs:comment """A formal specification document describing expected system behavior.
     BFO:GenericallyDependentContinuant. ArchiMate: Strategy → Capability.
     Central artifact in spec-driven development — all requirements,
-    user stories, and acceptance criteria trace back to a Specification.""" ;
+    user stories, and acceptance criteria trace back to a Specification."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :ImplementationPlan a owl:Class ;
-    rdfs:label "Implementation Plan" ;
+    rdfs:label "Implementation Plan"@en ;
     rdfs:comment """A detailed engineering implementation plan that defines how to implement a SoftwareFeature.
     BFO:GenericallyDependentContinuant. ArchiMate: Strategy → Capability.
-    Allows recording different historical versions of the plan within a single chat session or across workspace edits.""" ;
+    Allows recording different historical versions of the plan within a single chat session or across workspace edits."""@en ;
     rdfs:subClassOf :Specification .
 
 :sddSpecifies a owl:ObjectProperty ;
-    rdfs:label "specifies (sdd)" ;
-    rdfs:comment "The sdd module's meaning of the shared kg:specifies: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)." ;
+    rdfs:label "specifies (sdd)"@en ;
+    rdfs:comment "The sdd module's meaning of the shared kg:specifies: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)."@en ;
     rdfs:subPropertyOf :specifies ;
     rdfs:domain :Specification ;
     rdfs:range :SoftwareFeature .
 
 :SourceContainer a owl:Class ;
-    rdfs:label "Source Container" ;
-    rdfs:comment "A provider-owned container in a source's hierarchy, such as a space, folder or channel. Containers nest through containedIn; source records link to their container through inContainer." ;
+    rdfs:label "Source Container"@en ;
+    rdfs:comment "A provider-owned container in a source's hierarchy, such as a space, folder or channel. Containers nest through containedIn; source records link to their container through inContainer."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :containedIn a owl:ObjectProperty ;
-    rdfs:label "contained in" ;
-    rdfs:comment "Links a SourceContainer to its parent SourceContainer." ;
+    rdfs:label "contained in"@en ;
+    rdfs:comment "Links a SourceContainer to its parent SourceContainer."@en ;
     rdfs:domain :SourceContainer ;
     rdfs:range :SourceContainer .
 
 :inContainer a owl:ObjectProperty ;
-    rdfs:label "in container" ;
-    rdfs:comment "Links a SourceRecord to the SourceContainer that holds it." ;
+    rdfs:label "in container"@en ;
+    rdfs:comment "Links a SourceRecord to the SourceContainer that holds it."@en ;
     rdfs:domain :SourceRecord ;
     rdfs:range :SourceContainer .
 
@@ -274,105 +278,105 @@ the spec↔ticket link flow (CONCEPT:KG-2.9).""" ;
 # Every class below extends a class that already rolls up to the core.
 
 :RowStatus a owl:Class ;
-    rdfs:label "Row status" ;
-    rdfs:comment "One of the three computed states of a row: SPECIFIED, LANDED or VERIFIED. Computed from commits and bound tests, never written by an author." ;
+    rdfs:label "Row status"@en ;
+    rdfs:comment "One of the three computed states of a row: SPECIFIED, LANDED or VERIFIED. Computed from commits and bound tests, never written by an author."@en ;
     rdfs:subClassOf bfo:0000031 .
 
-:SpecifiedStatus a owl:Class ; rdfs:label "Specified status" ; rdfs:subClassOf :RowStatus .
-:LandedStatus a owl:Class ; rdfs:label "Landed status" ; rdfs:subClassOf :RowStatus .
-:VerifiedStatus a owl:Class ; rdfs:label "Verified status" ; rdfs:subClassOf :RowStatus .
+:SpecifiedStatus a owl:Class ; rdfs:label "Specified status"@en ; rdfs:subClassOf :RowStatus .
+:LandedStatus a owl:Class ; rdfs:label "Landed status"@en ; rdfs:subClassOf :RowStatus .
+:VerifiedStatus a owl:Class ; rdfs:label "Verified status"@en ; rdfs:subClassOf :RowStatus .
 
 :BoundTest a owl:Class ;
-    rdfs:label "Bound test" ;
-    rdfs:comment "A test named by a row. It binds to the row ID and proves it." ;
+    rdfs:label "Bound test"@en ;
+    rdfs:comment "A test named by a row. It binds to the row ID and proves it."@en ;
     rdfs:subClassOf :TestCase .
 
 :SeamSide a owl:Class ;
-    rdfs:label "Seam side" ;
-    rdfs:comment "One end of a cross-repository seam: the repository and the row that provide or consume it. A seam has a provider side and a consumer side." ;
+    rdfs:label "Seam side"@en ;
+    rdfs:comment "One end of a cross-repository seam: the repository and the row that provide or consume it. A seam has a provider side and a consumer side."@en ;
     rdfs:subClassOf :Specification .
 
 :RefusalCode a owl:Class ;
-    rdfs:label "Refusal code" ;
-    rdfs:comment "A typed code that a row names for a refused request." ;
+    rdfs:label "Refusal code"@en ;
+    rdfs:comment "A typed code that a row names for a refused request."@en ;
     rdfs:subClassOf :GlossaryTerm .
 
 :ShapeStatement a owl:Class ;
-    rdfs:label "Shape statement" ;
-    rdfs:comment "The Shape sentence of a row: the files, types and helpers the row reuses." ;
+    rdfs:label "Shape statement"@en ;
+    rdfs:comment "The Shape sentence of a row: the files, types and helpers the row reuses."@en ;
     rdfs:subClassOf :Specification .
 
 :rowStatus a owl:ObjectProperty ;
-    rdfs:label "row status" ;
-    rdfs:comment "Links a Requirement to its computed RowStatus." ;
+    rdfs:label "row status"@en ;
+    rdfs:comment "Links a Requirement to its computed RowStatus."@en ;
     rdfs:domain :Requirement ;
     rdfs:range :RowStatus .
 
 :rowId a owl:DatatypeProperty ;
-    rdfs:label "row ID" ;
-    rdfs:comment "The stable row identifier, for example MEDULLA-SDLC-R014.10." ;
+    rdfs:label "row ID"@en ;
+    rdfs:comment "The stable row identifier, for example MEDULLA-SDLC-R014.10."@en ;
     rdfs:domain :Requirement ;
     rdfs:range xsd:string .
 
 :dependsOnRow a owl:ObjectProperty ;
-    rdfs:label "depends on row" ;
-    rdfs:comment "Links a Requirement to a Requirement named in its Depends on line." ;
+    rdfs:label "depends on row"@en ;
+    rdfs:comment "Links a Requirement to a Requirement named in its Depends on line."@en ;
     rdfs:domain :Requirement ;
     rdfs:range :Requirement .
 
 :seamProvider a owl:ObjectProperty ;
-    rdfs:label "seam provider" ;
-    rdfs:comment "Links a Requirement to the provider SeamSide of a seam it crosses." ;
+    rdfs:label "seam provider"@en ;
+    rdfs:comment "Links a Requirement to the provider SeamSide of a seam it crosses."@en ;
     rdfs:domain :Requirement ;
     rdfs:range :SeamSide .
 
 :seamConsumer a owl:ObjectProperty ;
-    rdfs:label "seam consumer" ;
-    rdfs:comment "Links a Requirement to the consumer SeamSide of a seam it crosses." ;
+    rdfs:label "seam consumer"@en ;
+    rdfs:comment "Links a Requirement to the consumer SeamSide of a seam it crosses."@en ;
     rdfs:domain :Requirement ;
     rdfs:range :SeamSide .
 
 :boundTest a owl:ObjectProperty ;
-    rdfs:label "bound test" ;
-    rdfs:comment "Links a Requirement to a test bound to its ID." ;
+    rdfs:label "bound test"@en ;
+    rdfs:comment "Links a Requirement to a test bound to its ID."@en ;
     rdfs:domain :Requirement ;
     rdfs:range :BoundTest .
 
 :verifiedBy a owl:ObjectProperty ;
-    rdfs:label "verified by" ;
+    rdfs:label "verified by"@en ;
     rdfs:comment """Links a Requirement to the test that verifies it: the row-level
     BoundTest whose file exists on the default branch, or the TestCase the
-    verified.binding rule derives (MEDULLA-SDLC-R001.1).""" ;
+    verified.binding rule derives (MEDULLA-SDLC-R001.1)."""@en ;
     rdfs:domain :Requirement ;
     rdfs:range :TestCase .
 
 :refusesWith a owl:ObjectProperty ;
-    rdfs:label "refuses with" ;
-    rdfs:comment "Links a Requirement to a RefusalCode it names." ;
+    rdfs:label "refuses with"@en ;
+    rdfs:comment "Links a Requirement to a RefusalCode it names."@en ;
     rdfs:domain :Requirement ;
     rdfs:range :RefusalCode .
 
 :statedBy a owl:ObjectProperty ;
-    rdfs:label "stated by" ;
-    rdfs:comment "Links a Requirement to its ShapeStatement." ;
+    rdfs:label "stated by"@en ;
+    rdfs:comment "Links a Requirement to its ShapeStatement."@en ;
     rdfs:domain :Requirement ;
     rdfs:range :ShapeStatement .
 
 :usesTerm a owl:ObjectProperty ;
-    rdfs:label "uses term" ;
-    rdfs:comment "Links a Requirement to a GlossaryTerm its text uses." ;
+    rdfs:label "uses term"@en ;
+    rdfs:comment "Links a Requirement to a GlossaryTerm its text uses."@en ;
     rdfs:domain :Requirement ;
     rdfs:range :GlossaryTerm .
 
 :commitHash a owl:DatatypeProperty ;
-    rdfs:label "commit hash" ;
-    rdfs:comment "The full hash of a Commit carrying a Spec trailer." ;
+    rdfs:label "commit hash"@en ;
+    rdfs:comment "The full hash of a Commit carrying a Spec trailer."@en ;
     rdfs:domain :Commit ;
     rdfs:range xsd:string .
 
 :implementedByCommit a owl:ObjectProperty ;
-    rdfs:label "implemented by commit" ;
-    rdfs:comment "Links a Requirement to each Commit whose Spec trailer names it. The shared implementedBy keeps its SoftwareFeature domain, so this row-grain link is separate." ;
+    rdfs:label "implemented by commit"@en ;
+    rdfs:comment "Links a Requirement to each Commit whose Spec trailer names it. The shared implementedBy keeps its SoftwareFeature domain, so this row-grain link is separate."@en ;
     rdfs:domain :Requirement ;
     rdfs:range :Commit .
 
@@ -385,105 +389,105 @@ the spec↔ticket link flow (CONCEPT:KG-2.9).""" ;
 # Every class below extends a class that rolls up to the core.
 
 :Release
-    rdfs:label "Release" ;
+    rdfs:label "Release"@en ;
     rdfs:comment """A published release of one repository: version, ref, changeset head
     and artifact digests. It contains the changesets after the previous release head
-    up to and including its own head. BFO:GenericallyDependentContinuant.""" ;
+    up to and including its own head. BFO:GenericallyDependentContinuant."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Deployment a owl:Class ;
-    rdfs:label "Deployment" ;
+    rdfs:label "Deployment"@en ;
     rdfs:comment """One rollout of an image to an environment. It deploys the release
     whose artifact digest it names; a digest no release names stays unattributed and
-    is never guessed. BFO:Process.""" ;
+    is never guessed. BFO:Process."""@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :Defect a owl:Class ;
-    rdfs:label "Defect" ;
+    rdfs:label "Defect"@en ;
     rdfs:comment """A code fault, deduplicated by the digest of its normalized symptom.
     A defect is not an incident: an incident may raise a defect.
-    BFO:GenericallyDependentContinuant.""" ;
+    BFO:GenericallyDependentContinuant."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :implements a owl:ObjectProperty ;
-    rdfs:label "implements" ;
+    rdfs:label "implements"@en ;
     rdfs:comment """Lifecycle facet (MEDULLA-SDLC-R001.1): links a CodeSymbol to the
     Requirement(s) its changeset cites on the default branch. The sdlc_lifecycle
     module keeps its Spec to CodeChange facet on the shared name; this module
-    carries no rdfs:domain or rdfs:range of its own.""" .
+    carries no rdfs:domain or rdfs:range of its own."""@en .
 
 :changes a owl:ObjectProperty ;
-    rdfs:label "changes" ;
-    rdfs:comment "Links a Changeset to each CodeSymbol whose path span it touches." ;
+    rdfs:label "changes"@en ;
+    rdfs:comment "Links a Changeset to each CodeSymbol whose path span it touches."@en ;
     rdfs:domain :Changeset ;
     rdfs:range :CodeSymbol .
 
 :citesRequirement a owl:ObjectProperty ;
-    rdfs:label "cites requirement" ;
-    rdfs:comment "Links a Changeset to each Requirement named in its structured spec_ids." ;
+    rdfs:label "cites requirement"@en ;
+    rdfs:comment "Links a Changeset to each Requirement named in its structured spec_ids."@en ;
     rdfs:domain :Changeset ;
     rdfs:range :Requirement .
 
 :exercises a owl:ObjectProperty ;
-    rdfs:label "exercises" ;
-    rdfs:comment "Links a TestCase to each CodeSymbol it calls." ;
+    rdfs:label "exercises"@en ;
+    rdfs:comment "Links a TestCase to each CodeSymbol it calls."@en ;
     rdfs:domain :TestCase ;
     rdfs:range :CodeSymbol .
 
 :judges a owl:ObjectProperty ;
-    rdfs:label "judges" ;
-    rdfs:comment "Links a GateVerdict to the Changeset it judges." ;
+    rdfs:label "judges"@en ;
+    rdfs:comment "Links a GateVerdict to the Changeset it judges."@en ;
     rdfs:domain :GateVerdict ;
     rdfs:range :Changeset .
 
 :producedBy a owl:ObjectProperty ;
-    rdfs:label "produced by" ;
+    rdfs:label "produced by"@en ;
     rdfs:comment """Lifecycle facet (MEDULLA-SDLC-R001.1): links a Changeset to the
     RunTrace that produced it. The orchestration module keeps its RunTrace to
     DurableExecutionUnit facet on the shared name; this module carries no
-    rdfs:domain or rdfs:range of its own.""" .
+    rdfs:domain or rdfs:range of its own."""@en .
 
 :affects a owl:ObjectProperty ;
-    rdfs:label "affects" ;
+    rdfs:label "affects"@en ;
     rdfs:comment """Lifecycle facet (MEDULLA-SDLC-R001.1): links a Defect to each
     CodeSymbol it affects. The service-operations module keeps its incident facet
     on the shared name; this module carries no rdfs:domain or rdfs:range of its
-    own.""" .
+    own."""@en .
 
 :introducedBy a owl:ObjectProperty ;
-    rdfs:label "introduced by" ;
-    rdfs:comment "Links a Defect to the Changeset the bisect names as its culprit." ;
+    rdfs:label "introduced by"@en ;
+    rdfs:comment "Links a Defect to the Changeset the bisect names as its culprit."@en ;
     rdfs:domain :Defect ;
     rdfs:range :Changeset .
 
 :fixedBy a owl:ObjectProperty ;
-    rdfs:label "fixed by" ;
-    rdfs:comment "Links a Defect to each Changeset whose structured fixes names it." ;
+    rdfs:label "fixed by"@en ;
+    rdfs:comment "Links a Defect to each Changeset whose structured fixes names it."@en ;
     rdfs:domain :Defect ;
     rdfs:range :Changeset .
 
 :contains a owl:ObjectProperty ;
-    rdfs:label "contains" ;
+    rdfs:label "contains"@en ;
     rdfs:comment """Lifecycle facet (MEDULLA-SDLC-R001.1): links a Release to each
     Changeset after the previous release head up to and including its own head. The
     core foundation keeps its spatial facet on the shared name; this module carries
-    no rdfs:domain or rdfs:range of its own.""" .
+    no rdfs:domain or rdfs:range of its own."""@en .
 
 :deploys a owl:ObjectProperty ;
-    rdfs:label "deploys" ;
+    rdfs:label "deploys"@en ;
     rdfs:comment """Lifecycle facet (MEDULLA-SDLC-R001.1): links a Deployment to the
     Release whose artifact digest it names. The sdlc_lifecycle module keeps its
     container-image facet on the shared name; this module carries no rdfs:domain or
-    rdfs:range of its own.""" .
+    rdfs:range of its own."""@en .
 
 :observedIn a owl:ObjectProperty ;
-    rdfs:label "observed in" ;
-    rdfs:comment "Links an Incident to the Deployment in which it was observed." ;
+    rdfs:label "observed in"@en ;
+    rdfs:comment "Links an Incident to the Deployment in which it was observed."@en ;
     rdfs:domain :Incident ;
     rdfs:range :Deployment .
 
 :raises a owl:ObjectProperty ;
-    rdfs:label "raises" ;
-    rdfs:comment "Links an Incident to the Defect it raises." ;
+    rdfs:label "raises"@en ;
+    rdfs:comment "Links an Incident to the Defect it raises."@en ;
     rdfs:domain :Incident ;
     rdfs:range :Defect .

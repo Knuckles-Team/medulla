@@ -171,6 +171,11 @@ pub struct ConnectorPackIndex {
     pub producer: PackProducer,
     /// The exact served generation/digest observed by the catalog lister.
     pub catalog: McpCatalogSnapshotBinding,
+    /// Ontology IRIs of a tenant's runtime-imported vocabularies the pack's mappings may target
+    /// (MEDULLA-TYPED-PACKS-R819.1). Empty means the core modules only; the sorted, de-duplicated
+    /// list is part of the pack digest when it is not empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub target_vocabulary: Vec<String>,
     /// The digest of everything above, recomputed by the engine before
     /// anything is committed.
     pub pack_digest: Digest256,

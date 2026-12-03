@@ -52,6 +52,7 @@ pub mod seed_entries;
 pub mod skill_files;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod skill_graph;
+pub mod target_vocabulary;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod validation;
 #[allow(missing_docs)] // docs pending: reached across the crate split
@@ -114,6 +115,8 @@ fn run_import(
         Prepared::Rejected(result) => return Ok(result),
         Prepared::Ready(ready) => *ready,
     };
+    // MEDULLA-TYPED-PACKS-R819.1: a mapping may target only the vocabularies the pack lists.
+    check_target_vocabulary(&request, &prepared, usage)?;
     // The release contract check runs before any body is copied or row written
     // (MEDULLA-TYPED-PACKS-R107.3): a breaking or in-use release stops here.
     let release = match interruptible(cancel, || {
@@ -153,6 +156,28 @@ fn run_import(
     store.commit_connector_pack(plan)
 }
 
+fn check_target_vocabulary(
+    request: &ConnectorPackImportRequest,
+    prepared: &planning::ReadyPlan,
+    usage: &dyn ClassUsage,
+) -> Result<(), String> {
+    let mappings: Vec<&medulla_catalog_types::connector_pack::ConnectorSchemaMapping> = prepared
+        .members()
+        .iter()
+        .filter_map(|member| member.schema_mappings.as_ref())
+        .flat_map(|by_name| by_name.values())
+        .collect();
+    let listed = &request.index.target_vocabulary;
+    if listed.is_empty() && !target_vocabulary::names_absolute_terms(&mappings) {
+        return Ok(());
+    }
+    let tenant = usage.tenant_ontologies(
+        &request.context.tenant_id,
+        &request.context.caller_principal,
+    )?;
+    target_vocabulary::check(listed, &mappings, &tenant)
+}
+
 /// Install the pack staged behind an applied change request: the staged import runs through the
 /// one import path with the release approved, so the whole pack (members, ontology, shapes)
 /// becomes the connector's head (MEDULLA-TYPED-PACKS-R107.6). `context` is the activation's
@@ -183,6 +208,53 @@ fn still_wanted(cancel: &RequestCancel) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn mapping(
+        class: &str,
+        field: &str,
+    ) -> medulla_catalog_types::connector_pack::ConnectorSchemaMapping {
+        medulla_catalog_types::connector_pack::ConnectorSchemaMapping {
+            ontology_class: class.to_string(),
+            fields: std::collections::BTreeMap::from([("host".to_string(), field.to_string())]),
+            datatypes: std::collections::BTreeMap::new(),
+            entity_iri_prefix: None,
+        }
+    }
+
+    fn tenant_vocabularies() -> target_vocabulary::TenantVocabularies {
+        std::collections::BTreeMap::from([(
+            "http://tenant.example/ont".to_string(),
+            std::collections::BTreeSet::from([
+                "http://tenant.example/ont#Server".to_string(),
+                "http://tenant.example/ont#hostname".to_string(),
+            ]),
+        )])
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R819.1
+    #[test]
+    fn a_listed_tenant_vocabulary_validates_and_an_unlisted_one_refuses() {
+        let server = mapping(
+            "http://tenant.example/ont#Server",
+            "http://tenant.example/ont#hostname",
+        );
+        let tenant = tenant_vocabularies();
+        let listed = vec!["http://tenant.example/ont".to_string()];
+        assert_eq!(target_vocabulary::check(&listed, &[&server], &tenant), Ok(()));
+        // A term of an imported vocabulary the pack does not list refuses, naming the term.
+        let err = target_vocabulary::check(&[], &[&server], &tenant).unwrap_err();
+        assert!(err.starts_with("PACK_MAPPING_TARGET_UNKNOWN:"), "{err}");
+        assert!(err.contains("http://tenant.example/ont#Server"), "{err}");
+        // A listed IRI that is not imported refuses.
+        let missing = vec!["http://tenant.example/other".to_string()];
+        let err = target_vocabulary::check(&missing, &[&server], &tenant).unwrap_err();
+        assert!(err.starts_with("PACK_VOCABULARY_NOT_IMPORTED:"), "{err}");
+        // Core terms and local names are not tenant terms: no vocabulary is needed.
+        let core = mapping("Document", "identifier");
+        assert_eq!(target_vocabulary::check(&[], &[&core], &tenant), Ok(()));
+        assert!(!target_vocabulary::names_absolute_terms(&[&core]));
+        assert!(target_vocabulary::names_absolute_terms(&[&server]));
+    }
 
     // spec: MEDULLA-TYPED-PACKS-R001.2
     #[test]

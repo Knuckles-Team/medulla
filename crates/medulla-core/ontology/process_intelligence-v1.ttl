@@ -11,10 +11,11 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :CHECKED_UNDER_PERSPECTIVE a owl:ObjectProperty ;
-    rdfs:label "checked under perspective" ;
-    rdfs:comment "Links a ConformanceRun to the versioned ProcessPerspective its traces were flattened under." ;
+    rdfs:label "checked under perspective"@en ;
+    rdfs:comment "Links a ConformanceRun to the versioned ProcessPerspective its traces were flattened under."@en ;
     rdfs:domain :ConformanceRun ;
     rdfs:range :ProcessPerspective .
 
@@ -22,8 +23,8 @@
     owl:equivalentProperty :directlyFollows .
 
 :HAS_DEVIATION a owl:ObjectProperty ;
-    rdfs:label "has deviation" ;
-    rdfs:comment "Links a ConformanceRun to one Deviation it found." ;
+    rdfs:label "has deviation"@en ;
+    rdfs:comment "Links a ConformanceRun to one Deviation it found."@en ;
     rdfs:domain :ConformanceRun ;
     rdfs:range :Deviation .
 
@@ -31,7 +32,7 @@
     owl:equivalentProperty :ocelHasEvent .
 
 :HAS_EVENT_TYPE a owl:ObjectProperty ;
-    rdfs:label "has OCEL event type" ;
+    rdfs:label "has OCEL event type"@en ;
     rdfs:domain :ObjectCentricEventLog ;
     rdfs:range :ProcessEventType .
 
@@ -39,7 +40,7 @@
     owl:equivalentProperty :ocelHasObject .
 
 :HAS_OBJECT_TYPE a owl:ObjectProperty ;
-    rdfs:label "has OCEL object type" ;
+    rdfs:label "has OCEL object type"@en ;
     rdfs:domain :ObjectCentricEventLog ;
     rdfs:range :BusinessObjectType .
 
@@ -47,12 +48,12 @@
     owl:equivalentProperty :hasParticipation .
 
 :INSTANCE_OF_EVENT_TYPE a owl:ObjectProperty ;
-    rdfs:label "instance of OCEL event type" ;
+    rdfs:label "instance of OCEL event type"@en ;
     rdfs:domain :ProcessEvent ;
     rdfs:range :ProcessEventType .
 
 :INSTANCE_OF_OBJECT_TYPE a owl:ObjectProperty ;
-    rdfs:label "instance of OCEL object type" ;
+    rdfs:label "instance of OCEL object type"@en ;
     rdfs:domain :BusinessObject ;
     rdfs:range :BusinessObjectType .
 
@@ -60,8 +61,8 @@
     owl:equivalentProperty :observedAtState .
 
 :ProcessModelVersion a owl:Class ;
-    rdfs:label "Process Model Version" ;
-    rdfs:comment "A reproducible DFG, BPMN, OC-Petri-net, or other process model bound to a perspective and data version." ;
+    rdfs:label "Process Model Version"@en ;
+    rdfs:comment "A reproducible DFG, BPMN, OC-Petri-net, or other process model bound to a perspective and data version."@en ;
     rdfs:subClassOf :ProcessModel,
         prov:Entity .
 
@@ -69,7 +70,7 @@
     owl:equivalentProperty :artifactRef .
 
 :calibratedBy a owl:ObjectProperty ;
-    rdfs:label "calibrated by" ;
+    rdfs:label "calibrated by"@en ;
     rdfs:domain :NeuralRelationPrediction ;
     rdfs:range prov:Entity .
 
@@ -77,7 +78,7 @@
     owl:equivalentProperty :candidateSetRef .
 
 :derivedFromExtractionRun a owl:ObjectProperty ;
-    rdfs:label "derived from extraction run" ;
+    rdfs:label "derived from extraction run"@en ;
     rdfs:range :ExtractionRun .
 
 :dimension a owl:DatatypeProperty ;
@@ -111,7 +112,7 @@
     owl:equivalentProperty :participationQualifier .
 
 :requiresReview a owl:ObjectProperty ;
-    rdfs:label "requires review" ;
+    rdfs:label "requires review"@en ;
     rdfs:domain prov:Entity .
 
 :source_graph_epoch a owl:DatatypeProperty ;
@@ -124,20 +125,23 @@
     owl:equivalentProperty :validTo .
 
 <https://knuckles-team.github.io/ontology/process_intelligence> a owl:Ontology ;
-    rdfs:label "Object-Centric Process and Neural Graph Intelligence Ontology" ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/process_intelligence/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Object-Centric Process and Neural Graph Intelligence Ontology"@en ;
     rdfs:comment """CONCEPT:AU-KG.ingest.semantic-event-contract — canonical OCEL-shaped
     event/object truth, temporal Event Knowledge Graph state, process perspectives,
     and governed neural graph proposals. Symbolic source truth remains authoritative;
-    neural outputs are proposal-only until the existing review lifecycle accepts them.""" .
+    neural outputs are proposal-only until the existing review lifecycle accepts them."""@en .
 
 :Deviation a owl:Class ;
-    rdfs:label "Process Deviation" ;
-    rdfs:comment "Evidence-backed behavioral, participation, state, or temporal deviation found by a ConformanceRun." ;
+    rdfs:label "Process Deviation"@en ;
+    rdfs:comment "Evidence-backed behavioral, participation, state, or temporal deviation found by a ConformanceRun."@en ;
     rdfs:subClassOf prov:Entity .
 
 :EntityResolutionProposal a owl:Class ;
-    rdfs:label "Entity Resolution Proposal" ;
-    rdfs:comment "An ambiguous mention-to-entity candidate carrying blocking evidence and calibrated score." ;
+    rdfs:label "Entity Resolution Proposal"@en ;
+    rdfs:comment "An ambiguous mention-to-entity candidate carrying blocking evidence and calibrated score."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:cardinality "1"^^xsd:nonNegativeInteger ;
             owl:onProperty :PROPOSES_RESOLUTION ],
@@ -147,8 +151,8 @@
         prov:Entity .
 
 :ExtractionRun a owl:Class ;
-    rdfs:label "Extraction Run" ;
-    rdfs:comment "A deterministic or learned extraction execution bound to input hash, schema version, thresholds, and metrics." ;
+    rdfs:label "Extraction Run"@en ;
+    rdfs:comment "A deterministic or learned extraction execution bound to input hash, schema version, thresholds, and metrics."@en ;
     rdfs:subClassOf prov:Activity .
 
 :HAS_NEURAL_REPRESENTATION a owl:ObjectProperty ;
@@ -167,8 +171,8 @@
     owl:equivalentProperty :proposesResolution .
 
 :ProcessPerspective a owl:Class ;
-    rdfs:label "Process Perspective" ;
-    rdfs:comment "A versioned selection of object types, qualifiers, temporal bounds, and derivation policy for one analytical question." ;
+    rdfs:label "Process Perspective"@en ;
+    rdfs:comment "A versioned selection of object types, qualifiers, temporal bounds, and derivation policy for one analytical question."@en ;
     rdfs:subClassOf :Concept .
 
 :RELATION_SOURCE a owl:ObjectProperty ;
@@ -181,159 +185,159 @@
     owl:equivalentProperty :stateOf .
 
 :artifactRef a owl:DatatypeProperty ;
-    rdfs:label "artifact reference" ;
+    rdfs:label "artifact reference"@en ;
     rdfs:domain :NeuralRepresentation ;
     rdfs:range xsd:string .
 
 :candidateSetRef a owl:DatatypeProperty ;
-    rdfs:label "candidate set reference" ;
+    rdfs:label "candidate set reference"@en ;
     rdfs:domain :NeuralRelationPrediction ;
     rdfs:range xsd:string .
 
 :decisionStatus a owl:DatatypeProperty ;
-    rdfs:label "decision status" ;
+    rdfs:label "decision status"@en ;
     rdfs:range xsd:string .
 
 :directlyFollows a owl:ObjectProperty ;
-    rdfs:label "directly follows" ;
-    rdfs:comment "A rebuildable object/perspective-qualified process derivation, never source truth." ;
+    rdfs:label "directly follows"@en ;
+    rdfs:comment "A rebuildable object/perspective-qualified process derivation, never source truth."@en ;
     rdfs:domain :ProcessEvent ;
     rdfs:range :ProcessEvent .
 
 :encoderId a owl:DatatypeProperty ;
-    rdfs:label "encoder identifier" ;
+    rdfs:label "encoder identifier"@en ;
     rdfs:domain :NeuralRepresentation ;
     rdfs:range xsd:string .
 
 :encoderVersion a owl:DatatypeProperty ;
-    rdfs:label "encoder version" ;
+    rdfs:label "encoder version"@en ;
     rdfs:domain :NeuralRepresentation ;
     rdfs:range xsd:string .
 
 :hasNeuralRepresentation a owl:ObjectProperty ;
-    rdfs:label "has neural representation" ;
+    rdfs:label "has neural representation"@en ;
     rdfs:range :NeuralRepresentation ;
     owl:inverseOf :representationOf .
 
 :hasParticipation a owl:ObjectProperty ;
-    rdfs:label "has participation" ;
+    rdfs:label "has participation"@en ;
     rdfs:domain :ProcessEvent ;
     rdfs:range :EventObjectParticipation .
 
 :mappingVersion a owl:DatatypeProperty ;
-    rdfs:label "mapping version" ;
+    rdfs:label "mapping version"@en ;
     rdfs:range xsd:string .
 
 :objectTypeName a owl:DatatypeProperty ;
-    rdfs:label "object type name" ;
+    rdfs:label "object type name"@en ;
     rdfs:range xsd:string .
 
 :observedAtState a owl:ObjectProperty ;
-    rdfs:label "observed at state" ;
-    rdfs:comment "Links an event to the valid object state selected as of event time." ;
+    rdfs:label "observed at state"@en ;
+    rdfs:comment "Links an event to the valid object state selected as of event time."@en ;
     rdfs:domain :ProcessEvent ;
     rdfs:range :ObjectState .
 
 :ocelHasEvent a owl:ObjectProperty ;
-    rdfs:label "has OCEL event" ;
+    rdfs:label "has OCEL event"@en ;
     rdfs:domain :ObjectCentricEventLog ;
     rdfs:range :ProcessEvent .
 
 :ocelHasObject a owl:ObjectProperty ;
-    rdfs:label "has OCEL object" ;
+    rdfs:label "has OCEL object"@en ;
     rdfs:domain :ObjectCentricEventLog ;
     rdfs:range :BusinessObject .
 
 :participatesAs a owl:ObjectProperty ;
-    rdfs:label "participates as" ;
+    rdfs:label "participates as"@en ;
     rdfs:domain :EventObjectParticipation ;
     rdfs:range :BusinessObject .
 
 :participationQualifier a owl:DatatypeProperty ;
-    rdfs:label "participation qualifier" ;
+    rdfs:label "participation qualifier"@en ;
     rdfs:range xsd:string .
 
 :predictionScore a owl:DatatypeProperty ;
-    rdfs:label "prediction score" ;
+    rdfs:label "prediction score"@en ;
     rdfs:domain :NeuralRelationPrediction ;
     rdfs:range xsd:decimal .
 
 :predictionUncertainty a owl:DatatypeProperty ;
-    rdfs:label "prediction uncertainty" ;
+    rdfs:label "prediction uncertainty"@en ;
     rdfs:domain :NeuralRelationPrediction ;
     rdfs:range xsd:decimal .
 
 :predictsObject a owl:ObjectProperty ;
-    rdfs:label "predicts object" ;
+    rdfs:label "predicts object"@en ;
     rdfs:domain :NeuralRelationPrediction .
 
 :predictsSubject a owl:ObjectProperty ;
-    rdfs:label "predicts subject" ;
+    rdfs:label "predicts subject"@en ;
     rdfs:domain :NeuralRelationPrediction .
 
 :processOccurredAt a owl:DatatypeProperty ;
-    rdfs:label "process occurred at" ;
+    rdfs:label "process occurred at"@en ;
     rdfs:domain :ProcessEvent ;
     rdfs:range xsd:dateTime .
 
 :proposesResolution a owl:ObjectProperty ;
-    rdfs:label "proposes resolution" ;
+    rdfs:label "proposes resolution"@en ;
     rdfs:domain :EntityResolutionProposal .
 
 :relationSource a owl:ObjectProperty ;
-    rdfs:label "relation source" ;
+    rdfs:label "relation source"@en ;
     rdfs:domain :ObjectRelationship ;
     rdfs:range :BusinessObject .
 
 :relationTarget a owl:ObjectProperty ;
-    rdfs:label "relation target" ;
+    rdfs:label "relation target"@en ;
     rdfs:domain :ObjectRelationship ;
     rdfs:range :BusinessObject .
 
 :representationDimension a owl:DatatypeProperty ;
-    rdfs:label "representation dimension" ;
+    rdfs:label "representation dimension"@en ;
     rdfs:domain :NeuralRepresentation ;
     rdfs:range xsd:positiveInteger .
 
 :representationOf a owl:ObjectProperty ;
-    rdfs:label "representation of" ;
+    rdfs:label "representation of"@en ;
     rdfs:domain :NeuralRepresentation .
 
 :sourceGraphEpoch a owl:DatatypeProperty ;
-    rdfs:label "source graph epoch" ;
+    rdfs:label "source graph epoch"@en ;
     rdfs:domain :NeuralRepresentation ;
     rdfs:range xsd:nonNegativeInteger .
 
 :sourceRecordId a owl:DatatypeProperty ;
-    rdfs:label "source record identifier" ;
+    rdfs:label "source record identifier"@en ;
     rdfs:range xsd:string .
 
 :stateOf a owl:ObjectProperty ;
-    rdfs:label "state of" ;
+    rdfs:label "state of"@en ;
     rdfs:domain :ObjectState ;
     rdfs:range :BusinessObject .
 
 :BusinessObjectType a owl:Class ;
-    rdfs:label "OCEL Object Type" ;
-    rdfs:comment "An OCEL 2.0 object-type declaration and its attribute schema." ;
+    rdfs:label "OCEL Object Type"@en ;
+    rdfs:comment "An OCEL 2.0 object-type declaration and its attribute schema."@en ;
     rdfs:subClassOf prov:Entity .
 
 :ConformanceRun a owl:Class ;
-    rdfs:label "Conformance Run" ;
-    rdfs:comment "A versioned comparison of a process model with a frozen object-centric data slice." ;
+    rdfs:label "Conformance Run"@en ;
+    rdfs:comment "A versioned comparison of a process model with a frozen object-centric data slice."@en ;
     rdfs:subClassOf prov:Activity .
 
 :EventObjectParticipation a owl:Class ;
-    rdfs:label "Event-Object Participation" ;
-    rdfs:comment "A reified qualified OCEL event-to-object relation." ;
+    rdfs:label "Event-Object Participation"@en ;
+    rdfs:comment "A reified qualified OCEL event-to-object relation."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:cardinality "1"^^xsd:nonNegativeInteger ;
             owl:onProperty :PARTICIPATES_AS ],
         bfo:0000020 .
 
 :ObjectRelationship a owl:Class ;
-    rdfs:label "Object Relationship" ;
-    rdfs:comment "A reified qualified and optionally temporal OCEL object-to-object relation." ;
+    rdfs:label "Object Relationship"@en ;
+    rdfs:comment "A reified qualified and optionally temporal OCEL object-to-object relation."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:cardinality "1"^^xsd:nonNegativeInteger ;
             owl:onProperty :RELATION_SOURCE ],
@@ -343,34 +347,34 @@
         bfo:0000020 .
 
 :ObjectState a owl:Class ;
-    rdfs:label "Object State" ;
-    rdfs:comment "An immutable, bitemporal snapshot of a BusinessObject's attributes." ;
+    rdfs:label "Object State"@en ;
+    rdfs:comment "An immutable, bitemporal snapshot of a BusinessObject's attributes."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:cardinality "1"^^xsd:nonNegativeInteger ;
             owl:onProperty :STATE_OF ],
         prov:Entity .
 
 :ProcessEventType a owl:Class ;
-    rdfs:label "OCEL Event Type" ;
-    rdfs:comment "An OCEL 2.0 event-type declaration and its attribute schema." ;
+    rdfs:label "OCEL Event Type"@en ;
+    rdfs:comment "An OCEL 2.0 event-type declaration and its attribute schema."@en ;
     rdfs:subClassOf prov:Entity .
 
 :decision_status a owl:DatatypeProperty ;
     owl:equivalentProperty :decisionStatus .
 
 :ObjectCentricEventLog a owl:Class ;
-    rdfs:label "Object-Centric Event Log" ;
-    rdfs:comment "A versioned lossless event/object source slice; trace projections are derived views." ;
+    rdfs:label "Object-Centric Event Log"@en ;
+    rdfs:comment "A versioned lossless event/object source slice; trace projections are derived views."@en ;
     rdfs:subClassOf prov:Entity .
 
 :BusinessObject a owl:Class ;
-    rdfs:label "Business Object" ;
-    rdfs:comment "A source-qualified independent continuant participating in one or more process events." ;
+    rdfs:label "Business Object"@en ;
+    rdfs:comment "A source-qualified independent continuant participating in one or more process events."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :NeuralRelationPrediction a owl:Class ;
-    rdfs:label "Neural Relation Prediction" ;
-    rdfs:comment "A calibrated missing-relation candidate; never an asserted fact without governed review." ;
+    rdfs:label "Neural Relation Prediction"@en ;
+    rdfs:comment "A calibrated missing-relation candidate; never an asserted fact without governed review."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:cardinality "1"^^xsd:nonNegativeInteger ;
             owl:onProperty :PREDICTS_SUBJECT ],
@@ -383,60 +387,60 @@
         prov:Entity .
 
 :NeuralRepresentation a owl:Class ;
-    rdfs:label "Neural Representation" ;
-    rdfs:comment "A versioned latent representation artifact attached to symbolic graph truth." ;
+    rdfs:label "Neural Representation"@en ;
+    rdfs:comment "A versioned latent representation artifact attached to symbolic graph truth."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:cardinality "1"^^xsd:nonNegativeInteger ;
             owl:onProperty [ owl:inverseOf :HAS_NEURAL_REPRESENTATION ] ],
         prov:Entity .
 
 :ProcessEvent a owl:Class ;
-    rdfs:label "Process Event" ;
-    rdfs:comment "A source event with immutable identity, activity, event time, attributes, and qualified object participation." ;
+    rdfs:label "Process Event"@en ;
+    rdfs:comment "A source event with immutable identity, activity, event time, attributes, and qualified object participation."@en ;
     rdfs:subClassOf :Event,
         prov:Activity .
 
 :EpcFunction a owl:Class ;
-    rdfs:label "EPC Function" ;
-    rdfs:comment "An ARIS EPC function: the activity node of an event-driven process chart (subClassOf :ProcessEventType as the EPC node type)." ;
+    rdfs:label "EPC Function"@en ;
+    rdfs:comment "An ARIS EPC function: the activity node of an event-driven process chart (subClassOf :ProcessEventType as the EPC node type)."@en ;
     rdfs:subClassOf :ProcessEventType .
 
 :EpcRuleOperator a owl:Class ;
-    rdfs:label "EPC Rule Operator" ;
-    rdfs:comment "An ARIS EPC split/join (AND, OR, XOR) between EPC nodes (subClassOf :ProcessEventType as the EPC node type)." ;
+    rdfs:label "EPC Rule Operator"@en ;
+    rdfs:comment "An ARIS EPC split/join (AND, OR, XOR) between EPC nodes (subClassOf :ProcessEventType as the EPC node type)."@en ;
     rdfs:subClassOf :ProcessEventType .
 
 :flowsTo a owl:ObjectProperty ;
-    rdfs:label "flows to" ;
-    rdfs:comment "The outgoing control-flow connection of an ARIS EPC node (function, rule operator or event) to the EPC node that follows it." ;
+    rdfs:label "flows to"@en ;
+    rdfs:comment "The outgoing control-flow connection of an ARIS EPC node (function, rule operator or event) to the EPC node that follows it."@en ;
     rdfs:domain :ProcessEventType ;
     rdfs:range :ProcessEventType .
 
 :hasEpcNode a owl:ObjectProperty ;
-    rdfs:label "has EPC node" ;
-    rdfs:comment "Links an ARIS :ProcessModel to the EPC node (function or rule operator) contained in its chart." ;
+    rdfs:label "has EPC node"@en ;
+    rdfs:comment "Links an ARIS :ProcessModel to the EPC node (function or rule operator) contained in its chart."@en ;
     rdfs:domain :ProcessModel ;
     rdfs:range :ProcessEventType .
 
 :ProcessInstance a owl:Class ;
-    rdfs:label "Process Instance" ;
-    rdfs:comment "One running or finished execution of a :ProcessModelVersion." .
+    rdfs:label "Process Instance"@en ;
+    rdfs:comment "One running or finished execution of a :ProcessModelVersion."@en .
 
 :instanceOfProcessModel a owl:ObjectProperty ;
-    rdfs:label "instance of process model" ;
-    rdfs:comment "Links a :ProcessInstance to the :ProcessModelVersion it executes." ;
+    rdfs:label "instance of process model"@en ;
+    rdfs:comment "Links a :ProcessInstance to the :ProcessModelVersion it executes."@en ;
     rdfs:domain :ProcessInstance ;
     rdfs:range :ProcessModelVersion .
 
 :stoppedAtActivity a owl:ObjectProperty ;
-    rdfs:label "stopped at activity" ;
-    rdfs:comment "Links a :ProcessInstance to the :ProcessEventType activity at which it stopped." ;
+    rdfs:label "stopped at activity"@en ;
+    rdfs:comment "Links a :ProcessInstance to the :ProcessEventType activity at which it stopped."@en ;
     rdfs:domain :ProcessInstance ;
     rdfs:range :ProcessEventType .
 
 :raisedIncident a owl:ObjectProperty ;
-    rdfs:label "raised incident" ;
-    rdfs:comment "Links a :ProcessInstance to the :ApplicationEvent incident it raised (the archimate crosswalk)." ;
+    rdfs:label "raised incident"@en ;
+    rdfs:comment "Links a :ProcessInstance to the :ApplicationEvent incident it raised (the archimate crosswalk)."@en ;
     rdfs:domain :ProcessInstance ;
     rdfs:range :ApplicationEvent .
 
