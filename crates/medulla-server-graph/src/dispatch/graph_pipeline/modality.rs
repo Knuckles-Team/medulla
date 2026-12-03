@@ -94,9 +94,9 @@ pub fn decode_modality_replication_inputs(
         )));
     };
     let receipt_query = match &safe_method {
-        Method::ApplyMutation { event_type, query } if event_type == "served_modality_v1" => {
-            query.clone()
-        }
+        Method::ApplyMutation {
+            event_type, query, ..
+        } if event_type == "served_modality_v1" => query.clone(),
         _ => {
             return Err(Box::new(Response::err(
                 req_id,
@@ -125,7 +125,7 @@ pub fn modality_receipt_operation_matches(
     record.batch.operations.len() == 1
         && matches!(
             &record.batch.operations[0].method,
-            Method::ApplyMutation { event_type, query }
+            Method::ApplyMutation { event_type, query, .. }
                 if event_type == "authoritative_state_operation"
                     && query == expected_operation
         )
@@ -270,6 +270,7 @@ mod replicated_identity_tests {
         Method::ApplyMutation {
             event_type: "served_modality_v1".to_string(),
             query: query.to_string(),
+            idempotency_key: None,
         }
     }
 

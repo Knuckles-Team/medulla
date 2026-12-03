@@ -381,6 +381,7 @@ fn maintenance_batch(
         method: medulla_protocol_types::protocol::Method::ApplyMutation {
             event_type: format!("timeseries_{kind}"),
             query: storage_key.to_string(),
+            idempotency_key: None,
         },
     };
     let batch = MutationBatch {

@@ -63,6 +63,7 @@ fn effects(event_type: &str, digest: &Digest256) -> PackWriteEffects {
             method: Method::ApplyMutation {
                 event_type: event_type.into(),
                 query: digest.to_hex(),
+                idempotency_key: None,
             },
         }],
         outbox: Vec::new(),

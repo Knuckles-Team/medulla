@@ -96,6 +96,7 @@ pub fn drain_batch(
             method: Method::ApplyMutation {
                 event_type: "shard_drain".to_string(),
                 query: batch_id,
+                idempotency_key: None,
             },
         }],
         outbox: Vec::new(),

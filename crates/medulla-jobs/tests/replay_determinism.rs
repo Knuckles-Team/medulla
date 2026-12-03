@@ -139,6 +139,7 @@ fn submit_batch(batch_id: &str, committed_at_ms: u64, native_version: u64) -> Mu
         method: Method::ApplyMutation {
             event_type: "analytics_job_submit".to_string(),
             query: batch_id.to_string(),
+            idempotency_key: None,
         },
     };
     let mut batch = MutationBatch {

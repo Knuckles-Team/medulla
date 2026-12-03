@@ -378,6 +378,7 @@ impl AgentLibraryStore {
                 method: Method::ApplyMutation {
                     event_type: format!("connector_pack_projection_{}", retry.phase),
                     query: format!("{}:{}", discriminator, plan.head.pack_digest),
+                    idempotency_key: None,
                 },
             }],
             outbox: Vec::new(),
@@ -541,6 +542,7 @@ fn projection_operations(
         method: Method::ApplyMutation {
             event_type: format!("connector_pack_projection_{state}"),
             query: format!("{}:{}", plan.record_id, plan.head.pack_digest),
+            idempotency_key: None,
         },
     }]
 }

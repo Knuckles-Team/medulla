@@ -663,7 +663,10 @@ pub(super) fn transaction_plan_digest(
             "transaction parent receipt has an ambiguous recovery-plan binding".to_string(),
         );
     }
-    let Method::ApplyMutation { event_type, query } = &operation.method else {
+    let Method::ApplyMutation {
+        event_type, query, ..
+    } = &operation.method
+    else {
         return Err("transaction parent receipt has the wrong recovery-plan operation".to_string());
     };
     if event_type != "transaction_recovery_plan" {

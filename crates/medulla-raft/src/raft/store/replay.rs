@@ -225,7 +225,7 @@ impl MedullaStore {
         record.batch.operations.len() == 1
             && matches!(
                 &record.batch.operations[0].method,
-                medulla_protocol_types::protocol::Method::ApplyMutation { event_type, query }
+                medulla_protocol_types::protocol::Method::ApplyMutation { event_type, query, .. }
                     if event_type == "authoritative_state_operation"
                         && query == expected_digest
             )

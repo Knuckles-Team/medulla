@@ -468,6 +468,7 @@ mod tests {
         let receipt = Method::ApplyMutation {
             event_type: "authoritative_state_operation".to_string(),
             query: format!("sha256:{digest}"),
+            idempotency_key: None,
         };
         assert_eq!(
             audit_line(&receipt).as_deref(),
@@ -487,6 +488,7 @@ mod tests {
         let malformed = audit_line(&Method::ApplyMutation {
             event_type: "authoritative_state_operation".to_string(),
             query: "not-a-digest".to_string(),
+            idempotency_key: None,
         });
         assert_eq!(
             malformed.as_deref(),

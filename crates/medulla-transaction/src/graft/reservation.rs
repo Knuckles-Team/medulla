@@ -372,6 +372,7 @@ fn reservation_batch<D: OwnerDomain>(
             method: Method::ApplyMutation {
                 event_type: GRAFT_RESERVATION.to_string(),
                 query: reservation_query(source_digest, destination_digest),
+                idempotency_key: None,
             },
         }],
         outbox: Vec::new(),
@@ -457,7 +458,10 @@ fn validate_reservation_record(
     let Some(operation) = record.batch.operations.first() else {
         return Err("graft destination reservation lost its operation".to_string());
     };
-    let Method::ApplyMutation { event_type, query } = &operation.method else {
+    let Method::ApplyMutation {
+        event_type, query, ..
+    } = &operation.method
+    else {
         return Err("graft destination reservation lost its operation".to_string());
     };
     if !reservation_operation_matches(

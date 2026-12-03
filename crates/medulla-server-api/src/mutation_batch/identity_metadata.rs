@@ -473,6 +473,7 @@ mod tests {
         let statement = Method::ApplyMutation {
             event_type: "x".into(),
             query: "CREATE (:Preference {key: 'a'})".into(),
+            idempotency_key: None,
         };
         assert_eq!(
             admit(statement, &caller()).unwrap_err().code,

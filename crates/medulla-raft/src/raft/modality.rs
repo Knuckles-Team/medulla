@@ -401,6 +401,7 @@ impl SanitizedModalityRaftCommand {
         Method::ApplyMutation {
             event_type: "served_modality_v1".to_string(),
             query: self.receipt_query.clone(),
+            idempotency_key: None,
         }
     }
 

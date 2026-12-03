@@ -517,6 +517,7 @@ fn apply_apply_mutation(
                     created_graphs: 0,
                     request_sha256: hex_sha256(&query),
                     batch_id: String::new(),
+                    replayed: false,
                 },
             )
         }

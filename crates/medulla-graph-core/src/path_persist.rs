@@ -131,6 +131,7 @@ fn path_index_batch(
         method: medulla_protocol_types::protocol::Method::ApplyMutation {
             event_type: "path_index_snapshot".to_string(),
             query: batch_id.clone(),
+            idempotency_key: None,
         },
     };
     let batch = medulla_protocol_types::mutation_batch::MutationBatch {

@@ -213,6 +213,7 @@ fn batch(identity: MutationScopeIdentity, batch_id: &str) -> MutationBatch {
             method: Method::ApplyMutation {
                 event_type: "blob_test".to_string(),
                 query: "opaque".to_string(),
+                idempotency_key: None,
             },
         }],
         outbox: Vec::new(),
@@ -245,6 +246,7 @@ fn recovery_batch(identity: MutationScopeIdentity, batch_id: &str) -> (MutationB
     batch.operations[0].method = Method::ApplyMutation {
         event_type: "transaction_recovery_plan".to_string(),
         query: format!("sha256:{digest}"),
+        idempotency_key: None,
     };
     batch
         .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))

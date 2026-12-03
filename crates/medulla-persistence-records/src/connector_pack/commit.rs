@@ -196,6 +196,7 @@ fn pack_effects(
         method: Method::ApplyMutation {
             event_type: "connector_pack_import".to_string(),
             query: plan.record.pack_digest.to_hex(),
+            idempotency_key: None,
         },
     });
     renumber(&mut operations)?;

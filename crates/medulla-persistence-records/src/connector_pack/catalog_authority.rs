@@ -324,6 +324,7 @@ impl AgentLibraryStore {
                 method: Method::ApplyMutation {
                     event_type: "mcp_catalog_reconcile".into(),
                     query: source_hex.clone(),
+                    idempotency_key: None,
                 },
             }],
             outbox: Vec::new(),

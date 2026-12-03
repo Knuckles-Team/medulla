@@ -100,6 +100,7 @@ fn authority_batch(
             method: medulla_protocol_types::protocol::Method::ApplyMutation {
                 event_type: "security_state_snapshot".to_string(),
                 query: format!("sha256:{digest}"),
+                idempotency_key: None,
             },
         }],
         outbox: vec![

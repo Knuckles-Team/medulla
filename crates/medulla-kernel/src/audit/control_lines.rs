@@ -660,9 +660,9 @@ fn is_authoritative_state_receipt(event_type: &str, query: &str) -> bool {
 
 pub(super) fn mutation_audit_line(method: &Method) -> Option<String> {
     match method {
-        Method::ApplyMutation { event_type, query }
-            if is_authoritative_state_receipt(event_type, query) =>
-        {
+        Method::ApplyMutation {
+            event_type, query, ..
+        } if is_authoritative_state_receipt(event_type, query) => {
             // State-backed mutations persist a complete, digest-verified graph
             // image in the same transaction. Their canonical operation is opaque
             // by design, so the audit line binds only its SHA-256 receipt.
@@ -674,7 +674,9 @@ pub(super) fn mutation_audit_line(method: &Method) -> Option<String> {
         // to `_ => return None`; it is now audited like every other durable
         // mutation. The query text itself is digested (not persisted verbatim)
         // for the same reason `Sql`/`CypherQuery`/`GraphQl` hash their query.
-        Method::ApplyMutation { event_type, query } => Some(format!(
+        Method::ApplyMutation {
+            event_type, query, ..
+        } => Some(format!(
             "APPLY_MUTATION|{event_type}|sha256:{}",
             hex::encode(Sha256::digest(query.as_bytes()))
         )),

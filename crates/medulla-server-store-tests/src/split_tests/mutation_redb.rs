@@ -489,6 +489,7 @@ async fn w1c_marker_admin_ledger_methods_now_audit_and_emit_cdc() {
         Method::ApplyMutation {
             event_type: "w1c_test_event".into(),
             query: "SELECT 1".into(),
+            idempotency_key: None,
         },
         |_core| Ok(ResultPayload::String("ok".to_string())),
     )

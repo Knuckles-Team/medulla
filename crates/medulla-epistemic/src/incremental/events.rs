@@ -434,11 +434,12 @@ fn event_for_method(method: &Method) -> IncrementalReasoningEvent {
             source_ref: opaque_identity(source_id),
             target_ref: opaque_identity(target_id),
         },
-        Method::ApplyMutation { event_type, query }
-            if matches!(
-                event_type.as_str(),
-                "policy_changed" | "model_retired" | "ontology_evolved"
-            ) =>
+        Method::ApplyMutation {
+            event_type, query, ..
+        } if matches!(
+            event_type.as_str(),
+            "policy_changed" | "model_retired" | "ontology_evolved"
+        ) =>
         {
             IncrementalReasoningEvent::Invalidate {
                 invalidation: event_type.clone(),

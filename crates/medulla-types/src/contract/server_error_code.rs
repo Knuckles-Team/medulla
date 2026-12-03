@@ -310,6 +310,10 @@ closed_error_codes! {
         RdfDatasetGraphMismatch => "RDF_DATASET_GRAPH_MISMATCH",
         /// A graph write body holds more than 1,000,000 triples (MEDULLA-FEDERATED-QUERY-R740.1).
         RdfBodyTooLarge => "RDF_BODY_TOO_LARGE",
+        /// An update key is blank, over 256 bytes or holds a control character (MEDULLA-CONTRACT-R072.1).
+        IdempotencyKeyInvalid => "IDEMPOTENCY_KEY_INVALID",
+        /// An update key was already used, inside its retention window, by a different update text (MEDULLA-CONTRACT-R072.1).
+        IdempotencyKeyReused => "IDEMPOTENCY_KEY_REUSED",
         // MEDULLA-DURABLE-KERNEL-R038.3: a namespace declaration refusal.
         DurabilityClassMismatch => "DURABILITY_CLASS_MISMATCH",
         DurabilityClassUnknown => "DURABILITY_CLASS_UNKNOWN",

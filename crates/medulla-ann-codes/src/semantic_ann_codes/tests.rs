@@ -429,6 +429,7 @@ fn seed_batch(
             method: medulla_protocol_types::protocol::Method::ApplyMutation {
                 event_type: "semantic_index_generation_activated".to_string(),
                 query: format!("sha256:{digest}"),
+                idempotency_key: None,
             },
         }],
         outbox: Vec::new(),
@@ -3572,8 +3573,9 @@ fn an_operation_ledger_row_names_the_binding_it_wrote() {
         .expect("an operation-surface write must leave one durable ledger receipt");
     drop(ledger);
 
-    let medulla_protocol_types::protocol::Method::ApplyMutation { event_type, query } =
-        &record.batch.operations[0].method
+    let medulla_protocol_types::protocol::Method::ApplyMutation {
+        event_type, query, ..
+    } = &record.batch.operations[0].method
     else {
         panic!("a semantic metadata batch records exactly one ApplyMutation");
     };

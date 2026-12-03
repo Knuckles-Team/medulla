@@ -383,6 +383,7 @@ pub fn durable_receipt_method(method: &Method) -> Method {
             return Method::ApplyMutation {
                 event_type: "served_modality_v1".to_string(),
                 query: format!("sha256:{digest}"),
+                idempotency_key: None,
             };
         }
     }

@@ -60,6 +60,7 @@ impl Operation {
             &medulla_protocol_types::protocol::Method::ApplyMutation {
                 event_type: "blob_store_test".to_string(),
                 query: format!("sha256:{}", super::hex_digest(self.id.as_bytes())),
+                idempotency_key: None,
             },
             medulla_mutation_types::mutation_scope::MutationSurface::Other,
             medulla_mutation_types::mutation_scope::DurabilityDomain::BlobStore,

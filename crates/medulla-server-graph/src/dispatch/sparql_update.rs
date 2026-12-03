@@ -48,6 +48,7 @@ fn private_coordinator_plan_digest(
     let Method::ApplyMutation {
         event_type: observed,
         query,
+        ..
     } = &operation.method
     else {
         return Err("coordinator parent has an invalid operation".to_string());
@@ -169,6 +170,128 @@ async fn clear_coordinated_graph_decision(
     Ok(())
 }
 
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+/// Longest accepted idempotency key, in bytes.
+const MAX_IDEMPOTENCY_KEY_BYTES: usize = 256;
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+/// The most expired generations of one key the lookup walks past.
+const MAX_KEY_GENERATIONS: u32 = 1_024;
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+/// The refusal of a key that cannot name a replay (MEDULLA-CONTRACT-R072.1).
+const IDEMPOTENCY_KEY_INVALID: &str = "IDEMPOTENCY_KEY_INVALID";
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+/// The refusal of a key already used by a different update text.
+const IDEMPOTENCY_KEY_REUSED: &str = "IDEMPOTENCY_KEY_REUSED";
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+/// A supplied key is non-blank, at most [`MAX_IDEMPOTENCY_KEY_BYTES`] and free of control
+/// characters; an absent key stays absent (no replay identity).
+fn validated_idempotency_key(key: Option<&str>) -> Result<Option<&str>, String> {
+    let Some(key) = key else { return Ok(None) };
+    if key.trim().is_empty()
+        || key.len() > MAX_IDEMPOTENCY_KEY_BYTES
+        || key.chars().any(char::is_control)
+    {
+        return Err(format!(
+            "{IDEMPOTENCY_KEY_INVALID}: the key must be non-blank text of at most \
+             {MAX_IDEMPOTENCY_KEY_BYTES} bytes without control characters"
+        ));
+    }
+    Ok(Some(key))
+}
+
+/// The retention window of an idempotency key (`sparql_update.idempotency_retention_ms`).
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+fn idempotency_retention_ms() -> u64 {
+    medulla_server_api::knob_config::knobs().sparql_update_idempotency_retention_ms
+}
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+/// The saga id of one key generation. The id is a digest over the verified tenant, the
+/// verified principal, the key and the generation, so two principals (or tenants) that
+/// use the same key never share a record.
+fn keyed_parent_id(tenant: &str, principal: &str, key: &str, generation: u32) -> String {
+    medulla_server_api::batch_compile::opaque_idempotency_key_for_context(
+        "sparql-http-key-parent",
+        tenant,
+        &format!("generation:{generation}"),
+        Some(principal),
+        key,
+    )
+}
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+/// Whether a recorded key still answers for its update: a prepared saga always does (it must
+/// finish), a committed one only inside the retention window.
+fn key_is_current(committed: bool, recorded_at_ms: u64, now_ms: u64, retention_ms: u64) -> bool {
+    !committed || now_ms.saturating_sub(recorded_at_ms) <= retention_ms
+}
+
+/// The saga id that answers for `key` now: the first generation whose record is absent or
+/// still current. An expired record is skipped, so the key names a new update after its
+/// window, and the ledger's archive pass retires the old row.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+fn resolve_keyed_parent_id(
+    redb: &medulla_persistence::redb_backend::RedbBackend,
+    tenant: &str,
+    principal: &str,
+    key: &str,
+    retention_ms: u64,
+    now_ms: u64,
+) -> Result<String, String> {
+    let read = redb.admin_mutations_read()?;
+    for generation in 0..MAX_KEY_GENERATIONS {
+        let id = keyed_parent_id(tenant, principal, key, generation);
+        let Some(record) = medulla_transaction::read_ledger(&read, &id)? else {
+            return Ok(id);
+        };
+        let committed =
+            record.status == medulla_protocol_types::mutation_batch::MutationBatchStatus::Committed;
+        if key_is_current(committed, record.committed_at_ms, now_ms, retention_ms) {
+            return Ok(id);
+        }
+    }
+    Err(format!(
+        "{IDEMPOTENCY_KEY_INVALID}: the key has no free generation inside its retention window"
+    ))
+}
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+/// A repeated key over other update text refuses before any write.
+fn check_keyed_text(recorded_sha256: &str, request_sha256: &str) -> Result<(), String> {
+    if !recorded_sha256.is_empty() && recorded_sha256 != request_sha256 {
+        return Err(format!(
+            "{IDEMPOTENCY_KEY_REUSED}: the key was already used by a different update"
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+/// Judge the first result of a key against this request: the same text answers the first
+/// report marked `replayed`, other text refuses. A compensated outcome carries no digest and
+/// replays unchanged.
+fn judge_keyed_replay(
+    result: ResultPayload,
+    request_sha256: &str,
+) -> Result<ResultPayload, String> {
+    let ResultPayload::Json(mut value) = result else {
+        return Ok(result);
+    };
+    let recorded = value
+        .get("request_sha256")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
+    if let Some(recorded) = recorded {
+        check_keyed_text(&recorded, request_sha256)?;
+        if let Some(object) = value.as_object_mut() {
+            object.insert("replayed".to_string(), serde_json::Value::Bool(true));
+        }
+    }
+    Ok(ResultPayload::Json(value))
+}
+
 /// Everything the SPARQL-HTTP update coordinator's phases share: the verified
 /// caller, the durable redb backend, and the two saga ids (the parent that
 /// carries the sealed plan and the compensation marker that makes a restart
@@ -183,6 +306,11 @@ struct SparqlUpdateCoordination<'a> {
     redb: &'a medulla_persistence::redb_backend::RedbBackend,
     parent_id: &'a str,
     compensation_id: &'a str,
+    /// SHA-256 of this request's update text.
+    request_sha256: &'a str,
+    /// Whether the caller supplied an idempotency key (MEDULLA-CONTRACT-R072.1): a repeated
+    /// key answers the first report, and the same key over other text refuses.
+    keyed: bool,
 }
 
 /// A resumed saga that already carries its committed result: clear BOTH
@@ -193,6 +321,14 @@ async fn replay_sparql_update(
     coord: &SparqlUpdateCoordination<'_>,
     result: ResultPayload,
 ) -> Response {
+    let result = if coord.keyed {
+        match judge_keyed_replay(result, coord.request_sha256) {
+            Ok(result) => result,
+            Err(refusal) => return Response::err(coord.req_id, refusal),
+        }
+    } else {
+        result
+    };
     if let Err(error) = clear_coordinated_graph_decision(coord.redb, coord.parent_id).await {
         return Response::err(coord.req_id, error);
     }
@@ -237,7 +373,7 @@ async fn resume_sparql_update_plan(
         }
         Err(error) => return Err(Response::err(coord.req_id, error)),
     };
-    let plan = match open_private_coordinator_plan(
+    let plan: SparqlRecoveryPlan = match open_private_coordinator_plan(
         coord.redb,
         &saga.batch,
         SPARQL_RECOVERY_EVENT,
@@ -246,6 +382,12 @@ async fn resume_sparql_update_plan(
         Ok(value) => value,
         Err(error) => return Err(Response::err(coord.req_id, error)),
     };
+    if coord.keyed {
+        // An earlier attempt crashed after it prepared: the same update completes it once,
+        // any other text under the key refuses before anything is written.
+        check_keyed_text(&plan.request_sha256, coord.request_sha256)
+            .map_err(|refusal| Response::err(coord.req_id, refusal))?;
+    }
     Ok((saga, plan))
 }
 
@@ -388,6 +530,12 @@ async fn build_sparql_update_plan(
     };
     let saga = begin_sealed_sparql_saga(coord, &plan, coord.parent_id, SPARQL_RECOVERY_EVENT)
         .map_err(|response| *response)?;
+    if coord.keyed {
+        if let Some(result) = saga.replayed.clone() {
+            // A concurrent request with the same key committed between the lookup and the begin.
+            return Err(replay_sparql_update(coord, result).await);
+        }
+    }
     Ok((saga, plan))
 }
 
@@ -550,6 +698,7 @@ fn finish_sparql_parent_saga(
             .count() as u64,
         request_sha256: plan.request_sha256.clone(),
         batch_id: saga.batch.batch_id.clone(),
+        replayed: false,
     };
     let result =
         ResultPayload::of::<medulla_protocol_types::result_contract::graph::ApplyMutation>(report)?;
@@ -787,14 +936,20 @@ pub async fn coordinated_sparql_http_update(
     verified_context: &VerifiedRequestContext,
     default_graph: &str,
     query: String,
+    idempotency_key: Option<&str>,
 ) -> Response {
     let verified_actor = verified_context.agent_id().trim();
     if verified_actor.is_empty() {
         return Response::err(req_id, "ACCESS_DENIED: SPARQL update has no verified actor");
     }
+    let idempotency_key = match validated_idempotency_key(idempotency_key) {
+        Ok(key) => key,
+        Err(refusal) => return Response::err(req_id, refusal),
+    };
     let parent_method = Method::ApplyMutation {
         event_type: medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT.to_string(),
         query: query.clone(),
+        idempotency_key: None,
     };
     let backend = timed_read(state).await.persistence.clone();
     let Some(backend) = backend else {
@@ -803,12 +958,29 @@ pub async fn coordinated_sparql_http_update(
     let Some(redb) = backend.as_redb() else {
         return Response::err(req_id, "SPARQL HTTP update requires durable redb");
     };
-    let parent_id = medulla_server_api::batch_compile::opaque_request_key(
-        "sparql-http-parent",
-        default_graph,
-        req_id,
-        &parent_method,
-    );
+    let parent_id = match idempotency_key {
+        Some(key) => {
+            let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+            match resolve_keyed_parent_id(
+                redb,
+                verified_context.tenant(),
+                verified_context.principal(),
+                key,
+                idempotency_retention_ms(),
+                now_ms,
+            ) {
+                Ok(parent_id) => parent_id,
+                Err(error) => return Response::err(req_id, error),
+            }
+        }
+        None => medulla_server_api::batch_compile::opaque_request_key(
+            "sparql-http-parent",
+            default_graph,
+            req_id,
+            &parent_method,
+        ),
+    };
+    let request_sha256 = sparql_request_sha256(&query);
     let compensation_id = medulla_server_api::batch_compile::opaque_coordinator_key(
         "sparql-http-compensation",
         default_graph,
@@ -822,6 +994,8 @@ pub async fn coordinated_sparql_http_update(
         redb,
         parent_id: &parent_id,
         compensation_id: &compensation_id,
+        request_sha256: &request_sha256,
+        keyed: idempotency_key.is_some(),
     };
     run_coordinated_sparql_http_update(&coord, &query, default_graph).await
 }
@@ -841,13 +1015,23 @@ pub async fn coordinated_rdf_graph_write(
     verified_context: &VerifiedRequestContext,
     graph: &str,
     query: String,
+    idempotency_key: Option<&str>,
 ) -> Response {
     let update = match medulla_server_blob::sparql_http::rdf_graph_write_event_update(&query, graph)
     {
         Ok(update) => update,
         Err(refusal) => return Response::err(req_id, refusal.message()),
     };
-    coordinated_sparql_http_update(state, req_id, caller, verified_context, graph, update).await
+    coordinated_sparql_http_update(
+        state,
+        req_id,
+        caller,
+        verified_context,
+        graph,
+        update,
+        idempotency_key,
+    )
+    .await
 }
 
 #[cfg(all(
@@ -861,6 +1045,7 @@ pub async fn coordinated_sparql_http_update(
     _verified_context: &VerifiedRequestContext,
     _default_graph: &str,
     _query: String,
+    _idempotency_key: Option<&str>,
 ) -> Response {
     Response::err(
         req_id,
@@ -1101,5 +1286,73 @@ mod coordinator_restart_tests {
         let sealed = |id: &str| read_private_payload(&read, id).unwrap();
         assert!(sealed(&parent.batch_id).is_some());
         assert!(sealed(&marker.batch_id).is_none());
+    }
+}
+
+#[cfg(all(test, feature = "redb", feature = "security", feature = "sparql-http"))]
+mod tests {
+    use super::*;
+    use medulla_protocol_types::result_contract::transactions::SparqlUpdateReport;
+
+    fn first_report(text: &str) -> ResultPayload {
+        ResultPayload::of::<medulla_protocol_types::result_contract::graph::ApplyMutation>(
+            SparqlUpdateReport {
+                operations: 1,
+                inserted: 2,
+                request_sha256: sparql_request_sha256(text),
+                batch_id: "first".to_string(),
+                ..SparqlUpdateReport::default()
+            },
+        )
+        .unwrap()
+    }
+
+    // spec: MEDULLA-CONTRACT-R072.1
+    #[test]
+    fn a_replayed_key_answers_the_first_report_and_a_different_text_conflicts() {
+        let text = "INSERT DATA { <a> <b> <c> }";
+        let digest = sparql_request_sha256(text);
+        // Same text: the first report comes back, marked replayed, otherwise unchanged.
+        let ResultPayload::Json(replayed) = judge_keyed_replay(first_report(text), &digest).unwrap()
+        else {
+            panic!("a replay answers JSON");
+        };
+        assert_eq!(replayed["replayed"], true);
+        assert_eq!(replayed["batch_id"], "first");
+        assert_eq!(replayed["inserted"], 2);
+        // Different text under the same key: refused before any write.
+        let other = sparql_request_sha256("INSERT DATA { <a> <b> <d> }");
+        let refusal = judge_keyed_replay(first_report(text), &other).unwrap_err();
+        assert!(refusal.starts_with("IDEMPOTENCY_KEY_REUSED"), "{refusal}");
+        assert!(check_keyed_text(&digest, &other)
+            .unwrap_err()
+            .starts_with("IDEMPOTENCY_KEY_REUSED"));
+        assert!(check_keyed_text(&digest, &digest).is_ok());
+    }
+
+    // spec: MEDULLA-CONTRACT-R072.1
+    #[test]
+    fn a_key_is_scoped_to_its_tenant_and_principal_and_generation() {
+        let base = keyed_parent_id("t1", "alice", "k", 0);
+        assert_eq!(base, keyed_parent_id("t1", "alice", "k", 0));
+        assert_ne!(base, keyed_parent_id("t1", "bob", "k", 0));
+        assert_ne!(base, keyed_parent_id("t2", "alice", "k", 0));
+        assert_ne!(base, keyed_parent_id("t1", "alice", "k2", 0));
+        assert_ne!(base, keyed_parent_id("t1", "alice", "k", 1));
+    }
+
+    // spec: MEDULLA-CONTRACT-R072.1
+    #[test]
+    fn keys_expire_after_retention_and_bad_keys_refuse() {
+        assert!(key_is_current(true, 1_000, 1_500, 600));
+        assert!(!key_is_current(true, 1_000, 1_601, 600));
+        assert!(key_is_current(false, 0, u64::MAX, 600), "a prepared saga must finish");
+        assert_eq!(validated_idempotency_key(None), Ok(None));
+        assert_eq!(validated_idempotency_key(Some("ok")), Ok(Some("ok")));
+        for bad in ["", "  ", "a\nb", &"x".repeat(257)] {
+            assert!(validated_idempotency_key(Some(bad))
+                .unwrap_err()
+                .starts_with("IDEMPOTENCY_KEY_INVALID"));
+        }
     }
 }

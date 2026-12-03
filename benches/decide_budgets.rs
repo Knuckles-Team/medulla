@@ -2245,6 +2245,7 @@ fn bench_usage_guidance(
                     event_type: medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT
                         .to_string(),
                     query: USAGE_PACK_UPDATE.to_string(),
+                    idempotency_key: None,
                 },
                 trace_id: None,
             },

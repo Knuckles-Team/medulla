@@ -452,6 +452,7 @@ mod tests {
             Method::ApplyMutation {
                 event_type: "e".into(),
                 query: "q".into(),
+                idempotency_key: None,
             },
             #[cfg(feature = "shacl")]
             Method::IcvConfigure {
@@ -1206,6 +1207,7 @@ mod tests {
             cluster_mutation_route(&Method::ApplyMutation {
                 event_type: "opaque-event".to_string(),
                 query: "opaque-operation".to_string(),
+                idempotency_key: None
             }),
             ClusterMutationRoute::ConsensusNative,
         );
@@ -1215,6 +1217,7 @@ mod tests {
                 event_type: medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT
                     .to_string(),
                 query: "CLEAR DEFAULT".to_string(),
+                idempotency_key: None
             }),
             ClusterMutationRoute::ConsensusFanout,
         );
@@ -1224,6 +1227,7 @@ mod tests {
                 event_type: medulla_server_api::api::dispatch_support::RDF_GRAPH_WRITE_EVENT
                     .to_string(),
                 query: String::new(),
+                idempotency_key: None
             }),
             ClusterMutationRoute::ConsensusFanout,
         );

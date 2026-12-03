@@ -526,6 +526,7 @@ fn commit_source_acl_mutation(
     let method = medulla_protocol_types::protocol::Method::ApplyMutation {
         event_type: kind.to_string(),
         query: format!("sha256:{operation_digest}"),
+        idempotency_key: None,
     };
     let created_at_ms = medulla_server_api::txn::now_ms();
     let expected_revision = acl.mutation_version(authority.tenant_scope(), SOURCE_ACL_RESOURCE)?;

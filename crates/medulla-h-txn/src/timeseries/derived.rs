@@ -454,6 +454,7 @@ fn maintenance_method(event: String) -> Method {
     Method::ApplyMutation {
         event_type: "timeseries_derive".to_string(),
         query: event,
+        idempotency_key: None,
     }
 }
 

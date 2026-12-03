@@ -343,6 +343,7 @@ pub(super) fn admin_operation(
         method: Method::ApplyMutation {
             event_type: kind.replace('-', "_"),
             query: format!("{}:{detail}", connector.as_str()),
+            idempotency_key: None,
         },
     }]
 }

@@ -280,6 +280,9 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "RDF_PARSE_FAILED",
             "RDF_DATASET_GRAPH_MISMATCH",
             "RDF_BODY_TOO_LARGE",
+            // MEDULLA-CONTRACT-R072.1: the opt-in replay key of a served update.
+            "IDEMPOTENCY_KEY_INVALID",
+            "IDEMPOTENCY_KEY_REUSED",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R705.4: feedback on an unreadable document, and the

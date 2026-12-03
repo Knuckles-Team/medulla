@@ -780,7 +780,10 @@ impl Marker {
         let Some(operation) = record.batch.operations.first() else {
             return Err("graft marker batch lost its operation".to_string());
         };
-        let Method::ApplyMutation { event_type, query } = &operation.method else {
+        let Method::ApplyMutation {
+            event_type, query, ..
+        } = &operation.method
+        else {
             return Err("graft marker batch lost its operation".to_string());
         };
         if !marker::receipt_identity_matches(identity, record)
@@ -871,6 +874,7 @@ fn marker_batch<S: OwnerDomain>(
             method: Method::ApplyMutation {
                 event_type: GRAFT_MARKER.to_string(),
                 query: intent.encode(),
+                idempotency_key: None,
             },
         }],
         outbox: Vec::new(),

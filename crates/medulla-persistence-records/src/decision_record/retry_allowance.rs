@@ -311,6 +311,7 @@ impl AgentLibraryStore {
                 method: Method::ApplyMutation {
                     event_type: event_type.into(),
                     query: denied_decision_id.to_string(),
+                    idempotency_key: None,
                 },
             }],
             outbox: Vec::new(),

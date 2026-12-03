@@ -929,7 +929,9 @@ async fn try_handle_import(
             })
             .await
         }
-        Method::ApplyMutation { event_type, query } => {
+        Method::ApplyMutation {
+            event_type, query, ..
+        } => {
             let (event_type, query) = (event_type.clone(), query.clone());
             commit_gateway(ctx, plan, method, move |core| {
                 apply_apply_mutation(core, event_type, query)

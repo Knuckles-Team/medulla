@@ -19474,6 +19474,7 @@ class MethodApplyMutationParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     event_type: str
+    idempotency_key: str | None = None
     query: str
 
 
@@ -30040,6 +30041,7 @@ class SparqlUpdateReport(BaseModel):
     deleted: Annotated[int, Field(ge=0)]
     inserted: Annotated[int, Field(ge=0)]
     operations: Annotated[int, Field(ge=0)]
+    replayed: bool | None = False
     request_sha256: str | None = ""
     updated_graphs: Annotated[int, Field(ge=0)]
 

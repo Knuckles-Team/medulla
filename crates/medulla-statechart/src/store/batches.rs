@@ -75,6 +75,7 @@ pub(super) fn instance_batch(
         method: Method::ApplyMutation {
             event_type: "statechart_instance_transition".to_string(),
             query: format!("sha256:{digest}"),
+            idempotency_key: None,
         },
     };
     let mut batch = MutationBatch {
@@ -183,6 +184,7 @@ pub(super) fn definition_batch(
         method: Method::ApplyMutation {
             event_type: "statechart_definition_store".to_string(),
             query: def_id.to_string(),
+            idempotency_key: None,
         },
     };
     let mut batch = MutationBatch {
@@ -258,6 +260,7 @@ pub(super) fn creation_batch(
         method: Method::ApplyMutation {
             event_type: "statechart_instance_create".to_string(),
             query: batch_id.clone(),
+            idempotency_key: None,
         },
     };
     let mut batch = MutationBatch {

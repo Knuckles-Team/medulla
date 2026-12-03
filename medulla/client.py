@@ -20822,20 +20822,19 @@ class MedullaClient:
         gateway). The per-graph gateway and the
         coordinated ``sparql_http_update_v1`` saga answer this same shape.
 
-        ``idempotency_key`` makes a retried update safe: a second request with the
-        same key, caller and update text answers the first report (the same
-        ``batch_id``) and writes nothing, and the same key with a different update
-        text refuses ``AUDIT_IDEMPOTENCY_CONFLICT``. A blank key raises
-        ``ValueError("IDEMPOTENCY_KEY_BLANK")``; ``None`` sends no key."""
+        ``idempotency_key`` makes a retried update safe. The key is scoped to the
+        calling principal and tenant: a second request with the same key and update
+        text inside the retention window (default 24 hours) answers the first report
+        (the same ``batch_id``, with ``replayed`` true) and writes nothing, and the
+        same key with a different update text refuses ``IDEMPOTENCY_KEY_REUSED``.
+        A blank key raises ``ValueError("IDEMPOTENCY_KEY_BLANK")``; ``None`` sends no
+        key and the update behaves as before."""
         if idempotency_key is not None and not idempotency_key.strip():
             raise ValueError("IDEMPOTENCY_KEY_BLANK")
-        return (
-            await _gen.graph.send_apply_mutation(
-                self,
-                {"event_type": event_type, "query": query},
-                idempotency_key=idempotency_key,
-            )
-        ).payload
+        params: dict[str, Any] = {"event_type": event_type, "query": query}
+        if idempotency_key is not None:
+            params["idempotency_key"] = idempotency_key
+        return (await _gen.graph.send_apply_mutation(self, params)).payload
 
 
 class SyncMedullaClient:

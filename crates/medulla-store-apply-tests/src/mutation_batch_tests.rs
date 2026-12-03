@@ -3112,6 +3112,7 @@ fn crossmodal_batch_recovers_rows_status_vector_and_outbox_together() {
             event_type: "crossmodal_operation".to_string(),
             query: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
                 .to_string(),
+            idempotency_key: None,
         },
     }];
     mutation
@@ -3221,6 +3222,7 @@ fn crossmodal_batch_recovers_rows_status_vector_and_outbox_together() {
             event_type: "crossmodal_operation".to_string(),
             query: "sha256:1111111111111111111111111111111111111111111111111111111111111111"
                 .to_string(),
+            idempotency_key: None,
         };
         conflict
             .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
@@ -3364,6 +3366,7 @@ fn staged_state_commit_replaces_rows_and_replays_without_reexecution() {
         method: Method::ApplyMutation {
             event_type: "authoritative_state_operation".to_string(),
             query: "sha256:opaque".to_string(),
+            idempotency_key: None,
         },
     }];
     mutation.authoritative_state = Some(
@@ -3546,6 +3549,7 @@ fn staged_row_delta_updates_only_affected_durable_rows() {
         method: Method::ApplyMutation {
             event_type: "authoritative_state_operation".to_string(),
             query: "sha256-row-delta-schema-sources:opaque".to_string(),
+            idempotency_key: None,
         },
     }];
     mutation.authoritative_state = Some(
@@ -5701,6 +5705,7 @@ fn every_commit_path_publishes_at_the_chokepoint_and_a_lost_fence_rolls_back() {
             method: Method::ApplyMutation {
                 event_type: "authoritative_state_operation".to_string(),
                 query: "sha256:opaque".to_string(),
+                idempotency_key: None,
             },
         }];
         mutation.authoritative_state = Some(

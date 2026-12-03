@@ -129,6 +129,7 @@ impl Served {
                     Method::ApplyMutation {
                         event_type: SPARQL_HTTP_UPDATE_EVENT.to_string(),
                         query: update,
+                        idempotency_key: None,
                     },
                 )
                 .await;

@@ -439,6 +439,8 @@ knobs! {
     topology_analogy_min: f64 = "topology.analogy_min", F64(0.6), [0.1, 1.0], "ratio", Tunable;
     /// How long the capacity leases a committed topology plan acquires live (MEDULLA-DECISION-ENGINE-R113.2.5).
     topology_lease_ttl_ms: u64 = "topology.lease_ttl_ms", U64(900_000), [1_000, 86_400_000], "ms", Tunable;
+    /// How long a served update's idempotency key answers with the first report (MEDULLA-CONTRACT-R072.1).
+    sparql_update_idempotency_retention_ms: u64 = "sparql_update.idempotency_retention_ms", U64(86_400_000), [60_000, 2_592_000_000], "ms", Tunable;
     /// How long a build-slot lease lives without a heartbeat before the sweeper expires it (MEDULLA-PLACEMENT-R786.4).
     capacity_build_slot_ttl_ms: u64 = "capacity.build_slot.ttl_ms", U64(60_000), [10_000, 600_000], "ms", Tunable;
     /// How long a build-slot lease waits in its cell's queue before the sweeper expires it (MEDULLA-PLACEMENT-R786.4).

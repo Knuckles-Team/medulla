@@ -115,6 +115,7 @@ async fn graph_write(
     let method = medulla_protocol_types::protocol::Method::ApplyMutation {
         event_type: SPARQL_HTTP_UPDATE_EVENT.to_string(),
         query,
+        idempotency_key: None,
     };
     let request = match signed_request(req, graph, method) {
         Ok(request) => request,
@@ -139,6 +140,7 @@ async fn graph_delete(
     let method = medulla_protocol_types::protocol::Method::ApplyMutation {
         event_type: SPARQL_HTTP_UPDATE_EVENT.to_string(),
         query: "CLEAR DEFAULT".to_string(),
+        idempotency_key: None,
     };
     let request = match signed_request(req, graph, method) {
         Ok(request) => request,
