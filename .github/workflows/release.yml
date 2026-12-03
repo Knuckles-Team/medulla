@@ -147,7 +147,10 @@ jobs:
   # container, keeping the pinned glibc baseline. The Linux x86_64 wheel is built
   # by the reusable workflow below, which compiles its own server in-job.
   server-binary:
-    timeout-minutes: 360
+    # MEDULLA-CONTRACT-R070.1: the Windows leg is bounded below the six hour
+    # runner cap, so a slow build fails as its own job (and names itself) rather
+    # than being cancelled and leaving the wheel job without an artifact.
+    timeout-minutes: ${{ matrix.timeout || 360 }}
     name: server-binary ${{ matrix.name }}
     needs: guard
     if: >-
@@ -172,6 +175,7 @@ jobs:
             runner: windows-latest
             target: x86_64-pc-windows-msvc
             jobs: 4
+            timeout: 300
           - name: macos-aarch64
             runner: macos-15
             target: aarch64-apple-darwin
@@ -421,8 +425,13 @@ jobs:
       # require the wheel version, and prove the extension modules
       # `medulla.numeric` (computing) and `medulla.engine` (BUG-PE-002) import
       # from the INSTALLED wheel.
+      # MEDULLA-CONTRACT-R070.3: the smoke script also asserts that
+      # `medulla.medulla_version()` equals the release version and, on the
+      # Windows leg, that the wheel holds `medulla/_bin/medulla-server.exe`.
       - name: Smoke test (packaged server --version + import medulla.{numeric,engine})
         shell: bash
+        env:
+          RELEASE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: bash scripts/release_wheel_smoke.sh
 
       - name: Upload wheel artifact
@@ -727,6 +736,13 @@ jobs:
             exit 1
           fi
           echo "required wheels present:"; ls -1 dist/*.whl
+      # MEDULLA-CONTRACT-R070.1: the same set check as one named, tested gate.
+      # A set without the Windows wheel refuses RELEASE_WHEEL_SET_INCOMPLETE and
+      # nothing further publishes; the macOS wheel stays optional with its leg.
+      - name: Refuse a release wheel set without every required platform
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/xtask-target
+        run: cargo --locked xtask verify-release-wheels dist "${GITHUB_REF_NAME#v}"
       # The source archive publishes last, after every required wheel exists.
       # Published first, it made a version source-only on PyPI for hours, and
       # an installer on a platform still waiting for its wheel built from source.

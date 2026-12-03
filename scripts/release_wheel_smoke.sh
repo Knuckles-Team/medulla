@@ -16,6 +16,7 @@ fi
 #     dir ($RUNNER_TEMP) — the repo checkout root holds the `medulla/`
 #     SOURCE package (no compiled `.so`), and cwd is on sys.path for `python -c`,
 #     so importing at the repo root would shadow the wheel and always fail.
+wheel="$(ls "$PWD"/dist/medulla-*.whl)"
 cd "${RUNNER_TEMP:-/tmp}"
 python - <<'PY'
 import importlib.metadata as metadata
@@ -44,3 +45,27 @@ out = subprocess.run(
 assert out == f"medulla-server {version}", (out, version)
 print("packaged server OK:", binary, "|", out)
 PY
+# (4) The package reports its own version (MEDULLA-CONTRACT-R070.2), and that is the
+#     release version: RELEASE_VERSION is the pushed tag (`v1.2.3`) when this runs for a
+#     release, otherwise the version in the built wheel's file name.
+wheel_version="$(basename "$wheel" | sed -E 's/^medulla-([^-]+)-.*/\1/')"
+EXPECTED_VERSION="${RELEASE_VERSION:-}"
+EXPECTED_VERSION="${EXPECTED_VERSION#v}"
+export EXPECTED_VERSION="${EXPECTED_VERSION:-$wheel_version}"
+python -c "import os, medulla; reported = medulla.medulla_version(); assert reported == os.environ['EXPECTED_VERSION'] == medulla.__version__, (reported, os.environ['EXPECTED_VERSION']); print('medulla_version OK:', reported)"
+# (5) The Windows wheel carries the Windows server executable.
+case "${MEDULLA_WHEEL_TARGET:-}" in
+  *-windows-*)
+    WHEEL_PATH="$wheel" python - <<'PY'
+import os
+import zipfile
+
+with zipfile.ZipFile(os.environ["WHEEL_PATH"]) as archive:
+    names = set(archive.namelist())
+assert "medulla/_bin/medulla-server.exe" in names, sorted(
+    n for n in names if n.startswith("medulla/_bin/")
+)
+print("windows server executable OK: medulla/_bin/medulla-server.exe")
+PY
+    ;;
+esac

@@ -53,5 +53,10 @@
       "sha256": "88cf9acd0a32edd22ae495e523120ad3e0e445bbd2b06d5962e1f5a2b3d55286",
       "receipt_sha256": "1572833fdd347968b29046535dbb08162b5ca0326dafe7254bb739b90aeb3d1f"
     }
+  ],
+  "retag": [
+    "if the canonical tag moved, confirm the intended source commit on main",
+    "recreate the annotated tag at that commit and push it only as the owner",
+    "re-pin tag_object and source in this file, then rerun the release workflow"
   ]
 }

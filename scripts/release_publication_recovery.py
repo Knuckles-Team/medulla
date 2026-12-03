@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import stat
 import subprocess
 import zipfile
@@ -145,13 +146,44 @@ def check_tag(pins: dict) -> None:
     base = "repos/" + pins["repository"] + "/git/"
     ref = api(base + "ref/tags/" + pins["tag"])
     require(ref["object"]["type"] == "tag", "release tag is not annotated")
-    require(ref["object"]["sha"] == pins["tag_object"], "release tag object moved")
+    moved = "release tag object moved; " + "; ".join(pins.get("retag", []))
+    require(ref["object"]["sha"] == pins["tag_object"], moved)
     tag = api(base + "tags/" + pins["tag_object"])
     require(
         tag["object"]
         == {"sha": pins["source"], "type": "commit", "url": tag["object"]["url"]},
-        "release tag source moved",
+        "release tag source moved; " + "; ".join(pins.get("retag", [])),
     )
+
+
+# MEDULLA-CONTRACT-R070.1: the platform wheels a release must publish. The macOS wheel
+# is required only when ``require_macos`` is set, mirroring the ``optional: true``
+# macos-aarch64 leg of release.yml and ``cargo xtask verify-release-wheels``.
+REQUIRED_WHEELS = (
+    ("linux-x86_64", re.compile(r"manylinux[0-9a-z_]*_x86_64\.whl$")),
+    ("linux-aarch64", re.compile(r"manylinux[0-9a-z_]*_aarch64\.whl$")),
+    ("windows-x86_64", re.compile(r"win_amd64\.whl$")),
+)
+MACOS_WHEEL = ("macos-aarch64", re.compile(r"macosx_[0-9_]+_arm64\.whl$"))
+
+
+def check_wheel_set(names: list[str], require_macos: bool = False) -> None:
+    """Refuse a publish whose wheel set lacks a required platform."""
+    required = REQUIRED_WHEELS + ((MACOS_WHEEL,) if require_macos else ())
+    wheels = [n for n in names if n.endswith(".whl")]
+    missing = [
+        label
+        for label, pattern in required
+        if not any(pattern.search(n) for n in wheels)
+    ]
+    if missing:
+        raise ValueError(
+            "RELEASE_WHEEL_SET_INCOMPLETE: no wheel for "
+            + ", ".join(missing)
+            + "; publish the other wheels as a held set and dispatch the"
+            + " missing platform leg of the release workflow, then publish the"
+            + " complete set"
+        )
 
 
 def check_staged(directory: Path, pins: dict) -> None:
@@ -205,6 +237,7 @@ def prepare(directory: Path, evidence: Path, pins: dict) -> None:
         unpack(archive, directory, item)
         artifacts.append({**item, "expires_at": metadata["expires_at"]})
     check_staged(directory, pins)
+    check_wheel_set([p.name for p in directory.iterdir()])
     evidence.write_text(
         json.dumps(
             {
@@ -271,6 +304,7 @@ def main() -> None:
         check_dispatch(dict(os.environ), pins)
         check_tag(pins)
         check_staged(args.directory, pins)
+        check_wheel_set([p.name for p in args.directory.iterdir()])
     else:
         quota_gate(args.quota_mib, args.quota_evidence, pins)
         verify_quota_evidence(args.quota_evidence)

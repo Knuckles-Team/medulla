@@ -439,6 +439,16 @@ def _assert_short_runner_budget(workflow: Path, name: str, job: dict) -> None:
         ("ci.yml", "gates-ontology"),
     }:
         assert job.get("timeout-minutes") == pr_scoped
+    elif (workflow.name, name) == ("release.yml", "server-binary"):
+        # MEDULLA-CONTRACT-R070.1: the Windows leg is bounded at 300 minutes;
+        # the other legs keep 360.
+        assert job.get("timeout-minutes") == "${{ matrix.timeout || 360 }}"
+        windows = next(
+            leg
+            for leg in job["strategy"]["matrix"]["include"]
+            if leg["name"] == "windows-x86_64"
+        )
+        assert windows["timeout"] == 300
     else:
         assert job.get("timeout-minutes") in (360, 5, pr_scoped), (
             f"{workflow.name}:{name}"

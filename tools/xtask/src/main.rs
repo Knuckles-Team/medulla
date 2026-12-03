@@ -27,6 +27,7 @@ mod sole_write_envelope;
 #[cfg(test)]
 mod tempdir;
 mod verify_release_tag;
+mod verify_release_wheels;
 mod wheel_completeness;
 mod wheel_privacy;
 mod workspace_hack;
@@ -178,6 +179,13 @@ const CHECKS: &[Check] = &[
         summary: verify_release_tag::SUMMARY,
         run: verify_release_tag::run,
         standalone: true,
+        needs_git: false,
+    },
+    Check {
+        name: verify_release_wheels::NAME,
+        summary: verify_release_wheels::SUMMARY,
+        run: verify_release_wheels::run,
+        standalone: false,
         needs_git: false,
     },
     Check {
