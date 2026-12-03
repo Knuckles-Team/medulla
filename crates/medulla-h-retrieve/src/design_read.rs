@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 
 use medulla_types::design_read::{
     DesignArtifactAnswer, DesignArtifactManifest, DesignArtifactReadRequest,
-    DesignSkillSequenceAnswer, DesignSkillSequenceReadRequest,
-    DESIGN_ARTIFACT_EXTERNAL_DEPENDENCY, NOT_FOUND,
+    DesignSkillSequenceAnswer, DesignSkillSequenceReadRequest, DESIGN_ARTIFACT_EXTERNAL_DEPENDENCY,
+    NOT_FOUND,
 };
 
 /// The properties of one visible record, every value as text. Numbers keep their decimal form
@@ -53,7 +53,10 @@ pub fn read_sequence(
     let Some((revision, record)) = latest else {
         return Err(refusal(
             NOT_FOUND,
-            &format!("no skill sequence is stored for executor {}", request.executor_id),
+            &format!(
+                "no skill sequence is stored for executor {}",
+                request.executor_id
+            ),
         ));
     };
     Ok(DesignSkillSequenceAnswer {
@@ -107,7 +110,10 @@ mod tests {
             ("sequenceExecutorId", executor),
             ("sequenceRevision", &revision.to_string()),
             ("sequenceSkillIds", skills),
-            ("sequenceAdmissionRef", &format!("verdict:{executor}:{revision}")),
+            (
+                "sequenceAdmissionRef",
+                &format!("verdict:{executor}:{revision}"),
+            ),
         ])
     }
 
@@ -152,7 +158,10 @@ mod tests {
     fn an_artifact_reads_by_reference_and_any_other_reference_is_absent() {
         let records = vec![record(&[
             ("artifactRef", "blob:art-1"),
-            ("artifactManifest", r#"{"dependencies":["lib-a","lib-b"],"external_dependencies":[]}"#),
+            (
+                "artifactManifest",
+                r#"{"dependencies":["lib-a","lib-b"],"external_dependencies":[]}"#,
+            ),
             ("artifactDigest", "sha256:aa"),
             ("artifactExecutionRef", "run:1"),
             ("artifactSkillRevision", "4"),
@@ -172,7 +181,10 @@ mod tests {
         assert!(read("blob:other").unwrap_err().starts_with("NOT_FOUND"));
         let external = vec![record(&[
             ("artifactRef", "blob:ext"),
-            ("artifactManifest", r#"{"dependencies":[],"external_dependencies":["net"]}"#),
+            (
+                "artifactManifest",
+                r#"{"dependencies":[],"external_dependencies":["net"]}"#,
+            ),
         ])];
         let refused = read_artifact(
             &DesignArtifactReadRequest {
@@ -181,6 +193,9 @@ mod tests {
             &external,
         )
         .unwrap_err();
-        assert!(refused.starts_with("DESIGN_ARTIFACT_EXTERNAL_DEPENDENCY"), "{refused}");
+        assert!(
+            refused.starts_with("DESIGN_ARTIFACT_EXTERNAL_DEPENDENCY"),
+            "{refused}"
+        );
     }
 }

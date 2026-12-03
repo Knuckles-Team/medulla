@@ -228,10 +228,12 @@ impl ClassUsage for GraphClassUsage {
             let graph_fname = medulla_kernel::persist::sanitize(&candidate.name);
             let sources = match (&candidate.core, &persistence) {
                 (Some(core), _) => core.schema_sources(),
-                (None, Some(backend)) => match backend.graph_catalog_schema_sources(&graph_fname)? {
-                    Some(sources) => sources,
-                    None => continue,
-                },
+                (None, Some(backend)) => {
+                    match backend.graph_catalog_schema_sources(&graph_fname)? {
+                        Some(sources) => sources,
+                        None => continue,
+                    }
+                }
                 (None, None) => continue,
             };
             for source in sources.dynamic.values() {

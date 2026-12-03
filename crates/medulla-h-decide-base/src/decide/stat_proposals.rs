@@ -170,9 +170,7 @@ fn readable_runs(
             )
             .then(|| RunEvidence {
                 run_id: id.clone(),
-                trace_digest: medulla_types::harness_session::run_trace_digest(
-                    &props,
-                ),
+                trace_digest: medulla_types::harness_session::run_trace_digest(&props),
                 started_ms: millis(&props, "startedAtMs"),
                 ended_ms: millis(&props, "completedAtMs"),
             })

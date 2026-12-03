@@ -19,7 +19,8 @@ pub type TenantVocabularies = BTreeMap<String, BTreeSet<String>>;
 
 /// Every term a mapping targets: its class and each target field name.
 fn targets(mapping: &ConnectorSchemaMapping) -> impl Iterator<Item = &str> {
-    std::iter::once(mapping.ontology_class.as_str()).chain(mapping.fields.values().map(String::as_str))
+    std::iter::once(mapping.ontology_class.as_str())
+        .chain(mapping.fields.values().map(String::as_str))
 }
 
 /// Whether a target is an absolute IRI, so it could belong to a tenant vocabulary.
@@ -53,7 +54,11 @@ pub fn check(
         }
     }
     let listed: BTreeSet<&str> = listed.iter().map(String::as_str).collect();
-    for term in mappings.iter().flat_map(|m| targets(m)).filter(|t| is_iri(t)) {
+    for term in mappings
+        .iter()
+        .flat_map(|m| targets(m))
+        .filter(|t| is_iri(t))
+    {
         let in_listed = tenant
             .iter()
             .any(|(iri, terms)| listed.contains(iri.as_str()) && terms.contains(term));

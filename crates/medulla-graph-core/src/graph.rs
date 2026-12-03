@@ -66,10 +66,9 @@ pub use node_history::{
 };
 pub use schema_sources::{
     current_core_set_digest, lift_v2_integrity_policy, optional_core_modules, GraphSchemaSource,
-    GraphSchemaSources, OptionalCoreModule,
-    SchemaSourceOrigin, SchemaSourceRole, CORE_SOURCE_PREFIX, MAX_CORE_SCHEMA_SOURCES,
-    MAX_SCHEMA_DOCUMENT_TRIPLES, MAX_TOTAL_DYNAMIC_SCHEMA_BYTES, OPERATOR_SOURCE_ID,
-    SOURCE_ROLE_VALUES, VIRTUAL_GRAPH_SHAPES,
+    GraphSchemaSources, OptionalCoreModule, SchemaSourceOrigin, SchemaSourceRole,
+    CORE_SOURCE_PREFIX, MAX_CORE_SCHEMA_SOURCES, MAX_SCHEMA_DOCUMENT_TRIPLES,
+    MAX_TOTAL_DYNAMIC_SCHEMA_BYTES, OPERATOR_SOURCE_ID, SOURCE_ROLE_VALUES, VIRTUAL_GRAPH_SHAPES,
 };
 pub use snapshot::{GraphSnapshot, LegacyIntegrityPolicy, GRAPH_SNAPSHOT_SCHEMA_VERSION};
 pub use version_commits::VersionCommitLog;

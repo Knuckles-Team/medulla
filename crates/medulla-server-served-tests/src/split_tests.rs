@@ -28,24 +28,6 @@ mod bookmark_served_tests;
     feature = "shacl",
     feature = "security"
 ))]
-mod code_explanation_served_tests;
-#[cfg(all(
-    test,
-    unix,
-    feature = "redb",
-    feature = "blob",
-    feature = "shacl",
-    feature = "security"
-))]
-mod design_read_served_tests;
-#[cfg(all(
-    test,
-    unix,
-    feature = "redb",
-    feature = "blob",
-    feature = "shacl",
-    feature = "security"
-))]
 mod build_slot_lease_served_tests;
 #[cfg(all(test, feature = "query"))]
 mod business_ops_served_tests;
@@ -60,7 +42,25 @@ mod clustering_kernel;
     feature = "shacl",
     feature = "security"
 ))]
+mod code_explanation_served_tests;
+#[cfg(all(
+    test,
+    unix,
+    feature = "redb",
+    feature = "blob",
+    feature = "shacl",
+    feature = "security"
+))]
 mod deploy_record_served_tests;
+#[cfg(all(
+    test,
+    unix,
+    feature = "redb",
+    feature = "blob",
+    feature = "shacl",
+    feature = "security"
+))]
+mod design_read_served_tests;
 #[cfg(all(
     test,
     unix,

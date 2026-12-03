@@ -29,7 +29,10 @@ async fn journey() -> Served {
     let served = Served::provisioned(
         "design",
         CONNECTOR,
-        &[("sequences", "SkillSequence"), ("artifacts", "DesignArtifact")],
+        &[
+            ("sequences", "SkillSequence"),
+            ("artifacts", "DesignArtifact"),
+        ],
     )
     .await;
     let rows = [
@@ -106,14 +109,19 @@ async fn sequence_and_artifact_reads_are_tenant_scoped() {
     let missing = sequences("exec-z", TENANT).await;
     assert!(missing.error.expect("refused").contains("NOT_FOUND"));
     let foreign = sequences("exec-a", OTHER_TENANT).await;
-    assert!(foreign.error.is_some() && foreign.result.is_none(), "{foreign:?}");
+    assert!(
+        foreign.error.is_some() && foreign.result.is_none(),
+        "{foreign:?}"
+    );
 
-    let held: DesignArtifactAnswer =
-        ok("DesignArtifactRead", artifact("blob:art-1", TENANT).await);
+    let held: DesignArtifactAnswer = ok("DesignArtifactRead", artifact("blob:art-1", TENANT).await);
     assert_eq!(held.manifest.dependencies, ["lib-a", "lib-b"]);
     assert_eq!(held.execution_ref, "run:1");
     let absent = artifact("blob:other", TENANT).await;
     assert!(absent.error.expect("refused").contains("NOT_FOUND"));
     let foreign = artifact("blob:art-1", OTHER_TENANT).await;
-    assert!(foreign.error.is_some() && foreign.result.is_none(), "{foreign:?}");
+    assert!(
+        foreign.error.is_some() && foreign.result.is_none(),
+        "{foreign:?}"
+    );
 }

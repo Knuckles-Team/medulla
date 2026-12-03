@@ -1313,7 +1313,8 @@ mod tests {
         let text = "INSERT DATA { <a> <b> <c> }";
         let digest = sparql_request_sha256(text);
         // Same text: the first report comes back, marked replayed, otherwise unchanged.
-        let ResultPayload::Json(replayed) = judge_keyed_replay(first_report(text), &digest).unwrap()
+        let ResultPayload::Json(replayed) =
+            judge_keyed_replay(first_report(text), &digest).unwrap()
         else {
             panic!("a replay answers JSON");
         };
@@ -1346,7 +1347,10 @@ mod tests {
     fn keys_expire_after_retention_and_bad_keys_refuse() {
         assert!(key_is_current(true, 1_000, 1_500, 600));
         assert!(!key_is_current(true, 1_000, 1_601, 600));
-        assert!(key_is_current(false, 0, u64::MAX, 600), "a prepared saga must finish");
+        assert!(
+            key_is_current(false, 0, u64::MAX, 600),
+            "a prepared saga must finish"
+        );
         assert_eq!(validated_idempotency_key(None), Ok(None));
         assert_eq!(validated_idempotency_key(Some("ok")), Ok(Some("ok")));
         for bad in ["", "  ", "a\nb", &"x".repeat(257)] {

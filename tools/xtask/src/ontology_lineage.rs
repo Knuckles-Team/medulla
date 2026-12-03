@@ -99,7 +99,14 @@ fn generate(root: &Path) -> Result<Vec<(String, String)>, String> {
         let modified = git(root, &["log", "-1", "--format=%as", "--", &rel])?;
         let derived = git(
             root,
-            &["log", "--follow", "--diff-filter=A", "--format=%H", "--", &rel],
+            &[
+                "log",
+                "--follow",
+                "--diff-filter=A",
+                "--format=%H",
+                "--",
+                &rel,
+            ],
         )?
         .lines()
         .last()
@@ -142,7 +149,11 @@ fn curated_replaces(root: &Path) -> Result<BTreeMap<String, Vec<String>>, String
         let list = olds
             .as_array()
             .ok_or_else(|| format!("{REPLACES}: {iri} must list its retired IRIs"))?;
-        let mut olds: Vec<String> = list.iter().filter_map(|v| v.as_str()).map(str::to_string).collect();
+        let mut olds: Vec<String> = list
+            .iter()
+            .filter_map(|v| v.as_str())
+            .map(str::to_string)
+            .collect();
         olds.sort();
         out.insert(iri.to_string(), olds);
     }
@@ -170,7 +181,11 @@ fn module_files(root: &Path) -> Result<Vec<String>, String> {
     let dir = root.join(ONTOLOGY_DIR);
     let mut out = Vec::new();
     for entry in fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))? {
-        let name = entry.map_err(|e| e.to_string())?.file_name().to_string_lossy().to_string();
+        let name = entry
+            .map_err(|e| e.to_string())?
+            .file_name()
+            .to_string_lossy()
+            .to_string();
         if !name.ends_with("-v1.ttl") {
             continue;
         }
@@ -189,7 +204,9 @@ fn header_iri(text: &str) -> Option<String> {
     text.lines().find_map(|line| {
         let rest = line.strip_prefix('<')?;
         let (iri, tail) = rest.split_once('>')?;
-        tail.trim_start().starts_with("a owl:Ontology").then(|| iri.to_string())
+        tail.trim_start()
+            .starts_with("a owl:Ontology")
+            .then(|| iri.to_string())
     })
 }
 
@@ -216,12 +233,22 @@ fn apply(text: &str, facts: &Facts) -> Result<String, String> {
     for old in &facts.replaces {
         terms.push(format!("    dcterms:replaces <{old}> ;"));
     }
-    terms.push(format!("    prov:wasDerivedFrom <{COMMIT_BASE}{}> ;", facts.derived));
+    terms.push(format!(
+        "    prov:wasDerivedFrom <{COMMIT_BASE}{}> ;",
+        facts.derived
+    ));
     for (offset, term) in terms.into_iter().enumerate() {
         lines.insert(end + offset, term);
     }
-    for (prefix, name) in [(DCTERMS_PREFIX, "dcterms:"), (PROV_PREFIX, "prov:"), (XSD_PREFIX, "xsd:")] {
-        if !lines.iter().any(|l| l.starts_with(&format!("@prefix {name} "))) {
+    for (prefix, name) in [
+        (DCTERMS_PREFIX, "dcterms:"),
+        (PROV_PREFIX, "prov:"),
+        (XSD_PREFIX, "xsd:"),
+    ] {
+        if !lines
+            .iter()
+            .any(|l| l.starts_with(&format!("@prefix {name} ")))
+        {
             let last = lines
                 .iter()
                 .rposition(|l| l.starts_with("@prefix "))
@@ -316,7 +343,11 @@ mod tests {
         }
         check(&root).unwrap();
         let generated = generate(&root).unwrap();
-        assert!(generated.len() >= 58, "every bundled module is generated, found {}", generated.len());
+        assert!(
+            generated.len() >= 58,
+            "every bundled module is generated, found {}",
+            generated.len()
+        );
         assert!(generated.iter().any(|(f, t)| f == "infrastructure-v1.ttl"
             && t.contains("dcterms:replaces <http://agent-utilities.dev/ontology> ;")));
     }

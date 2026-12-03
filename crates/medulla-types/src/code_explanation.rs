@@ -80,9 +80,7 @@ impl CodeExplanationNotesRequest {
         }
         if let Some(limit) = self.limit {
             if limit == 0 || limit > NOTES_MAX_LIMIT {
-                return Err(format!(
-                    "INVALID_ARGUMENT: limit is 1 to {NOTES_MAX_LIMIT}"
-                ));
+                return Err(format!("INVALID_ARGUMENT: limit is 1 to {NOTES_MAX_LIMIT}"));
             }
         }
         Ok(())

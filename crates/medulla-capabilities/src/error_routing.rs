@@ -1124,7 +1124,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     ("CodeExplanationRead", &["NOT_FOUND", "STALE_REVISION"]),
     ("CodeExplanationNotes", &["NOT_FOUND", "STALE_REVISION"]),
     ("DesignSkillSequenceRead", &["NOT_FOUND"]),
-    ("DesignArtifactRead", &["NOT_FOUND", "DESIGN_ARTIFACT_EXTERNAL_DEPENDENCY"]),
+    (
+        "DesignArtifactRead",
+        &["NOT_FOUND", "DESIGN_ARTIFACT_EXTERNAL_DEPENDENCY"],
+    ),
     // MEDULLA-REPO-INGEST-R002.651.4: a conformance request for a model the graph does not hold.
     ("ProcessConformance", &["PROCESS_MODEL_UNKNOWN"]),
     // MEDULLA-REPO-INGEST-R700.3: a step budget outside its range.

@@ -16,11 +16,11 @@ use medulla_mutation_types::harness_metrics::{
     ConfigEvidenceQuery, HarnessQuery, RunTraceUsageQuery, TraceSufficiency,
     CAPABILITY_GAPS_BY_TASK_CLASS, HARNESS_CONFIG_EVIDENCE, RUN_TRACE_USAGE, SUB_TASK_CLASS_OF,
 };
-use medulla_mutation_types::tool_call_page::{
-    tool_call_page, ToolCallPageQuery, ToolCallSource, TOOL_CALL_PAGE,
-};
 use medulla_mutation_types::harness_session_search::{
     harness_session_search, SessionSearchQuery, HARNESS_SESSION_SEARCH,
+};
+use medulla_mutation_types::tool_call_page::{
+    tool_call_page, ToolCallPageQuery, ToolCallSource, TOOL_CALL_PAGE,
 };
 
 /// Answer one harness statement over the caller's visible `RunTrace` nodes.
@@ -566,7 +566,12 @@ fn handle_tool_call_page(
     );
     let label_is = |id: &str, label: &str| {
         snap.node_row_object(id)
-            .and_then(|props| props.get("node_type").and_then(|v| v.as_str()).map(|v| v == label))
+            .and_then(|props| {
+                props
+                    .get("node_type")
+                    .and_then(|v| v.as_str())
+                    .map(|v| v == label)
+            })
             .unwrap_or(false)
     };
     let mut links: Vec<(String, String, serde_json::Map<String, serde_json::Value>)> = Vec::new();

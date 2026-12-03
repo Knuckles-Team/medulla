@@ -240,7 +240,10 @@ mod tests {
         );
         let tenant = tenant_vocabularies();
         let listed = vec!["http://tenant.example/ont".to_string()];
-        assert_eq!(target_vocabulary::check(&listed, &[&server], &tenant), Ok(()));
+        assert_eq!(
+            target_vocabulary::check(&listed, &[&server], &tenant),
+            Ok(())
+        );
         // A term of an imported vocabulary the pack does not list refuses, naming the term.
         let err = target_vocabulary::check(&[], &[&server], &tenant).unwrap_err();
         assert!(err.starts_with("PACK_MAPPING_TARGET_UNKNOWN:"), "{err}");

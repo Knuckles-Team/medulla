@@ -306,8 +306,8 @@ pub fn module_tables() -> Vec<(&'static str, Vec<RefusalCode>)> {
     use medulla_catalog_source_types::asset_usage;
     use medulla_source_types::meeting_transcript;
     use medulla_types::{
-        archimate_exchange, bookmark_query, code_explanation, design_read, media_tag, paper_ingest, participant,
-        transition_refused,
+        archimate_exchange, bookmark_query, code_explanation, design_read, media_tag, paper_ingest,
+        participant, transition_refused,
     };
     use {
         medulla_decision_statistical_types::belief_revision,

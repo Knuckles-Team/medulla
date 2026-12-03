@@ -82,7 +82,12 @@ async fn visible_records(
                     continue;
                 }
                 if let Ok(decoded) = medulla_types::msgpack::decode_property_object(&blob) {
-                    records.push(decoded.iter().map(|(k, v)| (k.clone(), as_text(v))).collect());
+                    records.push(
+                        decoded
+                            .iter()
+                            .map(|(k, v)| (k.clone(), as_text(v)))
+                            .collect(),
+                    );
                 }
             }
             if !full {

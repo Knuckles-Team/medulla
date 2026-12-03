@@ -71,10 +71,14 @@ fn try_attached_under(
 /// carries operator approvals, is refused under a pack origin; the same seed without its
 /// approval assertions attaches and reads as a proposal.
 fn pack_read_of(seed: &str, pack: SchemaSourceOrigin) -> CoverageFixture {
-    let refused = try_attached_under(seed, pack.clone()).expect_err("an approval claim rides no pack");
+    let refused =
+        try_attached_under(seed, pack.clone()).expect_err("an approval claim rides no pack");
     assert!(refused.starts_with("APPROVAL_CLAIM_REFUSED:"), "{refused}");
     let proposal = seed.replace("vg:approved true ;", "");
-    assert!(!proposal.contains("vg:approved"), "every approval claim is stripped");
+    assert!(
+        !proposal.contains("vg:approved"),
+        "every approval claim is stripped"
+    );
     fixture_from_schema_sources(&attached_under(&proposal, pack)).unwrap()
 }
 

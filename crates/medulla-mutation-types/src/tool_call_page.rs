@@ -205,7 +205,11 @@ mod tests {
 
     fn query(after: Option<&str>, limit: Option<f64>) -> Result<ToolCallPageQuery, String> {
         ToolCallPageQuery::from_params(
-            |name| (name == "after").then(|| after.map(str::to_string)).flatten(),
+            |name| {
+                (name == "after")
+                    .then(|| after.map(str::to_string))
+                    .flatten()
+            },
             |name| (name == "limit").then_some(limit).flatten(),
         )
     }
@@ -219,20 +223,40 @@ mod tests {
         let new = props(serde_json::json!({
             "toolName": "b", "toolOutcome": "refused", "observedAtMs": 30, "stepIndex": 1
         }));
-        let tie = props(serde_json::json!({"toolName": "c", "toolOutcome": "weird", "observedAtMs": 30}));
+        let tie =
+            props(serde_json::json!({"toolName": "c", "toolOutcome": "weird", "observedAtMs": 30}));
         let calls = [
-            ToolCallSource { run: "r1", call: "call:2", props: &old },
-            ToolCallSource { run: "r1", call: "call:3", props: &new },
-            ToolCallSource { run: "r2", call: "call:4", props: &tie },
+            ToolCallSource {
+                run: "r1",
+                call: "call:2",
+                props: &old,
+            },
+            ToolCallSource {
+                run: "r1",
+                call: "call:3",
+                props: &new,
+            },
+            ToolCallSource {
+                run: "r2",
+                call: "call:4",
+                props: &tie,
+            },
         ];
         let first = tool_call_page(&query(None, Some(2.0)).unwrap(), &calls);
         let ids: Vec<&str> = first.iter().map(|row| row.id.as_str()).collect();
         assert_eq!(ids, ["call:3", "call:4"]);
         assert_eq!(first[0].columns["outcome"], "refused");
-        assert_eq!(first[1].columns["outcome"], "", "an unknown outcome is not reported");
+        assert_eq!(
+            first[1].columns["outcome"], "",
+            "an unknown outcome is not reported"
+        );
         assert!(first
             .iter()
-            .all(|row| row.columns.keys().copied().eq(TOOL_CALL_COLUMNS.iter().copied().collect::<std::collections::BTreeSet<_>>())));
+            .all(|row| row.columns.keys().copied().eq(TOOL_CALL_COLUMNS
+                .iter()
+                .copied()
+                .collect::<std::collections::BTreeSet<_>>(
+            ))));
         let cursor = first[1].columns["cursor"].clone();
         let rest = tool_call_page(&query(Some(&cursor), None).unwrap(), &calls);
         assert_eq!(rest.len(), 1);
@@ -245,11 +269,16 @@ mod tests {
 
     #[test]
     fn an_unknown_cursor_and_a_bad_limit_refuse_invalid_argument() {
-        for bad in [query(Some("nope"), None), query(Some("toolcallcursor:v1:x:y"), None)] {
+        for bad in [
+            query(Some("nope"), None),
+            query(Some("toolcallcursor:v1:x:y"), None),
+        ] {
             assert!(bad.unwrap_err().starts_with("INVALID_ARGUMENT: "));
         }
         for limit in [-1.0, 1.5] {
-            assert!(query(None, Some(limit)).unwrap_err().starts_with("INVALID_ARGUMENT: "));
+            assert!(query(None, Some(limit))
+                .unwrap_err()
+                .starts_with("INVALID_ARGUMENT: "));
         }
         assert_eq!(query(None, Some(0.0)).unwrap().limit, 1);
         assert_eq!(query(None, Some(900.0)).unwrap().limit, 200);

@@ -190,7 +190,11 @@ fn no_label_literal_is_untagged() {
     // The ontology files on disk, and every registered document (the generated decision module
     // has no file in the tree).
     let mut documents = ontology_files();
-    documents.extend(modules().into_iter().map(|m| (format!("module {}", m.name), m.text)));
+    documents.extend(
+        modules()
+            .into_iter()
+            .map(|m| (format!("module {}", m.name), m.text)),
+    );
     for (name, text) in documents {
         let parsed = parse_turtle(&text).unwrap_or_else(|e| panic!("{name} does not parse: {e}"));
         for t in &parsed {
@@ -212,7 +216,10 @@ fn no_label_literal_is_untagged() {
             }
         }
     }
-    assert!(tagged > 5000, "the bundled modules carry thousands of tagged literals, found {tagged}");
+    assert!(
+        tagged > 5000,
+        "the bundled modules carry thousands of tagged literals, found {tagged}"
+    );
     assert!(
         failures.is_empty(),
         "{} plain-string literal(s):\n{}",
@@ -225,8 +232,9 @@ fn no_label_literal_is_untagged() {
 #[test]
 fn every_module_declares_a_license() {
     // The license is the one the repository declares, read from its LICENSE file.
-    let license = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../LICENSE"))
-        .expect("the repository LICENSE reads");
+    let license =
+        std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../LICENSE"))
+            .expect("the repository LICENSE reads");
     assert!(
         license.starts_with("MIT License"),
         "the repository declares the MIT license, found {:?}",

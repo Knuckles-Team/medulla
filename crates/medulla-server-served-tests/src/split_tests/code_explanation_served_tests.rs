@@ -94,10 +94,8 @@ async fn explanation_and_notes_read_back_by_revision_and_refuse_stale() {
         }
     };
 
-    let answer: CodeExplanationAnswer = ok(
-        "CodeExplanationRead",
-        read(key("r2", "d1"), TENANT).await,
-    );
+    let answer: CodeExplanationAnswer =
+        ok("CodeExplanationRead", read(key("r2", "d1"), TENANT).await);
     assert_eq!(answer.artifact.manifest, ["lib-a"]);
     assert_eq!(answer.note_sequence.first, 1);
     assert_eq!(answer.note_sequence.last, 3);
@@ -112,7 +110,10 @@ async fn explanation_and_notes_read_back_by_revision_and_refuse_stale() {
     let error = read(key("r2", "d0"), TENANT).await.error.expect("refused");
     assert!(error.contains("NOT_FOUND"), "{error}");
     let foreign = read(key("r2", "d1"), OTHER_TENANT).await;
-    assert!(foreign.error.is_some() && foreign.result.is_none(), "{foreign:?}");
+    assert!(
+        foreign.error.is_some() && foreign.result.is_none(),
+        "{foreign:?}"
+    );
 
     let page = |after: u64, limit: Option<u32>| CodeExplanationNotesRequest {
         query_digest: "d1".into(),

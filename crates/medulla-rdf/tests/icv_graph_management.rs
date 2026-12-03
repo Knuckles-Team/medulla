@@ -60,7 +60,9 @@ fn seed(source_data: &str, target_data: &str) -> MapStore {
     let insert = |graph: &str, data: &str| {
         run(
             &store,
-            &format!("PREFIX ex: <http://example.org/> INSERT DATA {{ GRAPH <{graph}> {{ {data} }} }}"),
+            &format!(
+                "PREFIX ex: <http://example.org/> INSERT DATA {{ GRAPH <{graph}> {{ {data} }} }}"
+            ),
             &open,
         )
         .expect("seed");
@@ -119,7 +121,10 @@ fn assert_refused_and_unchanged(
         UpdateError::Rejected(rejection) => {
             assert_eq!(rejection.graph.as_deref(), Some(refused_graph), "{label}");
             let details = rejection.details.to_string();
-            assert!(details.contains("witness"), "{label}: the violation is introduced and named");
+            assert!(
+                details.contains("witness"),
+                "{label}: the violation is introduced and named"
+            );
         }
         other => panic!("{label}: expected a guard refusal, got {other:?}"),
     }
@@ -140,7 +145,10 @@ fn add_copy_move_and_clear_are_guarded_on_their_post_state() {
                 DST,
                 &format!("{name} {silent} into a violating target"),
             );
-            assert!(contents(&store, SRC).len() >= 3, "{name}: the source keeps its triples");
+            assert!(
+                contents(&store, SRC).len() >= 3,
+                "{name}: the source keeps its triples"
+            );
         }
 
         // A MOVE and a CLEAR that remove triples a shape requires refuse; the source of the
@@ -165,8 +173,9 @@ fn add_copy_move_and_clear_are_guarded_on_their_post_state() {
         // The same operations accept when the post-state conforms.
         for (name, update) in operations(silent) {
             let store = seed(ONE_MANAGER, "ex:c a ex:Person .");
-            run(&store, &update, &registry("", AT_MOST_ONE_MANAGER))
-                .unwrap_or_else(|error| panic!("{name} {silent} to a conforming target: {error:?}"));
+            run(&store, &update, &registry("", AT_MOST_ONE_MANAGER)).unwrap_or_else(|error| {
+                panic!("{name} {silent} to a conforming target: {error:?}")
+            });
             assert!(
                 contents(&store, DST).len() >= 2,
                 "{name}: the conforming copy landed"

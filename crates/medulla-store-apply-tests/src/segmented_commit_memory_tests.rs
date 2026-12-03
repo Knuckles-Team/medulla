@@ -4,7 +4,8 @@
 
 use super::*;
 use medulla_kernel::graph_delta::{
-    GraphRowDelta, SegmentDigest, StagedDeltaHandle, StagedDeltaSource, ROW_DELTA_SEGMENTED_ALGORITHM,
+    GraphRowDelta, SegmentDigest, StagedDeltaHandle, StagedDeltaSource,
+    ROW_DELTA_SEGMENTED_ALGORITHM,
 };
 use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
 use medulla_protocol_types::mutation_batch::{

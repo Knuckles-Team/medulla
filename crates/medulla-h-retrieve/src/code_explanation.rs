@@ -44,7 +44,12 @@ fn notes_of<'a>(digest: &str, notes: &'a [Props]) -> Vec<(u64, &'a Props)> {
     let mut found: Vec<(u64, &Props)> = notes
         .iter()
         .filter(|note| field(note, "noteQueryDigest") == digest)
-        .filter_map(|note| field(note, "noteSequence").parse::<u64>().ok().map(|seq| (seq, note)))
+        .filter_map(|note| {
+            field(note, "noteSequence")
+                .parse::<u64>()
+                .ok()
+                .map(|seq| (seq, note))
+        })
         .collect();
     found.sort_by_key(|(sequence, _)| *sequence);
     found
@@ -102,7 +107,11 @@ pub fn read_explanation(
     file_visible: &dyn Fn(&str) -> bool,
 ) -> Result<CodeExplanationAnswer, String> {
     key.validate()?;
-    let record = explanation_of(&key.query_digest, Some(&key.repository_revision), explanations)?;
+    let record = explanation_of(
+        &key.query_digest,
+        Some(&key.repository_revision),
+        explanations,
+    )?;
     let held = notes_of(&key.query_digest, notes);
     Ok(CodeExplanationAnswer {
         query_digest: key.query_digest.clone(),
@@ -111,7 +120,10 @@ pub fn read_explanation(
         artifact: ExplanationArtifact {
             artifact_ref: field(record, "explanationArtifactRef").to_string(),
             digest: field(record, "explanationArtifactDigest").to_string(),
-            manifest: string_list(field(record, "explanationArtifactManifest"), "artifact manifest")?,
+            manifest: string_list(
+                field(record, "explanationArtifactManifest"),
+                "artifact manifest",
+            )?,
         },
         note_sequence: NoteSequence {
             first: held.first().map_or(0, |(sequence, _)| *sequence),
@@ -142,7 +154,9 @@ pub fn read_notes(
         .collect();
     let more = page.len() > limit;
     page.truncate(limit);
-    let next_sequence = more.then(|| page.last().map(|note| note.sequence)).flatten();
+    let next_sequence = more
+        .then(|| page.last().map(|note| note.sequence))
+        .flatten();
     Ok(CodeExplanationNotesAnswer {
         notes: page,
         next_sequence,
@@ -199,12 +213,9 @@ mod tests {
     #[test]
     fn an_explanation_reads_back_by_revision_and_denies_unreadable_spans() {
         let notes = vec![note(2, "two"), note(1, "one")];
-        let answer = read_explanation(
-            &key("r2", "d1"),
-            &[explanation()],
-            &notes,
-            &|file| file == "file:ok",
-        )
+        let answer = read_explanation(&key("r2", "d1"), &[explanation()], &notes, &|file| {
+            file == "file:ok"
+        })
         .unwrap();
         assert_eq!(answer.artifact.manifest, ["lib-a"]);
         assert_eq!(answer.note_sequence, NoteSequence { first: 1, last: 2 });
@@ -236,7 +247,10 @@ mod tests {
             limit,
         };
         let first = read_notes(&ask(0, Some(2)), &stored, &notes).unwrap();
-        assert_eq!(first.notes.iter().map(|n| n.sequence).collect::<Vec<_>>(), [1, 2]);
+        assert_eq!(
+            first.notes.iter().map(|n| n.sequence).collect::<Vec<_>>(),
+            [1, 2]
+        );
         assert_eq!(first.next_sequence, Some(2));
         let last = read_notes(&ask(4, None), &stored, &notes).unwrap();
         assert_eq!(last.notes.len(), 1);

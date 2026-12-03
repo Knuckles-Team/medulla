@@ -20,7 +20,6 @@ use medulla_server_graph::{
 pub mod bookmark;
 #[cfg(all(feature = "ann-redb", feature = "query"))]
 pub mod bookmark_binding;
-pub mod record_reads;
 pub mod branch_merge;
 pub mod branch_write;
 pub mod catalog_emit;
@@ -43,6 +42,7 @@ pub mod quality;
 pub mod read_blame;
 pub mod read_path_history;
 pub mod read_tree;
+pub mod record_reads;
 pub mod resource_cost;
 pub mod revert_changeset;
 pub mod schema_drift;
