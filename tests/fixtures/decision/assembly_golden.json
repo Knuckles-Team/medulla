@@ -2303,7 +2303,7 @@
     "name": "uncovered",
     "record": {
       "schema_version": 1,
-      "record_id": "decision:609e7946f40e1da51601ae64077d8d820beeadcafa0f2416d240112f722847d6",
+      "record_id": "decision:0ee7614af21cfe5c1e8475243a326294a95b1b79d1f9e08b2b96c024bb106e96",
       "tenant_id": "tenant-a",
       "caller_principal": "caller-a",
       "created_at_ms": 1700000000000,
@@ -2849,7 +2849,7 @@
         ]
       },
       "why_not": [],
-      "record_digest": "sha256:609e7946f40e1da51601ae64077d8d820beeadcafa0f2416d240112f722847d6"
+      "record_digest": "sha256:0ee7614af21cfe5c1e8475243a326294a95b1b79d1f9e08b2b96c024bb106e96"
     },
     "model": null
   }
