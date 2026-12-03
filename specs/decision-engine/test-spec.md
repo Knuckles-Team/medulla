@@ -365,7 +365,7 @@ Each entry below is planned. The test file or function does not exist in the tre
 - `MEDULLA-DECISION-ENGINE-R100.1.1`: `crates/medulla-h-decide-family-tests/src/decide/stat_tests/feedback_tests.rs::feedback_event_joins_once_and_refuses_incomplete_joins` (planned, L3): proves feedback event write. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R100.1.1`: `crates/medulla-decision-types/src/decision/statistical/feedback.rs::tests::feedback_event_round_trips` (planned, L1): proves feedback event write. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R100.1.2`: `crates/medulla-h-decide-family-tests/src/decide/stat_tests/feedback_tests.rs::feedback_labels_reach_the_adapter_fit` (L3): proves feedback labels reach the adapter fit.
-- `MEDULLA-DECISION-ENGINE-R100.1.2`: `crates/medulla-decision-stats-records/src/decision/adapter.rs::tests::latest_feedback_label_wins_and_ties_go_negative` (L1): proves feedback labels reach the adapter fit.
+- `MEDULLA-DECISION-ENGINE-R100.1.2`: `crates/medulla-decision-adapter/src/adapter.rs::tests::latest_feedback_label_wins_and_ties_go_negative` (L1): proves feedback labels reach the adapter fit.
 - `MEDULLA-DECISION-ENGINE-R088.2`: `crates/medulla-h-decide-served-tests/src/decide/stat_tests/replay_tests.rs::event_replay_resumes_from_its_cursor_with_the_same_digest` (planned, L3): proves ordered event replay with a sealed receipt (rollup). The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R088.2.1`: `crates/medulla-decision-stats/src/decision/replay/tests.rs::event_order_refusals` (planned, L3): proves replay event and receipt types. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R088.2.1`: `crates/medulla-h-decide-served-tests/src/decide/stat_tests/replay_tests.rs::event_replay_resumes_from_its_cursor_with_the_same_digest` (planned, L3): proves replay event and receipt types. The test does not exist yet; the owning change adds it at this exact path.
@@ -1704,9 +1704,9 @@ Each entry names a test that does not exist yet, at its post-split path. The tes
 | `MEDULLA-DECISION-ENGINE-R179.6` | `tests/decide/test_knob_evolution_served.py::test_promote_and_roll_back_a_knob` | (planned) |
 | `MEDULLA-DECISION-ENGINE-R174.7` | `crates/medulla-h-decide-served-tests/src/decide/stat_tests/scoped_adapter_tests.rs::outcome_adapter_lifts_and_reverts` | (planned) |
 | `MEDULLA-DECISION-ENGINE-R174.7.1` | `crates/medulla-decision-types/src/decision/statistical/retrieval_adapter.rs::tests::scoped_fit_request_round_trips` | |
-| `MEDULLA-DECISION-ENGINE-R174.7.2` | `crates/medulla-decision-stats-records/src/decision/adapter.rs::tests::scoped_refit_replays_bit_for_bit` | (planned) |
+| `MEDULLA-DECISION-ENGINE-R174.7.2` | `crates/medulla-decision-adapter/src/adapter.rs::tests::scoped_refit_replays_bit_for_bit` | (planned) |
 | `MEDULLA-DECISION-ENGINE-R174.7.2` | `crates/medulla-h-decide-served-tests/src/decide/stat_tests/scoped_adapter_tests.rs::outcome_adapter_lifts_and_reverts` | (planned) |
-| `MEDULLA-DECISION-ENGINE-R174.7.2.1` | `crates/medulla-decision-stats-records/src/decision/adapter.rs::tests::monitor_rolls_back_on_degrading_outcomes` | (planned) |
+| `MEDULLA-DECISION-ENGINE-R174.7.2.1` | `crates/medulla-decision-adapter/src/adapter.rs::tests::monitor_rolls_back_on_degrading_outcomes` | (planned) |
 | `MEDULLA-DECISION-ENGINE-R174.7.2.1` | `crates/medulla-h-decide-served-tests/src/decide/stat_tests/scoped_adapter_tests.rs::outcome_adapter_lifts_and_reverts` | (planned) |
 | `MEDULLA-DECISION-ENGINE-R174.7.3` | `crates/medulla-h-decide-served-tests/src/decide/stat_tests/scoped_adapter_tests.rs::scoped_fit_activation_and_rollback_move_the_pointer` | (planned) |
 | `MEDULLA-DECISION-ENGINE-R174.7.3.1` | `crates/medulla-h-decide-served-tests/src/decide/stat_tests/scoped_adapter_tests.rs::discover_applies_the_resolved_adapter` | (planned) |

@@ -45,6 +45,7 @@ medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-decision-stats = { path = "../medulla-decision-stats" }
 medulla-decision-stats-records = { path = "../medulla-decision-stats-records" }
+medulla-decision-adapter = { path = "../medulla-decision-adapter" }
 medulla-decision-rank = { path = "../medulla-decision-rank" }
 medulla-tables = { path = "../medulla-tables" }
 medulla-work-types = { path = "../medulla-work-types" }

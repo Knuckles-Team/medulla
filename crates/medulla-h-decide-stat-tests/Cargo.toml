@@ -43,6 +43,7 @@ medulla-server-mutation = { path = "../medulla-server-mutation" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-decision-stats = { path = "../medulla-decision-stats" }
 medulla-decision-stats-records = { path = "../medulla-decision-stats-records" }
+medulla-decision-adapter = { path = "../medulla-decision-adapter" }
 medulla-decision-memory = { path = "../medulla-decision-memory" }
 medulla-sql = { path = "../medulla-sql" }
 medulla-work-types = { path = "../medulla-work-types" }

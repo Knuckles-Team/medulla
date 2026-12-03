@@ -45,6 +45,7 @@ medulla-isolation = { path = "../medulla-isolation" }
 medulla-ann-codes = { path = "../medulla-ann-codes" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-decision-stats-records = { path = "../medulla-decision-stats-records" }
+medulla-decision-adapter = { path = "../medulla-decision-adapter" }
 medulla-cypher = { path = "../medulla-cypher" }
 medulla-sql = { path = "../medulla-sql" }
 medulla-table-store = { path = "../medulla-table-store" }

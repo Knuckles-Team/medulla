@@ -467,7 +467,7 @@ async fn scoped_adapter_refusals() {
 
 // --- index-side adapters materialized by the generation cycle -------------
 
-use medulla_decision_stats_records::decision::adapter::AdapterKernel;
+use medulla_decision_adapter::adapter::AdapterKernel;
 use medulla_decision_types::decision::statistical::retrieval_generation::{
     GenerationCycleRequest, GenerationCycleState, GenerationEvalItem, GenerationEvalRequest,
     IndexAdapterRef, ModelRef,
