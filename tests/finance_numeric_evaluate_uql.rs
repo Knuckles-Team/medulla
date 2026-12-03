@@ -82,8 +82,13 @@ impl Served {
                 budget: None,
             })
             .await;
-        if response.error.is_some() {
-            return Err(response.error_detail.unwrap_or_default());
+        // A served refusal is a bare code plus its detail: the code names the kernel
+        // refusal (`KERNEL_*`), so the refusal reads as `CODE: detail`.
+        if let Some(code) = response.error {
+            return Err(format!(
+                "{code}: {}",
+                response.error_detail.unwrap_or_default()
+            ));
         }
         match response.result {
             Some(ResultPayload::Raw(bytes)) => match rmp_serde::from_slice(&bytes).unwrap() {
@@ -248,7 +253,8 @@ async fn purged_cv_uql_matches_vectors() {
             embargo: 1,
         })
         .await;
-    let splits = want["splits"].as_array().expect("splits");
+    // The served result is the bare split list (`NumericEvaluatePurgedCpcv`).
+    let splits = want.as_array().expect("the split list");
     assert_eq!(rows.len(), splits.len());
     for (i, split) in splits.iter().enumerate() {
         let test: Vec<u64> = split["test"]
@@ -387,7 +393,7 @@ async fn adf_uql_matches_vectors() {
     assert_eq!(got[4] == 1.0, want["stationary_5pct"].as_bool().unwrap());
     s.append("short", &[vec![1.0, 2.0, 3.0]]).await;
     let detail = s
-        .uql("TSSCAN ['short'] FROM 0 TO 3600 |> EVALUATE adf OF v0 MAXLAG 1")
+        .uql("TSSCAN ['short'] FROM 0 TO 3600 |> EVALUATE adf OF v0 MAXLAG 0")
         .await
         .expect_err("too short");
     assert!(detail.contains("KERNEL_INPUT_SHORT"), "{detail}");

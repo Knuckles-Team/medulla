@@ -197,6 +197,18 @@ const STATE_SPACE_ERRORS: &[&str] = &[
     "KERNEL_WORK_BUDGET",
 ];
 
+/// The closed `KernelCode` set a numeric kernel evaluation refuses with.
+const NUMERIC_KERNEL_ERRORS: &[&str] = &[
+    "KERNEL_INPUT_SHORT",
+    "KERNEL_INPUT_NONFINITE",
+    "KERNEL_LENGTH_MISMATCH",
+    "KERNEL_PARAM_INVALID",
+    "KERNEL_SINGULAR",
+    "KERNEL_STATE_BUDGET",
+    "KERNEL_WORK_BUDGET",
+    "KERNEL_OP_UNKNOWN",
+];
+
 const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-DURABLE-KERNEL-R871: a Batch over the operation cap is refused whole.
     ("Batch", &["BATCH_TOO_LARGE", "INVALID_ARGUMENT"]),
@@ -205,19 +217,12 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // `SeriesRefusal::render`.
     // MEDULLA-FINANCE-PRIMITIVES-R002.1.11: a numeric kernel evaluation refuses with
     // the closed `KernelCode` set.
-    (
-        "NumericEvaluate",
-        &[
-            "KERNEL_INPUT_SHORT",
-            "KERNEL_INPUT_NONFINITE",
-            "KERNEL_LENGTH_MISMATCH",
-            "KERNEL_PARAM_INVALID",
-            "KERNEL_SINGULAR",
-            "KERNEL_STATE_BUDGET",
-            "KERNEL_WORK_BUDGET",
-            "KERNEL_OP_UNKNOWN",
-        ],
-    ),
+    ("NumericEvaluate", NUMERIC_KERNEL_ERRORS),
+    // MEDULLA-FINANCE-PRIMITIVES-R002.2.3.15: the UQL `EVALUATE` stage runs the same
+    // kernels, so a kernel refusal reaches the caller of `Uql` and `UnifiedQuery` with
+    // its own code.
+    ("Uql", NUMERIC_KERNEL_ERRORS),
+    ("UnifiedQuery", NUMERIC_KERNEL_ERRORS),
     ("TsDefineStateSpace", STATE_SPACE_ERRORS),
     ("TsAppend", STATE_SPACE_ERRORS),
     // MEDULLA-ORCH-VOCAB-R750.752: an undefined transition and an unregistered
