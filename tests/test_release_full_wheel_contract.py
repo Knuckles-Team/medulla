@@ -147,12 +147,12 @@ def _verified_x86_workflow() -> dict:
     caller = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     expected = (
         "Knuckles-Team/medulla/.github/workflows/medulla-release-x86.yml@"
-        "3b67ca6c44d7efbed4c834f0dafbac023883da87"
+        "acb3e2e416199a951d2a6f73d828c37acbf86be1"
     )
     assert caller["jobs"]["build-x86"]["uses"] == expected
     source = (WORKFLOW.parent / "medulla-release-x86.yml").read_bytes()
     assert hashlib.sha256(source).hexdigest() == (
-        "def56dc51f4f861f2f0da25e816a73afbf4ba4983641d1668006b69e60115b0c"
+        "7939829d6690ea0d6ea797832a1c3a5fe9ac923bd318a5dacd6d4919fdc0a70f"
     )
     return yaml.safe_load(source)
 
@@ -172,6 +172,7 @@ def test_every_supported_release_target_uses_one_full_wheel_pipeline() -> None:
         step
         for step in x86["steps"]
         if step.get("uses", "").startswith("actions/upload-artifact@")
+        and step["with"]["name"].startswith("wheel-")
     )
     target_name = upload["with"]["name"].removeprefix("wheel-")
     assert target_name == "linux-x86_64" and target_name not in targets
@@ -373,6 +374,7 @@ def _assert_runner_budget(workflow: Path, name: str, job: dict) -> None:
     elif (workflow.name, name) in {
         ("nightly-decide-budgets.yml", "decide-budgets"),
         ("nightly-finance-budgets.yml", "finance-budgets"),
+        ("nightly-work-item-budgets.yml", "work-item-budgets"),
     }:
         # Main-only nightly release-profile benchmarks: one bench build plus
         # the measured run, never a pull request.
@@ -429,6 +431,8 @@ def _assert_short_runner_budget(workflow: Path, name: str, job: dict) -> None:
         ("ci.yml", "gates-crates"): workspace_sweep,
         ("ci.yml", "gates-storage"): thirty_min,
         ("ci.yml", "gates-ontology"): thirty_min,
+        # Builds one small example binary and prints the required-runtime manifest.
+        ("ci.yml", "required-runtime-manifest"): 15,
     }.get(
         (workflow.name, name), "${{ github.event_name == 'pull_request' && 10 || 60 }}"
     )
@@ -437,6 +441,7 @@ def _assert_short_runner_budget(workflow: Path, name: str, job: dict) -> None:
         ("ci.yml", "gates-crates"),
         ("ci.yml", "gates-storage"),
         ("ci.yml", "gates-ontology"),
+        ("ci.yml", "required-runtime-manifest"),
     }:
         assert job.get("timeout-minutes") == pr_scoped
     elif (workflow.name, name) == ("release.yml", "server-binary"):
@@ -614,6 +619,7 @@ def test_tag_pipeline_builds_checks_and_publishes_only() -> None:
         "server-manifest",
         "release-fixed-point",
         "verify-pypi",
+        "symbols-gate",
         "github-release",
     }
     for name in ("method-codec", "server-binary", "build-x86", "build-sdist"):

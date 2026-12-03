@@ -158,13 +158,14 @@ class NormalReleaseTrust(unittest.TestCase):
         )
         self.assertEqual(jobs["wheel"]["env"]["MATURIN_FEATURES"], "full,ast-extended")
         self.assertEqual(jobs["wheel"]["env"]["MEDULLA_WHEEL_JOBS_ARG"], "--jobs 2")
-        upload = next(
-            step
+        uploads = {
+            step["with"]["name"]: step
             for step in steps
             if step.get("uses", "").startswith("actions/upload-artifact@")
-        )
-        self.assertEqual(upload["with"]["name"], "wheel-linux-x86_64")
-        self.assertEqual(upload["with"]["if-no-files-found"], "error")
+        }
+        self.assertEqual(set(uploads), {"wheel-linux-x86_64", "symbols-linux-x86_64"})
+        for upload in uploads.values():
+            self.assertEqual(upload["with"]["if-no-files-found"], "error")
         passes = [
             step["with"]["pass"]
             for step in steps
