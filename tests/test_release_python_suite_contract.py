@@ -206,7 +206,8 @@ def test_validation_profile_is_warmed_without_affecting_release_wheels() -> None
         profile["release"]["lto"],
         profile["release"]["codegen-units"],
     ) == (3, "thin", 1)
-    assert profile["dev"]["opt-level"] == 1
+    assert profile["dev"]["opt-level"] == 0
+    assert profile["dev"]["package"]["*"]["opt-level"] == 1
     builds = [
         s["run"] for s in workflow["jobs"]["python-server"]["steps"] if "run" in s
     ]
