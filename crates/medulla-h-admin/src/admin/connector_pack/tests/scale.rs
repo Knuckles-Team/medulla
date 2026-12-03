@@ -27,7 +27,7 @@ fn declaration() -> Content {
         name: "connector-resources".to_string(),
         media_type: "application/json",
         body: format!(
-            r#"{{"connector":"{CONNECTOR}","schema_mappings":{{"item":{{"fields":{{"id":"identifier","name":"label"}},"ontology_class":"Document"}}}},"sources":[]}}"#
+            r#"{{"connector":"{CONNECTOR}","schema_mappings":{{"item":{{"fields":{{"id":"identifier","name":"label","text":"body"}},"ontology_class":"Document"}}}},"sources":[]}}"#
         )
         .into_bytes(),
         input_schema: None,

@@ -40,6 +40,9 @@ pub(super) fn profiled_request() -> SourceIngestionRequest {
     records[0].payload = SourceJson::new(serde_json::json!({
         "id": 1,
         "name": "one",
+        // A document-class record carries its text (the mapped `body`); a record without
+        // text is quarantined as DOCUMENT_NORMALIZATION_FAILED.
+        "text": "Item one, described for the embedding set.",
         "owner_id": "u-7",
         "active": "true",
         "created_at": "2026-09-20T00:00:00Z",
