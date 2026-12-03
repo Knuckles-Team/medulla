@@ -592,6 +592,11 @@ pub(super) fn apply_projectable_method(core: &GraphCore, method: &Method) -> Res
             }
             Ok(())
         }
+        // A batch writes through the same atomic path as a served `BatchUpdate`, so the
+        // staged image holds the rows (and vectors) the committed row delta carries.
+        Method::BatchUpdate { operations_msgpack } => {
+            medulla_graph_algos::algorithms::batch_update(core, operations_msgpack).map(|_| ())
+        }
         Method::ClearGraph => {
             core.clear();
             Ok(())
