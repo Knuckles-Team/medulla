@@ -183,7 +183,7 @@ fn realized_by_asset_and_asset_host_declare_domain_and_range() {
         (
             "assetHost",
             format!("{KG}AssetInstance"),
-            format!("{INFRA}Host"),
+            format!("{KG}Machine"),
         ),
     ] {
         let subject = format!("{KG}{property}");
@@ -603,7 +603,7 @@ fn service_runs_on_is_a_service_scoped_runs_on() {
         &triples,
         &subject,
         &format!("{RDFS}range"),
-        &format!("{INFRA}Host")
+        &format!("{KG}Machine")
     ));
 }
 

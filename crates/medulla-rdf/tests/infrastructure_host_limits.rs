@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::has_iri;
+use common::{has_iri, KG};
 use medulla_rdf::mapping::parse_turtle;
 use medulla_rdf::oxrdf::NamedNode;
 
@@ -36,7 +36,7 @@ fn host_limit_breach_terms_listed_with_host_domain() {
             &triples,
             &subject,
             &format!("{RDFS}domain"),
-            &format!("{INFRA}Host")
+            &format!("{KG}Machine")
         ));
         assert!(has_iri(
             &triples,
@@ -81,7 +81,7 @@ fn host_limit_entity_terms_listed_and_no_overlimit_class() {
         &triples,
         &format!("{INFRA}limitOf"),
         &range,
-        &format!("{INFRA}Host")
+        &format!("{KG}Machine")
     ));
     for (name, value_range) in [
         ("limitKind", format!("{XSD}string")),
