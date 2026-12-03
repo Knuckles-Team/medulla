@@ -846,9 +846,11 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
         ],
     ),
     // MEDULLA-DECISION-ENGINE-R656.3: a named document set narrows recall.
+    // MEDULLA-DECISION-ENGINE-R150.4: a relevance floor outside [0, 1] is refused with its own code.
     (
         "MemoryRecall",
         &[
+            "NOTE_RELEVANCE_OUT_OF_RANGE",
             "ACCESS_DENIED",
             "PARAMETER_INVALID",
             "DOCUMENT_SET_NOT_FOUND",
