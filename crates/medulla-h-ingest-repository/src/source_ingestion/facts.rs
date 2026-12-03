@@ -1153,16 +1153,17 @@ mod tests {
         )
         .unwrap();
         assert_eq!(second.report.links, 1);
+        // The batch also writes the mention edges; the link is the edge typed `related_to`.
         let edge = second
             .methods
             .iter()
-            .find_map(|method| match method {
+            .filter_map(|method| match method {
                 Method::AddEdge {
                     properties_msgpack, ..
                 } => rmp_serde::from_slice::<serde_json::Value>(properties_msgpack).ok(),
                 _ => None,
             })
-            .filter(|properties| properties["relationship"] == RELATED_TO);
+            .find(|properties| properties["relationship"] == RELATED_TO);
         assert_eq!(edge.expect("related_to edge")["shared_mentions"], 2);
     }
 
