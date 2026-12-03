@@ -3,6 +3,8 @@ use medulla_store::redb_layout::shard_filename;
 
 type ShardSpec = (usize, String, String);
 
+use medulla_storage::StoreOpenOptions;
+
 fn shard_specs(persist_dir: &str, k: usize) -> Vec<ShardSpec> {
     (0..k)
         .map(|i| {
@@ -25,6 +27,7 @@ fn prepare_one_shard(
     k: usize,
     db_path: String,
     thread_name: String,
+    options: StoreOpenOptions,
 ) -> Result<(PreparedShard, String), String> {
     let bytes_on_disk = std::fs::metadata(&db_path).map(|m| m.len()).ok();
     tracing::info!(
@@ -34,7 +37,7 @@ fn prepare_one_shard(
             .unwrap_or_else(|| "new".to_string())
     );
     let started = std::time::Instant::now();
-    let result = ShardWriter::prepare(db_path);
+    let result = ShardWriter::prepare(db_path, options);
     match &result {
         Ok(_) => tracing::info!(
             "redb: shard {i}/{k} open finished in {:?}",
@@ -48,11 +51,16 @@ fn prepare_one_shard(
     result.map(|prepared| (prepared, thread_name))
 }
 
-fn prepare_shards(specs: Vec<ShardSpec>, k: usize) -> Vec<Result<(PreparedShard, String), String>> {
+fn prepare_shards(
+    specs: Vec<ShardSpec>,
+    k: usize,
+    options: StoreOpenOptions,
+) -> Vec<Result<(PreparedShard, String), String>> {
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(specs.len());
         for (i, db_path, thread_name) in specs {
-            handles.push(scope.spawn(move || prepare_one_shard(i, k, db_path, thread_name)));
+            handles
+                .push(scope.spawn(move || prepare_one_shard(i, k, db_path, thread_name, options)));
         }
         let mut results = Vec::with_capacity(handles.len());
         for handle in handles {
@@ -140,7 +148,24 @@ impl RedbBackend {
     /// existing current on-disk layout. The exclusive per-file redb lock for every
     /// shard is acquired here at open.
     pub fn open(persist_dir: String, capacity: usize) -> Result<Self, String> {
-        let backend = Self::open_with_shards(persist_dir.clone(), capacity, resolve_shard_count())?;
+        Self::open_with_store_options(persist_dir, capacity, StoreOpenOptions::default())
+    }
+
+    /// [`Self::open`] with explicit store open options: the served engine passes the
+    /// page-cache bound of the knob `store.redb_cache_bytes` here
+    /// (MEDULLA-DURABLE-KERNEL-R879.6).
+    pub fn open_with_store_options(
+        persist_dir: String,
+        capacity: usize,
+        options: StoreOpenOptions,
+    ) -> Result<Self, String> {
+        let backend = Self::open_with_shards_and_config(
+            persist_dir.clone(),
+            capacity,
+            resolve_shard_count(),
+            RedbGroupCommitConfig::from_env(),
+            options,
+        )?;
         Ok(backend.maybe_attach_catalog_from_env(&persist_dir))
     }
 
@@ -204,6 +229,7 @@ impl RedbBackend {
             capacity,
             requested_k,
             RedbGroupCommitConfig::from_env(),
+            StoreOpenOptions::default(),
         )
     }
 
@@ -213,7 +239,13 @@ impl RedbBackend {
         capacity: usize,
         group_commit: RedbGroupCommitConfig,
     ) -> Result<Self, String> {
-        Self::open_with_shards_and_config(persist_dir, capacity, 1, group_commit)
+        Self::open_with_shards_and_config(
+            persist_dir,
+            capacity,
+            1,
+            group_commit,
+            StoreOpenOptions::default(),
+        )
     }
 
     fn open_with_shards_and_config(
@@ -221,6 +253,7 @@ impl RedbBackend {
         capacity: usize,
         requested_k: usize,
         group_commit: RedbGroupCommitConfig,
+        options: StoreOpenOptions,
     ) -> Result<Self, String> {
         std::fs::create_dir_all(&persist_dir).map_err(|e| e.to_string())?;
         // Serialise startup and refused-open cleanup against competing backend
@@ -261,7 +294,7 @@ impl RedbBackend {
         ]);
         let (opened, sidecars) = std::thread::scope(|scope| {
             let sidecar_handle = scope.spawn(|| open_sidecars(&persist_dir, &admin_path));
-            let opened = prepare_shards(shard_specs(&persist_dir, k), k);
+            let opened = prepare_shards(shard_specs(&persist_dir, k), k, options);
             let sidecars = sidecar_handle
                 .join()
                 .unwrap_or_else(|_| Err("redb sidecar-open thread panicked".to_string()));

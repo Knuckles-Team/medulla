@@ -928,6 +928,8 @@ knobs! {
     foreign_sqlite_busy_timeout_ms: u64 = "foreign.sqlite.busy_timeout_ms", U64(1_000), [0, 60_000], "ms", Tunable;
     /// Watermark poll interval of an attached SQLite file (MEDULLA-UNIFIED-DATA-PLANE-R015.2.2.2).
     foreign_sqlite_poll_interval_ms: u64 = "foreign.sqlite.poll_interval_ms", U64(5_000), [100, 3_600_000], "ms", Tunable;
+    /// Page cache each graph shard file holds in memory; a staged bulk commit's peak memory follows it, not the payload (MEDULLA-DURABLE-KERNEL-R879.6).
+    store_redb_cache_bytes: u64 = "store.redb_cache_bytes", U64(268_435_456), [1_048_576, 68_719_476_736], "bytes", Tunable;
     /// Table names one metastore listing page asks for (MEDULLA-UNIFIED-DATA-PLANE-R038.4.2.1).
     metastore_list_page_size: u64 = "metastore.list_page_size", U64(500), [1, 100_000], "tables", Tunable;
     /// Most partitions one metastore scan may read after pruning (MEDULLA-UNIFIED-DATA-PLANE-R038.4.2.1).

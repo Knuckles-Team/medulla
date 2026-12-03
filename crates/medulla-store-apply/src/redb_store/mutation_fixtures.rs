@@ -15,7 +15,12 @@ use medulla_protocol_types::protocol::Method;
 use medulla_result_types::epistemic_operations::ClaimWorkItemResult;
 
 pub fn open(path: &std::path::Path) -> Shard {
-    let shard = Shard::open(path).unwrap();
+    open_with(path, medulla_storage::StoreOpenOptions::default())
+}
+
+/// [`open`] under explicit store open options (the page-cache bound).
+pub fn open_with(path: &std::path::Path, options: medulla_storage::StoreOpenOptions) -> Shard {
+    let shard = Shard::open_with(path, options).unwrap();
     // The old fixture seeded the retired graph-version table at 3.  Advance
     // the kernel-owned ledger through three real maintenance admissions so
     // every test keeps the same OCC starting point without recreating a

@@ -11,12 +11,25 @@ use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
 use medulla_protocol_types::mutation_batch::{
     MutationBatch, MutationOperation, MutationStateDescriptor,
 };
-use medulla_store_apply::redb_store::mutation_fixtures::{batch, open};
+use medulla_store_apply::redb_store::mutation_fixtures::{batch, open_with};
 use medulla_store_apply::redb_store::store_mutation::{
     commit_mutation_batch_state_segments, MutationBatchCrashpoint, StateSegmentsCommitInput,
 };
 
 const GRAPH: &str = "graph-a";
+
+/// The page cache both tests hold the store to: the 64 MiB of MEDULLA-DURABLE-KERNEL-R879.6.
+const CACHE: u64 = 64 * 1024 * 1024;
+
+fn cache_options() -> medulla_storage::StoreOpenOptions {
+    medulla_storage::StoreOpenOptions::default()
+        .with_cache_bytes(CACHE as usize)
+        .unwrap()
+}
+
+fn open(path: &std::path::Path) -> Shard {
+    open_with(path, cache_options())
+}
 
 /// One segment: a delta that adds `nodes` nodes of `pad` bytes each, named by segment and index.
 fn segment(index: u32, nodes: u32, pad: usize) -> Vec<u8> {
@@ -182,7 +195,7 @@ fn db_reopen(
     nodes: u32,
     cut: MutationBatchCrashpoint,
 ) -> Shard {
-    let reopened = Shard::open(path).unwrap();
+    let reopened = Shard::open_with(path, cache_options()).unwrap();
     assert_eq!(
         read_mutation_graph_version(&reopened, GRAPH).unwrap(),
         version_before,
@@ -219,7 +232,6 @@ fn a_delta_of_three_hundred_mib_commits_inside_a_bounded_cache() {
     const NODES: u32 = 64;
     // 64 nodes of 64 KiB make segments of about 4 MiB: 75 of them are 300 MiB.
     const PAD: usize = 64 * 1024;
-    const CACHE: u64 = 64 * 1024 * 1024;
     let path = medulla_store::redb_store::temp_path("medulla-segmented-memory", "three-hundred");
     let db = open(&path);
     let version_before = read_mutation_graph_version(&db, GRAPH).unwrap();
