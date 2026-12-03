@@ -484,6 +484,7 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T474 [US1] MEDULLA-FEDERATED-QUERY-R740.2 Behavior: graph reads serialize in the requested media type.
 - [ ] T475 [US1] MEDULLA-FEDERATED-QUERY-R740.3 Wiring: one write path for the HTTP route and the served event.
 - [ ] T476 [US1] MEDULLA-FEDERATED-QUERY-R740.4 Hot-path proof: each media type round-trips through the served entry.
+- [ ] T544 [US1] MEDULLA-FEDERATED-QUERY-R740.5 Behavior: an optional `graph` names the target of a served graph write, graph delete and graph read.
 - [ ] T477 [US5] MEDULLA-FEDERATED-QUERY-R741 Discover accepts caller seeds and per-hop restrictions (rollup).
 - [ ] T478 [US1] MEDULLA-FEDERATED-QUERY-R741.1 Model and behavior: seeds and hop filter.
 - [ ] T479 [US1] MEDULLA-FEDERATED-QUERY-R741.2 Refusal: seed and filter errors.
