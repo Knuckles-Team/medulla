@@ -67,7 +67,16 @@ async fn try_handle_inner(
         rls,
     };
 
-    dispatch_query_family(&hctx, method).await
+    // MEDULLA-FEDERATED-QUERY-R745: one `query` observer event per answered query method.
+    let call = super::observer_feed::QueryCall::of(&method);
+    let answered = dispatch_query_family(&hctx, method).await;
+    if let (Some(call), Ok(response), Some(authority)) = (call, &answered, read_authority) {
+        if let Some(carrier) = authority.carrier() {
+            let feed = state.read().await.observer_feed.clone();
+            super::observer_feed::emit_query_event(&feed, carrier.log_owner().0, &call, response);
+        }
+    }
+    answered
 }
 
 /// Route one query-surface method to its family's dispatcher.
