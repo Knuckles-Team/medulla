@@ -298,6 +298,7 @@ units = [
   "medulla-protocol-types",
   "medulla-query-types",
   "medulla-result-types",
+  "medulla-result-freshness",
   "medulla-source-types",
   "medulla-types",
   "medulla-version",

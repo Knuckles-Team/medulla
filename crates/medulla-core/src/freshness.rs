@@ -1,7 +1,7 @@
 //! Declared freshness read from the graph (CONCEPT:MEDULLA-KG.coordination.dependency-scoped-cache-invalidation,
 //! EH-400): the `eg:volatilityClass` policy of the graph's classes and the watermark status of
 //! the foreign sources it reads. The wire shapes and the pure parsing live in
-//! [`medulla_result_types::freshness`]; this module only finds the nodes.
+//! [`medulla_result_freshness::freshness`]; this module only finds the nodes.
 
 use medulla_result_types::{
     freshness::declaration_from_props, freshness::foreign_freshness_from_props,

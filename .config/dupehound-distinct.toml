@@ -368,7 +368,7 @@ reviewed_on = "2026-09-25"
 reason = """This classifies statistical log operations as write or governance for admission. The served handler classifies decision outcomes as abstention or statistical resolution. Matching three grouped enum variants is a shape coincidence across unrelated security and result types."""
 
 [[pair]]
-left_file = "crates/medulla-result-types/src/freshness.rs"
+left_file = "crates/medulla-result-freshness/src/freshness.rs"
 left_name = "parse"
 left_digest = "sha256:b8d0c51efe5db8fa3566eb25ab9df8a09eb09d882ca4a27db69c2710de9632bb"
 right_file = "crates/medulla-catalog-types/src/fleet_catalog/vocabulary.rs"

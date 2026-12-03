@@ -7,7 +7,7 @@
 //! foreign answer is stale by construction. This leg closes that:
 //!   * a plan reading a NAMED foreign source is cacheable only while every source it names has a
 //!     fresh watermark node in the queried graph (the connector's checkpoint, see
-//!     `medulla_result_types::freshness`), and each `name\0watermark\0` joins the cache key, so a checkpoint
+//!     `medulla_result_freshness::freshness`), and each `name\0watermark\0` joins the cache key, so a checkpoint
 //!     advance retires the entry;
 //!   * a plan reading an inline (unnamed) foreign spec, or a named source that is stale or has
 //!     never reported a watermark, is never cached: a stale hit is a correctness bug.

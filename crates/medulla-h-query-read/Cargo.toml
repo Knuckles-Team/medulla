@@ -35,6 +35,7 @@ medulla-persistence = { path = "../medulla-persistence" }
 medulla-plan = { path = "../medulla-plan", optional = true }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-result-types = { path = "../medulla-result-types" }
+medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-server-api = { path = "../medulla-server-api" }
 medulla-store = { path = "../medulla-store" }
