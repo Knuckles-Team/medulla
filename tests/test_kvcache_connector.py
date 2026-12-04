@@ -49,6 +49,36 @@ class _KvState:
         self.get_misses = 0
         self.dedup_hits = 0
         self.require_token = _TEST_TOKEN
+        # The attention routes (MEDULLA-DURABLE-KERNEL-R083.9): the reports received,
+        # the bytes each session was charged and the sessions ended.
+        self.reports: list[dict] = []
+        self.session_bytes: dict[str, int] = {}
+        self.ended: list[str] = []
+
+
+def _stand_in_plan(report: dict) -> dict:
+    """A stand-in for the engine's predictor: the sink block, the recent blocks, the
+    strongest block and its neighbours, up to capacity. The engine's own predictor is
+    proven by the served Rust test; this only gives the client a plan to carry."""
+    blocks = [block["hash"] for block in report["blocks"]]
+    masses = [block["mass"] for block in report["blocks"]]
+    capacity = report["capacity_blocks"]
+    chosen: list[int] = [0, len(blocks) - 2, len(blocks) - 1]
+    for peak in sorted(range(len(blocks)), key=lambda i: (-masses[i], i)):
+        for index in (peak, peak - 1, peak + 1):
+            if 0 <= index < len(blocks) and index not in chosen:
+                chosen.append(index)
+        if len(chosen) >= capacity:
+            break
+    chosen = sorted(chosen[:capacity])
+    resident = set(report["resident"])
+    return {
+        "step": report["step"],
+        "promote": [blocks[i] for i in chosen if blocks[i] not in resident],
+        "demote": [
+            h for i, h in enumerate(blocks) if h in resident and i not in chosen
+        ],
+    }
 
 
 def _make_handler(state: _KvState):
@@ -66,11 +96,45 @@ def _make_handler(state: _KvState):
             return False
 
         def _key(self) -> str | None:
-            # /kv/<hash> or /kv/<hash>/exists
+            # /kv/<hash> or /kv/<hash>/exists; the precision header selects a rendition,
+            # stored under "<hash>~<precision>" as the engine does.
             parts = self.path.strip("/").split("/")
             if len(parts) >= 2 and parts[0] == "kv":
-                return unquote(parts[1])
+                key = unquote(parts[1])
+                precision = self.headers.get("x-medulla-kv-precision", "raw")
+                return key if precision == "raw" else f"{key}~{precision}"
             return None
+
+        def _attention_session(self) -> str | None:
+            parts = self.path.strip("/").split("/")
+            if len(parts) == 3 and parts[:2] == ["kv", "attention"]:
+                return unquote(parts[2])
+            return None
+
+        def do_POST(self) -> None:
+            if not self._authed():
+                return
+            session = self._attention_session()
+            if session is None:
+                self._respond(404, b"")
+                return
+            report = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            state.reports.append(report)
+            self._respond(
+                200, json.dumps(_stand_in_plan(report)).encode(), "application/json"
+            )
+
+        def do_DELETE(self) -> None:
+            if not self._authed():
+                return
+            session = self._attention_session()
+            if session is None:
+                self._respond(404, b"")
+                return
+            state.ended.append(session)
+            state.session_bytes.pop(session, None)
+            self.send_response(204)
+            self.end_headers()
 
         # -- verbs --------------------------------------------------------
         def do_GET(self) -> None:
@@ -123,6 +187,17 @@ def _make_handler(state: _KvState):
                 return
             length = int(self.headers.get("Content-Length", 0))
             data = self.rfile.read(length)
+            if key.endswith("~k2v1-g128") and f"{key[: -len('~k2v1-g128')]}~q8" not in (
+                state.blocks
+            ):
+                self.send_response(409)  # KV_PRECISION_BASE_MISSING
+                self.end_headers()
+                return
+            session = self.headers.get("x-medulla-kv-session")
+            if session is not None:
+                state.session_bytes[session] = state.session_bytes.get(
+                    session, 0
+                ) + len(data)
             new = key not in state.blocks
             if not new:
                 state.dedup_hits += 1
@@ -566,3 +641,82 @@ def test_hybrid_recurrent_state_is_shared_cross_instance():
     finally:
         instance_a.close()
         instance_b.close()
+
+
+# --------------------------------------------------------------------------- #
+# Renditions and attention-guided promotion (MEDULLA-DURABLE-KERNEL-R083.9)
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R083.9.5")
+def test_rendition_and_attention_methods_round_trip_and_miss_on_transport_error(
+    kv_server,
+):
+    base_url, state = kv_server
+    kv = _connector(base_url)
+    assert kv.put_rendition("blk", b"q8-bytes", "q8", session="run-1") is True
+    assert kv.get_rendition("blk", "q8") == b"q8-bytes"
+    assert kv.get_rendition("blk", "k2v1-g128") is None  # unavailable is a miss
+    # A low-bit rendition needs its q8 base; the refusal is a False, not a raise.
+    assert kv.put_rendition("other", b"low", "k2v1-g128") is False
+    assert kv.put_rendition("blk", b"low", "k2v1-g128") is True
+    assert kv.get_rendition("blk", "k2v1-g128") == b"low"
+    assert state.session_bytes == {"run-1": len(b"q8-bytes")}
+
+    report = {
+        "model_id": "m",
+        "model_version": "r1",
+        "step": 1,
+        "capacity_blocks": 3,
+        "resident": [],
+        "blocks": [{"hash": f"b{i}", "mass": float(i == 4)} for i in range(8)],
+    }
+    plan = kv.report_attention("run-1", report)
+    assert plan is not None and plan["step"] == 1
+    assert state.reports == [report]
+    assert kv.end_session("run-1") is True
+    assert state.ended == ["run-1"]
+
+    # An engine that is down: every method degrades to a miss instead of raising.
+    down = _connector("http://127.0.0.1:1")
+    assert down.put_rendition("blk", b"x", "q8") is False
+    assert down.get_rendition("blk", "q8") is None
+    assert down.report_attention("run-1", report) is None
+    assert down.end_session("run-1") is False
+
+
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R083.9.8")
+def test_session_promotion_flow_through_the_client(kv_server):
+    base_url, state = kv_server
+    kv = _connector(base_url)
+    session = "run-2"
+    # One session puts 64 blocks as q8, then as the low-bit rendition.
+    for i in range(64):
+        assert kv.put_rendition(f"blk-{i:02}", bytes([i]) * 100, "q8", session)
+    for i in range(64):
+        assert kv.put_rendition(f"blk-{i:02}", bytes([i]) * 20, "k2v1-g128", session)
+    assert state.session_bytes[session] == 64 * 100 + 64 * 20
+
+    masses = {10: 5.0, 40: 4.0}
+    report = {
+        "model_id": "m",
+        "model_version": "r1",
+        "step": 1,
+        "capacity_blocks": 9,
+        "resident": [],
+        "blocks": [
+            {"hash": f"blk-{i:02}", "mass": masses.get(i, 0.0)} for i in range(64)
+        ],
+    }
+    plan = kv.report_attention(session, report)
+    assert plan is not None
+    # The sink block, the two recent blocks, the peaks and their neighbours.
+    assert plan["promote"] == [
+        f"blk-{i:02}" for i in (0, 9, 10, 11, 39, 40, 41, 62, 63)
+    ]
+    assert plan["demote"] == []
+    # The promoted q8 renditions read back byte-identical.
+    for hash_ in plan["promote"]:
+        index = int(hash_.split("-")[1])
+        assert kv.get_rendition(hash_, "q8") == bytes([index]) * 100
+    assert kv.end_session(session) is True

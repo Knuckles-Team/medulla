@@ -65,6 +65,7 @@ An application writer needs declared durability classes, native point and struct
 
 1. **Given** a namespace declared `async`, **When** the engine is killed, **Then** the measured loss window stays within 100 ms (`MEDULLA-DURABLE-KERNEL-R038`).
 2. **Given** a RESP or SQL batch with one failing member, **When** it executes, **Then** no earlier reply implies durability (`MEDULLA-DURABLE-KERNEL-R040`).
+3. **Given** a session whose blocks hold `q8` and low-bit renditions, **When** the connector reports attention mass, **Then** the store returns a bounded promotion plan and warms the promoted `q8` renditions (`MEDULLA-DURABLE-KERNEL-R083.9`).
 
 ### Edge Cases
 
@@ -75,6 +76,8 @@ An application writer needs declared durability classes, native point and struct
 - An outbox head that never succeeds must dead-letter without costing its successors an attempt (`MEDULLA-DURABLE-KERNEL-R004`).
 - A mirror target that is not empty must refuse to start (`MEDULLA-DURABLE-KERNEL-R024`).
 - A downgrade of a namespace durability class must be refused (`MEDULLA-DURABLE-KERNEL-R038`).
+- A low-bit rendition put before its `q8` rendition must be refused, so every low-bit block keeps a `q8` copy (`MEDULLA-DURABLE-KERNEL-R083.9.2`).
+- An attention report with an older step must be refused, and a repeated step must replay the stored plan (`MEDULLA-DURABLE-KERNEL-R083.9.3`).
 
 ## Requirements
 
@@ -94,6 +97,7 @@ An application writer needs declared durability classes, native point and struct
 - **FR-14**: The native route handles point/structure requests without a DataFusion session. SQL plans are keyed by statement digest and schema version and invalidated with the existing dependency clock. Rows: MEDULLA-DURABLE-KERNEL-R037, MEDULLA-DURABLE-KERNEL-R041. Proof: route and invalidation tests.
 - **FR-15**: Native row hot/cold union, store-engine choice, replication-out and operational compatibility are admitted only with differential, restore and workload evidence; no mirror or external cache becomes a read authority. Rows: MEDULLA-DURABLE-KERNEL-R032, MEDULLA-DURABLE-KERNEL-R033, MEDULLA-DURABLE-KERNEL-R035, MEDULLA-DURABLE-KERNEL-R042. Proof: ADR, corpus, restore drill and benchmark report.
 - **FR-016**: Each lifecycle named in these rows is an explicit state machine with one transition function, one stored state field, a typed refusal of illegal transitions and an ontology description (organization constitution Article XXXI). Rows: `MEDULLA-DURABLE-KERNEL-R872`, `MEDULLA-DURABLE-KERNEL-R872.1`, `MEDULLA-DURABLE-KERNEL-R872.2`.
+- **FR-017**: The shared KV block store keeps `raw`, `q8` and low-bit renditions of a block, serves the rendition a reader names, and plans attention-guided promotions for an inference session within a host-memory budget. Rows: MEDULLA-DURABLE-KERNEL-R083.9, MEDULLA-DURABLE-KERNEL-R083.9.1, MEDULLA-DURABLE-KERNEL-R083.9.2, MEDULLA-DURABLE-KERNEL-R083.9.3, MEDULLA-DURABLE-KERNEL-R083.9.4, MEDULLA-DURABLE-KERNEL-R083.9.5, MEDULLA-DURABLE-KERNEL-R083.9.6, MEDULLA-DURABLE-KERNEL-R083.9.7, MEDULLA-DURABLE-KERNEL-R083.9.8.
 
 ## Success Criteria
 
@@ -103,6 +107,7 @@ An application writer needs declared durability classes, native point and struct
 - **SC-04**: A failing outbox head costs its successors zero attempts in every replay fixture (`MEDULLA-DURABLE-KERNEL-R004`).
 - **SC-05**: The loaded cluster fixtures pass in every repeated run with no sleep, retry or relaxed assertion (`MEDULLA-DURABLE-KERNEL-R014`).
 - **SC-06**: Every published speed claim names its workload, class, hardware and measured p99 (`MEDULLA-DURABLE-KERNEL-R042`).
+- **SC-07**: The promotion plan of a 4 096-block report has a p99 of at most 1 ms, and each plan covers at least 0.90 of the oracle top blocks of the next 16 steps (`MEDULLA-DURABLE-KERNEL-R042.8`).
 
 ## Assumptions
 

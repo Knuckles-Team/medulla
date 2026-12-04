@@ -232,6 +232,24 @@ knobs! {
     kvcache_min_worth: f64 = "kvcache.min_worth", F64(0.001), [0.0, 1000.0], "ms per byte per hit", Tunable;
     /// KV-cache demotion score weight of graph importance: score = recency + weight * importance.
     kvcache_importance_weight: f64 = "kvcache.importance_weight", F64(1.0), [0.0, 10.0], "ratio", Tunable;
+    /// KV-cache promotion: weight of the newest attention mass in each block's moving average.
+    kvcache_promote_ema_alpha: f64 = "kvcache.promote_ema_alpha", F64(0.5), [0.05, 1.0], "ratio", Tunable;
+    /// KV-cache promotion: a resident block keeps its place against a newcomer at this share of its average.
+    kvcache_promote_hysteresis: f64 = "kvcache.promote_hysteresis", F64(0.1), [0.0, 1.0], "ratio", Tunable;
+    /// KV-cache promotion: neighbours promoted beside each ranked block.
+    kvcache_promote_neighbor_radius: u64 = "kvcache.promote_neighbor_radius", U64(1), [0, 8], "blocks", Tunable;
+    /// KV-cache promotion: leading blocks always promoted.
+    kvcache_promote_sink_blocks: u64 = "kvcache.promote_sink_blocks", U64(1), [0, 8], "blocks", Tunable;
+    /// KV-cache promotion: trailing blocks always promoted.
+    kvcache_promote_recent_blocks: u64 = "kvcache.promote_recent_blocks", U64(2), [0, 64], "blocks", Tunable;
+    /// KV-cache promotion: most blocks one attention report may list.
+    kvcache_attention_report_max_blocks: u64 = "kvcache.attention_report_max_blocks", U64(65_536), [1, 1_048_576], "blocks", Tunable;
+    /// KV-cache promotion: most live attention sessions.
+    kvcache_attention_sessions_max: u64 = "kvcache.attention_sessions_max", U64(64), [1, 4_096], "sessions", Tunable;
+    /// KV-cache promotion: an attention session idle this long is dropped.
+    kvcache_attention_session_idle_ms: u64 = "kvcache.attention_session_idle_ms", U64(600_000), [1_000, 86_400_000], "ms", Tunable;
+    /// KV-cache promotion: host-memory bytes of renditions one session may hold.
+    kvcache_session_max_bytes: u64 = "kvcache.session_max_bytes", U64(103_079_215_104), [67_108_864, 1_099_511_627_776], "bytes", Tunable;
     /// KV-cache served-answer tier capacity.
     kvcache_answer_max_bytes: u64 = "kvcache.answer_max_bytes", U64(268_435_456), [1_048_576, 68_719_476_736], "bytes", Tunable;
     /// Discover neighbour expansion: neighbours kept per hop.
@@ -1851,5 +1869,101 @@ mod root_list_tests {
     fn an_unknown_root_list_key_has_no_roots() {
         install_allowed_roots("foreign.other.allowed_roots", vec!["/x".into()]);
         assert!(allowed_roots("foreign.other.allowed_roots").is_empty());
+    }
+}
+
+#[cfg(test)]
+mod promotion_knob_tests {
+    use super::*;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R083.9.5
+    #[test]
+    fn promotion_knobs_have_defaults_and_bounds() {
+        // name, default, minimum, maximum, unit: the rows of contracts/knob-table.md.
+        let expect: [(&str, KnobValue, KnobValue, KnobValue, &str); 9] = [
+            (
+                "kvcache.promote_ema_alpha",
+                KnobValue::F64(0.5),
+                KnobValue::F64(0.05),
+                KnobValue::F64(1.0),
+                "ratio",
+            ),
+            (
+                "kvcache.promote_hysteresis",
+                KnobValue::F64(0.1),
+                KnobValue::F64(0.0),
+                KnobValue::F64(1.0),
+                "ratio",
+            ),
+            (
+                "kvcache.promote_neighbor_radius",
+                KnobValue::U64(1),
+                KnobValue::U64(0),
+                KnobValue::U64(8),
+                "blocks",
+            ),
+            (
+                "kvcache.promote_sink_blocks",
+                KnobValue::U64(1),
+                KnobValue::U64(0),
+                KnobValue::U64(8),
+                "blocks",
+            ),
+            (
+                "kvcache.promote_recent_blocks",
+                KnobValue::U64(2),
+                KnobValue::U64(0),
+                KnobValue::U64(64),
+                "blocks",
+            ),
+            (
+                "kvcache.attention_report_max_blocks",
+                KnobValue::U64(65_536),
+                KnobValue::U64(1),
+                KnobValue::U64(1_048_576),
+                "blocks",
+            ),
+            (
+                "kvcache.attention_sessions_max",
+                KnobValue::U64(64),
+                KnobValue::U64(1),
+                KnobValue::U64(4_096),
+                "sessions",
+            ),
+            (
+                "kvcache.attention_session_idle_ms",
+                KnobValue::U64(600_000),
+                KnobValue::U64(1_000),
+                KnobValue::U64(86_400_000),
+                "ms",
+            ),
+            (
+                "kvcache.session_max_bytes",
+                KnobValue::U64(103_079_215_104),
+                KnobValue::U64(67_108_864),
+                KnobValue::U64(1_099_511_627_776),
+                "bytes",
+            ),
+        ];
+        for (name, default, min, max, unit) in expect {
+            let spec = KNOB_TABLE
+                .iter()
+                .find(|spec| spec.name == name)
+                .unwrap_or_else(|| panic!("{name} is not a row of the knob table"));
+            assert_eq!(spec.default, default, "{name} default");
+            assert_eq!(spec.min, min, "{name} minimum");
+            assert_eq!(spec.max, max, "{name} maximum");
+            assert_eq!(spec.unit, unit, "{name} unit");
+            assert_eq!(spec.class, KnobClass::Tunable, "{name} class");
+        }
+        // An out-of-range value refuses startup, and the defaults load unchanged.
+        let refused = resolve_all(
+            &[("kvcache.promote_ema_alpha".to_string(), "0.01".to_string())],
+            &|_| None,
+        );
+        assert!(refused.is_err());
+        let loaded = resolve_all(&[], &|_| None).unwrap();
+        assert_eq!(loaded.kvcache_promote_sink_blocks, 1);
+        assert_eq!(loaded.kvcache_session_max_bytes, 103_079_215_104);
     }
 }

@@ -317,3 +317,12 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T325 [US1] MEDULLA-DURABLE-KERNEL-R879.5 Recovery and replay: a restart sees the old version or the new one, and a replay answers the stored commit.
 - [ ] T326 [US1] MEDULLA-DURABLE-KERNEL-R879.6 Hot-path proof: a cut at every segment boundary leaves the old version, and memory stays bounded.
 - [ ] T327 [US2] MEDULLA-DURABLE-KERNEL-R028.7 A claimed WorkItem answers the identity it was submitted with.
+- [ ] T329 [US6] MEDULLA-DURABLE-KERNEL-R083.9.1 Model: rendition precision and the attention report
+- [ ] T330 [US6] MEDULLA-DURABLE-KERNEL-R083.9.2 Behavior: the store keeps each rendition and serves the one a reader names
+- [ ] T331 [US6] MEDULLA-DURABLE-KERNEL-R083.9.3 Behavior: the predictor plans promotions from reported attention mass
+- [ ] T332 [US6] MEDULLA-DURABLE-KERNEL-R083.9.4 Behavior: a session has a host-memory budget
+- [ ] T333 [US6] MEDULLA-DURABLE-KERNEL-R083.9.5 Wiring: the promotion routes, the knobs and the client methods
+- [ ] T334 [US6] MEDULLA-DURABLE-KERNEL-R083.9.6 Refusal: rendition and promotion refusals are typed codes
+- [ ] T335 [US6] MEDULLA-DURABLE-KERNEL-R083.9.7 Evidence: rendition and promotion counters, stats and trace
+- [ ] T336 [US6] MEDULLA-DURABLE-KERNEL-R083.9.8 Hot-path proof: two renditions, one report and one promotion over the served listener
+- [ ] T337 [US6] MEDULLA-DURABLE-KERNEL-R042.8 Mixed-precision promotion benchmark

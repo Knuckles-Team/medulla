@@ -70,6 +70,10 @@ except Exception:
 
 HTTPX_AVAILABLE = _httpx is not None
 
+# Request headers of the rendition and attention routes (MEDULLA-DURABLE-KERNEL-R083.9).
+_PRECISION_HEADER = "x-medulla-kv-precision"
+_SESSION_HEADER = "x-medulla-kv-session"
+
 # Transport-layer failures the connector swallows into a cache miss. urllib
 # raises URLError/OSError; httpx (optional) raises httpx.HTTPError subclasses.
 _TRANSPORT_ERRORS: tuple[type[BaseException], ...] = (OSError, ValueError)
@@ -289,12 +293,20 @@ class RemoteKVConnector:
         return f"{self.config.base_url}{path}"
 
     def _request(
-        self, method: str, path: str, *, body: bytes | None = None
+        self,
+        method: str,
+        path: str,
+        *,
+        body: bytes | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+        content_type: str = "application/octet-stream",
     ) -> _Response | None:
         """Issue a request, returning ``None`` on any transport failure."""
         headers = dict(self._auth_headers())
         if body is not None:
-            headers["Content-Type"] = "application/octet-stream"
+            headers["Content-Type"] = content_type
+        if extra_headers:
+            headers.update(extra_headers)
         try:
             return self._transport.request(
                 method, self._url(path), body=body, headers=headers
@@ -340,6 +352,101 @@ class RemoteKVConnector:
             return True
         logger.warning("kvcache put(%s) rejected with status %s", key, resp.status)
         return False
+
+    # -- mixed-precision renditions and attention-guided promotion
+    # (MEDULLA-DURABLE-KERNEL-R083.9) -------------------------------------------
+    def put_rendition(
+        self,
+        key: str,
+        value: bytes,
+        precision: str,
+        session: str | None = None,
+    ) -> bool:
+        """Store one rendition of block ``key`` (``raw``, ``q8`` or ``k2v1-g128``).
+
+        ``session`` charges the bytes to that attention session's host-memory
+        budget. A low-bit rendition needs the ``q8`` rendition stored first.
+        Returns ``True`` on ``200``/``201`` and ``False`` on a refusal or any
+        transport error — a failed offload is non-fatal.
+        """
+        headers = {_PRECISION_HEADER: precision}
+        if session is not None:
+            headers[_SESSION_HEADER] = session
+        resp = self._request(
+            "PUT", self._key_path(key), body=value, extra_headers=headers
+        )
+        if resp is None:
+            return False
+        if resp.status in (200, 201):
+            return True
+        logger.warning(
+            "kvcache put_rendition(%s, %s) rejected with status %s",
+            key,
+            precision,
+            resp.status,
+        )
+        return False
+
+    def get_rendition(self, key: str, precision: str) -> bytes | None:
+        """Fetch the ``precision`` rendition of block ``key``.
+
+        ``None`` on a miss (``404``, which for ``q8`` and ``k2v1-g128`` names
+        ``KV_PRECISION_UNAVAILABLE``), on a refusal, and on any transport error.
+        """
+        resp = self._request(
+            "GET",
+            self._key_path(key),
+            extra_headers={_PRECISION_HEADER: precision},
+        )
+        if resp is None:
+            return None
+        if resp.status == 200:
+            return resp.body
+        if resp.status != 404:
+            logger.warning(
+                "kvcache get_rendition(%s, %s) unexpected status %s, treating as miss",
+                key,
+                precision,
+                resp.status,
+            )
+        return None
+
+    def report_attention(
+        self, session: str, report: Mapping[str, Any]
+    ) -> dict[str, Any] | None:
+        """Send one attention report and return the promotion plan.
+
+        ``report`` is the JSON object of the contract (``model_id``,
+        ``model_version``, ``step``, ``capacity_blocks``, ``resident`` and
+        ``blocks``). Returns ``{"step", "promote", "demote"}`` on ``200``. A
+        transport failure, a timeout or a refusal returns ``None``: the caller
+        keeps its current promoted set.
+        """
+        resp = self._request(
+            "POST",
+            f"/kv/attention/{quote(str(session), safe='')}",
+            body=json.dumps(dict(report)).encode("utf-8"),
+            content_type="application/json",
+        )
+        if resp is None:
+            return None
+        if resp.status != 200:
+            logger.warning(
+                "kvcache report_attention(%s) rejected with status %s",
+                session,
+                resp.status,
+            )
+            return None
+        try:
+            plan = json.loads(resp.body.decode("utf-8"))
+        except (json.JSONDecodeError, ValueError, UnicodeDecodeError):
+            return None
+        return plan if isinstance(plan, dict) else None
+
+    def end_session(self, session: str) -> bool:
+        """End an attention session and clear its tally; ``True`` on ``204``."""
+        resp = self._request("DELETE", f"/kv/attention/{quote(str(session), safe='')}")
+        return resp is not None and resp.status == 204
 
     def contains(self, key: str) -> bool:
         """Existence probe for ``key`` via ``HEAD /kv/<hash>`` (MEDULLA-337).

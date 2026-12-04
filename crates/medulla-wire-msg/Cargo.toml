@@ -45,12 +45,13 @@ medulla-capabilities = { path = "../medulla-capabilities" }
 tokio-tungstenite = { version = "0.30", optional = true, default-features = false, features = ["connect", "handshake"] }
 dust_dds = { version = "0.15", optional = true }
 cyclonedds = { version = "1.8.0", optional = true, default-features = false, features = ["std"] }
+bytes = "1.9"
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
 amqp-wire = ["server", "medulla-server-api/amqp-wire", "medulla-wire-core/amqp-wire", "medulla-server/amqp-wire"]
 kv = ["server", "medulla-kernel/kv", "medulla-protocol-types/kv", "medulla-server-api/kv", "medulla-server-blob/kv", "medulla-types/kv", "medulla-server/kv"]
-kvcache-server = ["server", "dep:medulla-kvcache", "medulla-server/kvcache-server"]
+kvcache-server = ["server", "dep:medulla-kvcache", "medulla-kvcache/serde", "medulla-server/kvcache-server"]
 mqtt-wire = ["server", "medulla-server-api/mqtt-wire", "medulla-wire-core/mqtt-wire", "medulla-server/mqtt-wire"]
 redis-wire = ["kv", "server", "medulla-server-api/redis-wire", "medulla-wire-core/redis-wire", "medulla-server/redis-wire"]
 ros2-bridge = ["server", "streaming", "dep:futures", "dep:tokio-tungstenite"]

@@ -1464,6 +1464,38 @@ jobs:
       - name: Ontology retraction cost (R011.7)
         run: cargo bench -p medulla-reasoner --features owl --bench owl_retract
 
+  # ── Nightly benches of the mixed-precision promotion spec (MEDULLA-DURABLE-KERNEL-R042.8).
+  # The predictor cases (plan latency, oracle recall, state per block) and the HOT q8
+  # rendition read each write one receipt under `benches/receipts/` and exit non-zero on a
+  # missed budget, which fails this job. Never runs on a pull request.
+  kvcache-promotion-benches:
+    timeout-minutes: 180
+    name: KV-cache promotion benches
+    if: github.event_name == 'schedule'
+    # The facade bench links the full engine, which exhausts a hosted runner.
+    runs-on:
+      group: medulla-warm
+      labels: [self-hosted, medulla-warm]
+    steps:
+      - *medulla-gates-checkout
+      - *medulla-gates-toolchain
+      - uses: ./.github/actions/cgroup-build-jobs
+      - name: Predictor plan, recall and memory (R042.8)
+        env:
+          MEDULLA_BENCH_RELEASE: ${{ github.sha }}
+        run: cargo bench -p medulla-kvcache --bench promote
+      - name: HOT q8 rendition read (R042.8)
+        env:
+          MEDULLA_BENCH_RELEASE: ${{ github.sha }}
+        run: cargo bench --features kvcache-server,redb --bench kvcache_rendition
+      - name: Upload the receipts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kvcache-promotion-benches
+          path: benches/receipts/
+          if-no-files-found: warn
+
   # ── Warm compile cache for tag releases (MEDULLA-CONTRACT-R053.8). Builds the EXACT
   # release wheel configuration (.github/actions/folded-wheel: the medulla-pyengine
   # wheel, the numeric module and the release-server executable) for each published
