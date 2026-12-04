@@ -1097,6 +1097,12 @@ mod tests {
         ("FinishDevelopmentLane", "medulla_h_jobs::development_lane::try_handle routes this to PersistenceBackend::commit_development_lane -> redb_store::development_lane::commit_development_lane, a self-contained redb transaction against the native development_lane_* tables -- never enters MutationBatch/result/outbox/CDC projections, same posture as MintWorkItemClaimCapability above"),
         ("CleanupDevelopmentLane", "medulla_h_jobs::development_lane::try_handle routes this to PersistenceBackend::commit_development_lane -> redb_store::development_lane::commit_development_lane, a self-contained redb transaction against the native development_lane_* tables -- never enters MutationBatch/result/outbox/CDC projections, same posture as MintWorkItemClaimCapability above"),
         ("UpdateDevelopmentLaneQuota", "medulla_h_jobs::development_lane::try_handle routes this to PersistenceBackend::commit_development_lane -> redb_store::development_lane::commit_development_lane, a self-contained redb transaction against the native development_lane_* tables -- never enters MutationBatch/result/outbox/CDC projections, same posture as MintWorkItemClaimCapability above"),
+        // ── Tenant observer log: a per-tenant append-only redb table, not graph data. ──
+        ("ObserverAppend", "MEDULLA-IDENTITY-R023.16: dispatch_op_observer_append appends one event to the tenant's redb observer_events table through RedbBackend::observer_append, a self-contained redb transaction keyed (scope, seq) in the graph shard -- never enters MutationBatch/result/outbox/CDC projections, same posture as the DevelopmentLane writes above"),
+        // ── Staged bulk RDF write (MEDULLA-FEDERATED-QUERY-R747): the bytes of a stage are
+        // spilled under the store's staging directory and the commit is one owner transaction. ──
+        ("RdfStageChunk", "MEDULLA-FEDERATED-QUERY-R747.2: appends one parsed chunk to the stage file under the store's staging directory; it writes no graph row, so it has no MutationBatch to commit"),
+        ("RdfStageCommit", "MEDULLA-FEDERATED-QUERY-R747.2: commit_staged_graph_delta commits the stage as ordered segments in one owner transaction through PersistenceBackend::commit_mutation_batch_state_segments (MEDULLA-DURABLE-KERNEL-R879.2), which carries its own MutationBatch descriptor and digest chain, not commit_mutation's (ctx, plan, method, apply) shape"),
     ];
 
     /// Graph-scoped methods requiring a coordinator outside this gateway. The set is
