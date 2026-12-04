@@ -36,6 +36,7 @@ async fn send(state: &test_support::SharedState, id: u64, method: Method) -> Res
     test_support::dispatch(state, test_support::request(SECRET, id, GRAPH, method)).await
 }
 
+#[track_caller]
 fn json_of<T: serde::de::DeserializeOwned>(response: Response) -> T {
     assert!(response.error.is_none(), "failed: {:?}", response.error);
     match response.result {
@@ -466,6 +467,16 @@ async fn restart(
     backend: test_support::SharedPersistence,
     state: test_support::SharedState,
 ) -> test_support::SharedState {
+    restart_with(dir, backend, state, common::current_isolation()).await
+}
+
+/// [`restart`] with the isolation the restarted engine registers its callers under.
+async fn restart_with(
+    dir: &std::path::Path,
+    backend: test_support::SharedPersistence,
+    state: test_support::SharedState,
+    isolation: medulla_isolation::isolation::IsolationLayer,
+) -> test_support::SharedState {
     state.write().await.persistence = None;
     drop(state);
     test_support::reopen_after_sole_reference(
@@ -474,12 +485,7 @@ async fn restart(
         "release the durable backend before the restart",
     )
     .await;
-    test_support::durable_state_read_through(
-        SECRET,
-        common::current_isolation(),
-        &dir.to_string_lossy(),
-    )
-    .await
+    test_support::durable_state_read_through(SECRET, isolation, &dir.to_string_lossy()).await
 }
 
 fn acknowledge(request_id: &str, revision: u64, content: &str, generation: u64) -> Method {
@@ -705,6 +711,44 @@ async fn a_storage_failure_refuses_before_commit_and_a_holder_failure_warns() {
     assert!(clean.warnings.is_empty());
 }
 
+const CLIENT_ALPHA: &str = "client-alpha";
+const CLIENT_BETA: &str = "client-beta";
+
+/// The fixture caller plus two registered clients of the tenant, each granted read and write on
+/// the memory-sync graph: a caller the engine has not registered is refused before any graph is
+/// resolved, so independent clients are registered ones.
+#[cfg(feature = "security")]
+fn journey_isolation() -> medulla_isolation::isolation::IsolationLayer {
+    use medulla_identity_core_types::acl::{
+        AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+    };
+    const CLIENT_ROLE: &str = "memory-sync-client";
+    let mut isolation = common::current_isolation();
+    isolation.add_role(Role::new(CLIENT_ROLE));
+    for action in [RbacAction::Read, RbacAction::Write] {
+        isolation.add_grant(Grant {
+            role: CLIENT_ROLE.to_string(),
+            resource: ResourceSelector::Graph(GRAPH.to_string()),
+            action,
+            effect: GrantEffect::Allow,
+        });
+    }
+    for client in [CLIENT_ALPHA, CLIENT_BETA] {
+        isolation.register_agent(AgentIdentity {
+            agent_id: client.to_string(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles: vec![CLIENT_ROLE.to_string()],
+        });
+    }
+    isolation
+}
+
+#[cfg(not(feature = "security"))]
+fn journey_isolation() -> medulla_isolation::isolation::IsolationLayer {
+    common::current_isolation()
+}
+
 async fn send_as(
     state: &test_support::SharedState,
     agent: &str,
@@ -727,12 +771,12 @@ async fn complete_memory_sync_journey() {
         SECRET,
         ENCRYPTION_KEY,
         "memory-sync-journey",
-        common::current_isolation(),
+        journey_isolation(),
         GRAPH,
     )
     .await;
     // Two independent clients of one tenant.
-    let (alpha, beta) = ("client-alpha", "client-beta");
+    let (alpha, beta) = (CLIENT_ALPHA, CLIENT_BETA);
 
     // Read and list an empty store.
     let absent = send_as(
@@ -863,21 +907,25 @@ async fn complete_memory_sync_journey() {
     assert!(denied.error.is_some(), "{denied:?}");
 
     // Restart, then each client reads back the same history independently.
-    let state = restart(&dir, backend, state).await;
+    let state = restart_with(&dir, backend, state, journey_isolation()).await;
     for (id, agent) in [(20, alpha), (21, beta)] {
-        let head: MemorySnapshotRead = json_of(
-            send_as(
-                &state,
-                agent,
-                id,
-                GRAPH,
-                Method::ReadMemorySnapshot {
-                    doc_id: DOC.to_string(),
-                    revision: None,
-                },
-            )
-            .await,
+        let read = send_as(
+            &state,
+            agent,
+            id,
+            GRAPH,
+            Method::ReadMemorySnapshot {
+                doc_id: DOC.to_string(),
+                revision: None,
+            },
+        )
+        .await;
+        assert!(
+            read.error.is_none(),
+            "{agent} reads its history after the restart: {:?}",
+            read.refusal_text()
         );
+        let head: MemorySnapshotRead = json_of(read);
         assert_eq!(
             (head.head.revision, head.content.as_str()),
             (2, "beta text")

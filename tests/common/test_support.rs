@@ -337,20 +337,23 @@ pub async fn durable_state_read_through(
         .load_catalog(&state)
         .await
         .expect("recover the durable catalog");
+    install_read_through(&state, backend).await;
+    state
+}
+
+/// Lazy startup for a reopened `state`: the registry reads a cold graph's durable material back
+/// through `backend`, as the engine installs it when lazy startup is on. Without the materializer
+/// a reopened graph is resident but empty of label-indexed rows.
+#[cfg(feature = "redb")]
+pub async fn install_read_through(state: &SharedState, backend: SharedPersistence) {
     let factory = Arc::new(
         medulla_persistence::read_through::BackendReadThroughFactory::new(backend.clone()),
     );
-    {
-        // Lazy startup: the registry reads a cold graph's durable material back through
-        // the backend, as the engine installs it when lazy startup is on. Without the
-        // materializer a reopened graph is resident but empty of label-indexed rows.
-        let mut guard = state.write().await;
-        guard.registry.set_materializer(Arc::new(
-            medulla_persistence::read_through::BackendGraphMaterializer::new(backend.clone()),
-        ));
-        guard.registry.set_read_through_factory(factory);
-    }
-    state
+    let mut guard = state.write().await;
+    guard.registry.set_materializer(Arc::new(
+        medulla_persistence::read_through::BackendGraphMaterializer::new(backend),
+    ));
+    guard.registry.set_read_through_factory(factory);
 }
 
 #[cfg(feature = "tsdb")]
@@ -695,8 +698,14 @@ pub fn raw_rows(
         response.error
     );
     match &response.result {
+        // A row is `[id, score]`, or `[id, score, {texts, values}]` when its source attached
+        // field values: decode the row type and keep the id and score.
         Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) => {
-            rmp_serde::from_slice(bytes).expect("row decode")
+            rmp_serde::from_slice::<Vec<medulla_types::unified_row::UnifiedRow>>(bytes)
+                .expect("row decode")
+                .into_iter()
+                .map(|row| (row.id, row.score))
+                .collect()
         }
         other => panic!("expected Raw result, got {other:?}"),
     }

@@ -287,8 +287,8 @@ fn rows(response: &Response) -> Vec<(String, BTreeMap<String, serde_json::Value>
     rows.into_iter().map(|row| (row.id, row.columns)).collect()
 }
 
-fn refusal(response: &Response) -> &str {
-    response.error.as_deref().unwrap_or_else(|| {
+fn refusal(response: &Response) -> String {
+    response.refusal_text().unwrap_or_else(|| {
         panic!("expected a refusal, got {:?}", response.result);
     })
 }

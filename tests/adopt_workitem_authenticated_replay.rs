@@ -627,10 +627,12 @@ async fn assert_run_replay_and_conflict(
     .await;
     let replay: SubmitWorkItemResult = decode_raw(&replay, "run admission replay");
     assert!(replay.replayed, "the retry was not a replay");
+    // The replay contract: it answers created:false and replayed:true, and every other field
+    // equals the original result.
+    assert!(!replay.created, "a replay creates nothing");
+    assert!(replay.replayed, "a replay is marked replayed");
     assert_eq!(
         SubmitWorkItemResult {
-            // A replay answers `created: false` and `replayed: true` (every replay test in
-            // this file asserts it); every other field is the retained receipt.
             created: original.created,
             replayed: original.replayed,
             ..replay

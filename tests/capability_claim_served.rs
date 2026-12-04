@@ -25,6 +25,34 @@ const SECRET: &str = "medulla-placement-r004-3-capability-claim-secret";
 const COMMONS: &str = "__commons__";
 const GRAPH: &str = "capability-claim-graph";
 
+/// The fixture caller plus `agent-a`, an ordinary agent granted read and write on both graphs: a
+/// caller the engine has not registered is refused before any graph is resolved.
+fn claim_isolation() -> medulla_isolation::isolation::IsolationLayer {
+    use medulla_identity_core_types::acl::{
+        AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+    };
+    const ROLE: &str = "capability-claim-agent";
+    let mut isolation = common::current_isolation();
+    isolation.add_role(Role::new(ROLE));
+    for graph in [COMMONS, GRAPH] {
+        for action in [RbacAction::Read, RbacAction::Write] {
+            isolation.add_grant(Grant {
+                role: ROLE.to_string(),
+                resource: ResourceSelector::Graph(graph.to_string()),
+                action,
+                effect: GrantEffect::Allow,
+            });
+        }
+    }
+    isolation.register_agent(AgentIdentity {
+        agent_id: "agent-a".to_string(),
+        role: AgentRole::Agent,
+        teams: Vec::new(),
+        roles: vec![ROLE.to_string()],
+    });
+    isolation
+}
+
 fn host_node(capabilities: &[&str]) -> Vec<u8> {
     rmp_serde::to_vec_named(&serde_json::json!({
         "type": medulla_types::ontology_iri!("placement#Host"),
@@ -50,7 +78,7 @@ async fn claim_uses_declared_host_capability() {
     let dir = test_support::fresh_dir("placement-r004-3-claim");
     let (_backend, state) = test_support::redb_state_at(
         SECRET,
-        common::current_isolation(),
+        claim_isolation(),
         dir.to_str().expect("utf-8 temp dir"),
     );
     let tenant = common::test_tenant();
@@ -91,7 +119,7 @@ async fn claim_uses_declared_host_capability() {
         )
         .await
         .expect("worker registry method");
-        assert!(registered.error.is_none(), "{:?}", registered.error);
+        assert!(registered.error.is_none(), "{:?}", registered.refusal_text());
     }
 
     let submitted = medulla_h_jobs::jobs::handle(
@@ -126,7 +154,7 @@ async fn claim_uses_declared_host_capability() {
         }),
     )
     .await;
-    assert!(submitted.error.is_none(), "{:?}", submitted.error);
+    assert!(submitted.error.is_none(), "{:?}", submitted.refusal_text());
 
     let claim = |id: u64, worker: &str, capabilities: Vec<String>| {
         let state = state.clone();
@@ -151,10 +179,7 @@ async fn claim_uses_declared_host_capability() {
         }
     };
     let claimed = |response: &medulla_protocol_types::protocol::Response| match &response.result {
-        Some(ResultPayload::Raw(bytes)) => !matches!(
-            rmp_serde::from_slice::<Option<serde_json::Value>>(bytes),
-            Ok(None)
-        ),
+        Some(ResultPayload::Json(value)) => !value.is_null(),
         _ => false,
     };
 

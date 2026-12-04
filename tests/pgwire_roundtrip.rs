@@ -2348,10 +2348,14 @@ async fn wire_login_of_another_tenant_refuses_plan_scope_unverified() {
     let unknown = connect_scram(&addr, "no-such-login", LOGIN_PASSWORD, "__commons__")
         .await
         .expect_err("unknown login refuses");
-    let chain = error_chain(&unknown);
     assert!(
-        chain.contains("28000") || chain.contains("28p01"),
-        "got {chain}"
+        matches!(
+            unknown.code(),
+            Some(code) if *code == tokio_postgres::error::SqlState::INVALID_AUTHORIZATION_SPECIFICATION
+                || *code == tokio_postgres::error::SqlState::INVALID_PASSWORD
+        ),
+        "got {}",
+        error_chain(&unknown)
     );
 }
 
@@ -3306,7 +3310,9 @@ async fn cancel_request_stops_a_long_query_and_wrong_secret_is_ignored() {
 
     // A wrong key matches no registered connection: it is ignored and the
     // statement completes.
-    let bounded = "SELECT count(*) AS n FROM generate_series(1, 20000000)";
+    // One series is capped at 10_000_000 rows (an out-of-memory guard of its one-shot buffer), so
+    // the 20M-row scan is a counted cross join of two series that each stay under the cap.
+    let bounded = "SELECT count(*) AS n FROM generate_series(1, 4000) a CROSS JOIN generate_series(1, 5000) b";
     let running = {
         let client = Arc::clone(&client);
         tokio::spawn(async move { client.simple_query(bounded).await })

@@ -300,12 +300,14 @@ mod forecast_served {
             "sources": [],
         })
         .to_string();
-        let resource = entry(
+        let mut resource = entry(
             PackEntryKind::Resource,
             "connector://resources".to_string(),
             "connector-resources",
             section(&mut archive, mapping.as_bytes()),
         );
+        // A resource declares the schema of its content (a generic MCP catalog entry).
+        resource.output_schema = Some(section(&mut archive, br#"{"type":"object"}"#));
         let mut index = ConnectorPackIndex {
             schema_version: CONNECTOR_PACK_SCHEMA_VERSION,
             connector: ResourceId::new(CONNECTOR).unwrap(),
@@ -486,8 +488,9 @@ mod forecast_served {
     }
 
     pub fn node_id(stream: &str, record_id: &str) -> String {
+        // The engine keys a record node on the tenant's carrier scope, not the raw tenant name.
         medulla_h_ingest::source_ingestion::source_record_node_id(
-            common::TEST_TENANT,
+            &medulla_server_api::carrier::tenant_scope_of(common::TEST_TENANT),
             CONNECTOR,
             stream,
             record_id,

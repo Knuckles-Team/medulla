@@ -1,7 +1,7 @@
 //! MEDULLA-DECISION-ENGINE-R816: served run-bound observation state. A put
 //! stores one record keyed by the verified tenant; a get answers it while it is
-//! live; a stale or another tenant's read is refused. Two tenants share one
-//! store.
+//! live; a stale read is refused, and a request bound to another tenant is
+//! refused at the deployment binding.
 #![cfg(all(feature = "redb", feature = "security"))]
 
 mod common;
@@ -92,7 +92,11 @@ async fn state_is_run_bound() {
         )
         .await,
     );
-    assert_eq!(stored.tenant_id, common::TEST_TENANT);
+    // The record keys on the opaque tenant scope of the verified tenant, as the engine does.
+    assert_eq!(
+        stored.tenant_id,
+        medulla_server_api::carrier::tenant_scope_of(common::TEST_TENANT)
+    );
     assert_eq!(stored.run_id, "run-1");
     assert_eq!(stored.expires_at_ms, live);
 
@@ -135,9 +139,9 @@ async fn state_is_run_bound() {
     );
     assert_eq!(got, stored);
 
-    // The same key in another tenant of the same store is a different record:
-    // the first tenant's record is refused to it, and its own put does not
-    // disturb the first.
+    // A request from another tenant is refused at the deployment binding before the store is
+    // consulted, for a read and for a put alike: the engine serves one tenant, and the record
+    // keyed per tenant is proven at the store (`records_are_keyed_by_tenant_and_expire`).
     let foreign = send(
         &state,
         request(
@@ -149,21 +153,19 @@ async fn state_is_run_bound() {
         ),
     )
     .await;
-    assert!(refusal(&foreign).contains("VISUAL_STATE_CROSS_TENANT"));
-    let other = record(
-        &send(
-            &state,
-            request(
-                6,
-                Some(OTHER_TENANT),
-                ObservationStateOp::Put {
-                    record: input("run-1", 1, live + 1_000),
-                },
-            ),
-        )
-        .await,
-    );
-    assert_eq!(other.tenant_id, OTHER_TENANT);
+    assert!(refusal(&foreign).contains("AUTH_TENANT_MISMATCH"));
+    let foreign_put = send(
+        &state,
+        request(
+            6,
+            Some(OTHER_TENANT),
+            ObservationStateOp::Put {
+                record: input("run-1", 1, live + 1_000),
+            },
+        ),
+    )
+    .await;
+    assert!(refusal(&foreign_put).contains("AUTH_TENANT_MISMATCH"));
     let first_again = record(
         &send(
             &state,

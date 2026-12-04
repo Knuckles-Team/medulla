@@ -1,6 +1,6 @@
 //! MEDULLA-DECISION-ENGINE-R813.3 / R813.5 / R813.6: a served `ProgramOptimize`
 //! submit that names a score source builds its corpus from the `:Score` nodes
-//! the caller can see, ignores another tenant's scores, reports the scores it
+//! the caller can see, ignores another owner's scores, reports the scores it
 //! left out for want of a run link, and the jobs compile a program from the
 //! corpus and publish its evaluated revision.
 //!
@@ -36,7 +36,7 @@ const TEST_SCORES: usize = 10;
 
 /// What the one journey observed.
 struct Observed {
-    /// The refusal text of the submit made while only another tenant's score existed.
+    /// The refusal text of the submit made while only another owner's score existed.
     foreign_refusal: String,
     /// The status of the draft job, as text and as rows.
     draft_text: String,
@@ -95,6 +95,7 @@ async fn seed_authored_score(
         serde_json::json!({
             "type": "Score", "value": value, "range_min": 1.0, "range_max": 5.0,
             "grader_kind": "human", "author": "annotator-1", "split": split,
+            "observed_output": format!("output-{name}"),
         }),
     )
     .await;
@@ -103,14 +104,14 @@ async fn seed_authored_score(
 
 async fn journey() -> Observed {
     let directory = tempfile::tempdir().expect("private persistence");
-    let state = program_job_support::redb_state(directory.path());
+    let state = program_job_support::redb_state_with_foreign_owner(directory.path());
     let request = score_source_request("scores");
 
-    // Another tenant's score alone leaves the caller no corpus.
+    // Another owner's score alone leaves the caller no corpus.
     seed_score(
         &state,
         10,
-        Some("tenant-foreign"),
+        Some(program_job_support::FOREIGN_AGENT),
         "score-foreign",
         5.0,
         "human",
@@ -168,9 +169,9 @@ async fn journey() -> Observed {
     }
 }
 
-/// Another tenant's scores alone leave the caller no corpus, so the submit is
+/// Another owner's scores alone leave the caller no corpus, so the submit is
 /// refused; once the caller's own scores exist the job compiles a program and
-/// its result never names the other tenant's rows.
+/// its result never names the other owner's rows.
 // spec: MEDULLA-DECISION-ENGINE-R813.3
 #[test]
 fn scores_build_a_corpus_and_compile() {
@@ -185,7 +186,7 @@ fn scores_build_a_corpus_and_compile() {
     );
     assert!(
         !observed.draft_text.contains("score-foreign"),
-        "another tenant's score reached the job: {}",
+        "another owner's score reached the job: {}",
         observed.draft_text
     );
 }

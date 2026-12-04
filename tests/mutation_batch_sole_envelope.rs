@@ -63,6 +63,16 @@ const REPLAYS_PER_MEMBER: usize = 50;
 const SECRET: &str = "sole-envelope-replay-secret";
 const GRAPH: &str = "soleenvelope";
 
+/// Install the key-value store the `kvput` member writes through, under the state's directory
+/// (the served profile wires one at startup; a bare test state has none).
+async fn install_kv(state: &test_support::SharedState, dir: &str) {
+    use medulla_server_blob::kv::KvStateExt;
+    let kv = std::sync::Arc::new(
+        medulla_server_blob::kv::KvStore::open(Some(dir)).expect("open the kv store"),
+    );
+    state.write().await.set_kv_store(Some(kv));
+}
+
 fn signed(id: u64, method: Method, nonce: &str, key: &str) -> Request {
     common::signed_request_with_key(SECRET, id, GRAPH, method, nonce, key)
 }
@@ -223,6 +233,7 @@ async fn every_store_member_replays_its_terminal_outcome_across_restart() {
         Some(backend.clone()),
         Some(series.clone()),
     );
+    install_kv(&state, &dir_s).await;
     let created = send(
         &state,
         signed(
@@ -269,10 +280,12 @@ async fn every_store_member_replays_its_terminal_outcome_across_restart() {
         Some(backend.clone()),
         Some(series),
     );
+    install_kv(&state, &dir_s).await;
     backend
         .load_catalog(&state)
         .await
         .expect("recover the durable catalog");
+    test_support::install_read_through(&state, backend.clone()).await;
     // The first-round keys are replayed after the restart under yet another fresh nonce.
     for (index, (label, method, read)) in members().into_iter().enumerate() {
         let key = format!("sole-envelope-{label}-live-key");
@@ -331,10 +344,11 @@ async fn replay_answers_within_the_latency_and_allocation_budget() {
     let state = test_support::state_with_tsdb(
         SECRET,
         common::current_isolation(),
-        Some(dir_s),
+        Some(dir_s.clone()),
         Some(backend),
         Some(series),
     );
+    install_kv(&state, &dir_s).await;
     let created = send(
         &state,
         signed(

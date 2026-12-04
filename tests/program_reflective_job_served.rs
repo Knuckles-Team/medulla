@@ -245,7 +245,7 @@ fn front_inputs_refuse_with_stable_codes() {
         runtime.block_on(async {
             let directory = tempfile::tempdir().expect("private persistence");
             let state = program_job_support::redb_state(directory.path());
-            let candidate = "eg:program_candidate:00";
+            let candidate = "eg:program_candidate:0000000000000000";
             let benchmarked = |count: usize| {
                 sized_program_request(
                     "refuse",
