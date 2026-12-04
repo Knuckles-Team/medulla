@@ -382,7 +382,7 @@ fn single_row(response: &Response) -> (String, std::collections::BTreeMap<String
 #[cfg(feature = "numeric")]
 #[tokio::test]
 async fn evaluate_rule_stage_serves_recurrence_with_inputs() {
-    use medulla_numeric::business::rule_spec;
+    use medulla_numeric_business::business::rule_spec;
 
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let state = test_state();

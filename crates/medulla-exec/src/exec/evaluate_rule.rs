@@ -11,16 +11,16 @@
 use std::collections::BTreeMap;
 
 use medulla_graph_core::graph::props_carry_label;
-use medulla_numeric::business::phrase_policy::{self, Phrase, Policy};
-use medulla_numeric::business::reconcile::{Fee, Node, Refund, Sets};
-use medulla_numeric::business::recurrence::HolidayCalendar;
-use medulla_numeric::business::registry::{self, RuleInputs};
-use medulla_numeric::business::reorder::{OpenLine, Sale, Stock};
-use medulla_numeric::business::rule_spec::{
+use medulla_numeric_business::business::phrase_policy::{self, Phrase, Policy};
+use medulla_numeric_business::business::reconcile::{Fee, Node, Refund, Sets};
+use medulla_numeric_business::business::recurrence::HolidayCalendar;
+use medulla_numeric_business::business::registry::{self, RuleInputs};
+use medulla_numeric_business::business::reorder::{OpenLine, Sale, Stock};
+use medulla_numeric_business::business::rule_spec::{
     self, InputRef, RuleKind, RuleRefusal, RuleSpec, RULE_DIGEST_MISMATCH, RULE_INPUT_INVALID,
     RULE_NOT_FOUND, RULE_PARAMETERS_INVALID,
 };
-use medulla_numeric::business::threshold::DataPoint;
+use medulla_numeric_business::business::threshold::DataPoint;
 use medulla_query_types::rule_expr::EvaluateRuleOp;
 use serde_json::{Map, Value};
 

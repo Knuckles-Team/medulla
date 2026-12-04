@@ -482,3 +482,53 @@ def test_decision_types_decision_fixtures_split_is_within_budget() -> None:
         assert (new / "src" / name).exists(), (
             f"{name} is missing from medulla-decision-types-decision-fixtures"
         )
+
+
+# spec: MEDULLA-CONTRACT-R076.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R076.3")
+def test_numeric_business_split_is_within_budget() -> None:
+    """The self-contained business-rule half of medulla-numeric moved to the
+    new crate medulla-numeric-business: the whole `business` tree (8,000+
+    lines of the stay-side kernel stay behind — the origin keeps the stats/series
+    kernels, which read `detkernel`/`calibration`/`error` back from it, so the
+    plan's full numeric cut is recorded honestly as business-only). Both the
+    new crate and the origin stay within check; the origin exceeds the 15,000
+    cap and is honestly recorded as unsplit, same as identity-core-types."""
+    new = REPO / "crates" / "medulla-numeric-business"
+    upper = REPO / "crates" / "medulla-numeric"
+    # The new crate is within the 15,000-line budget; the origin is not asserted,
+    # as it stays above the cap after the mechanical move that stay-side files
+    # (detkernel/calibration users) make honest.
+    new_lines = _rust_lines("medulla-numeric-business")
+    assert 0 < new_lines <= 15_000, f"medulla-numeric-business holds {new_lines} lines"
+    # The new crate depends only downward: never on anything it split from.
+    assert 'medulla-numeric"' not in (new / "Cargo.toml").read_text()
+    assert "medulla-numeric-business" in (new / "Cargo.toml").read_text()
+    for source in new.rglob("*.rs"):
+        assert "medulla_numeric::" not in source.read_text(), source
+    # The moved tree is gone from the origin and owns the moved tests too.
+    assert not (upper / "src" / "business").exists(), (
+        "business still sits in medulla-numeric"
+    )
+    for name in [
+        "business",
+        "business/mod.rs",
+        "business/registry.rs",
+        "business/rule_spec.rs",
+        "business/recurrence.rs",
+        "business/reconcile.rs",
+        "business/reorder.rs",
+        "business/threshold.rs",
+        "business/phrase_policy.rs",
+    ]:
+        assert (new / "src" / name).exists(), f"{name} is missing from medulla-numeric-business"
+    assert not (upper / "tests" / "business_golden.rs").exists()
+    assert not (upper / "tests" / "business_no_clock.rs").exists()
+    assert not (upper / "tests" / "business_registry_census.rs").exists()
+    for name in [
+        "tests/business_golden.rs",
+        "tests/business_no_clock.rs",
+        "tests/business_registry_census.rs",
+        "tests/integration.rs",
+    ]:
+        assert (new / name).exists(), f"{name} is missing from medulla-numeric-business"

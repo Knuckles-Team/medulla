@@ -342,6 +342,7 @@ units = [
   "medulla-ingest",
   "medulla-lake",
   "medulla-numeric",
+  "medulla-numeric-business",
   "medulla-observe",
   "medulla-packs",
   "medulla-parity",

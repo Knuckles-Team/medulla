@@ -75,6 +75,7 @@ medulla-finance-types = { path = "../medulla-finance-types", optional = true }
 medulla-server = { path = "../medulla-server", features = ["test-support"] }
 
 medulla-numeric = { path = "../medulla-numeric", optional = true }
+medulla-numeric-business = { path = "../medulla-numeric-business", optional = true }
 
 
 medulla-graphql = { path = "../medulla-graphql", optional = true }
@@ -85,7 +86,7 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 
 [features]
-numeric = ["query", "dep:medulla-numeric", "medulla-server/numeric", "medulla-h-query-read/numeric", "medulla-exec/numeric", "medulla-uql/numeric", "medulla-served-test-harness/numeric"]
+numeric = ["query", "dep:medulla-numeric", "dep:medulla-numeric-business", "medulla-server/numeric", "medulla-h-query-read/numeric", "medulla-exec/numeric", "medulla-uql/numeric", "medulla-served-test-harness/numeric"]
 obs = ["medulla-server-router/obs", "dep:medulla-server-obs", "medulla-server-obs/obs", "tsdb", "medulla-served-test-harness/obs"]
 promql = ["medulla-server-router/promql", "medulla-server-obs/promql", "obs", "medulla-served-test-harness/promql"]
 modality-serving = ["medulla-server/modality-serving", "medulla-served-test-harness/modality-serving"]

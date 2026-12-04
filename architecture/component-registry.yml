@@ -1583,9 +1583,11 @@ components:
     contract_state: unknown_not_inventory_complete
     owned_crates:
       - "medulla-numeric"
+      - "medulla-numeric-business"
       - "medulla-ann"
     owned_source_roots:
       - "crates/medulla-numeric/src/cluster"
+      - "crates/medulla-numeric-business/src/business"
       - "crates/medulla-numeric/src/complex.rs"
       - "crates/medulla-numeric/src/contract.rs"
       - "crates/medulla-numeric/src/elementwise.rs"
