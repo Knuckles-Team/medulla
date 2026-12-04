@@ -1023,7 +1023,7 @@ impl EngineBackend {
         sql: &str,
     ) -> PgWireResult<Vec<FieldInfo>> {
         match medulla_sql_lang::sql::classify::classify(sql) {
-            Ok(StatementKind::Read) => {
+            Ok(StatementKind::Read | StatementKind::Explain) => {
                 // Derive the schema from a PROBE form (WHERE/LIMIT dropped) so the
                 // engine's schema-on-read path always sees rows — a filtered query
                 // matching ZERO rows can otherwise lose its column schema, which would
@@ -1924,7 +1924,9 @@ impl ExtendedQueryHandler for EngineBackend {
         // MEDULLA-DURABLE-KERNEL-R035.5: the statement's cancellation scope.
         let statement = cancel::StatementCancel::begin(&self.session);
         let outcome = match cached_kind {
-            Ok(StatementKind::Read) => self.session.execute_read(&sql).await,
+            Ok(StatementKind::Read | StatementKind::Explain) => {
+                self.session.execute_read(&sql).await
+            }
             _ => self.session.execute(&sql).await,
         };
         statement.finish();

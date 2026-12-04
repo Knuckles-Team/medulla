@@ -355,7 +355,8 @@ fn placeholder_values(query: &StoredQuery) -> BTreeMap<String, Value> {
 fn check_text(language: StoredQueryLanguage, text: &str) -> Result<(), StoredQueryRefusal> {
     match language {
         StoredQueryLanguage::Sql => match medulla_sql_lang::sql::classify::classify(text) {
-            Ok(medulla_sql_lang::sql::classify::StatementKind::Read) => Ok(()),
+            Ok(medulla_sql_lang::sql::classify::StatementKind::Read)
+            | Ok(medulla_sql_lang::sql::classify::StatementKind::Explain) => Ok(()),
             Ok(_) => Err(refuse(
                 STORED_QUERY_INVALID,
                 "a stored sql query must be a read statement",

@@ -283,7 +283,13 @@ pub async fn handle_sql(
         params_msgpack,
     };
     match medulla_sql_lang::sql::classify::classify(&query) {
-        Ok(kind) if !matches!(kind, medulla_sql_lang::sql::classify::StatementKind::Read) => {
+        Ok(kind)
+            if !matches!(
+                kind,
+                medulla_sql_lang::sql::classify::StatementKind::Read
+                    | medulla_sql_lang::sql::classify::StatementKind::Explain
+            ) =>
+        {
             Ok(exec_sql_write(
                 req_id,
                 SqlWriteScope {

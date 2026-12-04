@@ -21,8 +21,8 @@ use super::StatementKind;
 pub(super) fn classify_dml_or_query(stmt: &Statement) -> Option<Result<StatementKind, String>> {
     match stmt {
         Statement::Query(_) => Some(super::classify_query_stmt(stmt)),
-        Statement::Explain { .. }
-        | Statement::ShowVariable { .. }
+        Statement::Explain { .. } => Some(Ok(StatementKind::Explain)),
+        Statement::ShowVariable { .. }
         | Statement::ShowColumns { .. }
         | Statement::ShowTables { .. } => Some(Ok(StatementKind::Read)),
         Statement::Insert(insert) => Some(super::classify_any_insert(insert)),

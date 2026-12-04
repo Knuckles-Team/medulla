@@ -2639,7 +2639,7 @@ impl WireSession {
         in_txn: bool,
     ) -> WireResult<WireOutcome> {
         match kind {
-            StatementKind::Read => {
+            StatementKind::Read | StatementKind::Explain => {
                 let result = self.run_read(graph, sql.to_string()).await?;
                 Ok(WireOutcome::Rows(result))
             }
@@ -5735,9 +5735,9 @@ impl WireSession {
         let access = match kind {
             // A `GRAPH_TABLE` statement is a read over base relations, and is
             // authorized exactly like any other read.
-            StatementKind::Read | StatementKind::GraphTableReadRequiresCatalogAdmission(_) => {
-                AccessLevel::Read
-            }
+            StatementKind::Read
+            | StatementKind::Explain
+            | StatementKind::GraphTableReadRequiresCatalogAdmission(_) => AccessLevel::Read,
             _ => AccessLevel::Write,
         };
         self.check_access(graph, access).await
@@ -6136,7 +6136,7 @@ impl WireSession {
         // so they observe the txn's own buffered writes.
         let in_txn = self.in_txn();
 
-        if in_txn && matches!(kind, StatementKind::Read) {
+        if in_txn && matches!(kind, StatementKind::Read | StatementKind::Explain) {
             self.track_serializable_predicate_read(&graph, sql).await;
         }
 
