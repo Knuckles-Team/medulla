@@ -109,7 +109,7 @@ async fn resolve_dataset_with(
     uris: &DatasetUris<'_>,
     query: &str,
     attempts: usize,
-    between_collects: &dyn Fn(),
+    between_collects: &(dyn Fn() + Sync),
 ) -> Result<Option<ResolvedDataset>, String> {
     if uris.default.is_empty() && uris.named.is_empty() && !mentions_dataset(query) {
         return Ok(None);
@@ -155,7 +155,7 @@ async fn snapshot_once(
     state: &Arc<RwLock<ServerState>>,
     caller: &str,
     names: &[String],
-    between_collects: &dyn Fn(),
+    between_collects: &(dyn Fn() + Sync),
 ) -> Result<Option<Vec<(String, GraphView)>>, String> {
     #[cfg(not(feature = "security"))]
     let _ = caller;
