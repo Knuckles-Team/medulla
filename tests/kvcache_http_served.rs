@@ -296,6 +296,7 @@ async fn promotions(addr: &str) -> u64 {
     tiers(addr).await["promotions"].as_u64().unwrap()
 }
 
+// spec: MEDULLA-DURABLE-KERNEL-R083.9
 // spec: MEDULLA-DURABLE-KERNEL-R083.9.8
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn attention_report_promotes_q8_renditions_and_serves_each_precision() {
