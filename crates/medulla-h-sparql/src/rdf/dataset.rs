@@ -284,7 +284,7 @@ mod tests {
             .expect("readable graphs resolve")
             .expect("a dataset");
         assert_eq!(readable.graphs.len(), 2);
-        assert_eq!(resolve(Vec::new()).await.expect("no names").is_none(), true);
+        assert!(resolve(Vec::new()).await.expect("no names").is_none());
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R746.1

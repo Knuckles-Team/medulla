@@ -55,6 +55,8 @@ async fn served() -> test_support::SharedState {
         Method::AddTriples {
             turtle: MACHINES.to_string(),
             ntriples: String::new(),
+            nquads: String::new(),
+            trig: String::new(),
         },
     )
     .await;

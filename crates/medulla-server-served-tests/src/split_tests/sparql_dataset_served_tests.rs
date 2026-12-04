@@ -202,7 +202,7 @@ async fn two_writers_between_graphs_never_split_one_query_snapshot() {
         answered += 1;
     }
     stop.store(true, Ordering::Relaxed);
-    writer.join().expect("writer ends");
+    medulla_kernel::test_rendezvous::join_bounded(writer, "dataset writer");
     assert!(answered > 0, "no query answered");
 }
 

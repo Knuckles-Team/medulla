@@ -259,6 +259,7 @@ mod forecast_served {
             offset: archive.len() as u64,
             length: bytes.len() as u64,
             sha256: Digest256::from_bytes(Sha256::digest(bytes).into()),
+            chunks: Vec::new(),
         };
         archive.extend_from_slice(bytes);
         section
@@ -315,7 +316,7 @@ mod forecast_served {
                 length: archive.len() as u64,
                 sha256: Digest256::from_bytes(Sha256::digest(&archive).into()),
             },
-            entries: BoundedVec::new(vec![resource]).unwrap(),
+            pages: Vec::new(),
             producer: PackProducer {
                 name: "finance-r902-test".to_string(),
                 version: "1".to_string(),
@@ -330,6 +331,7 @@ mod forecast_served {
             },
             pack_digest: Digest256::from_bytes([0; 32]),
         };
+        index.set_entries(vec![resource]).unwrap();
         index.pack_digest =
             medulla_catalog_types::connector_pack::digest::pack_digest(&index).unwrap();
         (index, archive)

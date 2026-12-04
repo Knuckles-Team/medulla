@@ -354,6 +354,8 @@ async fn import_and_export(native: &mut Native, graph: &str) -> String {
                 Method::AddTriples {
                     turtle: String::new(),
                     ntriples: batch,
+                    nquads: String::new(),
+                    trig: String::new(),
                 },
             )
             .await;
@@ -1063,6 +1065,8 @@ async fn p4_restore_and_p5_schema() {
                 Method::AddTriples {
                     turtle: String::new(),
                     ntriples: batch,
+                    nquads: String::new(),
+                    trig: String::new(),
                 },
             )
             .await;
@@ -1075,6 +1079,8 @@ async fn p4_restore_and_p5_schema() {
             Method::AddTriples {
                 turtle: String::new(),
                 ntriples: last.clone(),
+                nquads: String::new(),
+                trig: String::new(),
             },
             None,
         )
@@ -1104,6 +1110,8 @@ async fn p4_restore_and_p5_schema() {
             Method::AddTriples {
                 turtle: String::new(),
                 ntriples: last,
+                nquads: String::new(),
+                trig: String::new(),
             },
         )
         .await;

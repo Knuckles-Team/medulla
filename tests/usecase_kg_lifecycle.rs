@@ -125,6 +125,8 @@ async fn inline_typed_validation_never_writes_to_the_request_graph() {
         Method::AddTriples {
             turtle: "<http://ex/live> a <http://ex/Sensor> .".into(),
             ntriples: String::new(),
+            nquads: String::new(),
+            trig: String::new(),
         },
     )
     .await;
