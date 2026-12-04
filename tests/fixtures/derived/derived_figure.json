@@ -1,0 +1,17 @@
+{
+  "document_id": "<document_id>",
+  "file_sha256": "d8c8c8d45b8d698f317f64ebe32a1da17cc93a1dd4f2a457acea1e7c8adbf8a6",
+  "items": [
+    {
+      "unit_id": "d8c8c8d45b8d698f:0:0",
+      "text": "A line chart rising from left to right.",
+      "derivation": "vision_description",
+      "model": {
+        "model_id": "recorded-vision",
+        "model_revision": "2026-12",
+        "prompt_digest": null
+      },
+      "confidence": 0.88
+    }
+  ]
+}

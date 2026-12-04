@@ -317,6 +317,8 @@ fn atom(id: &str, text: &str, provenance: &str) -> KnowledgeAtom {
         text: text.into(),
         provenance_key: provenance.into(),
         tenant: "t1".into(),
+        chunk: None,
+        derived: None,
     }
 }
 

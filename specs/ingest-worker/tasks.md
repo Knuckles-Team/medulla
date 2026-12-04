@@ -191,3 +191,5 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T176 MEDULLA-INGEST-WORKER-R922.4 Refusal: derived batches that do not match a listed unit.
 - [ ] T177 MEDULLA-INGEST-WORKER-R922.5 Evidence: derived text is marked everywhere it is read.
 - [ ] T178 MEDULLA-INGEST-WORKER-R922.6 Hot-path proof: a scanned page and a figure become derived atoms through the wire.
+- [ ] T179 MEDULLA-INGEST-WORKER-R922.7 Evidence: `CorpusRetrieve` passages mark derived text.
+- [ ] T180 MEDULLA-INGEST-WORKER-R922.8 Machine: the document text state.

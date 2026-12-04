@@ -160,7 +160,15 @@ closed_error_codes! {
         ChangeBatchTooLarge => "CHANGE_BATCH_TOO_LARGE",
         ChangeBatchUnavailableUnderPlacement => "CHANGE_BATCH_UNAVAILABLE_UNDER_PLACEMENT",
         ChunkConfigInvalid => "CHUNK_CONFIG_INVALID",
+        /// MEDULLA-INGEST-WORKER-R920.5: one list item, table row or code block over `ingest.chunk_hard_max_bytes`.
+        ChunkUnitTooLarge => "CHUNK_UNIT_TOO_LARGE",
         CommitQueueFull => "COMMIT_QUEUE_FULL",
+        /// MEDULLA-INGEST-WORKER-R922.4: a derived batch for an absent document, another tenant's document or a different file digest.
+        DerivedDocumentUnknown => "DERIVED_DOCUMENT_UNKNOWN",
+        /// MEDULLA-INGEST-WORKER-R922.4: a derived item whose unit the document did not list.
+        DerivedUnitUnknown => "DERIVED_UNIT_UNKNOWN",
+        /// MEDULLA-INGEST-WORKER-R922.4: a derived item with no named model.
+        DerivedProvenanceMissing => "DERIVED_PROVENANCE_MISSING",
         /// MEDULLA-OBJECT-STORAGE-BACKEND-R003: the local copy of a graph is ahead of the
         /// object-store root's `HEAD`; the open refuses and nothing is purged.
         ObjectLocalAhead => "OBJECT_LOCAL_AHEAD",

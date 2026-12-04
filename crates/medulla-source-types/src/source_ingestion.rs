@@ -528,6 +528,10 @@ pub struct SourceIngestionReceipt {
     /// (MEDULLA-INGEST-WORKER-R702.4). Observation evidence: not part of the receipt digest.
     #[serde(default)]
     pub documents: crate::source_document::DocumentReport,
+    /// The visual units the batch's documents list for the worker, at most
+    /// [`crate::source_document::MAX_RECEIPT_VISUAL_UNITS`] in all (MEDULLA-INGEST-WORKER-R922.3).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub visual: Vec<crate::source_document::DocumentVisualUnits>,
     /// Papers refused by their identity, receipt or provenance checks
     /// (MEDULLA-MEDIA-VOCAB-R002.5.5). Observation evidence: not part of the receipt digest.
     #[serde(default)]
