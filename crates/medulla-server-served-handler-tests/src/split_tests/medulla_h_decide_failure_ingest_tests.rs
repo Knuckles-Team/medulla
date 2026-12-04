@@ -28,7 +28,7 @@ async fn dispatch(h: &Harness, method: Method) -> Response {
                 method,
                 trace_id: None,
             },
-            VerifiedRequestContext::verified_for_test_with_scopes("decider", TENANT, &["*"]),
+            VerifiedRequestContext::verified_for_test_with_scopes_unique("decider", TENANT, &["*"]),
         ),
     )
     .await

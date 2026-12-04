@@ -365,7 +365,13 @@ fn validate_identifier(value: &str, max_bytes: usize, label: &str) -> Result<(),
     // filesystem form the scan looked for (`/home/`, `/users/`, `/mnt/`, `file://`)
     // contains a `/` -- so an address-shaped value is the one case left to close here.
     // Enforcing it at the constructor covers every persisted identity, not just the
-    // ones that happen to travel inside a ChangeEnvelope.
+    // ones that happen to travel inside a ChangeEnvelope. An absolute-IRI graph name is
+    // checked by `validate_iri_name`, where `@` is legal userinfo (MEDULLA-FEDERATED-QUERY-R750).
+    if value.contains('@') {
+        return Err(format!(
+            "{label} must not contain address-shaped text (persistence privacy policy)"
+        ));
+    }
     Ok(())
 }
 

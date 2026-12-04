@@ -80,7 +80,14 @@ pub async fn dispatch_data_product_methods(
                         .await
                         {
                             Ok(()) => Ok(done),
-                            Err(refusal) => Err(refusal),
+                            // MEDULLA-TYPED-PACKS-R108.3: the product committed, so a failed
+                            // emit is logged and counted, never reported as a failure; the
+                            // replayed request emits the nodes again.
+                            Err(refusal) => {
+                                medulla_kernel::metrics::process().catalog_emit_failed();
+                                tracing::error!(target: "medulla::catalog", %refusal, "catalog emit failed after the record committed");
+                                Ok(done)
+                            }
                         }
                     }
                     Err(refusal) => Err(refusal),

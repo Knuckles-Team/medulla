@@ -702,7 +702,7 @@ mod tests {
     #[test]
     fn sparql_dataset_fields_default_empty_and_round_trip() {
         let old: Method =
-            serde_json::from_str(r#"{"Sparql":{"query":"SELECT * WHERE { ?s ?p ?o }"}}"#)
+            serde_json::from_str(r#"{"method":"Sparql","params":{"query":"SELECT * WHERE { ?s ?p ?o }"}}"#)
                 .expect("a request without the dataset fields still decodes");
         let Method::Sparql {
             default_graph_uris,
@@ -719,7 +719,7 @@ mod tests {
         assert!(!encoded.contains("named_graph_uris"), "{encoded}");
 
         let named: Method = serde_json::from_str(
-            r#"{"Sparql":{"query":"ASK {}","default_graph_uris":["http://ex/a#frag%2F"],"named_graph_uris":["http://ex/b"]}}"#,
+            r#"{"method":"Sparql","params":{"query":"ASK {}","default_graph_uris":["http://ex/a#frag%2F"],"named_graph_uris":["http://ex/b"]}}"#,
         )
         .expect("a request with the dataset fields decodes");
         let again: Method = serde_json::from_str(&serde_json::to_string(&named).expect("encodes"))

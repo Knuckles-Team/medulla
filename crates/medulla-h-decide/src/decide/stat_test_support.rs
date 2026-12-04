@@ -136,6 +136,21 @@ impl Harness {
                 )
                 .unwrap();
         }
+        // Every graph write is an authoritative MutationBatch commit, which refuses without a
+        // persistence backend (`authoritative MutationBatch commit requires a persistence
+        // backend`): the harness opens one beside its agent library, as a served engine does.
+        #[cfg(feature = "redb")]
+        {
+            let graph_dir = dir.path().join("graph-store");
+            std::fs::create_dir_all(&graph_dir).unwrap();
+            server.persistence = Some(Arc::new(
+                medulla_persistence::redb_backend::RedbBackend::open(
+                    graph_dir.to_string_lossy().into_owned(),
+                    16,
+                )
+                .unwrap(),
+            ));
+        }
         let state = Arc::new(RwLock::new(server));
         let store = state.write().await.ensure_agent_library().unwrap();
         Self {

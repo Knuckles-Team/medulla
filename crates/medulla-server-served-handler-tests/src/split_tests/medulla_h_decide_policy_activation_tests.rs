@@ -38,7 +38,7 @@ async fn dispatch_as(h: &Harness, tenant: &str, method: Method) -> Response {
                 method,
                 trace_id: None,
             },
-            VerifiedRequestContext::verified_for_test_with_scopes(
+            VerifiedRequestContext::verified_for_test_with_scopes_unique(
                 "decider",
                 tenant,
                 &[

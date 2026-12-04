@@ -480,6 +480,25 @@ impl VerifiedRequestContext {
         )
     }
 
+    /// As [`Self::verified_for_test_with_scopes`] under an idempotency key of its own: a fixture
+    /// that issues several writes of one method tag through helper calls gets a distinct key per
+    /// context, so the second write is a new operation, not a conflicting replay of the first.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn verified_for_test_with_scopes_unique(
+        agent_id: &str,
+        tenant: &str,
+        scopes: &[&str],
+    ) -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let attempt = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Self::verified_for_test_with_scopes_and_idempotency_key(
+            agent_id,
+            tenant,
+            scopes,
+            &format!("test:{agent_id}:{attempt}"),
+        )
+    }
+
     /// As [`Self::verified_for_test_with_scopes`] with an explicit IDEMPOTENCY KEY, for a
     /// fixture that issues several requests of the same method tag under one identity: the
     /// shared `test:{agent_id}` key would make the second a conflicting replay of the first.

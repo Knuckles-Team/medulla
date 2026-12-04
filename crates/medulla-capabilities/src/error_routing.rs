@@ -2783,6 +2783,8 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
     // article version rule on the RDF write route.
     if id == "AddTriples" {
         codes.extend([
+            // MEDULLA-FEDERATED-QUERY-R740.1: an oversized body refuses before it is parsed.
+            "RDF_BODY_TOO_LARGE",
             "UNRESOLVED_REFERENCE",
             "RESOURCE_UNOWNED",
             "LINEAGE_EDGE_UNPAIRED",

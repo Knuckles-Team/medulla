@@ -80,10 +80,12 @@ fn targets(node_type: &str) -> Vec<EntityClass> {
 #[test]
 fn the_ontology_decides_which_node_types_bind() {
     // Subsumption in infrastructure-v1, not a list: K8sService/SwarmService ⊑
-    // Service, Deployment ⊑ Workload.
+    // Service, DeploymentWorkload ⊑ Workload (MEDULLA-TYPED-PACKS-R105.10.3: the class name
+    // `Deployment` belongs to the SDLC rollout, a Process, which binds nothing).
     assert_eq!(targets("K8sService"), [EntityClass::Service]);
     assert_eq!(targets("SwarmService"), [EntityClass::Service]);
-    assert_eq!(targets("Deployment"), [EntityClass::Deployment]);
+    assert_eq!(targets("DeploymentWorkload"), [EntityClass::Deployment]);
+    assert!(targets("Deployment").is_empty());
     assert_eq!(
         targets("https://knuckles-team.github.io/ontology/infrastructure#K8sService"),
         [EntityClass::Service]
@@ -124,7 +126,7 @@ fn fleet_core() -> GraphCore {
         ),
         node(
             "deploy:shop/cart",
-            json!({"type": "Deployment", "resolution_keys":
+            json!({"type": "DeploymentWorkload", "resolution_keys":
                    {"k8s.namespace.name": "shop", "k8s.deployment.name": "cart"}}),
         ),
         node(
