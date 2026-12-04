@@ -1547,7 +1547,9 @@ jobs:
   pr-scope:
     name: PR scope
     if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    timeout-minutes: 5
+    # The first step that runs cargo builds the xtask crate cold on a hosted runner; with dependencies at
+    # opt-level 1 that exceeded the old 5 minutes and cancelled the whole gate.
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 10 || 60 }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
