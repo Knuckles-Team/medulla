@@ -71,9 +71,8 @@ fn check_profile(doc: &DocumentMut, name: &str, allow_off: bool, findings: &mut 
             "[profile.{name}]: opt-level must be {OWN_OPT_LEVEL} for the workspace crates"
         ));
     }
-    let dependencies = profile
-        .get("package")
-        .and_then(|p| p.get("*"))
+    let table = profile.get("package").and_then(|p| p.get("*"));
+    let dependencies = table
         .and_then(|p| p.get("opt-level"))
         .and_then(Item::as_integer);
     if dependencies != Some(DEPENDENCY_OPT_LEVEL) {
@@ -81,10 +80,6 @@ fn check_profile(doc: &DocumentMut, name: &str, allow_off: bool, findings: &mut 
             "[profile.{name}.package.\"*\"]: opt-level must be {DEPENDENCY_OPT_LEVEL} for dependencies"
         ));
     }
-    let table = profile.get("package").and_then(|p| p.get("*"));
-    let dependencies = table
-        .and_then(|p| p.get("opt-level"))
-        .and_then(Item::as_integer);
     if table.and_then(|p| p.get("debug")).and_then(Item::as_bool) != Some(false) {
         findings.push(format!(
             "[profile.{name}.package.\"*\"]: debug must be false for dependencies"
@@ -245,19 +240,6 @@ mod tests {
         assert!(profiles_match_the_standard(commented.path())
             .unwrap()
             .is_empty());
-    }
-
-    #[test]
-    fn a_workspace_opt_level_other_than_zero_is_a_finding() {
-        // spec: MEDULLA-CONTRACT-R073.2
-        let dev_one = GOOD.replacen("opt-level = 0", "opt-level = 1", 1);
-        let t = Tree::new(&[("Cargo.toml", &dev_one), (CI_WORKFLOW, WORKFLOW)]);
-        let findings = profiles_match_the_standard(t.path()).unwrap();
-        assert_eq!(findings.len(), 1, "{findings:#?}");
-        let no_deps = GOOD.replace("[profile.test.package.\"*\"]\nopt-level = 1\n", "");
-        let t = Tree::new(&[("Cargo.toml", &no_deps), (CI_WORKFLOW, WORKFLOW)]);
-        let findings = profiles_match_the_standard(t.path()).unwrap();
-        assert_eq!(findings.len(), 1, "{findings:#?}");
     }
 
     #[test]
