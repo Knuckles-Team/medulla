@@ -1158,8 +1158,10 @@ components:
     contract_state: unknown_not_inventory_complete
     owned_crates:
       - "medulla-transaction"
+      - "medulla-transaction-occ"
       - "medulla-storage"
     owned_source_roots:
+      - "crates/medulla-transaction-occ/src/occ.rs"
       - "crates/medulla-transaction/src/admission.rs"
       - "crates/medulla-transaction/src/admitted.rs"
       - "crates/medulla-transaction/src/commit.rs"

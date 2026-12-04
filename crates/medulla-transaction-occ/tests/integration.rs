@@ -1,4 +1,4 @@
-use medulla_transaction::occ::{disjoint, CommittedWrites, KeyRange, TxnConflict, TxnFootprint};
+use medulla_transaction_occ::occ::{disjoint, CommittedWrites, KeyRange, TxnConflict, TxnFootprint};
 
 fn key(table: &str, k: &str) -> KeyRange {
     KeyRange::point(table, k.as_bytes())
