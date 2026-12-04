@@ -146,6 +146,14 @@ pub fn install_state_seams(state: &ServerState) {
         std::sync::Arc::new(medulla_h_decide::decide::stat_decide::ConflictDeciderSeam),
     );
 
+    // The entailment authority: the materialization status of a graph's entailments
+    // (MEDULLA-UNIFIED-DATA-PLANE-R796.1).
+    #[cfg(feature = "epistemic-tms")]
+    let _ = medulla_server_api::api::entailment_authority::install_entailment_authority(
+        &state.seams,
+        std::sync::Arc::new(EntailmentSeam),
+    );
+
     // Drift monitors: the Discover signal source and the write observer.
     #[cfg(feature = "decide")]
     let _ = medulla_h_decide_base::decide::drift_registry::install();
@@ -250,4 +258,31 @@ pub fn new_state_for_test(
 #[cfg(any(test, feature = "test-support"))]
 pub async fn install_seams_on(state: &std::sync::Arc<tokio::sync::RwLock<ServerState>>) {
     install_seams(&*state.read().await, state);
+}
+
+/// Reads the materialization status from the reasoning projection.
+#[cfg(feature = "epistemic-tms")]
+struct EntailmentSeam;
+
+#[cfg(feature = "epistemic-tms")]
+impl medulla_server_api::api::entailment_authority::EntailmentAuthority for EntailmentSeam {
+    fn is_stale<'a>(
+        &'a self,
+        persist_dir: Option<&'a str>,
+        graph: &'a str,
+    ) -> medulla_server_api::api::reentry::SeamFuture<'a, Result<bool, String>> {
+        Box::pin(async move {
+            match medulla_h_retrieve::reasoning_projection::stale_materializations(
+                persist_dir,
+                graph,
+            )
+            .await
+            {
+                Ok((stale, _)) => Ok(!stale.is_empty()),
+                // A graph no reasoning pass has projected holds no materialization.
+                Err(error) if error == "reasoning projection is not initialized" => Ok(false),
+                Err(error) => Err(error),
+            }
+        })
+    }
 }

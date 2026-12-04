@@ -120,39 +120,80 @@ async fn try_handle_rdf(
             ntriples,
             nquads,
             trig,
-        } => Some(
-            super::triples::handle_add_triples(
-                req_id,
-                graph_name,
-                core,
-                read_authority,
-                turtle.clone(),
-                ntriples.clone(),
-                nquads.clone(),
-                trig.clone(),
+        } => {
+            #[cfg(feature = "shacl")]
+            let entailments =
+                match medulla_server_api::icv_guard::resolve_entailments(state, core, graph_name)
+                    .await
+                {
+                    Ok(entailments) => entailments,
+                    Err(error) => return Some(Response::err(req_id, error)),
+                };
+            Some(
+                super::triples::handle_add_triples(
+                    req_id,
+                    graph_name,
+                    core,
+                    read_authority,
+                    turtle.clone(),
+                    ntriples.clone(),
+                    nquads.clone(),
+                    trig.clone(),
+                    #[cfg(feature = "shacl")]
+                    entailments,
+                )
+                .await,
             )
-            .await,
-        ),
+        }
         Method::GetRdf => {
             let authority =
                 read_authority.expect("GetRdf must carry the universal served-read authority");
             let projected = authority.project_core(core);
             Some(super::triples::handle_get_rdf(req_id, graph_name, &projected).await)
         }
-        Method::RemoveTriples { turtle, ntriples } => Some(
-            super::triples::handle_remove_triples(
-                #[cfg(feature = "shacl")]
-                state,
-                req_id,
-                graph_name,
-                core,
-                turtle.clone(),
-                ntriples.clone(),
+        Method::RemoveTriples { turtle, ntriples } => {
+            #[cfg(feature = "shacl")]
+            let entailments =
+                match medulla_server_api::icv_guard::resolve_entailments(state, core, graph_name)
+                    .await
+                {
+                    Ok(entailments) => entailments,
+                    Err(error) => return Some(Response::err(req_id, error)),
+                };
+            Some(
+                super::triples::handle_remove_triples(
+                    #[cfg(feature = "shacl")]
+                    state,
+                    req_id,
+                    graph_name,
+                    core,
+                    turtle.clone(),
+                    ntriples.clone(),
+                    #[cfg(feature = "shacl")]
+                    entailments,
+                )
+                .await,
             )
-            .await,
-        ),
+        }
         Method::DropNamedGraph => {
-            Some(super::triples::handle_drop_named_graph(req_id, graph_name, core).await)
+            #[cfg(feature = "shacl")]
+            let entailments =
+                match medulla_server_api::icv_guard::resolve_entailments(state, core, graph_name)
+                    .await
+                {
+                    Ok(entailments) => entailments,
+                    Err(error) => return Some(Response::err(req_id, error)),
+                };
+            Some(
+                super::triples::handle_drop_named_graph(
+                    req_id,
+                    graph_name,
+                    core,
+                    #[cfg(feature = "shacl")]
+                    entailments,
+                )
+                .await,
+            )
         }
         _ => None,
     }

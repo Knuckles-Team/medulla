@@ -113,3 +113,55 @@ async def test_nquads_and_trig_split_into_their_graphs() -> None:
         assert await _objects(client, graph_b) == [f"<{EX}ob>"]
     finally:
         await client.close()
+
+
+CATALOG = "https://knuckles-team.github.io/ontology/catalog#"
+SKOS = "http://www.w3.org/2004/02/skos/core#"
+
+
+def _article(version: int) -> str:
+    asset = "urn:medulla:asset:resource:invoices"
+    domain = "urn:medulla:asset:domain:finance"
+    article = "article:onboarding"
+    return (
+        f"<{asset}> a <{CATALOG}DataResource> ;\n"
+        f'  <{SKOS}prefLabel> "invoices" .\n'
+        f"<{domain}> a <{CATALOG}BusinessDomain> .\n"
+        f"<{article}> a <{CATALOG}Article> ;\n"
+        f'  <{CATALOG}author> "usr:writer" ; <{CATALOG}articleVersion> {version} ;\n'
+        f'  <{CATALOG}articleStatus> "draft" ;\n'
+        f"  <{CATALOG}aboutAsset> <{asset}> ; <{CATALOG}inBusinessDomain> <{domain}> ."
+    )
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R752")
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R752.1")
+@pytest.mark.asyncio
+async def test_a_dataset_write_runs_the_catalog_guards_on_every_graph() -> None:
+    """Verifies MEDULLA-FEDERATED-QUERY-R752: an article written into a second graph at
+    a lower version refuses the whole body with the own-graph code, and the first
+    graph keeps what it held."""
+    run = uuid.uuid4().hex[:8]
+    graph_a, graph_b = (f"{EX}g/{run}/{name}" for name in "ab")
+    writer = f"catalog-dataset-writer-{run}"
+    _grant_write(writer, [graph_a, graph_b])
+    for graph in (graph_a, graph_b):
+        target = await _connect(graph, agent_id=writer)
+        try:
+            await target.rdf.icv_configure(SHAPES)
+        finally:
+            await target.close()
+    in_b = await _connect(graph_b, agent_id=writer)
+    client = await _connect(graph_a, agent_id=writer)
+    try:
+        await in_b.rdf.add_triples(turtle=_article(2))
+        trig = (
+            f"<{graph_a}> {{ <{EX}s1> <{EX}p> <{EX}oa> . }}\n"
+            f"<{graph_b}> {{ {_article(1)} }}\n"
+        )
+        with pytest.raises(EngineResponseError, match="ARTICLE_VERSION_INVALID"):
+            await client.rdf.add_triples(trig=trig)
+        assert await _objects(client, graph_a) == []
+    finally:
+        await in_b.close()
+        await client.close()

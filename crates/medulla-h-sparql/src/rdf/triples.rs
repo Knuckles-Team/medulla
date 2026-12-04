@@ -21,6 +21,7 @@ pub(super) async fn handle_add_triples(
     ntriples: String,
     nquads: String,
     trig: String,
+    #[cfg(feature = "shacl")] entailments: medulla_server_api::icv_guard::EntailmentFreshness,
 ) -> Response {
     #[cfg(not(feature = "shacl"))]
     return Response::err(
@@ -33,29 +34,24 @@ pub(super) async fn handle_add_triples(
         Err(e) => return Response::err(req_id, e),
     };
 
-    // MEDULLA-TYPED-PACKS-R108.4: refuse an orphan asset class or a marked person
-    // field the writer does not hold, and flag an ownerless asset node, before
-    // the write lands.
-    if let Err(refusal) = super::catalog_guard::guard_catalog_write(&mut triples, read_authority) {
-        return Response::err(req_id, refusal.to_string());
-    }
-
-    // MEDULLA-TYPED-PACKS-R108.13: an article never moves to a lower version, and a new
-    // article starts in draft.
-    if let Err(refusal) = super::catalog_guard::guard_article_versions(&triples, core) {
+    // MEDULLA-TYPED-PACKS-R108.4, R108.13, R108.16: the catalog guards, one function for every
+    // write path (see `guard_graph_write`).
+    if let Err(refusal) =
+        super::catalog_guard::guard_graph_write(&mut triples, core, read_authority)
+    {
         return Response::err(req_id, refusal);
     }
-
-    // MEDULLA-TYPED-PACKS-R108.16: an article's described-asset ranking text is a node property
-    // written with the article or with the asset it describes.
-    super::catalog_guard::materialize_described_best(&mut triples, core);
 
     // X5-enforce (CONCEPT:MEDULLA-KG.ontology.rdf-update-guard): reject BEFORE the write
     // lands. Missing feature, policy, or invalid policy all fail closed.
     #[cfg(feature = "shacl")]
-    if let Err(rej) =
-        medulla_server_api::icv_guard::check_before_write(core, graph_name, &triples, &[])
-    {
+    if let Err(rej) = medulla_server_api::icv_guard::check_before_write(
+        core,
+        graph_name,
+        &triples,
+        &[],
+        entailments,
+    ) {
         // An object-model refusal leads with its typed code, so the wire code is
         // the refusal's own (MEDULLA-TYPED-PACKS-R650.4).
         let typed = [
@@ -116,6 +112,7 @@ pub(super) async fn handle_remove_triples(
     core: &Arc<GraphCore>,
     turtle: String,
     ntriples: String,
+    #[cfg(feature = "shacl")] entailments: medulla_server_api::icv_guard::EntailmentFreshness,
 ) -> Response {
     #[cfg(not(feature = "shacl"))]
     return Response::err(
@@ -132,9 +129,13 @@ pub(super) async fn handle_remove_triples(
     // removal lands — see `handle_add_triples`.
     #[cfg(feature = "shacl")]
     {
-        if let Err(rej) =
-            medulla_server_api::icv_guard::check_before_write(core, graph_name, &[], &triples)
-        {
+        if let Err(rej) = medulla_server_api::icv_guard::check_before_write(
+            core,
+            graph_name,
+            &[],
+            &triples,
+            entailments,
+        ) {
             return Response::err(req_id, format!("RemoveTriples rejected: {rej}"));
         }
     }
@@ -156,6 +157,7 @@ pub(super) async fn handle_drop_named_graph(
     req_id: u64,
     graph_name: &str,
     core: &Arc<GraphCore>,
+    #[cfg(feature = "shacl")] entailments: medulla_server_api::icv_guard::EntailmentFreshness,
 ) -> Response {
     #[cfg(not(feature = "shacl"))]
     return Response::err(
@@ -169,9 +171,13 @@ pub(super) async fn handle_drop_named_graph(
             Ok(removals) => removals,
             Err(error) => return Response::err(req_id, error),
         };
-        if let Err(rejection) =
-            medulla_server_api::icv_guard::check_before_write(core, graph_name, &[], &removals)
-        {
+        if let Err(rejection) = medulla_server_api::icv_guard::check_before_write(
+            core,
+            graph_name,
+            &[],
+            &removals,
+            entailments,
+        ) {
             return Response::err(req_id, format!("DropNamedGraph rejected: {rejection}"));
         }
     }

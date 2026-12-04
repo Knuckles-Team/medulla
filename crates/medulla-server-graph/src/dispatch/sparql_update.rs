@@ -1280,6 +1280,31 @@ pub async fn coordinated_dataset_add_triples(
             }
         }
     }
+    // The catalog guards every own-graph write runs, on every graph this write touches
+    // (MEDULLA-FEDERATED-QUERY-R752): one function, the target graph's own core (a graph the
+    // write creates has none yet, so it is guarded against an empty one).
+    {
+        let current = timed_read(state).await;
+        let authority = match medulla_server_api::carrier::GraphReadAuthority::from_verified(
+            verified_context,
+            &current.isolation,
+        ) {
+            Ok(authority) => authority,
+            Err(error) => return Some(Response::err(req_id, error)),
+        };
+        for (target, triples) in groups.iter_mut() {
+            let name = target.as_deref().unwrap_or(graph);
+            let core = match current.registry.get(name) {
+                Some(entry) => entry.core.clone(),
+                None => std::sync::Arc::new(medulla_graph_core::graph::GraphCore::new()),
+            };
+            if let Err(refusal) =
+                medulla_h_sparql::rdf::guard_graph_write(triples, &core, Some(&authority))
+            {
+                return Some(Response::err(req_id, refusal));
+            }
+        }
+    }
     let mut update = String::from("INSERT DATA {\n");
     for (target, triples) in &groups {
         let body = match medulla_rdf::mapping::to_ntriples(triples) {

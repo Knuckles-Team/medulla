@@ -187,16 +187,18 @@ enum PolicyAuthority<'a> {
 /// SPARQL endpoint store's `"" = default graph` convention.
 pub struct CoreIcvGuard<'a> {
     authority: PolicyAuthority<'a>,
-    entailments: EntailmentFreshness,
+    /// The resolved freshness of each graph's entailments, keyed by graph name (`""` is the
+    /// default graph). A graph whose policy asks for inferences and that has no entry here is
+    /// refused: the freshness is read by the caller, never assumed.
+    entailments: HashMap<String, EntailmentFreshness>,
 }
 
 /// Whether the graph's materialized entailments may be read by a commit-time check
 /// (MEDULLA-UNIFIED-DATA-PLANE-R796.1). `Stale` entailments are never used: the write is
 /// evaluated over the asserted triples and a refusal says `entailments stale`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntailmentFreshness {
     /// The entailments match the graph (the materialization status is `Fresh`).
-    #[default]
     Fresh,
     /// The materialization status is `Stale`.
     Stale,
@@ -206,20 +208,26 @@ impl<'a> CoreIcvGuard<'a> {
     pub fn single(core: &'a GraphCore) -> Self {
         Self {
             authority: PolicyAuthority::Single(core),
-            entailments: EntailmentFreshness::Fresh,
+            entailments: HashMap::new(),
         }
     }
 
-    /// The same guard with the freshness of the graph's entailments (MEDULLA-UNIFIED-DATA-PLANE-R796.1).
-    pub fn with_entailments(mut self, entailments: EntailmentFreshness) -> Self {
-        self.entailments = entailments;
+    /// The same guard with the resolved freshness of `graph`'s entailments
+    /// (MEDULLA-UNIFIED-DATA-PLANE-R796.1); `None` names the default graph.
+    pub fn with_entailments(
+        mut self,
+        graph: Option<&str>,
+        entailments: EntailmentFreshness,
+    ) -> Self {
+        self.entailments
+            .insert(graph.unwrap_or("").to_string(), entailments);
         self
     }
 
     pub fn routed(graphs: &'a HashMap<String, Arc<GraphCore>>) -> Self {
         Self {
             authority: PolicyAuthority::Routed(graphs),
-            entailments: EntailmentFreshness::Fresh,
+            entailments: HashMap::new(),
         }
     }
 
@@ -269,7 +277,22 @@ impl WriteGuard for CoreIcvGuard<'_> {
         // A policy that asks for inferences is checked over the entailed post-state unless the
         // materialization is stale (MEDULLA-UNIFIED-DATA-PLANE-R796.1).
         let wants_inferences = icv_inferences(core);
-        let stale = wants_inferences && self.entailments == EntailmentFreshness::Stale;
+        let freshness = if wants_inferences {
+            Some(
+                self.entailments
+                    .get(graph.unwrap_or(""))
+                    .copied()
+                    .ok_or_else(|| GuardRejection {
+                        graph: graph.map(str::to_string),
+                        message: "MEDULLA-KG.ontology.rdf-update-guard: the freshness of the graph's entailments was not resolved"
+                            .to_string(),
+                        details: serde_json::json!({"reason": "entailment_freshness_unresolved"}),
+                    })?,
+            )
+        } else {
+            None
+        };
+        let stale = freshness == Some(EntailmentFreshness::Stale);
         let entailed = if wants_inferences && !stale {
             entailed_triples(core, base, &checked, removals)
         } else {
@@ -301,6 +324,37 @@ impl WriteGuard for CoreIcvGuard<'_> {
                 rejection
             })
     }
+}
+
+/// The freshness of `graph`'s entailments for one guarded write (MEDULLA-UNIFIED-DATA-PLANE-R796.1).
+///
+/// A policy that does not ask for inferences never reads them, so no status is read. A policy
+/// that does reads the materialization status through the installed entailment authority,
+/// and a build with none installed, or a failed read, refuses the write.
+pub async fn resolve_entailments(
+    state: &Arc<tokio::sync::RwLock<crate::state::ServerState>>,
+    core: &GraphCore,
+    graph: &str,
+) -> Result<EntailmentFreshness, String> {
+    if !icv_inferences(core) {
+        return Ok(EntailmentFreshness::Fresh);
+    }
+    let (authority, persist_dir) = {
+        let current = state.read().await;
+        (
+            current.seams.entailments.get().cloned(),
+            current.persist_dir.clone(),
+        )
+    };
+    let Some(authority) = authority else {
+        return Err(crate::api::entailment_authority::ENTAILMENT_AUTHORITY_MISSING.to_string());
+    };
+    let stale = authority.is_stale(persist_dir.as_deref(), graph).await?;
+    Ok(if stale {
+        EntailmentFreshness::Stale
+    } else {
+        EntailmentFreshness::Fresh
+    })
 }
 
 /// Whether the operator policy of the graph asks for the commit-time check to run over the
@@ -667,24 +721,9 @@ fn guard_metric_terms(
 
 /// Enforce the policy on a direct property-graph RDF write. Export failure and
 /// absent/invalid policy are hard rejections before any live mutation occurs.
+/// `entailments` is the freshness of the graph's entailments, read from the materialization
+/// status by the caller through [`resolve_entailments`] (MEDULLA-UNIFIED-DATA-PLANE-R796.1).
 pub fn check_before_write(
-    core: &Arc<GraphCore>,
-    graph_name: &str,
-    additions: &[Triple],
-    removals: &[Triple],
-) -> Result<(), GuardRejection> {
-    check_before_write_with(
-        core,
-        graph_name,
-        additions,
-        removals,
-        EntailmentFreshness::Fresh,
-    )
-}
-
-/// [`check_before_write`] with the freshness of the graph's entailments, read from the
-/// materialization status by the caller (MEDULLA-UNIFIED-DATA-PLANE-R796.1).
-pub fn check_before_write_with(
     core: &Arc<GraphCore>,
     graph_name: &str,
     additions: &[Triple],
@@ -706,7 +745,7 @@ pub fn check_before_write_with(
         base.insert(triple);
     }
     CoreIcvGuard::single(core.as_ref())
-        .with_entailments(entailments)
+        .with_entailments(Some(graph_name), entailments)
         .check_graph(Some(graph_name), &base, additions, removals)
 }
 
@@ -844,7 +883,7 @@ ex:PersonShape a sh:NodeShape ;
         graph_name: &str,
         additions: &[Triple],
     ) -> Result<(), GuardRejection> {
-        check_before_write(core, graph_name, additions, &[])
+        check_before_write(core, graph_name, additions, &[], EntailmentFreshness::Fresh)
     }
 
     #[test]
@@ -1034,7 +1073,7 @@ ex:OwnerShape a sh:NodeShape ;
                 CLASS_SHAPES,
             )
             .unwrap();
-            check_before_write_with(&core, "graph", &owner_of_a_dog(), &[], freshness)
+            check_before_write(&core, "graph", &owner_of_a_dog(), &[], freshness)
         };
         // Without the flag the asserted triples alone fail the class shape.
         assert!(write(false, EntailmentFreshness::Fresh).is_err());

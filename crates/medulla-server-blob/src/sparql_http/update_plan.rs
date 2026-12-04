@@ -86,10 +86,23 @@ pub async fn plan_update(
     #[cfg(feature = "shacl")]
     {
         let live = snapshot_authorized_graphs(state, authorized_graphs).await;
+        // The freshness of each touched graph's entailments, read where the status lives
+        // (MEDULLA-UNIFIED-DATA-PLANE-R796.1); the guard never assumes it.
+        let mut entailments = HashMap::new();
+        for (name, existing) in &live {
+            if let Some((_, core)) = existing {
+                let fresh =
+                    medulla_server_api::icv_guard::resolve_entailments(state, core, name).await?;
+                entailments.insert(name.clone(), fresh);
+            }
+        }
+        if let Some(fresh) = entailments.get(default_graph).copied() {
+            entailments.insert(String::new(), fresh);
+        }
         let update_text = update_text.to_owned();
         let default_graph = default_graph.to_owned();
         tokio::task::spawn_blocking(move || {
-            plan_detached_update(&update_text, live, &default_graph)
+            plan_detached_update(&update_text, live, &default_graph, &entailments)
         })
         .await
         .map_err(|error| format!("compute task failed: {error}"))?
@@ -120,6 +133,7 @@ fn plan_detached_update(
     update_text: &str,
     live: LiveGraphSnapshot,
     default_graph: &str,
+    entailments: &HashMap<String, medulla_server_api::icv_guard::EntailmentFreshness>,
 ) -> Result<
     (
         Vec<PlannedGraphUpdate>,
@@ -137,7 +151,10 @@ fn plan_detached_update(
     let mut graphs = staged_by_name.clone();
     graphs.insert(String::new(), default);
     let store = EndpointStore { graphs };
-    let guard = medulla_server_api::icv_guard::CoreIcvGuard::routed(&store.graphs);
+    let mut guard = medulla_server_api::icv_guard::CoreIcvGuard::routed(&store.graphs);
+    for (graph, fresh) in entailments {
+        guard = guard.with_entailments(Some(graph), *fresh);
+    }
     let counts = medulla_rdf::update::execute(&parsed, &store, &Projection::raw(), &guard)
         .map_err(|error| error.to_string())?;
     let planned = collect_planned_updates(
