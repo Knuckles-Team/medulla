@@ -40,6 +40,7 @@ medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-reasoner = { path = "../medulla-reasoner", features = ["owl"] }
 medulla-virtual-graph = { path = "../medulla-virtual-graph" }
 medulla-source-types = { path = "../medulla-source-types" }
+medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }

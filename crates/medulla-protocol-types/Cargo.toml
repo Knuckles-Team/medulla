@@ -48,6 +48,7 @@ medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-source-types = { path = "../medulla-source-types" }
+medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
@@ -86,7 +87,7 @@ sparql = ["rdf", "medulla-types/sparql"]
 sqlite-file = ["query", "medulla-types/sqlite-file"]
 statechart = ["medulla-work-types/statechart"]
 streaming = ["medulla-types/streaming", "medulla-query-types/streaming"]
-test-support = ["medulla-types/test-support", "medulla-query-types/test-support", "medulla-identity-core-types/test-support", "medulla-identity-types/test-support", "medulla-agent-types/test-support", "medulla-work-types/test-support", "medulla-catalog-source-types/test-support", "medulla-catalog-types/test-support", "medulla-source-types/test-support", "medulla-decision-policy-types/test-support", "medulla-decision-program-types/test-support", "medulla-decision-statistical-types/test-support", "medulla-decision-types/test-support", "medulla-decision-outcome-types/test-support", "medulla-finance-types/test-support", "medulla-ingestion-types/test-support"]
+test-support = ["medulla-types/test-support", "medulla-query-types/test-support", "medulla-identity-core-types/test-support", "medulla-identity-types/test-support", "medulla-agent-types/test-support", "medulla-work-types/test-support", "medulla-catalog-source-types/test-support", "medulla-catalog-types/test-support", "medulla-source-types/test-support", "medulla-source-types-machine/test-support", "medulla-decision-policy-types/test-support", "medulla-decision-program-types/test-support", "medulla-decision-statistical-types/test-support", "medulla-decision-types/test-support", "medulla-decision-outcome-types/test-support", "medulla-finance-types/test-support", "medulla-ingestion-types/test-support"]
 viz = ["medulla-query-types/viz"]
 wasm-udf = ["query", "medulla-types/wasm-udf", "medulla-query-types/wasm-udf"]
 

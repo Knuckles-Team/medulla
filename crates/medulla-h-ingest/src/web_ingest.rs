@@ -18,7 +18,7 @@ use medulla_document::processing::{
     ChunkSpan, ChunkingConfig, LinkAnchor, SectionNode, SectionSource, SectionTreeCheck,
     CHUNKER_VERSION,
 };
-use medulla_source_types::{
+use medulla_source_types_machine::{
     source_ingestion::web_document::AdmissionOutcome,
     source_ingestion::web_document::EnrichDocumentReceipt,
     source_ingestion::web_document::EnrichDocumentRequest,

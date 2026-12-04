@@ -4,7 +4,7 @@
 // case and read the stored evidence back. The admission and recall rules are also proved in
 // `crates/medulla-h-graph/src/graph_ops/memory_surface_tests.rs`.
 
-use medulla_source_types::source_ingestion::{fixtures, SourceIngestionRequest};
+use medulla_source_types_machine::source_ingestion::{fixtures, SourceIngestionRequest};
 use medulla_types_contract::media_derivation::MediaDerivationValue;
 use serde_json::json;
 
@@ -243,7 +243,7 @@ mod served {
     async fn journey(record_id: &str) -> Journey {
         let served = Served::media_provisioned().await;
         let ingested = served.ingest_media(record_id, "caption", CAPTION).await;
-        let outcome: medulla_source_types::source_document::SourceIngestionOutcome =
+        let outcome: medulla_source_types_machine::source_document::SourceIngestionOutcome =
             ok("SourceIngest", ingested);
         let receipt = outcome
             .into_accepted()

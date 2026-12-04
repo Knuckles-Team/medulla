@@ -13,7 +13,7 @@ use medulla_protocol_types::protocol::{Method, Request, Response, ResultPayload}
 use medulla_server_api::test_support::decode_raw_response as ok;
 use medulla_server_auth::auth::compute_verified_envelope_token;
 use medulla_server_auth::auth::VerifiedEnvelopeParams;
-use medulla_source_types::meeting_transcript::{
+use medulla_source_types_machine::meeting_transcript::{
     MeetingSummaryCommitReceipt, MeetingSummaryCommitRequest, MeetingSummaryContext,
     MeetingSummaryContextRequest, MeetingSummaryLimitPolicy, MeetingTranscriptRevision,
     MeetingTranscriptRevisionReceipt, SummaryAdmissionRef, SummaryCitation, SummaryClaim,
@@ -517,7 +517,7 @@ async fn properties_of(
 // spec: MEDULLA-MEDIA-VOCAB-R001.101.6
 #[tokio::test]
 async fn transcript_finalize_context_commit_round_trip() {
-    let codes: Vec<&str> = medulla_source_types::meeting_transcript::REFUSALS
+    let codes: Vec<&str> = medulla_source_types_machine::meeting_transcript::REFUSALS
         .iter()
         .map(|(code, _)| code.as_str())
         .collect();

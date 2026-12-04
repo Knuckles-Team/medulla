@@ -303,6 +303,7 @@ units = [
   "medulla-result-types",
   "medulla-result-freshness",
   "medulla-source-types",
+  "medulla-source-types-machine",
   "medulla-types",
   "medulla-types-contract",
   "medulla-version",

@@ -25,7 +25,7 @@ use medulla_server_api::state::ServerState;
 use medulla_server_graph::dispatch::shared::{
     authorized_graph_read, ensure_graph_resident, timed_read, typed_response,
 };
-use medulla_source_types::schema_drift_methods::{
+use medulla_source_types_machine::schema_drift_methods::{
     SchemaDriftListRequest, SchemaDriftRef, SchemaRepairApproveRequest, SchemaRepairApproved,
     SchemaRepairPreview, SchemaRepairTarget, REPAIR_APPROVAL_MISSING, SOURCE_QUARANTINE_TYPE,
 };

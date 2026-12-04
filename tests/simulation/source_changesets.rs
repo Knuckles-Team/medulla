@@ -39,7 +39,7 @@ use medulla_source_types::source_changeset::{
     ReadTreeRequest, SubmitChangesetReceipt, SubmitChangesetRequest, SubmittedBlobRef,
     SubmittedPath, TreeEntry,
 };
-use medulla_source_types::source_path_grant::SetPathGrantRequest;
+use medulla_source_types_machine::source_path_grant::SetPathGrantRequest;
 use {
     medulla_compute_assemble::line_merge::merge_lines,
     medulla_compute_assemble::line_merge::LineMerge,

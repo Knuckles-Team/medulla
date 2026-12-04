@@ -485,7 +485,7 @@ impl BranchTarget {
         tenant: &str,
         repo: &str,
         principal: &str,
-    ) -> Result<Vec<medulla_source_types::source_path_grant::PathGrant>, String> {
+    ) -> Result<Vec<medulla_source_types_machine::source_path_grant::PathGrant>, String> {
         let registry = Arc::clone(&self.registry);
         let (tenant, repo, principal) =
             (tenant.to_string(), repo.to_string(), principal.to_string());

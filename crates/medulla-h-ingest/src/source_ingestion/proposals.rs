@@ -13,14 +13,14 @@ use medulla_ingestion_types::ontology_proposal::{
     score_proposal, ProposalProvenance, ProposalThresholds,
 };
 use medulla_protocol_types::protocol::Method;
-use medulla_source_types::source_ingestion::{ProposalSubmission, SourceJson, MAX_OBSERVED_TERMS};
+use medulla_source_types_machine::source_ingestion::{ProposalSubmission, SourceJson, MAX_OBSERVED_TERMS};
 use medulla_types_contract::contract::ServerErrorCode;
 use medulla_types::ontology_proposal_machine::ProposalState;
 use serde::Serialize;
 
 /// Most submissions one batch carries.
 pub const MAX_SUBMISSIONS: usize =
-    medulla_source_types::source_ingestion::batch_kind::MAX_PROPOSALS;
+    medulla_source_types_machine::source_ingestion::batch_kind::MAX_PROPOSALS;
 
 /// The judgment of one submission, as it appears in the batch receipt.
 #[derive(Debug, Clone, PartialEq, Serialize)]

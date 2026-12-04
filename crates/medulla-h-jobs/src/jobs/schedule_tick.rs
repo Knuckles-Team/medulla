@@ -315,7 +315,7 @@ fn missing_drain_pages(
     store: &JobStore,
     now_ms: u64,
     poll_s: u64,
-) -> Vec<medulla_source_types::ingest_job::IngestJobEnvelope> {
+) -> Vec<medulla_source_types_machine::ingest_job::IngestJobEnvelope> {
     let grace_ms = i64::try_from(poll_s.saturating_mul(1_000)).unwrap_or(i64::MAX);
     let now = i64::try_from(now_ms).unwrap_or(i64::MAX);
     let mut missing = Vec::new();
@@ -337,11 +337,11 @@ fn missing_drain_pages(
         if now.saturating_sub(record.updated_at_ms) < grace_ms {
             continue;
         }
-        let Ok(Some(page)) = medulla_source_types::ingest_job::recovery_page(&record) else {
+        let Ok(Some(page)) = medulla_source_types_machine::ingest_job::recovery_page(&record) else {
             continue;
         };
         if matches!(
-            store.get(&medulla_source_types::ingest_job::task_id(&page)),
+            store.get(&medulla_source_types_machine::ingest_job::task_id(&page)),
             Err(medulla_jobs::JobError::NotFound(_))
         ) {
             missing.push(page);
@@ -388,7 +388,7 @@ async fn recover_drains(
         .map_err(|e| e.to_string())?;
     let at = i64::try_from(now_ms).unwrap_or(i64::MAX);
     for page in missing {
-        let task = medulla_source_types::ingest_job::task_id(&page);
+        let task = medulla_source_types_machine::ingest_job::task_id(&page);
         let payload = serde_json::to_string(&page).map_err(|error| error.to_string())?;
         let spec = medulla_jobs::TaskSubmit {
             tenant: page.tenant.clone(),

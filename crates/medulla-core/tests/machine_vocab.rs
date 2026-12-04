@@ -949,8 +949,8 @@ const RECORDS_FIXTURE: &str = include_str!("../../../tests/fixtures/machine/reco
 
 /// The stored form of a record set: one typed node per entity, one triple per relationship, one
 /// triple per property value.
-fn stored_graph(set: &medulla_source_types::machine::records::InventoryRecordSet) -> String {
-    use medulla_source_types::machine::records::PropertyValue;
+fn stored_graph(set: &medulla_source_types_machine::machine::records::InventoryRecordSet) -> String {
+    use medulla_source_types_machine::machine::records::PropertyValue;
     let quote = |text: &str| format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""));
     let mut out = String::new();
     for entity in &set.entities {
@@ -982,7 +982,7 @@ fn stored_graph(set: &medulla_source_types::machine::records::InventoryRecordSet
 // spec: MEDULLA-MACHINE-R006.4
 #[test]
 fn the_graph_after_ingest_conforms_to_the_machine_shapes() {
-    let set: medulla_source_types::machine::records::InventoryRecordSet =
+    let set: medulla_source_types_machine::machine::records::InventoryRecordSet =
         serde_json::from_str(RECORDS_FIXTURE).expect("the fixture record set parses");
     // The deterministic normalizer accepts it, and the engine shapes accept what it produced.
     set.check_shapes()
@@ -990,7 +990,7 @@ fn the_graph_after_ingest_conforms_to_the_machine_shapes() {
     assert_conforms(&stored_graph(&set));
 
     // The Rust check and the SHACL shapes refuse the same broken records.
-    type Mutation = fn(&mut medulla_source_types::machine::records::InventoryRecordSet);
+    type Mutation = fn(&mut medulla_source_types_machine::machine::records::InventoryRecordSet);
     let mutations: [(&str, Mutation, &str); 3] = [
         (
             "an unknown lifecycle state",
@@ -1002,7 +1002,7 @@ fn the_graph_after_ingest_conforms_to_the_machine_shapes() {
                     .unwrap();
                 machine.properties.insert(
                     "machineLifecycleState".into(),
-                    medulla_source_types::machine::records::PropertyValue::Text("asleep".into()),
+                    medulla_source_types_machine::machine::records::PropertyValue::Text("asleep".into()),
                 );
             },
             ":machineLifecycleState",

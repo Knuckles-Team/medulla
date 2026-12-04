@@ -4,7 +4,7 @@
 use medulla_document::processing::ChunkSpan;
 use medulla_h_ingest::web_ingest::*;
 use medulla_protocol_types::protocol::Method;
-use medulla_source_types::{
+use medulla_source_types_machine::{
     source_ingestion::web_document::EnrichDocumentRequest,
     source_ingestion::web_document::FetchBackend,
 };

@@ -5,7 +5,7 @@
 //! methods so they commit in the one `SourceIngest` change envelope.
 
 use medulla_protocol_types::protocol::Method;
-use medulla_source_types::source_ingestion::{SourceIngestionBatch, MEDIA_TAG_FEATURE_KIND};
+use medulla_source_types_machine::source_ingestion::{SourceIngestionBatch, MEDIA_TAG_FEATURE_KIND};
 use medulla_types_contract::contract::Digest256;
 use medulla_types_contract::media_tag::MediaTagValue;
 

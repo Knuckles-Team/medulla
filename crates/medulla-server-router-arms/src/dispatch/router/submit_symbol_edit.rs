@@ -28,7 +28,7 @@ mod served {
         authorized_graph_read, ensure_graph_resident, timed_read,
     };
     use medulla_source_types::source_changeset::ReadTreeRequest;
-    use medulla_source_types::source_path_grant::PathAccess;
+    use medulla_source_types_machine::source_path_grant::PathAccess;
     use serde_json::Value;
     use std::collections::{BTreeMap, BTreeSet};
     use {

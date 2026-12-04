@@ -37,7 +37,7 @@ mod served {
     use medulla_server_blob::blob::BlobStateExt;
     use medulla_source_types::source_changeset::decode_changeset;
     use medulla_source_types::source_changeset::{Changeset, GitOrigin, SubmitChangesetReceipt};
-    use medulla_source_types::source_path_grant::PathAccess;
+    use medulla_source_types_machine::source_path_grant::PathAccess;
 
     /// The chain as the registry transaction reads it.
     struct RegistryChain<'a> {

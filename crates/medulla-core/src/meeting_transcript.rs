@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_source_types::meeting_transcript::{MeetingTranscriptRevision, TranscriptRevisionOp};
+use medulla_source_types_machine::meeting_transcript::{MeetingTranscriptRevision, TranscriptRevisionOp};
 use medulla_types_contract::contract::Digest256;
 
 /// The refusal a revision event meets.

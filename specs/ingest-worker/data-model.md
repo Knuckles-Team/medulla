@@ -7,7 +7,7 @@ This file lists the entities that the ingest worker rows add. Each is a typed Ru
 ### IngestJobEnvelope
 
 - Fields: `job_id`, `tenant`, `corpus_key`, `kind`, `target`, `attempt`, and an optional `page` for drains.
-- Owner: `crates/medulla-source-types/src/ingest_job.rs`.
+- Owner: `crates/medulla-source-types-machine/src/ingest_job.rs`.
 - Rule: a blank id or target, an unknown kind or an attempt above the retry ceiling is refused with `IngestJobError`.
 
 ### IngestRetryPolicy
@@ -40,17 +40,17 @@ This file lists the entities that the ingest worker rows add. Each is a typed Ru
 ### SourceBatchKind and SourceBatchExtension
 
 - Fields: `Records`, `Access`, `Groups`, `Enumeration`, `Containers`, `Proposals`, `Facts`, `Transcripts`, each non-record kind with one extension variant.
-- Owner: `crates/medulla-source-types/src/source_ingestion.rs`.
+- Owner: `crates/medulla-source-types-machine/src/source_ingestion.rs`.
 
 ### KnowledgeAtom, NormalizedDocument and QuarantineReceipt
 
 - Fields: atom id, kind, text, provenance key and tenant; document id, source digest and atom ids; typed reason and replay disposition.
-- Owners: `crates/medulla-ingestion-types/src/knowledge_atom.rs` and `crates/medulla-source-types/src/source_document.rs`.
+- Owners: `crates/medulla-ingestion-types/src/knowledge_atom.rs` and `crates/medulla-source-types-machine/src/source_document.rs`.
 
 ### TranscriptThread and TranscriptMessage
 
 - Fields: connector, stream, session id, message id, role, event and storage time, concept references.
-- Owner: `crates/medulla-source-types/src/source_transcript.rs`.
+- Owner: `crates/medulla-source-types-machine/src/source_transcript.rs`.
 
 ### Fragment
 

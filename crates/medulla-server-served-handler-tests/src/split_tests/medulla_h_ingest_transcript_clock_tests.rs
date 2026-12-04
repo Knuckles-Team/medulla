@@ -1,8 +1,8 @@
 // MEDULLA-MEDIA-VOCAB-R654: transcript segments carry storage, event and
 // narrative time, each with a source and provenance companion.
 
-use medulla_source_types::source_ingestion::SourceRecordProvenance;
-use medulla_source_types::source_transcript::segment_clock_properties;
+use medulla_source_types_machine::source_ingestion::SourceRecordProvenance;
+use medulla_source_types_machine::source_transcript::segment_clock_properties;
 use medulla_types_contract::contract::{Digest256, ResourceId};
 use serde_json::json;
 

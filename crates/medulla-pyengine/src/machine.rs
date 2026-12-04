@@ -1,7 +1,7 @@
 //! Machine identity, lifecycle and hosts-file functions of `medulla.engine`
 //! (MEDULLA-MACHINE-R007).
 //!
-//! One thin wrapper per pure function of `medulla_source_types::machine`. Every function takes
+//! One thin wrapper per pure function of `medulla_source_types_machine::machine`. Every function takes
 //! and returns text; a structured value is canonical JSON (sorted keys, no white space). A
 //! refusal is the `Err` text, which the Python module raises as `ValueError`. The wrappers are
 //! plain Rust so they are unit-tested without an interpreter; `lib.rs` registers them in the
@@ -9,12 +9,12 @@
 
 use std::collections::BTreeMap;
 
-use medulla_source_types::machine::hosts::{self, HostsFileRefused};
-use medulla_source_types::machine::identity::{self, MachineKey, MachineKeyKind};
-use medulla_source_types::machine::lifecycle::{
+use medulla_source_types_machine::machine::hosts::{self, HostsFileRefused};
+use medulla_source_types_machine::machine::identity::{self, MachineKey, MachineKeyKind};
+use medulla_source_types_machine::machine::lifecycle::{
     derive_event, MachineLifecycleEvent, MachineLifecycleFacts, MachineLifecycleState,
 };
-use medulla_source_types::machine::records::{
+use medulla_source_types_machine::machine::records::{
     self, canonical_text, ComponentKind, InventoryRecordSet, PropertyValue,
 };
 use medulla_types_contract::transition_refused::{

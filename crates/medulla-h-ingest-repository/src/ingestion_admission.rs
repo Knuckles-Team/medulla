@@ -9,12 +9,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_source_types::source_ingestion::column_profile::{
+use medulla_source_types_machine::source_ingestion::column_profile::{
     ColumnAdmission, ColumnExclusion, ColumnExclusionReason, EmbeddingSetEntry, SqlColumnProfile,
     SqlColumnType, Q32_ONE,
 };
-use medulla_source_types::source_ingestion::web_document::{AdmissionOutcome, UnitAdmission};
-use medulla_source_types::source_ingestion::SourceRecord;
+use medulla_source_types_machine::source_ingestion::web_document::{AdmissionOutcome, UnitAdmission};
+use medulla_source_types_machine::source_ingestion::SourceRecord;
 use sha2::{Digest, Sha256};
 use {
     medulla_decision_policy_types::decision::ingestion_admission::AdmissionKnobs,

@@ -24,7 +24,7 @@ use medulla_h_jobs::task_queue::{ack, claim, enqueue, renew, TaskQueueCall};
 use medulla_h_jobs::worker_admission::AdmissionInputs;
 use medulla_jobs::JobStore;
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
-use medulla_source_types::ingest_job::IngestRetryPolicy;
+use medulla_source_types_machine::ingest_job::IngestRetryPolicy;
 use medulla_work_types::scheduler_config::SchedulerConfig;
 use medulla_work_types::task_queue::{
     ClaimedTask, TaskAck, TaskAcked, TaskClaim, TaskEnqueue, TaskEnqueued, TaskOutcome, TaskRenew,

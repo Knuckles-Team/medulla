@@ -22,7 +22,7 @@ mod served {
     use medulla_persistence::branch_registry_store::BranchRegistry;
     use medulla_server_auth::access::path_grant;
     use medulla_source_types::source_changeset::{Changeset, ReadPathHistoryReceipt};
-    use medulla_source_types::source_path_grant::PathAccess;
+    use medulla_source_types_machine::source_path_grant::PathAccess;
 
     /// The history index rows of one branch as a read sees them.
     pub(in crate::dispatch::router) struct RegistryHistory<'a> {

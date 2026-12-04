@@ -7,7 +7,7 @@
 //! authority; the check never reads the request, and a refusal returns no text.
 
 use super::*;
-use medulla_source_types::source_transcript::TranscriptReadRequest;
+use medulla_source_types_machine::source_transcript::TranscriptReadRequest;
 
 /// Route the two stored-evidence reads; hand any other method back.
 pub async fn route_source_reads(

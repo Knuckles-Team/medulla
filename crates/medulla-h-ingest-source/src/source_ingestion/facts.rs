@@ -29,8 +29,8 @@ use medulla_ingestion_types::knowledge_atom::{
     atom_node_id, AtomKind, KnowledgeAtom, ATOM_NODE_TYPE, ATOM_OF,
 };
 use medulla_protocol_types::protocol::Method;
-use medulla_source_types::source_ingestion::batch_kind::MAX_FACTS;
-use medulla_source_types::source_ingestion::SourceJson;
+use medulla_source_types_machine::source_ingestion::batch_kind::MAX_FACTS;
+use medulla_source_types_machine::source_ingestion::SourceJson;
 use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 
 /// The `type` property of a stored candidate claim node.

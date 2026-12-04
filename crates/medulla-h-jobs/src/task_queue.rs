@@ -23,7 +23,7 @@ use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
 use medulla_protocol_types::result_contract::coordination as contract;
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_source_types::ingest_job::{
+use medulla_source_types_machine::ingest_job::{
     ingest_lane_of_queue, on_ingest_ack, on_ingest_claim, IngestAckDecision, IngestRetryPolicy,
 };
 use medulla_types_contract::contract::{EngineErrorCode, ServerErrorCode};
@@ -103,7 +103,7 @@ pub fn enqueue(store: &JobStore, call: &TaskQueueCall<'_>, request: TaskEnqueue)
     if request.kind.trim().is_empty() {
         return invalid(req_id, "task kind must not be blank");
     }
-    if medulla_source_types::ingest_job::ingest_lane_of_queue(&request.queue).is_some() {
+    if medulla_source_types_machine::ingest_job::ingest_lane_of_queue(&request.queue).is_some() {
         return invalid(
             req_id,
             &format!("queue '{}' is written only by IngestEnqueue", request.queue),
@@ -689,7 +689,7 @@ pub fn dead_letter_redrive(
 mod tests {
     use super::*;
     use medulla_jobs::dev_scope_grant::open_dev_store_in_dir;
-    use medulla_source_types::ingest_job::{task_id, IngestJobEnvelope, IngestJobKind};
+    use medulla_source_types_machine::ingest_job::{task_id, IngestJobEnvelope, IngestJobKind};
     use medulla_work_types::scheduler_config::SchedulerConfig;
     use medulla_work_types::worker_registry::{WorkerRegistration, WorkerRegistry};
     use std::collections::BTreeMap;

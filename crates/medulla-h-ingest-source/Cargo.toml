@@ -31,6 +31,7 @@ serde_json = "1.0"
 sha2 = "0.10"
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-source-types = { path = "../medulla-source-types" }
+medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 medulla-rdf = { path = "../medulla-rdf", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
