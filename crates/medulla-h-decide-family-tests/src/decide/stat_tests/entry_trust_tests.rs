@@ -368,7 +368,7 @@ async fn refused_entries_are_recorded_and_replay() {
             medulla_h_decide_stat_tests::decide::stat_tests::log_tests::verify_log(&h, &id)
                 .await
                 .unwrap(),
-            medulla_decision_types::decision::statistical::log::DecisionLogVerification::Verified { .. }
+            medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogVerification::Verified { .. }
         ));
     }
 }

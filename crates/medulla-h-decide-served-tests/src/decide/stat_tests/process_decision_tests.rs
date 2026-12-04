@@ -178,7 +178,7 @@ async fn seal_branch_plan(h: &Harness) -> String {
     let digest = record.task_plan().unwrap().plan_digest.clone();
     // A task plan is evaluate-only: `DecisionLog.commit` refuses it, so the fixture stores the
     // sealed plan's log entry directly, as a plan sealed earlier would stand.
-    use medulla_decision_types::decision::statistical::log::{
+    use medulla_decision_types_decision_fixtures::decision::statistical::log::{
         DecisionLogEntry, EntryInputs, RecordVisibility, DECISION_LOG_SCHEMA_VERSION,
     };
     let entry = DecisionLogEntry {

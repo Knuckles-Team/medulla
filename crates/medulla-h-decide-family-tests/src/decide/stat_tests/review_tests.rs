@@ -8,7 +8,7 @@ use medulla_decision_outcome_types::decision::revision_list::{
     ReviewDecisionKind, RevisionReviewReceipt, RevisionReviewRecord, RevisionRow, REVIEW_KEY_PREFIX,
 };
 use medulla_decision_policy_types::decision::held_out::ReceiptKind;
-use medulla_decision_types::decision::statistical::log::{
+use medulla_decision_types_decision_fixtures::decision::statistical::log::{
     DecisionLogOp, ReviewDecision, RevisionReview,
 };
 use medulla_h_decide_base::decide::stat_proposals::record_revision;

@@ -29,16 +29,15 @@ use serde::{Deserialize, Serialize};
 
 use super::log::LogOpClass;
 use super::retrieval_adapter::{AdapterFitRequest, AdapterFitted};
-use super::retrieval_generation::{GenerationEvalRequest, GenerationEvaluated};
+use medulla_decision_types::decision::statistical::retrieval_generation::{GenerationEvalRequest, GenerationEvaluated};
 use medulla_decision_policy_types::decision::statistical::retrieval_pointer::PointerState;
 use medulla_types_contract::contract::BoundedVec;
+use medulla_decision_types::decision::statistical::MAX_QUERY_DIMENSIONS;
 
 /// Format identity of every retrieval-learning body.
 pub const RETRIEVAL_LEARNING_SCHEMA_VERSION: u16 = 1;
 /// Most evidence units one outcome may report.
 pub const MAX_RETURNED_EVIDENCE: usize = 256;
-/// Widest query vector an outcome may carry.
-pub const MAX_QUERY_DIMENSIONS: usize = 4_096;
 /// Most hops one path template may declare.
 pub const MAX_PATH_EDGES: usize = 8;
 
@@ -331,7 +330,7 @@ pub enum LearningWrite {
     /// Run one re-embedding cycle: re-embed the shadow generation in
     /// checkpointed batches, evaluate it and activate it on a passing receipt.
     RunGenerationCycle {
-        request: Box<super::retrieval_generation::GenerationCycleRequest>,
+        request: Box<medulla_decision_types::decision::statistical::retrieval_generation::GenerationCycleRequest>,
     },
     /// Refresh a logical graph from a search source.
     RefreshFreshness {
@@ -340,7 +339,7 @@ pub enum LearningWrite {
     /// Record a delegated run's answer, cited rows and per-step rewards
     /// (MEDULLA-DECISION-ENGINE-R100.102.1).
     RunOutcome {
-        outcome: Box<super::run_credit::RunOutcome>,
+        outcome: Box<medulla_decision_types::decision::statistical::run_credit::RunOutcome>,
     },
     /// Store one batch of distilled teacher scores for a scorer revision
     /// (MEDULLA-DECISION-ENGINE-R147.3).
@@ -380,12 +379,12 @@ pub enum LearningWrite {
     /// Record one feedback event on a committed retrieval-plan record
     /// (MEDULLA-DECISION-ENGINE-R100.1.1).
     RecordFeedback {
-        event: Box<super::feedback::FeedbackEvent>,
+        event: Box<medulla_decision_types::decision::statistical::feedback::FeedbackEvent>,
     },
     /// Record one run of a rendered skill package and whether it passed
     /// (MEDULLA-DECISION-ENGINE-R160.3).
     PackageRun {
-        run: Box<crate::decision::package_validation::RunHistoryEntry>,
+        run: Box<medulla_decision_types::decision::package_validation::RunHistoryEntry>,
     },
     /// Record the paired rollouts of a skill-revision challenger against its
     /// champion; answers the held-out evidence they carry
@@ -487,9 +486,9 @@ pub enum LearningRecorded {
     Monitored(Box<super::retrieval_adapter::AdapterMonitored>),
     Calibration(Box<super::retrieval_calibration::CalibrationFitted>),
     Generation(Box<GenerationEvaluated>),
-    Cycle(Box<super::retrieval_generation::GenerationCycleJob>),
+    Cycle(Box<medulla_decision_types::decision::statistical::retrieval_generation::GenerationCycleJob>),
     Pointer(Box<PointerState>),
-    Run(Box<super::run_credit::RunCreditReceipt>),
+    Run(Box<medulla_decision_types::decision::statistical::run_credit::RunCreditReceipt>),
     Refreshed(Box<medulla_decision_policy_types::decision::statistical::retrieval_refresh::FreshnessReceipt>),
     /// The scorer manifest after a distilled score upload.
     DistilledScores(Box<medulla_decision_statistical_types::decision::statistical::distilled::DistilledScorerManifest>),
@@ -499,9 +498,9 @@ pub enum LearningRecorded {
     /// The receipt of an executed refresh plan.
     DriftRefreshed(Box<medulla_decision_policy_types::decision::statistical::retrieval_drift::DriftRefreshed>),
     /// The stored feedback event after a `RecordFeedback` write.
-    Feedback(Box<super::feedback::StoredFeedback>),
+    Feedback(Box<medulla_decision_types::decision::statistical::feedback::StoredFeedback>),
     /// The package run row after a `PackageRun` write.
-    PackageRun(Box<crate::decision::package_validation::RunHistoryEntry>),
+    PackageRun(Box<medulla_decision_types::decision::package_validation::RunHistoryEntry>),
     /// The held-out evidence of the rollout set a `RecordRollouts` write stored.
     Rollouts(Box<medulla_decision_policy_types::decision::held_out::HeldOutEvidence>),
     /// The noise band, verdict and rollout evidence of a `RecordAblation` write.

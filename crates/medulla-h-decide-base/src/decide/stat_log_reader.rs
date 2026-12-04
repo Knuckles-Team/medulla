@@ -11,8 +11,8 @@ use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_persistence_records::decision_jobs::record_key;
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use {
-    medulla_decision_types::decision::statistical::log::DecisionLogEntry,
-    medulla_decision_types::decision::statistical::log::RecordVisibility,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogEntry,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::RecordVisibility,
 };
 
 /// Most log rows one read walks before refusing as unbounded.

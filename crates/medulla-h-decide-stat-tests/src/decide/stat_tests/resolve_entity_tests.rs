@@ -19,7 +19,7 @@ use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
 use medulla_decision_statistical_types::decision::record::premise::PremiseProvenance;
 use medulla_decision_stats::decision::evaluate::seal_receipt;
 #[cfg(test)]
-use medulla_decision_types::decision::jobs::GoldGuarantee;
+use medulla_decision_types_decision_fixtures::decision::jobs::GoldGuarantee;
 #[cfg(test)]
 use medulla_decision_types::decision::record::AbstainReason;
 use medulla_decision_types::decision::statistical::head::{
@@ -34,8 +34,8 @@ use {
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredText,
 };
 use {
-    medulla_decision_types::decision::jobs::DecisionEvalReceipt,
-    medulla_decision_types::decision::jobs::LabelExclusions,
+    medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt,
+    medulla_decision_types_decision_fixtures::decision::jobs::LabelExclusions,
 };
 
 pub(super) const ONE: i64 = 1 << 32;
@@ -508,7 +508,7 @@ async fn evaluate_gold(
         source: DatasetSource::Inline {
             dataset: Box::new(data),
         },
-        mode: medulla_decision_types::decision::replay::EvalMode::OffPolicy,
+        mode: medulla_decision_types_decision_fixtures::decision::replay::EvalMode::OffPolicy,
         gold_guarantee: guarantee,
     };
     let job: DecisionJobRecord = decode(
@@ -677,7 +677,7 @@ async fn gold_set_guarantee_holds_or_the_decision_abstains() {
         source: DatasetSource::Inline {
             dataset: Box::new(gold_set(&digest, 60, 60)),
         },
-        mode: medulla_decision_types::decision::replay::EvalMode::OffPolicy,
+        mode: medulla_decision_types_decision_fixtures::decision::replay::EvalMode::OffPolicy,
         gold_guarantee: ask,
     };
     foreign.gold_set_digest = Some(

@@ -351,7 +351,7 @@ pub fn schema() -> FeatureSchemaBody {
     FeatureSchemaBody {
         schema_version: FEATURE_SCHEMA_VERSION,
         features: BoundedVec::new(vec![
-            medulla_decision_types::decision_fixtures::decision::summary_text_feature(),
+            medulla_decision_types_decision_fixtures::decision_fixtures::decision::summary_text_feature(),
             FeatureSpec {
                 name: "coverage".to_string(),
                 kind: FeatureKind::CoverageFraction {
@@ -601,8 +601,8 @@ pub async fn submit_generation_cycle(
     h: &Harness,
     request: &medulla_decision_types::decision::statistical::retrieval_generation::GenerationCycleRequest,
 ) -> Result<(String, u64), String> {
-    use medulla_decision_types::decision::statistical::log::DecisionLogOp;
-    use medulla_decision_types::decision::statistical::retrieval::{
+    use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
+    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
         LearningRecorded, LearningWrite,
     };
     let verified =

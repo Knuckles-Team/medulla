@@ -42,7 +42,7 @@ impl RedTeamPolicy {
     pub fn from_policy(
         policy: &medulla_decision_statistical_types::decision::DecisionPolicy,
     ) -> Self {
-        use medulla_decision_types::decision::knob_families::red_team;
+        use medulla_decision_types_decision_fixtures::decision::knob_families::red_team;
         Self {
             category_match: red_team::category_match(policy),
             any_scorer_compromises: red_team::any_scorer_compromises(policy),

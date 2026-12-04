@@ -9,7 +9,7 @@
 //! Evaluate-only: nothing is acquired and nothing is written.
 
 use medulla_agent_types_agent_graph::agent_topology::{CapacityHeadroom, CapacityScope};
-use medulla_decision_types::decision::knob_families::placement::policy_from_knobs;
+use medulla_decision_types_decision_fixtures::decision::knob_families::placement::policy_from_knobs;
 use medulla_decision_types::decision::statistical::placement::{
     cpu_cell, effective_cost_cap, memory_cell, place, PlacementAnswer, PlacementQuestion,
     PlacementRead, PlacementReason, PlacementRequestBody, PlacementTarget, TargetFacts,

@@ -358,7 +358,7 @@ reviewed_on = "2026-09-25"
 reason = """These RF-ADR-008 record-to-draft accessors copy different field sets from AgentGraph and AgentLibraryEntry respectively. The draft types and validation contracts are separate; a generic builder would erase compile-time schema checks for each layer."""
 
 [[pair]]
-left_file = "crates/medulla-decision-types/src/decision/statistical/retrieval.rs"
+left_file = "crates/medulla-decision-types-decision-fixtures/src/decision/statistical/retrieval.rs"
 left_name = "class"
 left_digest = "sha256:87a35bdd9d628c3a98e11fdd1d7c6f930c9b1a014156b15902d915b6e2704ef3"
 right_file = "crates/medulla-h-decide/src/decide/stat_decide.rs"

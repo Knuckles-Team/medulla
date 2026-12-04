@@ -36,7 +36,7 @@ pub async fn evaluated(
     request_id: u64,
     (sha256, length): (String, u64),
     data: LabelledDataset,
-) -> medulla_decision_types::decision::jobs::DecisionEvalReceipt {
+) -> medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt {
     let eval = DecisionEvalRequest {
         tenant_id: TENANT.to_string(),
         idempotency_key: format!("eval-scorer-{request_id}"),
@@ -50,7 +50,7 @@ pub async fn evaluated(
         source: DatasetSource::Inline {
             dataset: Box::new(data),
         },
-        mode: medulla_decision_types::decision::replay::EvalMode::OffPolicy,
+        mode: medulla_decision_types_decision_fixtures::decision::replay::EvalMode::OffPolicy,
         gold_guarantee: None,
     };
     let op = DecisionEvalOp::Submit {

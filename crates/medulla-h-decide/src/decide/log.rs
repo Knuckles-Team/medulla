@@ -12,7 +12,7 @@ pub async fn handle_decision_log(
     state: &SharedState,
     req_id: u64,
     verified: &VerifiedRequestContext,
-    op: medulla_decision_types::decision::statistical::log::DecisionLogOp,
+    op: medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp,
 ) -> Response {
     #[cfg(feature = "decide")]
     {

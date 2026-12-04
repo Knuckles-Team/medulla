@@ -6,7 +6,7 @@
 use medulla_agent_types::agent_guardrail::RuleInvariant;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_stats::decision::promotion::{subject_gate, PromotionGate};
-use medulla_decision_types::decision::statistical::retrieval::PointerRef;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerRef;
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
 use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
 use medulla_h_decide_stat_tests::decide::stat_tests::rule_promotion_tests::publish_invariant;

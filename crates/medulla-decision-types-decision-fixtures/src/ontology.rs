@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use crate::decision::statistical::{DecideRequest, StatisticalDecisionRecord};
+use medulla_decision_types::decision::statistical::{DecideRequest, StatisticalDecisionRecord};
 use serde_json::Value;
 use {crate::decision::jobs::DecisionEvalOp, crate::decision::jobs::DecisionFitOp};
 

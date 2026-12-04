@@ -7,7 +7,7 @@
 //! which of the three it hit.
 
 use super::*;
-use medulla_decision_types::participant_memory::{DerivationStatus, ParticipantReadOp};
+use medulla_decision_types_decision_fixtures::participant_memory::{DerivationStatus, ParticipantReadOp};
 use medulla_h_graph_gateway::graph_ops::ops_context::GraphOpsContext;
 use medulla_kernel::kernel::dispatch_support::authoritative_now_ms;
 use medulla_protocol_types::result_contract::coordination::{

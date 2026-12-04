@@ -9,7 +9,7 @@
 
 use super::*;
 use medulla_decision_policy_types::decision::statistical::dataset::OutcomeFidelity;
-use medulla_decision_types::decision::statistical::log::{
+use medulla_decision_types_decision_fixtures::decision::statistical::log::{
     DecisionLogEntry, DecisionOutcomeEvaluation, EntryInputs, RecordVisibility, StoredEvaluation,
     DECISION_LOG_SCHEMA_VERSION,
 };

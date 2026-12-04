@@ -28,7 +28,7 @@ use super::assistant_profile::node_blob;
 use super::*;
 use medulla_decision_statistical_types::claims::ObserverRef;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
-use medulla_decision_types::decision::knob_families::participant::KNOBS as PARTICIPANT_KNOBS;
+use medulla_decision_types_decision_fixtures::decision::knob_families::participant::KNOBS as PARTICIPANT_KNOBS;
 use medulla_isolation::profile_access::read_stored;
 use medulla_kernel::kernel::dispatch_support::authoritative_now_ms;
 use medulla_protocol_types::result_contract::coordination::{
