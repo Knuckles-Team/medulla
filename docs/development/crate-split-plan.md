@@ -48,7 +48,7 @@ On this branch (absorbed from `split/compile-budget`, seven more first-level spl
 | `medulla-graph-algos` | `medulla-graph-community` (graph, components, Louvain, Leiden; the facade re-exports the public names) | 3,745 |
 | `medulla-h-ingest-repository` | `medulla-h-ingest-source` | 4,121 |
 
-Those seven crates are now under the cap. The same branch also carries the compile-time work the cap belongs to: dev and test profiles at `opt-level = 0` for workspace crates and 1 for dependencies (`MEDULLA-CONTRACT-R073`, `tools/xtask/src/build_profiles.rs`, `tests/test_dev_profile_opt_level.py`), the compile-budget script (`scripts/check_compile_budget.py`, `tests/test_compile_budget.py`) and the spec rows R073 and R074.
+Those seven crates are now under the cap. The same branch also carries the compile-time work the cap belongs to: dev and test profiles at `opt-level = 0` for workspace crates and 1 for dependencies (`MEDULLA-CONTRACT-R073`, `tools/xtask/src/build_profiles.rs`, `tests/test_dev_profile_opt_level.py`), the compile-budget script (`scripts/check_compile_budget.py`, `tests/test_compile_budget.py`) and the spec rows MEDULLA-CONTRACT-R073 and MEDULLA-CONTRACT-R076.
 
 `MEDULLA-CONTRACT-R076.3` named 46 crates over 15,000 lines when it was filed. Seven are now below it (the table above), leaving 39.
 
@@ -781,14 +781,14 @@ Before the single landing, over the whole workspace:
 - The compile budget: `cargo build --timings --tests --all-features -p <crates>` on a host with a warm dependency cache, then `python scripts/check_compile_budget.py <timing-report>.html`. No workspace unit may take more than 60 seconds.
 - The pre-commit hooks as the commit runs them. `pre-commit run --files ...` does not run the `always_run` hooks with `pass_filenames: false`, and several of the gates below are exactly those.
 
-The final flip, one change after every crate is under the cap (`MEDULLA-CONTRACT-R067.14`, `R074.1`):
+The final flip, one change after every crate is under the cap (`MEDULLA-CONTRACT-R067.14`, `MEDULLA-CONTRACT-R076.1`):
 
 - `BUDGET_LINES` becomes `15_000` in `tools/xtask/src/crate_size_budget.rs`, with the summary and unit tests (`a_crate_of_15001_lines_fails_and_15000_passes`) updated, and the check registers with `standalone: false`.
 - `.config/pre-commit.yaml`: the `crate-size-budget` hook runs at stage `pre-push` and its name says 15,000.
 - `.specify/memory/constitution.md`, Article R-IV: drop the words "once the crate split lands".
 - `tests/test_crate_split_budget.py`: `BUDGET_LINES = 15_000`.
 - Every `lib.rs` header: "Budget: 15,000 lines of Rust".
-- The status of the R067 and R074 rows is computed from the test bindings; do not hand-edit a status.
+- The status of the MEDULLA-CONTRACT-R067 and MEDULLA-CONTRACT-R076 rows is computed from the test bindings; do not hand-edit a status.
 
 ## 7. Known traps
 
