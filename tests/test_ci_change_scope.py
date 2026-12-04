@@ -784,8 +784,7 @@ def test_native_artifacts_use_pinned_libc_and_fresh_cache_namespaces() -> None:
             else:
                 assert job["runs-on"] == "ubuntu-24.04", name
             assert caches == ["medulla-ci-gates-ubuntu-24.04-v1"], name
-        if "SCCACHE_GHA_ENABLED" in job.get("env", {}):
-            assert job["env"]["SCCACHE_GHA_VERSION"] == "medulla-ci-ubuntu-24.04-v1"
+        assert "sccache" not in str(job).lower(), name  # MEDULLA-CONTRACT-R056.14
     for name in (
         "python-server",
         "python-kernels",

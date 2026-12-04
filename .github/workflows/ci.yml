@@ -12,7 +12,7 @@ name: CI
 # affected crates only (cargo xtask ci-affected-crates: owning packages of the
 # changed files plus their reverse dependencies). A same-repository pull request
 # runs on the warm self-hosted runners (vars.MEDULLA_WARM_CI_RUNNER, group medulla-warm, never for dependabot) with a
-# persistent cargo target and a local-disk sccache outside the checkout; a fork
+# persistent cargo target outside the checkout; a fork
 # pull request stays on GitHub-hosted ubuntu-24.04 with the Actions caches. A documentation- or
 # specs-only diff runs no cargo and only the shared spec gate set. `CI required` (the branch-protection context)
 # needs only those jobs on a pull request. Every other gate runs on main pushes,
@@ -251,15 +251,6 @@ jobs:
     # Pin the libc baseline while ubuntu-latest rolls to newer distributions.
     # Native artifacts must remain executable on supported older Linux hosts.
     runs-on: &medulla-native-validation-runner ubuntu-24.04
-    # Build and cleanup must choose the same backend if the daemon restarts.
-    # Backend settings alone do not wrap any other Cargo command.
-    env: &medulla-validation-compiler-cache-backend
-      # Requests reset idle time; a long active compile does not. Keep this
-      # finite, but above these jobs' maximum 60-minute execution window.
-      SCCACHE_IDLE_TIMEOUT: '7200'
-      SCCACHE_GHA_ENABLED: 'true'
-      SCCACHE_GHA_VERSION: 'medulla-ci-ubuntu-24.04-v1'
-      SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
     steps:
       - &medulla-gates-checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -304,24 +295,13 @@ jobs:
           shared-key: medulla-ci-gates-ubuntu-24.04-v1
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      # Save completed compiler outputs even if the later test link times out.
-      # Install before enabling the wrapper; leave other Cargo steps unchanged.
-      - &medulla-validation-compiler-cache
-        name: Install validation compiler cache
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: 'v0.16.0'
       - name: Test (lower crates, all features)
-        env: &medulla-validation-compiler-cache-env
-          RUSTC_WRAPPER: sccache
         run: python3 scripts/cargo_test_rescue.py cargo test -p medulla-types -p medulla-core -p medulla-compute --all-features --no-fail-fast
       - name: Lint (generated Cypher property keys are quoted)
-        env: *medulla-validation-compiler-cache-env
         run: python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-federation --features federation --lib federation_cypher_keys::tests::key_quoting_fixtures -- --exact
       # The canonical-ledger profile selects every Method variant. The ordinary
       # feature-selected registry is intentionally smaller.
       - name: Test (canonical capability policy)
-        env: *medulla-validation-compiler-cache-env
         run: python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-capabilities --features canonical-ledger --no-fail-fast
       # The facade's sqlite `.db` round-trip test diffs against a real sqlite3 CLI and
       # FAILS without one. Provision the pinned, sha256-verified CLI rather than
@@ -333,12 +313,10 @@ jobs:
           sqlite3_bin="$(scripts/fetch_sqlite3.sh "$RUNNER_TEMP/medulla-sqlite3")"
           echo "MEDULLA_SQLITE3=$sqlite3_bin" >> "$GITHUB_ENV"
       - name: Test (SQLite format differential conformance)
-        env: *medulla-validation-compiler-cache-env
         run: 'python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-sqlite-format --test integration differential:: --no-fail-fast'
       # DE7 (durable-execution-native.md): replay-determinism crash-and-reopen
       # proofs for medulla-jobs/medulla-statechart.
       - name: Test (replay-determinism — medulla-jobs/medulla-statechart crash-replay proofs, DE7)
-        env: *medulla-validation-compiler-cache-env
         run: 'python3 scripts/cargo_test_rescue.py cargo test -p medulla-jobs -p medulla-statechart --test integration replay_determinism:: --no-fail-fast'
       - &medulla-locked-pytest
         name: Install locked pytest for generated-client checks
@@ -356,11 +334,6 @@ jobs:
       - name: Epistemic Operations manifest ⇄ Rust DTO parity
         run: python3 scripts/check_epistemic_operations_protocol.py
 
-      - name: Report lower-crate compiler cache reuse
-        if: always()
-        run: &medulla-validation-compiler-cache-stats |
-          echo 'Cache statistics cover the current daemon only; a restart resets its counters.'
-          sccache --show-stats
 
   gates-plan-fuzz:
     timeout-minutes: ${{ github.event_name == 'pull_request' && 90 || 90 }}
@@ -368,22 +341,16 @@ jobs:
     needs: changes
     if: *medulla-main-only
     runs-on: *medulla-native-validation-runner
-    env: *medulla-validation-compiler-cache-backend
     steps:
       - *medulla-gates-checkout
       - &medulla-native-validation-setup
         uses: ./.github/actions/native-validation-setup
       - *medulla-gates-cache
       - *medulla-gates-sqlite
-      - *medulla-validation-compiler-cache
       # Preserve the original correctness suite, features and assertions.
       - name: Query-pipeline fuzz + chaos (medulla-plan)
-        env: *medulla-validation-compiler-cache-env
         run: 'python3 scripts/cargo_test_rescue.py cargo test -p medulla-plan --features "query,owl,text,timeseries,federation" --test integration fuzz_pipelines:: --no-fail-fast'
 
-      - name: Report plan-fuzz compiler cache reuse
-        if: always()
-        run: *medulla-validation-compiler-cache-stats
 
   # Independent acceptance; retain the original native-job cap. On a pull
   # request it runs only when packaging or the pyo3 crates changed.
@@ -603,7 +570,6 @@ jobs:
     needs: changes
     if: *medulla-main-only
     runs-on: *medulla-native-validation-runner
-    env: *medulla-validation-compiler-cache-backend
     steps:
       - *medulla-gates-checkout
 
@@ -620,12 +586,10 @@ jobs:
 
       # sqlite3 CLI for the facade `.db` round-trip test (see `gates`).
       - *medulla-gates-sqlite
-      - *medulla-validation-compiler-cache
       # A restored target cache must not supply a prior run's timing evidence.
       - name: Clear previous facade build timings
         run: rm -rf target-isolated/cargo-timings
       - name: Test (facade full)
-        env: *medulla-validation-compiler-cache-env
         run: python3 scripts/cargo_test_rescue.py cargo test -p medulla-engine --features full --no-fail-fast --timings
       - name: Upload facade build timings
         if: always()
@@ -635,9 +599,6 @@ jobs:
           path: target-isolated/cargo-timings/
           if-no-files-found: warn
           retention-days: 1
-      - name: Report facade compiler cache reuse
-        if: always()
-        run: *medulla-validation-compiler-cache-stats
       # The blob RSS-bound tests read WHOLE-PROCESS RSS, so they are #[ignore]d out
       # of the parallel run above (a concurrent sibling's 256MB blob inflates the
       # shared RSS past the cap). Run them here in isolation — serial + ignored — so
@@ -676,19 +637,13 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true' && ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')) || needs.changes.outputs.ontology == 'true')
     runs-on: *medulla-native-validation-runner
-    env: *medulla-validation-compiler-cache-backend
     steps:
       - *medulla-gates-checkout
       - *medulla-native-validation-setup
       - *medulla-gates-cache-workspace
-      - *medulla-validation-compiler-cache
       - name: Test (ontology composition)
-        env: *medulla-validation-compiler-cache-env
         run: python3 scripts/cargo_test_rescue.py cargo test -p medulla-engine --features full --lib --no-fail-fast server::graph_schema::compose
 
-      - name: Report ontology compiler cache reuse
-        if: always()
-        run: *medulla-validation-compiler-cache-stats
 
   # Slim-server and raft-cluster variants run after merge (main pushes, the
   # nightly schedule, dispatch), not on pull requests: each is a separate cold
@@ -758,7 +713,6 @@ jobs:
     needs: changes
     if: &medulla-code-change needs.changes.outputs.code == 'true'
     runs-on: *medulla-native-validation-runner
-    env: *medulla-validation-compiler-cache-backend
     steps: &medulla-native-crate-steps
       - *medulla-gates-checkout
 
@@ -796,7 +750,6 @@ jobs:
         name: Fetch the pinned prebuilt analytical database library
         uses: ./.github/actions/duckdb-prebuilt
       - *medulla-gates-cache
-      - *medulla-validation-compiler-cache
 
       - *medulla-gates-sqlite
       - *medulla-gates-whisper
@@ -805,21 +758,15 @@ jobs:
       # crash-test module: no sleeps, lock-error retries, or skipped assertions.
       - name: Test (storage crate, isolated crash-process lifecycle)
         if: github.job == 'gates-storage'
-        env: *medulla-validation-compiler-cache-env
         run: python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-storage --all-features --no-fail-fast -- --test-threads=1
 
       - name: Test (every other workspace crate, all features; push to main / release tag)
-        env: *medulla-validation-compiler-cache-env
         if: github.job == 'gates-crates' && github.event_name != 'pull_request'
         run: python3 scripts/cargo_test_rescue.py cargo test --locked --workspace --exclude medulla-types --exclude medulla-core --exclude medulla-compute --exclude medulla-storage --exclude medulla-tts-piper --exclude medulla-numeric --exclude medulla-pyengine --all-features --no-fail-fast
       - name: Test (pyo3 crates, every feature except python)
         if: github.job == 'gates-pyo3'
-        env: *medulla-validation-compiler-cache-env
         run: python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-numeric -p medulla-pyengine --features medulla-numeric/analytics,medulla-numeric/contract,medulla-numeric/complex,medulla-numeric/decision,medulla-numeric/motif,medulla-numeric/evaluate,medulla-pyengine/security,medulla-pyengine/ml-pipeline,medulla-pyengine/reasoning,medulla-pyengine/query,medulla-pyengine/cypher,medulla-pyengine/tsdb,medulla-pyengine/streaming,medulla-pyengine/wasm-udf,medulla-pyengine/rdf,medulla-pyengine/blob,medulla-pyengine/jobs,medulla-pyengine/statechart,medulla-pyengine/finance --no-fail-fast
 
-      - name: Report native-crate compiler cache reuse
-        if: always()
-        run: *medulla-validation-compiler-cache-stats
 
       # Every crate builds alone with its own default features. A workspace
       # build unifies features and hides a crate that leans on a neighbour.
@@ -833,7 +780,6 @@ jobs:
     needs: changes
     if: *medulla-code-change
     runs-on: *medulla-native-validation-runner
-    env: *medulla-validation-compiler-cache-backend
     steps: *medulla-native-crate-steps
 
   # Keep pyo3 validation independent of storage and the workspace sweep.
@@ -844,7 +790,6 @@ jobs:
     needs: changes
     if: *medulla-packaging-change
     runs-on: *medulla-native-validation-runner
-    env: *medulla-validation-compiler-cache-backend
     steps: *medulla-native-crate-steps
 
   # ── EH-468: the root Python suite (`tests/*.py`, 2,800+ cases) previously had
@@ -943,7 +888,6 @@ jobs:
     needs: changes
     if: *medulla-code-change
     runs-on: *medulla-native-validation-runner
-    env: *medulla-validation-compiler-cache-backend
     steps:
       - *medulla-python-checkout
       - *medulla-gates-toolchain
@@ -953,13 +897,8 @@ jobs:
       - *medulla-gates-cache-workspace
       # Also cache individual compiler outputs without bypassing Cargo. Install
       # before setting the wrapper: a missing global wrapper broke CI previously.
-      - *medulla-validation-compiler-cache
       - name: Build the full-featured engine binary once
-        env: *medulla-validation-compiler-cache-env
         run: cargo build --locked --features full --bin medulla-server
-      - name: Report server compiler cache reuse
-        if: always()
-        run: *medulla-validation-compiler-cache-stats
       - name: Package exact-revision server binary
         run: bash scripts/python_suite_artifact.sh pack server
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1134,7 +1073,6 @@ jobs:
     needs: [changes, python-server]
     if: *medulla-main-only
     runs-on: *medulla-native-validation-runner
-    env: *medulla-validation-compiler-cache-backend
     steps:
       - *medulla-python-checkout
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -1145,9 +1083,7 @@ jobs:
       - name: Install pytest
         run: python -m pip install --disable-pip-version-check pytest pytest-timeout pyyaml
       - *medulla-gates-toolchain
-      - *medulla-validation-compiler-cache
       - name: Build the default + AST server binary
-        env: *medulla-validation-compiler-cache-env
         run: cargo build --locked --features ast --bin medulla-server --target-dir target-ast
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1161,9 +1097,6 @@ jobs:
             MEDULLA_TEST_AST_BINARY="$PWD/target-ast/debug/medulla-server" \
             python3 -m pytest tests/test_native_no_auth_uds_served.py -p no:cacheprovider \
             --timeout=900 -q -rfEs --junitxml="$RUNNER_TEMP/no-auth-uds.xml"
-      - name: Report AST server compiler cache reuse
-        if: always()
-        run: *medulla-validation-compiler-cache-stats
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1622,6 +1555,7 @@ jobs:
     outputs:
       code: ${{ steps.scope.outputs.code }}
       attested: ${{ steps.attest.outputs.attested }}
+      started: ${{ steps.clock.outputs.started }}
     steps:
       # The owner's local gate runs the hooks, tests and type checks on build
       # hosts and posts a `CI required` success status whose description starts
@@ -1645,6 +1579,9 @@ jobs:
           fi
           echo "attested=${attested}" >> "$GITHUB_OUTPUT"
           echo "local-gate attestation for ${HEAD}: ${attested}"
+      # The start of the gate, for the `ci-pr-total` stage time.
+      - id: clock
+        run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.attest.outputs.attested != 'true'
         with:
@@ -1675,7 +1612,7 @@ jobs:
   # runs the hooks, `ci-checks` runs the repository checks, and `ci-rust` runs clippy and nextest
   # once per selected run line. `ci-required` needs all four.
   # Same-repository code pull requests run on the warm self-hosted pool (persistent cargo
-  # target + local sccache); spec/docs-only and fork pull requests stay on GitHub-hosted.
+  # target); spec/docs-only and fork pull requests stay on GitHub-hosted.
   ci-select:
     timeout-minutes: ${{ github.event_name == 'pull_request' && 180 || 180 }}
     name: CI select
@@ -1690,8 +1627,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # checkout cleans ignored files, so the warm cargo target and the local
-      # sccache live outside the checkout, on the runner pod's persistent _work
+      # checkout cleans ignored files, so the warm cargo target
+      # lives outside the checkout, on the runner pod's persistent _work
       # volume. One runner per pod runs one job at a time, so the dir is private.
       - &ci-warm-root
         name: Warm cache root (self-hosted runners)
@@ -1703,43 +1640,26 @@ jobs:
           # different dependency graphs; separate targets keep each warm instead of
           # rebuilding the heavy dependencies on every switch.
           target="$root/target-${{ github.event_name == 'pull_request' && 'pr' || 'main' }}"
-          # The host-shared compiler cache, when the runner mounts one, lets a new or
-          # recreated runner reuse what its neighbours on the host already compiled.
-          sccache_dir="$root/sccache"
-          [ -d "$HOME/sccache-shared" ] && [ -w "$HOME/sccache-shared" ] && sccache_dir="$HOME/sccache-shared"
           # Hooks pin pipelines at `rev: main`, and pre-commit never re-fetches a mutable rev, so a persistent
           # hook cache keeps running a fixed bug forever. Key the hook home on the pipelines main commit and
           # drop every other key.
           hooks_key="$(git ls-remote https://github.com/Knuckles-Team/pipelines refs/heads/main | cut -c1-12)"
           [ -n "$hooks_key" ] || { echo "could not resolve pipelines main"; exit 1; }
-          mkdir -p "$target" "$sccache_dir" "$root/pre-commit"
+          mkdir -p "$target" "$root/pre-commit"
           find "$root/pre-commit" -mindepth 1 -maxdepth 1 ! -name "$hooks_key" -exec rm -rf {} +
           mkdir -p "$root/pre-commit/$hooks_key"
           budget_kb=$((250 * 1024 * 1024))
           used_kb="$(du -sk "$root" | cut -f1)"
           echo "cache root $root: ${used_kb} KiB used (budget ${budget_kb} KiB)"
           if [ "$used_kb" -gt "$budget_kb" ]; then
-            echo "cache root over budget: pruning the cargo targets (sccache kept)"
+            echo "cache root over budget: pruning the cargo targets"
             rm -rf "$root"/target "$root"/target-pr "$root"/target-main
             mkdir -p "$target"
           fi
           {
             echo "CARGO_TARGET_DIR=$target"
-            echo "SCCACHE_DIR=$sccache_dir"
-            echo "SCCACHE_CACHE_SIZE=100G"
-            echo "SCCACHE_GHA_ENABLED=false"
             echo "PRE_COMMIT_HOME=$root/pre-commit/$hooks_key"
           } >> "$GITHUB_ENV"
-          # Pinned static sccache (v0.10.0, musl x86_64), kept in the persistent cache root.
-          sccache_bin="$root/bin/sccache"
-          if [ ! -x "$sccache_bin" ]; then
-            mkdir -p "$root/bin"
-            curl -fsSL -o "$RUNNER_TEMP/sccache.tgz" https://github.com/mozilla/sccache/releases/download/v0.10.0/sccache-v0.10.0-x86_64-unknown-linux-musl.tar.gz
-            echo "1fbb35e135660d04a2d5e42b59c7874d39b3deb17de56330b25b713ec59f849b  $RUNNER_TEMP/sccache.tgz" | sha256sum -c -
-            tar -xzf "$RUNNER_TEMP/sccache.tgz" -C "$root/bin" --strip-components=1 sccache-v0.10.0-x86_64-unknown-linux-musl/sccache
-          fi
-          echo "$root/bin" >> "$GITHUB_PATH"
-          echo "RUSTC_WRAPPER=$sccache_bin" >> "$GITHUB_ENV"
           # Build with the runner's whole CPU share (its cgroup quota), not the
           # workflow default, so a warm runner is not held to a few parallel compiles.
           if read -r quota period < /sys/fs/cgroup/cpu.max 2>/dev/null && [ "$quota" != max ]; then
@@ -1829,6 +1749,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # Stage time record (MEDULLA-CONTRACT-R075.7): the job start and a `stage-times` artifact.
+      # The budget gate over these files is `pipelines-hook stage-budget` (PIPE-GATES-R110.6).
+      - &ci-stage-start
+        name: Record the stage start
+        run: echo "STAGE_T0=$(date +%s)" >> "$GITHUB_ENV"
       - *ci-warm-root
       - *medulla-gates-python
       - *ci-gates-scope
@@ -1943,6 +1868,23 @@ jobs:
         # push moved over — `github.base_ref` is empty on push, which used to
         # render as "origin/" and made the hook CANNOT-RUN.
         run: uvx --from 'git+https://github.com/Knuckles-Team/pipelines@main' pipelines-hook spec-trailers --base-ref "${{ github.event.pull_request.base.ref != '' && format('origin/{0}', github.event.pull_request.base.ref) || github.event.before }}"
+      - name: Record the stage time
+        if: always()
+        env:
+          STAGE: lint
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/stage-times"
+          printf '{"stage":"%s","job":"%s","seconds":%s,"status":"%s"}\n' "$STAGE" "$GITHUB_JOB" "$(( $(date +%s) - STAGE_T0 ))" "$JOB_STATUS" >> "$RUNNER_TEMP/stage-times/${GITHUB_JOB}-${{ strategy.job-index }}.jsonl"
+      - name: Upload the stage times
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stage-times-${{ github.job }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/stage-times/
+          if-no-files-found: ignore
+
   ci-checks:
     timeout-minutes: ${{ github.event_name == 'pull_request' && 180 || 180 }}
     name: CI checks
@@ -1954,6 +1896,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - *ci-stage-start
       - *ci-warm-root
       - *medulla-gates-python
       - name: Rust toolchain
@@ -1969,6 +1912,22 @@ jobs:
         run: command -v cargo-hakari >/dev/null 2>&1 || cargo install --locked cargo-hakari --version =0.9.39
       - name: Repository checks (cargo xtask checks)
         run: cargo --locked xtask checks
+      - name: Record the stage time
+        if: always()
+        env:
+          STAGE: checks
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/stage-times"
+          printf '{"stage":"%s","job":"%s","seconds":%s,"status":"%s"}\n' "$STAGE" "$GITHUB_JOB" "$(( $(date +%s) - STAGE_T0 ))" "$JOB_STATUS" >> "$RUNNER_TEMP/stage-times/${GITHUB_JOB}-${{ strategy.job-index }}.jsonl"
+      - name: Upload the stage times
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stage-times-${{ github.job }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/stage-times/
+          if-no-files-found: ignore
 
   ci-rust:
     timeout-minutes: ${{ github.event_name == 'pull_request' && 180 || 180 }}
@@ -1985,6 +1944,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - *ci-stage-start
       - *ci-warm-root
       - *medulla-gates-python
       - name: Rust toolchain
@@ -2022,6 +1982,9 @@ jobs:
           set -uo pipefail
           rc=0
           run="$RUN"
+          # One stage-time line per tool (MEDULLA-CONTRACT-R075.7).
+          mkdir -p "$RUNNER_TEMP/stage-times"
+          stage_time() { printf '{"stage":"%s","job":"ci-rust","seconds":%s}\n' "$1" "$(( $(date +%s) - $2 ))" >> "$RUNNER_TEMP/stage-times/ci-rust-${{ strategy.job-index }}.jsonl"; }
           {
             args="${run#\{tool\} }"
             args="${args/\{serial\}/}"
@@ -2033,16 +1996,35 @@ jobs:
               exit "$rc" ;;
             esac
             echo "::group::clippy $args"
+            t0=$(date +%s)
             cargo clippy --locked --keep-going $args --all-targets -- -D warnings || rc=1
+            stage_time clippy "$t0"
             echo "::endgroup::"
             threads=""
             case "$run" in *"{serial}"*) threads="--test-threads 1" ;; esac
             echo "::group::nextest $args"
+            t0=$(date +%s)
             cargo nextest run --locked --no-fail-fast $args $threads || rc=1
+            stage_time nextest "$t0"
             echo "::endgroup::"
           }
           exit "$rc"
-
+      - name: Record the stage time
+        if: always()
+        env:
+          STAGE: rust
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/stage-times"
+          printf '{"stage":"%s","job":"%s","seconds":%s,"status":"%s"}\n' "$STAGE" "$GITHUB_JOB" "$(( $(date +%s) - STAGE_T0 ))" "$JOB_STATUS" >> "$RUNNER_TEMP/stage-times/${GITHUB_JOB}-${{ strategy.job-index }}.jsonl"
+      - name: Upload the stage times
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stage-times-${{ github.job }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/stage-times/
+          if-no-files-found: ignore
 
   ci-required:
     timeout-minutes: ${{ github.event_name == 'pull_request' && 10 || 60 }}
@@ -2210,3 +2192,42 @@ jobs:
             exit 1
           fi
           echo "all blocking CI results passed for code_scope=$CODE_SCOPE"
+      # Stage budgets (MEDULLA-CONTRACT-R075.7, PIPE-GATES-R110.6): the jobs above upload their stage
+      # times; the last step merges them and fails a stage over `seconds x 1.2`, or a raised budget.
+      - name: Check out the stage budgets
+        id: budget-checkout
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Download the stage times
+        if: steps.budget-checkout.outcome == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: stage-times-*
+          path: stage-times
+      - name: Enforce the stage budgets
+        if: steps.budget-checkout.outcome == 'success'
+        env:
+          STARTED: ${{ needs.pr-scope.outputs.started }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p .pipelines-results
+          files="$(find stage-times -name '*.jsonl' 2>/dev/null || true)"
+          if [ -z "$files" ]; then echo "no stage times recorded (the local-gate attestation skipped the jobs)"; exit 0; fi
+          total=$(( $(date +%s) - STARTED ))
+          # shellcheck disable=SC2086
+          { cat $files; printf '{"stage":"ci-pr-total","seconds":%s}\n' "$total"; } \
+            | jq -s '{stages: map({stage, seconds, exit: 0}), cache_hits: {}}' > .pipelines-results/stage-times.json
+          base_args=()
+          [ -n "$BASE" ] && base_args=(--base "$BASE")
+          uvx --from 'git+https://github.com/Knuckles-Team/pipelines@main' pipelines-hook stage-budget --file .config/stage-budgets.toml --margin 20 "${base_args[@]}"
+      - name: Upload the merged stage times
+        if: always() && steps.budget-checkout.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stage-times
+          path: .pipelines-results/stage-times.json
+          if-no-files-found: ignore

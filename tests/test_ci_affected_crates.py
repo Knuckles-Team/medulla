@@ -55,7 +55,8 @@ def test_pull_request_runs_one_gate() -> None:
     ):
         assert needle in runs_on
     assert "arbora-ci-trusted" not in runs_on
-    assert "SCCACHE_GHA_ENABLED=false" in script and "CARGO_TARGET_DIR=" in script
+    assert "CARGO_TARGET_DIR=" in script
+    assert "sccache" not in script.lower() and "RUSTC_WRAPPER" not in script
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R053.7.2")
