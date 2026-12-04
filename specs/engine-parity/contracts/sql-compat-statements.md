@@ -216,7 +216,7 @@ Contents of `tests/fixtures/sql_compat/statements.json`: one entry per `Supporte
    "CREATE TABLE customers (customer_id BIGINT PRIMARY KEY, name TEXT)",
    "CREATE PROPERTY GRAPH shop VERTEX TABLES (customers KEY (customer_id))"
   ],
-  "sql": "SELECT * FROM GRAPH_TABLE (shop MATCH (c:customer) COLUMNS (c.name))",
+  "sql": "SELECT * FROM GRAPH_TABLE (shop MATCH (c:customers) COLUMNS (c.name))",
   "cleanup": [
    "DROP PROPERTY GRAPH shop",
    "DROP TABLE customers"
