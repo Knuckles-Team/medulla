@@ -2435,6 +2435,13 @@ path = "benches/document_cascade_delete.rs"
 harness = false
 required-features = ["server", "security", "query"]
 
+# MEDULLA-DURABLE-KERNEL-R043.101: the replay latency budget of every store member's envelope.
+[[bench]]
+name = "mutation_batch_replay"
+path = "benches/mutation_batch_replay.rs"
+harness = false
+required-features = ["full"]
+
 # MEDULLA-DURABLE-KERNEL-R095.1005: served BusHeartbeat through the dispatch entry.
 [[bench]]
 name = "bus_heartbeat"
