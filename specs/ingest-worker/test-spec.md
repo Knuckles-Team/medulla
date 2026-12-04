@@ -218,6 +218,8 @@ Each row names a planned test at an exact path; the owning change adds it there.
 - `MEDULLA-INGEST-WORKER-R922.4`: `tests/ingest/test_derived_fragments_served.py::test_each_derived_refusal_writes_nothing` (planned, L4): proves refusal: derived batches that do not match a listed unit.
 - `MEDULLA-INGEST-WORKER-R922.5`: `crates/medulla-h-ingest/src/source_ingestion/documents.rs::tests::derived_atoms_reextract_from_the_derived_blob` (planned, L3): proves evidence: derived text is marked everywhere it is read.
 - `MEDULLA-INGEST-WORKER-R922.6`: `tests/ingest/test_derived_fragments_served.py::test_scanned_page_and_figure_become_derived_atoms` (planned, L4): proves hot-path proof: a scanned page and a figure become derived atoms through the wire.
+- `MEDULLA-INGEST-WORKER-R922.7`: `crates/medulla-plan/src/corpus_retrieval.rs::tests::passage_of_a_derived_atom_names_its_model` (planned, L1): proves evidence: passages mark derived text.
+- `MEDULLA-INGEST-WORKER-R922.8`: `crates/medulla-types/src/ingest_machine.rs::tests::document_text_machine_edges` (L1) and `crates/medulla-rdf/tests/state_machine_vocabulary.rs::document_text_machine_matches_edge_table` (L1): proves machine: the document text state.
 
 ## Failure modes
 
@@ -261,3 +263,5 @@ The matrix covers the document intelligence rows. A cell names the covering row 
 | `MEDULLA-INGEST-WORKER-R922.4` | `MEDULLA-INGEST-WORKER-R922.4` | `MEDULLA-INGEST-WORKER-R922.4` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.4` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.1` |
 | `MEDULLA-INGEST-WORKER-R922.5` | `MEDULLA-INGEST-WORKER-R922.4` | `MEDULLA-INGEST-WORKER-R922.4` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.4` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.1` |
 | `MEDULLA-INGEST-WORKER-R922.6` | `MEDULLA-INGEST-WORKER-R922.4` | `MEDULLA-INGEST-WORKER-R922.4` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.4` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.1` |
+| `MEDULLA-INGEST-WORKER-R922.7` | `MEDULLA-INGEST-WORKER-R922.4` | `MEDULLA-INGEST-WORKER-R922.4` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.4` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.1` |
+| `MEDULLA-INGEST-WORKER-R922.8` | `MEDULLA-INGEST-WORKER-R922.4` | `MEDULLA-INGEST-WORKER-R922.4` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.4` | `MEDULLA-INGEST-WORKER-R922.3` | `MEDULLA-INGEST-WORKER-R922.1` |

@@ -105,7 +105,7 @@ A page that is in flight when the drain pauses acks as `PageAcked` from `Paused`
 
 ## State machine: document_text
 
-Owner: `DocumentTextMachine::apply` in `crates/medulla-types/src/ingest_machine.rs` (MEDULLA-INGEST-WORKER-R922.1). Stored field: the `Document` node's `text_state`.
+Owner: `DocumentTextMachine::apply` in `crates/medulla-types/src/ingest_machine.rs` (MEDULLA-INGEST-WORKER-R922.8). Stored field: the `Document` node's `text_state`.
 
 | From | Event | To |
 |---|---|---|
