@@ -2703,15 +2703,6 @@ opt-level = 1
 [profile.test.package."*"]
 opt-level = 1
 
-# The vector-index kernels train and search thousands of vectors per test; unoptimized they
-# outrun the per-test timeout (medulla-ann, medulla-ann-codes: 60 s+ in the debug test build).
-# The functional tests keep every assertion; only the code generation of the kernel crates changes.
-[profile.test.package.medulla-ann]
-opt-level = 3
-
-[profile.test.package.medulla-ann-codes]
-opt-level = 3
-
 # Private portable zstd RustSec remediation candidate; do not publish this path block.
 [patch.crates-io]
 apache-avro = { path = "vendor/zstd-parent-patches/apache-avro-0.21.0" }
