@@ -205,3 +205,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T198 MEDULLA-CONTRACT-R075.6 Local stages do not repeat a check on the same files.
 - [ ] T199 MEDULLA-CONTRACT-R075.7 CI records stage times and cache hit rates and fails a stage over budget.
 - [ ] T200 MEDULLA-CONTRACT-R075.8 Hot-path proof: the measured baseline and after times.
+- [ ] T201 MEDULLA-CONTRACT-R075.9 The shared validator builds without a second compiler cache and with temporary files on disk.
