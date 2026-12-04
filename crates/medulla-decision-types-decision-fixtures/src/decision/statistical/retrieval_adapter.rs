@@ -15,7 +15,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::super::jobs::RecordWindow;
-use super::retrieval::MAX_QUERY_DIMENSIONS;
+use medulla_decision_types::decision::statistical::MAX_QUERY_DIMENSIONS;
 use medulla_types_contract::contract::BoundedVec;
 
 /// Format identity of an adapter body.

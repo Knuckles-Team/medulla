@@ -9,11 +9,11 @@ use medulla_decision_policy_types::decision::statistical::enrichment_schedule::C
 #[cfg(test)]
 use medulla_decision_policy_types::decision::statistical::enrichment_schedule::EXPECTED_VALUE_KEY;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::log::AbstentionResolution;
+use medulla_decision_types_decision_fixtures::decision::statistical::log::AbstentionResolution;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::log::AbstentionResolver;
+use medulla_decision_types_decision_fixtures::decision::statistical::log::AbstentionResolver;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::log::StoredResolution;
+use medulla_decision_types_decision_fixtures::decision::statistical::log::StoredResolution;
 use {
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredNumber,
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption,

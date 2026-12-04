@@ -98,7 +98,7 @@ fn unknown_marking(name: &str) -> String {
 
 /// The lineage hop bound: `classification.propagation_depth_max` from the server's resolved
 /// knob snapshot, the pinned decision policy, or the knob default when none is pinned
-/// (`medulla_decision_types::decision::knob_families::classification`).
+/// (`medulla_decision_types_decision_fixtures::decision::knob_families::classification`).
 async fn propagation_depth_max(state: &Arc<RwLock<ServerState>>) -> u32 {
     let guard = state.read().await;
     let spec = &classification_knobs::KNOBS[classification_knobs::PROPAGATION_DEPTH_MAX];

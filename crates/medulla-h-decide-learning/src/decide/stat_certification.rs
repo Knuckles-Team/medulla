@@ -8,7 +8,7 @@
 //! stores nothing.
 
 use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
-use medulla_decision_types::decision::jobs::DecisionJobOutput;
+use medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobOutput;
 use medulla_decision_types::decision::local_certification::{
     certify, current_attestation, CertificationReadAnswer, CertificationReadRequest,
     LocalCertificationAttestation, LocalCertificationRequest, SkillClassification,

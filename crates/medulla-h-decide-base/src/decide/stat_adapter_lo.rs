@@ -1,6 +1,6 @@
 //! The adapter pointer keys of the served adapter, split out so lower crates reach them.
 
-use medulla_decision_types::decision::statistical::retrieval_adapter::AdapterScope;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::AdapterScope;
 
 /// The pointer key of a graph's adapter.
 pub fn adapter_pointer(graph: &str) -> String {

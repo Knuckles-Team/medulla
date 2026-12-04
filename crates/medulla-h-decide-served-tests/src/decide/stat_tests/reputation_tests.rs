@@ -142,7 +142,7 @@ const DENSE: &str = "dense-opt";
 #[cfg(feature = "epistemic")]
 fn put_option_record(
     h: &Harness,
-    template: &medulla_decision_types::decision::statistical::log::DecisionLogEntry,
+    template: &medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogEntry,
     tenant: &str,
     record_id: &str,
     option: &str,
@@ -166,7 +166,7 @@ fn put_option_record(
 #[cfg(feature = "epistemic")]
 async fn labelled_option(
     h: &Harness,
-    template: &medulla_decision_types::decision::statistical::log::DecisionLogEntry,
+    template: &medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogEntry,
     option: &str,
     n: usize,
     successes: usize,
@@ -185,12 +185,12 @@ async fn labelled_option(
 #[cfg(feature = "epistemic")]
 fn foreign_dense_history(
     h: &Harness,
-    template: &medulla_decision_types::decision::statistical::log::DecisionLogEntry,
+    template: &medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogEntry,
     option: &str,
     n: usize,
 ) {
     use medulla_decision_policy_types::decision::statistical::dataset::OutcomeFidelity;
-    use medulla_decision_types::decision::statistical::log::{
+    use medulla_decision_types_decision_fixtures::decision::statistical::log::{
         DecisionOutcomeEvaluation, StoredEvaluation,
     };
     use medulla_types::evidence_class::EvidenceClass;

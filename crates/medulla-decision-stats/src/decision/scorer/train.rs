@@ -12,7 +12,7 @@
 //! quantised onto Q32; calibration then reads the quantised, served scorer.
 
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_decision_types::decision::jobs::OptimiserSpec;
+use medulla_decision_types_decision_fixtures::decision::jobs::OptimiserSpec;
 use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
 use medulla_decision_types::decision::statistical::scorer::OptionAttentionParams;
 use medulla_types_contract::contract::BoundedVec;

@@ -82,7 +82,7 @@ mod served {
     //! R175.4, R175.5, R175.8).
 
     use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
-    use medulla_decision_types::decision::statistical::retrieval::{
+    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
         LearningRecorded, LearningWrite,
     };
     use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};

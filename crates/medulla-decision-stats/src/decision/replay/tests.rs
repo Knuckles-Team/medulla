@@ -1,6 +1,6 @@
 use super::*;
 use medulla_agent_types::agent_component::{AgentComponentKind, ComponentDependency};
-use medulla_decision_types::decision::replay::ReplayEvent;
+use medulla_decision_types_decision_fixtures::decision::replay::ReplayEvent;
 use medulla_types_contract::contract::BoundedVec;
 
 fn spec(train: u32, test: u32, step: u32, purge: u32, embargo: u32) -> WalkForward {

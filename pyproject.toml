@@ -288,6 +288,7 @@ units = [
   "medulla-decision-statistical-types",
   "medulla-decision-knowledge-flag",
   "medulla-decision-types",
+  "medulla-decision-types-decision-fixtures",
   "medulla-finance-types",
   "medulla-identity-core-types",
   "medulla-identity-core-types-relations",

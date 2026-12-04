@@ -10,7 +10,7 @@ use medulla_h_decide_base::decide::stat_load_set::LoadSetRead;
 use medulla_decision_outcome_types::decision::load_set::AgentCandidate;
 use {medulla_decision_policy_types::decision::capability_designation::CapabilityRecord, medulla_decision_policy_types::decision::capability_designation::EntityKind, medulla_decision_policy_types::decision::capability_designation::PackOrigin, medulla_decision_policy_types::decision::capability_designation::SchemaProjection};
 use {medulla_decision_policy_types::decision::load_set::LoadSetAnswer, medulla_decision_policy_types::decision::load_set::LoadSetQuestion, medulla_decision_policy_types::decision::load_set::LOAD_SET_PARAM};
-use medulla_decision_types::decision::load_set_knobs::KNOBS as LOAD_SET_KNOBS;
+use medulla_decision_types_decision_fixtures::decision::load_set_knobs::KNOBS as LOAD_SET_KNOBS;
 use {medulla_decision_statistical_types::decision::record::premise::PremiseClass, medulla_decision_statistical_types::decision::record::premise::PremiseProvenance, medulla_decision_types::decision::record::ResolutionKind};
 use medulla_types_contract::contract::{OpaqueId, TenantId};
 use std::collections::BTreeSet;

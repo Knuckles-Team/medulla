@@ -11,7 +11,7 @@ use {
     medulla_decision_policy_types::decision::statistical::retrieval_drift::RegionRef,
 };
 
-use medulla_decision_types::decision::statistical::retrieval::{LearningRecorded, LearningWrite};
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{LearningRecorded, LearningWrite};
 use medulla_h_decide_base::decide::drift_registry::install;
 use medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::learn;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;

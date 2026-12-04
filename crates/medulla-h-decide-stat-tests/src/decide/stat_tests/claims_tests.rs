@@ -1268,8 +1268,8 @@ async fn ask_as(
     subject: &str,
     observer: ObserverRef,
     text: &str,
-) -> Result<medulla_decision_types::participant_memory::ParticipantAnswer, String> {
-    use medulla_decision_types::participant_memory::ParticipantQuestion;
+) -> Result<medulla_decision_types_decision_fixtures::participant_memory::ParticipantAnswer, String> {
+    use medulla_decision_types_decision_fixtures::participant_memory::ParticipantQuestion;
     let verified = VerifiedRequestContext::verified_for_test_in_tenant(who, tenant);
     let question = ParticipantQuestion {
         subject: ParticipantId::new(subject).unwrap(),
@@ -1407,7 +1407,7 @@ async fn card_as(
     tenant: &str,
     subject: &str,
     observer: ObserverRef,
-) -> Result<medulla_decision_types::participant_memory::ParticipantCard, String> {
+) -> Result<medulla_decision_types_decision_fixtures::participant_memory::ParticipantCard, String> {
     let verified = VerifiedRequestContext::verified_for_test_in_tenant(who, tenant);
     decode(
         medulla_h_decide::decide::participant_card::handle_participant_card(
@@ -1516,7 +1516,7 @@ async fn claim_change_refreshes_card_once() {
 // spec: MEDULLA-DECISION-ENGINE-R655.5
 #[tokio::test]
 async fn participant_refusals_are_non_disclosing_and_change_no_state() {
-    use medulla_decision_types::participant_memory::{
+    use medulla_decision_types_decision_fixtures::participant_memory::{
         ParticipantAnswer, ParticipantCard, ParticipantQuestion,
     };
     let h = Harness::new().await;

@@ -14,7 +14,7 @@
 use medulla_decision_outcome_types::decision::promotion::RevisionStage;
 use medulla_decision_outcome_types::decision::revision_list::RevisionRow;
 use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
-use medulla_decision_types::decision::statistical::log::{
+use medulla_decision_types_decision_fixtures::decision::statistical::log::{
     HarnessAdoptionStored, HarnessAdoptionWrite, HarnessLessonQuery, HarnessLessonsFound,
 };
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};

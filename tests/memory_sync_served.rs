@@ -1279,9 +1279,9 @@ async fn store_run_receipt(state: &test_support::SharedState, run: &str, success
 
 fn capture(note: medulla_work_types::memory::SessionNoteBody) -> Method {
     Method::DecisionLog {
-        op: Box::new(medulla_decision_types::decision::statistical::log::DecisionLogOp::Learn {
+        op: Box::new(medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp::Learn {
             tenant_id: common::TEST_TENANT.to_string(),
-            write: medulla_decision_types::decision::statistical::retrieval::LearningWrite::RecordSessionNote {
+            write: medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningWrite::RecordSessionNote {
                 graph: GRAPH.to_string(),
                 note: Box::new(note),
             },

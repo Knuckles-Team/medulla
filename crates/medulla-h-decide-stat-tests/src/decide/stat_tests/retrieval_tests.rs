@@ -131,7 +131,7 @@ pub fn grant(h: &Harness, record_id: &str, evaluator: &str, span: (u64, u64)) {
         recommend_catalog: None,
         defect_triage: None,
     };
-    let named = medulla_decision_types::decision::statistical::log::NamedEvaluator {
+    let named = medulla_decision_types_decision_fixtures::decision::statistical::log::NamedEvaluator {
         principal: Some(principal_of(evaluator)),
         role: None,
         expires_at_ms: span.1,

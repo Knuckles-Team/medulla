@@ -14,7 +14,7 @@ use medulla_decision_adapter::adapter::AdapterKernel;
 use medulla_decision_program_types::decision::statistical::body::canonical_body_bytes;
 use medulla_decision_program_types::decision::statistical::body::content_digest_of;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_decision_types::decision::statistical::retrieval::LearningRecorded;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningRecorded;
 use medulla_decision_types::decision::statistical::retrieval_generation::{
     GenerationBootstrapReceipt, GenerationCycle, GenerationCycleEvent, GenerationCycleJob,
     GenerationCycleReceipt, GenerationCycleRequest, GenerationCycleState,

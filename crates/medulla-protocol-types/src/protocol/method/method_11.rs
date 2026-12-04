@@ -29,7 +29,7 @@ $($variants)*
     /// card, the derivation backlog and a derive task's input. Reads only
     /// (MEDULLA-DECISION-ENGINE-R655.4).
     ParticipantRead {
-        op: Box<medulla_decision_types::participant_memory::ParticipantReadOp>,
+        op: Box<medulla_decision_types_decision_fixtures::participant_memory::ParticipantReadOp>,
     },
     PublishRunCheckpoint { request: medulla_work_types::run_checkpoint::PublishRunCheckpointRequest },
     GetRunCheckpoint { request: medulla_work_types::run_checkpoint::GetRunCheckpointRequest },

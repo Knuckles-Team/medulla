@@ -6,7 +6,7 @@
 //! and the accept-rate drift is recorded beside them.
 
 use medulla_decision_stats_records::decision::entity_resolution::proposal_option_id;
-use medulla_decision_types::decision::statistical::log::OutcomeAggregateRequest;
+use medulla_decision_types_decision_fixtures::decision::statistical::log::OutcomeAggregateRequest;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_statistical_types::decision::entity_resolution::ResolutionTier,
@@ -217,7 +217,7 @@ async fn resolve_entity_uses_tenant_scoped_candidates() {
     assert!(facts(reviewed, "er:drift:").is_empty());
 
     // The same counts come back from DecisionLog Aggregate per option.
-    let aggregate: medulla_decision_types::decision::statistical::log::OutcomeAggregate = decode(
+    let aggregate: medulla_decision_types_decision_fixtures::decision::statistical::log::OutcomeAggregate = decode(
         medulla_h_decide_stat_tests::decide::stat_tests::log_tests::log_op(
             &h,
             "decider",

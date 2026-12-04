@@ -34,11 +34,11 @@ use super::retrieval_tests::outcome;
 use super::retrieval_tests::sql;
 use super::*;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::log::DecisionLogOp;
+use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::retrieval::LearningRecorded;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningRecorded;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::retrieval::LearningWrite;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningWrite;
 #[cfg(test)]
 use medulla_decision_types::decision::statistical::retrieval_generation::GenerationCycleJob;
 #[cfg(test)]

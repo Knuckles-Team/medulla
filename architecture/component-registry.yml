@@ -991,6 +991,7 @@ components:
       - "medulla-types"
       - "medulla-catalog-types"
       - "medulla-decision-types"
+      - "medulla-decision-types-decision-fixtures"
       - "medulla-mutation-types"
       - "medulla-source-types"
       - "medulla-work-types"

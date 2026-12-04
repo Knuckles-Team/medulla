@@ -6,7 +6,7 @@
 use medulla_decision_statistical_types::decision::codes::ADOPTION_NOT_PROVEN;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_stats::decision::promotion::{subject_gate, PromotionGate};
-use medulla_decision_types::decision::statistical::retrieval::ReturnedEvidence;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::ReturnedEvidence;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_types_contract::contract::BoundedVec;
 use serde_json::json;
@@ -112,7 +112,7 @@ async fn paired_run_adopts_and_refuses() {
     // not is refused with `ADOPTION_NOT_PROVEN`, and another tenant has no such run.
     use medulla_decision_policy_types::decision::skill_evolution::RolloutSet;
     use medulla_decision_stats::decision::promotion::rollout_set_digest;
-    use medulla_decision_types::decision::statistical::retrieval::{LearningWrite, PointerRef};
+    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{LearningWrite, PointerRef};
     use {
         medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::activate,
         medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::pointer_state,
