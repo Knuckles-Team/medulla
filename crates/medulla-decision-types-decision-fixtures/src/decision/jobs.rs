@@ -8,11 +8,11 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::rapid_r015::{HeadKindRefusal, StatisticalHeadKind};
+use medulla_decision_types::decision::rapid_r015::{HeadKindRefusal, StatisticalHeadKind};
 use super::replay::{EvalMode, EvaluationRun};
-use super::statistical::head::DecisionHeadBody;
-use super::statistical::CalibrationMethod;
-use super::statistical::CalibrationStatement;
+use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
+use medulla_decision_types::decision::statistical::CalibrationMethod;
+use medulla_decision_types::decision::statistical::CalibrationStatement;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_policy_types::decision::delegation_quality::DelegationQualityRequest;
 use medulla_decision_policy_types::decision::statistical::dataset::LabelledDataset;
@@ -34,7 +34,7 @@ use {
     medulla_decision_statistical_types::decision::numeric::UnitRationalWire,
 };
 
-pub use super::statistical::head::HeadKind;
+pub use medulla_decision_types::decision::statistical::head::HeadKind;
 use medulla_agent_types::agent_component::ComponentDependency;
 use medulla_types_contract::contract::BoundedVec;
 
@@ -557,7 +557,7 @@ pub enum DecisionJobOutput {
     GroundedEval { receipt: Box<GroundedEvalReceipt> },
     /// A local-model skill certification's attestation (R142.101).
     Certification {
-        attestation: Box<super::local_certification::LocalCertificationAttestation>,
+        attestation: Box<medulla_decision_types::decision::local_certification::LocalCertificationAttestation>,
     },
 }
 
@@ -706,17 +706,17 @@ pub enum DecisionEvalOp {
     /// Attest one local-model skill certification and store the attestation by digest
     /// (MEDULLA-DECISION-ENGINE-R142.101).
     CertifyLocalSkill {
-        request: Box<super::local_certification::LocalCertificationRequest>,
+        request: Box<medulla_decision_types::decision::local_certification::LocalCertificationRequest>,
     },
     /// Record the critique of one run output proposal on its node
     /// (MEDULLA-DECISION-ENGINE-R038.6).
     HeldItemCritique {
-        request: super::held_item::HeldItemCritiqueRequest,
+        request: medulla_decision_types::decision::held_item::HeldItemCritiqueRequest,
     },
     /// Read the current attestation of one skill revision
     /// (MEDULLA-DECISION-ENGINE-R142.103).
     Certification {
-        request: super::local_certification::CertificationReadRequest,
+        request: medulla_decision_types::decision::local_certification::CertificationReadRequest,
     },
     /// Evaluate one skill's suite of cases and store the results and the report
     /// (MEDULLA-DECISION-ENGINE-R711.3).

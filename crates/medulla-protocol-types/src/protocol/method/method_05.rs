@@ -821,7 +821,7 @@ $($variants)*
     /// under a token budget, with a certified resolution choice per item. A
     /// read; nothing is committed.
     ContextCompile {
-        request: Box<medulla_decision_types::decision::context_bundle::ContextBundleRequest>,
+        request: Box<medulla_decision_types_decision_fixtures::decision::context_bundle::ContextBundleRequest>,
     },
 
     /// MEDULLA-FEDERATED-QUERY-R081.11: run one retrieval round. Executes the

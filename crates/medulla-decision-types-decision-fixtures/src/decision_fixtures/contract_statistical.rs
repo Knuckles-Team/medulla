@@ -8,17 +8,17 @@ use {
     crate::decision::jobs::DecisionJobStatusRequest, crate::decision::jobs::EvalCandidate,
     crate::decision::jobs::HeadKind, crate::decision::jobs::LabelRegime,
     crate::decision::jobs::OpeEstimatorKind, crate::decision::jobs::OptimiserSpec,
-    crate::decision::jobs::RecordWindow, crate::decision::request::LibraryCandidateScope,
-    crate::decision::statistical::CalibrationMethod,
-    crate::decision::statistical::CalibrationStatement,
-    crate::decision::statistical::CandidatePool, crate::decision::statistical::CandidateSource,
-    crate::decision::statistical::DecideRequest, crate::decision::statistical::ExplorationRecord,
-    crate::decision::statistical::FeatureMatrixRef, crate::decision::statistical::QuestionSafety,
-    crate::decision::statistical::RiskMethod, crate::decision::statistical::RiskStatement,
-    crate::decision::statistical::ScoredOption, crate::decision::statistical::ShortlistProvenance,
-    crate::decision::statistical::StatisticalOutcome,
-    crate::decision::statistical::StatisticalQuestion, crate::decision::statistical::TypedParam,
-    crate::decision::statistical::TypedValue,
+    crate::decision::jobs::RecordWindow, medulla_decision_types::decision::request::LibraryCandidateScope,
+    medulla_decision_types::decision::statistical::CalibrationMethod,
+    medulla_decision_types::decision::statistical::CalibrationStatement,
+    medulla_decision_types::decision::statistical::CandidatePool, medulla_decision_types::decision::statistical::CandidateSource,
+    medulla_decision_types::decision::statistical::DecideRequest, medulla_decision_types::decision::statistical::ExplorationRecord,
+    medulla_decision_types::decision::statistical::FeatureMatrixRef, medulla_decision_types::decision::statistical::QuestionSafety,
+    medulla_decision_types::decision::statistical::RiskMethod, medulla_decision_types::decision::statistical::RiskStatement,
+    medulla_decision_types::decision::statistical::ScoredOption, medulla_decision_types::decision::statistical::ShortlistProvenance,
+    medulla_decision_types::decision::statistical::StatisticalOutcome,
+    medulla_decision_types::decision::statistical::StatisticalQuestion, medulla_decision_types::decision::statistical::TypedParam,
+    medulla_decision_types::decision::statistical::TypedValue,
     medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind,
     medulla_decision_statistical_types::decision::QuantScaleTag,
     medulla_decision_statistical_types::decision::QuantisedValue,
@@ -331,8 +331,8 @@ fn pinned_set(
 }
 
 /// An atomic local-skill certification submission.
-fn certification_request() -> crate::decision::local_certification::LocalCertificationRequest {
-    use crate::decision::local_certification::{
+fn certification_request() -> medulla_decision_types::decision::local_certification::LocalCertificationRequest {
+    use medulla_decision_types::decision::local_certification::{
         CriterionResult, LocalCertificationRequest, LocalSkillPins, RunReceipt,
         SkillClassification, LOCAL_CERTIFICATION_SCHEMA_VERSION,
     };

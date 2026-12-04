@@ -1640,7 +1640,7 @@ fn core_specs() -> &'static [CoreSpec] {
         },
         // MEDULLA-DECISION-ENGINE-R054.1: the decision contract's ontology and
         // shapes, generated from its JSON schemas by
-        // `medulla_decision_types::ontology`, rendered by `build.rs` into
+        // `medulla_decision_types_decision_fixtures::ontology`, rendered by `build.rs` into
         // `OUT_DIR` (MEDULLA-SDLC-R020.1: never committed).
         CoreSpec {
             module: "decision",

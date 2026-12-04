@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use medulla_decision_stats::decision::drift::ChangedRevisions;
-use medulla_decision_types::decision::statistical::retrieval::{LearningRecorded, LearningWrite};
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{LearningRecorded, LearningWrite};
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::learn;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;

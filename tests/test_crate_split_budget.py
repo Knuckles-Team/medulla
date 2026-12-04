@@ -433,3 +433,52 @@ def test_source_types_machine_split_is_within_budget() -> None:
         assert (new / "src" / name).exists(), (
             f"{name} is missing from medulla-source-types-machine"
         )
+
+
+# spec: MEDULLA-CONTRACT-R076.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R076.3")
+def test_decision_types_decision_fixtures_split_is_within_budget() -> None:
+    """Admin jobs, knob families, replays, context bundles, transfer logs and
+    fixtures moved to the new upper crate medulla-decision-types-decision-fixtures
+    (above medulla-decision-types; no re-exports). Both crates must be within
+    the 15,000-line budget and dependency-direction free."""
+    _assert_split(
+        ["medulla-decision-types-decision-fixtures", "medulla-decision-types"],
+        budget=15_000,
+    )
+    new = REPO / "crates" / "medulla-decision-types-decision-fixtures"
+    origin = REPO / "crates" / "medulla-decision-types"
+    # The new crate depends on the origin; the origin names nothing above it.
+    assert 'medulla-decision-types"' in (new / "Cargo.toml").read_text()
+    assert (
+        "medulla-decision-types-decision-fixtures"
+        not in (origin / "Cargo.toml").read_text()
+    )
+    for source in origin.rglob("*.rs"):
+        assert "medulla_decision_types_decision_fixtures::" not in source.read_text(), (
+            source
+        )
+    assert (
+        "medulla-decision-types-decision-fixtures" in (new / "Cargo.toml").read_text()
+    )
+    for name in [
+        "decision/jobs.rs",
+        "decision/knob_families",
+        "decision/knob_families.rs",
+        "decision/load_set_knobs.rs",
+        "decision/context_bundle.rs",
+        "decision/replay.rs",
+        "decision/statistical/log.rs",
+        "decision/statistical/retrieval.rs",
+        "decision/statistical/retrieval_adapter.rs",
+        "decision/statistical/retrieval_calibration.rs",
+        "decision_fixtures",
+        "participant_memory.rs",
+        "ontology.rs",
+    ]:
+        assert not (origin / "src" / name).exists(), (
+            f"{name} still sits in medulla-decision-types"
+        )
+        assert (new / "src" / name).exists(), (
+            f"{name} is missing from medulla-decision-types-decision-fixtures"
+        )

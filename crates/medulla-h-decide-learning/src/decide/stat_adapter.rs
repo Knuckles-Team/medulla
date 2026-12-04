@@ -15,7 +15,7 @@ use medulla_decision_statistical_types::decision::statistical::errors::Statistic
 use medulla_decision_types::decision::statistical::feedback::{
     FeedbackEvent, StoredFeedback, FEEDBACK_PREFIX,
 };
-use medulla_decision_types::decision::statistical::retrieval::RetrievalOutcome;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::RetrievalOutcome;
 use medulla_decision_types::decision::statistical::run_credit::RunCreditReceipt;
 use medulla_decision_types::{
     decision::statistical::retrieval_adapter::AdapterEvalReceipt,

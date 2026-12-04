@@ -21,7 +21,7 @@ use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseRef,
     medulla_decision_statistical_types::decision::DecisionPolicy,
-    medulla_decision_types::decision::jobs::RecordWindow,
+    medulla_decision_types_decision_fixtures::decision::jobs::RecordWindow,
 };
 use {
     medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind,

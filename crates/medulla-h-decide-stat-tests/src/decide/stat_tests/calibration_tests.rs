@@ -8,11 +8,11 @@ use super::retrieval_tests::{
     attest, clone_executed, evaluate_by, executed_template, learn, outcome,
 };
 use super::*;
-use medulla_decision_types::decision::statistical::retrieval::ReturnedEvidence;
-use medulla_decision_types::decision::statistical::retrieval::{
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::ReturnedEvidence;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite, PointerMovement, PointerRef,
 };
-use medulla_decision_types::decision::statistical::retrieval_calibration::{
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_calibration::{
     CalibrationFitRequest, CalibrationFitted, MAX_CALIBRATION_KNOTS, PPM,
 };
 use medulla_h_decide::decide::stat_calibration::fit_isotonic;

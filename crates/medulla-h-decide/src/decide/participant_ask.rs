@@ -9,9 +9,9 @@
 //! question nothing grounds is an abstention, `NO_GROUNDED_CLAIMS`. Nothing is written.
 
 use medulla_decision_stats_records::decision::participant_card::confidence_ppm;
-use medulla_decision_types::decision::knob_families::participant::default_u64;
+use medulla_decision_types_decision_fixtures::decision::knob_families::participant::default_u64;
 use medulla_decision_types::decision::record::outcome::{AbstainReason, RefusalSurface};
-use medulla_decision_types::participant_memory::{ParticipantAnswer, ParticipantQuestion};
+use medulla_decision_types_decision_fixtures::participant_memory::{ParticipantAnswer, ParticipantQuestion};
 use medulla_h_decide_base::decide::SharedState;
 use medulla_protocol_types::protocol::{Response, ResultPayload};
 use medulla_protocol_types::result_contract::coordination::ParticipantReadAsk;

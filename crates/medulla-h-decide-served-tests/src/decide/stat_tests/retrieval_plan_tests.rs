@@ -4,7 +4,7 @@
 //! the older template without deleting it, and another tenant's proven
 //! templates never enter this tenant's candidates.
 
-use medulla_decision_types::decision::statistical::retrieval::{
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
     RetrievalPathTemplate, StoredRetrievalOutcome,
 };
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
@@ -101,10 +101,10 @@ async fn templates_are_keyed_by_task_class_and_schema_digest() {
     // Cross-tenant negative: a write for another tenant is refused at the
     // served boundary, and a foreign tenant's proven template never enters
     // this tenant's candidate source.
-    let foreign_learn = medulla_decision_types::decision::statistical::log::DecisionLogOp::Learn {
+    let foreign_learn = medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp::Learn {
         tenant_id: "tenant-foreign".to_string(),
         write:
-            medulla_decision_types::decision::statistical::retrieval::LearningWrite::RecordOutcome {
+            medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningWrite::RecordOutcome {
                 outcome: Box::new(outcome("rec-foreign", &["z"], &["z"])),
             },
     };

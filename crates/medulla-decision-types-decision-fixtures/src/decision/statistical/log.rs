@@ -18,7 +18,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::super::jobs::RecordWindow;
-use super::StatisticalDecisionRecord;
+use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_agent_types::agent_guardrail::{GuardrailRule, RulePromotionVerdict};
 use medulla_decision_policy_types::decision::statistical::dataset::OutcomeFidelity;
@@ -540,7 +540,7 @@ pub enum DecisionLogOp {
         tenant_id: String,
         logical: String,
         #[serde(default)]
-        model: Option<super::retrieval_generation::ModelRef>,
+        model: Option<medulla_decision_types::decision::statistical::retrieval_generation::ModelRef>,
     },
     /// Read the caller's own write-back audit rows of one change set, in
     /// commit order (MEDULLA-DECISION-ENGINE-R615.5). Rows another owner
@@ -607,7 +607,7 @@ pub enum DecisionLogOp {
         #[serde(default)]
         question_kind: Option<medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind>,
         #[serde(default)]
-        resolution_kind: Option<super::super::record::ResolutionKind>,
+        resolution_kind: Option<medulla_decision_types::decision::record::ResolutionKind>,
         #[serde(default)]
         from_ms: Option<u64>,
         #[serde(default)]
@@ -697,9 +697,9 @@ pub struct DecisionListItem {
     pub question_kind: Option<
         medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind,
     >,
-    pub resolution_kind: super::super::record::ResolutionKind,
+    pub resolution_kind: medulla_decision_types::decision::record::ResolutionKind,
     /// The statistical outcome; absent for an assembly record.
-    pub outcome: Option<super::StatisticalOutcome>,
+    pub outcome: Option<medulla_decision_types::decision::statistical::StatisticalOutcome>,
     /// Whether the assembly was solved; absent for a statistical record.
     pub assembly_outcome: Option<AssemblyOutcomeState>,
     pub decided_at_ms: u64,

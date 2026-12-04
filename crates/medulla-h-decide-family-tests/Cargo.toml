@@ -24,6 +24,7 @@ medulla-decision-friction = { path = "../medulla-decision-friction" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-knowledge-flag = { path = "../medulla-decision-knowledge-flag" }
 medulla-decision-types = { path = "../medulla-decision-types" }
+medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-decision-fixtures" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }

@@ -2,7 +2,7 @@
 //! `DecisionEval`. A rewrite proposal and a benchmark are bound to the stored
 //! head, the resolved policy and the dataset; a receipt never changes memory.
 
-use medulla_decision_types::decision::jobs::DecisionJobStatusRequest;
+use medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobStatusRequest;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_mutation_types::memory_sync::{DocId, RequestId, SyncAction, SyncRequest, SyncStamp};
 use medulla_types_contract::contract::Digest256;

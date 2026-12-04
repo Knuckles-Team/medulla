@@ -68,6 +68,7 @@ medulla-decision-friction = { path = "../medulla-decision-friction" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types", features = ["test-support"] }
 medulla-decision-knowledge-flag = { path = "../medulla-decision-knowledge-flag" }
 medulla-decision-types = { path = "../medulla-decision-types", features = ["test-support"] }
+medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-decision-fixtures", features = ["contract-schema"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 tempfile = "3"
 regex = "1"

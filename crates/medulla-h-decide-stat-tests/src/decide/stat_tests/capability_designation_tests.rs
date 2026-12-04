@@ -916,8 +916,8 @@ async fn pack_target_refusals() {
 use super::learning_tests::{
     activate, embedded_graph, fit_request, judged_runs, pointer_state, GRAPH,
 };
-use medulla_decision_types::decision::statistical::retrieval::{PointerMovement, PointerRef};
-use medulla_decision_types::decision::statistical::retrieval_adapter::{
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{PointerMovement, PointerRef};
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::{
     AdapterDirection, QueryAdapterBody,
 };
 use medulla_server_ops::api::admin::served_adapter::ServedAdapter;
@@ -1323,14 +1323,14 @@ async fn designation_journey() {
     let fitted = match super::retrieval_tests::learn(
         &h,
         "decider",
-        medulla_decision_types::decision::statistical::retrieval::LearningWrite::FitAdapter {
+        medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningWrite::FitAdapter {
             request: Box::new(fit_request(&space)),
         },
     )
     .await
     .unwrap()
     {
-        medulla_decision_types::decision::statistical::retrieval::LearningRecorded::Fitted(f) => *f,
+        medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningRecorded::Fitted(f) => *f,
         other => panic!("fit: {other:?}"),
     };
     assert!(fitted.receipt.passed, "{:?}", fitted.receipt);
@@ -1648,7 +1648,7 @@ async fn descriptor_designation(h: &Harness) -> StatisticalDecisionRecord {
 // spec: MEDULLA-DECISION-ENGINE-R650.5
 #[tokio::test]
 async fn descriptor_evidence_reads_back_through_decision_log() {
-    use medulla_decision_types::decision::statistical::log::{DecisionLogEntry, RecordVisibility};
+    use medulla_decision_types_decision_fixtures::decision::statistical::log::{DecisionLogEntry, RecordVisibility};
 
     let h = Harness::new().await;
     let sealed = descriptor_designation(&h).await;

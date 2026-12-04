@@ -3,7 +3,7 @@ use medulla_agent_types_agent_graph::agent_fixtures::topology::requirements;
 use medulla_agent_types_agent_graph::agent_fixtures::topology::slot;
 use medulla_agent_types_agent_graph::agent_topology::*;
 use medulla_decision_types::decision::record::schema_version_for;
-use medulla_decision_types::decision_fixtures::contract_decision as wave;
+use medulla_decision_types_decision_fixtures::decision_fixtures::contract_decision as wave;
 use medulla_types_contract::contract::BoundedVec;
 
 #[test]

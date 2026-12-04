@@ -11,7 +11,7 @@
 //! written beyond the sealed decision record.
 
 use medulla_decision_policy::solve::placement::{plan_services, PlanOutcome};
-use medulla_decision_types::decision::knob_families::placement::plan_knobs;
+use medulla_decision_types_decision_fixtures::decision::knob_families::placement::plan_knobs;
 use medulla_decision_types::decision::statistical::placement::{
     HeavyCapability, PLACEMENT_FACTS_INVALID,
 };

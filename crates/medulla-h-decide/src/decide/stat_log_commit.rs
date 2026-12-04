@@ -16,10 +16,10 @@ use {
     medulla_decision_types::decision::statistical::StatisticalDecisionRecord,
 };
 use {
-    medulla_decision_types::decision::statistical::log::DecisionLogCommitted,
-    medulla_decision_types::decision::statistical::log::DecisionLogEntry,
-    medulla_decision_types::decision::statistical::log::EntryInputs,
-    medulla_decision_types::decision::statistical::log::DECISION_LOG_SCHEMA_VERSION,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogCommitted,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogEntry,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::EntryInputs,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::DECISION_LOG_SCHEMA_VERSION,
 };
 use {
     medulla_h_decide_base::decide::stat_log::skill_program_rows,
@@ -30,7 +30,7 @@ pub(super) fn commit(
     ctx: &ExecutionContext,
     reader: &LogReader,
     record: &StatisticalDecisionRecord,
-    evaluator: Option<&medulla_decision_types::decision::statistical::log::NamedEvaluator>,
+    evaluator: Option<&medulla_decision_types_decision_fixtures::decision::statistical::log::NamedEvaluator>,
     approval: Option<&medulla_decision_policy_types::decision::approval::RecommendationApproval>,
     replay_graph: Option<&medulla_graph_core::graph::GraphView>,
     graphs: &GraphSnapshots,

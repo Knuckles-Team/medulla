@@ -23,7 +23,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::retrieval::MAX_QUERY_DIMENSIONS;
+use super::MAX_QUERY_DIMENSIONS;
 use medulla_types_contract::contract::BoundedVec;
 use medulla_types_contract::refusal_code::RefusalCode;
 
