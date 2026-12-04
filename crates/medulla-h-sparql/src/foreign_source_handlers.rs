@@ -507,7 +507,7 @@ pub async fn try_handle(
             request,
             source_approval,
         } => Ok(verify_source_query_approval(call, request, source_approval, target).await),
-        Method::ForeignReadOpen { request } => Ok(open_foreign_read(call, request).await),
+        Method::ForeignReadOpen { request } => Ok(open_foreign_read(call, *request).await),
         Method::ForeignReadChunk { request } => Ok(chunk_foreign_read(call, request).await),
         Method::ForeignReadComplete { request } => Ok(complete_foreign_read(call, request).await),
         Method::ForeignReadAbort { request } => Ok(abort_foreign_read(call, request).await),

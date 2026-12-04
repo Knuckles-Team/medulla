@@ -653,7 +653,7 @@ macro_rules! __eg_method_chunk_5 {
     /// stays in the authenticated host; the server rechecks this receipt.
     #[cfg(feature = "federation")]
     ForeignReadOpen {
-        request: medulla_catalog_types::foreign_read::ForeignReadOpenRequest,
+        request: Box<medulla_catalog_types::foreign_read::ForeignReadOpenRequest>,
     },
 
     /// Append one bounded page to a previously opened foreign read.

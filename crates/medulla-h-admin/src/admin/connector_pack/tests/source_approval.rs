@@ -359,7 +359,7 @@ async fn foreign_read_four_phase_uses_authenticated_dispatch() {
             .call(
                 "r722-four-phase:open",
                 medulla_protocol_types::protocol::Method::ForeignReadOpen {
-                    request: ForeignReadOpenRequest {
+                    request: Box::new(ForeignReadOpenRequest {
                         schema_version: FOREIGN_READ_SCHEMA_VERSION,
                         source_name: source_name.clone(),
                         approval: approved.clone(),
@@ -367,7 +367,7 @@ async fn foreign_read_four_phase_uses_authenticated_dispatch() {
                         query_digest,
                         limits,
                         submission: None,
-                    },
+                    }),
                 },
             )
             .await,
@@ -468,7 +468,7 @@ async fn foreign_read_four_phase_uses_authenticated_dispatch() {
             .call(
                 "r722-four-phase:abort-open",
                 medulla_protocol_types::protocol::Method::ForeignReadOpen {
-                    request: ForeignReadOpenRequest {
+                    request: Box::new(ForeignReadOpenRequest {
                         schema_version: FOREIGN_READ_SCHEMA_VERSION,
                         source_name,
                         approval: approved,
@@ -476,7 +476,7 @@ async fn foreign_read_four_phase_uses_authenticated_dispatch() {
                         query_digest: abort_query_digest,
                         limits,
                         submission: None,
-                    },
+                    }),
                 },
             )
             .await,
@@ -881,7 +881,7 @@ async fn two_approved_sources_join_once_and_duplicate_refuses_atomically() {
                 .call(
                     &format!("r722-two-sources:open:{}", registration.source_id),
                     medulla_protocol_types::protocol::Method::ForeignReadOpen {
-                        request: ForeignReadOpenRequest {
+                        request: Box::new(ForeignReadOpenRequest {
                             schema_version: FOREIGN_READ_SCHEMA_VERSION,
                             source_name: registration.source_id.clone(),
                             approval: approved,
@@ -895,7 +895,7 @@ async fn two_approved_sources_join_once_and_duplicate_refuses_atomically() {
                                 deadline_ms: 10_000,
                             },
                             submission: None,
-                        },
+                        }),
                     },
                 )
                 .await,
@@ -1676,7 +1676,7 @@ async fn uql_joins_two_approved_sources_in_one_query() {
                 .call(
                     &format!("r722-uql-two:open:{}", registration.source_id),
                     medulla_protocol_types::protocol::Method::ForeignReadOpen {
-                        request: ForeignReadOpenRequest {
+                        request: Box::new(ForeignReadOpenRequest {
                             schema_version: FOREIGN_READ_SCHEMA_VERSION,
                             source_name: registration.source_id.clone(),
                             approval: approved,
@@ -1690,7 +1690,7 @@ async fn uql_joins_two_approved_sources_in_one_query() {
                                 deadline_ms: 10_000,
                             },
                             submission: None,
-                        },
+                        }),
                     },
                 )
                 .await,
