@@ -182,3 +182,16 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T175 MEDULLA-CONTRACT-R072 apply_mutation accepts an idempotency key (rollup).
 - [ ] T176 MEDULLA-CONTRACT-R072.1 Behavior: the key is forwarded and a replay answers the first report.
 - [ ] T177 MEDULLA-CONTRACT-R072.2 Hot-path proof: a retried update applies once.
+- [ ] T178 MEDULLA-CONTRACT-R073 Workspace crates compile at opt-level 0 in dev and test; dependencies stay optimized (rollup).
+- [ ] T179 MEDULLA-CONTRACT-R073.1 The dev and test profiles.
+- [ ] T180 MEDULLA-CONTRACT-R073.2 The build-profiles check enforces the opt-level split.
+- [ ] T181 MEDULLA-CONTRACT-R074 A full test build fits a 14 GiB laptop (rollup).
+- [ ] T182 MEDULLA-CONTRACT-R074.1 One integration-test binary per package: the rule and `medulla-engine`.
+- [ ] T183 MEDULLA-CONTRACT-R074.2 The plan package follows the one-binary rule.
+- [ ] T184 MEDULLA-CONTRACT-R074.3 The other 41 packages follow the one-binary rule.
+- [ ] T185 MEDULLA-CONTRACT-R074.4 The xtask check `test-layout` keeps the layout.
+- [ ] T186 MEDULLA-CONTRACT-R074.5 The xtask check `build-footprint` fails a target directory over budget.
+- [ ] T187 MEDULLA-CONTRACT-R074.6 The parallel job count follows machine memory.
+- [ ] T188 MEDULLA-CONTRACT-R074.7 The laptop path, the linker rule and the same-process rule are written once.
+- [ ] T189 MEDULLA-CONTRACT-R074.8 The prune script removes superseded artifacts.
+- [ ] T190 MEDULLA-CONTRACT-R074.9 Hot-path proof: the measured before and after, with every test still listed.
