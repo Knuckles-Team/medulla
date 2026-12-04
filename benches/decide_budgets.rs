@@ -37,7 +37,7 @@ use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_agent_types::agent_component::{
     MeasuredFact, ObservationRef, ShellProficiency, StoppingBehaviour,
 };
-use medulla_agent_types::agent_topology::{
+use medulla_agent_types_agent_graph::agent_topology::{
     LeasePlan, SlotPlan, StopRule, TopologyPlan, TopologyPolicy,
 };
 use medulla_compute_assemble::assemble::admit_topology;

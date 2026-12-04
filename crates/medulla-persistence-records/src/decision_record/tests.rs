@@ -3,7 +3,7 @@
 
 use medulla_agent_types::agent_component::ComponentDependency;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
-use medulla_agent_types::agent_graph::AgentGraphPublishRequest;
+use medulla_agent_types_agent_graph::agent_graph::AgentGraphPublishRequest;
 use medulla_agent_types::agent_library::AgentLibraryPublishRequest;
 use medulla_agent_types::{
     agent_component::AgentComponentDraft, agent_component::AgentComponentFacts,

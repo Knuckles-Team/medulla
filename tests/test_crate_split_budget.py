@@ -331,3 +331,38 @@ def test_work_types_orchestration_split_is_within_budget() -> None:
     ]:
         assert not (upper / "src" / name).exists(), f"{name} still sits in medulla-work-types"
         assert (new / "src" / name).exists(), f"{name} is missing from medulla-work-types-orchestration"
+
+
+# spec: MEDULLA-CONTRACT-R074.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R074.3")
+def test_agent_types_agent_graph_split_is_within_budget() -> None:
+    """The self-contained half of medulla-agent-types moved to the new upper
+    crate medulla-agent-types-agent-graph (it depends on medulla-agent-types);
+    both crates must be within the 15,000-line budget and dependency-direction
+    free. The ontology, guardrail and agent_component child files stay in the
+    origin: the origin's parent module calls those child moved modules, so the
+    plan row's 8,517-line move is recorded honestly as partial, same as
+    identity-core-types."""
+    _assert_split(["medulla-agent-types-agent-graph", "medulla-agent-types"], budget=15_000)
+    new = REPO / "crates" / "medulla-agent-types-agent-graph"
+    upper = REPO / "crates" / "medulla-agent-types"
+    # The new crate is allowed to depend on the origin; the origin never names
+    # the crate that sits above it (no circularity).
+    assert "medulla-agent-types" in (new / "Cargo.toml").read_text()
+    assert "medulla-agent-types-agent-graph" not in (upper / "Cargo.toml").read_text()
+    for source in upper.rglob("*.rs"):
+        assert "medulla_agent_types_agent_graph::" not in source.read_text(), source
+    assert "medulla-agent-types-agent-graph" in (new / "Cargo.toml").read_text()
+    # The moved paths are gone from the origin; the new crate owns them.
+    for name in [
+        "agent_graph.rs",
+        "agent_graph",
+        "agent_topology.rs",
+        "agent_topology",
+        "delegation.rs",
+        "policy_document.rs",
+        "concept_lineage.rs",
+        "agent_fixtures",
+    ]:
+        assert not (upper / "src" / name).exists(), f"{name} still sits in medulla-agent-types"
+        assert (new / "src" / name).exists(), f"{name} is missing from medulla-agent-types-agent-graph"

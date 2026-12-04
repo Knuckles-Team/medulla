@@ -6,14 +6,14 @@
 
 use std::sync::Arc;
 
-use medulla_agent_types::agent_fixtures::topology::{
+use medulla_agent_types_agent_graph::agent_fixtures::topology::{
     facts, requirements, FAN_OUT_JOIN, INDEPENDENT_SUBTASKS,
 };
-use medulla_agent_types::agent_topology::{
+use medulla_agent_types_agent_graph::agent_topology::{
     CapacityHeadroom, SchemaAuthority, TopologyAdmission, TopologyCaps, TopologyInputs,
     TopologyPlan,
 };
-use medulla_agent_types::delegation::AgentGraphEntryRef;
+use medulla_agent_types_agent_graph::delegation::AgentGraphEntryRef;
 use medulla_mutation_types::capacity_lease::CapacityResourceClass;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_record::tests::{decided, seed_library, TENANT};
@@ -154,7 +154,7 @@ async fn admission_enforces_caps_and_replays() {
     ] {
         assert!(facts.contains(&expected), "{expected} in {facts:?}");
     }
-    let digest = medulla_agent_types::agent_topology::enforcement::plan_digest(&plan);
+    let digest = medulla_agent_types_agent_graph::agent_topology::enforcement::plan_digest(&plan);
     assert!(facts.iter().any(|f| *f == format!("plan_digest:{digest}")));
     replay_check(&record).expect("an admitted topology record replays");
 
@@ -179,7 +179,7 @@ async fn admission_enforces_caps_and_replays() {
     // Each breach is refused with its code; the cap boundary itself is admitted.
     let width = plan.slots.as_slice().iter().map(|s| s.width).max().unwrap();
     assert!(admit_topology(&plan, 1, &caps(width, 1, 8, None)).is_ok());
-    let refused = |result: Result<_, medulla_agent_types::agent_topology::TopologyRefusal>| {
+    let refused = |result: Result<_, medulla_agent_types_agent_graph::agent_topology::TopologyRefusal>| {
         result.expect_err("breach").code().as_str().to_string()
     };
     assert_eq!(

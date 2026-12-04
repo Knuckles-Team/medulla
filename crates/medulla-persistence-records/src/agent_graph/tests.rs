@@ -95,7 +95,7 @@ fn edge(from: &str, to: &str) -> AgentGraphEdge {
         from: from.into(),
         to: to.into(),
         condition: None,
-        kind: medulla_agent_types::agent_graph::AgentGraphEdgeKind::Feeds,
+        kind: medulla_agent_types_agent_graph::agent_graph::AgentGraphEdgeKind::Feeds,
     }
 }
 
@@ -747,8 +747,8 @@ pub fn publish_topology_template(
     store: &AgentLibraryStore,
     tenant_id: &str,
     graph_id: &str,
-    topology: medulla_agent_types::agent_topology::TopologyFacts,
-) -> medulla_agent_types::delegation::AgentGraphEntryRef {
+    topology: medulla_agent_types_agent_graph::agent_topology::TopologyFacts,
+) -> medulla_agent_types_agent_graph::delegation::AgentGraphEntryRef {
     let mut graph = draft(store, tenant_id, graph_id);
     graph.topology = Some(topology);
     let (actor_scope, purpose_id, policy_digest) = (
@@ -762,7 +762,7 @@ pub fn publish_topology_template(
         .expect("revisions read")
         .pop()
         .expect("one revision");
-    medulla_agent_types::delegation::AgentGraphEntryRef {
+    medulla_agent_types_agent_graph::delegation::AgentGraphEntryRef {
         tenant_id: tenant_id.to_string(),
         graph_id: graph_id.to_string(),
         entry_revision: entry.entry_revision,
@@ -782,7 +782,7 @@ pub fn publish_deployment_templates(
     store: &AgentLibraryStore,
     tenant_id: &str,
     targets: &[&str],
-) -> Vec<medulla_agent_types::delegation::AgentGraphEntryRef> {
+) -> Vec<medulla_agent_types_agent_graph::delegation::AgentGraphEntryRef> {
     let steps = [
         ("render-artifact", "agent:research"),
         ("apply", "agent:write"),
@@ -827,7 +827,7 @@ pub fn publish_deployment_templates(
                 .expect("revisions read")
                 .pop()
                 .expect("one revision");
-            medulla_agent_types::delegation::AgentGraphEntryRef {
+            medulla_agent_types_agent_graph::delegation::AgentGraphEntryRef {
                 tenant_id: tenant_id.to_string(),
                 graph_id,
                 entry_revision: entry.entry_revision,

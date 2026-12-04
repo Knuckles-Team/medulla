@@ -2,14 +2,14 @@
 //!
 //! Delegation is an adapter over the native WorkItem command log.  The request
 //! carries only the immutable identity of the retained Agent Library entry;
-//! the library owner supplies the retained [`crate::agent_library::AgentLibraryEntry`]
+//! the library owner supplies the retained [`medulla_agent_types::agent_library::AgentLibraryEntry`]
 //! to the admission handler.  EG therefore does not invent a scheduler, a
 //! delegation ledger, or a second result authority.
 
 use serde::{Deserialize, Serialize};
 
 use crate::agent_graph::AgentGraphEntry;
-use crate::agent_library::AgentLibraryEntry;
+use medulla_agent_types::agent_library::AgentLibraryEntry;
 use medulla_result_types::epistemic_operations::RequestContext;
 
 /// Current RF-020 delegation contract version.

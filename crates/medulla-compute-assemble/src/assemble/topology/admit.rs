@@ -6,10 +6,10 @@
 //! A plan never grants itself more width, depth, rounds or tokens than the
 //! caps, and the caps it was held to are recorded beside it.
 
-use medulla_agent_types::agent_topology::EnforcementRecord;
-use medulla_agent_types::agent_topology::TopologyCaps;
-use medulla_agent_types::agent_topology::TopologyPlan;
-use medulla_agent_types::agent_topology::TopologyRefusal;
+use medulla_agent_types_agent_graph::agent_topology::EnforcementRecord;
+use medulla_agent_types_agent_graph::agent_topology::TopologyCaps;
+use medulla_agent_types_agent_graph::agent_topology::TopologyPlan;
+use medulla_agent_types_agent_graph::agent_topology::TopologyRefusal;
 use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
 use medulla_decision_statistical_types::decision::record::premise::PremiseProvenance;
 use medulla_decision_statistical_types::decision::record::premise::PremiseRef;

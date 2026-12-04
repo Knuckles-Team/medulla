@@ -14,7 +14,7 @@ use crate::connector_pack::{
 use medulla_agent_types::agent_component::DeclaredLatency;
 use medulla_types_contract::{contract::Digest256, contract::ResourceId};
 
-use medulla_agent_types::agent_fixtures::agent_library::mutation_context;
+use medulla_agent_types_agent_graph::agent_fixtures::agent_library::mutation_context;
 use medulla_types_contract::{test_support::wave::bounded, test_support::wave::raw_digest};
 
 /// The connector every sample names.

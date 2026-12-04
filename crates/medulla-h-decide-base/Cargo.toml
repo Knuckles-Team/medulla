@@ -17,6 +17,7 @@ path = "src/lib.rs"
 medulla-types-contract = { path = "../medulla-types-contract" }
 hex = "0.4"
 medulla-agent-types = { path = "../medulla-agent-types" }
+medulla-agent-types-agent-graph = { path = "../medulla-agent-types-agent-graph" }
 medulla-ann = { path = "../medulla-ann", optional = true }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }

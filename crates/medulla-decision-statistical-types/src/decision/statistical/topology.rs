@@ -9,8 +9,8 @@
 //! reads. A caller can never supply `read` itself: observed headroom is not a
 //! caller claim.
 
-use medulla_agent_types::agent_topology::{TopologyInputs, TopologyRequirements};
-use medulla_agent_types::delegation::AgentGraphEntryRef;
+use medulla_agent_types_agent_graph::agent_topology::{TopologyInputs, TopologyRequirements};
+use medulla_agent_types_agent_graph::delegation::AgentGraphEntryRef;
 use serde::{Deserialize, Serialize};
 
 /// The name of the one parameter a topology question carries.
@@ -41,7 +41,7 @@ pub struct TopologyQuestion {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_agent_types::agent_fixtures::topology::requirements;
+    use medulla_agent_types_agent_graph::agent_fixtures::topology::requirements;
 
     fn question() -> TopologyQuestion {
         TopologyQuestion {

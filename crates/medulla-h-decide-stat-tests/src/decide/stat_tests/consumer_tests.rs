@@ -676,10 +676,10 @@ mod topology_question {
     //! The standalone topology `Decide` question (MEDULLA-DECISION-ENGINE-R111.1).
 
     use super::*;
-    use medulla_agent_types::agent_fixtures::topology::{
+    use medulla_agent_types_agent_graph::agent_fixtures::topology::{
         facts, requirements, FAN_OUT_JOIN, INDEPENDENT_SUBTASKS,
     };
-    use medulla_agent_types::agent_topology::{
+    use medulla_agent_types_agent_graph::agent_topology::{
         CapacityHeadroom, SchemaAuthority, TopologyAdmission, TopologyInputs, TopologyPlan,
     };
     use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;

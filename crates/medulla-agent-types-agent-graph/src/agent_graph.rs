@@ -1,6 +1,6 @@
 //! Durable identity contract for an agent GRAPH (RF-ADR-008).
 //!
-//! [`crate::agent_library`] records what one agent IS. This module records how
+//! [`medulla_agent_types::agent_library`] records what one agent IS. This module records how
 //! several of them are COMPOSED to do a task: the nodes, the edges between
 //! them, and the digest that makes one composition reproducible.
 //!
@@ -34,9 +34,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use crate::agent_component::{AgentComponentKind, ComponentDependency};
-use crate::agent_library::AgentLibraryLifecycle;
-use crate::agent_template::validate_definition_texts;
+use medulla_agent_types::agent_component::{AgentComponentKind, ComponentDependency};
+use medulla_agent_types::agent_library::AgentLibraryLifecycle;
+use medulla_agent_types::agent_template::validate_definition_texts;
 
 mod edges;
 mod nodes;
@@ -738,8 +738,8 @@ impl AgentGraphEntry {
         let lifecycle = self
             .lifecycle
             .apply(
-                crate::agent_library::agent_library_machine::AgentLibraryEvent::Retire,
-                &crate::agent_library::agent_library_machine::LifecycleFacts::native(),
+                medulla_agent_types::agent_library::agent_library_machine::AgentLibraryEvent::Retire,
+                &medulla_agent_types::agent_library::agent_library_machine::LifecycleFacts::native(),
             )
             .map_err(|refused| refused.to_string())?;
         let retired = Self {
@@ -756,7 +756,7 @@ impl AgentGraphEntry {
         if self.schema_version != AGENT_GRAPH_ENTRY_SCHEMA_VERSION {
             return Err("agent graph entry schema version is unsupported".to_string());
         }
-        crate::agent_library::refuse_withdrawn("agent graph", self.lifecycle)?;
+        medulla_agent_types::agent_library::refuse_withdrawn("agent graph", self.lifecycle)?;
         let draft = self.as_draft();
         draft.validate()?;
         if self.entry_revision == 0 {
@@ -823,8 +823,8 @@ impl AgentGraphDraft {
 /// replay identity of a publish attempt is minted from the definition the
 /// caller asked for, so a byte-identical retry resolves to the same operation
 /// while a retry that corrects any field is a different one. Mirrors
-/// [`crate::agent_library::draft_definition_digest`] and
-/// [`crate::agent_template::draft_definition_digest`].
+/// [`medulla_agent_types::agent_library::draft_definition_digest`] and
+/// [`medulla_agent_types::agent_template::draft_definition_digest`].
 ///
 /// It deliberately does NOT cover the composed work ceiling: the ceiling is
 /// derived by resolving the composition tree, which happens after the replay
@@ -1253,12 +1253,12 @@ pub enum AgentGraphMutationKind {
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct AgentGraphPublishRequest {
-    /// Reused from [`crate::agent_library`] rather than cloned. Agent graphs
+    /// Reused from [`medulla_agent_types::agent_library`] rather than cloned. Agent graphs
     /// are published into the SAME durable owner as agent entries, so they
     /// share its mutation context: a parallel copy would be a second field set
     /// that has to be kept in lockstep with the first for no gain
     /// (RF-RULING-004, one physical authority).
-    pub context: crate::agent_library::AgentLibraryMutationContext,
+    pub context: medulla_agent_types::agent_library::AgentLibraryMutationContext,
     pub graph: AgentGraphDraft,
 }
 
@@ -1266,7 +1266,7 @@ pub struct AgentGraphPublishRequest {
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct AgentGraphRetireRequest {
-    pub context: crate::agent_library::AgentLibraryMutationContext,
+    pub context: medulla_agent_types::agent_library::AgentLibraryMutationContext,
     pub graph_id: String,
 }
 
@@ -1274,7 +1274,7 @@ pub struct AgentGraphRetireRequest {
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct AgentGraphStatusRequest {
-    pub context: crate::agent_library::AgentLibraryMutationContext,
+    pub context: medulla_agent_types::agent_library::AgentLibraryMutationContext,
     pub graph_id: String,
     pub kind: AgentGraphMutationKind,
 }
@@ -1282,7 +1282,7 @@ pub struct AgentGraphStatusRequest {
 /// Typed agent-graph wire operations.
 ///
 /// Deliberately the same five-operation shape as
-/// [`crate::agent_library::AgentLibraryOp`]: publish and retire are durable
+/// [`medulla_agent_types::agent_library::AgentLibraryOp`]: publish and retire are durable
 /// revisions, `Current`/`History` are tenant-bound read snapshots, and `Status`
 /// resolves a prior attempt's receipt. A reader who knows one knows the other.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1407,7 +1407,7 @@ impl AgentGraphOutboxEvent {
         self.graph.validate()?;
         // A tombstone relabelled as a publish would make the event stream
         // disagree with the durable row it describes.
-        crate::agent_library::refuse_withdrawn("agent graph", self.graph.lifecycle)?;
+        medulla_agent_types::agent_library::refuse_withdrawn("agent graph", self.graph.lifecycle)?;
         let expected = match self.graph.lifecycle {
             AgentLibraryLifecycle::Published => AgentGraphMutationKind::Publish,
             AgentLibraryLifecycle::Retired | AgentLibraryLifecycle::Withdrawn => {

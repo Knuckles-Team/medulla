@@ -24,6 +24,7 @@ medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-agent-types = { path = "../medulla-agent-types" }
+medulla-agent-types-agent-graph = { path = "../medulla-agent-types-agent-graph" }
 tempfile = { version = "3", optional = true }
 hex = "0.4"
 medulla-capabilities = { path = "../medulla-capabilities" }

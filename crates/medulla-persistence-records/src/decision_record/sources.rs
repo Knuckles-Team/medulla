@@ -3,8 +3,8 @@
 //! policy. Each is read by (id, exact revision digest), in the tenant, both at
 //! assembly time and again inside the commit's write.
 
-use medulla_agent_types::agent_graph::AgentGraphEntry;
-use medulla_agent_types::delegation::AgentGraphEntryRef;
+use medulla_agent_types_agent_graph::agent_graph::AgentGraphEntry;
+use medulla_agent_types_agent_graph::delegation::AgentGraphEntryRef;
 use medulla_agent_types::{
     agent_component::AgentComponentEntry, agent_component::AgentComponentKind,
     agent_component::ComponentDependency,

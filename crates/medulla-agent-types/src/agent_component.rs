@@ -1,7 +1,7 @@
 //! Layer 1 of the agent hierarchy: the COMPONENTS an agent is assembled from
 //! (RF-ADR-008).
 //!
-//! [`crate::agent_library`] records what one agent IS; [`crate::agent_graph`]
+//! [`crate::agent_library`] records what one agent IS; `agent_graph`
 //! records how several are composed. Both of those reference their parts by
 //! opaque string plus digest, which is enough to prove a part has not changed
 //! and not enough to say what it *is*. This module makes the parts themselves
@@ -38,7 +38,7 @@
 //! [`ComponentDependency`] pins each requirement by `(id, kind, digest)`, so
 //! components compose into a directed graph exactly as agent graphs do — and
 //! it is acyclic for the same structural reason (see
-//! [`crate::agent_graph`]'s composition notes): a dependency can only pin a
+//! `agent_graph`'s composition notes): a dependency can only pin a
 //! digest that already exists, and a new revision's digest cannot be known to
 //! anything published before it.
 
@@ -160,7 +160,7 @@ const DIGEST_PREFIX: &str = "sha256:";
 /// Closed on purpose. Every kind is either referenced from an agent slot —
 /// [`crate::agent_library::AgentLibraryEntry`],
 /// [`crate::agent_library::AgentRuntimeContract`] or
-/// [`crate::agent_graph`] — or is catalog content an agent is VALIDATED or
+/// `agent_graph` — or is catalog content an agent is VALIDATED or
 /// DECIDED against. Both belong to the same closed set for the same reason: a
 /// part nothing can name is a part nothing can reason about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

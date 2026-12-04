@@ -759,7 +759,7 @@ async fn topology_commit_publishes_capacity_and_evidence() {
 
     // The typed outcome agrees with the three outputs, and the premises name every lease.
     let lease_ids: Vec<String> = leases.iter().map(|lease| lease.lease_id.clone()).collect();
-    let outcome = medulla_agent_types::agent_topology::capacity_commit::CapacitySynthesisCommit::from_capacity_decision(
+    let outcome = medulla_agent_types_agent_graph::agent_topology::capacity_commit::CapacitySynthesisCommit::from_capacity_decision(
         medulla_work_types_orchestration::native_control::CapacityDecision::Accepted,
         lease_ids.clone(),
         true,
@@ -767,7 +767,7 @@ async fn topology_commit_publishes_capacity_and_evidence() {
     .expect("an accepted decision with leases and evidence commits");
     assert_eq!(
         outcome,
-        medulla_agent_types::agent_topology::capacity_commit::CapacitySynthesisCommit::Committed {
+        medulla_agent_types_agent_graph::agent_topology::capacity_commit::CapacitySynthesisCommit::Committed {
             lease_ids: lease_ids.clone(),
             synthesis_evidence_published: true,
         }
@@ -849,7 +849,7 @@ async fn topology_capacity_denial_leaves_no_commit_parts() {
         denied.error_detail
     );
     assert!(
-        medulla_agent_types::agent_topology::enforcement::REFUSALS
+        medulla_agent_types_agent_graph::agent_topology::enforcement::REFUSALS
             .iter()
             .any(|code| code.as_str() == "CAPACITY_DENIED"),
         "the code is registered in the topology family refusals"

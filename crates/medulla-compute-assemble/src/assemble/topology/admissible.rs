@@ -7,8 +7,8 @@
 //! facts). Here a template is admissible only when EVERY task class admits
 //! its class; each one that does not is named `admissible:<task-class>`.
 
-use medulla_agent_types::agent_topology::SchemaAuthority;
-use medulla_agent_types::agent_topology::TopologyAdmission;
+use medulla_agent_types_agent_graph::agent_topology::SchemaAuthority;
+use medulla_agent_types_agent_graph::agent_topology::TopologyAdmission;
 use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
 use medulla_decision_statistical_types::decision::record::premise::PremiseProvenance;
 use medulla_decision_statistical_types::decision::record::premise::PremiseRef;

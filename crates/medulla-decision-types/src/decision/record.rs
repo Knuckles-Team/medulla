@@ -286,15 +286,15 @@ pub struct TemplateFacts {
     pub graph_id: String,
     pub entry_revision: u64,
     pub definition_digest: String,
-    pub shape: medulla_agent_types::agent_graph::AgentGraphShape,
+    pub shape: medulla_agent_types_agent_graph::agent_graph::AgentGraphShape,
     /// The template's published topology facts, when it declares them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub topology: Option<medulla_agent_types::agent_topology::TopologyFacts>,
+    pub topology: Option<medulla_agent_types_agent_graph::agent_topology::TopologyFacts>,
 }
 
 impl TemplateFacts {
     /// The slot nodes: every `Agent` node, in shape order.
-    pub fn slot_nodes(&self) -> Vec<&medulla_agent_types::agent_graph::AgentGraphNode> {
+    pub fn slot_nodes(&self) -> Vec<&medulla_agent_types_agent_graph::agent_graph::AgentGraphNode> {
         self.shape
             .nodes
             .iter()
@@ -336,7 +336,7 @@ pub struct DecisionInputs {
     /// What a topology question read beside the library: the composed schema
     /// digest, the entailed admissibility facts and the capacity headroom.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub topology: Option<medulla_agent_types::agent_topology::TopologyInputs>,
+    pub topology: Option<medulla_agent_types_agent_graph::agent_topology::TopologyInputs>,
     /// The assistant-profile constraint the candidates were narrowed under
     /// (MEDULLA-DECISION-ENGINE-R036.107).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -460,7 +460,7 @@ impl DecisionRecord {
     }
 
     /// The topology plan a solved topology record carries.
-    pub fn topology_plan(&self) -> Option<&medulla_agent_types::agent_topology::TopologyPlan> {
+    pub fn topology_plan(&self) -> Option<&medulla_agent_types_agent_graph::agent_topology::TopologyPlan> {
         match &self.outcome {
             DecisionOutcome::Solved { topology, .. } => topology.as_deref(),
             DecisionOutcome::Abstained { .. } => None,

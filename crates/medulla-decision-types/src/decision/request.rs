@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use super::record::DecisionRecord;
 use medulla_agent_types::agent_component::{ModelInputCapabilities, ModelInputMediaType};
-use medulla_agent_types::agent_graph::AgentGraphDraft;
-use medulla_agent_types::delegation::AgentGraphEntryRef;
+use medulla_agent_types_agent_graph::agent_graph::AgentGraphDraft;
+use medulla_agent_types_agent_graph::delegation::AgentGraphEntryRef;
 use medulla_agent_types::{
     agent_component::AgentComponentCommittedResult, agent_component::AgentComponentKind,
     agent_component::ComponentDependency,
@@ -117,7 +117,7 @@ pub struct AssemblyRequirements {
     /// A swarm-topology question over the request's templates. Absent from a
     /// plain assembly, so a v1 request keeps its exact digest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub topology: Option<medulla_agent_types::agent_topology::TopologyRequirements>,
+    pub topology: Option<medulla_agent_types_agent_graph::agent_topology::TopologyRequirements>,
     /// Input media the selected model must declare (MEDULLA-DECISION-ENGINE-R815).
     /// Omitted from the encoding, and so from the digest, when empty.
     #[serde(default, skip_serializing_if = "BoundedVec::is_empty")]
@@ -379,7 +379,7 @@ pub struct TopologyCommitEvidence {
     pub capacity_graph: String,
     /// The evidence graph: it pins the decision record through
     /// `synthesis_evidence`, and is written with the record.
-    pub evidence: medulla_agent_types::agent_graph::AgentGraphPublishRequest,
+    pub evidence: medulla_agent_types_agent_graph::agent_graph::AgentGraphPublishRequest,
 }
 
 /// The committed record's durable identity.

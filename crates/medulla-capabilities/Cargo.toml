@@ -183,6 +183,7 @@ medulla-decision-knowledge-flag = { path = "../medulla-decision-knowledge-flag" 
 medulla-decision-types = { path = "../medulla-decision-types", features = ["wire-contract"] }
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["wire-contract"] }
 medulla-agent-types = { path = "../medulla-agent-types", features = ["wire-contract"] }
+medulla-agent-types-agent-graph = { path = "../medulla-agent-types-agent-graph" }
 medulla-index-types = { path = "../medulla-index-types", features = ["wire-contract"] }
 medulla-result-types = { path = "../medulla-result-types", features = ["wire-contract"] }
 medulla-mutation-types = { path = "../medulla-mutation-types", features = ["wire-contract"] }

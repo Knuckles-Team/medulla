@@ -21,12 +21,12 @@ pub mod tables;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod validate;
 
-use medulla_agent_types::agent_topology::SlotRole;
-use medulla_agent_types::agent_topology::TopologyCaps;
-use medulla_agent_types::agent_topology::TopologyFacts;
-use medulla_agent_types::agent_topology::TopologyInputs;
-use medulla_agent_types::agent_topology::TopologyPolicy;
-use medulla_agent_types::agent_topology::TopologyRequirements;
+use medulla_agent_types_agent_graph::agent_topology::SlotRole;
+use medulla_agent_types_agent_graph::agent_topology::TopologyCaps;
+use medulla_agent_types_agent_graph::agent_topology::TopologyFacts;
+use medulla_agent_types_agent_graph::agent_topology::TopologyInputs;
+use medulla_agent_types_agent_graph::agent_topology::TopologyPolicy;
+use medulla_agent_types_agent_graph::agent_topology::TopologyRequirements;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_types::decision::record::AbstainReason;
 use medulla_decision_types::decision::record::DecisionInputs;

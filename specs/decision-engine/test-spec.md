@@ -106,7 +106,7 @@ Use the Rust version that built that library:
 root="$PWD"
 work="$(mktemp -d)"
 printf 'pub use medulla_types::native_control;
-#[path = "%s/crates/medulla-agent-types/src/agent_topology/capacity_commit.rs"]
+#[path = "%s/crates/medulla-agent-types-agent-graph/src/agent_topology/capacity_commit.rs"]
 mod capacity_commit;
 ' "$root" > "$work/harness.rs"
 rustc --edition=2021 --test "$work/harness.rs" \
@@ -150,7 +150,7 @@ The request fixture in `.3.3` depends on those operations.
 | MEDULLA-DECISION-ENGINE-R113.2.2 | `crates/medulla-h-decide/src/decide/stat_tests/commit_admission_tests.rs` | `topology_commit_publishes_capacity_and_evidence` | SPECIFIED; not run |
 | MEDULLA-DECISION-ENGINE-R113.2.3 | `crates/medulla-h-decide/src/decide/stat_tests/commit_admission_tests.rs` | `topology_capacity_denial_leaves_no_commit_parts` | SPECIFIED; not run |
 | MEDULLA-DECISION-ENGINE-R113.2.4 | `crates/medulla-h-decide/src/decide/stat_tests/commit_admission_tests.rs` | `topology_commit_recovery_preserves_atomic_outcome` | SPECIFIED; not run |
-| MEDULLA-DECISION-ENGINE-R113.3.1 | `crates/medulla-agent-types/src/agent_topology/retry_allowance.rs` | `tests::retry_allowance_consumes_once`, `tests::invalid_allowances_fail_without_mutation` | Direct native module tests pass; workspace integration not run |
+| MEDULLA-DECISION-ENGINE-R113.3.1 | `crates/medulla-agent-types-agent-graph/src/agent_topology/retry_allowance.rs` | `tests::retry_allowance_consumes_once`, `tests::invalid_allowances_fail_without_mutation` | Direct native module tests pass; workspace integration not run |
 | MEDULLA-DECISION-ENGINE-R113.3.1.1 | `crates/medulla-persistence-records/src/decision_record/retry_allowance.rs` (new) | `crates/medulla-persistence-records/src/decision_record/tests.rs::retry_allowance_table_issues_once_and_consumes_once`, `crates/medulla-persistence-records/src/decision_record/tests.rs::the_allowance_machine_has_one_transition_function_over_every_state_and_event` | SPECIFIED; not run |
 | MEDULLA-DECISION-ENGINE-R113.3.2 | `crates/medulla-persistence-records/src/decision_record/tests.rs` | `topology_denial_allowance_consumption_survives_restart` | SPECIFIED; not run |
 | MEDULLA-DECISION-ENGINE-R113.3.2 | `crates/medulla-h-decide/src/decide/commit/tests.rs` | `topology_denial_allowance_is_applied_by_the_recovered_abort` | SPECIFIED; not run |
@@ -406,7 +406,7 @@ These checks prove source and documentation consistency only. They do not execut
 
 ## Local retry model verification
 
-Run `rustc --edition=2021 --test crates/medulla-agent-types/src/agent_topology/retry_allowance.rs -o /path/to/retry-tests`, then run that binary. This compiles the exact production module without a substitute dependency. The tests cover the 1-to-0 transition, repeated refusal, zero, and all 254 malformed counts. The module remains re-exported through `capacity_commit` for existing callers. This proves only MEDULLA-DECISION-ENGINE-R113.3.1; copies do not share state. Durable and handler enforcement remain required by R113.3.2 and R113.3.3.
+Run `rustc --edition=2021 --test crates/medulla-agent-types-agent-graph/src/agent_topology/retry_allowance.rs -o /path/to/retry-tests`, then run that binary. This compiles the exact production module without a substitute dependency. The tests cover the 1-to-0 transition, repeated refusal, zero, and all 254 malformed counts. The module remains re-exported through `capacity_commit` for existing callers. This proves only MEDULLA-DECISION-ENGINE-R113.3.1; copies do not share state. Durable and handler enforcement remain required by R113.3.2 and R113.3.3.
 
 ## Ingestion and schema integration acceptance
 
@@ -1314,7 +1314,7 @@ Entries for rows whose named test is not yet in the tree.
 - `MEDULLA-DECISION-ENGINE-R102.1`: planned L1 `crates/medulla-catalog-types/src/graph_schema/shadow_branch.rs::tests::activation_requires_every_step_in_order` with the omitted-shadow-ingest and reordered-approval refusals.
 - `MEDULLA-DECISION-ENGINE-R103`: planned L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/scorer_tests.rs::each_forecast_horizon_reports_calibrated_confidence_or_abstains`.
 - `MEDULLA-DECISION-ENGINE-R104`: planned L1 `crates/medulla-nlq/src/decide_text/tests.rs::decide_text_and_uql_share_structured_error_shape` runs the same table-driven fixtures against both parsers.
-- `MEDULLA-DECISION-ENGINE-R107`: planned L2 `crates/medulla-agent-types/src/agent_topology.rs::tests::topology_types_stay_within_twelve_and_goldens_match` and a Python round-trip in tests/test_generated_models.py.
+- `MEDULLA-DECISION-ENGINE-R107`: planned L2 `crates/medulla-agent-types-agent-graph/src/agent_topology.rs::tests::topology_types_stay_within_twelve_and_goldens_match` and a Python round-trip in tests/test_generated_models.py.
 - `MEDULLA-DECISION-ENGINE-R108`: planned L1 `crates/medulla-server-ops/src/api/admin/topology_shape.rs::tests::an_invalid_topology_is_rejected_at_publish`.
 - `MEDULLA-DECISION-ENGINE-R111.1`: L1 `crates/medulla-decision-statistical-types/src/decision/statistical/topology.rs::tests::question_round_trips_and_omits_unread_facts`; L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/consumer_tests.rs::a_standalone_topology_decide_question_returns_a_typed_decision_record`.
 - `MEDULLA-DECISION-ENGINE-R112`: L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/consumer_tests.rs::exhausted_capacity_at_a_priority_is_a_lease_named_infeasible_result`.

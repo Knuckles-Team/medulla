@@ -18,7 +18,7 @@ pub use statechart::*;
 pub use statechart_instance_machine::*;
 pub use work_items::*;
 
-use medulla_agent_types::delegation::KgDelegateResult;
+use medulla_agent_types_agent_graph::delegation::KgDelegateResult;
 use medulla_decision_types::decision::jobs::DecisionJobRecord;
 use medulla_decision_types::decision::statistical::retrieval::LearningRecorded;
 use medulla_decision_types::{

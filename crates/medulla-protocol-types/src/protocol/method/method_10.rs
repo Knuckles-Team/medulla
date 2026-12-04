@@ -348,7 +348,7 @@ $($variants)*
     /// collision, a malformed id, an unknown endpoint, a self edge and a cycle
     /// by registered code.
     ConceptLineage {
-        op: Box<medulla_agent_types::concept_lineage::ConceptLineageOp>,
+        op: Box<medulla_agent_types_agent_graph::concept_lineage::ConceptLineageOp>,
     },
 
     // ── Graph schema sources and the mutation outbox (X9, X10) ─────────────

@@ -1002,7 +1002,7 @@ components:
     owned_source_roots:
       - "crates/medulla-types/src/acl.rs"
       - "crates/medulla-agent-types/src/agent_component.rs"
-      - "crates/medulla-agent-types/src/agent_graph.rs"
+      - "crates/medulla-agent-types-agent-graph/src/agent_graph.rs"
       - "crates/medulla-agent-types/src/agent_library.rs"
       - "crates/medulla-agent-types/src/agent_ontology.rs"
       - "crates/medulla-agent-types/src/agent_template.rs"
@@ -1015,7 +1015,7 @@ components:
       - "crates/medulla-mutation-types-harness-metrics/src/consensus.rs"
       - "crates/medulla-types-contract/src/contract"
       - "crates/medulla-types-contract/src/contract.rs"
-      - "crates/medulla-agent-types/src/delegation.rs"
+      - "crates/medulla-agent-types-agent-graph/src/delegation.rs"
       - "crates/medulla-catalog-source-types/src/distribution.rs"
       - "crates/medulla-index-types/src/embedding.rs"
       - "crates/medulla-result-types/src/epistemic_operations.rs"
