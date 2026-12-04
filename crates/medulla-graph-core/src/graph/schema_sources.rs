@@ -129,6 +129,49 @@ impl SchemaSourceRole {
     }
 }
 
+/// How a graph's integrity policy treats a write that introduces a violation
+/// (MEDULLA-UNIFIED-DATA-PLANE-R794.1). A closed set held as an explicit state of the
+/// policy: `Enforce` refuses the write, `Record` accepts it and logs each introduced
+/// violation, `None` accepts it and evaluates nothing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IcvMode {
+    /// A violating write is refused (the default).
+    #[default]
+    Enforce,
+    /// A violating write is accepted and its violations are logged.
+    Record,
+    /// A write is accepted and no shape is evaluated.
+    None,
+}
+
+impl IcvMode {
+    /// The wire spelling of the mode.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Enforce => "enforce",
+            Self::Record => "record",
+            Self::None => "none",
+        }
+    }
+
+    /// Parse a wire mode; any string outside the closed set is refused.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        match text.to_ascii_lowercase().as_str() {
+            "enforce" => Ok(Self::Enforce),
+            "record" => Ok(Self::Record),
+            "none" => Ok(Self::None),
+            _ => Err(format!(
+                "INVALID_ARGUMENT: IcvConfigure mode must be one of enforce, record, none, got `{text}`"
+            )),
+        }
+    }
+
+    fn is_enforce(&self) -> bool {
+        matches!(self, Self::Enforce)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GraphSchemaSource {
@@ -171,6 +214,10 @@ pub struct GraphSchemaSource {
     /// local wall clock; until the commit envelope exposes a consensus time,
     /// live attachments use the documented sentinel `0`.
     pub attached_at_ms: u64,
+    /// The write-policy mode of an operator source (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
+    /// It is control state, outside the composed digest.
+    #[serde(default, skip_serializing_if = "IcvMode::is_enforce")]
+    pub icv_mode: IcvMode,
 }
 
 impl GraphSchemaSource {
@@ -214,7 +261,14 @@ impl GraphSchemaSource {
             crosswalk_coverage: None,
             external_coverage: Vec::new(),
             attached_at_ms,
+            icv_mode: IcvMode::Enforce,
         })
+    }
+
+    /// The same source carrying the write-policy mode the operator chose.
+    pub fn with_icv_mode(mut self, mode: IcvMode) -> Self {
+        self.icv_mode = mode;
+        self
     }
 
     /// The same source carrying the typed contract its shapes were rendered from.

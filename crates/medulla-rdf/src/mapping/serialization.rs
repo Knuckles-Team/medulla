@@ -69,7 +69,7 @@ fn export_edge_triples(core: &GraphCore, out: &mut Vec<Triple>) -> Result<(), St
 /// this node was engine bookkeeping (a `__named_graph__:` marker) rather than RDF. The
 /// other half of [`export_triples`]'s two sources.
 fn export_node_triples(id: &str, props: &[u8], out: &mut Vec<Triple>) -> Result<bool, String> {
-    if id.starts_with("__named_graph__:") {
+    if id.starts_with("__named_graph__:") || id.starts_with("__icv_violation__:") {
         return Ok(true); // engine bookkeeping, not RDF.
     }
     let v = medulla_types::msgpack::decode_property_value(props).unwrap_or(serde_json::json!({}));

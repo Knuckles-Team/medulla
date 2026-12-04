@@ -26,7 +26,98 @@ use medulla_graph_core::graph::GraphSchemaSource;
 use medulla_graph_core::graph::SchemaSourceOrigin;
 use medulla_graph_core::graph::OPERATOR_SOURCE_ID;
 
-/// Stage a current enforcing policy on the request graph. The optional wire
+pub use medulla_graph_core::graph::IcvMode;
+
+/// The node type of one record of a graph's violation log (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
+pub const ICV_VIOLATION_LABEL: &str = "IcvViolation";
+/// Id prefix of a violation-log node: engine bookkeeping, never exported as RDF.
+pub const ICV_VIOLATION_ID_PREFIX: &str = "__icv_violation__:";
+
+/// The mode of the graph's operator policy; `Enforce` when none is configured.
+pub fn icv_mode(core: &GraphCore) -> IcvMode {
+    core.schema_sources()
+        .dynamic
+        .get(OPERATOR_SOURCE_ID)
+        .map(|source| source.icv_mode)
+        .unwrap_or_default()
+}
+
+fn violation_seq(id: &str) -> Option<u64> {
+    id.strip_prefix(ICV_VIOLATION_ID_PREFIX)?.parse().ok()
+}
+
+/// Append the introduced violations to the graph's bounded violation log, dropping the
+/// oldest records beyond `max` (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
+fn record_violations(
+    core: &GraphCore,
+    introduced: &[medulla_shacl::icv::IcvViolation],
+    max: usize,
+) {
+    let mut seqs: Vec<u64> = core
+        .get_nodes_by_label(ICV_VIOLATION_LABEL, 0)
+        .iter()
+        .filter_map(|(id, _)| violation_seq(id))
+        .collect();
+    seqs.sort_unstable();
+    let mut next = seqs.last().map_or(0, |last| last + 1);
+    for violation in introduced {
+        let result = &violation.result;
+        let message = result
+            .message
+            .clone()
+            .unwrap_or_else(|| result.constraint_component.clone());
+        let record = serde_json::json!({
+            "type": ICV_VIOLATION_LABEL,
+            "seq": next,
+            "focus_node": result.focus_node,
+            "shape": result.source_shape,
+            "message": message,
+            "batch_id": "",
+        });
+        if let Ok(blob) = rmp_serde::to_vec_named(&record) {
+            core.add_node(format!("{ICV_VIOLATION_ID_PREFIX}{next:020}"), blob);
+            seqs.push(next);
+            next += 1;
+        }
+    }
+    let excess = seqs.len().saturating_sub(max.max(1));
+    for seq in seqs.into_iter().take(excess) {
+        core.remove_node(format!("{ICV_VIOLATION_ID_PREFIX}{seq:020}"));
+    }
+}
+
+/// The newest `limit` records of the graph's violation log, newest first
+/// (MEDULLA-UNIFIED-DATA-PLANE-R794.1). Each record is `{seq, focus_node, shape, message,
+/// batch_id}`.
+pub fn icv_violations(core: &GraphCore, limit: usize) -> Vec<serde_json::Value> {
+    let mut records: Vec<(u64, serde_json::Value)> = core
+        .get_nodes_by_label(ICV_VIOLATION_LABEL, 0)
+        .into_iter()
+        .filter_map(|(id, blob)| {
+            let seq = violation_seq(&id)?;
+            let value = medulla_types::msgpack::decode_property_value(&blob).ok()?;
+            Some((seq, value))
+        })
+        .collect();
+    records.sort_by(|a, b| b.0.cmp(&a.0));
+    records
+        .into_iter()
+        .take(limit)
+        .map(|(_, value)| {
+            let field = |key: &str| value.get(key).cloned().unwrap_or(serde_json::Value::Null);
+            serde_json::json!({
+                "seq": field("seq"),
+                "focus_node": field("focus_node"),
+                "shape": field("shape"),
+                "message": field("message"),
+                "batch_id": field("batch_id"),
+            })
+        })
+        .collect()
+}
+
+/// Stage the policy, in one of the modes `enforce`, `record` or `none`
+/// (MEDULLA-UNIFIED-DATA-PLANE-R794.1), on the request graph. The optional wire
 /// target is an assertion, not an alternate route: cross-graph configuration
 /// must be dispatched and authorized against that graph explicitly.
 pub fn configure(
@@ -44,9 +135,7 @@ pub fn configure(
             "IcvConfigure: target graph must match the authorized request graph".to_string(),
         );
     }
-    if !mode.eq_ignore_ascii_case("enforce") {
-        return Err("IcvConfigure: current policy mode must be 'enforce'".to_string());
-    }
+    let mode = IcvMode::parse(mode)?;
     if shapes_ttl.trim().is_empty() {
         return Err("IcvConfigure: a non-empty `shapes_ttl` is required".to_string());
     }
@@ -60,6 +149,10 @@ pub fn configure(
             0,
         )?,
     )?;
+    // The mode is policy state even when the shapes document is unchanged.
+    if let Some(operator) = sources.dynamic.get_mut(OPERATOR_SOURCE_ID) {
+        operator.icv_mode = mode;
+    }
     crate::schema_compose::validate_and_compose(&sources)
         .map_err(|error| format!("IcvConfigure: {error}"))?;
     core.install_schema_sources(Arc::new(sources));
@@ -115,6 +208,10 @@ impl WriteGuard for CoreIcvGuard<'_> {
                 details: serde_json::json!({"reason": "graph_authority_required"}),
             });
         };
+        let mode = icv_mode(core);
+        if mode == IcvMode::None {
+            return Ok(());
+        }
         let policy = compiled_policy(core).map_err(|_| GuardRejection {
             graph: graph.map(str::to_string),
             message:
@@ -130,6 +227,21 @@ impl WriteGuard for CoreIcvGuard<'_> {
         } else {
             std::borrow::Cow::Owned(additions.iter().cloned().chain(typings).collect())
         };
+        if mode == IcvMode::Record {
+            let check = policy
+                .check(base, &checked, removals)
+                .map_err(|error| GuardRejection {
+                    graph: graph.map(str::to_string),
+                    message: format!(
+                        "MEDULLA-KG.ontology.rdf-update-guard: integrity policy could not be evaluated: {error}"
+                    ),
+                    details: serde_json::json!({"reason": "integrity_policy_unevaluable"}),
+                })?;
+            let max = usize::try_from(crate::knob_config::knobs().icv_violation_log_max)
+                .unwrap_or(usize::MAX);
+            record_violations(core, &check.introduced, max);
+            return Ok(());
+        }
         IcvPolicyRegistry::new()
             .with(graph, policy)
             .check_graph(graph, base, &checked, removals)
@@ -486,12 +598,31 @@ fn check_native_write_gated(
     for triple in &before_set {
         base.insert(triple);
     }
+    let mode = icv_mode(before);
+    if mode == IcvMode::None {
+        return Ok(());
+    }
     let icv_policy = compiled_policy(before).map_err(|_| GuardRejection {
         graph: Some(graph_name.to_string()),
         message: "MEDULLA-KG.ontology.rdf-update-guard: authoritative integrity policy is invalid"
             .to_string(),
         details: serde_json::json!({"reason": "integrity_policy_invalid"}),
     })?;
+    if mode == IcvMode::Record {
+        let check = icv_policy
+            .check(&base, &additions, &removals)
+            .map_err(|error| GuardRejection {
+                graph: Some(graph_name.to_string()),
+                message: format!(
+                    "MEDULLA-KG.ontology.rdf-update-guard: integrity policy could not be evaluated: {error}"
+                ),
+                details: serde_json::json!({"reason": "integrity_policy_unevaluable"}),
+            })?;
+        let max = usize::try_from(crate::knob_config::knobs().icv_violation_log_max)
+            .unwrap_or(usize::MAX);
+        record_violations(before, &check.introduced, max);
+        return Ok(());
+    }
     IcvPolicyRegistry::new()
         .with(Some(graph_name), icv_policy)
         .check_graph(Some(graph_name), &base, &additions, &removals)
@@ -635,6 +766,62 @@ ex:PersonShape a sh:NodeShape ;
             .schema_sources()
             .dynamic
             .contains_key(OPERATOR_SOURCE_ID));
+    }
+
+    fn two_managers() -> Vec<Triple> {
+        vec![
+            triple(
+                "http://example.org/a",
+                "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+                "http://example.org/Person",
+            ),
+            triple(
+                "http://example.org/a",
+                "http://example.org/manager",
+                "http://example.org/m1",
+            ),
+            triple(
+                "http://example.org/a",
+                "http://example.org/manager",
+                "http://example.org/m2",
+            ),
+        ]
+    }
+
+    #[test]
+    fn each_mode_gives_its_verdict_and_record_logs_the_violation() {
+        let core = Arc::new(GraphCore::new());
+        let shapes = format!("{PREFIXES}{SHAPES}");
+        let set = |mode: &str| configure(core.as_ref(), "graph", None, mode, &shapes).unwrap();
+
+        set("enforce");
+        assert!(check(&core, "graph", &two_managers()).is_err());
+        assert!(icv_violations(core.as_ref(), 10).is_empty());
+
+        set("record");
+        assert_eq!(icv_mode(core.as_ref()), IcvMode::Record);
+        assert!(check(&core, "graph", &two_managers()).is_ok());
+        let log = icv_violations(core.as_ref(), 10);
+        assert_eq!(log.len(), 1);
+        assert_eq!(log[0]["focus_node"], "<http://example.org/a>");
+        assert!(log[0]["shape"]
+            .as_str()
+            .is_some_and(|shape| shape.contains("PersonShape")));
+
+        set("none");
+        assert!(check(&core, "graph", &two_managers()).is_ok());
+        assert_eq!(
+            icv_violations(core.as_ref(), 10).len(),
+            1,
+            "none logs nothing"
+        );
+
+        // Switching back to enforce does not retro-validate, and refuses again.
+        set("enforce");
+        assert!(check(&core, "graph", &two_managers()).is_err());
+        assert!(configure(core.as_ref(), "graph", None, "audit", &shapes)
+            .unwrap_err()
+            .starts_with("INVALID_ARGUMENT"));
     }
 
     #[test]

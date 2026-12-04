@@ -834,6 +834,8 @@ knobs! {
     claim_pacing_foreground_refill_per_s: u32 = "claim_pacing.foreground_refill_per_s", U64(32), [1, 100_000], "tokens per second", Tunable;
     /// Read-audit queue depth: a full queue refuses the read (MEDULLA-IDENTITY-R610.5).
     identity_read_audit_queue_depth: u64 = "identity.read_audit_queue_depth", U64(4_096), [64, 65_536], "entries", Tunable;
+    /// Most records a graph's ICV violation log keeps; the oldest are dropped (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
+    icv_violation_log_max: u64 = "icv.violation_log_max", U64(10_000), [1, 1_000_000], "records", Tunable;
     /// Metric look-back of the tenant telemetry snapshot read (MEDULLA-ORCH-VOCAB-R804).
     telemetry_snapshot_window: u64 = "telemetry.snapshot_window", U64(300), [10, 86_400], "seconds", Tunable;
     /// Usage ledger batch size cap.
