@@ -18,7 +18,7 @@ use medulla_ingestion_types::extracted_fact::{
 };
 use medulla_protocol_types::protocol::Method;
 
-pub const FAMILY: &str = include_str!("../fixtures/ontology/family.ttl");
+pub const FAMILY: &str = include_str!("../../../../tests/fixtures/ontology/family.ttl");
 pub const NS: &str = "http://example.org/family#";
 
 pub fn sources() -> GraphSchemaSources {

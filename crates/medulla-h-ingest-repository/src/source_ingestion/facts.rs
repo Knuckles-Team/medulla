@@ -31,8 +31,7 @@ use medulla_ingestion_types::knowledge_atom::{
     atom_node_id, AtomKind, KnowledgeAtom, ATOM_NODE_TYPE, ATOM_OF,
 };
 use medulla_protocol_types::protocol::Method;
-use medulla_source_types::source_ingestion::batch_kind::MAX_FACTS;
-use medulla_source_types::source_ingestion::SourceJson;
+use medulla_source_types::source_ingestion::batch_kind::FactsBody;
 use medulla_types::contract::{Digest256, ServerErrorCode};
 
 /// The `type` property of a stored candidate claim node.
@@ -170,6 +169,29 @@ pub fn held_chunk_claims(properties: &serde_json::Value) -> BTreeSet<String> {
     string_set(properties.get("claim_ids"))
 }
 
+/// The chunks a document commit stored, grouped by document for the extraction enqueue
+/// (MEDULLA-INGEST-WORKER-R921.4). A chunk id is `chunk:<document id>:<ordinal>`; an id of another
+/// shape is skipped. Each group keeps the chunk order, so a job's ordinal is the chunk ordinal.
+pub fn extraction_groups(chunks: &[String]) -> BTreeMap<String, Vec<String>> {
+    let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for chunk in chunks {
+        let Some((document, ordinal)) = chunk
+            .strip_prefix("chunk:")
+            .and_then(|rest| rest.rsplit_once(':'))
+        else {
+            continue;
+        };
+        if document.is_empty() || ordinal.parse::<u32>().is_err() {
+            continue;
+        }
+        groups
+            .entry(document.to_string())
+            .or_default()
+            .push(chunk.clone());
+    }
+    groups
+}
+
 /// A chunk node's properties as the chunk a batch names.
 pub fn held_chunk(
     chunk_id: &str,
@@ -298,34 +320,13 @@ pub fn held_claim_ids(
     Ok(ids)
 }
 
-/// Decode the elements of a `facts` extension.
-pub fn decode_facts(items: &[SourceJson]) -> Result<DecodedFacts, String> {
-    if items.len() > MAX_FACTS {
-        return Err(invalid(format!(
-            "a facts batch holds at most {MAX_FACTS} facts"
-        )));
-    }
+/// Decode the body of a `facts` extension: the typed header and the facts.
+pub fn decode_facts(body: &FactsBody) -> Result<DecodedFacts, String> {
+    let header = body.header.clone();
     let mut rejected = Vec::new();
     let mut facts = Vec::new();
-    let mut header = FactBatch::default();
-    for (position, item) in items.iter().enumerate() {
+    for item in body.facts.as_slice() {
         let value = item.value()?;
-        // The batch-level fields travel as one leading `{"batch": {...}}` element
-        // (MEDULLA-INGEST-WORKER-R921.1).
-        if let Some(batch) = value
-            .get("batch")
-            .filter(|_| value.get("subject").is_none())
-        {
-            if position != 0 {
-                return Err(invalid("the batch header must be the first element"));
-            }
-            header = serde_json::from_value(batch.clone())
-                .map_err(|error| invalid(format!("batch header: {error}")))?;
-            if !header.facts.is_empty() {
-                return Err(invalid("the batch header carries no facts"));
-            }
-            continue;
-        }
         // A fact without a valid evidence span is rejected on its own, never the batch.
         let evidence = match value.get("evidence") {
             Some(evidence) => serde_json::from_value::<EvidenceSpan>(evidence.clone())
@@ -346,9 +347,8 @@ pub fn decode_facts(items: &[SourceJson]) -> Result<DecodedFacts, String> {
             .ok_or_else(|| missing_provenance("absent"))?;
         provenance.validate().map_err(missing_provenance)?;
     }
-    header.facts = facts;
     Ok(DecodedFacts {
-        batch: header,
+        batch: FactBatch::with_header(header, facts),
         rejected,
     })
 }
@@ -1107,18 +1107,16 @@ pub fn admit_ontology_facts(
     for (fact, verdict) in decoded.batch.facts.iter().zip(&outcome.verdicts) {
         match verdict {
             CandidateVerdict::Admitted { triples: wires } => {
+                // Every admitted triple (type, label and property) carries the provenance of each
+                // fact that asserted it (MEDULLA-INGEST-WORKER-R921.4).
                 for wire in wires {
                     let triple = triple_of(wire)?;
                     if seen.insert(triple.to_string()) {
-                        triples.push(triple);
+                        triples.push(triple.clone());
                     }
-                }
-                if let Some(main) = ontology_admission::property_triple(wires) {
-                    let main = triple_of(main)?;
-                    let key = main.to_string();
                     provenance
-                        .entry(key)
-                        .or_insert_with(|| (main, Vec::new()))
+                        .entry(triple.to_string())
+                        .or_insert_with(|| (triple, Vec::new()))
                         .1
                         .push((
                             claim_node_id(tenant, fact)?,
@@ -1236,6 +1234,32 @@ pub fn fact_provenance_id(
 
 #[cfg(test)]
 mod tests {
+    use medulla_source_types::source_ingestion::SourceJson;
+    fn body_of(items: Vec<SourceJson>) -> FactsBody {
+        FactsBody {
+            header: Default::default(),
+            facts: medulla_types::contract::BoundedVec::new(items).unwrap(),
+        }
+    }
+
+    #[test]
+    fn chunks_group_by_document_in_ordinal_order() {
+        let chunks: Vec<String> = [
+            "chunk:doc:a:0",
+            "chunk:doc:b:0",
+            "chunk:doc:a:1",
+            "other",
+            "chunk:doc:a:x",
+        ]
+        .iter()
+        .map(|id| id.to_string())
+        .collect();
+        let groups = extraction_groups(&chunks);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups["doc:a"], vec!["chunk:doc:a:0", "chunk:doc:a:1"]);
+        assert_eq!(groups["doc:b"], vec!["chunk:doc:b:0"]);
+    }
+
     use super::*;
 
     const ONTOLOGY: &str = r#"
@@ -1383,7 +1407,7 @@ mod tests {
             "subject": "a", "predicate": "p", "object": "b", "confidence": 0.5
         }))
         .unwrap();
-        let decoded = decode_facts(&[item]).unwrap();
+        let decoded = decode_facts(&body_of(vec![item])).unwrap();
         let cache = GroundingCache::default();
         let admission = admit_facts(
             "t1",
@@ -1729,6 +1753,6 @@ mod tests {
             "confidence": 1.5
         }))
         .unwrap();
-        assert!(decode_facts(&[item]).is_err());
+        assert!(decode_facts(&body_of(vec![item])).is_err());
     }
 }

@@ -237,8 +237,8 @@ impl StagingTarget {
 
 /// The payload of a `facts` source batch (MEDULLA-INGEST-WORKER-R701.3): the
 /// prose facts the SDK extracted. The SDK decides prose or structured routing
-/// and sends only prose facts. The batch-level fields travel in one leading element of the
-/// `facts` extension of the form `{"batch": {...}}` that holds no facts.
+/// and sends only prose facts. The batch-level fields travel in the `header` of the typed `facts`
+/// extension body `{header, facts}` ([`FactBatchHeader`]).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
@@ -258,6 +258,36 @@ pub struct FactBatch {
     /// (MEDULLA-INGEST-WORKER-R002.14).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub staging: Option<StagingTarget>,
+}
+
+/// The batch-level fields of a `facts` batch: the `header` of the typed `facts` extension body
+/// (MEDULLA-INGEST-WORKER-R921.1). Every field defaults, so a body without a header is a
+/// `Grounded` batch with no drain and no staging target.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct FactBatchHeader {
+    #[serde(default)]
+    pub admission: AdmissionMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<ExtractionProvenance>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drain_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub staging: Option<StagingTarget>,
+}
+
+impl FactBatch {
+    /// The decoded batch: the header's fields and the facts that passed decoding.
+    pub fn with_header(header: FactBatchHeader, facts: Vec<ExtractedFact>) -> Self {
+        Self {
+            facts,
+            admission: header.admission,
+            provenance: header.provenance,
+            drain_id: header.drain_id,
+            staging: header.staging,
+        }
+    }
 }
 
 /// One RDF triple on the wire, without a term model: the object is an IRI, or a literal of
@@ -569,6 +599,29 @@ mod tests {
             "prompt_digest": "a".repeat(64),
             "slice_digest": "b".repeat(64)
         })
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R921.1
+    #[test]
+    fn batch_header_vector_round_trips_and_fills_the_batch() {
+        let vector = json!({
+            "admission": "ontology",
+            "provenance": provenance(),
+            "drain_id": "drain-1",
+            "staging": {"sample_id": "s1", "proposal_id": "p1"}
+        });
+        let header: FactBatchHeader = serde_json::from_value(vector.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&header).unwrap(), vector);
+        // An empty header is the grounded batch of R701; an unknown field is refused.
+        assert_eq!(
+            serde_json::from_value::<FactBatchHeader>(json!({})).unwrap(),
+            FactBatchHeader::default()
+        );
+        assert!(serde_json::from_value::<FactBatchHeader>(json!({"batch": {}})).is_err());
+        let batch = FactBatch::with_header(header.clone(), Vec::new());
+        assert_eq!(batch.admission, AdmissionMode::Ontology);
+        assert_eq!(batch.drain_id.as_deref(), Some("drain-1"));
+        assert_eq!(batch.staging, header.staging);
     }
 
     // spec: MEDULLA-INGEST-WORKER-R921.1

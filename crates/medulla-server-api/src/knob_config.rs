@@ -800,6 +800,8 @@ knobs! {
     ingest_context_token_budget: u64 = "ingest.context_token_budget", U64(2_000), [100, 32_000], "words", Tunable;
     /// Ingest link minimum shared mentions.
     ingest_link_min_shared_mentions: u64 = "ingest.link_min_shared_mentions", U64(2), [1, 20], "count", Tunable;
+    /// Enqueue one extraction job per new chunk after a document commit, when the tenant holds an admitted ontology (MEDULLA-INGEST-WORKER-R921.4).
+    ingest_extract_on_ingest: bool = "ingest.extract_on_ingest", Bool(false), [false, true], "flag", Tunable;
     /// Most shape-check rounds an `Ontology` facts batch runs before every candidate on a violating node is rejected (MEDULLA-INGEST-WORKER-R921.3).
     ingest_admission_max_rounds: u64 = "ingest.admission_max_rounds", U64(4), [1, 16], "rounds", Tunable;
     /// Search steps the consistency check of an `Ontology` facts batch may spend (MEDULLA-INGEST-WORKER-R921.3).

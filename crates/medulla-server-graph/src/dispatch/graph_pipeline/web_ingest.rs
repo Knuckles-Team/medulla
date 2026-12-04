@@ -512,7 +512,7 @@ async fn commit(
 /// nothing new. The caller is the verified caller of `EnrichDocument`. A refusal other than a
 /// duplicate comes back as a warning and never undoes the enrich.
 #[cfg(all(feature = "query", feature = "modality-serving", feature = "jobs"))]
-async fn enqueue_extraction(
+pub(super) async fn enqueue_extraction(
     ctx: GraphOpRouting<'_>,
     document_id: &str,
     digest_hex: &str,
@@ -589,7 +589,7 @@ async fn enqueue_extraction(
 
 /// A build without the `jobs` feature has no ingest queue to enqueue on.
 #[cfg(all(feature = "query", feature = "modality-serving", not(feature = "jobs")))]
-async fn enqueue_extraction(
+pub(super) async fn enqueue_extraction(
     _ctx: GraphOpRouting<'_>,
     _document_id: &str,
     _digest_hex: &str,

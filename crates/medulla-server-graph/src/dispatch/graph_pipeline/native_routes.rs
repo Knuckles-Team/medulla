@@ -555,15 +555,20 @@ async fn route_source_ingestion_or_resources(
     route_source_ingestion_dispatch(ctx, source_method).await
 }
 
-/// The staging target the leading header of a `facts` batch names, if any.
+/// The shapes document of a staging graph: no shape of its own, so ICV `record` has a policy to
+/// log against while the proposal alone defines what the sample may state.
+#[cfg(feature = "shacl")]
+const STAGING_SHAPES: &str = "@prefix sh: <http://www.w3.org/ns/shacl#> .";
+
+/// The staging target the header of a `facts` batch names, if any.
 fn staging_target(
     batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
 ) -> Option<medulla_ingestion_types::extracted_fact::StagingTarget> {
     use medulla_source_types::source_ingestion::batch_kind::SourceBatchExtension;
-    let Some(SourceBatchExtension::Facts(items)) = batch.extension.as_ref() else {
+    let Some(SourceBatchExtension::Facts(body)) = batch.extension.as_ref() else {
         return None;
     };
-    medulla_h_ingest_repository::source_ingestion::facts::decode_facts(items.as_slice())
+    medulla_h_ingest_repository::source_ingestion::facts::decode_facts(body)
         .ok()
         .and_then(|decoded| decoded.batch.staging)
 }
@@ -622,6 +627,44 @@ async fn route_staging(
     .await
     {
         return Response::err(ctx.req_id, error);
+    }
+    // The staging graph's name carries no tenant, so graph creation grants the caller nothing on
+    // it. The caller (whose tenant owns the sample, checked above) gets read and write on exactly
+    // this graph, so every write below runs under its own context.
+    #[cfg(feature = "security")]
+    {
+        let mut guard = medulla_server_api::state::timed_write(ctx.state).await;
+        if let Err(error) = guard
+            .isolation
+            .provision_exact_graph_access(&staging, ctx.verified_context.agent_id())
+        {
+            return Response::err(ctx.req_id, format!("ACCESS_DENIED: staging graph: {error}"));
+        }
+    }
+    // The staging graph runs ICV mode `record` (MEDULLA-UNIFIED-DATA-PLANE-R794): a violation is
+    // logged and never refused, so admission keeps each rejected candidate.
+    #[cfg(feature = "shacl")]
+    {
+        let graph_target = super::super::graph_client::GraphTarget {
+            graph: &staging,
+            req_id: ctx.req_id,
+            caller: ctx.caller,
+            verified: ctx.verified_context,
+        };
+        if let Err(error) = boxed(super::super::graph_client::write(
+            ctx.state,
+            &graph_target,
+            Method::IcvConfigure {
+                graph: None,
+                mode: "record".to_string(),
+                inferences: false,
+                shapes: STAGING_SHAPES.to_string(),
+            },
+        ))
+        .await
+        {
+            return Response::err(ctx.req_id, error);
+        }
     }
     let node = serde_json::json!({
         "type": "StagingOntology",
@@ -891,10 +934,12 @@ async fn route_source_ingestion_request(
         };
         prepared.record_entailments(entailed, pending);
     }
+    let new_chunks = prepared.new_chunks().to_vec();
     let response = medulla_h_ingest::source_ingestion::finish(prepared, response);
     if response.error.is_some() {
         return response;
     }
+    extract_on_ingest(&ctx, &new_chunks).await;
     let conversation = match conversation {
         Ok(Some(conversation)) => conversation,
         Ok(None) => return response,
@@ -904,6 +949,38 @@ async fn route_source_ingestion_request(
         Ok(()) => response,
         Err(error) => Response::err(ctx.req_id, error),
     }
+}
+
+/// Extraction on ingest (MEDULLA-INGEST-WORKER-R921.4): after a document-class commit, enqueue the
+/// existing per-chunk `Extraction` job for each new chunk, when the knob `ingest.extract_on_ingest`
+/// is on and the graph holds an admitted ontology. The enqueue never undoes the commit; a refusal
+/// is logged and the chunks are enqueued again by the next batch that carries them.
+async fn extract_on_ingest(ctx: &GraphOpRouting<'_>, new_chunks: &[String]) {
+    #[cfg(all(feature = "query", feature = "modality-serving"))]
+    {
+        if new_chunks.is_empty()
+            || !medulla_server_api::knob_config::knobs().ingest_extract_on_ingest
+            || medulla_h_ingest_repository::source_ingestion::facts::ontology_inputs(
+                &ctx.core.schema_sources(),
+                None,
+            )
+            .is_err()
+        {
+            return;
+        }
+        // One job per chunk, ids keyed on the document and the ordinal: a replay enqueues nothing new.
+        let by_document =
+            medulla_h_ingest_repository::source_ingestion::facts::extraction_groups(new_chunks);
+        for (document, chunks) in &by_document {
+            for warning in
+                super::web_ingest::enqueue_extraction(*ctx, document, "ingest", chunks).await
+            {
+                tracing::warn!(document, %warning, "extraction enqueue");
+            }
+        }
+    }
+    #[cfg(not(all(feature = "query", feature = "modality-serving")))]
+    let _ = (ctx, new_chunks);
 }
 
 /// Write the memory of a committed transcript thread through the memory surface

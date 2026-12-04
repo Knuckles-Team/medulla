@@ -128,6 +128,9 @@ pub struct PreparedSourceIngestion {
     facts: medulla_ingestion_types::extracted_fact::FactReport,
     /// The nodes whose entailments the receipt counts after the commit (R921.6).
     entailment_focus: Vec<String>,
+    /// The chunks of the documents this batch stored as originals, each `chunk:<document id>:<ordinal>`
+    /// (MEDULLA-INGEST-WORKER-R921.4); empty for every other kind.
+    new_chunks: Vec<String>,
     /// Counts of an `access` batch (R902.5); `None` for every other kind.
     access: Option<medulla_ingestion_types::source_governance::AccessReport>,
     /// Evidence of an `enumeration` batch (R903.5); `None` for every other kind.
@@ -566,6 +569,7 @@ pub async fn prepare(
     let (atoms_emitted, atoms_refused) = documents::atom_counts(&dedup.documents);
     let chunk_report = documents::chunk_report(&dedup.documents);
     let visual = documents::visual_report(&dedup.documents);
+    let new_chunks = documents::new_chunk_ids(&dedup.documents);
     let reconciliation = reconcile_batch(
         &ctx,
         batch,
@@ -813,6 +817,7 @@ pub async fn prepare(
         visual,
         facts: Default::default(),
         entailment_focus: Vec::new(),
+        new_chunks,
         access: None,
         reconcile: None,
         containers: None,
@@ -1057,10 +1062,10 @@ async fn prepare_extension_batch(
             }
             methods.extend(admission.methods);
         }
-        Some(SourceBatchExtension::Facts(items)) => {
+        Some(SourceBatchExtension::Facts(body)) => {
             // Prose facts ground against the graph's compiled ontology and commit as
             // candidate claims and fact atoms (MEDULLA-INGEST-WORKER-R701.3).
-            let decoded = facts::decode_facts(items.as_slice())?;
+            let decoded = facts::decode_facts(body)?;
             let facts_scope = facts::chunk_facts_scope(ctx.verified);
             let cache =
                 facts::grounding_cache(&ctx.schema_sources, ctx.subclass_closure.as_deref())?;
@@ -1110,7 +1115,8 @@ async fn prepare_extension_batch(
                 })?;
                 let knobs = medulla_server_api::knob_config::knobs();
                 let focus = |iris: &[String]| facts::focus_reader(&ctx.core, iris);
-                let resolve = |_: &str, _: &str| None;
+                let labels = medulla_h_ingest_repository::source_ingestion::ontology_admission::LabelResolver::new(&facts_scope);
+                let resolve = |class: &str, label: &str| labels.resolve(class, label);
                 let admit = facts::OntologyAdmit {
                     graph: ctx.graph_name,
                     context: medulla_h_ingest_repository::source_ingestion::ontology_admission::OntologyContext {
@@ -1343,6 +1349,7 @@ async fn prepare_extension_batch(
         papers: Default::default(),
         facts: fact_report,
         entailment_focus,
+        new_chunks: Vec::new(),
         access,
         reconcile,
         containers: container_report,
@@ -3807,6 +3814,11 @@ impl PreparedSourceIngestion {
         &self.entailment_focus
     }
 
+    /// The chunks of the documents the batch stored as originals (MEDULLA-INGEST-WORKER-R921.4).
+    pub fn new_chunks(&self) -> &[String] {
+        &self.new_chunks
+    }
+
     /// Record the entailments of the batch's focus nodes on the receipt: the count after the
     /// commit, or `0` and `pending` while the graph's entailments are stale
     /// (MEDULLA-INGEST-WORKER-R921.8).
@@ -4062,6 +4074,7 @@ impl PreparedSourceIngestion {
     ) -> Self {
         Self {
             entailment_focus: Vec::new(),
+            new_chunks: Vec::new(),
             envelope,
             batch_digest,
             mode: batch.mode,
@@ -4369,6 +4382,7 @@ fn prepared_replay(
     let committed_graph_version = replay_graph_version(&envelope)?;
     Ok(PreparedSourceIngestion {
         entailment_focus: Vec::new(),
+        new_chunks: Vec::new(),
         class_reports: BTreeMap::new(),
         envelope,
         batch_digest,

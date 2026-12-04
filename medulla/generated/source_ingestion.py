@@ -182,10 +182,48 @@ class SourceBatchExtensionProposals(BaseModel):
     proposals: Annotated[list[SourceJson], Field(max_length=64)]
 
 
-class SourceBatchExtensionFacts(BaseModel):
+class AdmissionMode(str, Enum):
+    grounded = "grounded"
+    ontology = "ontology"
+
+
+class ExtractionProvenance(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    extractor: str
+    model_id: str
+    model_revision: str
+    prompt_digest: str
+    slice_digest: str
+
+
+class StagingTarget(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    proposal_id: str
+    sample_id: str
+
+
+class FactBatchHeader(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    admission: AdmissionMode = AdmissionMode.grounded
+    drain_id: str | None = None
+    provenance: ExtractionProvenance | None = None
+    staging: StagingTarget | None = None
+
+
+class FactsBody(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     facts: Annotated[list[SourceJson], Field(max_length=1024)]
+    header: FactBatchHeader = FactBatchHeader()
+
+
+class SourceBatchExtensionFacts(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    facts: FactsBody
 
 
 class SourceBatchExtensionTranscripts(BaseModel):

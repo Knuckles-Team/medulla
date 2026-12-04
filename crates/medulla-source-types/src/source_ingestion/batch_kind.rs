@@ -172,6 +172,17 @@ pub struct SkillDocumentItem {
     pub text: String,
 }
 
+/// The body of the `facts` extension (MEDULLA-INGEST-WORKER-R921.1): the typed batch header and the
+/// facts, each element opaque JSON until `decode_facts` types it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct FactsBody {
+    #[serde(default)]
+    pub header: medulla_ingestion_types::extracted_fact::FactBatchHeader,
+    pub facts: BoundedVec<SourceJson, MAX_FACTS>,
+}
+
 /// One variant per non-record kind. Element payloads stay opaque JSON here;
 /// the row that owns each kind types its elements at admission.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -183,7 +194,7 @@ pub enum SourceBatchExtension {
     Enumeration(EnumerationPage),
     Containers(BoundedVec<SourceJson, MAX_CONTAINERS>),
     Proposals(BoundedVec<SourceJson, MAX_PROPOSALS>),
-    Facts(BoundedVec<SourceJson, MAX_FACTS>),
+    Facts(FactsBody),
     Transcripts(BoundedVec<SourceJson, MAX_TRANSCRIPT_MESSAGES>),
     SkillDocuments(BoundedVec<SourceJson, MAX_SKILL_DOCUMENTS>),
     ActionRecords(BoundedVec<SourceJson, MAX_ACTION_RECORDS>),
@@ -246,4 +257,39 @@ pub(super) fn validate_kind(batch: &SourceIngestionBatch) -> Result<(), String> 
         derived.validate()?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod facts_body_tests {
+    use super::*;
+
+    // spec: MEDULLA-INGEST-WORKER-R921.1
+    #[test]
+    fn facts_extension_is_a_typed_header_and_facts_body() {
+        let vector = serde_json::json!({
+            "facts": {
+                "header": {"admission": "ontology", "drain_id": "d1"},
+                "facts": [{"subject": "a", "predicate": "p", "object": "b"}]
+            }
+        });
+        let extension: SourceBatchExtension = serde_json::from_value(vector.clone()).unwrap();
+        assert_eq!(extension.kind(), SourceBatchKind::Facts);
+        assert_eq!(serde_json::to_value(&extension).unwrap(), vector);
+        // A body without a header is a grounded batch.
+        let bare: SourceBatchExtension =
+            serde_json::from_value(serde_json::json!({"facts": {"facts": []}})).unwrap();
+        let SourceBatchExtension::Facts(body) = bare else {
+            panic!("facts extension")
+        };
+        assert_eq!(body.header, Default::default());
+        // The old bare array, and a header element inside it, are refused.
+        assert!(serde_json::from_value::<SourceBatchExtension>(
+            serde_json::json!({"facts": [{"batch": {"admission": "ontology"}}]})
+        )
+        .is_err());
+        assert!(serde_json::from_value::<SourceBatchExtension>(
+            serde_json::json!({"facts": {"header": {"batch": 1}, "facts": []}})
+        )
+        .is_err());
+    }
 }

@@ -13,6 +13,7 @@ ex:hasParent a owl:ObjectProperty ; rdfs:domain ex:Person ; rdfs:range ex:Person
 ex:hasChild a owl:ObjectProperty ; rdfs:domain ex:Person ; rdfs:range ex:Person .
 ex:marriedTo a owl:ObjectProperty , owl:SymmetricProperty ; rdfs:domain ex:Person ; rdfs:range ex:Person .
 ex:age a owl:DatatypeProperty ; rdfs:domain ex:Person ; rdfs:range xsd:integer .
+ex:birthDate a owl:DatatypeProperty ; rdfs:domain ex:Person ; rdfs:range xsd:date .
 
 ex:SpouseShape a sh:NodeShape ;
     sh:targetSubjectsOf ex:marriedTo ;

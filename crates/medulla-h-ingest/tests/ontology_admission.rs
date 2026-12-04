@@ -180,4 +180,28 @@ fn admitted_triples_and_rejections_share_one_envelope() {
     )
     .unwrap();
     assert_eq!(node["reason_code"], "OUT_OF_ONTOLOGY");
+    // Every admitted triple (type, label and property) has its own provenance node.
+    let mut provenance_predicates = std::collections::BTreeSet::new();
+    let mut provenance_count = 0;
+    for id in written
+        .iter()
+        .filter(|id| id.starts_with("fact_provenance:"))
+    {
+        let node =
+            medulla_types::msgpack::decode_property_value(&core.get_node_properties(id).unwrap())
+                .unwrap();
+        provenance_count += 1;
+        provenance_predicates.insert(node["predicate"].as_str().unwrap().to_string());
+    }
+    assert!(provenance_count >= 5, "{provenance_count}");
+    for expected in [
+        "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+        "http://www.w3.org/2000/01/rdf-schema#label",
+        "http://example.org/family#hasParent",
+    ] {
+        assert!(
+            provenance_predicates.contains(expected),
+            "{provenance_predicates:?}"
+        );
+    }
 }

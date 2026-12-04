@@ -213,20 +213,54 @@ impl AdmissionOutcome {
     }
 }
 
-fn entity_iri(ctx: &OntologyContext<'_>, class: &str, label: &str) -> Result<NamedNode, String> {
-    if let Some(iri) = (ctx.resolve)(class, label) {
-        return named(&iri);
-    }
+/// The default entity identity of a mention (MEDULLA-INGEST-WORKER-R921.4): the core-namespace IRI
+/// hashed from the tenant, the class and the normalized label. A resolver that finds no held entity
+/// for a mention returns `None` and the admission takes this IRI, so the hashed identity is the
+/// default of every resolver, including the candidate-source resolver of
+/// MEDULLA-UNIFIED-DATA-PLANE-R030.6.
+pub fn hashed_entity_iri(tenant: &str, class: &str, label: &str) -> Result<String, String> {
     let normalized = medulla_index_types::entity_resolution::normalize_name(label);
     let digest = Digest256::framed(
         b"eg/entity",
-        &[
-            ctx.tenant.as_bytes(),
-            class.as_bytes(),
-            normalized.as_bytes(),
-        ],
+        &[tenant.as_bytes(), class.as_bytes(), normalized.as_bytes()],
     )?;
-    named(&format!("{CORE_NAMESPACE}entity-{}", digest.to_hex()))
+    Ok(format!("{CORE_NAMESPACE}entity-{}", digest.to_hex()))
+}
+
+/// The default entity resolver of an `Ontology` batch (MEDULLA-INGEST-WORKER-R921.4): every mention
+/// of one normalized label names one individual, whatever class each mention gives it, and the
+/// individual's identity is the hashed identity of the first class the label was mentioned with.
+/// A later mention that types the same individual with a disjoint class therefore reaches the
+/// consistency check instead of becoming a second, unrelated entity. It is the `resolve` closure
+/// of [`OntologyContext`]; a candidate-source resolver (MEDULLA-UNIFIED-DATA-PLANE-R030.6) takes the
+/// same two arguments and returns `None` for a mention it does not find, which leaves this one.
+pub struct LabelResolver {
+    tenant: String,
+    first_class: std::sync::Mutex<BTreeMap<String, String>>,
+}
+
+impl LabelResolver {
+    pub fn new(tenant: &str) -> Self {
+        Self {
+            tenant: tenant.to_string(),
+            first_class: std::sync::Mutex::new(BTreeMap::new()),
+        }
+    }
+
+    /// The IRI of the individual `label` names, or `None` when the identity cannot be derived.
+    pub fn resolve(&self, class: &str, label: &str) -> Option<String> {
+        let key = medulla_index_types::entity_resolution::normalize_name(label);
+        let mut seen = self.first_class.lock().ok()?;
+        let first = seen.entry(key).or_insert_with(|| class.to_string());
+        hashed_entity_iri(&self.tenant, first, label).ok()
+    }
+}
+
+fn entity_iri(ctx: &OntologyContext<'_>, class: &str, label: &str) -> Result<NamedNode, String> {
+    match (ctx.resolve)(class, label) {
+        Some(iri) => named(&iri),
+        None => named(&hashed_entity_iri(ctx.tenant, class, label)?),
+    }
 }
 
 /// Parse `value` as the XSD `datatype`; the literal on success.
@@ -634,11 +668,6 @@ pub fn subject_iri(triple: &Triple) -> String {
     iri_text(&triple.subject)
 }
 
-/// The property triple of an admitted candidate: the last triple of its verdict.
-pub fn property_triple(triples: &[TripleWire]) -> Option<&TripleWire> {
-    triples.last()
-}
-
 /// The provenance an extraction carries into each admitted triple.
 pub fn provenance_properties(
     provenance: &ExtractionProvenance,
@@ -651,4 +680,29 @@ pub fn provenance_properties(
         provenance.slice_digest.clone().into(),
     );
     properties
+}
+
+#[cfg(test)]
+mod entity_identity_tests {
+    use super::{hashed_entity_iri, LabelResolver};
+
+    // spec: MEDULLA-INGEST-WORKER-R921.4
+    #[test]
+    fn the_hashed_identity_is_per_tenant_and_class_and_stable() {
+        let first = hashed_entity_iri("t1", "Man", "Bob").unwrap();
+        assert_eq!(first, hashed_entity_iri("t1", "Man", "Bob").unwrap());
+        assert_ne!(first, hashed_entity_iri("t2", "Man", "Bob").unwrap());
+        assert_ne!(first, hashed_entity_iri("t1", "Woman", "Bob").unwrap());
+        assert!(first.contains("entity-"));
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R921.4
+    #[test]
+    fn one_label_is_one_individual_whatever_class_a_mention_gives() {
+        let resolver = LabelResolver::new("t1");
+        let as_man = resolver.resolve("Man", "Bob").unwrap();
+        assert_eq!(resolver.resolve("Woman", "Bob").unwrap(), as_man);
+        assert_eq!(as_man, hashed_entity_iri("t1", "Man", "Bob").unwrap());
+        assert_ne!(resolver.resolve("Man", "Carl").unwrap(), as_man);
+    }
 }
