@@ -492,6 +492,7 @@ mod tests {
             Method::IcvConfigure {
                 graph: None,
                 mode: "enforce".into(),
+                inferences: false,
                 shapes: "@prefix sh: <http://www.w3.org/ns/shacl#> .".into(),
             },
             #[cfg(feature = "reasoning")]

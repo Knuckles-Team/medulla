@@ -512,6 +512,7 @@ async fn w1c_marker_admin_ledger_methods_now_audit_and_emit_cdc() {
         Method::IcvConfigure {
             graph: None,
             mode: "enforce".into(),
+            inferences: false,
             shapes: "@prefix sh: <http://www.w3.org/ns/shacl#> .".into(),
         },
         |_core| Ok(ResultPayload::Bool(true)),

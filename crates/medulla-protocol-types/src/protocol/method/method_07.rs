@@ -464,6 +464,10 @@ $($variants)*
         graph: Option<String>,
         mode: String,
         shapes: String,
+        /// Run the commit-time check over the graph's entailments as well as its asserted
+        /// triples (MEDULLA-UNIFIED-DATA-PLANE-R796.1). Default `false`.
+        #[serde(default)]
+        inferences: bool,
     },
 
 

@@ -33,10 +33,9 @@
 //!
 //! Surpassing Stardog: ICV can run over the **OWL-reasoned view** — pass the
 //! materialized OWL inferences to [`validate_icv_with_inferences`] so constraints are
-//! checked against the *entailed* model, not just the asserted triples. Auto-wiring the
-//! medulla-rdf `owl` reasoner to materialize those inferences is a documented follow-up
-//! (the reasoner lives behind medulla-rdf's `owl` feature and needs the classification
-//! pipeline); the pure closed-world check over a supplied reasoned graph is provided.
+//! checked against the *entailed* model, not just the asserted triples. The commit guard
+//! supplies the entailments for a policy that asks for them ([`check_write_with_inferences`]);
+//! the pure closed-world check over a supplied reasoned graph is provided here.
 
 use std::collections::HashMap;
 
@@ -128,9 +127,9 @@ pub fn validate_icv(shapes_graph: &Graph, data_graph: &Graph) -> Result<IcvRepor
 /// satisfied by an inferred type, and a `sh:minCount` can be met by an inferred edge —
 /// while a genuinely missing fact still fails closed-world.
 ///
-/// Auto-materializing the inferences from an ontology is a documented follow-up (the
-/// reasoner is behind medulla-rdf's `owl` feature and needs the classification pipeline);
-/// this is the pure check over a caller-supplied reasoned view.
+/// This is the pure check over a caller-supplied reasoned view. The commit guard supplies that
+/// view for a policy whose `inferences` flag is set, through [`check_write_with_inferences`]
+/// (MEDULLA-UNIFIED-DATA-PLANE-R796.1).
 pub fn validate_icv_with_inferences(
     shapes_graph: &Graph,
     data_graph: &Graph,
@@ -168,6 +167,21 @@ pub fn check_write(
     additions: &[Triple],
     removals: &[Triple],
 ) -> Result<WriteCheck, String> {
+    check_write_with_inferences(shapes_graph, base, additions, removals, &[])
+}
+
+/// [`check_write`] over the entailed view of the post-state (MEDULLA-UNIFIED-DATA-PLANE-R796.1):
+/// `inferred` is merged into the projected post-state before it is validated
+/// ([`validate_icv_with_inferences`]), while the pre-state stays the asserted `base`, so the
+/// violations a write introduces are measured against what the graph asserted. With no
+/// inferred triples it is exactly [`check_write`].
+pub fn check_write_with_inferences(
+    shapes_graph: &Graph,
+    base: &Graph,
+    additions: &[Triple],
+    removals: &[Triple],
+    inferred: &[Triple],
+) -> Result<WriteCheck, String> {
     let before = validate_icv(shapes_graph, base)?;
 
     let mut projected = base.clone();
@@ -177,7 +191,7 @@ pub fn check_write(
     for t in additions {
         projected.insert(t);
     }
-    let after = validate_icv(shapes_graph, &projected)?;
+    let after = validate_icv_with_inferences(shapes_graph, &projected, inferred)?;
 
     let before_keys: HashMap<ViolationKey, ()> = before
         .violations

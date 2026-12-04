@@ -218,6 +218,11 @@ pub struct GraphSchemaSource {
     /// It is control state, outside the composed digest.
     #[serde(default, skip_serializing_if = "IcvMode::is_enforce")]
     pub icv_mode: IcvMode,
+    /// Whether the commit-time check of an operator source runs over the graph's entailments
+    /// as well as its asserted triples (MEDULLA-UNIFIED-DATA-PLANE-R796.1). Control state,
+    /// outside the composed digest; `false` leaves every existing policy unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub icv_inferences: bool,
 }
 
 impl GraphSchemaSource {
@@ -262,6 +267,7 @@ impl GraphSchemaSource {
             external_coverage: Vec::new(),
             attached_at_ms,
             icv_mode: IcvMode::Enforce,
+            icv_inferences: false,
         })
     }
 

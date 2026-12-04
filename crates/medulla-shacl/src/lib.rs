@@ -50,8 +50,8 @@ pub mod vocab;
 mod contract;
 
 pub use icv::{
-    check_write, validate_icv, validate_icv_turtle, validate_icv_with_inferences, IcvReport,
-    IcvViolation, WriteCheck,
+    check_write, check_write_with_inferences, validate_icv, validate_icv_turtle,
+    validate_icv_with_inferences, IcvReport, IcvViolation, WriteCheck,
 };
 pub use policy::{IcvPolicy, IcvPolicyRegistry};
 pub use report::{Severity, ValidationReport, ValidationResult};

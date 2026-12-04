@@ -5310,6 +5310,7 @@ async fn configure_icv_enforce(state: &Arc<RwLock<ServerState>>, req_id: u64, gr
             Method::IcvConfigure {
                 graph: None,
                 mode: "enforce".into(),
+                inferences: false,
                 shapes: format!(
                     "@prefix sh: <http://www.w3.org/ns/shacl#> .\n# configure_icv_enforce:{nonce}"
                 ),
@@ -5921,6 +5922,7 @@ ex:p1 a ex:Paper .
                         Method::IcvConfigure {
                             graph: None,
                             mode: "enforce".to_string(),
+                            inferences: false,
                             shapes: format!(
                                 "@prefix sh: <http://www.w3.org/ns/shacl#> .\n# test:owl-distributed:{g}"
                             ),

@@ -3653,6 +3653,7 @@ fn failed_row_delta_commit_does_not_publish_schema_sources() {
         method: Method::IcvConfigure {
             graph: Some("graph-a".to_string()),
             mode: "enforce".to_string(),
+            inferences: false,
             shapes: "sha256:policy-receipt".to_string(),
         },
     }];
