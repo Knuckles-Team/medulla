@@ -9,6 +9,15 @@ use medulla_protocol_types::protocol::ResultPayload;
 #[cfg(feature = "shacl")]
 use medulla_server_api::state::ServerState;
 
+/// The serialized bodies of one `AddTriples` request; exactly one is expected to be set.
+#[cfg(feature = "rdf")]
+pub(super) struct AddTriplesBodies<'a> {
+    pub(super) turtle: &'a str,
+    pub(super) ntriples: &'a str,
+    pub(super) nquads: &'a str,
+    pub(super) trig: &'a str,
+}
+
 /// Parse Turtle/N-Triples and store into the target graph; route multi-valued
 /// literal extras to the lossless quad store when configured.
 #[cfg(feature = "rdf")]
@@ -17,10 +26,7 @@ pub(super) async fn handle_add_triples(
     graph_name: &str,
     core: &Arc<GraphCore>,
     read_authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
-    turtle: String,
-    ntriples: String,
-    nquads: String,
-    trig: String,
+    bodies: &AddTriplesBodies<'_>,
     #[cfg(feature = "shacl")] entailments: medulla_server_api::icv_guard::EntailmentFreshness,
 ) -> Response {
     #[cfg(not(feature = "shacl"))]
@@ -29,7 +35,13 @@ pub(super) async fn handle_add_triples(
         "AddTriples requires the shacl integrity-guard feature",
     );
 
-    let mut triples = match parse_one_of(graph_name, &turtle, &ntriples, &nquads, &trig) {
+    let mut triples = match parse_one_of(
+        graph_name,
+        bodies.turtle,
+        bodies.ntriples,
+        bodies.nquads,
+        bodies.trig,
+    ) {
         Ok(t) => t,
         Err(e) => return Response::err(req_id, e),
     };

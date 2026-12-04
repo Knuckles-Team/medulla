@@ -1711,6 +1711,7 @@ mod tests {
             &context,
             GRAPH,
             "INSERT DATA { <http://ex/release> <http://ex/current> \"v1\" }".to_string(),
+            None,
         )
         .await;
         assert!(seeded.error.is_none(), "{seeded:?}");
@@ -1742,6 +1743,8 @@ mod tests {
             redb,
             parent_id: ids.0,
             compensation_id: ids.1,
+            request_sha256: "",
+            keyed: false,
         }
     }
 
@@ -1789,9 +1792,16 @@ mod tests {
         assert_eq!(image(&state).await, after_first);
 
         // A retry replans on the new state: its guard is false, so it reports zero changes.
-        let retried =
-            coordinated_sparql_http_update(&state, 13, Some(ACTOR), &context, GRAPH, guarded("v3"))
-                .await;
+        let retried = coordinated_sparql_http_update(
+            &state,
+            13,
+            Some(ACTOR),
+            &context,
+            GRAPH,
+            guarded("v3"),
+            None,
+        )
+        .await;
         assert!(retried.error.is_none(), "{retried:?}");
         assert_eq!(image(&state).await, after_first);
     }

@@ -135,10 +135,12 @@ async fn try_handle_rdf(
                     graph_name,
                     core,
                     read_authority,
-                    turtle.clone(),
-                    ntriples.clone(),
-                    nquads.clone(),
-                    trig.clone(),
+                    &super::triples::AddTriplesBodies {
+                        turtle,
+                        ntriples,
+                        nquads,
+                        trig,
+                    },
                     #[cfg(feature = "shacl")]
                     entailments,
                 )

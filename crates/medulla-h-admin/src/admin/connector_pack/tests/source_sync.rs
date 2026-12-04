@@ -278,7 +278,7 @@ async fn sync_applies_inbound_and_writes_state_once() {
     // The three records seen equal on both sides record their base once, beside the applied one.
     let states = h.nodes_of(SYNC_STATE_CLASS).await;
     assert_eq!(states.len(), 4);
-    let state_of = |states: &[Value], key: &str| {
+    let state_of = |states: &[serde_json::Map<String, Value>], key: &str| {
         states
             .iter()
             .find(|state| state["syncRecordKey"] == json!(key))

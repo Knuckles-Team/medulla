@@ -332,7 +332,7 @@ mod tests {
         };
         let mut n = 0_u32;
         // A commit lands between every collect and its check: no attempt is stable.
-        let bump = std::cell::Cell::new(0_u32);
+        let bump = std::sync::atomic::AtomicU32::new(0);
         let refused = resolve_dataset_with(
             &state,
             "reader",
@@ -340,9 +340,9 @@ mod tests {
             "SELECT * WHERE { ?s ?p ?o }",
             3,
             &|| {
-                bump.set(bump.get() + 1);
+                let attempt = bump.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
                 core.put_node(
-                    format!("n{}", bump.get()),
+                    format!("n{attempt}"),
                     rmp_serde::to_vec_named(&serde_json::json!({"type": "T"})).expect("encodes"),
                 );
             },
@@ -350,7 +350,7 @@ mod tests {
         .await
         .err()
         .expect("an unstable dataset refuses");
-        n += bump.get();
+        n += bump.load(std::sync::atomic::Ordering::SeqCst);
         assert_eq!(n, 3, "one collect per attempt, then the bound");
         assert!(
             refused.starts_with("SPARQL_DATASET_SNAPSHOT_UNSTABLE"),

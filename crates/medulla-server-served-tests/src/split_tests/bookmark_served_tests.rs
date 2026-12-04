@@ -750,13 +750,13 @@ async fn ingest_search_and_relations_share_one_snapshot() {
 async fn a_text_query_is_embedded_with_the_index_model_and_binds_the_embedder() {
     let bookmarks = two_bookmarks();
     let journey = Journey::live("bookmark-proof-text-query", &bookmarks).await;
-    let model = binding_of(&journey.served, BINDING).await.model;
+    let model_id = binding_of(&journey.served, BINDING).await.model_id;
 
     // A text query is embedded with the model of the index, and the answer names that model.
     let mut by_text = search_request(Vec::new(), 2, None);
     by_text.query_text = Some("a note on rust ownership".to_string());
     let answered = journey.search(by_text.clone()).await;
-    assert_eq!(answered.binding.embedder.model_id, model.model_id);
+    assert_eq!(answered.binding.embedder.model_id, model_id);
     assert_eq!(
         answered.binding.embedder.dimension as usize,
         journey.dimension

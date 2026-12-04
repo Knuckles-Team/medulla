@@ -36,7 +36,7 @@ async fn served(persist: &std::path::Path) -> Arc<RwLock<ServerState>> {
     let mut state = medulla_server::seams_install::new_state_for_test(SECRET, isolation());
     state
         .registry
-        .create_graph(GRAPH, GraphType::Private, Some(OWNER))
+        .create_graph(GRAPH, GraphType::Agent, Some(OWNER.into()))
         .unwrap();
     state.persist_dir = Some(persist.to_string_lossy().into_owned());
     Arc::new(RwLock::new(state))
