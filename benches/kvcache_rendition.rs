@@ -6,7 +6,7 @@
 //! `benches/receipts/<release>/promote_rendition_read.json` and exits non-zero on a
 //! missed budget. Runs in the nightly job and never gates a pull request.
 //!
-//! Run: `cargo bench --features full --bench kvcache_rendition`
+//! Run: `cargo bench --features kvcache-server,redb --bench kvcache_rendition`
 
 #[path = "common/claim.rs"]
 mod claim;

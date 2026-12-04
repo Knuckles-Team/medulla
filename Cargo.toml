@@ -2280,12 +2280,12 @@ required-features = ["full"]
 
 # HOT q8 rendition read of 16 MiB through `SharedKvStoreBackend::fetch_checked`
 # (MEDULLA-DURABLE-KERNEL-R042.8, case `rendition_read`; p99 at most 4 ms). Nightly only,
-# never gates a pull request. `--features full` only.
+# never gates a pull request. `--features kvcache-server,redb` only.
 [[bench]]
 name = "kvcache_rendition"
 path = "benches/kvcache_rendition.rs"
 harness = false
-required-features = ["full"]
+required-features = ["kvcache-server", "redb"]
 
 # Hot-path capacity lease acquisition (MEDULLA-DURABLE-KERNEL-R867): 32 writers
 # acquire 10,000 leases through the real durable path; budget p50 < 80 us,
