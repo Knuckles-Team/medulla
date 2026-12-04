@@ -26,6 +26,7 @@ medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-neighborhood = { path = "../medulla-graph-neighborhood" }
 medulla-h-admin = { path = "../medulla-h-admin" }
 medulla-h-admin-schema = { path = "../medulla-h-admin-schema" }
 medulla-observe = { path = "../medulla-observe", features = ["chaos"] }

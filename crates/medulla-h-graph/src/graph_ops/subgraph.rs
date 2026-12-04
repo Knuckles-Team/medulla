@@ -72,7 +72,7 @@ fn handle_get_neighborhood(
     raw_core: &Arc<GraphCore>,
     request: NeighborhoodRequest<'_>,
 ) -> Response {
-    use medulla_graph_core::neighborhood::{self, NeighborhoodQuery};
+    use medulla_graph_neighborhood::neighborhood::{self, NeighborhoodQuery};
     use medulla_types_contract::contract::ServerErrorCode;
     let graph_revision = raw_core.version();
     let skip = match request.cursor {

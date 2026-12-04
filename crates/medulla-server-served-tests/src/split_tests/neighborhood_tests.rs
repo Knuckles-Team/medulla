@@ -262,7 +262,7 @@ async fn audit_line_carries_counts_only() {
         "the result carries the graph revision"
     );
 
-    let line = medulla_graph_core::neighborhood::audit_line(
+    let line = medulla_graph_neighborhood::neighborhood::audit_line(
         "hub",
         1,
         result.nodes.len(),

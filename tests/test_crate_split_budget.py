@@ -532,3 +532,30 @@ def test_numeric_business_split_is_within_budget() -> None:
         "tests/integration.rs",
     ]:
         assert (new / name).exists(), f"{name} is missing from medulla-numeric-business"
+
+
+# spec: MEDULLA-CONTRACT-R076.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R076.3")
+def test_graph_neighborhood_split_is_within_budget() -> None:
+    """The pure bounded-neighborhood walk moved out of medulla-graph-core into the
+    new sibling crate medulla-graph-neighborhood (same graph-core layer; no
+    re-exports). The new crate must fit the 15,000-line budget; the origin is honestly
+    recorded as a partial split (its remaining ~21,471 lines stay over the cap — the
+    plan's 9,914-line graph-core cut is not mechanically expressible because the
+    stay-side files read the moved modules back through `NeighborhoodSource`)."""
+    new = REPO / "crates" / "medulla-graph-neighborhood"
+    upper = REPO / "crates" / "medulla-graph-core"
+    new_lines = _rust_lines("medulla-graph-neighborhood")
+    assert 0 < new_lines <= 15_000, f"medulla-graph-neighborhood holds {new_lines} lines"
+    assert 'medulla-graph-neighborhood"' in (new / "Cargo.toml").read_text()
+    assert "medulla-graph-core" not in (new / "Cargo.toml").read_text()
+    for source in new.rglob("*.rs"):
+        text = source.read_text()
+        assert "medulla_graph_core::" not in text, source
+        assert "medulla_graph_neighborhood::" not in text, source
+    # The moved module is gone from the origin and owns the callers it served.
+    assert not (upper / "src" / "neighborhood.rs").exists(), (
+        "neighborhood.rs still sits in medulla-graph-core"
+    )
+    assert (new / "src" / "neighborhood.rs").exists()
+    assert 'pub mod neighborhood;' not in (upper / "src" / "lib.rs").read_text()

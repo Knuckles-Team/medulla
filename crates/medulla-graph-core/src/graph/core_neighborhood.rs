@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::neighborhood::{NeighborLink, NeighborhoodSource};
+use medulla_graph_neighborhood::neighborhood::{NeighborLink, NeighborhoodSource};
 
 /// The graph core is the adjacency the bounded neighborhood walk reads
 /// (MEDULLA-DURABLE-KERNEL-R876.2). Every call takes one topology read guard; the walk
