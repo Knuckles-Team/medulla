@@ -59,6 +59,9 @@ pub mod downtime;
 
 /// Typed server-config knob loader (MEDULLA-CONTRACT-R058).
 pub mod knob_config;
+/// The bound one inline RDF body may hold and the one refusal message of an oversized body
+/// (MEDULLA-FEDERATED-QUERY-R747.4).
+pub mod rdf_body_bound;
 
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)

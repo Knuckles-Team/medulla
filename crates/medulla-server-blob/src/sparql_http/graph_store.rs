@@ -118,6 +118,14 @@ async fn graph_write(
     } else {
         RdfWriteMode::Merge
     };
+    // An inline body over its bound refuses before it is parsed (MEDULLA-FEDERATED-QUERY-R747.4).
+    if let Err(message) = medulla_server_api::rdf_body_bound::check_inline_body(
+        "graph-store write",
+        req.body.len(),
+        medulla_server_api::rdf_body_bound::STAGE_ALTERNATIVE,
+    ) {
+        return ("413 Content Too Large", "text/plain", message);
+    }
     let query = match rdf_graph_write_update(req.header("content-type"), &req.text(), &graph, mode)
     {
         Ok(query) => query,

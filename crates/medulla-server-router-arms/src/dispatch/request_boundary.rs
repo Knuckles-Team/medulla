@@ -3,7 +3,9 @@ use crate::dispatch::*;
 use medulla_server_consensus::dispatch::consensus::propose_native_mutation;
 #[cfg(feature = "raft")]
 use medulla_server_graph::dispatch::change_envelope::multi_graph_batch_update;
-use medulla_server_graph::dispatch::request_boundary::preflight::preflight_request_msgpack;
+use medulla_server_graph::dispatch::request_boundary::preflight::{
+    preflight_rdf_body_bound, preflight_request_msgpack,
+};
 use medulla_server_graph::dispatch::shared::timed_read;
 use medulla_server_graph::dispatch::shared::validate_graph_create_type;
 #[cfg(all(feature = "sparql-http", feature = "raft"))]
@@ -344,6 +346,12 @@ pub async fn dispatch_preamble_checks(
         .await?;
 
     if let Err(error) = preflight_request_msgpack(&req.method) {
+        return Err(Response::err(req.id, error));
+    }
+
+    // MEDULLA-FEDERATED-QUERY-R747.4: an inline RDF body over its bound refuses with its
+    // limit and its alternative before any parser sees it.
+    if let Err(error) = preflight_rdf_body_bound(&req.method) {
         return Err(Response::err(req.id, error));
     }
 

@@ -105,3 +105,73 @@ async fn a_caller_without_the_write_scope_is_refused_on_both_methods() {
     let text = refused.refusal_text().expect("a refusal");
     assert!(text.contains("RDF_STAGE_DIGEST_MISMATCH"), "{text}");
 }
+
+async fn send_everything(state: &Arc<RwLock<ServerState>>, id: u64, method: Method) -> Response {
+    let request = Request {
+        id,
+        graph: GRAPH.into(),
+        auth_token: String::new(),
+        agent_id: Some(OWNER.into()),
+        method,
+        trace_id: None,
+    };
+    let verified =
+        VerifiedRequestContext::verified_for_test_with_scopes(OWNER, "tenant-stage", &["*"]);
+    Box::pin(
+        medulla_server_router::dispatch::request_boundary::dispatch_verified_request(
+            state, request, verified,
+        ),
+    )
+    .await
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R747.4
+#[tokio::test(flavor = "multi_thread")]
+async fn each_oversized_body_refuses_with_the_limit_and_the_alternative() {
+    use medulla_server_api::rdf_body_bound::{
+        inline_body_limit_bytes, oversized_body_refusal, STAGE_ALTERNATIVE,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let state = served(dir.path()).await;
+    let limit = inline_body_limit_bytes();
+    let over = "a".repeat(usize::try_from(limit).unwrap() + 1);
+
+    let write = Method::ApplyMutation {
+        event_type: medulla_server_api::api::dispatch_support::RDF_GRAPH_WRITE_EVENT.into(),
+        query: over.clone(),
+        idempotency_key: None,
+    };
+    let cases = [
+        (
+            "AddTriples",
+            "use RdfStageChunk",
+            Method::AddTriples {
+                turtle: over.clone(),
+                ntriples: String::new(),
+            },
+        ),
+        (
+            "ShaclValidate",
+            "use stored graph names",
+            Method::ShaclValidate {
+                shapes: None,
+                data_graph: over.clone(),
+                data_triples: None,
+                data_graph_name: None,
+                shapes_graph_name: None,
+            },
+        ),
+        ("ApplyMutation", "use RdfStageChunk", write),
+    ];
+    for (id, (kind, alternative, method)) in (1..).zip(cases) {
+        let response = send_everything(&state, id, method).await;
+        let text = response.refusal_text().expect("a refusal");
+        assert!(text.starts_with("RDF_BODY_TOO_LARGE"), "{kind}: {text}");
+        assert!(text.contains(&limit.to_string()), "{kind}: {text}");
+        assert!(text.contains(kind), "{kind}: {text}");
+        assert!(text.contains(alternative), "{kind}: {text}");
+    }
+    // The graph-store write refuses with the message of the same builder.
+    let store = oversized_body_refusal("graph-store write", over.len(), limit, STAGE_ALTERNATIVE);
+    assert!(store.contains(&limit.to_string()) && store.contains("use RdfStageChunk"));
+}
