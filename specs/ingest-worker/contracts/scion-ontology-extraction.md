@@ -11,7 +11,7 @@ Consumer: scion-sdk SCION-SOURCE-INGEST-R923.1
 
 ## Wire shape
 
-The worker claims an `Extraction` job, reads `OntologySlice` (labels, comments, shape constraints, `slice_digest`) and builds its prompt from the slice only. It sends `SourceIngest` kind `facts` with `FactBatch{admission: ontology, provenance: ExtractionProvenance{extractor, model_id, model_revision, prompt_digest, slice_digest}}`; every claim cites its atom and span. For each visual unit listed in a receipt, it sends kind `derived_fragments` with `DerivedFragmentBatch{document_id, file_sha256, items}`. For induction, it reads `OntologySample` and sends kind `proposals` with `sample_id` set. The language model call stays in the worker; validation, reasoning and admission stay in the engine.
+The worker claims an `Extraction` job, reads `OntologySlice` (labels, comments, shape constraints, `slice_digest`) and builds its prompt from the slice only. It sends `SourceIngest` kind `facts` whose extension is `{"facts": {"header": FactBatchHeader{admission: ontology, provenance: ExtractionProvenance{extractor, model_id, model_revision, prompt_digest, slice_digest}, drain_id, staging}, "facts": [ExtractedFact]}}`; there is no leading header element among the facts. Every claim cites its atom and span. For each visual unit listed in a receipt, it sends kind `derived_fragments` with `DerivedFragmentBatch{document_id, file_sha256, items}`. For induction, it reads `OntologySample` and sends kind `proposals` with `sample_id` set. The language model call stays in the worker; validation, reasoning and admission stay in the engine.
 
 ## Refusal codes
 
@@ -19,7 +19,7 @@ The worker claims an `Extraction` job, reads `OntologySlice` (labels, comments, 
 
 ## Authoritative types
 
-`FactBatch`, `ExtractedFact`, `AdmissionMode` and `ExtractionProvenance` in `crates/medulla-ingestion-types/src/extracted_fact.rs`; `DerivedFragmentBatch` in `crates/medulla-source-types/src/source_ingestion/batch_kind.rs`; `OntologySlice` and `OntologySliceRequest` in `crates/medulla-protocol-types/src/protocol/method/method_11.rs`.
+`FactBatchHeader`, `FactBatch`, `ExtractedFact`, `AdmissionMode`, `StagingTarget` and `ExtractionProvenance` in `crates/medulla-ingestion-types/src/extracted_fact.rs`; `FactsBody` in `crates/medulla-source-types/src/source_ingestion/batch_kind.rs`; `DerivedFragmentBatch` in `crates/medulla-source-types/src/source_ingestion/batch_kind.rs`; `OntologySlice` and `OntologySliceRequest` in `crates/medulla-protocol-types/src/protocol/method/method_11.rs`.
 
 ## Test vectors
 
