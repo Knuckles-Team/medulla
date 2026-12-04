@@ -46,6 +46,7 @@ mod method_09;
 mod method_10;
 mod method_11;
 mod method_finish;
+mod method_step;
 mod writeback;
 
 pub(crate) use method_00::__eg_method_chunk_0;
@@ -61,8 +62,59 @@ pub(crate) use method_09::__eg_method_chunk_9;
 pub(crate) use method_10::__eg_method_chunk_10;
 pub(crate) use method_11::__eg_method_chunk_11;
 pub(crate) use method_finish::__eg_method_finish;
+pub(crate) use method_step::__eg_method_step;
 
 __eg_method_chunk_0!();
+
+/// `Method`'s schema is the union of its chunk mirrors' variant schemas (see `method_step`); the
+/// derive on `Method` delegates to this type, so no function holds every variant's schema.
+#[cfg(feature = "contract-schema")]
+pub struct MethodSchemaUnion;
+
+#[cfg(feature = "contract-schema")]
+impl schemars::JsonSchema for MethodSchemaUnion {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Method".into()
+    }
+
+    fn schema_id() -> std::borrow::Cow<'static, str> {
+        concat!(module_path!(), "::Method").into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let mut variants: Vec<serde_json::Value> = Vec::new();
+        for chunk in schema_chunks() {
+            let schema = chunk(generator);
+            let alternatives = ["oneOf", "anyOf"]
+                .into_iter()
+                .find_map(|key| schema.get(key).and_then(serde_json::Value::as_array));
+            variants.extend(alternatives.into_iter().flatten().cloned());
+        }
+        schemars::json_schema!({
+            "description": "All operations supported by the service.",
+            "oneOf": variants,
+        })
+    }
+}
+
+/// One non-inlined schema function per chunk, so no frame holds more than one chunk's variants.
+#[cfg(feature = "contract-schema")]
+fn schema_chunks() -> [fn(&mut schemars::SchemaGenerator) -> schemars::Schema; 12] {
+    [
+        <MethodSchemaChunk0 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk1 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk2 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk3 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk4 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk5 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk6 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk7 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk8 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk9 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk10 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk11 as schemars::JsonSchema>::json_schema,
+    ]
+}
 impl Method {
     /// Every variant name compiled into this build, in declaration order. The
     /// method-policy registry is checked against this list instead of a

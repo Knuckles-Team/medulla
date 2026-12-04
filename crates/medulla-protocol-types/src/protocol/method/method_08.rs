@@ -1,7 +1,7 @@
 macro_rules! __eg_method_chunk_8 {
     (@acc [$($variants:tt)*]) => {
-        __eg_method_chunk_9!(@acc [
-$($variants)*
+        __eg_method_step! {
+        next = __eg_method_chunk_9, mirror = MethodSchemaChunk8, acc = [$($variants)*], own = [
 
     /// Poll a CEP subscription for the matches pushed since the last poll
     /// (CONCEPT:MEDULLA-KG.query.protocol-types), blocking up to `timeout_ms` for the FIRST one if none are ready
@@ -516,7 +516,7 @@ $($variants)*
         version_a: u64,
         version_b: u64,
     },
-        ]);
+        ] }
     };
 }
 

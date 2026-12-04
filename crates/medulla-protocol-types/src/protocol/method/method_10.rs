@@ -1,7 +1,7 @@
 macro_rules! __eg_method_chunk_10 {
     (@acc [$($variants:tt)*]) => {
-        __eg_method_chunk_11!(@acc [
-$($variants)*
+        __eg_method_step! {
+        next = __eg_method_chunk_11, mirror = MethodSchemaChunk10, acc = [$($variants)*], own = [
 
 
     /// Community detection as a mining family (CONCEPT:MEDULLA-KG.mining.community-writeback):
@@ -761,7 +761,7 @@ $($variants)*
     GitRefsList {
         request: Box<medulla_source_types::source_changeset::GitRefsListRequest>,
     },
-        ]);
+        ] }
     };
 }
 

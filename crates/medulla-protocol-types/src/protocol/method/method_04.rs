@@ -1,7 +1,7 @@
 macro_rules! __eg_method_chunk_4 {
     (@acc [$($variants:tt)*]) => {
-        __eg_method_chunk_5!(@acc [
-$($variants)*
+        __eg_method_step! {
+        next = __eg_method_chunk_5, mirror = MethodSchemaChunk4, acc = [$($variants)*], own = [
 
     FinanceStressTest {
         weights: Vec<f64>,
@@ -759,7 +759,7 @@ $($variants)*
     FinanceOrderLimitCheck {
         proposal: Box<medulla_finance_types::finance_order::OrderProposalSnapshot>,
     },
-        ]);
+        ] }
     };
 }
 

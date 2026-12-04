@@ -1,7 +1,7 @@
 macro_rules! __eg_method_chunk_11 {
     (@acc [$($variants:tt)*]) => {
-        __eg_method_finish!(@acc [
-$($variants)*
+        __eg_method_step! {
+        next = __eg_method_finish, mirror = MethodSchemaChunk11, acc = [$($variants)*], own = [
 
     /// Assistant profiles and document sets: save with a compare-and-set on
     /// the stored revision, share by role, read back what the caller may read
@@ -1166,7 +1166,7 @@ $($variants)*
     BookmarkRelations {
         request: Box<medulla_types::bookmark_query::BookmarkRelationsRequest>,
     },
-        ]);
+        ] }
     };
 }
 

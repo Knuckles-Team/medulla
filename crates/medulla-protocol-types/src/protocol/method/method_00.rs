@@ -1,6 +1,7 @@
 macro_rules! __eg_method_chunk_0 {
     () => {
-        __eg_method_chunk_1!(@acc [
+        __eg_method_step! {
+        next = __eg_method_chunk_1, mirror = MethodSchemaChunk0, acc = [], own = [
 
     // ── Node CRUD ────────────────────────────────────────────────────
     AddNode {
@@ -539,7 +540,7 @@ macro_rules! __eg_method_chunk_0 {
     RenewDevelopmentLane {
         request: medulla_result_types::epistemic_operations::DevelopmentLaneRenewRequest,
     },
-        ]);
+        ] }
     };
 }
 

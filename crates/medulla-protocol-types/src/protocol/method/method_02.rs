@@ -1,7 +1,7 @@
 macro_rules! __eg_method_chunk_2 {
     (@acc [$($variants:tt)*]) => {
-        __eg_method_chunk_3!(@acc [
-$($variants)*
+        __eg_method_step! {
+        next = __eg_method_chunk_3, mirror = MethodSchemaChunk2, acc = [$($variants)*], own = [
 
 
     // ── Neighbor Queries ─────────────────────────────────────────────
@@ -690,7 +690,7 @@ $($variants)*
         group: Option<u64>,
         voters: Vec<u64>,
     },
-        ]);
+        ] }
     };
 }
 

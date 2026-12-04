@@ -1,7 +1,7 @@
 macro_rules! __eg_method_chunk_7 {
     (@acc [$($variants:tt)*]) => {
-        __eg_method_chunk_8!(@acc [
-$($variants)*
+        __eg_method_step! {
+        next = __eg_method_chunk_8, mirror = MethodSchemaChunk7, acc = [$($variants)*], own = [
 
     /// Atomic compare-and-swap on the row version: set `(namespace, key)` to `new`
     /// (`None` ⇒ delete) iff its current version equals `expected_version` (`0` ⇒ the
@@ -688,7 +688,7 @@ $($variants)*
         #[serde(default)]
         node_budget: Option<u64>,
     },
-        ]);
+        ] }
     };
 }
 

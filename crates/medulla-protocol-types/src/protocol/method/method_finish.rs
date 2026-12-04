@@ -7,6 +7,7 @@ macro_rules! __eg_method_finish {
         #[cfg_attr(feature = "metrics", derive(strum::IntoStaticStr, strum::VariantNames))]
         #[serde(tag = "method", content = "params", deny_unknown_fields)]
         #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+        #[cfg_attr(feature = "contract-schema", schemars(with = "MethodSchemaUnion"))]
         pub enum Method {
             $($variants)*
         }
