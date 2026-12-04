@@ -1444,10 +1444,10 @@ mod coordinator_restart_tests {
 
 #[cfg(all(test, feature = "redb", feature = "security", feature = "sparql-http"))]
 mod tests {
+    use super::*;
     use medulla_persistence::AsRedb;
     use medulla_protocol_types::protocol::GraphType;
     use medulla_protocol_types::result_contract::transactions::SparqlUpdateReport;
-    use super::*;
 
     fn first_report(text: &str) -> ResultPayload {
         ResultPayload::of::<medulla_protocol_types::result_contract::graph::ApplyMutation>(

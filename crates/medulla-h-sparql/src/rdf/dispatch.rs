@@ -90,17 +90,16 @@ pub async fn try_handle(
         return Ok(response);
     }
     #[cfg(any(feature = "shacl", feature = "shex"))]
-    if let Some(response) =
-        try_handle_validation(
-            #[cfg(feature = "shacl")]
-            state,
-            req_id,
-            graph_name,
-            read_authority,
-            &core,
-            &method,
-        )
-        .await
+    if let Some(response) = try_handle_validation(
+        #[cfg(feature = "shacl")]
+        state,
+        req_id,
+        graph_name,
+        read_authority,
+        &core,
+        &method,
+    )
+    .await
     {
         return Ok(response);
     }

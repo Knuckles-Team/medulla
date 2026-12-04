@@ -141,13 +141,13 @@ pub(super) async fn handle_shacl_validate(
     data: ShaclData<'_>,
 ) -> Response {
     let shapes = match shapes_stored {
-        Some(stored) => stored_graph_to_rdf(stored, stored_graph_max_triples()).map(|graph| {
-            LoadedShaclShapes {
+        Some(stored) => {
+            stored_graph_to_rdf(stored, stored_graph_max_triples()).map(|graph| LoadedShaclShapes {
                 graph,
                 schema_digests: Vec::new(),
                 composed_digest: None,
-            }
-        }),
+            })
+        }
         None => load_shacl_shapes(core, shapes.as_deref()),
     };
     let shapes = match shapes {
