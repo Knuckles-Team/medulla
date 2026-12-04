@@ -1961,7 +1961,7 @@ jobs:
 
   ci-rust:
     timeout-minutes: ${{ github.event_name == 'pull_request' && 180 || 180 }}
-    name: CI rust
+    name: CI rust (${{ strategy.job-index }} of ${{ strategy.job-total }})
     if: needs.ci-select.outputs.rust == 'true' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && needs.pr-scope.outputs.attested != 'true'
     needs: [pr-scope, ci-select]
     runs-on: *ci-runner
