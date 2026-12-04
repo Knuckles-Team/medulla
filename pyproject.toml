@@ -518,6 +518,7 @@ units = [
   "medulla-server-store-tests",
   "medulla-sql-tests",
   "medulla-store-apply-tests",
+  "medulla-store-apply-tests-development-lane-tests",
   "medulla-test-ambient-auth",
   "medulla-xtask",
 ]
