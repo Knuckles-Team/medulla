@@ -2125,6 +2125,13 @@ pub fn authorized_read_store(
     project_read_store(authority, persist_dir, None, None, None)
 }
 
+/// A table's schema, its visible rows and the ranking that narrowed them, when one did.
+type TableRows = (
+    TableSchema,
+    Vec<Vec<Cell>>,
+    Option<medulla_table_store::tables::nearest::NearestRanking>,
+);
+
 /// The rows one table contributes to a projection: the maintained nearest rows when
 /// `narrowing` targets it, the probe's hits when `nearest` does, else every visible row.
 fn table_rows(
@@ -2133,14 +2140,7 @@ fn table_rows(
     name: &str,
     narrowing: Option<&medulla_sql::sql::UserAnnPushdown>,
     nearest: Option<&medulla_table_store::tables::nearest::NearestProbe>,
-) -> Result<
-    (
-        TableSchema,
-        Vec<Vec<Cell>>,
-        Option<medulla_table_store::tables::nearest::NearestRanking>,
-    ),
-    String,
-> {
+) -> Result<TableRows, String> {
     let authorized = open_authorized_table(authority, persist_dir, name, SqlPrivilege::Select)?;
     let schema = authorized.schema()?;
     // MEDULLA-FEDERATED-QUERY-R077.5: the probed table holds only the visible hits.

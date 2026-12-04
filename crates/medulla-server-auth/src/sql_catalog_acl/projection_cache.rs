@@ -16,6 +16,7 @@
 //! At most `sql.projection_cache_entries` projections stay resident, least recently used
 //! evicted first.
 
+use medulla_kernel::lock_recovery::LockRecovery;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -64,10 +65,9 @@ struct Cache {
 
 fn cache() -> MutexGuard<'static, Cache> {
     static CACHE: std::sync::LazyLock<Mutex<Cache>> = std::sync::LazyLock::new(Mutex::default);
-    // A poisoned lock still guards a consistent list: entries are replaced whole.
-    CACHE
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    // The cache is rebuildable state and entries are replaced whole, so a poisoned lock is
+    // recovered and the recovery is reported.
+    CACHE.lock_recovering("sql projection cache")
 }
 
 fn capacity() -> usize {
