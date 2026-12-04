@@ -1187,14 +1187,6 @@ none
 
 - `SemanticIndexUpgradeMachine`: entry point the semantic index upgrade runtime → `upgrade.rs` → `UpgradePhase::apply` in `crates/medulla-h-retrieve/src/semantic_index_runtime/upgrade.rs` → stored state field. Attach points: `upgrade.rs:132,752`. Wiring row: MEDULLA-DURABLE-KERNEL-R872.1. Hot-path proof row: `no_writer_sets_state_outside_apply` of MEDULLA-DURABLE-KERNEL-R872.1.
 
-## Cross-repo seams
-
-- Task queue and worker registry: `MEDULLA-DURABLE-KERNEL-R072` provides, `SCION-SOURCE-INGEST-R011` consumes (the runner in `scion_sdk/runner/`). Contract: [task-queue-worker-client.md](contracts/task-queue-worker-client.md).
-- Committed graph change feed: `MEDULLA-DURABLE-KERNEL-R043.100` provides, `ARBORA-OPS-R062` consumes. Contract: [graph-change-feed.md](contracts/graph-change-feed.md).
-- Run checkpoint and memory references: `MEDULLA-DURABLE-KERNEL-R028.1` provides, `ARBORA-A2A-R001.2` consumes. Contract: [run-checkpoint.md](contracts/run-checkpoint.md).
-- Host-start grant: `MEDULLA-DURABLE-KERNEL-R030.1` provides, `ARBORA-HOST-R010.7.1` consumes. Contract: [host-start-grant.md](contracts/host-start-grant.md).
-- KV renditions and attention-guided promotion: `MEDULLA-DURABLE-KERNEL-R083.9` provides, `SCION-INFERENCE-KV-R001` consumes. Contract: [kv-renditions-and-promotion.md](contracts/kv-renditions-and-promotion.md).
-
 ### Explicit state machines
 
 Organization constitution Article XXXI requires a closed set of states, one transition function and a typed refusal for each machine. Rows `MEDULLA-DURABLE-KERNEL-R872` apply it here. Each machine returns `TransitionRefused` (MEDULLA-ORCH-VOCAB-R811.4), stores its state in one field, and is described in `crates/medulla-core/ontology/state-machines-v1.ttl` with classes that roll up to the core state-machine classes. The change is a hard cutover: the old literals, flags and inferred states are deleted in the same release.
@@ -1218,46 +1210,13 @@ contract is `crates/medulla-agent-types/src/concept_lineage.rs`; five registered
 to this method only. Served proof: `tests/durable/test_concept_lineage_served.py` (L3) and the signed
 dispatch tests in `crates/medulla-h-admin/src/admin/connector_pack/tests/concept_lineage.rs`.
 
-### 2026-11-20 — R874 machines
+## Cross-repo seams
 
-The build lanes found no edges or events in the R874 rows. Each row was re-derived from the writers on main.
-A field assigned only at construction, or computed from other facts, is not a lifecycle. Those rows are retired.
-
-- `MEDULLA-DURABLE-KERNEL-R874.1` retired: `CertificationFaultSpec.phase` is a fault-injection setting, not a lifecycle.
-- `MEDULLA-DURABLE-KERNEL-R874.2` retired: `CommitDescriptor.status` has no production writer, so no machine can be derived.
-- `MEDULLA-DURABLE-KERNEL-R874.3` retired: `CommitPhaseTimer.phase` is a metric label, not a lifecycle.
-- `MEDULLA-DURABLE-KERNEL-R874.5` retired: `EmbeddingBinding.state` is set only by its constructor.
-- `MEDULLA-DURABLE-KERNEL-R874.7` retired: `CoalescerState` is a struct of admission, config and counters, not a lifecycle.
-- `MEDULLA-DURABLE-KERNEL-R874.9` retired: `ManagedIndexState` is a classification derived at read time, not a lifecycle.
-- `MEDULLA-DURABLE-KERNEL-R874.16` retired: `ProjectionCursor.state` is derived from its watermarks and has no production holder.
-- `MEDULLA-DURABLE-KERNEL-R874.19` retired: `StoreReport.status` is an inspection outcome set only by its constructor.
-- `MEDULLA-DURABLE-KERNEL-R874.20` retired: `TransactionPhaseSubmission.phase` is a command argument, not a lifecycle.
-
-Resolved rows now list their edge table, single writer and proof tests: R874.4, R874.6, R874.10, R874.13, R874.14, R874.15, R874.17 and R874.18.
-Four of them reuse ontology blocks already on main; R874.10, R874.13 and R874.14 add new blocks.
-New row R874.21 deletes the orphan `:CommitMachine` and `:ProjectionMachine` blocks left by the retired rows.
-The rollup now states the shared budget and benchmark, and its root test is the landed audit machine (R874.12).
-
-### 2026-11-20 — kernel build gaps (misc)
-
-Build lanes stopped on open questions in these rows. Each entry states the decision now in the row.
-
-- `MEDULLA-DURABLE-KERNEL-R028.1.2.1`: a short-term revision is one `RUN_CHECKPOINTS` row. A history list on the WorkItem prunes beyond 64 and never deletes the head. Completion deletes nothing.
-- `MEDULLA-DURABLE-KERNEL-R035.2` to `MEDULLA-DURABLE-KERNEL-R035.7`: the listener runs `message_loop::serve_connection`; `process_socket` and `serve_dump_queries` do not exist. Each surface joins one const, `SERVED_OPERATIONAL_SURFACES`.
-- `MEDULLA-DURABLE-KERNEL-R035.5`: the wire layer's `ConnectionManager` owns the cancel registry. `EngineCancelHandler` only delegates and logs a miss.
-- `MEDULLA-DURABLE-KERNEL-R035.3`: `pg_locks` is served shaped and empty. `lock_recovery.rs` is lock-poison recovery, not a lock table.
-- `MEDULLA-DURABLE-KERNEL-R039.5` withdrawn. Reason: contradicts R038.3 and keeps a second copy of durable rows.
-- `MEDULLA-DURABLE-KERNEL-R043.101`: the bypass is a static property that R043.102 already refuses. No runtime `MUTATION_ENVELOPE_BYPASS` code exists.
-- `MEDULLA-DURABLE-KERNEL-R864` withdrawn. Reason: duplicates the served loop and schedule operations.
-- `MEDULLA-DURABLE-KERNEL-R870` withdrawn. Reason: duplicates the path-grant check of MEDULLA-SCM-R007.
-- `MEDULLA-DURABLE-KERNEL-R028.4.2`, `MEDULLA-DURABLE-KERNEL-R028.5.4` and `MEDULLA-DURABLE-KERNEL-R039.4.2`: the bench groups live in `benches/redb_write_latency_bench/work_items.rs` over `test_shard::apply` and `run_fixture::seed_claim` (feature `test-support`); the nightly workflow `nightly-work-item-budgets.yml` runs them.
-
-### 2026-11-20 — task-queue lease renewal
-
-Amendment, 2026-11-20. New row `MEDULLA-DURABLE-KERNEL-R072.1` owns the served `TaskQueueRenew`.
-Ingest rows R001.12 and R001.14 renew task leases, but main serves only enqueue, claim and ack.
-They cited the path-grant row R870 for that, which was wrong. They now depend on R072.1.
-Renewal reuses the ack ownership rule and the two ack refusal codes, so no second lease rule exists.
+- Task queue and worker registry: `MEDULLA-DURABLE-KERNEL-R072` provides, `SCION-SOURCE-INGEST-R011` consumes (the runner in `scion_sdk/runner/`). Contract: [task-queue-worker-client.md](contracts/task-queue-worker-client.md).
+- Committed graph change feed: `MEDULLA-DURABLE-KERNEL-R043.100` provides, `ARBORA-OPS-R062` consumes. Contract: [graph-change-feed.md](contracts/graph-change-feed.md).
+- Run checkpoint and memory references: `MEDULLA-DURABLE-KERNEL-R028.1` provides, `ARBORA-A2A-R001.2` consumes. Contract: [run-checkpoint.md](contracts/run-checkpoint.md).
+- Host-start grant: `MEDULLA-DURABLE-KERNEL-R030.1` provides, `ARBORA-HOST-R010.7.1` consumes. Contract: [host-start-grant.md](contracts/host-start-grant.md).
+- KV renditions and attention-guided promotion: `MEDULLA-DURABLE-KERNEL-R083.9` provides, `SCION-INFERENCE-KV-R001` consumes. Contract: [kv-renditions-and-promotion.md](contracts/kv-renditions-and-promotion.md).
 
 ## Knowledge bundle (R877)
 

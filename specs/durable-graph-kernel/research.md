@@ -281,3 +281,46 @@ Method: a standalone program on the 247 GiB build host opens the storage engine 
 Finding: peak RSS is set by the cache size and does not grow with the payload (48 MiB at 512 MiB and 59 MiB at 1 GiB with a 64 MiB cache; 542 MiB at 512 MiB with a 1 GiB cache, which is the cache filling). Outcome: one transaction fed by a bounded-segment iterator. Atomicity is the transaction's own; recovery and replay need no segment collection. Two cautions: the file grows to about four times the payload for this key and value shape, so the disk budget of a bulk commit is four times the delta; and the engine's cache size must be the configured one (not the library default of 1 GiB) for the bound to hold, which R879.6 measures through the real store.
 
 Decisions. Persist the row delta, not a whole-graph image: persistence already stores the `GraphRowDelta` (`stage_internal_graph`), and the coordinator's `FromMsgpack` after-image is the only image-shaped part of the path. A bulk commit does not use the coordinator's sealed plan, because that plan holds the before and after image and is capped at 256 MiB; undo derives the before rows from the same paged base read. Clustered mode refuses with `RDF_BULK_COMMIT_CLUSTERED_UNSUPPORTED` because the consensus record bound (96 MiB) cannot carry a segment set. Rejected: a staged-segment table with a commit record (needed only if memory grew with the dirty bytes, which it does not); raising any per-write budget (they stay as security bounds and apply per segment).
+
+## History moved from plan.md (2026-11-20)
+
+### R874 machines
+
+The build lanes found no edges or events in the R874 rows. Each row was re-derived from the writers on main.
+A field assigned only at construction, or computed from other facts, is not a lifecycle. Those rows are retired.
+
+- `MEDULLA-DURABLE-KERNEL-R874.1` retired: `CertificationFaultSpec.phase` is a fault-injection setting, not a lifecycle.
+- `MEDULLA-DURABLE-KERNEL-R874.2` retired: `CommitDescriptor.status` has no production writer, so no machine can be derived.
+- `MEDULLA-DURABLE-KERNEL-R874.3` retired: `CommitPhaseTimer.phase` is a metric label, not a lifecycle.
+- `MEDULLA-DURABLE-KERNEL-R874.5` retired: `EmbeddingBinding.state` is set only by its constructor.
+- `MEDULLA-DURABLE-KERNEL-R874.7` retired: `CoalescerState` is a struct of admission, config and counters, not a lifecycle.
+- `MEDULLA-DURABLE-KERNEL-R874.9` retired: `ManagedIndexState` is a classification derived at read time, not a lifecycle.
+- `MEDULLA-DURABLE-KERNEL-R874.16` retired: `ProjectionCursor.state` is derived from its watermarks and has no production holder.
+- `MEDULLA-DURABLE-KERNEL-R874.19` retired: `StoreReport.status` is an inspection outcome set only by its constructor.
+- `MEDULLA-DURABLE-KERNEL-R874.20` retired: `TransactionPhaseSubmission.phase` is a command argument, not a lifecycle.
+
+Resolved rows now list their edge table, single writer and proof tests: R874.4, R874.6, R874.10, R874.13, R874.14, R874.15, R874.17 and R874.18.
+Four of them reuse ontology blocks already on main; R874.10, R874.13 and R874.14 add new blocks.
+New row R874.21 deletes the orphan `:CommitMachine` and `:ProjectionMachine` blocks left by the retired rows.
+The rollup now states the shared budget and benchmark, and its root test is the landed audit machine (R874.12).
+
+### kernel build gaps (misc)
+
+Build lanes stopped on open questions in these rows. Each entry states the decision now in the row.
+
+- `MEDULLA-DURABLE-KERNEL-R028.1.2.1`: a short-term revision is one `RUN_CHECKPOINTS` row. A history list on the WorkItem prunes beyond 64 and never deletes the head. Completion deletes nothing.
+- `MEDULLA-DURABLE-KERNEL-R035.2` to `MEDULLA-DURABLE-KERNEL-R035.7`: the listener runs `message_loop::serve_connection`; `process_socket` and `serve_dump_queries` do not exist. Each surface joins one const, `SERVED_OPERATIONAL_SURFACES`.
+- `MEDULLA-DURABLE-KERNEL-R035.5`: the wire layer's `ConnectionManager` owns the cancel registry. `EngineCancelHandler` only delegates and logs a miss.
+- `MEDULLA-DURABLE-KERNEL-R035.3`: `pg_locks` is served shaped and empty. `lock_recovery.rs` is lock-poison recovery, not a lock table.
+- `MEDULLA-DURABLE-KERNEL-R039.5` withdrawn. Reason: contradicts R038.3 and keeps a second copy of durable rows.
+- `MEDULLA-DURABLE-KERNEL-R043.101`: the bypass is a static property that R043.102 already refuses. No runtime `MUTATION_ENVELOPE_BYPASS` code exists.
+- `MEDULLA-DURABLE-KERNEL-R864` withdrawn. Reason: duplicates the served loop and schedule operations.
+- `MEDULLA-DURABLE-KERNEL-R870` withdrawn. Reason: duplicates the path-grant check of MEDULLA-SCM-R007.
+- `MEDULLA-DURABLE-KERNEL-R028.4.2`, `MEDULLA-DURABLE-KERNEL-R028.5.4` and `MEDULLA-DURABLE-KERNEL-R039.4.2`: the bench groups live in `benches/redb_write_latency_bench/work_items.rs` over `test_shard::apply` and `run_fixture::seed_claim` (feature `test-support`); the nightly workflow `nightly-work-item-budgets.yml` runs them.
+
+### task-queue lease renewal
+
+Amendment, 2026-11-20. New row `MEDULLA-DURABLE-KERNEL-R072.1` owns the served `TaskQueueRenew`.
+Ingest rows R001.12 and R001.14 renew task leases, but main serves only enqueue, claim and ack.
+They cited the path-grant row R870 for that, which was wrong. They now depend on R072.1.
+Renewal reuses the ack ownership rule and the two ack refusal codes, so no second lease rule exists.
