@@ -62,7 +62,9 @@ use medulla_server_api::carrier::CarrierAuthority;
 // RF-019: the served projection's maintained-ANN narrowing, with this caller's
 // row-level security applied inside the probe.
 mod ann_projection;
+mod projection_cache;
 pub use ann_projection::{alterable_index_table, authorized_read_store_for_query, RequestGraph};
+pub use projection_cache::{projection_cache_stats, ProjectionCacheStats};
 // EH-066: read-only relations (the decision record views) beside the caller's tables.
 pub mod relations;
 pub use relations::{wants_read_only_relations, ReadOnlyRelations, SharedRelations};
@@ -2068,26 +2070,47 @@ pub(crate) fn authorized_property_graph_records(
     Ok(visible)
 }
 
-/// One per-read physical projection containing only rows and graph metadata
-/// visible to the verified caller. Dropping it closes the redb handle before
-/// removing its temporary backing file.
-pub struct AuthorizedReadStore {
+/// One physical projection file: the ephemeral store holding the rows and graph metadata
+/// one caller may see. It is removed from disk when its last holder drops, after the redb
+/// handle is closed.
+pub(crate) struct ProjectionFile {
     store: Option<TableStore>,
     path: std::path::PathBuf,
 }
 
-impl AuthorizedReadStore {
-    pub fn store(&self) -> &TableStore {
+impl ProjectionFile {
+    pub(crate) fn store(&self) -> &TableStore {
         self.store
             .as_ref()
-            .expect("authorized read store remains present until drop")
+            .expect("projection file store remains present until drop")
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
     }
 }
 
-impl Drop for AuthorizedReadStore {
+impl Drop for ProjectionFile {
     fn drop(&mut self) {
         self.store.take();
         let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+/// One statement's view of a read projection containing only rows and graph metadata
+/// visible to the verified caller. The projection file behind it is shared with every other
+/// read of the same caller at the same committed state (see `projection_cache`); the store
+/// handle here is this statement's own (`TableStore::per_call_view`), so what the statement
+/// adopts or ranks never reaches another. The file is removed when its last holder drops.
+pub struct AuthorizedReadStore {
+    // Declared before `_file`: the handle closes before the file can be removed.
+    store: TableStore,
+    _file: std::sync::Arc<ProjectionFile>,
+}
+
+impl AuthorizedReadStore {
+    pub fn store(&self) -> &TableStore {
+        &self.store
     }
 }
 
@@ -2102,76 +2125,128 @@ pub fn authorized_read_store(
     project_read_store(authority, persist_dir, None, None, None)
 }
 
-/// [`authorized_read_store`], with the one table a maintained-ANN read narrows
-/// (RF-019) holding only the rows [`ann_projection::visible_rows`] returns.
-fn project_read_store(
+/// The rows one table contributes to a projection: the maintained nearest rows when
+/// `narrowing` targets it, the probe's hits when `nearest` does, else every visible row.
+fn table_rows(
     authority: &CarrierAuthority,
     persist_dir: &Path,
+    name: &str,
     narrowing: Option<&medulla_sql::sql::UserAnnPushdown>,
-    read_only: Option<&dyn ReadOnlyRelations>,
     nearest: Option<&medulla_table_store::tables::nearest::NearestProbe>,
-) -> Result<AuthorizedReadStore, String> {
+) -> Result<
+    (
+        TableSchema,
+        Vec<Vec<Cell>>,
+        Option<medulla_table_store::tables::nearest::NearestRanking>,
+    ),
+    String,
+> {
+    let authorized = open_authorized_table(authority, persist_dir, name, SqlPrivilege::Select)?;
+    let schema = authorized.schema()?;
+    // MEDULLA-FEDERATED-QUERY-R077.5: the probed table holds only the visible hits.
+    let (rows, ranking) = match nearest.filter(|probe| probe.table.eq_ignore_ascii_case(name)) {
+        Some(probe) => {
+            let (rows, ranked) = authorized.select_nearest(probe)?;
+            (rows, Some(ranked))
+        }
+        None => (
+            ann_projection::visible_rows(&authorized, name, narrowing)?,
+            None,
+        ),
+    };
+    Ok((schema, rows, ranking))
+}
+
+/// Copy one table into `store`: schema, `rows`, triggers and ordinary indexes.
+fn fill_table(
+    store: &TableStore,
+    tenant: &TableStore,
+    name: &str,
+    schema: &TableSchema,
+    rows: &[Vec<Cell>],
+) -> Result<(), String> {
+    // The projection copies stored rows; it must not run the table's triggers over them
+    // (an after-insert effect would write a table not copied yet). The triggers are
+    // attached once the rows are in, so a read still sees them in the catalog.
+    let triggers = schema.triggers().to_vec();
+    let mut bare = schema.clone();
+    bare.triggers_mut().clear();
+    store.create_table(&bare, true)?;
+    if !rows.is_empty() {
+        let col_order: Vec<String> = schema
+            .columns()
+            .iter()
+            .map(|column| column.name.clone())
+            .collect();
+        let values: Vec<Vec<Value>> = rows
+            .iter()
+            .map(|row| row.iter().map(Cell::to_json).collect())
+            .collect();
+        store.insert_rows(name, &col_order, &values)?;
+    }
+    // The projection holds only the rows the caller may see, so each ordinary index of
+    // the table is built over those rows under the projection's own scope; a read then
+    // plans against the same indexes (a partial index among them) as the tenant's store.
+    for trigger in &triggers {
+        store.create_trigger(trigger)?;
+    }
+    let projection_scope = store.index_scope().to_string();
+    for spec in tenant.list_secondary_indexes(Some(name))? {
+        let copy = medulla_tables::index::SecondaryIndexSpec {
+            tenant_scope: projection_scope.clone(),
+            ..spec
+        };
+        // An index is only an acceleration: a build the budget refuses leaves the read on
+        // the scan path, never a failed read.
+        if let Err(reason) = store.create_secondary_index(&copy, true) {
+            tracing::debug!(table = %name, index = %copy.name, %reason, "projection index skipped");
+        }
+    }
+    Ok(())
+}
+
+/// A new projection file holding everything `authority` may see at the present committed
+/// state: every selectable table (RLS-filtered rows, `narrowing`/`nearest` applied to the
+/// one table they target), the tenant's views, the authorized property graphs and the
+/// identity relations the caller may read. With neither `narrowing` nor `nearest` it is the
+/// base projection `projection_cache` shares between reads.
+fn build_projection_file(
+    authority: &CarrierAuthority,
+    persist_dir: &Path,
+    tenant: &TableStore,
+    narrowing: Option<&medulla_sql::sql::UserAnnPushdown>,
+    nearest: Option<&medulla_table_store::tables::nearest::NearestProbe>,
+) -> Result<
+    (
+        ProjectionFile,
+        Option<medulla_table_store::tables::nearest::NearestRanking>,
+    ),
+    String,
+> {
     let names = selectable_tables(authority, persist_dir)?;
     let property_graphs = authorized_property_graph_records(authority, persist_dir)?;
-    let tenant = sql_tables::tenant_table_store(authority.tenant_scope(), persist_dir)?;
     let (store, path) = medulla_kernel::store_authority::open_ephemeral_sql_store()?;
     // The projection records text-search usage into its tenant's counters
     // (MEDULLA-FEDERATED-QUERY-R077.6.3); counters are per tenant, never shared.
-    let projection = AuthorizedReadStore {
+    let file = ProjectionFile {
         store: Some(store.with_column_usage(std::sync::Arc::clone(tenant.column_usage()))),
         path,
     };
     let mut ranking = None;
     for name in names {
-        let authorized =
-            open_authorized_table(authority, persist_dir, &name, SqlPrivilege::Select)?;
-        let schema = authorized.schema()?;
-        // MEDULLA-FEDERATED-QUERY-R077.5: the probed table holds only the visible hits.
-        let rows = match nearest.filter(|probe| probe.table.eq_ignore_ascii_case(&name)) {
-            Some(probe) => {
-                let (rows, ranked) = authorized.select_nearest(probe)?;
-                ranking = Some(ranked);
-                rows
-            }
-            None => ann_projection::visible_rows(&authorized, &name, narrowing)?,
-        };
-        projection.store().create_table(&schema, true)?;
-        if !rows.is_empty() {
-            let col_order: Vec<String> = schema
-                .columns()
-                .iter()
-                .map(|column| column.name.clone())
-                .collect();
-            let values: Vec<Vec<Value>> = rows
-                .iter()
-                .map(|row| row.iter().map(Cell::to_json).collect())
-                .collect();
-            projection.store().insert_rows(&name, &col_order, &values)?;
+        let (schema, rows, ranked) = table_rows(authority, persist_dir, &name, narrowing, nearest)?;
+        if ranked.is_some() {
+            ranking = ranked;
         }
-        // The projection holds only the rows the caller may see, so each ordinary index of
-        // the table is built over those rows under the projection's own scope; a read then
-        // plans against the same indexes (a partial index among them) as the tenant's store.
-        let projection_scope = projection.store().index_scope().to_string();
-        for spec in tenant.list_secondary_indexes(Some(&name))? {
-            let copy = medulla_tables::index::SecondaryIndexSpec {
-                tenant_scope: projection_scope.clone(),
-                ..spec
-            };
-            // An index is only an acceleration: a build the budget refuses leaves the read on
-            // the scan path, never a failed read.
-            if let Err(reason) = projection.store().create_secondary_index(&copy, true) {
-                tracing::debug!(table = %name, index = %copy.name, %reason, "projection index skipped");
-            }
-        }
+        fill_table(file.store(), tenant, &name, &schema, &rows)?;
     }
-    let mut projection = projection;
-    if let Some(ranked) = ranking {
-        projection.store = projection
-            .store
-            .take()
-            .map(|store| store.with_nearest(std::sync::Arc::new(ranked)));
+    // A view has no per-row owner: its stored SELECT is planned inside this projection, which
+    // holds only the tables the caller may read, so a view over a table the caller cannot read
+    // fails to plan and is skipped there, never expanded across the boundary.
+    for (view, select_sql) in tenant.list_views()? {
+        file.store().create_view(&view, &select_sql, true)?;
     }
-    let projection_scope = projection.store().index_scope().to_string();
+    let projection_scope = file.store().index_scope().to_string();
     for record in property_graphs {
         let definition = medulla_table_store::tables::PropertyGraphDefinition::new(
             projection_scope.clone(),
@@ -2180,19 +2255,122 @@ fn project_read_store(
             record.accepted_definition.vertex_tables.clone(),
             record.accepted_definition.edge_tables.clone(),
         )?;
-        projection.store().create_property_graph(
-            &projection_scope,
-            &definition,
-            record.owner.value(),
-        )?;
-    }
-    if let Some(read_only) = read_only {
-        relations::add_relations(projection.store(), read_only.materialize()?)?;
+        file.store()
+            .create_property_graph(&projection_scope, &definition, record.owner.value())?;
     }
     // The identity store's redacted relations, for identity readers.
     #[cfg(feature = "security")]
-    identity_view::add_identity_relations(&projection, authority, persist_dir)?;
-    Ok(projection)
+    identity_view::add_identity_relations(file.store(), authority, persist_dir)?;
+    Ok((file, ranking))
+}
+
+/// The base projection layered with this request's own parts: the one table a maintained-ANN
+/// or `NEAREST` read narrows, and the caller's read-only relations. The overlay is a byte
+/// copy of the shared base (cheap beside rebuilding it from the tenant's rows); only the
+/// narrowed table is rebuilt in it.
+fn overlay_projection(
+    base: &ProjectionFile,
+    authority: &CarrierAuthority,
+    persist_dir: &Path,
+    tenant: &TableStore,
+    narrowing: Option<&medulla_sql::sql::UserAnnPushdown>,
+    read_only: Option<&dyn ReadOnlyRelations>,
+    nearest: Option<&medulla_table_store::tables::nearest::NearestProbe>,
+) -> Result<
+    (
+        ProjectionFile,
+        Option<medulla_table_store::tables::nearest::NearestRanking>,
+    ),
+    String,
+> {
+    let (store, path) = medulla_kernel::store_authority::copy_ephemeral_sql_store(base.path())?;
+    let overlay = ProjectionFile {
+        store: Some(store.with_column_usage(std::sync::Arc::clone(tenant.column_usage()))),
+        path,
+    };
+    let mut ranking = None;
+    let mut targets: Vec<String> = Vec::new();
+    if let Some(pushdown) = narrowing {
+        targets.push(pushdown.table().to_string());
+    }
+    if let Some(probe) = nearest {
+        if !targets.iter().any(|t| t.eq_ignore_ascii_case(&probe.table)) {
+            targets.push(probe.table.clone());
+        }
+    }
+    for name in targets {
+        // A table the caller cannot select is absent from the base: nothing to narrow.
+        let Some(present) = overlay
+            .store()
+            .list_tables()?
+            .into_iter()
+            .find(|candidate| candidate.eq_ignore_ascii_case(&name))
+        else {
+            continue;
+        };
+        let (schema, rows, ranked) =
+            table_rows(authority, persist_dir, &present, narrowing, nearest)?;
+        if ranked.is_some() {
+            ranking = ranked;
+        }
+        overlay.store().drop_table(&present, false)?;
+        fill_table(overlay.store(), tenant, &present, &schema, &rows)?;
+    }
+    if let Some(read_only) = read_only {
+        relations::add_relations(overlay.store(), read_only.materialize()?)?;
+    }
+    Ok((overlay, ranking))
+}
+
+/// [`authorized_read_store`], with the one table a maintained-ANN read narrows
+/// (RF-019) holding only the rows [`ann_projection::visible_rows`] returns.
+///
+/// MEDULLA-ENGINE-PARITY-R008.2: the base projection is built once per key (tenant, the
+/// caller's visibility, committed state, identity generation) and shared by every read at
+/// that key; the request's own parts are layered on top per call.
+fn project_read_store(
+    authority: &CarrierAuthority,
+    persist_dir: &Path,
+    narrowing: Option<&medulla_sql::sql::UserAnnPushdown>,
+    read_only: Option<&dyn ReadOnlyRelations>,
+    nearest: Option<&medulla_table_store::tables::nearest::NearestProbe>,
+) -> Result<AuthorizedReadStore, String> {
+    let tenant = sql_tables::tenant_table_store(authority.tenant_scope(), persist_dir)?;
+    let base = projection_cache::shared_base(authority, persist_dir, &tenant, || {
+        build_projection_file(authority, persist_dir, &tenant, None, None).map(|(file, _)| file)
+    })?;
+    let (file, ranking) = if narrowing.is_none() && nearest.is_none() && read_only.is_none() {
+        (base, None)
+    } else {
+        match overlay_projection(
+            &base,
+            authority,
+            persist_dir,
+            &tenant,
+            narrowing,
+            read_only,
+            nearest,
+        ) {
+            Ok((overlay, ranking)) => (std::sync::Arc::new(overlay), ranking),
+            Err(reason) => {
+                // A narrowed table another relation depends on cannot be replaced in a
+                // copy; the same builder then makes this request a projection of its own.
+                tracing::debug!(%reason, "projection overlay declined; building a request projection");
+                projection_cache::note_fallback_build(persist_dir);
+                let (file, ranking) =
+                    build_projection_file(authority, persist_dir, &tenant, narrowing, nearest)?;
+                if let Some(read_only) = read_only {
+                    relations::add_relations(file.store(), read_only.materialize()?)?;
+                }
+                (std::sync::Arc::new(file), ranking)
+            }
+        }
+    };
+    let mut store = file.store().per_call_view();
+    if let Some(ranked) = ranking {
+        store = store.with_nearest(std::sync::Arc::new(ranked));
+    }
+    Ok(AuthorizedReadStore { store, _file: file })
 }
 
 pub(crate) fn selectable_tables(

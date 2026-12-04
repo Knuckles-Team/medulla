@@ -245,6 +245,7 @@ impl AuthorizedTable {
 
 #[cfg(test)]
 mod tests {
+    use super::super::projection_cache_stats;
     use super::super::{
         create_owned_table, grant, open_authorized_table, set_row_level_column, SqlPrivilege,
     };
@@ -392,6 +393,50 @@ mod tests {
         let with_filter =
             "SELECT id FROM docs WHERE id = 'orphan' ORDER BY emb <-> '[1,1,1,1]' LIMIT 1";
         assert!(projected_ids(&dir, "alice", with_filter).is_empty());
+    }
+
+    /// A narrowed table another table depends on cannot be replaced in a copy of the shared
+    /// base, so that read builds a projection of its own: counted, and still correct
+    /// (MEDULLA-ENGINE-PARITY-R008.2).
+    #[test]
+    fn a_narrowed_table_with_a_dependent_foreign_key_builds_its_own_projection_and_counts_it() {
+        let dir = test_persist_dir();
+        tenant_docs(&dir);
+        let alice = authority("alice");
+        let notes = TableSchema::new(
+            "notes",
+            vec![
+                Column::new("note", ColumnType::Text, false, true),
+                Column::new("doc_id", ColumnType::Text, true, false),
+            ],
+        )
+        .with_constraints(vec![medulla_tables::schema::TableConstraint::ForeignKey {
+            name: None,
+            columns: vec!["doc_id".to_string()],
+            ref_table: "docs".to_string(),
+            ref_columns: vec!["id".to_string()],
+            on_delete: medulla_tables::schema::RefAction::NoAction,
+            on_update: medulla_tables::schema::RefAction::NoAction,
+            deferrable: false,
+            initially_deferred: false,
+        }]);
+        create_owned_table(&alice, &dir, &notes, false).unwrap();
+        let sql = "SELECT id FROM docs ORDER BY emb <-> '[1,1,1,1]' LIMIT 2";
+
+        // Alice's base holds `notes`, whose foreign key names `docs`: her narrowed read falls
+        // back. Bob cannot select `notes`, so his base has no dependent and he layers.
+        assert_eq!(projected_ids(&dir, "alice", sql), ["a1", "a2"]);
+        assert_eq!(projection_cache_stats(&dir).fallback_builds, 1);
+        assert_eq!(projected_ids(&dir, "bob", sql), ["b1", "b2"]);
+        assert_eq!(projection_cache_stats(&dir).fallback_builds, 1);
+        assert_eq!(projected_ids(&dir, "alice", sql), ["a1", "a2"]);
+        assert_eq!(projection_cache_stats(&dir).fallback_builds, 2);
+
+        // A read that narrows nothing shares the base and counts no fallback.
+        let plain = "SELECT id FROM docs ORDER BY id";
+        assert_eq!(projected_ids(&dir, "alice", plain), ["a1", "a2", "a3"]);
+        assert_eq!(projected_ids(&dir, "alice", plain), ["a1", "a2", "a3"]);
+        assert_eq!(projection_cache_stats(&dir).fallback_builds, 2);
     }
 
     /// `secrets`: alice's own indexed table, no grant, no row-level security.

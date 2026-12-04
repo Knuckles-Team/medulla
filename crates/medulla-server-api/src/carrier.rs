@@ -234,6 +234,28 @@ impl CarrierAuthority {
         self.admin
     }
 
+    /// Every field of this authority that decides which tables and rows a read may see, as
+    /// one string: two authorities with equal keys see exactly the same projection. Attempt
+    /// nonces, idempotency keys and delegation digests are per request and are not part of it.
+    pub fn visibility_key(&self) -> String {
+        let mut key = format!(
+            "{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}",
+            self.tenant_scope,
+            self.actor_scope,
+            self.owner_scope,
+            self.agent_id,
+            self.admin,
+            self.can_read,
+            self.scopes.join(",")
+        );
+        #[cfg(feature = "security")]
+        {
+            key.push('\u{1f}');
+            key.push_str(&format!("{:?}", self.identity_actor));
+        }
+        key
+    }
+
     /// The verified identity actor, for the identity store's own check.
     #[cfg(feature = "security")]
     pub fn identity_actor(&self) -> &medulla_identity_core_types::identity::IdentityActor {

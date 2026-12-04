@@ -824,6 +824,29 @@ impl TableStore {
         self
     }
 
+    /// A handle on this store for ONE statement: it shares the physical store (and so every
+    /// row) with `self`, but carries its own maintained-ANN status and receipts and no
+    /// nearest ranking. A read projection built once and shared by many statements hands
+    /// each of them one of these, so what a statement adopts or ranks stays its own.
+    #[must_use]
+    pub fn per_call_view(&self) -> Self {
+        let mut view = self.clone();
+        view.ann = Arc::new(self.ann.fork());
+        view.nearest = None;
+        view
+    }
+
+    /// What a cached read projection of this store is keyed on: the catalog fingerprint
+    /// (the version of every mutation scope and schema catalog the store has bound) and the
+    /// SQL source epoch (advanced by every owner-row write, ACL grants included). Either
+    /// moving means a commit landed since the projection was built.
+    pub fn projection_version(&self) -> Result<(u64, u64), String> {
+        let fingerprint = self.catalog_fingerprint()?;
+        let rtx = self.authority.read()?;
+        let epoch = self.authority.source_snapshot(&rtx)?.epoch;
+        Ok((fingerprint, epoch))
+    }
+
     /// The nearest-neighbour ranking this projection carries, if it serves a `NEAREST` read.
     pub fn nearest(&self) -> Option<&Arc<super::nearest::NearestRanking>> {
         self.nearest.as_ref()

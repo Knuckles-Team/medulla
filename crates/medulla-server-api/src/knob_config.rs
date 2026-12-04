@@ -288,6 +288,8 @@ knobs! {
     lifecycle_release_scan_limit: u64 = "lifecycle.release_scan_limit", U64(100_000), [1, 10_000_000], "releases", Tunable;
     /// User tables: times an auto-commit UPDATE or DELETE retries after `TXN_CONFLICT` before `TXN_RETRY_EXHAUSTED` (MEDULLA-ENGINE-PARITY-R004.2).
     tables_occ_max_retries: u64 = "tables.occ_max_retries", U64(3), [0, 10], "retries", Tunable;
+    /// Most shared read projections the served SQL read path keeps resident, least recently used evicted first (MEDULLA-ENGINE-PARITY-R008.2).
+    sql_projection_cache_entries: u64 = "sql.projection_cache_entries", U64(32), [1, 4_096], "projections", Tunable;
     /// User tables: most deferred foreign keys one transaction may touch; a larger transaction refuses `DEFERRED_FK_PENDING_EXCEEDED` (MEDULLA-ENGINE-PARITY-R011.1).
     tables_deferred_fk_pending_max: u64 = "tables.deferred_fk_pending_max", U64(medulla_tables::DEFERRED_FK_PENDING_MAX_DEFAULT), [1, 10_000_000], "keys", Tunable;
     /// User tables: deepest chain of triggers one write may nest; a deeper chain refuses `TRIGGER_DEPTH` (MEDULLA-ENGINE-PARITY-R012.2).

@@ -309,6 +309,38 @@ pub fn open_ephemeral_sql_store(
     Ok((store, path))
 }
 
+/// An ephemeral SQL store holding a byte copy of the committed ephemeral store at `source`.
+/// Every write of such a store commits at `Durability::Immediate`, so the file is a
+/// complete image of what the source holds. A read projection layers its per-request
+/// relations over a copy of the shared base projection this way. The caller owns the
+/// returned path, exactly as for [`open_ephemeral_sql_store`].
+#[cfg(feature = "query")]
+pub fn copy_ephemeral_sql_store(
+    source: &std::path::Path,
+) -> Result<(medulla_table_store::tables::TableStore, std::path::PathBuf), String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COPY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+    let ordinal = COPY_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!(
+        "medulla_root_sql_overlay_{}_{ordinal}.redb",
+        std::process::id(),
+    ));
+    std::fs::copy(source, &path).map_err(|error| format!("projection overlay copy: {error}"))?;
+    let authority = process_authority();
+    match medulla_table_store::tables::TableStore::open(
+        &path,
+        process_verifier(),
+        authority.principal(),
+        &authority.proof(),
+    ) {
+        Ok(store) => Ok((store, path)),
+        Err(error) => {
+            let _ = std::fs::remove_file(&path);
+            Err(error)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

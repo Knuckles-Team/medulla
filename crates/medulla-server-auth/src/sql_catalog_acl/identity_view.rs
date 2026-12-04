@@ -19,7 +19,6 @@ use std::path::Path;
 use medulla_identity_core_types::identity::SqlType;
 use medulla_tables::{schema::Column, schema::ColumnType, schema::TableSchema};
 
-use super::AuthorizedReadStore;
 use medulla_server_api::carrier::CarrierAuthority;
 
 /// The reserved relation-name prefix (`__identity__users`, …).
@@ -52,7 +51,7 @@ fn column_type(kind: SqlType) -> ColumnType {
 
 /// Add the identity relations to `projection` when `authority` may read them.
 pub(super) fn add_identity_relations(
-    projection: &AuthorizedReadStore,
+    projection: &medulla_table_store::tables::TableStore,
     authority: &CarrierAuthority,
     persist_dir: &Path,
 ) -> Result<(), String> {
@@ -74,18 +73,14 @@ pub(super) fn add_identity_relations(
             .iter()
             .map(|(column, kind)| Column::new(*column, column_type(*kind), true, false))
             .collect();
-        projection
-            .store()
-            .create_table(&TableSchema::new(name.clone(), columns), false)?;
+        projection.create_table(&TableSchema::new(name.clone(), columns), false)?;
         let names: Vec<String> = relation
             .columns
             .iter()
             .map(|(column, _)| column.to_string())
             .collect();
         if !relation.rows.is_empty() {
-            projection
-                .store()
-                .insert_rows(&name, &names, &relation.rows)?;
+            projection.insert_rows(&name, &names, &relation.rows)?;
         }
     }
     Ok(())
