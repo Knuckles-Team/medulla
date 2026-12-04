@@ -406,7 +406,9 @@ impl KvCacheStore {
     fn get(&self, hash: &str, neighbors: &[String]) -> Result<Option<Vec<u8>>, KvTierError> {
         #[cfg(feature = "kv")]
         if let Some(durable) = &self.durable {
-            return durable.fetch_with_neighbors(hash, neighbors);
+            return durable
+                .fetch_with_neighbors(hash, neighbors)
+                .map(|found| found.map(|block| block.to_vec()));
         }
         let _ = neighbors;
         Ok(self.index.lock().unwrap().get_block(hash))

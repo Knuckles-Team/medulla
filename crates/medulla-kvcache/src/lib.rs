@@ -78,7 +78,7 @@ pub use shared::{
     BranchId, ForkStats, ReleaseOutcome, SharedKvBackend, SharedKvIndex, SharedStats, SnapshotId,
 };
 pub use tiered::{CacheStats, Tier, TieredCache};
-pub use value::{Block, CacheValue};
+pub use value::{Block, CacheValue, SharedBlock};
 pub use version::{DataVersion, KvBlockKey};
 
 pub use cold::{ColdStore, MemoryColdStore};

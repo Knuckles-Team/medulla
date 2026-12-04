@@ -58,8 +58,8 @@ use std::sync::{Arc, Mutex};
 
 use medulla_kvcache::{
     content_hash, decode_cold_frame, encode_cold_frame, AdmissionRefusal, Block, CacheEntryMeta,
-    ColdFrame, DataVersion, KvTierError, PolicyTier, SharedKvBackend, StoredBlock, Tier,
-    TierPolicy, TieredCache,
+    ColdFrame, DataVersion, KvTierError, PolicyTier, SharedBlock, SharedKvBackend, StoredBlock,
+    Tier, TierPolicy, TieredCache,
 };
 
 use medulla_server_blob::kv::KvStore;
@@ -165,7 +165,7 @@ pub struct SharedKvStoreBackend {
     store: Arc<KvStore>,
     /// The tier ladder over the blocks this instance has served or stored; its cold rung
     /// is the `kvcache-blocks` namespace of `store`, which keeps the one durable copy.
-    cache: Mutex<TieredCache<String, Block>>,
+    cache: Mutex<TieredCache<String, SharedBlock>>,
     /// This serving instance's id — stamped on every metric so cross-instance reuse is
     /// visible in the logs (e.g. instance B logging a hit on a hash instance A stored).
     instance_id: String,
@@ -238,14 +238,14 @@ impl SharedKvStoreBackend {
 
     /// The tier ladder, recovered if a panic elsewhere left the lock poisoned (the ladder
     /// holds maps and counters only).
-    fn cache(&self) -> std::sync::MutexGuard<'_, TieredCache<String, Block>> {
+    fn cache(&self) -> std::sync::MutexGuard<'_, TieredCache<String, SharedBlock>> {
         self.cache
             .lock_recovering("kvcache shared-store tier ladder")
     }
 
     /// Bring the ladder's data version level with the store's persisted one, so a bump any
     /// instance made retires this instance's stale resident blocks too.
-    fn sync_version(&self, cache: &mut TieredCache<String, Block>) {
+    fn sync_version(&self, cache: &mut TieredCache<String, SharedBlock>) {
         let current = self.current_version();
         if cache.current_version() != current {
             cache.set_data_version(current);
@@ -257,7 +257,7 @@ impl SharedKvStoreBackend {
     /// [`KvTierError::BlockDigestMismatch`]. A block the ladder does not hold is adopted
     /// from its durable row first. Counts the hit/miss and emits the per-op + periodic
     /// hit-rate `tracing`.
-    pub fn fetch_checked(&self, hash: &str) -> Result<Option<Block>, KvTierError> {
+    pub fn fetch_checked(&self, hash: &str) -> Result<Option<SharedBlock>, KvTierError> {
         self.fetch_with_neighbors(hash, &[])
     }
 
@@ -268,7 +268,7 @@ impl SharedKvStoreBackend {
         &self,
         hash: &str,
         neighbors: &[String],
-    ) -> Result<Option<Block>, KvTierError> {
+    ) -> Result<Option<SharedBlock>, KvTierError> {
         let key = hash.to_string();
         let mut cache = self.cache();
         let resident_before = cache.tier_of(&key).is_some();
@@ -309,11 +309,11 @@ impl SharedKvStoreBackend {
     /// `stale` is set when the miss is a version-retired block, not an absent one.
     fn page_in(
         &self,
-        cache: &mut TieredCache<String, Block>,
+        cache: &mut TieredCache<String, SharedBlock>,
         key: &String,
         stale: &mut bool,
         resident_before: bool,
-    ) -> Result<Option<Block>, KvTierError> {
+    ) -> Result<Option<SharedBlock>, KvTierError> {
         if let Some(block) = cache.try_get(key)? {
             return Ok(Some(block));
         }
@@ -365,7 +365,7 @@ impl SharedKvStoreBackend {
         Ok(None)
     }
 
-    fn miss(&self, hash: &str, _stale: bool) -> Option<Block> {
+    fn miss(&self, hash: &str, _stale: bool) -> Option<SharedBlock> {
         {
             let mut policy = self.ledger();
             if policy.contains(SHARED_TENANT, hash) {
@@ -475,7 +475,7 @@ impl SharedKvStoreBackend {
                 );
             }
         }
-        cache.try_put_versioned(hash.to_string(), block, derived_at)?;
+        cache.try_put_versioned(hash.to_string(), SharedBlock::from(block), derived_at)?;
         drop(cache);
         if existing_is_fresh {
             // A versioned re-publish of an ALREADY-fresh value REFRESHES the
@@ -621,7 +621,11 @@ impl SharedKvStoreBackend {
     /// graph-central nodes are the ones paged into the fast tier first, exactly like
     /// `TieredCache::apply_importance_scores` shapes eviction by centrality. Returns the
     /// `(key, block)` pairs actually resident (misses are skipped), capped at `budget`.
-    pub fn page_in_ranked(&self, ranked_keys: &[String], budget: usize) -> Vec<(String, Block)> {
+    pub fn page_in_ranked(
+        &self,
+        ranked_keys: &[String],
+        budget: usize,
+    ) -> Vec<(String, SharedBlock)> {
         let mut paged = Vec::new();
         for key in ranked_keys {
             if paged.len() >= budget {
@@ -744,7 +748,10 @@ impl SharedKvStoreBackend {
 
 impl SharedKvBackend for SharedKvStoreBackend {
     fn get_block(&self, hash: &str) -> Option<Block> {
-        self.fetch_checked(hash).ok().flatten()
+        self.fetch_checked(hash)
+            .ok()
+            .flatten()
+            .map(|block| block.to_vec())
     }
 
     fn put_block(&mut self, hash: &str, block: Block, derived_at: DataVersion) -> bool {
@@ -1073,7 +1080,10 @@ mod tests {
         assert!(!cold.is_empty());
         for hash in &cold {
             let seed: u8 = hash.trim_start_matches("blk-").parse().unwrap();
-            assert_eq!(backend.fetch_checked(hash).unwrap(), Some(page(seed, 80)));
+            assert_eq!(
+                backend.fetch_checked(hash).unwrap(),
+                Some(page(seed, 80).into())
+            );
             assert_eq!(backend.tier_of(hash), Some(Tier::Hot), "a hit promotes");
         }
         for seed in 0..6u8 {
@@ -1102,7 +1112,7 @@ mod tests {
         for seed in 0..4u8 {
             assert_eq!(
                 second.fetch_checked(&format!("blk-{seed}")).unwrap(),
-                Some(page(seed, 80))
+                Some(page(seed, 80).into())
             );
         }
         // A bump retires them for the second instance's ladder and for the row alike.
@@ -1143,7 +1153,7 @@ mod tests {
         let hit = backend
             .fetch_with_neighbors("hub", std::slice::from_ref(&cold_leaf))
             .unwrap();
-        assert_eq!(hit, Some(page(9, 80)));
+        assert_eq!(hit, Some(page(9, 80).into()));
         assert_eq!(
             backend.tier_of(&cold_leaf),
             Some(Tier::Hot),
