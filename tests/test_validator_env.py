@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import subprocess
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -33,27 +32,41 @@ def _source(env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     )
 
 
+def _stat_shim(directory: Path, filesystem: str) -> dict[str, str]:
+    """A `stat` that reports one file-system type, so no test depends on the host."""
+    shim = directory / "stat"
+    shim.write_text(f"#!/bin/sh\necho {filesystem}\n")
+    shim.chmod(0o755)
+    return {"PATH": f"{directory}:{os.environ['PATH']}"}
+
+
 @pytest.mark.spec("MEDULLA-CONTRACT-R075.9")
-def test_the_env_unsets_the_wrapper_and_refuses_a_tmpfs_or_unset_tmpdir() -> None:
-    with tempfile.TemporaryDirectory(dir="/var/tmp") as disk:
-        ok = _source(
-            {
-                "TMPDIR": disk,
-                "RUSTC_WRAPPER": "sccache",
-                "CARGO_BUILD_RUSTC_WRAPPER": "sccache",
-                "SCCACHE_DIR": "/x",
-                "CARGO_INCREMENTAL": "1",
-            }
-        )
-        assert ok.returncode == 0, ok.stderr
-        assert "WRAPPER=unset" in ok.stdout
-        assert "CARGO_WRAPPER=unset" in ok.stdout
-        assert "SCCACHE=unset" in ok.stdout
-        assert "INCREMENTAL=0" in ok.stdout
+def test_the_env_unsets_the_wrapper_and_refuses_a_tmpfs_or_unset_tmpdir(
+    tmp_path: Path,
+) -> None:
+    disk = tmp_path / "disk"
+    disk.mkdir()
+    ok = _source(
+        {
+            **_stat_shim(tmp_path, "ext4"),
+            "TMPDIR": str(disk),
+            "RUSTC_WRAPPER": "sccache",
+            "CARGO_BUILD_RUSTC_WRAPPER": "sccache",
+            "SCCACHE_DIR": "/x",
+            "CARGO_INCREMENTAL": "1",
+        }
+    )
+    assert ok.returncode == 0, ok.stderr
+    assert "WRAPPER=unset" in ok.stdout
+    assert "CARGO_WRAPPER=unset" in ok.stdout
+    assert "SCCACHE=unset" in ok.stdout
+    assert "INCREMENTAL=0" in ok.stdout
     unset = _source({})
     assert unset.returncode == 2
     assert "VALIDATOR_ENV_TMPDIR_ON_TMPFS:" in unset.stderr
-    if Path("/dev/shm").exists():
-        shm = _source({"TMPDIR": "/dev/shm"})
-        assert shm.returncode == 2
-        assert "VALIDATOR_ENV_TMPDIR_ON_TMPFS: /dev/shm" in shm.stderr
+    for kind in ("tmpfs", "ramfs"):
+        refused = _source(
+            {**_stat_shim(tmp_path, kind), "TMPDIR": str(disk)},
+        )
+        assert refused.returncode == 2, kind
+        assert f"VALIDATOR_ENV_TMPDIR_ON_TMPFS: {disk}" in refused.stderr
