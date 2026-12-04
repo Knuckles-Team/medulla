@@ -391,6 +391,7 @@ name = "graph-core"
 units = [
   "medulla-core",
   "medulla-graph-core",
+  "medulla-graph-neighborhood",
   "medulla-isolation",
 ]
 

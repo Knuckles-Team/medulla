@@ -1,0 +1,19 @@
+[package]
+name = "medulla-graph-neighborhood"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: the bounded neighborhood walk behind Method::GetNeighborhood, split from medulla-graph-core"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_graph_neighborhood"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[dev-dependencies]
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

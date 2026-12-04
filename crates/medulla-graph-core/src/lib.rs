@@ -27,7 +27,6 @@ pub mod index;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod jsonpath;
 pub mod memory_snapshot;
-pub mod neighborhood;
 /// CONCEPT:MEDULLA-KG.storage.path-index-store — durable JSONPath index persistence. The dep-free
 /// `PathIndexPersistence` seam + in-memory default are always compiled; the
 /// redb-backed `RedbPathIndexStore` is gated behind the `path-persist` feature.
