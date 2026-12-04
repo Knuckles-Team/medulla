@@ -7,9 +7,15 @@
 //! read the core only through [`CorpusView`], which the served handler fills from
 //! the row-projected core of the caller, so no mode can reach a row the caller
 //! may not read. Nothing here writes.
+//!
+//! The entity mode also returns the source passages that state each returned fact
+//! (MEDULLA-FEDERATED-QUERY-R653.11) and marks the passages of derived text
+//! (MEDULLA-INGEST-WORKER-R922.7).
 
 use std::collections::{BTreeSet, VecDeque};
 
+use medulla_decision_stats_records::decision::bm25;
+use medulla_ingestion_types::knowledge_atom::AtomDerived;
 use regex::RegexBuilder;
 
 use medulla_types::corpus_retrieval::*;
@@ -22,6 +28,8 @@ pub const REGEX_SIZE_LIMIT: usize = 1 << 20;
 pub const REGEX_DFA_SIZE_LIMIT: usize = 2 << 20;
 /// Hops the entity mode walks from the named entity.
 pub const ENTITY_HOPS: u32 = 2;
+/// Seeds of an entity question that names no entity (MEDULLA-FEDERATED-QUERY-R653.11).
+pub const SEED_COUNT: usize = 5;
 /// Relationships the lineage mode follows from an answer to its sources.
 pub const LINEAGE_RELATIONSHIPS: [&str; 3] = ["DERIVED_FROM", "GENERATED_BY", "CITES"];
 
@@ -41,6 +49,25 @@ pub enum CorpusError {
     /// The lineage walk has sources past the depth knob
     /// (MEDULLA-FEDERATED-QUERY-R653.4).
     LineageTooDeep { depth: u32 },
+    /// The text of a document that states a returned fact could not be read, so its source
+    /// span cannot be returned. The answer never falls back to the fact triple
+    /// (MEDULLA-FEDERATED-QUERY-R653.4).
+    DocumentUnreadable {
+        /// The document node.
+        document_id: String,
+        /// Why it could not be read.
+        reason: String,
+    },
+}
+
+/// The seeds of one question and the candidate generators that could not run for it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RankedSeeds {
+    /// The top hits of the hybrid ranking, best first.
+    pub seeds: Vec<String>,
+    /// Generators that were unavailable, such as `vector` when the semantic index is empty or
+    /// no embedder is bound. The ranking went on with the others.
+    pub unavailable: Vec<String>,
 }
 
 /// The text fields of one node, in field-name order.
@@ -65,6 +92,20 @@ pub struct WeightedNeighbour {
     pub node_id: String,
     pub relationship: String,
     pub weight: f64,
+    /// The node ids from the seed entity to this node, both included. A hop over
+    /// `owl:sameAs` is part of the path and costs no hop.
+    pub via: Vec<String>,
+}
+
+/// The relationship of a link between two mentions of one entity.
+pub const SAME_AS: &str = "owl:sameAs";
+
+/// One asserted fact between two nodes, with the claims that state it
+/// (a `FactProvenance` node, MEDULLA-INGEST-WORKER-R921.4).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FactLink {
+    pub claim_ids: Vec<String>,
+    pub confidence: f64,
 }
 
 /// What the mode functions read of the caller's projected core.
@@ -81,6 +122,21 @@ pub trait CorpusView {
     /// Edges leaving `node_id` over [`LINEAGE_RELATIONSHIPS`]; `node_id` of the
     /// hop is the target.
     fn sources(&self, node_id: &str) -> Vec<LineageHop>;
+    /// The asserted facts that join `from` and `to`, in either direction.
+    fn fact_links(&self, from: &str, to: &str) -> Vec<FactLink>;
+    /// The atom nodes joined by an `atom_of` edge to the claim node `claim_id`
+    /// (MEDULLA-INGEST-WORKER-R701.3).
+    fn claim_atoms(&self, claim_id: &str) -> Vec<String>;
+    /// The decoded properties of a node of the caller's projected core.
+    fn node_properties(&self, node_id: &str) -> Option<serde_json::Map<String, serde_json::Value>>;
+    /// The full text of the document node `document_id`: its inline `body`/`text`, else the
+    /// blob its `blob_ref` names, read through the document store. `Err` names why it cannot
+    /// be read; nothing stands in for it.
+    fn document_text(&self, document_id: &str) -> Result<String, String>;
+    /// The top `n` nodes of the one hybrid ranking of `pattern`
+    /// (`medulla_retrieval::candidate_rank`), restricted to nodes that hold at least one
+    /// asserted fact, dense arm included when the semantic index and an embedder allow it.
+    fn ranked_seeds(&self, pattern: &str, n: usize) -> RankedSeeds;
 }
 
 fn floor_boundary(text: &str, mut at: usize) -> usize {
@@ -143,15 +199,46 @@ pub fn grep_corpus(
 }
 
 /// The neighbourhood of `entity` within `hops`, ordered by edge weight
-/// descending then node id, at most `limit` neighbours.
+/// descending then node id, at most `limit` neighbours, with at most
+/// `passage_limit` passages that state the facts of those neighbours
+/// (MEDULLA-FEDERATED-QUERY-R653.11).
 pub fn entity_context(
     entity: &str,
     hops: u32,
     view: &dyn CorpusView,
     limit: usize,
-) -> EntityContext {
-    let mut found = view.neighbours(entity, hops);
-    found.retain(|n| n.node_id != entity);
+    passage_limit: usize,
+    pattern: Option<&str>,
+) -> Result<EntityContext, CorpusError> {
+    entity_context_from(
+        &[entity.to_string()],
+        hops,
+        view,
+        limit,
+        passage_limit,
+        pattern,
+    )
+}
+
+/// The union of the neighbourhoods of `seeds`, each node once at its first reach; the answer
+/// names the first seed, and none when the question found no seed.
+pub fn entity_context_from(
+    seeds: &[String],
+    hops: u32,
+    view: &dyn CorpusView,
+    limit: usize,
+    passage_limit: usize,
+    pattern: Option<&str>,
+) -> Result<EntityContext, CorpusError> {
+    let mut found: Vec<WeightedNeighbour> = Vec::new();
+    let mut reached: BTreeSet<String> = seeds.iter().cloned().collect();
+    for seed in seeds {
+        for neighbour in view.neighbours(seed, hops) {
+            if reached.insert(neighbour.node_id.clone()) {
+                found.push(neighbour);
+            }
+        }
+    }
     found.sort_by(|a, b| {
         b.weight
             .partial_cmp(&a.weight)
@@ -159,8 +246,9 @@ pub fn entity_context(
             .then_with(|| a.node_id.cmp(&b.node_id))
     });
     found.truncate(limit);
-    EntityContext {
-        entity: entity.to_string(),
+    let passages = passages_for(&found, pattern, passage_limit, view)?;
+    Ok(EntityContext {
+        entity: seeds.first().cloned().unwrap_or_default(),
         hops,
         neighbours: found
             .into_iter()
@@ -169,7 +257,187 @@ pub fn entity_context(
                 node_id: n.node_id,
             })
             .collect(),
+        passages,
+    })
+}
+
+fn text_of(properties: &serde_json::Map<String, serde_json::Value>, key: &str) -> String {
+    properties
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// The half-open span of an atom: the derived span of an atom of derived text, else the
+/// `<start>-<end>` the provenance key ends with.
+fn span_of(properties: &serde_json::Map<String, serde_json::Value>, key: &str) -> (u64, u64) {
+    if let Some(span) = properties.get("derived_span") {
+        let at = |field: &str| span.get(field).and_then(serde_json::Value::as_u64);
+        if let (Some(start), Some(end)) = (at("start_char"), at("end_char")) {
+            return (start, end);
+        }
     }
+    key.rsplit_once('#')
+        .and_then(|(_, range)| range.split_once('-'))
+        .and_then(|(start, end)| Some((start.parse().ok()?, end.parse().ok()?)))
+        .unwrap_or((0, 0))
+}
+
+/// The passage of one atom that states a fact, or `None` when the caller's core does not
+/// hold the atom. `derived` is read from the atom's `derived` property
+/// (MEDULLA-INGEST-WORKER-R922.7); an extracted atom has none.
+fn passage_of(
+    atom_node: &str,
+    claim_id: &str,
+    confidence: f64,
+    via: &[String],
+    view: &dyn CorpusView,
+) -> Result<Option<Passage>, CorpusError> {
+    let Some(atom) = view.node_properties(atom_node) else {
+        return Ok(None);
+    };
+    let provenance_key = text_of(&atom, "provenance_key");
+    let derived = atom
+        .get("derived")
+        .and_then(|value| serde_json::from_value::<AtomDerived>(value.clone()).ok())
+        .map(|derived| DerivedMark {
+            derivation: derived.derivation,
+            model_id: derived.model_id,
+        });
+    let key_document = provenance_key
+        .split_once('#')
+        .map_or(provenance_key.as_str(), |(document, _)| document)
+        .to_string();
+    let document_id = if derived.is_some() {
+        key_document
+    } else {
+        view.node_properties(claim_id)
+            .and_then(|claim| {
+                claim
+                    .get("documents")
+                    .and_then(serde_json::Value::as_array)
+                    .and_then(|documents| documents.first())
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+            })
+            .unwrap_or(key_document)
+    };
+    let (span_start, span_end) = span_of(&atom, &provenance_key);
+    let fact = text_of(&atom, "text");
+    // The evidence sentence: the span of the document the fact was read from. An atom of derived
+    // text is itself that text. An unreadable document refuses; the fact never stands in.
+    let text = if derived.is_some() {
+        fact.clone()
+    } else {
+        let document =
+            view.document_text(&document_id)
+                .map_err(|reason| CorpusError::DocumentUnreadable {
+                    document_id: document_id.clone(),
+                    reason,
+                })?;
+        document
+            .chars()
+            .skip(usize::try_from(span_start).unwrap_or(usize::MAX))
+            .take(usize::try_from(span_end.saturating_sub(span_start)).unwrap_or(0))
+            .collect::<String>()
+    };
+    let chunk = atom.get("chunk").filter(|chunk| chunk.is_object());
+    let heading_path = chunk
+        .and_then(|chunk| chunk.get("heading_path"))
+        .and_then(serde_json::Value::as_array)
+        .map(|path| {
+            path.iter()
+                .filter_map(|heading| heading.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    let chunk_kind = chunk
+        .and_then(|chunk| chunk.get("kind"))
+        .and_then(serde_json::Value::as_str)
+        .map_or_else(|| text_of(&atom, "kind"), str::to_string);
+    let atom_id = match text_of(&atom, "atom_id") {
+        id if id.is_empty() => atom_node.to_string(),
+        id => id,
+    };
+    Ok(Some(Passage {
+        atom_id,
+        document_id,
+        provenance_key,
+        span_start,
+        span_end,
+        text,
+        fact,
+        heading_path,
+        chunk_kind,
+        derived,
+        confidence,
+        via: via.to_vec(),
+    }))
+}
+
+/// The passages that state the facts of the returned `neighbours`
+/// (MEDULLA-FEDERATED-QUERY-R653.11): for each edge that holds a `FactProvenance` node, the
+/// atoms of its claims, found through `atom_of`. They rank by the candidate-local BM25 of
+/// `pattern` over the atom text when `pattern` is set, else by fact confidence; ties break by
+/// atom id, and the list stops at `passage_limit`. An atom the caller's core does not hold is
+/// absent.
+pub fn passages_for(
+    neighbours: &[WeightedNeighbour],
+    pattern: Option<&str>,
+    passage_limit: usize,
+    view: &dyn CorpusView,
+) -> Result<Vec<Passage>, CorpusError> {
+    if passage_limit == 0 {
+        return Ok(Vec::new());
+    }
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut found: Vec<Passage> = Vec::new();
+    for neighbour in neighbours {
+        let Some(parent) = neighbour
+            .via
+            .len()
+            .checked_sub(2)
+            .and_then(|at| neighbour.via.get(at))
+        else {
+            continue;
+        };
+        for link in view.fact_links(parent, &neighbour.node_id) {
+            for claim_id in &link.claim_ids {
+                for atom_node in view.claim_atoms(claim_id) {
+                    let Some(passage) =
+                        passage_of(&atom_node, claim_id, link.confidence, &neighbour.via, view)?
+                    else {
+                        continue;
+                    };
+                    if seen.insert(passage.atom_id.clone()) {
+                        found.push(passage);
+                    }
+                }
+            }
+        }
+    }
+    match pattern.filter(|pattern| !pattern.trim().is_empty()) {
+        Some(pattern) => {
+            let texts: Vec<&str> = found.iter().map(|p| p.text.as_str()).collect();
+            let scores = bm25::scores(&texts, pattern);
+            let mut ranked: Vec<(f64, Passage)> = scores.into_iter().zip(found).collect();
+            ranked.sort_by(|a, b| {
+                b.0.partial_cmp(&a.0)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then_with(|| a.1.atom_id.cmp(&b.1.atom_id))
+            });
+            found = ranked.into_iter().map(|(_, passage)| passage).collect();
+        }
+        None => found.sort_by(|a, b| {
+            b.confidence
+                .partial_cmp(&a.confidence)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.atom_id.cmp(&b.atom_id))
+        }),
+    }
+    found.truncate(passage_limit);
+    Ok(found)
 }
 
 /// Turns of `session_id` ordered by ordinal; with `pattern`, only those whose
@@ -282,6 +550,7 @@ pub fn dispatch(
     // `scanned` is set by every mode arm below, so it needs no placeholder.
     let scanned: usize;
     let (mut visited, mut hops) = (0usize, 0usize);
+    let mut unavailable: Vec<String> = Vec::new();
     match request.mode {
         CorpusMode::Grep => {
             let pattern = request
@@ -293,14 +562,30 @@ pub fn dispatch(
             result.matches = grep_corpus(pattern, &nodes, limit)?;
         }
         CorpusMode::Entity => {
-            let entity = request
-                .entity
-                .as_deref()
-                .ok_or(CorpusError::MissingArgument("entity"))?;
-            if !view.contains(entity) {
-                return Err(CorpusError::ScopeDenied(format!("entity `{entity}`")));
-            }
-            let context = entity_context(entity, ENTITY_HOPS, view, limit);
+            let passage_limit = request.passage_limit as usize;
+            let pattern = request.pattern.as_deref();
+            let context = match (request.entity.as_deref(), pattern) {
+                (Some(entity), _) => {
+                    if !view.contains(entity) {
+                        return Err(CorpusError::ScopeDenied(format!("entity `{entity}`")));
+                    }
+                    entity_context(entity, ENTITY_HOPS, view, limit, passage_limit, pattern)?
+                }
+                // A question with no entity seeds the walk from the hybrid ranking.
+                (None, Some(question)) if !question.trim().is_empty() => {
+                    let ranked = view.ranked_seeds(question, SEED_COUNT);
+                    unavailable = ranked.unavailable;
+                    entity_context_from(
+                        &ranked.seeds,
+                        ENTITY_HOPS,
+                        view,
+                        limit,
+                        passage_limit,
+                        pattern,
+                    )?
+                }
+                (None, _) => return Err(CorpusError::MissingArgument("entity")),
+            };
             scanned = context.neighbours.len();
             visited = context.neighbours.len();
             result.entity = Some(context);
@@ -343,6 +628,7 @@ pub fn dispatch(
         visited_entities: visited as u32,
         lineage_hops: hops as u32,
         visibility_filter: String::new(),
+        unavailable_generators: unavailable,
     });
     Ok(result)
 }
@@ -410,6 +696,7 @@ mod tests {
                 relationship: "MENTIONS".into(),
                 node_id: "n2".into(),
             }],
+            passages: Vec::new(),
         };
         let session = SessionHit {
             session_id: "s1".into(),
@@ -476,6 +763,24 @@ mod mode_tests {
                 .map(|(_, hop)| hop.clone())
                 .collect()
         }
+        fn fact_links(&self, _from: &str, _to: &str) -> Vec<FactLink> {
+            Vec::new()
+        }
+        fn claim_atoms(&self, _claim_id: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn node_properties(
+            &self,
+            _node_id: &str,
+        ) -> Option<serde_json::Map<String, serde_json::Value>> {
+            None
+        }
+        fn document_text(&self, _document_id: &str) -> Result<String, String> {
+            Err("no document".to_string())
+        }
+        fn ranked_seeds(&self, _pattern: &str, _n: usize) -> RankedSeeds {
+            RankedSeeds::default()
+        }
     }
 
     fn fixture() -> Fixture {
@@ -483,6 +788,7 @@ mod mode_tests {
             node_id: id.into(),
             relationship: "MENTIONS".into(),
             weight: w,
+            via: vec!["e".into(), id.into()],
         };
         let turn = |s: &str, o: u32, text: &str| TurnRecord {
             session_id: s.into(),
@@ -569,7 +875,7 @@ mod mode_tests {
     #[test]
     fn entity_context_order() {
         let view = fixture();
-        let ctx = entity_context("e", ENTITY_HOPS, &view, 10);
+        let ctx = entity_context("e", ENTITY_HOPS, &view, 10, 0, None).unwrap();
         let ids: Vec<&str> = ctx.neighbours.iter().map(|n| n.node_id.as_str()).collect();
         assert_eq!(
             ids,
@@ -577,7 +883,13 @@ mod mode_tests {
             "weight descending, then id; entity excluded"
         );
         assert_eq!(ctx.hops, ENTITY_HOPS);
-        assert_eq!(entity_context("e", 1, &view, 2).neighbours.len(), 2);
+        assert_eq!(
+            entity_context("e", 1, &view, 2, 0, None)
+                .unwrap()
+                .neighbours
+                .len(),
+            2
+        );
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R653.9
@@ -639,6 +951,7 @@ mod mode_tests {
                 session_id: None,
                 answer_ref: None,
                 limit: 50,
+                passage_limit: DEFAULT_PASSAGE_LIMIT,
             };
             f(&mut r);
             dispatch(&r, &view, 8)
@@ -659,6 +972,7 @@ mod mode_tests {
             session_id: Some("s".into()),
             answer_ref: None,
             limit: 50,
+            passage_limit: DEFAULT_PASSAGE_LIMIT,
         };
         assert!(matches!(
             dispatch(&session, &empty, 8),
@@ -689,6 +1003,7 @@ mod mode_tests {
                 session_id: None,
                 answer_ref: None,
                 limit: 50,
+                passage_limit: DEFAULT_PASSAGE_LIMIT,
             };
             f(&mut r);
             r
@@ -701,7 +1016,15 @@ mod mode_tests {
         let entity = request(CorpusMode::Entity, |r| r.entity = Some("e".into()));
         assert_eq!(
             dispatch(&entity, &view, 8).unwrap().entity,
-            Some(entity_context("e", ENTITY_HOPS, &view, 50))
+            Some(entity_context(
+                "e",
+                ENTITY_HOPS,
+                &view,
+                50,
+                DEFAULT_PASSAGE_LIMIT as usize,
+                None
+            )
+            .unwrap())
         );
         let session = request(CorpusMode::Session, |r| r.session_id = Some("s".into()));
         assert_eq!(
@@ -723,5 +1046,333 @@ mod mode_tests {
             dispatch(&bad, &view, 8),
             Err(CorpusError::Request(CorpusRequestError::LimitOutOfRange(0)))
         ));
+    }
+}
+
+#[cfg(test)]
+mod passage_tests {
+    use super::*;
+    use serde_json::{json, Map, Value};
+    use std::collections::BTreeMap;
+
+    /// A walk of three nodes around the seed `darcy`, whose mention `mr-darcy` is linked by
+    /// `owl:sameAs`, with the facts and atoms that state each edge.
+    struct Passages {
+        neighbours: Vec<WeightedNeighbour>,
+        facts: Vec<(String, String, FactLink)>,
+        atoms: BTreeMap<String, Vec<String>>,
+        nodes: BTreeMap<String, Map<String, Value>>,
+        documents: BTreeMap<String, String>,
+        seeds: Vec<String>,
+        vector_unavailable: bool,
+    }
+
+    impl CorpusView for Passages {
+        fn text_nodes(&self, _label: Option<&str>) -> Vec<TextNode> {
+            Vec::new()
+        }
+        fn neighbours(&self, _entity: &str, _hops: u32) -> Vec<WeightedNeighbour> {
+            self.neighbours.clone()
+        }
+        fn session_turns(&self, _session_id: &str) -> Vec<TurnRecord> {
+            Vec::new()
+        }
+        fn contains(&self, _node_id: &str) -> bool {
+            true
+        }
+        fn sources(&self, _node_id: &str) -> Vec<LineageHop> {
+            Vec::new()
+        }
+        fn fact_links(&self, from: &str, to: &str) -> Vec<FactLink> {
+            self.facts
+                .iter()
+                .filter(|(a, b, _)| (a == from && b == to) || (a == to && b == from))
+                .map(|(_, _, link)| link.clone())
+                .collect()
+        }
+        fn claim_atoms(&self, claim_id: &str) -> Vec<String> {
+            self.atoms.get(claim_id).cloned().unwrap_or_default()
+        }
+        fn node_properties(&self, node_id: &str) -> Option<Map<String, Value>> {
+            self.nodes.get(node_id).cloned()
+        }
+        fn document_text(&self, document_id: &str) -> Result<String, String> {
+            self.documents
+                .get(document_id)
+                .cloned()
+                .ok_or_else(|| "blob unreadable".to_string())
+        }
+        fn ranked_seeds(&self, _pattern: &str, n: usize) -> RankedSeeds {
+            RankedSeeds {
+                seeds: self.seeds.iter().take(n).cloned().collect(),
+                unavailable: if self.vector_unavailable {
+                    vec!["vector".to_string()]
+                } else {
+                    Vec::new()
+                },
+            }
+        }
+    }
+
+    fn object(value: Value) -> Map<String, Value> {
+        value.as_object().cloned().unwrap_or_default()
+    }
+
+    fn walk(id: &str, relationship: &str, via: &[&str]) -> WeightedNeighbour {
+        WeightedNeighbour {
+            node_id: id.into(),
+            relationship: relationship.into(),
+            weight: 1.0,
+            via: via.iter().map(|node| (*node).to_string()).collect(),
+        }
+    }
+
+    fn link(claim: &str, confidence: f64) -> FactLink {
+        FactLink {
+            claim_ids: vec![claim.into()],
+            confidence,
+        }
+    }
+
+    fn fixture() -> Passages {
+        let atom = |id: &str, text: &str, key: &str| {
+            object(json!({
+                "type": "KnowledgeAtom", "atom_id": id, "kind": "fact",
+                "text": text, "provenance_key": key,
+            }))
+        };
+        let mut nodes = BTreeMap::new();
+        nodes.insert(
+            "knowledge_atom:a1".to_string(),
+            atom("a1", "darcy hasFriend bingley", "doc-1#10-38"),
+        );
+        nodes.insert(
+            "knowledge_atom:a2".to_string(),
+            atom("a2", "mr-darcy marriedTo elizabeth", "doc-2#5-38"),
+        );
+        nodes.insert(
+            "knowledge_atom:a3".to_string(),
+            atom("a3", "wickham knows darcy", "doc-1#60-90"),
+        );
+        nodes.insert(
+            "candidate_claim:c2".to_string(),
+            object(json!({ "documents": ["doc-2"] })),
+        );
+        Passages {
+            neighbours: vec![
+                walk("mr-darcy", SAME_AS, &["darcy", "mr-darcy"]),
+                walk("bingley", "hasFriend", &["darcy", "bingley"]),
+                walk(
+                    "elizabeth",
+                    "marriedTo",
+                    &["darcy", "mr-darcy", "elizabeth"],
+                ),
+                walk("wickham", "knows", &["darcy", "wickham"]),
+            ],
+            facts: vec![
+                (
+                    "darcy".into(),
+                    "bingley".into(),
+                    link("candidate_claim:c1", 0.9),
+                ),
+                (
+                    "mr-darcy".into(),
+                    "elizabeth".into(),
+                    link("candidate_claim:c2", 0.6),
+                ),
+                (
+                    "wickham".into(),
+                    "darcy".into(),
+                    link("candidate_claim:c3", 0.6),
+                ),
+            ],
+            atoms: BTreeMap::from([
+                (
+                    "candidate_claim:c1".to_string(),
+                    vec!["knowledge_atom:a1".to_string()],
+                ),
+                (
+                    "candidate_claim:c2".to_string(),
+                    vec!["knowledge_atom:a2".to_string()],
+                ),
+                (
+                    "candidate_claim:c3".to_string(),
+                    vec!["knowledge_atom:a3".to_string()],
+                ),
+            ]),
+            nodes,
+            documents: BTreeMap::from([
+                (
+                    "doc-1".to_string(),
+                    format!(
+                        "{}Darcy is a friend of Bingley{}Wickham knows Darcy and Wickham",
+                        " ".repeat(10),
+                        " ".repeat(22)
+                    ),
+                ),
+                (
+                    "doc-2".to_string(),
+                    format!("{}Mr Darcy married Elizabeth Bennet", " ".repeat(5)),
+                ),
+            ]),
+            seeds: vec!["darcy".to_string()],
+            vector_unavailable: true,
+        }
+    }
+
+    fn ids(passages: &[Passage]) -> Vec<&str> {
+        passages.iter().map(|p| p.atom_id.as_str()).collect()
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R653.11
+    #[test]
+    fn entity_passages_follow_same_as_and_rank_by_pattern() {
+        let view = fixture();
+        let request = |pattern: Option<&str>, passage_limit: u32| CorpusRequest {
+            mode: CorpusMode::Entity,
+            pattern: pattern.map(str::to_string),
+            label: None,
+            entity: Some("darcy".into()),
+            session_id: None,
+            answer_ref: None,
+            limit: 50,
+            passage_limit,
+        };
+
+        // Without a pattern the passages rank by fact confidence, ties by atom id; the fact of
+        // a linked mention joins, and its `via` carries the `owl:sameAs` hop.
+        let plain = dispatch(&request(None, 10), &view, 8).unwrap();
+        let passages = plain.entity.unwrap().passages;
+        assert_eq!(ids(&passages), vec!["a1", "a2", "a3"]);
+        let linked = &passages[1];
+        assert_eq!(linked.via, vec!["darcy", "mr-darcy", "elizabeth"]);
+        assert_eq!(linked.document_id, "doc-2", "the claim's document wins");
+        assert_eq!((linked.span_start, linked.span_end), (5, 38));
+        assert_eq!(
+            linked.text, "Mr Darcy married Elizabeth Bennet",
+            "the source sentence"
+        );
+        assert_eq!(
+            linked.fact, "mr-darcy marriedTo elizabeth",
+            "the fact is apart"
+        );
+        assert_eq!(linked.derived, None);
+        assert_eq!(
+            passages[0].document_id, "doc-1",
+            "no claim node: the key's document"
+        );
+
+        // With a pattern they rank by the candidate-local BM25 of the atom text.
+        let ranked = dispatch(&request(Some("Darcy and Wickham"), 10), &view, 8).unwrap();
+        let ranked = ranked.entity.unwrap().passages;
+        assert_eq!(
+            ranked[0].atom_id, "a3",
+            "the passage that holds both names first"
+        );
+        assert_eq!(ids(&ranked).len(), 3);
+
+        // A question that names no entity seeds the walk from the one hybrid ranking.
+        let question = CorpusRequest {
+            entity: None,
+            ..request(Some("Darcy and Wickham"), 10)
+        };
+        let answered = dispatch(&question, &view, 8).unwrap();
+        assert_eq!(
+            answered.evidence.unwrap().unavailable_generators,
+            vec!["vector".to_string()],
+            "an empty semantic index is reported, the answer still ranks"
+        );
+        let seeded = answered.entity.unwrap();
+        assert_eq!(seeded.entity, "darcy");
+        assert_eq!(ids(&seeded.passages)[0], "a3");
+        let unseeded = Passages {
+            seeds: Vec::new(),
+            ..fixture()
+        };
+        let empty = dispatch(&question, &unseeded, 8).unwrap().entity.unwrap();
+        assert!(empty.entity.is_empty() && empty.passages.is_empty());
+        let bare = CorpusRequest {
+            entity: None,
+            ..request(None, 10)
+        };
+        assert_eq!(
+            dispatch(&bare, &view, 8),
+            Err(CorpusError::MissingArgument("entity"))
+        );
+
+        // The list stops at `passage_limit`; 0 returns no passage.
+        let one = dispatch(&request(Some("Darcy and Wickham"), 1), &view, 8).unwrap();
+        assert_eq!(ids(&one.entity.unwrap().passages), vec!["a3"]);
+        let none = dispatch(&request(None, 0), &view, 8).unwrap();
+        assert!(none.entity.unwrap().passages.is_empty());
+
+        // A passage the caller may not read is absent.
+        let mut hidden = fixture();
+        hidden.nodes.remove("knowledge_atom:a1");
+        let answer = dispatch(&request(None, 10), &hidden, 8).unwrap();
+        assert_eq!(ids(&answer.entity.unwrap().passages), vec!["a2", "a3"]);
+
+        // A document whose text cannot be read refuses; the fact never stands in for the span.
+        let mut unreadable = fixture();
+        unreadable.documents.remove("doc-2");
+        assert_eq!(
+            dispatch(&request(None, 10), &unreadable, 8),
+            Err(CorpusError::DocumentUnreadable {
+                document_id: "doc-2".into(),
+                reason: "blob unreadable".into(),
+            })
+        );
+
+        // The bound is checked before any mode runs.
+        assert_eq!(
+            request(None, MAX_PASSAGE_LIMIT + 1).validate(),
+            Err(CorpusRequestError::PassageLimitOutOfRange(
+                MAX_PASSAGE_LIMIT + 1
+            ))
+        );
+        assert_eq!(request(None, MAX_PASSAGE_LIMIT).validate(), Ok(()));
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R922.7
+    #[test]
+    fn passage_of_a_derived_atom_names_its_model() {
+        let mut view = fixture();
+        view.nodes.insert(
+            "knowledge_atom:a1".to_string(),
+            object(json!({
+                "type": "KnowledgeAtom", "atom_id": "a1", "kind": "fact",
+                "text": "Darcy is a friend of Bingley",
+                "provenance_key": "doc-1#unit:p3",
+                "derived": { "derivation": "ocr", "model_id": "recorded-ocr" },
+                "derived_span": { "start_char": 0, "end_char": 28 },
+            })),
+        );
+        let request = CorpusRequest {
+            mode: CorpusMode::Entity,
+            pattern: None,
+            label: None,
+            entity: Some("darcy".into()),
+            session_id: None,
+            answer_ref: None,
+            limit: 50,
+            passage_limit: 10,
+        };
+        let passages = dispatch(&request, &view, 8)
+            .unwrap()
+            .entity
+            .unwrap()
+            .passages;
+        let derived = passages.iter().find(|p| p.atom_id == "a1").unwrap();
+        assert_eq!(
+            derived.derived,
+            Some(DerivedMark {
+                derivation: "ocr".into(),
+                model_id: "recorded-ocr".into(),
+            })
+        );
+        assert_eq!(derived.document_id, "doc-1");
+        assert_eq!((derived.span_start, derived.span_end), (0, 28));
+        let extracted = passages.iter().find(|p| p.atom_id == "a2").unwrap();
+        assert_eq!(extracted.derived, None, "an extracted atom is not marked");
     }
 }

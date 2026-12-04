@@ -108,6 +108,8 @@ pub mod retrieval_arbitration;
 pub mod context_bundle;
 // MEDULLA-FEDERATED-QUERY-R653.1: serde-stable `CorpusRetrieve` request and row types.
 pub mod corpus_retrieval;
+// MEDULLA-FEDERATED-QUERY-R653.11: the caller's projected core seen through `CorpusView`.
+pub mod corpus_core_view;
 // MEDULLA-FEDERATED-QUERY-R702.2: search-task synthesis — the multi-hop clue
 // chain, the four linear shortcut detectors and the bounded refinement loop,
 // over the MEDULLA-FEDERATED-QUERY-R702.1 record types of medulla-work-types.

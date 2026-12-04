@@ -40010,6 +40010,7 @@ class CorpusRequest(BaseModel):
     label: str | None = None
     limit: Annotated[int, Field(ge=0)] = Field(default=50)
     mode: CorpusMode
+    passage_limit: Annotated[int, Field(ge=0)] = Field(default=10)
     pattern: str | None = None
     session_id: str | None = None
 

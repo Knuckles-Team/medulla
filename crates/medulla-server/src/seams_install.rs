@@ -114,6 +114,14 @@ pub fn install_state_seams(state: &ServerState) {
         medulla_server_router::dispatch::seam::DispatchSeam,
     ));
 
+    // Mention resolution reads the held graph through a port the ingest crate declares; the
+    // gateway implements it (MEDULLA-UNIFIED-DATA-PLANE-R030.6).
+    let _ = medulla_h_ingest_repository::source_ingestion::entity_resolve::bind_candidate_source(
+        std::sync::Arc::new(
+            medulla_h_graph_gateway::graph_ops::entity_resolution_source::GatewayCandidateSourceFactory,
+        ),
+    );
+
     // L3 ingest, graph, jobs, compute.
     let _ = medulla_server_ops::api::ingest::install_ingest_seam(
         &state.seams,

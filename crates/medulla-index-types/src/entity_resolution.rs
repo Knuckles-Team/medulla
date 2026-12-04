@@ -150,6 +150,128 @@ pub fn propose_links(
     proposals
 }
 
+/// The generator that found a candidate pair (MEDULLA-UNIFIED-DATA-PLANE-R030.5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CandidateGenerator {
+    /// Held nodes of a compatible class with the mention's blocking key.
+    Blocking,
+    /// The hybrid lexical ranking over names and labels.
+    FullText,
+    /// The nearest neighbours in the semantic index.
+    Vector,
+}
+
+/// One extracted mention or record to resolve against the held graph
+/// (MEDULLA-UNIFIED-DATA-PLANE-R030.5).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Mention {
+    pub label: String,
+    pub class_iri: String,
+    pub attributes: BTreeMap<String, String>,
+    pub embedding: Option<Vec<f32>>,
+    pub source_connector: String,
+}
+
+/// The evidence one candidate pair carries (MEDULLA-UNIFIED-DATA-PLANE-R030.5).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MatchFeatures {
+    /// [`token_similarity`] of the normalized labels.
+    pub name_similarity: f64,
+    /// The classes are equal or one is a subclass of the other.
+    pub class_compatible: bool,
+    /// Shared functional properties with an equal value.
+    pub attribute_agreement: u32,
+    /// Shared functional properties with a different value.
+    pub attribute_conflicts: u32,
+    /// Present when both sides are embedded.
+    pub embedding_cosine: Option<f64>,
+}
+
+/// One candidate pair of a mention and a held node, with the generators that found it, its
+/// features, its calibrated probability and its class (MEDULLA-UNIFIED-DATA-PLANE-R030.5).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ResolutionCandidate {
+    pub mention_index: usize,
+    pub node_id: String,
+    pub generators: std::collections::BTreeSet<CandidateGenerator>,
+    pub features: MatchFeatures,
+    pub probability: f64,
+    pub class: MatchClass,
+}
+
+/// Largest `entity_link.candidate_k`.
+pub const MAX_CANDIDATE_K: u64 = 200;
+
+/// A resolution setting that cannot hold.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ResolutionError {
+    /// `INVALID_ARGUMENT`: the detail names the setting.
+    InvalidArgument(String),
+}
+
+impl ResolutionError {
+    /// The wire code of the refusal.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::InvalidArgument(_) => "INVALID_ARGUMENT",
+        }
+    }
+}
+
+impl std::fmt::Display for ResolutionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self::InvalidArgument(detail) = self;
+        write!(f, "INVALID_ARGUMENT: {detail}")
+    }
+}
+
+/// The knobs of mention resolution (MEDULLA-UNIFIED-DATA-PLANE-R030.5): `entity_link.candidate_k`,
+/// `entity_link.auto_link_min`, `entity_link.match_min` and `entity_link.nonmatch_max`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ResolutionKnobs {
+    /// Nodes per generator.
+    pub candidate_k: u64,
+    /// Probability at or above which a pair links without a person.
+    pub auto_link_min: f64,
+    /// Probability at or above which a pair is a `Match`.
+    pub match_min: f64,
+    /// Probability at or below which a pair is a `NonMatch`.
+    pub nonmatch_max: f64,
+}
+
+impl ResolutionKnobs {
+    /// Refuse a setting that cannot hold: `candidate_k` outside `[1, 200]`, or an
+    /// `auto_link_min` below `match_min`, which would link a pair that is not a match.
+    pub fn validate(&self) -> Result<(), ResolutionError> {
+        if !(1..=MAX_CANDIDATE_K).contains(&self.candidate_k) {
+            return Err(ResolutionError::InvalidArgument(format!(
+                "entity_link.candidate_k {} is outside [1, {MAX_CANDIDATE_K}]",
+                self.candidate_k
+            )));
+        }
+        if self.auto_link_min < self.match_min {
+            return Err(ResolutionError::InvalidArgument(format!(
+                "entity_link.auto_link_min {} is below entity_link.match_min {}",
+                self.auto_link_min, self.match_min
+            )));
+        }
+        Ok(())
+    }
+
+    /// The class of a calibrated probability: a match at or above `match_min`, a non-match at
+    /// or below `nonmatch_max`, else ambiguous.
+    pub fn classify(&self, probability: f64) -> MatchClass {
+        if probability >= self.match_min {
+            MatchClass::Match
+        } else if probability <= self.nonmatch_max {
+            MatchClass::NonMatch
+        } else {
+            MatchClass::Ambiguous
+        }
+    }
+}
+
 /// A refused approval.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ApprovalRefusal {
@@ -473,5 +595,75 @@ mod tests {
             serde_json::from_str::<Vec<IdentityEvidence>>(&json).unwrap(),
             named
         );
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R030.5
+    #[test]
+    fn candidate_types_round_trip_and_knob_order_refuses() {
+        let mention = Mention {
+            label: "Mr. Darcy".into(),
+            class_iri: "http://example.org/Man".into(),
+            attributes: BTreeMap::from([("birthYear".into(), "1782".into())]),
+            embedding: Some(vec![0.25, -0.5]),
+            source_connector: "documents".into(),
+        };
+        let candidate = ResolutionCandidate {
+            mention_index: 3,
+            node_id: "<http://example.org/Darcy>".into(),
+            generators: [CandidateGenerator::Vector, CandidateGenerator::Blocking]
+                .into_iter()
+                .collect(),
+            features: MatchFeatures {
+                name_similarity: 0.5,
+                class_compatible: true,
+                attribute_agreement: 1,
+                attribute_conflicts: 0,
+                embedding_cosine: Some(0.75),
+            },
+            probability: 0.96,
+            class: MatchClass::Match,
+        };
+        let text = serde_json::to_string(&candidate).unwrap();
+        assert!(
+            text.contains(r#""generators":["blocking","vector"]"#),
+            "{text}"
+        );
+        assert_eq!(
+            serde_json::from_str::<ResolutionCandidate>(&text).unwrap(),
+            candidate
+        );
+        let text = serde_json::to_string(&mention).unwrap();
+        assert_eq!(serde_json::from_str::<Mention>(&text).unwrap(), mention);
+        assert!(serde_json::from_str::<CandidateGenerator>(r#""guess""#).is_err());
+
+        let knobs = ResolutionKnobs {
+            candidate_k: 20,
+            auto_link_min: 0.98,
+            match_min: 0.95,
+            nonmatch_max: 0.05,
+        };
+        assert_eq!(knobs.validate(), Ok(()));
+        assert_eq!(knobs.classify(0.96), MatchClass::Match);
+        assert_eq!(knobs.classify(0.5), MatchClass::Ambiguous);
+        assert_eq!(knobs.classify(0.05), MatchClass::NonMatch);
+        let equal = ResolutionKnobs {
+            auto_link_min: 0.95,
+            ..knobs
+        };
+        assert_eq!(equal.validate(), Ok(()), "equal is allowed");
+        let inverted = ResolutionKnobs {
+            auto_link_min: 0.94,
+            ..knobs
+        };
+        let refusal = inverted.validate().unwrap_err();
+        assert_eq!(refusal.code(), "INVALID_ARGUMENT");
+        assert!(refusal.to_string().contains("auto_link_min"), "{refusal}");
+        for candidate_k in [0, MAX_CANDIDATE_K + 1] {
+            let bad = ResolutionKnobs {
+                candidate_k,
+                ..knobs
+            };
+            assert_eq!(bad.validate().unwrap_err().code(), "INVALID_ARGUMENT");
+        }
     }
 }

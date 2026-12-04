@@ -922,6 +922,10 @@ knobs! {
     entity_link_match_min: f64 = "entity_link.match_min", F64(0.95), [0.5, 1.0], "ratio", Tunable;
     /// Calibrated probability at or below which an entity pair is a NonMatch (MEDULLA-UNIFIED-DATA-PLANE-R030).
     entity_link_nonmatch_max: f64 = "entity_link.nonmatch_max", F64(0.05), [0.0, 0.5], "ratio", Tunable;
+    /// Nodes each candidate generator returns for one mention (MEDULLA-UNIFIED-DATA-PLANE-R030.5).
+    entity_link_candidate_k: u64 = "entity_link.candidate_k", U64(20), [1, 200], "nodes", Tunable;
+    /// Calibrated probability at or above which a mention links to a held node without a person (MEDULLA-UNIFIED-DATA-PLANE-R030.5).
+    entity_link_auto_link_min: f64 = "entity_link.auto_link_min", F64(0.98), [0.9, 1.0], "ratio", Tunable;
     /// Embedding cosine at or above which a name match plus the embedding proposes a merge (MEDULLA-UNIFIED-DATA-PLANE-R030.701).
     entity_link_embedding_min: f64 = "entity_link.embedding_min", F64(0.9), [0.5, 1.0], "cosine", Tunable;
     /// Relevance below which a context source is omitted as irrelevant (MEDULLA-DECISION-ENGINE-R029.2.1).
@@ -1217,7 +1221,28 @@ pub fn load_knobs(
             error.to_string(),
         )
     })?;
+    // An `auto_link_min` below `match_min` would link a pair that is not a match
+    // (MEDULLA-UNIFIED-DATA-PLANE-R030.5).
+    resolution_knobs_from(&config).validate().map_err(|error| {
+        refusal(
+            ServerErrorCode::KnobInvalid,
+            "entity_link.auto_link_min",
+            error.to_string(),
+        )
+    })?;
     Ok(config)
+}
+
+/// The mention-resolution knobs of one config (MEDULLA-UNIFIED-DATA-PLANE-R030.5).
+pub fn resolution_knobs_from(
+    config: &KnobConfig,
+) -> medulla_index_types::entity_resolution::ResolutionKnobs {
+    medulla_index_types::entity_resolution::ResolutionKnobs {
+        candidate_k: config.entity_link_candidate_k,
+        auto_link_min: config.entity_link_auto_link_min,
+        match_min: config.entity_link_match_min,
+        nonmatch_max: config.entity_link_nonmatch_max,
+    }
 }
 
 /// The list-valued server config key naming the directories an attached SQLite file may
@@ -1981,5 +2006,33 @@ mod promotion_knob_tests {
         let loaded = resolve_all(&[], &|_| None).unwrap();
         assert_eq!(loaded.kvcache_promote_sink_blocks, 1);
         assert_eq!(loaded.kvcache_session_max_bytes, 103_079_215_104);
+    }
+}
+
+#[cfg(test)]
+mod entity_link_knob_tests {
+    use super::*;
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R030.5
+    #[test]
+    fn resolution_knobs_default_and_refuse_a_disordered_pair() {
+        let none = |_: &str| None;
+        let loaded = load_knobs(&[], none).unwrap();
+        assert_eq!(loaded.entity_link_candidate_k, 20);
+        assert_eq!(loaded.entity_link_auto_link_min, 0.98);
+        assert_eq!(resolution_knobs_from(&loaded).validate(), Ok(()));
+        for (name, bad) in [
+            ("entity_link.candidate_k", "201"),
+            ("entity_link.auto_link_min", "0.89"),
+        ] {
+            let refusal = load_knobs(&[format!("{name}={bad}")], none).unwrap_err();
+            assert_eq!(refusal.code, ServerErrorCode::KnobOutOfRange);
+            assert_eq!(refusal.knob, name);
+        }
+        // Valid alone, refused together: an auto-link below the match threshold.
+        let args = vec!["entity_link.auto_link_min=0.92".to_string()];
+        let refusal = load_knobs(&args, none).unwrap_err();
+        assert_eq!(refusal.code, ServerErrorCode::KnobInvalid);
+        assert_eq!(refusal.knob, "entity_link.auto_link_min");
     }
 }
