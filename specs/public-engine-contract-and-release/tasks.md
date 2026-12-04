@@ -196,3 +196,12 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T189 MEDULLA-CONTRACT-R074.8 The prune script removes superseded artifacts.
 - [ ] T190 MEDULLA-CONTRACT-R074.9 Hot-path proof: the measured before and after, with every test still listed.
 - [ ] T191 MEDULLA-CONTRACT-R056.14 Remove the stale sccache expectation from `profiles_match_the_standard` and its tests in build_profiles.rs, and report a finding when ci.yml, .cargo/config.toml or a build script names sccache or a linker override (hard cutover).
+- [ ] T192 MEDULLA-CONTRACT-R075 Validation runs each check once per distinct input and meets stage time budgets (rollup).
+- [ ] T193 MEDULLA-CONTRACT-R075.1 Every check declares its inputs in the check-inputs file.
+- [ ] T194 MEDULLA-CONTRACT-R075.2 The xtask crate-digest gives one digest per package closure.
+- [ ] T195 MEDULLA-CONTRACT-R075.3 Tests run only for packages whose key has no green result.
+- [ ] T196 MEDULLA-CONTRACT-R075.4 Checks that repeat inside one CI run are removed.
+- [ ] T197 MEDULLA-CONTRACT-R075.5 The ci job is split into parallel jobs.
+- [ ] T198 MEDULLA-CONTRACT-R075.6 Local stages do not repeat a check on the same files.
+- [ ] T199 MEDULLA-CONTRACT-R075.7 CI records stage times and cache hit rates and fails a stage over budget.
+- [ ] T200 MEDULLA-CONTRACT-R075.8 Hot-path proof: the measured baseline and after times.

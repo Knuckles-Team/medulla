@@ -83,3 +83,57 @@ Before and after (disk is `target/debug`; "after" is an estimate until R074.9):
 ## Open questions
 
 - Does the merged `medulla-engine` test crate compile within 6 GiB? Recommended answer: yes at opt-level 0; if R074.9 shows more, split into two binaries named `integration` and `integration_served` by file prefix and raise the R074.4 limit to 2 for that package only.
+
+## Validation pipeline: time baselines, duplicated checks and result reuse
+
+Sources: validator round logs (rounds R12 to R13: cargo timing reports, nextest summaries, phase records), `gh run view` job timings of recent `ci.yml` runs, and a read of `.config/pre-commit.yaml`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, the reusable workflows of the pipelines repository that this repository calls, and `scripts/push_gate_evidence.py`. Nothing was built or run. "Not measured" means no log or timing exists; MEDULLA-CONTRACT-R075.8 records it.
+
+Reference host classes: laptop = 8 cores, 14 GiB; validator = 64 cores, 247 GiB, warm target directory; runner = GitHub-hosted `ubuntu-24.04` or the warm self-hosted pool the `ci` job selects.
+
+### Time baselines and targets
+
+| Stage | Host class | Baseline (measured) | Target | Levers |
+|---|---|---|---|---|
+| Warm incremental pre-commit, one-crate change | laptop | not measured (no log) | at most 20 s | only touched-file hooks (already so); reuse ledger for ruff, mypy, codespell; no repeat at pre-push (R075.6) |
+| Same, pull request lint step | runner | 215 s and 498 s (two failed PR-diff runs of job "Lint, format and architecture"); 833 s on the last green main push (whole repo) | at most 120 s on a PR diff, 300 s on main | reuse ledger (R110.x of pipelines), hook-environment cache hit recorded, duplicate lint removed from `ci` (R075.4) |
+| Full test build, third-party artifacts warm | validator | 2,077 s: three nextest runs of round R13 took 1,097 s, 390 s and 590 s wall; the first had 2,397 units and 8,240 CPU-seconds, of which 502 test units are 6,124 (74 percent), 329 integration-test units 2,714 (33 percent) and 173 lib-test units 3,410 (41 percent) | at most 900 s | one integration binary per package (R074), lib tests only for affected packages (R075.3), one feature set per run |
+| Full test build, one package | laptop | not measured | `-p medulla-types` at most 5 min, `-p medulla-engine --features full` at most 20 min | R074, jobs rule R074.6 |
+| Warm full nextest run, nothing reused | validator | about 3,520 s of execution (test phase 5,599 s of round R13 minus 2,077 s build): 14,425 tests in 502 binaries, including 600 s per-test timeouts | at most 1,800 s | fewer binaries to list and spawn, bounded slow tests; none of this needs a new test filter |
+| Same, unchanged inputs | validator | no reuse exists (a full re-run) | at most 60 s | result reuse (R075.3): every affected package whose key has a green result is skipped |
+| Pre-push | laptop | not measured | at most 60 s without cargo work, at most 5 min with the affected nextest of a one-crate change | dedupe (R075.6), affected-only tests (R075.3), reuse |
+| CI critical path, code pull request | runner | job `ci` 3,668 to 6,291 s (the six longest of the last 40 green runs: 6,291 / 4,990 / 4,930 / 4,134 / 3,729 / 3,668 s); one serial job holds lint, `xtask checks`, clippy and nextest | at most 1,200 s | split `ci` into parallel jobs (R075.5), reuse, no duplicate lint (R075.4) |
+| CI critical path, spec-only pull request | runner | 264 s (job `ci` of the last green main push) | at most 240 s | unchanged scope rules |
+| CI critical path, push to main | runner | not measurable: every `ci.yml` push run of the last days was cancelled by a newer push; the dispatch run held 14 feature-build jobs at 1,116 s and still running | at most 2,700 s | same levers; the budget gate (R075.7) records the first complete run |
+
+Reading of the cargo timing report of round R13 run 1: third-party crates were warm (5 CPU-seconds), so the 2,077 s is workspace compile and link only; the longest units are `medulla-protocol-types` (120 s lib, 182 s lib test), `medulla-types` `contract_wave` (117 s), `medulla-storage` (102 s) and `medulla-wire` lib test (84 s), so the critical path alone is above 300 s and more cores do not help. Concurrency peaked at 29 of 64.
+
+### Duplication audit (every layer)
+
+Layers: L = local pre-commit stage, P = local pre-push stage, M = manual stage (`scripts/ci_parity.sh`), V = validator round, C = `ci.yml` job, LG = pipelines `medulla_light_gates.yml`, R = release workflows. "Exact" means the same inputs and the same command; "overlap" means the same sources under a different feature set or profile (different key, not skippable, listed because both compile the same crates).
+
+| Check | Runs at | Repeats | Kind | Action |
+|---|---|---|---|---|
+| ruff-check, ruff-format, mypy | L, P, M (`stages` of hooks at `.config/pre-commit.yaml:52,55,83`), LG and `ci` job on the PR diff or all files | commit then push on the same files; LG then `ci` on main | exact | drop P (R075.6); `ci` lint step only for pull requests (R075.4) |
+| pinned-reference-resolution | L, P, M (`:504`) | commit then push | exact | drop P (R075.6) |
+| Commit-stage pre-commit | LG (`--all-files` on main, diff otherwise), `ci` step "Lint the changed files" (`ci.yml:1852`) | both on a push to main | exact superset | `ci` step gets `if: github.event_name == 'pull_request'` (R075.4); `light-gates` only runs when not a pull request, so a pull request runs it once |
+| `cargo fmt --all --check` | LG step `rustfmt`, hook `rustfmt-scope` (P), validator phase `fmt` | every stage | exact on one tree | reuse ledger |
+| `cargo xtask checks` | `gates` (`ci.yml:351`), `ci` (`ci.yml:1880`), and 14 of its checks again as manual or pre-push hooks | two parallel jobs on a push to main | exact | `gates` runs it only for schedule and dispatch (R075.4); hooks reuse |
+| epistemic-operations-protocol script | hook (P), `gates` (`ci.yml:354`), `ci` whole-repo list | three places | exact | reuse ledger (parallel jobs both miss, so the second is left to reuse across runs) |
+| universal-read-rls script | hook (P), `security` (`ci.yml:238`), `ci` whole-repo list | three places | exact | reuse ledger |
+| Whole-repo scans (vulture, bumpversion, no-version-suffixes, exact-release-campaigns, persisted-mutation) | P on every push, `ci` on main (`WHOLE_REPO_HOOKS`) | re-run on untouched code each push | exact | keyed on declared inputs (R075.1): a push that touches none of the inputs is satisfied |
+| clippy | M `cargo-clippy` (full features), M `cargo-clippy-all-features`, validator phase clippy (`--workspace --all-targets --all-features`), `ci` (affected crates, default features), `quality-advisory` (workspace all-features and profiles), `clippy-release-profiles` (published-full, slim) | the same sources linted 3 to 5 times | overlap (feature sets differ) | per-package keys (R075.2); an unchanged package under the same flags is skipped |
+| tests | `ci` nextest of affected crates (transitive on main), `gates` (`cargo test` types, core, compute, all features), `gates-crates` (`cargo test --workspace`, main), `gates-variants`, `gates-facade`, the validator round (the same selection as `ci`) | default-feature tests of one crate run in `ci`, `gates-crates` and the validator | overlap and exact between `ci` and the validator | per-package keys (R075.2, R075.3) |
+| Change scope | LG `changes`, `changes` job (`ci.yml:105`), `pr-scope` job, and the scope steps inside `ci` | the diff is classified four times per run | exact | out of scope here; the per-run result is cached by key of the diff (R075.1 declares it) |
+| spec gate, spec trailers | P hook `spec`, LG `Spec status lifecycle gates` (88 s), `ci` `Spec trailers` | spec-standard runs at push and in CI | exact across stages | reuse ledger |
+| cargo-deny advisories | L (commit stage) and `security` | reads the advisory database | volatile (external state) | declared `volatile`, never reused, scoped to `Cargo.lock` changes |
+| Release workflows | `release.yml` runs `verify-release-wheels`; the tag guard (R053.7) already refuses a commit main CI did not pass | tests are not re-run at release; `medulla-release-recovery.yml:79` re-runs the tts-piper tests | exact | no change: a recovery run is an explicit operator action |
+| Pipelines reusable workflows called by this repository | `medulla_light_gates.yml`, `required-runtime.yml` (pull requests), `notify_org_site.yml`, `pages_pipeline.yml` | light gates is the only one that repeats a check of `ci` | exact | R075.4 |
+
+### Result reuse design
+
+- Question: can a stage skip a check whose inputs were already proven green?
+- Finding: `scripts/push_gate_evidence.py` already does this for clippy inside one pre-commit invocation (HMAC-protected ledger, exact selection, source, dirty diff, lockfile, toolchain and environment must match); it is deliberately per invocation and says reuse is never a coverage waiver. The pipelines `run_gate_on` (`pipelines_hooks/gate_runner.py:64`) already computes an input digest (`tree_digest`, `source_provider.py:99`) and publishes `(gate, input digest, verdict, evidence digest, duration)` records to the engine (PIPE-GATES-R004.1), so the key and a CI-trusted record already exist for the eight blocking gates; what is missing is the lookup before running, the declared per-check inputs, and a local tier.
+- Finding: GitHub's cache is exact-key keyed, saved only by a job that succeeded, and readable by a pull request from the default branch only; an entry therefore is a CI-produced green result by construction. A local tier is a directory in the git common directory (shared by every worktree, content addressed, so no write conflict).
+- Finding: two parallel jobs of one run cannot reuse each other (both miss); reuse removes repeats across stages and across runs, so same-run repeats are removed by editing the workflow (R075.4).
+- Finding (scoping): nextest has `rdeps()` filtersets, but the runs of `cargo xtask ci-affected-crates` already select owners plus reverse dependencies (and spec files that tests read) and carry per-run features and serial flags that a filterset cannot, so selection stays in the xtask and the result key is per package (R075.2).
+- Decision: the mechanism is a pipelines row (PIPE-GATES-R110); this folder holds the consumer rows R075.1 to R075.8.
