@@ -302,6 +302,8 @@ closed_error_codes! {
         ProjectionReadOnly => "PROJECTION_READ_ONLY",
         /// A SPARQL update by a caller without write access to a graph it names (MEDULLA-FEDERATED-QUERY-R707.4).
         SparqlUpdateForbidden => "SPARQL_UPDATE_FORBIDDEN",
+        /// A guarded SPARQL update whose planned graph moved before it committed; the caller retries and the retry replans (MEDULLA-FEDERATED-QUERY-R749.1).
+        SparqlUpdateBaseStale => "SPARQL_UPDATE_BASE_STALE",
         /// A graph write names a media type that is none of the six RDF media types (MEDULLA-FEDERATED-QUERY-R740.1).
         RdfMediaTypeUnsupported => "RDF_MEDIA_TYPE_UNSUPPORTED",
         /// A graph write body does not parse as its media type (MEDULLA-FEDERATED-QUERY-R740.1).

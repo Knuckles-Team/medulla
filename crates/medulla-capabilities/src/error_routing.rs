@@ -292,6 +292,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "STAGED_COMMIT_TOO_LARGE",
             "RDF_BULK_COMMIT_CLUSTERED_UNSUPPORTED",
             "RDF_BULK_COMMIT_BACKEND_UNSUPPORTED",
+            // MEDULLA-FEDERATED-QUERY-R749.1: a guarded update whose graph moved after planning.
+            "SPARQL_UPDATE_BASE_STALE",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R753.1: a stored graph above the validation triple bound.

@@ -49,6 +49,7 @@ pub struct InternalGraphCommitRequest<'a> {
     pub(crate) result: &'a ResultPayload,
     attempt_nonce: Option<Nonce>,
     strict_promotion: bool,
+    expected_source_version: Option<u64>,
 }
 
 impl<'a> InternalGraphCommitRequest<'a> {
@@ -73,7 +74,16 @@ impl<'a> InternalGraphCommitRequest<'a> {
             attempt_nonce: None,
             strict_promotion: false,
             tenant: None,
+            expected_source_version: None,
         }
+    }
+
+    /// Commit only when the graph is still at `version`, the version the write-set was planned
+    /// on. Checked under the same per-graph lane as the commit, so a concurrent writer cannot
+    /// slip between the check and the write (MEDULLA-FEDERATED-QUERY-R749.1).
+    pub fn with_expected_source_version(mut self, version: Option<u64>) -> Self {
+        self.expected_source_version = version;
+        self
     }
 
     pub fn with_attempt_nonce(mut self, attempt_nonce: Option<Nonce>) -> Self {
@@ -107,6 +117,7 @@ struct InternalGraphCommit<'a> {
     result: &'a ResultPayload,
     attempt_nonce: Option<Nonce>,
     strict_promotion: bool,
+    expected_source_version: Option<u64>,
     graph_fname: String,
 }
 
@@ -163,6 +174,7 @@ pub(super) async fn commit_internal_graph_methods_with_nonce_mode(
         result: request.result,
         attempt_nonce: request.attempt_nonce,
         strict_promotion: request.strict_promotion,
+        expected_source_version: request.expected_source_version,
         graph_fname,
     };
     match record {
@@ -332,6 +344,7 @@ async fn commit_fresh_internal_graph(
         result,
         attempt_nonce,
         strict_promotion,
+        expected_source_version,
         graph_fname,
     } = input;
     let (base_snapshot, source_version) = match persistence
@@ -344,6 +357,16 @@ async fn commit_fresh_internal_graph(
             authoritative_graph_version(persistence, &graph_fname, core).await?,
         ),
     };
+    if let Some(expected) = expected_source_version {
+        // The planner records the scope's mutation version, so that is the version compared;
+        // the snapshot's own counter is a different sequence.
+        let current = authoritative_graph_version(persistence, &graph_fname, core).await?;
+        if expected != current {
+            return Err(format!(
+                "SPARQL_UPDATE_BASE_STALE: graph '{graph}' was planned at version {expected} and is now at {current}"
+            ));
+        }
+    }
     let (row_delta, descriptor, methods, state_msgpack) =
         stage_internal_graph(base_snapshot, source_version, methods, strict_promotion)?;
     commit_prepared_internal_graph(PreparedInternalGraphCommit {

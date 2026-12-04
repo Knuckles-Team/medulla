@@ -28,6 +28,7 @@ type StagedGraphState = (
     HashMap<String, Arc<GraphCore>>,
     HashMap<String, bool>,
     HashMap<String, medulla_protocol_types::protocol::GraphType>,
+    HashMap<String, u64>,
 );
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -36,6 +37,11 @@ pub struct PlannedGraphUpdate {
     pub graph: String,
     pub graph_type: medulla_protocol_types::protocol::GraphType,
     pub existed_before: bool,
+    /// The graph version the update was planned on (`core.version()` at staging; 0 for a graph
+    /// the update creates). The commit refuses `SPARQL_UPDATE_BASE_STALE` when the graph moved
+    /// (MEDULLA-FEDERATED-QUERY-R749.1).
+    #[serde(default)]
+    pub base_version: u64,
     pub before_msgpack: Vec<u8>,
     pub after_msgpack: Vec<u8>,
 }
@@ -122,7 +128,8 @@ fn plan_detached_update(
     String,
 > {
     let parsed = medulla_rdf::update::parse_update(update_text)?;
-    let (mut before, staged_by_name, mut existed, mut graph_types) = stage_graphs(live)?;
+    let (mut before, staged_by_name, mut existed, mut graph_types, mut base_versions) =
+        stage_graphs(live)?;
     let default = staged_by_name
         .get(default_graph)
         .cloned()
@@ -133,8 +140,13 @@ fn plan_detached_update(
     let guard = medulla_server_api::icv_guard::CoreIcvGuard::routed(&store.graphs);
     let counts = medulla_rdf::update::execute(&parsed, &store, &Projection::raw(), &guard)
         .map_err(|error| error.to_string())?;
-    let planned =
-        collect_planned_updates(staged_by_name, &mut before, &mut existed, &mut graph_types)?;
+    let planned = collect_planned_updates(
+        staged_by_name,
+        &mut before,
+        &mut existed,
+        &mut graph_types,
+        &mut base_versions,
+    )?;
     Ok((planned, counts))
 }
 
@@ -144,6 +156,7 @@ fn stage_graphs(live: LiveGraphSnapshot) -> Result<StagedGraphState, String> {
     let mut staged_by_name = HashMap::new();
     let mut existed = HashMap::new();
     let mut graph_types = HashMap::new();
+    let mut base_versions = HashMap::new();
     for (name, existing) in live {
         let (graph_type, core, existed_before) = match existing {
             Some((graph_type, core)) => (graph_type, core, true),
@@ -153,6 +166,13 @@ fn stage_graphs(live: LiveGraphSnapshot) -> Result<StagedGraphState, String> {
                 false,
             ),
         };
+        // The version is read BEFORE the image, so a write landing between the two leaves a
+        // base older than the image and the commit refuses; it never accepts a newer image on
+        // an older base the other way round.
+        base_versions.insert(
+            name.clone(),
+            if existed_before { core.version() } else { 0 },
+        );
         let bytes = core.to_msgpack()?;
         let staged = Arc::new(GraphCore::from_snapshot(core.snapshot(), core.version())?);
         before.insert(name.clone(), bytes);
@@ -160,7 +180,7 @@ fn stage_graphs(live: LiveGraphSnapshot) -> Result<StagedGraphState, String> {
         graph_types.insert(name.clone(), graph_type);
         staged_by_name.insert(name, staged);
     }
-    Ok((before, staged_by_name, existed, graph_types))
+    Ok((before, staged_by_name, existed, graph_types, base_versions))
 }
 
 #[cfg(feature = "shacl")]
@@ -169,6 +189,7 @@ fn collect_planned_updates(
     before: &mut HashMap<String, Vec<u8>>,
     existed: &mut HashMap<String, bool>,
     graph_types: &mut HashMap<String, medulla_protocol_types::protocol::GraphType>,
+    base_versions: &mut HashMap<String, u64>,
 ) -> Result<Vec<PlannedGraphUpdate>, String> {
     let mut planned = Vec::new();
     for (graph, core) in staged_by_name {
@@ -179,8 +200,12 @@ fn collect_planned_updates(
         let existed_before = existed
             .remove(&graph)
             .ok_or_else(|| "SPARQL planner lost graph existence state".to_string())?;
+        let base_version = base_versions
+            .remove(&graph)
+            .ok_or_else(|| "SPARQL planner lost graph version".to_string())?;
         if !existed_before || before_msgpack != after_msgpack {
             planned.push(PlannedGraphUpdate {
+                base_version,
                 graph_type: graph_types
                     .remove(&graph)
                     .ok_or_else(|| "SPARQL planner lost graph type".to_string())?,
