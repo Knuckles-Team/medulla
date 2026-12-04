@@ -229,3 +229,36 @@ def test_types_split_is_within_budget() -> None:
     for name in moved:
         assert not (upper / "src" / name).exists(), f"{name} still sits in medulla-types"
         assert (new / "src" / name).exists(), f"{name} is missing from medulla-types-contract"
+
+
+# spec: MEDULLA-CONTRACT-R074.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R074.3")
+def test_identity_core_types_relations_split_is_within_budget() -> None:
+    """The self-contained data half of medulla-identity-core-types moved to the
+    lower crate; it must be within the 15,000-line budget and dependency-direction
+    free. The upper crate stays above the 15,000-line cap: the inherent-impl wall
+    (orphan rule) blocks the whole 17-file store move, so the split is partial and
+    that is recorded honestly in the commit and PR."""
+    _assert_split(["medulla-identity-core-types-relations"], budget=15_000)
+    new = REPO / "crates" / "medulla-identity-core-types-relations"
+    upper = REPO / "crates" / "medulla-identity-core-types"
+    # No upward edge: the new crate never names the crate that held it.
+    assert 'medulla-identity-core-types"' not in (new / "Cargo.toml").read_text()
+    for source in new.rglob("*.rs"):
+        assert "medulla_identity_core_types::" not in source.read_text(), source
+    # The moved paths are gone from the upper crate; the new crate owns them.
+    moved = [
+        "authority.rs",
+        "authority",
+        "authority_audit.rs",
+        "credential_receipt.rs",
+        "source_coverage.rs",
+        "tenancy.rs",
+        "segment.rs",
+        "denials.rs",
+    ]
+    for name in moved:
+        assert not (upper / "src" / name).exists(), f"{name} still sits in medulla-identity-core-types"
+        assert (new / "src" / name).exists(), f"{name} is missing from medulla-identity-core-types-relations"
+    assert not (upper / "src" / "identity" / "segment.rs").exists()
+    assert not (upper / "src" / "identity" / "denials.rs").exists()

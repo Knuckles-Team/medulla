@@ -64,6 +64,7 @@ medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }

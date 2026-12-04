@@ -5,7 +5,7 @@ name = "medulla-identity-core-types"
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Issuer, principal, scope, tenancy, ACL and authority types"
+description = "medulla-engine: Issuer, principal, scope, ACL and identity-store types"
 license = "MIT"
 publish = false
 
@@ -16,6 +16,7 @@ path = "src/lib.rs"
 [dependencies]
 medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0"
 thiserror = "2.0"
@@ -27,7 +28,7 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 [features]
 wire-contract = ["medulla-types/wire-contract"]
 wire-complete = ["wire-contract"]
-contract-schema = ["dep:schemars", "medulla-types/contract-schema"]
+contract-schema = ["dep:schemars", "medulla-types/contract-schema", "medulla-identity-core-types-relations/contract-schema"]
 test-support = ["medulla-types/test-support"]
 
 [dev-dependencies]

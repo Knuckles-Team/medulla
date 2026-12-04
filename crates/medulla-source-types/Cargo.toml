@@ -15,6 +15,7 @@ path = "src/lib.rs"
 medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-types = { path = "../medulla-types" }
 medulla-ingestion-types = { path = "../medulla-ingestion-types" }
 medulla-query-types = { path = "../medulla-query-types" }

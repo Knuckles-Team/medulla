@@ -200,7 +200,7 @@ fn incident_audit_line(method: &Method) -> Option<String> {
         }
         // MEDULLA-IDENTITY-R753: the line names the client and the connector, never a secret.
         Method::CredentialReceipt { op } => {
-            let medulla_identity_core_types::credential_receipt::CredentialReceiptOp::Record {
+            let medulla_identity_core_types_relations::credential_receipt::CredentialReceiptOp::Record {
                 receipt,
             } = op.as_ref();
             Some(format!(

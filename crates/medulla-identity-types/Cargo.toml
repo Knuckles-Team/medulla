@@ -23,6 +23,7 @@ hex = "0.4"
 schemars = { version = "1.2.3", optional = true }
 
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]

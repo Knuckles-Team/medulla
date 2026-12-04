@@ -43,12 +43,12 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 use {
-    medulla_identity_core_types::authority::AuthorityContext,
-    medulla_identity_core_types::authority::AuthorityScope,
-    medulla_identity_core_types::authority::NonceReplayKey,
-    medulla_identity_core_types::authority::OperationReplayIdentity,
-    medulla_identity_core_types::authority::AUTHORITY_CONTEXT_SCHEMA_V1,
-    medulla_identity_core_types::authority::AUTHORITY_PROTOCOL_V1,
+    medulla_identity_core_types_relations::authority::AuthorityContext,
+    medulla_identity_core_types_relations::authority::AuthorityScope,
+    medulla_identity_core_types_relations::authority::NonceReplayKey,
+    medulla_identity_core_types_relations::authority::OperationReplayIdentity,
+    medulla_identity_core_types_relations::authority::AUTHORITY_CONTEXT_SCHEMA_V1,
+    medulla_identity_core_types_relations::authority::AUTHORITY_PROTOCOL_V1,
 };
 
 /// One `cas_blobs` owner-row key.

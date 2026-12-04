@@ -21,7 +21,7 @@ This spec adds identity, scope and metadata types to the engine. Types marked ne
 
 ### Knowledge unit and sharing
 
-- Fields: `KnowledgeUnit { id, owner, version, supersedes, access_labels, share_scope }`, `ShareScope { private, placement, tenant }`, `UnitPrincipal` (exist, `crates/medulla-identity-core-types/src/identity/segment.rs`); payload structs `ShareGrant { node_id, scope, commons, grantees }` and `ShareRevoke { node_id }` (`MEDULLA-IDENTITY-R023.13.1`) carried by the variants `RbacAdminOp::ShareGrant(ShareGrant)` and `RbacAdminOp::ShareRevoke(ShareRevoke)` (`MEDULLA-IDENTITY-R023.13.3`), all in `crates/medulla-identity-core-types/src/acl.rs`.
+- Fields: `KnowledgeUnit { id, owner, version, supersedes, access_labels, share_scope }`, `ShareScope { private, placement, tenant }`, `UnitPrincipal` (exist, `crates/medulla-identity-core-types-relations/src/segment.rs`); payload structs `ShareGrant { node_id, scope, commons, grantees }` and `ShareRevoke { node_id }` (`MEDULLA-IDENTITY-R023.13.1`) carried by the variants `RbacAdminOp::ShareGrant(ShareGrant)` and `RbacAdminOp::ShareRevoke(ShareRevoke)` (`MEDULLA-IDENTITY-R023.13.3`), all in `crates/medulla-identity-core-types/src/acl.rs`.
 - Rule: `private` and `commons = true` take no grantees (`commons = true` requires `scope = tenant`); `placement` is refused; `grantees` holds at most 64 ids; node keys are `_owner_id`, `_shared_scope`, `_grants`, `_commons_copy`.
 
 ### Typed principal metadata
@@ -31,7 +31,7 @@ This spec adds identity, scope and metadata types to the engine. Types marked ne
 
 ### Tenancy
 
-- Fields: `TenantParent`, `AccessibleGraphs`, `Marking`, `ReadAudit`, `OwnershipClaim`, `ClaimPreview`, `TenantPredicate` (exist, `crates/medulla-identity-core-types/src/tenancy.rs`).
+- Fields: `TenantParent`, `AccessibleGraphs`, `Marking`, `ReadAudit`, `OwnershipClaim`, `ClaimPreview`, `TenantPredicate` (exist, `crates/medulla-identity-core-types-relations/src/tenancy.rs`).
 - Rule: identifiers are validated at construction; an unscopable query is refused.
 
 ### Ownership plan

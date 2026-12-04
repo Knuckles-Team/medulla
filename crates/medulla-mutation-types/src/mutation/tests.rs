@@ -14,15 +14,15 @@ use medulla_types_contract::contract::{
 };
 use medulla_types_contract::{contract::ActorId, contract::AudienceId, contract::BoundedVec, contract::Digest256, contract::Ed25519Signature, contract::IdempotencyKey, contract::MethodId, contract::Nonce, contract::OpaqueId, contract::PolicyRevision, contract::ProtocolId, contract::RecordBytes, contract::ResourceId, contract::SchemaId, contract::TenantId, contract::UtcUnixNanos, contract::MAX_MUTATION_EFFECTS, contract::MAX_MUTATION_ENVELOPE_BYTES, contract::MAX_OUTBOX_INTENTS, contract::MAX_SCOPE_COMPONENTS};
 use {
-    medulla_identity_core_types::authority::AuthorityContext,
-    medulla_identity_core_types::authority::AuthorityScope,
-    medulla_identity_core_types::authority::NonceReplayKey,
-    medulla_identity_core_types::authority::OperationReplayIdentity,
-    medulla_identity_core_types::authority::ReplayReceipt,
-    medulla_identity_core_types::authority::SignedAuthorityEnvelopeEvidence,
-    medulla_identity_core_types::authority::VerifiedAuthority,
-    medulla_identity_core_types::authority::AUTHORITY_CONTEXT_SCHEMA_V1,
-    medulla_identity_core_types::authority::AUTHORITY_PROTOCOL_V1,
+    medulla_identity_core_types_relations::authority::AuthorityContext,
+    medulla_identity_core_types_relations::authority::AuthorityScope,
+    medulla_identity_core_types_relations::authority::NonceReplayKey,
+    medulla_identity_core_types_relations::authority::OperationReplayIdentity,
+    medulla_identity_core_types_relations::authority::ReplayReceipt,
+    medulla_identity_core_types_relations::authority::SignedAuthorityEnvelopeEvidence,
+    medulla_identity_core_types_relations::authority::VerifiedAuthority,
+    medulla_identity_core_types_relations::authority::AUTHORITY_CONTEXT_SCHEMA_V1,
+    medulla_identity_core_types_relations::authority::AUTHORITY_PROTOCOL_V1,
 };
 
 fn digest(byte: u8) -> Digest256 {

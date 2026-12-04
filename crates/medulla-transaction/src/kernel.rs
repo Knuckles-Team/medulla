@@ -24,8 +24,8 @@ use medulla_storage::{
 };
 use std::collections::BTreeSet;
 use {
-    medulla_identity_core_types::authority::NonceReplayKey,
-    medulla_identity_core_types::authority::OperationReplayIdentity,
+    medulla_identity_core_types_relations::authority::NonceReplayKey,
+    medulla_identity_core_types_relations::authority::OperationReplayIdentity,
 };
 
 mod outbox;

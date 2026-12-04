@@ -31,8 +31,8 @@ use medulla_storage::{
 };
 use medulla_types_contract::contract::Digest256;
 use {
-    medulla_identity_core_types::authority::NonceReplayKey,
-    medulla_identity_core_types::authority::OperationReplayIdentity,
+    medulla_identity_core_types_relations::authority::NonceReplayKey,
+    medulla_identity_core_types_relations::authority::OperationReplayIdentity,
 };
 
 /// The one durable replay decision for one proposed attempt.

@@ -438,6 +438,7 @@ duckdb = { version = "=1.10506.1", default-features = false, optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [dev-dependencies]
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-compute = { path = "../medulla-compute", features = ["test-support"] }
 medulla-federation = { path = "../medulla-federation", features = ["test-support"] }
 medulla-exec = { path = "../medulla-exec", features = ["test-support"] }

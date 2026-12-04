@@ -48,6 +48,7 @@ medulla-stream = { path = "../medulla-stream" }
 medulla-tables = { path = "../medulla-tables", optional = true }
 medulla-types = { path = "../medulla-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 rmp-serde = "1.3"
