@@ -213,9 +213,43 @@ pub fn response_to_gateway_result(
     }
 }
 
+/// The refusal of an `IcvConfigure` whose target graph is not the request graph
+/// (MEDULLA-UNIFIED-DATA-PLANE-R795.1), or `None` when the target may be configured.
+///
+/// The caller must hold the `graph:admin` scope; its refusal names the scope. A target
+/// that does not exist is refused `ACCESS_DENIED` and names no graph. Write access to the
+/// target is then checked by the dispatch of the retargeted request, never against the
+/// request graph.
+pub fn icv_target_refusal(has_graph_admin: bool, target_exists: bool) -> Option<&'static str> {
+    if !has_graph_admin {
+        return Some("ACCESS_DENIED: IcvConfigure on another graph requires graph:admin");
+    }
+    if !target_exists {
+        return Some("ACCESS_DENIED: the target graph is not available to this principal");
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_target_graph_is_configured_only_with_graph_admin_and_write_access() {
+        // No scope: refused, naming the scope, whether or not the graph exists.
+        for exists in [true, false] {
+            let refusal = icv_target_refusal(false, exists).expect("no scope refuses");
+            assert!(refusal.starts_with("ACCESS_DENIED"));
+            assert!(refusal.contains("graph:admin"));
+        }
+        // Scope but no such graph (or no write access, which the retargeted dispatch
+        // refuses with the same code): refused, naming nothing.
+        let missing = icv_target_refusal(true, false).expect("a missing target refuses");
+        assert!(missing.starts_with("ACCESS_DENIED"));
+        assert!(!missing.contains("graph:admin"));
+        // Scope and an existing target: accepted.
+        assert_eq!(icv_target_refusal(true, true), None);
+    }
 
     #[test]
     fn validated_public_batch_has_a_deterministic_prepublish_result() {

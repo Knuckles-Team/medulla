@@ -330,13 +330,38 @@ async fn dispatch_request_method_inner(
     authority: DispatchAuthority,
 ) -> Response {
     let method = analytical_query_job(req.method, &req.graph, verified_context);
+    // MEDULLA-UNIFIED-DATA-PLANE-R795.1: an `IcvConfigure` that names another graph is
+    // dispatched against that graph, so its write access is checked for the target and
+    // the configure equality rule holds by construction.
+    let mut retargeted: Option<String> = None;
+    if let Method::IcvConfigure {
+        graph: Some(target),
+        ..
+    } = &method
+    {
+        if *target != req.graph {
+            let admin = verified_context.allows_method("graph:admin", true);
+            let exists = if admin {
+                medulla_server_api::api::reentry::ensure_graph_resident(state, target).await;
+                state.read().await.registry.exists(target)
+            } else {
+                false
+            };
+            if let Some(refusal) =
+                medulla_server_mutation::mutation::icv_target_refusal(admin, exists)
+            {
+                return Response::err(req.id, refusal);
+            }
+            retargeted = Some(target.clone());
+        }
+    }
     // Every counted write names its verified principal to the durable commit it makes
     // (MEDULLA-IDENTITY-R700.7), whichever plane handles it: graph, change-envelope and
     // cross-modal commits all read the scope where they commit.
     let counts_as_write = medulla_server_auth::access::requires_write(&method);
     let req = DispatchHeader {
         id: req.id,
-        graph: req.graph,
+        graph: retargeted.unwrap_or(req.graph),
         agent_id: req.agent_id,
     };
     let dispatch = async {
