@@ -10286,6 +10286,7 @@ name = "medulla-wire-msg"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "bytes",
  "cyclonedds",
  "dust_dds",
  "futures",

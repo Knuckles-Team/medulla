@@ -403,15 +403,21 @@ impl KvCacheStore {
     /// The block under `hash`; a durable page-in whose digest differs from the digest
     /// recorded at first write refuses with its tier error (MEDULLA-DURABLE-KERNEL-R083.8).
     /// `neighbors` are the graph neighbours the request read (MEDULLA-DURABLE-KERNEL-R083.6).
-    fn get(&self, hash: &str, neighbors: &[String]) -> Result<Option<Vec<u8>>, KvTierError> {
+    fn get(&self, hash: &str, neighbors: &[String]) -> Result<Option<bytes::Bytes>, KvTierError> {
         #[cfg(feature = "kv")]
         if let Some(durable) = &self.durable {
+            // The response body owns the stored block's refcount: no copy of the bytes.
             return durable
                 .fetch_with_neighbors(hash, neighbors)
-                .map(|found| found.map(|block| block.to_vec()));
+                .map(|found| found.map(bytes::Bytes::from_owner));
         }
         let _ = neighbors;
-        Ok(self.index.lock().unwrap().get_block(hash))
+        Ok(self
+            .index
+            .lock()
+            .unwrap()
+            .get_block(hash)
+            .map(bytes::Bytes::from))
     }
 
     /// Store `block` under `hash`, stamped with the [`DataVersion`] it was `derived_at`
@@ -793,16 +799,16 @@ impl PartialEq<&str> for ReplyStatus {
 struct KvResponse {
     status: ReplyStatus,
     content_type: &'static str,
-    body: Vec<u8>,
+    body: bytes::Bytes,
     head_only: bool,
 }
 
 impl KvResponse {
-    fn bytes(status: ReplyStatus, body: Vec<u8>) -> Self {
+    fn bytes(status: ReplyStatus, body: impl Into<bytes::Bytes>) -> Self {
         KvResponse {
             status,
             content_type: "application/octet-stream",
-            body,
+            body: body.into(),
             head_only: false,
         }
     }
@@ -810,7 +816,7 @@ impl KvResponse {
         KvResponse {
             status,
             content_type: "application/json",
-            body: body.into_bytes(),
+            body: body.into(),
             head_only: false,
         }
     }
@@ -818,7 +824,7 @@ impl KvResponse {
         KvResponse {
             status,
             content_type: "application/octet-stream",
-            body: Vec::new(),
+            body: bytes::Bytes::new(),
             head_only: false,
         }
     }
@@ -1718,7 +1724,7 @@ mod tests {
         assert_eq!(put.status, "201 Created");
         let get = handle_authorized(&s, &req("GET", "/kv/ctx", b"", &[]));
         assert_eq!(get.status, "200 OK");
-        assert_eq!(get.body, b"ctx-v5");
+        assert_eq!(&get.body[..], b"ctx-v5");
 
         // A graph write bumps the surface's data version ⇒ v5 context is stale ⇒ 404.
         assert_eq!(
@@ -1749,7 +1755,7 @@ mod tests {
         );
         assert_eq!(put.status, "201 Created");
         let get = handle_authorized(&s, &req("GET", "/kv/ctx", b"", &[]));
-        assert_eq!(get.body, b"ctx-v6", "fresh context served");
+        assert_eq!(&get.body[..], b"ctx-v6", "fresh context served");
     }
 
     /// CONCEPT:MEDULLA-KG.storage.content-addressed-put — a PUT WITHOUT the version header is a pure content-addressed page
@@ -1768,7 +1774,7 @@ mod tests {
             get.status, "200 OK",
             "agnostic page immune to version bumps"
         );
-        assert_eq!(get.body, b"kv-bytes");
+        assert_eq!(&get.body[..], b"kv-bytes");
     }
 
     /// CONCEPT:MEDULLA-KG.storage.content-addressed-put — `GET /kv/version` reports tracking state, and a bad version path

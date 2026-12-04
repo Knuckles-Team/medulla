@@ -44,6 +44,12 @@ impl Deref for SharedBlock {
     }
 }
 
+impl AsRef<[u8]> for SharedBlock {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
 impl PartialEq<Vec<u8>> for SharedBlock {
     fn eq(&self, other: &Vec<u8>) -> bool {
         *self.0 == **other
