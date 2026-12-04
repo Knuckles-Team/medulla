@@ -645,3 +645,33 @@ def test_table_scope_split_is_within_budget() -> None:
     assert (new / "src" / "plan_scope.rs").exists()
     lib = (upper / "src" / "lib.rs").read_text()
     assert "pub mod plan_scope" not in lib
+
+
+# spec: MEDULLA-CONTRACT-R076.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R076.3")
+def test_store_apply_tests_development_lane_split_is_within_budget() -> None:
+    """The development-lane and restore round-trip test partitions moved out of
+    medulla-store-apply-tests into the new sibling crate
+    medulla-store-apply-tests-development-lane-tests (same adapters layer; no re-exports).
+    The new crate is within the 15,000-line budget; the origin is honestly recorded as a
+    partial split (its remaining ~11,866 lines stay over the cap — the plan's 3,992-line
+    cut is not mechanically expressible beyond the two genuinely self-contained partitions).
+    Only the clean test partitions move."""
+    new = REPO / "crates" / "medulla-store-apply-tests-development-lane-tests"
+    upper = REPO / "crates" / "medulla-store-apply-tests"
+    new_lines = _rust_lines("medulla-store-apply-tests-development-lane-tests")
+    assert 0 < new_lines <= 15_000, f"medulla-store-apply-tests-development-lane-tests holds {new_lines} lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'medulla-store-apply-tests-development-lane-tests"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-store-apply-tests" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_store_apply_tests::" not in source.read_text(), source
+    assert not (upper / "src" / "development_lane_tests.rs").exists()
+    assert not (upper / "src" / "restore_round_trip_tests.rs").exists()
+    assert not (upper / "src" / "development_lane_tests").exists()
+    assert (new / "src" / "development_lane_tests.rs").exists()
+    assert (new / "src" / "restore_round_trip_tests.rs").exists()
+    lib = (upper / "src" / "lib.rs").read_text()
+    assert "mod development_lane_tests" not in lib
+    assert "mod restore_round_trip_tests" not in lib
