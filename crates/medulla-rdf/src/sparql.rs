@@ -183,6 +183,47 @@ impl Projection {
         self.type_object_iri(ty)
     }
 
+    /// Every `rdf:type` object one node blob asserts or entails: its own `type`/`node_type`
+    /// first, then each class a reasoning pass recorded under `inferred_types`.
+    pub fn node_type_objects(
+        &self,
+        node_key: &str,
+        obj: &serde_json::Map<String, serde_json::Value>,
+    ) -> Vec<String> {
+        let own = obj
+            .get("type")
+            .or_else(|| obj.get("node_type"))
+            .and_then(|x| x.as_str());
+        let entailed = obj
+            .get(medulla_graph_core::inference_keys::INFERRED_TYPES_KEY)
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str);
+        own.into_iter()
+            .chain(entailed)
+            .filter_map(|ty| self.node_type_iri(node_key, ty))
+            .collect()
+    }
+
+    /// The `(predicate IRI, object node)` pairs one node blob entails over a pair the graph
+    /// already connects (see `medulla_graph_core::inference_keys::INFERRED_LINKS_KEY`).
+    pub fn node_entailed_links(
+        &self,
+        obj: &serde_json::Map<String, serde_json::Value>,
+    ) -> Vec<(String, String)> {
+        obj.get(medulla_graph_core::inference_keys::INFERRED_LINKS_KEY)
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|link| {
+                let predicate = link.get("predicate")?.as_str()?;
+                let object = link.get("object")?.as_str()?;
+                Some((self.pred_iri(predicate), self.node_iri(object)))
+            })
+            .collect()
+    }
+
     pub fn type_object_iri(&self, ty: &str) -> Option<String> {
         let base = self.base_iri.as_ref()?;
         let local = if self.camel_type {

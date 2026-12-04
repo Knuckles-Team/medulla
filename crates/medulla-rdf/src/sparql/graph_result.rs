@@ -167,18 +167,15 @@ pub(super) fn push_node_triples_terms(
         };
         let Some(obj) = v.as_object() else { continue };
         let subj_iri = proj.node_iri(id);
-        if let Some(ty) = obj
-            .get("type")
-            .or_else(|| obj.get("node_type"))
-            .and_then(|x| x.as_str())
-        {
-            if let Some(type_obj) = proj.node_type_iri(id, ty) {
-                out.push((
-                    subj_iri.clone(),
-                    RDF_TYPE_IRI.to_string(),
-                    Binding::from_node_key(&type_obj),
-                ));
-            }
+        for type_obj in proj.node_type_objects(id, obj) {
+            out.push((
+                subj_iri.clone(),
+                RDF_TYPE_IRI.to_string(),
+                Binding::from_node_key(&type_obj),
+            ));
+        }
+        for (predicate, object) in proj.node_entailed_links(obj) {
+            out.push((subj_iri.clone(), predicate, Binding::from_node_key(&object)));
         }
         for (k, cell) in literal_cells(obj) {
             if let Some(lit_val) = Binding::from_cell(cell) {
