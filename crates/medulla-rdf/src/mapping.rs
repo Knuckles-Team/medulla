@@ -201,7 +201,9 @@ mod parsing;
 mod serialization;
 
 pub use canonical::{quad_set_key, triple_set_key};
-pub use lowering::{load_triples, lower_triples, register_named_graph, LoweredTripleGraph};
+pub use lowering::{
+    load_triples, lower_triples, register_named_graph, triples_to_methods, LoweredTripleGraph,
+};
 #[cfg(feature = "json-ld")]
 pub use parsing::parse_jsonld;
 pub use parsing::{
@@ -215,7 +217,8 @@ pub use serialization::to_jsonld;
 #[cfg(feature = "rdf-xml")]
 pub use serialization::to_rdfxml;
 pub use serialization::{
-    export_triples, export_view_triples, is_rdf_term, to_nquads, to_ntriples, to_trig, to_turtle,
+    export_focus_triples, export_triples, export_view_triples, is_rdf_term, to_nquads, to_ntriples,
+    to_trig, to_turtle,
 };
 
 #[cfg(feature = "sparql")]

@@ -160,6 +160,11 @@ pub struct ProposalSubmission {
     pub proposal: medulla_ingestion_types::ontology_proposal::OntologyProposal,
     #[serde(default)]
     pub observed_terms: Vec<String>,
+    /// The sample the proposal was induced from (MEDULLA-INGEST-WORKER-R002.16); the engine
+    /// links the proposal to it by a `sampled_from` edge and refuses `SAMPLE_UNKNOWN` for a
+    /// sample it does not hold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sample_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

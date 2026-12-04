@@ -126,6 +126,11 @@ pub struct PreparedSourceIngestion {
     /// Per-unit outcomes and links of a `facts` batch (R701.5, R701.7); empty for every
     /// other kind.
     facts: medulla_ingestion_types::extracted_fact::FactReport,
+    /// The nodes whose entailments the receipt counts after the commit (R921.6).
+    entailment_focus: Vec<String>,
+    /// The chunks of the documents this batch stored as originals, each `chunk:<document id>:<ordinal>`
+    /// (MEDULLA-INGEST-WORKER-R921.4); empty for every other kind.
+    new_chunks: Vec<String>,
     /// Counts of an `access` batch (R902.5); `None` for every other kind.
     access: Option<medulla_ingestion_types::source_governance::AccessReport>,
     /// Evidence of an `enumeration` batch (R903.5); `None` for every other kind.
@@ -564,6 +569,7 @@ pub async fn prepare(
     let (atoms_emitted, atoms_refused) = documents::atom_counts(&dedup.documents);
     let chunk_report = documents::chunk_report(&dedup.documents);
     let visual = documents::visual_report(&dedup.documents);
+    let new_chunks = documents::new_chunk_ids(&dedup.documents);
     let reconciliation = reconcile_batch(
         &ctx,
         batch,
@@ -810,6 +816,8 @@ pub async fn prepare(
         },
         visual,
         facts: Default::default(),
+        entailment_focus: Vec::new(),
+        new_chunks,
         access: None,
         reconcile: None,
         containers: None,
@@ -858,6 +866,7 @@ async fn prepare_extension_batch(
     > = BTreeMap::new();
     let mut access = None;
     let mut fact_report = medulla_ingestion_types::extracted_fact::FactReport::default();
+    let mut entailment_focus: Vec<String> = Vec::new();
     #[allow(unused_mut)]
     let mut reconcile: Option<medulla_ingestion_types::source_governance::ReconcileReport> = None;
     let mut transcript_receipt: Option<medulla_source_types::source_transcript::TranscriptReceipt> =
@@ -994,8 +1003,29 @@ async fn prepare_extension_batch(
         }
         Some(SourceBatchExtension::Proposals(items)) => {
             let knobs = medulla_server_api::knob_config::knobs();
+            let submissions = proposals::decode_proposals(items.as_slice())?;
+            // A proposal names only a sample this graph holds; another tenant's sample is as
+            // unknown as an absent one (MEDULLA-INGEST-WORKER-R002.15).
+            for sample_id in submissions.iter().filter_map(|s| s.sample_id.as_deref()) {
+                let held = ctx
+                    .core
+                    .get_node_properties(&medulla_ingestion_types::ontology_sample::sample_node_id(
+                        sample_id,
+                    ))
+                    .and_then(|blob| medulla_types::msgpack::decode_property_value(&blob).ok())
+                    .is_some_and(|node| {
+                        node.get("tenant").and_then(serde_json::Value::as_str)
+                            == Some(ctx.tenant_scope)
+                    });
+                if !held {
+                    return Err(format!(
+                        "{}: no sample {sample_id}",
+                        medulla_types::contract::ServerErrorCode::SampleUnknown.as_str()
+                    ));
+                }
+            }
             let admission = proposals::admit_proposals(
-                &proposals::decode_proposals(items.as_slice())?,
+                &submissions,
                 &medulla_ingestion_types::ontology_proposal::ProposalThresholds {
                     min_coverage: knobs.ingest_proposal_min_coverage,
                     max_redundancy: knobs.ingest_proposal_max_redundancy,
@@ -1032,10 +1062,10 @@ async fn prepare_extension_batch(
             }
             methods.extend(admission.methods);
         }
-        Some(SourceBatchExtension::Facts(items)) => {
+        Some(SourceBatchExtension::Facts(body)) => {
             // Prose facts ground against the graph's compiled ontology and commit as
             // candidate claims and fact atoms (MEDULLA-INGEST-WORKER-R701.3).
-            let decoded = facts::decode_facts(items.as_slice())?;
+            let decoded = facts::decode_facts(body)?;
             let facts_scope = facts::chunk_facts_scope(ctx.verified);
             let cache =
                 facts::grounding_cache(&ctx.schema_sources, ctx.subclass_closure.as_deref())?;
@@ -1060,18 +1090,76 @@ async fn prepare_extension_batch(
                 &facts::held_pair_ids(&facts_scope, &decoded)?,
             )
             .await?;
-            let admission = facts::admit_facts(
-                &facts_scope,
-                &decoded,
-                &cache,
-                &held,
-                &held_pairs,
-                medulla_server_api::knob_config::knobs().ingest_link_min_shared_mentions,
-                chunk.as_ref(),
-            )?;
+            let min_shared =
+                medulla_server_api::knob_config::knobs().ingest_link_min_shared_mentions;
+            let admission = if decoded.batch.admission
+                == medulla_ingestion_types::extracted_fact::AdmissionMode::Ontology
+            {
+                // The ontology is read before any fact is looked at: a graph with none refuses
+                // the whole batch (MEDULLA-INGEST-WORKER-R921.5).
+                let staged = decoded.batch.staging.as_ref().and_then(|_| {
+                    ctx.core
+                        .get_node_properties(facts::STAGING_ONTOLOGY_NODE)
+                        .and_then(|blob| medulla_types::msgpack::decode_property_value(&blob).ok())
+                });
+                if decoded.batch.staging.is_some() && staged.is_none() {
+                    return Err(format!(
+                        "{}: the staging graph holds no proposal",
+                        medulla_types::contract::ServerErrorCode::OntologyNotAdmitted.as_str()
+                    ));
+                }
+                let inputs = facts::ontology_inputs(&ctx.schema_sources, staged.as_ref())?;
+                let provenance = decoded.batch.provenance.as_ref().ok_or_else(|| {
+                    "EXTRACTION_PROVENANCE_MISSING: an Ontology batch carries provenance"
+                        .to_string()
+                })?;
+                let knobs = medulla_server_api::knob_config::knobs();
+                let focus = |iris: &[String]| facts::focus_reader(&ctx.core, iris);
+                let labels = medulla_h_ingest_repository::source_ingestion::ontology_admission::LabelResolver::new(&facts_scope);
+                let resolve = |class: &str, label: &str| labels.resolve(class, label);
+                let admit = facts::OntologyAdmit {
+                    graph: ctx.graph_name,
+                    context: medulla_h_ingest_repository::source_ingestion::ontology_admission::OntologyContext {
+                        tenant: &facts_scope,
+                        ontology: &inputs.ontology,
+                        vocabulary: &inputs.vocabulary,
+                        policy: inputs.policy.as_ref(),
+                        focus: &focus,
+                        resolve: &resolve,
+                        max_rounds: u32::try_from(knobs.ingest_admission_max_rounds)
+                            .unwrap_or(u32::MAX),
+                        reasoning_steps: knobs.ingest_admission_reasoning_steps,
+                    },
+                    provenance,
+                    core: &ctx.core,
+                };
+                facts::admit_ontology_facts(
+                    &facts_scope,
+                    &decoded,
+                    &admit,
+                    &facts::GroundingInputs {
+                        cache: &cache,
+                        held: &held,
+                        held_pairs: &held_pairs,
+                        min_shared,
+                        chunk: chunk.as_ref(),
+                    },
+                )?
+            } else {
+                facts::admit_facts(
+                    &facts_scope,
+                    &decoded,
+                    &cache,
+                    &held,
+                    &held_pairs,
+                    min_shared,
+                    chunk.as_ref(),
+                )?
+            };
             for node_id in &admission.node_ids {
                 policies.push(policy(node_id, ctx.tenant_scope, &policy_subject, 0));
             }
+            entailment_focus = admission.entailment_focus;
             fact_report = admission.report;
             methods.extend(admission.methods);
         }
@@ -1260,6 +1348,8 @@ async fn prepare_extension_batch(
         visual: Vec::new(),
         papers: Default::default(),
         facts: fact_report,
+        entailment_focus,
+        new_chunks: Vec::new(),
         access,
         reconcile,
         containers: container_report,
@@ -3718,6 +3808,27 @@ pub fn finish(_prepared: PreparedSourceIngestion, response: Response) -> Respons
 }
 
 #[cfg(all(feature = "redb", feature = "blob"))]
+impl PreparedSourceIngestion {
+    /// The nodes whose stored entailments the receipt counts (MEDULLA-INGEST-WORKER-R921.6).
+    pub fn entailment_focus(&self) -> &[String] {
+        &self.entailment_focus
+    }
+
+    /// The chunks of the documents the batch stored as originals (MEDULLA-INGEST-WORKER-R921.4).
+    pub fn new_chunks(&self) -> &[String] {
+        &self.new_chunks
+    }
+
+    /// Record the entailments of the batch's focus nodes on the receipt: the count after the
+    /// commit, or `0` and `pending` while the graph's entailments are stale
+    /// (MEDULLA-INGEST-WORKER-R921.8).
+    pub fn record_entailments(&mut self, entailed: u64, pending: bool) {
+        self.facts.admission.entailed = entailed;
+        self.facts.admission.entailments_pending = pending;
+    }
+}
+
+#[cfg(all(feature = "redb", feature = "blob"))]
 pub fn finish(prepared: PreparedSourceIngestion, response: Response) -> Response {
     let response_id = response.id;
     if let Some(refusal) = response.refusal_text() {
@@ -3962,6 +4073,8 @@ impl PreparedSourceIngestion {
         receipt: QuarantineReceipt,
     ) -> Self {
         Self {
+            entailment_focus: Vec::new(),
+            new_chunks: Vec::new(),
             envelope,
             batch_digest,
             mode: batch.mode,
@@ -4268,6 +4381,8 @@ fn prepared_replay(
     )?;
     let committed_graph_version = replay_graph_version(&envelope)?;
     Ok(PreparedSourceIngestion {
+        entailment_focus: Vec::new(),
+        new_chunks: Vec::new(),
         class_reports: BTreeMap::new(),
         envelope,
         batch_digest,

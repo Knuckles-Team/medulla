@@ -80,7 +80,7 @@ def _batch(connector: str, page: int, facts: list[dict[str, Any]]) -> dict[str, 
         "records": [],
         "relationships": [],
         "withdrawals": [],
-        "extension": {"facts": facts},
+        "extension": {"facts": {"facts": facts}},
         "provider_checkpoint": {"stream": STREAM, "position": {"facts": page}},
         "expected_previous_checkpoint": (
             None if page == 1 else {"stream": STREAM, "position": {"facts": page - 1}}

@@ -85,6 +85,12 @@ method_results! {
     QuarantineRead(QuarantineRead) => Raw<medulla_source_types::source_document::QuarantineReadView>;
     // MEDULLA-INGEST-WORKER-R913.1: the ontology slice of one extraction unit.
     OntologySlice(OntologySlice) => Raw<medulla_ingestion_types::ingestion_wire::OntologySlice>;
+    // MEDULLA-INGEST-WORKER-R002.11 to R002.13: the sample, the revision receipt and the verdicts.
+    OntologySample(OntologySample) => Raw<medulla_ingestion_types::ontology_sample::OntologySample>;
+    ProposalRevise(ProposalRevise) => Raw<medulla_ingestion_types::ontology_proposal::ProposalRevisionReceipt>;
+    CompetencyCheck(CompetencyCheck) => Raw<medulla_ingestion_types::competency_check::CompetencyCheckReport>;
+    // MEDULLA-INGEST-WORKER-R921.7: the explanation of one fact.
+    ExplainFact(ExplainFact) => Raw<medulla_query_types::fact_explanation::FactExplanation>;
     // MEDULLA-UNIFIED-DATA-PLANE-R651.3/.5: what one committed cascade deleted.
     DocumentDelete(DocumentDelete) => Raw<medulla_query_types::document_ops::DocumentDeleteReceipt>;
     // EH-408 / EH-409: counts plus the id of every fact node written.

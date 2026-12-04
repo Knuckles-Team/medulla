@@ -557,6 +557,14 @@ fn source_control_audit_line(method: &Method) -> Option<String> {
         Method::EnrichDocument { request } => {
             Some(format!("ENRICH_DOCUMENT|{}", request.document_id))
         }
+        Method::OntologySample { request } => Some(format!("ONTOLOGY_SAMPLE|{}", request.seed)),
+        Method::ProposalRevise { request } => {
+            Some(format!("PROPOSAL_REVISE|{}", request.base_proposal_id))
+        }
+        Method::CompetencyCheck { request } => Some(format!(
+            "COMPETENCY_CHECK|{}|{}",
+            request.proposal_id, request.sample_id
+        )),
         Method::SemanticEnrich { op } => {
             Some(format!("SEMANTIC_ENRICH|{}|{}", op.name(), op.subject()))
         }

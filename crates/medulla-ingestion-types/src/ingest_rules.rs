@@ -475,6 +475,7 @@ pub fn draft_from_profile(
             properties.push(ProposedProperty {
                 name: property.iri.clone(),
                 domain: property.class.clone(),
+                ..ProposedProperty::default()
             });
             if let Some(held) = classes.get_mut(&property.class) {
                 held.insert(property.iri.clone());
@@ -489,6 +490,7 @@ pub fn draft_from_profile(
             properties.push(ProposedProperty {
                 name: property.iri.clone(),
                 domain: property.domain.clone(),
+                ..ProposedProperty::default()
             });
             if let Some(held) = classes.get_mut(&property.domain) {
                 held.insert(property.iri.clone());
@@ -497,7 +499,11 @@ pub fn draft_from_profile(
     }
     let classes = classes
         .into_iter()
-        .map(|(name, properties)| ProposedClass { name, properties })
+        .map(|(name, properties)| ProposedClass {
+            name,
+            properties,
+            ..ProposedClass::default()
+        })
         .collect();
     Ok((
         OntologyProposal::new(proposal_id, classes, properties, provenance),

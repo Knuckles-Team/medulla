@@ -663,6 +663,19 @@ pub(super) fn chunk_report(
 /// atom one `KnowledgeAtom` node and one `atom_of` edge to the document's record node. A near
 /// duplicate stores none (R702.4). The second element is the written node ids, each of which
 /// takes one policy record.
+/// The chunk ids of the originals among `documents`: `chunk:<document id>:<ordinal>` for every
+/// chunk of text the splitter cut; a near duplicate stores none (MEDULLA-INGEST-WORKER-R921.4).
+pub(super) fn new_chunk_ids(documents: &[DocumentOutput]) -> Vec<String> {
+    documents
+        .iter()
+        .filter(|output| output.dedup == DedupOutcome::Original)
+        .flat_map(|output| {
+            (0..output.chunk_count)
+                .map(|ordinal| format!("chunk:{}:{ordinal}", output.document.document_id))
+        })
+        .collect()
+}
+
 pub(super) fn atom_methods(output: &DocumentOutput) -> Result<(Vec<Method>, Vec<String>), String> {
     if output.dedup != DedupOutcome::Original {
         return Ok((Vec::new(), Vec::new()));

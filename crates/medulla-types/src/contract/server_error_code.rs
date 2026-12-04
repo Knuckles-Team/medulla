@@ -708,6 +708,20 @@ closed_error_codes! {
         OntologyDigestMismatch => "ONTOLOGY_DIGEST_MISMATCH",
         /// MEDULLA-INGEST-WORKER-R913.2: an ontology slice of a graph with no admitted ontology class.
         OntologyNotAdmitted => "ONTOLOGY_NOT_ADMITTED",
+        /// MEDULLA-INGEST-WORKER-R921.5: an `Ontology` facts batch without complete model provenance.
+        ExtractionProvenanceMissing => "EXTRACTION_PROVENANCE_MISSING",
+        /// MEDULLA-INGEST-WORKER-R002.15: a sample scope that resolves to no document.
+        SampleScopeEmpty => "SAMPLE_SCOPE_EMPTY",
+        /// MEDULLA-INGEST-WORKER-R002.15: a sample the tenant does not hold.
+        SampleUnknown => "SAMPLE_UNKNOWN",
+        /// MEDULLA-INGEST-WORKER-R002.15: a proposal the tenant does not hold.
+        ProposalUnknown => "PROPOSAL_UNKNOWN",
+        /// MEDULLA-INGEST-WORKER-R002.15: a proposal edit that does not apply.
+        ProposalEditInvalid => "PROPOSAL_EDIT_INVALID",
+        /// MEDULLA-INGEST-WORKER-R002.15: a competency query that is not a parsable `SELECT`.
+        CqQueryInvalid => "CQ_QUERY_INVALID",
+        /// MEDULLA-INGEST-WORKER-R921.7: a fact the graph neither asserts nor entails.
+        FactNotFound => "FACT_NOT_FOUND",
         OntologyPackImportsCore => "ONTOLOGY_PACK_IMPORTS_CORE",
         /// A pack ontology class has no subclass path to the parent catalog (MEDULLA-TYPED-PACKS-R105.1, R701.4).
         OntologyOrphan => "ONTOLOGY_ORPHAN",

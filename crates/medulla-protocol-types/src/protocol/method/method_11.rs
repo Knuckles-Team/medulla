@@ -862,6 +862,31 @@ $($variants)*
     OntologySlice {
         request: Box<medulla_ingestion_types::ingestion_wire::OntologySliceRequest>,
     },
+    /// MEDULLA-INGEST-WORKER-R002.11: a deterministic stratified sample of the text units of a
+    /// document scope, stored as one `ontology_sample:<id>` node. Scope `source:read`. Refusals:
+    /// `INVALID_ARGUMENT`, `SAMPLE_SCOPE_EMPTY`.
+    OntologySample {
+        request: Box<medulla_ingestion_types::ontology_sample::OntologySampleRequest>,
+    },
+    /// MEDULLA-INGEST-WORKER-R002.12: a typed revision of a held proposal, stored as a new
+    /// proposal that revises the base and is judged like an induced one. Scope
+    /// `ontology:propose`. Refusals: `INVALID_ARGUMENT`, `PROPOSAL_UNKNOWN`,
+    /// `PROPOSAL_EDIT_INVALID`.
+    ProposalRevise {
+        request: Box<medulla_ingestion_types::ontology_proposal::ProposalRevision>,
+    },
+    /// MEDULLA-INGEST-WORKER-R002.13: competency questions run over the sample extraction of a
+    /// proposal in its staging graph. Scope `source:read`. Refusals: `INVALID_ARGUMENT`,
+    /// `PROPOSAL_UNKNOWN`, `SAMPLE_UNKNOWN`, `CQ_QUERY_INVALID`.
+    CompetencyCheck {
+        request: Box<medulla_ingestion_types::competency_check::CompetencyCheckRequest>,
+    },
+    /// MEDULLA-INGEST-WORKER-R921.7: why one fact holds: asserted, entailed or a same-as link,
+    /// its confidence, its proof and the source spans at its leaves. Scope `kg:read`. Refusals:
+    /// `INVALID_ARGUMENT`, `FACT_NOT_FOUND`.
+    ExplainFact {
+        request: Box<medulla_query_types::fact_explanation::ExplainFactRequest>,
+    },
     /// MEDULLA-INGEST-WORKER-R003.17.1: read the stored evidence of one quarantined batch. Needs
     /// the stored policy action `source:quarantine:read`, held exactly, whatever the caller's
     /// tenant membership.

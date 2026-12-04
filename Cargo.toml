@@ -2140,6 +2140,20 @@ name = "fact_grounding"
 path = "benches/fact_grounding.rs"
 harness = false
 
+# Ontology admission at batch size (MEDULLA-INGEST-WORKER-R921.9): nightly budget.
+[[bench]]
+name = "ontology_admission"
+path = "benches/ontology_admission.rs"
+harness = false
+required-features = ["blob", "decide", "rdf"]
+
+# Competency checks over a staging graph (MEDULLA-INGEST-WORKER-R002.17): nightly budget.
+[[bench]]
+name = "competency_check"
+path = "benches/competency_check.rs"
+harness = false
+required-features = ["blob", "rdf"]
+
 # Source reconcile at one million identifiers (MEDULLA-INGEST-WORKER-R903.6): nightly budget.
 [[bench]]
 name = "ingest_source_reconcile"

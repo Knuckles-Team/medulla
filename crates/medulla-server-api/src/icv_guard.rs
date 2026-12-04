@@ -378,6 +378,38 @@ fn entailed_triples(
     additions: &[Triple],
     removals: &[Triple],
 ) -> Vec<Triple> {
+    entailed_over(core.get_nodes().into_iter(), base, additions, removals)
+}
+
+/// [`entailed_triples`] restricted to the stored entailments of the `focus` nodes (each a node id,
+/// `<iri>`): the entailed view a batch admission reads without scanning the graph
+/// (MEDULLA-INGEST-WORKER-R921.3). It is the same function, so admission adds no second
+/// entailment path.
+pub fn entailed_triples_for(
+    core: &GraphCore,
+    focus: &[String],
+    base: &Graph,
+    additions: &[Triple],
+) -> Vec<Triple> {
+    let nodes = focus
+        .iter()
+        .filter_map(|id| core.get_node_properties(id).map(|blob| (id.clone(), blob)))
+        .collect::<Vec<_>>();
+    entailed_over(nodes.into_iter(), base, additions, &[])
+}
+
+/// How many entailed triples the graph stores on the `focus` nodes (each `<iri>`): the classes and
+/// links a reasoning pass attached to them (MEDULLA-INGEST-WORKER-R921.8).
+pub fn stored_entailment_count(core: &GraphCore, focus: &[String]) -> u64 {
+    entailed_triples_for(core, focus, &Graph::new(), &[]).len() as u64
+}
+
+fn entailed_over(
+    nodes: impl Iterator<Item = (String, Vec<u8>)>,
+    base: &Graph,
+    additions: &[Triple],
+    removals: &[Triple],
+) -> Vec<Triple> {
     use medulla_graph_core::inference_keys::{INFERRED_LINKS_KEY, INFERRED_TYPES_KEY};
     use medulla_rdf::oxrdf::NamedNode;
 
@@ -424,7 +456,7 @@ fn entailed_triples(
         }
     }
     let iri = |text: &str| NamedNode::new(text.trim_matches(['<', '>'])).ok();
-    for (id, blob) in core.get_nodes() {
+    for (id, blob) in nodes {
         let Some(subject) = iri(&id) else { continue };
         let Ok(serde_json::Value::Object(props)) =
             medulla_types::msgpack::decode_property_value(&blob)

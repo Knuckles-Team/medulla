@@ -20,6 +20,9 @@ fn fact(subject: &str, predicate: &str, object: &str) -> ExtractedFact {
         object: object.into(),
         evidence: EvidenceSpan::new("doc:1", 0, 10).unwrap(),
         confidence: 0.9,
+        subject_class: None,
+        object_class: None,
+        object_kind: Default::default(),
     }
 }
 
