@@ -36,7 +36,7 @@ thiserror = "2.0"
 lopdf = { version = "0.47", default-features = false, optional = true }
 zip = { version = "9", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.41", optional = true }
-calamine = { version = "0.38", default-features = false, optional = true }
+calamine = { version = "0.39", default-features = false, optional = true }
 # 1.x needs rust-version 1.98; the pinned toolchain is 1.96.0.
 mail-parser = { version = "0.11.9", default-features = false, optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
