@@ -34,6 +34,7 @@ from conftest import (
 )
 
 from medulla.client import SyncMedullaClient
+from medulla.kvcache import KvCacheConfig, RemoteKVConnector
 
 SECRET = secrets.token_hex(32)
 KV_TOKEN = secrets.token_hex(16)
@@ -251,3 +252,56 @@ def test_policy_admits_hot_answer_and_refuses_cold_one(policy_engine) -> None:
     with _delta(base, "answer") as again:
         client.query.uql("MATCH (:ServedCold)")
     assert again["hit"] == 0 and again["refused"] == 1
+
+
+@pytest.mark.spec("MEDULLA-DURABLE-KERNEL-R083.9.7")
+def test_stats_report_renditions_and_promotions(policy_engine) -> None:
+    _client, base = policy_engine
+    kv = RemoteKVConnector(KvCacheConfig(base_url=base, token=KV_TOKEN, timeout_s=15.0))
+    session = f"stats-{secrets.token_hex(6)}"
+    prefix = secrets.token_hex(8)
+    hashes = [f"{prefix}-{i:02}" for i in range(12)]
+
+    def stats() -> dict:
+        status, body = _kv(base, "GET", "/kv/stats")
+        assert status == 200
+        return json.loads(body)
+
+    before = stats()
+    stored_before = (
+        before["renditions"]["stored"].get("q8", {}).get("count", 0),
+        before["renditions"]["stored"].get("k2v1-g128", {}).get("count", 0),
+    )
+    reports_before = before["promote"]["reports"]
+    for hash_ in hashes:
+        assert kv.put_rendition(hash_, b"q" * 2_048, "q8", session)
+    for hash_ in hashes:
+        assert kv.put_rendition(hash_, b"l" * 256, "k2v1-g128", session)
+    report = {
+        "model_id": "stats-model",
+        "model_version": "r1",
+        "step": 1,
+        "capacity_blocks": 4,
+        "resident": [],
+        "blocks": [
+            {"hash": hash_, "mass": 9.0 if i == 6 else 0.0}
+            for i, hash_ in enumerate(hashes)
+        ],
+    }
+    plan = kv.report_attention(session, report)
+    assert plan is not None and plan["promote"], plan
+    assert kv.report_attention(session, {**report, "step": 0}) is None  # stale
+
+    after = stats()
+    assert after["renditions"]["stored"]["q8"]["count"] == stored_before[0] + 12
+    assert after["renditions"]["stored"]["k2v1-g128"]["count"] == stored_before[1] + 12
+    assert after["promote"]["reports"] == reports_before + 1
+    assert after["promote"]["sessions"] >= 1
+    events = {row["event"]: row["value"] for row in after["promote"]["counters"]}
+    assert events["promoted"] >= len(plan["promote"])
+    assert events["stale"] >= 1
+    # No session token, block hash or rendition body reaches the evidence.
+    evidence = json.dumps([after["renditions"], after["promote"]])
+    assert session not in evidence
+    assert prefix not in evidence
+    assert kv.end_session(session)
