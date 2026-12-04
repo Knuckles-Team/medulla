@@ -95,7 +95,7 @@ pub(crate) async fn handle_uql(
         .map_err(|detail| format!("PLAN_SCOPE_INVALID: {detail}"))
         .and_then(|scope| {
             inject_served_scope(&mut stmt, &mut binding, &scope).map_err(|error| match error {
-                medulla_table_store::plan_scope::PlanScopeError::Unverified => error.to_string(),
+                medulla_table_scope::plan_scope::PlanScopeError::Unverified => error.to_string(),
                 other => format!("PLAN_SCOPE_INVALID: {other}"),
             })
         })
@@ -370,14 +370,14 @@ impl UqlMetering {
 #[cfg(feature = "query")]
 fn served_plan_scope(
     ctx: &QueryHandlerCtx<'_>,
-) -> Result<medulla_table_store::plan_scope::PlanScope, String> {
+) -> Result<medulla_table_scope::plan_scope::PlanScope, String> {
     let carrier = ctx
         .read_authority
         .and_then(medulla_server_api::carrier::GraphReadAuthority::carrier);
     let clearance_labels = carrier
         .map(|carrier| carrier.scopes().to_vec())
         .unwrap_or_default();
-    medulla_table_store::plan_scope::PlanScope::new(
+    medulla_table_scope::plan_scope::PlanScope::new(
         ctx.graph_name,
         clearance_labels,
         carrier.is_some(),
@@ -394,9 +394,9 @@ fn served_plan_scope(
 fn inject_served_scope(
     stmt: &mut medulla_uql::Statement,
     binding: &mut medulla_query_types::wire::Plan,
-    scope: &medulla_table_store::plan_scope::PlanScope,
-) -> Result<(), medulla_table_store::plan_scope::PlanScopeError> {
-    use medulla_table_store::plan_scope::inject_scope;
+    scope: &medulla_table_scope::plan_scope::PlanScope,
+) -> Result<(), medulla_table_scope::plan_scope::PlanScopeError> {
+    use medulla_table_scope::plan_scope::inject_scope;
     inject_scope(binding, scope)?;
     if let medulla_uql::Body::Pipeline(plan) = &mut stmt.body {
         inject_scope(plan, scope)?;
@@ -692,9 +692,9 @@ mod served_tests {
         // path executes — the caller scope injected after binding (the test
         // request signs scopes ["*"] on the "__commons__" graph).
         let scope =
-            medulla_table_store::plan_scope::PlanScope::new("__commons__", vec!["*".into()], true)
+            medulla_table_scope::plan_scope::PlanScope::new("__commons__", vec!["*".into()], true)
                 .expect("test scope");
-        medulla_table_store::plan_scope::inject_scope(&mut binding, &scope).expect("scope injects");
+        medulla_table_scope::plan_scope::inject_scope(&mut binding, &scope).expect("scope injects");
         assert_eq!(
             query_digest,
             medulla_h_query_read::query::planning::foreign_uql_query_digest(text, &params)
@@ -741,9 +741,9 @@ mod served_tests {
         // path executes — the caller scope injected after binding (the test
         // request signs scopes ["*"] on the "__commons__" graph).
         let scope =
-            medulla_table_store::plan_scope::PlanScope::new("__commons__", vec!["*".into()], true)
+            medulla_table_scope::plan_scope::PlanScope::new("__commons__", vec!["*".into()], true)
                 .expect("test scope");
-        medulla_table_store::plan_scope::inject_scope(&mut binding, &scope).expect("scope injects");
+        medulla_table_scope::plan_scope::inject_scope(&mut binding, &scope).expect("scope injects");
         assert_eq!(
             query_digest,
             medulla_h_query_read::query::planning::foreign_uql_query_digest(text, &params)

@@ -1189,7 +1189,7 @@ pub enum PlanScopeLeaf {
 
 /// The caller scope a plan carries into execution (MEDULLA-FEDERATED-QUERY-R078.2):
 /// the closed tenant and clearance predicate set every scoped scan leaf enforces.
-/// The validated owner is `medulla_table_store::plan_scope::PlanScope`; this wire
+/// The validated owner is `medulla_table_scope::plan_scope::PlanScope`; this wire
 /// form is what `inject_scope` stamps onto the plan so the statement that reaches
 /// execution carries the predicate.
 #[cfg(feature = "query")]

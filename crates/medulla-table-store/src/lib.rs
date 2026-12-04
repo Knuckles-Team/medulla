@@ -6,9 +6,6 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod plan_scope;
-
 #[cfg(feature = "contract")]
 mod contract;
 /// Arbitrary user-defined relational tables (CONCEPT:MEDULLA-KG.query.register-user-tables-alongside) — the durable redb
