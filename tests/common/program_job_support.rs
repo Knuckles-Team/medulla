@@ -391,7 +391,10 @@ fn submit_request_bytes(id: u64, request_msgpack: Vec<u8>) -> Request {
                 required_capabilities: Vec::new(),
                 max_attempts: 1,
                 backoff_ms: 0,
-                kind: JobKind::ProgramOptimize { request_msgpack },
+                kind: JobKind::ProgramOptimize {
+                    request_msgpack,
+                    agent: String::new(),
+                },
             }),
         },
     )
@@ -530,12 +533,22 @@ pub async fn node_properties(
     id: u64,
     node_id: &str,
 ) -> Option<serde_json::Value> {
+    node_properties_as(state, id, None, node_id).await
+}
+
+/// [`node_properties`] read as the agent `reader` (`None` is the fixture caller).
+pub async fn node_properties_as(
+    state: &crate::test_support::SharedState,
+    id: u64,
+    reader: Option<&str>,
+    node_id: &str,
+) -> Option<serde_json::Value> {
     let response = Box::pin(crate::test_support::dispatch(
         state,
-        crate::test_support::request(
+        scoped_request(
             SECRET,
             id,
-            GRAPH,
+            reader,
             Method::GetNodeProperties {
                 node_id: node_id.to_string(),
             },

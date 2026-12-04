@@ -2255,6 +2255,35 @@ async fn register_password_login(
     register_wire_login(state, record).await;
 }
 
+/// Register the `kg:admin` login `catalog-admin`, acting as the `System` principal `operator`
+/// of [`test_support::seeded_wire_state_with_admin`], and connect it. Catalog-wide DDL needs
+/// that scope; the ordinary `tester` login is refused it.
+async fn connect_catalog_admin(
+    state: &test_support::SharedState,
+    addr: &str,
+) -> tokio_postgres::Client {
+    register_wire_login(
+        state,
+        medulla_identity_core_types::identity::WireLoginRecord::new(
+            "catalog-admin",
+            medulla_identity_core_types::identity::WireLoginKind::Password,
+            &pgwire::password_verifier(LOGIN_PASSWORD, &LOGIN_SALT),
+            "operator",
+            common::TEST_TENANT,
+            1,
+        )
+        .with_scopes(vec![
+            "kg:read".to_string(),
+            "kg:write".to_string(),
+            "kg:admin".to_string(),
+        ]),
+    )
+    .await;
+    connect_scram(addr, "catalog-admin", LOGIN_PASSWORD, "__commons__")
+        .await
+        .expect("admin pgwire connect")
+}
+
 async fn wire_note_ids(client: &tokio_postgres::Client) -> Vec<String> {
     let mut ids: Vec<String> = client
         .query("SELECT id FROM nodes WHERE type = 'Note'", &[])
@@ -3566,7 +3595,6 @@ async fn after_insert_trigger_runs_once_per_row() {
         ))
         .await
         .expect("CREATE TRIGGER");
-
     for id in 0..ROWS {
         client
             .simple_query(&format!(
@@ -3601,12 +3629,19 @@ async fn after_insert_trigger_runs_once_per_row() {
 // spec: MEDULLA-ENGINE-PARITY-R014.1
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn view_and_matview_over_wire() {
-    let state = seeded_state();
-    let addr = spawn_listener(state).await;
+    let state = test_support::seeded_wire_state_with_admin(
+        "test",
+        "tester",
+        "operator",
+        Some(sql_test_persist_dir()),
+        default_persistence(),
+    );
+    let addr = spawn_listener(state.clone()).await;
     let client = connect(&addr).await;
     let table = unique_table();
     let view = format!("{table}_v");
     let matview = format!("{table}_mv");
+    let incremental = format!("{table}_iv");
 
     client
         .simple_query(&format!(
@@ -3618,7 +3653,24 @@ async fn view_and_matview_over_wire() {
         .simple_query(&format!("INSERT INTO {table} (id, sku) VALUES (1, 'a')"))
         .await
         .expect("seed row");
-    client
+    // Two materialized views over the table, one of each kind: `{matview}` is a recompute view
+    // (`ORDER BY` is a construct MEDULLA-INCREMENTAL-VIEWS-R009.2 refuses), `{incremental}` is
+    // an incremental one (a scalar projection over one table).
+    // A plain view is catalog-wide DDL over the shared tenant catalog, which has no per-row
+    // ownership: it needs kg:admin, so an ordinary login is refused and an administrator creates it.
+    let refused = client
+        .simple_query(&format!(
+            "CREATE VIEW {view} AS SELECT id, sku FROM {table}"
+        ))
+        .await
+        .expect_err("a non-admin login must not create a view");
+    assert!(
+        refused.to_string().contains("db error")
+            && format!("{refused:?}").contains("ACCESS_DENIED"),
+        "the refusal names the access denial: {refused:?}"
+    );
+    let admin = connect_catalog_admin(&state, &addr).await;
+    admin
         .simple_query(&format!(
             "CREATE VIEW {view} AS SELECT id, sku FROM {table}"
         ))
@@ -3626,10 +3678,16 @@ async fn view_and_matview_over_wire() {
         .expect("CREATE VIEW");
     client
         .simple_query(&format!(
-            "CREATE MATERIALIZED VIEW {matview} AS SELECT id, sku FROM {table}"
+            "CREATE MATERIALIZED VIEW {matview} AS SELECT id, sku FROM {table} ORDER BY id"
         ))
         .await
         .expect("CREATE MATERIALIZED VIEW");
+    client
+        .simple_query(&format!(
+            "CREATE MATERIALIZED VIEW {incremental} AS SELECT id, sku FROM {table}"
+        ))
+        .await
+        .expect("CREATE MATERIALIZED VIEW (incremental)");
 
     client
         .simple_query(&format!("INSERT INTO {table} (id, sku) VALUES (2, 'b')"))
@@ -3648,7 +3706,22 @@ async fn view_and_matview_over_wire() {
             .await
             .expect("read the matview"),
     );
-    assert_eq!(stored, vec!["1".to_string()], "the matview keeps its rows");
+    assert_eq!(
+        stored,
+        vec!["1".to_string()],
+        "MEDULLA-ENGINE-PARITY-R014.2: a recompute matview keeps its rows until REFRESH"
+    );
+    let followed = simple_ids(
+        client
+            .simple_query(&format!("SELECT id FROM {incremental} ORDER BY id"))
+            .await
+            .expect("read the incremental matview"),
+    );
+    assert_eq!(
+        followed,
+        vec!["1".to_string(), "2".to_string()],
+        "MEDULLA-INCREMENTAL-VIEWS-R009.5: an incremental matview follows the commit"
+    );
 
     client
         .simple_query(&format!("REFRESH MATERIALIZED VIEW {matview}"))
@@ -3680,6 +3753,10 @@ async fn view_and_matview_over_wire() {
     );
     assert!(error_chain(&exists).contains("matview_exists"));
 
+    client
+        .simple_query(&format!("DROP MATERIALIZED VIEW {incremental}"))
+        .await
+        .expect("DROP MATERIALIZED VIEW (incremental)");
     client
         .simple_query(&format!("DROP MATERIALIZED VIEW {matview}"))
         .await
@@ -4136,25 +4213,113 @@ async fn bi_tool_introspection_queries_pass() {
     }
 }
 
-/// The whole replay of the 40 introspection statements returns within 2 s on
-/// loopback (the 200 ms budget runs as the nightly bench group
-/// `engine_parity/introspection`).
+/// Every one of the 40 introspection statements answers over pgwire. The total-latency bound
+/// is not asserted here: a timing bound belongs to the perf job, which runs the release
+/// profile (`benches/engine_parity.rs`, group `engine_parity/introspection`).
 // spec: MEDULLA-ENGINE-PARITY-R008.3
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn introspection_fixture_total_latency() {
     let statements = introspection_statements();
+    assert_eq!(statements.len(), 40, "the fixture holds 40 statements");
     let (_addr, reader) = introspection_reader().await;
-    let started = std::time::Instant::now();
     for statement in &statements {
-        reader
+        let messages = reader
             .simple_query(statement)
             .await
             .unwrap_or_else(|err| panic!("{statement}: {}", error_chain(&err)));
+        assert!(
+            messages.iter().any(|message| matches!(
+                message,
+                tokio_postgres::SimpleQueryMessage::CommandComplete(_)
+            )),
+            "{statement}: the statement completes"
+        );
     }
-    let elapsed = started.elapsed();
+}
+
+/// A `GRAPH_TABLE` read by a reader who does not own the graph needs two grants: `SELECT` on the
+/// graph (`GRANT SELECT ON PROPERTY GRAPH`) and `SELECT` on every base relation the graph pins
+/// (MEDULLA-ENGINE-PARITY-R009.4). Without either, the graph is refused as `ACCESS_DENIED`.
+// spec: MEDULLA-ENGINE-PARITY-R009.4
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn graph_table_read_by_a_non_owner_follows_the_graph_grant() {
+    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api::carrier::CarrierAuthority;
+    use medulla_server_auth::sql_catalog_acl::SqlPrivilege;
+
+    let persist_dir = sql_test_persist_dir();
+    let state = test_support::seeded_wire_state_with_admin(
+        "test",
+        "tester",
+        "operator",
+        Some(persist_dir.clone()),
+        default_persistence(),
+    );
+    let addr = spawn_listener(state.clone()).await;
+    let reader = connect(&addr).await;
+    let administrator = connect_catalog_admin(&state, &addr).await;
+    let table = unique_table();
+    let graph = format!("{table}_g");
+    for statement in [
+        format!("CREATE TABLE {table} (customer_id BIGINT PRIMARY KEY, name TEXT)"),
+        format!("INSERT INTO {table} VALUES (1, 'Ada')"),
+        format!("CREATE PROPERTY GRAPH {graph} VERTEX TABLES ({table} KEY (customer_id))"),
+    ] {
+        administrator
+            .simple_query(&statement)
+            .await
+            .unwrap_or_else(|err| panic!("{statement}: {}", error_chain(&err)));
+    }
+    let read = format!("SELECT * FROM GRAPH_TABLE ({graph} MATCH (c:{table}) COLUMNS (c.name))");
+
+    // The owner (an administrator) reads it.
+    assert_eq!(
+        simple_ids(administrator.simple_query(&read).await.expect("owner read")),
+        vec!["Ada".to_string()]
+    );
+    // A reader with no grant at all is refused.
+    let none = reader
+        .simple_query(&read)
+        .await
+        .expect_err("a reader without a grant is refused");
     assert!(
-        elapsed < std::time::Duration::from_secs(2),
-        "40 introspection statements took {elapsed:?}, over the 2 s bound"
+        error_chain(&none).contains("ACCESS_DENIED"),
+        "{}",
+        error_chain(&none)
+    );
+
+    // Select on the base relation alone is not enough: the graph itself needs its grant.
+    let owner = CarrierAuthority::from_verified(
+        &VerifiedRequestContext::verified_for_test_in_tenant("operator", common::TEST_TENANT),
+    )
+    .unwrap();
+    medulla_server_auth::sql_catalog_acl::grant(
+        std::path::Path::new(&persist_dir),
+        &owner,
+        &table,
+        "tester",
+        &[SqlPrivilege::Select],
+        uuid::Uuid::new_v4(),
+    )
+    .unwrap();
+    let table_only = reader
+        .simple_query(&read)
+        .await
+        .expect_err("a base-relation grant without the graph grant is refused");
+    assert!(
+        error_chain(&table_only).contains("ACCESS_DENIED"),
+        "{}",
+        error_chain(&table_only)
+    );
+
+    // With both grants the reader reads the graph.
+    administrator
+        .simple_query(&format!("GRANT SELECT ON PROPERTY GRAPH {graph} TO tester"))
+        .await
+        .expect("GRANT SELECT ON PROPERTY GRAPH");
+    assert_eq!(
+        simple_ids(reader.simple_query(&read).await.expect("granted read")),
+        vec!["Ada".to_string()]
     );
 }
 
@@ -4196,6 +4361,20 @@ async fn compat_matrix_entries_replay_over_pgwire() {
     use medulla_mutation_types::pg_operational_surface::{PgCompatibilityMatrix, SqlFormState};
 
     const STATEMENTS: &str = include_str!("fixtures/sql_compat/statements.json");
+    /// The forms of catalog-wide DDL (`kg:admin`): the replay runs them as an administrator.
+    const ADMIN_FORMS: [&str; 11] = [
+        "create_view",
+        "drop_view",
+        "create_extension",
+        "drop_extension",
+        "create_sequence",
+        "drop_sequence",
+        "create_function",
+        "drop_function",
+        "property_graph_ddl",
+        "property_graph_privilege",
+        "graph_table_read",
+    ];
     const REFUSED: [&str; 5] = [
         "create_policy",
         "create_role",
@@ -4267,11 +4446,25 @@ async fn compat_matrix_entries_replay_over_pgwire() {
         .expect("statechart store")
         .define(&stamp_before_insert_machine())
         .expect("define the trigger machine");
-    let state = state_with_dir(default_persistence(), persist_dir);
-    let addr = spawn_listener(state).await;
-    let client = connect(&addr).await;
+    let state = test_support::seeded_wire_state_with_admin(
+        "test",
+        "tester",
+        "operator",
+        Some(persist_dir),
+        default_persistence(),
+    );
+    let addr = spawn_listener(state.clone()).await;
+    let ordinary = connect(&addr).await;
+    let administrator = connect_catalog_admin(&state, &addr).await;
 
     for entry in &entries {
+        // Catalog-wide DDL has no per-row ownership: only an administrator runs it, and an
+        // ordinary login is refused (see `view_and_matview_over_wire`).
+        let client = if ADMIN_FORMS.contains(&text(entry, "form").as_str()) {
+            &administrator
+        } else {
+            &ordinary
+        };
         let form = text(entry, "form");
         let machine = entry["machine"].as_bool().unwrap_or(false);
         let bind = |sql: String| {

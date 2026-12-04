@@ -119,7 +119,11 @@ async fn claim_uses_declared_host_capability() {
         )
         .await
         .expect("worker registry method");
-        assert!(registered.error.is_none(), "{:?}", registered.refusal_text());
+        assert!(
+            registered.error.is_none(),
+            "{:?}",
+            registered.refusal_text()
+        );
     }
 
     let submitted = medulla_h_jobs::jobs::handle(

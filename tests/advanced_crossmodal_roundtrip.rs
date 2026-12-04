@@ -470,8 +470,9 @@ async fn five_modality_in_txn_ryow_then_commit_eg390() {
         "the staged measurement's 2 points must be TsScan-readable in-txn (RYOW), got {:?}",
         unified_ids(&ts_resp)
     );
-    // ── 1. RYOW: OWL reasoning over the staged graph write (inline ontology — the staged
-    // axiom lands in the graph at COMMIT, so in-txn the ontology is supplied to REASON). ──
+    // ── 1. interactive reads run no live reasoning (MEDULLA-FEDERATED-QUERY-R731): an in-txn
+    // plan holding `Reason` refuses with the budget code and the hint to resubmit as analytical.
+    // The reasoning over the staged axiom is proven after commit, as an analytical job. ──
     let reason_plan = medulla_query_types::wire::Plan::new(vec![
         medulla_query_types::wire::Op::Scan {
             label: "Robot".into(),
@@ -494,10 +495,12 @@ async fn five_modality_in_txn_ryow_then_commit_eg390() {
         ),
     ))
     .await;
-    assert_eq!(
-        unified_ids(&reason_resp),
-        vec!["sn".to_string()],
-        "the OWL reasoner must infer the staged Robot node a Machine in-txn (RYOW)"
+    let refusal = reason_resp
+        .refusal_text()
+        .expect("an interactive in-txn REASON is refused");
+    assert!(
+        refusal.contains("QUERY_BUDGET_EXCEEDED") && refusal.contains("analytical"),
+        "an interactive plan runs no live reasoning and names the analytical class: {refusal}"
     );
 
     // ── 2. isolation: an identical off-txn query sees none of the staged writes ──
@@ -555,7 +558,9 @@ async fn five_modality_in_txn_ryow_then_commit_eg390() {
         "the committed edge is visible off-txn after commit"
     );
     // ── 4. the committed OWL axiom is in the TBox: REASON with EMPTY ontology (read from
-    // the committed graph) now infers sn a Machine — the axiom modality committed atomically. ──
+    // the committed graph) infers sn a Machine -- the axiom modality committed atomically.
+    // Live reasoning is analytical (MEDULLA-FEDERATED-QUERY-R731): the query is submitted as a
+    // durable job and the assertion is on the job's published result. ──
     let committed_reason = medulla_query_types::wire::Plan::new(vec![
         medulla_query_types::wire::Op::Scan {
             label: "Robot".into(),
@@ -565,7 +570,7 @@ async fn five_modality_in_txn_ryow_then_commit_eg390() {
             ontology: String::new(),
         },
     ]);
-    let cr = Box::pin(dispatch(
+    let submitted = Box::pin(dispatch(
         &state,
         req(
             16,
@@ -576,17 +581,72 @@ async fn five_modality_in_txn_ryow_then_commit_eg390() {
                 foreign_executions: Default::default(),
                 code_map: None,
                 retrieval: None,
-                latency_class: Default::default(),
+                latency_class: medulla_query_types::wire::LatencyClass::Analytical,
                 spec_report: None,
             },
         ),
     ))
     .await;
-    assert_eq!(
-        unified_ids(&cr),
-        vec!["sn".to_string()],
-        "the committed axiom (Robot ⊑ Machine) must be visible to REASON off-txn (durable OWL)"
+    let job_id = json_result(&submitted)
+        .get("job_id")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_else(|| panic!("an analytical query answers its job record: {submitted:?}"))
+        .to_string();
+    let mut published = None;
+    for attempt in 0..400 {
+        let status = json_result(
+            &Box::pin(dispatch(
+                &state,
+                req(
+                    17 + attempt,
+                    Method::AnalyticsJob {
+                        op: medulla_work_types::jobs::JobOp::Status {
+                            job_id: job_id.clone(),
+                        },
+                    },
+                ),
+            ))
+            .await,
+        );
+        let job_state = status.get("state").cloned().unwrap_or_default();
+        if job_state.get("Succeeded").is_some() {
+            published = Some(status);
+            break;
+        }
+        assert!(
+            job_state.get("Failed").is_none() && job_state.get("Cancelled").is_none(),
+            "the analytical query job terminated unsuccessfully: {status}"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let published = published.expect("the analytical query job published its result");
+    assert!(
+        json_has_id(&published, "sn"),
+        "the committed axiom (Robot ⊑ Machine) must make REASON infer sn a Machine in the job's result: {published}"
     );
+}
+
+/// The JSON a served call answered.
+fn json_result(response: &Response) -> serde_json::Value {
+    match response.result.as_ref() {
+        Some(ResultPayload::Json(value)) => value.clone(),
+        other => panic!(
+            "expected a Json result, got {other:?} ({:?})",
+            response.error
+        ),
+    }
+}
+
+/// Whether `value` holds an object whose `id` is `wanted`.
+fn json_has_id(value: &serde_json::Value, wanted: &str) -> bool {
+    match value {
+        serde_json::Value::Object(map) => {
+            map.get("id").and_then(serde_json::Value::as_str) == Some(wanted)
+                || map.values().any(|inner| json_has_id(inner, wanted))
+        }
+        serde_json::Value::Array(items) => items.iter().any(|inner| json_has_id(inner, wanted)),
+        _ => false,
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

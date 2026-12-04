@@ -43,6 +43,14 @@ fn program_optimize_job_end_to_end() {
                 journey.revision_ref.as_str()
             );
 
+            // The job wrote the revision for its caller, an ordinary agent: the revision node
+            // carries that caller as owner, so the caller reads its own revision back.
+            assert_eq!(
+                journey.revision["_owner"],
+                medulla_test_agent(),
+                "the revision node is owned by the agent the job ran for"
+            );
+
             let foreign = foreign_status(&state, 3_000, &journey.job_id).await;
             assert!(
                 foreign.error.is_some(),
@@ -52,6 +60,10 @@ fn program_optimize_job_end_to_end() {
     })
     .expect("start engine driver");
     medulla_server::join_engine_driver(driver).expect("engine driver failed");
+}
+
+fn medulla_test_agent() -> &'static str {
+    common::TEST_AGENT
 }
 
 /// Runs `body` on the engine driver over a private Redb state.

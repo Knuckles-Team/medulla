@@ -192,29 +192,15 @@ async fn bind_agent_steps(
     first_id: u64,
     workflow_id: &str,
     version: u32,
-    write_step_nodes: bool,
 ) {
     let workflow_node = medulla_types::process_import::workflow_node_id(workflow_id, version);
     let mut id = first_id;
-    for (step, tool) in [("s7", "book_invoice"), ("s9", "archive_invoice"), ("s10", "notify_supplier")] {
+    for (step, tool) in [
+        ("s7", "book_invoice"),
+        ("s9", "archive_invoice"),
+        ("s10", "notify_supplier"),
+    ] {
         let tool_node = format!("tool:{tool}");
-        if write_step_nodes {
-            // A compile stores the canonical workflow node only; the step node that carries
-            // the binding link is written alongside, as an import writes it.
-            let step_node = send(
-                state,
-                id + 100,
-                Method::AddNode {
-                    node_id: format!("{workflow_node}:step:{step}"),
-                    properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({
-                        "type": "WorkflowStep", "stepId": step,
-                    }))
-                    .unwrap(),
-                },
-            )
-            .await;
-            assert!(step_node.error.is_none(), "step node refused: {step_node:?}");
-        }
         let node = send(
             state,
             id,
@@ -355,8 +341,8 @@ async fn bpmn_and_epc_give_one_workflow_and_one_plan() {
 
     // One plan digest for both workflows.
     let schema = feature_schema(&state).await;
-    bind_agent_steps(&state, 100, &process_iri, bpmn.version, true).await;
-    bind_agent_steps(&state, 300, EPC_WORKFLOW_ID, epc.version, false).await;
+    bind_agent_steps(&state, 100, &process_iri, bpmn.version).await;
+    bind_agent_steps(&state, 300, EPC_WORKFLOW_ID, epc.version).await;
     let (bpmn_plan, bpmn_shape) = plan_digest(&state, 4, &schema, &process_iri, bpmn.version).await;
     let (epc_plan, epc_shape) = plan_digest(&state, 5, &schema, EPC_WORKFLOW_ID, epc.version).await;
     assert_eq!(bpmn_plan, epc_plan, "one process, one plan digest");

@@ -395,7 +395,11 @@ async fn stream_restart_refusals_and_hot_path_receipts() {
     for points in [&stream_points, &chunk_points] {
         assert!(!points.is_empty(), "the derived series holds points");
         for (ts, values) in points {
-            assert_eq!(values.len(), fields, "point {ts} carries every derived field");
+            assert_eq!(
+                values.len(),
+                fields,
+                "point {ts} carries every derived field"
+            );
             let known_at = values[known_at_index];
             assert!(
                 known_at >= before_ms as f64 && known_at <= after_ms as f64,

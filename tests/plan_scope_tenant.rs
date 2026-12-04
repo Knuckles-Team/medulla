@@ -284,7 +284,11 @@ async fn only_own_rows_return() {
             .write()
             .await
             .registry
-            .create_graph(graph, medulla_protocol_types::protocol::GraphType::Global, None)
+            .create_graph(
+                graph,
+                medulla_protocol_types::protocol::GraphType::Global,
+                None,
+            )
             .expect("create the tenant graph");
     }
     // Two tenants hold the same label and near-identical vectors; each statement is

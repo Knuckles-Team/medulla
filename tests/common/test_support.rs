@@ -495,6 +495,34 @@ pub fn seeded_wire_state(
     Arc::new(RwLock::new(state))
 }
 
+/// Like [`seeded_wire_state`], with a second login, `admin`, registered as a `System` caller.
+/// `user` stays an ordinary agent, so a test can show a statement refused to `user` and served
+/// to `admin`.
+#[cfg(feature = "security")]
+pub fn seeded_wire_state_with_admin(
+    auth_secret: &str,
+    user: &str,
+    admin: &str,
+    persist_dir: Option<String>,
+    persistence: Option<SharedPersistence>,
+) -> SharedState {
+    use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+    let mut isolation = wire_isolation(&[user]);
+    isolation.register_agent(AgentIdentity {
+        agent_id: admin.to_string(),
+        role: AgentRole::System,
+        teams: Vec::new(),
+        roles: vec!["commons-user".to_string()],
+    });
+    let mut state = make_state(auth_secret, isolation, persist_dir, persistence);
+    seed_wire_nodes(&state.registry, user);
+    #[cfg(feature = "tsdb")]
+    {
+        state.tsdb_store = Some(temporary_series("wire"));
+    }
+    Arc::new(RwLock::new(state))
+}
+
 /// Like [`seeded_wire_state`], with `user` registered as a `System` caller.
 #[cfg(feature = "security")]
 pub fn seeded_system_wire_state(
