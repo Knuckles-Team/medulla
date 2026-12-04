@@ -195,3 +195,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T188 MEDULLA-CONTRACT-R074.7 The laptop path, the linker rule and the same-process rule are written once.
 - [ ] T189 MEDULLA-CONTRACT-R074.8 The prune script removes superseded artifacts.
 - [ ] T190 MEDULLA-CONTRACT-R074.9 Hot-path proof: the measured before and after, with every test still listed.
+- [ ] T191 MEDULLA-CONTRACT-R056.14 Remove the stale sccache expectation from `profiles_match_the_standard` and its tests in build_profiles.rs, and report a finding when ci.yml, .cargo/config.toml or a build script names sccache or a linker override (hard cutover).
