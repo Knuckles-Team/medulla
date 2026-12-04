@@ -19,9 +19,8 @@
 
 #![cfg(all(feature = "graphql", feature = "redb"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_identity_core_types::acl::RequestContextClaims;
 use medulla_protocol_types::protocol::{GraphType, Method, Request, Response, ResultPayload};

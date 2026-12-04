@@ -120,16 +120,16 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T107 [US1] MEDULLA-CONTRACT-R001.3.10 Wire vectors for the storage method domain
 - [ ] T108 [US1] MEDULLA-CONTRACT-R001.3.11 Wire vectors for the transactions method domain
 - [ ] T129 [US1] MEDULLA-CONTRACT-R059 The Python client has one generic call over the typed senders (rollup)
-- [ ] T126 [US1] MEDULLA-CONTRACT-R059.1 `MedullaClient.call(method, params, graph, *, idempotency_key)` over `SEND_BY_METHOD`
+- [ ] T126 [US1] MEDULLA-CONTRACT-R059.1 The client call method `MedullaClient.call(method, params, graph, *, idempotency_key)` over `SEND_BY_METHOD`
 - [ ] T130 [US1] MEDULLA-CONTRACT-R060 Release binaries ship split symbols and one-command symbolization.
 - [ ] T131 [US1] MEDULLA-CONTRACT-R060.1 Debug info splits from the shipped binary and the build-id stays in both. Files: `Cargo.toml`, `scripts/split_release_symbols.sh`. Test: `tests/release/test_split_symbols.py::test_split_keeps_build_id_and_symbolizes`.
 - [ ] T114 [US1] MEDULLA-CONTRACT-R060.2 Each release uploads a symbol artifact per platform, named by build-id. Files: `.github/workflows/release.yml`. Test: `tests/test_release_symbols_workflow.py::test_every_server_target_uploads_a_symbol_artifact_named_by_build_id`.
 - [ ] T115 [US1] MEDULLA-CONTRACT-R060.3 One command symbolizes a stack. Files: `scripts/symbolize.sh`, `docs/interfaces/engine-observability.md`. Test: `tests/release/test_symbolize_script.py::test_symbolize_resolves_offsets_from_a_local_artifact`.
 - [ ] T128 [US1] MEDULLA-CONTRACT-R060.4 The linux-x86_64 server uploads its symbol artifact like every other leg. Files: `.github/workflows/medulla-release-x86.yml`, `.github/workflows/release.yml`, `tests/test_release_symbols_workflow.py`.
-- [ ] T128a [US1] MEDULLA-CONTRACT-R060.5 The server prints its own build identity with `--build-id`. Files: `src/offline_tools/build_id.rs`, `src/offline_tools.rs`, `Cargo.toml`, `tests/server_build_id_flag.rs`.
+- [ ] T202 [US1] MEDULLA-CONTRACT-R060.5 The server prints its own build identity with `--build-id`. Files: `src/offline_tools/build_id.rs`, `src/offline_tools.rs`, `Cargo.toml`, `tests/server_build_id_flag.rs`.
 - [ ] T117 [US1] MEDULLA-CONTRACT-R062 Classify every state-named quantum and health field (rollup)
 - [ ] T118 [US1] MEDULLA-CONTRACT-R062.1 Rename `ControlState` to `ControlPolarity` and `ControlQubit.state` to `polarity` (no machine)
-- [ ] T119 [US1] MEDULLA-CONTRACT-R062.2 `HardwareJobMachine` in `medulla-quantum-hardware/src/job_machine.rs`; route `refresh_with` and `cancel` through `observe` and `cancel_accepted`
+- [ ] T119 [US1] MEDULLA-CONTRACT-R062.2 The hardware job machine `HardwareJobMachine` in `medulla-quantum-hardware/src/job_machine.rs`; route `refresh_with` and `cancel` through `observe` and `cancel_accepted`
 - [ ] T120 [US1] MEDULLA-CONTRACT-R062.3 Delete `HealthReport.status` (Rust, Python model, transport mock)
 - [ ] T121 [US1] MEDULLA-CONTRACT-R062.4 Replace `RankingFacts` with the five-variant `RankingClass`
 - [ ] T122 [US1] MEDULLA-CONTRACT-R062.5 Rename `registry::BackendState` to `AdapterCore` and the adapters' field `state` to `core` (no machine)
@@ -185,7 +185,28 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T178 MEDULLA-CONTRACT-R073 Workspace crates compile at opt-level 0 in dev and test; dependencies stay optimized (rollup).
 - [ ] T179 MEDULLA-CONTRACT-R073.1 The dev and test profiles.
 - [ ] T180 MEDULLA-CONTRACT-R073.2 The build-profiles check enforces the opt-level split.
-- [ ] T181 MEDULLA-CONTRACT-R074 The build budget is compile time; the size cap is 15,000 lines (rollup).
-- [ ] T182 MEDULLA-CONTRACT-R074.1 The cap is 15,000 lines.
-- [ ] T183 MEDULLA-CONTRACT-R074.2 Every crate keeps its compile time inside the dev-profile budget, measured in the validator.
-- [ ] T184 MEDULLA-CONTRACT-R074.3 Every crate over the cap is split, tests with their code, on one branch.
+- [ ] T203 MEDULLA-CONTRACT-R076 The build budget is compile time; the size cap is 15,000 lines (rollup).
+- [ ] T204 MEDULLA-CONTRACT-R076.1 The cap is 15,000 lines.
+- [ ] T205 MEDULLA-CONTRACT-R076.2 Every crate keeps its compile time inside the dev-profile budget, measured in the validator.
+- [ ] T206 MEDULLA-CONTRACT-R076.3 Every crate over the cap is split, tests with their code, on one branch.
+- [ ] T181 MEDULLA-CONTRACT-R074 A full test build fits a 14 GiB laptop (rollup).
+- [ ] T182 MEDULLA-CONTRACT-R074.1 One integration-test binary per package: the rule and `medulla-engine`.
+- [ ] T183 MEDULLA-CONTRACT-R074.2 The plan package follows the one-binary rule.
+- [ ] T184 MEDULLA-CONTRACT-R074.3 The other 41 packages follow the one-binary rule.
+- [ ] T185 MEDULLA-CONTRACT-R074.4 The xtask check `test-layout` keeps the layout.
+- [ ] T186 MEDULLA-CONTRACT-R074.5 The xtask check `build-footprint` fails a target directory over budget.
+- [ ] T187 MEDULLA-CONTRACT-R074.6 The parallel job count follows machine memory.
+- [ ] T188 MEDULLA-CONTRACT-R074.7 The laptop path, the linker rule and the same-process rule are written once.
+- [ ] T189 MEDULLA-CONTRACT-R074.8 The prune script removes superseded artifacts.
+- [ ] T190 MEDULLA-CONTRACT-R074.9 Hot-path proof: the measured before and after, with every test still listed.
+- [ ] T191 MEDULLA-CONTRACT-R056.14 Remove the stale sccache expectation from `profiles_match_the_standard` and its tests in build_profiles.rs, and report a finding when ci.yml, .cargo/config.toml or a build script names sccache or a linker override (hard cutover).
+- [ ] T192 MEDULLA-CONTRACT-R075 Validation runs each check once per distinct input and meets stage time budgets (rollup).
+- [ ] T193 MEDULLA-CONTRACT-R075.1 Every check declares its inputs in the check-inputs file.
+- [ ] T194 MEDULLA-CONTRACT-R075.2 The xtask crate-digest gives one digest per package closure.
+- [ ] T195 MEDULLA-CONTRACT-R075.3 Tests run only for packages whose key has no green result.
+- [ ] T196 MEDULLA-CONTRACT-R075.4 Checks that repeat inside one CI run are removed.
+- [ ] T197 MEDULLA-CONTRACT-R075.5 The ci job is split into parallel jobs.
+- [ ] T198 MEDULLA-CONTRACT-R075.6 Local stages do not repeat a check on the same files.
+- [ ] T199 MEDULLA-CONTRACT-R075.7 CI records stage times and cache hit rates and fails a stage over budget.
+- [ ] T200 MEDULLA-CONTRACT-R075.8 Hot-path proof: the measured baseline and after times.
+- [ ] T201 MEDULLA-CONTRACT-R075.9 The shared validator builds without a second compiler cache and with temporary files on disk.

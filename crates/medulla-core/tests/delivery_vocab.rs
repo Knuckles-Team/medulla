@@ -2,7 +2,7 @@
 //! classes that each extend a core class and carry one SHACL shape, the links and the
 //! datatype properties.
 
-mod sdd_pack_support;
+use crate::sdd_pack_support;
 
 use medulla_graph_core::graph::GraphSchemaSources;
 use medulla_shacl::validate_turtle;

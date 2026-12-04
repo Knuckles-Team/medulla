@@ -1,7 +1,7 @@
 //! Conformal prediction: exact ranks, closed-form scores, and empirical
 //! coverage on synthetic data with known coverage over seeded repeats.
 
-use crate::common::{
+use super::common::{
     assert_all_close, assert_at_least_within, assert_close, categorical, level, rng, uniform,
     uniform_in,
 };

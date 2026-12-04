@@ -1,5 +1,6 @@
 [package]
 name = "medulla-virtual-graph"
+autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
@@ -31,6 +32,11 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 [features]
 rdf = ["dep:oxrdf", "medulla-rdf/rdf", "medulla-types/rdf"]
 sparql = ["rdf", "dep:spargebra", "medulla-rdf/sparql", "medulla-types/sparql"]
+
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [dev-dependencies]
 medulla-types = { path = "../medulla-types", features = ["test-support"] }

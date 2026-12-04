@@ -11,7 +11,7 @@
 //! later phase (the DAG optimizer, multi-branch join, EXPLAIN, D7 writeback) may build on
 //! `PlanDag`.
 
-mod common;
+use crate::common;
 
 use common::*;
 use medulla_exec::dag::PlanDag;

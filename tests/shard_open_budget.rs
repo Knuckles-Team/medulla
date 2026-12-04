@@ -605,6 +605,12 @@ fn shard_open_stress_child() {
 #[ignore = "stress check, not the regression gate: ten parallel copies, about 1 h on the build host; run with --ignored"]
 fn shard_open_stress_ten_parallel_copies() {
     let exe = std::env::current_exe().unwrap();
+    // libtest names a test of the merged integration binary `<module>::<fn>`.
+    let exact_name = format!(
+        "{}::{}",
+        module_path!().trim_start_matches("integration::"),
+        "shard_open_stress_child"
+    );
     let logs = tempfile::tempdir().unwrap();
     let children: Vec<_> = (0..STRESS_COPIES)
         .map(|copy| {
@@ -613,7 +619,7 @@ fn shard_open_stress_ten_parallel_copies() {
             let child = std::process::Command::new(&exe)
                 .args([
                     "--exact",
-                    "shard_open_stress_child",
+                    exact_name.as_str(),
                     "--nocapture",
                     "--test-threads=1",
                 ])

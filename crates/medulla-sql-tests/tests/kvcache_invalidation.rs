@@ -15,11 +15,9 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_sql::{sql::exec_sql_cached, sql::SqlCache};
 use serde_json::json;
 
-#[path = "common/query_rows.rs"]
-mod query_rows;
+use crate::query_rows;
 
-#[path = "common/cache_mutation.rs"]
-mod cache_mutation;
+use crate::cache_mutation;
 
 /// n1,n2,n3 (types Agent/Agent/Tool). Returned as a `GraphCore` so a test can mutate it
 /// and bump the OCC `version()` the cache keys on.

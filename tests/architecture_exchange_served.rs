@@ -7,9 +7,8 @@
 
 #![cfg(all(feature = "redb", feature = "rdf"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_core::architecture_exchange::read::parse_exchange;
 use medulla_core::process_exchange::xml_tree::XmlLimits;

@@ -15,9 +15,8 @@
 
 #![cfg(all(feature = "ast", feature = "redb"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_ingestion_types::ingestion_wire::{
     IndexFileVersion, IndexRepositoryScope, IndexTombstone,

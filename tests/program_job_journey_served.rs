@@ -17,11 +17,9 @@
     feature = "decide"
 ))]
 
-mod common;
-#[path = "common/program_job_support.rs"]
-mod program_job_support;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::program_job_support;
+use crate::test_support;
 
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_outcome_types::decision::promotion::ChampionPointer;

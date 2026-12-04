@@ -14,8 +14,7 @@ use object_store::memory::InMemory;
 use object_store::path::Path as ObjPath;
 use object_store::{ObjectStore, ObjectStoreExt};
 
-#[path = "common/replay_fixture.rs"]
-mod replay_fixture;
+use crate::replay_fixture;
 use replay_fixture::{commit_range, GRAPH};
 
 const ROOT: &str = "restore-root";

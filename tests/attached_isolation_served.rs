@@ -4,9 +4,8 @@
 //! Everything runs through the served `RegisterForeignSource` and `UnifiedQuery` methods.
 #![cfg(all(feature = "federation-sql", feature = "security"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use std::sync::Arc;
 use std::time::Duration;

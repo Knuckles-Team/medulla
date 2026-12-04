@@ -1,5 +1,6 @@
 [package]
 name = "medulla-numeric"
+autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
@@ -141,6 +142,11 @@ medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [dev-dependencies]
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types", features = ["test-support"] }

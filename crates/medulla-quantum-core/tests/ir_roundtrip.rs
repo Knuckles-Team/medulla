@@ -3,7 +3,7 @@
 //! sanity checks. The IR is only "stable" if it survives a JSON round trip
 //! byte-for-shape-identical — this is what proves that, not just that it compiles.
 
-mod common;
+use crate::common;
 
 use medulla_quantum_core::{
     ClassicalBitRef, ClassicalRegister, ControlPolarity, ControlQubit, GateInstruction, GateKind,

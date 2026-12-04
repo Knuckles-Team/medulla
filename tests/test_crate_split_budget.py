@@ -227,12 +227,16 @@ def test_types_split_is_within_budget() -> None:
         "test_support",
     ]
     for name in moved:
-        assert not (upper / "src" / name).exists(), f"{name} still sits in medulla-types"
-        assert (new / "src" / name).exists(), f"{name} is missing from medulla-types-contract"
+        assert not (upper / "src" / name).exists(), (
+            f"{name} still sits in medulla-types"
+        )
+        assert (new / "src" / name).exists(), (
+            f"{name} is missing from medulla-types-contract"
+        )
 
 
-# spec: MEDULLA-CONTRACT-R074.3
-@pytest.mark.spec("MEDULLA-CONTRACT-R074.3")
+# spec: MEDULLA-CONTRACT-R076.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R076.3")
 def test_identity_core_types_relations_split_is_within_budget() -> None:
     """The self-contained data half of medulla-identity-core-types moved to the
     lower crate; it must be within the 15,000-line budget and dependency-direction
@@ -258,27 +262,36 @@ def test_identity_core_types_relations_split_is_within_budget() -> None:
         "denials.rs",
     ]
     for name in moved:
-        assert not (upper / "src" / name).exists(), f"{name} still sits in medulla-identity-core-types"
-        assert (new / "src" / name).exists(), f"{name} is missing from medulla-identity-core-types-relations"
+        assert not (upper / "src" / name).exists(), (
+            f"{name} still sits in medulla-identity-core-types"
+        )
+        assert (new / "src" / name).exists(), (
+            f"{name} is missing from medulla-identity-core-types-relations"
+        )
     assert not (upper / "src" / "identity" / "segment.rs").exists()
     assert not (upper / "src" / "identity" / "denials.rs").exists()
 
 
-# spec: MEDULLA-CONTRACT-R074.3
-@pytest.mark.spec("MEDULLA-CONTRACT-R074.3")
+# spec: MEDULLA-CONTRACT-R076.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R076.3")
 def test_mutation_types_harness_metrics_split_is_within_budget() -> None:
     """The harness metrics, governance change records, transaction coordination
     and pg operational surface moved out of medulla-mutation-types into the
     self-contained lower crate; both crates must be within the 15,000-line
     budget and dependency-direction free."""
-    _assert_split(["medulla-mutation-types-harness-metrics", "medulla-mutation-types"], budget=15_000)
+    _assert_split(
+        ["medulla-mutation-types-harness-metrics", "medulla-mutation-types"],
+        budget=15_000,
+    )
     new = REPO / "crates" / "medulla-mutation-types-harness-metrics"
     upper = REPO / "crates" / "medulla-mutation-types"
     # No upward edge: the new crate never names the crate that held it.
     assert 'medulla-mutation-types"' not in (new / "Cargo.toml").read_text()
     for source in new.rglob("*.rs"):
         assert "medulla_mutation_types::" not in source.read_text(), source
-    assert "medulla-mutation-types-harness-metrics" in (upper / "Cargo.toml").read_text()
+    assert (
+        "medulla-mutation-types-harness-metrics" in (upper / "Cargo.toml").read_text()
+    )
     # The moved paths are gone from the upper crate; the new crate owns them.
     for name in [
         "benchmark_claim.rs",
@@ -294,17 +307,23 @@ def test_mutation_types_harness_metrics_split_is_within_budget() -> None:
         "capacity_throttle.rs",
         "capacity_throttle/tests.rs",
     ]:
-        assert not (upper / "src" / name).exists(), f"{name} still sits in medulla-mutation-types"
-        assert (new / "src" / name).exists(), f"{name} is missing from medulla-mutation-types-harness-metrics"
+        assert not (upper / "src" / name).exists(), (
+            f"{name} still sits in medulla-mutation-types"
+        )
+        assert (new / "src" / name).exists(), (
+            f"{name} is missing from medulla-mutation-types-harness-metrics"
+        )
 
 
-# spec: MEDULLA-CONTRACT-R074.3
-@pytest.mark.spec("MEDULLA-CONTRACT-R074.3")
+# spec: MEDULLA-CONTRACT-R076.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R076.3")
 def test_work_types_orchestration_split_is_within_budget() -> None:
     """The orchestration half of medulla-work-types moved to the self-contained
     lower crate; both crates must be within the 15,000-line budget and
     dependency-direction free."""
-    _assert_split(["medulla-work-types-orchestration", "medulla-work-types"], budget=15_000)
+    _assert_split(
+        ["medulla-work-types-orchestration", "medulla-work-types"], budget=15_000
+    )
     new = REPO / "crates" / "medulla-work-types-orchestration"
     upper = REPO / "crates" / "medulla-work-types"
     # No upward edge: the new crate never names the crate that held it.
@@ -329,12 +348,16 @@ def test_work_types_orchestration_split_is_within_budget() -> None:
         "observation_state.rs",
         "downtime.rs",
     ]:
-        assert not (upper / "src" / name).exists(), f"{name} still sits in medulla-work-types"
-        assert (new / "src" / name).exists(), f"{name} is missing from medulla-work-types-orchestration"
+        assert not (upper / "src" / name).exists(), (
+            f"{name} still sits in medulla-work-types"
+        )
+        assert (new / "src" / name).exists(), (
+            f"{name} is missing from medulla-work-types-orchestration"
+        )
 
 
-# spec: MEDULLA-CONTRACT-R074.3
-@pytest.mark.spec("MEDULLA-CONTRACT-R074.3")
+# spec: MEDULLA-CONTRACT-R076.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R076.3")
 def test_agent_types_agent_graph_split_is_within_budget() -> None:
     """The self-contained half of medulla-agent-types moved to the new upper
     crate medulla-agent-types-agent-graph (it depends on medulla-agent-types);
@@ -343,7 +366,9 @@ def test_agent_types_agent_graph_split_is_within_budget() -> None:
     origin: the origin's parent module calls those child moved modules, so the
     plan row's 8,517-line move is recorded honestly as partial, same as
     identity-core-types."""
-    _assert_split(["medulla-agent-types-agent-graph", "medulla-agent-types"], budget=15_000)
+    _assert_split(
+        ["medulla-agent-types-agent-graph", "medulla-agent-types"], budget=15_000
+    )
     new = REPO / "crates" / "medulla-agent-types-agent-graph"
     upper = REPO / "crates" / "medulla-agent-types"
     # The new crate is allowed to depend on the origin; the origin never names
@@ -364,17 +389,23 @@ def test_agent_types_agent_graph_split_is_within_budget() -> None:
         "concept_lineage.rs",
         "agent_fixtures",
     ]:
-        assert not (upper / "src" / name).exists(), f"{name} still sits in medulla-agent-types"
-        assert (new / "src" / name).exists(), f"{name} is missing from medulla-agent-types-agent-graph"
+        assert not (upper / "src" / name).exists(), (
+            f"{name} still sits in medulla-agent-types"
+        )
+        assert (new / "src" / name).exists(), (
+            f"{name} is missing from medulla-agent-types-agent-graph"
+        )
 
 
-# spec: MEDULLA-CONTRACT-R074.3
-@pytest.mark.spec("MEDULLA-CONTRACT-R074.3")
+# spec: MEDULLA-CONTRACT-R076.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R076.3")
 def test_source_types_machine_split_is_within_budget() -> None:
     """The machine/ingest half of medulla-source-types moved to the self-contained
     lower crate; both crates must be within the 15,000-line budget and
     dependency-direction free."""
-    _assert_split(["medulla-source-types-machine", "medulla-source-types"], budget=15_000)
+    _assert_split(
+        ["medulla-source-types-machine", "medulla-source-types"], budget=15_000
+    )
     new = REPO / "crates" / "medulla-source-types-machine"
     upper = REPO / "crates" / "medulla-source-types"
     # No upward edge: the new crate never names the upper crate.
@@ -396,5 +427,9 @@ def test_source_types_machine_split_is_within_budget() -> None:
         "schema_drift_methods.rs",
         "source_bisect.rs",
     ]:
-        assert not (upper / "src" / name).exists(), f"{name} still sits in medulla-source-types"
-        assert (new / "src" / name).exists(), f"{name} is missing from medulla-source-types-machine"
+        assert not (upper / "src" / name).exists(), (
+            f"{name} still sits in medulla-source-types"
+        )
+        assert (new / "src" / name).exists(), (
+            f"{name} is missing from medulla-source-types-machine"
+        )

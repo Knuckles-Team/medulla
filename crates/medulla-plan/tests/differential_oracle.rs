@@ -25,7 +25,7 @@
 //!    only expressible via the Rust builder / wire. Its builder path is exercised in
 //!    `composition_matrix.rs` (text feature). No fake UQL assertion is made.
 
-mod common;
+use crate::common;
 
 use common::*;
 use medulla_exec::exec::{execute, PlanCtx};

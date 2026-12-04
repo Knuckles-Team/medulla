@@ -11,9 +11,8 @@
     feature = "jobs"
 ))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_protocol_types::protocol::{GraphType, Method, ResultPayload};
 use medulla_server_api::authority_context::VerifiedRequestContext;

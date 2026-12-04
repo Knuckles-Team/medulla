@@ -1,5 +1,6 @@
 [package]
 name = "medulla-document"
+autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
@@ -37,7 +38,7 @@ thiserror = "2.0"
 lopdf = { version = "0.47", default-features = false, optional = true }
 zip = { version = "9", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.41", optional = true }
-calamine = { version = "0.38", default-features = false, optional = true }
+calamine = { version = "0.39", default-features = false, optional = true }
 # 1.x needs rust-version 1.98; the pinned toolchain is 1.96.0.
 mail-parser = { version = "0.11.9", default-features = false, optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
@@ -61,6 +62,11 @@ reader-ooxml = ["dep:zip", "dep:quick-xml"]
 reader-spreadsheet = ["dep:calamine"]
 reader-email = ["dep:mail-parser"]
 reader-csv = []
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
 [dev-dependencies]
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }

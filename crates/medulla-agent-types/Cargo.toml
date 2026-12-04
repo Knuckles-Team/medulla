@@ -26,7 +26,7 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
 wire-contract = ["medulla-types/wire-contract", "medulla-mutation-types/wire-contract"]
-wire-complete = ["wire-contract", "jobs", "program-optimization", "medulla-types/wire-complete", "medulla-mutation-types/wire-complete"]
+wire-complete = ["wire-contract", "jobs", "program-optimization", "medulla-mutation-types/wire-complete"]
 contract-schema = ["dep:schemars", "medulla-types/contract-schema", "medulla-mutation-types/contract-schema"]
 jobs = ["medulla-types/jobs"]
 program-optimization = ["jobs", "medulla-types/program-optimization"]

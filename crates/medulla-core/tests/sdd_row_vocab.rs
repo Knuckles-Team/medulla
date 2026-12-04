@@ -3,7 +3,7 @@
 //! twelve row properties exist, `implementedBy` keeps its domain, and the
 //! `sdd` source imports nothing.
 
-mod sdd_pack_support;
+use crate::sdd_pack_support;
 
 use medulla_core::ontology_codegen::refuse_modules_importing_core;
 use medulla_graph_core::graph::GraphSchemaSources;

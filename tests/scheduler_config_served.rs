@@ -6,9 +6,8 @@
 //! context lacks `scheduler:read` is refused before the handler runs.
 #![cfg(all(feature = "server", feature = "security", feature = "redb"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_protocol_types::protocol::{GraphType, Method, ResultPayload};
 use medulla_work_types::worker_registry::ShardWriterWidth;

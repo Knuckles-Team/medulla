@@ -1,5 +1,6 @@
 [package]
 name = "medulla-types"
+autotests = false
 version = "0.27.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
@@ -237,6 +238,11 @@ strum = { version = "0.28", features = ["derive"], optional = true }
 schemars = { version = "1.2.3", optional = true }
 medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [dev-dependencies]
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }

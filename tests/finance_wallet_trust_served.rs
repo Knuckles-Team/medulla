@@ -3,9 +3,8 @@
 //! `dispatch` surface; a record of another tenant is not found.
 #![cfg(all(feature = "server", feature = "security"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
 use serde_json::{json, Value};

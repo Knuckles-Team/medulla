@@ -5,9 +5,8 @@
 
 #![cfg(all(feature = "graphlearn", feature = "security"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use serde_json::json;
 

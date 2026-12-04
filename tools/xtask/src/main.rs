@@ -26,6 +26,7 @@ mod sdist_completeness;
 mod sole_write_envelope;
 #[cfg(test)]
 mod tempdir;
+mod test_layout;
 mod verify_release_tag;
 mod verify_release_wheels;
 mod wheel_completeness;
@@ -207,6 +208,14 @@ const CHECKS: &[Check] = &[
         summary: crate_size_budget::SUMMARY,
         run: crate_size_budget::run,
         // Enforced by `cargo xtask checks` in CI (MEDULLA-CONTRACT-R067.14).
+        standalone: false,
+        needs_git: false,
+    },
+    Check {
+        name: test_layout::NAME,
+        summary: test_layout::SUMMARY,
+        run: test_layout::run,
+        // Enforced by `cargo xtask checks` in CI (MEDULLA-CONTRACT-R074.4).
         standalone: false,
         needs_git: false,
     },

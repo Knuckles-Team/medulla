@@ -3,7 +3,7 @@
 # tests run against, and print its path.
 #
 #   export MEDULLA_SQLITE3="$(scripts/fetch_sqlite3.sh)"
-#   cargo test -p medulla-sqlite-format --test differential
+#   cargo test -p medulla-sqlite-format --test integration differential::
 #   cargo test -p medulla-engine --features full test_sqlite_file_roundtrip
 #
 # Those tests use `$MEDULLA_SQLITE3` when it is set, otherwise `sqlite3` on `$PATH`.

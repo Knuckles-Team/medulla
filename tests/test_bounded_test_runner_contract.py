@@ -80,7 +80,8 @@ def test_constrained_gate_never_charges_compilation_to_the_test_contract():
     assert 'BUILD_TIMEOUT_SECS="${MEDULLA_CONSTRAINED_BUILD_TIMEOUT:-' in source
     assert '--suite-timeout "$BUILD_TIMEOUT_SECS"' in source
     invocations = re.findall(
-        r"(bounded_\w+) \"[^\"]+\" (?:taskset -c \"\$CORES\" )?cargo test([^\n;]*)",
+        r"(bounded_\w+) \"[^\"]+\" (?:taskset -c \"\$CORES\" )?"
+        r"cargo (?:nextest run|test)([^\n;]*)",
         source,
     )
     assert len(invocations) >= 6, invocations

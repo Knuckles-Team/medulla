@@ -3838,6 +3838,7 @@ components:
       - "protocols"
     public_contract_roots: []
     test_roots:
+      - "tests/integration.rs"
       - "tests/adopt_graph_delete_recreate_cache_and_rbac_restart.rs"
       - "tests/adopt_lake_asof_lsn_gap.rs"
       - "tests/adopt_obs_restart_tenant_isolation.rs"

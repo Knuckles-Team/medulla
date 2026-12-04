@@ -7,9 +7,8 @@
 
 #![cfg(all(feature = "redb", feature = "jobs", feature = "security"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_h_jobs::bundle_import_recovery::recover_bundle_imports;
 use medulla_persistence::AsRedb;

@@ -1,7 +1,7 @@
 //! The process and decision vocabulary's core roll-up (MEDULLA-ORCH-VOCAB-R014).
 #![cfg(feature = "rdf")]
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeSet;
 

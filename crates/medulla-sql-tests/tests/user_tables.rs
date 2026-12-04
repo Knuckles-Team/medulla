@@ -1949,8 +1949,7 @@ fn ne002_column_types_round_trip_through_insert_select_arrow() {
     );
 }
 
-#[path = "common/commit_batch.rs"]
-mod commit_batch;
+use crate::commit_batch;
 
 fn occ_accounts() -> TableSchema {
     TableSchema::new(

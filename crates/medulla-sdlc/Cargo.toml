@@ -1,5 +1,6 @@
 [package]
 name = "medulla-sdlc"
+autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
@@ -17,6 +18,11 @@ medulla-decision-statistical-types = { path = "../medulla-decision-statistical-t
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-types = { path = "../medulla-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [dev-dependencies]
 serde_json = "1.0"

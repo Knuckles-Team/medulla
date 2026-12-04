@@ -14,8 +14,7 @@ use medulla_tables::schema::{Column, ColumnType, TableSchema};
 use serde_json::json;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-#[path = "common/commit_batch.rs"]
-mod commit_batch;
+use crate::commit_batch;
 
 static COMMITS: AtomicU64 = AtomicU64::new(0);
 

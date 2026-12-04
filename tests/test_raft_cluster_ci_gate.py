@@ -71,7 +71,8 @@ def test_gates_variants_job_runs_txn_reconcile_ack_lost_retry(
     assert "cargo" in tokens and "test" in tokens
     assert "--test" in tokens
     test_idx = tokens.index("--test")
-    assert tokens[test_idx + 1] == "txn_reconcile_ack_lost_retry"
+    assert tokens[test_idx + 1] == "integration"
+    assert tokens[test_idx + 2] == "txn_reconcile_ack_lost_retry::"
     features_idx = tokens.index("--features")
     features = set(tokens[features_idx + 1].split(","))
     assert {"cluster", "harness", "calvin"} <= features
