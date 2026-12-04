@@ -1,6 +1,7 @@
 //! MEDULLA-CONTRACT-R053.7: select the workspace crates a change affects and print the cargo runs.
 //!
-//! `cargo xtask ci-affected-crates <cargo-metadata.json> [--list] [--transitive] < changed-paths`.
+//! `cargo xtask ci-affected-crates <cargo-metadata.json> [--list] [--transitive] < changed-paths`,
+//! or `... <cargo-metadata.json> --packages <name>... [--no-dependents]` for a targeted rerun.
 //! The metadata is `cargo metadata --format-version 1 --no-deps`; the changed paths (stdin, one per
 //! line) are repository-relative.
 //!
@@ -19,6 +20,13 @@
 //! package: the root facade `--features full`; the pyo3 crates every feature except `python`; the
 //! storage crate `--all-features` with one test thread; every other package `--all-features`.
 //! Empty output means no Rust package is affected.
+//!
+//! `--packages <name>...` (MEDULLA-CONTRACT-R075.3) names the packages instead of reading changed
+//! paths: with `--no-dependents` exactly those packages get a run line, built by the same
+//! [`commands`] function, so each carries the features and the serial flag CI gives it; without
+//! it their reverse dependencies, transitively, are added. The facade is selected only when
+//! named or when it depends on a named package. An unknown name fails with
+//! `RERUN_UNKNOWN_PACKAGE: <name>`.
 
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -59,6 +67,18 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     let text = fs::read_to_string(metadata_path).map_err(|e| format!("{metadata_path}: {e}"))?;
     let metadata: Value =
         serde_json::from_str(&text).map_err(|e| format!("{metadata_path}: {e}"))?;
+    if let Some(start) = args.iter().position(|a| a == "--packages") {
+        let named: Vec<String> = args[start + 1..]
+            .iter()
+            .take_while(|a| !a.starts_with("--"))
+            .cloned()
+            .collect();
+        let no_dependents = args.iter().any(|a| a == "--no-dependents");
+        for line in scoped_lines(&metadata, &named, no_dependents, list)? {
+            println!("{line}");
+        }
+        return Ok(());
+    }
     let mut stdin = String::new();
     std::io::stdin()
         .read_to_string(&mut stdin)
@@ -106,6 +126,41 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         println!("{line}");
     }
     Ok(())
+}
+
+/// The run lines (or package names, for `--list`) of a targeted rerun of `named` packages.
+pub fn scoped_lines(
+    metadata: &Value,
+    named: &[String],
+    no_dependents: bool,
+    list: bool,
+) -> Result<Vec<String>, String> {
+    let packages = packages(metadata);
+    if named.is_empty() {
+        return Err("usage: --packages <name>... [--no-dependents]".to_string());
+    }
+    if let Some(unknown) = named.iter().find(|n| !packages.contains_key(*n)) {
+        return Err(format!("RERUN_UNKNOWN_PACKAGE: {unknown}"));
+    }
+    let mut selected: BTreeSet<String> = named.iter().cloned().collect();
+    if !no_dependents {
+        let names: BTreeSet<&String> = packages.keys().collect();
+        let rdeps = reverse_edges(metadata, &names);
+        let mut stack: Vec<String> = selected.iter().cloned().collect();
+        while let Some(next) = stack.pop() {
+            for parent in rdeps.get(&next).into_iter().flatten() {
+                if selected.insert(parent.clone()) {
+                    stack.push(parent.clone());
+                }
+            }
+        }
+    }
+    let selected: Vec<String> = selected.into_iter().collect();
+    Ok(if list {
+        selected
+    } else {
+        commands(&packages, &selected)
+    })
 }
 
 type Packages = BTreeMap<String, Vec<String>>;
@@ -461,6 +516,39 @@ mod tests {
     fn sel(root: &Path, changed: &[&str]) -> Vec<String> {
         let changed: Vec<String> = changed.iter().map(|c| c.to_string()).collect();
         affected(root, &meta(), &changed)
+    }
+
+    #[test]
+    fn packages_flag_selects_only_the_named_packages_with_their_ci_features() {
+        // spec: MEDULLA-CONTRACT-R075.3
+        let names = |n: &[&str]| n.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let runs = scoped_lines(
+            &meta(),
+            &names(&["medulla-types", "medulla-storage"]),
+            true,
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            runs,
+            vec![
+                "{tool} -p medulla-types --all-features".to_string(),
+                "{tool} -p medulla-storage --all-features {serial}".to_string(),
+            ]
+        );
+        // the facade is never appended to a rerun of a leaf crate
+        assert!(runs.iter().all(|r| !r.contains("facade")));
+        let numeric = scoped_lines(&meta(), &names(&["medulla-numeric"]), true, false).unwrap();
+        assert_eq!(numeric.len(), 1);
+        assert!(numeric[0].starts_with("{tool} -p medulla-numeric --features medulla-numeric/"));
+        // without --no-dependents the reverse dependencies join, the facade with its own profile
+        let with = scoped_lines(&meta(), &names(&["medulla-viz"]), false, false).unwrap();
+        assert!(
+            with.contains(&"{tool} -p facade --features full".to_string()),
+            "{with:#?}"
+        );
+        let err = scoped_lines(&meta(), &names(&["nope"]), true, false).unwrap_err();
+        assert_eq!(err, "RERUN_UNKNOWN_PACKAGE: nope");
     }
 
     #[test]
