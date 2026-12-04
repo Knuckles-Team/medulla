@@ -1,0 +1,98 @@
+"""Served acceptance of ``ShaclValidate`` over stored graphs (FEDERATED-QUERY-R753).
+
+``ShaclValidate`` reads a stored data graph and a stored shapes graph by name, so a
+caller holding a graph never sends it back through the wire. The report equals the
+report of the same content sent inline, and a graph the caller cannot read is refused
+without being named.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import uuid
+
+import pytest
+from conftest import request_context, tenant_request_context
+
+from medulla.client import EngineResponseError, MedullaClient
+
+SHAPES = """@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix ex: <http://example/> .
+ex:Named a sh:NodeShape ; sh:targetClass ex:Person ;
+  sh:property [ sh:path ex:name ; sh:minCount 1 ] .
+"""
+DATA = """@prefix ex: <http://example/> .
+ex:alice a ex:Person ; ex:name "Alice" .
+ex:bob a ex:Person ; ex:age "3" .
+"""
+
+
+async def _connect(graph: str, context: dict[str, object]) -> MedullaClient:
+    return await MedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=context,
+        graph_name=graph,
+    )
+
+
+async def _stored(admin: MedullaClient, tag: str, turtle: str) -> str:
+    graph = f"shacl-{tag}-{uuid.uuid4().hex[:8]}"
+    await admin.tenants.create(graph)
+    holder = await _connect(graph, request_context())
+    try:
+        await holder.rdf.add_triples(turtle=turtle)
+    finally:
+        await holder.close()
+    return graph
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R753")
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R753.2")
+def test_validation_by_stored_graph_names_matches_inline_validation() -> None:
+    """Verifies MEDULLA-FEDERATED-QUERY-R753.2: stored data and shapes graphs give the
+    report the same content gives inline, with one violation each, and a principal
+    without read access to the data graph is refused ``ACCESS_DENIED``."""
+
+    async def exercise() -> None:
+        admin = await _connect("__commons__", request_context())
+        data = await _stored(admin, "data", DATA)
+        shapes = await _stored(admin, "shapes", SHAPES)
+        caller = await _connect(data, request_context())
+        foreign = await _connect(data, tenant_request_context("tenant:foreign"))
+        try:
+            inline = await caller.rdf.validate_shacl(SHAPES, DATA)
+            by_name = await caller.rdf.validate_shacl(
+                data_graph_name=data, shapes_graph_name=shapes
+            )
+            mixed = await caller.rdf.validate_shacl(
+                shapes_graph_name=shapes, data_graph=DATA
+            )
+            assert inline.conforms is False
+            assert len(inline.results) == 1
+            assert by_name == inline
+            assert mixed == inline
+
+            with pytest.raises(EngineResponseError, match="INVALID_ARGUMENT"):
+                await caller.rdf.validate_shacl(SHAPES, DATA, data_graph_name=data)
+            with pytest.raises(EngineResponseError, match="INVALID_ARGUMENT"):
+                await caller.rdf.validate_shacl(SHAPES, shapes_graph_name=shapes)
+
+            # An unreadable graph and an unknown one answer alike, and neither is named.
+            unreadable = "a named graph is not readable"
+            with pytest.raises(EngineResponseError, match=unreadable):
+                await foreign.rdf.validate_shacl(SHAPES, data_graph_name=data)
+            with pytest.raises(
+                EngineResponseError, match="ACCESS_DENIED.*" + unreadable
+            ):
+                await caller.rdf.validate_shacl(
+                    SHAPES, data_graph_name=f"absent-{uuid.uuid4().hex[:8]}"
+                )
+        finally:
+            await foreign.close()
+            await caller.close()
+            for graph in (data, shapes):
+                await admin.tenants.delete(graph)
+            await admin.close()
+
+    asyncio.run(exercise())

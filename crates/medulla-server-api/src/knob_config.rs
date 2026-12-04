@@ -467,6 +467,9 @@ knobs! {
     catalog_contract_break_report_max: u64 = "catalog.contract_break_report_max", U64(100), [10, 1_000], "items", Tunable;
     /// Most triples one catalog onboarding batch admits (MEDULLA-TYPED-PACKS-R106.2).
     catalog_onboard_batch_max_triples: u64 = "catalog.onboard_batch_max_triples", U64(50_000), [1_000, 500_000], "triples", Tunable;
+    /// Most triples one stored graph may hold when a `ShaclValidate` request names it as its data or
+    /// shapes graph; a larger graph refuses `RDF_BODY_TOO_LARGE` (MEDULLA-FEDERATED-QUERY-R753.1).
+    shacl_stored_graph_max_triples: u64 = "shacl.stored_graph_max_triples", U64(5_000_000), [1_000, 100_000_000], "triples", Tunable;
     /// Reputation minimum independent labels.
     reputation_min_support: u64 = "reputation.min_support", U64(10), [5, 1_000], "labels", Tunable;
     /// Fewest backbones a transfer estimate may declare (MEDULLA-DECISION-ENGINE-R059.1.2).

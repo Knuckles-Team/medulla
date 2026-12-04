@@ -88,6 +88,8 @@ async fn shacl_conforms(state: &test_support::SharedState, id: u64, data_graph: 
                 shapes: Some(SHAPES.into()),
                 data_graph: data_graph.into(),
                 data_triples: None,
+                data_graph_name: None,
+                shapes_graph_name: None,
             },
         ),
     )
@@ -161,6 +163,8 @@ async fn inline_typed_validation_never_writes_to_the_request_graph() {
                     shapes: Some(SHAPES.into()),
                     data_graph: String::new(),
                     data_triples: Some(triples),
+                    data_graph_name: None,
+                    shapes_graph_name: None,
                 },
             ),
         )
@@ -181,6 +185,8 @@ async fn inline_typed_validation_never_writes_to_the_request_graph() {
                 shapes: Some(SHAPES.into()),
                 data_graph: "<http://ex/other> a <http://ex/Sensor> .".into(),
                 data_triples: Some(vec![sensor]),
+                data_graph_name: None,
+                shapes_graph_name: None,
             },
         ),
     )

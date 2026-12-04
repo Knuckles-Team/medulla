@@ -15290,10 +15290,21 @@ class RdfClient:
 
     async def validate_shacl(
         self,
-        shapes: str,
-        data_graph: str,
+        shapes: str | None = None,
+        data_graph: str | None = None,
+        *,
+        data_graph_name: str | None = None,
+        shapes_graph_name: str | None = None,
     ) -> ShaclValidationReport:
-        """Validate inline Turtle data against inline Turtle SHACL shapes.
+        """Validate a data graph against SHACL shapes.
+
+        Each side is inline Turtle or a stored graph the engine reads itself:
+        ``data_graph`` or ``data_graph_name`` for the data, ``shapes`` or
+        ``shapes_graph_name`` for the shapes. At most one source is given per
+        side; an omitted shapes side uses the request graph's composed schema
+        shapes and an omitted data side validates the live graph. The caller
+        needs read access to a named graph; the engine refuses a combination
+        outside that rule with ``INVALID_ARGUMENT``.
 
         Validation runs in the engine's native Rust SHACL implementation.
         Supplying the data graph explicitly keeps connector admission independent
@@ -15310,10 +15321,18 @@ class RdfClient:
 
         A payload that does not validate raises :class:`MedullaContractError`.
         """
-        try:
-            return await _gen.reasoning.send_shacl_validate(
-                self._client, {"shapes": shapes, "data_graph": data_graph}
+        params = {
+            key: value
+            for key, value in (
+                ("shapes", shapes),
+                ("data_graph", data_graph),
+                ("data_graph_name", data_graph_name),
+                ("shapes_graph_name", shapes_graph_name),
             )
+            if value is not None
+        }
+        try:
+            return await _gen.reasoning.send_shacl_validate(self._client, params)
         except ValidationError as error:
             raise MedullaContractError(
                 "ShaclValidate: the engine result does not match its contract model"

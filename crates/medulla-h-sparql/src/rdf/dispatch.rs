@@ -91,7 +91,16 @@ pub async fn try_handle(
     }
     #[cfg(any(feature = "shacl", feature = "shex"))]
     if let Some(response) =
-        try_handle_validation(req_id, graph_name, read_authority, &core, &method).await
+        try_handle_validation(
+            #[cfg(feature = "shacl")]
+            state,
+            req_id,
+            graph_name,
+            read_authority,
+            &core,
+            &method,
+        )
+        .await
     {
         return Ok(response);
     }
@@ -552,6 +561,7 @@ async fn try_handle_rules(
 
 #[cfg(any(feature = "shacl", feature = "shex"))]
 async fn try_handle_validation(
+    #[cfg(feature = "shacl")] state: &Arc<RwLock<ServerState>>,
     req_id: u64,
     graph_name: &str,
     read_authority: Option<&GraphReadAuthority>,
@@ -564,13 +574,45 @@ async fn try_handle_validation(
             shapes,
             data_graph,
             data_triples,
+            data_graph_name,
+            shapes_graph_name,
         } => {
             let authority = read_authority
                 .expect("ShaclValidate must carry the universal served-read authority");
+            if let Err(error) = super::validation::check_sources(
+                shapes.as_deref(),
+                shapes_graph_name.as_deref(),
+                &super::validation::ShaclSourceFlags {
+                    turtle: !data_graph.trim().is_empty(),
+                    triples: data_triples.is_some(),
+                    stored: data_graph_name.is_some(),
+                },
+            ) {
+                return Some(Response::err(req_id, error));
+            }
+            let data_stored = match data_graph_name {
+                Some(name) => {
+                    match super::validation::resolve_stored_graph(state, authority, name).await {
+                        Ok(stored) => Some(stored),
+                        Err(error) => return Some(Response::err(req_id, error)),
+                    }
+                }
+                None => None,
+            };
+            let shapes_stored = match shapes_graph_name {
+                Some(name) => {
+                    match super::validation::resolve_stored_graph(state, authority, name).await {
+                        Ok(stored) => Some(stored),
+                        Err(error) => return Some(Response::err(req_id, error)),
+                    }
+                }
+                None => None,
+            };
             let projected = authority.project_core(core);
             let data = super::validation::ShaclData {
                 turtle: data_graph,
                 triples: data_triples.as_deref(),
+                stored: data_stored.as_ref(),
             };
             Some(
                 super::validation::handle_shacl_validate(
@@ -578,6 +620,7 @@ async fn try_handle_validation(
                     graph_name,
                     &projected,
                     shapes.clone(),
+                    shapes_stored.as_ref(),
                     data,
                 )
                 .await,

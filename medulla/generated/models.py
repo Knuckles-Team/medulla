@@ -22782,8 +22782,10 @@ class MethodShaclValidateParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     data_graph: str | None = None
+    data_graph_name: str | None = None
     data_triples: list[RdfTriple] | None = None
     shapes: str | None = None
+    shapes_graph_name: str | None = None
 
 
 class MethodShexValidateParams(BaseModel):

@@ -372,6 +372,16 @@ $($variants)*
         /// omitted/null permits the Turtle or live-graph fallback.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         data_triples: Option<Vec<medulla_catalog_source_types::ontology_inspection::RdfTriple>>,
+        /// A stored graph the engine reads itself as the data graph
+        /// (MEDULLA-FEDERATED-QUERY-R753.1). At most one of `data_graph`,
+        /// `data_triples` and `data_graph_name` is set; the caller needs read
+        /// access to the named graph.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        data_graph_name: Option<String>,
+        /// A stored graph the engine reads itself as the shapes graph
+        /// (MEDULLA-FEDERATED-QUERY-R753.1). Not combined with a non-empty `shapes`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shapes_graph_name: Option<String>,
     },
 
     /// Inspect ontology/shapes documents: the named classes, object and

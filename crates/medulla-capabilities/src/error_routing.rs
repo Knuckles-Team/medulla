@@ -294,6 +294,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "RDF_BULK_COMMIT_BACKEND_UNSUPPORTED",
         ],
     ),
+    // MEDULLA-FEDERATED-QUERY-R753.1: a stored graph above the validation triple bound.
+    ("ShaclValidate", &["RDF_BODY_TOO_LARGE"]),
     // MEDULLA-FEDERATED-QUERY-R705.4: feedback on an unreadable document, and the
     // per-principal hourly event limit.
     (
