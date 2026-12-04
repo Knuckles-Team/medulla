@@ -163,3 +163,11 @@ Input: repeatable `--knob <name>=<value>` command-line option and env `MEDULLA_<
 ## Owner rows
 
 `MEDULLA-CONTRACT-R058` owns the loader and this table.
+
+## Authoritative types
+
+`KnobConfig`, its `knobs!` declaration list and `KNOB_TABLE` in `crates/medulla-server-api/src/knob_config.rs`; the table above mirrors that list.
+
+## Test vectors
+
+`crates/medulla-server-api/src/knob_config.rs::tests` holds the loader vectors (parse, range and unknown-name refusals), and `promotion_knob_tests::promotion_knobs_have_defaults_and_bounds` holds the defaults and bounds of the nine promotion and session knobs.
