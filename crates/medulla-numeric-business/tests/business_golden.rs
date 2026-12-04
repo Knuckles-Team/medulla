@@ -8,16 +8,16 @@
 
 use std::collections::BTreeMap;
 
-use medulla_numeric::business::phrase_policy::{self, Mode, Phrase};
-use medulla_numeric::business::reconcile::{
+use medulla_numeric_business::business::phrase_policy::{self, Mode, Phrase};
+use medulla_numeric_business::business::reconcile::{
     self, CurrencyRule, Fee, MatchKind, Node, Params, Refund, Sets,
 };
-use medulla_numeric::business::recurrence::{
+use medulla_numeric_business::business::recurrence::{
     self, Adjustment, Date, DaySelector, Frequency, HolidayCalendar, RecurrenceRule,
 };
-use medulla_numeric::business::reorder::{self, OpenLine, Sale, Stock};
-use medulla_numeric::business::rule_spec::{load, InputRef, RuleTrace};
-use medulla_numeric::business::threshold::{
+use medulla_numeric_business::business::reorder::{self, OpenLine, Sale, Stock};
+use medulla_numeric_business::business::rule_spec::{load, InputRef, RuleTrace};
+use medulla_numeric_business::business::threshold::{
     self, Aggregate, Comparison, DataPoint, Expr, MetricDef,
 };
 
