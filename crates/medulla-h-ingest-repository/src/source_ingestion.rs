@@ -7,6 +7,7 @@ pub mod drift_gate;
 pub mod drift_methods;
 /// The ports mention resolution reads candidates and writes links through
 /// (MEDULLA-UNIFIED-DATA-PLANE-R030.6).
+#[cfg(all(feature = "redb", feature = "blob"))]
 pub mod entity_resolve;
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub mod facts;

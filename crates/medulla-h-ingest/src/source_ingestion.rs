@@ -1115,8 +1115,14 @@ async fn prepare_extension_batch(
                 })?;
                 let knobs = medulla_server_api::knob_config::knobs();
                 let focus = |iris: &[String]| facts::focus_reader(&ctx.core, iris);
-                let labels = medulla_h_ingest_repository::source_ingestion::ontology_admission::LabelResolver::new(&facts_scope);
-                let resolve = |class: &str, label: &str| labels.resolve(class, label);
+                // Identity resolves through the candidate-source port the server assembly binds;
+                // its default step is the label resolver (MEDULLA-UNIFIED-DATA-PLANE-R030.6).
+                let source =
+                    medulla_h_ingest_repository::source_ingestion::entity_resolve::candidate_source(
+                        &ctx.core,
+                    );
+                let resolver = source.resolver(&facts_scope);
+                let resolve = |class: &str, label: &str| resolver(class, label);
                 let admit = facts::OntologyAdmit {
                     graph: ctx.graph_name,
                     context: medulla_h_ingest_repository::source_ingestion::ontology_admission::OntologyContext {

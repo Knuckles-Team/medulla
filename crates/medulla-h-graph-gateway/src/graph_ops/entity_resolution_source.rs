@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_h_ingest_repository::source_ingestion::entity_resolve::{
-    union_candidates, CandidateSource, GeneratedCandidates,
+    union_candidates, CandidateSource, CandidateSourceFactory, GeneratedCandidates, HeldNode,
 };
 use medulla_index_types::entity_resolution::{blocking_key, CandidateGenerator, Mention};
 use medulla_retrieval::candidate_rank::{node_text, rank_blended};
@@ -106,6 +106,43 @@ impl CandidateSource for GatewayCandidateSource<'_> {
             candidates: union_candidates(hits),
             unavailable,
         }
+    }
+
+    fn describe(&self, node_id: &str, mention: &Mention) -> Option<HeldNode> {
+        let blob = self.core.get_node_properties(node_id)?;
+        let object = medulla_types::msgpack::decode_property_object(&blob).unwrap_or_default();
+        let (label, _, class) = node_text(self.core, node_id);
+        let attributes = mention
+            .attributes
+            .keys()
+            .filter_map(|property| {
+                let value = object.get(property)?;
+                let text = value
+                    .as_str()
+                    .map_or_else(|| value.to_string(), str::to_string);
+                Some((property.clone(), text))
+            })
+            .collect();
+        Some(HeldNode {
+            label,
+            class_compatible: (self.class_compatible)(&class, &mention.class_iri),
+            attributes,
+            embedding: None,
+        })
+    }
+}
+
+/// The factory the server assembly binds: a source over the core being admitted into. Class
+/// compatibility is class equality until the ontology's subclass closure is supplied.
+pub struct GatewayCandidateSourceFactory;
+
+impl CandidateSourceFactory for GatewayCandidateSourceFactory {
+    fn source<'a>(&self, core: &'a GraphCore) -> Box<dyn CandidateSource + 'a> {
+        Box::new(GatewayCandidateSource::new(
+            core,
+            &|held: &str, wanted: &str| held == wanted,
+            None,
+        ))
     }
 }
 
