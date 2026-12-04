@@ -192,6 +192,13 @@ pub(crate) mod tests {
             .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
             .expect("a fixture batch reseals its envelope over its final body");
         state_backed.validate().unwrap();
+        // The staged-commit digest chain of MEDULLA-DURABLE-KERNEL-R879.1.
+        state_backed.authoritative_state.as_mut().unwrap().algorithm =
+            "row-delta-segmented-v1".into();
+        state_backed
+            .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+            .expect("a fixture batch reseals its envelope over its final body");
+        state_backed.validate().unwrap();
         state_backed.authoritative_state.as_mut().unwrap().algorithm =
             "sha256-row-delta-prototype".into();
         state_backed

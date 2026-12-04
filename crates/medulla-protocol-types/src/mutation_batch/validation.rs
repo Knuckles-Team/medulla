@@ -174,7 +174,10 @@ fn validate_authoritative_state(batch: &MutationBatch) -> Result<(), String> {
     };
     let supported_algorithm = matches!(
         state.algorithm.as_str(),
-        "sha256" | "sha256-row-delta-v2" | "sha256-row-delta-schema-sources"
+        "sha256"
+            | "sha256-row-delta-v2"
+            | "sha256-row-delta-schema-sources"
+            | "row-delta-segmented-v1"
     );
     let valid_digest = state.digest.len() == 64
         && state
