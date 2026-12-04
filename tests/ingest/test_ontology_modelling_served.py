@@ -7,20 +7,29 @@ graph, never in the tenant graph.
 
 from __future__ import annotations
 
+import json
+import os
+import re
 import uuid
 from typing import Any
 
 import pytest
+from conftest import request_context, tenant_request_context
 
 from medulla.client import EngineResponseError, MedullaClient
 
+from .test_ingest_queue_served import _ingest_depth
+from .test_lsh_dedup_served import SOURCE_RECORD_ID
 from .test_source_stream_versions_served import (
     STREAM,
+    _batch,
     _close,
     _connector,
     _ingest_client,
     _submit,
 )
+
+XSD_STRING = "http://www.w3.org/2001/XMLSchema#string"
 
 PROVENANCE = {
     "extractor": "suite",
@@ -130,11 +139,9 @@ async def _stage(
     key: str,
 ) -> None:
     header = {
-        "batch": {
-            "admission": "ontology",
-            "provenance": PROVENANCE,
-            "staging": {"sample_id": sample_id, "proposal_id": proposal_id},
-        }
+        "admission": "ontology",
+        "provenance": PROVENANCE,
+        "staging": {"sample_id": sample_id, "proposal_id": proposal_id},
     }
     await _submit(
         client,
@@ -146,7 +153,7 @@ async def _stage(
             "records": [],
             "relationships": [],
             "withdrawals": [],
-            "extension": {"facts": [header, *facts]},
+            "extension": {"facts": {"header": header, "facts": facts}},
             "provider_checkpoint": {"stream": STREAM, "position": {"stage": key}},
             "expected_previous_checkpoint": None,
         },
@@ -286,6 +293,7 @@ async def test_verdicts_replay_and_revision_chain_reads() -> None:
                             "label": "lives in",
                             "comment": "Where a person lives.",
                             "domain": "Person",
+                            "range": "string",
                             "datatype": "string",
                         }
                     ],
@@ -321,34 +329,125 @@ async def test_verdicts_replay_and_revision_chain_reads() -> None:
         await _close(client, graph)
 
 
+def _markdown(n: int) -> str:
+    return f"# Household {n}\n\nAnn{n} works at Acme{n}. Ann{n} married Ben{n}.\n"
+
+
+async def _markdown_documents(
+    client: MedullaClient, connector: str, count: int
+) -> list[str]:
+    """Ingest `count` Markdown documents through the document path; their node ids."""
+    batch = _batch(connector, 2, None, "unused")
+    template = batch["records"][0]
+    records: list[dict[str, Any]] = []
+    for n in range(count):
+        digest = await client.blob.store(_markdown(n).encode())
+        record = json.loads(json.dumps(template))
+        record["record_id"] = f"household-{n}"
+        record["provenance"]["source_uri"] = f"demo://household/{n}"
+        record["payload"] = {
+            "id": n,
+            "blob": f"cas:sha256:{digest}",
+            "media": "text/markdown",
+        }
+        records.append(record)
+    batch["records"] = records
+    await _submit(client, batch, f"households-{uuid.uuid4().hex[:6]}")
+    documents: dict[str, str] = {}
+    for node_id, _ in await client.nodes.list_by_label("Document", 0):
+        properties = await client.nodes.properties(node_id) or {}
+        record_id = properties.get(SOURCE_RECORD_ID)
+        if record_id and record_id.startswith("household-"):
+            documents[record_id] = node_id
+    assert len(documents) == count
+    return [documents[f"household-{n}"] for n in range(count)]
+
+
+# The recorded induced proposal: it knows where a person works, not who married.
+RECORDED_PROPOSAL = [{"name": "worksAt", "domain": "Person", "datatype": "string"}]
+
+
+def _recorded_facts(
+    units: list[dict[str, Any]], *, married: bool
+) -> list[dict[str, Any]]:
+    """The recorded extraction of the sampled units: the employer of each household's
+    first person, and with `married` who married whom."""
+    facts: list[dict[str, Any]] = []
+    for unit in units:
+        n = int(re.search(r"Ann(\d+)", unit["text"]).group(1))  # type: ignore[union-attr]
+        span = {"source_ref": unit["document_id"], "start": 0, "end": len(unit["text"])}
+        facts.append(
+            {
+                "subject": f"Ann{n}",
+                "subject_class": "Person",
+                "predicate": "worksAt",
+                "object": f"Acme{n}",
+                "object_kind": {"kind": "literal", "datatype": XSD_STRING},
+                "evidence": span,
+                "confidence": 0.9,
+            }
+        )
+        if married:
+            facts.append(
+                {
+                    "subject": f"Ann{n}",
+                    "subject_class": "Person",
+                    "predicate": "marriedTo",
+                    "object": f"Ben{n}",
+                    "object_class": "Person",
+                    "evidence": span,
+                    "confidence": 0.9,
+                }
+            )
+    return facts
+
+
+def _who_married_whom(proposal_id: str) -> dict[str, Any]:
+    term = f"proposal:{proposal_id}#marriedTo"
+    return _question(f"SELECT ?a ?b WHERE {{ ?a <{term}> ?b }}", qid="who-married-whom")
+
+
 @pytest.mark.spec("MEDULLA-INGEST-WORKER-R002.17")
 @pytest.mark.asyncio
 async def test_question_answered_only_after_revision() -> None:
     connector = _connector()
     client, graph = await _ingest_client(connector)
     try:
-        documents = await _documents(client, connector, 1)
-        sample = await _sample(client, documents)
+        documents = await _markdown_documents(client, connector, 20)
+        sample = await _sample(client, documents, max_documents=5)
+        sampled = {unit["document_id"] for unit in sample["units"]}
+        assert len(sampled) == 5 and sampled <= set(documents)
+
         suffix = uuid.uuid4().hex[:8]
         base_id = f"p-hot-{suffix}"
         await _propose(
             client,
             connector,
-            _proposal(
-                base_id,
-                sample["sample_id"],
-                [{"name": "livesIn", "domain": "Person", "datatype": "string"}],
-            ),
+            _proposal(base_id, sample["sample_id"], RECORDED_PROPOSAL),
             f"hot-{suffix}",
         )
-        sparql = "SELECT ?s WHERE { ?s ?p ?o . FILTER(CONTAINS(STR(?p), 'worksAt')) }"
-        ask = {
-            "proposal_id": base_id,
-            "sample_id": sample["sample_id"],
-            "questions": [_question(sparql)],
-        }
-        before = await client._send("CompetencyCheck", {"request": ask})
-        assert before["results"][0]["verdict"]["verdict"] == "unanswerable"
+        await _stage(
+            client,
+            connector,
+            sample["sample_id"],
+            base_id,
+            _recorded_facts(sample["units"], married=False),
+            f"hotbase-{suffix}",
+        )
+        ask = {"sample_id": sample["sample_id"]}
+        before = await client._send(
+            "CompetencyCheck",
+            {
+                "request": {
+                    **ask,
+                    "proposal_id": base_id,
+                    "questions": [_who_married_whom(base_id)],
+                }
+            },
+        )
+        verdict = before["results"][0]["verdict"]
+        assert verdict["verdict"] == "unanswerable"
+        assert any("marriedTo" in term for term in verdict["missing_terms"]), verdict
 
         revision = await client._send(
             "ProposalRevise",
@@ -358,11 +457,11 @@ async def test_question_answered_only_after_revision() -> None:
                     "edits": [
                         {
                             "edit": "add_property",
-                            "name": "worksAt",
-                            "label": "works at",
-                            "comment": "The employer of a person.",
+                            "name": "marriedTo",
+                            "label": "married to",
+                            "comment": "The person a person is married to.",
                             "domain": "Person",
-                            "datatype": "string",
+                            "range": "Person",
                         }
                     ],
                 }
@@ -374,14 +473,97 @@ async def test_question_answered_only_after_revision() -> None:
             connector,
             sample["sample_id"],
             revised_id,
-            [_works_at(documents[0])],
-            f"hotfacts-{suffix}",
+            _recorded_facts(sample["units"], married=True),
+            f"hotrevised-{suffix}",
         )
         after = await client._send(
-            "CompetencyCheck", {"request": {**ask, "proposal_id": revised_id}}
+            "CompetencyCheck",
+            {
+                "request": {
+                    **ask,
+                    "proposal_id": revised_id,
+                    "questions": [_who_married_whom(revised_id)],
+                }
+            },
         )
-        verdict = after["results"][0]["verdict"]
-        assert verdict["verdict"] == "answered"
-        assert verdict["evidence"], "an answer cites the spans behind it"
+        answered = after["results"][0]["verdict"]
+        assert answered["verdict"] == "answered", answered
+        assert answered["evidence"], "an answer cites the spans behind it"
+    finally:
+        await _close(client, graph)
+
+
+@pytest.mark.spec("MEDULLA-INGEST-WORKER-R002.14")
+@pytest.mark.asyncio
+async def test_staging_follow_up_writes_run_as_the_caller_in_their_tenant() -> None:
+    connector = _connector()
+    client, graph = await _ingest_client(connector)
+    other = None
+    staging = None
+    try:
+        documents = await _markdown_documents(client, connector, 3)
+        sample = await _sample(client, documents, max_documents=2)
+        suffix = uuid.uuid4().hex[:8]
+        proposal_id = f"p-scope-{suffix}"
+        await _propose(
+            client,
+            connector,
+            _proposal(proposal_id, sample["sample_id"], RECORDED_PROPOSAL),
+            f"scope-{suffix}",
+        )
+        await _stage(
+            client,
+            connector,
+            sample["sample_id"],
+            proposal_id,
+            _recorded_facts(sample["units"], married=False),
+            f"scopefacts-{suffix}",
+        )
+        # The staging graph, read as the caller: the proposal node and the sample facts
+        # are there, written under the caller's own context.
+        name = f"sample:{sample['sample_id'][:16]}:{proposal_id[:16]}"
+        staging = await MedullaClient.connect(
+            socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+            verified_context=request_context(),
+            graph_name=name,
+        )
+        assert await staging.nodes.properties("staging_ontology") is not None
+        provenance = await staging.nodes.list_by_label("FactProvenance", 0)
+        assert provenance, "the sample facts committed to the staging graph"
+        node = await staging.nodes.properties(provenance[0][0]) or {}
+        assert node["tenant"], "every staged fact carries its tenant scope"
+        # The staging graph records ICV violations and never refuses them.
+        assert isinstance(await staging.rdf.icv_violations(), list)
+
+        # Another tenant reaches neither the sample nor its staging graph.
+        other_context = tenant_request_context(f"scope-other-{uuid.uuid4().hex[:8]}")
+        other = await MedullaClient.connect(
+            socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+            verified_context=other_context,
+            graph_name=name,
+        )
+        with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+            await other.nodes.list_by_label("FactProvenance", 0)
+        with pytest.raises(EngineResponseError, match="ACCESS_DENIED"):
+            await other.nodes.add("planted", {"type": "Planted"})
+        # Nothing of the sample reached the tenant graph.
+        assert not await client.nodes.list_by_label("FactProvenance", 0)
+    finally:
+        for extra in (other, staging):
+            if extra is not None:
+                await extra.close()
+        await _close(client, graph)
+
+
+@pytest.mark.spec("MEDULLA-INGEST-WORKER-R921.4")
+@pytest.mark.asyncio
+async def test_document_commit_enqueues_no_extraction_while_the_knob_is_off() -> None:
+    """`ingest.extract_on_ingest` is false by default: a commit enqueues nothing."""
+    connector = _connector()
+    client, graph = await _ingest_client(connector)
+    try:
+        before = (await _ingest_depth(client, "ingest"))["ingest"]["depth"]
+        await _markdown_documents(client, connector, 2)
+        assert (await _ingest_depth(client, "ingest"))["ingest"]["depth"] == before
     finally:
         await _close(client, graph)

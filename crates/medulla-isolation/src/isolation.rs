@@ -1323,6 +1323,34 @@ mod tests {
             });
         }
 
+        // spec: MEDULLA-INGEST-WORKER-R002.14
+        #[test]
+        fn an_unmanaged_principal_gets_exactly_its_staging_graph() {
+            let mut layer = IsolationLayer::new();
+            let graph = "sample:0123456789abcdef:fedcba9876543210";
+            layer
+                .provision_exact_graph_access(graph, "worker-1")
+                .unwrap();
+            layer
+                .provision_exact_graph_access(graph, "worker-1")
+                .unwrap();
+            for level in [AccessLevel::Read, AccessLevel::Write] {
+                assert!(layer.check_access("worker-1", graph, GraphType::Global, None, level));
+                assert!(!layer.check_access(
+                    "worker-1",
+                    "sample:0123456789abcdef:0000000000000000",
+                    GraphType::Global,
+                    None,
+                    level
+                ));
+                assert!(!layer.check_access("worker-2", graph, GraphType::Global, None, level));
+            }
+            assert_eq!(
+                layer.get_identity("worker-1").unwrap().roles,
+                [format!("graph-access:{graph}")]
+            );
+        }
+
         #[test]
         fn tenant_slug_parses_both_known_base_conventions() {
             assert_eq!(
