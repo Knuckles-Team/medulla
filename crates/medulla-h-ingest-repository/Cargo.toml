@@ -18,6 +18,7 @@ hex = "0.4"
 hmac = "0.12"
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-capabilities = { path = "../medulla-capabilities" }
+medulla-index-types = { path = "../medulla-index-types" }
 medulla-audio = { path = "../medulla-audio", optional = true }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-compute = { path = "../medulla-compute" }
