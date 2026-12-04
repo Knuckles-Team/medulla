@@ -1016,15 +1016,17 @@ mod mode_tests {
         let entity = request(CorpusMode::Entity, |r| r.entity = Some("e".into()));
         assert_eq!(
             dispatch(&entity, &view, 8).unwrap().entity,
-            Some(entity_context(
-                "e",
-                ENTITY_HOPS,
-                &view,
-                50,
-                DEFAULT_PASSAGE_LIMIT as usize,
-                None
+            Some(
+                entity_context(
+                    "e",
+                    ENTITY_HOPS,
+                    &view,
+                    50,
+                    DEFAULT_PASSAGE_LIMIT as usize,
+                    None
+                )
+                .unwrap()
             )
-            .unwrap())
         );
         let session = request(CorpusMode::Session, |r| r.session_id = Some("s".into()));
         assert_eq!(

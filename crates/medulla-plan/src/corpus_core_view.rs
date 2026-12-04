@@ -8,15 +8,16 @@
 //! Nothing here writes.
 
 use std::cell::{OnceCell, RefCell};
-use std::sync::Arc;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use medulla_graph_core::graph::{edge_weight, expand_hops, GraphCore, HopScope};
 use medulla_retrieval::candidate_rank::rank_blended;
 use medulla_types::corpus_retrieval::LineageHop;
 
 use super::corpus_retrieval::{
-    CorpusView, FactLink, RankedSeeds, TextNode, TurnRecord, WeightedNeighbour, LINEAGE_RELATIONSHIPS, SAME_AS,
+    CorpusView, FactLink, RankedSeeds, TextNode, TurnRecord, WeightedNeighbour,
+    LINEAGE_RELATIONSHIPS, SAME_AS,
 };
 
 /// How the entity walk expands, from the server knobs.
@@ -478,9 +479,18 @@ mod tests {
     #[test]
     fn blob_backed_documents_read_through_the_store_or_refuse() {
         let core = core_with(&[
-            ("inline", serde_json::json!({"type": "Document", "body": "in the node"})),
-            ("stored", serde_json::json!({"type": "Document", "blob_ref": "d1"})),
-            ("lost", serde_json::json!({"type": "Document", "blob_ref": "gone"})),
+            (
+                "inline",
+                serde_json::json!({"type": "Document", "body": "in the node"}),
+            ),
+            (
+                "stored",
+                serde_json::json!({"type": "Document", "blob_ref": "d1"}),
+            ),
+            (
+                "lost",
+                serde_json::json!({"type": "Document", "blob_ref": "gone"}),
+            ),
             ("empty", serde_json::json!({"type": "Document"})),
         ]);
         let store: Arc<dyn DocumentReader> = Arc::new(Store(BTreeMap::from([(
@@ -490,7 +500,10 @@ mod tests {
         let view = CoreView::new(&core, WALK).with_documents(Some(store));
         assert_eq!(view.document_text("inline").unwrap(), "in the node");
         assert_eq!(view.document_text("stored").unwrap(), "from the blob");
-        assert_eq!(view.document_text("lost").unwrap_err(), "unknown blob digest");
+        assert_eq!(
+            view.document_text("lost").unwrap_err(),
+            "unknown blob digest"
+        );
         assert!(view.document_text("empty").is_err());
         assert!(view.document_text("absent").is_err());
 
@@ -507,7 +520,10 @@ mod tests {
     fn an_empty_semantic_index_reports_the_vector_generator_unavailable() {
         let core = core_with(&[
             ("darcy", serde_json::json!({"type": "Man", "name": "Darcy"})),
-            ("bingley", serde_json::json!({"type": "Man", "name": "Bingley"})),
+            (
+                "bingley",
+                serde_json::json!({"type": "Man", "name": "Bingley"}),
+            ),
             (
                 "fact_provenance:1",
                 serde_json::json!({

@@ -8,9 +8,9 @@
 
 use super::*;
 use medulla_plan::corpus_core_view::{CoreView, DocumentReader, QueryEmbedder, WalkParams};
-use medulla_server_blob::blob::BlobStateExt;
 use medulla_plan::corpus_retrieval::{dispatch, CorpusError};
 use medulla_protocol_types::result_contract::query::CorpusRetrieve;
+use medulla_server_blob::blob::BlobStateExt;
 use medulla_types::corpus_retrieval::CorpusRequest;
 use medulla_types::corpus_retrieval::CorpusRequestError;
 
@@ -35,7 +35,9 @@ fn refusal(error: CorpusError) -> String {
         CorpusError::DocumentUnreadable {
             document_id,
             reason,
-        } => format!("CORPUS_DOCUMENT_UNREADABLE: document `{document_id}` cannot be read: {reason}"),
+        } => {
+            format!("CORPUS_DOCUMENT_UNREADABLE: document `{document_id}` cannot be read: {reason}")
+        }
         CorpusError::LineageTooDeep { depth } => {
             format!("CORPUS_LINEAGE_TOO_DEEP: sources remain past the {depth}-hop limit")
         }
@@ -70,12 +72,10 @@ pub async fn handle_corpus_retrieve(ctx: &QueryHandlerCtx<'_>, request: CorpusRe
     };
     // The document store and the embedder `Discover` binds are read here, before the walk
     // leaves the reactor.
-    let documents: Option<Arc<dyn DocumentReader>> = ctx
-        .state
-        .read()
-        .await
-        .blob_cursors()
-        .map(|cursors| Arc::new(BlobDocuments(cursors.store.clone())) as Arc<dyn DocumentReader>);
+    let documents: Option<Arc<dyn DocumentReader>> =
+        ctx.state.read().await.blob_cursors().map(|cursors| {
+            Arc::new(BlobDocuments(cursors.store.clone())) as Arc<dyn DocumentReader>
+        });
     let embedder: Option<QueryEmbedder> =
         medulla_server_ops::api::query_txn::query_support::uql_text_embedder()
             .map(|bound| Arc::new(move |text: &str| bound.embed(text)) as QueryEmbedder);
