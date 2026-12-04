@@ -11,10 +11,10 @@ Proof levels follow the integration proof standard of `specs/decision-engine/tes
 | `MEDULLA-ENGINE-PARITY-R001.1` | `crates/medulla-persistence/src/redb_backend/group_commit_queue_tests.rs::enqueue_timeout_parses_and_clamps`; `tests/group_commit_served.rs::full_queue_refuses_commit_queue_full` | planned |
 | `MEDULLA-ENGINE-PARITY-R001.2` | `tests/group_commit_served.rs::full_queue_refuses_commit_queue_full`; `tests/group_commit_served.rs::one_failure_does_not_fail_batch` | planned |
 | `MEDULLA-ENGINE-PARITY-R001.3` | `tests/group_commit_served.rs::sixty_four_writers_share_one_fsync`; bench group `engine_parity/group_commit` | planned |
-| `MEDULLA-ENGINE-PARITY-R002.1` | `crates/medulla-transaction/tests/occ.rs::write_skew_is_detected` | existing |
-| `MEDULLA-ENGINE-PARITY-R002.2` | `crates/medulla-transaction/tests/occ.rs::conflict_refuses_and_writes_nothing`; `crates/medulla-sql-tests/tests/user_tables.rs::stale_snapshot_commit_refuses`; `tests/pgwire_roundtrip.rs::occ_conflict_over_wire` | planned |
+| `MEDULLA-ENGINE-PARITY-R002.1` | `crates/medulla-transaction-occ/tests/integration.rs::write_skew_is_detected` | existing |
+| `MEDULLA-ENGINE-PARITY-R002.2` | `crates/medulla-transaction-occ/tests/integration.rs::conflict_refuses_and_writes_nothing`; `crates/medulla-sql-tests/tests/user_tables.rs::stale_snapshot_commit_refuses`; `tests/pgwire_roundtrip.rs::occ_conflict_over_wire` | planned |
 | `MEDULLA-ENGINE-PARITY-R002.3` | `tests/pgwire_roundtrip.rs::occ_conflict_over_wire`; bench group `engine_parity/occ_validate` | planned |
-| `MEDULLA-ENGINE-PARITY-R004.1` | `crates/medulla-transaction/tests/occ.rs::disjoint_footprints_never_wait` | existing |
+| `MEDULLA-ENGINE-PARITY-R004.1` | `crates/medulla-transaction-occ/tests/integration.rs::disjoint_footprints_never_wait` | existing |
 | `MEDULLA-ENGINE-PARITY-R004.2` | `crates/medulla-sql-tests/tests/user_tables.rs::retry_bound_refuses`; `tests/pgwire_roundtrip.rs::disjoint_sessions_commit_in_parallel` | planned |
 | `MEDULLA-ENGINE-PARITY-R004.3` | `tests/pgwire_roundtrip.rs::disjoint_sessions_commit_in_parallel`; bench group `engine_parity/disjoint_writers` | planned |
 | `MEDULLA-ENGINE-PARITY-R005.1` | `benches/engine_parity.rs` | existing |

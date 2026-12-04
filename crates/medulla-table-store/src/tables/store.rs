@@ -599,7 +599,7 @@ pub struct TableTxn {
     /// `snapshot_seq` is the store `commit_seq` the client began at. `None` is an
     /// auto-commit statement, which has no earlier snapshot to conflict with.
     /// The read and write sets are filled from the rows the ops touch, at commit.
-    pub footprint: Option<medulla_transaction::occ::TxnFootprint>,
+    pub footprint: Option<medulla_transaction_occ::occ::TxnFootprint>,
 }
 
 impl TableTxn {
@@ -611,7 +611,7 @@ impl TableTxn {
     }
     /// Pin this transaction to the store's `commit_seq` seen at `BEGIN`.
     pub fn pin(&mut self, snapshot_seq: u64) {
-        self.footprint = Some(medulla_transaction::occ::TxnFootprint {
+        self.footprint = Some(medulla_transaction_occ::occ::TxnFootprint {
             snapshot_seq,
             ..Default::default()
         });
@@ -2459,7 +2459,7 @@ impl TableStore {
             // and before the commit point: a conflict returns here, the caller
             // aborts, and redb discards every staged row.
             if let Some(pinned) = &txn.footprint {
-                self.occ.validate(&medulla_transaction::occ::TxnFootprint {
+                self.occ.validate(&medulla_transaction_occ::occ::TxnFootprint {
                     snapshot_seq: pinned.snapshot_seq,
                     reads: accum.reads,
                     writes: accum.writes.clone(),

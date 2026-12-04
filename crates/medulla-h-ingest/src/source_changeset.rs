@@ -21,7 +21,7 @@
 //! no storage.
 //!
 //! Path-set acceptance (MEDULLA-SCM-R003.1): the accept phase decides, by
-//! the shared `medulla_transaction::occ::disjoint` over the two write-set
+//! the shared `medulla_transaction_occ::occ::disjoint` over the two write-set
 //! footprints built from the path sets, whether the submitted changeset
 //! shares no path with the changesets after `base_head`. Disjoint path sets
 //! land in parallel with no branch-wide lock; an overlap enters the
@@ -39,7 +39,7 @@ use medulla_source_types::source_changeset::{
     ChangedPath, Changeset, ChangesetRefusal, FileMerger, GitOrigin, PathOp,
     SubmitChangesetRequest, SubmitRefusal, SubmittedBlobRef, SubmittedPath, Trailers,
 };
-use medulla_transaction::occ::{KeyRange, TxnFootprint};
+use medulla_transaction_occ::occ::{KeyRange, TxnFootprint};
 use sha2::{Digest, Sha256};
 
 /// A `Write` that re-derives chunk digests from the bytes `stream_blob_get`
@@ -190,7 +190,7 @@ fn path_set_footprint(paths: &[String]) -> TxnFootprint {
 /// Path-set acceptance (MEDULLA-SCM-R003.1): `true` when the submitted
 /// changeset's path set shares no path with any changeset after `base_head`.
 ///
-/// The decision is the shared `medulla_transaction::occ::disjoint` over the
+/// The decision is the shared `medulla_transaction_occ::occ::disjoint` over the
 /// two write-set footprints built from the path sets — the only
 /// disjointness check on the accept path. Disjoint path sets land in
 /// parallel with no branch-wide lock; an overlap enters the three-way merge
@@ -206,7 +206,7 @@ pub fn path_set_disjoint(submitted: &[String], since_base: &[Vec<String>]) -> bo
             .map(|path| KeyRange::point(PATH_SET_TABLE, path.as_bytes()))
             .collect(),
     };
-    medulla_transaction::occ::disjoint(&path_set_footprint(submitted), &since)
+    medulla_transaction_occ::occ::disjoint(&path_set_footprint(submitted), &since)
 }
 
 /// Stage one of `SubmitChangeset` (MEDULLA-SCM-R002): the request bounds and
@@ -812,7 +812,7 @@ mod tests {
             };
             assert_eq!(
                 path_set_disjoint(&submitted, std::slice::from_ref(&since)),
-                medulla_transaction::occ::disjoint(&path_set_footprint(&submitted), &since_fp),
+                medulla_transaction_occ::occ::disjoint(&path_set_footprint(&submitted), &since_fp),
                 "the decision must equal the shared occ::disjoint verdict"
             );
             assert_eq!(path_set_disjoint(&submitted, &[since]), expected);

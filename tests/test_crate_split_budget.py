@@ -592,3 +592,30 @@ def test_core_vocabulary_split_is_within_budget() -> None:
     assert "pub mod glossary" not in lib
     assert "pub mod approval_machine" not in lib
     assert "pub mod spec_folder" not in lib
+
+
+# spec: MEDULLA-CONTRACT-R076.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R076.3")
+def test_transaction_occ_split_is_within_budget() -> None:
+    """The pure optimistic-concurrency footprint module moved out of medulla-transaction
+    into the new sibling crate medulla-transaction-occ (same storage layer; no re-exports).
+    The new crate is within the 15,000-line budget; the origin is honestly recorded as a
+    partial split (its remaining ~21,675 lines stay over the cap — the plan's 8,504-line
+    graft cut is not mechanically expressible because of its 13 upward-reference module pairs).
+    Only the genuinely self-contained occ half moves."""
+    new = REPO / "crates" / "medulla-transaction-occ"
+    upper = REPO / "crates" / "medulla-transaction"
+    new_lines = _rust_lines("medulla-transaction-occ")
+    assert 0 < new_lines <= 15_000, f"medulla-transaction-occ holds {new_lines} lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'medulla-transaction-occ"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-transaction" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_transaction::" not in source.read_text(), source
+    assert not (upper / "src" / "occ.rs").exists(), "occ.rs still sits in medulla-transaction"
+    assert not (upper / "tests" / "occ.rs").exists()
+    assert (new / "src" / "occ.rs").exists()
+    assert (new / "tests" / "integration.rs").exists()
+    lib = (upper / "src" / "lib.rs").read_text()
+    assert "pub mod occ" not in lib
