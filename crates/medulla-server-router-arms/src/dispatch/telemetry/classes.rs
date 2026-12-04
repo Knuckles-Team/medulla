@@ -6,9 +6,9 @@
 //! `infrastructure:Workload`, `infrastructure:Pod`, `kg:Agent`) under the
 //! request graph's own
 //! composed schema -- the immutable core corpus plus any attached sources --
-//! classified by the engine's EL/RL reasoner. So a fleet `Deployment` binds as
+//! classified by the engine's EL/RL reasoner. So a fleet `DeploymentWorkload` binds as
 //! a Workload and a `K8sService` / `SwarmService` as a Service because the
-//! ontology says `Deployment ⊑ Workload` and `K8sService ⊑ Service`, not because
+//! ontology says `DeploymentWorkload ⊑ Workload` and `K8sService ⊑ Service`, not because
 //! a list names them. A `Pod` binds as a Pod -- never as a Workload, which
 //! schedules it; its behaviour reaches the Workload through the declared
 //! `scheduledBy` relation (see [`super::declarations`]).
@@ -16,7 +16,7 @@
 //! A node's `type` may be a class IRI or a bare local name. A bare name is
 //! resolved within the binding's own scope: only classes subsumed by a target
 //! class are candidates, so a same-named class outside every target (the SDLC
-//! lifecycle `Deployment`, a Process) does not shadow the fleet `Deployment`.
+//! lifecycle `Deployment`, a Process) does not shadow the fleet `DeploymentWorkload`.
 //! A bare name is used only when every candidate falls under the same targets,
 //! so a name that is ambiguous within that scope binds nothing rather than
 //! being guessed.
