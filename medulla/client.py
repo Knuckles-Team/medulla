@@ -15439,22 +15439,36 @@ class RdfClient:
         *,
         graph: str | None = None,
         mode: str = "enforce",
+        inferences: bool = False,
     ) -> bool:
-        """X5-enforce (CONCEPT:MEDULLA-KG.ontology.rdf-update-guard) -- (re)register the
-        connection's graph's SHACL shapes as WRITE-TIME closed-world integrity
-        constraints. ``AddTriples``/``RemoveTriples``/``ApplyMutation`` (SPARQL
-        UPDATE) all REQUIRE a graph to have a registered policy before they accept
-        any RDF write at all -- there is no "no policy configured" pass-through.
-        ``mode`` must be ``"enforce"`` (the only current mode: a violating change
-        aborts the commit with the introduced violations). ``shapes`` is a
-        non-empty SHACL shapes Turtle document; a shape whose ``sh:targetClass``
-        matches nothing in the graph registers a policy that validates
-        successfully without constraining anything. ``graph`` (optional) must
-        match the connection's own graph when given -- ``None`` (the default)
-        configures the connection's graph directly."""
-        return await _gen.reasoning.send_icv_configure(
-            self._client, {"graph": graph, "mode": mode, "shapes": shapes}
-        )
+        """X5-enforce (CONCEPT:MEDULLA-KG.ontology.rdf-update-guard) -- (re)register a
+        graph's SHACL shapes as WRITE-TIME closed-world integrity constraints.
+        ``AddTriples``/``RemoveTriples``/``ApplyMutation`` (SPARQL UPDATE) all REQUIRE
+        a graph to have a registered policy before they accept any RDF write at all --
+        there is no "no policy configured" pass-through.
+
+        ``mode`` is one of ``"enforce"`` (default: a violating change aborts the commit
+        with the introduced violations), ``"record"`` (the write is accepted and each
+        introduced violation is appended to the graph's log, read with
+        :meth:`icv_violations`) or ``"none"`` (the write is accepted and nothing is
+        evaluated); any other value is refused ``INVALID_ARGUMENT``. ``shapes`` is a
+        non-empty SHACL shapes Turtle document. ``inferences`` makes the commit-time
+        check run over the graph's entailments as well as its asserted triples.
+        ``graph`` (optional) names the graph to configure: another graph than the
+        connection's own needs the ``graph:admin`` scope and write access to it;
+        ``None`` configures the connection's graph."""
+        params: dict[str, Any] = {"graph": graph, "mode": mode, "shapes": shapes}
+        if inferences:
+            params["inferences"] = True
+        return await _gen.reasoning.send_icv_configure(self._client, params)
+
+    async def icv_violations(self, limit: int = 100) -> list[dict[str, Any]]:
+        """The newest ``limit`` records of the connection's graph's ICV violation log,
+        newest first (MEDULLA-UNIFIED-DATA-PLANE-R794.1). Each record is
+        ``{seq, focus_node, shape, message, batch_id}``. The log is written by graphs
+        configured with mode ``"record"``."""
+        payload = await self._client._send("IcvViolations", {"limit": limit})
+        return list(payload["violations"])
 
     async def add_triples(
         self,
