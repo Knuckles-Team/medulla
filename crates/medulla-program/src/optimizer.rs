@@ -1632,7 +1632,6 @@ fn candidate_digest(
     digest.update(request.program.policy.tenant_ref.as_str().as_bytes());
     digest.update(request.program.policy.access_policy_ref.as_str().as_bytes());
     digest.update(request.corpus.corpus_ref.as_str().as_bytes());
-    digest.update(request.corpus.snapshot_version.to_le_bytes());
     digest.update(request.optimizer.as_str().as_bytes());
     digest.update(request.budget.seed.to_le_bytes());
     digest.update(spec.role.as_str().as_bytes());

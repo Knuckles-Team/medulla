@@ -145,6 +145,11 @@ pub struct TypedJobResult {
     /// (MEDULLA-PLACEMENT-R751.755). Not part of the content digest.
     #[serde(default)]
     pub usage: Option<ResultUsage>,
+    /// The agent the job runs for: every graph node the job writes carries it as its `_owner`,
+    /// so the caller reads back what it asked for under the same row-level rules as any row it
+    /// wrote itself. Not part of the content digest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_agent: Option<String>,
 }
 
 /// Run seconds and tokens one run reports with its completed result.
@@ -192,7 +197,14 @@ impl TypedJobResult {
             calibration,
             reproducibility,
             usage: None,
+            owner_agent: None,
         })
+    }
+
+    /// The same result written on behalf of `agent`.
+    pub fn with_owner_agent(mut self, agent: Option<String>) -> Self {
+        self.owner_agent = agent.filter(|agent| !agent.is_empty());
+        self
     }
 
     /// The same result carrying the usage the run reports.

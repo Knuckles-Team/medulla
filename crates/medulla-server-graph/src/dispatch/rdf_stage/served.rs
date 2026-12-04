@@ -263,12 +263,14 @@ async fn audit_chunk(
     use medulla_persistence::AsRedb;
     use medulla_store::redb_store::audit_machine::AuditEvent;
     use medulla_store::redb_store::audit_status::AuditStatus;
-    let line = medulla_kernel::audit::audit_line(&medulla_protocol_types::protocol::Method::RdfStageChunk {
-        stage_id: stage_id.to_string(),
-        seq,
-        media_type: String::new(),
-        body: Vec::new(),
-    });
+    let line = medulla_kernel::audit::audit_line(
+        &medulla_protocol_types::protocol::Method::RdfStageChunk {
+            stage_id: stage_id.to_string(),
+            seq,
+            media_type: String::new(),
+            body: Vec::new(),
+        },
+    );
     let Some(line) = line else { return Ok(()) };
     let digest = hex::encode(Sha256::digest(line.as_bytes()));
     let event = medulla_store::redb_store::OperationAuditEvent {
@@ -315,7 +317,10 @@ async fn emit_commit_cdc(state: &Arc<RwLock<ServerState>>, commit: &StageCommitC
         let current = timed_read(state).await;
         (
             current.cdc_hub().cloned(),
-            current.registry.get(&commit.graph).map(|entry| entry.core.clone()),
+            current
+                .registry
+                .get(&commit.graph)
+                .map(|entry| entry.core.clone()),
         )
     };
     let (Some(hub), Some(core)) = (hub, core) else {

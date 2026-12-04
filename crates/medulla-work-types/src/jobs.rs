@@ -361,6 +361,9 @@ pub enum JobKind {
         #[cfg_attr(feature = "contract-schema", schemars(with = "Vec<u8>"))]
         #[serde(with = "serde_bytes")]
         request_msgpack: Vec<u8>,
+        /// The verified agent the job runs for, stamped by the server at submit.
+        #[serde(default)]
+        agent: String,
     },
 }
 

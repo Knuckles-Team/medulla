@@ -682,7 +682,10 @@ pub(super) fn submit_job_program_optimize(
         "examples": request.corpus.examples.len(),
     });
     Ok((
-        JobKind::ProgramOptimize { request_msgpack },
+        JobKind::ProgramOptimize {
+            request_msgpack,
+            agent: authority.agent_id().to_string(),
+        },
         "program.optimization".to_string(),
         optimizer,
         params,

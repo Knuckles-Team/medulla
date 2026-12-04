@@ -357,15 +357,16 @@ pub use domain_scope::{market_write_scope, run_completion_payload};
 mod method;
 #[cfg(test)]
 pub(crate) use method::carrier_fixtures as method_carrier_fixtures;
+pub use method::{
+    CarrierRefusal, Method, MethodWriteFamily, CARRIER_REFUSAL_CODE, ENGINE_INTERNAL_CODE,
+};
 #[cfg(feature = "contract-schema")]
 #[doc(hidden)]
 pub use method::{
     MethodSchemaChunk0, MethodSchemaChunk1, MethodSchemaChunk10, MethodSchemaChunk11,
     MethodSchemaChunk2, MethodSchemaChunk3, MethodSchemaChunk4, MethodSchemaChunk5,
-    MethodSchemaChunk6, MethodSchemaChunk7, MethodSchemaChunk8, MethodSchemaChunk9, MethodSchemaUnion,
-};
-pub use method::{
-    CarrierRefusal, Method, MethodWriteFamily, CARRIER_REFUSAL_CODE, ENGINE_INTERNAL_CODE,
+    MethodSchemaChunk6, MethodSchemaChunk7, MethodSchemaChunk8, MethodSchemaChunk9,
+    MethodSchemaUnion,
 };
 #[cfg(test)]
 mod governed_wire_codes;

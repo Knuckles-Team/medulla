@@ -94,9 +94,9 @@ pub(crate) async fn fresh_memory_ids(
     let scope = medulla_server_api::carrier::tenant_scope_of(tenant);
     let stored = entry
         .core
-        .get_node_properties(&medulla_h_graph_gateway::graph_ops::memory_surface::node_id(
-            &scope, id,
-        ))
+        .get_node_properties(
+            &medulla_h_graph_gateway::graph_ops::memory_surface::node_id(&scope, id),
+        )
         .is_some();
     if stored || request.record.speaker.is_none() {
         BTreeSet::new()

@@ -173,7 +173,10 @@ pub(super) async fn execute_claim(
                 .await;
             }
             #[cfg(feature = "program-optimization")]
-            JobKind::ProgramOptimize { request_msgpack } => {
+            JobKind::ProgramOptimize {
+                request_msgpack,
+                agent,
+            } => {
                 return execute_program_claim(
                     state,
                     store,
@@ -182,6 +185,7 @@ pub(super) async fn execute_claim(
                     epoch,
                     payload,
                     request_msgpack,
+                    agent,
                 )
                 .await;
             }

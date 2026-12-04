@@ -981,7 +981,9 @@ pub fn govern_job_kind(
         }
         JobKind::AnalyticalQuery { query, .. } => submit_job_analytical(authority, req_id, query),
         #[cfg(feature = "program-optimization")]
-        JobKind::ProgramOptimize { request_msgpack } => submit_job_program_optimize(
+        JobKind::ProgramOptimize {
+            request_msgpack, ..
+        } => submit_job_program_optimize(
             authority,
             req_id,
             governance.policy_fingerprint,
@@ -1182,6 +1184,7 @@ mod read_rls_tests {
         }));
         assert!(!reads_graph_rows_server_side(&JobKind::ProgramOptimize {
             request_msgpack: Vec::new(),
+            agent: String::new(),
         }));
     }
 }
