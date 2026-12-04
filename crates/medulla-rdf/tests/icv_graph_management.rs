@@ -84,8 +84,11 @@ fn contents(store: &MapStore, graph: &str) -> Vec<String> {
     .expect("select")
     {
         QueryOutcome::Solutions(result) => {
+            // A solution row is an unordered map, so its debug text varies from run to run;
+            // the table's text rows follow the projected variables.
             let mut lines: Vec<String> = result
-                .solutions
+                .to_text_rows()
+                .1
                 .iter()
                 .map(|row| format!("{row:?}"))
                 .collect();

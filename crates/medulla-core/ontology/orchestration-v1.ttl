@@ -1320,8 +1320,7 @@
 
 :hasAgentKind a owl:ObjectProperty ;
     rdfs:label "hasAgentKind"@en ;
-    rdfs:comment "The kind an agent fills, or the kind of agent a process lane names (MEDULLA-ORCH-VOCAB-R014.4)."@en ;
-    rdfs:domain [ a owl:Class ; owl:unionOf ( :Agent :ProcessLane ) ] ;
+    rdfs:comment "The kind an agent, an agent template or an A2A agent card fills, or the kind of agent a process lane names; it declares no domain, so no holder is typed by inference (MEDULLA-ORCH-VOCAB-R002.2, R014.4)."@en ;
     rdfs:range :AgentKind .
 
 :AgentTemplate a owl:Class ;

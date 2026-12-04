@@ -71,15 +71,17 @@ fn walk_pattern(pattern: &GraphPattern, out: &mut Vec<String>) {
                 walk_expression(expression, out);
             }
         }
+        // A filter or a bind follows the patterns it applies to in the query text, so the
+        // inner pattern is read first to keep the names in first-seen order.
         GraphPattern::Filter { expr, inner } => {
-            walk_expression(expr, out);
             walk_pattern(inner, out);
+            walk_expression(expr, out);
         }
         GraphPattern::Extend {
             inner, expression, ..
         } => {
-            walk_expression(expression, out);
             walk_pattern(inner, out);
+            walk_expression(expression, out);
         }
         GraphPattern::OrderBy { inner, .. }
         | GraphPattern::Project { inner, .. }

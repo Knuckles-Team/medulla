@@ -338,7 +338,9 @@
 :sequenceRevision a owl:DatatypeProperty ; rdfs:domain :SkillSequence ; rdfs:range xsd:integer .
 :sequenceSkillIds a owl:DatatypeProperty ; rdfs:domain :SkillSequence ; rdfs:range xsd:string .
 :sequenceAdmissionRef a owl:DatatypeProperty ; rdfs:domain :SkillSequence ; rdfs:range xsd:string .
-:artifactRef a owl:DatatypeProperty ; rdfs:domain :DesignArtifact ; rdfs:range xsd:string .
+# `:artifactRef` is one shared property: the process-intelligence module owns its domain and
+# range, so a DesignArtifact record carries it without a second constraint here.
+:artifactRef a owl:DatatypeProperty .
 :artifactManifest a owl:DatatypeProperty ; rdfs:domain :DesignArtifact ; rdfs:range xsd:string .
 :artifactDigest a owl:DatatypeProperty ; rdfs:domain :DesignArtifact ; rdfs:range xsd:string .
 :artifactExecutionRef a owl:DatatypeProperty ; rdfs:domain :DesignArtifact ; rdfs:range xsd:string .
