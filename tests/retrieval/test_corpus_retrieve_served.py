@@ -332,3 +332,148 @@ def test_each_mode_is_served(start_medulla_server) -> None:
         assert (_ROOT / "crates/medulla-plan/benches/corpus_retrieval.rs").is_file()
 
     _with_graph(body)
+
+
+def _fact(
+    client: Any,
+    graph: str,
+    *,
+    key: str,
+    subject: str,
+    predicate: str,
+    obj: str,
+    document: str,
+    start: int,
+    end: int,
+    text: str,
+) -> None:
+    """The nodes one admitted fact leaves: edge, provenance, claim and its atom."""
+    _edge(client, graph, subject, obj, predicate)
+    _node(
+        client,
+        graph,
+        f"fact_provenance:{key}",
+        {
+            "type": "FactProvenance",
+            "subject": subject,
+            "predicate": predicate,
+            "object": obj,
+            "claim_ids": [f"candidate_claim:{key}"],
+            "provenance_keys": [f"{document}#{start}-{end}"],
+            "confidence": 0.8,
+        },
+    )
+    _node(
+        client,
+        graph,
+        f"candidate_claim:{key}",
+        {"type": "CandidateClaim", "documents": [document]},
+    )
+    _node(
+        client,
+        graph,
+        f"knowledge_atom:{key}",
+        {
+            "type": "KnowledgeAtom",
+            "atom_id": key,
+            "kind": "fact",
+            "text": text,
+            "provenance_key": f"{document}#{start}-{end}",
+        },
+    )
+    _edge(client, graph, f"knowledge_atom:{key}", f"candidate_claim:{key}", "atom_of")
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R653.12")
+def test_entity_question_returns_passages(start_medulla_server) -> None:
+    """Verifies MEDULLA-FEDERATED-QUERY-R653.12: entities with their passages."""
+    documents = {
+        "doc-1": "Fitzwilliam Darcy befriended Charles Bingley at Netherfield.",
+        "doc-2": "Mr. Darcy married Elizabeth Bennet after Wickham left Meryton.",
+    }
+
+    darcy, mr_darcy = "uptime:darcy", "container_manager:mr-darcy"
+
+    def body(client: Any, graph: str) -> None:
+        for doc_id, text in documents.items():
+            _node(client, graph, doc_id, {"type": "Document", "text": text})
+        # The two names of one man are records of two applications, so only the
+        # approved path may link them.
+        mention = {
+            "type": "Person",
+            "name": "Fitzwilliam Darcy",
+            "host": "darcy.example",
+        }
+        _node(client, graph, darcy, mention)
+        _node(client, graph, mr_darcy, mention)
+        for entity in ("bingley", "elizabeth"):
+            _node(client, graph, entity, {"type": "Man", "name": entity})
+        needle_1, needle_2 = "befriended Charles Bingley", "married Elizabeth Bennet"
+        start_1 = documents["doc-1"].index(needle_1)
+        start_2 = documents["doc-2"].index(needle_2)
+        _fact(
+            client,
+            graph,
+            key="f1",
+            subject=darcy,
+            predicate="hasFriend",
+            obj="bingley",
+            document="doc-1",
+            start=start_1,
+            end=start_1 + len(needle_1),
+            text=needle_1,
+        )
+        _fact(
+            client,
+            graph,
+            key="f2",
+            subject=mr_darcy,
+            predicate="marriedTo",
+            obj="elizabeth",
+            document="doc-2",
+            start=start_2,
+            end=start_2 + len(needle_2),
+            text=needle_2,
+        )
+        # The second mention is linked to the first: one entity, two names.
+        client._send(
+            "ApproveEntityLink",
+            {
+                "left": {"application": "uptime", "entity_id": "darcy"},
+                "right": {"application": "container_manager", "entity_id": "mr-darcy"},
+            },
+            graph,
+        )
+
+        answer = _retrieve(
+            client,
+            graph,
+            mode="entity",
+            entity=darcy,
+            pattern="Darcy and Wickham",
+            passage_limit=5,
+        )["entity"]
+        reached = {n["node_id"] for n in answer["neighbours"]}
+        assert {"bingley", "elizabeth", mr_darcy} <= reached
+        passages = answer["passages"]
+        assert {p["atom_id"] for p in passages} == {"f1", "f2"}, "one passage per fact"
+        for passage in passages:
+            text = documents[passage["document_id"]]
+            assert (
+                text[passage["span_start"] : passage["span_end"]] == passage["text"]
+            ), "the span re-extracts from the stored document text"
+            assert passage["derived"] is None
+        linked = next(p for p in passages if p["atom_id"] == "f2")
+        assert linked["via"][0] == darcy
+        assert mr_darcy in linked["via"], "the owl:sameAs hop is on the path"
+        # `passage_limit` bounds the list and 0 returns none.
+        capped = _retrieve(client, graph, mode="entity", entity=darcy, passage_limit=1)[
+            "entity"
+        ]
+        assert len(capped["passages"]) == 1
+        none = _retrieve(client, graph, mode="entity", entity=darcy, passage_limit=0)[
+            "entity"
+        ]
+        assert none.get("passages", []) == []
+
+    _with_graph(body)
