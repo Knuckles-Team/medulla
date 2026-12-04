@@ -142,10 +142,9 @@ The defaults suit short prompts: `kvcache.hot_bytes` is 1 GiB, so a `q8` copy of
 COLD rungs and the promotion warm-up cannot hold it in memory. For contexts of hundreds of thousands of tokens, raise
 the HOT budget to the size of the `q8` copy plus headroom, and size the host for it.
 
-- **Sizing.** The `q8` copy is about 1 byte per cached value plus one fp16 scale per 64 values, so it costs
-  `tokens * 2 * layers * kv_heads * head_dim * (1 + 2/64)` bytes. A model with about 71 800 values per token
-  (`2 * layers * kv_heads * head_dim`) needs about 74 000 bytes per token, which is about **69 GiB of host memory at
-  1 000 000 tokens**; scale linearly with the context and with the model's layers, heads and head width.
+- **Sizing.** vLLM charges about 73 KB of KV per token for Inkling 2 Mini (`thinkingmachines/inkling-2-mini`, vLLM
+  0.35.0rc1), so the copy costs about 73 KB times the context: **about 69 GiB of host memory at 1 000 000 tokens**.
+  For another model, multiply its KV bytes per token by the context.
 - **Settings** (each knob is a `--knob <name>=<value>` option or the environment variable shown):
 
   | Knob | Environment variable | Long-context value |
