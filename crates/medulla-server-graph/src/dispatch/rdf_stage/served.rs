@@ -173,17 +173,18 @@ pub async fn handle_rdf_stage_commit(
         Ok(root) => root,
         Err(response) => return response,
     };
-    let replace =
-        match commit.mode.as_str() {
-            "replace" => true,
-            "merge" => false,
-            other => return Response::err(
+    let replace = match commit.mode.as_str() {
+        "replace" => true,
+        "merge" => false,
+        other => {
+            return Response::err(
                 req_id,
                 format!(
                     "INVALID_ARGUMENT: the write mode `{other}` is neither `replace` nor `merge`"
                 ),
-            ),
-        };
+            )
+        }
+    };
     let principal = context.principal_persistence_id();
     let limits = RdfStageLimits::from_knobs();
     let sealed = {
@@ -214,7 +215,14 @@ pub async fn handle_rdf_stage_commit(
         "rdf-stage-{}",
         hex::encode(Sha256::digest(format!("{principal}|{}", commit.stage_id)))
     );
-    let result = commit_sealed(state, req_id, context, &sealed, (&batch_id, replace)).await;
+    let result = commit_sealed(
+        state,
+        req_id,
+        context,
+        &sealed,
+        (batch_id.as_str(), replace),
+    )
+    .await;
     let landed = result.is_ok();
     let closed = {
         let (root, principal, stage_id) = (root, principal, commit.stage_id.clone());
