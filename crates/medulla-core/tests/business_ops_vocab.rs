@@ -19,6 +19,7 @@ const PREFIXES: &str = "@prefix : <https://knuckles-team.github.io/ontology/core
 
 const ONTOLOGY: &str = include_str!("../ontology/business_ops-v1.ttl");
 const SHAPES: &str = include_str!("../ontology/business_ops-v1.shapes.ttl");
+const SDD: &str = include_str!("../ontology/sdd-v1.ttl");
 
 fn triples() -> Vec<Triple> {
     parse_turtle(ONTOLOGY).expect("the business operations ontology parses")
@@ -884,5 +885,116 @@ fn lot_traceability_closure_answers_both_directions() {
         orders_holding(&data, &ex("L1")),
         BTreeSet::from([ex("O1")]),
         "the orders holding lot L1"
+    );
+}
+
+/// The members of the `rdf:first` / `rdf:rest` list that starts at `head`.
+fn list_members(triples: &[Triple], head: &Term) -> Vec<String> {
+    let rdf = |local: &str| format!("{RDF}{local}");
+    let mut members = Vec::new();
+    let mut cursor = head.clone();
+    let nil = rdf("nil");
+    while object_iri(&cursor) != Some(nil.as_str()) {
+        let subject = match &cursor {
+            Term::BlankNode(node) => NamedOrBlankNode::from(node.clone()),
+            _ => break,
+        };
+        for triple in triples.iter().filter(|t| t.subject == subject) {
+            if triple.predicate.as_str() == rdf("first") {
+                if let Some(iri) = object_iri(&triple.object) {
+                    members.push(iri.to_string());
+                }
+            }
+        }
+        match triples
+            .iter()
+            .find(|t| t.subject == subject && t.predicate.as_str() == rdf("rest"))
+        {
+            Some(rest) => cursor = rest.object.clone(),
+            None => break,
+        }
+    }
+    members
+}
+
+// spec: MEDULLA-BUSINESS-OPS-R001, MEDULLA-BUSINESS-OPS-R001.10
+#[test]
+fn incident_opened_at_and_priority_cover_the_incident_class() {
+    let business = triples();
+    let incident = format!("{KG}Incident");
+    let opened = format!("{KG}incidentOpenedAtMs");
+    assert!(has_iri(
+        &business,
+        &opened,
+        &format!("{RDF}type"),
+        &format!("{OWL}DatatypeProperty")
+    ));
+    assert!(has_iri(
+        &business,
+        &opened,
+        &format!("{RDFS}domain"),
+        &incident
+    ));
+    assert!(has_iri(
+        &business,
+        &opened,
+        &format!("{RDFS}range"),
+        "http://www.w3.org/2001/XMLSchema#long"
+    ));
+
+    // `:priority` is declared once, in sdd-v1.ttl, and its domain union names :Incident.
+    let sdd = parse_turtle(SDD).expect("the sdd ontology parses");
+    let priority = format!("{KG}priority");
+    let declarations = sdd
+        .iter()
+        .filter(|t| {
+            subject_str(&t.subject) == Some(priority.as_str())
+                && t.predicate.as_str() == format!("{RDF}type")
+        })
+        .count();
+    assert_eq!(declarations, 1, ":priority is declared once in sdd-v1.ttl");
+    assert!(
+        !business
+            .iter()
+            .any(|t| subject_str(&t.subject) == Some(priority.as_str())),
+        "business_ops-v1.ttl does not declare :priority again"
+    );
+    let domain = sdd
+        .iter()
+        .find(|t| {
+            subject_str(&t.subject) == Some(priority.as_str())
+                && t.predicate.as_str() == format!("{RDFS}domain")
+        })
+        .expect(":priority has a domain");
+    let union = match &domain.object {
+        Term::BlankNode(node) => NamedOrBlankNode::from(node.clone()),
+        other => panic!("the :priority domain is a union node, got {other}"),
+    };
+    let head = sdd
+        .iter()
+        .find(|t| t.subject == union && t.predicate.as_str() == format!("{OWL}unionOf"))
+        .expect("the domain is an owl:unionOf");
+    let members = list_members(&sdd, &head.object);
+    for class in ["Requirement", "WorkItem", "Incident"] {
+        assert!(
+            members.contains(&format!("{KG}{class}")),
+            "the :priority domain covers {class}: {members:?}"
+        );
+    }
+
+    // One opening time and one priority conform; two of either do not.
+    let (ok, paths) =
+        conforms("ex:inc a :Incident ; :incidentOpenedAtMs 1700000000000 ; :priority \"P1\" .\n");
+    assert!(ok, "{paths:?}");
+    let (ok, paths) =
+        conforms("ex:inc a :Incident ; :incidentOpenedAtMs 1700000000000, 1700000000001 .\n");
+    assert!(
+        !ok && paths.iter().any(|p| p.ends_with("incidentOpenedAtMs>")),
+        "{paths:?}"
+    );
+    let (ok, paths) = conforms("ex:inc a :Incident ; :priority \"P1\", \"P2\" .\n");
+    assert!(
+        !ok && paths.iter().any(|p| p.ends_with("priority>")),
+        "{paths:?}"
     );
 }

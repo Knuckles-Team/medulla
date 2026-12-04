@@ -679,6 +679,13 @@
     rdfs:domain :Incident ;
     rdfs:range xsd:string .
 
+# spec: MEDULLA-BUSINESS-OPS-R001.10
+:incidentOpenedAtMs a owl:DatatypeProperty ;
+    rdfs:label "incident opened at (ms)"@en ;
+    rdfs:comment "Milliseconds since the Unix epoch at which the source system opened the incident; copied by ingest, never computed by the engine."@en ;
+    rdfs:domain :Incident ;
+    rdfs:range xsd:long .
+
 :resolvedBy a owl:ObjectProperty ;
     rdfs:label "resolved by"@en ;
     rdfs:comment "Links an incident to the change, deploy or person that resolved it."@en ;
