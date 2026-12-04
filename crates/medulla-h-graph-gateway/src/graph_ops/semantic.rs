@@ -56,6 +56,77 @@ fn web_provenance(
         .unwrap_or_default()
 }
 
+/// The RDF predicate whose literals stand in for an absent `name` property.
+const RDFS_LABEL: &str = "http://www.w3.org/2000/01/rdf-schema#label";
+/// The RDF predicate whose literals stand in for an absent `description` property.
+const DCTERMS_DESCRIPTION: &str = "http://purl.org/dc/terms/description";
+
+/// The lexical value of one stored property cell: a typed RDF cell `{value, ..}` or a bare string.
+fn cell_text(cell: &serde_json::Value) -> Option<&str> {
+    match cell {
+        serde_json::Value::Object(m) => m.get("value").and_then(serde_json::Value::as_str),
+        serde_json::Value::String(s) => Some(s),
+        _ => None,
+    }
+}
+
+/// Every literal value of `predicate` on the node, whatever its language tag, joined by a
+/// space: the first value at the predicate key and the extras under the RDF multivalue key
+/// (MEDULLA-FEDERATED-QUERY-R751.1).
+fn literal_text(core: &GraphCore, node_id: &str, predicate: &str) -> String {
+    let Some(blob) = core.get_node_properties(node_id) else {
+        return String::new();
+    };
+    let obj = super::gateway_graph::decode_json_object(&blob);
+    let mut values: Vec<&str> = Vec::new();
+    if let Some(first) = obj.get(predicate).and_then(cell_text) {
+        values.push(first);
+    }
+    #[cfg(feature = "rdf")]
+    if let Some(extras) = obj
+        .get(medulla_rdf::mapping::RDF_MULTI_VALUE_KEY)
+        .and_then(|m| m.get(predicate))
+        .and_then(serde_json::Value::as_array)
+    {
+        values.extend(extras.iter().filter_map(cell_text));
+    }
+    values.join(" ")
+}
+
+/// Whether the node carries a non-empty string property `key`.
+fn has_property(core: &GraphCore, node_id: &str, key: &str) -> bool {
+    core.get_node_properties(node_id).is_some_and(|blob| {
+        super::gateway_graph::decode_json_object(&blob)
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|v| !v.is_empty())
+    })
+}
+
+/// The lexical name of a node: its `name`, else its `rdfs:label` literals
+/// (MEDULLA-FEDERATED-QUERY-R751.1). `name` is the value `node_text` resolved; it is kept
+/// when the node has a `name` property or no label literal.
+fn lexical_name(core: &GraphCore, node_id: &str, name: &str) -> String {
+    if has_property(core, node_id, "name") {
+        return name.to_string();
+    }
+    let labels = literal_text(core, node_id, RDFS_LABEL);
+    if labels.is_empty() {
+        name.to_string()
+    } else {
+        labels
+    }
+}
+
+/// The lexical description of a node: its `description`, else its `dcterms:description`
+/// literals (MEDULLA-FEDERATED-QUERY-R751.1).
+fn lexical_description(core: &GraphCore, node_id: &str, description: &str) -> String {
+    if !description.is_empty() {
+        return description.to_string();
+    }
+    literal_text(core, node_id, DCTERMS_DESCRIPTION)
+}
+
 /// Fraction of the distinct query keywords that appear (as a substring, case-insensitively)
 /// anywhere in a candidate's `name`/`description`/`type` — a `[0.0, 1.0]` lexical score.
 fn keyword_overlap(kws: &[String], name: &str, description: &str, ntype: &str) -> f32 {
@@ -159,6 +230,10 @@ fn gather_candidates(
         for (id, sim) in raw {
             let kw = if has_kw {
                 let (name, desc, ntype) = node_text(core, &id);
+                let (name, desc) = (
+                    lexical_name(core, &id, &name),
+                    lexical_description(core, &id, &desc),
+                );
                 keyword_overlap(kws, &name, &desc, &ntype)
             } else {
                 0.0
@@ -173,6 +248,10 @@ fn gather_candidates(
         scan_capped = ids.len() > DISCOVER_LEX_SCAN_CAP;
         for id in ids.into_iter().take(DISCOVER_LEX_SCAN_CAP) {
             let (name, desc, ntype) = node_text(core, &id);
+            let (name, desc) = (
+                lexical_name(core, &id, &name),
+                lexical_description(core, &id, &desc),
+            );
             let kw = keyword_overlap(kws, &name, &desc, &ntype);
             if kw > 0.0 {
                 list.push(Candidate { id, sim: 0.0, kw });
@@ -996,4 +1075,55 @@ pub async fn try_handle_semantic_compute(
         // unreachable here, not merely undocumented.
         other => return ControlFlow::Continue(other),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn node(core: &GraphCore, id: &str, props: serde_json::Value) {
+        core.add_node(id.to_string(), rmp_serde::to_vec_named(&props).unwrap());
+    }
+
+    fn cell(value: &str) -> serde_json::Value {
+        serde_json::json!({"value": value, "datatype": "http://www.w3.org/2001/XMLSchema#string"})
+    }
+
+    fn score(core: &GraphCore, id: &str, word: &str) -> f32 {
+        let kws = vec![word.to_string()];
+        let (name, desc, ntype) = node_text(core, id);
+        keyword_overlap(
+            &kws,
+            &lexical_name(core, id, &name),
+            &lexical_description(core, id, &desc),
+            &ntype,
+        )
+    }
+
+    #[test]
+    fn label_and_description_literals_feed_the_lexical_score() {
+        let core = GraphCore::new();
+        node(
+            &core,
+            "<urn:n1>",
+            serde_json::json!({ RDFS_LABEL: cell("Orbital Relay") }),
+        );
+        node(
+            &core,
+            "<urn:n2>",
+            serde_json::json!({ DCTERMS_DESCRIPTION: {"value": "warehouse routing", "datatype": "x", "lang": "en"} }),
+        );
+        node(
+            &core,
+            "<urn:n3>",
+            serde_json::json!({ "name": "plain", RDFS_LABEL: cell("orbital") }),
+        );
+        assert_eq!(score(&core, "<urn:n1>", "orbital"), 1.0);
+        assert_eq!(score(&core, "<urn:n2>", "routing"), 1.0);
+        assert_eq!(
+            score(&core, "<urn:n3>", "orbital"),
+            0.0,
+            "a name ignores the label"
+        );
+    }
 }
