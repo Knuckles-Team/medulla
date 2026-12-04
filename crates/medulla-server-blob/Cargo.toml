@@ -1,5 +1,6 @@
 [package]
 name = "medulla-server-blob"
+autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
@@ -64,6 +65,11 @@ shacl = ["dep:medulla-shacl", "dep:medulla-rdf", "medulla-rdf/owl-dl", "medulla-
 sparql-http = ["shacl", "security", "dep:medulla-rdf", "medulla-rdf/sparql", "medulla-server-api/sparql", "medulla-server-api/sparql-http"]
 sparql-service = ["sparql-http", "dep:ureq", "medulla-server-api/sparql-service", "medulla-federation/sparql-service"]
 test-support = ["medulla-server-api/test-support", "medulla-server-auth/test-support", "medulla-kernel/test-support", "medulla-store/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-agent-types/test-support", "medulla-catalog-types/test-support", "medulla-protocol-types/test-support", "medulla-federation/test-support"]
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
 [dev-dependencies]
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-store = { path = "../medulla-store", features = ["test-support"] }

@@ -26,8 +26,7 @@ use medulla_tables::schema::{Column, ColumnType, TableSchema};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-#[path = "common/commit_batch.rs"]
-mod commit_batch;
+use crate::commit_batch;
 
 /// `(shape, the test that proves it)`: every shape an oracle case covers.
 const ORACLE_CASES: &[(&str, &str)] = &[

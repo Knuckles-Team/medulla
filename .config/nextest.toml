@@ -83,7 +83,7 @@ path = "junit-ci.xml"
 # narrowly, rather than applying test-threads=1 globally (which the
 # non-negotiables explicitly forbid as a way to hide races).
 [[profile.default.overrides]]
-filter = 'binary_id(~advanced_crossmodal_roundtrip) + binary_id(~replay_determinism) + binary_id(~fuzz_pipelines)'
+filter = 'test(/^advanced_crossmodal_roundtrip::/) + test(/^replay_determinism::/) + test(/^fuzz_pipelines::/)'
 test-group = 'heavy-engine'
 
 [test-groups.heavy-engine]

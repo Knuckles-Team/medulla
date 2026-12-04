@@ -14,13 +14,9 @@
     feature = "tsdb"
 ))]
 
-mod common;
-#[path = "common/sole_envelope.rs"]
-mod sole_envelope;
-#[path = "common/test_support.rs"]
-mod test_support;
-
-use sole_envelope::{install_kv, members, outcome, send, signed, GRAPH, SECRET};
+use crate::common;
+use crate::sole_envelope::{install_kv, members, outcome, send, signed, GRAPH, SECRET};
+use crate::test_support;
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;

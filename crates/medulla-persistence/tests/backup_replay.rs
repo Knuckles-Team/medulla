@@ -10,8 +10,7 @@ use medulla_storage::{ledger_scope_key, replay_to, ArchivePolicy, ArchiveRefusal
 
 #[path = "common/replay_archive.rs"]
 mod replay_archive;
-#[path = "common/replay_fixture.rs"]
-mod replay_fixture;
+use crate::replay_fixture;
 use replay_archive::{archive, bundle_of, TENANT};
 use replay_fixture::{commit_range, identity, GRAPH};
 

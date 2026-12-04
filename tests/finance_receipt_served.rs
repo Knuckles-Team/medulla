@@ -9,9 +9,8 @@
 //! the tenant's receipts under one tenant key.
 #![cfg(all(feature = "server", feature = "security", feature = "finance"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_finance_types::finance_receipt::{
     FinanceReceiptEvent, FinanceReceiptPage, FinanceReceiptState, FinanceReceiptView,

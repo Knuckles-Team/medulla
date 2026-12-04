@@ -10,7 +10,7 @@
 //! snapshots below capture the cost-reordered logical plan — the artifact whose quality
 //! we guard against regression.
 
-mod common;
+use crate::common;
 
 use common::{build_docs, ids_sorted, query_vec};
 use medulla_exec::exec::{execute, PlanCtx};

@@ -7,9 +7,8 @@
 
 #![cfg(all(feature = "redb", feature = "jobs", feature = "statechart"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use std::collections::BTreeMap;
 

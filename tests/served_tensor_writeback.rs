@@ -15,9 +15,8 @@
 //! runs under `--features full`.
 #![cfg(feature = "tensor")]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use serde_json::json;
 

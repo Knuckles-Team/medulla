@@ -9,6 +9,7 @@
 # by `cargo tree`). Multi-valued literals remain in the authoritative graph image.
 [package]
 name = "medulla-rdf"
+autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
@@ -119,6 +120,11 @@ medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [dev-dependencies]
 # Explicit state machines (MEDULLA-ORCH-VOCAB-R811): the ontology test compares the Turtle

@@ -40,9 +40,8 @@
 
 #![cfg(all(feature = "query", feature = "tsdb", feature = "owl-plan"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_server_cdc::cdc::CdcStateExt;
 use std::sync::Arc;

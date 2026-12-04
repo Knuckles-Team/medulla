@@ -3,11 +3,9 @@
 //! real signed `dispatch` surface, and a refusal carries the kernel's stable code.
 #![cfg(all(feature = "server", feature = "security", feature = "finance"))]
 
-mod common;
-#[path = "common/span_capture.rs"]
-mod span_capture;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::span_capture;
+use crate::test_support;
 
 use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
 use serde_json::Value;

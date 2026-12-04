@@ -1,7 +1,7 @@
 //! Knowledge-factory vocabulary (MEDULLA-ORCH-VOCAB-R817): seven classes that roll up to
 //! the core entity, ten links with a declared domain and range, and one shape per class.
 
-mod sdd_pack_support;
+use crate::sdd_pack_support;
 
 use medulla_graph_core::graph::GraphSchemaSources;
 use medulla_shacl::validate_turtle;

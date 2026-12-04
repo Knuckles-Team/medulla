@@ -5,8 +5,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::claim::write_receipt;
-use crate::latency_stats::{percentile, sorted};
+use super::claim::write_receipt;
+use super::latency_stats::{percentile, sorted};
 
 /// One protocol's measured case.
 pub struct WireCase {

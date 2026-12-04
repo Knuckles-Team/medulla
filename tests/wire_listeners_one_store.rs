@@ -16,11 +16,9 @@
     feature = "s3-api"
 ))]
 
-#[path = "common/bolt_client.rs"]
-mod bolt_client;
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::bolt_client;
+use crate::common;
+use crate::test_support;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;

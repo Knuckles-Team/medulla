@@ -9,11 +9,8 @@
     feature = "security"
 ))]
 
-mod common;
-#[path = "common/program_job_support.rs"]
-mod program_job_support;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::program_job_support;
+use crate::test_support;
 
 use medulla_decision_policy_types::decision::held_out::GraderKind;
 use medulla_program::ExampleSplit;

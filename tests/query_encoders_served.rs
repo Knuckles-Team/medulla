@@ -4,9 +4,8 @@
 //! `QUERY_ENCODER_UNAVAILABLE`.
 #![cfg(feature = "query")]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use std::sync::Arc;
 

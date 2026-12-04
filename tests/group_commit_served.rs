@@ -3,9 +3,7 @@
 //! the served `AddNode` path calls (`record_durable`).
 #![cfg(all(feature = "server", feature = "redb"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::test_support;
 
 use std::sync::Arc;
 use std::time::Duration;

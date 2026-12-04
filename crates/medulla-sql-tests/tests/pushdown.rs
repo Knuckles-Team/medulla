@@ -11,8 +11,7 @@ use medulla_tables::index::SecondaryIndexLookup;
 use medulla_tables::schema::Cell;
 use serde_json::{json, Value};
 
-#[path = "common/query_rows.rs"]
-mod query_rows;
+use crate::query_rows;
 
 /// A graph large enough that the pushdown path is meaningfully exercised: 500 nodes
 /// across two teams and three types, each with a unique `name` and an integer `rank`.

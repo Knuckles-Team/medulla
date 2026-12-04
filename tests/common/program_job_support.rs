@@ -314,8 +314,8 @@ pub fn evaluation_of(candidate_ref: &str, score: f64) -> EvaluationSummary {
 
 /// A server state over a private Redb persistence directory, the durable path
 /// every job store and graph write of the journey uses.
-pub fn redb_state(dir: &std::path::Path) -> crate::test_support::SharedState {
-    redb_state_with(dir, crate::common::current_isolation())
+pub fn redb_state(dir: &std::path::Path) -> super::test_support::SharedState {
+    redb_state_with(dir, super::common::current_isolation())
 }
 
 /// The agent whose rows and jobs are another owner's to the fixture caller. The engine serves one
@@ -326,12 +326,12 @@ pub const FOREIGN_AGENT: &str = "foreign-owner";
 /// [`redb_state`] with the fixture caller and [`FOREIGN_AGENT`] both ordinary agents granted read
 /// and write on [`GRAPH`]: a `System` caller sees every row, so row ownership only separates the
 /// two agents when neither is one.
-pub fn redb_state_with_foreign_owner(dir: &std::path::Path) -> crate::test_support::SharedState {
+pub fn redb_state_with_foreign_owner(dir: &std::path::Path) -> super::test_support::SharedState {
     use medulla_identity_core_types::acl::{
         AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
     };
     const ROLE: &str = "program-agent";
-    let mut isolation = crate::common::current_isolation();
+    let mut isolation = super::common::current_isolation();
     isolation.add_role(Role::new(ROLE));
     for action in [RbacAction::Read, RbacAction::Write] {
         isolation.add_grant(Grant {
@@ -341,7 +341,7 @@ pub fn redb_state_with_foreign_owner(dir: &std::path::Path) -> crate::test_suppo
             effect: GrantEffect::Allow,
         });
     }
-    for agent in [crate::common::TEST_AGENT, FOREIGN_AGENT] {
+    for agent in [super::common::TEST_AGENT, FOREIGN_AGENT] {
         isolation.register_agent(AgentIdentity {
             agent_id: agent.to_string(),
             role: AgentRole::Agent,
@@ -355,11 +355,11 @@ pub fn redb_state_with_foreign_owner(dir: &std::path::Path) -> crate::test_suppo
 fn redb_state_with(
     dir: &std::path::Path,
     isolation: medulla_isolation::isolation::IsolationLayer,
-) -> crate::test_support::SharedState {
+) -> super::test_support::SharedState {
     let dir = dir.to_string_lossy().into_owned();
     let persistence: Arc<dyn PersistenceBackend> =
         Arc::new(RedbBackend::open(dir.clone(), 64).expect("open persistence"));
-    crate::test_support::state_with(SECRET, isolation, Some(dir), Some(persistence))
+    super::test_support::state_with(SECRET, isolation, Some(dir), Some(persistence))
 }
 
 fn submit_request(id: u64, request: &OptimizationRequest) -> Request {
@@ -370,7 +370,7 @@ fn submit_request(id: u64, request: &OptimizationRequest) -> Request {
 }
 
 fn submit_request_bytes(id: u64, request_msgpack: Vec<u8>) -> Request {
-    crate::test_support::request(
+    super::test_support::request(
         SECRET,
         id,
         GRAPH,
@@ -403,11 +403,11 @@ fn submit_request_bytes(id: u64, request_msgpack: Vec<u8>) -> Request {
 /// Submit one program job whose request the server must refuse and return the
 /// refusal text (`<CODE>: <detail>`). A refused submit stores no job.
 pub async fn refused_submit(
-    state: &crate::test_support::SharedState,
+    state: &super::test_support::SharedState,
     id: u64,
     request: &OptimizationRequest,
 ) -> String {
-    let response = Box::pin(crate::test_support::dispatch(
+    let response = Box::pin(super::test_support::dispatch(
         state,
         submit_request(id, request),
     ))
@@ -420,11 +420,11 @@ pub async fn refused_submit(
 /// As [`refused_submit`] for a request the test encoded itself, such as one
 /// naming an optimizer the typed request cannot express.
 pub async fn refused_submit_bytes(
-    state: &crate::test_support::SharedState,
+    state: &super::test_support::SharedState,
     id: u64,
     request_msgpack: Vec<u8>,
 ) -> String {
-    let response = Box::pin(crate::test_support::dispatch(
+    let response = Box::pin(super::test_support::dispatch(
         state,
         submit_request_bytes(id, request_msgpack),
     ))
@@ -449,12 +449,12 @@ fn json_of(response: Response) -> serde_json::Value {
 /// Submit one program job, wait until the colocated executor claims, runs and
 /// publishes it, and return its status. `id` seeds this job's request ids.
 pub async fn run_program_job(
-    state: &crate::test_support::SharedState,
+    state: &super::test_support::SharedState,
     id: u64,
     request: &OptimizationRequest,
 ) -> serde_json::Value {
     let submitted = json_of(
-        Box::pin(crate::test_support::dispatch(
+        Box::pin(super::test_support::dispatch(
             state,
             submit_request(id, request),
         ))
@@ -467,9 +467,9 @@ pub async fn run_program_job(
         .to_string();
     for attempt in 1..=400 {
         let status = json_of(
-            Box::pin(crate::test_support::dispatch(
+            Box::pin(super::test_support::dispatch(
                 state,
-                crate::test_support::request(
+                super::test_support::request(
                     SECRET,
                     id + attempt,
                     GRAPH,
@@ -512,7 +512,7 @@ pub fn first_string_with_prefix(value: &serde_json::Value, prefix: &str) -> Opti
 /// The champion revision of the fixture program in the test tenant: the
 /// target of its governed pointer, absent until a `MovePointer` activates one
 /// (MEDULLA-DECISION-ENGINE-R805.8).
-pub async fn champion_target(state: &crate::test_support::SharedState) -> Option<String> {
+pub async fn champion_target(state: &super::test_support::SharedState) -> Option<String> {
     let store = medulla_persistence_records::agent_library::shared_agent_library(state)
         .await
         .expect("the agent library opens");
@@ -521,7 +521,7 @@ pub async fn champion_target(state: &crate::test_support::SharedState) -> Option
     };
     let (_, pointer) = medulla_persistence_records::decision_jobs::read_pointer(
         &store,
-        crate::common::TEST_TENANT,
+        super::common::TEST_TENANT,
         &subject.pointer_key(),
     )
     .expect("read the champion pointer");
@@ -529,7 +529,7 @@ pub async fn champion_target(state: &crate::test_support::SharedState) -> Option
 }
 
 pub async fn node_properties(
-    state: &crate::test_support::SharedState,
+    state: &super::test_support::SharedState,
     id: u64,
     node_id: &str,
 ) -> Option<serde_json::Value> {
@@ -538,12 +538,12 @@ pub async fn node_properties(
 
 /// [`node_properties`] read as the agent `reader` (`None` is the fixture caller).
 pub async fn node_properties_as(
-    state: &crate::test_support::SharedState,
+    state: &super::test_support::SharedState,
     id: u64,
     reader: Option<&str>,
     node_id: &str,
 ) -> Option<serde_json::Value> {
-    let response = Box::pin(crate::test_support::dispatch(
+    let response = Box::pin(super::test_support::dispatch(
         state,
         scoped_request(
             SECRET,
@@ -580,7 +580,7 @@ pub struct Journey {
 /// second carries that candidate's evaluation, reaches `Evaluated` and commits
 /// its revision. No champion pointer moves (MEDULLA-DECISION-ENGINE-R805.8).
 /// Returns the committed revision node.
-pub async fn evaluated_journey(state: &crate::test_support::SharedState) -> Journey {
+pub async fn evaluated_journey(state: &super::test_support::SharedState) -> Journey {
     let draft = run_program_job(state, 100, &program_request("draft", Vec::new())).await;
     let candidate = first_string_with_prefix(&draft, "eg:program_candidate:")
         .expect("the draft result names its candidate");
@@ -610,13 +610,13 @@ pub async fn evaluated_journey(state: &crate::test_support::SharedState) -> Jour
 
 /// Read `job_id`'s status as [`FOREIGN_AGENT`], another owner under the same deployment.
 pub async fn foreign_status(
-    state: &crate::test_support::SharedState,
+    state: &super::test_support::SharedState,
     id: u64,
     job_id: &str,
 ) -> Response {
-    Box::pin(crate::test_support::dispatch(
+    Box::pin(super::test_support::dispatch(
         state,
-        crate::common::signed_request_as(
+        super::common::signed_request_as(
             SECRET,
             id,
             GRAPH,
@@ -650,20 +650,20 @@ pub fn score_source_request(label: &str) -> OptimizationRequest {
 
 fn scoped_request(state_secret: &str, id: u64, owner: Option<&str>, method: Method) -> Request {
     match owner {
-        None => crate::test_support::request(state_secret, id, GRAPH, method),
-        Some(agent) => crate::common::signed_request_as(state_secret, id, GRAPH, agent, method),
+        None => super::test_support::request(state_secret, id, GRAPH, method),
+        Some(agent) => super::common::signed_request_as(state_secret, id, GRAPH, agent, method),
     }
 }
 
 /// Write one node as the fixture caller (`owner` `None`) or as the agent `owner`.
 pub async fn put_node_as(
-    state: &crate::test_support::SharedState,
+    state: &super::test_support::SharedState,
     id: u64,
     owner: Option<&str>,
     node: &str,
     props: serde_json::Value,
 ) {
-    let response = Box::pin(crate::test_support::dispatch(
+    let response = Box::pin(super::test_support::dispatch(
         state,
         scoped_request(
             SECRET,
@@ -685,13 +685,13 @@ pub async fn put_node_as(
 
 /// Link `score` to the run it evaluates, as [`put_node_as`] writes.
 pub async fn link_score_run_as(
-    state: &crate::test_support::SharedState,
+    state: &super::test_support::SharedState,
     id: u64,
     owner: Option<&str>,
     score: &str,
     run: &str,
 ) {
-    let response = Box::pin(crate::test_support::dispatch(
+    let response = Box::pin(super::test_support::dispatch(
         state,
         scoped_request(
             SECRET,
@@ -719,7 +719,7 @@ pub async fn link_score_run_as(
 /// a 1 to 5 range, graded by `grader` ("human", "model_judge", ...) in `split`
 /// ("train", "validation" or "test").
 pub async fn seed_score(
-    state: &crate::test_support::SharedState,
+    state: &super::test_support::SharedState,
     id: u64,
     owner: Option<&str>,
     name: &str,

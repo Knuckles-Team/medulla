@@ -272,15 +272,14 @@ fn unknown_expired_and_cross_owner_requests_refuse() {
     feature = "redb",
     feature = "jobs"
 ))]
-mod common;
+use crate::common;
 #[cfg(all(
     feature = "server",
     feature = "security",
     feature = "redb",
     feature = "jobs"
 ))]
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::test_support;
 
 // MEDULLA-PLACEMENT-R002.4: the served `AdmitWorkerTask` over a redb-backed state.
 #[cfg(all(

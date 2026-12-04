@@ -8,7 +8,7 @@
 //! the fixture-backed selection model in `medulla_virtual_graph::source_selection`.
 #![cfg(all(feature = "owl", feature = "sparql"))]
 
-mod common;
+use crate::common;
 
 use common::parse_all;
 use medulla_graph_core::graph::GraphCore;

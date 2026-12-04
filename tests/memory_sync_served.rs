@@ -3,12 +3,11 @@
 
 #![cfg(feature = "redb")]
 
-mod common;
+use crate::common;
 #[cfg(feature = "blob")]
 #[path = "common/failable_blob.rs"]
 mod failable_blob;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::test_support;
 
 use medulla_mutation_types::memory_sync::{
     DocId, MemorySnapshotRead, RequestId, Resolution, SyncAction, SyncOutcome, SyncReceipt,

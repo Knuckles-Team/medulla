@@ -97,8 +97,8 @@ Run these serially on a resource-constrained host:
 
 ```bash
 cargo xtask p2-modality-architecture
-cargo test -p medulla-modality --test fleet_tck -- --nocapture
-cargo test -p medulla-modality --test served_runtime
+cargo test -p medulla-modality --test integration fleet_tck:: -- --nocapture
+cargo test -p medulla-modality --test integration served_runtime::
 cargo test -p medulla-document --features serving
 cargo test -p medulla-image --features runtime
 cargo test -p medulla-audio --features runtime

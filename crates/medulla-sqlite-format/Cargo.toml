@@ -1,5 +1,6 @@
 [package]
 name = "medulla-sqlite-format"
+autotests = false
 version = "0.1.0"
 edition = "2021"
 description = "Pure-Rust SQLite .db file-format reader + bulk-load writer (no C, no libsqlite3)"
@@ -13,6 +14,11 @@ name = "medulla_sqlite_format"
 # byte-level, not wire DTOs, so it needs no serde.
 thiserror = "2.0"
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [dev-dependencies]
 tempfile = "3.27"

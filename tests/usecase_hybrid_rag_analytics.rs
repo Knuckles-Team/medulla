@@ -22,9 +22,8 @@
 //! Module-gated on `query` + `text` + `datascience`; runs under `--features full`.
 #![cfg(all(feature = "query", feature = "text", feature = "datascience"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_exec::exec::{execute, PlanCtx};
 use medulla_graph_core::graph::GraphCore;

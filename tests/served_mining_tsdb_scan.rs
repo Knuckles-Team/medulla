@@ -19,9 +19,8 @@
 //! Module-gated on `mining` + `query` + `tsdb`; runs under `--features full`.
 #![cfg(all(feature = "mining", feature = "query", feature = "tsdb"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use std::sync::Arc;
 

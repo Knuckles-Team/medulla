@@ -26,7 +26,7 @@
 //! what the CI perf/fuzz gate needs. A libFuzzer `fuzz/` target is the documented
 //! follow-up (CONCEPT:MEDULLA-KG.query.libfuzzer-parser-deferred) for unstructured byte-level UQL-parser fuzzing.
 
-mod common;
+use crate::common;
 
 use common::*;
 use medulla_exec::{exec::execute, exec::PlanCtx};

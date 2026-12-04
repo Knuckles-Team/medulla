@@ -1,6 +1,6 @@
 //! Calibration against closed forms and planted (synthetic) calibration curves.
 
-use crate::common::{assert_close, mean_max_abs_difference, planted_binary, planted_logits};
+use super::common::{assert_close, mean_max_abs_difference, planted_binary, planted_logits};
 use medulla_numeric::calibration::metrics::{
     brier_score, classwise_ece, log_loss, reliability, top_label_reliability,
 };

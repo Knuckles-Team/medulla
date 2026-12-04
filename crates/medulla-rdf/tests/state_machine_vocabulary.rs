@@ -2,7 +2,7 @@
 //! (MEDULLA-ORCH-VOCAB-R811 and R812.3, R812.5).
 #![cfg(feature = "rdf")]
 
-mod common;
+use crate::common;
 
 use std::collections::{BTreeMap, BTreeSet};
 

@@ -132,7 +132,7 @@ pub fn durable_persistence(encryption_key: &str) -> Option<SharedPersistence> {
     #[cfg(feature = "redb")]
     {
         provision_encryption_key_once(encryption_key);
-        crate::common::tempdir_persistence().1
+        super::common::tempdir_persistence().1
     }
     #[cfg(not(feature = "redb"))]
     {
@@ -245,7 +245,7 @@ pub fn simple_ids(msgs: Vec<tokio_postgres::SimpleQueryMessage>) -> Vec<String> 
 /// MEDULLA_AUDIENCE". The state constructors now provision it, so no test
 /// depends on another having run.
 pub fn provision_request_context_policy() {
-    crate::common::configure_authority();
+    super::common::configure_authority();
 }
 
 fn make_state(
@@ -311,7 +311,7 @@ pub fn redb_state_at(
 }
 
 pub fn durable_state(auth_secret: &str, isolation: IsolationLayer) -> SharedState {
-    let (persist_dir, persistence) = crate::common::tempdir_persistence();
+    let (persist_dir, persistence) = super::common::tempdir_persistence();
     state_with(auth_secret, isolation, persist_dir, persistence)
 }
 
@@ -391,7 +391,7 @@ pub fn temporary_series(label: &str) -> Arc<medulla_tsdb::store::SeriesStore> {
 }
 
 pub fn request(auth_secret: &str, id: u64, graph: &str, method: Method) -> Request {
-    crate::common::signed_request(auth_secret, id, graph, method)
+    super::common::signed_request(auth_secret, id, graph, method)
 }
 
 pub fn commons_request(auth_secret: &str, id: u64, method: Method) -> Request {

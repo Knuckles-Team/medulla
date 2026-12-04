@@ -354,8 +354,8 @@ Run these serially on a resource-constrained build host:
 
 ```bash
 cargo xtask p2-modality-architecture
-cargo test -p medulla-modality --test served_runtime
-cargo test -p medulla-modality --test fleet_tck -- --nocapture
+cargo test -p medulla-modality --test integration served_runtime::
+cargo test -p medulla-modality --test integration fleet_tck:: -- --nocapture
 cargo test --features modality-serving server::handlers::modality::tests::resource_gate_is_bounded_and_every_leaf_is_12_of_12
 cargo test --features raft,modality-serving sanitized_modality_command_tests
 cargo test -p medulla-plan --features knowledge-batch,epistemic result_stream

@@ -4,11 +4,9 @@
 //! `medulla.reasoning.rules` and `medulla.reasoning.causal_verify`, carrying the counts the
 //! response itself returns. Every request goes through the real dispatch entry.
 
-mod common;
-#[path = "common/span_capture.rs"]
-mod span_capture;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::span_capture;
+use crate::test_support;
 
 use medulla_protocol_types::protocol::{Method, StructuralEquationWire};
 

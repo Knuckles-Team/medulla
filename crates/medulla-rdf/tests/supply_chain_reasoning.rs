@@ -3,7 +3,7 @@
 //! runtime chain (MEDULLA-CQ-XSRC-R002, MEDULLA-SUPPLY-VOCAB-R002).
 #![cfg(feature = "owl")]
 
-mod common;
+use crate::common;
 
 use common::parse_all;
 use medulla_rdf::mapping::parse_turtle;

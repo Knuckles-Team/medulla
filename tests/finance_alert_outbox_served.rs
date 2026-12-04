@@ -9,9 +9,8 @@
     feature = "redb"
 ))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_finance_types::finance_event_envelope::{FinanceAlertEnvelope, FinanceAlertKind};
 use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};

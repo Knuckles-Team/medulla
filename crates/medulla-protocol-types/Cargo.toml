@@ -1,5 +1,6 @@
 [package]
 name = "medulla-protocol-types"
+autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
@@ -81,6 +82,11 @@ streaming = ["medulla-types/streaming", "medulla-query-types/streaming"]
 test-support = ["medulla-types/test-support", "medulla-query-types/test-support", "medulla-identity-core-types/test-support", "medulla-identity-types/test-support", "medulla-agent-types/test-support", "medulla-work-types/test-support", "medulla-catalog-source-types/test-support", "medulla-catalog-types/test-support", "medulla-source-types/test-support", "medulla-decision-policy-types/test-support", "medulla-decision-program-types/test-support", "medulla-decision-statistical-types/test-support", "medulla-decision-types/test-support", "medulla-decision-outcome-types/test-support", "medulla-finance-types/test-support", "medulla-ingestion-types/test-support"]
 viz = ["medulla-query-types/viz"]
 wasm-udf = ["query", "medulla-types/wasm-udf", "medulla-query-types/wasm-udf"]
+
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [dev-dependencies]
 medulla-types = { path = "../medulla-types", features = ["test-support"] }

@@ -2,7 +2,7 @@
 //! (MEDULLA-SUPPLY-VOCAB-R003.1/R003.10, MEDULLA-CQ-XSRC-R008.3.1).
 #![cfg(feature = "owl")]
 
-mod common;
+use crate::common;
 
 use common::{has_iri, parse_all, KG, RDFS};
 use medulla_rdf::oxrdf::{NamedNode, Term, Triple};

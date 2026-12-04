@@ -3,7 +3,7 @@
 //! PROV-O, ORG and SKOS (MEDULLA-TYPED-PACKS-R106.1, MEDULLA-DECISION-ENGINE-R814.1.1).
 #![cfg(feature = "owl")]
 
-mod common;
+use crate::common;
 
 use common::{has_iri, parse_all, BFO, KG, RDFS};
 use medulla_rdf::oxrdf::Triple;

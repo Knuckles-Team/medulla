@@ -24,9 +24,7 @@
 
 #![cfg(feature = "mysql-wire")]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::test_support;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
