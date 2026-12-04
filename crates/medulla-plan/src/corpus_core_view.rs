@@ -7,7 +7,8 @@
 //! the seeds of a question are the one hybrid ranking of `medulla_retrieval::candidate_rank`.
 //! Nothing here writes.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
+use std::sync::Arc;
 use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_graph_core::graph::{edge_weight, expand_hops, GraphCore, HopScope};
@@ -15,7 +16,7 @@ use medulla_retrieval::candidate_rank::rank_blended;
 use medulla_types::corpus_retrieval::LineageHop;
 
 use super::corpus_retrieval::{
-    CorpusView, FactLink, TextNode, TurnRecord, WeightedNeighbour, LINEAGE_RELATIONSHIPS, SAME_AS,
+    CorpusView, FactLink, RankedSeeds, TextNode, TurnRecord, WeightedNeighbour, LINEAGE_RELATIONSHIPS, SAME_AS,
 };
 
 /// How the entity walk expands, from the server knobs.
@@ -111,10 +112,23 @@ fn same_as_closure(core: &GraphCore, entity: &str) -> Vec<(String, Vec<String>)>
         .collect()
 }
 
+/// Reads the bytes of a stored blob, such as the document store of the handler.
+pub trait DocumentReader: Send + Sync {
+    /// The whole blob named by `blob_ref`, or why it cannot be read.
+    fn read(&self, blob_ref: &str) -> Result<Vec<u8>, String>;
+}
+
+/// Turns a question into a query vector, as the one text embedder `Discover` binds does.
+pub type QueryEmbedder = Arc<dyn Fn(&str) -> Result<Vec<f32>, String> + Send + Sync>;
+
 /// The caller's projected core seen through the mode functions.
 pub struct CoreView<'a> {
     core: &'a GraphCore,
     walk: WalkParams,
+    documents: Option<Arc<dyn DocumentReader>>,
+    embedder: Option<QueryEmbedder>,
+    /// Document text by document id, read once per request.
+    texts: RefCell<BTreeMap<String, Result<Arc<str>, String>>>,
     /// Asserted facts by their unordered endpoint pair, built on first use.
     facts: OnceCell<BTreeMap<(String, String), Vec<FactLink>>>,
 }
@@ -125,8 +139,47 @@ impl<'a> CoreView<'a> {
         Self {
             core,
             walk,
+            documents: None,
+            embedder: None,
+            texts: RefCell::new(BTreeMap::new()),
             facts: OnceCell::new(),
         }
+    }
+
+    /// Read blob-backed documents through `documents`.
+    #[must_use]
+    pub fn with_documents(mut self, documents: Option<Arc<dyn DocumentReader>>) -> Self {
+        self.documents = documents;
+        self
+    }
+
+    /// Rank questions with a dense arm through `embedder`, when one is bound.
+    #[must_use]
+    pub fn with_embedder(mut self, embedder: Option<QueryEmbedder>) -> Self {
+        self.embedder = embedder;
+        self
+    }
+
+    fn read_document(&self, document_id: &str) -> Result<Arc<str>, String> {
+        let object = object_of(self.core, document_id)
+            .ok_or_else(|| "the document is not in the caller's core".to_string())?;
+        if let Some(text) = ["body", "text"]
+            .iter()
+            .map(|key| str_of(&object, key))
+            .find(|text| !text.is_empty())
+        {
+            return Ok(Arc::from(text));
+        }
+        let blob_ref = str_of(&object, "blob_ref");
+        if blob_ref.is_empty() {
+            return Err("the document holds no text and no blob".to_string());
+        }
+        let reader = self
+            .documents
+            .as_ref()
+            .ok_or_else(|| "no document store is attached".to_string())?;
+        let bytes = reader.read(&blob_ref)?;
+        Ok(Arc::from(String::from_utf8_lossy(&bytes).as_ref()))
     }
 
     fn fact_index(&self) -> &BTreeMap<(String, String), Vec<FactLink>> {
@@ -336,15 +389,22 @@ impl CorpusView for CoreView<'_> {
         object_of(self.core, node_id)
     }
 
-    fn document_text(&self, document_id: &str) -> Option<String> {
-        let object = object_of(self.core, document_id)?;
-        ["body", "text"]
-            .iter()
-            .map(|key| str_of(&object, key))
-            .find(|text| !text.is_empty())
+    fn document_text(&self, document_id: &str) -> Result<String, String> {
+        let cached = self.texts.borrow().get(document_id).cloned();
+        let text = match cached {
+            Some(text) => text,
+            None => {
+                let text = self.read_document(document_id);
+                self.texts
+                    .borrow_mut()
+                    .insert(document_id.to_string(), text.clone());
+                text
+            }
+        };
+        text.map(|text| text.to_string())
     }
 
-    fn ranked_seeds(&self, pattern: &str, n: usize) -> Vec<String> {
+    fn ranked_seeds(&self, pattern: &str, n: usize) -> RankedSeeds {
         // Only a node that holds an asserted fact can seed a passage walk.
         let holders: BTreeSet<String> = self
             .fact_index()
@@ -353,9 +413,113 @@ impl CorpusView for CoreView<'_> {
             .filter(|id| self.core.get_node_properties(id).is_some())
             .collect();
         let keywords: Vec<String> = pattern.split_whitespace().map(str::to_string).collect();
-        rank_blended(self.core, &keywords, &[], n, Some(&holders))
-            .into_iter()
-            .map(|(id, _)| id)
-            .collect()
+        // The dense arm needs vectors in the index and an embedder to place the question in
+        // their space; without either, the vector generator is reported unavailable and the
+        // keyword arm ranks alone.
+        let embedding = if self.core.semantic_store.read().is_empty() {
+            None
+        } else {
+            self.embedder
+                .as_ref()
+                .and_then(|embed| embed(pattern).ok())
+                .filter(|vector| !vector.is_empty())
+        };
+        let unavailable = if embedding.is_some() {
+            Vec::new()
+        } else {
+            vec!["vector".to_string()]
+        };
+        let seeds = rank_blended(
+            self.core,
+            &keywords,
+            embedding.as_deref().unwrap_or(&[]),
+            n,
+            Some(&holders),
+        )
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+        RankedSeeds { seeds, unavailable }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Store(BTreeMap<String, Vec<u8>>);
+
+    impl DocumentReader for Store {
+        fn read(&self, blob_ref: &str) -> Result<Vec<u8>, String> {
+            self.0
+                .get(blob_ref)
+                .cloned()
+                .ok_or_else(|| "unknown blob digest".to_string())
+        }
+    }
+
+    fn core_with(nodes: &[(&str, serde_json::Value)]) -> GraphCore {
+        let core = GraphCore::new();
+        for (id, props) in nodes {
+            core.add_node(
+                (*id).to_string(),
+                rmp_serde::to_vec_named(props).expect("encodes"),
+            );
+        }
+        core
+    }
+
+    const WALK: WalkParams = WalkParams {
+        fanout: 8,
+        decay: 0.5,
+    };
+
+    // spec: MEDULLA-FEDERATED-QUERY-R653.12
+    #[test]
+    fn blob_backed_documents_read_through_the_store_or_refuse() {
+        let core = core_with(&[
+            ("inline", serde_json::json!({"type": "Document", "body": "in the node"})),
+            ("stored", serde_json::json!({"type": "Document", "blob_ref": "d1"})),
+            ("lost", serde_json::json!({"type": "Document", "blob_ref": "gone"})),
+            ("empty", serde_json::json!({"type": "Document"})),
+        ]);
+        let store: Arc<dyn DocumentReader> = Arc::new(Store(BTreeMap::from([(
+            "d1".to_string(),
+            "from the blob".as_bytes().to_vec(),
+        )])));
+        let view = CoreView::new(&core, WALK).with_documents(Some(store));
+        assert_eq!(view.document_text("inline").unwrap(), "in the node");
+        assert_eq!(view.document_text("stored").unwrap(), "from the blob");
+        assert_eq!(view.document_text("lost").unwrap_err(), "unknown blob digest");
+        assert!(view.document_text("empty").is_err());
+        assert!(view.document_text("absent").is_err());
+
+        // Without a store a blob-backed document is unreadable, never an empty string.
+        let bare = CoreView::new(&core, WALK);
+        assert_eq!(
+            bare.document_text("stored").unwrap_err(),
+            "no document store is attached"
+        );
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R653.12
+    #[test]
+    fn an_empty_semantic_index_reports_the_vector_generator_unavailable() {
+        let core = core_with(&[
+            ("darcy", serde_json::json!({"type": "Man", "name": "Darcy"})),
+            ("bingley", serde_json::json!({"type": "Man", "name": "Bingley"})),
+            (
+                "fact_provenance:1",
+                serde_json::json!({
+                    "type": "FactProvenance", "subject": "darcy", "object": "bingley",
+                    "claim_ids": ["candidate_claim:1"], "confidence": 0.8,
+                }),
+            ),
+        ]);
+        let embedder: QueryEmbedder = Arc::new(|_| Ok(vec![1.0, 0.0]));
+        let view = CoreView::new(&core, WALK).with_embedder(Some(embedder));
+        let ranked = view.ranked_seeds("Darcy", 5);
+        assert_eq!(ranked.seeds, vec!["darcy".to_string()]);
+        assert_eq!(ranked.unavailable, vec!["vector".to_string()]);
     }
 }

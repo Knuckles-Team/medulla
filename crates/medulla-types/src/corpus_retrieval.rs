@@ -237,4 +237,8 @@ pub struct CorpusEvidence {
     /// Longest lineage path returned, in hops (lineage mode, else 0).
     pub lineage_hops: u32,
     pub visibility_filter: String,
+    /// Candidate generators that could not run for an entity question, such as `vector`
+    /// (MEDULLA-FEDERATED-QUERY-R653.12). Empty when every generator ran.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unavailable_generators: Vec<String>,
 }

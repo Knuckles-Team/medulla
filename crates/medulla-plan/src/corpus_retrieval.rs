@@ -49,6 +49,25 @@ pub enum CorpusError {
     /// The lineage walk has sources past the depth knob
     /// (MEDULLA-FEDERATED-QUERY-R653.4).
     LineageTooDeep { depth: u32 },
+    /// The text of a document that states a returned fact could not be read, so its source
+    /// span cannot be returned. The answer never falls back to the fact triple
+    /// (MEDULLA-FEDERATED-QUERY-R653.4).
+    DocumentUnreadable {
+        /// The document node.
+        document_id: String,
+        /// Why it could not be read.
+        reason: String,
+    },
+}
+
+/// The seeds of one question and the candidate generators that could not run for it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RankedSeeds {
+    /// The top hits of the hybrid ranking, best first.
+    pub seeds: Vec<String>,
+    /// Generators that were unavailable, such as `vector` when the semantic index is empty or
+    /// no embedder is bound. The ranking went on with the others.
+    pub unavailable: Vec<String>,
 }
 
 /// The text fields of one node, in field-name order.
@@ -110,12 +129,14 @@ pub trait CorpusView {
     fn claim_atoms(&self, claim_id: &str) -> Vec<String>;
     /// The decoded properties of a node of the caller's projected core.
     fn node_properties(&self, node_id: &str) -> Option<serde_json::Map<String, serde_json::Value>>;
-    /// The text of the document node `document_id`, when the caller's core holds it.
-    fn document_text(&self, document_id: &str) -> Option<String>;
+    /// The full text of the document node `document_id`: its inline `body`/`text`, else the
+    /// blob its `blob_ref` names, read through the document store. `Err` names why it cannot
+    /// be read; nothing stands in for it.
+    fn document_text(&self, document_id: &str) -> Result<String, String>;
     /// The top `n` nodes of the one hybrid ranking of `pattern`
     /// (`medulla_retrieval::candidate_rank`), restricted to nodes that hold at least one
-    /// asserted fact.
-    fn ranked_seeds(&self, pattern: &str, n: usize) -> Vec<String>;
+    /// asserted fact, dense arm included when the semantic index and an embedder allow it.
+    fn ranked_seeds(&self, pattern: &str, n: usize) -> RankedSeeds;
 }
 
 fn floor_boundary(text: &str, mut at: usize) -> usize {
@@ -188,7 +209,7 @@ pub fn entity_context(
     limit: usize,
     passage_limit: usize,
     pattern: Option<&str>,
-) -> EntityContext {
+) -> Result<EntityContext, CorpusError> {
     entity_context_from(
         &[entity.to_string()],
         hops,
@@ -208,7 +229,7 @@ pub fn entity_context_from(
     limit: usize,
     passage_limit: usize,
     pattern: Option<&str>,
-) -> EntityContext {
+) -> Result<EntityContext, CorpusError> {
     let mut found: Vec<WeightedNeighbour> = Vec::new();
     let mut reached: BTreeSet<String> = seeds.iter().cloned().collect();
     for seed in seeds {
@@ -225,8 +246,8 @@ pub fn entity_context_from(
             .then_with(|| a.node_id.cmp(&b.node_id))
     });
     found.truncate(limit);
-    let passages = passages_for(&found, pattern, passage_limit, view);
-    EntityContext {
+    let passages = passages_for(&found, pattern, passage_limit, view)?;
+    Ok(EntityContext {
         entity: seeds.first().cloned().unwrap_or_default(),
         hops,
         neighbours: found
@@ -237,7 +258,7 @@ pub fn entity_context_from(
             })
             .collect(),
         passages,
-    }
+    })
 }
 
 fn text_of(properties: &serde_json::Map<String, serde_json::Value>, key: &str) -> String {
@@ -272,8 +293,10 @@ fn passage_of(
     confidence: f64,
     via: &[String],
     view: &dyn CorpusView,
-) -> Option<Passage> {
-    let atom = view.node_properties(atom_node)?;
+) -> Result<Option<Passage>, CorpusError> {
+    let Some(atom) = view.node_properties(atom_node) else {
+        return Ok(None);
+    };
     let provenance_key = text_of(&atom, "provenance_key");
     let derived = atom
         .get("derived")
@@ -303,20 +326,21 @@ fn passage_of(
     let (span_start, span_end) = span_of(&atom, &provenance_key);
     let fact = text_of(&atom, "text");
     // The evidence sentence: the span of the document the fact was read from. An atom of derived
-    // text is itself that text; a document the core holds no text of leaves the fact.
+    // text is itself that text. An unreadable document refuses; the fact never stands in.
     let text = if derived.is_some() {
         fact.clone()
     } else {
-        view.document_text(&document_id)
-            .map(|document| {
-                document
-                    .chars()
-                    .skip(usize::try_from(span_start).unwrap_or(usize::MAX))
-                    .take(usize::try_from(span_end.saturating_sub(span_start)).unwrap_or(0))
-                    .collect::<String>()
-            })
-            .filter(|span| !span.is_empty())
-            .unwrap_or_else(|| fact.clone())
+        let document =
+            view.document_text(&document_id)
+                .map_err(|reason| CorpusError::DocumentUnreadable {
+                    document_id: document_id.clone(),
+                    reason,
+                })?;
+        document
+            .chars()
+            .skip(usize::try_from(span_start).unwrap_or(usize::MAX))
+            .take(usize::try_from(span_end.saturating_sub(span_start)).unwrap_or(0))
+            .collect::<String>()
     };
     let chunk = atom.get("chunk").filter(|chunk| chunk.is_object());
     let heading_path = chunk
@@ -336,7 +360,7 @@ fn passage_of(
         id if id.is_empty() => atom_node.to_string(),
         id => id,
     };
-    Some(Passage {
+    Ok(Some(Passage {
         atom_id,
         document_id,
         provenance_key,
@@ -349,7 +373,7 @@ fn passage_of(
         derived,
         confidence,
         via: via.to_vec(),
-    })
+    }))
 }
 
 /// The passages that state the facts of the returned `neighbours`
@@ -363,9 +387,9 @@ pub fn passages_for(
     pattern: Option<&str>,
     passage_limit: usize,
     view: &dyn CorpusView,
-) -> Vec<Passage> {
+) -> Result<Vec<Passage>, CorpusError> {
     if passage_limit == 0 {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut found: Vec<Passage> = Vec::new();
@@ -382,7 +406,7 @@ pub fn passages_for(
             for claim_id in &link.claim_ids {
                 for atom_node in view.claim_atoms(claim_id) {
                     let Some(passage) =
-                        passage_of(&atom_node, claim_id, link.confidence, &neighbour.via, view)
+                        passage_of(&atom_node, claim_id, link.confidence, &neighbour.via, view)?
                     else {
                         continue;
                     };
@@ -413,7 +437,7 @@ pub fn passages_for(
         }),
     }
     found.truncate(passage_limit);
-    found
+    Ok(found)
 }
 
 /// Turns of `session_id` ordered by ordinal; with `pattern`, only those whose
@@ -526,6 +550,7 @@ pub fn dispatch(
     // `scanned` is set by every mode arm below, so it needs no placeholder.
     let scanned: usize;
     let (mut visited, mut hops) = (0usize, 0usize);
+    let mut unavailable: Vec<String> = Vec::new();
     match request.mode {
         CorpusMode::Grep => {
             let pattern = request
@@ -544,12 +569,20 @@ pub fn dispatch(
                     if !view.contains(entity) {
                         return Err(CorpusError::ScopeDenied(format!("entity `{entity}`")));
                     }
-                    entity_context(entity, ENTITY_HOPS, view, limit, passage_limit, pattern)
+                    entity_context(entity, ENTITY_HOPS, view, limit, passage_limit, pattern)?
                 }
                 // A question with no entity seeds the walk from the hybrid ranking.
                 (None, Some(question)) if !question.trim().is_empty() => {
-                    let seeds = view.ranked_seeds(question, SEED_COUNT);
-                    entity_context_from(&seeds, ENTITY_HOPS, view, limit, passage_limit, pattern)
+                    let ranked = view.ranked_seeds(question, SEED_COUNT);
+                    unavailable = ranked.unavailable;
+                    entity_context_from(
+                        &ranked.seeds,
+                        ENTITY_HOPS,
+                        view,
+                        limit,
+                        passage_limit,
+                        pattern,
+                    )?
                 }
                 (None, _) => return Err(CorpusError::MissingArgument("entity")),
             };
@@ -595,6 +628,7 @@ pub fn dispatch(
         visited_entities: visited as u32,
         lineage_hops: hops as u32,
         visibility_filter: String::new(),
+        unavailable_generators: unavailable,
     });
     Ok(result)
 }
@@ -741,11 +775,11 @@ mod mode_tests {
         ) -> Option<serde_json::Map<String, serde_json::Value>> {
             None
         }
-        fn document_text(&self, _document_id: &str) -> Option<String> {
-            None
+        fn document_text(&self, _document_id: &str) -> Result<String, String> {
+            Err("no document".to_string())
         }
-        fn ranked_seeds(&self, _pattern: &str, _n: usize) -> Vec<String> {
-            Vec::new()
+        fn ranked_seeds(&self, _pattern: &str, _n: usize) -> RankedSeeds {
+            RankedSeeds::default()
         }
     }
 
@@ -841,7 +875,7 @@ mod mode_tests {
     #[test]
     fn entity_context_order() {
         let view = fixture();
-        let ctx = entity_context("e", ENTITY_HOPS, &view, 10, 0, None);
+        let ctx = entity_context("e", ENTITY_HOPS, &view, 10, 0, None).unwrap();
         let ids: Vec<&str> = ctx.neighbours.iter().map(|n| n.node_id.as_str()).collect();
         assert_eq!(
             ids,
@@ -850,7 +884,10 @@ mod mode_tests {
         );
         assert_eq!(ctx.hops, ENTITY_HOPS);
         assert_eq!(
-            entity_context("e", 1, &view, 2, 0, None).neighbours.len(),
+            entity_context("e", 1, &view, 2, 0, None)
+                .unwrap()
+                .neighbours
+                .len(),
             2
         );
     }
@@ -986,7 +1023,8 @@ mod mode_tests {
                 50,
                 DEFAULT_PASSAGE_LIMIT as usize,
                 None
-            ))
+            )
+            .unwrap())
         );
         let session = request(CorpusMode::Session, |r| r.session_id = Some("s".into()));
         assert_eq!(
@@ -1026,6 +1064,7 @@ mod passage_tests {
         nodes: BTreeMap<String, Map<String, Value>>,
         documents: BTreeMap<String, String>,
         seeds: Vec<String>,
+        vector_unavailable: bool,
     }
 
     impl CorpusView for Passages {
@@ -1057,11 +1096,21 @@ mod passage_tests {
         fn node_properties(&self, node_id: &str) -> Option<Map<String, Value>> {
             self.nodes.get(node_id).cloned()
         }
-        fn document_text(&self, document_id: &str) -> Option<String> {
-            self.documents.get(document_id).cloned()
+        fn document_text(&self, document_id: &str) -> Result<String, String> {
+            self.documents
+                .get(document_id)
+                .cloned()
+                .ok_or_else(|| "blob unreadable".to_string())
         }
-        fn ranked_seeds(&self, _pattern: &str, n: usize) -> Vec<String> {
-            self.seeds.iter().take(n).cloned().collect()
+        fn ranked_seeds(&self, _pattern: &str, n: usize) -> RankedSeeds {
+            RankedSeeds {
+                seeds: self.seeds.iter().take(n).cloned().collect(),
+                unavailable: if self.vector_unavailable {
+                    vec!["vector".to_string()]
+                } else {
+                    Vec::new()
+                },
+            }
         }
     }
 
@@ -1167,6 +1216,7 @@ mod passage_tests {
                 ),
             ]),
             seeds: vec!["darcy".to_string()],
+            vector_unavailable: true,
         }
     }
 
@@ -1226,7 +1276,13 @@ mod passage_tests {
             entity: None,
             ..request(Some("Darcy and Wickham"), 10)
         };
-        let seeded = dispatch(&question, &view, 8).unwrap().entity.unwrap();
+        let answered = dispatch(&question, &view, 8).unwrap();
+        assert_eq!(
+            answered.evidence.unwrap().unavailable_generators,
+            vec!["vector".to_string()],
+            "an empty semantic index is reported, the answer still ranks"
+        );
+        let seeded = answered.entity.unwrap();
         assert_eq!(seeded.entity, "darcy");
         assert_eq!(ids(&seeded.passages)[0], "a3");
         let unseeded = Passages {
@@ -1255,6 +1311,17 @@ mod passage_tests {
         hidden.nodes.remove("knowledge_atom:a1");
         let answer = dispatch(&request(None, 10), &hidden, 8).unwrap();
         assert_eq!(ids(&answer.entity.unwrap().passages), vec!["a2", "a3"]);
+
+        // A document whose text cannot be read refuses; the fact never stands in for the span.
+        let mut unreadable = fixture();
+        unreadable.documents.remove("doc-2");
+        assert_eq!(
+            dispatch(&request(None, 10), &unreadable, 8),
+            Err(CorpusError::DocumentUnreadable {
+                document_id: "doc-2".into(),
+                reason: "blob unreadable".into(),
+            })
+        );
 
         // The bound is checked before any mode runs.
         assert_eq!(

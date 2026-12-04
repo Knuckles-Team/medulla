@@ -7,7 +7,8 @@
 //! projected core, so no mode reaches them. Nothing here writes.
 
 use super::*;
-use medulla_plan::corpus_core_view::{CoreView, WalkParams};
+use medulla_plan::corpus_core_view::{CoreView, DocumentReader, QueryEmbedder, WalkParams};
+use medulla_server_blob::blob::BlobStateExt;
 use medulla_plan::corpus_retrieval::{dispatch, CorpusError};
 use medulla_protocol_types::result_contract::query::CorpusRetrieve;
 use medulla_types::corpus_retrieval::CorpusRequest;
@@ -31,9 +32,24 @@ fn refusal(error: CorpusError) -> String {
         CorpusError::ScopeDenied(what) => {
             format!("CORPUS_SCOPE_DENIED: {what} is not readable by the caller")
         }
+        CorpusError::DocumentUnreadable {
+            document_id,
+            reason,
+        } => format!("CORPUS_DOCUMENT_UNREADABLE: document `{document_id}` cannot be read: {reason}"),
         CorpusError::LineageTooDeep { depth } => {
             format!("CORPUS_LINEAGE_TOO_DEEP: sources remain past the {depth}-hop limit")
         }
+    }
+}
+
+/// Documents stored as blobs, read whole through the chunk store of the server.
+struct BlobDocuments(Arc<dyn medulla_server_blob::blob::ChunkStore>);
+
+impl DocumentReader for BlobDocuments {
+    fn read(&self, blob_ref: &str) -> Result<Vec<u8>, String> {
+        let mut bytes = Vec::new();
+        medulla_server_blob::blob::stream::stream_blob_get(self.0.as_ref(), blob_ref, &mut bytes)?;
+        Ok(bytes)
     }
 }
 
@@ -52,8 +68,22 @@ pub async fn handle_corpus_retrieve(ctx: &QueryHandlerCtx<'_>, request: CorpusRe
         fanout: usize::try_from(knobs.discover_hop_fanout).unwrap_or(usize::MAX),
         decay: knobs.discover_hop_decay,
     };
+    // The document store and the embedder `Discover` binds are read here, before the walk
+    // leaves the reactor.
+    let documents: Option<Arc<dyn DocumentReader>> = ctx
+        .state
+        .read()
+        .await
+        .blob_cursors()
+        .map(|cursors| Arc::new(BlobDocuments(cursors.store.clone())) as Arc<dyn DocumentReader>);
+    let embedder: Option<QueryEmbedder> =
+        medulla_server_ops::api::query_txn::query_support::uql_text_embedder()
+            .map(|bound| Arc::new(move |text: &str| bound.embed(text)) as QueryEmbedder);
     let outcome = compute_off_lock(req_id, move || {
-        dispatch(&request, &CoreView::new(&core, walk), depth)
+        let view = CoreView::new(&core, walk)
+            .with_documents(documents)
+            .with_embedder(embedder);
+        dispatch(&request, &view, depth)
     })
     .await;
     match outcome {
