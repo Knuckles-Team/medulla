@@ -15,7 +15,7 @@ use medulla_protocol_types::result_contract::coordination::WorkflowRegistryRead;
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
-use medulla_work_types::orchestration::workflows::{
+use medulla_work_types_orchestration::orchestration::workflows::{
     read_registration, WorkflowIdentity, WorkflowRegistrationEntry, WorkflowRegistryError,
 };
 use tokio::sync::RwLock;

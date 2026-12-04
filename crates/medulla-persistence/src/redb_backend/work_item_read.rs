@@ -215,7 +215,7 @@ impl RedbBackend {
         tenant: &str,
         run_id: &str,
         actor: &str,
-    ) -> Result<Option<medulla_work_types::work_item_read::RunWorkItemView>, String> {
+    ) -> Result<Option<medulla_work_types_orchestration::work_item_read::RunWorkItemView>, String> {
         self.owner_point_read(
             graph_fname,
             tenant,
@@ -328,8 +328,8 @@ impl RedbBackend {
     pub async fn read_effect_receipt(
         &self,
         graph_fname: &str,
-        key: medulla_work_types::work_item_read::EffectRecordKey,
-    ) -> Result<Option<medulla_work_types::work_item_read::EffectReceipt>, String> {
+        key: medulla_work_types_orchestration::work_item_read::EffectRecordKey,
+    ) -> Result<Option<medulla_work_types_orchestration::work_item_read::EffectReceipt>, String> {
         let graph = graph_fname.to_owned();
         self.read_snapshot(graph_fname, move |shard, crypto| {
             medulla_work_store::redb_store::work_item::effect::read_effect_receipt(
@@ -343,8 +343,8 @@ impl RedbBackend {
     pub async fn read_admitted_request(
         &self,
         graph_fname: &str,
-        key: medulla_work_types::work_item_read::EffectRecordKey,
-    ) -> Result<Option<medulla_work_types::work_item_read::AdmittedRequestRecord>, String> {
+        key: medulla_work_types_orchestration::work_item_read::EffectRecordKey,
+    ) -> Result<Option<medulla_work_types_orchestration::work_item_read::AdmittedRequestRecord>, String> {
         let graph = graph_fname.to_owned();
         self.read_snapshot(graph_fname, move |shard, crypto| {
             medulla_work_store::redb_store::work_item::effect::read_admitted_request(

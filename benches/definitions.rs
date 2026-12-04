@@ -12,7 +12,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
-use medulla_work_types::orchestration::definitions::{
+use medulla_work_types_orchestration::orchestration::definitions::{
     render_template, PromptTemplate, SlotType, SlotValue, TemplateSlot,
 };
 

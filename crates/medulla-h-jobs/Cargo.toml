@@ -63,6 +63,7 @@ medulla-isolation = { path = "../medulla-isolation" }
 medulla-mining = { path = "../medulla-mining", features = ["mining"] }
 medulla-table-store = { path = "../medulla-table-store" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-ingestion-types = { path = "../medulla-ingestion-types" }
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }

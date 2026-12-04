@@ -322,7 +322,7 @@ pub struct ContrastEvidence<'a> {
     pub held_versions: &'a BTreeSet<String>,
     /// The stored probe runs, by trace id.
     pub probe_runs:
-        &'a BTreeMap<String, medulla_work_types::orchestration::improvement::HarnessProbeRun>,
+        &'a BTreeMap<String, medulla_work_types_orchestration::orchestration::improvement::HarnessProbeRun>,
     /// The stored contrasts, by node id.
     pub stored_contrasts: &'a BTreeMap<String, HarnessContrast>,
 }
@@ -708,7 +708,7 @@ mod tests {
     use medulla_agent_types::agent_component::DecisionPolicyRef;
     use medulla_query_types::solve_scalar::digest_text;
     use medulla_types::evidence_class::EvidenceClass;
-    use medulla_work_types::orchestration::improvement::HarnessProbeRun;
+    use medulla_work_types_orchestration::orchestration::improvement::HarnessProbeRun;
     use {
         crate::decision::record::ResolutionKind, crate::decision::record::TraceFidelity,
         crate::decision::statistical::StatisticalOutcome,

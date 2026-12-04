@@ -43,6 +43,7 @@ medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }
 medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-auth = { path = "../medulla-server-auth" }

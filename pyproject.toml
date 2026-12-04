@@ -307,6 +307,7 @@ units = [
   "medulla-version",
   "medulla-vocab",
   "medulla-work-types",
+  "medulla-work-types-orchestration",
   "medulla-workspace-hack",
 ]
 

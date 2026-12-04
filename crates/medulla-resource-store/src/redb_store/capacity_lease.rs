@@ -1121,7 +1121,7 @@ fn check_lease_fence(
     graph: &str,
     request: &CapacityLeaseMutationRequest,
     op: LeaseOp,
-    fence: &medulla_work_types::native_control::CapacityLeaseFence,
+    fence: &medulla_work_types_orchestration::native_control::CapacityLeaseFence,
     crypto: DurableCrypto<'_>,
 ) -> Result<FenceCheck, String> {
     let current = leases_table
@@ -1667,7 +1667,7 @@ fn validate_mutation_request(
 /// A mutation-batch lease fence must carry a nonzero epoch/fence token and
 /// name each `lease_id` at most once within the batch.
 fn validate_lease_fence_unique(
-    lease: &medulla_work_types::native_control::CapacityLeaseFence,
+    lease: &medulla_work_types_orchestration::native_control::CapacityLeaseFence,
     ids: &mut BTreeSet<String>,
 ) -> Result<(), String> {
     if lease.lease_epoch == 0 || lease.fence_token == 0 || !ids.insert(lease.lease_id.clone()) {

@@ -92,7 +92,7 @@ method_results! {
     WorkerRegister(WorkerRegister) => Raw<medulla_work_types::worker_registry::WorkerRecord>;
     WorkerHeartbeat(WorkerHeartbeat) => Raw<medulla_work_types::worker_registry::WorkerRecord>;
     // MEDULLA-DURABLE-KERNEL-R101.3: the latest downtime tick's decision.
-    DowntimeSelections(DowntimeSelections) => Raw<medulla_work_types::downtime::DowntimeSelections>;
+    DowntimeSelections(DowntimeSelections) => Raw<medulla_work_types_orchestration::downtime::DowntimeSelections>;
     ActionSubmit(ActionSubmit) => Raw<medulla_work_types::action_spec::ActionRun>;
     // MEDULLA-UNIFIED-DATA-PLANE-R792: the registered actions with their parameter schemas.
     ActionList(ActionList) => Raw<medulla_work_types::action_spec::ActionList>;
@@ -105,7 +105,7 @@ method_results! {
     ReconcileCapacity(ReconcileCapacity) => Raw<CapacityStatusResult>;
     CapacityStatus(CapacityStatus) => Raw<CapacityStatusResult>;
     UpdateCapacityCell(UpdateCapacityCell) => Raw<CapacityCellUpdateResult>;
-    ThrottleCapacityCell(ThrottleCapacityCell) => Raw<medulla_work_types::native_control::CapacityThrottleResult>;
+    ThrottleCapacityCell(ThrottleCapacityCell) => Raw<medulla_work_types_orchestration::native_control::CapacityThrottleResult>;
     KgDelegate(KgDelegate) => Raw<KgDelegateResult>;
     SubmitWorkItem(SubmitWorkItem) => Raw<SubmitWorkItemResult>;
     SubmitWorkItems(SubmitWorkItems) => Raw<SubmitWorkItemsResult>;
@@ -125,16 +125,16 @@ method_results! {
     GetSessionUsage(GetSessionUsage) => Raw<medulla_work_types::run_usage::SessionUsage>;
     GetShardWriterWidth(GetShardWriterWidth) => Raw<medulla_work_types::worker_registry::ShardWriterWidth>;
     AdmitWorkerTask(AdmitWorkerTask) => Raw<medulla_work_types::worker_registry::WorkerAdmission>;
-    GetRunWorkItem(GetRunWorkItem) => Raw<Option<medulla_work_types::work_item_read::RunWorkItemView>>;
+    GetRunWorkItem(GetRunWorkItem) => Raw<Option<medulla_work_types_orchestration::work_item_read::RunWorkItemView>>;
     GetWorkItem(GetWorkItem) => Raw<Option<WorkItemView>>;
-    ListWorkItemTransitions(ListWorkItemTransitions) => Raw<Option<medulla_work_types::work_item_read::WorkItemTransitionPage>>;
+    ListWorkItemTransitions(ListWorkItemTransitions) => Raw<Option<medulla_work_types_orchestration::work_item_read::WorkItemTransitionPage>>;
     // MEDULLA-DURABLE-KERNEL-R820.3 uncertain-effect protocol. Reads are
     // `null` when absent or not visible to the verified tenant (and session).
-    MarkWorkItemEffectStarted(MarkWorkItemEffectStarted) => Raw<medulla_work_types::work_item_read::EffectWriteResult>;
-    RecordEffectReceipt(RecordEffectReceipt) => Raw<medulla_work_types::work_item_read::EffectWriteResult>;
-    SubmitAdmittedRequest(SubmitAdmittedRequest) => Raw<medulla_work_types::work_item_read::EffectWriteResult>;
-    GetEffectReceipt(GetEffectReceipt) => Raw<Option<medulla_work_types::work_item_read::EffectReceipt>>;
-    GetAdmittedRequest(GetAdmittedRequest) => Raw<Option<medulla_work_types::work_item_read::AdmittedRequestRecord>>;
+    MarkWorkItemEffectStarted(MarkWorkItemEffectStarted) => Raw<medulla_work_types_orchestration::work_item_read::EffectWriteResult>;
+    RecordEffectReceipt(RecordEffectReceipt) => Raw<medulla_work_types_orchestration::work_item_read::EffectWriteResult>;
+    SubmitAdmittedRequest(SubmitAdmittedRequest) => Raw<medulla_work_types_orchestration::work_item_read::EffectWriteResult>;
+    GetEffectReceipt(GetEffectReceipt) => Raw<Option<medulla_work_types_orchestration::work_item_read::EffectReceipt>>;
+    GetAdmittedRequest(GetAdmittedRequest) => Raw<Option<medulla_work_types_orchestration::work_item_read::AdmittedRequestRecord>>;
     // MEDULLA-DECISION-ENGINE-R133.7.3: one authorized page of a stored recursive trace.
     TraceCritique(TraceCritique) => Raw<medulla_decision_program_types::decision::recursive_trace::TraceCritiquePage>;
     ListWorkItems(ListWorkItems) => Raw<WorkItemPage>;
@@ -144,7 +144,7 @@ method_results! {
     // is visible to the verified tenant.
     IssueHostStartGrant(IssueHostStartGrant) => Json<ControlLeaseIssued>;
     // MEDULLA-FEDERATED-QUERY-R085.2: the dedicated source-query approval issuer.
-    ApproveSourceQuery(ApproveSourceQuery) => Json<medulla_work_types::source_query_approval::SourceQueryApprovalIssued>;
+    ApproveSourceQuery(ApproveSourceQuery) => Json<medulla_work_types_orchestration::source_query_approval::SourceQueryApprovalIssued>;
     IssueControlLease(IssueControlLease) => Json<ControlLeaseIssued>;
     TransitionControlLease(TransitionControlLease) => Json<ControlLeaseTransition>;
     GetControlLease(GetControlLease) => Raw<Option<ControlLeaseView>>;
@@ -328,8 +328,8 @@ method_results! {
     LoopsRatchet(Loops / "ratchet") => Raw<medulla_decision_policy_types::loops::LoopView>;
     LoopsMine(Loops / "mine") => Raw<medulla_decision_policy_types::loops::LoopView>;
     LoopsGet(Loops / "get") => Raw<medulla_decision_policy_types::loops::LoopView>;
-    WorkflowRegistryRegister(WorkflowRegistry / "register") => Raw<medulla_work_types::orchestration::workflows::WorkflowRegistrationEntry>;
-    WorkflowRegistryRead(WorkflowRegistry / "read") => Raw<medulla_work_types::orchestration::workflows::WorkflowRegistrationEntry>;
+    WorkflowRegistryRegister(WorkflowRegistry / "register") => Raw<medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistrationEntry>;
+    WorkflowRegistryRead(WorkflowRegistry / "read") => Raw<medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistrationEntry>;
     // MEDULLA-CQ-ORCH-R700.3: the stored workflow version a process compile wrote.
     ProcessCompile(ProcessCompile) => Json<medulla_types::process_import::ProcessCompiled>;
     // MEDULLA-CQ-ORCH-R701.3: the stored import version and the exported workflow.
@@ -351,8 +351,8 @@ method_results! {
     HarnessEditCreate(HarnessEdit / "create") => Raw<medulla_work_types::harness_edit::HarnessEditRecord>;
     HarnessEditTransition(HarnessEdit / "transition") => Raw<medulla_work_types::harness_edit::HarnessEditRecord>;
     HarnessEditGet(HarnessEdit / "get") => Raw<medulla_work_types::harness_edit::HarnessEditRecord>;
-    ObservationStatePut(ObservationState / "put") => Raw<medulla_work_types::observation_state::ObservationRecord>;
-    ObservationStateGet(ObservationState / "get") => Raw<medulla_work_types::observation_state::ObservationRecord>;
+    ObservationStatePut(ObservationState / "put") => Raw<medulla_work_types_orchestration::observation_state::ObservationRecord>;
+    ObservationStateGet(ObservationState / "get") => Raw<medulla_work_types_orchestration::observation_state::ObservationRecord>;
     ParticipantPut(Participant / "put") => Raw<medulla_work_types::participant::Participant>;
     ParticipantAddMember(Participant / "add_member") => Raw<medulla_work_types::participant::Membership>;
     ParticipantPutScope(Participant / "put_scope") => Raw<medulla_work_types::memory_scope::MemoryScope>;

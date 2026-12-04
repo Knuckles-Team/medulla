@@ -59,6 +59,7 @@ medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-mining = { path = "../medulla-mining" }
 medulla-reasoner = { path = "../medulla-reasoner" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-decision-stats-records = { path = "../medulla-decision-stats-records", features = ["decision"] }
 medulla-decision-memory = { path = "../medulla-decision-memory" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }

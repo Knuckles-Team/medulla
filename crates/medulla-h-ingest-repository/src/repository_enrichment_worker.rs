@@ -79,7 +79,7 @@ mod worker {
     use medulla_server_blob::blob::store::ChunkStore;
     use medulla_server_mutation::mutation_batch::CommitOrigin;
     use medulla_server_mutation::mutation_batch::WorkItemCommitRequest;
-    use medulla_work_types::native_control::SubmitWorkItemsRequest;
+    use medulla_work_types_orchestration::native_control::SubmitWorkItemsRequest;
 
     const IDLE: Duration = Duration::from_millis(500);
     const MAX_GRAPHS_PER_SWEEP: usize = 16;

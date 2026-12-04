@@ -2,7 +2,7 @@
 
 use medulla_h_admin_schema::admin::read_from_core;
 use medulla_graph_core::graph::GraphCore;
-use medulla_work_types::orchestration::workflows::{
+use medulla_work_types_orchestration::orchestration::workflows::{
     WorkflowIdentity, WorkflowLifecycle, WorkflowRegistrationEntry, WorkflowRegistryError,
 };
 

@@ -561,7 +561,7 @@ pub async fn check_agent_run_delegation(
 
 /// `(tenant, delegation_id)` a submitted item names in its metadata.
 fn submitted_delegation(
-    request: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
 ) -> Option<(String, String)> {
     let delegation_id = request.metadata.get("delegation_id")?.as_str()?;
     Some((request.context.tenant_id.clone(), delegation_id.to_string()))
@@ -594,7 +594,7 @@ async fn item_delegation(
         return None;
     };
     let view =
-        rmp_serde::from_slice::<Option<medulla_work_types::work_item_read::WorkItemView>>(&bytes)
+        rmp_serde::from_slice::<Option<medulla_work_types_orchestration::work_item_read::WorkItemView>>(&bytes)
             .ok()
             .flatten()?;
     let delegation_id = view.metadata.get("delegation_id")?.as_str()?.to_string();

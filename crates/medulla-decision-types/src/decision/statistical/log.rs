@@ -69,7 +69,7 @@ pub struct DecisionOutcomeEvaluation {
 ///
 /// A record visible only to its committer (a graph-sourced or declared one)
 /// could otherwise never be judged independently. Naming an evaluator issues
-/// a control lease of kind [`medulla_work_types::control_lease::DECISION_EVALUATION_LEASE_KIND`]
+/// a control lease of kind [`medulla_work_types_orchestration::control_lease::DECISION_EVALUATION_LEASE_KIND`]
 /// that lets exactly that principal -- or any verified principal whose signed
 /// request context carries `role`, other than the committer -- join
 /// evaluations to exactly this record until it expires: it cannot read, list
@@ -832,7 +832,7 @@ pub struct HarnessLessonQuery {
 pub struct HarnessLessonsFound {
     /// The current lessons, highest confidence first; empty when the read
     /// abstained.
-    pub lessons: Vec<medulla_work_types::orchestration::improvement::HarnessLesson>,
+    pub lessons: Vec<medulla_work_types_orchestration::orchestration::improvement::HarnessLesson>,
     /// The registered abstention code when no lesson matched.
     pub abstain_reason: Option<String>,
 }
@@ -856,7 +856,7 @@ pub struct HarnessAdoptionWrite {
     pub adopted_version_ref: String,
     pub deficiency: String,
     pub situation: String,
-    pub changed_component_kind: medulla_work_types::orchestration::HarnessComponentKind,
+    pub changed_component_kind: medulla_work_types_orchestration::orchestration::HarnessComponentKind,
     pub what_changed: String,
     #[serde(default)]
     pub applicability: BoundedVec<String, 64>,

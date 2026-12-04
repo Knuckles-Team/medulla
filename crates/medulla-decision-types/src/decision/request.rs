@@ -269,7 +269,7 @@ pub struct StepShield {
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct SlotAssignment {
     pub name: String,
-    pub value: medulla_work_types::orchestration::definitions::SlotValue,
+    pub value: medulla_work_types_orchestration::orchestration::definitions::SlotValue,
 }
 
 /// A prompt template assigned to one assembled agent, with its slot values

@@ -3,8 +3,8 @@
 mod plan_consumption;
 
 use super::*;
-use medulla_work_types::control_lease::ControlLeaseStatus;
-use medulla_work_types::control_lease::ControlLeaseTarget;
+use medulla_work_types_orchestration::control_lease::ControlLeaseStatus;
+use medulla_work_types_orchestration::control_lease::ControlLeaseTarget;
 
 use super::super::test_shard::{open, with_node_rows, GRAPH};
 
@@ -231,7 +231,7 @@ fn an_approval_is_consumed_only_with_a_verified_decider_and_keeps_it() {
 
 #[test]
 fn the_pending_approval_queue_lists_only_the_tenants_active_approvals() {
-    use medulla_work_types::control_lease::ListControlLeasesRequest;
+    use medulla_work_types_orchestration::control_lease::ListControlLeasesRequest;
     let temp = open("lease-list");
     let mut approval = issue("action_approval:1", "tenant-a");
     approval.kind = "action.approval".into();
@@ -449,7 +449,7 @@ fn pending_consume(issue: &IssueControlLeaseRequest) -> TransitionControlLeaseRe
         .clone();
     work_item.expected_revision = 2;
     request.pending_call_consumption =
-        Some(medulla_work_types::control_lease::PendingCallConsumption {
+        Some(medulla_work_types_orchestration::control_lease::PendingCallConsumption {
             plan: issue
                 .pending_call_registration
                 .as_ref()

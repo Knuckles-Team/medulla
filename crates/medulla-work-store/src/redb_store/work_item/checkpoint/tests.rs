@@ -34,14 +34,14 @@ fn seed(shard: &Shard) {
 
 fn seed_admission(
     shard: &Shard,
-    admitted: medulla_work_types::native_control::SubmitWorkItemRequest,
+    admitted: medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
 ) {
     seed_claim(shard, |row| {
         let metadata = serde_json::to_value(&admitted.metadata).unwrap();
         row.insert("kind".into(), "orchestrator_task".into());
         row.insert("metadata".into(), metadata.clone());
         row.insert(
-            medulla_work_types::work_item_read::RUN_ADMISSION_REQUEST.into(),
+            medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST.into(),
             serde_json::to_value(admitted).unwrap(),
         );
     });
@@ -335,7 +335,7 @@ fn checkpoint_rejects_missing_admission_and_non_work_item_owner_rows() {
             let mut row: Row = decode_durable(bytes.value())?;
             drop(bytes);
             if remove_admission {
-                row.remove(medulla_work_types::work_item_read::RUN_ADMISSION_REQUEST);
+                row.remove(medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST);
             } else {
                 row.insert("node_type".into(), "Other".into());
             }
@@ -392,11 +392,11 @@ fn checkpoint_read_never_crosses_native_graph_tenant_or_run() {
 
 fn typed_admission(
     metadata: serde_json::Value,
-) -> medulla_work_types::native_control::SubmitWorkItemRequest {
+) -> medulla_work_types_orchestration::native_control::SubmitWorkItemRequest {
     let mut request = admission(metadata);
     request.conversation = Some(Box::new(
-        medulla_work_types::native_control::ConversationTurnAdmission {
-            schema_version: medulla_work_types::native_control::NativeControlSchemaVersion::V1,
+        medulla_work_types_orchestration::native_control::ConversationTurnAdmission {
+            schema_version: medulla_work_types_orchestration::native_control::NativeControlSchemaVersion::V1,
             context_id: "context".into(),
             expected_revision: 0,
             predecessor_run_id: None,

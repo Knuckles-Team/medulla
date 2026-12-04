@@ -28,6 +28,7 @@ schemars = { version = "1.2.3", optional = true }
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

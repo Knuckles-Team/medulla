@@ -3,7 +3,7 @@
 //! never the writer thread, never a MutationBatch.
 //!
 //! The projection, the tenant filter and the three-bound page rule live in
-//! [`medulla_work_types::work_item_read`]; this module only walks the stored rows.
+//! [`medulla_work_types_orchestration::work_item_read`]; this module only walks the stored rows.
 
 use medulla_types::keyset_page::{KeysetListing, KeysetPage, KeysetScan};
 use medulla_work_types::{
@@ -131,7 +131,7 @@ pub fn read_work_item(
     let read = shard.read(&handle)?;
     let receipts = read.scoped_owner_table(super::effect::EFFECT_RECEIPTS)?;
     if let Some(bytes) = receipts.get((graph, work_item_id, attempt))? {
-        let receipt: medulla_work_types::work_item_read::EffectReceipt =
+        let receipt: medulla_work_types_orchestration::work_item_read::EffectReceipt =
             decode_durable(&crypto.unseal(bytes.value())?)?;
         view.effect_receipt = Some(receipt.receipt_ref);
     }
@@ -164,10 +164,10 @@ pub fn read_work_item_outcome(
     };
     let outcome = verified_outcome(&nodes, graph, &refs, crypto)?;
     let terminal_event = match (
-        row.get(medulla_work_types::work_item_read::WORK_ITEM_EVENT_BATCH),
-        row.get(medulla_work_types::work_item_read::WORK_ITEM_EVENT_DIGEST),
+        row.get(medulla_work_types_orchestration::work_item_read::WORK_ITEM_EVENT_BATCH),
+        row.get(medulla_work_types_orchestration::work_item_read::WORK_ITEM_EVENT_DIGEST),
     ) {
-        (None, None) => medulla_work_types::work_item_read::TerminalEventRead::default(),
+        (None, None) => medulla_work_types_orchestration::work_item_read::TerminalEventRead::default(),
         (Some(batch), Some(digest)) => {
             let batch = batch
                 .as_str()

@@ -2,10 +2,10 @@ use super::*;
 use crate::redb_store::work_item::test_shard::open;
 use crate::redb_store::work_item::test_shard::with_node_rows;
 use crate::redb_store::work_item::test_shard::GRAPH;
-use medulla_work_types::host_start::HostStartInterfaces;
+use medulla_work_types_orchestration::host_start::HostStartInterfaces;
 
 fn request() -> IssueHostStartGrantRequest {
-    let mut request = medulla_work_types::host_start::fixtures::host_start_request("tenant-a");
+    let mut request = medulla_work_types_orchestration::host_start::fixtures::host_start_request("tenant-a");
     request.binding.interfaces = HostStartInterfaces::Terminal;
     request.binding.policy_revision = "revision-1".into();
     request

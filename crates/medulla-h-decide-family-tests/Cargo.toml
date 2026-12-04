@@ -47,6 +47,7 @@ medulla-decision-stats-records = { path = "../medulla-decision-stats-records" }
 medulla-decision-memory = { path = "../medulla-decision-memory" }
 medulla-retrieval = { path = "../medulla-retrieval" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-sdlc = { path = "../medulla-sdlc" }
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }

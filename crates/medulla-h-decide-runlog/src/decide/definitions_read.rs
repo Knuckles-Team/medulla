@@ -2,15 +2,15 @@
 //! request names, read from the request graph behind the ordinary read ACL
 //! (MEDULLA-ORCH-VOCAB-R800.3). The patterns are read and validated here and returned in no
 //! result field; each assigned prompt is rendered after the solve, with the pure functions of
-//! `medulla_work_types::orchestration::definitions`. A request that names neither reads nothing.
+//! `medulla_work_types_orchestration::orchestration::definitions`. A request that names neither reads nothing.
 
 use medulla_decision_types::decision::request::PromptAssignment;
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::Digest256;
-use medulla_work_types::orchestration::definitions::{
+use medulla_work_types_orchestration::orchestration::definitions::{
     DefinitionRefusal, PatternPrecondition, PromptTemplate, TemplateSlot, WorkflowPattern,
 };
-use medulla_work_types::orchestration::workflows::WorkflowIdentity;
+use medulla_work_types_orchestration::orchestration::workflows::WorkflowIdentity;
 use serde_json::{Map, Value};
 
 use {medulla_h_decide_base::decide::topology_read, medulla_h_decide_base::decide::SharedState};

@@ -1,7 +1,11 @@
-//! medulla-work-types: Work items, work market, control leases, host start, jobs, worker registry, run history and orchestration record types.
+//! medulla-work-types: Work items, jobs, worker registry, run history and remaining record types.
 //!
 //! Layer L1a (MEDULLA-CONTRACT-R056.11); it may depend only
 //! on crates earlier in `[types_split].chain`. Budget: 25,000 lines of Rust.
+//!
+//! The orchestration, market, control lease, work-item read, native control, run
+//! completion, host start, source query approval, observation state and downtime
+//! types live in the new crate `medulla-work-types-orchestration` (same layer).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
@@ -37,16 +41,6 @@ pub mod participant;
 #[cfg(feature = "jobs")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod jobs;
-// MEDULLA-ORCH-VOCAB-R801/R802 — the versioned harness-component vocabulary and the
-// improvement library beside it: typed model + pure rules. The durable write
-// (ChangeEnvelope/AddNode) and the served reads live upstream.
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod orchestration;
-// AU wire-first native control-plane operations: bounded capacity leases and
-// WorkItem admission/submission.  This module is hand-written until the AU
-// protocol catalog generator can express the bounded maps and native enums.
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod native_control;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod run_checkpoint;
 // MEDULLA-DURABLE-KERNEL-R750.750.1 — the signed agent-turn envelope and its
@@ -62,39 +56,9 @@ pub mod agent_turn;
 pub mod work_item_command_log;
 // MEDULLA-UNIFIED-DATA-PLANE-R766 — the closed registry of admitted work-item kinds.
 pub mod work_item_kind;
-// EH-219 — typed, tenant-bound WorkItem reads (`GetWorkItem`/`ListWorkItems`):
-// the caller's row view, its three-bound page scan, and its cursor family.
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod run_completion;
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod work_item_read;
 // MEDULLA-ORCH-VOCAB-R812 — the WorkItem lifecycle as one explicit state machine:
 // the edge table W01-W26 and `WorkItemStatus::apply`, the only transition function.
 pub mod work_item_machine;
-// graph-os MEDULLA-2 — native control leases: a tenant-bound, time-boxed grant with
-// a one-way active -> revoked|expired lifecycle (not a capacity admission).
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod control_lease;
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod host_start;
-#[allow(missing_docs)]
-pub mod source_query_approval;
-// EH-348 — the graph-driven work market: the canonical `:Gap` paired with its
-// one native WorkItem, the versioned derived `WorkOffer`, and the deterministic
-// legal-offer ranking stage the `Decide` layer runs.
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod work_market;
-// D-VZ-1 (lanes V4 "engine integration" / V6 "graph-native marks") — the native
-// visualization engine's wire op (`VizOp`), gated `viz`. Lives here (not in
-// `medulla-viz-core`, which sits in a separate small leaf DAG, not below medulla-types) for
-// the SAME reason `jobs`/`statechart` do: `protocol::Method::Viz` carries it over
-// the wire, and `protocol` is bottom-of-DAG. Pure serde — no dep on
-// medulla-viz-core/medulla-viz-columnstore/medulla-viz-export; the handler
-// (`src/server/handlers/viz.rs`, facade feature `viz-static-export`) is the one
-// place that parses `VizRenderRequest::spec_json` into a real
-// `medulla_viz_core::ViewSpec` and resolves it.
-/// The reply of the served `DowntimeSelections` method (MEDULLA-DURABLE-KERNEL-R101.3).
-pub mod downtime;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod run_usage;
 // MEDULLA-DURABLE-KERNEL-R076.1 — authoritative scheduler policy data and validation.
@@ -103,9 +67,6 @@ pub mod scheduler_config;
 // MEDULLA-DECISION-ENGINE-R173.7 — the harness edit lifecycle.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod harness_edit;
-// MEDULLA-DECISION-ENGINE-R816 — run-bound observation state.
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod observation_state;
 // MEDULLA-FEDERATED-QUERY-R702 — search-task records and shortcut-risk reports.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod search_task;

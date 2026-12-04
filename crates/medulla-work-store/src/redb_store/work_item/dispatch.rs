@@ -262,11 +262,11 @@ pub fn apply_work_item_rows(
 
 /// Wrap one effect write in its typed result payload.
 fn effect_result<C>(
-    written: Result<medulla_work_types::work_item_read::EffectWriteResult, String>,
+    written: Result<medulla_work_types_orchestration::work_item_read::EffectWriteResult, String>,
 ) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String>
 where
     C: medulla_protocol_types::result_contract::MethodResult<
-        Body = medulla_work_types::work_item_read::EffectWriteResult,
+        Body = medulla_work_types_orchestration::work_item_read::EffectWriteResult,
     >,
 {
     medulla_protocol_types::protocol::ResultPayload::of::<C>(written?).map(Some)

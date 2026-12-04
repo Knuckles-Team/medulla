@@ -5,7 +5,7 @@
 //! no evidence.
 
 use medulla_protocol_types::protocol::{Method, ResultPayload};
-use medulla_work_types::work_item_read::EffectWriteResult;
+use medulla_work_types_orchestration::work_item_read::EffectWriteResult;
 
 use medulla_persistence::AsRedb;
 

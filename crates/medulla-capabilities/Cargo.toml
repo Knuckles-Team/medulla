@@ -57,6 +57,7 @@ features = ["metrics", "wire-contract"]
 
 [dev-dependencies]
 medulla-work-types = { path = "../medulla-work-types", features = ["test-support"] }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types", features = ["test-support"] }
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }

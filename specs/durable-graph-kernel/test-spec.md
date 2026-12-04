@@ -675,9 +675,9 @@ Each entry names a test that does not exist yet. The path is the exact post-spli
 | `MEDULLA-DURABLE-KERNEL-R865` | `crates/medulla-work-store/src/redb_store/work_item/conversation/tests.rs::child_input_states_replay_and_refusals` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R820.2` | `crates/medulla-work-store/src/redb_store/work_item/effect.rs::started_expiry_keeps_attempt_and_blocks_dead_letter` |
 | `MEDULLA-DURABLE-KERNEL-R028.3` | `crates/medulla-work-store/src/redb_store/work_item/lease/tests.rs::fenced_cas_before_exact_and_after_expiry` (planned) |
-| `MEDULLA-DURABLE-KERNEL-R030.1.1` | `crates/medulla-work-types/src/host_start/tests.rs::bounded_references_and_expiry_clamps_validate` (planned) |
-| `MEDULLA-DURABLE-KERNEL-R750.750` | `crates/medulla-work-types/src/work_item_read/tests.rs::cancel_requested_round_trips` (planned) |
-| `MEDULLA-DURABLE-KERNEL-R820.1` | `crates/medulla-work-types/src/work_item_read/tests.rs::effect_records_round_trip_with_golden_digest` |
+| `MEDULLA-DURABLE-KERNEL-R030.1.1` | `crates/medulla-work-types-orchestration/src/host_start/tests.rs::bounded_references_and_expiry_clamps_validate` (planned) |
+| `MEDULLA-DURABLE-KERNEL-R750.750` | `crates/medulla-work-types-orchestration/src/work_item_read/tests.rs::cancel_requested_round_trips` (planned) |
+| `MEDULLA-DURABLE-KERNEL-R820.1` | `crates/medulla-work-types-orchestration/src/work_item_read/tests.rs::effect_records_round_trip_with_golden_digest` |
 | `MEDULLA-DURABLE-KERNEL-R028.5.4` | `benches/redb_write_latency_bench/work_items.rs::current_plan_publication_readback` |
 | `MEDULLA-DURABLE-KERNEL-R028.5.1` | `current_plan.rs::validate_publication` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R700` | `crates/medulla-h-graph-gateway/src/graph_ops/retention_cleanup.rs::cleanup_graph` (planned) |
@@ -777,7 +777,7 @@ Each entry names a test that does not exist yet. The path is the exact post-spli
 - `MEDULLA-DURABLE-KERNEL-R875`: see each child (rollup).
 - `MEDULLA-DURABLE-KERNEL-R875.1`: `crates/medulla-mutation-types/src/memory_sync.rs::tests::sync_standing_is_not_a_lifecycle_field` (L1): proves: SyncState is a sync reading, not a lifecycle: rename, no machine.
 - `MEDULLA-DURABLE-KERNEL-R875.2`: `crates/medulla-protocol-types/src/result_contract/coordination/work_items.rs::tests::work_item_reply_outcomes_are_not_lifecycle_fields` (L1): proves: WorkItemCommitStatus and WorkItemCancelStatus are reply outcomes, not lifecycles: rename, no machine.
-- `MEDULLA-DURABLE-KERNEL-R875.3`: `crates/medulla-work-types/src/work_item_read/tests.rs::terminal_event_read_tag_is_not_a_lifecycle_field` (L1): proves: TerminalEventRead discriminator `status` is an availability tag: rename, no machine.
+- `MEDULLA-DURABLE-KERNEL-R875.3`: `crates/medulla-work-types-orchestration/src/work_item_read/tests.rs::terminal_event_read_tag_is_not_a_lifecycle_field` (L1): proves: TerminalEventRead discriminator `status` is an availability tag: rename, no machine.
 - `MEDULLA-DURABLE-KERNEL-R875.4`: `crates/medulla-protocol-types/src/result_contract/transactions.rs::tests::change_envelope_result_tag_is_not_a_lifecycle_field` (L1): proves: ChangeEnvelopeOutcome discriminator `status` is a result tag: rename, no machine.
 - `MEDULLA-DURABLE-KERNEL-R875.5`: `crates/medulla-index-types/src/semantic_index/response.rs::tests::semantic_index_result_tag_is_not_a_lifecycle_field` (L1): proves: SemanticIndexOutcome discriminator `status` is a result tag: rename, no machine.
 - `MEDULLA-DURABLE-KERNEL-R875.6`: `tests/test_wire_mirror_state_words.py::test_semantic_and_audit_mirrors_type_state_as_the_rust_enum` (planned, L1): proves: Semantic index and audit wire mirrors follow their Rust machines: Python mirror follows the Rust machine.

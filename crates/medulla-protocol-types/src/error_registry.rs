@@ -24,10 +24,10 @@ pub fn declared_error_code(code: &str) -> bool {
         medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode::ALL
             .iter()
             .any(|item| item.as_str() == code),
-        medulla_work_types::orchestration::HarnessVocabularyErrorCode::ALL
+        medulla_work_types_orchestration::orchestration::HarnessVocabularyErrorCode::ALL
             .iter()
             .any(|item| item.as_str() == code),
-        medulla_work_types::orchestration::definitions::DefinitionRefusal::ALL
+        medulla_work_types_orchestration::orchestration::definitions::DefinitionRefusal::ALL
             .iter()
             .any(|item| item.as_str() == code),
         medulla_decision_types::decision::harness_contrast::HarnessContrastErrorCode::ALL

@@ -36,6 +36,7 @@ sha2 = "0.10"
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
 medulla-lane-store = { path = "../medulla-lane-store" }
 medulla-durable = { path = "../medulla-durable" }

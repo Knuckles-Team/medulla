@@ -86,6 +86,7 @@ medulla-sql = { path = "../medulla-sql" }
 medulla-table-store = { path = "../medulla-table-store" }
 medulla-tables = { path = "../medulla-tables" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
 medulla-work-store = { path = "../medulla-work-store" }
 medulla-exec = { path = "../medulla-exec" }

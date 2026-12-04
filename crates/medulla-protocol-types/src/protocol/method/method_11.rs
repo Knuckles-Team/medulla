@@ -13,7 +13,7 @@ $($variants)*
     /// frame of one source, read it back while it is live
     /// (MEDULLA-DECISION-ENGINE-R816).
     ObservationState {
-        op: Box<medulla_work_types::observation_state::ObservationStateOp>,
+        op: Box<medulla_work_types_orchestration::observation_state::ObservationStateOp>,
     },
     /// The harness edit lifecycle: apply one event of `EditMachine` to a stored harness
     /// edit, or read its recorded status (MEDULLA-DECISION-ENGINE-R173.7).
@@ -71,26 +71,26 @@ $($variants)*
     /// Record, under the live claim, that the worker is about to cause an
     /// external effect (MEDULLA-DURABLE-KERNEL-R820.3). Scope `work:write`.
     MarkWorkItemEffectStarted {
-        request: medulla_work_types::work_item_read::MarkWorkItemEffectStartedRequest,
+        request: medulla_work_types_orchestration::work_item_read::MarkWorkItemEffectStartedRequest,
     },
     /// Resolve a started effect with its one receipt for `(work_item_id,
     /// attempt)`. An identical replay returns the stored receipt.
     RecordEffectReceipt {
-        request: medulla_work_types::work_item_read::RecordEffectReceiptRequest,
+        request: medulla_work_types_orchestration::work_item_read::RecordEffectReceiptRequest,
     },
     /// Store the admitted request's digest and payload ref once under
     /// `(work_item_id, attempt)`.
     SubmitAdmittedRequest {
-        request: medulla_work_types::work_item_read::SubmitAdmittedRequestRequest,
+        request: medulla_work_types_orchestration::work_item_read::SubmitAdmittedRequestRequest,
     },
     /// The receipt of `(work_item_id, attempt)`, or `null`. Scope `work:read`.
     GetEffectReceipt {
-        request: medulla_work_types::work_item_read::EffectRecordKey,
+        request: medulla_work_types_orchestration::work_item_read::EffectRecordKey,
     },
     /// The admitted request's digest and payload ref, or `null` when absent
     /// or another tenant's or session's. Scope `work:read`.
     GetAdmittedRequest {
-        request: medulla_work_types::work_item_read::EffectRecordKey,
+        request: medulla_work_types_orchestration::work_item_read::EffectRecordKey,
     },
     /// One authorized page of a stored recursive reasoning trace with its
     /// complete ancestry (MEDULLA-DECISION-ENGINE-R133.7.3). Scope `trace:read`;
@@ -132,15 +132,15 @@ $($variants)*
     /// `request.tenant` must equal the verified request tenant. See
     /// [`crate::control_lease`].
     /// Persist a grant from an explicitly authorized host-start issuer.
-    IssueHostStartGrant { request: medulla_work_types::host_start::IssueHostStartGrantRequest },
+    IssueHostStartGrant { request: medulla_work_types_orchestration::host_start::IssueHostStartGrantRequest },
     IssueControlLease {
-        request: medulla_work_types::control_lease::IssueControlLeaseRequest,
+        request: medulla_work_types_orchestration::control_lease::IssueControlLeaseRequest,
     },
     /// Move one control lease along a legal edge (`active -> consumed |
     /// revoked | expired`, `consumed -> revoked | expired`), compare-and-set
     /// on the revision the caller read. A lease never returns to `active`.
     TransitionControlLease {
-        request: medulla_work_types::control_lease::TransitionControlLeaseRequest,
+        request: medulla_work_types_orchestration::control_lease::TransitionControlLeaseRequest,
     },
     /// The caller's view of one control lease, or `null` when no lease with
     /// this id is visible to `tenant` (which must equal the verified tenant).
@@ -187,7 +187,7 @@ $($variants)*
     /// `action.approval` queue). `null`-free: an empty page may still carry a
     /// cursor.
     ListControlLeases {
-        request: medulla_work_types::control_lease::ListControlLeasesRequest,
+        request: medulla_work_types_orchestration::control_lease::ListControlLeasesRequest,
     },
 
     // ── Work market (EH-348) ───────────────────────────────────────────────
@@ -197,24 +197,24 @@ $($variants)*
     /// Gap as a new generation with a new WorkItem; evidence it has seen
     /// changes nothing. See [`crate::work_market`].
     GapUpsert {
-        request: medulla_work_types::work_market::GapUpsertRequest,
+        request: medulla_work_types_orchestration::work_market::GapUpsertRequest,
     },
     /// Move a Gap along a legal lifecycle edge, compare-and-set on the
     /// revision the caller read.
     GapTransition {
-        request: medulla_work_types::work_market::GapTransitionRequest,
+        request: medulla_work_types_orchestration::work_market::GapTransitionRequest,
     },
     /// Record the Gap's current WorkItem outcome, read by the engine from the
     /// WorkItem row, as evidence on the Gap; a terminal outcome closes a live
     /// Gap (succeeded -> resolved, otherwise deferred).
     GapSettle {
-        request: medulla_work_types::work_market::GapSettleRequest,
+        request: medulla_work_types_orchestration::work_market::GapSettleRequest,
     },
     /// Record the versioned, derived pricing of a live Gap's current
     /// WorkItem, compare-and-set on the offer version the caller read. The
     /// engine computes the deterministic utility rate.
     WorkOfferPut {
-        request: medulla_work_types::work_market::WorkOfferPutRequest,
+        request: medulla_work_types_orchestration::work_market::WorkOfferPutRequest,
     },
     /// The caller's view of one Gap, or `null` when no Gap with this id is
     /// visible to `tenant` (which must equal the verified tenant).
@@ -225,7 +225,7 @@ $($variants)*
     /// One bounded page of `request.tenant`'s Gaps in row-key order,
     /// optionally of one status and source. A listing, never a ranking.
     GapList {
-        request: medulla_work_types::work_market::GapListRequest,
+        request: medulla_work_types_orchestration::work_market::GapListRequest,
     },
 
     // ── Telemetry facts (EH-408 / EH-409) ──────────────────────────────────
@@ -1131,7 +1131,7 @@ $($variants)*
     /// an invalid envelope refuses `OBSERVATION_INVALID`; an id stored with another content
     /// digest refuses `OBSERVATION_CONFLICT`. Writes one node through the graph gateway.
     PutObservation {
-        observation: medulla_work_types::orchestration::visual_observation::VisualObservation,
+        observation: medulla_work_types_orchestration::orchestration::visual_observation::VisualObservation,
     },
     /// One semantic search over the caller's bookmarks, on one pinned index and graph snapshot
     /// (MEDULLA-MEDIA-VOCAB-R001.102.2). A read; nothing is committed.

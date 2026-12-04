@@ -13,7 +13,7 @@ use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_result_types::epistemic_operations::RequestContext;
 #[cfg(feature = "blob")]
-use medulla_work_types::native_control::EnrichmentBudgetPark;
+use medulla_work_types_orchestration::native_control::EnrichmentBudgetPark;
 use medulla_work_types::{
     native_control::EnrichmentBudgetCheckpoint as DurableBudgetCheckpoint,
     native_control::EnrichmentBudgetReservation, native_control::NativeControlSchemaVersion,

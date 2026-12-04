@@ -54,7 +54,7 @@ use medulla_source_types::lifecycle::{
     OPEN_PULL_REQUEST_TOOL, REPOSITORY_NODE_TYPE,
 };
 use medulla_source_types::source_changeset::{commit_node_id, COMMIT_TYPE};
-use medulla_work_types::orchestration::visual_observation::{
+use medulla_work_types_orchestration::orchestration::visual_observation::{
     ObservationRefusal, VisualObservation, VisualObservationReceipt, VISUAL_OBSERVATION_NODE_TYPE,
     VISUAL_OBSERVATION_RECORD_PROPERTY,
 };

@@ -5,7 +5,7 @@
 use super::observation_state::{admit_put, read_op, Admitted};
 use medulla_graph_core::graph::GraphCore;
 use medulla_server_mutation::mutation::apply_coalescable_write;
-use medulla_work_types::observation_state::{ObservationInput, ObservationKey};
+use medulla_work_types_orchestration::observation_state::{ObservationInput, ObservationKey};
 
 const NOW: u64 = 1_000_000_000;
 

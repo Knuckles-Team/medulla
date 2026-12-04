@@ -15,7 +15,7 @@ use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_types::evidence_class::EvidenceClass;
-use medulla_work_types::native_control::{CapacityCellUpdateRequest, NativeControlSchemaVersion};
+use medulla_work_types_orchestration::native_control::{CapacityCellUpdateRequest, NativeControlSchemaVersion};
 use {
     medulla_decision_statistical_types::decision::record::premise::Violation,
     medulla_decision_types::decision::record::AbstainReason,

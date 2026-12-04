@@ -363,7 +363,7 @@ pub enum Cmd {
     /// unpaid outbox lease. The writer flushes prior mutations first.
     ParkEnrichmentBudget {
         graph: String,
-        park: Box<medulla_work_types::native_control::EnrichmentBudgetPark>,
+        park: Box<medulla_work_types_orchestration::native_control::EnrichmentBudgetPark>,
         done: oneshot::Sender<Result<(), String>>,
     },
     /// Engine-native governed ingest commit. This is deliberately one writer

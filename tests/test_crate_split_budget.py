@@ -296,3 +296,38 @@ def test_mutation_types_harness_metrics_split_is_within_budget() -> None:
     ]:
         assert not (upper / "src" / name).exists(), f"{name} still sits in medulla-mutation-types"
         assert (new / "src" / name).exists(), f"{name} is missing from medulla-mutation-types-harness-metrics"
+
+
+# spec: MEDULLA-CONTRACT-R074.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R074.3")
+def test_work_types_orchestration_split_is_within_budget() -> None:
+    """The orchestration half of medulla-work-types moved to the self-contained
+    lower crate; both crates must be within the 15,000-line budget and
+    dependency-direction free."""
+    _assert_split(["medulla-work-types-orchestration", "medulla-work-types"], budget=15_000)
+    new = REPO / "crates" / "medulla-work-types-orchestration"
+    upper = REPO / "crates" / "medulla-work-types"
+    # No upward edge: the new crate never names the crate that held it.
+    assert 'medulla-work-types"' not in (new / "Cargo.toml").read_text()
+    for source in new.rglob("*.rs"):
+        assert "medulla_work_types::" not in source.read_text(), source
+    assert "medulla-work-types-orchestration" in (upper / "Cargo.toml").read_text()
+    # The moved paths are gone from the upper crate; the new crate owns them.
+    for name in [
+        "orchestration/mod.rs",
+        "work_market.rs",
+        "work_market/tests.rs",
+        "control_lease.rs",
+        "control_lease/tests.rs",
+        "work_item_read.rs",
+        "work_item_read/tests.rs",
+        "native_control.rs",
+        "run_completion.rs",
+        "host_start.rs",
+        "host_start/tests.rs",
+        "source_query_approval.rs",
+        "observation_state.rs",
+        "downtime.rs",
+    ]:
+        assert not (upper / "src" / name).exists(), f"{name} still sits in medulla-work-types"
+        assert (new / "src" / name).exists(), f"{name} is missing from medulla-work-types-orchestration"

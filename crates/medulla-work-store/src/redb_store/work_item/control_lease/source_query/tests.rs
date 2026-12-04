@@ -5,7 +5,7 @@ use crate::redb_store::work_item::test_shard::GRAPH;
 use medulla_result_types::source_query::{
     SourceQueryDialect, SourceQueryLimits, SourceQueryRequest,
 };
-use medulla_work_types::source_query_approval::SourceQueryAdmission;
+use medulla_work_types_orchestration::source_query_approval::SourceQueryAdmission;
 
 fn digest(byte: char) -> String {
     byte.to_string().repeat(64)

@@ -1,6 +1,6 @@
 //! Caller-context aggregation from the existing ordinary completion ledger.
 use super::*;
-use medulla_work_types::native_control::SubmitWorkItemRequest;
+use medulla_work_types_orchestration::native_control::SubmitWorkItemRequest;
 use medulla_work_types::{
     run_usage::aggregate_session_usage, run_usage::SessionUsage, run_usage::SessionUsageRecord,
     run_usage::MAX_SESSION_USAGE_RUNS,
@@ -16,7 +16,7 @@ pub fn read_session_usage(
     principal: &str,
     crypto: DurableCrypto<'_>,
 ) -> Result<SessionUsage, String> {
-    medulla_work_types::work_item_read::validate_work_item_get(tenant, context_id)?;
+    medulla_work_types_orchestration::work_item_read::validate_work_item_get(tenant, context_id)?;
     if principal.is_empty() {
         return Err("ACCESS_DENIED: usage owner required".into());
     }
@@ -108,7 +108,7 @@ fn session_membership(
         return Ok(SessionMembership::Other);
     }
     // Missing original admission cannot be repaired with mutable metadata.
-    let Some(original) = row.get(medulla_work_types::work_item_read::RUN_ADMISSION_REQUEST) else {
+    let Some(original) = row.get(medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST) else {
         return Ok(SessionMembership::Unavailable);
     };
     let admission: SubmitWorkItemRequest = serde_json::from_value(original.clone())
@@ -144,7 +144,7 @@ fn validate_session_admission(
 }
 
 fn usage_counts(
-    usage: medulla_work_types::run_completion::RunUsage,
+    usage: medulla_work_types_orchestration::run_completion::RunUsage,
 ) -> std::collections::BTreeMap<String, u64> {
     [
         ("requests", usage.requests),

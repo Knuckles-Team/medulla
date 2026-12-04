@@ -391,7 +391,7 @@ const LEDGER: &str = "topology";
 
 pub(in crate::decide) async fn topology_world() -> TopologyWorld {
     use medulla_mutation_types::capacity_lease::{CapacityCell, CapacityResourceClass};
-    use medulla_work_types::native_control::{
+    use medulla_work_types_orchestration::native_control::{
         CapacityCellUpdateRequest, NativeControlSchemaVersion,
     };
     let dir = tempfile::tempdir().unwrap();
@@ -524,7 +524,7 @@ impl TopologyWorld {
     }
 
     async fn leases(&self) -> Vec<medulla_mutation_types::capacity_lease::CapacityLease> {
-        use medulla_work_types::native_control::{
+        use medulla_work_types_orchestration::native_control::{
             CapacityStatusRequest, NativeControlSchemaVersion,
         };
         self.backend
@@ -548,7 +548,7 @@ impl TopologyWorld {
 /// Another holder takes the whole `cell-llm`, so the plan's lease is denied by the ledger.
 pub(in crate::decide) async fn block_cell(world: &TopologyWorld) {
     use medulla_mutation_types::capacity_lease::{CapacityResourceClass, LeasePriority};
-    use medulla_work_types::native_control::{
+    use medulla_work_types_orchestration::native_control::{
         CapacityAcquireRequest, CapacityAcquireResult, CapacityDecision, CapacityDemand,
         NativeControlSchemaVersion,
     };
@@ -760,7 +760,7 @@ async fn topology_commit_publishes_capacity_and_evidence() {
     // The typed outcome agrees with the three outputs, and the premises name every lease.
     let lease_ids: Vec<String> = leases.iter().map(|lease| lease.lease_id.clone()).collect();
     let outcome = medulla_agent_types::agent_topology::capacity_commit::CapacitySynthesisCommit::from_capacity_decision(
-        medulla_work_types::native_control::CapacityDecision::Accepted,
+        medulla_work_types_orchestration::native_control::CapacityDecision::Accepted,
         lease_ids.clone(),
         true,
     )
@@ -798,8 +798,8 @@ async fn topology_commit_publishes_capacity_and_evidence() {
         .backend
         .read_capacity_status(
             LEDGER,
-            &medulla_work_types::native_control::CapacityStatusRequest {
-                schema_version: medulla_work_types::native_control::NativeControlSchemaVersion::V1,
+            &medulla_work_types_orchestration::native_control::CapacityStatusRequest {
+                schema_version: medulla_work_types_orchestration::native_control::NativeControlSchemaVersion::V1,
                 tenant_ref: "foreign".into(),
                 cell_id: Some("cell-llm".into()),
                 lease_id: None,

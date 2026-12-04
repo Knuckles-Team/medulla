@@ -12,8 +12,8 @@ use medulla_protocol_types::{
 use medulla_protocol_types::{
     mutation_batch::RepositoryEnrichmentTopUp, mutation_batch::VersionExpectation,
 };
-use medulla_work_types::native_control::EnrichmentBudgetCheckpoint;
-use medulla_work_types::native_control::EnrichmentBudgetPark;
+use medulla_work_types_orchestration::native_control::EnrichmentBudgetCheckpoint;
+use medulla_work_types_orchestration::native_control::EnrichmentBudgetPark;
 use serde::{Deserialize, Serialize};
 
 pub const TOPIC: &str = "repository.enrichment.pending";

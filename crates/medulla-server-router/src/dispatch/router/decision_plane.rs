@@ -764,7 +764,7 @@ async fn dispatch_catalog_admin_methods(
         // MEDULLA-DECISION-ENGINE-R166.3: `Read` is a graph read served here and
         // holds no write; `Register` continues to the mutation gateway.
         Method::WorkflowRegistry { op } if !op.is_mutation() => {
-            let medulla_work_types::orchestration::workflows::WorkflowRegistryOp::Read { identity } =
+            let medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistryOp::Read { identity } =
                 *op
             else {
                 unreachable!("only Register mutates");
@@ -785,10 +785,10 @@ async fn dispatch_catalog_admin_methods(
         // the registered definition is cataloged by the one emitter.
         Method::WorkflowRegistry { op } => {
             let registration = match op.as_ref() {
-                medulla_work_types::orchestration::workflows::WorkflowRegistryOp::Register {
+                medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistryOp::Register {
                     registration,
                 } => Some(registration.clone()),
-                medulla_work_types::orchestration::workflows::WorkflowRegistryOp::Read {
+                medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistryOp::Read {
                     ..
                 } => None,
             };
@@ -1057,7 +1057,7 @@ async fn dispatch_catalog_admin_methods(
 /// or `None` when every one is registered (MEDULLA-TYPED-PACKS-R108.6).
 async fn unregistered_workflow(
     ctx: DispatchCtx<'_>,
-    identities: Vec<medulla_work_types::orchestration::workflows::WorkflowIdentity>,
+    identities: Vec<medulla_work_types_orchestration::orchestration::workflows::WorkflowIdentity>,
 ) -> Option<Response> {
     for identity in identities {
         let response = dispatch_boxed(async {

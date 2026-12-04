@@ -1328,10 +1328,10 @@ mod tests {
     }
 
     fn component_write(content_ref: &str, valid_from: u64) -> Method {
-        use medulla_work_types::orchestration::HarnessComponentVersion;
+        use medulla_work_types_orchestration::orchestration::HarnessComponentVersion;
         let version = HarnessComponentVersion {
             component_id: "comp:gateway-prompt".into(),
-            kind: medulla_work_types::orchestration::HarnessComponentKind::SystemPrompt,
+            kind: medulla_work_types_orchestration::orchestration::HarnessComponentKind::SystemPrompt,
             content_ref: content_ref.into(),
             content_digest: HarnessComponentVersion::content_digest(content_ref),
             valid_from,
@@ -1441,7 +1441,7 @@ mod tests {
         .unwrap_err();
         assert!(
             refusal.starts_with(
-                medulla_work_types::orchestration::HarnessComponentRefusal::ContentDigestMismatch
+                medulla_work_types_orchestration::orchestration::HarnessComponentRefusal::ContentDigestMismatch
                     .code()
             ),
             "{refusal}"

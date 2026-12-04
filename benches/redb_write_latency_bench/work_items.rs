@@ -289,7 +289,7 @@ fn identifier(prefix: &str) -> String {
 fn padded_grant(
     mut grant: serde_json::Map<String, serde_json::Value>,
 ) -> serde_json::Map<String, serde_json::Value> {
-    let bound = medulla_work_types::control_lease::MAX_CONTROL_LEASE_GRANT_BYTES;
+    let bound = medulla_work_types_orchestration::control_lease::MAX_CONTROL_LEASE_GRANT_BYTES;
     let base = serde_json::to_vec(&grant).expect("grant json").len();
     // `,"preimage":""` adds 14 bytes around the padding.
     let pad = bound.saturating_sub(base + 14);
@@ -301,8 +301,8 @@ fn lease_request(
     lease_id: &str,
     kind: &str,
     grant: serde_json::Map<String, serde_json::Value>,
-) -> medulla_work_types::control_lease::IssueControlLeaseRequest {
-    medulla_work_types::control_lease::IssueControlLeaseRequest {
+) -> medulla_work_types_orchestration::control_lease::IssueControlLeaseRequest {
+    medulla_work_types_orchestration::control_lease::IssueControlLeaseRequest {
         pending_call_registration: None,
         tenant: "tenant".into(),
         lease_id: lease_id.into(),
@@ -326,7 +326,7 @@ fn applied(payload: ResultPayload) -> serde_json::Value {
 /// One sample: seed a claimed run, issue the plan lease and the plan-bound
 /// pending call, then time the paired consumption.
 fn paired_sample(sample: usize) -> f64 {
-    use medulla_work_types::control_lease::{
+    use medulla_work_types_orchestration::control_lease::{
         ControlLeaseTarget, PendingCallConsumption, PendingCallFence, PendingCallRegistration,
         PendingPlanPreimage, TransitionControlLeaseRequest, PENDING_CALL_KIND,
     };
@@ -444,7 +444,7 @@ pub fn paired_pending_consumption(samples: usize) -> GroupResult {
         format!(
             "preimage_bytes={} identifier_bytes={IDENTIFIER_BYTES} lifetime_ms={DAY_MS} \
              rows_per_transaction=3 samples={samples}",
-            medulla_work_types::control_lease::MAX_CONTROL_LEASE_GRANT_BYTES
+            medulla_work_types_orchestration::control_lease::MAX_CONTROL_LEASE_GRANT_BYTES
         ),
         &measured,
         None,
