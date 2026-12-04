@@ -285,24 +285,24 @@
 # MEDULLA-MEDIA-VOCAB-R001.103: a stored explanation of one code symbol at one revision,
 # committed through SourceIngest by an authorized writer. The engine generates nothing.
 :CodeExplanation a owl:Class ;
-    rdfs:label "Code Explanation" ;
-    rdfs:comment "A stored explanation of one code question at one repository revision, keyed by query digest and repository revision (MEDULLA-MEDIA-VOCAB-R001.103)." ;
+    rdfs:label "Code Explanation"@en ;
+    rdfs:comment "A stored explanation of one code question at one repository revision, keyed by query digest and repository revision (MEDULLA-MEDIA-VOCAB-R001.103)."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :CodeExplanationNote a owl:Class ;
-    rdfs:label "Code Explanation Note" ;
-    rdfs:comment "One execution note of a CodeExplanation, ordered by sequence; never model reasoning (MEDULLA-MEDIA-VOCAB-R001.103)." ;
+    rdfs:label "Code Explanation Note"@en ;
+    rdfs:comment "One execution note of a CodeExplanation, ordered by sequence; never model reasoning (MEDULLA-MEDIA-VOCAB-R001.103)."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :explains a owl:ObjectProperty ;
-    rdfs:label "explains" ;
-    rdfs:comment "A CodeExplanation explains code of a Repository (MEDULLA-MEDIA-VOCAB-R001.103)." ;
+    rdfs:label "explains"@en ;
+    rdfs:comment "A CodeExplanation explains code of a Repository (MEDULLA-MEDIA-VOCAB-R001.103)."@en ;
     rdfs:domain :CodeExplanation ;
     rdfs:range :Repository .
 
 :noteOf a owl:ObjectProperty ;
-    rdfs:label "note of" ;
-    rdfs:comment "A CodeExplanationNote belongs to a CodeExplanation (MEDULLA-MEDIA-VOCAB-R001.103)." ;
+    rdfs:label "note of"@en ;
+    rdfs:comment "A CodeExplanationNote belongs to a CodeExplanation (MEDULLA-MEDIA-VOCAB-R001.103)."@en ;
     rdfs:domain :CodeExplanationNote ;
     rdfs:range :CodeExplanation .
 
@@ -325,13 +325,13 @@
 # MEDULLA-MEDIA-VOCAB-R001.104: the ordered skill ids the engine's admission selected for one
 # executor at one revision, written through SourceIngest by the design agent.
 :SkillSequence a owl:Class ;
-    rdfs:label "Skill Sequence" ;
-    rdfs:comment "The ordered skill ids admitted for one executor at one revision, keyed by executor id and revision (MEDULLA-MEDIA-VOCAB-R001.104)." ;
+    rdfs:label "Skill Sequence"@en ;
+    rdfs:comment "The ordered skill ids admitted for one executor at one revision, keyed by executor id and revision (MEDULLA-MEDIA-VOCAB-R001.104)."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :DesignArtifact a owl:Class ;
-    rdfs:label "Design Artifact" ;
-    rdfs:comment "A self-contained design artifact held as a blob, with its manifest, digest, execution and revisions (MEDULLA-MEDIA-VOCAB-R001.104)." ;
+    rdfs:label "Design Artifact"@en ;
+    rdfs:comment "A self-contained design artifact held as a blob, with its manifest, digest, execution and revisions (MEDULLA-MEDIA-VOCAB-R001.104)."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :sequenceExecutorId a owl:DatatypeProperty ; rdfs:domain :SkillSequence ; rdfs:range xsd:string .

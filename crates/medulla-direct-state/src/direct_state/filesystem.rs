@@ -832,6 +832,13 @@ impl ExactRetirement {
         })
     }
 
+    /// The one place the phase moves: through the machine's `apply`.
+    fn advance(&mut self, event: ExactRetirementEvent) -> Result<(), String> {
+        let slot = &mut self.phase;
+        *slot = slot.apply(event).map_err(|refused| refused.to_string())?;
+        Ok(())
+    }
+
     pub(super) fn retry(&mut self) -> Result<(), String> {
         if self.phase == ExactRetirementPhase::Live {
             let live = self.root.reader().open_regular(
@@ -844,10 +851,7 @@ impl ExactRetirement {
                 &self.quarantine_name,
                 &format!("quarantine {}", self.label),
             )?;
-            self.phase = self
-                .phase
-                .apply(ExactRetirementEvent::Quarantine)
-                .map_err(|refused| refused.to_string())?;
+            self.advance(ExactRetirementEvent::Quarantine)?;
         }
         if self.phase == ExactRetirementPhase::Quarantined {
             let moved = self.root.reader().open_regular(
@@ -860,10 +864,7 @@ impl ExactRetirement {
                 &self.quarantine_name,
                 &format!("remove quarantined {}", self.label),
             )?;
-            self.phase = self
-                .phase
-                .apply(ExactRetirementEvent::Unlink)
-                .map_err(|refused| refused.to_string())?;
+            self.advance(ExactRetirementEvent::Unlink)?;
         }
         self.root.sync()
     }

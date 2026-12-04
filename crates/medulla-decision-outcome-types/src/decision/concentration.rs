@@ -149,7 +149,9 @@ pub fn counted_edits<'a>(
         .saturating_sub(policy.window_rounds.saturating_sub(1));
     let mut counted: Vec<&EditFact> = facts
         .iter()
-        .filter(|f| f.standing == EditStatus::Shipped && f.dimension_iri == candidate.dimension_iri)
+        .filter(|f| {
+            matches!(f.standing, EditStatus::Shipped) && f.dimension_iri == candidate.dimension_iri
+        })
         .filter(|f| f.edit_id != candidate.edit_id)
         .filter(|f| f.round >= first && f.round <= candidate.round)
         .collect();
@@ -171,7 +173,9 @@ pub fn concentration_verdict(
     check_revisions(facts, candidate)?;
     let mut shipped: Vec<&EditFact> = facts
         .iter()
-        .filter(|f| f.standing == EditStatus::Shipped && f.dimension_iri == candidate.dimension_iri)
+        .filter(|f| {
+            matches!(f.standing, EditStatus::Shipped) && f.dimension_iri == candidate.dimension_iri
+        })
         .filter(|f| f.round <= candidate.round && f.edit_id != candidate.edit_id)
         .collect();
     shipped.sort_by_key(|f| f.round);

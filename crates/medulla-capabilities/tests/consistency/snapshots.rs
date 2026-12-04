@@ -5,6 +5,9 @@
 /// final unconditional `matches!(...)` tail). For every one of these, `requires_write`
 /// returns `true` no matter what the request's fields are.
 pub(crate) const ACCESS_RS_MUTATES_UNCONDITIONAL: &[&str] = &[
+    // MEDULLA-FEDERATED-QUERY-R747.3: the staged bulk RDF write is classified a graph write.
+    "RdfStageChunk",
+    "RdfStageCommit",
     // `requires_write_decision_surface` returns `Some(true)` for both: a belief
     // revision commits its revised set, and Usage append / put_price both write
     // (MEDULLA-DECISION-ENGINE-R801.8).
@@ -470,6 +473,10 @@ pub(crate) const MUTATION_APPLY_DURABLE_GRAPHREDB: &[&str] = &[
 /// GraphRedb operations that own a native transaction/status/outbox commit point
 /// outside the per-method graph mutation-applier classifier.
 pub(crate) const NATIVE_GRAPHREDB_DURABLE: &[&str] = &[
+    // MEDULLA-FEDERATED-QUERY-R747.3: the stage holds the chunks and the commit is one staged
+    // graph commit, a native commit point outside the per-method applier.
+    "RdfStageChunk",
+    "RdfStageCommit",
     "ApplyChangeEnvelope",
     // A draft becomes ApplyChangeEnvelope(s) at the request boundary, so it
     // carries their mutation, durability, audit and CDC effects.
