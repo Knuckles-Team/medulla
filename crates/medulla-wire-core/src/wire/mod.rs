@@ -300,7 +300,11 @@ fn parse_sql_isolation_level(text: &str) -> WireResult<medulla_server_api::txn::
         .trim_end_matches(';')
         .trim()
         .to_ascii_uppercase();
-    let collapsed = norm.split_whitespace().collect::<Vec<_>>().join(" ");
+    // `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY` (the first statement of a
+    // `pg_dump`): the level is the first mode; the access mode that follows only declares the
+    // transaction's intent, and a dump issues no write.
+    let level = norm.split(',').next().unwrap_or_default();
+    let collapsed = level.split_whitespace().collect::<Vec<_>>().join(" ");
     match collapsed.as_str() {
         "SERIALIZABLE" => Ok(medulla_server_api::txn::IsolationLevel::Serializable),
         "REPEATABLE READ" | "READ COMMITTED" | "READ UNCOMMITTED" => {
@@ -2177,6 +2181,46 @@ impl WireSession {
             });
         }
         None
+    }
+
+    /// `SET <parameter> {TO | =} <value>` for the session parameters a dump or restore client
+    /// sends before it reads anything (MEDULLA-DURABLE-KERNEL-R035.2): `DATESTYLE`,
+    /// `INTERVALSTYLE`, `extra_float_digits`, `synchronize_seqscans`, `statement_timeout`,
+    /// `lock_timeout`, `idle_in_transaction_session_timeout`, `row_security` and
+    /// `client_encoding`. The engine has one fixed rendering of each (ISO dates, one float
+    /// format, no timeouts, no row-security bypass), so the statement is accepted and changes
+    /// nothing; any other parameter keeps the classifier's refusal.
+    fn try_set_session_parameter(sql: &str) -> Option<WireResult<WireOutcome>> {
+        const ACCEPTED: &[&str] = &[
+            "datestyle",
+            "intervalstyle",
+            "extra_float_digits",
+            "synchronize_seqscans",
+            "statement_timeout",
+            "lock_timeout",
+            "idle_in_transaction_session_timeout",
+            "row_security",
+            "client_encoding",
+        ];
+        let trimmed = sql.trim().trim_end_matches(';').trim();
+        let lower = trimmed.to_ascii_lowercase();
+        if let Some(name) = lower.strip_prefix("reset ") {
+            // `RESET <parameter>` returns a parameter to its default, which is what it holds.
+            let name = name.trim();
+            return (name == "search_path" || ACCEPTED.contains(&name))
+                .then(|| Ok(WireOutcome::command("RESET")));
+        }
+        let rest = lower.strip_prefix("set ")?.trim_start();
+        let rest = rest
+            .strip_prefix("session ")
+            .map_or(rest, |after| after.trim_start());
+        let name: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .collect();
+        let after = rest[name.len()..].trim_start();
+        let assigns = after.starts_with('=') || after.starts_with("to ");
+        (assigns && ACCEPTED.contains(&name.as_str())).then(|| Ok(WireOutcome::command("SET")))
     }
 
     /// Clone the target graph's `Arc<GraphCore>` out of the registry (read lock),
@@ -4703,6 +4747,51 @@ impl WireSession {
         .await
     }
 
+    /// A node a login writes carries that login as its owner, as a gateway write does
+    /// (`stamp_owner_id_if_absent`): an untagged row is denied to every non-admin reader,
+    /// the writer included. A caller that already tagged the row, and a `System` caller,
+    /// are left as sent.
+    #[cfg(feature = "security")]
+    async fn stamp_node_owner(
+        &self,
+        methods: Vec<medulla_protocol_types::protocol::Method>,
+    ) -> WireResult<Vec<medulla_protocol_types::protocol::Method>> {
+        use medulla_protocol_types::protocol::Method;
+        let actor = self.verified_actor()?;
+        if self.state.read().await.isolation.is_system(&actor) {
+            return Ok(methods);
+        }
+        Ok(methods
+            .into_iter()
+            .map(|method| match method {
+                Method::AddNode {
+                    node_id,
+                    properties_msgpack,
+                } => {
+                    let properties_msgpack =
+                        medulla_isolation::isolation::stamp_owner_id_if_absent(
+                            &properties_msgpack,
+                            &actor,
+                        )
+                        .unwrap_or(properties_msgpack);
+                    Method::AddNode {
+                        node_id,
+                        properties_msgpack,
+                    }
+                }
+                other => other,
+            })
+            .collect())
+    }
+
+    #[cfg(not(feature = "security"))]
+    async fn stamp_node_owner(
+        &self,
+        methods: Vec<medulla_protocol_types::protocol::Method>,
+    ) -> WireResult<Vec<medulla_protocol_types::protocol::Method>> {
+        Ok(methods)
+    }
+
     /// Commit graph methods through the universal cross-modal MutationBatch kernel.
     /// The kernel stages against authority, commits graph rows/result/outbox in one
     /// redb transaction, and only then publishes the serving projection.
@@ -4749,6 +4838,7 @@ impl WireSession {
         }
         let core = self.graph_core(graph).await?;
         let authority = self.carrier_authority()?;
+        let methods = self.stamp_node_owner(methods).await?;
         let request_id = u64::from_be_bytes(
             operation_id.as_bytes()[..8]
                 .try_into()
@@ -5978,6 +6068,7 @@ impl WireSession {
         if let Some(res) = self
             .try_set_graph(sql)
             .or_else(|| self.try_set_isolation(sql))
+            .or_else(|| Self::try_set_session_parameter(sql))
         {
             return res;
         }

@@ -995,8 +995,11 @@ impl EngineBackend {
                 medulla_sql_lang::sql::classify::ParamSite::Column(name) => Some(name.clone()),
                 medulla_sql_lang::sql::classify::ParamSite::Literal(_) => None,
             };
-            let typed = column
-                .and_then(|name| table_columns.as_ref().and_then(|map| map.get(&name).copied()));
+            let typed = column.and_then(|name| {
+                table_columns
+                    .as_ref()
+                    .and_then(|map| map.get(&name).copied())
+            });
             out.push(pg_type(
                 typed.unwrap_or_else(|| param_site_pg_col_type(site, &cols)),
             ));

@@ -226,7 +226,9 @@ fn named_by_program(visible: &TableSchema, program: &IncrementalViewProgram) -> 
         .columns()
         .iter()
         .zip(names)
-        .map(|(column, name)| Column::new(name.clone(), column.ty, column.nullable, column.primary_key))
+        .map(|(column, name)| {
+            Column::new(name.clone(), column.ty, column.nullable, column.primary_key)
+        })
         .collect();
     TableSchema::new(visible.name.clone(), columns)
 }

@@ -2655,7 +2655,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     ("Uql", &["UQL_GROUP_LIMIT", "UQL_UNKNOWN_FIELD"]),
     ("UnifiedQuery", &["UQL_GROUP_LIMIT", "UQL_UNKNOWN_FIELD"]),
     // MEDULLA-UNIFIED-DATA-PLANE-R031.2: a source past its own quota or failing refuses for that source only.
-    ("UnifiedQuery", &["SOURCE_QUOTA_EXCEEDED", "SOURCE_UNAVAILABLE"]),
+    (
+        "UnifiedQuery",
+        &["SOURCE_QUOTA_EXCEEDED", "SOURCE_UNAVAILABLE"],
+    ),
     // MEDULLA-FEDERATED-QUERY-R731: an interactive query past its node budget.
     ("UnifiedQuery", &["QUERY_BUDGET_EXCEEDED"]),
     // MEDULLA-FEDERATED-QUERY-R734: the ORDER and SKIP stage refusals.
