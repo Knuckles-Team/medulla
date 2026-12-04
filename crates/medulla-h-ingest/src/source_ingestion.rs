@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 #[cfg(all(feature = "redb", feature = "blob"))]
-use medulla_source_types::{
+use medulla_source_types_machine::{
     source_document::{
         DocumentIngestError, QuarantineReason, QuarantineReceipt, ReplayDisposition,
         SourceIngestionOutcome,
@@ -25,7 +25,7 @@ use medulla_source_types::{
     source_ingestion::SourceMappingKind,
     source_ingestion::SourceWithdrawal,
 };
-use medulla_source_types::{
+use medulla_source_types_machine::{
     source_ingestion::RawAdmissionReceipt, source_ingestion::RawRelationshipAdmissionReceipt,
     source_ingestion::SourceIngestionMode, source_ingestion::SourceIngestionRequest,
     source_ingestion::SourceMappingReceipt, source_ingestion::SourceRelationshipTombstoneReceipt,
@@ -106,7 +106,7 @@ pub struct PreparedSourceIngestion {
     relationship_raw_admissions: Vec<RawRelationshipAdmissionReceipt>,
     tombstones: Vec<SourceTombstoneReceipt>,
     relationship_tombstones: Vec<SourceRelationshipTombstoneReceipt>,
-    accepted_checkpoint: medulla_source_types::source_ingestion::SourceCheckpoint,
+    accepted_checkpoint: medulla_source_types_machine::source_ingestion::SourceCheckpoint,
     live_set_digest: Option<Digest256>,
     relationship_live_set_digest: Option<Digest256>,
     affected_count: u64,
@@ -118,7 +118,7 @@ pub struct PreparedSourceIngestion {
     /// (MEDULLA-INGEST-WORKER-R901.5).
     row_versions: medulla_ingestion_types::source_governance::RowVersionReport,
     /// Near-duplicate documents linked by this batch (MEDULLA-INGEST-WORKER-R702.4).
-    documents: medulla_source_types::source_document::DocumentReport,
+    documents: medulla_source_types_machine::source_document::DocumentReport,
     /// Papers this batch refused (MEDULLA-MEDIA-VOCAB-R002.5.5).
     papers: medulla_types_contract::paper_ingest::PaperReport,
     /// Per-unit outcomes and links of a `facts` batch (R701.5, R701.7); empty for every
@@ -131,16 +131,16 @@ pub struct PreparedSourceIngestion {
     /// Evidence of a `containers` batch (R904.5); `None` for every other kind.
     containers: Option<medulla_ingestion_types::source_governance::ContainerReport>,
     /// Evidence of a `transcripts` batch (R003.17); `None` for every other kind.
-    transcript: Option<medulla_source_types::source_transcript::TranscriptReceipt>,
+    transcript: Option<medulla_source_types_machine::source_transcript::TranscriptReceipt>,
     /// What the batch did to each ontology class, keyed by label (MEDULLA-INGEST-WORKER-R606.5).
     class_reports: BTreeMap<String, medulla_types::ingest_materialize::IngestBatchReport>,
     committed_graph_version: u64,
     /// Set when the batch is quarantined instead of accepted: the envelope then
     /// stores restricted evidence only (MEDULLA-INGEST-WORKER-R003.10.1) and
     /// `finish` answers with this receipt (R003.11).
-    quarantine: Option<medulla_source_types::source_document::QuarantineReceipt>,
+    quarantine: Option<medulla_source_types_machine::source_document::QuarantineReceipt>,
     /// Drift of each approved stream of the batch (R714); empty on a replay.
-    drift: Vec<medulla_source_types::source_ingestion::StreamDrift>,
+    drift: Vec<medulla_source_types_machine::source_ingestion::StreamDrift>,
     /// The column values that entered the embedding set and the columns that
     /// did not (R079.4, R079.6); replayed from the committed receipt.
     embedding_set: medulla_h_ingest_repository::ingestion_admission::EmbeddingSet,
@@ -168,7 +168,7 @@ pub async fn status(
     tenant_scope: &str,
     verified: &VerifiedRequestContext,
     persistence: &Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
-    request: medulla_source_types::source_ingestion::SourceIngestStatusRequest,
+    request: medulla_source_types_machine::source_ingestion::SourceIngestStatusRequest,
 ) -> Response {
     if !verified.allows_method("source:ingest", false) {
         return Response::err(
@@ -195,7 +195,7 @@ pub async fn status(
         Err(error) => return Response::err(request_id, error),
     };
     let body = if let Some(marker) = marker {
-        medulla_source_types::source_ingestion::SourceIngestStatus {
+        medulla_source_types_machine::source_ingestion::SourceIngestStatus {
             connector: request.connector,
             stream: request.stream,
             content_hash: marker.checkpoint.content_hash,
@@ -208,7 +208,7 @@ pub async fn status(
             committed_graph_version: Some(marker.committed_graph_version),
         }
     } else {
-        medulla_source_types::source_ingestion::SourceIngestStatus {
+        medulla_source_types_machine::source_ingestion::SourceIngestStatus {
             connector: request.connector.clone(),
             stream: request.stream.clone(),
             accepted_checkpoint: None,
@@ -236,7 +236,7 @@ pub async fn status(
     _tenant_scope: &str,
     _verified: &VerifiedRequestContext,
     _persistence: &Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
-    _request: medulla_source_types::source_ingestion::SourceIngestStatusRequest,
+    _request: medulla_source_types_machine::source_ingestion::SourceIngestStatusRequest,
 ) -> Response {
     Response::err(
         request_id,
@@ -274,9 +274,9 @@ pub async fn prepare(
 /// path until their owning rows add one.
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn admit_kind(
-    kind: medulla_source_types::source_ingestion::batch_kind::SourceBatchKind,
+    kind: medulla_source_types_machine::source_ingestion::batch_kind::SourceBatchKind,
 ) -> Result<(), String> {
-    use medulla_source_types::source_ingestion::batch_kind::SourceBatchKind;
+    use medulla_source_types_machine::source_ingestion::batch_kind::SourceBatchKind;
     match kind {
         SourceBatchKind::Records
         | SourceBatchKind::Access
@@ -345,7 +345,7 @@ pub fn stamp_record(
 /// before any mapping is resolved and before anything is written (MEDULLA-INGEST-WORKER-R606.4).
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn require_provenance(
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
 ) -> Result<(), String> {
     match batch
         .records
@@ -374,15 +374,15 @@ pub async fn prepare(
     require_provenance(batch)?;
     if matches!(
         batch.kind,
-        medulla_source_types::source_ingestion::batch_kind::SourceBatchKind::Access
-            | medulla_source_types::source_ingestion::batch_kind::SourceBatchKind::Groups
-            | medulla_source_types::source_ingestion::batch_kind::SourceBatchKind::Containers
-            | medulla_source_types::source_ingestion::batch_kind::SourceBatchKind::Proposals
-            | medulla_source_types::source_ingestion::batch_kind::SourceBatchKind::Facts
-            | medulla_source_types::source_ingestion::batch_kind::SourceBatchKind::SkillDocuments
-            | medulla_source_types::source_ingestion::batch_kind::SourceBatchKind::Transcripts
-            | medulla_source_types::source_ingestion::batch_kind::SourceBatchKind::ActionRecords
-            | medulla_source_types::source_ingestion::batch_kind::SourceBatchKind::Enumeration
+        medulla_source_types_machine::source_ingestion::batch_kind::SourceBatchKind::Access
+            | medulla_source_types_machine::source_ingestion::batch_kind::SourceBatchKind::Groups
+            | medulla_source_types_machine::source_ingestion::batch_kind::SourceBatchKind::Containers
+            | medulla_source_types_machine::source_ingestion::batch_kind::SourceBatchKind::Proposals
+            | medulla_source_types_machine::source_ingestion::batch_kind::SourceBatchKind::Facts
+            | medulla_source_types_machine::source_ingestion::batch_kind::SourceBatchKind::SkillDocuments
+            | medulla_source_types_machine::source_ingestion::batch_kind::SourceBatchKind::Transcripts
+            | medulla_source_types_machine::source_ingestion::batch_kind::SourceBatchKind::ActionRecords
+            | medulla_source_types_machine::source_ingestion::batch_kind::SourceBatchKind::Enumeration
     ) {
         return prepare_extension_batch(ctx, &request).await;
     }
@@ -402,12 +402,12 @@ pub async fn prepare(
         batch.records.as_slice(),
         medulla_server_api::knob_config::knobs().drift_sample_max as usize,
     )?;
-    let drift: Vec<medulla_source_types::source_ingestion::StreamDrift> =
+    let drift: Vec<medulla_source_types_machine::source_ingestion::StreamDrift> =
         detailed.iter().map(|(stream, _)| stream.clone()).collect();
     // A delivery that breaks an approved contract under the quarantine policy applies no
     // record: one dead-letter item with digests only is parked, the checkpoint does not
     // advance and the answer is SCHEMA_DRIFT_QUARANTINED (MEDULLA-TYPED-PACKS-R715).
-    let quarantined: Vec<&medulla_source_types::source_ingestion::StreamDrift> = drift
+    let quarantined: Vec<&medulla_source_types_machine::source_ingestion::StreamDrift> = drift
         .iter()
         .filter(|stream| {
             stream.report.action
@@ -442,7 +442,7 @@ pub async fn prepare(
         let dead_letter = serde_json::to_value(&dead_letter).map_err(|e| e.to_string())?;
         // The shape of each quarantined stream is kept beside its report: field names and
         // JSON types only, so the repair candidate can be derived without any record.
-        let evidence = medulla_source_types::schema_drift_methods::DriftEvidenceRecord {
+        let evidence = medulla_source_types_machine::schema_drift_methods::DriftEvidenceRecord {
             connector: batch.connector.clone(),
             streams: detailed
                 .iter()
@@ -451,7 +451,7 @@ pub async fn prepare(
                         == medulla_catalog_types::graph_schema::drift::DriftAction::Quarantined
                 })
                 .map(
-                    |(stream, shape)| medulla_source_types::schema_drift_methods::DriftEvidence {
+                    |(stream, shape)| medulla_source_types_machine::schema_drift_methods::DriftEvidence {
                         stream: stream.stream.clone(),
                         report: stream.report.clone(),
                         shape: shape.clone(),
@@ -731,7 +731,7 @@ pub async fn prepare(
             governance: admitted.governance,
             row_versions: admitted.row_versions,
             papers: &admitted.papers,
-            documents: medulla_source_types::source_document::DocumentReport {
+            documents: medulla_source_types_machine::source_document::DocumentReport {
                 duplicates,
                 atoms_emitted,
                 atoms_refused,
@@ -794,7 +794,7 @@ pub async fn prepare(
         governance: admitted.governance,
         row_versions: admitted.row_versions,
         papers: admitted.papers.clone(),
-        documents: medulla_source_types::source_document::DocumentReport {
+        documents: medulla_source_types_machine::source_document::DocumentReport {
             duplicates,
             atoms_emitted,
             atoms_refused,
@@ -822,7 +822,7 @@ async fn prepare_extension_batch(
     ctx: PrepareContext<'_>,
     request: &SourceIngestionRequest,
 ) -> Result<PreparedSourceIngestion, String> {
-    use medulla_source_types::source_ingestion::batch_kind::SourceBatchExtension;
+    use medulla_source_types_machine::source_ingestion::batch_kind::SourceBatchExtension;
     let batch = request.as_batch();
     let batch_digest = request.batch_digest()?;
     let batch_id = format!("source-ingest:{}", batch_digest.to_hex());
@@ -845,7 +845,7 @@ async fn prepare_extension_batch(
     let mut fact_report = medulla_ingestion_types::extracted_fact::FactReport::default();
     #[allow(unused_mut)]
     let mut reconcile: Option<medulla_ingestion_types::source_governance::ReconcileReport> = None;
-    let mut transcript_receipt: Option<medulla_source_types::source_transcript::TranscriptReceipt> =
+    let mut transcript_receipt: Option<medulla_source_types_machine::source_transcript::TranscriptReceipt> =
         None;
     let mut container_report: Option<medulla_ingestion_types::source_governance::ContainerReport> =
         None;
@@ -1225,7 +1225,7 @@ async fn prepare_extension_batch(
 
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn decode_permission_items<T: serde::de::DeserializeOwned>(
-    items: &[medulla_source_types::source_ingestion::SourceJson],
+    items: &[medulla_source_types_machine::source_ingestion::SourceJson],
     validate: impl Fn(&T) -> Result<(), String>,
 ) -> Result<Vec<T>, String> {
     items
@@ -1418,7 +1418,7 @@ async fn read_lsh_candidates(
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn row_version_node_ids(
     tenant: &str,
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
 ) -> Result<BTreeSet<String>, String> {
     let mut ids = BTreeSet::new();
     for record in &batch.records {
@@ -1519,7 +1519,7 @@ struct PermissionReports<'a> {
     access: Option<medulla_ingestion_types::source_governance::AccessReport>,
     reconcile: Option<&'a medulla_ingestion_types::source_governance::ReconcileReport>,
     containers: Option<&'a medulla_ingestion_types::source_governance::ContainerReport>,
-    transcript: Option<&'a medulla_source_types::source_transcript::TranscriptReceipt>,
+    transcript: Option<&'a medulla_source_types_machine::source_transcript::TranscriptReceipt>,
     facts: &'a medulla_ingestion_types::extracted_fact::FactReport,
 }
 
@@ -1527,7 +1527,7 @@ struct PermissionReports<'a> {
 /// receipt with empty record sections.
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn permission_receipt_method(
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     batch_id: &str,
     applied: u64,
     proposal_items: &[proposals::ProposalItemReceipt],
@@ -1605,7 +1605,7 @@ fn permission_receipt_method(
 /// governance refused contributes no column value.
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn admitted_embedding_set(
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     raw_admissions: &[RawAdmissionReceipt],
 ) -> medulla_h_ingest_repository::ingestion_admission::EmbeddingSet {
     let admitted: BTreeSet<(&str, &str)> = raw_admissions
@@ -1636,7 +1636,7 @@ fn authorize_ingestion(ctx: &PrepareContext<'_>) -> Result<(), String> {
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn authorize_empty_reconciliation(
     ctx: &PrepareContext<'_>,
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
 ) -> Result<(), String> {
     let empty_live_set = batch
         .authoritative_live_ids
@@ -1734,7 +1734,7 @@ async fn load_resources(ctx: &PrepareContext<'_>) -> Result<IngestionResources, 
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn resolve_mappings(
     ctx: &PrepareContext<'_>,
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     resources: &IngestionResources,
 ) -> Result<ResolvedIngestionMappings, String> {
     // The request has no tenant or mapping body. Both are resolved exclusively
@@ -1822,7 +1822,7 @@ struct SourceLiveSetMarker {
     live_relationships: Vec<SourceLiveRelationship>,
     live_set_digest: Option<Digest256>,
     relationship_live_set_digest: Option<Digest256>,
-    checkpoint: medulla_source_types::source_ingestion::SourceCheckpoint,
+    checkpoint: medulla_source_types_machine::source_ingestion::SourceCheckpoint,
     checkpoint_digest: Digest256,
     batch_digest: Digest256,
     receipt_id: String,
@@ -1875,7 +1875,7 @@ struct SourceRelationshipMarker {
 #[cfg(all(feature = "redb", feature = "blob"))]
 async fn reconcile_batch(
     ctx: &PrepareContext<'_>,
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     batch_digest: Digest256,
     receipt_id: &str,
     persistence: &dyn medulla_server_api::api::persistence::PersistenceBackend,
@@ -1977,7 +1977,7 @@ async fn stream_content_digest(
 
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn reconcile_entities(
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     prior_live: &BTreeSet<SourceEntityRef>,
     prior: Option<&SourceLiveSetMarker>,
 ) -> Result<EntityReconciliation, String> {
@@ -2023,7 +2023,7 @@ fn reconcile_entities(
 
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn reconcile_authoritative_entities(
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     prior_live: &BTreeSet<SourceEntityRef>,
 ) -> Result<EntityReconciliation, String> {
     let current: BTreeSet<_> = batch
@@ -2051,7 +2051,7 @@ fn reconcile_authoritative_entities(
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn reconcile_relationships(
     tenant: &str,
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     prior: Option<&SourceLiveSetMarker>,
     entity_tombstones: &[SourceWithdrawal],
 ) -> Result<RelationshipReconciliation, String> {
@@ -2102,7 +2102,7 @@ fn relationship_state_by_id(
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn submitted_relationship_state(
     tenant: &str,
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
 ) -> Result<BTreeMap<String, SourceLiveRelationship>, String> {
     batch
         .relationships
@@ -2166,7 +2166,7 @@ fn planned_relationship_tombstones(
 
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn is_authoritative_empty_full(
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
 ) -> bool {
     batch.mode == SourceIngestionMode::Full
         && batch.records.is_empty()
@@ -2177,7 +2177,7 @@ fn is_authoritative_empty_full(
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn validate_tombstone_targets(
     ctx: &PrepareContext<'_>,
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     withdrawals: &[SourceWithdrawal],
     persistence: &dyn medulla_server_api::api::persistence::PersistenceBackend,
     graph_fname: &str,
@@ -2205,7 +2205,7 @@ fn validate_tombstone_targets(
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn validate_authoritative_live_targets(
     ctx: &PrepareContext<'_>,
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     persistence: &dyn medulla_server_api::api::persistence::PersistenceBackend,
     graph_fname: &str,
 ) -> Result<(), String> {
@@ -2271,7 +2271,7 @@ fn digest_relationship_live_set(
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn source_marker_id(
     tenant: &str,
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
 ) -> Result<String, String> {
     source_marker_id_for(tenant, &batch.connector, &batch.provider_checkpoint.stream)
 }
@@ -2354,7 +2354,7 @@ struct RecordLookups<'a> {
 /// citation of either writes no stub (MEDULLA-MEDIA-VOCAB-R002.5.3).
 #[cfg(all(feature = "redb", feature = "blob"))]
 async fn known_paper_nodes(
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     resolved: &ResolvedIngestionMappings,
     persistence: &dyn medulla_server_api::api::persistence::PersistenceBackend,
     graph_fname: &str,
@@ -2394,7 +2394,7 @@ async fn known_paper_nodes(
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn admit_records(
     ctx: &PrepareContext<'_>,
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     authority: &CarrierAuthority,
     blob: &Arc<medulla_server_blob::blob::BlobCursors>,
     resolved: &ResolvedIngestionMappings,
@@ -2527,7 +2527,7 @@ fn admit_records(
 #[cfg(all(feature = "redb", feature = "blob"))]
 struct RelationshipAdmissionContext<'a, 'ctx> {
     ctx: &'a PrepareContext<'ctx>,
-    batch: &'a medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &'a medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     authority: &'a CarrierAuthority,
     blob: &'a Arc<medulla_server_blob::blob::BlobCursors>,
     resolved: &'a ResolvedIngestionMappings,
@@ -2738,7 +2738,7 @@ fn source_relationship_edge_method(
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn validate_relationship_endpoint(
     ctx: &PrepareContext<'_>,
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     submitted: &BTreeMap<SourceEntityRef, String>,
     entity: &SourceEntityRef,
     expected_type: &str,
@@ -2795,7 +2795,7 @@ fn validate_relationship_endpoint_type(
 
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn relationship_properties(
-    relationship: &medulla_source_types::source_ingestion::SourceRelationship,
+    relationship: &medulla_source_types_machine::source_ingestion::SourceRelationship,
     relationship_id: &str,
     resolved: &medulla_persistence_records::connector_pack::ResolvedConnectorRelationshipMapping,
     raw_digest: &str,
@@ -2872,7 +2872,7 @@ pub(crate) fn tombstone_method(
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn admit_tombstones(
     ctx: &PrepareContext<'_>,
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     tombstones: &[SourceWithdrawal],
     policy_subject: &str,
     mapping_revision: u64,
@@ -2905,7 +2905,7 @@ fn admit_tombstones(
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn admit_relationship_tombstones(
     ctx: &PrepareContext<'_>,
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     tombstones: &[PlannedRelationshipTombstone],
     policy_subject: &str,
     mapping_revision: u64,
@@ -2959,7 +2959,7 @@ fn admit_relationship_tombstones(
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn tombstone_receipts(
     ctx: &PrepareContext<'_>,
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     tombstones: &[SourceWithdrawal],
 ) -> Result<Vec<SourceTombstoneReceipt>, String> {
     tombstones
@@ -3024,8 +3024,8 @@ struct BlobTarget<'a> {
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn admit_record(
     ctx: &PrepareContext<'_>,
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
-    record: &medulla_source_types::source_ingestion::SourceRecord,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
+    record: &medulla_source_types_machine::source_ingestion::SourceRecord,
     target: &BlobTarget<'_>,
     lookups: &RecordLookups<'_>,
     sinks: AdmissionSinks<'_>,
@@ -3318,7 +3318,7 @@ fn stage_source_toc(
     ctx: &PrepareContext<'_>,
     authority: &CarrierAuthority,
     blob: &Arc<medulla_server_blob::blob::BlobCursors>,
-    record: &medulla_source_types::source_ingestion::SourceRecord,
+    record: &medulla_source_types_machine::source_ingestion::SourceRecord,
     document_id: &str,
     properties: &mut serde_json::Map<String, serde_json::Value>,
 ) -> Result<Vec<medulla_protocol_types::change_envelope::BlobReference>, String> {
@@ -3419,7 +3419,7 @@ struct ReceiptReports<'a> {
     governance: medulla_ingestion_types::source_governance::GovernanceReport,
     row_versions: medulla_ingestion_types::source_governance::RowVersionReport,
     papers: &'a medulla_types_contract::paper_ingest::PaperReport,
-    documents: medulla_source_types::source_document::DocumentReport,
+    documents: medulla_source_types_machine::source_document::DocumentReport,
 }
 
 #[cfg(all(feature = "redb", feature = "blob"))]
@@ -3430,7 +3430,7 @@ struct RawAdmissions<'a> {
 
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn receipt_method(
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     batch_id: &str,
     resolved: &ResolvedIngestionMappings,
     reconciliation: &ReconciliationPlan,
@@ -3515,7 +3515,7 @@ struct EnvelopeContents {
 
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn build_envelope(
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     batch_id: &str,
     contents: EnvelopeContents,
 ) -> Result<medulla_protocol_types::change_envelope::ChangeEnvelope, String> {
@@ -3529,7 +3529,7 @@ fn build_envelope(
 /// policy and would refuse validation (MEDULLA-INGEST-WORKER-R003.10.1).
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn assemble_envelope(
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     batch_id: &str,
     contents: EnvelopeContents,
 ) -> Result<medulla_protocol_types::change_envelope::ChangeEnvelope, String> {
@@ -3656,7 +3656,7 @@ pub fn finish(prepared: PreparedSourceIngestion, response: Response) -> Response
         // A drifted delivery is refused with its report; the dead-letter item is committed.
         Some(receipt)
             if receipt.reason
-                == medulla_source_types::source_document::QuarantineReason::SchemaDrift =>
+                == medulla_source_types_machine::source_document::QuarantineReason::SchemaDrift =>
         {
             Err(format!(
                 "{}: {}",
@@ -3839,7 +3839,7 @@ pub(super) fn quarantine_node_id(
 /// Everything the quarantine envelope of one batch is built from.
 #[cfg(all(feature = "redb", feature = "blob"))]
 struct QuarantineInputs<'a> {
-    batch: &'a medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &'a medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     batch_digest: Digest256,
     batch_id: &'a str,
     error: &'a DocumentIngestError,
@@ -3863,7 +3863,7 @@ impl PreparedSourceIngestion {
     /// tombstones and no accepted checkpoint (MEDULLA-INGEST-WORKER-R003.10.1).
     fn quarantined(
         envelope: medulla_protocol_types::change_envelope::ChangeEnvelope,
-        batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+        batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
         batch_digest: Digest256,
         receipt: QuarantineReceipt,
     ) -> Self {
@@ -3950,13 +3950,13 @@ fn quarantine_prepared(
     if let (Some(evidence), Some(map)) = (drift_evidence, properties.as_object_mut()) {
         map.insert("tenant_id".into(), serde_json::json!(tenant));
         map.insert(
-            medulla_source_types::schema_drift_methods::DRIFT_EVIDENCE_PROPERTY.into(),
+            medulla_source_types_machine::schema_drift_methods::DRIFT_EVIDENCE_PROPERTY.into(),
             evidence,
         );
     }
     if let Some(map) = properties.as_object_mut() {
         for (key, value) in permissions::restricted_read_access(
-            medulla_source_types::source_document::QUARANTINE_READ_ACTION,
+            medulla_source_types_machine::source_document::QUARANTINE_READ_ACTION,
         ) {
             map.insert(key.into(), value);
         }
@@ -4013,7 +4013,7 @@ fn quarantine_prepared(
 #[allow(clippy::too_many_arguments)]
 async fn prepare_quarantine(
     ctx: &PrepareContext<'_>,
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     batch_digest: Digest256,
     batch_id: &str,
     persistence: &dyn medulla_server_api::api::persistence::PersistenceBackend,
@@ -4070,7 +4070,7 @@ async fn prepare_quarantine(
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn replay_quarantine(
     tenant: &str,
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     batch_digest: Digest256,
     batch_id: &str,
     envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
@@ -4116,7 +4116,7 @@ fn replay_quarantine(
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn prepared_replay(
     ctx: PrepareContext<'_>,
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     batch_digest: Digest256,
     mut envelope: medulla_protocol_types::change_envelope::ChangeEnvelope,
 ) -> Result<PreparedSourceIngestion, String> {
@@ -4340,7 +4340,7 @@ fn replay_receipt(
 
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn validate_replay_metadata(
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     receipt: &serde_json::Value,
 ) -> Result<(), String> {
     let checkpoint_digest = batch.provider_checkpoint.digest()?;
@@ -4416,7 +4416,7 @@ fn relationship_mapping_digest(
 
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn mapped_properties(
-    record: &medulla_source_types::source_ingestion::SourceRecord,
+    record: &medulla_source_types_machine::source_ingestion::SourceRecord,
     ontology_class: &str,
     fields: &BTreeMap<String, String>,
     datatypes: &BTreeMap<String, String>,
@@ -4457,7 +4457,7 @@ fn mapped_properties(
     map_external_tool_id(source, &mut mapped);
     if ontology_class.trim_start_matches(':') == "TranscriptSegment" {
         mapped.extend(
-            medulla_source_types::source_transcript::segment_clock_properties(
+            medulla_source_types_machine::source_transcript::segment_clock_properties(
                 source,
                 &record.provenance,
             ),
@@ -4702,7 +4702,7 @@ pub const SOURCE_MAPPING_REFERENCE: &str =
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn insert_source_metadata(
     mapped: &mut serde_json::Map<String, serde_json::Value>,
-    record: &medulla_source_types::source_ingestion::SourceRecord,
+    record: &medulla_source_types_machine::source_ingestion::SourceRecord,
     mapping_reference: &str,
     raw_digest: &str,
 ) -> Result<(), String> {
@@ -4749,8 +4749,8 @@ pub fn source_node_id(
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn canonical_relationship_id(
     tenant: &str,
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
-    relationship: &medulla_source_types::source_ingestion::SourceRelationship,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
+    relationship: &medulla_source_types_machine::source_ingestion::SourceRelationship,
 ) -> Result<String, String> {
     Ok(format!(
         "source-relation:{}",
@@ -4846,8 +4846,8 @@ mod tests {
     use super::*;
     use medulla_catalog_types::connector_pack::McpCatalogSnapshotBinding;
     #[cfg(all(feature = "redb", feature = "blob"))]
-    use medulla_source_types::source_ingestion::SourceIngestionBatch;
-    use medulla_source_types::{
+    use medulla_source_types_machine::source_ingestion::SourceIngestionBatch;
+    use medulla_source_types_machine::{
         source_ingestion::SourceJson, source_ingestion::SourceRecord,
         source_ingestion::SourceRecordProvenance,
     };
@@ -5069,7 +5069,7 @@ mod tests {
         use medulla_catalog_types::{
             connector_pack::ConnectorRelationshipMapping, connector_pack::ConnectorSchemaMapping,
         };
-        use medulla_source_types::{
+        use medulla_source_types_machine::{
             source_ingestion::SourceEntityRef, source_ingestion::SourceIngestionRequest,
             source_ingestion::SourceRelationship,
         };
@@ -5092,7 +5092,7 @@ mod tests {
             target_node.clone(),
             rmp_serde::to_vec_named(&serde_json::json!({"type":"Document"})).unwrap(),
         );
-        let mut batch = medulla_source_types::source_ingestion::fixtures::request()
+        let mut batch = medulla_source_types_machine::source_ingestion::fixtures::request()
             .as_batch()
             .clone();
         batch.expected_previous_checkpoint = None;
@@ -5135,7 +5135,7 @@ mod tests {
             })
             .collect();
         batch.relationships =
-            medulla_source_types::source_ingestion::SourceRelationships::new(relationships)
+            medulla_source_types_machine::source_ingestion::SourceRelationships::new(relationships)
                 .unwrap();
         let request = SourceIngestionRequest::new(batch).unwrap();
         let batch = request.as_batch();
@@ -5314,7 +5314,7 @@ mod tests {
 
     #[cfg(all(feature = "redb", feature = "blob"))]
     fn stream_batch(page: u64, server: &str) -> SourceIngestionBatch {
-        let mut batch = medulla_source_types::source_ingestion::fixtures::request()
+        let mut batch = medulla_source_types_machine::source_ingestion::fixtures::request()
             .as_batch()
             .clone();
         batch.provider_checkpoint.position =
@@ -5439,7 +5439,7 @@ mod tests {
 #[cfg(all(test, feature = "redb", feature = "blob"))]
 mod admit_kind_tests {
     use super::admit_kind;
-    use medulla_source_types::source_ingestion::batch_kind::SourceBatchKind;
+    use medulla_source_types_machine::source_ingestion::batch_kind::SourceBatchKind;
 
     // spec: MEDULLA-REPO-INGEST-R002.1.6
     #[test]

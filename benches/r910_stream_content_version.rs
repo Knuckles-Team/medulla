@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use criterion::{criterion_group, criterion_main, Criterion};
 use medulla_protocol_types::change_envelope::{ContentVersion, ContentVersionPosition};
-use medulla_source_types::source_ingestion::{
+use medulla_source_types_machine::source_ingestion::{
     fixtures, SourceIngestionRequest, SourceJson, SourceRecord,
 };
 use medulla_types_contract::contract::BoundedVec;

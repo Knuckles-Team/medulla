@@ -927,7 +927,7 @@ fn capacity_lease_machine_classes_extend_core() {
 // spec: MEDULLA-MACHINE-R005.4
 #[test]
 fn machine_lifecycle_machine_matches_edge_table() {
-    let machine = &medulla_source_types::machine::lifecycle::MACHINE_LIFECYCLE_MACHINE;
+    let machine = &medulla_source_types_machine::machine::lifecycle::MACHINE_LIFECYCLE_MACHINE;
     // The Turtle edge set equals the Rust table: 7 edges, 5 states, 1 of them terminal.
     assert_eq!(machine.edges.len(), 7);
     assert_eq!(machine.states.len(), 5);

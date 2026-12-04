@@ -74,7 +74,7 @@ async fn commit(
 
 async fn revision(
     ctx: GraphOpRouting<'_>,
-    request: medulla_source_types::meeting_transcript::MeetingTranscriptRevision,
+    request: medulla_source_types_machine::meeting_transcript::MeetingTranscriptRevision,
 ) -> Response {
     let req_id = ctx.req_id;
     let lowered = state(&ctx, &request.meeting_id)
@@ -97,7 +97,7 @@ async fn revision(
 
 async fn summary_context(
     ctx: GraphOpRouting<'_>,
-    request: medulla_source_types::meeting_transcript::MeetingSummaryContextRequest,
+    request: medulla_source_types_machine::meeting_transcript::MeetingSummaryContextRequest,
 ) -> Response {
     let req_id = ctx.req_id;
     let built = state(&ctx, &request.meeting_id)
@@ -117,7 +117,7 @@ async fn summary_context(
 
 async fn summary_commit(
     ctx: GraphOpRouting<'_>,
-    request: medulla_source_types::meeting_transcript::MeetingSummaryCommitRequest,
+    request: medulla_source_types_machine::meeting_transcript::MeetingSummaryCommitRequest,
 ) -> Response {
     let req_id = ctx.req_id;
     let context_id = transcript::context::context_node_id(&request.receipt.input_context_digest);
@@ -142,7 +142,7 @@ async fn summary_commit(
 
 fn transcript_read(
     ctx: &GraphOpRouting<'_>,
-    request: &medulla_source_types::meeting_transcript::MeetingTranscriptReadRequest,
+    request: &medulla_source_types_machine::meeting_transcript::MeetingTranscriptReadRequest,
 ) -> Response {
     let answered = state(ctx, &request.meeting_id)
         .and_then(|state| transcript::read::read_transcript(&state, request));
@@ -159,7 +159,7 @@ fn transcript_read(
 
 fn summary_get(
     ctx: &GraphOpRouting<'_>,
-    request: &medulla_source_types::meeting_transcript::MeetingSummaryGetRequest,
+    request: &medulla_source_types_machine::meeting_transcript::MeetingSummaryGetRequest,
 ) -> Response {
     let answered = state(ctx, &request.meeting_id).and_then(|state| {
         let mark = transcript::read::pick_summary(&state, request);

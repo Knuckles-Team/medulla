@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use medulla_catalog_types::incident::{AnomalyReading, IncidentStatus};
 use medulla_core::quality::{track_failure, Evaluation, IncidentSink, QualityAnomaly};
 use medulla_protocol_types::protocol::Method;
-use medulla_source_types::source_ingestion::{SourceIngestionBatch, SourceRecord};
+use medulla_source_types_machine::source_ingestion::{SourceIngestionBatch, SourceRecord};
 use medulla_stream::telemetry::incident_authority::IncidentAuthority;
 use medulla_stream::telemetry::incident_nodes::{
     incident_operations, incident_record, INCIDENT_TYPE,

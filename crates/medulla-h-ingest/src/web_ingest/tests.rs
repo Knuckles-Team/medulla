@@ -2,7 +2,7 @@
 // claims chosen by a connector mapping; it never merges entities.
 
 use super::*;
-use medulla_source_types::source_ingestion::web_document::EnrichDocumentRequest;
+use medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentRequest;
 
 const WIKIDATA: &str = "http://www.wikidata.org/entity/";
 

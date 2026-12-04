@@ -4,7 +4,7 @@
 
 use medulla_h_ingest::source_ingestion::proposals::{admit_proposals, decode_proposals};
 use medulla_ingestion_types::ontology_proposal::ProposalThresholds;
-use medulla_source_types::source_ingestion::SourceJson;
+use medulla_source_types_machine::source_ingestion::SourceJson;
 use medulla_types::ontology_proposal_machine::ProposalState;
 
 fn item(value: serde_json::Value) -> SourceJson {

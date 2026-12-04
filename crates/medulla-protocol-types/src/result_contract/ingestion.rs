@@ -22,8 +22,8 @@ use medulla_query_types::quantum::{
 };
 use medulla_query_types::telemetry_derive::TelemetryDeriveReceipt;
 use medulla_query_types::wire::DiscoverResult;
-use medulla_source_types::source_document::SourceIngestionOutcome;
-use medulla_source_types::source_ingestion::SourceIngestStatus as SourceIngestStatusBody;
+use medulla_source_types_machine::source_document::SourceIngestionOutcome;
+use medulla_source_types_machine::source_ingestion::SourceIngestStatus as SourceIngestStatusBody;
 #[cfg(feature = "modality-serving")]
 mod modality;
 mod semantic;
@@ -65,24 +65,24 @@ method_results! {
     // MEDULLA-REPO-INGEST-R002.100: the independent readback receipt.
     VerifyIngestReadback(VerifyIngestReadback) => Raw<medulla_ingestion_types::ingest_readback::ReadbackReceipt>;
     // MEDULLA-UNIFIED-DATA-PLANE-R651.7: chunk, vector and provenance counts.
-    EnrichDocument(EnrichDocument) => Raw<medulla_source_types::source_ingestion::web_document::EnrichDocumentReceipt>;
+    EnrichDocument(EnrichDocument) => Raw<medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentReceipt>;
     // MEDULLA-DECISION-ENGINE-R614.3: what one scheduled enrichment wrote.
     SemanticEnrich(SemanticEnrich) => Raw<medulla_types::semantic_enrichment::SemanticEnrichReceipt>;
     // MEDULLA-MEDIA-VOCAB-R001.101.3 / .4 / .5: meeting transcript surface.
-    MeetingTranscriptRevision(MeetingTranscriptRevision) => Raw<medulla_source_types::meeting_transcript::MeetingTranscriptRevisionReceipt>;
-    MeetingSummaryContext(MeetingSummaryContext) => Raw<medulla_source_types::meeting_transcript::MeetingSummaryContext>;
-    MeetingSummaryCommit(MeetingSummaryCommit) => Raw<medulla_source_types::meeting_transcript::MeetingSummaryCommitReceipt>;
+    MeetingTranscriptRevision(MeetingTranscriptRevision) => Raw<medulla_source_types_machine::meeting_transcript::MeetingTranscriptRevisionReceipt>;
+    MeetingSummaryContext(MeetingSummaryContext) => Raw<medulla_source_types_machine::meeting_transcript::MeetingSummaryContext>;
+    MeetingSummaryCommit(MeetingSummaryCommit) => Raw<medulla_source_types_machine::meeting_transcript::MeetingSummaryCommitReceipt>;
     // MEDULLA-MEDIA-VOCAB-R001.101.7: the transcript events after a cursor, and one stored summary.
-    MeetingTranscriptRead(MeetingTranscriptRead) => Raw<medulla_source_types::meeting_transcript::MeetingTranscriptReadAnswer>;
-    MeetingSummaryGet(MeetingSummaryGet) => Raw<medulla_source_types::meeting_transcript::MeetingSummaryGetAnswer>;
+    MeetingTranscriptRead(MeetingTranscriptRead) => Raw<medulla_source_types_machine::meeting_transcript::MeetingTranscriptReadAnswer>;
+    MeetingSummaryGet(MeetingSummaryGet) => Raw<medulla_source_types_machine::meeting_transcript::MeetingSummaryGetAnswer>;
     // MEDULLA-IDENTITY-R753: the node a recorded credential receipt is stored under.
     CredentialReceipt(CredentialReceipt) => Raw<medulla_identity_core_types_relations::credential_receipt::CredentialReceiptRecorded>;
     // MEDULLA-INGEST-WORKER-R001.1007/.1008: what one declaration did, and the stored declaration.
     DataPrepDeclare(DataPrepDeclare) => Raw<medulla_ingestion_types::data_prep_declaration::DataPrepDeclareReceipt>;
     DataPrepDeclarationRead(DataPrepDeclarationRead) => Raw<medulla_ingestion_types::data_prep_declaration::DataPrepDeclarationView>;
     // MEDULLA-INGEST-WORKER-R003.17.1: the stored transcript page and the stored quarantine evidence.
-    TranscriptRead(TranscriptRead) => Raw<medulla_source_types::source_transcript::TranscriptReadView>;
-    QuarantineRead(QuarantineRead) => Raw<medulla_source_types::source_document::QuarantineReadView>;
+    TranscriptRead(TranscriptRead) => Raw<medulla_source_types_machine::source_transcript::TranscriptReadView>;
+    QuarantineRead(QuarantineRead) => Raw<medulla_source_types_machine::source_document::QuarantineReadView>;
     // MEDULLA-INGEST-WORKER-R913.1: the ontology slice of one extraction unit.
     OntologySlice(OntologySlice) => Raw<medulla_ingestion_types::ingestion_wire::OntologySlice>;
     // MEDULLA-UNIFIED-DATA-PLANE-R651.3/.5: what one committed cascade deleted.
@@ -168,10 +168,10 @@ method_results! {
     TriageDefect(TriageDefect) => Raw<medulla_decision_statistical_types::decision::defect_triage::TriageDefectReceipt>;
     DeliveryStatus(DeliveryStatus) => Raw<medulla_source_types::delivery::DeliveryAnswer>;
     DeliveryList(DeliveryList) => Raw<medulla_source_types::delivery::DeliveryListAnswer>;
-    SchemaDriftList(SchemaDriftList) => Raw<medulla_source_types::schema_drift_methods::SchemaDriftListAnswer>;
-    SchemaDriftGet(SchemaDriftGet) => Raw<medulla_source_types::schema_drift_methods::DriftRecordView>;
-    SchemaRepairPropose(SchemaRepairPropose) => Raw<medulla_source_types::schema_drift_methods::SchemaRepairPreview>;
-    SchemaRepairApprove(SchemaRepairApprove) => Raw<medulla_source_types::schema_drift_methods::SchemaRepairApproved>;
+    SchemaDriftList(SchemaDriftList) => Raw<medulla_source_types_machine::schema_drift_methods::SchemaDriftListAnswer>;
+    SchemaDriftGet(SchemaDriftGet) => Raw<medulla_source_types_machine::schema_drift_methods::DriftRecordView>;
+    SchemaRepairPropose(SchemaRepairPropose) => Raw<medulla_source_types_machine::schema_drift_methods::SchemaRepairPreview>;
+    SchemaRepairApprove(SchemaRepairApprove) => Raw<medulla_source_types_machine::schema_drift_methods::SchemaRepairApproved>;
     SpecStatus(SpecStatus) => Raw<medulla_source_types::lifecycle::SpecStatusAnswer>;
     SpecQuestion(SpecQuestion) => Raw<medulla_source_types::spec_question::SpecQuestionAnswer>;
     ProposalList(ProposalList) => Raw<Vec<medulla_source_types::lifecycle::ProposalListEntry>>;

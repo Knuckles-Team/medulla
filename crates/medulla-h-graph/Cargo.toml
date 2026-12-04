@@ -64,6 +64,7 @@ medulla-document = { path = "../medulla-document" }
 medulla-h-ingest-repository = { path = "../medulla-h-ingest-repository" }
 medulla-finance-quant = { path = "../medulla-finance-quant", optional = true }
 medulla-source-types = { path = "../medulla-source-types" }
+medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 
 medulla-h-graph-gateway = { path = "../medulla-h-graph-gateway" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

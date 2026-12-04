@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 
 use medulla_catalog_types::graph_schema::approval::APPROVED_SOURCE_PREFIX;
 use medulla_catalog_types::graph_schema::drift::RepairProposal;
-use medulla_source_types::schema_drift_methods::{
+use medulla_source_types_machine::schema_drift_methods::{
     DriftEvidence, DriftEvidenceRecord, DriftRecordView, DriftStreamView, SchemaDriftListAnswer,
     SchemaRepairTarget, DRIFT_EVIDENCE_PROPERTY, DRIFT_NOT_FOUND, MAX_DRIFT_LIST,
     REPAIR_DIGEST_MISMATCH,

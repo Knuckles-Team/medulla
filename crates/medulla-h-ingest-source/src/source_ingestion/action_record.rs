@@ -11,7 +11,7 @@ use medulla_core::approval_machine::ApprovalStatus;
 use medulla_graph_core::graph::{GraphCore, NodeHistoryError};
 use medulla_protocol_types::protocol::Method;
 use medulla_source_types::source_action_record::{ActionRecordItem, FactUseItem};
-use medulla_source_types::source_ingestion::SourceJson;
+use medulla_source_types_machine::source_ingestion::SourceJson;
 use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 use medulla_types_contract::transition_refused::MachineState;
 use serde_json::{json, Value};

@@ -22,7 +22,7 @@ use medulla_protocol_types::protocol::{GraphType, Method};
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_source_types::source_ingestion::SourceIngestionRequest;
+use medulla_source_types_machine::source_ingestion::SourceIngestionRequest;
 use tokio::sync::RwLock;
 
 const BATCHES: usize = 100;

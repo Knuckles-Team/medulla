@@ -13,7 +13,7 @@ Paper refusals per record: `PAPER_IDENTITY_INVALID`, `PAPER_RECEIPT_MISMATCH`, `
 
 ## Authoritative types
 
-The envelope types of `crates/medulla-source-types/src/source_ingestion.rs` and the record types owned by scion-sdk. Citation edges wait for the scion-sdk rows that serve cited-paper ids (`SCION-SOURCE-INGEST-R005.31`).
+The envelope types of `crates/medulla-source-types-machine/src/source_ingestion.rs` and the record types owned by scion-sdk. Citation edges wait for the scion-sdk rows that serve cited-paper ids (`SCION-SOURCE-INGEST-R005.31`).
 
 ## Test vectors
 

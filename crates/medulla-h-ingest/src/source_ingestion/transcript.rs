@@ -19,8 +19,8 @@ use std::collections::BTreeSet;
 
 use medulla_document::TranscriptDialect;
 use medulla_protocol_types::protocol::Method;
-use medulla_source_types::source_ingestion::{SourceIngestionRequest, SourceJson};
-use medulla_source_types::source_transcript::{
+use medulla_source_types_machine::source_ingestion::{SourceIngestionRequest, SourceJson};
+use medulla_source_types_machine::source_transcript::{
     TranscriptIngestError, TranscriptItem, TranscriptMessage, TranscriptReadRequest,
     TranscriptReadView, TranscriptReceipt, TranscriptThread, SEGMENT_CLOCKS,
     TRANSCRIPT_READ_ACTION,
@@ -156,8 +156,8 @@ pub fn conversation_of(
     tenant: &str,
     request: &SourceIngestionRequest,
 ) -> Result<Option<medulla_work_types::memory::ConversationRecord>, String> {
-    use medulla_source_types::source_ingestion::batch_kind::SourceBatchExtension;
-    use medulla_source_types::source_transcript::TranscriptRole;
+    use medulla_source_types_machine::source_ingestion::batch_kind::SourceBatchExtension;
+    use medulla_source_types_machine::source_transcript::TranscriptRole;
     use medulla_work_types::memory::{ConversationMessage, ConversationRecord, MessageRole};
     let Some(SourceBatchExtension::Transcripts(items)) = request.as_batch().extension.as_ref()
     else {
@@ -382,7 +382,7 @@ pub fn read_transcript(
     visible: &dyn Fn(&str) -> bool,
     request: &TranscriptReadRequest,
 ) -> Result<TranscriptReadView, String> {
-    use medulla_source_types::source_transcript::{
+    use medulla_source_types_machine::source_transcript::{
         TranscriptReadMessage, TranscriptThreadRead, TRANSCRIPT_READ_DEFAULT_LIMIT,
         TRANSCRIPT_READ_MAX_LIMIT,
     };
@@ -600,10 +600,10 @@ pub(super) fn validate_transcript(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_source_types::source_transcript::{TranscriptProvenance, TranscriptRole};
+    use medulla_source_types_machine::source_transcript::{TranscriptProvenance, TranscriptRole};
 
     fn request() -> SourceIngestionRequest {
-        medulla_source_types::source_ingestion::fixtures::request()
+        medulla_source_types_machine::source_ingestion::fixtures::request()
     }
 
     fn message(

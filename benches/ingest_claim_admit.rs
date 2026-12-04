@@ -18,7 +18,7 @@ use medulla_h_jobs::task_queue::{claim, enqueue, TaskQueueCall};
 use medulla_h_jobs::worker_admission::AdmissionInputs;
 use medulla_jobs::JobStore;
 use medulla_server_api::knob_config::{scheduler_config_from, KnobConfig};
-use medulla_source_types::ingest_job::IngestRetryPolicy;
+use medulla_source_types_machine::ingest_job::IngestRetryPolicy;
 use medulla_work_types::scheduler_config::IngestRetryLimits;
 use medulla_work_types::task_queue::{default_priority, TaskClaim, TaskEnqueue};
 use medulla_work_types::worker_registry::{LaneLoad, WorkerRegistration, WorkerRegistry};

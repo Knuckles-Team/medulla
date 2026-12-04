@@ -146,7 +146,7 @@ pub struct TranscriptTurn {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_source_types::source_ingestion::SourceCheckpoint;
+    use medulla_source_types_machine::source_ingestion::SourceCheckpoint;
     use medulla_types_contract::contract::ResourceId;
 
     // spec: MEDULLA-REPO-INGEST-R800.1
@@ -255,7 +255,7 @@ mod tests {
         // checkpoint with a subtly different cursor or digest contract.
         let checkpoint = SourceCheckpoint {
             stream: ResourceId::new("transcript:session-42").unwrap(),
-            position: medulla_source_types::source_ingestion::SourceJson::new(
+            position: medulla_source_types_machine::source_ingestion::SourceJson::new(
                 serde_json::json!({"ordinal": 7}),
             )
             .unwrap(),

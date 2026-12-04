@@ -461,7 +461,7 @@ $($variants)*
     /// Document's content digest; a new digest supersedes the earlier chunks.
     /// See [`crate::source_ingestion::web_document`].
     EnrichDocument {
-        request: Box<medulla_source_types::source_ingestion::web_document::EnrichDocumentRequest>,
+        request: Box<medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentRequest>,
     },
     /// Export chosen graphs of the caller's tenant as one knowledge bundle
     /// (MEDULLA-DURABLE-KERNEL-R877.2): triples, embeddings, provenance rows and
@@ -643,7 +643,7 @@ $($variants)*
     /// `INGEST_JOB_INVALID`, `INGEST_TENANT_MISMATCH`, `INGEST_QUEUE_FULL`,
     /// `UNAVAILABLE` without the `jobs` feature.
     IngestEnqueue {
-        envelope: Box<medulla_source_types::ingest_job::IngestJobEnvelope>,
+        envelope: Box<medulla_source_types_machine::ingest_job::IngestJobEnvelope>,
     },
 
     /// The queued and claimed task count and the oldest age of the verified tenant's ingest
@@ -670,7 +670,7 @@ $($variants)*
     /// matching prefix decides. `read` and `write` both false stores an explicit
     /// deny that is never deleted. Refusal: `PATH_GRANT_INVALID`. Needs `graph:admin`.
     SetPathGrant {
-        request: Box<medulla_source_types::source_path_grant::SetPathGrantRequest>,
+        request: Box<medulla_source_types_machine::source_path_grant::SetPathGrantRequest>,
     },
 
     /// Read the path grants of one principal in the verified tenant
@@ -678,7 +678,7 @@ $($variants)*
     /// grants need `graph:read`; another principal's need `graph:admin`. A principal with
     /// no grants answers an empty list. Refusal: `PATH_GRANT_INVALID`. Reads only.
     ListPathGrants {
-        request: Box<medulla_source_types::source_path_grant::ListPathGrantsRequest>,
+        request: Box<medulla_source_types_machine::source_path_grant::ListPathGrantsRequest>,
     },
 
     /// Read the history of one path (MEDULLA-SCM-R005.1): the changesets that
@@ -704,7 +704,7 @@ $($variants)*
     /// Refusals: `BISECT_VERDICT_COVERAGE`, `REVISION_NOT_ON_CHAIN`,
     /// `INVALID_ARGUMENT`, plus the branch refusals of `ReadTree`. Reads only.
     BisectStep {
-        request: Box<medulla_source_types::source_bisect::BisectStepRequest>,
+        request: Box<medulla_source_types_machine::source_bisect::BisectStepRequest>,
     },
 
     // ── Context facts (MEDULLA-DECISION-ENGINE-R152) ──
@@ -786,30 +786,30 @@ $($variants)*
     /// and commit its `TranscriptSegment` nodes and revision node as one
     /// ChangeEnvelope. An exact replay answers the stored revision.
     MeetingTranscriptRevision {
-        request: Box<medulla_source_types::meeting_transcript::MeetingTranscriptRevision>,
+        request: Box<medulla_source_types_machine::meeting_transcript::MeetingTranscriptRevision>,
     },
     /// Cut a bounded summary context from the current finalized transcript and
     /// record one `SummaryContext` node keyed by its digest.
     MeetingSummaryContext {
-        request: Box<medulla_source_types::meeting_transcript::MeetingSummaryContextRequest>,
+        request: Box<medulla_source_types_machine::meeting_transcript::MeetingSummaryContextRequest>,
     },
     /// Commit a produced summary: the receipt must match its stored context and
     /// every citation must lie inside a context span.
     MeetingSummaryCommit {
-        request: Box<medulla_source_types::meeting_transcript::MeetingSummaryCommitRequest>,
+        request: Box<medulla_source_types_machine::meeting_transcript::MeetingSummaryCommitRequest>,
     },
     /// Read the revision events of one meeting transcript after a sequence
     /// cursor, with each event's revision and the seal state
     /// (MEDULLA-MEDIA-VOCAB-R001.101.7). Reads only; an unknown meeting and a
     /// meeting the caller cannot see answer the same empty transcript.
     MeetingTranscriptRead {
-        request: Box<medulla_source_types::meeting_transcript::MeetingTranscriptReadRequest>,
+        request: Box<medulla_source_types_machine::meeting_transcript::MeetingTranscriptReadRequest>,
     },
     /// Read one stored meeting summary (the named one, else the latest) with
     /// its claims and receipt digests (MEDULLA-MEDIA-VOCAB-R001.101.7). Reads
     /// only; an unknown or unseen summary answers `summary: null`.
     MeetingSummaryGet {
-        request: Box<medulla_source_types::meeting_transcript::MeetingSummaryGetRequest>,
+        request: Box<medulla_source_types_machine::meeting_transcript::MeetingSummaryGetRequest>,
     },
 
     // ── Document delete (MEDULLA-UNIFIED-DATA-PLANE-R651.3..R651.5) ─────────

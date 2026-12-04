@@ -167,7 +167,7 @@ mod forecast_served {
     #[allow(unused_imports)]
     use medulla_server_blob::blob::store::{ChunkStore, RedbChunkStore};
     use medulla_server_blob::blob::{BlobCursors, BlobStateExt};
-    use medulla_source_types::source_ingestion::{SourceIngestionReceipt, SourceIngestionRequest};
+    use medulla_source_types_machine::source_ingestion::{SourceIngestionReceipt, SourceIngestionRequest};
     use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
 
     use super::{common, test_support};
@@ -453,7 +453,7 @@ mod forecast_served {
         });
         let request: SourceIngestionRequest =
             serde_json::from_value(value).expect("a valid source ingestion request");
-        ok::<medulla_source_types::source_document::SourceIngestionOutcome>(
+        ok::<medulla_source_types_machine::source_document::SourceIngestionOutcome>(
             "SourceIngest",
             call(
                 state,
@@ -631,7 +631,7 @@ async fn probabilistic_forecast_flow() {
 
     // A forecast with an invalid control is refused at ingest and writes nothing.
     let bad = serde_json::from_value::<
-        medulla_source_types::source_ingestion::SourceIngestionRequest,
+        medulla_source_types_machine::source_ingestion::SourceIngestionRequest,
     >(json!({
         "connector": "forecast-source", "kind": "records", "mode": "delta", "strict_schema": true,
         "records": [{"stream": FORECAST_STREAM, "record_id": "sample-bad",

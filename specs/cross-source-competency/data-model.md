@@ -4,7 +4,7 @@ The report types of `MEDULLA-CQ-XSRC-R006` and the served question types of `MED
 
 ## Supply-chain impact report
 
-`crates/medulla-source-types/src/supply_chain_report.rs` defines the typed report served by `Method::SupplyChainImpact` (`MEDULLA-CQ-XSRC-R011`):
+`crates/medulla-source-types-machine/src/supply_chain_report.rs` defines the typed report served by `Method::SupplyChainImpact` (`MEDULLA-CQ-XSRC-R011`):
 
 - `SupplyChainImpactReport { service_impacts, sources_used, abstentions }`: one report answers the exit-gate question; a non-empty abstention list never turns the report into an error.
 - `ServiceImpact { service, items }`: one entry per impacted service, sorted by service IRI.

@@ -7,7 +7,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use std::time::Instant;
 
 use medulla_catalog_types::{connector_pack::PackAnnotations, connector_pack::PackEntryKind};
-use medulla_source_types::{
+use medulla_source_types_machine::{
     source_ingestion::SourceIngestionRequest, source_ingestion::SourceJson,
 };
 use medulla_types_contract::contract::{BoundedVec, ResourceId};
@@ -47,7 +47,7 @@ fn show_refusals() {
 
 /// The shared fixture request, as a first delta with no prior checkpoint.
 pub(super) fn first_ingest() -> SourceIngestionRequest {
-    let mut batch = medulla_source_types::source_ingestion::fixtures::request()
+    let mut batch = medulla_source_types_machine::source_ingestion::fixtures::request()
         .as_batch()
         .clone();
     batch.expected_previous_checkpoint = None;

@@ -9,7 +9,7 @@ use medulla_modality::media_memory::{
 };
 use medulla_protocol_types::change_envelope::BlobReference;
 use medulla_protocol_types::protocol::Method;
-use medulla_source_types::source_ingestion::{SourceIngestionBatch, MEDIA_DERIVATION_FEATURE_KIND};
+use medulla_source_types_machine::source_ingestion::{SourceIngestionBatch, MEDIA_DERIVATION_FEATURE_KIND};
 use medulla_types_contract::media_derivation::MediaDerivationValue;
 
 use super::{policy, AdmittedRecords, PrepareContext};
@@ -33,7 +33,7 @@ fn kind_of(value: &str) -> Option<DerivationKind> {
 /// The planned node of one feature: the id is the SHA-256 of the item's real content digest (the
 /// raw blob the blob ledger holds for the item's record), the kind and the text, so a repeated feature is the same node.
 fn plan_feature(
-    feature: &medulla_source_types::source_ingestion::SourceFeature,
+    feature: &medulla_source_types_machine::source_ingestion::SourceFeature,
     blob: &BlobReference,
 ) -> Result<medulla_modality::media_memory::PlannedDerivation, String> {
     let value: MediaDerivationValue = rmp_serde::from_slice(&feature.value_msgpack)
@@ -127,7 +127,7 @@ pub(super) fn materialize_media_derivations(
 mod tests {
     use super::*;
     use medulla_protocol_types::change_envelope::MaterialOperation;
-    use medulla_source_types::source_ingestion::SourceFeature;
+    use medulla_source_types_machine::source_ingestion::SourceFeature;
 
     fn blob(digest: &str) -> BlobReference {
         BlobReference {

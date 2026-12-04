@@ -21,7 +21,7 @@ mod served {
     use medulla_mutation_types::branch::BranchRef;
     use medulla_server_auth::access::path_grant;
     use medulla_source_types::source_changeset::ReadBlameReceipt;
-    use medulla_source_types::source_path_grant::PathAccess;
+    use medulla_source_types_machine::source_path_grant::PathAccess;
 
     fn receipt_response(req_id: u64, receipt: ReadBlameReceipt) -> Response {
         match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::ReadBlame>(

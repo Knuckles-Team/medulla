@@ -366,3 +366,35 @@ def test_agent_types_agent_graph_split_is_within_budget() -> None:
     ]:
         assert not (upper / "src" / name).exists(), f"{name} still sits in medulla-agent-types"
         assert (new / "src" / name).exists(), f"{name} is missing from medulla-agent-types-agent-graph"
+
+
+# spec: MEDULLA-CONTRACT-R074.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R074.3")
+def test_source_types_machine_split_is_within_budget() -> None:
+    """The machine/ingest half of medulla-source-types moved to the self-contained
+    lower crate; both crates must be within the 15,000-line budget and
+    dependency-direction free."""
+    _assert_split(["medulla-source-types-machine", "medulla-source-types"], budget=15_000)
+    new = REPO / "crates" / "medulla-source-types-machine"
+    upper = REPO / "crates" / "medulla-source-types"
+    # No upward edge: the new crate never names the upper crate.
+    assert 'medulla-source-types"' not in (new / "Cargo.toml").read_text()
+    for source in new.rglob("*.rs"):
+        assert "medulla_source_types::" not in source.read_text(), source
+    assert "medulla-source-types-machine" in (upper / "Cargo.toml").read_text()
+    # The moved paths are gone from the upper crate; the new crate owns them.
+    for name in [
+        "machine",
+        "source_ingestion.rs",
+        "source_ingestion",
+        "ingest_job.rs",
+        "supply_chain_report.rs",
+        "source_document.rs",
+        "source_transcript.rs",
+        "meeting_transcript.rs",
+        "source_path_grant.rs",
+        "schema_drift_methods.rs",
+        "source_bisect.rs",
+    ]:
+        assert not (upper / "src" / name).exists(), f"{name} still sits in medulla-source-types"
+        assert (new / "src" / name).exists(), f"{name} is missing from medulla-source-types-machine"

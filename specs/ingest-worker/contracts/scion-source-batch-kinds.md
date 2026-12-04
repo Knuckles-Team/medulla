@@ -13,7 +13,7 @@ A connector sends `SourceIngest` with `kind` one of records, access, groups, enu
 
 ## Authoritative types
 
-`SourceBatchKind` and `SourceBatchExtension` in `crates/medulla-source-types/src/source_ingestion.rs`.
+`SourceBatchKind` and `SourceBatchExtension` in `crates/medulla-source-types-machine/src/source_ingestion.rs`.
 
 ## Test vectors
 

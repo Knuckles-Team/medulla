@@ -64,6 +64,7 @@ medulla-index-types = { path = "../medulla-index-types" }
 medulla-ann-codes = { path = "../medulla-ann-codes" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-source-types = { path = "../medulla-source-types" }
+medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }

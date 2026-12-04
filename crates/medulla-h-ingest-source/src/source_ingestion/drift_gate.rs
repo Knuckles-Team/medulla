@@ -17,7 +17,7 @@ use medulla_catalog_types::graph_schema::drift::{
     classify_delivery, EvolutionPolicy, InferredRecordShape,
 };
 use medulla_graph_core::graph::GraphSchemaSources;
-use medulla_source_types::source_ingestion::{SourceRecord, StreamDrift};
+use medulla_source_types_machine::source_ingestion::{SourceRecord, StreamDrift};
 use medulla_types_contract::contract::ResourceId;
 
 /// The evolution policy in force for a delivery. No per-source declaration
@@ -92,7 +92,7 @@ mod tests {
     use medulla_catalog_types::graph_schema::drift::{DriftAction, DriftClass};
     use medulla_catalog_types::graph_schema::repair::RecordContract;
     use medulla_graph_core::graph::{GraphSchemaSource, SchemaSourceOrigin};
-    use medulla_source_types::source_ingestion::{SourceJson, SourceRecordProvenance};
+    use medulla_source_types_machine::source_ingestion::{SourceJson, SourceRecordProvenance};
     use std::sync::Arc;
 
     fn contract() -> RecordContract {

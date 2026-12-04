@@ -12,8 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use medulla_document::skill_plan::{compile_skill, CapabilityLookup, SkillDocument};
 use medulla_ingestion_types::skill_plan::SkillCompilation;
 use medulla_protocol_types::protocol::Method;
-use medulla_source_types::source_ingestion::batch_kind::{SkillDocumentItem, MAX_SKILL_DOCUMENTS};
-use medulla_source_types::source_ingestion::SourceJson;
+use medulla_source_types_machine::source_ingestion::batch_kind::{SkillDocumentItem, MAX_SKILL_DOCUMENTS};
+use medulla_source_types_machine::source_ingestion::SourceJson;
 use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 
 /// The digest domain of a skill compilation node id.

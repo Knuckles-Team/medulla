@@ -155,6 +155,7 @@ medulla-agent-types = { path = "../medulla-agent-types", features = ["test-suppo
 medulla-identity-core-types = { path = "../medulla-identity-core-types", features = ["test-support"] }
 medulla-identity-types = { path = "../medulla-identity-types", features = ["test-support"] }
 medulla-source-types = { path = "../medulla-source-types", features = ["test-support"] }
+medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 # Ingest-worker machines (MEDULLA-INGEST-WORKER-R911, MEDULLA-INGEST-WORKER-R912.1): the ontology test compares their edge tables.
 medulla-compute = { path = "../medulla-compute", features = ["ast"] }
 medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["ast"] }

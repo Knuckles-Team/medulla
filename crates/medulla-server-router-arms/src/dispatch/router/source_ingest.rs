@@ -76,7 +76,7 @@ pub async fn dispatch_source_ingest_methods(
 /// `task_queue_load` read the enqueue refusal uses. Writes nothing.
 #[cfg(feature = "jobs")]
 async fn ingest_queue_depth(ctx: DispatchCtx<'_>, queue: Option<String>) -> Response {
-    use medulla_source_types::ingest_job::{ingest_lane_of_queue, IngestLane};
+    use medulla_source_types_machine::ingest_job::{ingest_lane_of_queue, IngestLane};
     let req_id = ctx.req.id;
     let queues: Vec<&'static str> = match queue.as_deref() {
         None => vec![
@@ -130,7 +130,7 @@ async fn ingest_queue_depth(ctx: DispatchCtx<'_>, queue: Option<String>) -> Resp
 #[cfg(feature = "jobs")]
 async fn handle_ingest_enqueue(
     ctx: DispatchCtx<'_>,
-    envelope: medulla_source_types::ingest_job::IngestJobEnvelope,
+    envelope: medulla_source_types_machine::ingest_job::IngestJobEnvelope,
 ) -> Response {
     let req_id = ctx.req.id;
     let (persist_dir, config_store) = {
@@ -163,7 +163,7 @@ async fn handle_ingest_enqueue(
         principal: ctx.verified_context.principal().to_string(),
     };
     let policy =
-        medulla_source_types::ingest_job::IngestRetryPolicy::from_limits(&config.ingest_retry);
+        medulla_source_types_machine::ingest_job::IngestRetryPolicy::from_limits(&config.ingest_retry);
     match medulla_h_ingest_repository::ingest_queue::enqueue_ingest_job(
         jobs,
         &caller,
@@ -525,7 +525,7 @@ pub async fn ack_drain_page(ctx: DispatchCtx<'_>, method: Method) -> Response {
         Err(error) => return Response::err(req_id, error),
     };
     let page =
-        match serde_json::from_str::<medulla_source_types::ingest_job::IngestJobEnvelope>(&payload)
+        match serde_json::from_str::<medulla_source_types_machine::ingest_job::IngestJobEnvelope>(&payload)
         {
             Ok(envelope) => envelope.page,
             Err(_) => None,
@@ -579,7 +579,7 @@ pub async fn ack_drain_page(ctx: DispatchCtx<'_>, method: Method) -> Response {
     if outcome == DrainAckOutcome::Stale {
         medulla_kernel::metrics::process().record_job(
             medulla_kernel::metrics::IngestJobOutcome::Stale,
-            medulla_source_types::ingest_job::IngestLane::General.queue_name(),
+            medulla_source_types_machine::ingest_job::IngestLane::General.queue_name(),
         );
         return Response::err(
             req_id,
