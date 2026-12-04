@@ -50,6 +50,7 @@ medulla-h-query = { path = "../medulla-h-query", optional = true }
 medulla-h-query-read = { path = "../medulla-h-query-read", optional = true }
 medulla-h-txn = { path = "../medulla-h-txn", optional = true }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-observe = { path = "../medulla-observe" }
 medulla-kvcache = { path = "../medulla-kvcache", optional = true }

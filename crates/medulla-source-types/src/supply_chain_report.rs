@@ -15,8 +15,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use {
-    medulla_identity_core_types::authority_audit::AuditEntry,
-    medulla_identity_core_types::authority_audit::AuditSourceMode,
+    medulla_identity_core_types_relations::authority_audit::AuditEntry,
+    medulla_identity_core_types_relations::authority_audit::AuditSourceMode,
 };
 
 /// The unified report: impact per service, the items behind each, the sources

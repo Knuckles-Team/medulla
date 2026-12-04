@@ -42,6 +42,7 @@ medulla-server-api = { path = "../medulla-server-api" }
 medulla-tsdb = { path = "../medulla-tsdb", optional = true }
 medulla-types = { path = "../medulla-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-query-types = { path = "../medulla-query-types" }
 redb = { workspace = true, optional = true }
 rmp-serde = "1.3"

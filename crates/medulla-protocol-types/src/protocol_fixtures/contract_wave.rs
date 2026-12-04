@@ -370,7 +370,7 @@ fn classification_claim_ops() -> Vec<(
     &'static str,
     medulla_identity_types::classification::ClassificationClaimOp,
 )> {
-    use medulla_identity_core_types::tenancy::Marking;
+    use medulla_identity_core_types_relations::tenancy::Marking;
     use medulla_identity_types::classification::{
         ClaimKind, ClaimProvenance, ClaimState, ClassificationClaim, ClassificationClaimOp,
     };

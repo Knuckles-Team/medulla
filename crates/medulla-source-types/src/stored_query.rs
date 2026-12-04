@@ -13,10 +13,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use {
-    medulla_identity_core_types::identity::owner_or_matching_scope,
-    medulla_identity_core_types::identity::KnowledgeUnit,
-    medulla_identity_core_types::identity::ShareScope,
-    medulla_identity_core_types::identity::UnitPrincipal,
+    medulla_identity_core_types_relations::segment::owner_or_matching_scope,
+    medulla_identity_core_types_relations::segment::KnowledgeUnit,
+    medulla_identity_core_types_relations::segment::ShareScope,
+    medulla_identity_core_types_relations::segment::UnitPrincipal,
 };
 
 pub const STORED_QUERY_INVALID: &str = "STORED_QUERY_INVALID";

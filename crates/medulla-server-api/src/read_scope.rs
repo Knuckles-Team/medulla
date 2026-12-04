@@ -12,20 +12,20 @@ use std::sync::Arc;
 use medulla_graph_core::graph::GraphView;
 use serde_json::{Map, Value};
 use {
-    medulla_identity_core_types::identity::visible_units,
-    medulla_identity_core_types::identity::KnowledgeUnit,
-    medulla_identity_core_types::identity::ShareScope,
-    medulla_identity_core_types::identity::UnitOutOfScope,
-    medulla_identity_core_types::identity::UnitPrincipal,
-    medulla_identity_core_types::identity::MAX_AUDITED_UNIT_IDS,
+    medulla_identity_core_types_relations::segment::visible_units,
+    medulla_identity_core_types_relations::segment::KnowledgeUnit,
+    medulla_identity_core_types_relations::segment::ShareScope,
+    medulla_identity_core_types_relations::segment::UnitOutOfScope,
+    medulla_identity_core_types_relations::segment::UnitPrincipal,
+    medulla_identity_core_types_relations::segment::MAX_AUDITED_UNIT_IDS,
 };
 use {
-    medulla_identity_core_types::tenancy::scope_predicate,
-    medulla_identity_core_types::tenancy::tenant_graph,
-    medulla_identity_core_types::tenancy::TenancyError,
-    medulla_identity_core_types::tenancy::TenantId,
-    medulla_identity_core_types::tenancy::TenantParent,
-    medulla_identity_core_types::tenancy::TenantTree,
+    medulla_identity_core_types_relations::tenancy::scope_predicate,
+    medulla_identity_core_types_relations::tenancy::tenant_graph,
+    medulla_identity_core_types_relations::tenancy::TenancyError,
+    medulla_identity_core_types_relations::tenancy::TenantId,
+    medulla_identity_core_types_relations::tenancy::TenantParent,
+    medulla_identity_core_types_relations::tenancy::TenantTree,
 };
 
 use crate::carrier::GraphReadAuthority;

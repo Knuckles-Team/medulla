@@ -39,7 +39,6 @@ pub mod config;
 pub mod credentials;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod delegation;
-mod denials;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod model;
 #[allow(missing_docs)] // docs pending: reached across the crate split
@@ -60,8 +59,6 @@ pub mod requests_admin;
 pub mod requests_provision;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod scope;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod segment;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod sql_dump;
 #[allow(missing_docs)] // docs pending: reached across the crate split
@@ -99,7 +96,6 @@ pub use delegation::{
     DelegationKind, DelegationRecord, DelegationRecordWrite, DelegationStanding, DelegationState,
     MAX_DELEGATION_OPERATIONS,
 };
-pub use denials::{DenialSample, DenialSampler, MAX_DENIAL_SAMPLES};
 
 pub use model::{
     ApiKeyRecord, ExternalIdentity, OneTimeToken, PasswordCredential, SessionRecord, TokenPurpose,
@@ -142,11 +138,6 @@ pub use requests_provision::{
     ProvisionedUser,
 };
 pub use scope::{ScopeClass, ScopeClassifier};
-pub use segment::{
-    highest_version, owner_or_matching_scope, visible_units, visible_units_with, KnowledgeUnit,
-    SegmentReadAudit, ShareScope, UnitOutOfScope, UnitPrincipal, VisibilityRules,
-    DEFAULT_VISIBILITY_RULES, MAX_AUDITED_UNIT_IDS, READ_SCOPE_REFUSALS,
-};
 pub use sql_dump::{parse_dump, render_dump, DumpRow, MAX_DUMP_BYTES};
 pub use stamp::{IdentityActor, IdentityStamp, PasswordCheck, Secret};
 pub use store::{

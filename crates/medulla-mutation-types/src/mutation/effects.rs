@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::budget::MutationBudgetCharge;
 use super::targets::RecordTarget;
 use super::EFFECT_FIXED_BUDGET;
-use medulla_identity_core_types::authority::AuthorityScope;
+use medulla_identity_core_types_relations::authority::AuthorityScope;
 use medulla_types_contract::{contract::Digest256, contract::RecordBytes, contract::TenantId};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]

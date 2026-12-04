@@ -115,7 +115,7 @@ pub struct ForeignLeg {
 /// the coverage block has no second list of reasons.
 fn unreadable_reason() -> String {
     match serde_json::to_value(
-        medulla_identity_core_types::authority_audit::NotUsedReason::Unconnected,
+        medulla_identity_core_types_relations::authority_audit::NotUsedReason::Unconnected,
     ) {
         Ok(serde_json::Value::String(reason)) => reason,
         _ => "unconnected".to_string(),

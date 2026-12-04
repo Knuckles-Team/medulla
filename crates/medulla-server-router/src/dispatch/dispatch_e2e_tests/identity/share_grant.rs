@@ -2,7 +2,7 @@
 //! keys through the graph gateway, and the same keys read back unchanged.
 
 use super::*;
-use medulla_identity_core_types::identity::ShareScope;
+use medulla_identity_core_types_relations::segment::ShareScope;
 use {
     medulla_identity_core_types::acl::RbacAdminOp, medulla_identity_core_types::acl::ShareGrant,
     medulla_identity_core_types::acl::ShareRevoke,
