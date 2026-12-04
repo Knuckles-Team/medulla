@@ -51,6 +51,11 @@ medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
 tempfile = "3"
 
+# MEDULLA-DECISION-ENGINE-R701.2: the clustering latency bound, enforced in the release profile.
+[[bench]]
+name = "failure_cluster"
+harness = false
+
 [features]
 default = []
 # X2 — paraconsistent justification-based TMS + Dung-style abstract argumentation

@@ -282,7 +282,6 @@ fn leiden_hierarchy_wall_clock_budget_truncates_and_flags_it() {
     let (graph, _edges) = synthetic_clustered_graph(N, 40, 8, 42);
     let budget = std::time::Duration::from_millis(50);
 
-    let started = std::time::Instant::now();
     let truncated = leiden_hierarchy(
         &graph,
         &LeidenConfig {
@@ -290,9 +289,8 @@ fn leiden_hierarchy_wall_clock_budget_truncates_and_flags_it() {
             ..Default::default()
         },
     );
-    let elapsed = started.elapsed();
 
-    assert_budget_expired(truncated.deadline_hit, elapsed, budget, N);
+    assert_budget_expired(truncated.deadline_hit, budget, N);
     // Whatever levels DID complete must still be a real, strictly nested
     // hierarchy — truncation drops coarser levels, it never corrupts the
     // ones already built.

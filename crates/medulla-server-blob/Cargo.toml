@@ -78,3 +78,9 @@ medulla-federation = { path = "../medulla-federation", features = ["test-support
 medulla-server = { path = "../medulla-server", features = ["alignment", "blob", "blob-s3", "full", "kv", "nl-query", "rdf-xml", "redb", "security", "shacl", "sparql-http", "test-support"] }
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
 tempfile = "3"
+
+# MEDULLA-DURABLE-KERNEL-R102.5: the served key-value latency budgets, enforced in the release profile.
+[[bench]]
+name = "kv_hot_path"
+harness = false
+required-features = ["kv"]

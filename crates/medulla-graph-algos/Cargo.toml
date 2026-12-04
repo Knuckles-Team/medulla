@@ -43,3 +43,9 @@ medulla-kvcache = { path = "../medulla-kvcache" }
 name = "topology"
 path = "benches/topology.rs"
 harness = false
+
+# The community-detection wall-clock bound, enforced in the release profile.
+[[bench]]
+name = "wall_clock_budget"
+path = "benches/wall_clock_budget.rs"
+harness = false
