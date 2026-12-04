@@ -15,8 +15,8 @@ The initial `KNOB_TABLE` of `crates/medulla-server-api/src/knob_config.rs`: one 
 | `resp.incr_retry_limit` | u64 | 8 | [1, 64] | attempts | Tunable | `MEDULLA_RESP_INCR_RETRY_LIMIT` |
 | `kvcache.importance_weight` | f64 | 1 | [0, 10] | ratio | Tunable | `MEDULLA_KVCACHE_IMPORTANCE_WEIGHT` |
 | `kvcache.answer_max_bytes` | u64 | 268435456 | [1048576, 68719476736] | bytes | Tunable | `MEDULLA_KVCACHE_ANSWER_MAX_BYTES` |
-| `rule_promotion.min_agreement` | f64 | 0.8 | [0.5, 1] | fraction | Fixed | none |
-| `rule_promotion.min_overrides` | u64 | 5 | [1, 1000] | resolutions | Fixed | none |
+| `rule_promotion.min_agreement` | f64 | 0.8 | [0.5, 1] | fraction | Tunable | `MEDULLA_RULE_PROMOTION_MIN_AGREEMENT` |
+| `rule_promotion.min_overrides` | u64 | 5 | [1, 1000] | resolutions | Tunable | `MEDULLA_RULE_PROMOTION_MIN_OVERRIDES` |
 | `council.quorum_fraction` | f64 | 0.5 | [0.5, 1] | fraction | Tunable | `MEDULLA_COUNCIL_QUORUM_FRACTION` |
 | `designation.reward_decay` | f64 | 0.99 | [0.5, 1] | factor | Tunable | `MEDULLA_DESIGNATION_REWARD_DECAY` |
 | `designation.max_required_capabilities` | u64 | 32 | [32, 32] | count | Fixed | `MEDULLA_DESIGNATION_MAX_REQUIRED_CAPABILITIES` |
