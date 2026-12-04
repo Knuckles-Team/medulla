@@ -26,19 +26,6 @@ pub async fn install_kv(state: &test_support::SharedState, dir: &str) {
     state.write().await.set_kv_store(Some(kv));
 }
 
-fn signed(id: u64, method: Method, nonce: &str, key: &str) -> Request {
-    common::signed_request_with_key(SECRET, id, GRAPH, method, nonce, key)
-}
-
-async fn send(state: &test_support::SharedState, request: Request) -> Response {
-    Box::pin(test_support::dispatch(state, request)).await
-}
-
-/// The outcome of a response as comparable text: its result and its error.
-fn outcome(response: &Response) -> String {
-    format!("{:?}|{:?}", response.result, response.error)
-}
-
 pub fn signed(id: u64, method: Method, nonce: &str, key: &str) -> Request {
     common::signed_request_with_key(SECRET, id, GRAPH, method, nonce, key)
 }

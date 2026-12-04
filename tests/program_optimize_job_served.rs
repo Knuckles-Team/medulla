@@ -60,7 +60,7 @@ fn program_optimize_job_end_to_end() {
 }
 
 fn medulla_test_agent() -> &'static str {
-    common::TEST_AGENT
+    crate::common::TEST_AGENT
 }
 
 /// Runs `body` on the engine driver over a private Redb state.

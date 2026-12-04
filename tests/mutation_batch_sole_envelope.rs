@@ -246,9 +246,9 @@ async fn every_store_member_replays_its_terminal_outcome_across_restart() {
 // profile bench `benches/mutation_batch_replay.rs`.
 #[tokio::test]
 async fn replay_stays_within_the_allocation_budget() {
-    let state = sole_envelope::budget_state("medulla-sole-envelope-budget").await;
+    let state = crate::sole_envelope::budget_state("medulla-sole-envelope-budget").await;
     for (index, (label, method, _read)) in members().into_iter().enumerate() {
-        let replays = sole_envelope::replay_member(&state, index, label, &method, || {
+        let replays = crate::sole_envelope::replay_member(&state, index, label, &method, || {
             ALLOCATED.with(Cell::get)
         })
         .await;
