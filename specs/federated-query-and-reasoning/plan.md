@@ -168,7 +168,7 @@ Decision: opt-in binding per column. Rejected: embedding every text column, whic
 ### MEDULLA-FEDERATED-QUERY-R078 tenant predicate inside the plan
 
 Data flow: served UQL statement → `dispatch_query_family` (`crates/medulla-h-query/src/query/dispatch.rs:66`) → `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs:17`) → `inject_scope` → scan nodes → scoped rows.
-Types: `PlanScope{tenant, clearance_labels, verified}` in `crates/medulla-table-store/src/plan_scope.rs`. The predicate set is closed: tenant equality and label subset.
+Types: `PlanScope{tenant, clearance_labels, verified}` in `crates/medulla-table-scope/src/plan_scope.rs`. The predicate set is closed: tenant equality and label subset.
 Attach point: after planning, before execution, so no scan runs unscoped. Production caller is `dispatch_query_family`.
 Failure: an unverified caller gets `PLAN_SCOPE_UNVERIFIED` and no read runs.
 Reuses the scope check pattern in `crates/medulla-h-retrieve/src/semantic_index_runtime.rs:145`. New: the plan-level predicate.

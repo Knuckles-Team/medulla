@@ -19,6 +19,7 @@ medulla-version = { path = "../medulla-version" }
 medulla-cypher = { path = "../medulla-cypher" }
 medulla-edge-index = { path = "../medulla-edge-index" }
 medulla-table-store = { path = "../medulla-table-store" }
+medulla-table-scope = { path = "../medulla-table-scope" }
 hex = "0.4"
 hmac = "0.12"
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
