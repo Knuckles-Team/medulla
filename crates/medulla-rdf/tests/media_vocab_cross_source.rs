@@ -7,7 +7,7 @@
 //! fetched record at query time. Frozen as-of: 2026-01-15T00:00:00Z.
 #![cfg(feature = "sparql")]
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeMap;
 

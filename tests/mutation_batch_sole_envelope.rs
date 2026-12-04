@@ -14,9 +14,8 @@
     feature = "tsdb"
 ))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;

@@ -8,9 +8,8 @@
 
 #![cfg(all(feature = "server", feature = "security"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_protocol_types::protocol::{
     CommunityQualityFunction, GraphType, Method, ResultPayload,

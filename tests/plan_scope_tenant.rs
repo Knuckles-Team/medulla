@@ -9,9 +9,8 @@
     feature = "federation"
 ))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
 use medulla_query_types::wire::UqlResult;

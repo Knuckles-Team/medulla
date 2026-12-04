@@ -4,9 +4,8 @@
 //! bin set; a pinned revision, another tenant and a stale token each refuse typed.
 #![cfg(all(feature = "query", feature = "tsdb"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_protocol_types::protocol::{Method, Request, Response, ResultPayload};
 use medulla_types::viewport::{

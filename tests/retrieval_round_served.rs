@@ -3,11 +3,9 @@
 //! then the parts the request carries; another graph's caller never sees the rows.
 #![cfg(feature = "query")]
 
-mod common;
-#[path = "common/span_capture.rs"]
-mod span_capture;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::span_capture;
+use crate::test_support;
 
 use std::sync::Arc;
 

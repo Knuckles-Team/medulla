@@ -8,9 +8,8 @@
 
 #![cfg(all(feature = "redb", feature = "decide"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_agent_types::agent_component::DecisionPolicyRef;

@@ -7,7 +7,7 @@
 //! universe. This is the "does every op compose with every other op" breadth net that
 //! backstops the depth proofs in `differential_oracle.rs`.
 
-mod common;
+use crate::common;
 
 use common::*;
 use medulla_exec::exec::{execute, PlanCtx};

@@ -9,8 +9,7 @@ use medulla_sql::{sql::exec_sql, sql::CancellationToken};
 use medulla_tsdb::derive::Program;
 use serde_json::json;
 
-#[path = "common/query_rows.rs"]
-mod query_rows;
+use crate::query_rows;
 use query_rows::rows;
 
 /// Two series `a`/`b` of 24 points each, inserted out of timestamp order.

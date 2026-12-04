@@ -8,11 +8,9 @@ use medulla_protocol_types::protocol::QueryResult;
 use medulla_sql::sql::{exec_sql, exec_sql_cached, SqlCache};
 use serde_json::json;
 
-#[path = "common/query_rows.rs"]
-mod query_rows;
+use crate::query_rows;
 
-#[path = "common/cache_mutation.rs"]
-mod cache_mutation;
+use crate::cache_mutation;
 
 /// Build a small graph as a `GraphCore` (real petgraph topology + edge props), then
 /// hand back its `analysis_snapshot()` GraphView plus the OCC `version()`.

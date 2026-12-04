@@ -3,9 +3,8 @@
 //! result; a refusal carries one stable `KERNEL_*` code first in the detail.
 #![cfg(all(feature = "server", feature = "security", feature = "finance"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
 use medulla_types::numeric_kernel::{

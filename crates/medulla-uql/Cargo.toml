@@ -1,5 +1,6 @@
 [package]
 name = "medulla-uql"
+autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
@@ -32,6 +33,11 @@ tensor = ["query", "medulla-exec/tensor", "medulla-types/tensor", "medulla-query
 text = ["query", "medulla-exec/text", "medulla-types/text", "medulla-query-types/text"]
 timeseries = ["query", "medulla-exec/timeseries", "medulla-types/timeseries", "medulla-query-types/timeseries"]
 wasm-udf = ["query", "medulla-exec/wasm-udf", "medulla-types/wasm-udf", "medulla-query-types/wasm-udf"]
+
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [dev-dependencies]
 medulla-exec = { path = "../medulla-exec", features = ["test-support"] }

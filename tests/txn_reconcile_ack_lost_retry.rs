@@ -18,17 +18,12 @@
 //! backed by a `RedbBackend` (persistence present), exactly as a client.
 
 #![cfg(feature = "redb")]
-// Boxing every `dispatch(...)` future keeps it out of the test bodies' layouts,
-// but rustc still lays out the dispatch future itself in THIS crate. Under the
-// `cluster` feature set that future nests past the default query depth
-// ("queries overflow the depth limit!"), exactly as for the service binaries
-// that drive `dispatch` (src/main.rs, src/bin/nemesis.rs), which set the same
-// crate-root limit.
-#![recursion_limit = "256"]
+// The dispatch future nests past the default query depth under the `cluster` feature set,
+// so the one integration binary sets `#![recursion_limit = "256"]` in `tests/integration.rs`
+// (the crate root), as the service binaries that drive `dispatch` do.
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_identity_core_types::acl::RequestContextClaims;
 #[cfg(feature = "redb")]
@@ -593,7 +588,11 @@ async fn signed_dispatch_commit_fault_windows_recover_parent_once() {
         let dir_s = dir.to_string_lossy().into_owned();
         let child = Command::new(std::env::current_exe().expect("integration test executable"))
             .arg("--exact")
-            .arg("signed_dispatch_commit_fault_windows_recover_parent_once")
+            .arg(format!(
+                "{}::{}",
+                module_path!().trim_start_matches("integration::"),
+                "signed_dispatch_commit_fault_windows_recover_parent_once"
+            ))
             .arg("--nocapture")
             .env(FAULT_CHILD_ENV, "1")
             .env(FAULT_PHASE_ENV, phase)
@@ -928,7 +927,11 @@ async fn signed_dispatch_lifecycle_fault_windows_refuse_ambiguous_replay() {
         let dir_s = dir.to_string_lossy().into_owned();
         let child = Command::new(std::env::current_exe().expect("integration test executable"))
             .arg("--exact")
-            .arg("signed_dispatch_lifecycle_fault_windows_refuse_ambiguous_replay")
+            .arg(format!(
+                "{}::{}",
+                module_path!().trim_start_matches("integration::"),
+                "signed_dispatch_lifecycle_fault_windows_refuse_ambiguous_replay"
+            ))
             .arg("--nocapture")
             .env(LIFECYCLE_CHILD_ENV, "1")
             .env(LIFECYCLE_MODE_ENV, mode)

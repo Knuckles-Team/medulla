@@ -5,9 +5,8 @@
 //! and the adapter digest (`base` when none is active). Every write goes through the real
 //! dispatch path, so the monitors are fed by the commit path and not by the test.
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use serde_json::json;
 

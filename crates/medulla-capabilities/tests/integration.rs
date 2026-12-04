@@ -1,0 +1,19 @@
+//! The one integration-test binary of this package: every former test target is a module,
+//! so rustc and the linker run once instead of once per file (MEDULLA-CONTRACT-R074).
+
+#[path = "consistency.rs"]
+mod consistency;
+#[path = "contract_registry.rs"]
+mod contract_registry;
+#[cfg(feature = "contract-schema")]
+#[path = "decision_ontology.rs"]
+mod decision_ontology;
+#[path = "guardrail_contract.rs"]
+mod guardrail_contract;
+#[path = "invariants.rs"]
+mod invariants;
+#[path = "skill_package_regeneration.rs"]
+mod skill_package_regeneration;
+#[cfg(all(feature = "contract-schema", feature = "canonical-ledger"))]
+#[path = "wire_vectors.rs"]
+mod wire_vectors;

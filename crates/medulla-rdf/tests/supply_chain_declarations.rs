@@ -1,7 +1,7 @@
 //! Native-parser contract for the shared supply-chain vocabulary declarations.
 #![cfg(feature = "rdf")]
 
-mod common;
+use crate::common;
 
 use common::{has_iri, KG, RDFS};
 use medulla_rdf::mapping::parse_turtle;

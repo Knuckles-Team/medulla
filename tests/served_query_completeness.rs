@@ -13,9 +13,8 @@
 //! Module-gated on `query` + `text`; runs under `--features full`.
 #![cfg(all(feature = "query", feature = "text"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use std::sync::Arc;
 

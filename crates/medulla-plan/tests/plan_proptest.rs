@@ -13,7 +13,7 @@
 //!  * **a safe `FILTER` / `AS OF` commutes past the other** — both are row-set
 //!    conjunctive filters, so `[Filter, AsOf]` and `[AsOf, Filter]` agree as sets.
 
-mod common;
+use crate::common;
 
 use common::*;
 use medulla_exec::exec::{execute, PlanCtx};

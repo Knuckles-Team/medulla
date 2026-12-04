@@ -470,7 +470,7 @@ def test_locked_pytest_uses_test_interpreter_and_lock() -> None:
         ),
         (
             "gates-whisper",
-            "55ad0ac5f2dd898e892023c888984e4349b5c3aef6053c26e43ed2680d2ea8ab",
+            "20ea5c803d89ba7b8dfb8d70df4cd8cd79204024cb74a5cdf5e68364bc3431ca",
         ),
     ],
 )

@@ -3,9 +3,8 @@
 
 #![cfg(all(feature = "kvcache-server", feature = "redb"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_server_api::knob_config::{self, KnobConfig};
 use medulla_server_blob::kv::{KvStateExt, KvStore};

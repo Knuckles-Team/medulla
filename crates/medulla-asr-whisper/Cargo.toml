@@ -1,5 +1,6 @@
 [package]
 name = "medulla-asr-whisper"
+autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
@@ -50,5 +51,10 @@ default = []
 # against speculative configurability they are not shipped. Adding one back is a
 # deliberate change that must come WITH hardware qualification -- enable the
 # corresponding `whisper-rs/<provider>` feature from the facade at that point.
+
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [dev-dependencies]

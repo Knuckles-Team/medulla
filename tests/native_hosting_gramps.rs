@@ -17,11 +17,10 @@
     feature = "federation-sql"
 ))]
 
-mod common;
+use crate::common;
 #[path = "support/family_tree.rs"]
 mod family_tree;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::test_support;
 
 use medulla_catalog_types::gramps_baseline_digest::GrampsBaselineDigest;
 use medulla_catalog_types::schema_context::{

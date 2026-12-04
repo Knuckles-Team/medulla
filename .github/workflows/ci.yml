@@ -333,12 +333,12 @@ jobs:
           echo "MEDULLA_SQLITE3=$sqlite3_bin" >> "$GITHUB_ENV"
       - name: Test (SQLite format differential conformance)
         env: *medulla-validation-compiler-cache-env
-        run: python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-sqlite-format --test differential --no-fail-fast
+        run: 'python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-sqlite-format --test integration differential:: --no-fail-fast'
       # DE7 (durable-execution-native.md): replay-determinism crash-and-reopen
       # proofs for medulla-jobs/medulla-statechart.
       - name: Test (replay-determinism — medulla-jobs/medulla-statechart crash-replay proofs, DE7)
         env: *medulla-validation-compiler-cache-env
-        run: python3 scripts/cargo_test_rescue.py cargo test -p medulla-jobs -p medulla-statechart --test replay_determinism --no-fail-fast
+        run: 'python3 scripts/cargo_test_rescue.py cargo test -p medulla-jobs -p medulla-statechart --test integration replay_determinism:: --no-fail-fast'
       - &medulla-locked-pytest
         name: Install locked pytest for generated-client checks
         run: uv pip install --python "$(command -v python3)" pytest==9.1.1 iniconfig==2.3.1 packaging==26.3 pluggy==1.7.0 pygments==2.21.0
@@ -376,7 +376,7 @@ jobs:
       # Preserve the original correctness suite, features and assertions.
       - name: Query-pipeline fuzz + chaos (medulla-plan)
         env: *medulla-validation-compiler-cache-env
-        run: python3 scripts/cargo_test_rescue.py cargo test -p medulla-plan --features "query,owl,text,timeseries,federation" --test fuzz_pipelines --no-fail-fast
+        run: 'python3 scripts/cargo_test_rescue.py cargo test -p medulla-plan --features "query,owl,text,timeseries,federation" --test integration fuzz_pipelines:: --no-fail-fast'
 
       - name: Report plan-fuzz compiler cache reuse
         if: always()
@@ -661,7 +661,7 @@ jobs:
         name: Provision pinned Whisper real-model fixture
         run: scripts/fetch_whisper_test_fixture.sh "$RUNNER_TEMP/medulla-whisper-test" >> "$GITHUB_ENV"
       - name: Test (Whisper real-model transcription and cancellation)
-        run: python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-asr-whisper --test real_transcription --no-fail-fast
+        run: 'python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-asr-whisper --test integration real_transcription:: --no-fail-fast'
 
   # Ontology composition tests. They live in the facade lib, whose full suite
   # (gates-facade) runs only on main, so a broken ontology could merge green.
@@ -731,7 +731,7 @@ jobs:
       - name: Test (raft cluster — consensus, placement, and multi-group unit tests)
         run: python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-engine -p medulla-raft -p medulla-raft-xshard -p medulla-server-consensus -p medulla-server-cluster-tests --features medulla-engine/cluster,medulla-engine/harness,medulla-engine/calvin --lib --no-fail-fast
       - name: Test (raft cluster — ack-lost commit retry reconciliation)
-        run: python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-engine --features cluster,harness,calvin --test txn_reconcile_ack_lost_retry --no-fail-fast
+        run: 'python3 scripts/cargo_test_rescue.py cargo test --locked -p medulla-engine --features cluster,harness,calvin --test integration txn_reconcile_ack_lost_retry:: --no-fail-fast'
 
   # ── EH-311: every workspace crate's own tests. `cargo test -p medulla-engine`
   # runs only the facade's targets, so before this job 109 of the workspace's 178

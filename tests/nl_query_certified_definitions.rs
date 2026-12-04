@@ -14,9 +14,8 @@
 //! same question.
 #![cfg(all(feature = "server", feature = "security", feature = "nl-query"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use std::sync::Arc;
 

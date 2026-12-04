@@ -1,6 +1,6 @@
 //! Behaviour of the deterministic kernels against closed forms.
 
-use crate::common::{assert_close, fnv1a64, level};
+use super::common::{assert_close, fnv1a64, level};
 use medulla_numeric::detkernel::kernels::{
     entropy, log_sigmoid, log_softmax, log_sum_exp, logit, normal_cdf, normal_sf, sigmoid, softmax,
     softplus,

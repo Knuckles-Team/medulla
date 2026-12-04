@@ -1,5 +1,6 @@
 [package]
 name = "medulla-server-api"
+autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
@@ -178,6 +179,11 @@ owl-dl = ["dep:medulla-rdf", "medulla-rdf/owl-dl", "medulla-reasoner/owl-dl", "o
 promql = ["dep:medulla-tsdb", "medulla-tsdb/promql", "medulla-store/promql", "blob", "obs", "query", "redb", "server", "text", "tsdb"]
 traces = ["dep:medulla-tsdb", "medulla-tsdb/traces", "medulla-store/traces", "blob", "obs", "query", "redb", "server", "text", "tsdb"]
 viz-columnstore = ["dep:medulla-viz-columnstore", "viz"]
+
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [dev-dependencies]
 medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["test-support"] }

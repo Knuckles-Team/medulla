@@ -7,11 +7,9 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_sql::{sql::exec_sql, sql::CancellationToken};
 use serde_json::json;
 
-#[path = "common/query_rows.rs"]
-mod query_rows;
+use crate::query_rows;
 
-#[path = "common/numeric_assertions.rs"]
-mod numeric_assertions;
+use crate::numeric_assertions;
 use numeric_assertions::{kmeans_labels, pca_diagonal_component};
 
 /// A 5-node graph whose nodes carry `x` (1..5) and `y = 2x` (2,4,6,8,10) numeric props,

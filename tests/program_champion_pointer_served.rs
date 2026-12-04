@@ -15,11 +15,7 @@
     feature = "security"
 ))]
 
-mod common;
-#[path = "common/program_job_support.rs"]
-mod program_job_support;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::program_job_support;
 
 use program_job_support::{champion_target, evaluated_journey, node_properties};
 

@@ -8,9 +8,8 @@
 
 #![cfg(feature = "redb")]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_core::process_exchange::bpmn_graph::bpmn_mutations;
 use medulla_core::process_exchange::bpmn_read::{parse_bpmn, BpmnLimits};

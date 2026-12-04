@@ -2,7 +2,7 @@
 //! (MEDULLA-TYPED-PACKS-R105.3).
 #![cfg(feature = "owl")]
 
-mod common;
+use crate::common;
 
 use common::{has_iri, parse_all, BFO, KG, RDFS};
 use medulla_rdf::oxrdf::{NamedNode, Term, Triple};

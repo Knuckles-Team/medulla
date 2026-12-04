@@ -1,5 +1,6 @@
 [package]
 name = "medulla-capabilities"
+autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
@@ -192,13 +193,10 @@ medulla-work-types = { path = "../medulla-work-types" }
 medulla-ingestion-types = { path = "../medulla-ingestion-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
 [[test]]
-name = "decision_ontology"
-required-features = ["contract-schema"]
-
-[[test]]
-name = "wire_vectors"
-required-features = ["contract-schema", "canonical-ledger"]
+name = "integration"
+path = "tests/integration.rs"
 
 [[example]]
 name = "emit_wire_vectors"

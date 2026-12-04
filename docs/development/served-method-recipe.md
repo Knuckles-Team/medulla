@@ -113,7 +113,7 @@ drives the real signed `dispatch` surface: a fresh state, `CreateGraph`, then th
   code inside `error_detail`.
 
 ```
-cargo test --locked --features "server,security,finance" --test finance_served_<topic>
+cargo test --locked --features "server,security,finance" --test integration finance_served_<topic>::
 ```
 
 ## 7. Spec text and commit

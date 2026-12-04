@@ -2,7 +2,7 @@
 //! (MEDULLA-CQ-XSRC-R008.2.1, MEDULLA-SUPPLY-VOCAB-R004.1).
 #![cfg(feature = "rdf")]
 
-mod common;
+use crate::common;
 
 use common::{has_iri, KG};
 use medulla_rdf::mapping::parse_turtle;

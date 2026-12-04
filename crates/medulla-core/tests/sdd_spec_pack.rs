@@ -3,7 +3,7 @@
 //! classes that each extend a core class, their properties, no `owl:imports` of
 //! the core document, and the `PACK_CLASS_UNROOTED` refusal.
 
-mod sdd_pack_support;
+use crate::sdd_pack_support;
 
 use medulla_core::ontology_codegen::refuse_modules_importing_core;
 use medulla_graph_core::graph::GraphSchemaSources;

@@ -5,9 +5,9 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::claim::write_receipt;
-use crate::latency_stats::{percentile, sorted};
-use crate::receipt_fields::{hardware_identity, refuse, RECEIPT_FIELD_MISSING};
+use super::claim::write_receipt;
+use super::latency_stats::{percentile, sorted};
+use super::receipt_fields::{hardware_identity, refuse, RECEIPT_FIELD_MISSING};
 
 /// The target recorded after the first nightly run is this multiple of the measured p99.
 pub const TARGET_P99_FACTOR: f64 = 1.2;

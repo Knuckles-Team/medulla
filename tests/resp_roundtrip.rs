@@ -10,9 +10,7 @@
 
 #![cfg(all(feature = "redis-wire", feature = "kv"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::test_support;
 
 use std::future::Future;
 use std::pin::Pin;

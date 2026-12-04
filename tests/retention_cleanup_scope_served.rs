@@ -5,9 +5,8 @@
 //! as `ACCESS_DENIED` from the policy row of the method, and the graph is unchanged.
 #![cfg(all(feature = "server", feature = "security", feature = "streaming"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_mutation_types::retention_cleanup::RetentionCleanupRunRequest;
 use medulla_protocol_types::protocol::{Method, Response};

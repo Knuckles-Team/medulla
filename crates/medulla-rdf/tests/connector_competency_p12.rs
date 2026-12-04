@@ -18,7 +18,7 @@
 //! are among the plan's 23 MISSING connectors with no assigned vocabulary.
 #![cfg(feature = "sparql")]
 
-mod common;
+use crate::common;
 
 use common::parse_all;
 use medulla_graph_core::graph::GraphCore;

@@ -302,13 +302,13 @@ pub fn evaluation_of(candidate_ref: &str, score: f64) -> EvaluationSummary {
 
 /// A server state over a private Redb persistence directory, the durable path
 /// every job store and graph write of the journey uses.
-pub fn redb_state(dir: &std::path::Path) -> crate::test_support::SharedState {
+pub fn redb_state(dir: &std::path::Path) -> super::test_support::SharedState {
     let dir = dir.to_string_lossy().into_owned();
     let persistence: Arc<dyn PersistenceBackend> =
         Arc::new(RedbBackend::open(dir.clone(), 64).expect("open persistence"));
-    crate::test_support::state_with(
+    super::test_support::state_with(
         SECRET,
-        crate::common::current_isolation(),
+        super::common::current_isolation(),
         Some(dir),
         Some(persistence),
     )
@@ -322,7 +322,7 @@ fn submit_request(id: u64, request: &OptimizationRequest) -> Request {
 }
 
 fn submit_request_bytes(id: u64, request_msgpack: Vec<u8>) -> Request {
-    crate::test_support::request(
+    super::test_support::request(
         SECRET,
         id,
         GRAPH,
@@ -352,11 +352,11 @@ fn submit_request_bytes(id: u64, request_msgpack: Vec<u8>) -> Request {
 /// Submit one program job whose request the server must refuse and return the
 /// refusal text (`<CODE>: <detail>`). A refused submit stores no job.
 pub async fn refused_submit(
-    state: &crate::test_support::SharedState,
+    state: &super::test_support::SharedState,
     id: u64,
     request: &OptimizationRequest,
 ) -> String {
-    let response = Box::pin(crate::test_support::dispatch(
+    let response = Box::pin(super::test_support::dispatch(
         state,
         submit_request(id, request),
     ))
@@ -369,11 +369,11 @@ pub async fn refused_submit(
 /// As [`refused_submit`] for a request the test encoded itself, such as one
 /// naming an optimizer the typed request cannot express.
 pub async fn refused_submit_bytes(
-    state: &crate::test_support::SharedState,
+    state: &super::test_support::SharedState,
     id: u64,
     request_msgpack: Vec<u8>,
 ) -> String {
-    let response = Box::pin(crate::test_support::dispatch(
+    let response = Box::pin(super::test_support::dispatch(
         state,
         submit_request_bytes(id, request_msgpack),
     ))
@@ -398,12 +398,12 @@ fn json_of(response: Response) -> serde_json::Value {
 /// Submit one program job, wait until the colocated executor claims, runs and
 /// publishes it, and return its status. `id` seeds this job's request ids.
 pub async fn run_program_job(
-    state: &crate::test_support::SharedState,
+    state: &super::test_support::SharedState,
     id: u64,
     request: &OptimizationRequest,
 ) -> serde_json::Value {
     let submitted = json_of(
-        Box::pin(crate::test_support::dispatch(
+        Box::pin(super::test_support::dispatch(
             state,
             submit_request(id, request),
         ))
@@ -416,9 +416,9 @@ pub async fn run_program_job(
         .to_string();
     for attempt in 1..=400 {
         let status = json_of(
-            Box::pin(crate::test_support::dispatch(
+            Box::pin(super::test_support::dispatch(
                 state,
-                crate::test_support::request(
+                super::test_support::request(
                     SECRET,
                     id + attempt,
                     GRAPH,
@@ -461,7 +461,7 @@ pub fn first_string_with_prefix(value: &serde_json::Value, prefix: &str) -> Opti
 /// The champion revision of the fixture program in the test tenant: the
 /// target of its governed pointer, absent until a `MovePointer` activates one
 /// (MEDULLA-DECISION-ENGINE-R805.8).
-pub async fn champion_target(state: &crate::test_support::SharedState) -> Option<String> {
+pub async fn champion_target(state: &super::test_support::SharedState) -> Option<String> {
     let store = medulla_persistence_records::agent_library::shared_agent_library(state)
         .await
         .expect("the agent library opens");
@@ -470,7 +470,7 @@ pub async fn champion_target(state: &crate::test_support::SharedState) -> Option
     };
     let (_, pointer) = medulla_persistence_records::decision_jobs::read_pointer(
         &store,
-        crate::common::TEST_TENANT,
+        super::common::TEST_TENANT,
         &subject.pointer_key(),
     )
     .expect("read the champion pointer");
@@ -478,13 +478,13 @@ pub async fn champion_target(state: &crate::test_support::SharedState) -> Option
 }
 
 pub async fn node_properties(
-    state: &crate::test_support::SharedState,
+    state: &super::test_support::SharedState,
     id: u64,
     node_id: &str,
 ) -> Option<serde_json::Value> {
-    let response = Box::pin(crate::test_support::dispatch(
+    let response = Box::pin(super::test_support::dispatch(
         state,
-        crate::test_support::request(
+        super::test_support::request(
             SECRET,
             id,
             GRAPH,
@@ -518,7 +518,7 @@ pub struct Journey {
 /// second carries that candidate's evaluation, reaches `Evaluated` and commits
 /// its revision. No champion pointer moves (MEDULLA-DECISION-ENGINE-R805.8).
 /// Returns the committed revision node.
-pub async fn evaluated_journey(state: &crate::test_support::SharedState) -> Journey {
+pub async fn evaluated_journey(state: &super::test_support::SharedState) -> Journey {
     let draft = run_program_job(state, 100, &program_request("draft", Vec::new())).await;
     let candidate = first_string_with_prefix(&draft, "eg:program_candidate:")
         .expect("the draft result names its candidate");
@@ -548,15 +548,15 @@ pub async fn evaluated_journey(state: &crate::test_support::SharedState) -> Jour
 
 /// Read `job_id`'s status as a caller of another tenant.
 pub async fn foreign_status(
-    state: &crate::test_support::SharedState,
+    state: &super::test_support::SharedState,
     id: u64,
     job_id: &str,
 ) -> Response {
-    let mut context = crate::common::context_for(crate::common::TEST_AGENT);
+    let mut context = super::common::context_for(super::common::TEST_AGENT);
     context.tenant = "tenant-foreign".to_string();
-    Box::pin(crate::test_support::dispatch(
+    Box::pin(super::test_support::dispatch(
         state,
-        crate::common::signed_request_with_context(
+        super::common::signed_request_with_context(
             SECRET,
             id,
             GRAPH,
@@ -586,11 +586,11 @@ pub fn score_source_request(label: &str) -> OptimizationRequest {
 
 fn scoped_request(state_secret: &str, id: u64, tenant: Option<&str>, method: Method) -> Request {
     match tenant {
-        None => crate::test_support::request(state_secret, id, GRAPH, method),
+        None => super::test_support::request(state_secret, id, GRAPH, method),
         Some(tenant) => {
-            let mut context = crate::common::context_for(crate::common::TEST_AGENT);
+            let mut context = super::common::context_for(super::common::TEST_AGENT);
             context.tenant = tenant.to_string();
-            crate::common::signed_request_with_context(state_secret, id, GRAPH, context, method)
+            super::common::signed_request_with_context(state_secret, id, GRAPH, context, method)
         }
     }
 }
@@ -598,13 +598,13 @@ fn scoped_request(state_secret: &str, id: u64, tenant: Option<&str>, method: Met
 /// Write one node as the fixture caller (`tenant` `None`) or as a caller of
 /// another tenant.
 pub async fn put_node_as(
-    state: &crate::test_support::SharedState,
+    state: &super::test_support::SharedState,
     id: u64,
     tenant: Option<&str>,
     node: &str,
     props: serde_json::Value,
 ) {
-    let response = Box::pin(crate::test_support::dispatch(
+    let response = Box::pin(super::test_support::dispatch(
         state,
         scoped_request(
             SECRET,
@@ -626,13 +626,13 @@ pub async fn put_node_as(
 
 /// Link `score` to the run it evaluates, as [`put_node_as`] writes.
 pub async fn link_score_run_as(
-    state: &crate::test_support::SharedState,
+    state: &super::test_support::SharedState,
     id: u64,
     tenant: Option<&str>,
     score: &str,
     run: &str,
 ) {
-    let response = Box::pin(crate::test_support::dispatch(
+    let response = Box::pin(super::test_support::dispatch(
         state,
         scoped_request(
             SECRET,
@@ -660,7 +660,7 @@ pub async fn link_score_run_as(
 /// a 1 to 5 range, graded by `grader` ("human", "model_judge", ...) in `split`
 /// ("train", "validation" or "test").
 pub async fn seed_score(
-    state: &crate::test_support::SharedState,
+    state: &super::test_support::SharedState,
     id: u64,
     tenant: Option<&str>,
     name: &str,

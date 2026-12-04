@@ -4,9 +4,8 @@
 //! cover, never another tenant's, with the total count only for `audit:operator`.
 #![cfg(all(feature = "server", feature = "security", feature = "query"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
 use serde_json::json;

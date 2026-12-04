@@ -10,7 +10,7 @@
 //! A separate deterministic proof below covers raw single-parent structural order using the
 //! exact branch that exposed the former adaptive-`SerialDriver` oracle as invalid.
 
-mod common;
+use crate::common;
 
 use common::*;
 use medulla_exec::dag::{PlanDag, PlanNode};

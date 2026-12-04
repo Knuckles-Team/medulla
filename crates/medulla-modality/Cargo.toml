@@ -1,5 +1,6 @@
 [package]
 name = "medulla-modality"
+autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
@@ -44,6 +45,11 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 # to the ~17 crates that depend on medulla-modality). `cargo build -p medulla-modality` and every
 # downstream crate are entirely unaffected; only `cargo test -p medulla-modality` pays the
 # cost of building the two pilots. See `tests/fleet_tck.rs` for the mechanism writeup.
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
 [dev-dependencies]
 rayon = "1.12"
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
