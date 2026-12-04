@@ -438,6 +438,7 @@ def _assert_short_runner_budget(workflow: Path, name: str, job: dict) -> None:
         ("ci.yml", "gates-ontology"): thirty_min,
         # Builds one small example binary and prints the required-runtime manifest.
         ("ci.yml", "required-runtime-manifest"): 15,
+        ("ci.yml", "pr-scope"): 10,
     }.get(
         (workflow.name, name), "${{ github.event_name == 'pull_request' && 10 || 60 }}"
     )
@@ -447,6 +448,7 @@ def _assert_short_runner_budget(workflow: Path, name: str, job: dict) -> None:
         ("ci.yml", "gates-storage"),
         ("ci.yml", "gates-ontology"),
         ("ci.yml", "required-runtime-manifest"),
+        ("ci.yml", "pr-scope"),
     }:
         assert job.get("timeout-minutes") == pr_scoped
     elif (workflow.name, name) == ("release.yml", "server-binary"):

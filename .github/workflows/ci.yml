@@ -1547,9 +1547,8 @@ jobs:
   pr-scope:
     name: PR scope
     if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    # The first step that runs cargo builds the xtask crate cold on a hosted runner; with dependencies at
-    # opt-level 1 that exceeded the old 5 minutes and cancelled the whole gate.
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 10 || 60 }}
+    # Classifying a diff builds the xtask crate: restored from the cache on a warm run, cold within minutes.
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -1589,6 +1588,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # The xtask crate and its dependencies, built once per lock and source digest (MEDULLA-CONTRACT-R075.5):
+      # every job below runs `cargo xtask`, and a cold build of it took longer than the old job limits.
+      - &ci-xtask-cache
+        name: Restore the xtask build
+        if: runner.environment != 'self-hosted'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target-isolated
+          key: xtask-${{ runner.os }}-${{ hashFiles('tools/xtask/**', 'Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}
       - name: Classify the diff
         id: scope
         if: steps.attest.outputs.attested != 'true'
@@ -1608,6 +1616,23 @@ jobs:
               echo "code=true" >> "$GITHUB_OUTPUT"
             fi
           fi
+
+      - name: Record the stage time
+        if: always()
+        env:
+          STARTED: ${{ steps.clock.outputs.started }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/stage-times"
+          printf '{"stage":"pr-scope","job":"pr-scope","seconds":%s,"status":"%s"}\n' "$(( $(date +%s) - STARTED ))" "$JOB_STATUS" >> "$RUNNER_TEMP/stage-times/pr-scope-0.jsonl"
+      - name: Upload the stage times
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stage-times-pr-scope-0
+          path: ${{ runner.temp }}/stage-times/
+          if-no-files-found: ignore
 
   # ── The pull-request and main-push gate (MEDULLA-CONTRACT-R053.7), split into four jobs that
   # run in parallel (MEDULLA-CONTRACT-R075.5): `ci-select` picks the affected crates, `ci-lint`
@@ -1674,6 +1699,7 @@ jobs:
             [ "$jobs" -ge 1 ] && echo "CARGO_BUILD_JOBS=$jobs" >> "$GITHUB_ENV" && echo "cargo build jobs: $jobs (cgroup CPU quota)"
           fi
           df -h "$root" | tail -1
+      - *ci-xtask-cache
       - *medulla-gates-python
       - name: Scope the diff (changed files, docs-only, affected crates)
         id: scope
@@ -1757,6 +1783,7 @@ jobs:
         name: Record the stage start
         run: echo "STAGE_T0=$(date +%s)" >> "$GITHUB_ENV"
       - *ci-warm-root
+      - *ci-xtask-cache
       - *medulla-gates-python
       - *ci-gates-scope
       # Spec-only means the shared classifier says spec and no workspace package
@@ -1900,6 +1927,7 @@ jobs:
           persist-credentials: false
       - *ci-stage-start
       - *ci-warm-root
+      - *ci-xtask-cache
       - *medulla-gates-python
       - name: Rust toolchain
         if: runner.environment != 'self-hosted'
@@ -1948,6 +1976,7 @@ jobs:
           persist-credentials: false
       - *ci-stage-start
       - *ci-warm-root
+      - *ci-xtask-cache
       - *medulla-gates-python
       - name: Rust toolchain
         if: runner.environment != 'self-hosted'
