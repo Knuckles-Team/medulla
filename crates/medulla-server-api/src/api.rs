@@ -5,8 +5,8 @@
 //! implementations are installed into [`registry::SeamRegistry`] by the server at startup.
 
 pub mod conflict_decider;
-pub mod entailment_authority;
 pub mod dispatch_support;
+pub mod entailment_authority;
 pub mod persistence;
 pub mod reentry;
 pub mod registry;

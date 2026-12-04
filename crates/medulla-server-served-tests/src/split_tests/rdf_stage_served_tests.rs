@@ -148,6 +148,28 @@ async fn each_oversized_body_refuses_with_the_limit_and_the_alternative() {
             Method::AddTriples {
                 turtle: over.clone(),
                 ntriples: String::new(),
+                nquads: String::new(),
+                trig: String::new(),
+            },
+        ),
+        (
+            "AddTriples",
+            "use RdfStageChunk",
+            Method::AddTriples {
+                turtle: String::new(),
+                ntriples: String::new(),
+                nquads: over.clone(),
+                trig: String::new(),
+            },
+        ),
+        (
+            "AddTriples",
+            "use RdfStageChunk",
+            Method::AddTriples {
+                turtle: String::new(),
+                ntriples: String::new(),
+                nquads: String::new(),
+                trig: over.clone(),
             },
         ),
         (

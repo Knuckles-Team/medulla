@@ -90,10 +90,16 @@ mod medulla_server_obs_telemetry_snapshot_tests;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 mod medulla_wire_wire_tests;
 mod neighborhood_tests;
-#[cfg(all(test, unix, feature = "redb", feature = "security", feature = "sparql-http"))]
-mod rdf_stage_served_tests;
 #[cfg(all(test, unix, feature = "redb", feature = "security"))]
 mod observability;
+#[cfg(all(
+    test,
+    unix,
+    feature = "redb",
+    feature = "security",
+    feature = "sparql-http"
+))]
+mod rdf_stage_served_tests;
 #[cfg(all(test, feature = "sparql", feature = "security", feature = "shacl"))]
 mod sparql_dataset_served_tests;
 #[cfg(all(

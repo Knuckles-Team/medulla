@@ -282,9 +282,14 @@ pub fn preflight_rdf_body_bound(method: &Method) -> Result<(), String> {
     };
     match method {
         #[cfg(feature = "rdf")]
-        Method::AddTriples { turtle, ntriples } => check_inline_body(
+        Method::AddTriples {
+            turtle,
+            ntriples,
+            nquads,
+            trig,
+        } => check_inline_body(
             "AddTriples",
-            turtle.len() + ntriples.len(),
+            turtle.len() + ntriples.len() + nquads.len() + trig.len(),
             STAGE_ALTERNATIVE,
         ),
         Method::ShaclValidate {

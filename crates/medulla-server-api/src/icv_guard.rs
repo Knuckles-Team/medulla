@@ -115,7 +115,7 @@ pub fn icv_violations(
             })
         })
         .collect();
-    records.sort_by(|a, b| b.seq.cmp(&a.seq));
+    records.sort_by_key(|r| std::cmp::Reverse(r.seq));
     records.truncate(limit);
     records
 }
