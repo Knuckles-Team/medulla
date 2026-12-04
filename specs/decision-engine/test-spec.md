@@ -1939,7 +1939,7 @@ Each entry names a test that does not exist yet, at its post-split path. The tes
 | `MEDULLA-DECISION-ENGINE-R701` | `crates/medulla-h-decide-family-tests/src/decide/stat_tests/failure_patterns_tests.rs::failures_cluster_and_gap_is_idempotent` (planned) | L3 |
 | `MEDULLA-DECISION-ENGINE-R701.1` | `crates/medulla-decision-statistical-types/src/failure_patterns.rs::tests::failure_types_round_trip_with_golden_vector` | L1 |
 | `MEDULLA-DECISION-ENGINE-R701.1` | `crates/medulla-h-decide-family-tests/src/decide/stat_tests/failure_patterns_tests.rs::failures_cluster_and_gap_is_idempotent` (planned) | L3 |
-| `MEDULLA-DECISION-ENGINE-R701.2` | `crates/medulla-epistemic/src/failure_patterns.rs::tests::cluster_is_linear_and_signatures_normalize` | L2 |
+| `MEDULLA-DECISION-ENGINE-R701.2` | `crates/medulla-epistemic/src/failure_patterns.rs::tests::cluster_is_linear_and_signatures_normalize` (functional); the 5 s clustering bound is enforced by `crates/medulla-epistemic/benches/failure_cluster.rs` | L2 |
 | `MEDULLA-DECISION-ENGINE-R701.2` | `crates/medulla-h-decide-family-tests/src/decide/stat_tests/failure_patterns_tests.rs::failures_cluster_and_gap_is_idempotent` | L3 |
 | `MEDULLA-DECISION-ENGINE-R701.3` | `crates/medulla-server-served-tests/src/split_tests/medulla_h_decide_failure_ingest_tests.rs::ingest_files_one_gap_per_topic` | L3 |
 | `MEDULLA-DECISION-ENGINE-R701.3` | `tests/decide/test_failure_patterns_served.py::test_ingest_served` | L4 |
