@@ -16,6 +16,7 @@ medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
 serde_json = "1.0"
 datafusion = { version = "54", default-features = false, optional = true, features = [
     "nested_expressions",

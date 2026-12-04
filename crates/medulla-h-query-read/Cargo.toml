@@ -33,6 +33,7 @@ medulla-index-types = { path = "../medulla-index-types" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-modality = { path = "../medulla-modality", optional = true }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
 medulla-persistence = { path = "../medulla-persistence" }
 medulla-plan = { path = "../medulla-plan", optional = true }
 medulla-protocol-types = { path = "../medulla-protocol-types" }

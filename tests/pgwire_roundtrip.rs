@@ -4187,7 +4187,7 @@ fn stamp_before_insert_machine() -> medulla_statechart::StatechartDef {
 async fn compat_matrix_entries_replay_over_pgwire() {
     use bytes::Bytes;
     use futures_util::{SinkExt, TryStreamExt};
-    use medulla_mutation_types::pg_operational_surface::{PgCompatibilityMatrix, SqlFormState};
+    use medulla_mutation_types_harness_metrics::pg_operational_surface::{PgCompatibilityMatrix, SqlFormState};
 
     const STATEMENTS: &str = include_str!("fixtures/sql_compat/statements.json");
     const REFUSED: [&str; 5] = [

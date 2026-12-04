@@ -40,6 +40,7 @@ medulla-result-types = { path = "../medulla-result-types" }
 medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-identity-types = { path = "../medulla-identity-types" }

@@ -1012,7 +1012,7 @@ components:
       - "crates/medulla-mutation-types/src/capacity_lease.rs"
       - "crates/medulla-protocol-types/src/change_envelope.rs"
       - "crates/medulla-mutation-types/src/commit_descriptor.rs"
-      - "crates/medulla-mutation-types/src/consensus.rs"
+      - "crates/medulla-mutation-types-harness-metrics/src/consensus.rs"
       - "crates/medulla-types-contract/src/contract"
       - "crates/medulla-types-contract/src/contract.rs"
       - "crates/medulla-agent-types/src/delegation.rs"

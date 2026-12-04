@@ -42,6 +42,7 @@ medulla-h-txn = { path = "../medulla-h-txn" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
 medulla-persistence = { path = "../medulla-persistence" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }
 medulla-store = { path = "../medulla-store" }

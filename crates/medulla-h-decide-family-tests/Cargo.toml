@@ -26,6 +26,7 @@ medulla-decision-knowledge-flag = { path = "../medulla-decision-knowledge-flag" 
 medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
 medulla-persistence = { path = "../medulla-persistence" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-server-api = { path = "../medulla-server-api" }

@@ -279,9 +279,9 @@ mod served {
         // pause steps is at least as good as the one without them.
         let without = super::ndcg(&super::ranked_ids(0), "c0-");
         let with = super::ndcg(&super::ranked_ids(2), "c0-");
-        let claim = medulla_mutation_types::benchmark_claim::BenchmarkClaim {
+        let claim = medulla_mutation_types_harness_metrics::benchmark_claim::BenchmarkClaim {
             comparison:
-                medulla_mutation_types::benchmark_claim::BenchmarkComparison::NdcgItemRecommendation,
+                medulla_mutation_types_harness_metrics::benchmark_claim::BenchmarkComparison::NdcgItemRecommendation,
             configuration:
                 "4 clusters of 6 items, top 6, 2 levels of 4 codes, 0 versus 2 pause steps"
                     .to_string(),

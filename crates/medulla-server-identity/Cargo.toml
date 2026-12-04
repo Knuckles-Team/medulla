@@ -23,6 +23,7 @@ medulla-identity-core-types-relations = { path = "../medulla-identity-core-types
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-server-api = { path = "../medulla-server-api" }
 medulla-types = { path = "../medulla-types" }

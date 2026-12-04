@@ -300,7 +300,7 @@ pub struct CapacityCellUpdateResult {
 pub struct CapacityThrottleRequest {
     pub schema_version: NativeControlSchemaVersion,
     pub cell_id: String,
-    pub sample: medulla_mutation_types::capacity_throttle::ErrorBudgetSample,
+    pub sample: medulla_mutation_types_harness_metrics::capacity_throttle::ErrorBudgetSample,
     /// Authority-owned: stamped by the engine, never trusted from a caller.
     pub now_ms: u64,
 }
@@ -324,7 +324,7 @@ impl CapacityThrottleRequest {
 pub struct CapacityThrottleResult {
     pub schema_version: NativeControlSchemaVersion,
     pub cell: CapacityCell,
-    pub action: medulla_mutation_types::capacity_throttle::ThrottleActionRecord,
+    pub action: medulla_mutation_types_harness_metrics::capacity_throttle::ThrottleActionRecord,
 }
 
 /// Expected conversation head for one newly admitted run. Revision zero creates

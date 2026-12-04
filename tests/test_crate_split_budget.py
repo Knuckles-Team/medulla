@@ -262,3 +262,37 @@ def test_identity_core_types_relations_split_is_within_budget() -> None:
         assert (new / "src" / name).exists(), f"{name} is missing from medulla-identity-core-types-relations"
     assert not (upper / "src" / "identity" / "segment.rs").exists()
     assert not (upper / "src" / "identity" / "denials.rs").exists()
+
+
+# spec: MEDULLA-CONTRACT-R074.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R074.3")
+def test_mutation_types_harness_metrics_split_is_within_budget() -> None:
+    """The harness metrics, governance change records, transaction coordination
+    and pg operational surface moved out of medulla-mutation-types into the
+    self-contained lower crate; both crates must be within the 15,000-line
+    budget and dependency-direction free."""
+    _assert_split(["medulla-mutation-types-harness-metrics", "medulla-mutation-types"], budget=15_000)
+    new = REPO / "crates" / "medulla-mutation-types-harness-metrics"
+    upper = REPO / "crates" / "medulla-mutation-types"
+    # No upward edge: the new crate never names the crate that held it.
+    assert 'medulla-mutation-types"' not in (new / "Cargo.toml").read_text()
+    for source in new.rglob("*.rs"):
+        assert "medulla_mutation_types::" not in source.read_text(), source
+    assert "medulla-mutation-types-harness-metrics" in (upper / "Cargo.toml").read_text()
+    # The moved paths are gone from the upper crate; the new crate owns them.
+    for name in [
+        "benchmark_claim.rs",
+        "consensus.rs",
+        "evolution_metrics.rs",
+        "governed_change.rs",
+        "governed_change/tests.rs",
+        "harness_metrics.rs",
+        "harness_session_search.rs",
+        "parent_transaction_machine.rs",
+        "participant_transaction_machine.rs",
+        "pg_operational_surface.rs",
+        "capacity_throttle.rs",
+        "capacity_throttle/tests.rs",
+    ]:
+        assert not (upper / "src" / name).exists(), f"{name} still sits in medulla-mutation-types"
+        assert (new / "src" / name).exists(), f"{name} is missing from medulla-mutation-types-harness-metrics"

@@ -37,7 +37,7 @@ pub async fn dispatch_service_control_methods(
                     cfg!(feature = "pgwire"),
                     cfg!(feature = "raft"),
                     Some(
-                        medulla_mutation_types::pg_operational_surface::PgCompatibilityMatrix::with_served_forms()
+                        medulla_mutation_types_harness_metrics::pg_operational_surface::PgCompatibilityMatrix::with_served_forms()
                             .digest(),
                     ),
                 ),
