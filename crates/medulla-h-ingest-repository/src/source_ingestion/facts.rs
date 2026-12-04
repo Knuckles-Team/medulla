@@ -192,6 +192,21 @@ pub fn extraction_groups(chunks: &[String]) -> BTreeMap<String, Vec<String>> {
     groups
 }
 
+/// The extraction jobs a document commit owes (MEDULLA-INGEST-WORKER-R921.4): the new chunks
+/// grouped by document when extraction on ingest is on and the tenant holds an admitted ontology,
+/// else none.
+pub fn extraction_plan(
+    enabled: bool,
+    ontology_admitted: bool,
+    chunks: &[String],
+) -> BTreeMap<String, Vec<String>> {
+    if enabled && ontology_admitted {
+        extraction_groups(chunks)
+    } else {
+        BTreeMap::new()
+    }
+}
+
 /// A chunk node's properties as the chunk a batch names.
 pub fn held_chunk(
     chunk_id: &str,
@@ -1242,6 +1257,18 @@ mod tests {
         }
     }
 
+    // spec: MEDULLA-INGEST-WORKER-R921.4
+    #[test]
+    fn extraction_is_owed_only_with_the_knob_on_and_an_admitted_ontology() {
+        let chunks = vec!["chunk:doc:a:0".to_string(), "chunk:doc:a:1".to_string()];
+        assert!(extraction_plan(false, true, &chunks).is_empty());
+        assert!(extraction_plan(true, false, &chunks).is_empty());
+        assert!(extraction_plan(true, true, &[]).is_empty());
+        let plan = extraction_plan(true, true, &chunks);
+        assert_eq!(plan["doc:a"], chunks);
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R921.4
     #[test]
     fn chunks_group_by_document_in_ordinal_order() {
         let chunks: Vec<String> = [

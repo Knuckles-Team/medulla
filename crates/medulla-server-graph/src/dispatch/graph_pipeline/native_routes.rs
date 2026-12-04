@@ -958,19 +958,21 @@ async fn route_source_ingestion_request(
 async fn extract_on_ingest(ctx: &GraphOpRouting<'_>, new_chunks: &[String]) {
     #[cfg(all(feature = "query", feature = "modality-serving"))]
     {
-        if new_chunks.is_empty()
-            || !medulla_server_api::knob_config::knobs().ingest_extract_on_ingest
-            || medulla_h_ingest_repository::source_ingestion::facts::ontology_inputs(
-                &ctx.core.schema_sources(),
-                None,
-            )
-            .is_err()
-        {
+        if new_chunks.is_empty() {
             return;
         }
+        let enabled = medulla_server_api::knob_config::knobs().ingest_extract_on_ingest;
         // One job per chunk, ids keyed on the document and the ordinal: a replay enqueues nothing new.
-        let by_document =
-            medulla_h_ingest_repository::source_ingestion::facts::extraction_groups(new_chunks);
+        let by_document = medulla_h_ingest_repository::source_ingestion::facts::extraction_plan(
+            enabled,
+            enabled
+                && medulla_h_ingest_repository::source_ingestion::facts::ontology_inputs(
+                    &ctx.core.schema_sources(),
+                    None,
+                )
+                .is_ok(),
+            new_chunks,
+        );
         for (document, chunks) in &by_document {
             for warning in
                 super::web_ingest::enqueue_extraction(*ctx, document, "ingest", chunks).await
