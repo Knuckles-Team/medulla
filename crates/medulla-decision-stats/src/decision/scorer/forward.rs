@@ -19,7 +19,7 @@ use medulla_decision_types::{
     decision::statistical::head::FeatureStandardisation,
 };
 
-use super::fixed::{add, dot, mul, saturate, softmax, to_q32, FRAC_BITS, ONE};
+use super::fixed::{add, dot, dot_strided, mul, rescale, saturate, softmax, to_q32, FRAC_BITS, ONE};
 use super::legal::{shortlist, LegalSet};
 use {
     medulla_decision_stats_records::decision::refusal::Refusal,
@@ -94,10 +94,7 @@ pub fn standardise(spec: &[FeatureStandardisation], row: &[i64]) -> Result<Vec<i
 /// `W^T h` for a `width x width` matrix stored input-major.
 fn project(matrix: &[i64], hidden: &[i64], width: usize) -> Vec<i64> {
     (0..width)
-        .map(|b| {
-            let column: Vec<i64> = (0..width).map(|a| matrix[a * width + b]).collect();
-            dot(hidden, &column)
-        })
+        .map(|b| dot_strided(hidden, &matrix[b..], 0, width))
         .collect()
 }
 
@@ -172,12 +169,7 @@ impl<'a> Scorer<'a> {
         let d = self.width;
         let p = self.params;
         let hidden: Vec<i64> = (0..d)
-            .map(|j| {
-                let column: Vec<i64> = (0..x.len())
-                    .map(|f| p.embed.as_slice()[f * d + j])
-                    .collect();
-                add(dot(x, &column), p.embed_bias.as_slice()[j]).max(0)
-            })
+            .map(|j| add(dot_strided(x, p.embed.as_slice(), j, d), p.embed_bias.as_slice()[j]).max(0))
             .collect();
         Token {
             option,
@@ -254,8 +246,11 @@ fn marker_logit(scorer: &Scorer, token: &Token, members: &[&Token]) -> i64 {
     );
     let context: Vec<i64> = (0..scorer.width)
         .map(|b| {
-            let column: Vec<i64> = members.iter().map(|other| other.value[b]).collect();
-            dot(&attention, &column)
+            let mut total: i128 = 0;
+            for (weight, other) in attention.iter().zip(members) {
+                total = total.saturating_add(i128::from(*weight) * i128::from(other.value[b]));
+            }
+            rescale(total)
         })
         .collect();
     let own = dot(scorer.params.self_weight.as_slice(), &token.hidden);
