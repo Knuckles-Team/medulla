@@ -103,6 +103,7 @@ from .world_view import (
     apply_overrides,
     build_world_envelope,
     derive_placements,
+    human_presence_id,
     read_world_envelope,
 )
 
@@ -203,6 +204,7 @@ __all__ = [
     "OverrideStore",
     "Placement",
     "WorldBuilding",
+    "human_presence_id",
     "WorldDistrict",
     "WorldEnvelope",
     "apply_overrides",
