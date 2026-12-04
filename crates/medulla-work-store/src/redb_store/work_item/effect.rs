@@ -11,7 +11,7 @@
 
 use super::*;
 use medulla_types_contract::contract::ServerErrorCode;
-use medulla_work_types::work_item_read::{
+use medulla_work_types_orchestration::work_item_read::{
     AdmittedRequestRecord, EffectPhase, EffectReceipt, EffectRecordKey, EffectWriteResult,
     MarkWorkItemEffectStartedRequest, RecordEffectReceiptRequest, SubmitAdmittedRequestRequest,
     WORK_ITEM_EFFECT_PHASE, WORK_ITEM_ROW_REVISION,
@@ -450,7 +450,7 @@ pub fn read_admitted_request(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_work_types::work_item_read::{EffectOutcome, ReceiptId};
+    use medulla_work_types_orchestration::work_item_read::{EffectOutcome, ReceiptId};
 
     fn claimed() -> serde_json::Map<String, serde_json::Value> {
         serde_json::json!({

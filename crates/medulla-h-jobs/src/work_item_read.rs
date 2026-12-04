@@ -20,7 +20,7 @@
 use medulla_persistence::AsRedb;
 use std::sync::Arc;
 
-use medulla_work_types::work_item_read::WorkItemListRequest;
+use medulla_work_types_orchestration::work_item_read::WorkItemListRequest;
 
 use medulla_protocol_types::protocol::Response;
 use medulla_protocol_types::protocol::ResultPayload;
@@ -65,7 +65,7 @@ pub enum WorkItemRead {
         work_item_id: String,
     },
     /// graph-os MEDULLA-5: one page of control leases.
-    ControlLeases(medulla_work_types::control_lease::ListControlLeasesRequest),
+    ControlLeases(medulla_work_types_orchestration::control_lease::ListControlLeasesRequest),
     /// graph-os MEDULLA-2: one native control lease.
     ControlLease {
         tenant: String,
@@ -77,11 +77,11 @@ pub enum WorkItemRead {
         gap_id: String,
     },
     /// EH-348: one page of Gaps.
-    Gaps(medulla_work_types::work_market::GapListRequest),
+    Gaps(medulla_work_types_orchestration::work_market::GapListRequest),
     /// MEDULLA-DURABLE-KERNEL-R820.3: the receipt of one attempt.
-    EffectReceipt(medulla_work_types::work_item_read::EffectRecordKey),
+    EffectReceipt(medulla_work_types_orchestration::work_item_read::EffectRecordKey),
     /// MEDULLA-DURABLE-KERNEL-R820.3: the admitted request of one attempt.
-    AdmittedRequest(medulla_work_types::work_item_read::EffectRecordKey),
+    AdmittedRequest(medulla_work_types_orchestration::work_item_read::EffectRecordKey),
     /// MEDULLA-DECISION-ENGINE-R133.7.3: one page of a stored recursive trace.
     /// `content_authorized` is whether the verified caller holds `trace:read-content`.
     TraceCritique {
@@ -135,7 +135,7 @@ pub async fn answer(
         limit,
     } = &read
     {
-        if let Err(invalid) = medulla_work_types::work_item_read::validate_work_item_transitions(
+        if let Err(invalid) = medulla_work_types_orchestration::work_item_read::validate_work_item_transitions(
             tenant,
             work_item_id,
             cursor.as_deref(),

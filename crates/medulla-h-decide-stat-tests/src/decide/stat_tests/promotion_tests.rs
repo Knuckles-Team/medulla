@@ -846,7 +846,7 @@ async fn harness_component_current_is_the_champion() {
     use medulla_decision_outcome_types::decision::revision_list::RevisionRow;
     use medulla_decision_policy_types::decision::statistical::retrieval_pointer::PointerTransition;
     use medulla_decision_types::decision::statistical::retrieval::PointerMovement;
-    use medulla_work_types::orchestration::{
+    use medulla_work_types_orchestration::orchestration::{
         register_version, HarnessComponentKind, HarnessComponentVersion,
     };
 
@@ -1018,7 +1018,7 @@ fn seed_harness_bundle(h: &Harness) -> (RevisionSubject, Vec<String>, GraphView)
     use super::harness_contrast_tests::{graph_view, BASELINE};
     use medulla_decision_outcome_types::decision::promotion::RevisionStage;
     use medulla_decision_outcome_types::decision::revision_list::RevisionRow;
-    use medulla_work_types::orchestration::improvement::{AdoptedHarness, HarnessContrast};
+    use medulla_work_types_orchestration::orchestration::improvement::{AdoptedHarness, HarnessContrast};
 
     let bundle = RevisionSubject::Definition {
         definition_kind: DefinitionKind::HarnessBundle,
@@ -1113,7 +1113,7 @@ async fn harness_definitions_promote_and_roll_back() {
         .map(|content| {
             format!(
                 "harness-component:comp:prompt:{}",
-                medulla_work_types::orchestration::HarnessComponentVersion::content_digest(content)
+                medulla_work_types_orchestration::orchestration::HarnessComponentVersion::content_digest(content)
             )
         })
         .collect();

@@ -1291,7 +1291,7 @@ pub async fn downtime_tick(state: SharedState) {
 /// served `ReclaimExpiredCapacity`; its tenant is the engine's own all-tenants marker.
 pub async fn capacity_sweep_tick(state: SharedState) {
     use medulla_kernel::kernel::persistence::ResidentProjectionHost;
-    use medulla_work_types::native_control::{
+    use medulla_work_types_orchestration::native_control::{
         CapacityReclaimRequest, NativeControlSchemaVersion, CAPACITY_SWEEP_ALL_TENANTS,
         MAX_CAPACITY_RECLAIM_BATCH,
     };

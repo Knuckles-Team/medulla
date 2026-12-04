@@ -30,7 +30,7 @@ use medulla_result_types::epistemic_operations::ResourceReservationStatusResult;
 use medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityMintRequest;
 use medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityResult;
 use medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityVerifyRequest;
-use medulla_work_types::native_control::CapacityStatusResult;
+use medulla_work_types_orchestration::native_control::CapacityStatusResult;
 // The sweep-scoped claim budget carrying DESIGN.md's per-tenant weighted round
 // robin between graphs. It is a kernel type, so the claim it parameterises is
 // gated on `redb` exactly like the two WorkItem-capability methods below: the
@@ -126,7 +126,7 @@ pub trait PersistenceBackend: Send + Sync {
     async fn read_capacity_status(
         &self,
         _graph_fname: &str,
-        _request: &medulla_work_types::native_control::CapacityStatusRequest,
+        _request: &medulla_work_types_orchestration::native_control::CapacityStatusRequest,
     ) -> Result<CapacityStatusResult, String> {
         Err("persistence backend does not support native capacity status".to_string())
     }
@@ -150,7 +150,7 @@ pub trait PersistenceBackend: Send + Sync {
         &self,
         _graph_fname: &str,
         _source_envelope: &str,
-    ) -> Result<Option<medulla_work_types::native_control::EnrichmentBudgetCheckpoint>, String>
+    ) -> Result<Option<medulla_work_types_orchestration::native_control::EnrichmentBudgetCheckpoint>, String>
     {
         Err("persistence backend does not support enrichment budget reads".to_string())
     }
@@ -173,7 +173,7 @@ pub trait PersistenceBackend: Send + Sync {
     async fn read_enrichment_budget_park(
         &self,
         _graph_fname: &str,
-    ) -> Result<Option<medulla_work_types::native_control::EnrichmentBudgetPark>, String> {
+    ) -> Result<Option<medulla_work_types_orchestration::native_control::EnrichmentBudgetPark>, String> {
         Err("persistence backend does not support enrichment park reads".to_string())
     }
 
@@ -195,7 +195,7 @@ pub trait PersistenceBackend: Send + Sync {
     async fn park_enrichment_budget(
         &self,
         _graph_fname: &str,
-        _park: medulla_work_types::native_control::EnrichmentBudgetPark,
+        _park: medulla_work_types_orchestration::native_control::EnrichmentBudgetPark,
     ) -> Result<(), String> {
         Err("persistence backend does not support enrichment budget parking".to_string())
     }

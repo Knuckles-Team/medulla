@@ -57,6 +57,7 @@ medulla-isolation = { path = "../medulla-isolation" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-cdc = { path = "../medulla-server-cdc" }
 medulla-server-auth = { path = "../medulla-server-auth" }

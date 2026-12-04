@@ -357,8 +357,8 @@ pub fn spec_proposal_statechart_def() -> StatechartDef {
 /// as `STATECHART_NO_TRANSITION`. Pure and deterministic.
 pub fn agent_instance_statechart_def() -> StatechartDef {
     use medulla_types_contract::transition_refused::{MachineEvent, MachineState};
-    use medulla_work_types::orchestration::agent_lifecycle_machine::AGENT_LIFECYCLE_MACHINE as MACHINE;
-    use medulla_work_types::orchestration::org::AGENT_INSTANCE_CHART;
+    use medulla_work_types_orchestration::orchestration::agent_lifecycle_machine::AGENT_LIFECYCLE_MACHINE as MACHINE;
+    use medulla_work_types_orchestration::orchestration::org::AGENT_INSTANCE_CHART;
     StatechartDef {
         name: AGENT_INSTANCE_CHART.to_string(),
         schema_version: 1,
@@ -473,7 +473,7 @@ mod tests {
     #[test]
     fn agent_instance_chart_matches_the_edge_table() {
         use medulla_types_contract::transition_refused::{MachineEvent, MachineState};
-        use medulla_work_types::orchestration::agent_lifecycle_machine::AGENT_LIFECYCLE_MACHINE;
+        use medulla_work_types_orchestration::orchestration::agent_lifecycle_machine::AGENT_LIFECYCLE_MACHINE;
         let chart = agent_instance_statechart_def();
         assert!(validate(&chart).is_ok(), "the chart is well formed");
         let machine = &AGENT_LIFECYCLE_MACHINE;

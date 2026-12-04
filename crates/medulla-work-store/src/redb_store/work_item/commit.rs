@@ -192,7 +192,7 @@ pub struct CommitWorkItemResultInput<'args, 'table, 'crypto> {
     pub now_ms: u64,
     pub outcome_extension:
         Option<&'args medulla_result_types::outcome_bundle::TerminalOutcomeExtension>,
-    pub run_completion: Option<&'args medulla_work_types::run_completion::RunCompletionInput>,
+    pub run_completion: Option<&'args medulla_work_types_orchestration::run_completion::RunCompletionInput>,
     pub batch_id: &'args str,
     pub nodes: &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str), &'static [u8]>,
     pub transitions:
@@ -305,7 +305,7 @@ pub fn apply_commit_work_item_result_row(
     record_outcome_refs(&mut props, committed_status, input.outcome_extension)?;
     if let Some(completion) = input.run_completion {
         use sha2::{Digest, Sha256};
-        let payload = medulla_work_types::run_completion::RunCompletionPayload {
+        let payload = medulla_work_types_orchestration::run_completion::RunCompletionPayload {
             completion: completion.clone(),
             tenant: input.tenant.into(),
             work_item_id: input.work_item_id.into(),
@@ -316,11 +316,11 @@ pub fn apply_commit_work_item_result_row(
         };
         let bytes = rmp_serde::to_vec_named(&payload).map_err(|e| e.to_string())?;
         props.insert(
-            medulla_work_types::run_completion::RUN_COMPLETION_BATCH.into(),
+            medulla_work_types_orchestration::run_completion::RUN_COMPLETION_BATCH.into(),
             input.batch_id.into(),
         );
         props.insert(
-            medulla_work_types::run_completion::RUN_COMPLETION_DIGEST.into(),
+            medulla_work_types_orchestration::run_completion::RUN_COMPLETION_DIGEST.into(),
             hex::encode(Sha256::digest(&bytes)).into(),
         );
     }
@@ -356,7 +356,7 @@ pub fn apply_commit_work_item_result_row(
                     committed_status,
                     receipt_nodes: &extension.receipt_nodes,
                     workflow: props
-                        .get(medulla_work_types::work_item_read::WORK_ITEM_ROW_WORKFLOW)
+                        .get(medulla_work_types_orchestration::work_item_read::WORK_ITEM_ROW_WORKFLOW)
                         .and_then(|value| serde_json::from_value(value.clone()).ok()),
                 },
                 input.nodes,
@@ -589,7 +589,7 @@ struct ReceiptRowsInput<'a> {
     committed_status: &'a str,
     receipt_nodes: &'a [medulla_result_types::outcome_bundle::ReceiptNode],
     /// The workflow the work item row recorded at submit (MEDULLA-TYPED-PACKS-R108.6).
-    workflow: Option<medulla_work_types::orchestration::workflows::WorkflowIdentity>,
+    workflow: Option<medulla_work_types_orchestration::orchestration::workflows::WorkflowIdentity>,
 }
 
 /// The property of a `RunTrace` receipt node that carries its [`RunTraceRecord`]
@@ -796,7 +796,7 @@ pub const RUN_TRACE_WORKFLOW_DIGEST: &str = "workflow_content_digest";
 fn stamp_run_trace(
     properties_msgpack: &[u8],
     tenant: &str,
-    workflow: Option<&medulla_work_types::orchestration::workflows::WorkflowIdentity>,
+    workflow: Option<&medulla_work_types_orchestration::orchestration::workflows::WorkflowIdentity>,
 ) -> Result<Vec<u8>, String> {
     let stamped = stamp_class(properties_msgpack, tenant, "RunTrace")?;
     let mut properties: std::collections::BTreeMap<String, serde_json::Value> =

@@ -1,13 +1,13 @@
 //! `GapTransition`, `GapSettle` and `WorkOfferPut`: row-local writes of one
 //! Gap. Each loads the tenant's Gap, applies the pure rule from
-//! [`medulla_work_types::work_market`], and writes the row only when the rule changed it
+//! [`medulla_work_types_orchestration::work_market`], and writes the row only when the rule changed it
 //! ([`rewrite_gap`] is the one load/apply/store shape they share).
 
 use medulla_protocol_types::{
     result_contract::coordination::GapSettle, result_contract::coordination::GapTransition,
     result_contract::coordination::WorkOfferPut,
 };
-use medulla_work_types::work_market::lifecycle::SettledWorkItem;
+use medulla_work_types_orchestration::work_market::lifecycle::SettledWorkItem;
 use medulla_work_types::{work_item_read::WorkItemView, work_item_read::WORK_ITEM_OUTCOME_REF};
 use medulla_work_types::{
     work_market::gap_row_key, work_market::GapSettleOutcome, work_market::GapSettled,

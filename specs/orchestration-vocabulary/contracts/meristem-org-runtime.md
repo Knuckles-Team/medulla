@@ -13,7 +13,7 @@ Meristem asks `Decide` with kind `recruit` for a role and moves instance state t
 
 ## Authoritative types
 
-`OrgChart`, `AgentTwin` and `AgentInstance` in `crates/medulla-work-types/src/orchestration/org.rs`; `TeamConfig` in `crates/medulla-work-types/src/orchestration/teams.rs`.
+`OrgChart`, `AgentTwin` and `AgentInstance` in `crates/medulla-work-types-orchestration/src/orchestration/org.rs`; `TeamConfig` in `crates/medulla-work-types-orchestration/src/orchestration/teams.rs`.
 
 ## Test vectors
 

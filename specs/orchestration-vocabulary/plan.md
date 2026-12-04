@@ -43,7 +43,7 @@ crates/medulla-h-graph-gateway/src/harness_admission.rs             existing: ru
 crates/medulla-h-query/src/query/                           existing: Uql; new run_views.rs, run_trace_export.rs, session_query.rs
 crates/medulla-h-decide/src/decide/                         existing: assemble.rs, candidates.rs, commit.rs; new family files
 crates/medulla-compute/src/assemble/                        existing: new topology_facts.rs and synthesis.rs
-crates/medulla-work-types/src/orchestration/                existing: mod.rs, improvement.rs; new definitions.rs, org.rs, teams.rs, capability_gap.rs, workflow_rdf.rs
+crates/medulla-work-types-orchestration/src/orchestration/                existing: mod.rs, improvement.rs; new definitions.rs, org.rs, teams.rs, capability_gap.rs, workflow_rdf.rs
 crates/medulla-result-types/src/outcome_bundle.rs           existing: StepRecord, step_digest, CodeWalkthrough
 crates/medulla-types/src/                                   new: harness_metrics.rs, harness_session.rs, run_observation.rs, durable_unit.rs, policy_document.rs, run_trace_export.rs
 crates/medulla-mutation-types/src/                          existing: harness_metrics.rs; new evolution_metrics.rs (R010.100)
@@ -101,7 +101,7 @@ One abstraction over process sources (owner, 2026-11-06). R014.9 adds the annota
 
 The seven design answers that bind every row:
 
-- **Owner.** Medulla: the orchestration ontology files and shapes, `crates/medulla-work-types/src/orchestration/` and the served admission path. Each term has one writer and a named reader.
+- **Owner.** Medulla: the orchestration ontology files and shapes, `crates/medulla-work-types-orchestration/src/orchestration/` and the served admission path. Each term has one writer and a named reader.
 - **Cohesion.** Step order reuses the one core `:precedes`. A definition, a harness component and a policy set each have one writer and become current only by a champion-pointer move; a measured fact is current as the `ModelProfile` component head.
 - **Dependency direction.** Handlers return the record and the mapper adds the code to the method set. Nothing imports a handler. The knowledge-scope check runs in the served handler because `medulla-persistence-records` cannot depend on `medulla-retrieval`.
 - **Interface depth.** Reads are UQL statements of `HARNESS_QUERIES` served by `Method::Uql`. Only reads with their own paging or write-side effects get a method (R804 to R807).

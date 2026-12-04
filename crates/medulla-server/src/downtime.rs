@@ -31,10 +31,10 @@ use medulla_rdf::sparql::{Binding, Dataset, Projection, QueryOutcome};
 use medulla_server_api::downtime::FOREGROUND_ACTIVITY;
 use medulla_server_api::state::ServerState;
 use medulla_server_ops::api::ingest::DowntimeJobRequest;
-use medulla_work_types::downtime::{
+use medulla_work_types_orchestration::downtime::{
     DowntimeSelected, DowntimeSelectionRecord, DowntimeSkipReason, DowntimeSkipped,
 };
-use medulla_work_types::native_control::{
+use medulla_work_types_orchestration::native_control::{
     CapacityAcquireRequest, CapacityAcquireResult, CapacityDecision, CapacityDemand,
     NativeControlSchemaVersion,
 };

@@ -41,7 +41,7 @@ pub fn supports_atomic_batch_rows(method: &Method) -> bool {
 ///
 /// Every native write of a WorkItem row goes through here, so this is the one
 /// place the row's revision advances: `props` leaves carrying
-/// `medulla_work_types::work_item_read::WORK_ITEM_ROW_REVISION` one past the revision it
+/// `medulla_work_types_orchestration::work_item_read::WORK_ITEM_ROW_REVISION` one past the revision it
 /// was read at (1 for a new row). `GetWorkItem`/`ListWorkItems` project it as
 /// the caller-visible `version`.
 ///
@@ -56,8 +56,8 @@ pub fn write_work_item_props(
     props: &mut serde_json::Map<String, serde_json::Value>,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
-    use medulla_work_types::native_control::WORK_ITEM_LIFECYCLE_REVISION;
-    use medulla_work_types::work_item_read::WORK_ITEM_ROW_REVISION;
+    use medulla_work_types_orchestration::native_control::WORK_ITEM_LIFECYCLE_REVISION;
+    use medulla_work_types_orchestration::work_item_read::WORK_ITEM_ROW_REVISION;
     let revision = property_u64(props, WORK_ITEM_ROW_REVISION).saturating_add(1);
     props.insert(
         WORK_ITEM_ROW_REVISION.into(),
@@ -106,7 +106,7 @@ fn append_work_item_transition(
     lifecycle_revision: u64,
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
-    use medulla_work_types::work_item_read::{
+    use medulla_work_types_orchestration::work_item_read::{
         WorkItemStatus, WorkItemTransitionEntry, WORK_ITEM_ROW_REVISION,
     };
     // A row that is not a WorkItem, or carries no status at all, has no lifecycle to record.

@@ -201,9 +201,9 @@ const MAX_PRECONDITION_IRI_BYTES: usize = 512;
 /// The JSON text of the preconditions a pattern is stored with, or `PARAMETER_INVALID` when
 /// there are too many or one is too long.
 fn preconditions_text(
-    preconditions: &[medulla_work_types::orchestration::definitions::PatternPrecondition],
+    preconditions: &[medulla_work_types_orchestration::orchestration::definitions::PatternPrecondition],
 ) -> Result<String, String> {
-    use medulla_work_types::orchestration::definitions::PatternPrecondition;
+    use medulla_work_types_orchestration::orchestration::definitions::PatternPrecondition;
     let too_long = preconditions.iter().any(|precondition| match precondition {
         PatternPrecondition::Capability(iri) | PatternPrecondition::Fact(iri) => {
             iri.chars().count() > MAX_PRECONDITION_IRI_BYTES
@@ -231,7 +231,7 @@ pub fn admit_compile(
     tenant: &str,
     process_iri: &str,
     expected_version: Option<u32>,
-    preconditions: &[medulla_work_types::orchestration::definitions::PatternPrecondition],
+    preconditions: &[medulla_work_types_orchestration::orchestration::definitions::PatternPrecondition],
 ) -> Result<Admitted<ProcessCompiled>, String> {
     let preconditions = preconditions_text(preconditions)?;
     let annotations = bpmn_kind_annotations().map_err(|error| {
@@ -295,7 +295,7 @@ pub fn admit_import(
     workflow: &CanonicalWorkflow,
     workflow_id: &str,
     expected_version: Option<u32>,
-    preconditions: &[medulla_work_types::orchestration::definitions::PatternPrecondition],
+    preconditions: &[medulla_work_types_orchestration::orchestration::definitions::PatternPrecondition],
 ) -> Result<Admitted<ProcessModelImported>, String> {
     let preconditions = preconditions_text(preconditions)?;
     let admitted =

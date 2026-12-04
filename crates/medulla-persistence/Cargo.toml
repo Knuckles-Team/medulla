@@ -54,6 +54,7 @@ medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-table-store = { path = "../medulla-table-store" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
 medulla-store-apply = { path = "../medulla-store-apply" }
 medulla-resource-store = { path = "../medulla-resource-store" }

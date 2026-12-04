@@ -7,7 +7,7 @@
 //! admits the Gap's WorkItem through [`apply_submit_work_item_rows`] in that
 //! transaction, so the pair commits together or not at all.
 //!
-//! What each write DOES to a Gap is decided by [`medulla_work_types::work_market`]; this
+//! What each write DOES to a Gap is decided by [`medulla_work_types_orchestration::work_market`]; this
 //! module only reads and writes rows.
 
 use medulla_work_types::{
@@ -124,7 +124,7 @@ fn store_gap(
     let key = gap_row_key(tenant, &gap.gap_id);
     let mut row = NodeRow::new();
     row.insert(
-        medulla_work_types::work_item_read::WORK_ITEM_ROW_REVISION.into(),
+        medulla_work_types_orchestration::work_item_read::WORK_ITEM_ROW_REVISION.into(),
         gap.revision.into(),
     );
     gap.to_row(tenant, &mut row)?;

@@ -253,49 +253,49 @@ macro_rules! __eg_method_chunk_0 {
     /// The native engine owns the cell epoch, fence, expiry, and idempotency
     /// rows; the request's owner digest is only an authenticated assertion.
     AcquireCapacity {
-        request: medulla_work_types::native_control::CapacityAcquireRequest,
+        request: medulla_work_types_orchestration::native_control::CapacityAcquireRequest,
     },
 
     /// Renew every named capacity lease in one all-or-nothing transaction.
     RenewCapacity {
-        request: medulla_work_types::native_control::CapacityLeaseMutationRequest,
+        request: medulla_work_types_orchestration::native_control::CapacityLeaseMutationRequest,
     },
 
     /// Release every named capacity lease in one all-or-nothing transaction.
     ReleaseCapacity {
-        request: medulla_work_types::native_control::CapacityLeaseMutationRequest,
+        request: medulla_work_types_orchestration::native_control::CapacityLeaseMutationRequest,
     },
 
     /// Move every named granted lease to running in one all-or-nothing transaction
     /// (MEDULLA-PLACEMENT-R786.7, edge B04).
     StartCapacity {
-        request: medulla_work_types::native_control::CapacityLeaseMutationRequest,
+        request: medulla_work_types_orchestration::native_control::CapacityLeaseMutationRequest,
     },
 
     /// Administratively take one capacity lease back (MEDULLA-PLACEMENT-R786.7, edges
     /// B10 to B12).
     RevokeCapacity {
-        request: medulla_work_types::native_control::CapacityRevokeRequest,
+        request: medulla_work_types_orchestration::native_control::CapacityRevokeRequest,
     },
 
     /// Reclaim a bounded page of expired capacity leases.
     ReclaimExpiredCapacity {
-        request: medulla_work_types::native_control::CapacityReclaimRequest,
+        request: medulla_work_types_orchestration::native_control::CapacityReclaimRequest,
     },
 
     /// Return bounded native cells/leases for reconciliation and status.
     ReconcileCapacity {
-        request: medulla_work_types::native_control::CapacityStatusRequest,
+        request: medulla_work_types_orchestration::native_control::CapacityStatusRequest,
     },
 
     /// Exact bounded native capacity read.
     CapacityStatus {
-        request: medulla_work_types::native_control::CapacityStatusRequest,
+        request: medulla_work_types_orchestration::native_control::CapacityStatusRequest,
     },
 
     /// Controller/admin CAS for a capacity cell epoch and resource dimension.
     UpdateCapacityCell {
-        request: medulla_work_types::native_control::CapacityCellUpdateRequest,
+        request: medulla_work_types_orchestration::native_control::CapacityCellUpdateRequest,
     },
 
     /// Error-budget adaptive throttling (EH-406): report one observation
@@ -303,12 +303,12 @@ macro_rules! __eg_method_chunk_0 {
     /// burst and gives it back only on recovery evidence, never above the
     /// declared capacity; the policy and the capacity stay operator-owned.
     ThrottleCapacityCell {
-        request: medulla_work_types::native_control::CapacityThrottleRequest,
+        request: medulla_work_types_orchestration::native_control::CapacityThrottleRequest,
     },
 
     /// Idempotent WorkItem admission and command-log append.
     SubmitWorkItem {
-        request: medulla_work_types::native_control::SubmitWorkItemRequest,
+        request: medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
     },
 
     /// Publish, retire, inspect, or reconcile one durable EG Agent Library
@@ -383,7 +383,7 @@ macro_rules! __eg_method_chunk_0 {
 
     /// Bounded all-or-nothing WorkItem admission batch.
     SubmitWorkItems {
-        request: medulla_work_types::native_control::SubmitWorkItemsRequest,
+        request: medulla_work_types_orchestration::native_control::SubmitWorkItemsRequest,
     },
 
     /// Mint an opaque native capability for the caller's currently-live
@@ -435,7 +435,7 @@ macro_rules! __eg_method_chunk_0 {
         #[serde(default)]
         outcome_extension: Option<Box<medulla_result_types::outcome_bundle::TerminalOutcomeExtension>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        run_completion: Option<Box<medulla_work_types::run_completion::RunCompletionInput>>,
+        run_completion: Option<Box<medulla_work_types_orchestration::run_completion::RunCompletionInput>>,
         #[serde(default)]
         error_ref: Option<String>,
         #[serde(default)]

@@ -26,6 +26,7 @@ schemars = { version = "1.2.3", optional = true }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-source-types = { path = "../medulla-source-types" }
 
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }

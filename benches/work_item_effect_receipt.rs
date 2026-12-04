@@ -19,7 +19,7 @@ use std::time::Instant;
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_work_types::work_item_read::{
+use medulla_work_types_orchestration::work_item_read::{
     EffectOutcome, EffectReceipt, ReceiptId, RecordEffectReceiptRequest,
 };
 

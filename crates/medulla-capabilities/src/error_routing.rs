@@ -10,7 +10,7 @@ use medulla_decision_statistical_types::decision::statistical::errors::Statistic
 use medulla_decision_statistical_types::decision::DecisionErrorCode;
 use medulla_decision_types::decision::harness_contrast::HarnessContrastErrorCode;
 use medulla_types_contract::contract::{EngineErrorCode, ServerErrorCode, UqlCode};
-use medulla_work_types::orchestration::HarnessVocabularyErrorCode;
+use medulla_work_types_orchestration::orchestration::HarnessVocabularyErrorCode;
 
 use crate::MethodDescriptor;
 

@@ -235,7 +235,7 @@ impl Served {
     async fn lease(
         &self,
         lease_id: &str,
-    ) -> Option<medulla_work_types::control_lease::ControlLeaseView> {
+    ) -> Option<medulla_work_types_orchestration::control_lease::ControlLeaseView> {
         let response = self
             .call(
                 GRAPH,

@@ -4,7 +4,7 @@
 //! (`ARBORA-CAPACITY-R754`) replays the same file in its own tests.
 
 use medulla_protocol_types::protocol::Method;
-use medulla_work_types::native_control::{
+use medulla_work_types_orchestration::native_control::{
     CapacityAcquireResult, CapacityMutationResult, CapacityStatusResult,
 };
 use serde_json::Value;

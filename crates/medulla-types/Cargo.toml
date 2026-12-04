@@ -239,6 +239,7 @@ medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [dev-dependencies]
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-identity-types = { path = "../medulla-identity-types", features = ["test-support"] }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }

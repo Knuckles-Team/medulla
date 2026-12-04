@@ -102,7 +102,7 @@ fn sample_hook(reference: &str) -> Option<Value> {
             .expect("a fixed native identity"),
         ),
         "ReceiptId" => serde_json::to_value(
-            medulla_work_types::work_item_read::ReceiptId::parse(&format!(
+            medulla_work_types_orchestration::work_item_read::ReceiptId::parse(&format!(
                 "sha256:{}",
                 "0".repeat(64)
             ))

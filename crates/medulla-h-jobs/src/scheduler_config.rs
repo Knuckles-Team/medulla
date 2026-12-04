@@ -127,8 +127,8 @@ pub fn selection_page(
     core: &medulla_graph_core::graph::GraphCore,
     after: Option<&str>,
     limit: usize,
-) -> medulla_work_types::downtime::DowntimeSelections {
-    use medulla_work_types::downtime::{
+) -> medulla_work_types_orchestration::downtime::DowntimeSelections {
+    use medulla_work_types_orchestration::downtime::{
         DowntimeSelected, DowntimeSelectionRecord, DowntimeSelections, DowntimeSkipReason,
         DowntimeSkipped,
     };

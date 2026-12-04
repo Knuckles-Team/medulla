@@ -7,8 +7,8 @@ use medulla_work_store::{
     redb_store::work_item::test_shard::with_node_rows,
     redb_store::work_item::test_shard::with_write, redb_store::work_item::test_shard::GRAPH,
 };
-use medulla_work_types::native_control::SubmitWorkItemRequest;
-use medulla_work_types::work_item_read::RUN_ADMISSION_REQUEST as ADMISSION_REQUEST;
+use medulla_work_types_orchestration::native_control::SubmitWorkItemRequest;
+use medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST as ADMISSION_REQUEST;
 
 type Row = serde_json::Map<String, serde_json::Value>;
 
@@ -31,7 +31,7 @@ fn read(
     tenant: &str,
     run: &str,
     actor: &str,
-) -> Result<Option<medulla_work_types::work_item_read::RunWorkItemView>, String> {
+) -> Result<Option<medulla_work_types_orchestration::work_item_read::RunWorkItemView>, String> {
     read_admission(shard, GRAPH, tenant, run, actor, DurableCrypto::none())
 }
 
@@ -263,7 +263,7 @@ fn ordinary_completion_binding_corruption_is_not_legacy_unavailability() {
         .is_none());
     change(&temp.shard, &id, "corrupt", |row| {
         row.insert(
-            medulla_work_types::run_completion::RUN_COMPLETION_BATCH.into(),
+            medulla_work_types_orchestration::run_completion::RUN_COMPLETION_BATCH.into(),
             "missing".into(),
         );
     });
@@ -280,7 +280,7 @@ fn ordinary_completion_binding_corruption_is_not_legacy_unavailability() {
 #[cfg(feature = "redb")]
 #[test]
 fn ordinary_completion_projection_requires_exact_committed_payload() {
-    use medulla_work_types::run_completion::*;
+    use medulla_work_types_orchestration::run_completion::*;
     use sha2::{Digest, Sha256};
     let temp = open("completion-project");
     let id = admit(&temp.shard);
@@ -366,7 +366,7 @@ fn ordinary_completion_native_fence_and_terminal_noop_preserve_binding() {
         epistemic_operations::ClaimWorkItemRequestSchemaVersion,
         epistemic_operations::ClaimWorkItemResult,
     };
-    use medulla_work_types::run_completion::*;
+    use medulla_work_types_orchestration::run_completion::*;
 
     let path = medulla_store::redb_store::temp_path("medulla-completion", "native-fence");
     let shard = Shard::open(&path).unwrap();
@@ -499,7 +499,7 @@ fn ordinary_completion_native_ledger_outbox_restart_atomicity() {
     use medulla_server_api::batch_compile::compile_methods;
     use medulla_server_api::batch_compile::principal_fingerprint;
     use medulla_server_api::batch_compile::CompileBatch;
-    use medulla_work_types::run_completion::*;
+    use medulla_work_types_orchestration::run_completion::*;
     let compile = |shard: &Shard, tag: &str, method: Method, now| {
         compile_methods(
             CompileBatch {
@@ -785,7 +785,7 @@ fn completion_method(
     fencing_token: u64,
     outcome: &str,
     result_ref: Option<String>,
-    usage: Option<medulla_work_types::run_completion::RunUsage>,
+    usage: Option<medulla_work_types_orchestration::run_completion::RunUsage>,
 ) -> Method {
     Method::CommitWorkItemResult {
         tenant: "tenant".into(),
@@ -801,7 +801,7 @@ fn completion_method(
         now_ms: 3000,
         outcome_extension: None,
         run_completion: Some(Box::new(
-            medulla_work_types::run_completion::RunCompletionInput {
+            medulla_work_types_orchestration::run_completion::RunCompletionInput {
                 schema_version: 1,
                 run_id: "run".into(),
                 usage,
@@ -830,7 +830,7 @@ fn session_summary(
 fn assert_session_measurements(
     shard: &Shard,
     owner: &str,
-    usage: &medulla_work_types::run_completion::RunUsage,
+    usage: &medulla_work_types_orchestration::run_completion::RunUsage,
 ) -> medulla_work_types::run_usage::SessionUsage {
     let result = session_summary(shard, "tenant", owner, "context").unwrap();
     let expected: std::collections::BTreeMap<String, u64> =
@@ -888,11 +888,11 @@ fn session_inventory_uses_original_context_and_marks_missing_admission_partial()
     );
     change(&temp.shard, &id, "corrupt-completion", |row| {
         row.insert(
-            medulla_work_types::run_completion::RUN_COMPLETION_BATCH.into(),
+            medulla_work_types_orchestration::run_completion::RUN_COMPLETION_BATCH.into(),
             "absent".into(),
         );
         row.insert(
-            medulla_work_types::run_completion::RUN_COMPLETION_DIGEST.into(),
+            medulla_work_types_orchestration::run_completion::RUN_COMPLETION_DIGEST.into(),
             "forged".into(),
         );
     });

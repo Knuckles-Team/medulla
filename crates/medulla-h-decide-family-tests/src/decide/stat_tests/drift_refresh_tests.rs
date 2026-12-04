@@ -20,7 +20,7 @@ use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::Method;
 use medulla_retrieval::discover_signals::{discover_signals, WrittenVector};
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_work_types::native_control::{CapacityCellUpdateRequest, NativeControlSchemaVersion};
+use medulla_work_types_orchestration::native_control::{CapacityCellUpdateRequest, NativeControlSchemaVersion};
 use {
     medulla_decision_policy_types::decision::statistical::retrieval_drift::drift_refresh_receipt_node_id,
     medulla_decision_policy_types::decision::statistical::retrieval_drift::shard_generation_node_id,

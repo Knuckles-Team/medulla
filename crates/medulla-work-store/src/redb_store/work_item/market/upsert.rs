@@ -15,7 +15,7 @@ use medulla_result_types::{
     epistemic_operations::RequestContext, epistemic_operations::RequestContextAuthenticationMethod,
     epistemic_operations::RequestContextSchemaVersion,
 };
-use medulla_work_types::work_market::gap::GapMerge;
+use medulla_work_types_orchestration::work_market::gap::GapMerge;
 use medulla_work_types::{
     native_control::NativeControlSchemaVersion, native_control::SubmitWorkItemRequest,
 };

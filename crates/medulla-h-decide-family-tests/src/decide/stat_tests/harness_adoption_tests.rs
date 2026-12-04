@@ -14,10 +14,10 @@ use medulla_decision_types::decision::statistical::log::{
 };
 use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
 use medulla_types_contract::contract::BoundedVec;
-use medulla_work_types::orchestration::improvement::{
+use medulla_work_types_orchestration::orchestration::improvement::{
     AdoptedHarness, HarnessContrast, HarnessLesson, ImprovementLibraryRefusal,
 };
-use medulla_work_types::orchestration::HarnessComponentKind;
+use medulla_work_types_orchestration::orchestration::HarnessComponentKind;
 
 use medulla_h_decide_stat_tests::decide::stat_tests::log_tests::log_op;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;

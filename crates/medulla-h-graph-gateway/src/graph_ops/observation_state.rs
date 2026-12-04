@@ -19,7 +19,7 @@ use medulla_kernel::kernel::dispatch_support::authoritative_now_ms;
 use medulla_protocol_types::result_contract::coordination::{
     ObservationStateGet, ObservationStatePut,
 };
-use medulla_work_types::observation_state::{
+use medulla_work_types_orchestration::observation_state::{
     ObservationInput, ObservationKey, ObservationRecord, ObservationStateOp,
 };
 

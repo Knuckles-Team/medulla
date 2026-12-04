@@ -14,7 +14,7 @@ use medulla_mutation_types::capacity_lease::{
 };
 use medulla_protocol_types::protocol::{Method, Response};
 use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_work_types::native_control::{
+use medulla_work_types_orchestration::native_control::{
     CapacityAcquireRequest, CapacityAcquireResult, CapacityCellUpdateRequest, CapacityDemand,
     CapacityLeaseFence, CapacityLeaseMutationRequest, CapacityMutationResult,
     CapacityReclaimRequest, CapacityReclaimResult, CapacityRevokeRequest, CapacityStatusRequest,

@@ -33,11 +33,11 @@ fn history(row: &Row, head_reference: Option<&str>) -> Result<Vec<String>, Strin
 }
 
 fn admitted_context(row: &Row, graph: &str, tenant: &str, run_id: &str, context_id: &str) -> bool {
-    let Some(value) = row.get(medulla_work_types::work_item_read::RUN_ADMISSION_REQUEST) else {
+    let Some(value) = row.get(medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST) else {
         return false;
     };
     let Ok(admission) = serde_json::from_value::<
-        medulla_work_types::native_control::SubmitWorkItemRequest,
+        medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
     >(value.clone()) else {
         return false;
     };
@@ -49,7 +49,7 @@ fn admitted_context(row: &Row, graph: &str, tenant: &str, run_id: &str, context_
 }
 
 fn admission_context_matches(
-    admission: &medulla_work_types::native_control::SubmitWorkItemRequest,
+    admission: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
     context_id: &str,
 ) -> bool {
     let legacy = admission.metadata.get("a2a_context_id");
@@ -444,7 +444,7 @@ pub fn read_current(
         .ok_or("checkpoint snapshot is missing")?;
     let stored: StoredCheckpoint = decode_durable(&crypto.unseal(bytes.value())?)?;
     verify_stored(&stored, request, actor, revision, &digest)?;
-    let work_item = medulla_work_types::work_item_read::WorkItemView::from_tenant_row(
+    let work_item = medulla_work_types_orchestration::work_item_read::WorkItemView::from_tenant_row(
         &request.work_item_id,
         &row,
         &request.tenant,

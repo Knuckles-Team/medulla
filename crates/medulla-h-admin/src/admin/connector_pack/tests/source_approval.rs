@@ -1139,7 +1139,7 @@ async fn issue_source_query(
     key: &str,
     expires_in_ms: u64,
 ) -> medulla_result_types::source_query::ApprovedSourceQuery {
-    let issued: medulla_work_types::source_query_approval::SourceQueryApprovalIssued = ok(
+    let issued: medulla_work_types_orchestration::source_query_approval::SourceQueryApprovalIssued = ok(
         "ApproveSourceQuery",
         served
             .call_as(
@@ -1148,7 +1148,7 @@ async fn issue_source_query(
                 key,
                 medulla_protocol_types::protocol::Method::ApproveSourceQuery {
                     request: Box::new(
-                        medulla_work_types::source_query_approval::ApproveSourceQueryRequest {
+                        medulla_work_types_orchestration::source_query_approval::ApproveSourceQueryRequest {
                             tenant: TENANT.into(),
                             query: source_query(approved, expires_in_ms),
                             admission: None,
@@ -1161,7 +1161,7 @@ async fn issue_source_query(
     );
     assert_eq!(
         issued.outcome,
-        medulla_work_types::control_lease::ControlLeaseIssueOutcome::Issued
+        medulla_work_types_orchestration::control_lease::ControlLeaseIssueOutcome::Issued
     );
     issued
         .approved
@@ -1213,11 +1213,11 @@ async fn revoke_source_query(served: &Served, approval_id: &str, revision: u64, 
             .call(
                 key,
                 medulla_protocol_types::protocol::Method::TransitionControlLease {
-                    request: medulla_work_types::control_lease::TransitionControlLeaseRequest {
+                    request: medulla_work_types_orchestration::control_lease::TransitionControlLeaseRequest {
                         tenant: TENANT.into(),
                         lease_id: approval_id.to_string(),
                         expected_revision: revision,
-                        to: medulla_work_types::control_lease::ControlLeaseTarget::Revoked,
+                        to: medulla_work_types_orchestration::control_lease::ControlLeaseTarget::Revoked,
                         decided_by: String::new(),
                         pending_call_consumption: None,
                         idempotency_key: key.to_string(),
@@ -1438,7 +1438,7 @@ async fn real_dispatch_issues_and_verifies_approval() {
             "r085-dispatch:no-scope",
             medulla_protocol_types::protocol::Method::ApproveSourceQuery {
                 request: Box::new(
-                    medulla_work_types::source_query_approval::ApproveSourceQueryRequest {
+                    medulla_work_types_orchestration::source_query_approval::ApproveSourceQueryRequest {
                         tenant: TENANT.into(),
                         query: source_query(&source, 60_000),
                         admission: None,
@@ -1474,7 +1474,7 @@ async fn real_dispatch_issues_and_verifies_approval() {
     };
     let method = medulla_protocol_types::protocol::Method::ApproveSourceQuery {
         request: Box::new(
-            medulla_work_types::source_query_approval::ApproveSourceQueryRequest {
+            medulla_work_types_orchestration::source_query_approval::ApproveSourceQueryRequest {
                 tenant: TENANT.into(),
                 query: source_query(&source, 60_000),
                 admission: None,

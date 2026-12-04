@@ -27,6 +27,7 @@ medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-ann = { path = "../medulla-ann", optional = true }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]

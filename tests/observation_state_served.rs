@@ -10,7 +10,7 @@ mod test_support;
 
 use medulla_kernel::kernel::dispatch_support::authoritative_now_ms;
 use medulla_protocol_types::protocol::{Method, Request, Response, ResultPayload};
-use medulla_work_types::observation_state::{
+use medulla_work_types_orchestration::observation_state::{
     ObservationInput, ObservationKey, ObservationRecord, ObservationStateOp,
 };
 

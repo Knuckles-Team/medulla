@@ -15,8 +15,8 @@ use medulla_result_types::epistemic_operations::{ClaimWorkItemRequest, ClaimWork
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::Nonce;
-use medulla_work_types::native_control::{SubmitWorkItemRequest, SubmitWorkItemResult};
-use medulla_work_types::run_completion::{PhaseTiming, RunCompletionInput, TimingPhase};
+use medulla_work_types_orchestration::native_control::{SubmitWorkItemRequest, SubmitWorkItemResult};
+use medulla_work_types_orchestration::run_completion::{PhaseTiming, RunCompletionInput, TimingPhase};
 use medulla_work_types::run_usage::{SessionTimingRecord, SessionUsage};
 use serde::de::DeserializeOwned;
 use tokio::sync::RwLock;

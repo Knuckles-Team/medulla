@@ -1120,9 +1120,9 @@ async fn handle_resume(
 pub fn observe_downtime_job(
     persist_dir: Option<&str>,
     job_id: &str,
-) -> Option<medulla_work_types::downtime::DowntimeJobObservation> {
+) -> Option<medulla_work_types_orchestration::downtime::DowntimeJobObservation> {
     use medulla_jobs::model::JobState;
-    use medulla_work_types::downtime::{DowntimeJobObservation, DowntimeJobState};
+    use medulla_work_types_orchestration::downtime::{DowntimeJobObservation, DowntimeJobState};
 
     let store = core::job_store(persist_dir).ok()?;
     let job = store.get(job_id).ok()?;

@@ -10,11 +10,11 @@ use std::collections::BTreeSet;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_types_contract::contract::BoundedVec;
-use medulla_work_types::orchestration::org::{
+use medulla_work_types_orchestration::orchestration::org::{
     AgentTwin, EmployeeSpec, RoleSpec, AGENT_INSTANCE_CHART,
 };
-use medulla_work_types::work_market::selection::{MarketFacts, OfferExclusion};
-use medulla_work_types::work_market::{
+use medulla_work_types_orchestration::work_market::selection::{MarketFacts, OfferExclusion};
+use medulla_work_types_orchestration::work_market::{
     BlastRadius, GapEvidenceInput, GapUpsertRequest, GapView, GapWorkSpec, WorkOffer, WorkOfferView,
 };
 use {

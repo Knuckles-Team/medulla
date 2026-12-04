@@ -776,7 +776,7 @@ fn rbac_elevation_machine_classes_extend_core() {
 // spec: MEDULLA-PLACEMENT-R782.2
 #[test]
 fn control_lease_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_work_types::control_lease::CONTROL_LEASE_MACHINE);
+    sm::assert_matches(&medulla_work_types_orchestration::control_lease::CONTROL_LEASE_MACHINE);
 }
 // spec: MEDULLA-PLACEMENT-R782.2
 #[test]
@@ -968,7 +968,7 @@ fn incident_record_machine_classes_extend_core() {
 #[test]
 fn agent_lifecycle_machine_matches_edge_table() {
     sm::assert_matches(
-        &medulla_work_types::orchestration::agent_lifecycle_machine::AGENT_LIFECYCLE_MACHINE,
+        &medulla_work_types_orchestration::orchestration::agent_lifecycle_machine::AGENT_LIFECYCLE_MACHINE,
     );
 }
 // spec: MEDULLA-ORCH-VOCAB-R815.2
@@ -980,7 +980,7 @@ fn agent_lifecycle_machine_classes_extend_core() {
 // spec: MEDULLA-ORCH-VOCAB-R815.4
 #[test]
 fn gap_view_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_work_types::work_market::gap_machine::GAP_VIEW_MACHINE);
+    sm::assert_matches(&medulla_work_types_orchestration::work_market::gap_machine::GAP_VIEW_MACHINE);
 }
 // spec: MEDULLA-ORCH-VOCAB-R815.4
 #[test]
@@ -1002,7 +1002,7 @@ fn incident_machine_classes_extend_core() {
 // spec: MEDULLA-ORCH-VOCAB-R815.9
 #[test]
 fn workflow_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_work_types::orchestration::workflow_machine::WORKFLOW_MACHINE);
+    sm::assert_matches(&medulla_work_types_orchestration::orchestration::workflow_machine::WORKFLOW_MACHINE);
 }
 // spec: MEDULLA-ORCH-VOCAB-R815.9
 #[test]

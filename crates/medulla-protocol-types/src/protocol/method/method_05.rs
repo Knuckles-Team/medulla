@@ -636,7 +636,7 @@ $($variants)*
     /// source-approval receipt, a candidate reference that admission re-verifies; apply
     /// ignores it. The lease grant holds digests only, never SQL text or parameters.
     ApproveSourceQuery {
-        request: Box<medulla_work_types::source_query_approval::ApproveSourceQueryRequest>,
+        request: Box<medulla_work_types_orchestration::source_query_approval::ApproveSourceQueryRequest>,
         source_approval: Box<medulla_catalog_types::connector_pack::ConnectorPackSourceApprovalResult>,
     },
 

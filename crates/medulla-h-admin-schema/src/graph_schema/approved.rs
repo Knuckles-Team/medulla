@@ -320,7 +320,7 @@ async fn read_lease(
     ctx: &MutationCtx<'_>,
     tenant_id: &str,
     lease_id: &str,
-) -> Result<Option<medulla_work_types::control_lease::ControlLeaseView>, String> {
+) -> Result<Option<medulla_work_types_orchestration::control_lease::ControlLeaseView>, String> {
     let backend = ctx
         .persistence
         .and_then(|backend| backend.as_redb())
@@ -341,7 +341,7 @@ async fn read_lease(
     _ctx: &MutationCtx<'_>,
     _tenant_id: &str,
     _lease_id: &str,
-) -> Result<Option<medulla_work_types::control_lease::ControlLeaseView>, String> {
+) -> Result<Option<medulla_work_types_orchestration::control_lease::ControlLeaseView>, String> {
     Err(approval_store_unavailable())
 }
 
@@ -557,7 +557,7 @@ fn is_control_lease(properties: &[u8]) -> bool {
                 .get("node_type")
                 .and_then(serde_json::Value::as_str)
                 .map(|node_type| {
-                    node_type == medulla_work_types::control_lease::CONTROL_LEASE_NODE_TYPE
+                    node_type == medulla_work_types_orchestration::control_lease::CONTROL_LEASE_NODE_TYPE
                 })
         })
         .unwrap_or(false)

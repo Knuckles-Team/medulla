@@ -24,7 +24,7 @@ use super::*;
 /// (MEDULLA-DURABLE-KERNEL-R028.2.1). It lives here, not in the feature-gated `support_00`,
 /// because the method it serves is not feature-gated.
 fn default_transition_page() -> u32 {
-    medulla_work_types::work_item_read::DEFAULT_TRANSITION_PAGE
+    medulla_work_types_orchestration::work_item_read::DEFAULT_TRANSITION_PAGE
 }
 
 mod carrier;

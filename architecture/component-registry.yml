@@ -1030,7 +1030,7 @@ components:
       - "crates/medulla-mutation-types/src/mutation.rs"
       - "crates/medulla-types/src/mutation_batch"
       - "crates/medulla-protocol-types/src/mutation_batch.rs"
-      - "crates/medulla-work-types/src/native_control.rs"
+      - "crates/medulla-work-types-orchestration/src/native_control.rs"
       - "crates/medulla-mutation-types/src/outbox.rs"
       - "crates/medulla-result-types/src/outcome_bundle.rs"
       - "crates/medulla-protocol-types/src/protocol.rs"

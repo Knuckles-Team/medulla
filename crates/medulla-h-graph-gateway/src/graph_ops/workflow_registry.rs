@@ -10,8 +10,8 @@
 
 use super::*;
 use medulla_protocol_types::result_contract::coordination::WorkflowRegistryRegister;
-use medulla_work_types::orchestration::workflow_machine::WORKFLOW_MACHINE;
-use medulla_work_types::orchestration::workflows::{
+use medulla_work_types_orchestration::orchestration::workflow_machine::WORKFLOW_MACHINE;
+use medulla_work_types_orchestration::orchestration::workflows::{
     WorkflowLifecycle, WorkflowRegistrationEntry, WorkflowRegistry, WorkflowRegistryError,
     WorkflowRegistryOp,
 };
