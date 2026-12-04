@@ -80,6 +80,9 @@ fn register_pg_common(
     ctx: &SessionContext,
     hive: Option<Arc<super::metastore_federation::HiveScope>>,
 ) {
+    // An exact decimal `avg` rounds half to even, as the incremental view of the same
+    // aggregate does (MEDULLA-INCREMENTAL-VIEWS-R009.4).
+    ctx.register_udaf(super::half_even_avg::half_even_avg_udaf());
     ctx.register_udf(greatest_udf());
     ctx.register_udf(least_udf());
     ctx.register_udf(int4range_udf());
