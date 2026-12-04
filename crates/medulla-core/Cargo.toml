@@ -171,6 +171,7 @@ path = "benches/data_contract_check.rs"
 harness = false
 
 [dev-dependencies]
+medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
 medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-ingestion-types = { path = "../medulla-ingestion-types", features = ["test-support"] }

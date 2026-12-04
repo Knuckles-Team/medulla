@@ -559,3 +559,36 @@ def test_graph_neighborhood_split_is_within_budget() -> None:
     )
     assert (new / "src" / "neighborhood.rs").exists()
     assert 'pub mod neighborhood;' not in (upper / "src" / "lib.rs").read_text()
+
+
+# spec: MEDULLA-CONTRACT-R076.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R076.3")
+def test_core_vocabulary_split_is_within_budget() -> None:
+    """The genuinely self-contained vocabulary half of medulla-core (ecosystem,
+    glossary, approval_machine, spec_folder) moved to the new sibling crate
+    medulla-core-vocabulary (same graph-core layer; no re-exports). The new crate is
+    within the 15,000-line budget; the origin is honestly recorded as a partial split
+    (its remaining ~19,015 lines stay over the cap — the plan's 6,466-line core cut is
+    blocked by upstream references through lifecycle/persistence and the two upward
+    reference pairs)."""
+    new = REPO / "crates" / "medulla-core-vocabulary"
+    upper = REPO / "crates" / "medulla-core"
+    new_lines = _rust_lines("medulla-core-vocabulary")
+    assert 0 < new_lines <= 15_000, f"medulla-core-vocabulary holds {new_lines} lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'medulla-core-vocabulary"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-core" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_core::" not in source.read_text(), source
+    assert not (upper / "src" / "ecosystem.rs").exists()
+    assert not (upper / "src" / "glossary.rs").exists()
+    assert not (upper / "src" / "approval_machine.rs").exists()
+    assert not (upper / "src" / "spec_folder.rs").exists()
+    for name in ["ecosystem.rs", "glossary.rs", "approval_machine.rs", "spec_folder.rs"]:
+        assert (new / "src" / name).exists(), f"{name} is missing from medulla-core-vocabulary"
+    lib = (upper / "src" / "lib.rs").read_text()
+    assert "pub mod ecosystem" not in lib
+    assert "pub mod glossary" not in lib
+    assert "pub mod approval_machine" not in lib
+    assert "pub mod spec_folder" not in lib

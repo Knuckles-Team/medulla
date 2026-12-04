@@ -24,5 +24,5 @@ This file describes the ontology classes and properties the spec adds and the re
 ### PackageImpact
 
 - Fields: dependent package, dependency path, worst severity.
-- Owner: `crates/medulla-core/src/ecosystem.rs`; refusal `PackageRefusal::UnknownPackage`.
+- Owner: `crates/medulla-core-vocabulary/src/ecosystem.rs`; refusal `PackageRefusal::UnknownPackage`.
 - Relation: `PackageImpactRow` in `crates/medulla-result-types/src/compute_result/mining/impact.rs` carries it on the wire.

@@ -128,6 +128,7 @@ name = "integration"
 path = "tests/integration.rs"
 
 [dev-dependencies]
+medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
 medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }

@@ -1856,7 +1856,7 @@ pub fn spec_kind_node_id(repo: &str, path: &str) -> String {
 /// matches no rule is written as a plain `Document` with no kind and no rule, and its path is
 /// listed in `unknown`: an unknown file is not guessed.
 pub fn classify_spec_files(repo: &str, files: &[(String, Vec<u8>)]) -> ClassifiedSpecFiles {
-    use medulla_core::spec_folder::{classify_spec_file_by_rule, parse_front_matter};
+    use medulla_core_vocabulary::spec_folder::{classify_spec_file_by_rule, parse_front_matter};
 
     let mut seen = BTreeSet::new();
     let mut out = ClassifiedSpecFiles::default();

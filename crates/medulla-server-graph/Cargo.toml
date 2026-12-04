@@ -23,6 +23,7 @@ medulla-capabilities = { path = "../medulla-capabilities" }
 medulla-compute = { path = "../medulla-compute" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-core = { path = "../medulla-core" }
+medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
 medulla-enrich = { path = "../medulla-enrich" }
 medulla-h-compute = { path = "../medulla-h-compute" }
 medulla-h-graph = { path = "../medulla-h-graph" }
