@@ -116,3 +116,11 @@ because a deployment is pinned to one tenant. The job result path is `status["ou
 - A filter is pushed to the manifest planner only when the column's type holds the value without conversion (string on a string column, integer on an integer column, number on a floating-point column). Pushed filters are inexact, so the local residual still decides the rows.
 - `foreign.sqlite.allowed_roots` and `foreign.duckdb.allowed_roots` are two keys of one path-list loader, installed once at startup; the DuckDB reader re-checks the canonical path against the resolved list at read time, so an inline spec cannot bypass the registration gate.
 - The four typed refusals (`CAPABILITY_UNSUPPORTED`, `SOURCE_UNAVAILABLE`, `SCHEMA_DRIFT`, `DUCKDB_FILE_DENIED`) are registered codes listed for `QueryForeignColumns`; the wire carries fixed text, never the source's own message.
+
+## Decision: extracted mentions resolve against the graph, and a merge is a link (R030.5 to R030.12)
+
+- Decision: three candidate generators feed one scorer: the blocking key of `entity_resolution.rs`, `Discover` full-text hits and embedding neighbours of the `resolve_entity` decision family (`crates/medulla-h-decide-runlog/src/decide/family/resolve_entity.rs`). The scorer is the family's Fellegi-Sunter head; no second scorer is added.
+- Decision: a merge is an `owl:sameAs` link written by the one writer `write_same_as`, which `handle_approve` also calls. The held node and its values stay; a conflicting offered value becomes a `ConflictingValue` node. A source that `select_sources` ranks higher for the class and facet replaces the held value, and the old value moves to a `ConflictingValue` node (MEDULLA-SRC-AUTH-R004).
+- Decision: `RevokeEntityLink` removes the link and its entailments through DRed (MEDULLA-INCREMENTAL-VIEWS-R011.5) and records the pair, so a resent batch never re-links it.
+- Alternative: rewrite the mention's triples onto the held node. Rejected: not revertible and loses the evidence.
+- Correction: R030.2 and R030.3 cited a handler file that does not exist; they now cite the decision family file.

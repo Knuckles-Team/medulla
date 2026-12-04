@@ -496,3 +496,8 @@ Decisions and rejected options.
 - The write path parses by exact media type. The old write path parsed every type except N-Triples as Turtle, so a wrong type gave a parse error or loaded wrong triples. The engine now refuses an unknown type (`RDF_MEDIA_TYPE_UNSUPPORTED`).
 - Shape policies run after the plan, on result nodes. Evaluating them inside every pushdown would need a shape engine in each foreign source. The tag-based rewrite of R706 already covers pushdown.
 - Rejected: a fourth outcome for partial results. A request either returns the allowed rows or refuses; a partial answer hides the policy from the caller.
+
+## Decision: entity retrieval returns passages (R653.11, R653.12)
+
+- Decision: the entity mode of `CorpusRetrieve` adds the passages that state each returned fact, found through the fact's `FactProvenance` node (MEDULLA-INGEST-WORKER-R921.4) and `atom_of`. A text-only question seeds the walk from `Discover` hybrid ranking. The walk follows `owl:sameAs` at no hop cost.
+- Alternative: a separate hybrid retrieval method. Rejected: entity mode and `Discover` already exist; a second retriever would duplicate both.

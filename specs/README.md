@@ -60,7 +60,7 @@ Medulla is one engine with one server executable. Every spec belongs to one subs
 | Decisions and self-evolution | `MEDULLA-DECISION-ENGINE`, `MEDULLA-SDLC` | The decision pipeline, fitted heads, knobs, the revision lifecycle, lifecycle records | `Decide`, `AgentAssemble`, `DecisionCommit`, `DecisionLog`, decision jobs |
 | Finance | `MEDULLA-FINANCE-PRIMITIVES` | Market data primitives, kernels, backtests, risk and signals | Finance numeric kernels, series operators in UQL |
 | Graph-native development | `MEDULLA-SDLC`, `MEDULLA-SCM`, `MEDULLA-REPO-INGEST`, `MEDULLA-BRANCH-MERGE` | The ecosystem's code, specs, changes, gates and releases as graph records | `SubmitChangeset`, `ReadTree`, `SourceIngest`, `UnifiedQuery`, served through arbora MCP |
-| Competency | `MEDULLA-CQ-CONN`, `MEDULLA-CQ-XSRC`, `MEDULLA-CQ-ORCH` | The questions the ontology must answer | The served query path only |
+| Competency | `MEDULLA-CQ-CONN`, `MEDULLA-CQ-XSRC`, `MEDULLA-CQ-ORCH`, `MEDULLA-CQ-DOC` | The questions the ontology must answer | The served query path only |
 | Observability | `MEDULLA-OBSERVE` | The task registry, runtime introspection, runtime state machines, progress proofs, readiness, the startup report, trace correlation and profiling | Request dispatch, `Health`, `Introspect`, `Profile`, boot maintenance |
 | Contract | `MEDULLA-CONTRACT` | The public engine contract, gates and release proof | The server executable and client |
 
@@ -131,6 +131,7 @@ bootstrap skill, together with the [SDD full lifecycle](https://github.com/Knuck
 - [`MEDULLA-FINANCE-PRIMITIVES`](finance-primitives/spec.md) — native financial data and calculation primitives.
 - [`MEDULLA-CQ-CONN`](connector-competency/spec.md) — per-connector competency questions.
 - [`MEDULLA-CQ-ORCH`](orchestration-competency/spec.md) — ontology-driven orchestration competency questions.
+- [`MEDULLA-CQ-DOC`](document-competency/spec.md) — document ingestion competency questions on a public-domain corpus.
 - [`MEDULLA-INGEST-WORKER`](ingest-worker/spec.md) — durable ingest queue policy, lanes, and metrics.
 - [`MEDULLA-CONTRACT`](public-engine-contract-and-release/spec.md) — public engine contract and release proof.
 - [`MEDULLA-REPO-INGEST`](repository-index-and-ingestion/spec.md) — repository indexing and governed ingestion.

@@ -540,3 +540,10 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T541 MEDULLA-FEDERATED-QUERY-R753 ShaclValidate validates stored graphs by name (rollup).
 - [ ] T542 MEDULLA-FEDERATED-QUERY-R753.1 Behavior: stored graphs are exported and validated on the engine.
 - [ ] T543 MEDULLA-FEDERATED-QUERY-R753.2 Hot-path proof: validation by name equals inline validation.
+
+## Document intelligence rows
+
+Producer first: types and knobs, then behavior, wiring, refusals, evidence and the served proof of each rollup.
+
+- [ ] T544 MEDULLA-FEDERATED-QUERY-R653.11 Behavior: entity mode returns the source passages, joining the entity and lexical layers.
+- [ ] T545 MEDULLA-FEDERATED-QUERY-R653.12 Hot-path proof: one question returns entities and their passages through the wire.
