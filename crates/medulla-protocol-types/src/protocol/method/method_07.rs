@@ -384,6 +384,38 @@ $($variants)*
         shapes_graph_name: Option<String>,
     },
 
+    /// Append one chunk to the durable stage `stage_id` of a bulk RDF write
+    /// (MEDULLA-FEDERATED-QUERY-R747.1). `seq` must equal the count of chunks held. The stage
+    /// belongs to the principal that opened it. Write scope of `ApplyMutation`.
+    RdfStageChunk {
+        /// The caller-chosen stage name.
+        stage_id: String,
+        /// The zero-based position of this chunk; it must equal the chunks already held.
+        seq: u32,
+        /// The RDF media type of the whole staged body.
+        media_type: String,
+        /// One chunk of the body, as a MessagePack `bin`.
+        #[cfg_attr(feature = "contract-schema", schemars(with = "Vec<u8>"))]
+        #[serde(with = "serde_bytes")]
+        body: Vec<u8>,
+    },
+
+    /// Seal the stage `stage_id`, verify its chunk count and SHA-256, then commit the
+    /// concatenated body to `graph` as one `MutationBatch` (MEDULLA-FEDERATED-QUERY-R747.1).
+    /// `mode` is `replace` or `merge`. Write scope of `ApplyMutation`.
+    RdfStageCommit {
+        /// The stage to commit.
+        stage_id: String,
+        /// The target graph.
+        graph: String,
+        /// `replace` or `merge`.
+        mode: String,
+        /// The count of chunks the caller sent.
+        chunk_count: u32,
+        /// The lower-case hex SHA-256 of the concatenated chunk bytes.
+        sha256: String,
+    },
+
     /// Inspect ontology/shapes documents: the named classes, object and
     /// datatype properties with their labels, domains and ranges, the SHACL target
     /// classes, the distinct triple count and the canonical digest. Inspects the

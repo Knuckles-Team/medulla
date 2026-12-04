@@ -326,6 +326,14 @@ closed_error_codes! {
         SparqlDatasetLimitExceeded => "SPARQL_DATASET_LIMIT_EXCEEDED",
         /// The graphs of a served SPARQL dataset kept committing while they were read, so no single registry state could be read; the request is retryable (MEDULLA-FEDERATED-QUERY-R746.2).
         SparqlDatasetSnapshotUnstable => "SPARQL_DATASET_SNAPSHOT_UNSTABLE",
+        /// A stage chunk or commit names a stage the caller does not hold (MEDULLA-FEDERATED-QUERY-R747.1).
+        RdfStageNotFound => "RDF_STAGE_NOT_FOUND",
+        /// A stage chunk's `seq` or a commit's `chunk_count` differs from the chunks held (MEDULLA-FEDERATED-QUERY-R747.1).
+        RdfStageSequenceGap => "RDF_STAGE_SEQUENCE_GAP",
+        /// A commit's SHA-256 differs from the digest of the chunks held (MEDULLA-FEDERATED-QUERY-R747.1).
+        RdfStageDigestMismatch => "RDF_STAGE_DIGEST_MISMATCH",
+        /// A stage event that is not legal in the stage's state (MEDULLA-FEDERATED-QUERY-R747.1).
+        RdfStageStateIllegal => "RDF_STAGE_STATE_ILLEGAL",
         // MEDULLA-DURABLE-KERNEL-R038.3: a namespace declaration refusal.
         DurabilityClassMismatch => "DURABILITY_CLASS_MISMATCH",
         DurabilityClassUnknown => "DURABILITY_CLASS_UNKNOWN",

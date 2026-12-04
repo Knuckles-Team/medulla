@@ -56,6 +56,8 @@ pub mod graph_pipeline;
 pub mod policy_evolution;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod shared;
+#[cfg(feature = "sparql-http")]
+pub mod rdf_stage;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod sparql_update;
 #[allow(missing_docs)]

@@ -353,6 +353,8 @@ METHOD_IDS = frozenset(
         "DiffAgainst",
         "Reconcile",
         "ApplyMutation",
+        "RdfStageChunk",
+        "RdfStageCommit",
         "AddTriples",
         "RemoveTriples",
         "DropNamedGraph",

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -560,6 +561,42 @@ class EnginePair:
         self.processes = processes
 
 
+def _start_engine(shared_dir: Path, name: str, extra_env: dict[str, str] | None = None):
+    """Start one engine process over `shared_dir`; return (process, socket, log path).
+
+    Each engine has its own request socket and host identity (`MEDULLA_NODE_ID`);
+    `extra_env` is added to the strict test environment.
+    """
+
+    persist_dir = shared_dir / "persist"
+    persist_dir.mkdir(parents=True, exist_ok=True)
+    rust_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    runtime_dir = shared_dir / f"engine-{name}"
+    runtime_dir.mkdir(parents=True, exist_ok=True)
+    socket_path = str(runtime_dir / "engine.sock")
+    log_path = runtime_dir / "engine.log"
+    env = strict_server_env(
+        str(shared_dir / "security"),
+        auth_secret="test-medulla-secret",
+        persist_dir=str(persist_dir),
+    )
+    env.setdefault("MEDULLA_ENCRYPTION_KEY", "test-medulla-encryption-key")
+    env["MEDULLA_NODE_ID"] = f"engine-{name}"
+    env.update(extra_env or {})
+    prebuilt = _prebuilt_test_binary()
+    if prebuilt is not None:
+        command = [prebuilt, "--socket-path", socket_path]
+    else:
+        command = [
+            "cargo", "run", "--features", "full", "--bin",
+            "medulla-server", "--", "--socket-path", socket_path,
+        ]  # fmt: skip
+    process = spawn_server(
+        command, cwd=rust_dir, env={**os.environ, **env}, log_path=log_path
+    )
+    return process, socket_path, log_path
+
+
 @contextlib.contextmanager
 def spawn_engine_pair(shared_dir):
     """Start two engine processes whose graph and job data live in `shared_dir`.
@@ -571,43 +608,15 @@ def spawn_engine_pair(shared_dir):
     """
 
     shared_dir = Path(shared_dir)
-    persist_dir = shared_dir / "persist"
-    persist_dir.mkdir(parents=True, exist_ok=True)
-    rust_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-    prebuilt = _prebuilt_test_binary()
-    auth_secret = "test-medulla-secret"
     processes = []
     clients = []
-    sockets = []
     try:
         for name in ("a", "b"):
-            runtime_dir = shared_dir / f"engine-{name}"
-            runtime_dir.mkdir(parents=True, exist_ok=True)
-            socket_path = str(runtime_dir / "engine.sock")
-            log_path = runtime_dir / "engine.log"
-            env = strict_server_env(
-                str(shared_dir / "security"),
-                auth_secret=auth_secret,
-                persist_dir=str(persist_dir),
-            )
-            env.setdefault("MEDULLA_ENCRYPTION_KEY", "test-medulla-encryption-key")
-            env["MEDULLA_NODE_ID"] = f"engine-{name}"
-            if prebuilt is not None:
-                command = [prebuilt, "--socket-path", socket_path]
-            else:
-                command = [
-                    "cargo", "run", "--features", "full", "--bin",
-                    "medulla-server", "--", "--socket-path", socket_path,
-                ]  # fmt: skip
-            process = spawn_server(
-                command, cwd=rust_dir, env={**os.environ, **env}, log_path=log_path
-            )
+            process, socket_path, log_path = _start_engine(shared_dir, name)
             processes.append((process, name, log_path))
-            sockets.append(socket_path)
             wait_for_server(
                 process, socket_path, name=f"engine {name}", log_path=log_path
             )
-        for socket_path in sockets:
             clients.append(
                 SyncMedullaClient.connect(
                     socket_path=socket_path, verified_context=request_context()
@@ -619,6 +628,41 @@ def spawn_engine_pair(shared_dir):
             client.close()
         for process, name, log_path in processes:
             stop_server(process, name=f"engine {name}", log_path=log_path)
+
+
+class SoloEngine(NamedTuple):
+    """One engine started by `spawn_one_engine`: its client, process id and socket."""
+
+    client: SyncMedullaClient
+    pid: int
+    socket_path: str
+
+
+@contextlib.contextmanager
+def spawn_one_engine(shared_dir, extra_env: dict[str, str] | None = None):
+    """Start one engine with `extra_env` added; yield its client and process id."""
+
+    process, socket_path, log_path = _start_engine(Path(shared_dir), "solo", extra_env)
+    client = None
+    try:
+        wait_for_server(process, socket_path, name="engine solo", log_path=log_path)
+        client = SyncMedullaClient.connect(
+            socket_path=socket_path, verified_context=request_context()
+        )
+        yield SoloEngine(client, process.pid, socket_path)
+    finally:
+        if client is not None:
+            client.close()
+        stop_server(process, name="engine solo", log_path=log_path)
+
+
+@pytest.fixture
+def small_frame_engine(tmp_path):
+    """One engine whose request frame cap is 1 MiB (`MEDULLA_MAX_REQUEST_BYTES`)."""
+    with spawn_one_engine(
+        tmp_path, {"MEDULLA_MAX_REQUEST_BYTES": str(1 << 20)}
+    ) as engine:
+        yield engine
 
 
 @pytest.fixture

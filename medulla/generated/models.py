@@ -13429,6 +13429,14 @@ class LoadReport(BaseModel):
     triples: Annotated[int, Field(ge=0)]
 
 
+class RdfStageAck(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    bytes: Annotated[int, Field(ge=0)]
+    chunks: Annotated[int, Field(ge=0)]
+    stage_id: str
+
+
 class MaintenanceEnvelope(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -14947,6 +14955,20 @@ class MethodApplyMutation(BaseModel):
 
     method: Literal["ApplyMutation"]
     params: MethodApplyMutationParams
+
+
+class MethodRdfStageChunk(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["RdfStageChunk"]
+    params: MethodRdfStageChunkParams
+
+
+class MethodRdfStageCommit(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["RdfStageCommit"]
+    params: MethodRdfStageCommitParams
 
 
 class MethodVf2SubgraphMatch(BaseModel):
@@ -18973,6 +18995,8 @@ Method = Annotated[
         MethodResourceStatsPage,
         MethodReconcile,
         MethodApplyMutation,
+        MethodRdfStageChunk,
+        MethodRdfStageCommit,
         MethodVf2SubgraphMatch,
         MethodParseFile,
         MethodParseFiles,
@@ -19633,6 +19657,25 @@ class MethodApplyMutationParams(BaseModel):
     event_type: str
     idempotency_key: str | None = None
     query: str
+
+
+class MethodRdfStageChunkParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    body: _EgOctets
+    media_type: str
+    seq: Annotated[int, Field(ge=0)]
+    stage_id: str
+
+
+class MethodRdfStageCommitParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    chunk_count: Annotated[int, Field(ge=0)]
+    graph: str
+    mode: str
+    sha256: str
+    stage_id: str
 
 
 class MethodAsrParams(BaseModel):
@@ -49898,6 +49941,11 @@ __all__ = [
     "LiveArtifact",
     "LiveArtifactView",
     "LoadReport",
+    "MethodRdfStageChunk",
+    "MethodRdfStageChunkParams",
+    "MethodRdfStageCommit",
+    "MethodRdfStageCommitParams",
+    "RdfStageAck",
     "LocalFallback",
     "LogicalName",
     "LogprobSupport",

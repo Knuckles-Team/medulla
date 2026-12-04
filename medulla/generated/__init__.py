@@ -602,6 +602,8 @@ SEND_BY_METHOD: dict[str, Callable[..., Awaitable[Any]]] = {
     "RankByProvenance": query.send_rank_by_provenance,
     "RbacAdmin": security.send_rbac_admin,
     "RbacElevation": security.send_rbac_elevation,
+    "RdfStageChunk": graph.send_rdf_stage_chunk,
+    "RdfStageCommit": graph.send_rdf_stage_commit,
     "ReadContinuousQuery": messaging.send_read_continuous_query,
     "ReadGraphChanges": graph.send_read_graph_changes,
     "MemoryExport": graph.send_memory_export,

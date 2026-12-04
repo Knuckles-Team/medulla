@@ -18,6 +18,18 @@ pub struct LoadReport {
     pub multivalue: usize,
 }
 
+/// What one staged chunk of a bulk RDF write left held (MEDULLA-FEDERATED-QUERY-R747.2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct RdfStageAck {
+    /// The stage the chunk joined.
+    pub stage_id: String,
+    /// Chunks the stage holds now.
+    pub chunks: u32,
+    /// Bytes the stage holds now.
+    pub bytes: u64,
+}
+
 /// What a SPARQL Update run (`medulla_rdf::update::execute`) changed.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]

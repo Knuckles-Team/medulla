@@ -491,6 +491,14 @@ knobs! {
     memory_sync_max_revisions_per_doc: u64 = "memory_sync.max_revisions_per_doc", U64(64), [1, 4_096], "revisions", Tunable;
     /// Most bytes of memory snapshot content one tenant holds; a write over it is refused (MEDULLA-DURABLE-KERNEL-R085.7).
     memory_sync_capacity_bytes: u64 = "memory_sync.capacity_bytes", U64(1_073_741_824), [1_048_576, 1_099_511_627_776], "bytes", Tunable;
+    /// Most bytes one staged RDF chunk may hold (MEDULLA-FEDERATED-QUERY-R747.1).
+    rdf_stage_chunk_max_bytes: u64 = "rdf_stage.chunk_max_bytes", U64(33_554_432), [1_024, 268_435_456], "bytes", Tunable;
+    /// Most bytes one RDF stage may hold across its chunks (MEDULLA-FEDERATED-QUERY-R747.1).
+    rdf_stage_total_max_bytes: u64 = "rdf_stage.total_max_bytes", U64(2_147_483_648), [1_048_576, 17_179_869_184], "bytes", Tunable;
+    /// Seconds an open RDF stage lives before it expires and its bytes are deleted (MEDULLA-FEDERATED-QUERY-R747.1).
+    rdf_stage_ttl_secs: u64 = "rdf_stage.ttl_secs", U64(3_600), [60, 604_800], "seconds", Tunable;
+    /// Most triples one staged RDF commit may hold (MEDULLA-FEDERATED-QUERY-R747.2).
+    rdf_commit_max_triples: u64 = "rdf_commit.max_triples", U64(20_000_000), [1_000, 200_000_000], "triples", Tunable;
     /// Busy ratio at or above which a tokio worker, across two windows, is flagged spinning (MEDULLA-OBSERVE-R006.3).
     observe_worker_spin_busy_ratio: f64 = "observe.worker_spin_busy_ratio", F64(0.9), [0.5, 1.0], "ratio", Tunable;
     /// A lock held this long logs at WARN with its holder (MEDULLA-OBSERVE-R006.4).

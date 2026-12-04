@@ -495,6 +495,8 @@ fn remaining_default_domain(method: &Method, surface: MutationSurface) -> Durabi
         | Method::ReconcileCapacity { .. }
         | Method::GetNodes
         | Method::ApplyMutation { .. }
+        | Method::RdfStageChunk { .. }
+        | Method::RdfStageCommit { .. }
         | Method::TxnRemoveEdge { .. }
         | Method::PruneByLifecycle { .. }
         | Method::TxnAddMeasurement { .. }

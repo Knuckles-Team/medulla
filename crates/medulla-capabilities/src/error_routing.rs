@@ -298,6 +298,34 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     ),
     // MEDULLA-FEDERATED-QUERY-R753.1: a stored graph above the validation triple bound.
     ("ShaclValidate", &["RDF_BODY_TOO_LARGE"]),
+    // MEDULLA-FEDERATED-QUERY-R747.2: the staged bulk write refuses by stage, order, size,
+    // parse, digest and the staged commit of R879.
+    (
+        "RdfStageChunk",
+        &[
+            "RDF_STAGE_NOT_FOUND",
+            "RDF_STAGE_SEQUENCE_GAP",
+            "RDF_STAGE_STATE_ILLEGAL",
+            "RDF_MEDIA_TYPE_UNSUPPORTED",
+            "RDF_PARSE_FAILED",
+            "RDF_BODY_TOO_LARGE",
+            "SPARQL_UPDATE_FORBIDDEN",
+        ],
+    ),
+    (
+        "RdfStageCommit",
+        &[
+            "RDF_STAGE_NOT_FOUND",
+            "RDF_STAGE_SEQUENCE_GAP",
+            "RDF_STAGE_DIGEST_MISMATCH",
+            "RDF_STAGE_STATE_ILLEGAL",
+            "RDF_BODY_TOO_LARGE",
+            "STAGED_COMMIT_TOO_LARGE",
+            "RDF_BULK_COMMIT_CLUSTERED_UNSUPPORTED",
+            "RDF_BULK_COMMIT_BACKEND_UNSUPPORTED",
+            "SPARQL_UPDATE_FORBIDDEN",
+        ],
+    ),
     // MEDULLA-FEDERATED-QUERY-R705.4: feedback on an unreadable document, and the
     // per-principal hourly event limit.
     (

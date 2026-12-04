@@ -530,6 +530,9 @@ pub fn requires_write(method: &Method) -> bool {
                 | Method::ActionSubmit { .. }
                 | Method::Reconcile { .. }
                 | Method::ApplyMutation { .. }
+                // MEDULLA-FEDERATED-QUERY-R747.3: the staged bulk RDF write.
+                | Method::RdfStageChunk { .. }
+                | Method::RdfStageCommit { .. }
                 | Method::ApplyMultisigMutation { .. }
                 // X5-enforce (CONCEPT:MEDULLA-KG.ontology.rdf-update-guard): configuring the ICV
                 // shapes for a graph is a security-relevant operation. Its

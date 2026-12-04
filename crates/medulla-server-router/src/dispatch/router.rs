@@ -111,6 +111,51 @@ async fn dispatch_sparql_http_update(
             )
             .await
         }
+        // MEDULLA-FEDERATED-QUERY-R747.3: one chunk of a staged bulk RDF write, parsed when
+        // it arrives.
+        Method::RdfStageChunk {
+            stage_id,
+            seq,
+            media_type,
+            body,
+        } => {
+            medulla_server_graph::dispatch::rdf_stage::handle_rdf_stage_chunk(
+                state,
+                req.id,
+                verified_context,
+                &req.graph,
+                medulla_server_graph::dispatch::rdf_stage::StageChunkCall {
+                    stage_id,
+                    seq,
+                    media_type,
+                    body,
+                },
+            )
+            .await
+        }
+        // The commit of a staged bulk RDF write: verified, checked, then persisted as one
+        // staged graph commit.
+        Method::RdfStageCommit {
+            stage_id,
+            graph,
+            mode,
+            chunk_count,
+            sha256,
+        } => {
+            medulla_server_graph::dispatch::rdf_stage::handle_rdf_stage_commit(
+                state,
+                req.id,
+                verified_context,
+                medulla_server_graph::dispatch::rdf_stage::StageCommitCall {
+                    stage_id,
+                    graph,
+                    mode,
+                    chunk_count,
+                    sha256,
+                },
+            )
+            .await
+        }
         other => return ControlFlow::Continue(other),
     })
 }

@@ -30,7 +30,7 @@ import ssl
 import threading
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import (
     TYPE_CHECKING,
@@ -15478,6 +15478,64 @@ class RdfClient:
             )
         ).payload
 
+    async def add_triples_chunked(
+        self,
+        source: str | os.PathLike[str] | Iterable[bytes],
+        *,
+        graph: str,
+        media_type: str,
+        mode: str = "replace",
+        chunk_bytes: int = 16_777_216,
+    ) -> dict[str, int]:
+        """Write one RDF body larger than a request frame as ordered chunks.
+
+        ``source`` is a file path or an iterable of ``bytes``; it is re-cut into
+        ``chunk_bytes`` pieces, each sent as one ``RdfStageChunk`` with a rising
+        ``seq`` while the SHA-256 is computed, then one ``RdfStageCommit`` writes the
+        whole body to ``graph`` (``mode`` is ``replace`` or ``merge``) as one atomic
+        batch. Returns the load report ``{triples, multivalue, dropped_multivalue}``
+        where ``triples`` is the count the commit inserted. On a refusal nothing is
+        sent to abort: the stage expires on the server, and the refusal is re-raised.
+        ``chunk_bytes`` above the server's per-chunk bound raises
+        ``ValueError("RDF_STAGE_CHUNK_TOO_LARGE")`` before any send.
+        """
+        if chunk_bytes < 1 or chunk_bytes > _RDF_STAGE_CHUNK_MAX_BYTES:
+            raise ValueError("RDF_STAGE_CHUNK_TOO_LARGE")
+        stage_id = uuid.uuid4().hex
+        digest = hashlib.sha256()
+        seq = 0
+        for chunk in _rechunk(_source_bytes(source, chunk_bytes), chunk_bytes):
+            digest.update(chunk)
+            await _gen.graph.send_rdf_stage_chunk(
+                self._client,
+                {
+                    "stage_id": stage_id,
+                    "seq": seq,
+                    "media_type": media_type,
+                    "body": chunk,
+                },
+                graph,
+            )
+            seq += 1
+        report = (
+            await _gen.graph.send_rdf_stage_commit(
+                self._client,
+                {
+                    "stage_id": stage_id,
+                    "graph": graph,
+                    "mode": mode,
+                    "chunk_count": seq,
+                    "sha256": digest.hexdigest(),
+                },
+                graph,
+            )
+        ).payload
+        return {
+            "triples": int(report.get("inserted", 0)),
+            "multivalue": 0,
+            "dropped_multivalue": 0,
+        }
+
     async def get_rdf(self) -> str:
         """Serialize the connection's graph back OUT to N-Triples (datatype/lang
         faithful — the inverse of :meth:`add_triples`)."""
@@ -18550,6 +18608,35 @@ def _connection_tls_server_hostname(server_hostname: str | None) -> str | None:
         ).strip()
         or None
     )
+
+
+# The server's default per-chunk bound (knob ``rdf_stage.chunk_max_bytes``).
+_RDF_STAGE_CHUNK_MAX_BYTES = 33_554_432
+
+
+def _source_bytes(source: Any, read_size: int) -> Iterable[bytes]:
+    """The bytes of a file path read in pieces, or the iterable itself."""
+    if isinstance(source, (str, os.PathLike)):
+
+        def read() -> Iterator[bytes]:
+            with open(source, "rb") as handle:
+                while piece := handle.read(read_size):
+                    yield piece
+
+        return read()
+    return source
+
+
+def _rechunk(pieces: Iterable[bytes], size: int) -> Iterator[bytes]:
+    """Cut a byte stream into pieces of ``size`` bytes (the last may be shorter)."""
+    buffer = bytearray()
+    for piece in pieces:
+        buffer += piece
+        while len(buffer) >= size:
+            yield bytes(buffer[:size])
+            del buffer[:size]
+    if buffer:
+        yield bytes(buffer)
 
 
 class MedullaClient:
