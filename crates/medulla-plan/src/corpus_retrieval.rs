@@ -28,6 +28,8 @@ pub const REGEX_SIZE_LIMIT: usize = 1 << 20;
 pub const REGEX_DFA_SIZE_LIMIT: usize = 2 << 20;
 /// Hops the entity mode walks from the named entity.
 pub const ENTITY_HOPS: u32 = 2;
+/// Seeds of an entity question that names no entity (MEDULLA-FEDERATED-QUERY-R653.11).
+pub const SEED_COUNT: usize = 5;
 /// Relationships the lineage mode follows from an answer to its sources.
 pub const LINEAGE_RELATIONSHIPS: [&str; 3] = ["DERIVED_FROM", "GENERATED_BY", "CITES"];
 
@@ -108,6 +110,12 @@ pub trait CorpusView {
     fn claim_atoms(&self, claim_id: &str) -> Vec<String>;
     /// The decoded properties of a node of the caller's projected core.
     fn node_properties(&self, node_id: &str) -> Option<serde_json::Map<String, serde_json::Value>>;
+    /// The text of the document node `document_id`, when the caller's core holds it.
+    fn document_text(&self, document_id: &str) -> Option<String>;
+    /// The top `n` nodes of the one hybrid ranking of `pattern`
+    /// (`medulla_retrieval::candidate_rank`), restricted to nodes that hold at least one
+    /// asserted fact.
+    fn ranked_seeds(&self, pattern: &str, n: usize) -> Vec<String>;
 }
 
 fn floor_boundary(text: &str, mut at: usize) -> usize {
@@ -181,8 +189,35 @@ pub fn entity_context(
     passage_limit: usize,
     pattern: Option<&str>,
 ) -> EntityContext {
-    let mut found = view.neighbours(entity, hops);
-    found.retain(|n| n.node_id != entity);
+    entity_context_from(
+        &[entity.to_string()],
+        hops,
+        view,
+        limit,
+        passage_limit,
+        pattern,
+    )
+}
+
+/// The union of the neighbourhoods of `seeds`, each node once at its first reach; the answer
+/// names the first seed, and none when the question found no seed.
+pub fn entity_context_from(
+    seeds: &[String],
+    hops: u32,
+    view: &dyn CorpusView,
+    limit: usize,
+    passage_limit: usize,
+    pattern: Option<&str>,
+) -> EntityContext {
+    let mut found: Vec<WeightedNeighbour> = Vec::new();
+    let mut reached: BTreeSet<String> = seeds.iter().cloned().collect();
+    for seed in seeds {
+        for neighbour in view.neighbours(seed, hops) {
+            if reached.insert(neighbour.node_id.clone()) {
+                found.push(neighbour);
+            }
+        }
+    }
     found.sort_by(|a, b| {
         b.weight
             .partial_cmp(&a.weight)
@@ -192,7 +227,7 @@ pub fn entity_context(
     found.truncate(limit);
     let passages = passages_for(&found, pattern, passage_limit, view);
     EntityContext {
-        entity: entity.to_string(),
+        entity: seeds.first().cloned().unwrap_or_default(),
         hops,
         neighbours: found
             .into_iter()
@@ -266,6 +301,23 @@ fn passage_of(
             .unwrap_or(key_document)
     };
     let (span_start, span_end) = span_of(&atom, &provenance_key);
+    let fact = text_of(&atom, "text");
+    // The evidence sentence: the span of the document the fact was read from. An atom of derived
+    // text is itself that text; a document the core holds no text of leaves the fact.
+    let text = if derived.is_some() {
+        fact.clone()
+    } else {
+        view.document_text(&document_id)
+            .map(|document| {
+                document
+                    .chars()
+                    .skip(usize::try_from(span_start).unwrap_or(usize::MAX))
+                    .take(usize::try_from(span_end.saturating_sub(span_start)).unwrap_or(0))
+                    .collect::<String>()
+            })
+            .filter(|span| !span.is_empty())
+            .unwrap_or_else(|| fact.clone())
+    };
     let chunk = atom.get("chunk").filter(|chunk| chunk.is_object());
     let heading_path = chunk
         .and_then(|chunk| chunk.get("heading_path"))
@@ -290,7 +342,8 @@ fn passage_of(
         provenance_key,
         span_start,
         span_end,
-        text: text_of(&atom, "text"),
+        text,
+        fact,
         heading_path,
         chunk_kind,
         derived,
@@ -484,21 +537,22 @@ pub fn dispatch(
             result.matches = grep_corpus(pattern, &nodes, limit)?;
         }
         CorpusMode::Entity => {
-            let entity = request
-                .entity
-                .as_deref()
-                .ok_or(CorpusError::MissingArgument("entity"))?;
-            if !view.contains(entity) {
-                return Err(CorpusError::ScopeDenied(format!("entity `{entity}`")));
-            }
-            let context = entity_context(
-                entity,
-                ENTITY_HOPS,
-                view,
-                limit,
-                request.passage_limit as usize,
-                request.pattern.as_deref(),
-            );
+            let passage_limit = request.passage_limit as usize;
+            let pattern = request.pattern.as_deref();
+            let context = match (request.entity.as_deref(), pattern) {
+                (Some(entity), _) => {
+                    if !view.contains(entity) {
+                        return Err(CorpusError::ScopeDenied(format!("entity `{entity}`")));
+                    }
+                    entity_context(entity, ENTITY_HOPS, view, limit, passage_limit, pattern)
+                }
+                // A question with no entity seeds the walk from the hybrid ranking.
+                (None, Some(question)) if !question.trim().is_empty() => {
+                    let seeds = view.ranked_seeds(question, SEED_COUNT);
+                    entity_context_from(&seeds, ENTITY_HOPS, view, limit, passage_limit, pattern)
+                }
+                (None, _) => return Err(CorpusError::MissingArgument("entity")),
+            };
             scanned = context.neighbours.len();
             visited = context.neighbours.len();
             result.entity = Some(context);
@@ -686,6 +740,12 @@ mod mode_tests {
             _node_id: &str,
         ) -> Option<serde_json::Map<String, serde_json::Value>> {
             None
+        }
+        fn document_text(&self, _document_id: &str) -> Option<String> {
+            None
+        }
+        fn ranked_seeds(&self, _pattern: &str, _n: usize) -> Vec<String> {
+            Vec::new()
         }
     }
 
@@ -964,6 +1024,8 @@ mod passage_tests {
         facts: Vec<(String, String, FactLink)>,
         atoms: BTreeMap<String, Vec<String>>,
         nodes: BTreeMap<String, Map<String, Value>>,
+        documents: BTreeMap<String, String>,
+        seeds: Vec<String>,
     }
 
     impl CorpusView for Passages {
@@ -994,6 +1056,12 @@ mod passage_tests {
         }
         fn node_properties(&self, node_id: &str) -> Option<Map<String, Value>> {
             self.nodes.get(node_id).cloned()
+        }
+        fn document_text(&self, document_id: &str) -> Option<String> {
+            self.documents.get(document_id).cloned()
+        }
+        fn ranked_seeds(&self, _pattern: &str, n: usize) -> Vec<String> {
+            self.seeds.iter().take(n).cloned().collect()
         }
     }
 
@@ -1027,15 +1095,15 @@ mod passage_tests {
         let mut nodes = BTreeMap::new();
         nodes.insert(
             "knowledge_atom:a1".to_string(),
-            atom("a1", "Darcy is a friend of Bingley", "doc-1#10-38"),
+            atom("a1", "darcy hasFriend bingley", "doc-1#10-38"),
         );
         nodes.insert(
             "knowledge_atom:a2".to_string(),
-            atom("a2", "Mr Darcy married Elizabeth Bennet", "doc-2#5-40"),
+            atom("a2", "mr-darcy marriedTo elizabeth", "doc-2#5-38"),
         );
         nodes.insert(
             "knowledge_atom:a3".to_string(),
-            atom("a3", "Wickham knows Darcy and Wickham", "doc-1#60-90"),
+            atom("a3", "wickham knows darcy", "doc-1#60-90"),
         );
         nodes.insert(
             "candidate_claim:c2".to_string(),
@@ -1084,6 +1152,21 @@ mod passage_tests {
                 ),
             ]),
             nodes,
+            documents: BTreeMap::from([
+                (
+                    "doc-1".to_string(),
+                    format!(
+                        "{}Darcy is a friend of Bingley{}Wickham knows Darcy and Wickham",
+                        " ".repeat(10),
+                        " ".repeat(22)
+                    ),
+                ),
+                (
+                    "doc-2".to_string(),
+                    format!("{}Mr Darcy married Elizabeth Bennet", " ".repeat(5)),
+                ),
+            ]),
+            seeds: vec!["darcy".to_string()],
         }
     }
 
@@ -1114,7 +1197,15 @@ mod passage_tests {
         let linked = &passages[1];
         assert_eq!(linked.via, vec!["darcy", "mr-darcy", "elizabeth"]);
         assert_eq!(linked.document_id, "doc-2", "the claim's document wins");
-        assert_eq!((linked.span_start, linked.span_end), (5, 40));
+        assert_eq!((linked.span_start, linked.span_end), (5, 38));
+        assert_eq!(
+            linked.text, "Mr Darcy married Elizabeth Bennet",
+            "the source sentence"
+        );
+        assert_eq!(
+            linked.fact, "mr-darcy marriedTo elizabeth",
+            "the fact is apart"
+        );
         assert_eq!(linked.derived, None);
         assert_eq!(
             passages[0].document_id, "doc-1",
@@ -1129,6 +1220,29 @@ mod passage_tests {
             "the passage that holds both names first"
         );
         assert_eq!(ids(&ranked).len(), 3);
+
+        // A question that names no entity seeds the walk from the one hybrid ranking.
+        let question = CorpusRequest {
+            entity: None,
+            ..request(Some("Darcy and Wickham"), 10)
+        };
+        let seeded = dispatch(&question, &view, 8).unwrap().entity.unwrap();
+        assert_eq!(seeded.entity, "darcy");
+        assert_eq!(ids(&seeded.passages)[0], "a3");
+        let unseeded = Passages {
+            seeds: Vec::new(),
+            ..fixture()
+        };
+        let empty = dispatch(&question, &unseeded, 8).unwrap().entity.unwrap();
+        assert!(empty.entity.is_empty() && empty.passages.is_empty());
+        let bare = CorpusRequest {
+            entity: None,
+            ..request(None, 10)
+        };
+        assert_eq!(
+            dispatch(&bare, &view, 8),
+            Err(CorpusError::MissingArgument("entity"))
+        );
 
         // The list stops at `passage_limit`; 0 returns no passage.
         let one = dispatch(&request(Some("Darcy and Wickham"), 1), &view, 8).unwrap();

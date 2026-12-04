@@ -158,7 +158,10 @@ pub struct Passage {
     pub provenance_key: String,
     pub span_start: u64,
     pub span_end: u64,
+    /// The source span's text, read from the document: the sentence the fact came from.
     pub text: String,
+    /// The fact the passage states, as the atom of its claim reads.
+    pub fact: String,
     pub heading_path: Vec<String>,
     pub chunk_kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

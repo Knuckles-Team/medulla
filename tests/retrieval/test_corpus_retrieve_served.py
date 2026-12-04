@@ -345,7 +345,6 @@ def _fact(
     document: str,
     start: int,
     end: int,
-    text: str,
 ) -> None:
     """The nodes one admitted fact leaves: edge, provenance, claim and its atom."""
     _edge(client, graph, subject, obj, predicate)
@@ -377,7 +376,7 @@ def _fact(
             "type": "KnowledgeAtom",
             "atom_id": key,
             "kind": "fact",
-            "text": text,
+            "text": f"{subject} {predicate} {obj}",
             "provenance_key": f"{document}#{start}-{end}",
         },
     )
@@ -391,12 +390,15 @@ def test_entity_question_returns_passages(start_medulla_server) -> None:
         "doc-1": "Fitzwilliam Darcy befriended Charles Bingley at Netherfield.",
         "doc-2": "Mr. Darcy married Elizabeth Bennet after Wickham left Meryton.",
     }
-
     darcy, mr_darcy = "uptime:darcy", "container_manager:mr-darcy"
+
+    def span(document: str, needle: str) -> tuple[int, int]:
+        start = documents[document].index(needle)
+        return start, start + len(needle)
 
     def body(client: Any, graph: str) -> None:
         for doc_id, text in documents.items():
-            _node(client, graph, doc_id, {"type": "Document", "text": text})
+            _node(client, graph, doc_id, {"type": "Document", "body": text})
         # The two names of one man are records of two applications, so only the
         # approved path may link them.
         mention = {
@@ -406,11 +408,13 @@ def test_entity_question_returns_passages(start_medulla_server) -> None:
         }
         _node(client, graph, darcy, mention)
         _node(client, graph, mr_darcy, mention)
-        for entity in ("bingley", "elizabeth"):
-            _node(client, graph, entity, {"type": "Man", "name": entity})
-        needle_1, needle_2 = "befriended Charles Bingley", "married Elizabeth Bennet"
-        start_1 = documents["doc-1"].index(needle_1)
-        start_2 = documents["doc-2"].index(needle_2)
+        for entity, name in (
+            ("bingley", "Charles Bingley"),
+            ("elizabeth", "Elizabeth Bennet"),
+            ("wickham", "George Wickham"),
+        ):
+            _node(client, graph, entity, {"type": "Man", "name": name})
+        start, end = span("doc-1", "Fitzwilliam Darcy befriended Charles Bingley")
         _fact(
             client,
             graph,
@@ -419,10 +423,10 @@ def test_entity_question_returns_passages(start_medulla_server) -> None:
             predicate="hasFriend",
             obj="bingley",
             document="doc-1",
-            start=start_1,
-            end=start_1 + len(needle_1),
-            text=needle_1,
+            start=start,
+            end=end,
         )
+        start, end = span("doc-2", "Mr. Darcy married Elizabeth Bennet")
         _fact(
             client,
             graph,
@@ -431,9 +435,20 @@ def test_entity_question_returns_passages(start_medulla_server) -> None:
             predicate="marriedTo",
             obj="elizabeth",
             document="doc-2",
-            start=start_2,
-            end=start_2 + len(needle_2),
-            text=needle_2,
+            start=start,
+            end=end,
+        )
+        start, end = span("doc-2", "Wickham left Meryton")
+        _fact(
+            client,
+            graph,
+            key="f3",
+            subject="wickham",
+            predicate="leftTown",
+            obj="elizabeth",
+            document="doc-2",
+            start=start,
+            end=end,
         )
         # The second mention is linked to the first: one entity, two names.
         client._send(
@@ -445,27 +460,31 @@ def test_entity_question_returns_passages(start_medulla_server) -> None:
             graph,
         )
 
+        # One question, no entity named: the hybrid ranking seeds the walk.
         answer = _retrieve(
-            client,
-            graph,
-            mode="entity",
-            entity=darcy,
-            pattern="Darcy and Wickham",
-            passage_limit=5,
+            client, graph, mode="entity", pattern="Darcy and Wickham", passage_limit=5
         )["entity"]
         reached = {n["node_id"] for n in answer["neighbours"]}
-        assert {"bingley", "elizabeth", mr_darcy} <= reached
+        assert {"bingley", "elizabeth"} <= reached
         passages = answer["passages"]
-        assert {p["atom_id"] for p in passages} == {"f1", "f2"}, "one passage per fact"
+        assert {p["atom_id"] for p in passages} == {"f1", "f2", "f3"}, (
+            "a passage per fact"
+        )
         for passage in passages:
-            text = documents[passage["document_id"]]
+            document = documents[passage["document_id"]]
             assert (
-                text[passage["span_start"] : passage["span_end"]] == passage["text"]
+                document[passage["span_start"] : passage["span_end"]] == passage["text"]
             ), "the span re-extracts from the stored document text"
+            assert passage["fact"], "the fact is apart from the sentence"
             assert passage["derived"] is None
-        linked = next(p for p in passages if p["atom_id"] == "f2")
-        assert linked["via"][0] == darcy
-        assert mr_darcy in linked["via"], "the owl:sameAs hop is on the path"
+        linked = [
+            p
+            for p in passages
+            if darcy in p["via"]
+            and mr_darcy in p["via"]
+            and abs(p["via"].index(darcy) - p["via"].index(mr_darcy)) == 1
+        ]
+        assert linked, "a linked mention's passage arrives over the owl:sameAs hop"
         # `passage_limit` bounds the list and 0 returns none.
         capped = _retrieve(client, graph, mode="entity", entity=darcy, passage_limit=1)[
             "entity"
