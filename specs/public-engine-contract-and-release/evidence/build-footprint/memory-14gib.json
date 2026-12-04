@@ -1,0 +1,6 @@
+{
+  "status": "NOT MEASURED",
+  "reason": "both builds above ran under MemoryMax=48G and the cgroup peak equals the cap, so the true peak is unknown",
+  "next_step": "re-measure without the cap, then under MemoryMax=14G with MemorySwapMax=0 per R074.9, for medulla-engine and medulla-types; also record the integration compile of medulla-engine against the 6 GiB threshold",
+  "r074_5_constants": "not reset yet; they follow the cap-free measurement"
+}
