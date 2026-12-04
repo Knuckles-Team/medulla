@@ -743,7 +743,7 @@ mod sm {
 // spec: MEDULLA-IDENTITY-R720.2
 #[test]
 fn governed_change_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_mutation_types::governed_change::GOVERNED_CHANGE_MACHINE);
+    sm::assert_matches(&medulla_mutation_types_harness_metrics::governed_change::GOVERNED_CHANGE_MACHINE);
 }
 // spec: MEDULLA-IDENTITY-R720.2
 #[test]
@@ -1435,7 +1435,7 @@ fn outbox_delivery_machine_matches_edge_table() {
 #[test]
 fn parent_transaction_machine_matches_edge_table() {
     sm::assert_matches(
-        &medulla_mutation_types::parent_transaction_machine::PARENT_TRANSACTION_MACHINE,
+        &medulla_mutation_types_harness_metrics::parent_transaction_machine::PARENT_TRANSACTION_MACHINE,
     );
     sm::assert_extends_core("ParentTransaction");
 }
@@ -1444,7 +1444,7 @@ fn parent_transaction_machine_matches_edge_table() {
 #[test]
 fn participant_transaction_machine_matches_edge_table() {
     sm::assert_matches(
-        &medulla_mutation_types::participant_transaction_machine::PARTICIPANT_TRANSACTION_MACHINE,
+        &medulla_mutation_types_harness_metrics::participant_transaction_machine::PARTICIPANT_TRANSACTION_MACHINE,
     );
     sm::assert_extends_core("ParticipantTransaction");
 }

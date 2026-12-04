@@ -1,15 +1,14 @@
-//! medulla-mutation-types: Mutation, batch, change envelope, commit descriptor, outbox, lease and consensus record types.
+//! medulla-mutation-types: Mutation, batch, change envelope, commit descriptor, outbox, lease record types.
 //!
 //! Layer L1 (MEDULLA-CONTRACT-R056.11); it may depend only
 //! on crates earlier in `[types_split].chain`. Budget: 25,000 lines of Rust. Specs that land here: durable-graph-kernel (types).
+//!
+//! The harness metrics, governance change records, transaction coordination and
+//! pg operational surface live in the new crate `medulla-mutation-types-harness-metrics` (same layer).
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
-// MEDULLA-DURABLE-KERNEL-R042 — a published benchmark report's typed superiority
-// claim and the refusal for an unpublished-configuration or non-passing one.
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod benchmark_claim;
 // MEDULLA-BRANCH-MERGE-R001 — typed branch registry row and name rule.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod branch;
@@ -27,9 +26,6 @@ pub mod capacity_lease;
 // `plans/graph-os-completion-program/lanes/GOC-03-cross-domain-commit-currency.md`.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod commit_descriptor;
-// RF-RULING-004 — current-only parent/participant transaction coordination DTOs.
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod consensus;
 // MEDULLA-DURABLE-KERNEL-R034 — cross-store atomicity's typed transaction-scope
 // model: a single-store scope structurally can never map to the cross-store
 // commit path. Pure serde, no dep.
@@ -51,14 +47,6 @@ pub mod mutation_scope;
 pub mod outbox;
 // MEDULLA-DURABLE-KERNEL-R874.13 -- the outbox-delivery state machine.
 pub mod outbox_delivery_machine;
-// MEDULLA-DURABLE-KERNEL-R874.14, R874.15 -- the parent and participant transaction machines.
-pub mod parent_transaction_machine;
-pub mod participant_transaction_machine;
-// MEDULLA-DURABLE-KERNEL-R035 — the PostgreSQL wire protocol's required
-// operational surfaces and a fail-closed compatibility matrix. Pure serde,
-// no dep.
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod pg_operational_surface;
 /// The logical-replication slot row and its reserved namespace (MEDULLA-DURABLE-KERNEL-R035.7.1).
 pub mod pg_replication;
 pub mod sql_form_machine;
@@ -82,19 +70,9 @@ pub mod versioning;
 // every wire listener routes an operation by. Pure, no dep.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod workload_class;
-// EH-560 -- governed changes: reserved control-lease kinds whose approval EG
-// proves two-person (approver != proposer, exact digest, single use).
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod governed_change;
 // MEDULLA-DURABLE-KERNEL-R043.100.1 — graph change-feed types and snapshot digest.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod graph_change_feed;
-// MEDULLA-ORCH-VOCAB-R010.100 — one proposal's measured source traces as a read view.
-pub mod evolution_metrics;
-// MEDULLA-ORCH-VOCAB-R010.1 — the closed harness metric statement table, beside
-// the price table its usage statement reads.
-pub mod harness_metrics;
-pub mod harness_session_search;
 // MEDULLA-DURABLE-KERNEL-R852.1/.2/.4 — health anomalies and correlated incidents.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod health_incident;
@@ -110,10 +88,6 @@ pub mod hot_store_engine;
 pub mod memory_sync;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod mirror_sink;
-// EH-406 -- error-budget adaptive (AIMD) throttling on a capacity cell:
-// automatic steps only narrow or give back what they narrowed.
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod capacity_throttle;
 // RF-ADR-009 D18 — EG-owned versioned source change sets and append-only
 // write-back/reconciliation receipts. Connector transports remain in the SDK.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)

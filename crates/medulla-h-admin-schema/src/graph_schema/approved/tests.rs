@@ -26,7 +26,7 @@ use medulla_work_types::{
 };
 
 use super::*;
-use medulla_mutation_types::governed_change::{governed_approval_ref, SOURCE_AUTHORITY_KIND};
+use medulla_mutation_types_harness_metrics::governed_change::{governed_approval_ref, SOURCE_AUTHORITY_KIND};
 use medulla_protocol_types::protocol::ResultPayload;
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::auth::dispatch_test_on_heap;
@@ -183,7 +183,7 @@ impl Served {
 
     /// `govern_authority` with an approval window of `window_ms`.
     async fn govern_authority_for(&self, change_id: &str, digest: &str, window_ms: u64) {
-        use medulla_mutation_types::governed_change::{
+        use medulla_mutation_types_harness_metrics::governed_change::{
             GovernedApproval, GovernedChangeOp, GovernedProposal,
         };
         let propose = Method::GovernedChange {
@@ -921,7 +921,7 @@ async fn governed_read(
     served: &Served,
     tenant: &str,
     key: &str,
-    op: medulla_mutation_types::governed_change::GovernedChangeOp,
+    op: medulla_mutation_types_harness_metrics::governed_change::GovernedChangeOp,
 ) -> Response {
     let method = Method::GovernedChange { op, actor: None };
     served
@@ -932,7 +932,7 @@ async fn governed_read(
 // spec: MEDULLA-SRC-AUTH-R003.3
 #[tokio::test]
 async fn governed_ledger_reads_are_scoped_to_the_proposing_tenant() {
-    use medulla_mutation_types::governed_change::GovernedChangeOp;
+    use medulla_mutation_types_harness_metrics::governed_change::GovernedChangeOp;
     let served = Served::new().await;
     served.govern_authority("change-read", "digest-read").await;
 

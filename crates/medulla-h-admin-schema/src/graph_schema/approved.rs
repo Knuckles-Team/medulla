@@ -27,7 +27,7 @@ use medulla_catalog_types::{
     graph_schema::repair::RecordContract,
 };
 use medulla_graph_core::graph::{GraphCore, GraphSchemaSource, GraphSchemaSources};
-use medulla_mutation_types::governed_change::{
+use medulla_mutation_types_harness_metrics::governed_change::{
     governed_change_of_ref, APPROVAL_SPENT_NODE_PREFIX, SOURCE_AUTHORITY_KIND,
 };
 use serde::{Deserialize, Serialize};
@@ -209,7 +209,7 @@ fn verify_governed_change(
     candidate: &str,
     now_ms: u64,
 ) -> Result<(), String> {
-    use medulla_mutation_types::governed_change::GovernedStatus;
+    use medulla_mutation_types_harness_metrics::governed_change::GovernedStatus;
     let mismatch = |detail: &str| {
         format!(
             "{}: {detail}",

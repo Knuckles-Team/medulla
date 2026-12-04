@@ -122,6 +122,7 @@ medulla-source-types = { path = "../medulla-source-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [dev-dependencies]
+medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
 medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 # Explicit state machines (MEDULLA-ORCH-VOCAB-R811): the ontology test compares the Turtle
 # edges with each machine's Rust edge table. Dev-dependency cycles (raft, h-retrieve, core
