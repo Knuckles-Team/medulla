@@ -22,3 +22,10 @@ Run the served Python tests of the kernel:
 ```text
 uv run pytest tests -k "task_queue or bitemporal or change_feed"
 ```
+
+Run the served promotion proof for `MEDULLA-DURABLE-KERNEL-R083.9`:
+
+```text
+cargo test --features full --test kvcache_http_served attention_report_promotes_q8_renditions_and_serves_each_precision
+uv run pytest tests/test_kvcache_connector.py -k session_promotion_flow
+```
