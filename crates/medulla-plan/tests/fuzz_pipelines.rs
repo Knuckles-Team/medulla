@@ -164,16 +164,6 @@ fn trailing_limit(uql: &str) -> Option<usize> {
         .and_then(|k| k.trim().parse().ok())
 }
 
-/// True when the pipeline text asks a ranked step for `k = 0` rows: a `LIMIT 0` or a
-/// `RERANK MMR <lambda> 0`. MEDULLA-FEDERATED-QUERY-R039 refuses such a request with
-/// `RETRIEVAL_K_INVALID` (a `LIMIT 0` only when it follows a vector `RANK`).
-fn asks_zero_k(uql: &str) -> bool {
-    uql.split("|>").map(str::trim).any(|stage| {
-        stage == "LIMIT 0"
-            || (stage.starts_with("RERANK MMR ") && stage.rsplit(' ').next() == Some("0"))
-    })
-}
-
 /// Execute a plan and return its canonical rows, or its refusal. The only refusal a valid
 /// pipeline may draw is `RETRIEVAL_K_INVALID`, and only when the text asks for `k = 0`.
 fn run_or_refusal(
