@@ -50,6 +50,8 @@ pub mod cold_frame;
 pub mod compress;
 pub mod hash;
 pub mod policy;
+pub mod precision;
+pub mod promote;
 pub mod shared;
 pub mod tiered;
 pub mod value;
@@ -66,6 +68,11 @@ pub use hash::content_hash;
 pub use policy::{
     install_observer, AdmissionRefusal, CacheEntryMeta, GenerationRef, LookupOutcome,
     PolicyDecision, PolicyEvent, PolicyObserver, PolicyTier, TierPolicy,
+};
+pub use precision::{rendition_key, KvPrecision};
+pub use promote::{
+    valid_session_token, AttentionReport, AttentionSession, BlockMass, PromoteKnobs, PromotionPlan,
+    PromotionPredictor,
 };
 pub use shared::{
     BranchId, ForkStats, ReleaseOutcome, SharedKvBackend, SharedKvIndex, SharedStats, SnapshotId,

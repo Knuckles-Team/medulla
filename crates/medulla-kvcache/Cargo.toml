@@ -44,7 +44,10 @@ lz4 = ["dep:lz4_flex"]
 # into any tier aggregate (pi/durable/compression/lz4) — a base/pi build must stay
 # dependency-free (no serde). `cargo test -p medulla-kvcache --features contract` runs the
 # suite; only this feature pulls serde in.
-contract = ["dep:medulla-modality", "dep:serde"]
+contract = ["dep:medulla-modality", "serde"]
+# Serde derives for the attention report and promotion plan types (MEDULLA-DURABLE-KERNEL-R083.9.1):
+# the served promotion routes parse and answer them as JSON. OFF by default.
+serde = ["dep:serde"]
 
 [dev-dependencies]
 # The graph-guided paging test drives the importance adapter over a real graph. These are
@@ -62,4 +65,9 @@ harness = false
 # Nightly receipt for MEDULLA-DURABLE-KERNEL-R042.3 (never gates a pull request).
 [[bench]]
 name = "tiering"
+harness = false
+
+# Nightly receipt for MEDULLA-DURABLE-KERNEL-R042.8 (never gates a pull request).
+[[bench]]
+name = "promote"
 harness = false
