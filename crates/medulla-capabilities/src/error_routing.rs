@@ -959,10 +959,26 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "MEMORY_RECEIPT_STALE",
         ],
     ),
+    // MEDULLA-INGEST-WORKER-R002.15: the modelling refusals, all before any write.
+    ("OntologySample", &["SAMPLE_SCOPE_EMPTY"]),
+    (
+        "ProposalRevise",
+        &["PROPOSAL_EDIT_INVALID", "PROPOSAL_UNKNOWN"],
+    ),
+    (
+        "CompetencyCheck",
+        &["CQ_QUERY_INVALID", "PROPOSAL_UNKNOWN", "SAMPLE_UNKNOWN"],
+    ),
+    // MEDULLA-INGEST-WORKER-R921.7: a fact the graph neither asserts nor entails.
+    ("ExplainFact", &["FACT_NOT_FOUND"]),
     // MEDULLA-INGEST-WORKER-R913.2: a graph with no admitted ontology refuses the slice.
     (
         "OntologySlice",
-        &["ONTOLOGY_HIERARCHY_CYCLE", "ONTOLOGY_NOT_ADMITTED"],
+        &[
+            "ONTOLOGY_HIERARCHY_CYCLE",
+            "ONTOLOGY_NOT_ADMITTED",
+            "PROPOSAL_UNKNOWN",
+        ],
     ),
     (
         "SelectWebPages",
@@ -1312,6 +1328,11 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "PROFILE_TOO_LARGE",
             // MEDULLA-INGEST-WORKER-R002.7.
             "PROPOSAL_NOT_ADMITTED",
+            // MEDULLA-INGEST-WORKER-R921.5, R002.14: the Ontology batch and staging refusals.
+            "EXTRACTION_PROVENANCE_MISSING",
+            "ONTOLOGY_NOT_ADMITTED",
+            "PROPOSAL_UNKNOWN",
+            "SAMPLE_UNKNOWN",
             // MEDULLA-INGEST-WORKER-R700.4: the reader refusals, each the rule id of a
             // quarantine with reason `NormalizationFailed`.
             "READER_CORRUPT",

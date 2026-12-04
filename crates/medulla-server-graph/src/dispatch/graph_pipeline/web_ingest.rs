@@ -13,6 +13,49 @@
 use super::repository_index::commit_context;
 use super::*;
 
+#[cfg(all(feature = "blob", feature = "decide"))]
+use super::ontology_modelling as modelling;
+#[cfg(not(all(feature = "blob", feature = "decide")))]
+mod modelling {
+    //! The modelling methods need the blob and decide features.
+    use super::super::*;
+
+    fn unserved(ctx: &GraphOpRouting<'_>) -> Response {
+        Response::err(
+            ctx.req_id,
+            "METHOD_NOT_YET_SERVED: ontology modelling requires the blob and decide features",
+        )
+    }
+
+    pub async fn sample(
+        ctx: GraphOpRouting<'_>,
+        _request: medulla_ingestion_types::ontology_sample::OntologySampleRequest,
+    ) -> Response {
+        unserved(&ctx)
+    }
+
+    pub async fn revise(
+        ctx: GraphOpRouting<'_>,
+        _request: medulla_ingestion_types::ontology_proposal::ProposalRevision,
+    ) -> Response {
+        unserved(&ctx)
+    }
+
+    pub async fn check(
+        ctx: GraphOpRouting<'_>,
+        _request: medulla_ingestion_types::competency_check::CompetencyCheckRequest,
+    ) -> Response {
+        unserved(&ctx)
+    }
+
+    pub fn explain(
+        ctx: &GraphOpRouting<'_>,
+        _request: &medulla_query_types::fact_explanation::ExplainFactRequest,
+    ) -> Response {
+        unserved(ctx)
+    }
+}
+
 /// Route the two web-ingest methods; hand any other method back.
 pub async fn route_web_ingest(ctx: GraphOpRouting<'_>, method: Method) -> Result<Response, Method> {
     match method {
@@ -20,6 +63,10 @@ pub async fn route_web_ingest(ctx: GraphOpRouting<'_>, method: Method) -> Result
         Method::SelectWebPages { request } => Ok(select(ctx, *request).await),
         Method::SemanticEnrich { op } => Ok(super::semantic_enrichment::serve(ctx, *op).await),
         Method::OntologySlice { request } => Ok(slice_ontology(&ctx, &request)),
+        Method::OntologySample { request } => Ok(modelling::sample(ctx, *request).await),
+        Method::ProposalRevise { request } => Ok(modelling::revise(ctx, *request).await),
+        Method::CompetencyCheck { request } => Ok(modelling::check(ctx, *request).await),
+        Method::ExplainFact { request } => Ok(modelling::explain(&ctx, &request)),
         other => Err(other),
     }
 }
@@ -42,11 +89,46 @@ fn slice_ontology(
         } else {
             None
         };
-    match medulla_h_ingest_repository::ontology_slice::slice_for_unit(
-        ctx.core.schema_sources().as_ref(),
-        request,
-        bound,
-    ) {
+    // A request that names a proposal slices that proposal, not the tenant ontology
+    // (MEDULLA-INGEST-WORKER-R913.5).
+    let sliced = match request.proposal_id.as_deref() {
+        Some(proposal_id) => {
+            let node_id =
+                medulla_h_ingest::source_ingestion::proposals::proposal_node_id(proposal_id);
+            let proposal = ctx
+                .core
+                .get_node_properties(&node_id)
+                .filter(|_| visible_node(ctx, &node_id))
+                .and_then(|blob| medulla_types::msgpack::decode_property_value(&blob).ok())
+                .and_then(|node| node.get("proposal").cloned())
+                .and_then(|value| {
+                    serde_json::from_value::<
+                        medulla_ingestion_types::ontology_proposal::OntologyProposal,
+                    >(value)
+                    .ok()
+                });
+            match proposal {
+                Some(proposal) => medulla_h_ingest_repository::ontology_slice::slice_for_proposal(
+                    &proposal, request, bound,
+                ),
+                None => {
+                    return Response::err(
+                        ctx.req_id,
+                        format!(
+                            "{}: no proposal {proposal_id}",
+                            medulla_types::contract::ServerErrorCode::ProposalUnknown.as_str()
+                        ),
+                    )
+                }
+            }
+        }
+        None => medulla_h_ingest_repository::ontology_slice::slice_for_unit(
+            ctx.core.schema_sources().as_ref(),
+            request,
+            bound,
+        ),
+    };
+    match sliced {
         Ok(slice) => Response::ok(
             ctx.req_id,
             ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::OntologySlice>(
@@ -55,6 +137,13 @@ fn slice_ontology(
         ),
         Err(refusal) => Response::err(ctx.req_id, refusal.message()),
     }
+}
+
+#[cfg(all(feature = "query", feature = "decide", feature = "blob"))]
+fn visible_node(ctx: &GraphOpRouting<'_>, node_id: &str) -> bool {
+    ctx.read_authority
+        .as_ref()
+        .is_none_or(|authority| authority.node_visible(ctx.core, node_id))
 }
 
 #[cfg(not(all(feature = "query", feature = "decide", feature = "blob")))]

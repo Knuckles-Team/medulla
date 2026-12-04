@@ -358,6 +358,15 @@ class FactChunk(BaseModel):
     superseded: Annotated[int, Field(ge=0)] = 0
 
 
+class AdmissionReport(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    admitted: Annotated[int, Field(ge=0)] = 0
+    entailed: Annotated[int, Field(ge=0)] = 0
+    entailments_pending: bool = False
+    rejected: dict[str, Annotated[int, Field(ge=0)]] = Field(default_factory=dict)
+
+
 class FactReport(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -370,6 +379,7 @@ class FactReport(BaseModel):
         default_factory=list
     )
     chunks: list[FactChunk] = Field(default_factory=list)
+    admission: AdmissionReport = Field(default_factory=AdmissionReport)
 
 
 class RowVersionReport(BaseModel):
@@ -898,6 +908,7 @@ DocumentReport.model_rebuild()
 PaperRefusal.model_rebuild()
 PaperReport.model_rebuild()
 FactUnit.model_rebuild()
+AdmissionReport.model_rebuild()
 FactReport.model_rebuild()
 
 RowVersionReport.model_rebuild()
@@ -970,6 +981,7 @@ __all__ = [
     "PaperReport",
     "FactChunk",
     "FactOutcome",
+    "AdmissionReport",
     "FactReport",
     "FactUnit",
     "RowVersionReport",

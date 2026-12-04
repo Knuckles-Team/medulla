@@ -797,6 +797,10 @@ fn remaining_default_domain(method: &Method, surface: MutationSurface) -> Durabi
         // MEDULLA-UNIFIED-DATA-PLANE-R651.7: lowers to one ChangeEnvelope, which
         // carries its own domains; selection commits nothing.
         | Method::EnrichDocument { .. }
+        // MEDULLA-INGEST-WORKER-R002.11 to R002.13: each lowers to one ChangeEnvelope.
+        | Method::OntologySample { .. }
+        | Method::ProposalRevise { .. }
+        | Method::CompetencyCheck { .. }
         // MEDULLA-DECISION-ENGINE-R614.3: lowers to one ChangeEnvelope.
         | Method::SemanticEnrich { .. }
         // MEDULLA-MEDIA-VOCAB-R001.101.3-.5: each lowers to one ChangeEnvelope.
