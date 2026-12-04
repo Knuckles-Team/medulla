@@ -40,6 +40,7 @@ datafusion = { version = "54", default-features = false, optional = true, featur
 arrow = { version = "58.4", optional = true }
 arrow-schema = { version = "58.4", optional = true }
 iceberg = { version = "0.10", optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"], optional = true }
 iceberg-catalog-rest = { version = "0.10", optional = true }
 iceberg-storage-opendal = { version = "0.10", optional = true, default-features = false, features = [
     "opendal-s3",
@@ -65,7 +66,7 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 [features]
 finance = ["sql", "medulla-sql-udfs/finance", "medulla-compute-assemble/finance", "medulla-protocol-types/finance", "medulla-result-types/finance", "medulla-types/finance"]
 metastore-federation = ["dep:medulla-lake", "medulla-lake/metastore"]
-iceberg-federation = ["dep:iceberg", "dep:iceberg-catalog-rest", "dep:iceberg-storage-opendal"]
+iceberg-federation = ["dep:iceberg", "dep:iceberg-catalog-rest", "dep:iceberg-storage-opendal", "dep:rustls"]
 numeric = ["sql", "dep:medulla-numeric", "dep:ndarray", "dep:medulla-tsdb", "medulla-sql-udfs/numeric"]
 sql = ["medulla-sql-lang/sql", "iceberg-federation", "metastore-federation", "dep:datafusion", "dep:arrow", "dep:arrow-schema", "dep:petgraph", "dep:tracing", "dep:redb", "dep:medulla-storage", "dep:medulla-transaction", "dep:medulla-text", "dep:medulla-ann", "dep:futures-util", "dep:md-5", "dep:sha1", "dep:sha2", "dep:hex", "dep:base64", "dep:ipnet", "medulla-tables/sql", "medulla-table-store/sql", "medulla-sql-udfs/sql"]
 

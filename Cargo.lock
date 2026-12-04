@@ -9569,6 +9569,7 @@ dependencies = [
  "petgraph",
  "redb",
  "rmp-serde",
+ "rustls",
  "serde",
  "serde_json",
  "sha1 0.10.7",

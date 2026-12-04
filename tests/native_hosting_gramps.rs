@@ -113,6 +113,9 @@ impl RunningServer {
             .arg(&socket)
             .env_clear()
             .env("PATH", std::env::var("PATH").unwrap_or_default())
+            // The loader path is infrastructure, not configuration: a server linked against a
+            // prebuilt shared library finds it through the path cargo hands this test.
+            .envs(std::env::var_os("LD_LIBRARY_PATH").map(|path| ("LD_LIBRARY_PATH", path)))
             .env("GRAPH_SERVICE_AUTH_SECRET", AUTH_SECRET)
             .env("GRAPH_SERVICE_PERSIST_DIR", persist)
             .env("MEDULLA_SIGNER_KEYS_JSON", signers.to_string())
