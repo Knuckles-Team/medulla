@@ -14,6 +14,7 @@ use medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT;
 /// W3C SPARQL 1.1 Graph Store HTTP Protocol: route reads and signed writes for one graph.
 pub(super) async fn handle_graph_store(
     state: &Arc<tokio::sync::RwLock<ServerState>>,
+    bearer: &Option<medulla_server_auth::auth::BearerCredential>,
     req: &HttpMessage,
     path: &str,
     query_string: &str,
@@ -30,7 +31,7 @@ pub(super) async fn handle_graph_store(
     };
 
     match req.method.as_str() {
-        "GET" | "HEAD" => graph_read(state, req, &params, graph).await,
+        "GET" | "HEAD" => graph_read(state, bearer.as_ref(), req, &params, graph).await,
         "PUT" | "POST" => graph_write(state, req, graph).await,
         "DELETE" => graph_delete(state, req, graph).await,
         _ => (
@@ -43,18 +44,29 @@ pub(super) async fn handle_graph_store(
 
 async fn graph_read(
     state: &Arc<tokio::sync::RwLock<ServerState>>,
+    bearer: Option<&medulla_server_auth::auth::BearerCredential>,
     req: &HttpMessage,
     params: &HashMap<String, String>,
     graph: String,
 ) -> (&'static str, &'static str, String) {
-    // Unlike writes below, this leg has no verified request-carrier mechanism yet.
-    if medulla_server_api::carrier::unauthenticated_carrier_denied(None) {
+    // A graph read has no per-request envelope to verify (the writes below carry a signed
+    // one), so it authenticates like the SPARQL query leg: a configured bearer credential
+    // mints the fixed `kg:read` service carrier through the one shared helper, and a missing
+    // or invalid credential denies (fail closed). MEDULLA-FEDERATED-QUERY-R740.2.
+    let server = state.read().await.context.clone();
+    let carrier = medulla_server_auth::auth::mint_fixed_service_carrier(
+        &server,
+        bearer.is_some_and(|credential| credential.verify(req.header("authorization"))),
+        "graph-store-http-client",
+        &["kg:read"],
+    );
+    if medulla_server_api::carrier::unauthenticated_carrier_denied(carrier.as_ref()) {
         medulla_kernel::metrics::process().access_denied();
         return (
             "403 Forbidden",
             "text/plain",
-            "ACCESS_DENIED: Graph Store HTTP GET/HEAD has no verified \
-             request-carrier mechanism yet"
+            "ACCESS_DENIED: Graph Store HTTP GET/HEAD requires a valid \
+             Authorization: Bearer <token> (static secret or JWT) credential"
                 .to_string(),
         );
     }
@@ -171,7 +183,8 @@ pub(super) fn gsp_target(path: &str, params: &HashMap<String, String>) -> Option
     if name.is_empty() {
         return None;
     }
-    Some(percent_decode(name))
+    // A path segment is not a form field: a literal `+` stays a `+` (it is `%20` that is a space).
+    Some(percent_decode(&name.replace('+', "%2B")))
 }
 
 pub(super) fn gsp_default_graph() -> String {

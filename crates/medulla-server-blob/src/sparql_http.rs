@@ -224,7 +224,7 @@ pub async fn handle(
         return handle_nl(state, &req).await;
     }
     if path.starts_with("/rdf-graphs") {
-        return handle_graph_store(state, &req, path, query_string).await;
+        return handle_graph_store(state, bearer, &req, path, query_string).await;
     }
     if !path.starts_with("/sparql") {
         return ("404 Not Found", "text/plain", "not found".to_string());
@@ -1261,6 +1261,14 @@ mod tests {
         assert_eq!(
             gsp_target("/rdf-graphs/http%3A%2F%2Fex%2Fg2", &HashMap::new()),
             Some("http://ex/g2".to_string())
+        );
+        // `#`, `@`, `+` and a doubly encoded `%20` survive one decode exactly.
+        assert_eq!(
+            gsp_target(
+                "/rdf-graphs/https%3A%2F%2Fu%40ex.test%2Fg%2Bh%23f%2520x",
+                &HashMap::new()
+            ),
+            Some("https://u@ex.test/g+h#f%20x".to_string())
         );
         // No graph named.
         assert_eq!(gsp_target("/rdf-graphs/service", &HashMap::new()), None);
