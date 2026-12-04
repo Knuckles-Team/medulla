@@ -87,33 +87,37 @@ fn record_violations(
 }
 
 /// The newest `limit` records of the graph's violation log, newest first
-/// (MEDULLA-UNIFIED-DATA-PLANE-R794.1). Each record is `{seq, focus_node, shape, message,
-/// batch_id}`.
-pub fn icv_violations(core: &GraphCore, limit: usize) -> Vec<serde_json::Value> {
-    let mut records: Vec<(u64, serde_json::Value)> = core
+/// (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
+pub fn icv_violations(
+    core: &GraphCore,
+    limit: usize,
+) -> Vec<medulla_query_types::rdf_report::IcvViolationRecord> {
+    use medulla_query_types::rdf_report::IcvViolationRecord;
+    let mut records: Vec<IcvViolationRecord> = core
         .get_nodes_by_label(ICV_VIOLATION_LABEL, 0)
         .into_iter()
         .filter_map(|(id, blob)| {
             let seq = violation_seq(&id)?;
             let value = medulla_types::msgpack::decode_property_value(&blob).ok()?;
-            Some((seq, value))
-        })
-        .collect();
-    records.sort_by(|a, b| b.0.cmp(&a.0));
-    records
-        .into_iter()
-        .take(limit)
-        .map(|(_, value)| {
-            let field = |key: &str| value.get(key).cloned().unwrap_or(serde_json::Value::Null);
-            serde_json::json!({
-                "seq": field("seq"),
-                "focus_node": field("focus_node"),
-                "shape": field("shape"),
-                "message": field("message"),
-                "batch_id": field("batch_id"),
+            let text = |key: &str| {
+                value
+                    .get(key)
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default()
+                    .to_string()
+            };
+            Some(IcvViolationRecord {
+                seq,
+                focus_node: text("focus_node"),
+                shape: text("shape"),
+                message: text("message"),
+                batch_id: text("batch_id"),
             })
         })
-        .collect()
+        .collect();
+    records.sort_by(|a, b| b.seq.cmp(&a.seq));
+    records.truncate(limit);
+    records
 }
 
 /// Stage the policy, in one of the modes `enforce`, `record` or `none`
@@ -803,10 +807,8 @@ ex:PersonShape a sh:NodeShape ;
         assert!(check(&core, "graph", &two_managers()).is_ok());
         let log = icv_violations(core.as_ref(), 10);
         assert_eq!(log.len(), 1);
-        assert_eq!(log[0]["focus_node"], "<http://example.org/a>");
-        assert!(log[0]["shape"]
-            .as_str()
-            .is_some_and(|shape| shape.contains("PersonShape")));
+        assert_eq!(log[0].focus_node, "<http://example.org/a>");
+        assert!(log[0].shape.contains("PersonShape"));
 
         set("none");
         assert!(check(&core, "graph", &two_managers()).is_ok());

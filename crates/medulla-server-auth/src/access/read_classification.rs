@@ -478,6 +478,12 @@ pub(super) const REASON_SOLVE_PURE_COMPUTE: &str =
 // neither constructs a GraphView or row. The writes stay `GraphSchema` behind `security:admin`.
 pub(super) const REASON_GRAPH_SCHEMA_CONTROL_STATE: &str =
     "GraphSchemaList and GraphSchemaGet read the request graph's own attached schema sources (keys, origins, digests and stored documents) through the one disclosed-source accessor behind owl:read, never a GraphView/core.analysis_snapshot() row read; the writes stay GraphSchema behind security:admin and the RBAC admin capability";
+// MEDULLA-UNIFIED-DATA-PLANE-R794.1: the ICV violation log is the graph's own policy audit trail
+// (focus node, shape and message of each violation a `record` graph accepted), written by the
+// integrity guard and read behind `graph:read`; it is never a GraphView/core.analysis_snapshot()
+// row read.
+pub(super) const REASON_ICV_VIOLATION_LOG: &str =
+    "IcvViolations reads the request graph's violation log, the policy audit trail the integrity guard wrote in record mode, behind graph:read, never a GraphView/core.analysis_snapshot() row read";
 // EH-389: the class/property vocabulary the composed schema declares -- the
 // ontology's own terms and the key of the source declaring each, never graph
 // rows and never the source documents. Gated like every ontology read
@@ -656,6 +662,8 @@ pub(super) const NON_ROW_SCOPED: &[(&str, &str)] = &[
     // REASON_GRAPH_SCHEMA_CONTROL_STATE
     ("GraphSchemaList", REASON_GRAPH_SCHEMA_CONTROL_STATE),
     ("GraphSchemaGet", REASON_GRAPH_SCHEMA_CONTROL_STATE),
+    // REASON_ICV_VIOLATION_LOG
+    ("IcvViolations", REASON_ICV_VIOLATION_LOG),
     // REASON_GRAPH_SCHEMA_VOCABULARY
     ("GraphSchemaClasses", REASON_GRAPH_SCHEMA_VOCABULARY),
     // REASON_ONTOLOGY_SCHEMA_DOCUMENTS

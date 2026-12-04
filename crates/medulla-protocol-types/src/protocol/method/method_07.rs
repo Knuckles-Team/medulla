@@ -467,6 +467,13 @@ $($variants)*
     },
 
 
+    /// The newest `limit` records of the request graph's ICV violation log, newest first
+    /// (MEDULLA-UNIFIED-DATA-PLANE-R794.1). The log is written in `record` mode only. Read only,
+    /// scope `graph:read`.
+    IcvViolations {
+        limit: u64,
+    },
+
     // ── ShEx (Shape Expressions) Core validation (CONCEPT:MEDULLA-KG.compute.concept-2) ────────────
     // The complement to `ShaclValidate` (MEDULLA-132): validate that focus nodes of an RDF
     // DATA graph CONFORM to shape expressions in a ShEx schema, driven by a shape map

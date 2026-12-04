@@ -954,6 +954,7 @@ fn remaining_default_domain(method: &Method, surface: MutationSurface) -> Durabi
         // the one gateway `AddNode`/`BatchUpdate` graph write.
         | Method::FinanceRecordPut { .. }
         | Method::GraphSchemaList
+        | Method::IcvViolations { .. }
         | Method::GraphSchemaGet { .. }
         | Method::GraphSchemaClasses { .. }
         // EH-219 / graph-os MEDULLA-2/3 typed reads: MVCC snapshot reads that commit

@@ -669,6 +669,19 @@ async fn try_handle_validation(
             .await,
         ),
         #[cfg(feature = "shacl")]
+        Method::IcvViolations { limit } => {
+            let limit = usize::try_from(*limit).unwrap_or(usize::MAX);
+            let view = medulla_query_types::rdf_report::IcvViolationsView {
+                violations: medulla_server_api::icv_guard::icv_violations(core, limit),
+            };
+            Some(Response::ok(
+                req_id,
+                medulla_protocol_types::protocol::ResultPayload::of::<
+                    medulla_protocol_types::result_contract::reasoning::IcvViolations,
+                >(view),
+            ))
+        }
+        #[cfg(feature = "shacl")]
         Method::GraphSchemaClasses {
             kind,
             cursor,
