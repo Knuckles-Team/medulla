@@ -24,8 +24,12 @@ pub mod knowledge_atom;
 // The knowledge stream wire types, gated `knowledge-batch`.
 #[cfg(feature = "knowledge-batch")]
 pub mod knowledge_stream;
+// MEDULLA-INGEST-WORKER-R002.13 — competency questions and their typed verdicts.
+pub mod competency_check;
 // MEDULLA-INGEST-WORKER-R002.1/.2 — induced ontology proposals and admission scores.
 pub mod ontology_proposal;
+// MEDULLA-INGEST-WORKER-R002.11 — the stratified document sample of ontology induction.
+pub mod ontology_sample;
 // MEDULLA-REPO-INGEST-R002.1.1: skill-document compilation records.
 pub mod skill_plan;
 // MEDULLA-INGEST-WORKER-R900.1/R902.1/R903.1/R904.1 — source governance records.

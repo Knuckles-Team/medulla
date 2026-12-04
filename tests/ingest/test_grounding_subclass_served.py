@@ -59,7 +59,7 @@ def _batch(connector: str, facts: list[dict[str, Any]]) -> dict[str, Any]:
         "records": [],
         "relationships": [],
         "withdrawals": [],
-        "extension": {"facts": facts},
+        "extension": {"facts": {"facts": facts}},
         "provider_checkpoint": {"stream": STREAM, "position": {"facts": 1}},
         "expected_previous_checkpoint": None,
     }

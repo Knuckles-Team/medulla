@@ -1,0 +1,20 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix ex: <http://example.org/family#> .
+
+ex:Person a owl:Class ; rdfs:label "Person" .
+ex:Man a owl:Class ; rdfs:label "Man" ; rdfs:subClassOf ex:Person .
+ex:Woman a owl:Class ; rdfs:label "Woman" ; rdfs:subClassOf ex:Person ; owl:disjointWith ex:Man .
+
+ex:hasParent a owl:ObjectProperty ; rdfs:domain ex:Person ; rdfs:range ex:Person ; owl:inverseOf ex:hasChild .
+ex:hasChild a owl:ObjectProperty ; rdfs:domain ex:Person ; rdfs:range ex:Person .
+ex:marriedTo a owl:ObjectProperty , owl:SymmetricProperty ; rdfs:domain ex:Person ; rdfs:range ex:Person .
+ex:age a owl:DatatypeProperty ; rdfs:domain ex:Person ; rdfs:range xsd:integer .
+ex:birthDate a owl:DatatypeProperty ; rdfs:domain ex:Person ; rdfs:range xsd:date .
+
+ex:SpouseShape a sh:NodeShape ;
+    sh:targetSubjectsOf ex:marriedTo ;
+    sh:property [ sh:path ex:marriedTo ; sh:maxCount 1 ] .

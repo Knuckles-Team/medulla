@@ -29,6 +29,9 @@ fn clustered_mutation_inventory_is_complete() {
     covered.insert("SourceIngest");
     covered.insert("IndexRepository");
     covered.insert("EnrichDocument");
+    covered.insert("OntologySample");
+    covered.insert("ProposalRevise");
+    covered.insert("CompetencyCheck");
     covered.insert("SemanticEnrich");
     covered.insert("MeetingSummaryCommit");
     covered.insert("MeetingSummaryContext");

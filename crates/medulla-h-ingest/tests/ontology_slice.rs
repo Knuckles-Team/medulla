@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use medulla_graph_core::graph::{GraphSchemaSource, GraphSchemaSources, SchemaSourceOrigin};
-use medulla_h_ingest_repository::ontology_slice::slice_for_unit;
+use medulla_h_ingest_repository::ontology_slice::{slice_for_proposal, slice_for_unit};
 use medulla_ingestion_types::ingestion_wire::OntologySliceRequest;
 
 const NS: &str = "http://example.org/o#";
@@ -55,6 +55,7 @@ fn request(text: &str, max_classes: u32) -> OntologySliceRequest {
         unit_text: text.to_string(),
         unit_embedding: None,
         max_classes,
+        proposal_id: None,
     }
 }
 
@@ -156,4 +157,112 @@ fn each_refusal_names_its_code() {
     let refusal = slice_for_unit(&none, &request("tokenmarker001", 8), None).unwrap_err();
     assert_eq!(refusal.code, "ONTOLOGY_NOT_ADMITTED");
     assert!(refusal.message().starts_with("ONTOLOGY_NOT_ADMITTED: "));
+}
+
+const CONSTRAINED: &str = r#"
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix ex: <http://example.org/o#> .
+ex:Person a owl:Class ; rdfs:label "Person" ; skos:altLabel "Human", "Individual" ;
+    rdfs:comment "A human being." .
+ex:Employee a owl:Class ; rdfs:subClassOf ex:Person ; rdfs:label "Employee" .
+ex:status a owl:DatatypeProperty ; rdfs:domain ex:Person ; rdfs:range xsd:string ;
+    rdfs:comment "The employment status." .
+ex:born a owl:DatatypeProperty ; rdfs:domain ex:Person ; rdfs:range xsd:date .
+"#;
+
+const SHAPES: &str = r#"
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix ex: <http://example.org/o#> .
+ex:PersonShape a sh:NodeShape ; sh:targetClass ex:Person ;
+    sh:property [ sh:path ex:status ; sh:in ( "active" "retired" ) ; sh:maxCount 2 ; sh:minCount 1 ] .
+ex:EmployeeShape a sh:NodeShape ; sh:targetClass ex:Employee ;
+    sh:property [ sh:path ex:status ; sh:maxCount 1 ] .
+"#;
+
+fn constrained_sources() -> GraphSchemaSources {
+    let mut sources = GraphSchemaSources::default();
+    let source = GraphSchemaSource::new(
+        SchemaSourceOrigin::Admin {
+            name: "people".to_string(),
+        },
+        Some(Arc::from(SHAPES)),
+        Some(Arc::from(CONSTRAINED)),
+        0,
+    )
+    .unwrap();
+    sources
+        .attach_dynamic("admin:people".to_string(), source)
+        .unwrap();
+    sources
+}
+
+// spec: MEDULLA-INGEST-WORKER-R913.5
+/// Verifies MEDULLA-INGEST-WORKER-R913.5: a sliced class carries its labels and comment, a sliced
+/// property carries its comment, datatype and the stricter shape bounds and `sh:in` values, an
+/// equal input gives an equal digest, and a proposal slices in place of the tenant ontology.
+#[test]
+fn slice_carries_comments_constraints_and_digest() {
+    let sources = constrained_sources();
+    let slice = slice_for_unit(&sources, &request("a person with a status", 8), None).unwrap();
+    let person = slice
+        .classes
+        .iter()
+        .find(|class| class.iri == format!("{NS}Person"))
+        .unwrap();
+    assert_eq!(person.labels, vec!["Person", "Human", "Individual"]);
+    assert_eq!(person.comment.as_deref(), Some("A human being."));
+    let status = slice
+        .properties
+        .iter()
+        .find(|property| property.iri == format!("{NS}status"))
+        .unwrap();
+    assert_eq!(status.comment.as_deref(), Some("The employment status."));
+    assert_eq!(
+        status.datatype.as_deref(),
+        Some("http://www.w3.org/2001/XMLSchema#string")
+    );
+    // Two shapes disagree on the maximum (2 and 1): the stricter bound wins.
+    assert_eq!(status.max_count, Some(1));
+    assert_eq!(status.min_count, Some(1));
+    assert_eq!(status.allowed_values, vec!["active", "retired"]);
+    let born = slice
+        .properties
+        .iter()
+        .find(|property| property.iri == format!("{NS}born"))
+        .unwrap();
+    assert_eq!(born.max_count, None);
+    assert!(born.allowed_values.is_empty());
+
+    // The digest is the SHA-256 of the canonical slice and is stable for equal input.
+    assert_eq!(slice.slice_digest.len(), 64);
+    let again = slice_for_unit(&sources, &request("a person with a status", 8), None).unwrap();
+    assert_eq!(slice.slice_digest, again.slice_digest);
+    assert_eq!(
+        slice.slice_digest,
+        medulla_h_ingest_repository::ontology_slice::slice_digest(&slice).unwrap()
+    );
+    let other = slice_for_unit(&constrained_sources(), &request("x", 1), None).unwrap();
+    assert_ne!(slice.slice_digest, other.slice_digest);
+
+    // A proposal is sliced in place of the tenant ontology.
+    let proposal: medulla_ingestion_types::ontology_proposal::OntologyProposal =
+        serde_json::from_value(serde_json::json!({
+            "proposal_id": "p1",
+            "classes": [{"name": "Person", "properties": ["marriedTo"], "label": "Person",
+                         "comment": "Someone."}],
+            "properties": [{"name": "marriedTo", "domain": "Person", "range": "Person",
+                            "functional": true, "comment": "The spouse."}],
+            "provenance": {"source_ref": "s", "induced_by": "m"}
+        }))
+        .unwrap();
+    let mut asked = request("who married whom", 8);
+    asked.proposal_id = Some("p1".to_string());
+    let sliced = slice_for_proposal(&proposal, &asked, None).unwrap();
+    assert_eq!(sliced.classes[0].iri, "proposal:p1#Person");
+    assert_eq!(sliced.properties[0].iri, "proposal:p1#marriedTo");
+    assert_eq!(sliced.properties[0].max_count, Some(1));
+    assert_eq!(sliced.properties[0].comment.as_deref(), Some("The spouse."));
 }

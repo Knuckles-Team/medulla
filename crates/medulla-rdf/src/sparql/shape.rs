@@ -47,7 +47,29 @@ pub struct QueryShape {
     /// Absolute predicate IRIs of triple patterns, property paths (including negated
     /// property sets), nested `FILTER EXISTS` patterns and the construct template.
     pub predicates: BTreeSet<String>,
+    /// Absolute IRIs that are the object of an `rdf:type` triple pattern: the classes the
+    /// query asks about (MEDULLA-INGEST-WORKER-R002.13).
+    pub classes: BTreeSet<String>,
 }
+
+/// The terms a walk collects.
+#[derive(Default)]
+struct Terms {
+    predicates: BTreeSet<String>,
+    classes: BTreeSet<String>,
+}
+
+impl Terms {
+    fn insert(&mut self, predicate: String) -> bool {
+        self.predicates.insert(predicate)
+    }
+
+    fn extend(&mut self, predicates: impl IntoIterator<Item = String>) {
+        self.predicates.extend(predicates);
+    }
+}
+
+const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 
 /// Parse `text` as a SPARQL query and list its form and predicates.
 pub fn query_shape(text: &str) -> Result<QueryShape, ShapeError> {
@@ -61,7 +83,7 @@ pub fn query_shape(text: &str) -> Result<QueryShape, ShapeError> {
             });
         }
     };
-    let mut predicates = BTreeSet::new();
+    let mut predicates = Terms::default();
     let form = match &query {
         Query::Select { pattern, .. } => {
             walk_pattern(pattern, &mut predicates)?;
@@ -85,16 +107,25 @@ pub fn query_shape(text: &str) -> Result<QueryShape, ShapeError> {
             QueryForm::Construct
         }
     };
-    Ok(QueryShape { form, predicates })
+    Ok(QueryShape {
+        form,
+        predicates: predicates.predicates,
+        classes: predicates.classes,
+    })
 }
 
-fn walk_triple(triple: &TriplePattern, out: &mut BTreeSet<String>) {
+fn walk_triple(triple: &TriplePattern, out: &mut Terms) {
     if let NamedNodePattern::NamedNode(node) = &triple.predicate {
         out.insert(node.as_str().to_string());
+        if node.as_str() == RDF_TYPE {
+            if let spargebra::term::TermPattern::NamedNode(class) = &triple.object {
+                out.classes.insert(class.as_str().to_string());
+            }
+        }
     }
 }
 
-fn walk_path(path: &PropertyPathExpression, out: &mut BTreeSet<String>) {
+fn walk_path(path: &PropertyPathExpression, out: &mut Terms) {
     match path {
         PropertyPathExpression::NamedNode(node) => {
             out.insert(node.as_str().to_string());
@@ -114,7 +145,7 @@ fn walk_path(path: &PropertyPathExpression, out: &mut BTreeSet<String>) {
     }
 }
 
-fn walk_expression(expr: &Expression, out: &mut BTreeSet<String>) -> Result<(), ShapeError> {
+fn walk_expression(expr: &Expression, out: &mut Terms) -> Result<(), ShapeError> {
     match expr {
         Expression::Or(a, b)
         | Expression::And(a, b)
@@ -151,7 +182,7 @@ fn walk_expression(expr: &Expression, out: &mut BTreeSet<String>) -> Result<(), 
     }
 }
 
-fn walk_pattern(pattern: &GraphPattern, out: &mut BTreeSet<String>) -> Result<(), ShapeError> {
+fn walk_pattern(pattern: &GraphPattern, out: &mut Terms) -> Result<(), ShapeError> {
     match pattern {
         GraphPattern::Bgp { patterns } => {
             patterns.iter().for_each(|triple| walk_triple(triple, out));

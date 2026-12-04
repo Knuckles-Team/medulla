@@ -1222,3 +1222,19 @@ Each entry names the test the row binds once its code lands; the path is the pos
 - `MEDULLA-FEDERATED-QUERY-R753`: Rollup closes when its children are verified. Root L4 journey `tests/federated/test_shacl_stored_graphs_served.py::test_validation_by_stored_graph_names_matches_inline_validation` (planned, L4): proves shaclValidate validates stored graphs by name (rollup).
 - `MEDULLA-FEDERATED-QUERY-R753.1`: `crates/medulla-h-sparql/src/rdf/validation.rs::tests::stored_and_inline_sources_give_equal_reports_and_bad_combinations_refuse` (planned, L1): proves behavior: stored graphs are exported and validated on the engine.
 - `MEDULLA-FEDERATED-QUERY-R753.2`: `tests/federated/test_shacl_stored_graphs_served.py::test_validation_by_stored_graph_names_matches_inline_validation` (planned, L4): proves hot-path proof: validation by name equals inline validation.
+
+## Document intelligence row proofs
+
+Each row names a planned test at an exact path; the owning change adds it there.
+
+- `MEDULLA-FEDERATED-QUERY-R653.11`: `crates/medulla-plan/src/corpus_retrieval.rs::tests::entity_passages_follow_same_as_and_rank_by_pattern` (planned, L1): proves behavior: entity mode returns the source passages, joining the entity and lexical layers.
+- `MEDULLA-FEDERATED-QUERY-R653.12`: `tests/retrieval/test_corpus_retrieve_served.py::test_entity_question_returns_passages` (planned, L4): proves hot-path proof: one question returns entities and their passages through the wire.
+
+## Failure modes
+
+The matrix covers the document intelligence rows. A cell names the covering row or gives the reason it does not apply.
+
+| Row | Invalid input | Missing dependency | Concurrency or race | Partial failure | Retry and idempotency | Timeout or limit | Authz boundary | Upgrade, migration, rollback |
+|---|---|---|---|---|---|---|---|---|
+| `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` | n/a: a read writes nothing | n/a: a read writes nothing | n/a: a read writes nothing | `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` |
+| `MEDULLA-FEDERATED-QUERY-R653.12` | `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` | n/a: a read writes nothing | n/a: a read writes nothing | n/a: a read writes nothing | `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` |

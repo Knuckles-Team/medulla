@@ -133,6 +133,9 @@ pub(super) const RLS_ROUTED: &[&str] = &[
     // `read_authority.node_visible` (graph_pipeline/source_reads.rs).
     "TranscriptRead",
     "QuarantineRead",
+    // MEDULLA-INGEST-WORKER-R921.7: the handler reads claims, atoms and documents only through
+    // `read_authority.node_visible` (graph_pipeline/ontology_modelling.rs).
+    "ExplainFact",
     "DegreeCentrality",
     "DegreeCentralityAll",
     "DiffAgainst",

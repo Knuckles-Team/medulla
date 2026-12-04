@@ -455,3 +455,31 @@ These entries name tests that do not exist yet. Each is the exact post-split pat
 - `MEDULLA-UNIFIED-DATA-PLANE-R796`: Rollup closes when its children are verified. Root L4 journey `tests/federated/test_icv_inferences_served.py::test_a_shape_needing_an_inferred_type_is_enforced_at_commit` (planned, L4): proves commit-time ICV runs over the materialized inferences (rollup).
 - `MEDULLA-UNIFIED-DATA-PLANE-R796.1`: `crates/medulla-server-api/src/icv_guard.rs::tests::an_inferred_type_satisfies_a_class_shape_only_when_the_flag_is_set` (planned, L1): proves behavior: the guard reads the materialized entailments.
 - `MEDULLA-UNIFIED-DATA-PLANE-R796.2`: `tests/federated/test_icv_inferences_served.py::test_a_shape_needing_an_inferred_type_is_enforced_at_commit` (planned, L4): proves hot-path proof: an inferred type is enforced at commit.
+
+## Document intelligence row proofs
+
+Each row names a planned test at an exact path; the owning change adds it there.
+
+- `MEDULLA-UNIFIED-DATA-PLANE-R030.5`: `crates/medulla-index-types/src/entity_resolution.rs::tests::candidate_types_round_trip_and_knob_order_refuses` (planned, L1): proves model: mention resolution candidates and their knobs.
+- `MEDULLA-UNIFIED-DATA-PLANE-R030.6`: `crates/medulla-h-ingest/tests/entity_resolve.rs::three_generators_union_and_class_gate` (planned, L3): proves behavior: candidates from blocking, full text and vectors, scored by the resolve-entity decision.
+- `MEDULLA-UNIFIED-DATA-PLANE-R030.7`: `crates/medulla-h-ingest/tests/entity_resolve.rs::auto_link_pending_and_existing_value_wins_unless_outranked` (planned, L3): proves behavior: a merge is a same-as link, never a rewrite, and existing data wins.
+- `MEDULLA-UNIFIED-DATA-PLANE-R030.8`: `tests/data_plane/test_entity_link_served.py::test_revoke_retracts_entailments_and_blocks_relink` (planned, L4): proves behavior: a link explains itself and reverts without loss.
+- `MEDULLA-UNIFIED-DATA-PLANE-R030.9`: `crates/medulla-h-ingest/tests/ontology_admission.rs::mentions_resolve_before_validation` (planned, L3): proves wiring: extracted mentions resolve inside ontology admission.
+- `MEDULLA-UNIFIED-DATA-PLANE-R030.10`: `tests/data_plane/test_entity_link_served.py::test_revoke_refusals_and_degraded_generator` (planned, L4): proves refusal: resolution errors.
+- `MEDULLA-UNIFIED-DATA-PLANE-R030.11`: `crates/medulla-h-ingest/tests/entity_resolve_quality.rs::labelled_fixture_meets_precision_and_recall` (planned, L3): proves evidence: precision and recall on a labelled fixture.
+- `MEDULLA-UNIFIED-DATA-PLANE-R030.12`: `tests/data_plane/test_entity_link_served.py::test_mentions_link_explain_and_revert` (planned, L4): proves hot-path proof: resolve, explain and revert through the wire.
+
+## Failure modes
+
+The matrix covers the document intelligence rows. A cell names the covering row or gives the reason it does not apply.
+
+| Row | Invalid input | Missing dependency | Concurrency or race | Partial failure | Retry and idempotency | Timeout or limit | Authz boundary | Upgrade, migration, rollback |
+|---|---|---|---|---|---|---|---|---|
+| `MEDULLA-UNIFIED-DATA-PLANE-R030.5` | `MEDULLA-UNIFIED-DATA-PLANE-R030.10` | `MEDULLA-UNIFIED-DATA-PLANE-R030.10` | `MEDULLA-UNIFIED-DATA-PLANE-R030.7` | `MEDULLA-UNIFIED-DATA-PLANE-R030.9` | `MEDULLA-UNIFIED-DATA-PLANE-R030.8` | `MEDULLA-UNIFIED-DATA-PLANE-R030.5` | `MEDULLA-UNIFIED-DATA-PLANE-R030.8` | `MEDULLA-UNIFIED-DATA-PLANE-R030.5` |
+| `MEDULLA-UNIFIED-DATA-PLANE-R030.6` | `MEDULLA-UNIFIED-DATA-PLANE-R030.10` | `MEDULLA-UNIFIED-DATA-PLANE-R030.10` | `MEDULLA-UNIFIED-DATA-PLANE-R030.7` | `MEDULLA-UNIFIED-DATA-PLANE-R030.9` | `MEDULLA-UNIFIED-DATA-PLANE-R030.8` | `MEDULLA-UNIFIED-DATA-PLANE-R030.5` | `MEDULLA-UNIFIED-DATA-PLANE-R030.8` | `MEDULLA-UNIFIED-DATA-PLANE-R030.5` |
+| `MEDULLA-UNIFIED-DATA-PLANE-R030.7` | `MEDULLA-UNIFIED-DATA-PLANE-R030.10` | `MEDULLA-UNIFIED-DATA-PLANE-R030.10` | `MEDULLA-UNIFIED-DATA-PLANE-R030.7` | `MEDULLA-UNIFIED-DATA-PLANE-R030.9` | `MEDULLA-UNIFIED-DATA-PLANE-R030.8` | `MEDULLA-UNIFIED-DATA-PLANE-R030.5` | `MEDULLA-UNIFIED-DATA-PLANE-R030.8` | `MEDULLA-UNIFIED-DATA-PLANE-R030.5` |
+| `MEDULLA-UNIFIED-DATA-PLANE-R030.8` | `MEDULLA-UNIFIED-DATA-PLANE-R030.10` | `MEDULLA-UNIFIED-DATA-PLANE-R030.10` | `MEDULLA-UNIFIED-DATA-PLANE-R030.7` | `MEDULLA-UNIFIED-DATA-PLANE-R030.9` | `MEDULLA-UNIFIED-DATA-PLANE-R030.8` | `MEDULLA-UNIFIED-DATA-PLANE-R030.5` | `MEDULLA-UNIFIED-DATA-PLANE-R030.8` | `MEDULLA-UNIFIED-DATA-PLANE-R030.5` |
+| `MEDULLA-UNIFIED-DATA-PLANE-R030.9` | `MEDULLA-UNIFIED-DATA-PLANE-R030.10` | `MEDULLA-UNIFIED-DATA-PLANE-R030.10` | `MEDULLA-UNIFIED-DATA-PLANE-R030.7` | `MEDULLA-UNIFIED-DATA-PLANE-R030.9` | `MEDULLA-UNIFIED-DATA-PLANE-R030.8` | `MEDULLA-UNIFIED-DATA-PLANE-R030.5` | `MEDULLA-UNIFIED-DATA-PLANE-R030.8` | `MEDULLA-UNIFIED-DATA-PLANE-R030.5` |
+| `MEDULLA-UNIFIED-DATA-PLANE-R030.10` | `MEDULLA-UNIFIED-DATA-PLANE-R030.10` | `MEDULLA-UNIFIED-DATA-PLANE-R030.10` | `MEDULLA-UNIFIED-DATA-PLANE-R030.7` | `MEDULLA-UNIFIED-DATA-PLANE-R030.9` | `MEDULLA-UNIFIED-DATA-PLANE-R030.8` | `MEDULLA-UNIFIED-DATA-PLANE-R030.5` | `MEDULLA-UNIFIED-DATA-PLANE-R030.8` | `MEDULLA-UNIFIED-DATA-PLANE-R030.5` |
+| `MEDULLA-UNIFIED-DATA-PLANE-R030.11` | `MEDULLA-UNIFIED-DATA-PLANE-R030.10` | `MEDULLA-UNIFIED-DATA-PLANE-R030.10` | `MEDULLA-UNIFIED-DATA-PLANE-R030.7` | `MEDULLA-UNIFIED-DATA-PLANE-R030.9` | `MEDULLA-UNIFIED-DATA-PLANE-R030.8` | `MEDULLA-UNIFIED-DATA-PLANE-R030.5` | `MEDULLA-UNIFIED-DATA-PLANE-R030.8` | `MEDULLA-UNIFIED-DATA-PLANE-R030.5` |
+| `MEDULLA-UNIFIED-DATA-PLANE-R030.12` | `MEDULLA-UNIFIED-DATA-PLANE-R030.10` | `MEDULLA-UNIFIED-DATA-PLANE-R030.10` | `MEDULLA-UNIFIED-DATA-PLANE-R030.7` | `MEDULLA-UNIFIED-DATA-PLANE-R030.9` | `MEDULLA-UNIFIED-DATA-PLANE-R030.8` | `MEDULLA-UNIFIED-DATA-PLANE-R030.5` | `MEDULLA-UNIFIED-DATA-PLANE-R030.8` | `MEDULLA-UNIFIED-DATA-PLANE-R030.5` |

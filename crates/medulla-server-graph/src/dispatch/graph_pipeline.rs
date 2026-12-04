@@ -34,6 +34,9 @@ mod lineage_ingest;
 #[cfg(all(feature = "raft", feature = "modality-serving"))]
 mod modality;
 mod native_routes;
+// MEDULLA-INGEST-WORKER-R002.11 to R002.14, R921.7 — the ontology-modelling methods.
+#[cfg(all(feature = "blob", feature = "decide"))]
+mod ontology_modelling;
 mod pipeline;
 // EH-280 — the durable, graph-scoped route of a branch-aware IndexRepository.
 mod repository_index;

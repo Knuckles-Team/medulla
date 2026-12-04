@@ -160,6 +160,11 @@ pub struct ProposalSubmission {
     pub proposal: medulla_ingestion_types::ontology_proposal::OntologyProposal,
     #[serde(default)]
     pub observed_terms: Vec<String>,
+    /// The sample the proposal was induced from (MEDULLA-INGEST-WORKER-R002.16); the engine
+    /// links the proposal to it by a `sampled_from` edge and refuses `SAMPLE_UNKNOWN` for a
+    /// sample it does not hold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sample_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -523,6 +528,10 @@ pub struct SourceIngestionReceipt {
     /// (MEDULLA-INGEST-WORKER-R702.4). Observation evidence: not part of the receipt digest.
     #[serde(default)]
     pub documents: crate::source_document::DocumentReport,
+    /// The visual units the batch's documents list for the worker, at most
+    /// [`crate::source_document::MAX_RECEIPT_VISUAL_UNITS`] in all (MEDULLA-INGEST-WORKER-R922.3).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub visual: Vec<crate::source_document::DocumentVisualUnits>,
     /// Papers refused by their identity, receipt or provenance checks
     /// (MEDULLA-MEDIA-VOCAB-R002.5.5). Observation evidence: not part of the receipt digest.
     #[serde(default)]

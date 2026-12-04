@@ -1080,6 +1080,17 @@ fn ingest_machine_classes_extend_core() {
     sm::assert_extends_core("Ingest");
 }
 
+// spec: MEDULLA-INGEST-WORKER-R922.1
+#[test]
+fn document_text_machine_matches_edge_table() {
+    sm::assert_matches(&medulla_types::ingest_machine::DOCUMENT_TEXT_MACHINE);
+}
+// spec: MEDULLA-INGEST-WORKER-R922.1
+#[test]
+fn document_text_machine_classes_extend_core() {
+    sm::assert_extends_core("DocumentText");
+}
+
 // spec: MEDULLA-INGEST-WORKER-R911.4
 #[test]
 fn throughput_machine_matches_edge_table() {

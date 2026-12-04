@@ -820,10 +820,26 @@ knobs! {
     ingest_context_token_budget: u64 = "ingest.context_token_budget", U64(2_000), [100, 32_000], "words", Tunable;
     /// Ingest link minimum shared mentions.
     ingest_link_min_shared_mentions: u64 = "ingest.link_min_shared_mentions", U64(2), [1, 20], "count", Tunable;
+    /// Enqueue one extraction job per new chunk after a document commit, when the tenant holds an admitted ontology (MEDULLA-INGEST-WORKER-R921.4).
+    ingest_extract_on_ingest: bool = "ingest.extract_on_ingest", Bool(false), [false, true], "flag", Tunable;
+    /// Most shape-check rounds an `Ontology` facts batch runs before every candidate on a violating node is rejected (MEDULLA-INGEST-WORKER-R921.3).
+    ingest_admission_max_rounds: u64 = "ingest.admission_max_rounds", U64(4), [1, 16], "rounds", Tunable;
+    /// Search steps the consistency check of an `Ontology` facts batch may spend (MEDULLA-INGEST-WORKER-R921.3).
+    ingest_admission_reasoning_steps: u64 = "ingest.admission_reasoning_steps", U64(200_000), [10_000, 5_000_000], "steps", Tunable;
     /// Largest source a document reader accepts, and the base of its memory bound (MEDULLA-INGEST-WORKER-R700.2).
     ingest_reader_max_bytes: u64 = "ingest.reader_max_bytes", U64(67_108_864), [1_048_576, 268_435_456], "bytes", Tunable;
     /// Threads a document reader uses for independent page and sheet units (MEDULLA-INGEST-WORKER-R700.2).
     ingest_reader_parallelism: u64 = "ingest.reader_parallelism", U64(4), [1, 32], "threads", Tunable;
+    /// Window a structure-aware chunk packs up to (MEDULLA-INGEST-WORKER-R920.1).
+    ingest_chunk_max_bytes: u64 = "ingest.chunk_max_bytes", U64(1_200), [256, 16_384], "bytes", Tunable;
+    /// A cut paragraph tail under this size merges into the next chunk (MEDULLA-INGEST-WORKER-R920.1).
+    ingest_chunk_min_bytes: u64 = "ingest.chunk_min_bytes", U64(200), [0, 4_096], "bytes", Tunable;
+    /// Overlap between the cuts of one overlong paragraph (MEDULLA-INGEST-WORKER-R920.1).
+    ingest_chunk_overlap_bytes: u64 = "ingest.chunk_overlap_bytes", U64(150), [0, 2_048], "bytes", Tunable;
+    /// Data rows of one table chunk (MEDULLA-INGEST-WORKER-R920.1).
+    ingest_chunk_table_rows_max: u64 = "ingest.chunk_table_rows_max", U64(40), [1, 1_000], "rows", Tunable;
+    /// Largest list item, table row or code block kept whole; a larger one refuses the document (MEDULLA-INGEST-WORKER-R920.1).
+    ingest_chunk_hard_max_bytes: u64 = "ingest.chunk_hard_max_bytes", U64(16_384), [1_024, 65_536], "bytes", Tunable;
     /// Media blob size cap.
     media_max_blob_bytes: u64 = "media.max_blob_bytes", U64(33_554_432), [1_048_576, 268_435_456], "bytes", Tunable;
     /// Synthesis context budget.

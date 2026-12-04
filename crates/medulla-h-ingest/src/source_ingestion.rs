@@ -119,11 +119,18 @@ pub struct PreparedSourceIngestion {
     row_versions: medulla_ingestion_types::source_governance::RowVersionReport,
     /// Near-duplicate documents linked by this batch (MEDULLA-INGEST-WORKER-R702.4).
     documents: medulla_source_types::source_document::DocumentReport,
+    /// The visual units the batch's documents list for the worker (MEDULLA-INGEST-WORKER-R922.3).
+    visual: Vec<medulla_source_types::source_document::DocumentVisualUnits>,
     /// Papers this batch refused (MEDULLA-MEDIA-VOCAB-R002.5.5).
     papers: medulla_types::paper_ingest::PaperReport,
     /// Per-unit outcomes and links of a `facts` batch (R701.5, R701.7); empty for every
     /// other kind.
     facts: medulla_ingestion_types::extracted_fact::FactReport,
+    /// The nodes whose entailments the receipt counts after the commit (R921.6).
+    entailment_focus: Vec<String>,
+    /// The chunks of the documents this batch stored as originals, each `chunk:<document id>:<ordinal>`
+    /// (MEDULLA-INGEST-WORKER-R921.4); empty for every other kind.
+    new_chunks: Vec<String>,
     /// Counts of an `access` batch (R902.5); `None` for every other kind.
     access: Option<medulla_ingestion_types::source_governance::AccessReport>,
     /// Evidence of an `enumeration` batch (R903.5); `None` for every other kind.
@@ -286,7 +293,8 @@ fn admit_kind(
         | SourceBatchKind::Facts
         | SourceBatchKind::SkillDocuments
         | SourceBatchKind::Transcripts
-        | SourceBatchKind::ActionRecords => Ok(()),
+        | SourceBatchKind::ActionRecords
+        | SourceBatchKind::DerivedFragments => Ok(()),
         SourceBatchKind::Enumeration => {
             if cfg!(all(
                 feature = "redb",
@@ -382,6 +390,7 @@ pub async fn prepare(
             | medulla_source_types::source_ingestion::batch_kind::SourceBatchKind::SkillDocuments
             | medulla_source_types::source_ingestion::batch_kind::SourceBatchKind::Transcripts
             | medulla_source_types::source_ingestion::batch_kind::SourceBatchKind::ActionRecords
+            | medulla_source_types::source_ingestion::batch_kind::SourceBatchKind::DerivedFragments
             | medulla_source_types::source_ingestion::batch_kind::SourceBatchKind::Enumeration
     ) {
         return prepare_extension_batch(ctx, &request).await;
@@ -558,6 +567,9 @@ pub async fn prepare(
         ctx.graph_version.saturating_add(1),
     )?;
     let (atoms_emitted, atoms_refused) = documents::atom_counts(&dedup.documents);
+    let chunk_report = documents::chunk_report(&dedup.documents);
+    let visual = documents::visual_report(&dedup.documents);
+    let new_chunks = documents::new_chunk_ids(&dedup.documents);
     let reconciliation = reconcile_batch(
         &ctx,
         batch,
@@ -735,7 +747,9 @@ pub async fn prepare(
                 duplicates,
                 atoms_emitted,
                 atoms_refused,
+                ..chunk_report
             },
+            visual: visual.clone(),
         },
         &embedding_set,
     )?);
@@ -798,8 +812,12 @@ pub async fn prepare(
             duplicates,
             atoms_emitted,
             atoms_refused,
+            ..chunk_report
         },
+        visual,
         facts: Default::default(),
+        entailment_focus: Vec::new(),
+        new_chunks,
         access: None,
         reconcile: None,
         containers: None,
@@ -841,8 +859,14 @@ async fn prepare_extension_batch(
     let mut policies = Vec::new();
     let mut proposal_items = Vec::new();
     let mut action_records: Vec<String> = Vec::new();
+    let mut atoms_derived = 0u64;
+    let mut derived_blobs: BTreeMap<
+        String,
+        medulla_protocol_types::change_envelope::BlobReference,
+    > = BTreeMap::new();
     let mut access = None;
     let mut fact_report = medulla_ingestion_types::extracted_fact::FactReport::default();
+    let mut entailment_focus: Vec<String> = Vec::new();
     #[allow(unused_mut)]
     let mut reconcile: Option<medulla_ingestion_types::source_governance::ReconcileReport> = None;
     let mut transcript_receipt: Option<medulla_source_types::source_transcript::TranscriptReceipt> =
@@ -979,8 +1003,29 @@ async fn prepare_extension_batch(
         }
         Some(SourceBatchExtension::Proposals(items)) => {
             let knobs = medulla_server_api::knob_config::knobs();
+            let submissions = proposals::decode_proposals(items.as_slice())?;
+            // A proposal names only a sample this graph holds; another tenant's sample is as
+            // unknown as an absent one (MEDULLA-INGEST-WORKER-R002.15).
+            for sample_id in submissions.iter().filter_map(|s| s.sample_id.as_deref()) {
+                let held = ctx
+                    .core
+                    .get_node_properties(&medulla_ingestion_types::ontology_sample::sample_node_id(
+                        sample_id,
+                    ))
+                    .and_then(|blob| medulla_types::msgpack::decode_property_value(&blob).ok())
+                    .is_some_and(|node| {
+                        node.get("tenant").and_then(serde_json::Value::as_str)
+                            == Some(ctx.tenant_scope)
+                    });
+                if !held {
+                    return Err(format!(
+                        "{}: no sample {sample_id}",
+                        medulla_types::contract::ServerErrorCode::SampleUnknown.as_str()
+                    ));
+                }
+            }
             let admission = proposals::admit_proposals(
-                &proposals::decode_proposals(items.as_slice())?,
+                &submissions,
                 &medulla_ingestion_types::ontology_proposal::ProposalThresholds {
                     min_coverage: knobs.ingest_proposal_min_coverage,
                     max_redundancy: knobs.ingest_proposal_max_redundancy,
@@ -1017,10 +1062,10 @@ async fn prepare_extension_batch(
             }
             methods.extend(admission.methods);
         }
-        Some(SourceBatchExtension::Facts(items)) => {
+        Some(SourceBatchExtension::Facts(body)) => {
             // Prose facts ground against the graph's compiled ontology and commit as
             // candidate claims and fact atoms (MEDULLA-INGEST-WORKER-R701.3).
-            let decoded = facts::decode_facts(items.as_slice())?;
+            let decoded = facts::decode_facts(body)?;
             let facts_scope = facts::chunk_facts_scope(ctx.verified);
             let cache =
                 facts::grounding_cache(&ctx.schema_sources, ctx.subclass_closure.as_deref())?;
@@ -1045,18 +1090,76 @@ async fn prepare_extension_batch(
                 &facts::held_pair_ids(&facts_scope, &decoded)?,
             )
             .await?;
-            let admission = facts::admit_facts(
-                &facts_scope,
-                &decoded,
-                &cache,
-                &held,
-                &held_pairs,
-                medulla_server_api::knob_config::knobs().ingest_link_min_shared_mentions,
-                chunk.as_ref(),
-            )?;
+            let min_shared =
+                medulla_server_api::knob_config::knobs().ingest_link_min_shared_mentions;
+            let admission = if decoded.batch.admission
+                == medulla_ingestion_types::extracted_fact::AdmissionMode::Ontology
+            {
+                // The ontology is read before any fact is looked at: a graph with none refuses
+                // the whole batch (MEDULLA-INGEST-WORKER-R921.5).
+                let staged = decoded.batch.staging.as_ref().and_then(|_| {
+                    ctx.core
+                        .get_node_properties(facts::STAGING_ONTOLOGY_NODE)
+                        .and_then(|blob| medulla_types::msgpack::decode_property_value(&blob).ok())
+                });
+                if decoded.batch.staging.is_some() && staged.is_none() {
+                    return Err(format!(
+                        "{}: the staging graph holds no proposal",
+                        medulla_types::contract::ServerErrorCode::OntologyNotAdmitted.as_str()
+                    ));
+                }
+                let inputs = facts::ontology_inputs(&ctx.schema_sources, staged.as_ref())?;
+                let provenance = decoded.batch.provenance.as_ref().ok_or_else(|| {
+                    "EXTRACTION_PROVENANCE_MISSING: an Ontology batch carries provenance"
+                        .to_string()
+                })?;
+                let knobs = medulla_server_api::knob_config::knobs();
+                let focus = |iris: &[String]| facts::focus_reader(&ctx.core, iris);
+                let labels = medulla_h_ingest_repository::source_ingestion::ontology_admission::LabelResolver::new(&facts_scope);
+                let resolve = |class: &str, label: &str| labels.resolve(class, label);
+                let admit = facts::OntologyAdmit {
+                    graph: ctx.graph_name,
+                    context: medulla_h_ingest_repository::source_ingestion::ontology_admission::OntologyContext {
+                        tenant: &facts_scope,
+                        ontology: &inputs.ontology,
+                        vocabulary: &inputs.vocabulary,
+                        policy: inputs.policy.as_ref(),
+                        focus: &focus,
+                        resolve: &resolve,
+                        max_rounds: u32::try_from(knobs.ingest_admission_max_rounds)
+                            .unwrap_or(u32::MAX),
+                        reasoning_steps: knobs.ingest_admission_reasoning_steps,
+                    },
+                    provenance,
+                    core: &ctx.core,
+                };
+                facts::admit_ontology_facts(
+                    &facts_scope,
+                    &decoded,
+                    &admit,
+                    &facts::GroundingInputs {
+                        cache: &cache,
+                        held: &held,
+                        held_pairs: &held_pairs,
+                        min_shared,
+                        chunk: chunk.as_ref(),
+                    },
+                )?
+            } else {
+                facts::admit_facts(
+                    &facts_scope,
+                    &decoded,
+                    &cache,
+                    &held,
+                    &held_pairs,
+                    min_shared,
+                    chunk.as_ref(),
+                )?
+            };
             for node_id in &admission.node_ids {
                 policies.push(policy(node_id, ctx.tenant_scope, &policy_subject, 0));
             }
+            entailment_focus = admission.entailment_focus;
             fact_report = admission.report;
             methods.extend(admission.methods);
         }
@@ -1133,6 +1236,34 @@ async fn prepare_extension_batch(
             action_records = admission.record_ids;
             methods.extend(admission.methods);
         }
+        Some(SourceBatchExtension::DerivedFragments(derived)) => {
+            // Every check runs before any write; a refusal writes nothing (R922.4).
+            let held = read_held_document(persistence.as_ref(), &graph_fname, &derived.document_id)
+                .await?;
+            let knobs = medulla_server_api::knob_config::knobs();
+            let chunking = documents::chunking_from_knobs()
+                .map_err(|refusal| format!("{}: {}", refusal.code, refusal.detail))?;
+            let admission = documents::admit_derived_fragments(
+                ctx.tenant_scope,
+                derived,
+                held.as_ref(),
+                &chunking,
+                knobs.ingest_atom_max_tokens as usize,
+            )?;
+            let resources = load_resources(&ctx).await?;
+            let authority = CarrierAuthority::from_verified(ctx.verified)?;
+            for (digest, bytes) in &admission.blobs {
+                let stored = admit_raw(&ctx, &authority, &resources.blob, bytes)?;
+                debug_assert_eq!(&stored, digest);
+                let reference = raw_blob_reference(&stored, bytes.len(), "text/plain");
+                derived_blobs.insert(reference.blob_id.clone(), reference);
+            }
+            for node_id in &admission.node_ids {
+                policies.push(policy(node_id, ctx.tenant_scope, &policy_subject, 0));
+            }
+            atoms_derived = admission.atoms_derived;
+            methods.extend(admission.methods);
+        }
         _ => {
             return Err(format!(
                 "{}: extension batch carries no matching extension",
@@ -1164,6 +1295,7 @@ async fn prepare_extension_batch(
             containers: container_report.as_ref(),
             transcript: transcript_receipt.as_ref(),
             facts: &fact_report,
+            atoms_derived,
         },
     )?);
     policies.push(policy(&batch_id, ctx.tenant_scope, &policy_subject, 0));
@@ -1181,7 +1313,7 @@ async fn prepare_extension_batch(
         EnvelopeContents {
             batch_digest,
             mutation,
-            blobs: BTreeMap::new(),
+            blobs: derived_blobs,
             policies,
             lineage: Vec::new(),
             mapping_revision: 0,
@@ -1209,9 +1341,15 @@ async fn prepare_extension_batch(
         relationship_tombstoned_count: 0,
         governance: Default::default(),
         row_versions: Default::default(),
-        documents: Default::default(),
+        documents: medulla_source_types::source_document::DocumentReport {
+            atoms_derived,
+            ..Default::default()
+        },
+        visual: Vec::new(),
         papers: Default::default(),
         facts: fact_report,
+        entailment_focus,
+        new_chunks: Vec::new(),
         access,
         reconcile,
         containers: container_report,
@@ -1513,6 +1651,22 @@ fn permission_clock_ms() -> u64 {
         })
 }
 
+/// The stored document node `document_id` names, or `None` when it is absent or is not a
+/// document (MEDULLA-INGEST-WORKER-R922.3).
+#[cfg(all(feature = "redb", feature = "blob"))]
+async fn read_held_document(
+    persistence: &dyn medulla_server_api::api::persistence::PersistenceBackend,
+    graph_fname: &str,
+    document_id: &str,
+) -> Result<Option<documents::HeldDocument>, String> {
+    let Some(bytes) = persistence.read_node(graph_fname, document_id).await? else {
+        return Ok(None);
+    };
+    let properties: serde_json::Map<String, serde_json::Value> = rmp_serde::from_slice(&bytes)
+        .map_err(|error| format!("INTERNAL: stored document {document_id}: {error}"))?;
+    Ok(Some(documents::HeldDocument { properties }))
+}
+
 /// The reports a permission batch receipt carries.
 #[cfg(all(feature = "redb", feature = "blob"))]
 struct PermissionReports<'a> {
@@ -1521,6 +1675,8 @@ struct PermissionReports<'a> {
     containers: Option<&'a medulla_ingestion_types::source_governance::ContainerReport>,
     transcript: Option<&'a medulla_source_types::source_transcript::TranscriptReceipt>,
     facts: &'a medulla_ingestion_types::extracted_fact::FactReport,
+    /// Atoms of derived text a `derived_fragments` batch wrote (MEDULLA-INGEST-WORKER-R922.5).
+    atoms_derived: u64,
 }
 
 /// The receipt node of a permission batch; it carries the replay fields of a record
@@ -1540,6 +1696,7 @@ fn permission_receipt_method(
         containers,
         transcript,
         facts,
+        atoms_derived,
     } = reports;
     let mut properties = serde_json::json!({
         "type": "SourceIngestionReceipt",
@@ -1579,6 +1736,14 @@ fn permission_receipt_method(
         // The per-unit outcomes of a `facts` batch (MEDULLA-INGEST-WORKER-R701.5).
         properties["facts"] = serde_json::to_value(facts)
             .map_err(|error| format!("facts receipt encoding failed: {error}"))?;
+    }
+    if atoms_derived > 0 {
+        properties["documents"] =
+            serde_json::to_value(medulla_source_types::source_document::DocumentReport {
+                atoms_derived,
+                ..Default::default()
+            })
+            .map_err(|error| format!("documents receipt encoding failed: {error}"))?;
     }
     if let Some(access) = access {
         properties["access"] = serde_json::to_value(access)
@@ -3209,6 +3374,21 @@ fn admit_record(
         if let Some(file_sha256) = document.file_sha256 {
             properties.insert("source_raw_sha256".into(), file_sha256.to_hex().into());
         }
+        // The text state, the owner and the chunk count are what a later `derived_fragments`
+        // batch checks and extends (MEDULLA-INGEST-WORKER-R922.3).
+        properties.insert("tenant".into(), ctx.tenant_scope.into());
+        properties.insert(
+            "text_state".into(),
+            medulla_types::transition_refused::MachineState::stored(document.text_state).into(),
+        );
+        properties.insert("chunk_count".into(), document.chunk_count.into());
+        if !document.visual_units.is_empty() {
+            properties.insert(
+                "visual_units".into(),
+                serde_json::to_value(&document.visual_units)
+                    .map_err(|error| format!("visual units encoding failed: {error}"))?,
+            );
+        }
         if document.dedup == documents::DedupOutcome::Original {
             properties.insert(
                 "minhash_signature".into(),
@@ -3420,6 +3600,7 @@ struct ReceiptReports<'a> {
     row_versions: medulla_ingestion_types::source_governance::RowVersionReport,
     papers: &'a medulla_types::paper_ingest::PaperReport,
     documents: medulla_source_types::source_document::DocumentReport,
+    visual: Vec<medulla_source_types::source_document::DocumentVisualUnits>,
 }
 
 #[cfg(all(feature = "redb", feature = "blob"))]
@@ -3443,6 +3624,7 @@ fn receipt_method(
         row_versions,
         papers,
         documents,
+        visual,
     } = reports;
     let RawAdmissions {
         records: raw_admissions,
@@ -3465,6 +3647,7 @@ fn receipt_method(
         "governance": governance,
         "row_versions": row_versions,
         "documents": documents,
+        "visual": visual,
         "papers": papers,
         "column_exclusions": embedding_set.exclusions,
         "embedding_set": embedding_set.entries,
@@ -3625,6 +3808,27 @@ pub fn finish(_prepared: PreparedSourceIngestion, response: Response) -> Respons
 }
 
 #[cfg(all(feature = "redb", feature = "blob"))]
+impl PreparedSourceIngestion {
+    /// The nodes whose stored entailments the receipt counts (MEDULLA-INGEST-WORKER-R921.6).
+    pub fn entailment_focus(&self) -> &[String] {
+        &self.entailment_focus
+    }
+
+    /// The chunks of the documents the batch stored as originals (MEDULLA-INGEST-WORKER-R921.4).
+    pub fn new_chunks(&self) -> &[String] {
+        &self.new_chunks
+    }
+
+    /// Record the entailments of the batch's focus nodes on the receipt: the count after the
+    /// commit, or `0` and `pending` while the graph's entailments are stale
+    /// (MEDULLA-INGEST-WORKER-R921.8).
+    pub fn record_entailments(&mut self, entailed: u64, pending: bool) {
+        self.facts.admission.entailed = entailed;
+        self.facts.admission.entailments_pending = pending;
+    }
+}
+
+#[cfg(all(feature = "redb", feature = "blob"))]
 pub fn finish(prepared: PreparedSourceIngestion, response: Response) -> Response {
     let response_id = response.id;
     if let Some(refusal) = response.refusal_text() {
@@ -3763,6 +3967,7 @@ fn build_terminal_receipt(
         governance: prepared.governance,
         row_versions: prepared.row_versions,
         documents: prepared.documents,
+        visual: prepared.visual,
         papers: prepared.papers,
         facts: prepared.facts,
         access: prepared.access,
@@ -3868,6 +4073,8 @@ impl PreparedSourceIngestion {
         receipt: QuarantineReceipt,
     ) -> Self {
         Self {
+            entailment_focus: Vec::new(),
+            new_chunks: Vec::new(),
             envelope,
             batch_digest,
             mode: batch.mode,
@@ -3887,6 +4094,7 @@ impl PreparedSourceIngestion {
             governance: Default::default(),
             row_versions: Default::default(),
             documents: Default::default(),
+            visual: Vec::new(),
             papers: Default::default(),
             facts: Default::default(),
             access: None,
@@ -4173,6 +4381,8 @@ fn prepared_replay(
     )?;
     let committed_graph_version = replay_graph_version(&envelope)?;
     Ok(PreparedSourceIngestion {
+        entailment_focus: Vec::new(),
+        new_chunks: Vec::new(),
         class_reports: BTreeMap::new(),
         envelope,
         batch_digest,
@@ -4206,6 +4416,13 @@ fn prepared_replay(
             .map(serde_json::from_value)
             .transpose()
             .map_err(|error| format!("SOURCE_INGESTION_REPLAY_INVALID: documents: {error}"))?
+            .unwrap_or_default(),
+        visual: receipt
+            .get("visual")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|error| format!("SOURCE_INGESTION_REPLAY_INVALID: visual: {error}"))?
             .unwrap_or_default(),
         papers: receipt
             .get("papers")

@@ -17316,6 +17316,34 @@ class MethodOntologySlice(BaseModel):
     params: MethodOntologySliceParams
 
 
+class MethodOntologySample(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["OntologySample"]
+    params: MethodOntologySampleParams
+
+
+class MethodProposalRevise(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["ProposalRevise"]
+    params: MethodProposalReviseParams
+
+
+class MethodCompetencyCheck(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["CompetencyCheck"]
+    params: MethodCompetencyCheckParams
+
+
+class MethodExplainFact(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["ExplainFact"]
+    params: MethodExplainFactParams
+
+
 class MethodQuarantineRead(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -19320,6 +19348,10 @@ Method = Annotated[
         MethodTranscriptRead,
         MethodQuarantineRead,
         MethodOntologySlice,
+        MethodOntologySample,
+        MethodProposalRevise,
+        MethodCompetencyCheck,
+        MethodExplainFact,
         MethodDocumentDelete,
         MethodFinanceAlertRaise,
         MethodFinanceFactorRecord,
@@ -36916,6 +36948,7 @@ class OntologySliceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     max_classes: Annotated[int, Field(ge=0)] = 32
+    proposal_id: str | None = None
     unit_embedding: list[float] | None = None
     unit_text: str
 
@@ -36923,17 +36956,24 @@ class OntologySliceRequest(BaseModel):
 class SliceClass(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    comment: str | None = None
     description: str
     iri: str
     label: str
+    labels: list[str] = Field(default_factory=list)
 
 
 class SliceProperty(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    allowed_values: list[str] = Field(default_factory=list)
+    comment: str | None = None
+    datatype: str | None = None
     domains: list[str]
     iri: str
     label: str
+    max_count: Annotated[int, Field(ge=0)] | None = None
+    min_count: Annotated[int, Field(ge=0)] | None = None
     ranges: list[str]
 
 
@@ -36943,6 +36983,275 @@ class OntologySlice(BaseModel):
     bypassed: bool
     classes: list[SliceClass]
     properties: list[SliceProperty]
+    slice_digest: str = ""
+
+
+class SampleScope(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    container_id: str | None = None
+    document_ids: list[str] = Field(default_factory=list)
+
+
+class OntologySampleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    max_documents: Annotated[int, Field(ge=0)] = 20
+    max_units: Annotated[int, Field(ge=0)] = 200
+    scope: SampleScope
+    seed: Annotated[int, Field(ge=0)] = 0
+
+
+class SampleUnit(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    atom_id: str
+    document_id: str
+    provenance_key: str
+    text: str
+
+
+class SampleStratum(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    chosen: Annotated[int, Field(ge=0)]
+    container_id: str
+    documents: Annotated[int, Field(ge=0)]
+    media_type: str
+
+
+class OntologySample(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    sample_id: str
+    strata: list[SampleStratum]
+    units: list[SampleUnit]
+
+
+class ProposalEditAddClass(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    comment: str
+    edit: Literal["add_class"]
+    label: str
+    name: str
+    parent: str | None = None
+
+
+class ProposalEditAddProperty(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    comment: str
+    datatype: str | None = None
+    domain: str
+    edit: Literal["add_property"]
+    functional: bool = False
+    label: str
+    name: str
+    range: str
+
+
+class ProposalEditRename(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    edit: Literal["rename"]
+    from_: str = Field(alias="from")
+    to: str
+
+
+class ProposalEditRemove(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    edit: Literal["remove"]
+    name: str
+
+
+class ProposalEditSetComment(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    comment: str
+    edit: Literal["set_comment"]
+    name: str
+
+
+ProposalEdit = Annotated[
+    ProposalEditAddClass
+    | ProposalEditAddProperty
+    | ProposalEditRename
+    | ProposalEditRemove
+    | ProposalEditSetComment,
+    Field(discriminator="edit"),
+]
+
+
+class ProposalRevision(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    base_proposal_id: str
+    edits: list[ProposalEdit]
+    rationale: str = ""
+
+
+class ProposalState(str, Enum):
+    DRAFT = "draft"
+    ADMITTED = "admitted"
+
+
+class ProposalRevisionReceipt(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    base_proposal_id: str
+    coverage: float
+    failing_check: str | None = None
+    proposal_id: str
+    redundancy: float
+    refusal: str | None = None
+    state: ProposalState
+
+
+class CqExpectNonEmpty(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    expect: Literal["non_empty"]
+
+
+class CqExpectAtLeast(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    expect: Literal["at_least"]
+    rows: Annotated[int, Field(ge=0)]
+
+
+class CqExpectContains(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    bindings: list[dict[str, str]]
+    expect: Literal["contains"]
+
+
+CqExpect = Annotated[
+    CqExpectNonEmpty | CqExpectAtLeast | CqExpectContains,
+    Field(discriminator="expect"),
+]
+
+
+class CompetencyQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    expect: CqExpect
+    id: str
+    sparql: str
+    text: str
+
+
+class CompetencyCheckRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    proposal_id: str
+    questions: list[CompetencyQuestion]
+    sample_id: str
+
+
+class CqVerdictAnswered(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    evidence: list[str]
+    rows: list[dict[str, str]]
+    verdict: Literal["answered"]
+
+
+class CqVerdictUnanswerable(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    missing_terms: list[str]
+    verdict: Literal["unanswerable"]
+
+
+class CqVerdictEmpty(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    verdict: Literal["empty"]
+
+
+class CqVerdictExpectationMissed(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    rows: list[dict[str, str]]
+    verdict: Literal["expectation_missed"]
+
+
+CqVerdict = Annotated[
+    CqVerdictAnswered
+    | CqVerdictUnanswerable
+    | CqVerdictEmpty
+    | CqVerdictExpectationMissed,
+    Field(discriminator="verdict"),
+]
+
+
+class CqResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    graph_version: Annotated[int, Field(ge=0)]
+    query_digest: str = ""
+    question_id: str
+    verdict: CqVerdict
+
+
+class CompetencyCheckReport(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    proposal_id: str
+    results: list[CqResult]
+    sample_id: str
+
+
+class ExplainFactRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    max_depth: Annotated[int, Field(ge=0)] = 8
+    object: str
+    predicate: str
+    subject: str
+
+
+class FactStatus(str, Enum):
+    ASSERTED = "asserted"
+    ENTAILED = "entailed"
+    SAME_AS_LINK = "same_as_link"
+
+
+class FactSource(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    claim_id: str
+    derived: bool
+    document_id: str
+    excerpt: str
+    model_id: str
+    provenance_key: str
+    slice_digest: str
+    span: str
+
+
+class LinkEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    approval: str
+    decision_ref: str
+    features: list[str]
+    generators: list[str]
+    probability: float
+
+
+class FactExplanation(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    confidence: float
+    link: LinkEvidence | None = None
+    proof: RuleProofNode | None = None
+    sources: list[FactSource]
+    status: FactStatus
 
 
 class DataPrepDeclarationReadRequest(BaseModel):
@@ -38183,6 +38492,30 @@ class MethodOntologySliceParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     request: OntologySliceRequest
+
+
+class MethodOntologySampleParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: OntologySampleRequest
+
+
+class MethodProposalReviseParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: ProposalRevision
+
+
+class MethodCompetencyCheckParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: CompetencyCheckRequest
+
+
+class MethodExplainFactParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: ExplainFactRequest
 
 
 class MethodQuarantineReadParams(BaseModel):
@@ -50278,6 +50611,46 @@ __all__ = [
     "MethodOntologySlice",
     "MethodOntologySliceParams",
     "OntologySlice",
+    "CompetencyCheckReport",
+    "CompetencyCheckRequest",
+    "CompetencyQuestion",
+    "CqExpect",
+    "CqExpectAtLeast",
+    "CqExpectContains",
+    "CqExpectNonEmpty",
+    "CqResult",
+    "CqVerdict",
+    "CqVerdictAnswered",
+    "CqVerdictEmpty",
+    "CqVerdictExpectationMissed",
+    "CqVerdictUnanswerable",
+    "ExplainFactRequest",
+    "FactExplanation",
+    "FactSource",
+    "FactStatus",
+    "LinkEvidence",
+    "MethodCompetencyCheck",
+    "MethodCompetencyCheckParams",
+    "MethodExplainFact",
+    "MethodExplainFactParams",
+    "MethodOntologySample",
+    "MethodOntologySampleParams",
+    "MethodProposalRevise",
+    "MethodProposalReviseParams",
+    "OntologySample",
+    "OntologySampleRequest",
+    "ProposalEdit",
+    "ProposalEditAddClass",
+    "ProposalEditAddProperty",
+    "ProposalEditRemove",
+    "ProposalEditRename",
+    "ProposalEditSetComment",
+    "ProposalRevision",
+    "ProposalRevisionReceipt",
+    "ProposalState",
+    "SampleScope",
+    "SampleStratum",
+    "SampleUnit",
     "OntologySliceRequest",
     "SliceClass",
     "SliceProperty",

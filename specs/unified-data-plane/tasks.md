@@ -226,3 +226,16 @@ Story map: US1 attach and understand a source, US2 dialect adapters and conforma
 - [ ] T221 MEDULLA-UNIFIED-DATA-PLANE-R796 Commit-time ICV runs over the materialized inferences (rollup).
 - [ ] T222 MEDULLA-UNIFIED-DATA-PLANE-R796.1 Behavior: the guard reads the materialized entailments.
 - [ ] T223 MEDULLA-UNIFIED-DATA-PLANE-R796.2 Hot-path proof: an inferred type is enforced at commit.
+
+## Document intelligence rows
+
+Producer first: types and knobs, then behavior, wiring, refusals, evidence and the served proof of each rollup.
+
+- [ ] T224 MEDULLA-UNIFIED-DATA-PLANE-R030.5 Model: mention resolution candidates and their knobs.
+- [ ] T225 MEDULLA-UNIFIED-DATA-PLANE-R030.6 Behavior: candidates from blocking, full text and vectors, scored by the resolve-entity decision.
+- [ ] T226 MEDULLA-UNIFIED-DATA-PLANE-R030.7 Behavior: a merge is a same-as link, never a rewrite, and existing data wins.
+- [ ] T227 MEDULLA-UNIFIED-DATA-PLANE-R030.8 Behavior: a link explains itself and reverts without loss.
+- [ ] T228 MEDULLA-UNIFIED-DATA-PLANE-R030.9 Wiring: extracted mentions resolve inside ontology admission.
+- [ ] T229 MEDULLA-UNIFIED-DATA-PLANE-R030.10 Refusal: resolution errors.
+- [ ] T230 MEDULLA-UNIFIED-DATA-PLANE-R030.11 Evidence: precision and recall on a labelled fixture.
+- [ ] T231 MEDULLA-UNIFIED-DATA-PLANE-R030.12 Hot-path proof: resolve, explain and revert through the wire.

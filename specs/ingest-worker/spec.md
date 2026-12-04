@@ -74,6 +74,19 @@ The user is a connector operator. The outcome is that the held copy follows the 
 
 Independent test: `tests/ingest/test_source_governance_served.py::test_policy_and_access_exist_with_the_node` runs the first scenario.
 
+### User Story 6 - Turn documents into ontology-valid, explained facts (Priority: P1)
+
+An analyst imports a set of books, office files and scans. The outcome is passages that follow the document's structure, derived text for images that names its model, and facts that pass the admitted ontology's shapes and a consistency check. Every fact can explain itself down to its passage.
+
+**Acceptance Scenarios**:
+
+1. **Given** a document with a 30-row table, **When** it is ingested, **Then** every table passage holds whole rows with the header and caption.
+2. **Given** an extracted statement outside the admitted ontology, **When** its batch arrives, **Then** it is stored as a rejected candidate with its reason and never as a fact.
+3. **Given** an entailed fact, **When** a caller asks why it holds, **Then** the answer is a proof whose leaves cite passages.
+4. **Given** 10,000 documents, **When** the import pauses, the engine restarts and the import resumes, **Then** every readable document is admitted once and each failure is listed.
+
+Independent test: `tests/ingest/test_ontology_admission_served.py::test_only_valid_facts_enter_and_entailments_explain` runs the second and third scenarios.
+
 ### Edge Cases
 
 - A forged tenant or a target that holds a credential is refused and writes no task.
@@ -84,6 +97,10 @@ Independent test: `tests/ingest/test_source_governance_served.py::test_policy_an
 - An atom without a provenance key is refused and not stored.
 - A restricted record whose access snapshot is stale fails closed at read.
 - A plan that would delete more than 20 percent of a source refuses unless an admin override lifts the guard.
+- A table row or list item longer than the hard chunk limit refuses with `CHUNK_UNIT_TOO_LARGE` and is never cut.
+- A derived batch for a unit the reader did not list refuses with `DERIVED_UNIT_UNKNOWN`.
+- A fact batch in ontology mode without extraction provenance refuses whole with `EXTRACTION_PROVENANCE_MISSING`.
+- A competency check never writes its staging facts to the tenant graph.
 
 ## Requirements
 
@@ -100,6 +117,11 @@ Independent test: `tests/ingest/test_source_governance_served.py::test_policy_an
 - **FR-011**: Source governance, permissions, deletions and containers follow the source. Rows: `MEDULLA-INGEST-WORKER-R900.2`, `MEDULLA-INGEST-WORKER-R902.2`, `MEDULLA-INGEST-WORKER-R903.2`, `MEDULLA-INGEST-WORKER-R904.2`.
 - **FR-012**: Source content versions chain per stream. Rows: `MEDULLA-INGEST-WORKER-R910.1`, `MEDULLA-INGEST-WORKER-R910.2`, `MEDULLA-INGEST-WORKER-R910.4`.
 - **FR-013**: Data-prep declarations replace atomically and refuse unknown shapes. Rows: `MEDULLA-INGEST-WORKER-R001.1007`, `MEDULLA-INGEST-WORKER-R001.1009`.
+- **FR-014**: Documents split at their structure, and table rows and list items stay whole. Rows: `MEDULLA-INGEST-WORKER-R920.2`, `MEDULLA-INGEST-WORKER-R920.4`, `MEDULLA-INGEST-WORKER-R700.11`, `MEDULLA-INGEST-WORKER-R700.12`.
+- **FR-015**: Extracted facts are admitted only after the admitted ontology's shapes and a consistency check, refused candidates are typed, entailments are derived and every fact explains itself. Rows: `MEDULLA-INGEST-WORKER-R921.3`, `MEDULLA-INGEST-WORKER-R921.4`, `MEDULLA-INGEST-WORKER-R921.6`, `MEDULLA-INGEST-WORKER-R921.7`, `MEDULLA-INGEST-WORKER-R913.5`.
+- **FR-016**: Scanned pages and figures become derived text that names its model. Rows: `MEDULLA-INGEST-WORKER-R922.2`, `MEDULLA-INGEST-WORKER-R922.3`.
+- **FR-017**: An ontology is drafted from a document sample, revised by typed edits and proved by competency checks. Rows: `MEDULLA-INGEST-WORKER-R002.11`, `MEDULLA-INGEST-WORKER-R002.12`, `MEDULLA-INGEST-WORKER-R002.13`.
+- **FR-018**: A document set imports as one managed drain with stage progress, pause, resume and cancel. Rows: `MEDULLA-INGEST-WORKER-R605.7`, `MEDULLA-INGEST-WORKER-R605.8`, `MEDULLA-INGEST-WORKER-R605.9`.
 
 ## Success Criteria
 
@@ -109,6 +131,9 @@ Independent test: `tests/ingest/test_source_governance_served.py::test_policy_an
 - **SC-004**: A second batch on one stream commits with no stale-version refusal. Rows: `MEDULLA-INGEST-WORKER-R910.3`.
 - **SC-005**: A group change applies at read without a record rewrite. Rows: `MEDULLA-INGEST-WORKER-R902.3`.
 - **SC-006**: Each nightly bench meets its stated service level. Rows: `MEDULLA-INGEST-WORKER-R604.6`, `MEDULLA-INGEST-WORKER-R606.6`.
+- **SC-007**: Every chunk and context span re-extracts from the stored document text. Rows: `MEDULLA-INGEST-WORKER-R920.6`.
+- **SC-008**: No refused candidate answers a tenant query, and every admitted fact has at least one source span. Rows: `MEDULLA-INGEST-WORKER-R921.9`.
+- **SC-009**: A 10,000-document drain sustains at least 40 documents per second with model time excluded. Rows: `MEDULLA-INGEST-WORKER-R605.10`.
 
 ## Assumptions
 
@@ -116,3 +141,4 @@ Independent test: `tests/ingest/test_source_governance_served.py::test_policy_an
 - The connector SDK runner (`SCION-SOURCE-INGEST-R010`) follows the engine replies and holds all source credentials.
 - The durable task queue, worker registry and scheduler config are delivered by `MEDULLA-DURABLE-KERNEL-R072`, `MEDULLA-DURABLE-KERNEL-R074`, `MEDULLA-DURABLE-KERNEL-R075` and `MEDULLA-DURABLE-KERNEL-R076.1`.
 - The reference host runs the nightly bench suite that measures each service level.
+- The connector SDK worker calls the language model and sends extracted facts and derived text as batches; the engine calls no model (`SCION-SOURCE-INGEST-R921`, `SCION-SOURCE-INGEST-R922`).

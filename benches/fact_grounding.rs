@@ -79,7 +79,10 @@ fn main() {
         })
         .collect();
     let decoded = DecodedFacts {
-        batch: FactBatch { facts },
+        batch: FactBatch {
+            facts,
+            ..FactBatch::default()
+        },
         rejected: Vec::new(),
     };
     let held = BTreeMap::new();

@@ -469,6 +469,10 @@ pub fn requires_write(method: &Method) -> bool {
                 | Method::ApplyChangeEnvelopeDrafts { .. }
                 | Method::SourceIngest { .. }
                 | Method::EnrichDocument { .. }
+                // MEDULLA-INGEST-WORKER-R002.11 to R002.13: each commits its own envelope.
+                | Method::OntologySample { .. }
+                | Method::ProposalRevise { .. }
+                | Method::CompetencyCheck { .. }
                 // MEDULLA-DURABLE-KERNEL-R877.4: an import writes graphs; an export reads.
                 | Method::BundleImport { .. }
                 | Method::SemanticEnrich { .. }

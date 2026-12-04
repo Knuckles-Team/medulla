@@ -16,10 +16,12 @@ use std::sync::{Arc, Mutex};
 
 use sha2::{Digest as _, Sha256};
 
+use super::ontology_admission;
 use medulla_graph_core::graph::GraphSchemaSources;
 use medulla_ingestion_types::extracted_fact::{
-    CandidateClaim, EvidenceSpan, ExtractedFact, FactBatch, FactChunk, FactOutcome, FactReport,
-    FactUnit, GroundingResult,
+    AdmissionMode, CandidateClaim, CandidateVerdict, EvidenceSpan, ExtractedFact,
+    ExtractionProvenance, FactBatch, FactChunk, FactOutcome, FactReport, FactUnit, GroundingResult,
+    TripleWire, FACT_PROVENANCE_NODE_TYPE, REJECTED_CANDIDATE_NODE_TYPE,
 };
 use medulla_ingestion_types::ingest_rules::{
     check_atom_provenance, ground_fact, infer_links, subclass_closure, FactDeduper, GroundingCache,
@@ -29,8 +31,7 @@ use medulla_ingestion_types::knowledge_atom::{
     atom_node_id, AtomKind, KnowledgeAtom, ATOM_NODE_TYPE, ATOM_OF,
 };
 use medulla_protocol_types::protocol::Method;
-use medulla_source_types::source_ingestion::batch_kind::MAX_FACTS;
-use medulla_source_types::source_ingestion::SourceJson;
+use medulla_source_types::source_ingestion::batch_kind::FactsBody;
 use medulla_types::contract::{Digest256, ServerErrorCode};
 
 /// The `type` property of a stored candidate claim node.
@@ -75,6 +76,13 @@ const RDFS_SUBCLASS_OF: &str = "http://www.w3.org/2000/01/rdf-schema#subClassOf"
 const RDFS_LABEL: &str = "http://www.w3.org/2000/01/rdf-schema#label";
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 
+fn missing_provenance(detail: impl std::fmt::Display) -> String {
+    format!(
+        "{}: an Ontology batch carries extraction provenance: {detail}",
+        ServerErrorCode::ExtractionProvenanceMissing.as_str()
+    )
+}
+
 fn invalid(detail: impl std::fmt::Display) -> String {
     format!(
         "{}: {detail}",
@@ -97,6 +105,9 @@ pub struct FactAdmission {
     pub grounded: u64,
     /// The per-unit outcomes and the links created (MEDULLA-INGEST-WORKER-R701.5, R701.7).
     pub report: FactReport,
+    /// The nodes (`<iri>`) whose entailments the receipt counts after the commit
+    /// (MEDULLA-INGEST-WORKER-R921.6).
+    pub entailment_focus: Vec<String>,
 }
 
 /// A claim the graph already holds, read before admission.
@@ -156,6 +167,44 @@ pub fn chunk_facts_id(tenant: &str, chunk_id: &str) -> Result<String, String> {
 /// The claim ids a stored chunk facts record holds.
 pub fn held_chunk_claims(properties: &serde_json::Value) -> BTreeSet<String> {
     string_set(properties.get("claim_ids"))
+}
+
+/// The chunks a document commit stored, grouped by document for the extraction enqueue
+/// (MEDULLA-INGEST-WORKER-R921.4). A chunk id is `chunk:<document id>:<ordinal>`; an id of another
+/// shape is skipped. Each group keeps the chunk order, so a job's ordinal is the chunk ordinal.
+pub fn extraction_groups(chunks: &[String]) -> BTreeMap<String, Vec<String>> {
+    let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for chunk in chunks {
+        let Some((document, ordinal)) = chunk
+            .strip_prefix("chunk:")
+            .and_then(|rest| rest.rsplit_once(':'))
+        else {
+            continue;
+        };
+        if document.is_empty() || ordinal.parse::<u32>().is_err() {
+            continue;
+        }
+        groups
+            .entry(document.to_string())
+            .or_default()
+            .push(chunk.clone());
+    }
+    groups
+}
+
+/// The extraction jobs a document commit owes (MEDULLA-INGEST-WORKER-R921.4): the new chunks
+/// grouped by document when extraction on ingest is on and the tenant holds an admitted ontology,
+/// else none.
+pub fn extraction_plan(
+    enabled: bool,
+    ontology_admitted: bool,
+    chunks: &[String],
+) -> BTreeMap<String, Vec<String>> {
+    if enabled && ontology_admitted {
+        extraction_groups(chunks)
+    } else {
+        BTreeMap::new()
+    }
 }
 
 /// A chunk node's properties as the chunk a batch names.
@@ -286,16 +335,12 @@ pub fn held_claim_ids(
     Ok(ids)
 }
 
-/// Decode the elements of a `facts` extension.
-pub fn decode_facts(items: &[SourceJson]) -> Result<DecodedFacts, String> {
-    if items.len() > MAX_FACTS {
-        return Err(invalid(format!(
-            "a facts batch holds at most {MAX_FACTS} facts"
-        )));
-    }
+/// Decode the body of a `facts` extension: the typed header and the facts.
+pub fn decode_facts(body: &FactsBody) -> Result<DecodedFacts, String> {
+    let header = body.header.clone();
     let mut rejected = Vec::new();
     let mut facts = Vec::new();
-    for item in items {
+    for item in body.facts.as_slice() {
         let value = item.value()?;
         // A fact without a valid evidence span is rejected on its own, never the batch.
         let evidence = match value.get("evidence") {
@@ -310,8 +355,15 @@ pub fn decode_facts(items: &[SourceJson]) -> Result<DecodedFacts, String> {
         }
         facts.push(decode_fact(value)?);
     }
+    if header.admission == AdmissionMode::Ontology {
+        let provenance = header
+            .provenance
+            .as_ref()
+            .ok_or_else(|| missing_provenance("absent"))?;
+        provenance.validate().map_err(missing_provenance)?;
+    }
     Ok(DecodedFacts {
-        batch: FactBatch { facts },
+        batch: FactBatch::with_header(header, facts),
         rejected,
     })
 }
@@ -788,6 +840,8 @@ pub fn admit_facts(
             text: format!("{} {} {}", fact.subject, fact.predicate, fact.object),
             provenance_key: span_reference(fact),
             tenant: tenant.to_string(),
+            chunk: None,
+            derived: None,
         };
         check_atom_provenance(&atom).map_err(|refusal| invalid(refusal.code()))?;
         let atom_id = atom_node_id(&atom.atom_id);
@@ -911,8 +965,328 @@ pub fn admit_facts(
     Ok(admission)
 }
 
+/// The node a staging graph holds its proposal ontology under (MEDULLA-INGEST-WORKER-R002.14).
+pub const STAGING_ONTOLOGY_NODE: &str = "staging_ontology";
+
+/// The ontology, vocabulary and shapes an `Ontology` batch is admitted against.
+pub struct OntologyInputs {
+    /// The admitted ontology triples.
+    pub ontology: Vec<medulla_rdf::oxrdf::Triple>,
+    /// The closed vocabulary read from them.
+    pub vocabulary: ontology_admission::Vocabulary,
+    /// The tenant shapes, or none.
+    pub policy: Option<medulla_shacl::policy::IcvPolicy>,
+}
+
+/// The inputs of admission (MEDULLA-INGEST-WORKER-R921.4): the proposal rendered into a staging
+/// graph (`staged`, the properties of its `staging_ontology` node), else the tenant ontology of the
+/// graph's schema sources. A graph with neither is `ONTOLOGY_NOT_ADMITTED` (R921.5).
+pub fn ontology_inputs(
+    sources: &GraphSchemaSources,
+    staged: Option<&serde_json::Value>,
+) -> Result<OntologyInputs, String> {
+    let refuse = |detail: &str| {
+        format!(
+            "{}: {detail}",
+            ServerErrorCode::OntologyNotAdmitted.as_str()
+        )
+    };
+    let mut ontology = Vec::new();
+    match staged {
+        Some(node) => {
+            let wires: Vec<TripleWire> = serde_json::from_value(
+                node.get("triples")
+                    .cloned()
+                    .unwrap_or(serde_json::Value::Null),
+            )
+            .map_err(|error| invalid(format!("staging ontology: {error}")))?;
+            for wire in &wires {
+                ontology.push(triple_of(wire)?);
+            }
+        }
+        None => {
+            for source in sources.dynamic.values() {
+                if let Some(text) = source.ontology_ttl.as_deref() {
+                    ontology.extend(medulla_rdf::mapping::parse_turtle(text)?);
+                }
+            }
+        }
+    }
+    let vocabulary = ontology_admission::Vocabulary::from_triples(&ontology);
+    if vocabulary.is_empty() {
+        return Err(refuse("the graph has no admitted ontology"));
+    }
+    let mut shapes = medulla_rdf::oxrdf::Graph::new();
+    let mut any = false;
+    for source in sources.dynamic.values() {
+        if let Some(text) = source.shapes_ttl.as_deref() {
+            for triple in medulla_rdf::mapping::parse_turtle(text)? {
+                shapes.insert(&triple);
+                any = true;
+            }
+        }
+    }
+    Ok(OntologyInputs {
+        ontology,
+        vocabulary,
+        policy: any.then(|| medulla_shacl::policy::IcvPolicy::new(shapes)),
+    })
+}
+
+/// The focus reader of admission over `core`: the held triples one hop around the named nodes and
+/// the stored entailments among them (MEDULLA-INGEST-WORKER-R921.3).
+pub fn focus_reader(
+    core: &medulla_graph_core::graph::GraphCore,
+    iris: &[String],
+) -> Result<ontology_admission::FocusRead, String> {
+    let nodes: Vec<String> = iris.iter().map(|iri| format!("<{iri}>")).collect();
+    let triples = medulla_rdf::mapping::export_focus_triples(core, &nodes)?;
+    let mut base = medulla_rdf::oxrdf::Graph::new();
+    for triple in &triples {
+        base.insert(triple);
+    }
+    let inferred = medulla_server_api::icv_guard::entailed_triples_for(core, &nodes, &base, &[]);
+    Ok(ontology_admission::FocusRead { base, inferred })
+}
+
+/// What an `Ontology` batch is admitted against (MEDULLA-INGEST-WORKER-R921.4).
+pub struct OntologyAdmit<'a> {
+    /// The graph the facts are admitted to, named in each provenance identity.
+    pub graph: &'a str,
+    /// The context the closed-vocabulary and validation steps read.
+    pub context: ontology_admission::OntologyContext<'a>,
+    /// The model provenance of the extraction (R921.1).
+    pub provenance: &'a ExtractionProvenance,
+    /// The core of the graph the admitted triples are written to.
+    pub core: &'a medulla_graph_core::graph::GraphCore,
+}
+
+pub fn triple_of(wire: &TripleWire) -> Result<medulla_rdf::oxrdf::Triple, String> {
+    use medulla_rdf::oxrdf::{Literal, NamedNode, Term, Triple};
+    let iri = |text: &str| NamedNode::new(text).map_err(|error| format!("`{text}`: {error}"));
+    let object: Term = match &wire.datatype {
+        Some(datatype) if datatype != "http://www.w3.org/2001/XMLSchema#string" => {
+            Literal::new_typed_literal(wire.object.as_str(), iri(datatype)?).into()
+        }
+        Some(_) => Literal::new_simple_literal(wire.object.as_str()).into(),
+        None => iri(&wire.object)?.into(),
+    };
+    Ok(Triple::new(
+        iri(&wire.subject)?,
+        iri(&wire.predicate)?,
+        object,
+    ))
+}
+
+/// One admitted triple with the claim, span and confidence of each fact that asserted it.
+type TripleSources = (medulla_rdf::oxrdf::Triple, Vec<(String, String, f64)>);
+
+/// What the grounded part of an `Ontology` batch reads, as `admit_facts` does.
+#[derive(Clone, Copy)]
+pub struct GroundingInputs<'a> {
+    /// The grounding cache of the ontology.
+    pub cache: &'a GroundingCache,
+    /// The claims the graph holds.
+    pub held: &'a BTreeMap<String, HeldClaim>,
+    /// The entity pairs the graph already links.
+    pub held_pairs: &'a BTreeMap<String, BTreeSet<String>>,
+    /// The shared mentions that link two entities.
+    pub min_shared: u64,
+    /// The chunk the batch was read from, if any.
+    pub chunk: Option<&'a HeldChunk>,
+}
+
+/// The writes of an `Ontology` batch: the facts the ontology admits become claims, atoms,
+/// triples and provenance nodes, and every other fact becomes a `RejectedCandidate` node and a
+/// report entry with the reason code (MEDULLA-INGEST-WORKER-R921.4). One envelope holds them all.
+pub fn admit_ontology_facts(
+    tenant: &str,
+    decoded: &DecodedFacts,
+    ontology: &OntologyAdmit<'_>,
+    grounding: &GroundingInputs<'_>,
+) -> Result<FactAdmission, String> {
+    let GroundingInputs {
+        cache,
+        held,
+        held_pairs,
+        min_shared,
+        chunk,
+    } = *grounding;
+    let outcome =
+        ontology_admission::admit_against_ontology(&ontology.context, &decoded.batch.facts)?;
+    let mut admitted_facts = Vec::new();
+    let mut rejections = Vec::new();
+    let mut triples: Vec<medulla_rdf::oxrdf::Triple> = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut provenance: BTreeMap<String, TripleSources> = BTreeMap::new();
+    for (fact, verdict) in decoded.batch.facts.iter().zip(&outcome.verdicts) {
+        match verdict {
+            CandidateVerdict::Admitted { triples: wires } => {
+                // Every admitted triple (type, label and property) carries the provenance of each
+                // fact that asserted it (MEDULLA-INGEST-WORKER-R921.4).
+                for wire in wires {
+                    let triple = triple_of(wire)?;
+                    if seen.insert(triple.to_string()) {
+                        triples.push(triple.clone());
+                    }
+                    provenance
+                        .entry(triple.to_string())
+                        .or_insert_with(|| (triple, Vec::new()))
+                        .1
+                        .push((
+                            claim_node_id(tenant, fact)?,
+                            span_reference(fact),
+                            fact.confidence,
+                        ));
+                }
+                admitted_facts.push(fact.clone());
+            }
+            CandidateVerdict::Rejected { reason } => rejections.push((fact, reason)),
+        }
+    }
+    let admitted_batch = DecodedFacts {
+        batch: FactBatch {
+            facts: admitted_facts,
+            ..decoded.batch.clone()
+        },
+        rejected: decoded.rejected.clone(),
+    };
+    let mut admission = admit_facts(
+        tenant,
+        &admitted_batch,
+        cache,
+        held,
+        held_pairs,
+        min_shared,
+        chunk,
+    )?;
+    let model = ontology.provenance;
+    for method in medulla_rdf::mapping::triples_to_methods(ontology.core, &triples)? {
+        if let Method::AddNode { node_id, .. } = &method {
+            admission.node_ids.push(node_id.clone());
+        }
+        admission.methods.push(method);
+    }
+    for (main, sources) in provenance.values() {
+        let id = fact_provenance_id(ontology.graph, main)?;
+        let confidence = 1.0 - sources.iter().fold(1.0, |rest, (_, _, c)| rest * (1.0 - c));
+        admission.methods.push(Method::AddNode {
+            node_id: id.clone(),
+            properties_msgpack: encode(&serde_json::json!({
+                "type": FACT_PROVENANCE_NODE_TYPE,
+                "tenant": tenant,
+                "subject": main.subject.to_string(),
+                "predicate": main.predicate.as_str(),
+                "object": main.object.to_string(),
+                "claim_ids": sources.iter().map(|s| s.0.clone()).collect::<BTreeSet<_>>(),
+                "provenance_keys": sources.iter().map(|s| s.1.clone()).collect::<BTreeSet<_>>(),
+                "confidence": confidence,
+                "extractor": model.extractor,
+                "model_id": model.model_id,
+                "slice_digest": model.slice_digest,
+            }))?,
+        });
+        admission.node_ids.push(id);
+    }
+    for (fact, reason) in rejections {
+        let claim_id = claim_node_id(tenant, fact)?;
+        let hash = unit_hash(fact)?;
+        let digest = claim_id
+            .strip_prefix("candidate_claim:")
+            .unwrap_or(&claim_id)
+            .to_string();
+        let id = format!("rejected_candidate:{digest}");
+        admission.methods.push(Method::AddNode {
+            node_id: id.clone(),
+            properties_msgpack: encode(&serde_json::json!({
+                "type": REJECTED_CANDIDATE_NODE_TYPE,
+                "tenant": tenant,
+                "reason_code": reason.code(),
+                "detail": reason.detail(),
+                "claim_id": claim_id,
+                "unit_hash": hash,
+                "provenance_key": span_reference(fact),
+                "confidence": fact.confidence,
+                "model_id": model.model_id,
+                "slice_digest": model.slice_digest,
+            }))?,
+        });
+        admission.node_ids.push(id);
+        admission.report.record(FactUnit {
+            claim_id,
+            unit_hash: hash,
+            outcome: FactOutcome::Rejected,
+            detail: reason.code().to_string(),
+        });
+        admission.report.admission.reject(reason);
+    }
+    admission.report.admission.admitted += admission.admitted;
+    admission.entailment_focus = triples
+        .iter()
+        .map(|triple| format!("<{}>", ontology_admission::subject_iri(triple)))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    Ok(admission)
+}
+
+/// The node id of the provenance of one admitted triple (MEDULLA-INGEST-WORKER-R921.4).
+pub fn fact_provenance_id(
+    graph: &str,
+    triple: &medulla_rdf::oxrdf::Triple,
+) -> Result<String, String> {
+    let digest = Digest256::framed(
+        b"eg/fact",
+        &[
+            graph.as_bytes(),
+            triple.subject.to_string().as_bytes(),
+            triple.predicate.as_str().as_bytes(),
+            triple.object.to_string().as_bytes(),
+        ],
+    )?;
+    Ok(format!("fact_provenance:{}", digest.to_hex()))
+}
+
 #[cfg(test)]
 mod tests {
+    use medulla_source_types::source_ingestion::SourceJson;
+    fn body_of(items: Vec<SourceJson>) -> FactsBody {
+        FactsBody {
+            header: Default::default(),
+            facts: medulla_types::contract::BoundedVec::new(items).unwrap(),
+        }
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R921.4
+    #[test]
+    fn extraction_is_owed_only_with_the_knob_on_and_an_admitted_ontology() {
+        let chunks = vec!["chunk:doc:a:0".to_string(), "chunk:doc:a:1".to_string()];
+        assert!(extraction_plan(false, true, &chunks).is_empty());
+        assert!(extraction_plan(true, false, &chunks).is_empty());
+        assert!(extraction_plan(true, true, &[]).is_empty());
+        let plan = extraction_plan(true, true, &chunks);
+        assert_eq!(plan["doc:a"], chunks);
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R921.4
+    #[test]
+    fn chunks_group_by_document_in_ordinal_order() {
+        let chunks: Vec<String> = [
+            "chunk:doc:a:0",
+            "chunk:doc:b:0",
+            "chunk:doc:a:1",
+            "other",
+            "chunk:doc:a:x",
+        ]
+        .iter()
+        .map(|id| id.to_string())
+        .collect();
+        let groups = extraction_groups(&chunks);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups["doc:a"], vec!["chunk:doc:a:0", "chunk:doc:a:1"]);
+        assert_eq!(groups["doc:b"], vec!["chunk:doc:b:0"]);
+    }
+
     use super::*;
 
     const ONTOLOGY: &str = r#"
@@ -958,6 +1332,7 @@ mod tests {
                     fact("Note G", "Ada Lovelace", 10),
                     fact("Somebody", "Something", 50),
                 ],
+                ..FactBatch::default()
             },
         };
         let admission = admit_facts(
@@ -1003,7 +1378,10 @@ mod tests {
 
     fn decoded(facts: Vec<ExtractedFact>) -> DecodedFacts {
         DecodedFacts {
-            batch: FactBatch { facts },
+            batch: FactBatch {
+                facts,
+                ..FactBatch::default()
+            },
             rejected: Vec::new(),
         }
     }
@@ -1056,7 +1434,7 @@ mod tests {
             "subject": "a", "predicate": "p", "object": "b", "confidence": 0.5
         }))
         .unwrap();
-        let decoded = decode_facts(&[item]).unwrap();
+        let decoded = decode_facts(&body_of(vec![item])).unwrap();
         let cache = GroundingCache::default();
         let admission = admit_facts(
             "t1",
@@ -1402,6 +1780,6 @@ mod tests {
             "confidence": 1.5
         }))
         .unwrap();
-        assert!(decode_facts(&[item]).is_err());
+        assert!(decode_facts(&body_of(vec![item])).is_err());
     }
 }

@@ -8,7 +8,7 @@ use medulla_types::contract::Digest256;
 
 use super::extracted::{extracted_fragments, ExtractedUnit};
 use super::{ReaderLimits, READER_CORRUPT, READER_ENCRYPTED};
-use crate::fragment::{Fragment, Reader, ReaderError};
+use crate::fragment::{BlockKind, Fragment, Reader, ReaderError};
 
 /// Reads the subject and the text bodies of one message.
 pub(super) struct EmailReader {
@@ -62,6 +62,7 @@ impl Reader for EmailReader {
                 text: format!("Subject: {subject}"),
                 heading_path: Vec::new(),
                 page: None,
+                block: BlockKind::Paragraph,
             });
         }
         for index in 0..message.text_body_count() {
@@ -70,6 +71,7 @@ impl Reader for EmailReader {
                     text: body.replace("\r\n", "\n").trim().to_string(),
                     heading_path: Vec::new(),
                     page: None,
+                    block: BlockKind::Paragraph,
                 });
             }
         }

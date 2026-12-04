@@ -768,6 +768,10 @@ pub struct OntologySliceRequest {
     /// 1 to [`ONTOLOGY_SLICE_MAX_CLASSES`]; default [`ONTOLOGY_SLICE_DEFAULT_CLASSES`].
     #[serde(default = "default_slice_classes")]
     pub max_classes: u32,
+    /// A held ontology proposal to slice instead of the tenant ontology, so a sample extraction
+    /// uses the proposal (MEDULLA-INGEST-WORKER-R913.5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposal_id: Option<String>,
 }
 
 impl OntologySliceRequest {
@@ -813,6 +817,12 @@ pub struct SliceClass {
     pub label: String,
     /// The `rdfs:comment`, or empty.
     pub description: String,
+    /// The `rdfs:label` and `skos:altLabel` values, at most 8 (MEDULLA-INGEST-WORKER-R913.5).
+    #[serde(default)]
+    pub labels: Vec<String>,
+    /// The `rdfs:comment`, at most 1,024 bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
 }
 
 /// One property of an [`OntologySlice`], with the classes it connects.
@@ -826,6 +836,21 @@ pub struct SliceProperty {
     pub domains: Vec<String>,
     /// The `rdfs:range` classes or datatypes, sorted.
     pub ranges: Vec<String>,
+    /// The `rdfs:comment`, at most 1,024 bytes (MEDULLA-INGEST-WORKER-R913.5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
+    /// An XSD IRI from `rdfs:range` or `sh:datatype`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub datatype: Option<String>,
+    /// The stricter `sh:minCount` of the shapes targeting the property's classes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_count: Option<u32>,
+    /// The stricter `sh:maxCount`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_count: Option<u32>,
+    /// The `sh:in` values, at most 64.
+    #[serde(default)]
+    pub allowed_values: Vec<String>,
 }
 
 /// The classes and properties of the tenant ontology that one text unit needs
@@ -841,6 +866,10 @@ pub struct OntologySlice {
     pub properties: Vec<SliceProperty>,
     /// True when the ontology holds `max_classes` classes or fewer, so the slice is all of it.
     pub bypassed: bool,
+    /// SHA-256 hex of the canonical JSON of the slice without this field
+    /// (MEDULLA-INGEST-WORKER-R913.5).
+    #[serde(default)]
+    pub slice_digest: String,
 }
 
 /// Branch-aware `IndexRepository` fixtures shared by medulla-compute's projection

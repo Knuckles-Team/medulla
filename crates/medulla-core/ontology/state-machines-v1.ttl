@@ -5440,6 +5440,79 @@
     :firedBy :IngestMachine_Event_Embedded .
 
 
+# spec: MEDULLA-INGEST-WORKER-R922.1
+# The DocumentText machine. The Rust edge table is the same table; the ontology test asserts equal edge sets.
+
+:DocumentTextState a owl:Class ;
+    rdfs:label "DocumentText State"@en ;
+    rdfs:comment "A state of the DocumentText machine."@en ;
+    rdfs:subClassOf :State .
+
+:DocumentTextTerminalState a owl:Class ;
+    rdfs:label "DocumentText Terminal State"@en ;
+    rdfs:comment "A terminal state of the DocumentText machine."@en ;
+    rdfs:subClassOf :TerminalState, :DocumentTextState .
+
+:DocumentTextTransition a owl:Class ;
+    rdfs:label "DocumentText Transition"@en ;
+    rdfs:comment "A transition of the DocumentText machine."@en ;
+    rdfs:subClassOf :Transition .
+
+:DocumentTextEvent a owl:Class ;
+    rdfs:label "DocumentText Event"@en ;
+    rdfs:comment "A event of the DocumentText machine."@en ;
+    rdfs:subClassOf :TransitionEvent .
+
+:DocumentTextGuard a owl:Class ;
+    rdfs:label "DocumentText Guard"@en ;
+    rdfs:comment "A guard of the DocumentText machine."@en ;
+    rdfs:subClassOf :TransitionGuard .
+
+:DocumentTextMachine a :StateMachine ;
+    rdfs:label "DocumentText machine"@en ;
+    :initialState :DocumentTextMachine_Extracted ;
+    :hasState :DocumentTextMachine_Extracted, :DocumentTextMachine_AwaitingDerivation, :DocumentTextMachine_Derived .
+
+:DocumentTextMachine_Extracted a :DocumentTextState ;
+    rdfs:label "DocumentText Extracted"@en ;
+    :storedForm "extracted" .
+
+:DocumentTextMachine_AwaitingDerivation a :DocumentTextState ;
+    rdfs:label "DocumentText AwaitingDerivation"@en ;
+    :storedForm "awaiting_derivation" .
+
+:DocumentTextMachine_Derived a :DocumentTextState ;
+    rdfs:label "DocumentText Derived"@en ;
+    :storedForm "derived" .
+
+:DocumentTextMachine_Event_UnitsListed a :DocumentTextEvent ;
+    rdfs:label "DocumentText UnitsListed"@en .
+
+:DocumentTextMachine_Event_DerivedAdmitted a :DocumentTextEvent ;
+    rdfs:label "DocumentText DerivedAdmitted"@en .
+
+:DocumentTextMachine_D01 a :DocumentTextTransition ;
+    rdfs:label "DocumentText D01"@en ;
+    :edgeId "D01" ;
+    :fromState :DocumentTextMachine_Extracted ;
+    :toState :DocumentTextMachine_AwaitingDerivation ;
+    :firedBy :DocumentTextMachine_Event_UnitsListed .
+
+:DocumentTextMachine_D02 a :DocumentTextTransition ;
+    rdfs:label "DocumentText D02"@en ;
+    :edgeId "D02" ;
+    :fromState :DocumentTextMachine_AwaitingDerivation ;
+    :toState :DocumentTextMachine_Derived ;
+    :firedBy :DocumentTextMachine_Event_DerivedAdmitted .
+
+:DocumentTextMachine_D03 a :DocumentTextTransition ;
+    rdfs:label "DocumentText D03"@en ;
+    :edgeId "D03" ;
+    :fromState :DocumentTextMachine_Derived ;
+    :toState :DocumentTextMachine_Derived ;
+    :firedBy :DocumentTextMachine_Event_DerivedAdmitted .
+
+
 # spec: MEDULLA-INGEST-WORKER-R911.4
 # The Throughput machine. The Rust edge table is the same table; the ontology test asserts equal edge sets.
 

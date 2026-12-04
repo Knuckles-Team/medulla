@@ -242,6 +242,8 @@ pub const SCOPES: &[ScopeEntry] = &[
     // MEDULLA-OBSERVE-R010.1: the on-demand stack profile.
     entry("observe:profile", Admin, "engine"),
     entry("observe:read", Admin, "engine"),
+    // MEDULLA-INGEST-WORKER-R002.14: revise a proposed ontology.
+    entry("ontology:propose", User, "engine"),
     entry("ops:admin", Admin, "graph-os"),
     entry("ops:read", Admin, "graph-os"),
     entry("owl:read", User, "engine"),

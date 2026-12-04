@@ -52,3 +52,97 @@ The comparison project is TrustGraph. Its ontology extraction selects the releva
 Rejected: user-defined flow blueprints. The project lets an operator wire processors into named flows. Here the ingest stages, lanes and tiers are fixed by `MEDULLA-INGEST-WORKER-R604` and `R605`, and the order of work is an engine decision. A second wiring layer would be a second planner, which the spec standard forbids.
 
 Starting defaults. The thresholds of 2 instances and 2 usages in R002.8, and the slice cap of 32 classes in R913.1, are starting defaults. A measurement on this platform replaces them.
+
+## Document intelligence comparison (rows R920 to R922, R913.5, R002.11 to R002.17, R605.7 to R605.10, R700.11, R700.12)
+
+The reference is a managed document intelligence product. It parses PDF, office, plain text, Markdown and EPUB files, with OCR and a vision model. It chunks by layout and tables, builds a document-to-chunk lexical graph with embeddings, and extracts entities and relationships per chunk with a language model. A schema guides the extraction; a person refines it on a canvas or with an assistant that answers "can this model answer X?". It resolves entities by fuzzy match, where existing data wins, and links each entity to its source chunks. Managed background jobs import thousands of documents, and a portable JSON or YAML format carries the schema. It has no formal reasoning: no shape validation of extracted facts, no consistency check and no entailment.
+
+| Capability | The reference product | This platform | Rows |
+|---|---|---|---|
+| Readers: PDF, office, HTML, delimited text | yes | yes | `MEDULLA-INGEST-WORKER-R700` |
+| Readers: EPUB, plain text, Markdown | yes | added | `MEDULLA-INGEST-WORKER-R700.11`, `R700.12` |
+| OCR of image records | yes | yes | `SCION-SOURCE-INGEST-R908` |
+| OCR of scanned PDF pages and vision text for figures, with model provenance | yes, no provenance | added; derived text names model, revision and prompt digest, and is marked derived everywhere | `MEDULLA-INGEST-WORKER-R922`, `SCION-SOURCE-INGEST-R922` |
+| Structure-aware chunks: headings, lists, tables with header context, captions | yes | added; rows and items never cut, typed refusal past a hard limit, every span re-extracts | `MEDULLA-INGEST-WORKER-R920` |
+| Lexical graph: document, chunk, atom, embeddings | yes | yes | `MEDULLA-INGEST-WORKER-R003`, `R701.3` |
+| Per-chunk extraction guided by a schema | yes | added; the prompt holds labels, comments and shape constraints of the admitted ontology only | `MEDULLA-INGEST-WORKER-R913.5`, `SCION-SOURCE-INGEST-R921` |
+| Shape validation of each fact before admission | no | added | `MEDULLA-INGEST-WORKER-R921.3` |
+| Consistency check by a reasoner before admission | no | added | `MEDULLA-INGEST-WORKER-R921.3` |
+| Refused facts kept as typed candidates with a reason | no | added | `MEDULLA-INGEST-WORKER-R921.1`, `R921.8` |
+| Entailment of implied facts with propagated confidence | no | added | `MEDULLA-INGEST-WORKER-R921.6` |
+| Fact explanation down to the source span | source chunk link only | added; one served proof for asserted, entailed and linked facts | `MEDULLA-INGEST-WORKER-R921.7` |
+| Entity resolution by fuzzy match, existing data wins | yes, destructive merge | added; blocking, full-text and vector candidates, scored; non-destructive `owl:sameAs`, explainable and revocable; a source of higher authority may win | `MEDULLA-UNIFIED-DATA-PLANE-R030.5` to `R030.12` |
+| Measured resolution quality | no | added; precision and recall on a labelled fixture | `MEDULLA-UNIFIED-DATA-PLANE-R030.11` |
+| Entity traversal that returns source passages | yes | added to the existing entity mode | `MEDULLA-FEDERATED-QUERY-R653.11` |
+| Schema proposal from sample documents | yes | added; stratified sample, typed revision edits | `MEDULLA-INGEST-WORKER-R002.11`, `R002.12` |
+| "Can this model answer X?" | an assistant's judgement | added; a competency question runs against a sample extraction in a staging graph | `MEDULLA-INGEST-WORKER-R002.13` |
+| Canvas and assistant for the schema | yes | added; through the door only | `OVERSTORY-APPS-R055` |
+| Managed background jobs with progress over thousands of documents | yes | added; per-stage progress, pause, resume, cancel, restart-safe, 10,000-document benchmark | `MEDULLA-INGEST-WORKER-R605.7` to `R605.10` |
+| Portable ontology format | JSON or YAML | added; portable JSON or YAML, OWL Turtle, JSON-LD and SHACL, with a documented lossless subset and a loss report | `SCION-CONNECTOR-CONTROL-R936` |
+| Exit gate: questions answered end to end on a fixture corpus | no | added | `MEDULLA-CQ-DOC-R001` to `R011` |
+
+### Decision: who owns the ontology codecs
+
+- Decision: the connector SDK owns the codecs between the portable JSON or YAML form, OWL Turtle, JSON-LD and SHACL (`SCION-CONNECTOR-CONTROL-R936`). The skill-graphs package distributes the format's documentation and proves its own ontology modules round-trip through the codec (`SG-CONTENT-R006`). Arbora serves import and export operations that call the codec, then the engine's `ImportOntology` or schema export (`ARBORA-OPS-R987.1`).
+- Why the SDK: the SDK already owns ontology pack generation and Turtle handling (`scion_sdk/manifest/pack_turtle.py`, `scion_sdk/turtle_reader.py`), and its RDF library already parses and writes JSON-LD. The routing table gives the SDK "ontology pack generation", and ARBORA-OPS-R018.1 already sends ontology generation to the SDK pack generator.
+- Why not the engine: the engine's triple loader parses Turtle, N-Triples, N-Quads and TriG only (`handle_add_triples` in `crates/medulla-h-sparql/src/rdf/triples.rs`). A foreign schema format is a translation, not a fact operation. The engine receives Turtle through `ImportOntology` (MEDULLA-TYPED-PACKS-R103) and keeps one parser.
+- Why not skill-graphs as the code owner: skill-graphs is a content-only package; its own guide forbids code scripts. It packages and documents; it does not implement.
+- Shape validation stays in the engine; the SDK holds no SHACL engine (SCION-CONNECTOR-CONTROL-R067.4). The codec maps SHACL shapes as data only.
+
+### Decision: where the language model runs
+
+- Decision: the SDK worker builds the prompt from the served slice, calls the model and sends `facts`, `derived_fragments` and `proposals` batches. The engine never calls a model. Admission, validation, reasoning, entailment and explanation run inside the engine, so a fact never depends on the worker's honesty.
+
+## Grounding
+
+- Entry point: `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:692` (`route_source_ingestion_request`).
+- Caller: `crates/medulla-h-ingest/src/source_ingestion.rs:367` (`prepare`) and `:821` (`prepare_extension_batch`).
+- Caller: `crates/medulla-h-ingest/src/source_ingestion/documents.rs:276` (`normalize_record`), which calls `chunk_text` at `:353`.
+- Data store: `crates/medulla-h-ingest-repository/src/source_ingestion/facts.rs:725` (`admit_facts`).
+- Existing code: `crates/medulla-document/src/fragment.rs:65` (`Fragment`), `:213` (`ReaderRegistry::read`); `crates/medulla-document/src/readers/mod.rs:53` (`ReaderLimits`), `:112` (`text_registry`).
+- Existing code: `crates/medulla-shacl/src/icv.rs:178` (`check_write_with_inferences`); the reasoner's `is_consistent_within` in `medulla_reasoner::tableau::abox`.
+- Existing code: `crates/medulla-ingestion-types/src/ingest_drain.rs:259` (`DrainState`); `crates/medulla-protocol-types/src/protocol/method/method_11.rs:1032` (`StartSourceDrain`), `:862` (`OntologySlice`).
+- Existing code: `crates/medulla-server-graph/src/dispatch/graph_pipeline/web_ingest.rs:426` (`enqueue_extraction`).
+- Existing row: `MEDULLA-INGEST-WORKER-R700`, `R701`, `R002`, `R605`, `R913`; `MEDULLA-INCREMENTAL-VIEWS-R011`; `MEDULLA-TYPED-PACKS-R103`; `MEDULLA-SRC-AUTH-R004`.
+- Contract: `contracts/scion-ontology-extraction.md:1`, `contracts/arbora-document-intelligence-ops.md:1`.
+- Cross-repo row: `SCION-SOURCE-INGEST-R908`, `SCION-SOURCE-INGEST-R921`, `SCION-CONNECTOR-CONTROL-R936`, `ARBORA-OPS-R987`, `OVERSTORY-APPS-R055`, `SG-CONTENT-R006`.
+
+## Assumptions
+
+- A-1: no EPUB, plain text or Markdown reader exists. Status: resolved-by-fact `crates/medulla-document/src/readers/` holds csv, email, extracted, html, ooxml, pdf, spreadsheet and subtitle readers only. Decision: add R700.11 and R700.12.
+- A-2: scanned PDF pages yield no text today. Status: resolved-by-fact: the PDF reader of R700.7 emits no fragment for an image-only page, so the document quarantines. Decision: R922 lists such pages as visual units for the worker.
+- A-3: the reasoner's consistency check fits a per-fact budget. Status: decided D-1. Decision: `ingest.admission_reasoning_steps` bounds it (default 200,000); a fact that exhausts it is rejected with its reason, never admitted unchecked.
+- A-4: the portable format's key names match the reference product's export. Status: decided D-2. Decision: the codec's test vector is a captured real export; the SDK rows name the keys and the codec refuses unknown versions.
+
+## Gap sweep
+
+- crud: MEDULLA-INGEST-WORKER-R921.4
+- consumers: MEDULLA-INGEST-WORKER-R921.7
+- config: MEDULLA-INGEST-WORKER-R920.1
+- docs: MEDULLA-INGEST-WORKER-R921.8
+- observability: MEDULLA-INGEST-WORKER-R605.8
+- security-privacy: MEDULLA-INGEST-WORKER-R002.14
+- performance: MEDULLA-INGEST-WORKER-R605.10
+- deploy: n/a: engine code and knobs only; no new service
+- non-goals: n/a: the engine calls no language model (see "Decision: where the language model runs")
+
+## Contradictions
+
+- same-repo: C-1 MEDULLA-UNIFIED-DATA-PLANE-R030.4 names `handle_approve` the only `owl:sameAs` writer, and R030.7 adds policy links. Resolution: resolved MEDULLA-UNIFIED-DATA-PLANE-R030.7, which extracts the one writer `write_same_as` that both call.
+- same-repo: C-2 MEDULLA-UNIFIED-DATA-PLANE-R030.2 and R030.3 cited a handler file that does not exist. Resolution: resolved: the rows now cite the `resolve_entity` decision family file.
+- cross-repo-index: none found with `pipelines-hook spec-id-index`
+- constitution: none found; the engine stays the only fact store and calls no model
+- ecosystem-boundaries: none found; codecs and the model call sit in the SDK, operations in arbora, the canvas in overstory
+
+## Alternatives
+
+- Extend `chunk_text` with table rules. Rejected: it sees text only and cannot know a row boundary once fragments are joined.
+- Validate facts in the SDK worker. Rejected: the SDK holds no SHACL engine and no reasoner, and admission must not trust the worker.
+- Merge resolved entities by rewriting nodes. Rejected: it destroys the evidence and cannot be reverted.
+- Put the ontology codecs in the engine. Rejected: a second parser and a format translation in the fact store.
+- Judge "can this model answer X?" with a model. Rejected: a query on a sample extraction is a proof; a model's judgement is not.
+
+## Review
+
+- Author: the spec-doc-intel authoring lane
+- Reviewer: pending

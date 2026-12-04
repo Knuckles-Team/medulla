@@ -38,6 +38,17 @@ pub mod modality;
 #[cfg(all(feature = "blob", feature = "decide"))]
 pub mod ontology_slice;
 
+/// The served explanation of one fact (MEDULLA-INGEST-WORKER-R921.7).
+#[cfg(all(feature = "redb", feature = "blob"))]
+pub mod fact_explanation;
+
+/// Competency checks of a proposed ontology (MEDULLA-INGEST-WORKER-R002.13).
+#[cfg(feature = "blob")]
+pub mod competency_check;
+
+/// The stratified document sample of ontology induction (MEDULLA-INGEST-WORKER-R002.11).
+pub mod ontology_sample;
+
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod repository_enrichment_worker;
