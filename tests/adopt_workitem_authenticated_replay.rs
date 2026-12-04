@@ -629,11 +629,14 @@ async fn assert_run_replay_and_conflict(
     assert!(replay.replayed, "the retry was not a replay");
     assert_eq!(
         SubmitWorkItemResult {
+            // A replay answers `created: false` and `replayed: true` (every replay test in
+            // this file asserts it); every other field is the retained receipt.
+            created: original.created,
             replayed: original.replayed,
             ..replay
         },
         *original,
-        "the replay differs from the original result in more than `replayed`"
+        "the replay differs from the original result in more than `created` and `replayed`"
     );
     let mut changed = run_submit_method();
     if let Method::SubmitWorkItem { request } = &mut changed {

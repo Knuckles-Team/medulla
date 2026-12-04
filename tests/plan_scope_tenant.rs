@@ -278,6 +278,15 @@ fn row_ids(response: &Response) -> Vec<String> {
 #[tokio::test]
 async fn only_own_rows_return() {
     let state = state();
+    // A graph exists only once it is created; the two tenant graphs are registered first.
+    for graph in ["plan-scope-a", "plan-scope-b"] {
+        state
+            .write()
+            .await
+            .registry
+            .create_graph(graph, medulla_protocol_types::protocol::GraphType::Global, None)
+            .expect("create the tenant graph");
+    }
     // Two tenants hold the same label and near-identical vectors; each statement is
     // answered with its own tenant's rows only, on the graph scan and on the vector leaf.
     seed_vector_doc(&state, "plan-scope-a", 10, "a-1", vec![1.0, 0.0]).await;
