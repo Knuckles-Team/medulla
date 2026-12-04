@@ -402,15 +402,20 @@ def _assert_runner_budget(workflow: Path, name: str, job: dict) -> None:
             "no-auth-uds",
             "gates-pyo3",
             "clippy-release-profiles",
-            "ci",
+            "ci-select",
+            "ci-lint",
+            "ci-checks",
+            "ci-rust",
         }:
             expected = {
                 ("ci.yml", "gates-facade"): 60,
                 ("ci.yml", "clippy-release-profiles"): 60,
-                (
-                    "ci.yml",
-                    "ci",
-                ): "${{ github.event_name == 'pull_request' && 180 || 180 }}",
+                **{
+                    ("ci.yml", split): (
+                        "${{ github.event_name == 'pull_request' && 180 || 180 }}"
+                    )
+                    for split in ("ci-select", "ci-lint", "ci-checks", "ci-rust")
+                },
             }.get(
                 (workflow.name, name),
                 "${{ github.event_name == 'pull_request' && 90 || 90 }}",

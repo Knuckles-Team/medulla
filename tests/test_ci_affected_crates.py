@@ -13,19 +13,21 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 pytestmark = pytest.mark.no_engine
+SPLIT = ("ci-select", "ci-lint", "ci-checks", "ci-rust")
 
 
 @pytest.mark.spec("MEDULLA-CONTRACT-R053.7")
 def test_pull_request_runs_one_gate() -> None:
     ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
     jobs = ci["jobs"]
-    assert jobs["ci"]["name"] == "CI"
-    assert jobs["ci"]["if"] == (
+    assert jobs["ci-select"]["name"] == "CI select"
+    assert jobs["ci-select"]["if"] == (
         "(github.event_name == 'pull_request' || (github.event_name == 'push'"
         " && github.ref == 'refs/heads/main'))"
         " && needs.pr-scope.outputs.attested != 'true'"
     )
-    assert "ci" in jobs["ci-required"]["needs"]
+    for split in SPLIT:
+        assert split in jobs["ci-required"]["needs"]
     assert jobs["light-gates"]["if"] == "github.event_name != 'pull_request'"
     assert jobs["changes"]["if"] == (
         "(github.event_name == 'schedule'"
@@ -34,14 +36,16 @@ def test_pull_request_runs_one_gate() -> None:
     )
     # Security runs with the full matrix (nightly, tags, dispatch), not per PR.
     assert "refs/tags/v" in jobs["security"]["if"]
-    script = "\n".join(s.get("run", "") for s in jobs["ci"]["steps"])
+    script = "\n".join(
+        s.get("run", "") for split in SPLIT for s in jobs[split]["steps"]
+    )
     assert "xtask ci-affected-crates" in script
     assert "--from-ref" in script and "spec-trailers" in script
     assert "cargo nextest run" in script and "cargo clippy" in script
     # A pull request tests what it changed and only compile-checks direct dependents.
     assert "{checkonly}" in script and "cargo check --locked" in script
     assert "--transitive" in script
-    runs_on = jobs["ci"]["runs-on"]
+    runs_on = jobs["ci-select"]["runs-on"]
     for needle in (
         "MEDULLA_WARM_CI_RUNNER",
         "head.repo.full_name",
@@ -57,9 +61,9 @@ def test_pull_request_runs_one_gate() -> None:
 @pytest.mark.spec("MEDULLA-CONTRACT-R053.7.2")
 def test_pr_spec_only_decision_uses_the_crate_selection() -> None:
     ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
-    for job in ("pr-scope", "ci"):
+    for job in ("pr-scope", "ci-select"):
         script = "\n".join(s.get("run", "") for s in ci["jobs"][job]["steps"])
         assert "xtask ci-affected-crates" in script
-    steps = {s.get("id"): s for s in ci["jobs"]["ci"]["steps"]}
+    steps = {s.get("id"): s for s in ci["jobs"]["ci-select"]["steps"]}
     assert "spec-scope" in steps
     assert "steps.spec-scope.outputs.scope" in steps["crates"]["if"]

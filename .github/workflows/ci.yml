@@ -6,7 +6,8 @@ name: CI
 # on the tagged commit and then only builds, checks and publishes (spec
 # MEDULLA-CONTRACT-R053.7).
 #
-# Pull requests run ONE job, `CI` (spec MEDULLA-CONTRACT-R053.7): pre-commit on the
+# Pull requests run four parallel jobs, `ci-select`, `ci-lint`, `ci-checks` and `ci-rust`
+# (spec MEDULLA-CONTRACT-R053.7, MEDULLA-CONTRACT-R075.5): pre-commit on the
 # changed files, the spec-trailer check, and cargo clippy + nextest on the
 # affected crates only (cargo xtask ci-affected-crates: owning packages of the
 # changed files plus their reverse dependencies). A same-repository pull request
@@ -14,7 +15,7 @@ name: CI
 # persistent cargo target and a local-disk sccache outside the checkout; a fork
 # pull request stays on GitHub-hosted ubuntu-24.04 with the Actions caches. A documentation- or
 # specs-only diff runs no cargo and only the shared spec gate set. `CI required` (the branch-protection context)
-# needs only that job on a pull request. Every other gate runs on main pushes,
+# needs only those jobs on a pull request. Every other gate runs on main pushes,
 # the nightly schedule and manual dispatch. Optional feature-combination
 # builds and benchmarks run on manual dispatch only. GitHub Pages deploys in
 # pages.yml.
@@ -349,6 +350,8 @@ jobs:
       - name: Install pinned cargo-hakari (workspace-hack freshness)
         run: command -v cargo-hakari >/dev/null 2>&1 || cargo install --locked cargo-hakari --version =0.9.39
       - name: Repository checks (cargo xtask checks)
+        # A pull request and a push to main run this in `ci-checks` (MEDULLA-CONTRACT-R075.4).
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: cargo --locked xtask checks
       - name: Epistemic Operations manifest ⇄ Rust DTO parity
         run: python3 scripts/check_epistemic_operations_protocol.py
@@ -1604,9 +1607,10 @@ jobs:
   # skip the native jobs through changes.outputs.code and must still have a
   # successful security job and central light-gate result.
   # ── The one pull-request gate (MEDULLA-CONTRACT-R053.7). ─────────────────────
-  # Routes the CI job: only a code diff goes to the warm pool, so spec and docs
+  # Routes the CI jobs: only a code diff goes to the warm pool, so spec and docs
   # only pull requests never queue behind long code runs. A failed pr-scope
-  # skips `ci`, and `ci-required` requires `ci` to succeed (MEDULLA-CONTRACT-R053.7).
+  # skips `ci-select`, `ci-lint`, `ci-checks` and `ci-rust`, and `ci-required`
+  # requires them to succeed (MEDULLA-CONTRACT-R053.7, MEDULLA-CONTRACT-R075.5).
   pr-scope:
     name: PR scope
     if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
@@ -1666,15 +1670,21 @@ jobs:
             fi
           fi
 
-  ci:
+  # ── The pull-request and main-push gate (MEDULLA-CONTRACT-R053.7), split into four jobs that
+  # run in parallel (MEDULLA-CONTRACT-R075.5): `ci-select` picks the affected crates, `ci-lint`
+  # runs the hooks, `ci-checks` runs the repository checks, and `ci-rust` runs clippy and nextest
+  # once per selected run line. `ci-required` needs all four.
+  # Same-repository code pull requests run on the warm self-hosted pool (persistent cargo
+  # target + local sccache); spec/docs-only and fork pull requests stay on GitHub-hosted.
+  ci-select:
     timeout-minutes: ${{ github.event_name == 'pull_request' && 180 || 180 }}
-    name: CI
-    if: (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && needs.pr-scope.outputs.attested != 'true'
+    name: CI select
+    if: &ci-event (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && needs.pr-scope.outputs.attested != 'true'
     needs: pr-scope
-    # Same-repository code pull requests run on the warm self-hosted pool
-    # (persistent cargo target + local sccache); spec/docs-only and fork pull
-    # requests stay on GitHub-hosted.
-    runs-on: ${{ (needs.pr-scope.outputs.code == 'true' && vars.MEDULLA_WARM_CI_RUNNER == 'true' && (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && github.actor != 'dependabot[bot]') && fromJSON('{"group":"medulla-warm","labels":["self-hosted","medulla-warm"]}') || 'ubuntu-24.04' }}
+    runs-on: &ci-runner ${{ (needs.pr-scope.outputs.code == 'true' && vars.MEDULLA_WARM_CI_RUNNER == 'true' && (github.event.pull_request.head.repo.full_name || github.repository) == github.repository && github.actor != 'dependabot[bot]') && fromJSON('{"group":"medulla-warm","labels":["self-hosted","medulla-warm"]}') || 'ubuntu-24.04' }}
+    outputs:
+      runs: ${{ steps.crates.outputs.runs || '[]' }}
+      rust: ${{ steps.crates.outputs.rust }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1683,7 +1693,8 @@ jobs:
       # checkout cleans ignored files, so the warm cargo target and the local
       # sccache live outside the checkout, on the runner pod's persistent _work
       # volume. One runner per pod runs one job at a time, so the dir is private.
-      - name: Warm cache root (self-hosted runners)
+      - &ci-warm-root
+        name: Warm cache root (self-hosted runners)
         if: runner.environment == 'self-hosted'
         run: |
           set -euo pipefail
@@ -1763,7 +1774,8 @@ jobs:
           fi
       # The shared fleet classifier (pipelines change-scope): a spec or docs only
       # diff runs only the spec gate set; every other hook id goes to SKIP.
-      - name: Classify the change (shared gate-to-class map)
+      - &ci-gates-scope
+        name: Classify the change (shared gate-to-class map)
         id: gates-scope
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -1779,6 +1791,58 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$SHARED_SCOPE" = spec ] && [ "$CRATES" != true ]; then
+            echo "scope=spec" >> "$GITHUB_OUTPUT"
+            echo "skip-hooks=$SHARED_SKIP" >> "$GITHUB_OUTPUT"
+          else
+            echo "scope=code" >> "$GITHUB_OUTPUT"
+            echo "skip-hooks=" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Rust toolchain
+        if: runner.environment != 'self-hosted' && steps.spec-scope.outputs.scope != 'spec'
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+      - name: Select the affected crates
+        id: crates
+        if: steps.scope.outputs.code == 'true' && steps.spec-scope.outputs.scope != 'spec'
+        run: |
+          set -euo pipefail
+          cargo metadata --format-version 1 --no-deps --locked > "$RUNNER_TEMP/cargo-metadata.json"
+          # A pull request tests only the crates it changed and compile-checks their
+          # direct dependents; main tests every crate that depends on the change.
+          mode=""
+          [ "${{ github.event_name }}" = pull_request ] || mode="--transitive"
+          cargo --locked xtask ci-affected-crates "$RUNNER_TEMP/cargo-metadata.json" $mode < "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/cargo-runs.txt"
+          cat "$RUNNER_TEMP/cargo-runs.txt"
+          # One matrix leg per run line (a JSON array of the lines).
+          echo "runs=$(jq -R -s -c 'split("\n") | map(select(length > 0))' "$RUNNER_TEMP/cargo-runs.txt")" >> "$GITHUB_OUTPUT"
+          if [ -s "$RUNNER_TEMP/cargo-runs.txt" ]; then echo "rust=true" >> "$GITHUB_OUTPUT"; else echo "rust=false" >> "$GITHUB_OUTPUT"; fi
+
+  ci-lint:
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 180 || 180 }}
+    name: CI lint
+    if: *ci-event
+    needs: pr-scope
+    runs-on: *ci-runner
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - *ci-warm-root
+      - *medulla-gates-python
+      - *ci-gates-scope
+      # Spec-only means the shared classifier says spec and no workspace package
+      # is selected for the changed paths (MEDULLA-CONTRACT-R053.7.2).
+      - name: Resolve the spec-only decision
+        id: spec-scope
+        env:
+          SHARED_SCOPE: ${{ steps.gates-scope.outputs.scope }}
+          SHARED_SKIP: ${{ steps.gates-scope.outputs.skip-hooks }}
+          CODE: ${{ needs.pr-scope.outputs.code }}
+        run: |
+          set -euo pipefail
+          if [ "$SHARED_SCOPE" = spec ] && [ "$CODE" != true ]; then
             echo "scope=spec" >> "$GITHUB_OUTPUT"
             echo "skip-hooks=$SHARED_SKIP" >> "$GITHUB_OUTPUT"
           else
@@ -1850,6 +1914,8 @@ jobs:
           path: ~/.cache/pre-commit
           key: pre-commit-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.config/pre-commit.yaml') }}-${{ steps.hook-rev.outputs.sha }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Lint the changed files (pre-commit)
+        # A push to main already ran these commit-stage hooks in `light-gates` (MEDULLA-CONTRACT-R075.4).
+        if: github.event_name == 'pull_request'
         env:
           SCOPE_SKIP: ${{ steps.spec-scope.outputs.skip-hooks }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -1871,6 +1937,30 @@ jobs:
           for hook in $WHOLE_REPO_HOOKS; do
             SKIP="${SCOPE_SKIP}" pre-commit run "$hook" --config .config/pre-commit.yaml --hook-stage pre-push --from-ref "$BASE" --to-ref "$HEAD" --show-diff-on-failure
           done
+      - name: Spec trailers
+        if: ${{ !cancelled() }}
+        # PR events: the PR's base branch. Push events (main): the ref the
+        # push moved over — `github.base_ref` is empty on push, which used to
+        # render as "origin/" and made the hook CANNOT-RUN.
+        run: uvx --from 'git+https://github.com/Knuckles-Team/pipelines@main' pipelines-hook spec-trailers --base-ref "${{ github.event.pull_request.base.ref != '' && format('origin/{0}', github.event.pull_request.base.ref) || github.event.before }}"
+  ci-checks:
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 180 || 180 }}
+    name: CI checks
+    if: *ci-event
+    needs: pr-scope
+    runs-on: *ci-runner
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - *ci-warm-root
+      - *medulla-gates-python
+      - name: Rust toolchain
+        if: runner.environment != 'self-hosted'
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
       # `cargo xtask workspace-hack` (run by `checks`) regenerates the workspace-hack crate and
       # fails when it is stale; it refuses any cargo-hakari but the pinned one
       # (MEDULLA-CONTRACT-R069.2). Keep the version equal to PINNED_VERSION in
@@ -1879,59 +1969,60 @@ jobs:
         run: command -v cargo-hakari >/dev/null 2>&1 || cargo install --locked cargo-hakari --version =0.9.39
       - name: Repository checks (cargo xtask checks)
         run: cargo --locked xtask checks
-      - name: Spec trailers
-        if: ${{ !cancelled() }}
-        # PR events: the PR's base branch. Push events (main): the ref the
-        # push moved over — `github.base_ref` is empty on push, which used to
-        # render as "origin/" and made the hook CANNOT-RUN.
-        run: uvx --from 'git+https://github.com/Knuckles-Team/pipelines@main' pipelines-hook spec-trailers --base-ref "${{ github.event.pull_request.base.ref != '' && format('origin/{0}', github.event.pull_request.base.ref) || github.event.before }}"
-      - name: Select the affected crates
-        id: crates
-        if: steps.scope.outputs.code == 'true' && steps.spec-scope.outputs.scope != 'spec'
-        run: |
-          set -euo pipefail
-          cargo metadata --format-version 1 --no-deps --locked > "$RUNNER_TEMP/cargo-metadata.json"
-          # A pull request tests only the crates it changed and compile-checks their
-          # direct dependents; main tests every crate that depends on the change.
-          mode=""
-          [ "${{ github.event_name }}" = pull_request ] || mode="--transitive"
-          cargo --locked xtask ci-affected-crates "$RUNNER_TEMP/cargo-metadata.json" $mode < "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/cargo-runs.txt"
-          cat "$RUNNER_TEMP/cargo-runs.txt"
-          if [ -s "$RUNNER_TEMP/cargo-runs.txt" ]; then echo "rust=true" >> "$GITHUB_OUTPUT"; else echo "rust=false" >> "$GITHUB_OUTPUT"; fi
+
+  ci-rust:
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 180 || 180 }}
+    name: CI rust
+    if: needs.ci-select.outputs.rust == 'true' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && needs.pr-scope.outputs.attested != 'true'
+    needs: [pr-scope, ci-select]
+    runs-on: *ci-runner
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ${{ fromJSON(needs.ci-select.outputs.runs) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - *ci-warm-root
+      - *medulla-gates-python
+      - name: Rust toolchain
+        if: runner.environment != 'self-hosted'
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
       - name: Install librdkafka/Cyrus-SASL build headers
-        if: steps.crates.outputs.rust == 'true'
         run: |
           set -euo pipefail
           if dpkg -s libsasl2-dev libcurl4-openssl-dev >/dev/null 2>&1; then exit 0; fi
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libsasl2-dev libcurl4-openssl-dev
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        if: runner.environment != 'self-hosted' && steps.crates.outputs.rust == 'true'
+        if: runner.environment != 'self-hosted'
         with:
           workspaces: ". -> target-isolated"
           shared-key: medulla-ci-gates-ubuntu-24.04-v1
           save-if: false
       - name: Provision pinned sqlite3 CLI (differential sqlite tests)
-        if: steps.crates.outputs.rust == 'true'
         run: |
           set -euo pipefail
           sqlite3_bin="$(scripts/fetch_sqlite3.sh "$RUNNER_TEMP/medulla-sqlite3")"
           echo "MEDULLA_SQLITE3=$sqlite3_bin" >> "$GITHUB_ENV"
       - name: Provision pinned Whisper real-model fixture
-        if: steps.crates.outputs.rust == 'true'
         run: scripts/fetch_whisper_test_fixture.sh "$RUNNER_TEMP/medulla-whisper-test" >> "$GITHUB_ENV"
       - name: Install cargo-nextest
-        if: steps.crates.outputs.rust == 'true'
         uses: taiki-e/install-action@86f7a0ffb25f40114606501a311ebcfaf882ea32 # v2
         with:
           tool: nextest
       - name: Clippy and nextest on the affected crates
-        if: steps.crates.outputs.rust == 'true'
+        env:
+          RUN: ${{ matrix.run }}
         run: |
           set -uo pipefail
           rc=0
-          while IFS= read -r run; do
-            [ -z "$run" ] && continue
+          run="$RUN"
+          {
             args="${run#\{tool\} }"
             args="${args/\{serial\}/}"
             case "$run" in *"{checkonly}"*)
@@ -1939,7 +2030,7 @@ jobs:
               echo "::group::check $args"
               cargo check --locked --keep-going $args --all-targets || rc=1
               echo "::endgroup::"
-              continue ;;
+              exit "$rc" ;;
             esac
             echo "::group::clippy $args"
             cargo clippy --locked --keep-going $args --all-targets -- -D warnings || rc=1
@@ -1949,15 +2040,19 @@ jobs:
             echo "::group::nextest $args"
             cargo nextest run --locked --no-fail-fast $args $threads || rc=1
             echo "::endgroup::"
-          done < "$RUNNER_TEMP/cargo-runs.txt"
+          }
           exit "$rc"
+
 
   ci-required:
     timeout-minutes: ${{ github.event_name == 'pull_request' && 10 || 60 }}
     name: CI required
     needs:
       - pr-scope
-      - ci
+      - ci-select
+      - ci-lint
+      - ci-checks
+      - ci-rust
       - light-gates
       - changes
       - security
@@ -1981,7 +2076,11 @@ jobs:
       - name: Require every blocking CI result
         env:
           EVENT_NAME: ${{ github.event_name }}
-          CI_RESULT: ${{ needs.ci.result }}
+          CI_SELECT_RESULT: ${{ needs.ci-select.result }}
+          CI_LINT_RESULT: ${{ needs.ci-lint.result }}
+          CI_CHECKS_RESULT: ${{ needs.ci-checks.result }}
+          CI_RUST_RESULT: ${{ needs.ci-rust.result }}
+          RUST_SELECTED: ${{ needs.ci-select.outputs.rust }}
           PR_SCOPE_RESULT: ${{ needs.pr-scope.result }}
           ATTESTED: ${{ needs.pr-scope.outputs.attested }}
           CODE_SCOPE: ${{ needs.changes.outputs.code }}
@@ -2011,15 +2110,24 @@ jobs:
         run: |
           set -euo pipefail
 
-          # A pull request and a push to main have one gate: the `CI` job.
-          # Everything else is nightly / tag / dispatch only and must be
-          # skipped here. A pull request whose head commit carries the owner's
-          # local-gate attestation skips `CI` (it already ran the same gates).
+          # A pull request and a push to main have one gate: the four `ci-*` jobs
+          # (MEDULLA-CONTRACT-R075.5). Everything else is nightly / tag / dispatch
+          # only and must be skipped here. A pull request whose head commit carries
+          # the owner's local-gate attestation skips them (it already ran the same
+          # gates). `ci-rust` is skipped, and counts as passed, only when
+          # `ci-select` selected no Rust run.
           if [[ "$EVENT_NAME" == pull_request || "$EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
-            if [[ "$ATTESTED" == true && "$CI_RESULT" == skipped && "$PR_SCOPE_RESULT" == success ]]; then
+            if [[ "$ATTESTED" == true && "$CI_SELECT_RESULT" == skipped && "$CI_LINT_RESULT" == skipped && "$CI_CHECKS_RESULT" == skipped && "$CI_RUST_RESULT" == skipped && "$PR_SCOPE_RESULT" == success ]]; then
               echo "pull-request gate satisfied by the local-gate attestation"
             else
-              [[ "$CI_RESULT" == success ]] || { echo "CI=$CI_RESULT" >&2; exit 1; }
+              for entry in "ci-select=$CI_SELECT_RESULT" "ci-lint=$CI_LINT_RESULT" "ci-checks=$CI_CHECKS_RESULT"; do
+                [[ "${entry#*=}" == success ]] || { echo "$entry" >&2; exit 1; }
+              done
+              if [[ "$RUST_SELECTED" == true ]]; then
+                [[ "$CI_RUST_RESULT" == success ]] || { echo "ci-rust=$CI_RUST_RESULT" >&2; exit 1; }
+              else
+                [[ "$CI_RUST_RESULT" == skipped ]] || { echo "ci-rust=$CI_RUST_RESULT (no Rust run selected)" >&2; exit 1; }
+              fi
               echo "CI gate passed"
             fi
             if [[ "$EVENT_NAME" == push ]]; then
@@ -2027,7 +2135,9 @@ jobs:
             fi
             exit 0
           fi
-          [[ "$CI_RESULT" == skipped ]] || { echo "CI job ran outside a pull request or main push: $CI_RESULT" >&2; exit 1; }
+          for entry in "ci-select=$CI_SELECT_RESULT" "ci-lint=$CI_LINT_RESULT" "ci-checks=$CI_CHECKS_RESULT" "ci-rust=$CI_RUST_RESULT"; do
+            [[ "${entry#*=}" == skipped ]] || { echo "CI job ran outside a pull request or main push: $entry" >&2; exit 1; }
+          done
 
           if [[ "$CODE_SCOPE" != true && "$CODE_SCOPE" != false ]]; then
             echo "changes.outputs.code is missing or invalid: ${CODE_SCOPE:-<empty>}" >&2

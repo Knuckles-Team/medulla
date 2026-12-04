@@ -21,7 +21,10 @@ RUNNER = (
 # run release.yml requires, not the branch-protection aggregate.
 REQUIRED_BLOCKING_JOBS = [
     "pr-scope",
-    "ci",
+    "ci-select",
+    "ci-lint",
+    "ci-checks",
+    "ci-rust",
     "light-gates",
     "changes",
     "security",
@@ -46,6 +49,7 @@ FULL = (
     "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' "
     "|| startsWith(github.ref, 'refs/tags/v'))"
 )
+SPLIT_CI_JOBS = {"ci-select", "ci-lint", "ci-checks", "ci-rust"}
 MAIN_PUSH_REQUIRED_JOBS = {"no-auth-uds", "production-upgrade"}
 MAIN_ONLY_JOBS = {
     "gates",
@@ -211,10 +215,10 @@ def test_pr_scope_skips_ci_only_for_an_owner_local_gate_attestation() -> None:
     assert 'startswith("local-ci:")' in attest["run"]
     assert ".creator.login" in attest["run"]
     assert scope["outputs"]["attested"] == "${{ steps.attest.outputs.attested }}"
-    assert "needs.pr-scope.outputs.attested != 'true'" in jobs["ci"]["if"]
+    assert "needs.pr-scope.outputs.attested != 'true'" in jobs["ci-select"]["if"]
     assert "pr-scope" in _needs(jobs["ci-required"])
     run = jobs["ci-required"]["steps"][0]["run"]
-    assert '"$ATTESTED" == true && "$CI_RESULT" == skipped' in run
+    assert '"$ATTESTED" == true && "$CI_SELECT_RESULT" == skipped' in run
 
 
 def test_main_push_runs_only_ci_and_light_gates() -> None:
@@ -222,10 +226,10 @@ def test_main_push_runs_only_ci_and_light_gates() -> None:
     triggers = doc[True] if True in doc else doc["on"]
     assert triggers["push"] == {"branches": ["main"], "tags": ["v*"]}
     jobs = doc["jobs"]
-    assert "github.ref == 'refs/heads/main'" in jobs["ci"]["if"]
+    assert "github.ref == 'refs/heads/main'" in jobs["ci-select"]["if"]
     assert jobs["light-gates"]["if"] == "github.event_name != 'pull_request'"
     for name, job in jobs.items():
-        if name in {"pr-scope", "ci", "ci-required", "light-gates"}:
+        if name in {*SPLIT_CI_JOBS, "pr-scope", "ci-required", "light-gates"}:
             continue
         assert "github.event_name == 'push' &&" not in str(job.get("if", "")), name
 
