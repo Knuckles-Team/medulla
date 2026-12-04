@@ -127,20 +127,33 @@ mod tests {
         assert_eq!(refused_pairs, 4);
     }
 
-    /// Lines of `foreign_read.rs` that assign a `state` field.
+    /// Every assignment of a `state` field in `foreign_read.rs` is `record.state = record
+    /// .state.apply(..)`: rustfmt wraps those across lines, so the scan reads the production
+    /// source with its whitespace removed.
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R768.7
     #[test]
     fn no_writer_sets_state_outside_apply() {
         let source = include_str!("foreign_read.rs");
-        let production = source.split("#[cfg(test)]").next().unwrap();
-        let writes: Vec<&str> = production
+        // The module-level test block starts at column 0; the indented `#[cfg(test)]` items
+        // inside the impl are production code around them.
+        let production = source.split("\n#[cfg(test)]").next().unwrap();
+        let flat: String = production
             .lines()
             .map(str::trim)
-            .filter(|line| !line.starts_with("//") && line.contains(".state = "))
+            .filter(|line| !line.starts_with("//"))
+            .flat_map(str::chars)
+            .filter(|c| !c.is_whitespace())
             .collect();
-        assert_eq!(writes.len(), 2);
+        // An assignment, not a `==` comparison.
+        let writes: Vec<&str> = flat
+            .split(".state=")
+            .skip(1)
+            .filter(|rest| !rest.starts_with('='))
+            .collect();
+        // The four lifecycle moves: Complete and Abort on the open and the elapsed path.
+        assert_eq!(writes.len(), 4);
         assert!(writes
             .iter()
-            .all(|line| line.contains("record.state.apply(")));
+            .all(|rest| rest.starts_with("record.state.apply(")));
     }
 }

@@ -442,8 +442,16 @@ fn machine_user_sources() -> Vec<(std::path::PathBuf, String)> {
             }
         }
     }
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let machine_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/machine");
+    // Canonical paths, so a file under this crate's own `src` is recognised as its own
+    // whatever `..` components the walk's root carries.
+    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .canonicalize()
+        .expect("the crate directory exists");
+    let root = manifest
+        .join("../..")
+        .canonicalize()
+        .expect("the workspace root exists");
+    let machine_dir = manifest.join("src/machine");
     let mut files = Vec::new();
     for top in ["crates", "src"] {
         walk(&root.join(top), &mut files);
@@ -456,8 +464,7 @@ fn machine_user_sources() -> Vec<(std::path::PathBuf, String)> {
         })
         .filter_map(|path| {
             let source = std::fs::read_to_string(&path).ok()?;
-            let observe_own =
-                path.starts_with(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
+            let observe_own = path.starts_with(manifest.join("src"));
             (observe_own || source.contains("medulla_observe")).then_some((path, source))
         })
         .collect()
