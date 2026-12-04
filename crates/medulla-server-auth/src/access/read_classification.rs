@@ -71,6 +71,10 @@ pub(super) const RLS_ROUTED: &[&str] = &[
     "BatchL2Normalize",
     "BestTrajectory",
     "BetweennessCentrality",
+    // MEDULLA-DURABLE-KERNEL-R877.2: `export_bundle` reads every part of each graph from one
+    // snapshot of the caller's row-projected view (`projected_snapshot`), so a hidden node
+    // never enters a bundle.
+    "BundleExport",
     // `graph_ops::bus::roster` reads the core `terminal::try_handle` projected
     // through `read_authority.project_core` (graph_ops/terminal.rs).
     "BusRoster",

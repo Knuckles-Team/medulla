@@ -99,6 +99,14 @@ fn clustered_mutation_inventory_is_complete() {
     covered.insert("CredentialReceipt");
     covered.insert("PutObservation");
     covered.insert("SyncMemorySnapshot");
+    // State-changing methods the router serves before consensus routing, each with its own
+    // owner transaction instead of a gateway `MutationBatch` (their NON_GATEWAY_COORDINATED
+    // reasons name the owner): one observer event in the tenant's redb log, one staged RDF
+    // chunk in the store's staging directory, and the staged commit as ordered segments in one
+    // owner transaction.
+    covered.insert("ObserverAppend");
+    covered.insert("RdfStageChunk");
+    covered.insert("RdfStageCommit");
 
     let missing: Vec<_> = expected.difference(&covered).copied().collect();
     let stale: Vec<_> = covered.difference(&expected).copied().collect();
