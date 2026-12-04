@@ -16,6 +16,7 @@ def _triples(client) -> set[str]:
     return {line for line in result.graph_body.splitlines() if line}
 
 
+@pytest.mark.spec("MEDULLA-CONTRACT-R072")
 @pytest.mark.spec("MEDULLA-CONTRACT-R072.2")
 def test_a_retried_update_with_one_key_applies_once(clean_graph) -> None:
     key = f"k-{uuid.uuid4()}"

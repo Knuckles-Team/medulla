@@ -1072,7 +1072,7 @@ mod tests {
         );
     }
 
-    // spec: MEDULLA-ORCH-VOCAB-R819.2
+    // spec: MEDULLA-ORCH-VOCAB-R819, MEDULLA-ORCH-VOCAB-R819.2
     #[test]
     fn a_widening_binding_refuses_with_its_declared_code() {
         let unknown = template()

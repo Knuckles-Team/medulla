@@ -36,6 +36,7 @@ def _wait_for_status(
     raise AssertionError(f"materialization never reached {expected}: {last}")
 
 
+@pytest.mark.spec("MEDULLA-CONTRACT-R071")
 @pytest.mark.spec("MEDULLA-CONTRACT-R071.2")
 def test_stale_provenance_and_shacl_results_are_typed_over_the_wire(
     clean_graph,
