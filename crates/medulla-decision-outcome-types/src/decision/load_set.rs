@@ -11,7 +11,7 @@ use {
     medulla_decision_policy_types::decision::load_set::LoadSetQuestion,
 };
 
-use medulla_decision_types::decision::load_set_knobs::LoadSetKnobs;
+use medulla_decision_types_decision_fixtures::decision::load_set_knobs::LoadSetKnobs;
 
 /// One designated component as the merge sees it: its score, the capabilities
 /// it holds and the connector pack it came from.

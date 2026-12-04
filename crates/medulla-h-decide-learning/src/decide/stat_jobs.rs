@@ -40,16 +40,16 @@ use {
 use {
     medulla_decision_statistical_types::decision::StatisticalPolicy,
     medulla_decision_statistical_types::decision::DECISION_JOB_SCHEMA_VERSION,
-    medulla_decision_types::decision::jobs::DecisionEvalOp,
-    medulla_decision_types::decision::jobs::DecisionEvalReceipt,
-    medulla_decision_types::decision::jobs::DecisionEvalRequest,
-    medulla_decision_types::decision::jobs::DecisionFitOp,
-    medulla_decision_types::decision::jobs::DecisionFitRequest,
-    medulla_decision_types::decision::jobs::DecisionJobKind,
-    medulla_decision_types::decision::jobs::DecisionJobOutcome,
-    medulla_decision_types::decision::jobs::DecisionJobOutput,
-    medulla_decision_types::decision::jobs::DecisionJobRecord,
-    medulla_decision_types::decision::jobs::EvalCandidate,
+    medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalOp,
+    medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt,
+    medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalRequest,
+    medulla_decision_types_decision_fixtures::decision::jobs::DecisionFitOp,
+    medulla_decision_types_decision_fixtures::decision::jobs::DecisionFitRequest,
+    medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobKind,
+    medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobOutcome,
+    medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobOutput,
+    medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobRecord,
+    medulla_decision_types_decision_fixtures::decision::jobs::EvalCandidate,
 };
 use {
     medulla_decision_stats_records::decision::admission::admit,
@@ -178,7 +178,7 @@ fn checked_dataset(
 
 fn rules<'a>(
     regime: Regime,
-    window: medulla_decision_types::decision::jobs::RecordWindow,
+    window: medulla_decision_types_decision_fixtures::decision::jobs::RecordWindow,
     policy: &ResolvedPolicy,
     approved: &'a [String],
 ) -> AdmissionRules<'a> {
@@ -377,7 +377,7 @@ impl EvalInputs {
     /// The dataset's items admitted under this job's window and policy.
     pub(super) fn admitted(
         &self,
-        window: medulla_decision_types::decision::jobs::RecordWindow,
+        window: medulla_decision_types_decision_fixtures::decision::jobs::RecordWindow,
     ) -> Admitted<'_> {
         let approved = self
             .policy
@@ -566,7 +566,7 @@ fn run_eval_job(
         // off-policy estimator asks for the off-policy evaluation instead.
         EvalMode::Replay { spec }
             if spec.env
-                == medulla_decision_types::decision::replay::ReplayEnvironment::PolicyDependent
+                == medulla_decision_types_decision_fixtures::decision::replay::ReplayEnvironment::PolicyDependent
                 && !request.estimators.as_slice().is_empty() =>
         {
             run_eval(&inputs, request)
@@ -949,7 +949,7 @@ async fn serve_eval(
 
 fn serve_eval_receipt(
     store: &AgentLibraryStore,
-    request: &medulla_decision_types::decision::jobs::DecisionReceiptGetRequest,
+    request: &medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptGetRequest,
 ) -> Result<ResultPayload, String> {
     use medulla_protocol_types::result_contract::coordination::DecisionEvalReceiptGet;
 
@@ -961,7 +961,7 @@ fn serve_eval_receipt(
         .map(|bytes| decode_artifact(&bytes, "evaluation receipt"))
         .transpose()?;
     if receipt.as_ref().is_some_and(
-        |stored: &medulla_decision_types::decision::jobs::DecisionEvalReceipt| {
+        |stored: &medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt| {
             stored.receipt_digest != request.receipt_digest
         },
     ) {
@@ -972,7 +972,7 @@ fn serve_eval_receipt(
 
 fn serve_eval_receipts(
     store: &AgentLibraryStore,
-    request: &medulla_decision_types::decision::jobs::DecisionReceiptListRequest,
+    request: &medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptListRequest,
 ) -> Result<ResultPayload, String> {
     use medulla_protocol_types::result_contract::coordination::DecisionEvalReceipts;
 
@@ -997,7 +997,7 @@ fn serve_eval_receipts(
     let page_rows = rows.into_iter().take(usize::from(request.limit));
     let mut receipts = Vec::new();
     for (key, bytes) in page_rows {
-        let receipt: medulla_decision_types::decision::jobs::DecisionEvalReceipt =
+        let receipt: medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt =
             decode_artifact(&bytes, "evaluation receipt")?;
         if receipt_key(&receipt.receipt_digest) != key {
             return Err("CORRUPT_DECISION_ARTIFACT: receipt digest disagrees with key".into());
@@ -1006,7 +1006,7 @@ fn serve_eval_receipts(
     }
     let next_after = if has_more {
         receipts.last().map(
-            |receipt: &medulla_decision_types::decision::jobs::DecisionEvalReceipt| {
+            |receipt: &medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt| {
                 receipt.receipt_digest.clone()
             },
         )
@@ -1021,7 +1021,7 @@ fn serve_eval_receipts(
 
 fn serve_eval_timeline(
     store: &AgentLibraryStore,
-    request: &medulla_decision_types::decision::jobs::DecisionReceiptTimelineRequest,
+    request: &medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptTimelineRequest,
 ) -> Result<ResultPayload, String> {
     use medulla_protocol_types::result_contract::coordination::DecisionEvalTimeline;
 
@@ -1077,7 +1077,7 @@ fn timeline_entry(
     let bytes = store
         .decision_artifact(tenant_id, &receipt_key(digest))?
         .ok_or("CORRUPT_DECISION_ARTIFACT: timeline receipt absent")?;
-    let receipt: medulla_decision_types::decision::jobs::DecisionEvalReceipt =
+    let receipt: medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt =
         decode_artifact(&bytes, "evaluation receipt")?;
     if receipt.receipt_digest != digest || receipt.synthetic || receipt.metrics.is_none() {
         return Err("CORRUPT_DECISION_ARTIFACT: invalid timeline receipt".into());
@@ -1298,7 +1298,7 @@ mod threshold_tests {
         medulla_decision_statistical_types::decision::QuantScaleTag,
         medulla_decision_statistical_types::decision::QuantisedValue,
         medulla_decision_statistical_types::decision::UnitRationalWire,
-        medulla_decision_types::decision::jobs::DecisionEvalReceipt,
+        medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt,
         medulla_decision_types::decision::statistical::CalibrationMethod,
         medulla_decision_types::decision::statistical::CalibrationStatement,
     };

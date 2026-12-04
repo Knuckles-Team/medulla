@@ -24,6 +24,7 @@ medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
+medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-decision-fixtures" }
 medulla-agent-types = { path = "../medulla-agent-types" }
 serde_json = "1.0"
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }

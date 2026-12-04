@@ -4,7 +4,7 @@
 use medulla_decision_policy_types::decision::held_out::RevisionSubject;
 use medulla_decision_policy_types::decision::skill_evolution::RolloutSet;
 use medulla_decision_stats::decision::promotion::rollout_set_digest;
-use medulla_decision_types::decision::statistical::retrieval::{
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite, PointerRef,
 };
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};

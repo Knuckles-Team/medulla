@@ -24,7 +24,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_decision_types::decision::knob_families::placement::PlanKnobs;
+use medulla_decision_types_decision_fixtures::decision::knob_families::placement::PlanKnobs;
 use medulla_decision_types::decision::record::AbstainReason;
 use medulla_decision_types::decision::statistical::placement::HeavyCapability;
 use medulla_decision_types::decision::statistical::placement_plan::{

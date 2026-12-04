@@ -8,7 +8,7 @@ use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_outcome_types::decision::promotion::RevisionStage;
 use medulla_decision_outcome_types::decision::revision_list::RevisionRow;
-use medulla_decision_types::decision::statistical::log::{
+use medulla_decision_types_decision_fixtures::decision::statistical::log::{
     DecisionLogCommitted, DecisionLogOp, HarnessAdoptionStored, HarnessAdoptionWrite,
     HarnessLessonQuery, HarnessLessonsFound,
 };

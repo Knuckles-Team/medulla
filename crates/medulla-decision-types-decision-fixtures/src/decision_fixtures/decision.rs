@@ -1,7 +1,7 @@
 //! Decide-layer fixtures shared by medulla-types' own derivation tests and
 //! medulla-compute's assembly tests.
 
-use crate::decision::record::CandidateFacts;
+use medulla_decision_types::decision::record::CandidateFacts;
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_agent_types::{
     agent_component::AgentComponentEntry, agent_component::AgentComponentFacts,
@@ -138,7 +138,7 @@ pub fn summary_text_feature(
 #[cfg(test)]
 mod tests {
     use super::tool_entry_with_cost_latency;
-    use crate::decision::record::CandidateFacts;
+    use medulla_decision_types::decision::record::CandidateFacts;
 
     // spec: MEDULLA-DECISION-ENGINE-R061.1
     #[test]

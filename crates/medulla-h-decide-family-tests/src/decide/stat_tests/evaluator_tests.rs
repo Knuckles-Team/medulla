@@ -3,7 +3,7 @@
 //! that grant is record-scoped, expiring and evaluation-only, and nothing else
 //! widens.
 
-use medulla_decision_types::decision::statistical::log::NamedEvaluator;
+use medulla_decision_types_decision_fixtures::decision::statistical::log::NamedEvaluator;
 use medulla_h_decide_stat_tests::decide::stat_tests::consumer_tests::declared_abstention;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use serde_json::json;

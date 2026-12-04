@@ -161,7 +161,7 @@ async fn compact_with(
     h: &Harness,
     policy_id: &str,
     drop_after: Option<u64>,
-) -> medulla_decision_types::decision::statistical::log::DecisionLogCompacted {
+) -> medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogCompacted {
     let pin = h.publish_policy(policy_id, &retention_policy(0, drop_after));
     let op = DecisionLogOp::Compact {
         tenant_id: TENANT.to_string(),
@@ -175,7 +175,7 @@ async fn compact_with(
 pub async fn verify_log(
     h: &Harness,
     record_id: &str,
-) -> Result<medulla_decision_types::decision::statistical::log::DecisionLogVerification, String> {
+) -> Result<medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogVerification, String> {
     let op = DecisionLogOp::Verify {
         tenant_id: TENANT.to_string(),
         record_id: record_id.to_string(),
@@ -209,7 +209,7 @@ fn tampered_blob(
     h: &Harness,
     entry: &DecisionLogEntry,
     original: &StatisticalDecisionRecord,
-) -> medulla_decision_types::decision::statistical::log::InputsBlob {
+) -> medulla_decision_types_decision_fixtures::decision::statistical::log::InputsBlob {
     use sha2::{Digest, Sha256};
     let FeatureMatrixRef::Inline {
         candidate_ids,
@@ -241,7 +241,7 @@ fn tampered_blob(
         .unwrap();
     let stored = &stored[0];
     assert!(matches!(entry.inputs, EntryInputs::Compacted { .. }));
-    medulla_decision_types::decision::statistical::log::InputsBlob {
+    medulla_decision_types_decision_fixtures::decision::statistical::log::InputsBlob {
         sha256: format!("sha256:{}", stored.sha256.to_hex()),
         manifest_digest: stored.manifest_digest.clone(),
         holder_id: stored.holder_id.clone(),
@@ -253,7 +253,7 @@ fn tampered_blob(
 /// forged blob is refused.
 #[cfg(feature = "blob")]
 pub async fn retention_compacts_and_verifies(h: &Harness, record: &StatisticalDecisionRecord) {
-    use medulla_decision_types::decision::statistical::log::DecisionLogVerification;
+    use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogVerification;
     let first = compact_with(h, "policy-compact", None).await;
     assert_eq!((first.compacted, first.retired), (1, 0));
     let again = compact_with(h, "policy-compact-again", None).await;
@@ -293,7 +293,7 @@ pub async fn retention_compacts_and_verifies(h: &Harness, record: &StatisticalDe
 /// INPUTS_RETIRED with the attested digest -- neither a pass nor a failure.
 #[cfg(feature = "blob")]
 pub async fn retention_retires(h: &Harness, record: &StatisticalDecisionRecord) {
-    use medulla_decision_types::decision::statistical::log::DecisionLogVerification;
+    use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogVerification;
     let entry = log_entry(h, &record.record_id);
     let dropped = compact_with(h, "policy-drop", Some(0)).await;
     assert_eq!(dropped.retired, 1);

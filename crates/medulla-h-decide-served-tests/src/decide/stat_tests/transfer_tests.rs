@@ -4,7 +4,7 @@
 //! `transfer::REFUSALS` code; the read writes nothing.
 
 use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
-use medulla_decision_types::decision::statistical::log::OutcomeAggregate;
+use medulla_decision_types_decision_fixtures::decision::statistical::log::OutcomeAggregate;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_policy_types::decision::transfer::BackboneBinding,

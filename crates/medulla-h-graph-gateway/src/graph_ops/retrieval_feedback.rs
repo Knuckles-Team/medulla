@@ -164,7 +164,7 @@ pub async fn load_implicit_events(
     tenant: &str,
     knobs: &FeedbackKnobs,
 ) -> Vec<RetrievalFeedback> {
-    use medulla_decision_types::decision::statistical::retrieval::StoredRetrievalOutcome;
+    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::StoredRetrievalOutcome;
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
     use medulla_persistence_records::decision_jobs::{decode_artifact, RETRIEVAL_OUTCOME_PREFIX};
     let Some(store) = state.read().await.agent_library() else {

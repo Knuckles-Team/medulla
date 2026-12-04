@@ -50,18 +50,18 @@ use medulla_decision_stats::decision::promotion::paired_rollout_evidence;
 #[cfg(test)]
 use medulla_decision_stats::decision::promotion::rollout_set_digest;
 #[cfg(test)]
-use medulla_decision_types::decision::jobs::DecisionEvalReceipt;
+use medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt;
 #[cfg(test)]
-use medulla_decision_types::decision::jobs::FullLabelMetrics;
+use medulla_decision_types_decision_fixtures::decision::jobs::FullLabelMetrics;
 #[cfg(test)]
-use medulla_decision_types::decision::jobs::LabelExclusions;
-use medulla_decision_types::decision::statistical::log::{DecisionLogCommitted, DecisionLogOp};
+use medulla_decision_types_decision_fixtures::decision::jobs::LabelExclusions;
+use medulla_decision_types_decision_fixtures::decision::statistical::log::{DecisionLogCommitted, DecisionLogOp};
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::retrieval::LearningRecorded;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningRecorded;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::retrieval::LearningWrite;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningWrite;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::retrieval::PointerRef;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerRef;
 #[cfg(test)]
 use medulla_decision_types::decision::statistical::CalibrationMethod;
 #[cfg(test)]
@@ -532,7 +532,7 @@ async fn paired_rollouts_promote_a_skill_revision() {
 // spec: MEDULLA-DECISION-ENGINE-R805.4
 #[tokio::test]
 async fn promotion_refusals() {
-    use medulla_decision_types::decision::statistical::retrieval::PointerMovement;
+    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerMovement;
     let h = Harness::new().await;
     let pins = pins(&h, TENANT);
     let champion = PointerRef::Champion { subject: subject() };
@@ -615,7 +615,7 @@ async fn promotion_refusals() {
 // spec: MEDULLA-DECISION-ENGINE-R805.3
 #[tokio::test]
 async fn promote_then_roll_back_every_subject_kind() {
-    use medulla_decision_types::decision::statistical::retrieval::PointerMovement;
+    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerMovement;
     let h = Harness::new().await;
     let pins = pins(&h, TENANT);
     let subjects = [
@@ -707,7 +707,7 @@ async fn promote_then_roll_back_every_subject_kind() {
 // spec: MEDULLA-DECISION-ENGINE-R805.5
 #[tokio::test]
 async fn pointer_history_replays() {
-    use medulla_decision_types::decision::statistical::retrieval::PointerMovement;
+    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerMovement;
     use medulla_h_decide_base::decide::stat_pointer::pointer_events;
     use medulla_persistence_records::decision_jobs::read_pointer;
     use {
@@ -845,7 +845,7 @@ async fn harness_component_current_is_the_champion() {
     use medulla_decision_outcome_types::decision::promotion::RevisionStage;
     use medulla_decision_outcome_types::decision::revision_list::RevisionRow;
     use medulla_decision_policy_types::decision::statistical::retrieval_pointer::PointerTransition;
-    use medulla_decision_types::decision::statistical::retrieval::PointerMovement;
+    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerMovement;
     use medulla_work_types_orchestration::orchestration::{
         register_version, HarnessComponentKind, HarnessComponentVersion,
     };
@@ -1091,7 +1091,7 @@ fn seed_harness_bundle(h: &Harness) -> (RevisionSubject, Vec<String>, GraphView)
 #[tokio::test]
 async fn harness_definitions_promote_and_roll_back() {
     use super::harness_contrast_tests::{decide_contrast, graph_view, BASELINE};
-    use medulla_decision_types::decision::statistical::retrieval::PointerMovement;
+    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerMovement;
 
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
@@ -1342,7 +1342,7 @@ async fn pointer_read_returns_champion_and_refuses_unknown_key() {
 async fn served_promotion_journey() {
     use super::harness_contrast_tests::decide_contrast;
     use medulla_decision_outcome_types::decision::promotion::ChampionPointer;
-    use medulla_decision_types::decision::statistical::retrieval::PointerMovement;
+    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerMovement;
 
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
