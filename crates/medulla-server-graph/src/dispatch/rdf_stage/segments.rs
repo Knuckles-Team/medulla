@@ -86,6 +86,7 @@ impl StagedGraphSegments {
     }
 
     /// Rows the segments carry in all: changed nodes plus changed edge groups.
+    #[cfg(test)]
     pub fn rows(&self) -> usize {
         self.rows.changed_nodes.len() + self.rows.changed_edges.len()
     }

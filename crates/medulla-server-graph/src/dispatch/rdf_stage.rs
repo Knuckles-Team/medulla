@@ -21,6 +21,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
+use medulla_kernel::lock_recovery::LockRecovery;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -196,7 +197,7 @@ pub struct SealedStage {
 static STAGE_LOCK: Mutex<()> = Mutex::new(());
 
 fn lock() -> std::sync::MutexGuard<'static, ()> {
-    STAGE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    STAGE_LOCK.lock_recovering("rdf stage writer lock")
 }
 
 /// The running SHA-256 of each open stage, keyed by its directory.
@@ -204,8 +205,7 @@ fn digests() -> std::sync::MutexGuard<'static, HashMap<PathBuf, Sha256>> {
     static DIGESTS: OnceLock<Mutex<HashMap<PathBuf, Sha256>>> = OnceLock::new();
     DIGESTS
         .get_or_init(|| Mutex::new(HashMap::new()))
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .lock_or_panic("rdf stage running digests")
 }
 
 /// The staging root under a persist directory.
