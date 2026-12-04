@@ -7737,14 +7737,17 @@ class GraphOperationsClient:
         session_id: str | None = None,
         answer_ref: str | None = None,
         limit: int = 50,
+        passage_limit: int | None = None,
     ) -> dict[str, Any]:
         """Read the corpus in one closed mode (MEDULLA-FEDERATED-QUERY-R653.3).
 
         ``mode`` is ``grep`` (``pattern``, optional ``label``), ``entity``
-        (``entity``), ``session`` (``session_id``, optional literal ``pattern``) or
-        ``lineage`` (``answer_ref``). Returns the rows of that mode only:
-        ``matches``, ``entity``, ``session`` or ``lineage``. A pattern that does not
-        compile within the size limits is refused ``CORPUS_REGEX_TOO_COMPLEX``.
+        (``entity``; ``pattern`` ranks the source passages and ``passage_limit``,
+        0 to 100, caps them, MEDULLA-FEDERATED-QUERY-R653.11), ``session``
+        (``session_id``, optional literal ``pattern``) or ``lineage``
+        (``answer_ref``). Returns the rows of that mode only: ``matches``,
+        ``entity``, ``session`` or ``lineage``. A pattern that does not compile
+        within the size limits is refused ``CORPUS_REGEX_TOO_COMPLEX``.
         """
         request: dict[str, Any] = {"mode": mode, "limit": limit}
         for key, value in (
@@ -7753,6 +7756,7 @@ class GraphOperationsClient:
             ("entity", entity),
             ("session_id", session_id),
             ("answer_ref", answer_ref),
+            ("passage_limit", passage_limit),
         ):
             if value is not None:
                 request[key] = value
