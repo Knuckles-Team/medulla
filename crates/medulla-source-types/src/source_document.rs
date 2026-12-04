@@ -31,6 +31,79 @@ pub struct NormalizedDocument {
     pub concept_ids: Vec<String>,
 }
 
+/// What kind of image a visual unit is (MEDULLA-INGEST-WORKER-R922.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum VisualKind {
+    /// A page with no text and at least one image.
+    ImageOnlyPage,
+    /// A picture inside a page or a section.
+    Figure,
+    /// A table that is an image.
+    TableImage,
+}
+
+/// The region of a page an image covers: the `PageRegion` evidence address, in the
+/// page's own units.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct VisualRegion {
+    pub page: u32,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+// Readers build a region from finite matrix products only, so equality is total.
+impl Eq for VisualRegion {}
+
+/// An image a reader found and could not read as text: the SDK worker runs OCR or a
+/// vision model on it and sends the text back as a derived fragment
+/// (MEDULLA-INGEST-WORKER-R922.1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct VisualUnit {
+    /// `<first 16 hex of the file SHA-256>:<page or 0>:<ordinal>`, see [`visual_unit_id`].
+    pub unit_id: String,
+    /// The 1-based page, when the source is paged.
+    #[serde(default)]
+    pub page: Option<u32>,
+    pub kind: VisualKind,
+    /// The page region the image covers.
+    #[serde(default)]
+    pub region: Option<VisualRegion>,
+    /// The caption or alt text of the image.
+    #[serde(default)]
+    pub caption: Option<String>,
+    /// The package part that holds the image bytes, such as `word/media/image1.png`.
+    #[serde(default)]
+    pub media_part: Option<String>,
+}
+
+/// The id of the visual unit at `ordinal` of the file with digest `file`, on `page`
+/// (0 when the source is unpaged).
+pub fn visual_unit_id(file: Digest256, page: Option<u32>, ordinal: u32) -> String {
+    format!("{}:{}:{ordinal}", &file.to_hex()[..16], page.unwrap_or(0))
+}
+
+/// The visual units one committed document lists for the worker, with the digest of the file
+/// they were read from (MEDULLA-INGEST-WORKER-R922.3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct DocumentVisualUnits {
+    pub document_id: String,
+    pub file_sha256: String,
+    pub units: Vec<VisualUnit>,
+}
+
+/// Most visual units one receipt lists; the full list reads through `GetNode`.
+pub const MAX_RECEIPT_VISUAL_UNITS: usize = 1_024;
+
 /// Per-batch document counts of a `SourceIngest` receipt.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -49,6 +122,24 @@ pub struct DocumentReport {
     /// counted: it quarantines the whole batch (R003.10).
     #[serde(default)]
     pub atoms_refused: u64,
+    /// Atoms of derived text (OCR or vision), never counted in `atoms_emitted`
+    /// (MEDULLA-INGEST-WORKER-R922.5).
+    #[serde(default)]
+    pub atoms_derived: u64,
+    /// Chunks of stored documents by kind (MEDULLA-INGEST-WORKER-R920.6).
+    #[serde(default)]
+    pub chunks_prose: u64,
+    #[serde(default)]
+    pub chunks_list: u64,
+    #[serde(default)]
+    pub chunks_table: u64,
+    #[serde(default)]
+    pub chunks_figure: u64,
+    #[serde(default)]
+    pub chunks_code: u64,
+    /// Units longer than the chunk window kept whole (MEDULLA-INGEST-WORKER-R920.6).
+    #[serde(default)]
+    pub oversize_units: u64,
 }
 
 /// Why a normalized document does not fit the request it claims to come from.
@@ -146,13 +237,16 @@ pub enum DocumentIngestError {
     SchemaDrift(String),
 }
 
-/// The closed reader refusal codes of MEDULLA-INGEST-WORKER-R700.4. Each is the rule id of the
-/// quarantine it causes, with reason `NormalizationFailed`.
-pub const READER_REFUSAL_CODES: [&str; 4] = [
+/// The closed reader refusal codes of MEDULLA-INGEST-WORKER-R700.4 and the splitter refusal
+/// codes of MEDULLA-INGEST-WORKER-R920.5. Each is the rule id of the quarantine it causes, with
+/// reason `NormalizationFailed`.
+pub const READER_REFUSAL_CODES: [&str; 6] = [
     "READER_TOO_LARGE",
     "READER_ENCRYPTED",
     "READER_UNSUPPORTED_MEDIA_TYPE",
     "READER_CORRUPT",
+    "CHUNK_UNIT_TOO_LARGE",
+    "CHUNK_CONFIG_INVALID",
 ];
 
 impl DocumentIngestError {
@@ -369,6 +463,7 @@ mod tests {
             governance: Default::default(),
             row_versions: Default::default(),
             documents: Default::default(),
+            visual: Vec::new(),
             papers: Default::default(),
             facts: Default::default(),
             access: None,

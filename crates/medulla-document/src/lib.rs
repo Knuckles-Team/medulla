@@ -47,6 +47,8 @@ pub mod readers;
 pub mod semantic_support;
 /// Skill-document step compiler (MEDULLA-REPO-INGEST-R002.1.2).
 pub mod skill_plan;
+/// The structure-aware splitter (MEDULLA-INGEST-WORKER-R920).
+pub mod structured;
 /// Source table of contents build and bounded span location (MEDULLA-DECISION-ENGINE-R153.2).
 pub mod toc;
 /// Source-free transcript turn records shared by supported line-delimited

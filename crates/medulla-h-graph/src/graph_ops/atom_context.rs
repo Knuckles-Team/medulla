@@ -112,6 +112,12 @@ fn select(
                     text: atom_text,
                     provenance_key,
                     tenant: owner,
+                    chunk: properties
+                        .get("chunk")
+                        .and_then(|value| serde_json::from_value(value.clone()).ok()),
+                    derived: properties
+                        .get("derived")
+                        .and_then(|value| serde_json::from_value(value.clone()).ok()),
                 });
             }
         }

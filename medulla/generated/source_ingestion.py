@@ -81,6 +81,7 @@ class SourceBatchKind(str, Enum):
     TRANSCRIPTS = "transcripts"
     SKILL_DOCUMENTS = "skill_documents"
     ACTION_RECORDS = "action_records"
+    DERIVED_FRAGMENTS = "derived_fragments"
 
 
 SOURCE_BATCH_EXTENSION_BOUNDS = {
@@ -205,6 +206,72 @@ class SourceBatchExtensionActionRecords(BaseModel):
     action_records: Annotated[list[SourceJson], Field(max_length=256)]
 
 
+class Derivation(str, Enum):
+    OCR = "ocr"
+    VISION_DESCRIPTION = "vision_description"
+
+
+class ModelProvenance(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    model_id: str
+    model_revision: str
+    prompt_digest: str | None = None
+
+
+class DerivedFragment(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    unit_id: str
+    text: Annotated[str, Field(min_length=1)]
+    derivation: Derivation
+    model: ModelProvenance
+    confidence: Annotated[float, Field(ge=0, le=1)]
+
+
+class DerivedFragmentBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    document_id: str
+    file_sha256: str
+    items: Annotated[list[DerivedFragment], Field(min_length=1, max_length=1024)]
+
+
+class SourceBatchExtensionDerivedFragments(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    derived_fragments: DerivedFragmentBatch
+
+
+class VisualRegion(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    page: Annotated[int, Field(ge=0)]
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+class VisualUnit(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    unit_id: str
+    page: Annotated[int, Field(ge=0)] | None = None
+    kind: str
+    region: VisualRegion | None = None
+    caption: str | None = None
+    media_part: str | None = None
+
+
+class DocumentVisualUnits(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    document_id: str
+    file_sha256: str
+    units: list[VisualUnit]
+
+
 SourceBatchExtension = (
     dict
     | SourceBatchExtensionAccess
@@ -216,6 +283,7 @@ SourceBatchExtension = (
     | SourceBatchExtensionTranscripts
     | SourceBatchExtensionSkillDocuments
     | SourceBatchExtensionActionRecords
+    | SourceBatchExtensionDerivedFragments
 )
 
 
@@ -313,8 +381,15 @@ class DocumentReport(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     atoms_emitted: Annotated[int, Field(ge=0)] = 0
+    atoms_derived: Annotated[int, Field(ge=0)] = 0
     atoms_refused: Annotated[int, Field(ge=0)] = 0
+    chunks_code: Annotated[int, Field(ge=0)] = 0
+    chunks_figure: Annotated[int, Field(ge=0)] = 0
+    chunks_list: Annotated[int, Field(ge=0)] = 0
+    chunks_prose: Annotated[int, Field(ge=0)] = 0
+    chunks_table: Annotated[int, Field(ge=0)] = 0
     duplicates: Annotated[int, Field(ge=0)] = 0
+    oversize_units: Annotated[int, Field(ge=0)] = 0
 
 
 class PaperRefusal(BaseModel):
@@ -499,6 +574,7 @@ class SourceIngestionReceipt(BaseModel):
     content_hash: Digest256 | None = None
     disposition: SourceIngestionDisposition
     documents: DocumentReport = Field(default_factory=DocumentReport)
+    visual: list[DocumentVisualUnits] = Field(default_factory=list)
     papers: PaperReport = Field(default_factory=PaperReport)
     drift: list[StreamDrift] = Field(default_factory=list)
     facts: FactReport = Field(default_factory=FactReport)

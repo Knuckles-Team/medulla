@@ -28,6 +28,7 @@ pub fn atom_context(
                 atom_id: atom.atom_id.clone(),
                 text: atom.text.clone(),
                 provenance_key: atom.provenance_key.clone(),
+                derived: atom.derived.clone(),
             })
             .collect(),
     }
@@ -45,6 +46,8 @@ mod tests {
             text: text.into(),
             provenance_key: format!("doc-1#{id}"),
             tenant: "t1".into(),
+            chunk: None,
+            derived: None,
         }
     }
 

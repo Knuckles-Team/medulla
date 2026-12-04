@@ -20,6 +20,10 @@ pub const MAX_TRANSCRIPT_MESSAGES: usize = 1_024;
 pub const MAX_SKILL_DOCUMENTS: usize = 64;
 /// Most action records one `action_records` batch carries (MEDULLA-DECISION-ENGINE-R869.2).
 pub const MAX_ACTION_RECORDS: usize = 256;
+/// Most derived fragments one `derived_fragments` batch carries (MEDULLA-INGEST-WORKER-R922.1).
+pub const MAX_DERIVED_FRAGMENTS: usize = 1_024;
+/// Most bytes of derived text one fragment holds (MEDULLA-INGEST-WORKER-R922.1).
+pub const MAX_DERIVED_TEXT_BYTES: usize = 65_536;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -36,6 +40,107 @@ pub enum SourceBatchKind {
     Transcripts,
     SkillDocuments,
     ActionRecords,
+    DerivedFragments,
+}
+
+/// How a derived fragment's text was produced (MEDULLA-INGEST-WORKER-R922.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum Derivation {
+    /// Characters read from an image.
+    Ocr,
+    /// A description of an image written by a vision model.
+    VisionDescription,
+}
+
+/// The model that produced derived text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct ModelProvenance {
+    pub model_id: String,
+    pub model_revision: String,
+    #[serde(default)]
+    pub prompt_digest: Option<String>,
+}
+
+/// The text of one visual unit, with the model that produced it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct DerivedFragment {
+    pub unit_id: String,
+    pub text: String,
+    pub derivation: Derivation,
+    pub model: ModelProvenance,
+    pub confidence: f64,
+}
+
+// `confidence` is checked finite by `DerivedFragmentBatch::validate`, so equality is total.
+impl Eq for DerivedFragment {}
+
+/// The derived text of the visual units of one document (MEDULLA-INGEST-WORKER-R922.1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct DerivedFragmentBatch {
+    pub document_id: String,
+    /// The SHA-256 of the file the units were listed from, in lowercase hex.
+    pub file_sha256: String,
+    pub items: Vec<DerivedFragment>,
+}
+
+fn invalid(detail: String) -> String {
+    format!("INVALID_ARGUMENT: {detail}")
+}
+
+impl DerivedFragmentBatch {
+    /// Check the shapes: 1 to 1,024 items, text of 1 to 65,536 bytes, confidence in [0, 1],
+    /// and a named model. A bound outside these is `INVALID_ARGUMENT`; a blank model is
+    /// `DERIVED_PROVENANCE_MISSING` naming the item index (MEDULLA-INGEST-WORKER-R922.4).
+    pub fn validate(&self) -> Result<(), String> {
+        if self.document_id.trim().is_empty() {
+            return Err(invalid("document_id must not be blank".into()));
+        }
+        let hex = self.file_sha256.as_bytes();
+        if hex.len() != 64 || !hex.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+            return Err(invalid(
+                "file_sha256 must be 64 lowercase hex digits".into(),
+            ));
+        }
+        if self.items.is_empty() || self.items.len() > MAX_DERIVED_FRAGMENTS {
+            return Err(invalid(format!(
+                "a derived batch holds 1 to {MAX_DERIVED_FRAGMENTS} items"
+            )));
+        }
+        for (index, item) in self.items.iter().enumerate() {
+            if item.unit_id.trim().is_empty() {
+                return Err(invalid(format!("item {index} has a blank unit_id")));
+            }
+            if item.text.is_empty() || item.text.len() > MAX_DERIVED_TEXT_BYTES {
+                return Err(invalid(format!(
+                    "item {index} text must hold 1 to {MAX_DERIVED_TEXT_BYTES} bytes"
+                )));
+            }
+            if !(0.0..=1.0).contains(&item.confidence) {
+                return Err(invalid(format!(
+                    "item {index} confidence is outside [0, 1]"
+                )));
+            }
+            let blank = |value: &str| value.trim().is_empty();
+            if blank(&item.model.model_id)
+                || blank(&item.model.model_revision)
+                || item.model.prompt_digest.as_deref().is_some_and(blank)
+            {
+                return Err(format!(
+                    "{}: item {index} names no model",
+                    ServerErrorCode::DerivedProvenanceMissing.as_str()
+                ));
+            }
+        }
+        Ok(())
+    }
 }
 
 /// One page of an identifier-only enumeration run (MEDULLA-INGEST-WORKER-R903.2).
@@ -82,6 +187,7 @@ pub enum SourceBatchExtension {
     Transcripts(BoundedVec<SourceJson, MAX_TRANSCRIPT_MESSAGES>),
     SkillDocuments(BoundedVec<SourceJson, MAX_SKILL_DOCUMENTS>),
     ActionRecords(BoundedVec<SourceJson, MAX_ACTION_RECORDS>),
+    DerivedFragments(DerivedFragmentBatch),
 }
 
 impl SourceBatchExtension {
@@ -96,6 +202,7 @@ impl SourceBatchExtension {
             Self::Transcripts(_) => SourceBatchKind::Transcripts,
             Self::SkillDocuments(_) => SourceBatchKind::SkillDocuments,
             Self::ActionRecords(_) => SourceBatchKind::ActionRecords,
+            Self::DerivedFragments(_) => SourceBatchKind::DerivedFragments,
         }
     }
 }
@@ -134,6 +241,9 @@ pub(super) fn validate_kind(batch: &SourceIngestionBatch) -> Result<(), String> 
     let carried = batch.records.len() + batch.relationships.len() + batch.withdrawals.len();
     if carried + live_ids > 0 {
         return Err(mismatch("non-record batch carries record fields"));
+    }
+    if let Some(SourceBatchExtension::DerivedFragments(derived)) = &batch.extension {
+        derived.validate()?;
     }
     Ok(())
 }

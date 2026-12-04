@@ -1303,6 +1303,14 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "ACTION_FACT_REVISION_UNKNOWN",
             "ACTION_IDEMPOTENCY_CONFLICT",
             "ACTION_RECORD_INVALID",
+            // MEDULLA-INGEST-WORKER-R920.5: the structure-aware splitter refusals, each the
+            // rule id of a quarantine with reason `NormalizationFailed`.
+            "CHUNK_CONFIG_INVALID",
+            "CHUNK_UNIT_TOO_LARGE",
+            // MEDULLA-INGEST-WORKER-R922.4: a derived batch that matches no listed unit.
+            "DERIVED_DOCUMENT_UNKNOWN",
+            "DERIVED_PROVENANCE_MISSING",
+            "DERIVED_UNIT_UNKNOWN",
             "FORECAST_SAMPLE_INVALID",
             // MEDULLA-MEDIA-VOCAB-R650.3: the media derivation feature refusals.
             "MEDIA_DERIVATION_EMPTY",

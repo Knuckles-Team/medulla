@@ -119,6 +119,8 @@ pub struct PreparedSourceIngestion {
     row_versions: medulla_ingestion_types::source_governance::RowVersionReport,
     /// Near-duplicate documents linked by this batch (MEDULLA-INGEST-WORKER-R702.4).
     documents: medulla_source_types::source_document::DocumentReport,
+    /// The visual units the batch's documents list for the worker (MEDULLA-INGEST-WORKER-R922.3).
+    visual: Vec<medulla_source_types::source_document::DocumentVisualUnits>,
     /// Papers this batch refused (MEDULLA-MEDIA-VOCAB-R002.5.5).
     papers: medulla_types::paper_ingest::PaperReport,
     /// Per-unit outcomes and links of a `facts` batch (R701.5, R701.7); empty for every
@@ -286,7 +288,8 @@ fn admit_kind(
         | SourceBatchKind::Facts
         | SourceBatchKind::SkillDocuments
         | SourceBatchKind::Transcripts
-        | SourceBatchKind::ActionRecords => Ok(()),
+        | SourceBatchKind::ActionRecords
+        | SourceBatchKind::DerivedFragments => Ok(()),
         SourceBatchKind::Enumeration => {
             if cfg!(all(
                 feature = "redb",
@@ -382,6 +385,7 @@ pub async fn prepare(
             | medulla_source_types::source_ingestion::batch_kind::SourceBatchKind::SkillDocuments
             | medulla_source_types::source_ingestion::batch_kind::SourceBatchKind::Transcripts
             | medulla_source_types::source_ingestion::batch_kind::SourceBatchKind::ActionRecords
+            | medulla_source_types::source_ingestion::batch_kind::SourceBatchKind::DerivedFragments
             | medulla_source_types::source_ingestion::batch_kind::SourceBatchKind::Enumeration
     ) {
         return prepare_extension_batch(ctx, &request).await;
@@ -558,6 +562,8 @@ pub async fn prepare(
         ctx.graph_version.saturating_add(1),
     )?;
     let (atoms_emitted, atoms_refused) = documents::atom_counts(&dedup.documents);
+    let chunk_report = documents::chunk_report(&dedup.documents);
+    let visual = documents::visual_report(&dedup.documents);
     let reconciliation = reconcile_batch(
         &ctx,
         batch,
@@ -735,7 +741,9 @@ pub async fn prepare(
                 duplicates,
                 atoms_emitted,
                 atoms_refused,
+                ..chunk_report
             },
+            visual: visual.clone(),
         },
         &embedding_set,
     )?);
@@ -798,7 +806,9 @@ pub async fn prepare(
             duplicates,
             atoms_emitted,
             atoms_refused,
+            ..chunk_report
         },
+        visual,
         facts: Default::default(),
         access: None,
         reconcile: None,
@@ -841,6 +851,11 @@ async fn prepare_extension_batch(
     let mut policies = Vec::new();
     let mut proposal_items = Vec::new();
     let mut action_records: Vec<String> = Vec::new();
+    let mut atoms_derived = 0u64;
+    let mut derived_blobs: BTreeMap<
+        String,
+        medulla_protocol_types::change_envelope::BlobReference,
+    > = BTreeMap::new();
     let mut access = None;
     let mut fact_report = medulla_ingestion_types::extracted_fact::FactReport::default();
     #[allow(unused_mut)]
@@ -1133,6 +1148,34 @@ async fn prepare_extension_batch(
             action_records = admission.record_ids;
             methods.extend(admission.methods);
         }
+        Some(SourceBatchExtension::DerivedFragments(derived)) => {
+            // Every check runs before any write; a refusal writes nothing (R922.4).
+            let held = read_held_document(persistence.as_ref(), &graph_fname, &derived.document_id)
+                .await?;
+            let knobs = medulla_server_api::knob_config::knobs();
+            let chunking = documents::chunking_from_knobs()
+                .map_err(|refusal| format!("{}: {}", refusal.code, refusal.detail))?;
+            let admission = documents::admit_derived_fragments(
+                ctx.tenant_scope,
+                derived,
+                held.as_ref(),
+                &chunking,
+                knobs.ingest_atom_max_tokens as usize,
+            )?;
+            let resources = load_resources(&ctx).await?;
+            let authority = CarrierAuthority::from_verified(ctx.verified)?;
+            for (digest, bytes) in &admission.blobs {
+                let stored = admit_raw(&ctx, &authority, &resources.blob, bytes)?;
+                debug_assert_eq!(&stored, digest);
+                let reference = raw_blob_reference(&stored, bytes.len(), "text/plain");
+                derived_blobs.insert(reference.blob_id.clone(), reference);
+            }
+            for node_id in &admission.node_ids {
+                policies.push(policy(node_id, ctx.tenant_scope, &policy_subject, 0));
+            }
+            atoms_derived = admission.atoms_derived;
+            methods.extend(admission.methods);
+        }
         _ => {
             return Err(format!(
                 "{}: extension batch carries no matching extension",
@@ -1164,6 +1207,7 @@ async fn prepare_extension_batch(
             containers: container_report.as_ref(),
             transcript: transcript_receipt.as_ref(),
             facts: &fact_report,
+            atoms_derived,
         },
     )?);
     policies.push(policy(&batch_id, ctx.tenant_scope, &policy_subject, 0));
@@ -1181,7 +1225,7 @@ async fn prepare_extension_batch(
         EnvelopeContents {
             batch_digest,
             mutation,
-            blobs: BTreeMap::new(),
+            blobs: derived_blobs,
             policies,
             lineage: Vec::new(),
             mapping_revision: 0,
@@ -1209,7 +1253,11 @@ async fn prepare_extension_batch(
         relationship_tombstoned_count: 0,
         governance: Default::default(),
         row_versions: Default::default(),
-        documents: Default::default(),
+        documents: medulla_source_types::source_document::DocumentReport {
+            atoms_derived,
+            ..Default::default()
+        },
+        visual: Vec::new(),
         papers: Default::default(),
         facts: fact_report,
         access,
@@ -1513,6 +1561,22 @@ fn permission_clock_ms() -> u64 {
         })
 }
 
+/// The stored document node `document_id` names, or `None` when it is absent or is not a
+/// document (MEDULLA-INGEST-WORKER-R922.3).
+#[cfg(all(feature = "redb", feature = "blob"))]
+async fn read_held_document(
+    persistence: &dyn medulla_server_api::api::persistence::PersistenceBackend,
+    graph_fname: &str,
+    document_id: &str,
+) -> Result<Option<documents::HeldDocument>, String> {
+    let Some(bytes) = persistence.read_node(graph_fname, document_id).await? else {
+        return Ok(None);
+    };
+    let properties: serde_json::Map<String, serde_json::Value> = rmp_serde::from_slice(&bytes)
+        .map_err(|error| format!("INTERNAL: stored document {document_id}: {error}"))?;
+    Ok(Some(documents::HeldDocument { properties }))
+}
+
 /// The reports a permission batch receipt carries.
 #[cfg(all(feature = "redb", feature = "blob"))]
 struct PermissionReports<'a> {
@@ -1521,6 +1585,8 @@ struct PermissionReports<'a> {
     containers: Option<&'a medulla_ingestion_types::source_governance::ContainerReport>,
     transcript: Option<&'a medulla_source_types::source_transcript::TranscriptReceipt>,
     facts: &'a medulla_ingestion_types::extracted_fact::FactReport,
+    /// Atoms of derived text a `derived_fragments` batch wrote (MEDULLA-INGEST-WORKER-R922.5).
+    atoms_derived: u64,
 }
 
 /// The receipt node of a permission batch; it carries the replay fields of a record
@@ -1540,6 +1606,7 @@ fn permission_receipt_method(
         containers,
         transcript,
         facts,
+        atoms_derived,
     } = reports;
     let mut properties = serde_json::json!({
         "type": "SourceIngestionReceipt",
@@ -1579,6 +1646,14 @@ fn permission_receipt_method(
         // The per-unit outcomes of a `facts` batch (MEDULLA-INGEST-WORKER-R701.5).
         properties["facts"] = serde_json::to_value(facts)
             .map_err(|error| format!("facts receipt encoding failed: {error}"))?;
+    }
+    if atoms_derived > 0 {
+        properties["documents"] =
+            serde_json::to_value(medulla_source_types::source_document::DocumentReport {
+                atoms_derived,
+                ..Default::default()
+            })
+            .map_err(|error| format!("documents receipt encoding failed: {error}"))?;
     }
     if let Some(access) = access {
         properties["access"] = serde_json::to_value(access)
@@ -3209,6 +3284,21 @@ fn admit_record(
         if let Some(file_sha256) = document.file_sha256 {
             properties.insert("source_raw_sha256".into(), file_sha256.to_hex().into());
         }
+        // The text state, the owner and the chunk count are what a later `derived_fragments`
+        // batch checks and extends (MEDULLA-INGEST-WORKER-R922.3).
+        properties.insert("tenant".into(), ctx.tenant_scope.into());
+        properties.insert(
+            "text_state".into(),
+            medulla_types::transition_refused::MachineState::stored(document.text_state).into(),
+        );
+        properties.insert("chunk_count".into(), document.chunk_count.into());
+        if !document.visual_units.is_empty() {
+            properties.insert(
+                "visual_units".into(),
+                serde_json::to_value(&document.visual_units)
+                    .map_err(|error| format!("visual units encoding failed: {error}"))?,
+            );
+        }
         if document.dedup == documents::DedupOutcome::Original {
             properties.insert(
                 "minhash_signature".into(),
@@ -3420,6 +3510,7 @@ struct ReceiptReports<'a> {
     row_versions: medulla_ingestion_types::source_governance::RowVersionReport,
     papers: &'a medulla_types::paper_ingest::PaperReport,
     documents: medulla_source_types::source_document::DocumentReport,
+    visual: Vec<medulla_source_types::source_document::DocumentVisualUnits>,
 }
 
 #[cfg(all(feature = "redb", feature = "blob"))]
@@ -3443,6 +3534,7 @@ fn receipt_method(
         row_versions,
         papers,
         documents,
+        visual,
     } = reports;
     let RawAdmissions {
         records: raw_admissions,
@@ -3465,6 +3557,7 @@ fn receipt_method(
         "governance": governance,
         "row_versions": row_versions,
         "documents": documents,
+        "visual": visual,
         "papers": papers,
         "column_exclusions": embedding_set.exclusions,
         "embedding_set": embedding_set.entries,
@@ -3763,6 +3856,7 @@ fn build_terminal_receipt(
         governance: prepared.governance,
         row_versions: prepared.row_versions,
         documents: prepared.documents,
+        visual: prepared.visual,
         papers: prepared.papers,
         facts: prepared.facts,
         access: prepared.access,
@@ -3887,6 +3981,7 @@ impl PreparedSourceIngestion {
             governance: Default::default(),
             row_versions: Default::default(),
             documents: Default::default(),
+            visual: Vec::new(),
             papers: Default::default(),
             facts: Default::default(),
             access: None,
@@ -4206,6 +4301,13 @@ fn prepared_replay(
             .map(serde_json::from_value)
             .transpose()
             .map_err(|error| format!("SOURCE_INGESTION_REPLAY_INVALID: documents: {error}"))?
+            .unwrap_or_default(),
+        visual: receipt
+            .get("visual")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|error| format!("SOURCE_INGESTION_REPLAY_INVALID: visual: {error}"))?
             .unwrap_or_default(),
         papers: receipt
             .get("papers")

@@ -8,9 +8,7 @@
 use medulla_modality::artifact::ModalityKind;
 use medulla_types::contract::Digest256;
 
-#[cfg(any(feature = "reader-pdf", feature = "reader-spreadsheet"))]
-use super::{ReaderLimits, READER_CORRUPT};
-use crate::fragment::{Fragment, ReaderError};
+use crate::fragment::{BlockKind, Fragment, ReaderError};
 use crate::processing::ChunkSpan;
 
 /// One unit of text a format reader pulled out of its source: a page, a
@@ -22,6 +20,33 @@ pub(super) struct ExtractedUnit {
     pub heading_path: Vec<String>,
     /// The 1-based page (or slide) and the page count, for `Fragment::on_page`.
     pub page: Option<(u32, u32)>,
+    /// The structural block the unit holds (MEDULLA-INGEST-WORKER-R920.3).
+    pub block: BlockKind,
+}
+
+/// The headings that enclose the current unit, outermost first.
+#[derive(Default)]
+pub(super) struct HeadingStack(Vec<(u8, String)>);
+
+impl HeadingStack {
+    /// Enter a heading of `level`; it closes every heading of the same or a deeper level.
+    pub fn enter(&mut self, level: u8, title: &str) -> Vec<String> {
+        while self.0.last().is_some_and(|(open, _)| *open >= level) {
+            self.0.pop();
+        }
+        self.0.push((level, title.to_string()));
+        self.path()
+    }
+
+    /// The titles of the open headings.
+    pub fn path(&self) -> Vec<String> {
+        self.0.iter().map(|(_, title)| title.clone()).collect()
+    }
+
+    /// Close every heading, as at a slide boundary.
+    pub fn clear(&mut self) {
+        self.0.clear();
+    }
 }
 
 /// The fragments of `units`: every unit with text becomes one fragment whose
@@ -49,45 +74,11 @@ pub(super) fn extracted_fragments(
         };
         byte_offset += unit.text.len() + 1;
         char_offset += chars + 1;
-        let fragment = Fragment::new(source, span, unit.text, modality)?;
+        let fragment = Fragment::new(source, span, unit.text, modality)?.with_block(unit.block)?;
         fragments.push(match unit.page {
             Some((page, count)) => fragment.on_page(page, count)?,
             None => fragment,
         });
     }
     Ok(fragments)
-}
-
-/// Run `work` over `items` on up to `limits.parallelism()` scoped threads and
-/// return the results in the order of `items`.
-#[cfg(any(feature = "reader-pdf", feature = "reader-spreadsheet"))]
-pub(super) fn map_in_order<T: Sync, R: Send>(
-    items: &[T],
-    limits: &ReaderLimits,
-    work: impl Fn(&T) -> Result<R, ReaderError> + Sync,
-) -> Result<Vec<R>, ReaderError> {
-    let per_thread = items.len().div_ceil(limits.parallelism()).max(1);
-    let work = &work;
-    let groups: Vec<Result<Vec<R>, ReaderError>> = std::thread::scope(|scope| {
-        let handles: Vec<_> = items
-            .chunks(per_thread)
-            .map(|group| scope.spawn(move || group.iter().map(work).collect()))
-            .collect();
-        handles
-            .into_iter()
-            .map(|handle| {
-                handle.join().unwrap_or_else(|_| {
-                    Err(ReaderError {
-                        code: READER_CORRUPT,
-                        detail: "a reader thread failed".into(),
-                    })
-                })
-            })
-            .collect()
-    });
-    let mut out = Vec::with_capacity(items.len());
-    for group in groups {
-        out.extend(group?);
-    }
-    Ok(out)
 }

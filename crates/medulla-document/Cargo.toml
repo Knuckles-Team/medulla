@@ -53,9 +53,10 @@ contract = []
 serving = ["contract"]
 # One feature per format reader (MEDULLA-INGEST-WORKER-R700.1). Each admits its parser
 # dependency only after tests/test_third_party_source_policy.py passes for it:
-# lopdf (pdf), zip + quick-xml (ooxml), calamine (spreadsheet), mail-parser (email), csv.
+# lopdf (pdf), zip + quick-xml (ooxml, epub), calamine (spreadsheet), mail-parser (email), csv.
 reader-pdf = ["dep:lopdf"]
 reader-ooxml = ["dep:zip", "dep:quick-xml"]
+reader-epub = ["dep:zip", "dep:quick-xml"]
 reader-spreadsheet = ["dep:calamine"]
 reader-email = ["dep:mail-parser"]
 reader-csv = []
@@ -68,6 +69,10 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [[bench]]
 name = "document_chunk_tree"
+harness = false
+
+[[bench]]
+name = "split_structured"
 harness = false
 
 [[bench]]

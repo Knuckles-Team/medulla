@@ -26,7 +26,7 @@
 //! this module's tests).
 
 const SNIFF_WINDOW: usize = 512;
-const MAX_SOURCE_BYTES: usize = 256 * 1024 * 1024;
+pub(crate) const MAX_SOURCE_BYTES: usize = 256 * 1024 * 1024;
 
 /// Block-level tag names that become a line break in the stripped text (both
 /// on open and close, so `<p>a</p><p>b</p>` becomes two lines rather than
@@ -58,11 +58,11 @@ const BLOCK_TAGS: &[&str] = &[
 ];
 
 /// Element bodies dropped entirely — never document text.
-const SKIPPED_ELEMENTS: &[&str] = &["script", "style", "noscript", "template"];
+pub(crate) const SKIPPED_ELEMENTS: &[&str] = &["script", "style", "noscript", "template"];
 
 /// Maps `h1`..`h6` to their markdown heading level (1..6), matching
 /// `decoder.rs::classify`'s recognized `#`.."######" prefix.
-fn heading_level(tag_name: &str) -> Option<usize> {
+pub(crate) fn heading_level(tag_name: &str) -> Option<usize> {
     match tag_name {
         "h1" => Some(1),
         "h2" => Some(2),
@@ -191,19 +191,19 @@ impl<'a> HtmlScanner<'a> {
     }
 }
 
-struct ParsedTag {
-    is_close: bool,
-    name: String,
-    consumed: usize,
+pub(crate) struct ParsedTag {
+    pub(crate) is_close: bool,
+    pub(crate) name: String,
+    pub(crate) consumed: usize,
 }
 
-enum TagScan {
+pub(crate) enum TagScan {
     Malformed,
     Unterminated,
     Complete(ParsedTag),
 }
 
-fn parse_tag(rest: &str) -> TagScan {
+pub(crate) fn parse_tag(rest: &str) -> TagScan {
     let is_close = rest.as_bytes().get(1) == Some(&b'/');
     let name_start = 1 + usize::from(is_close);
     let Some(name_tail) = rest.get(name_start..) else {
@@ -229,7 +229,7 @@ fn parse_tag(rest: &str) -> TagScan {
 /// character references. An unrecognized or malformed reference passes
 /// through unchanged (the leading `&` and the rest of the text are never
 /// dropped) rather than being guessed at.
-fn decode_entities(input: &str) -> String {
+pub(crate) fn decode_entities(input: &str) -> String {
     let mut output = String::with_capacity(input.len());
     let total = input.len();
     let mut i = 0usize;

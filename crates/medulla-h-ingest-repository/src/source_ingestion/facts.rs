@@ -788,6 +788,8 @@ pub fn admit_facts(
             text: format!("{} {} {}", fact.subject, fact.predicate, fact.object),
             provenance_key: span_reference(fact),
             tenant: tenant.to_string(),
+            chunk: None,
+            derived: None,
         };
         check_atom_provenance(&atom).map_err(|refusal| invalid(refusal.code()))?;
         let atom_id = atom_node_id(&atom.atom_id);
