@@ -2,7 +2,7 @@
 //! dispatch: claims, edges, reads and every refusal by registered code.
 
 use super::{context, ok, refused, Served, TENANT};
-use medulla_agent_types::concept_lineage::{
+use medulla_agent_types_agent_graph::concept_lineage::{
     ConceptEdgeRecord, ConceptLineageOp, ConceptReadResult, ConceptRecord,
 };
 use medulla_protocol_types::protocol::{Method, Response};

@@ -642,7 +642,7 @@ macro_rules! validate_definition_texts {
         .try_for_each(|(field, value)| $validate_text(field, value))
     }};
 }
-pub(crate) use validate_definition_texts;
+pub use validate_definition_texts;
 
 /// Which durable mutation a template operation performs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

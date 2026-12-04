@@ -59,7 +59,7 @@ mod validate;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod why_not;
 
-use medulla_agent_types::agent_graph::AgentGraphDraft;
+use medulla_agent_types_agent_graph::agent_graph::AgentGraphDraft;
 use medulla_agent_types::agent_library::AgentLibraryEntryDraft;
 use medulla_decision_policy_types::solve::ModelSpec;
 use {

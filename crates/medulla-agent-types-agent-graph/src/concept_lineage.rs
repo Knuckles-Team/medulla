@@ -11,7 +11,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::agent_library::{validate_key, AgentLibraryMutationContext};
+use medulla_agent_types::agent_library::{validate_key, AgentLibraryMutationContext};
 
 /// Longest repository name a claim or edge may carry.
 pub const MAX_CONCEPT_REPOSITORY_BYTES: usize = 128;

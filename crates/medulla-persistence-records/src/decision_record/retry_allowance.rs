@@ -15,7 +15,7 @@
 //! (replay identity, staged ledger batch, owner rows in one durable commit).
 
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
-use medulla_agent_types::agent_topology::capacity_commit::RetryAllowance;
+use medulla_agent_types_agent_graph::agent_topology::capacity_commit::RetryAllowance;
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationOperation;

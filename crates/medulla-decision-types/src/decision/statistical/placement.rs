@@ -379,7 +379,7 @@ pub struct TargetFactsEntry {
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct PlacementRead {
     pub targets: Vec<TargetFactsEntry>,
-    pub headroom: Vec<medulla_agent_types::agent_topology::CapacityHeadroom>,
+    pub headroom: Vec<medulla_agent_types_agent_graph::agent_topology::CapacityHeadroom>,
 }
 
 impl PlacementRead {

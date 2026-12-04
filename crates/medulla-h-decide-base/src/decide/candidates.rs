@@ -211,7 +211,7 @@ impl std::fmt::Display for AssembleRefusal {
 /// `entries[i]`; with no constrained slot the views come back unchanged. Kinds are data: no
 /// term list is read here.
 pub fn filter_by_slot_kind(
-    slots: &[medulla_agent_types::agent_topology::SlotTopology],
+    slots: &[medulla_agent_types_agent_graph::agent_topology::SlotTopology],
     entries: &[AgentComponentEntry],
     views: &[CandidateView],
 ) -> Result<Vec<CandidateView>, AssembleRefusal> {

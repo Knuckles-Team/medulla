@@ -783,9 +783,9 @@ pub async fn handle_agent_graph(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
     verified: &medulla_server_api::authority_context::VerifiedRequestContext,
-    op: medulla_agent_types::agent_graph::AgentGraphOp,
+    op: medulla_agent_types_agent_graph::agent_graph::AgentGraphOp,
 ) -> Response {
-    use medulla_agent_types::agent_graph::AgentGraphOp;
+    use medulla_agent_types_agent_graph::agent_graph::AgentGraphOp;
 
     if let Err(error) = op.validate() {
         return Response::err(req_id, error);
@@ -814,7 +814,7 @@ fn graph_publish(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
     verified: &medulla_server_api::authority_context::VerifiedRequestContext,
-    mut request: Box<medulla_agent_types::agent_graph::AgentGraphPublishRequest>,
+    mut request: Box<medulla_agent_types_agent_graph::agent_graph::AgentGraphPublishRequest>,
 ) -> Response {
     let context = match bind_agent_library_context(
         store,
@@ -854,7 +854,7 @@ fn graph_retire(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
     verified: &medulla_server_api::authority_context::VerifiedRequestContext,
-    mut request: medulla_agent_types::agent_graph::AgentGraphRetireRequest,
+    mut request: medulla_agent_types_agent_graph::agent_graph::AgentGraphRetireRequest,
 ) -> Response {
     let context = match bind_agent_library_context(
         store,
@@ -934,11 +934,11 @@ fn graph_status(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
     verified: &medulla_server_api::authority_context::VerifiedRequestContext,
-    mut request: medulla_agent_types::agent_graph::AgentGraphStatusRequest,
+    mut request: medulla_agent_types_agent_graph::agent_graph::AgentGraphStatusRequest,
 ) -> Response {
     let purpose = match request.kind {
-        medulla_agent_types::agent_graph::AgentGraphMutationKind::Publish => "agent-graph:publish",
-        medulla_agent_types::agent_graph::AgentGraphMutationKind::Retire => "agent-graph:retire",
+        medulla_agent_types_agent_graph::agent_graph::AgentGraphMutationKind::Publish => "agent-graph:publish",
+        medulla_agent_types_agent_graph::agent_graph::AgentGraphMutationKind::Retire => "agent-graph:retire",
     };
     request.context = match bind_status_context(store, req_id, verified, request.context, purpose) {
         Ok(context) => context,

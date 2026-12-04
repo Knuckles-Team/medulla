@@ -5,7 +5,7 @@
 //! against a value that no longer has the shape it claims.
 
 use medulla_agent_types::agent_component::DecisionPolicyRef;
-use medulla_agent_types::agent_fixtures::agent_library::mutation_context;
+use medulla_agent_types_agent_graph::agent_fixtures::agent_library::mutation_context;
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_agent_types::{
     agent_component::AgentComponentFacts, agent_component::AgentComponentKind,

@@ -450,7 +450,7 @@ use medulla_types_contract::{bookmark_query, media_tag, paper_ingest, transition
         ),
         (
             "topology_enforcement",
-            medulla_agent_types::agent_topology::enforcement::REFUSALS.to_vec(),
+            medulla_agent_types_agent_graph::agent_topology::enforcement::REFUSALS.to_vec(),
         ),
         (
             "search_task",

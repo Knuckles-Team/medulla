@@ -212,8 +212,8 @@ async fn shield_declares_schema_and_digest_only() {
 async fn assemble_enforces_slot_agent_kind() {
     use super::assemble_tests::publish_with;
     use medulla_agent_types::agent_component::{AgentComponentKind, A2A_AGENT_KIND_ATTRIBUTE};
-    use medulla_agent_types::agent_fixtures::topology::slot;
-    use medulla_agent_types::agent_topology::SlotRole;
+    use medulla_agent_types_agent_graph::agent_fixtures::topology::slot;
+    use medulla_agent_types_agent_graph::agent_topology::SlotRole;
     use {
         medulla_h_decide_base::decide::candidates::filter_by_slot_kind,
         medulla_h_decide_base::decide::candidates::library_candidates,

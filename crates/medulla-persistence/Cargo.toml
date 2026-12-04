@@ -20,6 +20,7 @@ medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-agent-types = { path = "../medulla-agent-types" }
+medulla-agent-types-agent-graph = { path = "../medulla-agent-types-agent-graph" }
 tempfile = { version = "3", optional = true }
 async-trait = { version = "0.1" }
 hex = "0.4"

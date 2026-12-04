@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
-use medulla_agent_types::concept_lineage::ConceptLineageOp;
+use medulla_agent_types_agent_graph::concept_lineage::ConceptLineageOp;
 use medulla_persistence_records::agent_library::context::bind_agent_library_context;
 use medulla_persistence_records::agent_library::shared_agent_library;
 use medulla_protocol_types::protocol::{Response, ResultPayload};

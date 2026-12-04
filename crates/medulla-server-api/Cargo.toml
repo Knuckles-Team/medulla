@@ -60,6 +60,7 @@ ureq = { version = "3.4.2", optional = true }
 uuid = { version = "1.28", features = ["v4"] }
 medulla-jobs = { path = "../medulla-jobs", optional = true }
 medulla-agent-types = { path = "../medulla-agent-types" }
+medulla-agent-types-agent-graph = { path = "../medulla-agent-types-agent-graph" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }

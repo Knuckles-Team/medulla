@@ -139,7 +139,7 @@ pub trait PersistenceBackend: Send + Sync {
         _graph_fname: &str,
         _cells: &[String],
         _priority: medulla_mutation_types::capacity_lease::LeasePriority,
-    ) -> Result<Vec<medulla_agent_types::agent_topology::CapacityHeadroom>, String> {
+    ) -> Result<Vec<medulla_agent_types_agent_graph::agent_topology::CapacityHeadroom>, String> {
         Err("persistence backend does not support native capacity headroom".to_string())
     }
 

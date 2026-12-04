@@ -2,19 +2,19 @@
 //! §13): the plan, the planted refusals, and a brute-force oracle over every
 //! (width, rounds) choice.
 
-use medulla_agent_types::agent_fixtures::topology::facts;
-use medulla_agent_types::agent_fixtures::topology::requirements;
-use medulla_agent_types::agent_fixtures::topology::FAN_OUT_JOIN;
-use medulla_agent_types::agent_fixtures::topology::INDEPENDENT_SUBTASKS;
-use medulla_agent_types::agent_topology::CapacityHeadroom;
-use medulla_agent_types::agent_topology::SchemaAuthority;
-use medulla_agent_types::agent_topology::SubagentFallback;
-use medulla_agent_types::agent_topology::TopologyAdmission;
-use medulla_agent_types::agent_topology::TopologyFacts;
-use medulla_agent_types::agent_topology::TopologyInputs;
-use medulla_agent_types::agent_topology::TopologyPlan;
-use medulla_agent_types::agent_topology::TopologyPolicy;
-use medulla_agent_types::agent_topology::TopologyRequirements;
+use medulla_agent_types_agent_graph::agent_fixtures::topology::facts;
+use medulla_agent_types_agent_graph::agent_fixtures::topology::requirements;
+use medulla_agent_types_agent_graph::agent_fixtures::topology::FAN_OUT_JOIN;
+use medulla_agent_types_agent_graph::agent_fixtures::topology::INDEPENDENT_SUBTASKS;
+use medulla_agent_types_agent_graph::agent_topology::CapacityHeadroom;
+use medulla_agent_types_agent_graph::agent_topology::SchemaAuthority;
+use medulla_agent_types_agent_graph::agent_topology::SubagentFallback;
+use medulla_agent_types_agent_graph::agent_topology::TopologyAdmission;
+use medulla_agent_types_agent_graph::agent_topology::TopologyFacts;
+use medulla_agent_types_agent_graph::agent_topology::TopologyInputs;
+use medulla_agent_types_agent_graph::agent_topology::TopologyPlan;
+use medulla_agent_types_agent_graph::agent_topology::TopologyPolicy;
+use medulla_agent_types_agent_graph::agent_topology::TopologyRequirements;
 use medulla_decision_statistical_types::decision::DecisionErrorCode;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_statistical_types::decision::TOPOLOGY_DECISION_RECORD_SCHEMA_VERSION;
@@ -26,8 +26,8 @@ use medulla_types::evidence_class::EvidenceClass;
 
 use super::fixture::*;
 use super::template::{reference, template};
-use medulla_agent_types::agent_topology::enforcement::plan_digest;
-use medulla_agent_types::agent_topology::TopologyCaps;
+use medulla_agent_types_agent_graph::agent_topology::enforcement::plan_digest;
+use medulla_agent_types_agent_graph::agent_topology::TopologyCaps;
 use medulla_compute_assemble::assemble::admit_topology;
 use {
     medulla_compute_assemble::assemble::assemble,

@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use medulla_agent_types::policy_document::{
+use medulla_agent_types_agent_graph::policy_document::{
     parse_policy_document, PolicyCandidateStatus, PolicyInactiveReason, PolicyProfile,
     PolicySeverity, PolicySourceRef,
 };
