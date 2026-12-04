@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use serde_json::{json, Value};
 
 use medulla_protocol_types::protocol::Method;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use medulla_virtual_graph::architecture_sync::ArchitectureSyncAdapter;
 use medulla_virtual_graph::source_sync::{SyncAdapter, SYNC_CONFLICT_CLASS, SYNC_STATE_CLASS};
 use {

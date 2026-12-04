@@ -26,10 +26,7 @@ use serde_json::{Map, Value};
 
 use crate::native_control::MAX_SUBMIT_REF_BYTES;
 use medulla_types::tenant_cursor::CursorFamily;
-use medulla_types::{
-    keyset_page::matches_pairs, keyset_page::validate_pair_filter, keyset_page::KeysetListing,
-    keyset_page::KeysetPage,
-};
+use medulla_types::{keyset_page::matches_pairs, keyset_page::validate_pair_filter, keyset_page::KeysetListing, keyset_page::KeysetPage};
 
 /// Most WorkItems one `ListWorkItems` page may return.
 pub const MAX_WORK_ITEM_LIST_LIMIT: u32 = 100;
@@ -398,7 +395,7 @@ impl AdmittedRequest {
     /// Check the fixed size limit and that `request_ref` is the digest of the
     /// bytes, then project the stored record.
     pub fn admit(&self) -> Result<AdmittedRequestRecord, String> {
-        use medulla_types::contract::ServerErrorCode;
+        use medulla_types_contract::contract::ServerErrorCode;
         if self.bytes.len() > MAX_ADMITTED_REQUEST_BYTES {
             return Err(format!(
                 "{}: admitted request is {} bytes, above {MAX_ADMITTED_REQUEST_BYTES}",

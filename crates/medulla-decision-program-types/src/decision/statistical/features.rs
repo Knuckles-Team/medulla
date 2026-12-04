@@ -10,7 +10,7 @@
 use serde::{Deserialize, Serialize};
 
 use medulla_decision_statistical_types::decision::numeric::QuantisedValue;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// Format identity of a feature schema body.
 pub const FEATURE_SCHEMA_VERSION: u16 = 1;

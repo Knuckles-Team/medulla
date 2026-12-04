@@ -16,12 +16,12 @@ pub const RESERVED_RBAC_RESOURCE_PREFIXES: &[&str] = &[FOREIGN_SOURCE_RESOURCE_P
 
 /// Refuse a graph name that falls inside a reserved RBAC resource namespace,
 /// or that would name a tenant's read-audit chain
-/// ([`medulla_types::contract::READ_AUDIT_CHAIN_PREFIX`], MEDULLA-IDENTITY-R023.5).
+/// ([`medulla_types_contract::contract::READ_AUDIT_CHAIN_PREFIX`], MEDULLA-IDENTITY-R023.5).
 pub fn validate_graph_name(name: &str) -> Result<(), String> {
-    if name.starts_with(medulla_types::contract::READ_AUDIT_CHAIN_PREFIX) {
+    if name.starts_with(medulla_types_contract::contract::READ_AUDIT_CHAIN_PREFIX) {
         return Err(format!(
             "RESERVED_GRAPH_NAME: graph names starting with '{}' are reserved for read-audit chains",
-            medulla_types::contract::READ_AUDIT_CHAIN_PREFIX
+            medulla_types_contract::contract::READ_AUDIT_CHAIN_PREFIX
         ));
     }
     match RESERVED_RBAC_RESOURCE_PREFIXES

@@ -7,7 +7,7 @@
 //! enum, so an unknown value is refused at decode.
 
 use medulla_agent_types::agent_component::DecisionPolicyRef;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 

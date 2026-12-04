@@ -74,7 +74,7 @@ pub fn question_digest(method: &Method) -> Option<String> {
         Method::UnifiedQuery { plan, .. } => rmp_serde::to_vec_named(plan).ok()?,
         _ => return None,
     };
-    Some(medulla_types::contract::Digest256::sha256(&bytes).to_hex())
+    Some(medulla_types_contract::contract::Digest256::sha256(&bytes).to_hex())
 }
 
 /// True when `response` is a successful answer.
@@ -322,7 +322,7 @@ mod tests {
         assert_eq!(
             question_digest(&uql).as_deref(),
             Some(
-                medulla_types::contract::Digest256::sha256(b"MATCH (:Doc)")
+                medulla_types_contract::contract::Digest256::sha256(b"MATCH (:Doc)")
                     .to_hex()
                     .as_str()
             )

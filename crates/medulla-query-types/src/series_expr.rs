@@ -511,8 +511,8 @@ pub enum StateSpaceRefusal {
 
 impl StateSpaceRefusal {
     /// The registered wire code.
-    pub fn code(self) -> medulla_types::contract::ServerErrorCode {
-        use medulla_types::contract::ServerErrorCode as C;
+    pub fn code(self) -> medulla_types_contract::contract::ServerErrorCode {
+        use medulla_types_contract::contract::ServerErrorCode as C;
         match self {
             Self::RetryConflict => C::StateRetryConflict,
             Self::RevisionUnsupported => C::StateRevisionUnsupported,
@@ -840,7 +840,7 @@ mod tests {
             R::DimensionMismatch,
             R::InputNonfinite,
         ] {
-            assert!(medulla_types::contract::ServerErrorCode::ALL.contains(&r.code()));
+            assert!(medulla_types_contract::contract::ServerErrorCode::ALL.contains(&r.code()));
         }
     }
 }

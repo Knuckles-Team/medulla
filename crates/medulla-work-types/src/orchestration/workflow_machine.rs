@@ -6,7 +6,7 @@
 //! has no edge: the identity carries its content digest, so a stale or withdrawn version never
 //! becomes active again, and a new version is a new identity.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, StateMachineApply, TransitionRefused,
 };
 
@@ -112,7 +112,7 @@ impl StateMachineApply for WorkflowLifecycle {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-ORCH-VOCAB-R815.9
     #[test]

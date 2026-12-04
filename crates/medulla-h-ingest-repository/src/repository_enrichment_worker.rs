@@ -241,7 +241,7 @@ mod worker {
             VerifiedRequestContext::from_verified_claims_with_nonce(
                 service.claims().clone(),
                 page_key.to_string(),
-                Some(medulla_types::contract::Nonce::minted()),
+                Some(medulla_types_contract::contract::Nonce::minted()),
             )
         };
         if verified.tenant() != tenant {

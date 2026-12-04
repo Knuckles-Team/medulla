@@ -44,7 +44,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_protocol_types::protocol::ResultPayload;
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 #[cfg(test)]
 use medulla_types::evidence_class::EvidenceClass;
 use {
@@ -135,7 +135,7 @@ pub fn publish_with(
             ..
         } => Some(
             medulla_persistence_records::connector_pack::commit::ConnectorPackHolderCommit {
-                body_sha256: medulla_types::contract::Digest256::parse(hex)
+                body_sha256: medulla_types_contract::contract::Digest256::parse(hex)
                     .expect("pinned body digest"),
                 component_id: draft.component_id.clone(),
                 entry_revision: 1,

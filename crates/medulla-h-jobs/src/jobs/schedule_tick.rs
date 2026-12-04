@@ -424,10 +424,10 @@ async fn purge_due_dashboards(
     poll_s: u64,
 ) -> Result<(), String> {
     use medulla_core::dashboard::{purge_due, purge_operations, state_from_properties};
-    let retention_days = medulla_types::dashboard::dashboard_retention_days();
+    let retention_days = medulla_types_contract::dashboard::dashboard_retention_days();
     let mut operations = Vec::new();
     for id in core
-        .nodes_by_property("type", medulla_types::dashboard::DASHBOARD_ASSET_LABEL)
+        .nodes_by_property("type", medulla_types_contract::dashboard::DASHBOARD_ASSET_LABEL)
         .unwrap_or_default()
     {
         let Some(Value::Object(properties)) = decode_node(core, &id) else {
@@ -857,7 +857,7 @@ mod dashboard_purge_tick_tests {
     use medulla_server_auth::auth::{
         dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
     };
-    use medulla_types::dashboard::{
+    use medulla_types_contract::dashboard::{
         dashboard_node_id, dashboard_revision_node_id, DashboardAssetOp, DashboardBody,
         DashboardPanel, ENV_DASHBOARD_RETENTION_DAYS,
     };

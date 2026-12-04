@@ -193,7 +193,7 @@ pub(super) fn refuse_reserved_namespace(method: &Method, agent_id: &str) -> Resu
     {
         return Err(format!(
             "{}: the namespace {namespace} is reserved",
-            medulla_types::contract::EngineErrorCode::InvalidArgument.as_str()
+            medulla_types_contract::contract::EngineErrorCode::InvalidArgument.as_str()
         ));
     }
     Ok(())

@@ -11,7 +11,7 @@ use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
 use medulla_storage::{OwnerLayout, PhysicalStoreIdentity, ScopeGrantVerifier};
 use medulla_transaction::OutboxClaimBudget;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 use std::sync::{Arc, Mutex};
 
 use super::{

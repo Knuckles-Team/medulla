@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use medulla_ingestion_types::ingest_rules::{check_access_target, check_group_size, IngestRefusal};
 use medulla_ingestion_types::source_governance::{AccessSnapshot, SourceGroup};
 use medulla_protocol_types::protocol::Method;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// Node property: the version of the last applied access sync.
 pub const ACL_VERSION_PROPERTY: &str = "source_acl_version";

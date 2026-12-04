@@ -643,7 +643,7 @@ async fn seed_delegation_library(
             request_id: 10_000 + node_id,
             principal: store.owner_principal().to_string(),
             caller_principal: caller_principal.clone(),
-            attempt_nonce: medulla_types::contract::Nonce::from_bytes([node_id as u8; 32]),
+            attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes([node_id as u8; 32]),
             tenant_id: TENANT.to_string(),
             actor_scope: "delegate:builder".to_string(),
             purpose_id: "agent-library:publish".to_string(),
@@ -730,7 +730,7 @@ async fn advance_delegation_library(
                         request_id: 11_000 + node_id,
                         principal: store.owner_principal().to_string(),
                         caller_principal: caller_principal.clone(),
-                        attempt_nonce: medulla_types::contract::Nonce::from_bytes(
+                        attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes(
                             [100 + node_id as u8; 32],
                         ),
                         tenant_id: TENANT.to_string(),
@@ -778,7 +778,7 @@ async fn retire_delegation_library(
                         request_id: 12_000 + node_id,
                         principal: store.owner_principal().to_string(),
                         caller_principal: caller_principal.clone(),
-                        attempt_nonce: medulla_types::contract::Nonce::from_bytes(
+                        attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes(
                             [150 + node_id as u8; 32],
                         ),
                         tenant_id: TENANT.to_string(),
@@ -941,7 +941,7 @@ fn seed_restart_delegate_entry(
     persist_dir: &str,
 ) -> medulla_agent_types::agent_library::AgentLibraryEntry {
     use medulla_agent_types::agent_library::AgentLibraryMutationContext;
-    use medulla_types::contract::Nonce;
+    use medulla_types_contract::contract::Nonce;
 
     let digest = |seed: char| format!("sha256:{}", seed.to_string().repeat(64));
     let store = medulla_persistence_records::agent_library::AgentLibraryStore::open(persist_dir)

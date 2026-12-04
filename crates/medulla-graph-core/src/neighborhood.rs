@@ -13,7 +13,7 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 /// The deepest neighborhood a caller may ask for.
 pub const MAX_NEIGHBORHOOD_DEPTH: u32 = 3;

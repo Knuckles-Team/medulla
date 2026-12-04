@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use medulla_types::transition_refused::{MachineEvent, MachineState, TransitionRefused};
+use medulla_types_contract::transition_refused::{MachineEvent, MachineState, TransitionRefused};
 use parking_lot::Mutex;
 
 use crate::machine::task::{TaskEvent, TaskFailure, TaskState, TASK_MACHINE};

@@ -5,7 +5,7 @@
 // `crates/medulla-h-graph/src/graph_ops/memory_surface_tests.rs`.
 
 use medulla_source_types::source_ingestion::{fixtures, SourceIngestionRequest};
-use medulla_types::media_derivation::MediaDerivationValue;
+use medulla_types_contract::media_derivation::MediaDerivationValue;
 use serde_json::json;
 
 fn derivation_feature() -> serde_json::Value {
@@ -49,8 +49,8 @@ fn media_derivation_feature_wire_contract() {
 ))]
 mod served {
     use medulla_protocol_types::protocol::{Method, Response};
-    use medulla_types::contract::{ResourceId, TenantId};
-    use medulla_types::media_derivation::MediaDerivationValue;
+    use medulla_types_contract::contract::{ResourceId, TenantId};
+    use medulla_types_contract::media_derivation::MediaDerivationValue;
     use medulla_work_types::memory::{
         MediaAttachment, MemoryKind, MemoryRecallRequest, MemoryRecallResult, MemoryRecord,
         MemoryRememberRequest, MemoryRememberResult, MemoryTier, MEMORY_RECORD_SCHEMA_VERSION,

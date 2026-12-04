@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 use medulla_protocol_types::protocol::Method;
 use medulla_source_types::source_sync::SyncConflictReason;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use medulla_types::process_exchange::PROCESS_MODEL_CLASS_IRI;
 use medulla_virtual_graph::process_sync::ProcessSyncAdapter;
 use medulla_virtual_graph::source_sync::{SyncAdapter, SYNC_STATE_CLASS};

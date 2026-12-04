@@ -10,7 +10,7 @@ pub struct GatewayRouteCtx<'a> {
     pub req_id: u64,
     pub graph_name: &'a str,
     pub caller: Option<&'a str>,
-    pub attempt_nonce: Option<medulla_types::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     pub idempotency_key: &'a str,
     pub tenant_scope: &'a str,
     pub core: Arc<medulla_graph_core::graph::GraphCore>,

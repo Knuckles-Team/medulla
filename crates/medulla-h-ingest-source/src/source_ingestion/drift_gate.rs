@@ -18,7 +18,7 @@ use medulla_catalog_types::graph_schema::drift::{
 };
 use medulla_graph_core::graph::GraphSchemaSources;
 use medulla_source_types::source_ingestion::{SourceRecord, StreamDrift};
-use medulla_types::contract::ResourceId;
+use medulla_types_contract::contract::ResourceId;
 
 /// The evolution policy in force for a delivery. No per-source declaration
 /// exists, so every stream runs the default: quarantine, fixed.
@@ -135,7 +135,7 @@ mod tests {
                 adapter_kind: ResourceId::new("mcp").unwrap(),
                 server: "s".to_string(),
                 tool: "t".to_string(),
-                tool_schema_sha256: medulla_types::contract::Digest256::sha256(b"t"),
+                tool_schema_sha256: medulla_types_contract::contract::Digest256::sha256(b"t"),
                 source_uri: "demo://r".to_string(),
             },
             column_profiles: Default::default(),

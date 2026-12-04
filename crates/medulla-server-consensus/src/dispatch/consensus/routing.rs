@@ -299,7 +299,7 @@ mod consensus_admin_route_tests {
 pub struct NativeProposal<'a> {
     pub state: &'a Arc<RwLock<ServerState>>,
     pub request_id: u64,
-    pub attempt_nonce: Option<medulla_types::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     pub authority: &'a CarrierAuthority,
     pub server_secret: &'a str,
     pub graph_name: &'a str,

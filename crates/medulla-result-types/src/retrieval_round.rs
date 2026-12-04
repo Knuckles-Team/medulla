@@ -14,7 +14,7 @@ use crate::retrieval_verdict::{
     SectionGranularity, SelectionPolicy, SelectionReceipt, SufficiencyVerdict, TermFeedback,
     RETRIEVAL_FEEDBACK_INVALID,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// SHA-256 hex over the parts, each preceded by its length so two part lists never collide.
 pub fn sha256_hex_of<S: AsRef<[u8]>>(parts: &[S]) -> String {

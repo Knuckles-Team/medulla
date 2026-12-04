@@ -59,7 +59,7 @@ use medulla_storage::{
     SEMANTIC_HEADS, SEMANTIC_LEXICAL, SEMANTIC_POINTERS, SEMANTIC_SOURCE_PROGRESS,
     SEMANTIC_SQL_SOURCES, SEMANTIC_STAGES, SEMANTIC_STATES,
 };
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 // `ReadableTable` only: it is the trait that puts `.get()` on the kernel's own
 // returned table handles, and `semantic_arch_gate` deliberately excludes
 // `redb::Table`/`redb::ReadOnlyTable` from its forbidden set for exactly that

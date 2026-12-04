@@ -23,7 +23,7 @@ use medulla_decision_policy_types::solve::VarId;
 use medulla_decision_policy_types::solve::DEFAULT_CERTIFICATE_LEAVES;
 use medulla_decision_types::decision::request::effective_solver_budget;
 use medulla_query_types::solve_scalar::Scalar;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::DecisionErrorCode,
     medulla_decision_types::decision::digest,

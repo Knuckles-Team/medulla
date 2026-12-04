@@ -518,7 +518,7 @@ struct PublicationWrite<'a> {
     batch_id: &'a str,
     methods: Vec<Method>,
     result: &'a ResultPayload,
-    attempt_nonce: Option<medulla_types::contract::Nonce>,
+    attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     #[cfg(feature = "program-optimization")]
     promotion: Option<&'a ProgramRevisionIdentity>,
 }

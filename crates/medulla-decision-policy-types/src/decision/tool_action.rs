@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// The classes of action the admission gate lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

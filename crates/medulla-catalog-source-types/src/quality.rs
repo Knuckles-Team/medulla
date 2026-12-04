@@ -172,7 +172,7 @@ impl RuleState {
     pub fn approve(
         &self,
         approver: impl Into<String>,
-    ) -> Result<Self, medulla_types::transition_refused::TransitionRefused> {
+    ) -> Result<Self, medulla_types_contract::transition_refused::TransitionRefused> {
         use medulla_types::quality_rule_machine::{QualityRuleEvent, RuleStateKind as K};
         self.kind()
             .apply(QualityRuleEvent::Approve)

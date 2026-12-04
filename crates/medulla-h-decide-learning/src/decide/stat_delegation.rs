@@ -11,7 +11,7 @@
 
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_decision_policy_types::decision::delegation_quality::admit_delegation,
     medulla_decision_policy_types::decision::delegation_quality::artifact_key,

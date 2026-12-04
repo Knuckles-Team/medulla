@@ -355,7 +355,7 @@ pub fn fit(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
     use {
         medulla_decision_policy_types::decision::statistical::dataset::ItemLabel,
         medulla_decision_policy_types::decision::statistical::dataset::LabelSource,

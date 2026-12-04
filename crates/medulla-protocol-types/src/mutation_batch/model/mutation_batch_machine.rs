@@ -7,7 +7,7 @@
 //! `Committed`, which is terminal. No production code writes any other status, so the
 //! machine has no edge into another state.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -84,7 +84,7 @@ impl MutationBatchStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-DURABLE-KERNEL-R874.10
     #[test]

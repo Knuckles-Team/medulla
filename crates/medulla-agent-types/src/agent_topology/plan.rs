@@ -7,7 +7,7 @@ use super::StopRule;
 use medulla_mutation_types::{
     capacity_lease::CapacityResourceClass, capacity_lease::LeasePriority,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// One capacity cell's headroom, observed through `CapacityStatus` at the
 /// request's priority when the decision was taken. An OBSERVATION premise:

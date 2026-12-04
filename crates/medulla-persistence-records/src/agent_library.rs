@@ -379,17 +379,17 @@ pub(super) fn resolve_nonce_first(
     context: &AgentLibraryMutationContext,
 ) -> Result<medulla_identity_core_types::authority::NonceReplayKey, String> {
     let nonce = medulla_identity_core_types::authority::NonceReplayKey {
-        protocol_id: medulla_types::contract::ProtocolId::new(
+        protocol_id: medulla_types_contract::contract::ProtocolId::new(
             medulla_identity_core_types::authority::AUTHORITY_PROTOCOL_V1,
         )?,
-        catalog_digest: medulla_types::contract::Digest256::parse(
+        catalog_digest: medulla_types_contract::contract::Digest256::parse(
             medulla_capabilities::contract_catalog_digest(),
         )?,
-        audience: medulla_types::contract::AudienceId::new(
+        audience: medulla_types_contract::contract::AudienceId::new(
             medulla_protocol_types::mutation_batch::ENGINE_AUDIENCE,
         )?,
-        actor: medulla_types::contract::ActorId::new(context.caller_principal.clone())?,
-        tenant: medulla_types::contract::TenantId::new(context.tenant_id.clone())?,
+        actor: medulla_types_contract::contract::ActorId::new(context.caller_principal.clone())?,
+        tenant: medulla_types_contract::contract::TenantId::new(context.tenant_id.clone())?,
         nonce: context.attempt_nonce,
     };
     if let Some(idempotency_key) = mutations.resolve_nonce(txn, &nonce)? {
@@ -434,7 +434,7 @@ pub(super) fn agent_library_operation_identity(
     definition_digest: Option<&str>,
 ) -> Result<medulla_identity_core_types::authority::OperationReplayIdentity, String> {
     use medulla_identity_core_types::authority::AUTHORITY_PROTOCOL_V1;
-    use medulla_types::contract::{
+    use medulla_types_contract::contract::{
         ActorId, AudienceId, Digest256, IdempotencyKey, MethodId, Operation, PolicyRevision,
         ProtocolId, PurposeKind, ResourceId, SchemaId, TenantId,
     };
@@ -545,9 +545,9 @@ fn agent_library_operations(
 
 pub(super) fn effective_agent_library_policy_digest(
     operations: &[MutationOperation],
-) -> Result<medulla_types::contract::Digest256, String> {
+) -> Result<medulla_types_contract::contract::Digest256, String> {
     medulla_server_api::batch_compile::effective_policy_digest(
-        &medulla_types::contract::MethodId::new("ApplyMutation")?,
+        &medulla_types_contract::contract::MethodId::new("ApplyMutation")?,
         operations,
     )
 }
@@ -565,11 +565,11 @@ pub fn current_agent_library_policy_digest() -> Result<String, String> {
 
 pub(super) fn parse_prefixed_digest(
     value: &str,
-) -> Result<medulla_types::contract::Digest256, String> {
+) -> Result<medulla_types_contract::contract::Digest256, String> {
     value
         .strip_prefix("sha256:")
         .ok_or_else(|| "agent library policy digest is not canonical".to_string())
-        .and_then(medulla_types::contract::Digest256::parse)
+        .and_then(medulla_types_contract::contract::Digest256::parse)
 }
 
 fn apply_entry_rows(
@@ -653,9 +653,9 @@ fn encode_domain_result(result: &AgentLibraryCommittedResult) -> Result<Vec<u8>,
 fn domain_result_for(result: &AgentLibraryCommittedResult) -> Result<MutationResult, String> {
     result.validate()?;
     let payload = medulla_storage::encode_bounded(result, "agent library domain result payload")?;
-    let payload = medulla_types::contract::RecordBytes::new(payload)?;
+    let payload = medulla_types_contract::contract::RecordBytes::new(payload)?;
     Ok(MutationResult::DomainResult {
-        schema_id: medulla_types::contract::SchemaId::new(AGENT_LIBRARY_RESULT_SCHEMA_ID)?,
+        schema_id: medulla_types_contract::contract::SchemaId::new(AGENT_LIBRARY_RESULT_SCHEMA_ID)?,
         payload_digest: payload.digest()?,
         payload,
     })
@@ -953,7 +953,7 @@ pub(crate) fn seed_agent_for_test(
                 request_id: 90_000 + u64::from(nonce_index),
                 principal: store.owner_principal().to_string(),
                 caller_principal: format!("principal:sha256:{}", "a".repeat(64)),
-                attempt_nonce: medulla_types::contract::Nonce::from_bytes(nonce_bytes),
+                attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes(nonce_bytes),
                 tenant_id: tenant_id.to_string(),
                 actor_scope: "action-scope:agent-seed".to_string(),
                 purpose_id: "agent-library:publish".to_string(),
@@ -1021,7 +1021,7 @@ pub mod tests {
     use super::*;
     use medulla_protocol_types::mutation_batch::MutationBatchStatus;
     use medulla_server_api::api::persistence::BundledStoreSource;
-    use medulla_types::contract::Nonce;
+    use medulla_types_contract::contract::Nonce;
 
     const LEDGER_BATCHES: redb::TableDefinition<'static, (&str, &str), &[u8]> =
         redb::TableDefinition::new("ledger_batches");

@@ -4,7 +4,7 @@
 
 use crate::authority_context::VerifiedRequestContext;
 use crate::carrier::CarrierAuthority;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// The identity and digests the admission of a source query binds.
 #[derive(Debug, Clone, PartialEq, Eq)]

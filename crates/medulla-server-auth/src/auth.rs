@@ -48,7 +48,7 @@ use medulla_server_api::{
     authority_context::RequestContextPolicy, authority_context::VerifiedRequestContext,
     server_context::ServerContext,
 };
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet};
@@ -2140,20 +2140,20 @@ mod tests {
 
             let execution = medulla_catalog_types::foreign_read::ForeignReadExecutionRef {
                 execution_id: 42,
-                query_digest: medulla_types::contract::Digest256::sha256(b"legacy-query"),
+                query_digest: medulla_types_contract::contract::Digest256::sha256(b"legacy-query"),
             };
             match &mut req.method {
                 Method::Uql {
                     foreign_executions, ..
                 } => {
                     *foreign_executions =
-                        medulla_types::contract::BoundedVec::new(vec![execution]).unwrap();
+                        medulla_types_contract::contract::BoundedVec::new(vec![execution]).unwrap();
                 }
                 Method::UnifiedQuery {
                     foreign_executions, ..
                 } => {
                     *foreign_executions =
-                        medulla_types::contract::BoundedVec::new(vec![execution]).unwrap();
+                        medulla_types_contract::contract::BoundedVec::new(vec![execution]).unwrap();
                 }
                 _ => unreachable!(),
             }

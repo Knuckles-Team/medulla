@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 

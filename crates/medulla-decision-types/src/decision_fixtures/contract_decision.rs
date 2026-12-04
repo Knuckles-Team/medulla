@@ -45,7 +45,7 @@ use {
 };
 
 use medulla_decision_policy_types::decision_fixtures::contract_solver as solver;
-use medulla_types::{test_support::wave::bounded, test_support::wave::digest_text};
+use medulla_types_contract::{test_support::wave::bounded, test_support::wave::digest_text};
 
 /// A pinned component reference.
 pub fn dependency(component_id: &str, kind: AgentComponentKind) -> ComponentDependency {

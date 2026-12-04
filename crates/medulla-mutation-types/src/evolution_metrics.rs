@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use medulla_query_types::wire::UqlRow;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde_json::{Map, Value};
 
 use crate::harness_metrics::answer_group;

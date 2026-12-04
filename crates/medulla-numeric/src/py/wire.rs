@@ -77,7 +77,7 @@ fn _canonical_sql_source_json(
     let bytes = py
         .detach(|| {
             let json = if raw_json {
-                SqlSourceJson::from_bytes(medulla_types::contract::RecordBytes::new(
+                SqlSourceJson::from_bytes(medulla_types_contract::contract::RecordBytes::new(
                     input.to_vec(),
                 )?)?
             } else {

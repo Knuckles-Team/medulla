@@ -526,7 +526,7 @@ pub struct SourceIngestionReceipt {
     /// Papers refused by their identity, receipt or provenance checks
     /// (MEDULLA-MEDIA-VOCAB-R002.5.5). Observation evidence: not part of the receipt digest.
     #[serde(default)]
-    pub papers: medulla_types::paper_ingest::PaperReport,
+    pub papers: medulla_types_contract::paper_ingest::PaperReport,
     /// Per-unit outcomes, counts and links of a `facts` batch
     /// (MEDULLA-INGEST-WORKER-R701.5, R701.7); empty for every other kind. Observation
     /// evidence: not part of the receipt digest.
@@ -735,7 +735,7 @@ fn validate_record(
         if payload.get(column).is_none() {
             return Err(format!(
                 "{}: column `{column}` has a profile but no payload value",
-                medulla_types::contract::ServerErrorCode::SourceColumnProfileInvalid.as_str()
+                medulla_types_contract::contract::ServerErrorCode::SourceColumnProfileInvalid.as_str()
             ));
         }
     }

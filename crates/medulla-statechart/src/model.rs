@@ -29,7 +29,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde::{Deserialize, Serialize};
 
 use crate::action::Action;

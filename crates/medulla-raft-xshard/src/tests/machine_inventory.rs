@@ -9,7 +9,7 @@
 use medulla_raft::raft::membership_shrink::MEMBERSHIP_SHRINK_MACHINE;
 
 use crate::drain::SHARD_DRAIN_MACHINE;
-use medulla_types::transition_refused::MachineState;
+use medulla_types_contract::transition_refused::MachineState;
 
 /// One lifecycle state enum and its machine.
 struct MachineRow {

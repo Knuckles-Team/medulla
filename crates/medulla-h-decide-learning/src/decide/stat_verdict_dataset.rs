@@ -17,7 +17,7 @@ use medulla_decision_stats::decision::trajectory_ladder::{
 use medulla_decision_types::decision::statistical::log::DecisionLogEntry;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{decode_artifact, record_key};
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::decision::statistical::dataset::LabelledDataset,
     medulla_decision_policy_types::decision::statistical::dataset::LABELLED_DATASET_SCHEMA_VERSION,

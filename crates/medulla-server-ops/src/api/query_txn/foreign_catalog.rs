@@ -67,7 +67,7 @@ use medulla_catalog_types::{
 };
 use medulla_federation::{federation::ForeignSourceRegistry, federation::SharedForeignSource};
 use medulla_query_types::wire::ForeignSourceSpec;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_catalog_source_types::probe_machine::ProbeRecord,
     medulla_catalog_source_types::probe_machine::ProbeState,
@@ -315,7 +315,7 @@ impl ForeignSourceCatalog {
         quota.validate().map_err(|reason| {
             format!(
                 "{}: {reason}",
-                medulla_types::contract::ServerErrorCode::SourceQuotaInvalid.as_str()
+                medulla_types_contract::contract::ServerErrorCode::SourceQuotaInvalid.as_str()
             )
         })?;
         validate_search_capability(&spec)?;
@@ -934,7 +934,7 @@ impl ForeignSourceCatalog {
             }
             (state, _) => Err(format!(
                 "SOURCE_UNAVAILABLE: the catalog probe is {}",
-                medulla_types::transition_refused::MachineState::stored(state)
+                medulla_types_contract::transition_refused::MachineState::stored(state)
             )),
         }
     }
@@ -1024,7 +1024,7 @@ impl ForeignSourceCatalog {
             entry.probe.start().map_err(|refused| {
                 format!(
                     "{}: {} {} on {}",
-                    medulla_types::transition_refused::TRANSITION_REFUSED,
+                    medulla_types_contract::transition_refused::TRANSITION_REFUSED,
                     refused.machine,
                     refused.event,
                     refused.from
@@ -1056,7 +1056,7 @@ impl ForeignSourceCatalog {
         outcome.map_err(|refused| {
             format!(
                 "{}: {} {} on {}",
-                medulla_types::transition_refused::TRANSITION_REFUSED,
+                medulla_types_contract::transition_refused::TRANSITION_REFUSED,
                 refused.machine,
                 refused.event,
                 refused.from
@@ -1072,7 +1072,7 @@ impl ForeignSourceCatalog {
 /// their own gates still run where they ran before (see the module doc).
 fn verify_outbound_before_register(spec: &ForeignSourceSpec) -> Result<(), String> {
     use medulla_server_api::knob_config as knobs;
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
     if let ForeignSourceSpec::SqliteFile { path, .. } = spec {
         return verify_file_root(
             path,
@@ -1176,7 +1176,7 @@ fn verify_outbound_before_register(spec: &ForeignSourceSpec) -> Result<(), Strin
 fn verify_file_root(
     path: &str,
     roots: &[std::path::PathBuf],
-    denied: medulla_types::contract::ServerErrorCode,
+    denied: medulla_types_contract::contract::ServerErrorCode,
     key: &str,
 ) -> Result<(), String> {
     let Ok(canonical) = std::fs::canonicalize(path) else {
@@ -1362,7 +1362,7 @@ mod tests {
             verify_file_root(
                 path,
                 roots,
-                medulla_types::contract::ServerErrorCode::SqliteFileDenied,
+                medulla_types_contract::contract::ServerErrorCode::SqliteFileDenied,
                 "foreign.sqlite.allowed_roots",
             )
         };

@@ -10,7 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::ResourceId;
+use medulla_types_contract::contract::ResourceId;
 
 /// One in Q32 fixed point: a distinct ratio of `Q32_ONE` means every sampled
 /// value was different.
@@ -92,7 +92,7 @@ pub struct EmbeddingSetEntry {
 impl SqlColumnProfile {
     /// Refuse a profile no connector can measure.
     pub fn validate(&self, column: &str) -> Result<(), String> {
-        let code = medulla_types::contract::ServerErrorCode::SourceColumnProfileInvalid.as_str();
+        let code = medulla_types_contract::contract::ServerErrorCode::SourceColumnProfileInvalid.as_str();
         if column.trim().is_empty() || column.len() > MAX_COLUMN_NAME_BYTES {
             return Err(format!(
                 "{code}: a column name must be 1 to {MAX_COLUMN_NAME_BYTES} bytes"

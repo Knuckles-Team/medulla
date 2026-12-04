@@ -50,7 +50,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefusalReason,
     TransitionRefused,
 };
@@ -1222,7 +1222,7 @@ mod tests {
     use super::{
         CapacityLeaseEvent, CapacityLeaseFacts, CapacityLeaseState, CAPACITY_LEASE_MACHINE,
     };
-    use medulla_types::transition_refused::{MachineState, TransitionRefusalReason};
+    use medulla_types_contract::transition_refused::{MachineState, TransitionRefusalReason};
 
     fn capacity_edge_case(
         id: &str,

@@ -9,7 +9,7 @@
 //! never reaches `decide_one`.
 
 use medulla_decision_types::decision::primitive::PrimitiveContract;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal,
     medulla_decision_types::decision::record::outcome::AbstainReason,

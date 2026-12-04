@@ -5,8 +5,8 @@
 //! receipt travel in. Nothing here reads a clock or a store.
 
 use medulla_catalog_types::fleet_catalog::rendered::RenderedSkillPackage;
-use medulla_types::contract::{Digest256, OpaqueId};
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::{Digest256, OpaqueId};
+use medulla_types_contract::refusal_code::RefusalCode;
 
 use medulla_decision_statistical_types::decision::knob_families::package::knob_values;
 use serde::{Deserialize, Serialize};

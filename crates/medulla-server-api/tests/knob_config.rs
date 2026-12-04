@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use medulla_server_api::knob_config::{load_knobs, KnobClass, KnobConfig, KNOB_TABLE};
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     let map: HashMap<String, String> = pairs

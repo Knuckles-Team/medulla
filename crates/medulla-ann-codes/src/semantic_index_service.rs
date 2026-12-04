@@ -30,7 +30,7 @@ use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use medulla_storage::ScopeGrantVerifier;
 use medulla_transaction::{OutboxClaimBudget, OutboxClaimOutcome, OutboxStatus};
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 use sha2::{Digest, Sha256};
 
 use super::semantic_ann_codes::reconciliation::{

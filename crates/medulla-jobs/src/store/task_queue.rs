@@ -191,7 +191,7 @@ fn dead_letter_item_bytes(
 ) -> Result<Vec<u8>> {
     let payload = job.input_payload.as_deref().unwrap_or_default();
     let payload_digest =
-        medulla_types::contract::Digest256::framed(DEAD_LETTER_PAYLOAD_DOMAIN, &[payload])
+        medulla_types_contract::contract::Digest256::framed(DEAD_LETTER_PAYLOAD_DOMAIN, &[payload])
             .map_err(codec_err)?;
     let item = medulla_ingestion_types::ingest_capabilities::DeadLetterItem {
         schema_version:
@@ -827,7 +827,7 @@ mod tests {
         assert_eq!(item.attempts, 1);
         assert_eq!(item.last_error, "parser refused the page");
         assert_eq!(item.parked_at_ms, 3_000);
-        let expected = medulla_types::contract::Digest256::framed(
+        let expected = medulla_types_contract::contract::Digest256::framed(
             b"eg/ingest-dead-letter-payload/v1",
             &[b"{}".as_slice()],
         )

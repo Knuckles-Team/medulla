@@ -112,7 +112,7 @@ pub struct CompileBatch<'a> {
     /// `mutation_replay_nonces` rows be the SINGLE anti-replay authority for a
     /// mutation, instead of the per-node `RedbReplayLedger` deciding the same
     /// question a second time.
-    pub attempt_nonce: Option<medulla_types::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     /// The verified caller. Never written to a durable row raw: it is
     /// fingerprinted into the outbox `actor` header and into the envelope's
     /// `authority.actor`, which is what the stable replay identity compares.
@@ -703,7 +703,7 @@ fn compiled_envelope(
             idempotency_key: ctx.idempotency_key,
             nonce: ctx
                 .attempt_nonce
-                .unwrap_or_else(medulla_types::contract::Nonce::minted),
+                .unwrap_or_else(medulla_types_contract::contract::Nonce::minted),
             now_ms: ctx.created_at_ms,
         },
         operation,
@@ -723,17 +723,17 @@ fn compiled_envelope(
 /// `medulla_protocol_types::mutation_batch::method_schema_id`, which the computed catalog also
 /// follows, so the two cannot disagree.
 fn method_schema_digest(
-    method: &medulla_types::contract::MethodId,
-) -> Result<medulla_types::contract::Digest256, String> {
+    method: &medulla_types_contract::contract::MethodId,
+) -> Result<medulla_types_contract::contract::Digest256, String> {
     match medulla_capabilities::method_schema(method.as_str()) {
-        Some((_, digest)) => Ok(medulla_types::contract::Digest256::from_bytes(digest)),
+        Some((_, digest)) => Ok(medulla_types_contract::contract::Digest256::from_bytes(digest)),
         None => medulla_protocol_types::mutation_batch::reserved_method_schema_digest(method),
     }
 }
 
 /// The contract catalog digest every identity minted by this engine binds.
-fn contract_catalog_digest() -> Result<medulla_types::contract::Digest256, String> {
-    medulla_types::contract::Digest256::parse(medulla_capabilities::contract_catalog_digest())
+fn contract_catalog_digest() -> Result<medulla_types_contract::contract::Digest256, String> {
+    medulla_types_contract::contract::Digest256::parse(medulla_capabilities::contract_catalog_digest())
         .map_err(|_| "the compiled-in contract catalog digest is not a sha256 value".to_string())
 }
 
@@ -744,16 +744,16 @@ fn contract_catalog_digest() -> Result<medulla_types::contract::Digest256, Strin
 /// -- so a policy change moves the identity and conflicts a reused idempotency
 /// key, which is what RF-RULING-004 means by "a changed policy conflicts".
 pub fn effective_policy_digest(
-    method: &medulla_types::contract::MethodId,
+    method: &medulla_types_contract::contract::MethodId,
     operations: &[MutationOperation],
-) -> Result<medulla_types::contract::Digest256, String> {
-    let mut folded = medulla_types::contract::Digest256::framed(
+) -> Result<medulla_types_contract::contract::Digest256, String> {
+    let mut folded = medulla_types_contract::contract::Digest256::framed(
         b"eg/effective-policy-methods/v1",
         &[method.as_str().as_bytes()],
     )?;
     for operation in operations {
         let policy = medulla_capabilities::policy(&operation.method);
-        folded = medulla_types::contract::Digest256::framed(
+        folded = medulla_types_contract::contract::Digest256::framed(
             b"eg/effective-policy-method/v1",
             &[
                 folded.as_bytes(),
@@ -762,7 +762,7 @@ pub fn effective_policy_digest(
             ],
         )?;
     }
-    medulla_types::contract::Digest256::framed(
+    medulla_types_contract::contract::Digest256::framed(
         b"eg/effective-policy/v1",
         &[
             policy_revision().as_bytes(),

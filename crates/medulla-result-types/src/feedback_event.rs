@@ -97,7 +97,7 @@ impl RetrievalFeedback {
     /// feedbacks of equal weight are two nodes.
     pub fn node_id(&self) -> Result<String, String> {
         let at = self.at.to_be_bytes();
-        let digest = medulla_types::contract::Digest256::framed(
+        let digest = medulla_types_contract::contract::Digest256::framed(
             b"eg/retrieval-feedback/v1",
             &[
                 self.tenant.as_bytes(),

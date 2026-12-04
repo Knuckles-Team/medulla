@@ -14,6 +14,7 @@ name = "medulla_decision_stats_records"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-numeric = { path = "../medulla-numeric" }
 medulla-ann = { path = "../medulla-ann" }
 rand_chacha = "0.3"

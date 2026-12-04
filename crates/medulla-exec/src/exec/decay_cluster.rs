@@ -7,7 +7,7 @@
 //! the program returns no partial rows.
 
 use medulla_mining::mining::cluster::{cluster, Algorithm};
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 use super::PlanCtx;
 use crate::rowset::{Row, RowSet};

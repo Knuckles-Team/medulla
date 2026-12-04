@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 
 use medulla_decision_statistical_types::decision::codes::PREFERENCE_NOT_LEGAL;
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::decision::knob_families::route::cost_tie_epsilon_micros,
     medulla_decision_policy_types::decision::knob_families::route::fast_path_max_tokens,

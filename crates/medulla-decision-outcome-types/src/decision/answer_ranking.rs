@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 use medulla_query_types::solve_scalar::digest_text;
 use {
@@ -81,7 +81,7 @@ pub enum AnswerRankingRefusal {
 impl medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal
     for AnswerRankingRefusal
 {
-    fn code(&self) -> medulla_types::refusal_code::RefusalCode {
+    fn code(&self) -> medulla_types_contract::refusal_code::RefusalCode {
         use medulla_decision_statistical_types::decision::codes;
         match self {
             Self::VerifierNamed { .. } => codes::ANSWER_RANKING_VERIFIER_NAMED,

@@ -29,7 +29,7 @@ use medulla_graph_core::graph::GraphView;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::read_pointer;
 use medulla_persistence_records::decision_jobs::{decode_artifact, receipt_key, record_key};
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use medulla_work_types::orchestration::improvement::{AdoptedHarness, HarnessContrast};
 use {
     medulla_decision_policy_types::decision::held_out::DefinitionKind,

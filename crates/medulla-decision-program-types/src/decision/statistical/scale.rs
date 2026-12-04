@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Text parameter: the graph whose `Scale*` nodes hold the authority.
 pub const PARAM_GRAPH: &str = "graph";

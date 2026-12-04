@@ -4,7 +4,7 @@
 //! [`GapStatus::apply`] is the one transition function and `GapView.status` is the one
 //! persisted field it writes. No state is terminal: new evidence reopens a closed Gap.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, StateMachineApply, TransitionRefused,
 };
 
@@ -134,7 +134,7 @@ impl StateMachineApply for GapStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-ORCH-VOCAB-R815.4
     #[test]

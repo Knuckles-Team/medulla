@@ -390,7 +390,7 @@ impl ApprovedSourceQuery {
 }
 
 fn digest_of(domain: &[u8], fields: &[&[u8]]) -> Result<String, SourceQueryError> {
-    medulla_types::contract::Digest256::framed(domain, fields)
+    medulla_types_contract::contract::Digest256::framed(domain, fields)
         .map(|digest| digest.to_hex())
         .map_err(|_| SourceQueryError::InvalidQuery)
 }

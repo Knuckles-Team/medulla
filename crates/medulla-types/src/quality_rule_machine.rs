@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -95,7 +95,7 @@ impl RuleStateKind {
                 machine: QUALITY_RULE_MACHINE.name.to_string(),
                 from: self.stored().to_string(),
                 event: format!("to:{}", to.stored()),
-                reason: crate::transition_refused::TransitionRefusalReason::IllegalTransition,
+                reason: medulla_types_contract::transition_refused::TransitionRefusalReason::IllegalTransition,
             }),
         }
     }
@@ -109,7 +109,7 @@ impl RuleStateKind {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-DATAPLAT-VOCAB-R009.6
     #[test]

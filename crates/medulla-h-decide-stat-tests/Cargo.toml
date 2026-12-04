@@ -14,6 +14,7 @@ name = "medulla_h_decide_stat_tests"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 hex = "0.4"
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }

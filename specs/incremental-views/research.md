@@ -65,7 +65,7 @@ Each entry states a decision, its rationale and the alternatives considered. All
 
 ### D9. Refusal codes
 
-- Finding: the wire refusal vocabulary is the closed enum `ServerErrorCode` (`crates/medulla-types/src/contract/server_error_code.rs:8`). MEDULLA-ENGINE-PARITY-R014.1 and MEDULLA-FEDERATED-QUERY-R708.4 already add their codes there.
+- Finding: the wire refusal vocabulary is the closed enum `ServerErrorCode` (`crates/medulla-types-contract/src/contract/server_error_code.rs:8`). MEDULLA-ENGINE-PARITY-R014.1 and MEDULLA-FEDERATED-QUERY-R708.4 already add their codes there.
 - Decision: every new code of this spec is a `ServerErrorCode` variant. The decision refusal taxonomy MEDULLA-DECISION-ENGINE-R010.100 covers decision outcomes only.
 
 ### D10. No new served method

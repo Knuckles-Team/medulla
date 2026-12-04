@@ -7,7 +7,7 @@ use std::sync::atomic::AtomicBool;
 
 use medulla_catalog_types::connector_pack::{ConnectorPackIndex, PackAnnotations, PackEntryKind};
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
-use medulla_types::contract::ResourceId;
+use medulla_types_contract::contract::ResourceId;
 
 use super::{bind, build_pack, head_of, imported, tool, Content, Served, ADMIN, TENANT};
 use crate::connector_pack_projection::worker::sweep;

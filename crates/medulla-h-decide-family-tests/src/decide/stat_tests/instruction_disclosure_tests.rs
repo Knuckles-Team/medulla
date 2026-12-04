@@ -94,7 +94,7 @@ fn disclosure_request(
         params.push(TypedParam {
             name: "occurred_triggers".to_string(),
             value: TypedValue::IriList(
-                medulla_types::contract::BoundedVec::new(
+                medulla_types_contract::contract::BoundedVec::new(
                     triggers.iter().map(|t| t.to_string()).collect(),
                 )
                 .unwrap(),
@@ -364,12 +364,12 @@ fn event_request(
         "runtime_refinement"
     };
     request.candidates = CandidateSource::Declared {
-        options: medulla_types::contract::BoundedVec::new(vec![DeclaredOption {
+        options: medulla_types_contract::contract::BoundedVec::new(vec![DeclaredOption {
             option_id: SET.to_string(),
-            classification: medulla_types::contract::BoundedVec::new(vec![class.to_string()])
+            classification: medulla_types_contract::contract::BoundedVec::new(vec![class.to_string()])
                 .unwrap(),
-            numbers: medulla_types::contract::BoundedVec::default(),
-            texts: medulla_types::contract::BoundedVec::new(
+            numbers: medulla_types_contract::contract::BoundedVec::default(),
+            texts: medulla_types_contract::contract::BoundedVec::new(
                 instructions
                     .map(|body| {
                         vec![DeclaredText {

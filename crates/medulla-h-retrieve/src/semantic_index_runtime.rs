@@ -257,8 +257,8 @@ fn semantic_server_secrets() -> &'static ([u8; 32], [u8; 32]) {
     static SECRETS: std::sync::OnceLock<([u8; 32], [u8; 32])> = std::sync::OnceLock::new();
     SECRETS.get_or_init(|| {
         (
-            *medulla_types::contract::Nonce::minted().as_bytes(),
-            *medulla_types::contract::Nonce::minted().as_bytes(),
+            *medulla_types_contract::contract::Nonce::minted().as_bytes(),
+            *medulla_types_contract::contract::Nonce::minted().as_bytes(),
         )
     })
 }

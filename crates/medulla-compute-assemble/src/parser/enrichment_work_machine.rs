@@ -6,7 +6,7 @@
 //! code that moves a stage, it returns the typed [`TransitionRefused`] for every pair the
 //! edge table does not list, and the last rung accepts no event.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -81,7 +81,7 @@ impl EnrichmentWorkStage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-INGEST-WORKER-R911.1
     #[test]

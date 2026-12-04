@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::{contract::BoundedVec, contract::Digest256};
+use medulla_types_contract::{contract::BoundedVec, contract::Digest256};
 
 /// Current schema of a [`RegisteredServerListPage`].
 ///

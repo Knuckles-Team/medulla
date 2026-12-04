@@ -168,7 +168,7 @@ mod forecast_served {
     use medulla_server_blob::blob::store::{ChunkStore, RedbChunkStore};
     use medulla_server_blob::blob::{BlobCursors, BlobStateExt};
     use medulla_source_types::source_ingestion::{SourceIngestionReceipt, SourceIngestionRequest};
-    use medulla_types::contract::{BoundedVec, Digest256, ResourceId};
+    use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
 
     use super::{common, test_support};
 
@@ -227,7 +227,7 @@ mod forecast_served {
             request_id: 1,
             principal: "bound-by-engine".to_string(),
             caller_principal: "bound-by-engine".to_string(),
-            attempt_nonce: medulla_types::contract::Nonce::from_bytes([0; 32]),
+            attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes([0; 32]),
             tenant_id: common::TEST_TENANT.to_string(),
             actor_scope: "bound-by-engine".to_string(),
             purpose_id: "bound-by-engine".to_string(),

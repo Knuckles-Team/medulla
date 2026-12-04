@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{StatisticalQuestion, TypedParam};
 use medulla_agent_types::agent_component::ComponentDependency;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// Format identity of an NL template body.
 pub const NL_TEMPLATE_SCHEMA_VERSION: u16 = 1;

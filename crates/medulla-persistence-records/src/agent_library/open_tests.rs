@@ -1,7 +1,7 @@
 //! Production owner-open acceptance for the ConnectorPack catalog.
 
 use super::*;
-use medulla_types::contract::ResourceId;
+use medulla_types_contract::contract::ResourceId;
 
 // spec: MEDULLA-DECISION-ENGINE-R073.3
 #[test]
@@ -82,7 +82,7 @@ fn production_open_refuses_each_genuine_predecessor_without_writing() {
 // spec: MEDULLA-DECISION-ENGINE-R172.5.1
 #[test]
 fn capability_reward_survives_reopen() {
-    use medulla_types::contract::{OpaqueId, TenantId};
+    use medulla_types_contract::contract::{OpaqueId, TenantId};
     use {
         medulla_decision_policy_types::decision::capability_designation::CapabilityReward,
         medulla_decision_policy_types::decision::capability_designation::Q32_ONE,
@@ -129,7 +129,7 @@ fn capability_reward_survives_reopen() {
 #[test]
 fn power_digests_follow_the_tenant_ledger_and_never_another_tenants() {
     use medulla_decision_policy_types::decision::capability_designation::CapabilityReward;
-    use medulla_types::contract::{OpaqueId, TenantId};
+    use medulla_types_contract::contract::{OpaqueId, TenantId};
     let dir = tempfile::tempdir().unwrap();
     let store = AgentLibraryStore::open(dir.path().to_str().unwrap()).unwrap();
     let (registry, empty) = store.power_digests("tenant-a", 1000).unwrap();

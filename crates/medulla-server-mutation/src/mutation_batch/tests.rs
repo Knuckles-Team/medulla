@@ -105,8 +105,8 @@ async fn authenticated_work_item_commit_carries_nonce_and_stable_key() {
     });
     let persistence: Arc<dyn PersistenceBackend> = probe.clone();
     let core = Arc::new(GraphCore::new());
-    let nonce = medulla_types::contract::Nonce::from_bytes([0x42; 32]);
-    let retry_nonce = medulla_types::contract::Nonce::from_bytes([0x43; 32]);
+    let nonce = medulla_types_contract::contract::Nonce::from_bytes([0x42; 32]);
+    let retry_nonce = medulla_types_contract::contract::Nonce::from_bytes([0x43; 32]);
     let stable_key = "signed-work-item-operation";
     let method = || Method::RenewWorkItemLease {
         tenant: "tenant:authenticated".into(),
@@ -1050,7 +1050,7 @@ fn owner_store_batch_names_the_serving_principal_and_carries_the_caller_actor() 
 #[cfg(feature = "redb")]
 fn compile_sql_source_dirty_batch(
     request_id: u64,
-    attempt_nonce: medulla_types::contract::Nonce,
+    attempt_nonce: medulla_types_contract::contract::Nonce,
     expected_version: u64,
 ) -> (Method, MutationBatch) {
     let method = Method::Sql {
@@ -1089,9 +1089,9 @@ fn sql_catalog_compile_declares_one_retry_stable_typed_source_dirty_intent() {
     use sha2::Digest as _;
 
     let (method, first) =
-        compile_sql_source_dirty_batch(11, medulla_types::contract::Nonce::from_bytes([11; 32]), 0);
+        compile_sql_source_dirty_batch(11, medulla_types_contract::contract::Nonce::from_bytes([11; 32]), 0);
     let (_, retry) =
-        compile_sql_source_dirty_batch(12, medulla_types::contract::Nonce::from_bytes([12; 32]), 1);
+        compile_sql_source_dirty_batch(12, medulla_types_contract::contract::Nonce::from_bytes([12; 32]), 1);
     let source_dirty = first
         .outbox
         .iter()
@@ -1180,7 +1180,7 @@ fn sql_source_rows_receipt_version_and_dirty_intent_commit_and_replay_atomically
         ),
         if_not_exists: false,
     });
-    let nonce = medulla_types::contract::Nonce::from_bytes([21; 32]);
+    let nonce = medulla_types_contract::contract::Nonce::from_bytes([21; 32]);
     let (_, first) = compile_sql_source_dirty_batch(21, nonce, 0);
     let committed = store.commit_txn_batch(&txn, &first, 21).unwrap();
     assert!(!committed.replayed);
@@ -1212,7 +1212,7 @@ fn sql_source_rows_receipt_version_and_dirty_intent_commit_and_replay_atomically
     assert!(error.contains("REPLAY_NONCE_CONSUMED"), "{error}");
 
     let (_, retry) =
-        compile_sql_source_dirty_batch(23, medulla_types::contract::Nonce::from_bytes([23; 32]), 1);
+        compile_sql_source_dirty_batch(23, medulla_types_contract::contract::Nonce::from_bytes([23; 32]), 1);
     let replayed = store.commit_txn_batch(&txn, &retry, 23).unwrap();
     assert!(replayed.replayed);
     assert_eq!(replayed.record.committed_version, dirty.committed_version);

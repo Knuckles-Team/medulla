@@ -10,7 +10,7 @@ use medulla_ingestion_types::ingest_rules::IngestRefusal;
 use medulla_ingestion_types::source_governance::{
     Classification, GovernanceReport, RecordGovernance,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// The payload member that carries a record's governance.
 pub const GOVERNANCE_MEMBER: &str = "_governance";

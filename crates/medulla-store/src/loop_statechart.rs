@@ -356,7 +356,7 @@ pub fn spec_proposal_statechart_def() -> StatechartDef {
 /// final. Any other event from a state is refused by the statechart handler
 /// as `STATECHART_NO_TRANSITION`. Pure and deterministic.
 pub fn agent_instance_statechart_def() -> StatechartDef {
-    use medulla_types::transition_refused::{MachineEvent, MachineState};
+    use medulla_types_contract::transition_refused::{MachineEvent, MachineState};
     use medulla_work_types::orchestration::agent_lifecycle_machine::AGENT_LIFECYCLE_MACHINE as MACHINE;
     use medulla_work_types::orchestration::org::AGENT_INSTANCE_CHART;
     StatechartDef {
@@ -394,11 +394,11 @@ pub fn agent_instance_statechart_def() -> StatechartDef {
 /// per edge, its initial state and its terminal states. Pure and deterministic.
 fn machine_statechart_def<S, E, G>(
     name: &str,
-    machine: &medulla_types::transition_refused::MachineDef<S, E, G>,
+    machine: &medulla_types_contract::transition_refused::MachineDef<S, E, G>,
 ) -> StatechartDef
 where
-    S: medulla_types::transition_refused::MachineState,
-    E: medulla_types::transition_refused::MachineEvent,
+    S: medulla_types_contract::transition_refused::MachineState,
+    E: medulla_types_contract::transition_refused::MachineEvent,
     G: 'static,
 {
     StatechartDef {
@@ -472,7 +472,7 @@ mod tests {
     // spec: MEDULLA-ORCH-VOCAB-R815.2
     #[test]
     fn agent_instance_chart_matches_the_edge_table() {
-        use medulla_types::transition_refused::{MachineEvent, MachineState};
+        use medulla_types_contract::transition_refused::{MachineEvent, MachineState};
         use medulla_work_types::orchestration::agent_lifecycle_machine::AGENT_LIFECYCLE_MACHINE;
         let chart = agent_instance_statechart_def();
         assert!(validate(&chart).is_ok(), "the chart is well formed");
@@ -1011,7 +1011,7 @@ mod tests {
     #[test]
     fn flag_chart_matches_the_edge_table() {
         use medulla_decision_knowledge_flag::knowledge_flag::KNOWLEDGE_FLAG_MACHINE;
-        use medulla_types::transition_refused::{MachineEvent, MachineState};
+        use medulla_types_contract::transition_refused::{MachineEvent, MachineState};
         let chart = flag_statechart_def();
         assert!(validate(&chart).is_ok(), "the chart is well formed");
         assert_eq!(chart, flag_statechart_def(), "deterministic");
@@ -1039,7 +1039,7 @@ mod tests {
     // spec: MEDULLA-DECISION-ENGINE-R710.2
     #[test]
     fn friction_machine_allows_only_the_listed_moves() {
-        use medulla_types::transition_refused::{MachineEvent, MachineState};
+        use medulla_types_contract::transition_refused::{MachineEvent, MachineState};
         use {
             medulla_decision_friction::friction::FrictionState,
             medulla_decision_friction::friction::FRICTION_MACHINE,

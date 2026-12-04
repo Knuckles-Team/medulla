@@ -10,7 +10,7 @@
 //! Pure data and decisions; the served handler reads the stored record, calls
 //! [`handle_deploy_record_put`] and writes the one node.
 
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use medulla_types::tenant_cursor::CursorFamily;
 use serde::{Deserialize, Serialize};
 

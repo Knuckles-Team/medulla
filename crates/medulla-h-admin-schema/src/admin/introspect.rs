@@ -11,7 +11,7 @@
 
 use medulla_observe::registry::tasks::{file_line, ProgressCursor, TaskRow};
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
-use medulla_types::introspect::{IntrospectPage, IntrospectSection};
+use medulla_types_contract::introspect::{IntrospectPage, IntrospectSection};
 use serde_json::{json, Value};
 
 /// The default page size.
@@ -153,7 +153,7 @@ fn task_json(row: &TaskRow) -> Value {
         "name": row.name,
         "owner": row.owner,
         "kind": format!("{:?}", row.kind),
-        "state": medulla_types::transition_refused::MachineState::stored(row.state),
+        "state": medulla_types_contract::transition_refused::MachineState::stored(row.state),
         "failure": row.failure.as_ref().map(|failure| failure.code()),
         "cursor": cursor,
         "last_progress_unix_ms": row.last_progress_unix_ms,
@@ -175,7 +175,7 @@ fn readiness_page(limit: usize, cursor: Option<&str>) -> IntrospectPage {
         |row| {
             json!({
                 "graph": row.graph,
-                "state": medulla_types::transition_refused::MachineState::stored(row.state),
+                "state": medulla_types_contract::transition_refused::MachineState::stored(row.state),
                 "reason_code": row.reason.as_ref().map(|reason| reason.code.as_str()),
                 "reason_task": row.reason.as_ref().and_then(|reason| reason.task.as_deref()),
                 "reason_detail": row.reason.as_ref().map(|reason| reason.detail.as_str()),
@@ -424,7 +424,7 @@ fn requests_page(limit: usize, cursor: Option<&str>) -> Result<IntrospectPage, S
                 "method": row.method,
                 "graph": row.graph,
                 "principal_ref": row.principal_ref,
-                "phase": medulla_types::transition_refused::MachineState::stored(row.phase),
+                "phase": medulla_types_contract::transition_refused::MachineState::stored(row.phase),
                 "age_ms": row.age_ms,
                 "waiting_for": row.waiting_for,
             })

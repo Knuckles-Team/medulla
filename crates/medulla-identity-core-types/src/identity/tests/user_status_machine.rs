@@ -1,7 +1,7 @@
 //! MEDULLA-IDENTITY-R721.1 — the user status machine: one test per edge and refusal.
 
 use crate::identity::model::{UserStatus, UserStatusEvent, USER_STATUS_MACHINE};
-use medulla_types::transition_refused::{MachineState, TransitionRefusalReason};
+use medulla_types_contract::transition_refused::{MachineState, TransitionRefusalReason};
 
 fn edge_case(id: &str, from: UserStatus, event: UserStatusEvent, to: UserStatus) {
     let edge = USER_STATUS_MACHINE

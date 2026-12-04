@@ -33,8 +33,8 @@ use medulla_protocol_types::result_contract::ingestion::{
     DashboardAssetRevoke, DashboardAssetSave, DashboardAssetShare,
 };
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::ServerErrorCode;
-use medulla_types::dashboard::{
+use medulla_types_contract::contract::ServerErrorCode;
+use medulla_types_contract::dashboard::{
     dashboard_node_id, dashboard_retention_days, dashboard_revision_node_id, DashboardAssetOp,
     DashboardGrant, DashboardReceipt, DASHBOARD_REVISION_LABEL,
 };
@@ -328,7 +328,7 @@ async fn save_dashboard(
     target: &GraphTarget<'_>,
     caller: &Caller<'_>,
     id: &str,
-    body: medulla_types::dashboard::DashboardBody,
+    body: medulla_types_contract::dashboard::DashboardBody,
     read_revision: u64,
     now_ms: u64,
 ) -> Result<DashboardReceipt, String> {

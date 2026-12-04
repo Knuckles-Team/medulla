@@ -12,6 +12,7 @@ name = "medulla_mutation_types"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 serde_bytes = "0.11.19"
 medulla-types = { path = "../medulla-types" }
 medulla-query-types = { path = "../medulla-query-types", features = ["query"] }

@@ -16,7 +16,7 @@ use medulla_decision_types::decision::statistical::feedback::{
     feedback_key, feedback_prefix, FeedbackEvent, StoredFeedback, FEEDBACK_EVIDENCE_MISMATCH,
     FEEDBACK_JOIN_INCOMPLETE, FEEDBACK_SOURCE_STALE, KNOBS,
 };
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_support::invalid_parameter as invalid;

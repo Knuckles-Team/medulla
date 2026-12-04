@@ -320,7 +320,7 @@ mod current_snapshot_schema_tests {
                 // Keep the synthetic fresh and replay receipts byte-identical;
                 // production compilation mints this nonce once per attempt,
                 // while this fixture builds both views of one stored receipt.
-                attempt_nonce: Some(medulla_types::contract::Nonce::from_bytes([7; 32])),
+                attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes([7; 32])),
                 principal: Some("receipt-test-principal"),
                 tenant: "receipt-tenant",
                 graph: "receipt-graph",

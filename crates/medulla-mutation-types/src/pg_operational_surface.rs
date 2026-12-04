@@ -252,7 +252,7 @@ impl PgCompatibilityMatrix {
             parts.push(entry.kind.word().as_bytes());
             parts.push(entry.state.word().as_bytes());
         }
-        medulla_types::contract::Digest256::framed(b"eg/pg-compat-matrix/v1", &parts)
+        medulla_types_contract::contract::Digest256::framed(b"eg/pg-compat-matrix/v1", &parts)
             .expect("a framed digest over the bounded form table")
             .to_hex()
     }

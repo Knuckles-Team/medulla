@@ -12,7 +12,7 @@ use medulla_catalog_types::{
 };
 use medulla_graph_core::graph::GraphSchemaSources;
 use medulla_rdf::oxrdf::{BlankNode, Graph, NamedOrBlankNode, Term, Triple};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// Maximum number of triples emitted by one seed part parser.
 pub const MAX_SEED_TRIPLES: usize = 50_000;

@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use medulla_enrich::fingerprint::{fingerprint, StructuralFingerprint};
 use medulla_enrich::Id;
 use medulla_protocol_types::protocol::Method;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 use super::{add_node, Row};
 

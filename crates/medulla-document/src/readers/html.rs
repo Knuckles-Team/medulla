@@ -1,7 +1,7 @@
 //! `text/html`: markup stripped to text, fragments over the extracted text.
 
 use medulla_modality::artifact::ModalityKind;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 use super::{build_fragments, cut_units, ReaderLimits, READER_CORRUPT};
 use crate::fragment::{Fragment, Reader, ReaderError};

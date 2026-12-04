@@ -18,7 +18,7 @@ use medulla_decision_types::{
     decision::statistical::log::FidelityCounts, decision::statistical::log::OptionAggregate,
     decision::statistical::log::StoredEvaluation,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
 
 use super::quant::q32;

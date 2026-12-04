@@ -27,7 +27,7 @@
 
 use medulla_mutation_types::mutation::MutationReceipt;
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use redb::{TableDefinition, TableHandle};
 use serde::{Deserialize, Serialize};
 

@@ -12,6 +12,7 @@ name = "medulla_server_router_arms"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-observe = { path = "../medulla-observe" }
 medulla-version = { path = "../medulla-version" }
 medulla-h-retrieve = { path = "../medulla-h-retrieve" }

@@ -935,7 +935,7 @@ pub(super) const NOT_YET_AUDITED: &[(&str, &str)] = &[
 mod read_only_ops_tests {
     use super::READ_ONLY_OPS;
     use medulla_catalog_types::graph_schema::{DiffTarget, GraphSchemaOp};
-    use medulla_types::contract::ResourceId;
+    use medulla_types_contract::contract::ResourceId;
 
     // spec: MEDULLA-TYPED-PACKS-R804.3
     #[test]

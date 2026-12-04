@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::transition_refused::TransitionRefused;
+use medulla_types_contract::transition_refused::TransitionRefused;
 
 /// One stage of a paper's ingest pipeline, in pipeline order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

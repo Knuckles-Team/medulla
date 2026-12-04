@@ -6,7 +6,7 @@ use medulla_query_types::wire::{EdgeDir, LayerWeight, Op, PropagateModel, RiskHi
 use super::Parser;
 use crate::diag::UqlError;
 use crate::lexer::Tok;
-use medulla_types::contract::UqlCode;
+use medulla_types_contract::contract::UqlCode;
 
 /// `PROPAGATE` without `HOPS`.
 const PROPAGATE_DEFAULT_HOPS: usize = 8;
@@ -223,7 +223,7 @@ mod tests {
     use medulla_query_types::wire::{uql_op, LayerWeight, Op};
 
     use crate::parse;
-    use medulla_types::contract::UqlCode;
+    use medulla_types_contract::contract::UqlCode;
 
     const HISTORY: &str = "RISK HISTORY 'deploys' WINDOW 1700000000000 TO 1702592000000 \
                            LAYERS ('service' 1, 'os' 0.5, 'hardware' 0.25)";

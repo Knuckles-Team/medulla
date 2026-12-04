@@ -7,7 +7,7 @@
 use medulla_decision_stats::decision::ladder::LadderResult;
 use medulla_decision_types::decision::record::AbstainReason;
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind,
     medulla_decision_types::decision::statistical::DecideRequest,

@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// The refusal code for a rule version this engine does not know.
 pub const RULE_VERSION_UNKNOWN: &str = "RULE_VERSION_UNKNOWN";

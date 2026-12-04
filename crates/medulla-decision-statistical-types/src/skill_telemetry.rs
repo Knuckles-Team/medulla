@@ -8,8 +8,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::Digest256;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::Digest256;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// The graph class of an invocation node (vocabulary R817).
 pub const SKILL_INVOCATION_CLASS: &str = "SkillInvocation";

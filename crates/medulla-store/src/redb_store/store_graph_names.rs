@@ -73,7 +73,7 @@ pub fn fixture_operation_envelope(
     request_id: u64,
     idempotency_key: &str,
 ) -> medulla_protocol_types::mutation_batch::MutationEnvelope {
-    let method = medulla_types::contract::MethodId::new(
+    let method = medulla_types_contract::contract::MethodId::new(
         medulla_protocol_types::mutation_batch::BATCH_COMPILED_METHODS,
     )
     .expect("the reserved batch method id is canonical");
@@ -84,15 +84,15 @@ pub fn fixture_operation_envelope(
             serving_principal: actor,
             request_id,
             idempotency_key,
-            nonce: medulla_types::contract::Nonce::minted(),
+            nonce: medulla_types_contract::contract::Nonce::minted(),
             now_ms: 0,
         },
         medulla_protocol_types::mutation_batch::CompiledOperation {
             method_schema_id: medulla_protocol_types::mutation_batch::method_schema_id(&method)
                 .expect("a reserved batch method has a derived schema id"),
             method,
-            method_schema_digest: medulla_types::contract::Digest256::from_bytes([0_u8; 32]),
-            canonical_payload_digest: medulla_types::contract::Digest256::from_bytes([1_u8; 32]),
+            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
+            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]),
         },
     )
     .expect("a fixture scope mints a valid operation envelope")

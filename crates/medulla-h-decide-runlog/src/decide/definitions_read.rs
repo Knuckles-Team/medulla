@@ -6,7 +6,7 @@
 
 use medulla_decision_types::decision::request::PromptAssignment;
 use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use medulla_work_types::orchestration::definitions::{
     DefinitionRefusal, PatternPrecondition, PromptTemplate, TemplateSlot, WorkflowPattern,
 };

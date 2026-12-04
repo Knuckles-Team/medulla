@@ -8,7 +8,7 @@ use medulla_decision_types::decision::trace_fix_binding::{
     RevisionReceipt, REFUSALS,
 };
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_types::contract::{Digest256, OpaqueId};
+use medulla_types_contract::contract::{Digest256, OpaqueId};
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_types::decision::record::ResolutionKind,

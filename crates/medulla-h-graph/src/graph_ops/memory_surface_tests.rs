@@ -5,7 +5,7 @@
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_mutation::mutation::is_gateway_routed;
-use medulla_types::contract::{ResourceId, TenantId};
+use medulla_types_contract::contract::{ResourceId, TenantId};
 use medulla_work_types::memory::{
     MediaAttachment, MemoryExportRequest, MemoryKind, MemoryRecallRequest, MemoryRecord,
     MemoryRememberRequest, MemoryTier, MEMORY_RECORD_SCHEMA_VERSION,

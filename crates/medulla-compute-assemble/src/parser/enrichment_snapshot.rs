@@ -76,7 +76,7 @@ fn bounded_id(value: &str) -> bool {
 }
 
 fn sha256_hex(value: &str) -> bool {
-    medulla_types::contract::Digest256::parse(value).is_ok()
+    medulla_types_contract::contract::Digest256::parse(value).is_ok()
 }
 
 fn valid_candidate(unit: &EligibleUnit) -> bool {

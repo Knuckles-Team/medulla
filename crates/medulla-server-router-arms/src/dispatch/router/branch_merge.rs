@@ -69,7 +69,7 @@ pub async fn handle_branch_merge(
             req.id,
             format!(
                 "{}: branch merge refused",
-                medulla_types::contract::ServerErrorCode::MergeTargetStale.as_str()
+                medulla_types_contract::contract::ServerErrorCode::MergeTargetStale.as_str()
             ),
         ),
         Err(MergeCommitError::Head(HeadMoveError::Store(detail))) => Response::err(req.id, detail),

@@ -674,7 +674,7 @@ mod eh316_eh319_slim_profile_tests {
                 request: FleetDiscoveryRecordRequest {
                     server_name: "github".to_string(),
                     scope: DiscoveryScope::TenantLocal,
-                    connector: medulla_types::contract::ResourceId::new("github").unwrap(),
+                    connector: medulla_types_contract::contract::ResourceId::new("github").unwrap(),
                     outcome: DiscoveryOutcome::Reachable,
                     counts: DiscoveryCounts::default(),
                     expected_revision: None,

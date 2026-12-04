@@ -14,7 +14,7 @@ use medulla_protocol_types::protocol::{Method, Response};
 use medulla_server_api::knob_config;
 use medulla_server_api::state::TextEmbedderOverride;
 use medulla_server_ops::api::query_txn::query_support::{HASH_ENCODER_ID, TEXT_ENCODER_REVISION};
-use medulla_types::bookmark_query::{
+use medulla_types_contract::bookmark_query::{
     BookmarkEdge, BookmarkQueryLimitPolicy, BookmarkRelationsRequest, BookmarkRelationsResult,
     BookmarkSearchResult, BookmarkSemanticSearchRequest,
 };

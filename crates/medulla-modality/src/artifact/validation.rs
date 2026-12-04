@@ -53,7 +53,7 @@ fn valid_address(address: &EvidenceAddress) -> bool {
             width,
             height,
             ..
-        } => medulla_types::contract::valid_evidence_region(*x, *y, *width, *height),
+        } => medulla_types_contract::contract::valid_evidence_region(*x, *y, *width, *height),
         EvidenceAddress::Point { x, y } => x.is_finite() && y.is_finite(),
         EvidenceAddress::RowVersion { .. } | EvidenceAddress::TraceSpan { .. } => true,
     }

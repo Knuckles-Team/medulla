@@ -9,7 +9,7 @@ use medulla_protocol_types::protocol::GraphType;
 use medulla_server_api::state::ServerState;
 use medulla_server_api::walkthrough_readers::{BlobReader, RepositoryIndexReader};
 use medulla_server_blob::blob::BlobStateExt;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use tokio::sync::RwLock;
 
 const TENANT_A: &str = "tenant-a";

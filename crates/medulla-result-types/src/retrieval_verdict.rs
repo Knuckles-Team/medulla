@@ -38,7 +38,7 @@ pub const RETRIEVAL_STATE_INVALID: &str = "RETRIEVAL_STATE_INVALID";
 /// A contract field is missing, out of bounds or inconsistent.
 pub const RETRIEVAL_CONTRACT_INVALID: &str = "RETRIEVAL_CONTRACT_INVALID";
 
-medulla_types::closed_error_codes! {
+medulla_types_contract::closed_error_codes! {
     /// Every typed refusal `Method::RetrievalRound` can answer with; the engine's error
     /// registry declares these so a refusal keeps its code on the wire.
     pub enum RetrievalErrorCode {

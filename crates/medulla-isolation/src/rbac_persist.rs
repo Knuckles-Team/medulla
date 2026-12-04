@@ -121,7 +121,7 @@ pub enum RbacPersistError {
     /// `RBAC_RESERVATION_UNKNOWN`: the transaction holds no reservation.
     ReservationUnknown(String),
     /// The reservation or grant lifecycle machine refused the decision.
-    Machine(medulla_types::transition_refused::TransitionRefused),
+    Machine(medulla_types_contract::transition_refused::TransitionRefused),
     /// `RBAC_LAYOUT_OUTDATED`: the file is a predecessor layout; an operator upgrade is required.
     LayoutOutdated(String),
     /// `RBAC_UPGRADE_SOURCE_CHANGED`: the file changed after its inspection.

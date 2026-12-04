@@ -16,7 +16,7 @@ use medulla_source_types::ingest_job::{
     IngestJobError, IngestQueueDepthReport, IngestQueueDepthRow, IngestRetryPolicy,
     INGEST_TASK_PAYLOAD_MAX_BYTES,
 };
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 /// One refusal of a served `IngestEnqueue`. Every refusal changes no state.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -14,7 +14,7 @@ use medulla_mutation_types::branch::{
     branch_commit_id, Branch, BranchCommit, BranchMutationRefusal, BranchRef,
 };
 use medulla_source_types::source_path_grant::PathGrant;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use redb::{ReadableTable, ReadableTableMetadata};
 
 /// The owner file name under the persist dir.

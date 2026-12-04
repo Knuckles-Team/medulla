@@ -33,7 +33,7 @@ use medulla_table_store::tables::matview_incremental::{
     EquiJoin, ExactAgg, IncrementalViewProgram, RowExpr, ViewOutput,
 };
 use medulla_tables::schema::ColumnType;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use serde_json::Value;
 
 /// The first construct of a view's defining query that keeps it from being maintained

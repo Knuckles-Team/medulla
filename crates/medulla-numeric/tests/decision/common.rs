@@ -1,7 +1,7 @@
 //! Fixtures shared by the decision tests.
 
 use medulla_query_types::solve_scalar::Scalar;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
 use {
     medulla_decision_policy_types::decision::statistical::dataset::ItemLabel,

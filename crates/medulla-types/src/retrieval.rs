@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// The receipt of one document encoding: every chunk, the single stored vector and
 /// the policy and generation they were published under. It is stored beside the

@@ -320,7 +320,7 @@ fn classification_is_cached_by_ontology_digest() {
     );
 
     // A failed classification is not cached.
-    let failing = medulla_types::contract::Digest256::sha256(b"failing");
+    let failing = medulla_types_contract::contract::Digest256::sha256(b"failing");
     assert!(cache
         .get_or_classify(failing, || Err("no".to_string()))
         .is_err());
@@ -329,7 +329,7 @@ fn classification_is_cached_by_ontology_digest() {
 
     // Bounded: sixteen newer identities evict the least recently used one.
     for index in 0..16u8 {
-        let key = medulla_types::contract::Digest256::sha256(&[index]);
+        let key = medulla_types_contract::contract::Digest256::sha256(&[index]);
         cache.get_or_classify(key, fresh).unwrap();
     }
     let before = cache.classifications();

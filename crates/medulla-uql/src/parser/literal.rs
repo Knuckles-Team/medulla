@@ -12,7 +12,7 @@ use medulla_query_types::wire::{PredLiteral, UqlParam};
 use super::Parser;
 use crate::diag::UqlError;
 use crate::lexer::Tok;
-use medulla_types::contract::UqlCode;
+use medulla_types_contract::contract::UqlCode;
 
 /// A literal-position expectation, for parameter type errors.
 #[derive(Clone, Copy)]

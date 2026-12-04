@@ -72,7 +72,7 @@ impl DispatchApi for DispatchSeam {
         Result<
             (
                 u64,
-                medulla_types::contract::Digest256,
+                medulla_types_contract::contract::Digest256,
                 medulla_protocol_types::result_contract::cluster::RegisteredServerView,
             ),
             String,
@@ -468,7 +468,7 @@ pub async fn ensure_internal_global_graph(
         )
         .await;
     }
-    let create_identity = medulla_types::contract::Digest256::framed(
+    let create_identity = medulla_types_contract::contract::Digest256::framed(
         b"eg/internal-graph-lifecycle/v1",
         &[idempotency_key.as_bytes(), graph_name.as_bytes()],
     )?;

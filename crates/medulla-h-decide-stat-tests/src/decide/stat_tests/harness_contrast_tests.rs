@@ -15,7 +15,7 @@ use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_types::decision::harness_contrast::HarnessContrastAbstainReason;
 #[cfg(test)]
 use medulla_decision_types::decision::statistical::StatisticalOutcome;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
     medulla_decision_program_types::decision::statistical::features::FEATURE_SCHEMA_VERSION,

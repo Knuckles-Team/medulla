@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::TopologyCaps;
 use super::TopologyPlan;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// A slot width above the width cap.
 pub const TOPOLOGY_WIDTH_EXCEEDS_CAP: RefusalCode = RefusalCode::new("TOPOLOGY_WIDTH_EXCEEDS_CAP");

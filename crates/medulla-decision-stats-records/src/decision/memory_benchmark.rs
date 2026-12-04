@@ -10,8 +10,8 @@
 
 use std::collections::BTreeSet;
 
-use medulla_types::contract::Digest256;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::Digest256;
+use medulla_types_contract::refusal_code::RefusalCode;
 use unicode_normalization::UnicodeNormalization;
 use {
     medulla_decision_statistical_types::decision::memory_benchmark::BenchmarkKnobs,

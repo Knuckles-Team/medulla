@@ -74,6 +74,7 @@ motif = ["dep:rustfft"]
 evaluate = []
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 # The one engine release version (`KERNEL_REVISION` reports it).
 medulla-version = { path = "../medulla-version" }
 # arrays / reductions / element-wise / broadcasting — mature ndarray primitives.
@@ -151,7 +152,7 @@ medulla-decision-types = { path = "../medulla-decision-types", features = ["test
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-query-types = { path = "../medulla-query-types" }
 libc = "0.2"
-# Shared Decide-layer fixtures (`medulla_types::test_support::decision`).
+# Shared Decide-layer fixtures (`medulla_types_contract::test_support::decision`).
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 # The offline scorer-training example reads an FX-SYNTH gold corpus exported as
 # JSON (`examples/decision_scorer_train.rs`), and the pandas reference goldens

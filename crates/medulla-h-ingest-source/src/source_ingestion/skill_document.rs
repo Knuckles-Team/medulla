@@ -14,7 +14,7 @@ use medulla_ingestion_types::skill_plan::SkillCompilation;
 use medulla_protocol_types::protocol::Method;
 use medulla_source_types::source_ingestion::batch_kind::{SkillDocumentItem, MAX_SKILL_DOCUMENTS};
 use medulla_source_types::source_ingestion::SourceJson;
-use medulla_types::contract::{Digest256, ServerErrorCode};
+use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 
 /// The digest domain of a skill compilation node id.
 const SKILL_COMPILATION_DOMAIN: &[u8] = b"eg/skill-compilation/v1";

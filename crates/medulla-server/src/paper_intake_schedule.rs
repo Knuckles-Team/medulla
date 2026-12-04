@@ -17,7 +17,7 @@ use medulla_jobs::schedule_run::ScheduleBudget;
 use medulla_protocol_types::protocol::{Method, Request, ResultPayload};
 use medulla_server_api::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
-use medulla_types::schedule_machine::ScheduleState;
+use medulla_types_contract::schedule_machine::ScheduleState;
 use tokio::sync::RwLock;
 
 /// The service actor the registration runs under.

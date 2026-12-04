@@ -10,7 +10,7 @@ use medulla_core::ontology::edits::{
     edit_digest, revert, verify_chain, verify_head, EditDraft, EditRefusal,
 };
 use medulla_graph_core::graph::GraphCore;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Value};
 use {
     medulla_catalog_source_types::ontology_edit::EditKind,

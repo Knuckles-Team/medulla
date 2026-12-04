@@ -10,7 +10,7 @@ use medulla_catalog_types::{connector_pack::PackAnnotations, connector_pack::Pac
 use medulla_source_types::{
     source_ingestion::SourceIngestionRequest, source_ingestion::SourceJson,
 };
-use medulla_types::contract::{BoundedVec, ResourceId};
+use medulla_types_contract::contract::{BoundedVec, ResourceId};
 
 use super::{bind, build_pack, imported, tool, Content, Served, ADMIN, TENANT};
 use medulla_protocol_types::protocol::GraphType;

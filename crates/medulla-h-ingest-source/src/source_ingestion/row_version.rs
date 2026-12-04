@@ -8,7 +8,7 @@
 //! is consumed here and never mapped. Admission is O(1) per record plus one node read.
 
 use medulla_ingestion_types::ingest_rules::{check_row_version, IngestRefusal, RowVersionDecision};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// The payload member that carries a record's row version.
 pub const ROW_VERSION_MEMBER: &str = "_row_version";

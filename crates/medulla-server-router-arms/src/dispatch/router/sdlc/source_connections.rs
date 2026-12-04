@@ -22,7 +22,7 @@ use medulla_source_types::source_connection::{
     SourceConnection, SourceConnectionOp, SourceMapping, SourceMappingOp, SOURCE_CONNECTION_TYPE,
     SOURCE_MAPPING_TYPE,
 };
-use medulla_types::transition_refused::MachineState;
+use medulla_types_contract::transition_refused::MachineState;
 
 /// Most connection nodes one list reads.
 const MAX_CONNECTIONS_READ: usize = 100_000;

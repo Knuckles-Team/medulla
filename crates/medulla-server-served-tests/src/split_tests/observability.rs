@@ -13,8 +13,8 @@ use medulla_persistence::cold_offload::{lazy_open, DEFAULT_PRODUCTION_MAX_RESIDE
 use medulla_protocol_types::protocol::{GraphType, Method, Request, Response, ResultPayload};
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::Nonce;
-use medulla_types::introspect::{IntrospectPage, IntrospectSection};
+use medulla_types_contract::contract::Nonce;
+use medulla_types_contract::introspect::{IntrospectPage, IntrospectSection};
 use tokio::sync::RwLock;
 
 const TENANT: &str = "observe-tenant";
@@ -572,7 +572,7 @@ async fn health_names_the_blocking_graph_and_reason() {
         .graphs
         .iter()
         .any(|row| row.graph == degraded && row.reason_code.as_deref() == Some("NO_PROGRESS")));
-    assert!(readiness.blockers.len() <= medulla_types::readiness_report::MAX_HEALTH_BLOCKERS);
+    assert!(readiness.blockers.len() <= medulla_types_contract::readiness_report::MAX_HEALTH_BLOCKERS);
 
     // A graph that finished materializing no longer blocks.
     medulla_observe::readiness()
@@ -1397,14 +1397,14 @@ async fn previous_boot_report_is_queryable_after_restart() {
 }
 
 /// The report a `Profile` call answered.
-fn profile_report(label: &str, response: Response) -> medulla_types::introspect::ProfileReport {
+fn profile_report(label: &str, response: Response) -> medulla_types_contract::introspect::ProfileReport {
     decoded(label, response)
 }
 
 // spec: MEDULLA-OBSERVE-R010.1
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn profile_samples_the_spinning_worker() {
-    use medulla_types::introspect::ProfileKind;
+    use medulla_types_contract::introspect::ProfileKind;
     let served = Served::new().await;
     let profile = |kind, seconds| Method::Profile { kind, seconds };
 
@@ -1493,7 +1493,7 @@ async fn profile_samples_the_spinning_worker() {
 // spec: MEDULLA-OBSERVE-R010.1
 #[tokio::test(flavor = "multi_thread")]
 async fn observe_scopes_are_operator_only_at_the_dispatch_chokepoint() {
-    use medulla_types::introspect::ProfileKind;
+    use medulla_types_contract::introspect::ProfileKind;
     let served = Served::new().await;
     let profile = || Method::Profile {
         kind: ProfileKind::TaskDump,
@@ -1531,7 +1531,7 @@ async fn observe_scopes_are_operator_only_at_the_dispatch_chokepoint() {
 #[tokio::test(flavor = "multi_thread")]
 async fn task_dump_is_one_consistent_snapshot() {
     use medulla_observe::registry::tasks::{TaskKind, TaskSpec};
-    use medulla_types::introspect::ProfileKind;
+    use medulla_types_contract::introspect::ProfileKind;
     let served = Served::new().await;
     let dumped = medulla_observe::global().register(TaskSpec {
         name: "task-dump:served".to_string(),
@@ -1680,7 +1680,7 @@ async fn chaos_stalled_task_and_spinning_loop_are_named() {
                 .call(
                     "__commons__",
                     Method::Profile {
-                        kind: medulla_types::introspect::ProfileKind::Stacks,
+                        kind: medulla_types_contract::introspect::ProfileKind::Stacks,
                         seconds: 1,
                     },
                 )

@@ -1,6 +1,6 @@
 //! Binding of Agent Library mutation contexts to the verified request.
 
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 
 #[cfg(feature = "redb")]
 /// Bind a request-supplied Agent Library mutation context to the verified request: tenant,

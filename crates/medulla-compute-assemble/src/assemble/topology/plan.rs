@@ -10,7 +10,7 @@ use medulla_agent_types::agent_topology::TopologyPlan;
 use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
 use medulla_decision_statistical_types::decision::record::premise::PremiseProvenance;
 use medulla_decision_statistical_types::decision::record::premise::PremiseRef;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 use super::model::concurrent_amount;
 use super::tables::Choice;

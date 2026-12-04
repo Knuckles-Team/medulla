@@ -30,7 +30,7 @@ pub(crate) async fn handle_uql(
     text: String,
     params: UqlParams,
     prepare: bool,
-    foreign_executions: medulla_types::contract::BoundedVec<
+    foreign_executions: medulla_types_contract::contract::BoundedVec<
         medulla_catalog_types::foreign_read::ForeignReadExecutionRef,
         16,
     >,
@@ -836,7 +836,7 @@ mod served_tests {
 
 /// MEDULLA-FEDERATED-QUERY-R720.4: how many distinct plan ids a served program ran under.
 #[cfg(feature = "federation")]
-fn distinct_plan_ids(ids: &[medulla_types::contract::Digest256]) -> u32 {
+fn distinct_plan_ids(ids: &[medulla_types_contract::contract::Digest256]) -> u32 {
     let distinct: std::collections::BTreeSet<_> = ids.iter().copied().collect();
     u32::try_from(distinct.len()).unwrap_or(u32::MAX)
 }
@@ -845,7 +845,7 @@ fn distinct_plan_ids(ids: &[medulla_types::contract::Digest256]) -> u32 {
 /// the server-computed query digest, and no two share an `execution_id`.
 fn check_foreign_executions(
     executions: &[medulla_catalog_types::foreign_read::ForeignReadExecutionRef],
-    query_digest: &medulla_types::contract::Digest256,
+    query_digest: &medulla_types_contract::contract::Digest256,
 ) -> Result<(), String> {
     if executions
         .iter()
@@ -853,7 +853,7 @@ fn check_foreign_executions(
     {
         return Err(format!(
             "{}: query digest differs",
-            medulla_types::contract::ServerErrorCode::ForeignReadQueryMismatch
+            medulla_types_contract::contract::ServerErrorCode::ForeignReadQueryMismatch
         ));
     }
     let mut seen = std::collections::BTreeSet::new();
@@ -863,7 +863,7 @@ fn check_foreign_executions(
     {
         return Err(format!(
             "{}: two executions carry the same execution_id",
-            medulla_types::contract::ServerErrorCode::ForeignReadExecutionDuplicate
+            medulla_types_contract::contract::ServerErrorCode::ForeignReadExecutionDuplicate
         ));
     }
     Ok(())
@@ -873,7 +873,7 @@ fn check_foreign_executions(
 mod tests {
     use super::*;
     use medulla_catalog_types::foreign_read::ForeignReadExecutionRef;
-    use medulla_types::contract::Digest256;
+    use medulla_types_contract::contract::Digest256;
 
     fn execution(execution_id: u64, digest: Digest256) -> ForeignReadExecutionRef {
         ForeignReadExecutionRef {

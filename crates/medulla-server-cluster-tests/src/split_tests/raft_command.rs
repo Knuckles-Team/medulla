@@ -169,7 +169,7 @@ fn graph_request(
                 "batch",
             ),
             request_id: 7,
-            attempt_nonce: Some(medulla_types::contract::Nonce::from_bytes([3; 32])),
+            attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes([3; 32])),
             tenant_scope: medulla_server_api::batch_compile::opaque_coordinator_key(
                 "carrier-tenant",
                 "verified",
@@ -277,7 +277,7 @@ fn ordinary_graph_command_is_bound_to_request_group_and_authenticated_authority(
     wrong_nonce
         .bind_graph_command("cluster-test-key", 2)
         .unwrap();
-    wrong_nonce.mutation.attempt_nonce = Some(medulla_types::contract::Nonce::from_bytes([4; 32]));
+    wrong_nonce.mutation.attempt_nonce = Some(medulla_types_contract::contract::Nonce::from_bytes([4; 32]));
     assert!(wrong_nonce
         .validate_graph_command("cluster-test-key", 2)
         .is_err());
@@ -337,7 +337,7 @@ fn internal_graph_command_requires_the_typed_internal_authority() {
     let claimed = medulla_server_api::api::persistence::RaftMutationContext::from_verified_request(
         "caller-batch".to_string(),
         1,
-        Some(medulla_types::contract::Nonce::from_bytes([8; 32])),
+        Some(medulla_types_contract::contract::Nonce::from_bytes([8; 32])),
         &request.mutation.tenant_scope,
         request.mutation.principal_fingerprint.clone(),
         false,

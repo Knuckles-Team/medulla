@@ -55,11 +55,11 @@ fn every_refusal_has_a_distinct_code() {
         ClusterRefusal::InputNotFinite { row: 0, col: 0 },
         ClusterRefusal::MemoryBudget { need: 2, budget: 1 },
         ClusterRefusal::Cancelled,
-        ClusterRefusal::StateIllegal(medulla_types::transition_refused::TransitionRefused {
+        ClusterRefusal::StateIllegal(medulla_types_contract::transition_refused::TransitionRefused {
             machine: "ClusterRunMachine".into(),
             from: "seeding".into(),
             event: "BatchDrawn".into(),
-            reason: medulla_types::transition_refused::TransitionRefusalReason::IllegalTransition,
+            reason: medulla_types_contract::transition_refused::TransitionRefusalReason::IllegalTransition,
         }),
     ];
     let mut codes: Vec<_> = all.iter().map(ClusterRefusal::code).collect();

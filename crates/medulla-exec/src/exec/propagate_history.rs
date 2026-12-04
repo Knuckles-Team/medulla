@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, HashMap};
 use medulla_graph_core::graph::GraphView;
 use medulla_query_types::impact_risk::{Coverage, HistoricalRisk, NodeRisk};
 use medulla_query_types::wire::{EdgeDir, Op, Pred, RiskHistorySpec};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use petgraph::stable_graph::NodeIndex;
 
 use super::expand::{admitted_edges, EdgeFilter};

@@ -42,7 +42,7 @@ pub struct Invariant {
 }
 
 fn finding(
-    code: medulla_types::refusal_code::RefusalCode,
+    code: medulla_types_contract::refusal_code::RefusalCode,
     other: Option<String>,
 ) -> ContradictionFinding {
     ContradictionFinding {

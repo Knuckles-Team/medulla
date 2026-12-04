@@ -17,7 +17,7 @@ use medulla_protocol_types::result_contract::coordination::{
     HarnessEditCreate, HarnessEditGet, HarnessEditTransition,
 };
 use medulla_types::edit_machine::{EditEvent, EditStatus, StatusWriter, EDIT_MACHINE};
-use medulla_types::transition_refused::MachineState;
+use medulla_types_contract::transition_refused::MachineState;
 use medulla_work_types::harness_edit::{
     HarnessEditOp, HarnessEditRecord, HARNESS_EDIT_EXISTS, HARNESS_EDIT_STATUS_INVALID,
     HARNESS_EDIT_UNKNOWN,

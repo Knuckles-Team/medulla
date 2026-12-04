@@ -12,6 +12,7 @@ name = "medulla_source_types"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-types = { path = "../medulla-types" }

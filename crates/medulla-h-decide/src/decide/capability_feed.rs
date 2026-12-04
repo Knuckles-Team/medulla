@@ -41,7 +41,7 @@ use medulla_persistence_records::agent_component::AGENT_COMPONENT_OUTBOX_TOPIC;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_transaction::OutboxWrite;
 use medulla_transaction::{OutboxClaimBudget, OutboxRejectReason};
-use medulla_types::contract::{OpaqueId, TenantId};
+use medulla_types_contract::contract::{OpaqueId, TenantId};
 use tokio::sync::RwLock;
 use {
     medulla_decision_policy_types::decision::capability_designation::CapabilityRecord,

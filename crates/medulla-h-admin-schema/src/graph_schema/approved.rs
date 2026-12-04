@@ -418,7 +418,7 @@ impl ShadowIngestReport {
 
     fn digest(&self) -> String {
         let canonical = serde_json::to_string(self).unwrap_or_default();
-        medulla_types::contract::Digest256::sha256(canonical.as_bytes()).to_hex()
+        medulla_types_contract::contract::Digest256::sha256(canonical.as_bytes()).to_hex()
     }
 
     fn node_id(candidate_digest: &str) -> String {

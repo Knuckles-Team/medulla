@@ -20,7 +20,7 @@ use medulla_agent_types::{
 };
 use medulla_decision_statistical_types::decision::errors::DecisionErrorCode;
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::solve::Algorithm,
     medulla_decision_policy_types::solve::Certificate,

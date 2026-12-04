@@ -15,7 +15,7 @@ use medulla_decision_statistical_types::decision::statistical::errors::Statistic
 use medulla_decision_types::decision::jobs::OptimiserSpec;
 use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
 use medulla_decision_types::decision::statistical::scorer::OptionAttentionParams;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use rand_chacha::rand_core::{RngCore, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use {

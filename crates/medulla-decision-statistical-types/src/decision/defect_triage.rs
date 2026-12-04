@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::decision::record::outcome::refusal::DecisionRefusal;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Most owners a triage request names.
 pub const MAX_PATH_OWNERS: usize = 64;

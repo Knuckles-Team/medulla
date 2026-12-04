@@ -9,7 +9,7 @@ use medulla_modality::{
     ApplyOutcome, ArtifactBundle, GovernedModality, NativePredicate, NativeProductionProbe,
     OccurrenceId, OpaqueRef, ServedError, ServedIngest, ServedModalityRuntime, ServedPolicyScope,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 use crate::{DocumentData, DocumentDecoder, LexemeEncoder, NativeTextDecoder};
 

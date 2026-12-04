@@ -23,7 +23,7 @@ use medulla_catalog_types::{
     connector_pack::PackProducer, connector_pack::PackRef, connector_pack::PackSection,
     connector_pack::CONNECTOR_PACK_SCHEMA_VERSION,
 };
-use medulla_types::contract::{BoundedVec, Digest256, ResourceId};
+use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
 
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Response;
@@ -308,7 +308,7 @@ pub(in crate::admin) fn context(
         request_id: 1,
         principal: "bound-by-engine".to_string(),
         caller_principal: "bound-by-engine".to_string(),
-        attempt_nonce: medulla_types::contract::Nonce::from_bytes([0; 32]),
+        attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes([0; 32]),
         tenant_id: TENANT.to_string(),
         actor_scope: "bound-by-engine".to_string(),
         purpose_id: "bound-by-engine".to_string(),

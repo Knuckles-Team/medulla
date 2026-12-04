@@ -5,8 +5,8 @@ use medulla_jobs::schedule_run::{
     decide_window, usage_of, validate_group, RunUsage, ScheduleBudget, ScheduleRun, SkipReason,
     TickOutcome, WindowFacts, MAX_EXCLUSION_GROUP_CHARS, MAX_MIN_SPACING_S,
 };
-use medulla_types::schedule_machine::{ScheduleEvent, ScheduleState, SCHEDULE_MACHINE};
-use medulla_types::transition_refused::TransitionRefusalReason;
+use medulla_types_contract::schedule_machine::{ScheduleEvent, ScheduleState, SCHEDULE_MACHINE};
+use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
 const BUDGET: ScheduleBudget = ScheduleBudget {
     max_run_s: 10,

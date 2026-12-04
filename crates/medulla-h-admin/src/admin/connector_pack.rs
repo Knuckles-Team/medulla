@@ -228,7 +228,7 @@ async fn serve_import(
 /// body -- stays an error response, because it says retry or look elsewhere.
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn rejection_for(
-    pack_digest: medulla_types::contract::Digest256,
+    pack_digest: medulla_types_contract::contract::Digest256,
     error: String,
 ) -> Result<medulla_catalog_types::connector_pack::PackImportResult, String> {
     let (code, detail) = error.split_once(':').unwrap_or((error.as_str(), ""));
@@ -245,7 +245,7 @@ fn rejection_for(
     Ok(
         medulla_catalog_types::connector_pack::PackImportResult::Rejected {
             pack_digest: Some(pack_digest),
-            violations: medulla_types::contract::BoundedVec::new(vec![violation])?,
+            violations: medulla_types_contract::contract::BoundedVec::new(vec![violation])?,
             budget_exhausted: false,
             held: None,
         },
@@ -494,7 +494,7 @@ async fn read_import_archive(
             hasher.update(&bytes);
             archive.extend_from_slice(&bytes);
         }
-        let actual = medulla_types::contract::Digest256::from_bytes(hasher.finalize().into());
+        let actual = medulla_types_contract::contract::Digest256::from_bytes(hasher.finalize().into());
         if actual != expected_sha {
             return Err("ARCHIVE_DIGEST_MISMATCH: archive SHA-256 differs".to_string());
         }
@@ -532,7 +532,7 @@ fn honour_self_served_pin(
 fn authorize_importer(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     verified: &VerifiedRequestContext,
-    connector: &medulla_types::contract::ResourceId,
+    connector: &medulla_types_contract::contract::ResourceId,
 ) -> Result<(), String> {
     let principal = verified.principal_persistence_id();
     let configured = store

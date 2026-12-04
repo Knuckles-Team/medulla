@@ -64,7 +64,7 @@ use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_protocol_types::protocol::{Method, Request, Response};
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types::edit_machine::EditStatus;
 use medulla_types::evidence_class::EvidenceClass;
 use std::hint::black_box;
@@ -1735,7 +1735,7 @@ const DESIGNATION_QUERIES: usize = 200;
 const RARE_CAPABILITY: &str = "cap:rare";
 
 fn designation_record(
-    tenant: &medulla_types::contract::TenantId,
+    tenant: &medulla_types_contract::contract::TenantId,
     index: usize,
 ) -> medulla_decision_policy_types::decision::capability_designation::CapabilityRecord {
     use {
@@ -1756,7 +1756,7 @@ fn designation_record(
     }
     CapabilityRecord {
         tenant_id: Some(tenant.clone()),
-        entity_id: medulla_types::contract::OpaqueId::new(format!("agent-{index}")).unwrap(),
+        entity_id: medulla_types_contract::contract::OpaqueId::new(format!("agent-{index}")).unwrap(),
         entity_kind: EntityKind::Agent,
         capabilities,
         ontology_type: None,
@@ -1790,7 +1790,7 @@ fn bench_capability_designation(
     use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
     let knobs = DesignationKnobs::from_policy(&DecisionPolicy::engine_default());
-    let tenant = medulla_types::contract::TenantId::new(TENANT).unwrap();
+    let tenant = medulla_types_contract::contract::TenantId::new(TENANT).unwrap();
     let index = CapabilityIndex::new(ShardLimits {
         max_records: records + 1_024,
         compact_ratio_q32: knobs.tombstone_compact_ratio_q32,
@@ -2110,7 +2110,7 @@ fn bench_load_set(
     };
 
     let (h, asked) = rt.block_on(fixture(QuestionKind::LoadSet));
-    let tenant = medulla_types::contract::TenantId::new(TENANT).unwrap();
+    let tenant = medulla_types_contract::contract::TenantId::new(TENANT).unwrap();
     let index = rt.block_on(async { shared_capability_index(&*h.state.read().await) });
     let mut rng = Xorshift(0x0176_0006_5eed_cafe);
     for pack in 0..LOAD_SET_PACKS {
@@ -2119,7 +2119,7 @@ fn bench_load_set(
             let ordinal = pack * LOAD_SET_TOOLS_PER_PACK + slot;
             let record = CapabilityRecord {
                 tenant_id: Some(tenant.clone()),
-                entity_id: medulla_types::contract::OpaqueId::new(format!(
+                entity_id: medulla_types_contract::contract::OpaqueId::new(format!(
                     "mcp:{connector}/tool/t{slot}"
                 ))
                 .unwrap(),
@@ -2583,7 +2583,7 @@ fn bench_memory_consolidate(
     rt: &Runtime,
     report: &mut BTreeMap<String, serde_json::Value>,
 ) {
-    use medulla_types::contract::{ResourceId, TenantId};
+    use medulla_types_contract::contract::{ResourceId, TenantId};
     use medulla_work_types::memory::{
         MemoryKind, MemoryRecallRequest, MemoryRecord, MemoryRememberRequest, MemoryTier,
         MEMORY_RECORD_SCHEMA_VERSION,
@@ -3274,8 +3274,8 @@ fn bench_memory_scaling(
     let remember = |n: usize| {
         let needle = n.is_multiple_of(1000);
         let record = MemoryRecord {
-            memory_id: medulla_types::contract::ResourceId::new(format!("m:{n}")).unwrap(),
-            tenant: medulla_types::contract::TenantId::new(TENANT).unwrap(),
+            memory_id: medulla_types_contract::contract::ResourceId::new(format!("m:{n}")).unwrap(),
+            tenant: medulla_types_contract::contract::TenantId::new(TENANT).unwrap(),
             kind: MemoryKind::Fact,
             tier: MemoryTier::Semantic,
             text: if needle {

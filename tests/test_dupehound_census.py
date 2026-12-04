@@ -132,20 +132,20 @@ def test_classification_is_complete_and_precedence_is_explicit(census, contract)
     # `contract/` is ordinary production code like any nested contract module.
     contract_entry = _entry(census, "contract/methods.rs")
     nested_contract_entry = _entry(
-        census, "crates/medulla-types/src/contract/crypto.rs"
+        census, "crates/medulla-types-contract/src/contract/crypto.rs"
     )
     contract_result = census.classify_entries(
         [contract_entry, nested_contract_entry],
         {
             "contract/methods.rs": b"fn methods() {}\n",
-            "crates/medulla-types/src/contract/crypto.rs": b"fn digest_type() {}\n",
+            "crates/medulla-types-contract/src/contract/crypto.rs": b"fn digest_type() {}\n",
         },
         contract,
     )
     by_contract_path = {entry.path: entry for entry in contract_result}
     assert by_contract_path["contract/methods.rs"].class_name == "production"
     assert (
-        by_contract_path["crates/medulla-types/src/contract/crypto.rs"].class_name
+        by_contract_path["crates/medulla-types-contract/src/contract/crypto.rs"].class_name
         == "production"
     )
     assert by_path["tests/test_main.py"].class_name == "test"

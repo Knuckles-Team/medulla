@@ -25,7 +25,7 @@ use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
 use medulla_protocol_types::result_contract::graph as results;
 use medulla_server_mutation::mutation::{MutationCtx, MutationPlan};
 use medulla_server_ops::api::ingest::graph::commit_gateway;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use medulla_work_types::memory::{validate_search_state, MemoryError, SearchStateEnvelope};
 
 /// `limit` default and maximum of `ListMemorySnapshots`.

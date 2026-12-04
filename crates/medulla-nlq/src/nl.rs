@@ -752,7 +752,7 @@ impl NlPlanner for UreqNlPlanner {
 
     fn revision(&self) -> String {
         let extra = serde_json::Value::Object(self.extra_body.clone()).to_string();
-        medulla_types::contract::Digest256::framed(
+        medulla_types_contract::contract::Digest256::framed(
             b"nl-planner-revision",
             &[self.system_prompt.as_bytes(), extra.as_bytes()],
         )

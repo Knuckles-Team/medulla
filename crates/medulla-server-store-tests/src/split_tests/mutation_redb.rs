@@ -1068,7 +1068,7 @@ async fn durable_facade_replay_uses_stable_key_and_kernel_nonce_authority() {
     let first = MutationCtx {
         status_writer: medulla_types::edit_machine::StatusWriter::Caller,
         req_id: 4,
-        attempt_nonce: Some(medulla_types::contract::Nonce::from_bytes([1; 32])),
+        attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes([1; 32])),
         idempotency_key: "caller-stable-remove",
         ..durable_replay_context(graph_name, &core, &isolation, &persistence)
     };
@@ -1090,7 +1090,7 @@ async fn durable_facade_replay_uses_stable_key_and_kernel_nonce_authority() {
     let retry = MutationCtx {
         status_writer: medulla_types::edit_machine::StatusWriter::Caller,
         req_id: 5,
-        attempt_nonce: Some(medulla_types::contract::Nonce::from_bytes([2; 32])),
+        attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes([2; 32])),
         idempotency_key: "caller-stable-remove",
         ..durable_replay_context(graph_name, &core, &isolation, &persistence)
     };
@@ -1108,7 +1108,7 @@ async fn durable_facade_replay_uses_stable_key_and_kernel_nonce_authority() {
         status_writer: medulla_types::edit_machine::StatusWriter::Caller,
         anonymous: false,
         req_id: 6,
-        attempt_nonce: Some(medulla_types::contract::Nonce::from_bytes([1; 32])),
+        attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes([1; 32])),
         ..retry
     };
     let response = commit_mutation(&consumed, &plan, &method, |_| {
@@ -1128,7 +1128,7 @@ async fn durable_facade_replay_uses_stable_key_and_kernel_nonce_authority() {
         status_writer: medulla_types::edit_machine::StatusWriter::Caller,
         anonymous: false,
         req_id: 7,
-        attempt_nonce: Some(medulla_types::contract::Nonce::from_bytes([3; 32])),
+        attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes([3; 32])),
         ..consumed
     };
     let response = commit_mutation(&conflict, &changed_plan, &changed, |_| {
@@ -1169,7 +1169,7 @@ async fn staged_query_replay_probes_kernel_before_running_the_handler() {
     let first = MutationCtx {
         status_writer: medulla_types::edit_machine::StatusWriter::Caller,
         req_id: 40,
-        attempt_nonce: Some(medulla_types::contract::Nonce::from_bytes([11; 32])),
+        attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes([11; 32])),
         idempotency_key: "caller-stable-cypher",
         ..durable_replay_context(graph_name, &core, &isolation, &persistence)
     };
@@ -1192,7 +1192,7 @@ async fn staged_query_replay_probes_kernel_before_running_the_handler() {
     let retry = MutationCtx {
         status_writer: medulla_types::edit_machine::StatusWriter::Caller,
         req_id: 41,
-        attempt_nonce: Some(medulla_types::contract::Nonce::from_bytes([12; 32])),
+        attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes([12; 32])),
         idempotency_key: "caller-stable-cypher",
         ..durable_replay_context(graph_name, &core, &isolation, &persistence)
     };
@@ -1212,7 +1212,7 @@ async fn staged_query_replay_probes_kernel_before_running_the_handler() {
         status_writer: medulla_types::edit_machine::StatusWriter::Caller,
         anonymous: false,
         req_id: 42,
-        attempt_nonce: Some(medulla_types::contract::Nonce::from_bytes([11; 32])),
+        attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes([11; 32])),
         ..retry
     };
     let response = commit_conditional_mutation_async(&consumed, &plan, &method, true, |_| async {
@@ -1234,7 +1234,7 @@ async fn staged_query_replay_probes_kernel_before_running_the_handler() {
         status_writer: medulla_types::edit_machine::StatusWriter::Caller,
         anonymous: false,
         req_id: 43,
-        attempt_nonce: Some(medulla_types::contract::Nonce::from_bytes([13; 32])),
+        attempt_nonce: Some(medulla_types_contract::contract::Nonce::from_bytes([13; 32])),
         ..consumed
     };
     let response =

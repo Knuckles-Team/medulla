@@ -11,7 +11,7 @@ pub fn check_work_item_kind(
     medulla_work_types::work_item_kind::WorkItemKind::from_wire(kind).ok_or_else(|| {
         format!(
             "{}: work item kind '{}' is not in the registry",
-            medulla_types::contract::ServerErrorCode::WorkItemKindUnknown,
+            medulla_types_contract::contract::ServerErrorCode::WorkItemKindUnknown,
             kind.chars().take(64).collect::<String>()
         )
     })

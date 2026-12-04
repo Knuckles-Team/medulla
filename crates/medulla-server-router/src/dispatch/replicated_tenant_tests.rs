@@ -210,7 +210,7 @@ async fn check_subjects(principal: &str, alias: Option<&str>, replicated: bool) 
     let context = VerifiedRequestContext::from_verified_claims_with_nonce(
         context.claims().clone(),
         context.idempotency_key().to_string(),
-        Some(medulla_types::contract::Nonce::from_bytes([7; 32])),
+        Some(medulla_types_contract::contract::Nonce::from_bytes([7; 32])),
     );
     for subject in &principals {
         assert_access(&state.read().await.isolation, subject, false);

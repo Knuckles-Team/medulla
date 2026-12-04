@@ -11,7 +11,7 @@ use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 

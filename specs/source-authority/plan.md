@@ -43,7 +43,7 @@ crates/medulla-h-query-read/src/query/source_coverage.rs              new: Sourc
 crates/medulla-types/src/source_coverage.rs                 new: request and reply types
 crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph.rs       existing: trust mark stamp added here
 crates/medulla-h-graph-gateway/src/graph_ops/policy_source.rs       new: PolicySourceBind handler
-crates/medulla-types/src/policy_source.rs                   new: PolicySourceBinding
+crates/medulla-types-contract/src/policy_source.rs                   new: PolicySourceBinding
 tests/federated/                                            new: served Python tests
 ```
 

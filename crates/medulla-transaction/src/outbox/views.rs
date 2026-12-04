@@ -100,7 +100,7 @@ pub fn read_outbox_view<D: OwnerDomain>(
             Ok(OutboxViewAnswer::DeadLetters(OutboxDeadLetterPage {
                 schema_version: MUTATION_OUTBOX_VIEW_SCHEMA_VERSION,
                 consumer: consumer.clone(),
-                items: medulla_types::contract::BoundedVec::new(items)?,
+                items: medulla_types_contract::contract::BoundedVec::new(items)?,
                 next_after,
             }))
         }

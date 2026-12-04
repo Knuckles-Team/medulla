@@ -3,7 +3,7 @@
 use super::workflow_registry::{admit_registration, Admitted, REFUSALS};
 use medulla_graph_core::graph::GraphCore;
 use medulla_server_mutation::mutation::apply_coalescable_write;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use medulla_work_types::orchestration::workflows::{
     read_registration, WorkflowIdentity, WorkflowLifecycle, WorkflowRegistrationEntry,
     WorkflowRegistryError,

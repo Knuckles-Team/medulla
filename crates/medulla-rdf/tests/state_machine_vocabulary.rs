@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use medulla_rdf::mapping::parse_turtle;
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 use medulla_shacl::validate_turtle;
-use medulla_types::transition_refused::{MachineEvent, MachineState};
+use medulla_types_contract::transition_refused::{MachineEvent, MachineState};
 use medulla_work_types::work_item_machine::{
     WorkItemEvent, WorkItemStatus, WORK_ITEM_EDGES, WORK_ITEM_MACHINE, WORK_ITEM_STATES,
 };
@@ -509,7 +509,7 @@ mod sm {
 
     use super::common::{parse_all, KG, RDFS};
     use medulla_rdf::oxrdf::{Literal, NamedNode, NamedOrBlankNode, Term, Triple};
-    use medulla_types::transition_refused::{MachineDef, MachineEvent, MachineState};
+    use medulla_types_contract::transition_refused::{MachineDef, MachineEvent, MachineState};
 
     const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
     const TTL: &str = include_str!("../../medulla-core/ontology/state-machines-v1.ttl");
@@ -1142,7 +1142,7 @@ fn cluster_run_machine_classes_extend_core() {
 // spec: MEDULLA-PLACEMENT-R785.1
 #[test]
 fn schedule_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_types::schedule_machine::SCHEDULE_MACHINE);
+    sm::assert_matches(&medulla_types_contract::schedule_machine::SCHEDULE_MACHINE);
 }
 // spec: MEDULLA-PLACEMENT-R751.756
 #[test]

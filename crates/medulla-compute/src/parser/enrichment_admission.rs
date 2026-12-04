@@ -578,7 +578,7 @@ mod tests {
         epistemic_operations::RequestContextAuthenticationMethod,
         epistemic_operations::RequestContextSchemaVersion,
     };
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
 
     fn outcome(digest: &str, status: IndexFileVerdict) -> IndexFileOutcome {
         IndexFileOutcome {

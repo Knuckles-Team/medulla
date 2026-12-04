@@ -21,7 +21,7 @@ use medulla_protocol_types::{
     change_envelope::MaterialOperation, change_envelope::PolicyRecord,
     change_envelope::PrivacyAttestation, change_envelope::CHANGE_ENVELOPE_VERSION,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Response;

@@ -24,7 +24,7 @@ use medulla_finance::returns::{
     mwr_ticks, twr_ticks, xirr_ticks, ReturnError, ReturnFlow, ValuationPoint,
 };
 use medulla_finance_market::market::calendar::{civil_from_days, days_from_civil};
-use medulla_types::finance_accounting::{
+use medulla_types_contract::finance_accounting::{
     BenchmarkFigure, FinancePerformanceCard, ACCOUNT_BINDING_UNVERIFIED, BENCHMARK_UNKNOWN,
     FIGURE_PROVENANCE_MISSING, RANGE_UNSUPPORTED,
 };

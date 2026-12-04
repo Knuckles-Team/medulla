@@ -19,7 +19,7 @@ use medulla_source_types::meeting_transcript::{
     MeetingTranscriptRevisionReceipt, SummaryAdmissionRef, SummaryCitation, SummaryClaim,
     SummaryReceipt, SummarySegmentText, TranscriptRevisionOp,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// Synthetic HMAC fixture for `ServerState::new_for_test`; never a live credential.
 const SECRET: &str = "meeting-transcript-served-fixture-secret"; // sanitizer:ignore

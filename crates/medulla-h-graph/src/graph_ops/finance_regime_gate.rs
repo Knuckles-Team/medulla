@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_numeric::calibration::metrics::brier_score;
 use medulla_numeric::calibration::ProbabilityMatrix;
-use medulla_types::regime_forecast::{
+use medulla_types_contract::regime_forecast::{
     HeldoutSample, HorizonCalibration, HorizonSizing, RegimeCalibrationInput,
     RegimeForecastRequest, RegimeSizingPolicy, SizingAbstainReason, CALIBRATION_FUTURE_LEAK,
     CALIBRATION_POLICY_INVALID, CALIBRATION_ROW_DUPLICATE, CALIBRATION_ROW_MISMATCH,

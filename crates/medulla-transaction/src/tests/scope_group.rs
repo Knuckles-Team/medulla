@@ -53,7 +53,7 @@ fn graph_batch(identity: MutationScopeIdentity, batch_id: &str) -> MutationBatch
     batch.version_expectation = VersionExpectation::Graph(0);
     batch.operations[0].domain = DurabilityDomain::GraphRows;
     batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("a fixture batch reseals its envelope over its final body");
     batch
 }
@@ -822,7 +822,7 @@ fn current_graph_batch(graph: &str, batch_id: &str, version: u64) -> MutationBat
     batch.version_expectation = VersionExpectation::Graph(version);
     batch.operations[0].domain = DurabilityDomain::GraphRows;
     batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("a current graph fixture batch reseals its final body");
     batch
 }
@@ -844,7 +844,7 @@ fn current_graph_batch_with_stable_outbox(
         },
     );
     batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("a current graph fixture batch reseals its outbox content");
     batch
 }

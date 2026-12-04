@@ -131,7 +131,7 @@ fn commit(store: &TableStore, tenant: &str, graph: &str, seq: &mut u64, txn: Tab
         created_at_ms: 100 + *seq,
     };
     batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([0_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))
         .expect("a fixture batch reseals its envelope over its final body");
     store
         .commit_txn_batch(&txn, &batch, 100 + *seq)
@@ -856,7 +856,7 @@ fn fixture_envelope(
     idempotency_key: &str,
 ) -> MutationEnvelope {
     let actor = format!("principal:sha256:{}", "a".repeat(64));
-    let method = medulla_types::contract::MethodId::new("sql_catalog_operation").unwrap();
+    let method = medulla_types_contract::contract::MethodId::new("sql_catalog_operation").unwrap();
     MutationEnvelope::for_scope(
         medulla_protocol_types::mutation_batch::CompiledScope {
             identity,
@@ -864,15 +864,15 @@ fn fixture_envelope(
             serving_principal: &actor,
             request_id,
             idempotency_key,
-            nonce: medulla_types::contract::Nonce::minted(),
+            nonce: medulla_types_contract::contract::Nonce::minted(),
             now_ms: 0,
         },
         medulla_protocol_types::mutation_batch::CompiledOperation {
             method_schema_id: medulla_protocol_types::mutation_batch::method_schema_id(&method)
                 .unwrap(),
             method,
-            method_schema_digest: medulla_types::contract::Digest256::from_bytes([0_u8; 32]),
-            canonical_payload_digest: medulla_types::contract::Digest256::from_bytes([1_u8; 32]),
+            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
+            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]),
         },
     )
     .unwrap()

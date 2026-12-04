@@ -172,13 +172,13 @@ fn preflight_batch_msgpack(method: &Method) -> Option<Result<(), &'static str>> 
 /// bounds its cardinality FIRST, then validates every bundle in order.
 #[cfg(feature = "modality-serving")]
 fn preflight_served_modality_msgpack(
-    op: &medulla_types::modality::ServedModalityOp,
+    op: &medulla_types_contract::modality::ServedModalityOp,
 ) -> Result<(), &'static str> {
     match op {
-        medulla_types::modality::ServedModalityOp::Ingest { bundle_msgpack, .. } => {
+        medulla_types_contract::modality::ServedModalityOp::Ingest { bundle_msgpack, .. } => {
             preflight_nested_msgpack(bundle_msgpack)
         }
-        medulla_types::modality::ServedModalityOp::IngestStream { items, .. } => {
+        medulla_types_contract::modality::ServedModalityOp::IngestStream { items, .. } => {
             if !(2..=64).contains(&items.len()) {
                 return Err("served modality ingest stream cardinality is outside bounds");
             }

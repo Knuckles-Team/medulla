@@ -636,7 +636,7 @@ mod preplan {
     /// blob-put port before the commit; the manifest digest it answers.
     async fn put_manifest(h: &Harness, tenant: &str, body: &[u8]) -> String {
         let cursors = h.state.read().await.blob_cursors().cloned().unwrap();
-        let sha256 = medulla_types::contract::Digest256::from_bytes(Sha256::digest(body).into());
+        let sha256 = medulla_types_contract::contract::Digest256::from_bytes(Sha256::digest(body).into());
         let stored = cursors
             .store
             .put_engine_bodies(

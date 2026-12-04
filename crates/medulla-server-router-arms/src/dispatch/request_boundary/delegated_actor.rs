@@ -153,8 +153,8 @@ async fn audit_acting(
     req: &Request,
     acting: &VerifiedRequestContext,
     delegation_id: &str,
-) -> Result<(), medulla_types::contract::ServerErrorCode> {
-    use medulla_types::contract::ServerErrorCode;
+) -> Result<(), medulla_types_contract::contract::ServerErrorCode> {
+    use medulla_types_contract::contract::ServerErrorCode;
     let unavailable = ServerErrorCode::AuditUnavailable;
     let event = acting_event(req, acting, delegation_id).ok_or(unavailable)?;
     event.validate().map_err(|_| unavailable)?;
@@ -183,6 +183,6 @@ async fn audit_acting(
     _req: &Request,
     _acting: &VerifiedRequestContext,
     _delegation_id: &str,
-) -> Result<(), medulla_types::contract::ServerErrorCode> {
-    Err(medulla_types::contract::ServerErrorCode::AuditUnavailable)
+) -> Result<(), medulla_types_contract::contract::ServerErrorCode> {
+    Err(medulla_types_contract::contract::ServerErrorCode::AuditUnavailable)
 }

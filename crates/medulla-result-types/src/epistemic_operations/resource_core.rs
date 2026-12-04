@@ -1,6 +1,6 @@
 use super::common::deserialize_required_option;
 use super::resource_status::ResourceTargetSnapshot;
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};
@@ -388,7 +388,7 @@ pub struct ResourceReservationResult {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-PLACEMENT-R781.5, MEDULLA-PLACEMENT-R781.6
     #[test]

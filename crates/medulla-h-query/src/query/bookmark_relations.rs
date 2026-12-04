@@ -17,7 +17,7 @@ use medulla_h_retrieve::bookmark::{
 };
 use medulla_protocol_types::result_contract::query::BookmarkRelations;
 use medulla_query_types::wire::{PredLiteral, UqlParam, UqlResult};
-use medulla_types::bookmark_query::{
+use medulla_types_contract::bookmark_query::{
     BookmarkBinding, BookmarkEdge, BookmarkRelationsRequest, BookmarkRelationsResult,
     BOOKMARK_LIMIT_EXCEEDED, BOOKMARK_RESPONSE_TOO_LARGE, BOOKMARK_REVISION_MISMATCH,
 };

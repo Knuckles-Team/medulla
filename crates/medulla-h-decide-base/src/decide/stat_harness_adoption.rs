@@ -18,7 +18,7 @@ use medulla_decision_types::decision::statistical::log::{
     HarnessAdoptionStored, HarnessAdoptionWrite, HarnessLessonQuery, HarnessLessonsFound,
 };
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_work_types::orchestration::improvement::{
     register_adoption, register_lesson, retrieve_lessons, AdoptedHarness, HarnessContrast,
     HarnessLesson, HarnessProbeRun, ImprovementLibraryRefusal, LessonEvidence, LessonSupersession,

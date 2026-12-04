@@ -98,7 +98,7 @@ pub fn read_admission(
     };
     let unavailable = format!(
         "{}: immutable original submission is unavailable",
-        medulla_types::contract::ServerErrorCode::RunAdmissionUnavailable
+        medulla_types_contract::contract::ServerErrorCode::RunAdmissionUnavailable
     );
     let unavailable = unavailable.as_str();
     let admission: SubmitWorkItemRequest =

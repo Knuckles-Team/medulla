@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::super::jobs::RecordWindow;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// Format identity of a calibration curve.
 pub const CALIBRATION_SCHEMA_VERSION: u16 = 1;

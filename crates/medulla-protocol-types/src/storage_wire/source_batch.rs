@@ -6,9 +6,7 @@ mod tests;
 mod values;
 
 use crate::change_envelope::CursorPosition;
-use medulla_types::{
-    contract::BoundedVec, contract::Digest256, contract::RecordBytes, contract::ResourceId,
-};
+use medulla_types_contract::{contract::BoundedVec, contract::Digest256, contract::RecordBytes, contract::ResourceId};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeSet;
 use std::num::NonZeroU64;
@@ -19,7 +17,7 @@ pub use values::{
 
 pub const MAX_SQL_SOURCE_ROWS: usize = 1_024;
 pub const MAX_SQL_SOURCE_COLUMNS: usize = 256;
-pub const MAX_SQL_SOURCE_BATCH_BYTES: usize = medulla_types::contract::MAX_MUTATION_ENVELOPE_BYTES;
+pub const MAX_SQL_SOURCE_BATCH_BYTES: usize = medulla_types_contract::contract::MAX_MUTATION_ENVELOPE_BYTES;
 
 /// A closed cell vocabulary; bytes and canonical JSON ride as MessagePack bin,
 /// integers/timestamps stay i64, and embeddings stay finite f32 values.
@@ -174,7 +172,7 @@ fn validate_batch(batch: &SqlSourceBatch) -> Result<(), String> {
 }
 
 fn validate_batch_shape(batch: &SqlSourceBatch) -> Result<(), String> {
-    if batch.partition.as_str().len() > medulla_types::contract::MAX_OPAQUE_ID_BYTES {
+    if batch.partition.as_str().len() > medulla_types_contract::contract::MAX_OPAQUE_ID_BYTES {
         return Err("SQL source partition exceeds the cursor token limit".into());
     }
     if !batch.source_descriptor.metadata.value()?.is_object()
@@ -199,7 +197,7 @@ fn validate_batch_shape(batch: &SqlSourceBatch) -> Result<(), String> {
 fn validate_cursor(position: &CursorPosition) -> Result<(), String> {
     if let CursorPosition::Opaque { cursor_type, value } = position {
         ResourceId::new(cursor_type.clone())?;
-        if value.is_empty() || value.len() > medulla_types::contract::MAX_OPAQUE_ID_BYTES {
+        if value.is_empty() || value.len() > medulla_types_contract::contract::MAX_OPAQUE_ID_BYTES {
             return Err("SQL source opaque position requires a bounded nonempty token".into());
         }
     }

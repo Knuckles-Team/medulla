@@ -22,7 +22,7 @@ use medulla_server_auth::auth::{dispatch_test_on_heap, scoped_test_request_on, S
 use medulla_server_blob::blob::BlobStateExt;
 use medulla_source_types::source_document::SourceIngestionOutcome;
 use medulla_source_types::source_ingestion::{SourceIngestionReceipt, SourceIngestionRequest};
-use medulla_types::contract::{BoundedVec, Digest256, Nonce, ResourceId};
+use medulla_types_contract::contract::{BoundedVec, Digest256, Nonce, ResourceId};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};

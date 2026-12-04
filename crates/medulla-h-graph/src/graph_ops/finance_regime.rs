@@ -19,7 +19,7 @@ use {
 };
 
 use medulla_numeric::evaluation::regime_forecast::{forecast, RegimeForecastRefusal};
-use medulla_types::regime_forecast::{
+use medulla_types_contract::regime_forecast::{
     RegimeForecastRequest, RegimeForecastResult, RegimeRevisions, RegimeSizingPolicy,
     RegimeSizingResult, SizingAbstainReason, FORECAST_INPUT_SUPPLIED, FORECAST_MODEL_STALE,
     REGIME_MODEL_NOT_FOUND, SIZING_ABSTAIN,
@@ -106,10 +106,10 @@ struct Forecasted {
 fn from_numeric(refusal: RegimeForecastRefusal) -> Refusal {
     let code = match refusal {
         RegimeForecastRefusal::HorizonInvalid(_) => {
-            medulla_types::regime_forecast::FORECAST_HORIZON_INVALID
+            medulla_types_contract::regime_forecast::FORECAST_HORIZON_INVALID
         }
         RegimeForecastRefusal::MatrixInvalid(_) => {
-            medulla_types::regime_forecast::FORECAST_MATRIX_INVALID
+            medulla_types_contract::regime_forecast::FORECAST_MATRIX_INVALID
         }
     };
     (code, refusal.detail().to_owned())

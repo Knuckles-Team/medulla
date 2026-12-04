@@ -9,7 +9,7 @@
 //! description is `ClusterRunMachine` in `state-machines-v1.ttl`.
 
 use super::refusal::ClusterRefusal;
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -461,7 +461,7 @@ mod tests {
 
     #[test]
     fn every_illegal_pair_is_refused_with_transition_refused() {
-        use medulla_types::transition_refused::TransitionRefusalReason;
+        use medulla_types_contract::transition_refused::TransitionRefusalReason;
         let mut refused_pairs = 0;
         for s in STATES {
             for e in EVENTS {

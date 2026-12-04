@@ -25,7 +25,7 @@ use medulla_source_types::source_document::{
     DocumentIngestError, NormalizedDocument, MAX_DOCUMENT_REFS,
 };
 use medulla_source_types::source_ingestion::{SourceEntityRef, SourceIngestionBatch, SourceRecord};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_compute_assemble::sketch::shingles, medulla_compute_assemble::sketch::LshIndex,
     medulla_compute_assemble::sketch::MinHashSketch,
@@ -159,8 +159,8 @@ pub fn read_quarantine(
     verified: &medulla_server_api::authority_context::VerifiedRequestContext,
     core: &medulla_graph_core::graph::GraphCore,
     visible: &dyn Fn(&str) -> bool,
-    connector: &medulla_types::contract::ResourceId,
-    stream: &medulla_types::contract::ResourceId,
+    connector: &medulla_types_contract::contract::ResourceId,
+    stream: &medulla_types_contract::contract::ResourceId,
     batch_id: &str,
 ) -> Result<medulla_source_types::source_document::QuarantineReadView, String> {
     use medulla_source_types::source_document::{
@@ -217,7 +217,7 @@ pub fn read_quarantine(
             restricted_evidence_ref: format!("quarantine:{node_id}"),
             reason: serde_json::from_value(field("reason")?).map_err(corrupt)?,
             rule_id: text("rule_id")?,
-            source_digest: medulla_types::contract::Digest256::parse(&text("source_digest")?)?,
+            source_digest: medulla_types_contract::contract::Digest256::parse(&text("source_digest")?)?,
             mapping_revision: text("mapping_revision")?,
             replay: serde_json::from_value(field("replay")?).map_err(corrupt)?,
             prior_accepted_checkpoint: prior,
@@ -683,7 +683,7 @@ pub(super) fn content_identity(
 mod tests {
     use super::*;
     use medulla_source_types::source_ingestion::{SourceJson, SourceRecordProvenance};
-    use medulla_types::contract::ResourceId;
+    use medulla_types_contract::contract::ResourceId;
 
     fn record(payload: serde_json::Value) -> SourceRecord {
         SourceRecord {

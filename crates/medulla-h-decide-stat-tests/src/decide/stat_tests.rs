@@ -30,7 +30,7 @@ pub use medulla_decision_types::{
     decision::statistical::log::OutcomeAggregateRequest,
     decision::statistical::log::StoredEvaluation,
 };
-pub use medulla_types::contract::BoundedVec;
+pub use medulla_types_contract::contract::BoundedVec;
 pub use medulla_types::evidence_class::EvidenceClass;
 pub use {
     medulla_decision_policy_types::decision::statistical::dataset::ItemLabel,

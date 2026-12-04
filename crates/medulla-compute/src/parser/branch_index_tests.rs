@@ -7,7 +7,7 @@ use medulla_ingestion_types::ingestion_wire::{
     IndexFileVerdict, IndexFileVersion, IndexRef, IndexRefPresence, IndexRepositoryScope,
     IndexResult, IndexTombstone,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_compute_assemble::parser::branch_scope::blob_node_id,
     medulla_compute_assemble::parser::branch_scope::branch_node_id,

@@ -54,7 +54,7 @@ pub enum HardwareError {
 
     /// A job status move the `HardwareJobMachine` refuses (MEDULLA-CONTRACT-R062.2).
     #[error(transparent)]
-    Transition(#[from] medulla_types::transition_refused::TransitionRefused),
+    Transition(#[from] medulla_types_contract::transition_refused::TransitionRefused),
 }
 
 impl HardwareError {

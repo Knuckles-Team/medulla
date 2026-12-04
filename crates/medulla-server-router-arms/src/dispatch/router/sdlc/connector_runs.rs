@@ -18,7 +18,7 @@ use medulla_source_types::connector_run::{
     handle_connector_runs, ConnectorRun, ConnectorRunInput, RunState,
     CONNECTOR_RUN_COUNTS_PROPERTY, CONNECTOR_RUN_TYPE,
 };
-use medulla_types::transition_refused::MachineState;
+use medulla_types_contract::transition_refused::MachineState;
 
 /// Most run nodes one list reads.
 const MAX_RUNS_READ: usize = 100_000;

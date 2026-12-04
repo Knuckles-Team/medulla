@@ -126,10 +126,10 @@ pub enum DeltaError {
 
 impl DeltaError {
     /// The wire refusal code of this error.
-    pub fn code(&self) -> crate::contract::ServerErrorCode {
+    pub fn code(&self) -> medulla_types_contract::contract::ServerErrorCode {
         match self {
             DeltaError::WeightOverflow { .. } => {
-                crate::contract::ServerErrorCode::DeltaWeightOverflow
+                medulla_types_contract::contract::ServerErrorCode::DeltaWeightOverflow
             }
         }
     }

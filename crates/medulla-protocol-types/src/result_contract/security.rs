@@ -302,9 +302,9 @@ method_results! {
     GovernedGet(GovernedChange / "get") => Json<Option<medulla_mutation_types::governed_change::GovernedChange>>;
     GovernedList(GovernedChange / "list") => Json<Vec<medulla_mutation_types::governed_change::GovernedChange>>;
     // MEDULLA-CONTRACT-R054: the served contract page (descriptors + scopes).
-    DescribeContract(DescribeContract) => Json<medulla_types::contract_catalog::DescribeContractPage>;
+    DescribeContract(DescribeContract) => Json<medulla_types_contract::contract_catalog::DescribeContractPage>;
     // MEDULLA-OBSERVE-R006.1: one page of one runtime-registry section.
-    Introspect(Introspect) => Json<medulla_types::introspect::IntrospectPage>;
+    Introspect(Introspect) => Json<medulla_types_contract::introspect::IntrospectPage>;
     // MEDULLA-OBSERVE-R010.1: folded stacks or one task dump.
-    Profile(Profile) => Json<medulla_types::introspect::ProfileReport>;
+    Profile(Profile) => Json<medulla_types_contract::introspect::ProfileReport>;
 }

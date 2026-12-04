@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// The only bundle version this engine reads and writes.
 pub const BUNDLE_VERSION: u32 = 1;

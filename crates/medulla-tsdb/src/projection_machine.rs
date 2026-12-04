@@ -9,7 +9,7 @@
 //! `TRANSITION_REFUSED`. The ontology description is `SeriesProjectionMachine` in
 //! `state-machines-v1.ttl`.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefusalReason,
     TransitionRefused,
 };

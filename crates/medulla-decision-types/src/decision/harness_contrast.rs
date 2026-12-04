@@ -20,8 +20,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::closed_error_codes;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::closed_error_codes;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_work_types::{
     orchestration::improvement::AdoptedHarness, orchestration::improvement::HarnessContrast,
 };
@@ -261,8 +261,8 @@ pub enum HarnessContrastRefusal {
 impl medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal
     for HarnessContrastRefusal
 {
-    fn code(&self) -> medulla_types::refusal_code::RefusalCode {
-        medulla_types::refusal_code::RefusalCode::new(HarnessContrastRefusal::code(*self))
+    fn code(&self) -> medulla_types_contract::refusal_code::RefusalCode {
+        medulla_types_contract::refusal_code::RefusalCode::new(HarnessContrastRefusal::code(*self))
     }
 
     fn detail(&self) -> String {
@@ -273,8 +273,8 @@ impl medulla_decision_statistical_types::decision::record::outcome::refusal::Dec
 impl medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal
     for HarnessContrastAbstainReason
 {
-    fn code(&self) -> medulla_types::refusal_code::RefusalCode {
-        medulla_types::refusal_code::RefusalCode::new(
+    fn code(&self) -> medulla_types_contract::refusal_code::RefusalCode {
+        medulla_types_contract::refusal_code::RefusalCode::new(
             match self {
                 Self::NoImprovement => HarnessContrastErrorCode::NoImprovement,
                 Self::TraceMismatch => HarnessContrastErrorCode::TraceMismatch,

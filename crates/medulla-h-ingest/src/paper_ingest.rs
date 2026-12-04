@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex};
 
 use medulla_graph_core::graph::GraphSchemaSources;
 use medulla_protocol_types::protocol::Method;
-use medulla_types::contract::Digest256;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::Digest256;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 use crate::source_ingestion::documents::{class_closure, class_iri};
 

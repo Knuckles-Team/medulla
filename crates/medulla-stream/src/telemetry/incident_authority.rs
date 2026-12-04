@@ -15,7 +15,7 @@ use medulla_catalog_types::incident::{
     AnomalyReading, IncidentRecord, IncidentSeverity, IncidentStatus,
 };
 use medulla_catalog_types::incident_record_machine::INCIDENT_RECORD_MACHINE;
-use medulla_types::transition_refused::TransitionRefused;
+use medulla_types_contract::transition_refused::TransitionRefused;
 use sha2::{Digest, Sha256};
 
 /// A refused call, with its stable code. A refusal changes no state.

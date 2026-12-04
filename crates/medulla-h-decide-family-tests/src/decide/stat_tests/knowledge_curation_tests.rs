@@ -13,7 +13,7 @@ use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
 use medulla_protocol_types::protocol::ResultPayload;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Value};
 use {
     medulla_decision_knowledge_flag::knowledge_flag::FlagKind,

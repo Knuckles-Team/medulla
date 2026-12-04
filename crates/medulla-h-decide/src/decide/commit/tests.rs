@@ -17,7 +17,7 @@ use medulla_decision_types::decision::record::TemplateFacts;
 use medulla_decision_types::decision::request::DecisionCommitRequest;
 use medulla_decision_types::decision::request::DecisionCommitResult;
 use medulla_mutation_types::{capacity_lease::CapacityCell, capacity_lease::CapacityResourceClass};
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_work_types::{
     native_control::CapacityCellUpdateRequest, native_control::CapacityStatusRequest,
     native_control::NativeControlSchemaVersion,
@@ -248,7 +248,7 @@ async fn topology_commit_refuses_uncoordinated_owners() {
     let verified = VerifiedRequestContext::from_verified_claims_with_nonce(
         claims.claims().clone(),
         "ordinary-commit".into(),
-        Some(medulla_types::contract::Nonce::from_bytes([3; 32])),
+        Some(medulla_types_contract::contract::Nonce::from_bytes([3; 32])),
     );
     let response = super::handle_decision_commit(&state, 1, &verified, request.clone()).await;
     assert_eq!(response.error.as_deref(), Some("DERIVATION_REJECTED"));

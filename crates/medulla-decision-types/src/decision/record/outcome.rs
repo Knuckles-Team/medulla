@@ -11,7 +11,7 @@ use medulla_decision_policy_types::solve::Certificate;
 use medulla_decision_statistical_types::decision::record::premise::Violation;
 use medulla_decision_statistical_types::solve::objective::ObjectiveValue;
 use medulla_query_types::solve_scalar::Scalar;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// One slot of the assembled graph and the component bound to it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -109,7 +109,7 @@ impl RefusalOrigin {
 
 pub use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
 
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Decode a wire string into a registered code; any other string is refused.
 pub(crate) fn deserialize_registered<'de, D: serde::Deserializer<'de>>(
@@ -325,7 +325,7 @@ mod tests {
     }
 
     fn registered(code: &str) -> bool {
-        use medulla_types::contract::{EngineErrorCode, ServerErrorCode};
+        use medulla_types_contract::contract::{EngineErrorCode, ServerErrorCode};
         ServerErrorCode::ALL.iter().any(|c| c.as_str() == code)
             || EngineErrorCode::ALL.iter().any(|c| c.as_str() == code)
             || DecisionErrorCode::ALL.iter().any(|c| c.as_str() == code)

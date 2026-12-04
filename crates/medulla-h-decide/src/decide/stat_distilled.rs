@@ -21,7 +21,7 @@ use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_decision_stats_records::decision::candidate::CandidateView;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
-use medulla_types::contract::{BoundedVec, Digest256};
+use medulla_types_contract::contract::{BoundedVec, Digest256};
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::DecisionPolicy,

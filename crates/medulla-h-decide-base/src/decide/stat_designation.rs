@@ -109,7 +109,7 @@ async fn adapter_of(
 
 /// `CODE: detail`, the one refusal text form of a registered code.
 pub fn coded(
-    code: medulla_types::refusal_code::RefusalCode,
+    code: medulla_types_contract::refusal_code::RefusalCode,
     detail: impl std::fmt::Display,
 ) -> String {
     format!("{}: {detail}", code.as_str())

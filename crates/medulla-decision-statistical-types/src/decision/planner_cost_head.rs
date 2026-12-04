@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde::Deserialize;
 
 use super::DecisionErrorCode;

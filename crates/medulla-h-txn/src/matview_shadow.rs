@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use medulla_server_api::state::ServerState;
 use medulla_server_cdc::matview::{self, PlanMatView};
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;
 
 /// The environment variable of the tick period; the value is the knob `view.shadow_tick_ms`

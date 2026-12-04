@@ -21,7 +21,7 @@ pub(super) fn handle_ontology_canonical_hash(req_id: u64, turtle: &str) -> Respo
             req_id,
             format!(
                 "{}: {detail}",
-                medulla_types::contract::ServerErrorCode::TurtleInvalid.as_str()
+                medulla_types_contract::contract::ServerErrorCode::TurtleInvalid.as_str()
             ),
         ),
     }

@@ -67,7 +67,7 @@ pub fn posterior(judged: &[JudgedUnits]) -> BTreeMap<String, SourceTrust> {
 mod tests {
     use super::*;
     use medulla_decision_types::decision::statistical::retrieval::ReturnedEvidence;
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
 
     fn unit(id: &str, source: Option<&str>) -> ReturnedEvidence {
         ReturnedEvidence {

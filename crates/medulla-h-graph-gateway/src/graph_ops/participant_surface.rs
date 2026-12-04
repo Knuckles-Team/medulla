@@ -35,7 +35,7 @@ use medulla_protocol_types::result_contract::coordination::{
     ParticipantAddMember, ParticipantCompleteDerivation, ParticipantPut, ParticipantPutScope,
     ParticipantSetObservation,
 };
-use medulla_types::contract::ResourceId;
+use medulla_types_contract::contract::ResourceId;
 use medulla_work_types::memory::ThreadAnchor;
 use medulla_work_types::memory_scope::{
     observation_node_id, resolve_scope_sessions, scope_node_id, scope_node_prefix, MemoryScope,
@@ -215,7 +215,7 @@ fn admit_put(
     participant: &Participant,
 ) -> Result<Admitted, String> {
     participant.validate().map_err(invalid)?;
-    let tenant = medulla_types::contract::TenantId::new(tenant_scope).map_err(invalid)?;
+    let tenant = medulla_types_contract::contract::TenantId::new(tenant_scope).map_err(invalid)?;
     let iri = participant.iri();
     let stored: Option<Participant> = read_stored(core, &iri, PARTICIPANT_NODE_TYPE, tenant_scope);
     // A node another tenant stored under this IRI is never overwritten.

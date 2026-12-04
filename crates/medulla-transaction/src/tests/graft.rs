@@ -57,7 +57,7 @@ fn event_batch(identity: &MutationScopeIdentity, batch_id: &str, version: u64) -
         headers: BTreeMap::new(),
     }];
     value
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("a graft fixture batch reseals its final outbox");
     value.validate().unwrap();
     value

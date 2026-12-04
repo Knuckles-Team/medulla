@@ -532,7 +532,7 @@ fn replay_evidence_rejects_a_persisted_outbox_key_mismatch() {
     // `validate` refuses (and what it refused here, before this test ever
     // reached the kernel it means to exercise).
     candidate
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("a fixture batch reseals its envelope over its final body");
     candidate.validate().unwrap();
     apply_batch(&fixture, &owner, &candidate);

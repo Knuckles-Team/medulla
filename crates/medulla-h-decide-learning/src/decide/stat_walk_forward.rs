@@ -36,7 +36,7 @@ use medulla_numeric::evaluation::backtest::{
     deflated_sharpe_ratio, diebold_mariano, probability_of_backtest_overfit,
 };
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::QuantisedValue,
     medulla_decision_types::decision::jobs::DecisionEvalRequest,

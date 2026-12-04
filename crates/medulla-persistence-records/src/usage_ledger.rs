@@ -16,7 +16,7 @@ use medulla_decision_types::decision::usage as codes;
 use medulla_query_types::solve_scalar::digest_text;
 use medulla_server_api::knob_config::knobs;
 use medulla_storage::DECISION_ARTIFACTS;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use redb::ReadableTable;
 use serde::{Deserialize, Serialize};
 use {

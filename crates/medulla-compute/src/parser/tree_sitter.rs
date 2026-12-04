@@ -4,7 +4,7 @@ use tree_sitter::{Language, Node, Parser};
 use medulla_ingestion_types::ingestion_wire::{
     IndexDiagnostic, IndexFileOutcome, IndexFileVerdict,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use sha2::{Digest, Sha256};
 
 #[derive(Serialize, Deserialize, Debug)]

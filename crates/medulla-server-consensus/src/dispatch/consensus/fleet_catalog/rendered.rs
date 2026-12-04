@@ -7,7 +7,7 @@ use medulla_agent_types::agent_component::AgentComponentEntry;
 use medulla_catalog_types::fleet_catalog::{
     RenderedSkillPackage, RENDERED_SKILL_PACKAGE_SCHEMA_VERSION,
 };
-use medulla_types::contract::{Digest256, ServerErrorCode};
+use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 
 /// One ontology term a skill references, and whether the graph defines it.
 #[derive(Debug, Clone, PartialEq, Eq)]

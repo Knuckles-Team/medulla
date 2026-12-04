@@ -11,8 +11,8 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use base64::Engine as _;
-use medulla_types::contract::{OpaqueId, TenantId};
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::{OpaqueId, TenantId};
+use medulla_types_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Serialize};
 
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;

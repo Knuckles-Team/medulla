@@ -7,7 +7,7 @@
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_types::contract::{Digest256, OpaqueId};
+use medulla_types_contract::contract::{Digest256, OpaqueId};
 use {
     medulla_catalog_source_types::consumer_contract::ConsumerContractSchema,
     medulla_catalog_source_types::consumer_contract::ContractField,

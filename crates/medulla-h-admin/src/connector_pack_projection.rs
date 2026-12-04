@@ -440,7 +440,7 @@ pub mod worker {
         state: &Arc<RwLock<ServerState>>,
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
-        connector: &medulla_types::contract::ResourceId,
+        connector: &medulla_types_contract::contract::ResourceId,
     ) -> Result<bool, String> {
         let status = store.connector_pack_status(tenant, connector)?;
         let Some(head) = status.head else {
@@ -476,7 +476,7 @@ pub mod worker {
     async fn grant_projection_access(
         state: &Arc<RwLock<ServerState>>,
         tenant: &str,
-        connector: &medulla_types::contract::ResourceId,
+        connector: &medulla_types_contract::contract::ResourceId,
     ) -> Result<(), String> {
         #[cfg(feature = "security")]
         {
@@ -572,7 +572,7 @@ pub mod worker {
         state: &Arc<RwLock<ServerState>>,
         store: &Arc<AgentLibraryStore>,
         tenant: &str,
-        connector: &medulla_types::contract::ResourceId,
+        connector: &medulla_types_contract::contract::ResourceId,
         error: &str,
         at: RetryAt,
     ) -> Result<(), String> {
@@ -663,7 +663,7 @@ pub mod worker {
         Ok(VerifiedRequestContext::from_verified_claims_with_nonce(
             service.claims().clone(),
             format!("{consumer}:{record_id}"),
-            Some(medulla_types::contract::Nonce::minted()),
+            Some(medulla_types_contract::contract::Nonce::minted()),
         ))
     }
 
@@ -676,7 +676,7 @@ pub mod worker {
             request_id: 0,
             principal: String::new(),
             caller_principal: String::new(),
-            attempt_nonce: medulla_types::contract::Nonce::minted(),
+            attempt_nonce: medulla_types_contract::contract::Nonce::minted(),
             tenant_id: tenant.to_string(),
             actor_scope: String::new(),
             purpose_id: String::new(),

@@ -14,7 +14,7 @@ use medulla_ingestion_types::ontology_proposal::{
 };
 use medulla_protocol_types::protocol::Method;
 use medulla_source_types::source_ingestion::{ProposalSubmission, SourceJson, MAX_OBSERVED_TERMS};
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use medulla_types::ontology_proposal_machine::ProposalState;
 use serde::Serialize;
 

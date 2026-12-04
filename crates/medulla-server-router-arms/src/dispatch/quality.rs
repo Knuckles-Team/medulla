@@ -47,7 +47,7 @@ async fn put(
     let tenant = target.verified.tenant();
     if tenant.trim().is_empty() {
         return Err(
-            medulla_types::contract::ServerErrorCode::TenantScopeRequired
+            medulla_types_contract::contract::ServerErrorCode::TenantScopeRequired
                 .as_str()
                 .to_string(),
         );

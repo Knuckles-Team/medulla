@@ -3,7 +3,7 @@
 //!
 //! One served `CorpusRetrieve` request selects a mode (grep, entity, session or
 //! lineage) and returns typed rows. The wire types live in
-//! `medulla_types::corpus_retrieval` and are re-exported here; the mode functions
+//! `medulla_types_contract::corpus_retrieval` and are re-exported here; the mode functions
 //! read the core only through [`CorpusView`], which the served handler fills from
 //! the row-projected core of the caller, so no mode can reach a row the caller
 //! may not read. Nothing here writes.
@@ -12,7 +12,7 @@ use std::collections::{BTreeSet, VecDeque};
 
 use regex::RegexBuilder;
 
-use medulla_types::corpus_retrieval::*;
+use medulla_types_contract::corpus_retrieval::*;
 
 /// Largest snippet a hit carries, in bytes.
 pub const SNIPPET_BYTES: usize = 200;

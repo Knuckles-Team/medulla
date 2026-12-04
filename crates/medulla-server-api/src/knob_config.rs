@@ -9,7 +9,7 @@
 
 use std::sync::OnceLock;
 
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 /// Whether the evolution loop may change a knob.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

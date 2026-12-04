@@ -10,7 +10,7 @@
 
 use criterion::{criterion_group, criterion_main, Criterion};
 use medulla_plan::code_context::{code_context, CodeEdge, CodeIndex};
-use medulla_types::code_context::{CodeContextRequest, CodeQuestion};
+use medulla_types_contract::code_context::{CodeContextRequest, CodeQuestion};
 use std::hint::black_box;
 
 const SYMBOLS: usize = 1_000_000;

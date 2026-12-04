@@ -16,8 +16,8 @@
 use super::*;
 
 use medulla_agent_types::agent_component::{AgentComponentEntry, AgentComponentKind};
-use medulla_types::contract::ServerErrorCode;
-use medulla_types::policy_source::{
+use medulla_types_contract::contract::ServerErrorCode;
+use medulla_types_contract::policy_source::{
     policy_source_node_id, PolicySourceBind, PolicySourceBinding, POLICY_SOURCE_LABEL,
 };
 

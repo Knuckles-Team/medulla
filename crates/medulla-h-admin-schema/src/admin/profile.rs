@@ -7,7 +7,7 @@
 
 use medulla_observe::profile::{self, ProfileError};
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
-use medulla_types::introspect::ProfileKind;
+use medulla_types_contract::introspect::ProfileKind;
 
 /// Answer one `Method::Profile` request.
 ///

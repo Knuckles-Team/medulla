@@ -181,7 +181,7 @@ pub(crate) mod tests {
         use medulla_result_types::source_query::{
             SourceQueryDialect, SourceQueryLimits, SourceQueryRequest,
         };
-        use medulla_types::contract::{Digest256, ResourceId};
+        use medulla_types_contract::contract::{Digest256, ResourceId};
         let connector = ResourceId::new("connector").expect("connector id");
         let approval = ConnectorPackSourceApprovalResult {
             schema_version: CONNECTOR_PACK_SCHEMA_VERSION,

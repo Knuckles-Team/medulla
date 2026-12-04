@@ -282,7 +282,7 @@ fn obligation_terms_and_instance_state_machine() {
         ObligationEvent, ObligationFacts, ObligationInstanceMachine, ObligationStatus,
         OBLIGATION_INSTANCE_MACHINE,
     };
-    use medulla_types::transition_refused::{MachineEvent, MachineState, TransitionRefusalReason};
+    use medulla_types_contract::transition_refused::{MachineEvent, MachineState, TransitionRefusalReason};
 
     let triples = triples();
     for class in [
@@ -471,7 +471,7 @@ fn approval_gate_deploy_incident_terms_with_shapes() {
         ApprovalEvent, ApprovalFacts, ApprovalRequestMachine, ApprovalStatus,
         APPROVAL_REQUEST_MACHINE,
     };
-    use medulla_types::transition_refused::{MachineState, TransitionRefusalReason};
+    use medulla_types_contract::transition_refused::{MachineState, TransitionRefusalReason};
 
     let triples = triples();
     for class in ["ApprovalRequest", "GateDecision", "DeployRecord"] {

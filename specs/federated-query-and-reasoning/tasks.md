@@ -297,7 +297,7 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T279 [P] [US2] MEDULLA-FEDERATED-QUERY-R652.1 Model of Reranking and calibrated scores
 - [ ] T280 [US2] MEDULLA-FEDERATED-QUERY-R652.2 Behavior: lexical scoring and calibration of Reranking and calibrated scores
 - [ ] T281 [US2] MEDULLA-FEDERATED-QUERY-R652.3 Wiring of Reranking and calibrated scores
-- [ ] T282 [P] [US2] MEDULLA-FEDERATED-QUERY-R652.4 Retired: delete the producer-less `RerankKExceeded` and `RerankScorerVersionMismatch` variants from `crates/medulla-types/src/contract/server_error_code.rs`
+- [ ] T282 [P] [US2] MEDULLA-FEDERATED-QUERY-R652.4 Retired: delete the producer-less `RerankKExceeded` and `RerankScorerVersionMismatch` variants from `crates/medulla-types-contract/src/contract/server_error_code.rs`
 - [ ] T283 [P] [US2] MEDULLA-FEDERATED-QUERY-R652.5 Evidence of Reranking and calibrated scores
 - [ ] T284 [P] [US2] MEDULLA-FEDERATED-QUERY-R652.6 Hot-path proof of Reranking and calibrated scores
 - [ ] T285 [P] [US2] MEDULLA-FEDERATED-QUERY-R653.1 Model of Corpus grep, entity neighbourhood, session history and answer lineage

@@ -52,8 +52,8 @@ pub enum GlossaryError {
 impl GlossaryError {
     /// The registered refusal code of this error, when it has one; the rest are
     /// `INVALID_ARGUMENT`.
-    pub fn code(&self) -> Option<medulla_types::contract::ServerErrorCode> {
-        use medulla_types::contract::ServerErrorCode;
+    pub fn code(&self) -> Option<medulla_types_contract::contract::ServerErrorCode> {
+        use medulla_types_contract::contract::ServerErrorCode;
         match self {
             Self::BroaderCycle(_) => Some(ServerErrorCode::GlossaryCycle),
             Self::LabelTaken { .. } => Some(ServerErrorCode::GlossaryLabelTaken),

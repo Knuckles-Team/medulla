@@ -229,7 +229,7 @@ fn tampered_blob(
         values: BoundedVec::new(forged).unwrap(),
     };
     let body = serde_json::to_vec(&matrix).unwrap();
-    let sha256 = medulla_types::contract::Digest256::from_bytes(Sha256::digest(&body).into());
+    let sha256 = medulla_types_contract::contract::Digest256::from_bytes(Sha256::digest(&body).into());
     let blob = h.state.try_read().unwrap().blob_cursors().cloned().unwrap();
     let stored = blob
         .store

@@ -8,7 +8,7 @@
 //! stage. A scope that is not verified admits no row (fail closed).
 
 use medulla_query_types::wire::PlanScopeLeaf;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 use super::PlanCtx;
 use crate::rowset::RowSet;

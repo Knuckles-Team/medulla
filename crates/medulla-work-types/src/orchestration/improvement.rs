@@ -16,7 +16,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::HarnessComponentKind;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// The engine-owned keys of an improvement-library record's property object:
 /// its write marker, the transaction-time stamp (stamped by the engine on the

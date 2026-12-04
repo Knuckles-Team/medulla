@@ -309,7 +309,7 @@ async fn pack_snapshot(served: &Served) -> PackSnapshot {
     store
         .connector_pack_members(
             TENANT,
-            &medulla_types::contract::ResourceId::new(CONNECTOR).unwrap(),
+            &medulla_types_contract::contract::ResourceId::new(CONNECTOR).unwrap(),
         )
         .unwrap()
         .into_iter()

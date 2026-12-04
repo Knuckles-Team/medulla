@@ -10,6 +10,7 @@ license = "MIT"
 name = "medulla_transaction"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-storage = { path = "../medulla-storage" }
 medulla-types = { path = "../medulla-types" }
 hex = "0.4"

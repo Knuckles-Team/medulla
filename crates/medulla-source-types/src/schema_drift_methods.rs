@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use medulla_catalog_types::graph_schema::drift::{DriftReport, InferredRecordShape};
 use medulla_catalog_types::graph_schema::repair::RecordContract;
 use medulla_catalog_types::graph_schema::shadow_branch::ShadowCheckSummary;
-use medulla_types::contract::ResourceId;
+use medulla_types_contract::contract::ResourceId;
 
 /// The node type of a quarantined delivery (MEDULLA-INGEST-WORKER-R003.10.1).
 pub const SOURCE_QUARANTINE_TYPE: &str = "SourceQuarantine";

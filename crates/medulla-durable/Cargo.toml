@@ -37,6 +37,7 @@ name = "medulla_durable"
 # `serde_json` moved from [dev-dependencies] to [dependencies] at DE1: `project.rs`'s
 # `project()` (production code, not test-only) builds `serde_json::Value` properties.
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 # MEDULLA-REPO-INGEST-R650.1/.2: `Digest256` for manifest/plan digests and the
 # `SchedulerConfig` hydration knobs. medulla-types sits at the bottom of the DAG.
 medulla-types = { path = "../medulla-types" }

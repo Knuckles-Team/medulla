@@ -21,7 +21,7 @@ use medulla_finance_types::wire_finance::{
     FinanceRecord, FinanceRecordKind, FINANCE_V1_SCHEMA_VERSION,
 };
 use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
-use medulla_types::regime_forecast::{
+use medulla_types_contract::regime_forecast::{
     HeldoutSample, HorizonThresholds, RegimeCalibrationInput, RegimeCalibrationPolicy,
     RegimeForecastRequest, RegimeSizingPolicy,
 };

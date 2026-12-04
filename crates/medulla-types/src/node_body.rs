@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// The properties a node's body text is read from, in order: the first string wins.
 pub const BODY_PROPERTIES: [&str; 3] = ["body", "content", "text"];

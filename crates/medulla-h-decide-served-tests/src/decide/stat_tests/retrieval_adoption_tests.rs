@@ -8,7 +8,7 @@ use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_stats::decision::promotion::{subject_gate, PromotionGate};
 use medulla_decision_types::decision::statistical::retrieval::ReturnedEvidence;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use serde_json::json;
 use {
     medulla_decision_policy_types::decision::held_out::GraderKind,

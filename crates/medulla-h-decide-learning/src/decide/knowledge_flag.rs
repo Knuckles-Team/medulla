@@ -47,8 +47,8 @@ pub mod served {
         KnowledgeFlagGet, KnowledgeFlagListFlags, KnowledgeFlagRaise, KnowledgeFlagResolve,
     };
     use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_types::contract::Digest256;
-    use medulla_types::transition_refused::MachineState;
+    use medulla_types_contract::contract::Digest256;
+    use medulla_types_contract::transition_refused::MachineState;
     use serde_json::{json, Map, Value};
     use {
         medulla_decision_knowledge_flag::knowledge_flag::evidence_digest,

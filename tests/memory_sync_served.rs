@@ -15,7 +15,7 @@ use medulla_mutation_types::memory_sync::{
     SyncRequest, SyncStanding,
 };
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 const SECRET: &str = "memory-sync-served-secret";
 const ENCRYPTION_KEY: &str = "memory-sync-served-encryption-key-0123456789";
@@ -1257,13 +1257,13 @@ async fn store_run_receipt(state: &test_support::SharedState, run: &str, success
         .expect("the agent library store");
     let receipt = medulla_decision_types::decision::statistical::run_credit::RunCreditReceipt {
         run_id: run.to_string(),
-        decision_ids: medulla_types::contract::BoundedVec::new(Vec::new()).unwrap(),
+        decision_ids: medulla_types_contract::contract::BoundedVec::new(Vec::new()).unwrap(),
         outcome_digest: "ab".repeat(32),
         positive_count: u32::from(success),
         negative_count: u32::from(!success),
         success,
-        steps: medulla_types::contract::BoundedVec::new(Vec::new()).unwrap(),
-        premises: medulla_types::contract::BoundedVec::new(Vec::new()).unwrap(),
+        steps: medulla_types_contract::contract::BoundedVec::new(Vec::new()).unwrap(),
+        premises: medulla_types_contract::contract::BoundedVec::new(Vec::new()).unwrap(),
         receipt_digest: format!("receipt-{run}"),
     };
     store

@@ -271,7 +271,7 @@ pub fn part_or_abstain(
             code,
             detail,
         },
-        provenance: medulla_types::contract::BoundedVec::new(vec![premise]).unwrap_or_default(),
+        provenance: medulla_types_contract::contract::BoundedVec::new(vec![premise]).unwrap_or_default(),
         evidence_class: EvidenceClass::Claim,
     }
 }
@@ -295,7 +295,7 @@ fn solved_parts(
     let record = &assembly.record;
     let evidence_class = record.evidence_class;
     let premises = || -> Result<_, String> {
-        medulla_types::contract::BoundedVec::new(
+        medulla_types_contract::contract::BoundedVec::new(
             record
                 .premises
                 .iter()
@@ -406,7 +406,7 @@ async fn coverage_answer(
         CapabilityCoverageOutcome::Covered { capabilities } => Ok(ExecutionAnswerPart::Answer {
             value: serde_json::to_value(&coverage)
                 .map_err(|error| PartFault::NoSource(error.to_string()))?,
-            provenance: medulla_types::contract::BoundedVec::new(
+            provenance: medulla_types_contract::contract::BoundedVec::new(
                 capabilities
                     .iter()
                     .take(PART_PREMISES)
@@ -789,7 +789,7 @@ fn merge_contract_steps(
     provenance.truncate(PART_PREMISES);
     Ok(ExecutionAnswerPart::Answer {
         value,
-        provenance: medulla_types::contract::BoundedVec::new(provenance)
+        provenance: medulla_types_contract::contract::BoundedVec::new(provenance)
             .map_err(PartFault::NoSource)?,
         evidence_class: EvidenceClass::Claim,
     })
@@ -865,7 +865,7 @@ fn query_part(
     rows.truncate(max_rows);
     Ok(ExecutionAnswerPart::Answer {
         value: serde_json::json!({ "vars": vars, "rows": rows, "truncated": truncated }),
-        provenance: medulla_types::contract::BoundedVec::new(provenance)
+        provenance: medulla_types_contract::contract::BoundedVec::new(provenance)
             .map_err(PartFault::NoSource)?,
         evidence_class: EvidenceClass::Claim,
     })

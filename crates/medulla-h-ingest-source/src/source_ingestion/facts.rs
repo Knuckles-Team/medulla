@@ -31,7 +31,7 @@ use medulla_ingestion_types::knowledge_atom::{
 use medulla_protocol_types::protocol::Method;
 use medulla_source_types::source_ingestion::batch_kind::MAX_FACTS;
 use medulla_source_types::source_ingestion::SourceJson;
-use medulla_types::contract::{Digest256, ServerErrorCode};
+use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 
 /// The `type` property of a stored candidate claim node.
 pub const CANDIDATE_CLAIM_NODE_TYPE: &str = "CandidateClaim";

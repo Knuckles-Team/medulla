@@ -18,7 +18,7 @@ use medulla_protocol_types::protocol::Method;
 use medulla_types::concept_id::{
     ConceptId, ConceptIdError, ConceptLineage, ConceptLineageError, ConceptPathSet, LineageEdge,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use redb::ReadableTable;
 use serde::{Deserialize, Serialize};
 

@@ -14,6 +14,7 @@ name = "medulla_h_decide"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-h-graph = { path = "../medulla-h-graph" }
 medulla-h-graph-gateway = { path = "../medulla-h-graph-gateway" }
 async-trait = "0.1"

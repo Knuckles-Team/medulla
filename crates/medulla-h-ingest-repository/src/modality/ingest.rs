@@ -10,7 +10,7 @@ use medulla_modality::{
     ApplyOutcome, ArtifactBundle, EvidenceAddress, GovernedModality, OccurrenceId, OpaqueRef,
     ServedIngest, ServedModalityRuntime,
 };
-use medulla_types::{ServedModalityIngestItem, ServedModalityKind};
+use medulla_types_contract::{modality::ServedModalityIngestItem, modality::ServedModalityKind};
 use medulla_video::runtime::NativeVideoRuntime;
 use medulla_video::{VideoData, VideoShot};
 

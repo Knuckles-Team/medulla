@@ -1,4 +1,4 @@
-use medulla_types::bookmark_query::{
+use medulla_types_contract::bookmark_query::{
     BookmarkQueryLimitPolicy, BookmarkRelationsRequest, BookmarkSemanticSearchRequest,
     BOOKMARK_LIMIT_EXCEEDED, BOOKMARK_POLICY_INVALID,
 };

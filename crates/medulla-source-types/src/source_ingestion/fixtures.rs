@@ -5,7 +5,7 @@ use crate::source_ingestion::{
     SourceCheckpoint, SourceIngestionBatch, SourceIngestionMode, SourceIngestionRequest,
     SourceJson, SourceRecord, SourceRecordProvenance,
 };
-use medulla_types::{contract::BoundedVec, contract::Digest256, contract::ResourceId};
+use medulla_types_contract::{contract::BoundedVec, contract::Digest256, contract::ResourceId};
 
 /// A delta batch with one record and a previous checkpoint.
 pub fn request() -> SourceIngestionRequest {

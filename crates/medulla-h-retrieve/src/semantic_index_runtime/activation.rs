@@ -301,7 +301,7 @@ fn fixed_authority(persist_dir: &Path) -> Result<[u8; 32], String> {
 }
 
 fn hex_digest(value: &str) -> bool {
-    medulla_types::contract::Digest256::parse(value).is_ok()
+    medulla_types_contract::contract::Digest256::parse(value).is_ok()
 }
 
 /// Reobserve the fixed, signed claim file after taking engine.lock. The

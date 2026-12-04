@@ -31,4 +31,4 @@ This file describes the entities that source authority adds: the ontology row, t
 ### SourceCoverageReply and PolicySourceBinding
 
 - Fields: verdicts and audit; source reference, revision, digest, policy IRI, approver and bind time.
-- Owners: `crates/medulla-types/src/source_coverage.rs` and `crates/medulla-types/src/policy_source.rs` (new).
+- Owners: `crates/medulla-types/src/source_coverage.rs` and `crates/medulla-types-contract/src/policy_source.rs` (new).

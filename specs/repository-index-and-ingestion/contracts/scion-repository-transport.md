@@ -11,7 +11,7 @@ The request is `Method::IndexRepository { files_msgpack, scope }`. The scope hol
 
 ## Refusal codes
 
-`REPOSITORY_BATCH_TOO_LARGE` names the observed bytes and items. It commits nothing, so the sender halves the batch and resends it without changing identity or replay semantics. `INDEX_BASE_MISMATCH` refuses a delta whose base revision does not match. Both codes register in `crates/medulla-types/src/contract/server_error_code.rs`.
+`REPOSITORY_BATCH_TOO_LARGE` names the observed bytes and items. It commits nothing, so the sender halves the batch and resends it without changing identity or replay semantics. `INDEX_BASE_MISMATCH` refuses a delta whose base revision does not match. Both codes register in `crates/medulla-types-contract/src/contract/server_error_code.rs`.
 
 ## Owner rows
 

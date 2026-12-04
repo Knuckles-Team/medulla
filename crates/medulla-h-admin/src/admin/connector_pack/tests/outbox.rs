@@ -23,7 +23,7 @@ use medulla_mutation_types::{
     mutation_outbox::OutboxDeadLetterPage, mutation_outbox::OutboxRewindReceipt,
     mutation_outbox::OutboxTarget, mutation_outbox::RewindTarget,
 };
-use medulla_types::contract::ResourceId;
+use medulla_types_contract::contract::ResourceId;
 
 use super::{bind, build_pack, imported, ok, tool, Content, Served, ADMIN, TENANT};
 use crate::connector_pack_projection::worker::sweep;
@@ -937,7 +937,7 @@ async fn native_component_event_projects() {
     // A pinned system prompt publishes with its blueprint body (MEDULLA-TYPED-PACKS-R002.9):
     // the body's SHA-256 is the pin and the content digest.
     let blueprint = r#"{"task":"greet","schema_revision":1}"#;
-    let blueprint_sha = medulla_types::contract::Digest256::sha256(blueprint.as_bytes()).to_hex();
+    let blueprint_sha = medulla_types_contract::contract::Digest256::sha256(blueprint.as_bytes()).to_hex();
     prompt.facts = AgentComponentFacts::SystemPrompt {
         prompt_mode: PromptMode::Static,
         token_estimate: 128,

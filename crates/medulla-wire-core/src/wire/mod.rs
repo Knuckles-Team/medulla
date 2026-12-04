@@ -940,7 +940,7 @@ pub fn committed_sql_replay_receipt(
 /// The stable operation identity digest of one compiled SQL batch.
 fn sql_operation_digest(
     batch: &medulla_protocol_types::mutation_batch::MutationBatch,
-) -> Result<medulla_types::contract::Digest256, String> {
+) -> Result<medulla_types_contract::contract::Digest256, String> {
     batch
         .envelope
         .operation()
@@ -958,7 +958,7 @@ type SqlTableCommitIdentity = (
     String,
     u64,
     uuid::Uuid,
-    Option<medulla_types::contract::Nonce>,
+    Option<medulla_types_contract::contract::Nonce>,
 );
 type SqlTableCommit = (TableStore, TableTxn, SqlTableCommitIdentity);
 pub const SQL_OWNER_REPAIR_PENDING: &str = "SQL_OWNER_REPAIR_PENDING";
@@ -1306,7 +1306,7 @@ pub struct WireSession {
     /// The current request's authenticated transport nonce. Native SQL login
     /// has no envelope nonce and leaves this empty; signed mutation requests
     /// replace it before their statement is dispatched.
-    pub attempt_nonce: parking_lot::Mutex<Option<medulla_types::contract::Nonce>>,
+    pub attempt_nonce: parking_lot::Mutex<Option<medulla_types_contract::contract::Nonce>>,
     /// The OPEN multi-statement transaction's buffered user-table ops (CONCEPT:MEDULLA-KG.query.register-each-user-table),
     /// or `None` when no `BEGIN` is active. `COMMIT` applies the buffer in ONE redb
     /// write txn; `ROLLBACK` drops it. Scoped per connection.
@@ -1849,7 +1849,7 @@ impl WireSession {
             medulla_server_api::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
                 fixed.claims().clone(),
                 format!("{service}:{}", uuid::Uuid::new_v4()),
-                Some(medulla_types::contract::Nonce::minted()),
+                Some(medulla_types_contract::contract::Nonce::minted()),
             );
         let request = medulla_protocol_types::protocol::Request {
             id: 0,

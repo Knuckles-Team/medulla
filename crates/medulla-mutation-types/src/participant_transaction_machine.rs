@@ -8,7 +8,7 @@
 //! `Prepared`, resolves to the parent's decision, and is then collected; the two collected
 //! kinds are terminal.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -179,7 +179,7 @@ impl ParticipantTransactionKind {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-DURABLE-KERNEL-R874.15
     #[test]

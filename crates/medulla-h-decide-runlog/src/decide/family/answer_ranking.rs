@@ -11,7 +11,7 @@ use medulla_decision_outcome_types::decision::answer_ranking::{
 use medulla_decision_program_types::decision::answer_ranking_request::AnswerRankingRequest;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseRef,
     medulla_decision_statistical_types::decision::DecisionPolicy,

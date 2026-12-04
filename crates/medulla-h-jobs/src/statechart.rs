@@ -206,7 +206,7 @@ fn op_instantiate(
         .map_err(|error| match error {
             StatechartError::NotFound(_) => format!(
                 "{}: statechart definition '{def_id}' is not registered",
-                medulla_types::contract::ServerErrorCode::InstanceDefinitionUnregistered.as_str()
+                medulla_types_contract::contract::ServerErrorCode::InstanceDefinitionUnregistered.as_str()
             ),
             other => other.to_string(),
         })?;
@@ -248,7 +248,7 @@ fn op_send_event(
                     .join(", ");
                 format!(
                     "{}: instance '{instance_id}' in state '{state}' has no transition on event '{event_name}'",
-                    medulla_types::contract::ServerErrorCode::StatechartNoTransition.as_str()
+                    medulla_types_contract::contract::ServerErrorCode::StatechartNoTransition.as_str()
                 )
             }
             other => other.to_string(),

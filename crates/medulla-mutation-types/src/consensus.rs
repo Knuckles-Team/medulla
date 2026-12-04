@@ -7,10 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::parent_transaction_machine::ParentTransactionEvent;
 use crate::participant_transaction_machine::ParticipantTransactionEvent;
 use medulla_identity_core_types::authority::AuthorityScope;
-use medulla_types::{
-    contract::BoundedVec, contract::Digest256, contract::OpaqueId, contract::ResourceId,
-    contract::UtcUnixNanos, contract::MAX_PARTICIPANTS,
-};
+use medulla_types_contract::{contract::BoundedVec, contract::Digest256, contract::OpaqueId, contract::ResourceId, contract::UtcUnixNanos, contract::MAX_PARTICIPANTS};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -405,8 +402,8 @@ impl ParticipantTransactionRecord {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::contract::ScopeKind;
-    use medulla_types::{contract::TenantId, contract::MAX_SCOPE_COMPONENTS};
+    use medulla_types_contract::contract::ScopeKind;
+    use medulla_types_contract::{contract::TenantId, contract::MAX_SCOPE_COMPONENTS};
 
     fn digest(byte: u8) -> Digest256 {
         Digest256::from_bytes([byte; 32])

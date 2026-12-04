@@ -697,7 +697,7 @@ fn paging_failed(graph: &str, detail: &str) -> String {
     );
     format!(
         "{}: graph {graph}: {detail}",
-        medulla_types::contract::ServerErrorCode::PartialMaterialization.as_str()
+        medulla_types_contract::contract::ServerErrorCode::PartialMaterialization.as_str()
     )
 }
 

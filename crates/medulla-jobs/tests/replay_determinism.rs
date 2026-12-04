@@ -109,7 +109,7 @@ fn analytics_job_scope_identity() -> MutationScopeIdentity {
 /// FRESH attempt over the same stable operation -- exactly the case the kernel
 /// must replay rather than refuse.
 fn submit_envelope(batch_id: &str) -> MutationEnvelope {
-    let method = medulla_types::contract::MethodId::new("analytics_job_submit").unwrap();
+    let method = medulla_types_contract::contract::MethodId::new("analytics_job_submit").unwrap();
     MutationEnvelope::for_scope(
         medulla_protocol_types::mutation_batch::CompiledScope {
             identity: &analytics_job_scope_identity(),
@@ -117,15 +117,15 @@ fn submit_envelope(batch_id: &str) -> MutationEnvelope {
             serving_principal: TEST_PRINCIPAL,
             request_id: 0,
             idempotency_key: batch_id,
-            nonce: medulla_types::contract::Nonce::minted(),
+            nonce: medulla_types_contract::contract::Nonce::minted(),
             now_ms: 0,
         },
         medulla_protocol_types::mutation_batch::CompiledOperation {
             method_schema_id: medulla_protocol_types::mutation_batch::method_schema_id(&method)
                 .unwrap(),
             method,
-            method_schema_digest: medulla_types::contract::Digest256::from_bytes([0_u8; 32]),
-            canonical_payload_digest: medulla_types::contract::Digest256::from_bytes([0_u8; 32]),
+            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
+            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
         },
     )
     .unwrap()
@@ -163,7 +163,7 @@ fn submit_batch(batch_id: &str, committed_at_ms: u64, native_version: u64) -> Mu
     // envelope must be re-minted from the final content before it can cover
     // its own body.
     batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([0_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))
         .expect("hand-built submit batch must reseal");
     batch
         .validate()

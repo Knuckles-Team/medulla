@@ -12,6 +12,7 @@ name = "medulla_store_apply_tests"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-store-apply = { path = "../medulla-store-apply", features = ["test-support"] }
 medulla-store = { path = "../medulla-store", features = ["redb"] }
 medulla-result-types = { path = "../medulla-result-types" }

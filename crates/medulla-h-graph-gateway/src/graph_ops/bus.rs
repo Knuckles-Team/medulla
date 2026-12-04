@@ -15,7 +15,7 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
 use medulla_server_mutation::mutation::{MutationCtx, MutationPlan};
 use medulla_server_ops::api::ingest::graph::commit_gateway;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use medulla_work_types::agent_bus::{
     participant_node_id, BusParticipant, BusRoster, BusRosterEntry, BUS_PARTICIPANT_LABEL,
     MAX_PARTICIPANTS_PER_TENANT, MAX_SESSION_REF_BYTES,

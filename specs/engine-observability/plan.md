@@ -77,8 +77,8 @@ crates/medulla-observe/src/profile.rs                       new (R010.1, R010.2)
 crates/medulla-observe/src/chaos.rs                         new (R012)
 crates/medulla-observe/tests/*.rs                           new (unit and integration proofs)
 crates/medulla-observe/benches/registry.rs                  new (budgets)
-crates/medulla-types/src/introspect.rs                      new (R006.1)
-crates/medulla-types/src/contract/server_error_code.rs      existing, new codes
+crates/medulla-types-contract/src/introspect.rs                      new (R006.1)
+crates/medulla-types-contract/src/contract/server_error_code.rs      existing, new codes
 crates/medulla-protocol-types/src/protocol.rs               existing (R002.2)
 crates/medulla-protocol-types/src/protocol/support_04.rs    existing (R001.2)
 crates/medulla-protocol-types/src/protocol/method/method_11.rs existing (R006.1, R010.1)
@@ -125,7 +125,7 @@ Six unknowns were resolved in [research.md](research.md): where the registry liv
 
 ### State machines
 
-Three machines (R004) use `medulla_types::transition_refused::transition`. Edge tables are in [data-model.md](data-model.md). Each transition becomes a `TransitionEvent` in a bounded ring and a log line (R004.4). The machines are described in `state-machines-v1.ttl` (R004.5). A source scan proves no writer sets state outside `apply` (R004.6).
+Three machines (R004) use `medulla_types_contract::transition_refused::transition`. Edge tables are in [data-model.md](data-model.md). Each transition becomes a `TransitionEvent` in a bounded ring and a log line (R004.4). The machines are described in `state-machines-v1.ttl` (R004.5). A source scan proves no writer sets state outside `apply` (R004.6).
 
 ### Task registry
 

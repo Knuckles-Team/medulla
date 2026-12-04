@@ -102,7 +102,7 @@ async fn write_contract(
     let failed = |detail: String| {
         format!(
             "{}: {detail}",
-            medulla_types::contract::ServerErrorCode::DiscoveryContractWriteFailed
+            medulla_types_contract::contract::ServerErrorCode::DiscoveryContractWriteFailed
         )
     };
     let properties = serde_json::json!({

@@ -12,6 +12,7 @@ name = "medulla_h_txn"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-cypher = { path = "../medulla-cypher" }
 medulla-direct-state = { path = "../medulla-direct-state" }
 medulla-sql = { path = "../medulla-sql" }

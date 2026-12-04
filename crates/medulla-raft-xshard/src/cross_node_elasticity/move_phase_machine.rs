@@ -10,7 +10,7 @@
 //! A new move starts in the entry state its kind names: a hydrate move starts in
 //! `Hydrate`, every other move in `Snapshot` (the declared initial state).
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -168,7 +168,7 @@ impl MoveCheckpoint {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-PLACEMENT-R783.7
     #[test]

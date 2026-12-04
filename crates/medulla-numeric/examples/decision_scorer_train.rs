@@ -18,7 +18,7 @@ use medulla_decision_stats::{decision::evaluate::evaluate, decision::evaluate::E
 use medulla_decision_stats::{decision::fit::fit, decision::fit::FitSpec};
 use medulla_decision_types::decision::statistical::head::HeadKind;
 use medulla_decision_types::{decision::jobs::OptimiserSpec, decision::jobs::RecordWindow};
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,
     medulla_decision_program_types::decision::statistical::body::content_digest_of,

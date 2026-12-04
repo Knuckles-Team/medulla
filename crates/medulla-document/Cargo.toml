@@ -13,6 +13,7 @@ name = "medulla_document"
 # to the request-local source. The native UTF-8 decoder extracts bounded pages, layout,
 # exact spans, table shape, and opaque authority-keyed lexical postings.
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-ingestion-types = { path = "../medulla-ingestion-types" }
 medulla-query-types = { path = "../medulla-query-types" }

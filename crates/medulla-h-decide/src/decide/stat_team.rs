@@ -13,7 +13,7 @@ use medulla_decision_statistical_types::decision::statistical::declared::Declare
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_stats::decision::ladder::LadderResult;
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::{BoundedVec, Digest256};
+use medulla_types_contract::contract::{BoundedVec, Digest256};
 use {
     medulla_decision_statistical_types::decision::codes::TEAM_MEMBER_UNBOUND,
     medulla_decision_statistical_types::decision::codes::TEAM_NO_FALLBACK_AVAILABLE,
@@ -208,7 +208,7 @@ fn executed(outcome: StatisticalOutcome) -> Executed {
     }
 }
 
-fn abstained(code: medulla_types::refusal_code::RefusalCode, detail: String) -> Executed {
+fn abstained(code: medulla_types_contract::refusal_code::RefusalCode, detail: String) -> Executed {
     executed(StatisticalOutcome::Abstained {
         reasons: BoundedVec::new(vec![AbstainReason::Family {
             family: QuestionKind::TeamCoordination,

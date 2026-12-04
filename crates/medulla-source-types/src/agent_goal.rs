@@ -13,9 +13,9 @@
 //! Pure data and decisions; the served handler reads the stored nodes the caller can see, calls
 //! [`handle_goal_control`], [`handle_goal_list`] or [`handle_goal_iterations`] and writes the nodes.
 
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use medulla_types::tenant_cursor::CursorFamily;
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};
@@ -78,7 +78,7 @@ impl GoalRefusal {
         match self {
             Self::Invalid(_) => GOAL_INVALID,
             Self::NotFound(_) => GOAL_NOT_FOUND,
-            Self::Transition(_) => medulla_types::transition_refused::TRANSITION_REFUSED,
+            Self::Transition(_) => medulla_types_contract::transition_refused::TRANSITION_REFUSED,
         }
     }
 
@@ -943,7 +943,7 @@ mod tests {
     // spec: MEDULLA-DECISION-ENGINE-R901
     #[test]
     fn every_legal_edge_is_taken_and_every_other_pair_is_refused() {
-        use medulla_types::transition_refused::TransitionRefusalReason as Reason;
+        use medulla_types_contract::transition_refused::TransitionRefusalReason as Reason;
         for &state in GOAL_MACHINE.states {
             for &event in GOAL_MACHINE.events {
                 let edge = GOAL_MACHINE

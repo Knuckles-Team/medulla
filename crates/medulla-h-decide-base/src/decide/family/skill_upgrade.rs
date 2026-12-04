@@ -13,8 +13,8 @@ use medulla_catalog_source_types::consumer_contract::compare_contracts;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_stats::decision::ladder::LadderResult;
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::BoundedVec;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_program_types::decision::skill_upgrade_request::SkillUpgradeRequest,
     medulla_decision_program_types::decision::skill_upgrade_request::SKILL_UPGRADE_BREAKING_WITHOUT_MIGRATION,

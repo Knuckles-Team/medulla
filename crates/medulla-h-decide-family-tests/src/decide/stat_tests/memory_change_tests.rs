@@ -5,7 +5,7 @@
 use medulla_decision_types::decision::jobs::DecisionJobStatusRequest;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_mutation_types::memory_sync::{DocId, RequestId, SyncAction, SyncRequest, SyncStamp};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_decision_statistical_types::decision::memory_benchmark::BenchmarkDataset,
     medulla_decision_statistical_types::decision::memory_benchmark::BenchmarkQuery,

@@ -12,8 +12,8 @@ use medulla_graph_core::graph::{GraphCore, NodeHistoryError};
 use medulla_protocol_types::protocol::Method;
 use medulla_source_types::source_action_record::{ActionRecordItem, FactUseItem};
 use medulla_source_types::source_ingestion::SourceJson;
-use medulla_types::contract::{Digest256, ServerErrorCode};
-use medulla_types::transition_refused::MachineState;
+use medulla_types_contract::contract::{Digest256, ServerErrorCode};
+use medulla_types_contract::transition_refused::MachineState;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 

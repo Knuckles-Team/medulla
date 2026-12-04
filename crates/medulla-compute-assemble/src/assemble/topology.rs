@@ -31,7 +31,7 @@ use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_types::decision::record::AbstainReason;
 use medulla_decision_types::decision::record::DecisionInputs;
 use medulla_decision_types::decision::record::TemplateFacts;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 pub(super) use tables::Choice;
 

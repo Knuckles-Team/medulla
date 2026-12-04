@@ -4,10 +4,10 @@
 //! [`ReadinessReport`] the `Health` call and the `/readyz` probe serve. The registry is read on
 //! its own: no server state lock is taken, so the report answers while the state lock is held.
 
-use medulla_types::readiness_report::{
+use medulla_types_contract::readiness_report::{
     Blocker, GraphReadiness, ReadinessReport, MAX_HEALTH_BLOCKERS,
 };
-use medulla_types::transition_refused::MachineState;
+use medulla_types_contract::transition_refused::MachineState;
 
 use crate::machine::readiness::{ReadinessState, STATE_LOCK_BUSY};
 use crate::registry::readiness::GraphReadinessRow;

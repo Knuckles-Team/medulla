@@ -31,7 +31,7 @@ use medulla_decision_types::{
     decision::statistical::tool_subset::ToolSubsetRefusal,
     decision::statistical::tool_subset::ToolSubsetRequestBody,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::solve::certificate::SolveStatus,
     medulla_decision_policy_types::solve::certificate::SolverConfig,

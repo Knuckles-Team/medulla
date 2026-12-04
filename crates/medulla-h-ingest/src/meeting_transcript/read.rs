@@ -16,7 +16,7 @@ use medulla_source_types::meeting_transcript::{
     MeetingTranscriptReadAnswer, MeetingTranscriptReadRequest, SummaryClaim, TranscriptEventRecord,
     DEFAULT_TRANSCRIPT_READ_LIMIT, MAX_TRANSCRIPT_READ_LIMIT,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// The node id of one committed summary.
 pub fn summary_node_id(meeting_id: &str, summary_id: &str) -> String {

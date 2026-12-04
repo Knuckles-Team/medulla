@@ -10,7 +10,7 @@ use medulla_source_types::source_ingestion::column_profile::{
 use medulla_source_types::source_ingestion::{
     SourceIngestionDisposition, SourceIngestionReceipt, SourceIngestionRequest, SourceJson,
 };
-use medulla_types::contract::{BoundedVec, ResourceId};
+use medulla_types_contract::contract::{BoundedVec, ResourceId};
 
 use super::ok;
 use super::scale::{first_ingest, ingest, pack_graph};

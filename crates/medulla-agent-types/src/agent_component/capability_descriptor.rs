@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use medulla_types::{contract::ResourceId, contract::ScopeKind, contract::TenantId};
+use medulla_types_contract::{contract::ResourceId, contract::ScopeKind, contract::TenantId};
 
 /// The wire version of the descriptor family.
 pub const CAPABILITY_DESCRIPTOR_VERSION: u16 = 1;

@@ -2,9 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_types::contract::Digest256;
-use medulla_types::paper_ingest::PAPER_FIELD_PROVENANCE_MISSING;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::Digest256;
+use medulla_types_contract::paper_ingest::PAPER_FIELD_PROVENANCE_MISSING;
+use medulla_types_contract::refusal_code::RefusalCode;
 use serde_json::{Map, Value};
 
 use super::{cites, paper_node_id, PaperMapping};

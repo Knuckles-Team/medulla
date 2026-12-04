@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// Longest text field of a receipt, in bytes.
 pub const MAX_RECEIPT_FIELD_BYTES: usize = 256;

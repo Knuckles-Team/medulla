@@ -24,7 +24,7 @@ The public engine contract is the Rust method and error declarations, because se
 |---|---|---|
 | Method descriptors and scopes | `crates/medulla-capabilities/src/lib.rs::method_descriptors`, `crates/medulla-capabilities/src/scopes.rs::SCOPES` | Extend the descriptor rows; never copy them into a file. |
 | Served catalog | `crates/medulla-capabilities/src/catalog.rs::catalog_json`, `crates/medulla-pyengine/src/lib.rs` (`method_catalog`) | Compute at run time; the digest is `contract_catalog_digest`. |
-| Error codes | `crates/medulla-types/src/contract/engine_error_code.rs`, `crates/medulla-capabilities/src/error_routing.rs` | Declare a code once; the method `error_set` derives from it. |
+| Error codes | `crates/medulla-types-contract/src/contract/engine_error_code.rs`, `crates/medulla-capabilities/src/error_routing.rs` | Declare a code once; the method `error_set` derives from it. |
 | Python models | `medulla/generated/models.py` and the typed senders in `medulla/generated/*.py` | Re-export wire classes; one class per wire shape. |
 | Canonical signing | `crates/medulla-method-codec` and `scripts/build_method_codec_wasm.py` | Use its body bytes in Go and JS; do not port canonicalization by hand. |
 | Go and JS consumers | `clients/go/`, `clients/js/` | Run vector tests against the embedded WASM. |

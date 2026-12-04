@@ -7,7 +7,7 @@
 //! one transition function. A parent starts `Prepared`, is decided to commit or abort,
 //! and is then finalized; the two finalized kinds are terminal.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -174,7 +174,7 @@ impl ParentTransactionKind {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-DURABLE-KERNEL-R874.14
     #[test]

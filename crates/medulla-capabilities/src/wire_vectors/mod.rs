@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::result_contract::{visit_all, MethodResult, ResultVisitor};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Map, Value};
 
 use crate::method_descriptors;

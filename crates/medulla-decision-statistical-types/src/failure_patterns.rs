@@ -10,8 +10,8 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use medulla_types::contract::BoundedVec;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// A failed run record names no run-trace id (MEDULLA-DECISION-ENGINE-R701.4).
 pub const FAILURE_NO_RUN_TRACE: RefusalCode = RefusalCode::new("FAILURE_NO_RUN_TRACE");
@@ -130,7 +130,7 @@ impl GapStatus {
     pub fn address(
         &self,
         by: impl Into<String>,
-    ) -> Result<Self, medulla_types::transition_refused::TransitionRefused> {
+    ) -> Result<Self, medulla_types_contract::transition_refused::TransitionRefused> {
         use medulla_types::gap_topic_machine::{GapStatusKind as K, GapTopicEvent};
         self.kind()
             .apply(GapTopicEvent::Address)

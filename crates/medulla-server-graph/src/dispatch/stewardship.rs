@@ -31,7 +31,7 @@ use medulla_protocol_types::result_contract::ingestion::{
 };
 use medulla_server_api::state::ServerState;
 use medulla_types::change_request_machine::ChangeRequestState;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;
 use {
     medulla_catalog_source_types::stewardship::ChangeRequest,

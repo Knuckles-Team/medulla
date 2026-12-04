@@ -13,7 +13,7 @@
 //! [`PACK_PROJECTION_MACHINE`] is the same edge table and [`next_retry`] is the
 //! only function that produces a new retry state.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};

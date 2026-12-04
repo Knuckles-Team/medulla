@@ -17,7 +17,7 @@ use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
 use medulla_mutation_types::mutation_scope::MUTATION_BATCH_VERSION;
 use medulla_transaction::OutboxClaimBudget;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 use sha2::{Digest, Sha256};
 
 use super::{

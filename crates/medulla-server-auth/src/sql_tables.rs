@@ -49,7 +49,7 @@ pub struct SqlOwnerMutation<'a> {
     pub kind: &'static str,
     pub scope: &'a str,
     pub request_id: u64,
-    pub attempt_nonce: Option<medulla_types::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     pub created_at_ms: u64,
 }
 

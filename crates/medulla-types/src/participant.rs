@@ -4,7 +4,7 @@
 //! Collected by `medulla_decision_types::decision::code_registry::module_tables` and the
 //! uniqueness test, so no code here repeats a shared or foreign code.
 
-use crate::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Every refusal code of the participant memory family.
 pub const REFUSALS: &[RefusalCode] = &[

@@ -26,7 +26,7 @@ use medulla_server_api::state::ServerState;
 use medulla_source_types::ingest_job::{
     ingest_lane_of_queue, on_ingest_ack, on_ingest_claim, IngestAckDecision, IngestRetryPolicy,
 };
-use medulla_types::contract::{EngineErrorCode, ServerErrorCode};
+use medulla_types_contract::contract::{EngineErrorCode, ServerErrorCode};
 use medulla_work_types::task_queue::{
     ClaimedTask, TaskAck, TaskAcked, TaskClaim, TaskEnqueue, TaskEnqueued, TaskOutcome, TaskRenew,
     TaskRenewed,

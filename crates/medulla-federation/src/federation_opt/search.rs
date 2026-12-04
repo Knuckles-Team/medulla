@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use medulla_exec::rowset::RowSet;
 use medulla_query_types::wire::Op;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use sha2::{Digest, Sha256};
 
 use super::budget::{EMBEDDING_SPACE_MISMATCH, REMOTE_SCORE_MISSING, RESULT_INCOMPLETE};

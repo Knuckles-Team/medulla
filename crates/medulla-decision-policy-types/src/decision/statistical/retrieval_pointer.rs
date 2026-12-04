@@ -9,7 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// Most events a pointer's stack and history keep (oldest dropped first).
 pub const MAX_POINTER_HISTORY: usize = 64;

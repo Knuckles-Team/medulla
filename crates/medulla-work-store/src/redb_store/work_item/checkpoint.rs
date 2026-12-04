@@ -171,7 +171,7 @@ fn require_memory_refs(
     crypto: DurableCrypto<'_>,
 ) -> Result<(), String> {
     use medulla_mutation_types::memory_sync::{revision_node_id, DocId};
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
     let missing = || {
         format!(
             "{}: a referenced memory revision does not exist",
@@ -431,7 +431,7 @@ pub fn read_current(
         ) {
             return Err(format!(
                 "{}: checkpoint read requires the live lease epoch and fencing token",
-                medulla_types::contract::ServerErrorCode::CheckpointFenceStale
+                medulla_types_contract::contract::ServerErrorCode::CheckpointFenceStale
             ));
         }
     }
