@@ -372,7 +372,7 @@ async fn save_dashboard(
     for term in &plan.links.terms {
         if let Ok(Some((stored_term, _))) = super::glossary::stored_term(state, target, term).await
         {
-            if let Ok(link) = medulla_core::glossary::bind(term, &stored_term, &asset_node) {
+            if let Ok(link) = medulla_core_vocabulary::glossary::bind(term, &stored_term, &asset_node) {
                 linked_terms.push(term.clone());
                 term_edges.push((link.term, link.predicate));
             }

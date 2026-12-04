@@ -5,14 +5,14 @@
 //! (never from the body), decides every refusal before its first write, and
 //! commits through the ordinary graph gateway (`dispatch_graph_op`). Six ops:
 //!
-//! * `PutScheme` validates the batch (`medulla_core::glossary::PutScheme`) and
+//! * `PutScheme` validates the batch (`medulla_core_vocabulary::glossary::PutScheme`) and
 //!   upserts the scheme node and every term node as one batch.
 //! * `PutTerm` upserts one term. A put never moves a status: a new term starts in
 //!   `draft` and a stored term keeps its stored status.
 //! * `Transition` applies one `GlossaryTermMachine` event to the stored term as a
 //!   compare-and-set, recording the verified principal and the change request.
 //! * `Bind` links a term to an asset through `:definesAsset`
-//!   (`medulla_core::glossary::bind`, which refuses a deprecated term).
+//!   (`medulla_core_vocabulary::glossary::bind`, which refuses a deprecated term).
 //!
 //! * `ProposeDescription` stores a `cat:DescriptionProposal` node (typed properties) and opens a
 //!   change request for the target, reviewed by the stewards governing it.
@@ -24,7 +24,7 @@
 
 use std::sync::Arc;
 
-use medulla_core::glossary::{
+use medulla_core_vocabulary::glossary::{
     bind, check_broader_acyclic_over, check_label_free, require_review, GlossaryError, PutScheme,
 };
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};

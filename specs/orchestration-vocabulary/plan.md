@@ -35,8 +35,8 @@ crates/medulla-core/ontology/orchestration-v1.ttl           existing: terms of R
 crates/medulla-core/ontology/orchestration-v1.shapes.ttl    existing: shapes of R001 to R011
 crates/medulla-core/ontology/swarm_topology-v1.ttl          existing: swarm:feeds, swarm:loopsBackTo, swarm:requiresAgentKind
 crates/medulla-core/ontology/sdd-v1.ttl                     existing: spec classes of R012 (new classes)
-crates/medulla-core/src/spec_folder.rs                      new: SpecNodeKind, classify_spec_file, parse_requirement_rows
-crates/medulla-core/src/spec_folder/policy.rs               new: parse_policy_document, synthesize_policy_candidates
+crates/medulla-core-vocabulary/src/spec_folder.rs                      new: SpecNodeKind, classify_spec_file, parse_requirement_rows
+crates/medulla-core-vocabulary/src/spec_folder/policy.rs               new: parse_policy_document, synthesize_policy_candidates
 crates/medulla-graph-core/src/graph/schema_sources.rs       existing: core_specs entries for the sources
 crates/medulla-h-admin-schema/src/agent_library_projection.rs      new: projection worker beside connector_pack_projection.rs
 crates/medulla-h-graph-gateway/src/harness_admission.rs             existing: run-trace, step, window, unit and gap admission

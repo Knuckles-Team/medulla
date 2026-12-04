@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_core::approval_machine::ApprovalStatus;
+use medulla_core_vocabulary::approval_machine::ApprovalStatus;
 use medulla_graph_core::graph::{GraphCore, NodeHistoryError};
 use medulla_protocol_types::protocol::Method;
 use medulla_source_types::source_action_record::{ActionRecordItem, FactUseItem};

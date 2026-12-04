@@ -1877,9 +1877,14 @@ components:
     contract_state: unknown_not_inventory_complete
     owned_crates:
       - "medulla-core"
+      - "medulla-core-vocabulary"
       - "medulla-graph-neighborhood"
     owned_source_roots:
       - "crates/medulla-graph-core/src/bloom.rs"
+      - "crates/medulla-core-vocabulary/src/ecosystem.rs"
+      - "crates/medulla-core-vocabulary/src/glossary.rs"
+      - "crates/medulla-core-vocabulary/src/approval_machine.rs"
+      - "crates/medulla-core-vocabulary/src/spec_folder.rs"
       - "crates/medulla-graph-neighborhood/src/neighborhood.rs"
       - "crates/medulla-core/src/broker"
       - "crates/medulla-core/src/broker.rs"

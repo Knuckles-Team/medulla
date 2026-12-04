@@ -36,8 +36,6 @@ pub mod domain_pack;
 /// re-deriving a drifting copy. See the module's own doc for exactly what moved and
 /// what stayed at the facade (DAG-forced: needs `medulla-compute`/`medulla-rdf`/`src/server`).
 pub mod durable_apply;
-/// Ecosystem package dependency risk propagation (MEDULLA-SUPPLY-VOCAB-R009).
-pub mod ecosystem;
 /// Declared freshness read from the graph (EH-400): the class volatility policy and foreign-source
 /// watermarks. Its change detector is the dependency clock, so it is gated with it.
 #[cfg(feature = "result-cache")]
@@ -46,9 +44,7 @@ pub mod freshness;
 /// owner and the server's durable commit-intent writer.
 pub mod fs;
 // MEDULLA-SDLC — derived lifecycle edges, defect intake, requirement state and trace.
-/// MEDULLA-BUSINESS-OPS-R001.7 — the approval request state machine.
-pub mod approval_machine;
-pub mod lifecycle;
+/pub mod lifecycle;
 pub mod materialization_machine;
 /// MEDULLA-MEDIA-VOCAB-R001.101.2 — the pure meeting transcript revision function.
 pub mod meeting_transcript;
@@ -78,11 +74,8 @@ pub mod process_import;
 pub mod quality;
 pub mod registry;
 pub mod source_hierarchy;
-pub mod spec_folder;
 pub mod stewardship;
 // MEDULLA-TYPED-PACKS-R803.2: column scan for sensitive values.
 pub mod sensitive_scan;
-// MEDULLA-TYPED-PACKS-R801.2: glossary binding, label search and cycle rules.
-pub mod glossary;
 /// MEDULLA-INCREMENTAL-VIEWS-R005.1 — the process-global view status board.
 pub mod view_status;
