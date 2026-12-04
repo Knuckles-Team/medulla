@@ -1130,6 +1130,7 @@ Each entry names the test the row binds once its code lands; the path is the pos
 | Behavior | `MEDULLA-FEDERATED-QUERY-R736.5` | `tests/query/test_evidence_forest_served.py::test_forest_fits_budget_and_keeps_supported_evidence` (planned) (L4). |
 
 - **MEDULLA-FEDERATED-QUERY-R737:** `crates/medulla-exec/tests/rowset_columns.rs::group_and_projection_share_one_typed_row_shape`. Proves the row at its entry point; no receipt is asserted.
+- **MEDULLA-FEDERATED-QUERY-R737.1:** `crates/medulla-exec/tests/rowset_columns.rs::return_projects_node_properties_through_read_authority` (planned) (L2): a property name in `RETURN` becomes a typed column, an unreadable property is a null cell, an unknown name refuses with `UQL_UNKNOWN_CHANNEL`.
 - **MEDULLA-FEDERATED-QUERY-R720.8:** `crates/medulla-h-query/tests/explain_plan_dag.rs::explain_reports_nodes_and_root_count`. Proves the row at its entry point; no receipt is asserted.
 - **MEDULLA-FEDERATED-QUERY-R720.9:** `crates/medulla-uql/tests/union_and_window.rs::union_and_valid_as_of_window_compile_into_one_plan`. Proves the row at its entry point; no receipt is asserted.
 
