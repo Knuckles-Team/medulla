@@ -74,7 +74,7 @@ This file lists the entities that the ingest worker rows add. Each is a typed Ru
 
 ## Document intelligence entities
 
-- `StructuredChunk{ordinal, text, span, kind: ChunkKind, context: ChunkContext}` and `BlockKind` on `Fragment`: `crates/medulla-document/src/structured.rs` and `fragment.rs` (MEDULLA-INGEST-WORKER-R920.1).
+- `StructuredChunk{ordinal, text, span, kind: ChunkKind, context: Vec<ChunkContext>}` and `BlockKind` on `Fragment`: `crates/medulla-document/src/structured.rs` and `fragment.rs` (MEDULLA-INGEST-WORKER-R920.1).
 - `AdmissionMode{Grounded, Ontology}`, `ExtractionProvenance`, `RejectReason` and the `RejectedCandidate` node: `crates/medulla-ingestion-types/src/extracted_fact.rs` (MEDULLA-INGEST-WORKER-R921.1).
 - `FactProvenance` node `fact_provenance:<digest>`: one per admitted triple, linked to each claim's atom (MEDULLA-INGEST-WORKER-R921.4).
 - `VisualUnit`, `DerivedFragmentBatch`, `DerivedFragment`, `ModelProvenance`: `crates/medulla-document/src/fragment.rs` and `crates/medulla-source-types/src/source_ingestion/batch_kind.rs` (MEDULLA-INGEST-WORKER-R922.1).
