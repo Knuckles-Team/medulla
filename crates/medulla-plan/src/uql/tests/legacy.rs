@@ -1,7 +1,7 @@
 //! The pre-UQL-01 UQL surface tests, kept as the compatibility contract.
 
 use medulla_query_types::wire::{EdgeDir, Op, Plan, Pred, TimeAxis};
-use medulla_types::contract::UqlCode;
+use medulla_types_contract::contract::UqlCode;
 use medulla_uql::parse;
 
 /// THE faithfulness proof: the documented pipeline query parses to the BYTE-

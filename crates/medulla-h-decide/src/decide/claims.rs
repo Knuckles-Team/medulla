@@ -217,7 +217,7 @@ pub mod served {
         StatechartStore,
     };
     use medulla_store::claim_statechart::{claim_statechart_def, research_artifact_statechart_def};
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
     use medulla_work_types::participant::ParticipantId;
     use {
         medulla_decision_statistical_types::claims::ClaimGetResult,

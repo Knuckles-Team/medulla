@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::knobs::{KnobSafety, KnobSpec, KnobValue};
 use super::policy::DecisionPolicy;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Domain of the benchmark receipt digest.
 pub const MEMORY_BENCHMARK_DIGEST_DOMAIN: &str = "eg/memory-change-benchmark/v1";

@@ -566,7 +566,7 @@ fn query_param(query: &str, key: &str) -> Option<String> {
 mod readyz_tests {
     use super::*;
     use medulla_observe::machine::readiness::ReadinessEvent;
-    use medulla_types::readiness_report::ReadinessReport;
+    use medulla_types_contract::readiness_report::ReadinessReport;
 
     // spec: MEDULLA-OBSERVE-R007.4
     #[test]

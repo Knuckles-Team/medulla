@@ -599,7 +599,7 @@ const RUN_TRACE_FIELD: &str = "run_trace";
 fn run_trace_invalid(detail: impl std::fmt::Display) -> String {
     format!(
         "{}: {detail}",
-        medulla_types::contract::ServerErrorCode::RunTraceInvalid.as_str()
+        medulla_types_contract::contract::ServerErrorCode::RunTraceInvalid.as_str()
     )
 }
 

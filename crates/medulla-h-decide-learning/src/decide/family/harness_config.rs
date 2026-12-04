@@ -27,7 +27,7 @@ use medulla_identity_types::assistant_profile::AssistantProfile;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use tokio::sync::RwLock;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,

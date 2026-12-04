@@ -20,7 +20,7 @@ use medulla_result_types::retrieval_stop::{
     CalibrationTable, RoundCalibration, StopContext, StopReason,
 };
 use medulla_retrieval::discover_signals::{SignalsReading, BASE_ADAPTER};
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// The registered knobs a verdict reads.
 #[derive(Debug, Clone, Copy, PartialEq)]

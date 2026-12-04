@@ -12,6 +12,7 @@ name = "medulla_server_api"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 ahash = "0.8"
 async-trait = { version = "0.1" }
 dashmap = "6.2"

@@ -87,7 +87,7 @@ def test_exclusions_match_root_and_nested_junk_without_erasing_dot_names(contrac
 
 
 def test_directory_exclusions_are_root_anchored_unless_recursive(contract):
-    assert not contract.is_excluded("crates/medulla-types/src/contract/crypto.rs")
+    assert not contract.is_excluded("crates/medulla-types-contract/src/contract/crypto.rs")
     assert not contract.is_excluded("nested/contract/generated.rs")
 
 

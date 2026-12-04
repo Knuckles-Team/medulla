@@ -3,7 +3,7 @@
 //! [`WORK_ITEM_MACHINE`] is the authoritative definition: eight states, four terminal
 //! states and the edge table W01 to W26. [`WorkItemStatus::apply`] is the only transition
 //! function a store writer calls; it runs the core generic
-//! [`medulla_types::transition_refused::transition`] over this table and refuses every
+//! [`medulla_types_contract::transition_refused::transition`] over this table and refuses every
 //! other pair of state and event with the typed [`TransitionRefused`]. The persisted state
 //! is the one `status` field holding [`WorkItemStatus::as_stored`]; terminality and lease
 //! liveness are derived, never stored.
@@ -12,7 +12,7 @@
 //! release it; LeaseExpire reclaims it. Expiry is derived from `lease_expires_at` and the
 //! clock; no WorkItem state is named Expired.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, StateMachineApply, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};
@@ -558,7 +558,7 @@ impl StateMachineApply for WorkItemStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason as R;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason as R;
 
     /// Facts under which every guard of a live leased item holds, except attempts.
     fn live() -> WorkItemFacts {

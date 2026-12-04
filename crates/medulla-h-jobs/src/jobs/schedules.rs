@@ -21,7 +21,7 @@ use medulla_protocol_types::result_contract::coordination::{
 use medulla_protocol_types::result_contract::MethodResult;
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::carrier::CarrierAuthority;
-use medulla_types::schedule_machine::{ScheduleEvent, ScheduleState};
+use medulla_types_contract::schedule_machine::{ScheduleEvent, ScheduleState};
 use serde_json::{json, Map, Value};
 
 use super::prelude_server::*;

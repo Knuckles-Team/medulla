@@ -368,7 +368,7 @@ pub fn opaque_coordinator_key(namespace: &str, graph: &str, coordinator_id: &str
 fn identity_payload_digest(
     identity: &WorkItemBatchIdentity,
     method: Method,
-) -> medulla_types::contract::Digest256 {
+) -> medulla_types_contract::contract::Digest256 {
     use crate::batch_compile::compile::compile_methods;
     use crate::batch_compile::compile::CompileBatch;
     compile_methods(

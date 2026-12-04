@@ -15,7 +15,7 @@ use medulla_protocol_types::{
     storage_wire::SqlSourceBatchRequest, storage_wire::SqlSourceBatchResult,
 };
 use medulla_table_store::tables::TableStore;
-use medulla_types::contract::{Digest256, Nonce};
+use medulla_types_contract::contract::{Digest256, Nonce};
 use tokio::sync::RwLock;
 
 use medulla_protocol_types::mutation_batch::MutationBatch;

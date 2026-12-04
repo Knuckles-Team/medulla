@@ -28,7 +28,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
 use medulla_query_types::indexless_cost::{CostReport, IndexlessBudget};
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::indexless_retrieval::IndexlessOp,
     medulla_decision_program_types::decision::indexless_retrieval::IndexlessRequest,

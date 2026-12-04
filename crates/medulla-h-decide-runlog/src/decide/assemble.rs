@@ -64,7 +64,7 @@ fn resolve_template_key(
         );
     }
     let reference = store.assembly_template_ref(&request.tenant_id, &key)?;
-    request.templates = medulla_types::contract::BoundedVec::new(vec![reference])
+    request.templates = medulla_types_contract::contract::BoundedVec::new(vec![reference])
         .map_err(|message| format!("ASSEMBLY_INPUTS_INVALID: template_key: {message}"))?;
     Ok(())
 }
@@ -285,15 +285,15 @@ pub async fn assemble_for(
                 medulla_decision_types::decision::request::ASSEMBLY_RESULT_SCHEMA_VERSION,
             record: assembly.record,
             graph: assembly.graph,
-            agents: medulla_types::contract::BoundedVec::new(assembly.agents)
+            agents: medulla_types_contract::contract::BoundedVec::new(assembly.agents)
                 .map_err(|error| error.to_string())?,
             model: assembly.model,
             model_revision,
             model_input,
             coding_agent_plan,
-            rendered_prompts: medulla_types::contract::BoundedVec::new(rendered_prompts)
+            rendered_prompts: medulla_types_contract::contract::BoundedVec::new(rendered_prompts)
                 .map_err(|error| error.to_string())?,
-            step_shields: medulla_types::contract::BoundedVec::new(shields)
+            step_shields: medulla_types_contract::contract::BoundedVec::new(shields)
                 .map_err(|error| error.to_string())?,
         })
     })?;
@@ -409,7 +409,7 @@ pub(crate) fn restrict_to_allowlist(
         })
         .collect();
     let bounded = |values: Vec<String>, what: &str| {
-        medulla_types::contract::BoundedVec::new(values)
+        medulla_types_contract::contract::BoundedVec::new(values)
             .map_err(|error| format!("ASSEMBLY_INPUTS_INVALID: profile {what}: {error}"))
     };
     Ok((

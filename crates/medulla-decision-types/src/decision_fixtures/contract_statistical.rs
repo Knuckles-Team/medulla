@@ -43,7 +43,7 @@ use {
 };
 
 use super::contract_decision::{dependency, every_abstain_reason, unit_rational};
-use medulla_types::{test_support::wave::bounded, test_support::wave::digest_text};
+use medulla_types_contract::{test_support::wave::bounded, test_support::wave::digest_text};
 
 /// The question every statistical sample answers.
 pub fn question() -> StatisticalQuestion {

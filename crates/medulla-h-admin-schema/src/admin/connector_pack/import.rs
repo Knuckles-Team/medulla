@@ -9,7 +9,7 @@ use medulla_catalog_types::{
     connector_pack::ConnectorPackImportRequest, connector_pack::PackImportResult,
 };
 #[cfg(test)]
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 #[cfg(test)]
 use sha2::{Digest, Sha256};
 

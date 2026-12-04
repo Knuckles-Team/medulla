@@ -5,7 +5,7 @@
 //! texts are the only ones a record can carry; any other text is refused when decoded.
 //! The transition function lives in [`super::audit_machine`].
 
-use medulla_types::transition_refused::MachineState;
+use medulla_types_contract::transition_refused::MachineState;
 
 /// The refusal text of an audit event whose fields are not privacy-safe, status included.
 pub const AUDIT_FIELDS_INVALID: &str = "invalid privacy-safe audit event fields";

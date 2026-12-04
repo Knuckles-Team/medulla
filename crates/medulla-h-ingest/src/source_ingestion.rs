@@ -31,7 +31,7 @@ use medulla_source_types::{
     source_ingestion::SourceMappingReceipt, source_ingestion::SourceRelationshipTombstoneReceipt,
     source_ingestion::SourceTombstoneReceipt,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use tokio::sync::RwLock;
 
 #[cfg(all(feature = "redb", feature = "blob"))]
@@ -120,7 +120,7 @@ pub struct PreparedSourceIngestion {
     /// Near-duplicate documents linked by this batch (MEDULLA-INGEST-WORKER-R702.4).
     documents: medulla_source_types::source_document::DocumentReport,
     /// Papers this batch refused (MEDULLA-MEDIA-VOCAB-R002.5.5).
-    papers: medulla_types::paper_ingest::PaperReport,
+    papers: medulla_types_contract::paper_ingest::PaperReport,
     /// Per-unit outcomes and links of a `facts` batch (R701.5, R701.7); empty for every
     /// other kind.
     facts: medulla_ingestion_types::extracted_fact::FactReport,
@@ -298,7 +298,7 @@ fn admit_kind(
             } else {
                 Err(format!(
                     "{}: batch kind {kind:?} has no admission path",
-                    medulla_types::contract::ServerErrorCode::SourceBatchKindUnavailable.as_str()
+                    medulla_types_contract::contract::ServerErrorCode::SourceBatchKindUnavailable.as_str()
                 ))
             }
         }
@@ -355,7 +355,7 @@ fn require_provenance(
     {
         Some(record) => Err(format!(
             "{}: record {} carries no provenance.connector of connector {}",
-            medulla_types::contract::ServerErrorCode::MaterializeNoProvenance.as_str(),
+            medulla_types_contract::contract::ServerErrorCode::MaterializeNoProvenance.as_str(),
             record.record_id,
             batch.connector.as_str()
         )),
@@ -1136,7 +1136,7 @@ async fn prepare_extension_batch(
         _ => {
             return Err(format!(
                 "{}: extension batch carries no matching extension",
-                medulla_types::contract::ServerErrorCode::SourceBatchKindMismatch.as_str()
+                medulla_types_contract::contract::ServerErrorCode::SourceBatchKindMismatch.as_str()
             ));
         }
     }
@@ -1273,7 +1273,7 @@ async fn read_held_containers(
         let properties: serde_json::Value = rmp_serde::from_slice(&bytes).map_err(|error| {
             format!(
                 "{}: held container: {error}",
-                medulla_types::contract::ServerErrorCode::SourceContainerInvalid.as_str()
+                medulla_types_contract::contract::ServerErrorCode::SourceContainerInvalid.as_str()
             )
         })?;
         held.insert(id.clone(), properties);
@@ -1677,7 +1677,7 @@ struct AdmittedRecords {
     governance: medulla_ingestion_types::source_governance::GovernanceReport,
     row_versions: medulla_ingestion_types::source_governance::RowVersionReport,
     /// The papers refused by their identity, receipt or provenance checks (R002.5.5).
-    papers: medulla_types::paper_ingest::PaperReport,
+    papers: medulla_types_contract::paper_ingest::PaperReport,
     /// What the batch did to each ontology class, keyed by class name (R606.5).
     class_reports: BTreeMap<String, medulla_types::ingest_materialize::IngestBatchReport>,
 }
@@ -2279,8 +2279,8 @@ fn source_marker_id(
 #[cfg(all(feature = "redb", feature = "blob"))]
 fn source_marker_id_for(
     tenant: &str,
-    connector: &medulla_types::contract::ResourceId,
-    stream: &medulla_types::contract::ResourceId,
+    connector: &medulla_types_contract::contract::ResourceId,
+    stream: &medulla_types_contract::contract::ResourceId,
 ) -> Result<String, String> {
     Ok(format!(
         "source-live-set:{}",
@@ -2333,7 +2333,7 @@ struct PaperLookups {
 struct AdmissionSinks<'a> {
     report: &'a mut medulla_ingestion_types::source_governance::GovernanceReport,
     row_versions: &'a mut medulla_ingestion_types::source_governance::RowVersionReport,
-    papers: &'a mut medulla_types::paper_ingest::PaperReport,
+    papers: &'a mut medulla_types_contract::paper_ingest::PaperReport,
 }
 
 /// [`RecordContext`] keyed for the per-record lookups of `admit_record`.
@@ -3070,7 +3070,7 @@ fn admit_record(
                 Err(code) => {
                     papers
                         .refusals
-                        .push(medulla_types::paper_ingest::PaperRefusal {
+                        .push(medulla_types_contract::paper_ingest::PaperRefusal {
                             record_id: record.record_id.clone(),
                             code: code.as_str().to_string(),
                         });
@@ -3418,7 +3418,7 @@ fn raw_blob_reference(
 struct ReceiptReports<'a> {
     governance: medulla_ingestion_types::source_governance::GovernanceReport,
     row_versions: medulla_ingestion_types::source_governance::RowVersionReport,
-    papers: &'a medulla_types::paper_ingest::PaperReport,
+    papers: &'a medulla_types_contract::paper_ingest::PaperReport,
     documents: medulla_source_types::source_document::DocumentReport,
 }
 
@@ -3660,7 +3660,7 @@ pub fn finish(prepared: PreparedSourceIngestion, response: Response) -> Response
         {
             Err(format!(
                 "{}: {}",
-                medulla_types::contract::ServerErrorCode::SchemaDriftQuarantined.as_str(),
+                medulla_types_contract::contract::ServerErrorCode::SchemaDriftQuarantined.as_str(),
                 serde_json::to_string(&prepared.drift)
                     .unwrap_or_else(|_| receipt.source_digest.to_hex())
             ))
@@ -3686,13 +3686,13 @@ fn build_terminal_receipt(
     disposition: SourceIngestionDisposition,
 ) -> Result<SourceIngestionReceipt, String> {
     let accepted_checkpoint_digest = prepared.accepted_checkpoint.digest()?;
-    let raw_admissions = medulla_types::contract::BoundedVec::new(prepared.raw_admissions)?;
+    let raw_admissions = medulla_types_contract::contract::BoundedVec::new(prepared.raw_admissions)?;
     let relationship_raw_admissions =
-        medulla_types::contract::BoundedVec::new(prepared.relationship_raw_admissions)?;
-    let mappings = medulla_types::contract::BoundedVec::new(prepared.mappings)?;
-    let tombstones = medulla_types::contract::BoundedVec::new(prepared.tombstones)?;
+        medulla_types_contract::contract::BoundedVec::new(prepared.relationship_raw_admissions)?;
+    let mappings = medulla_types_contract::contract::BoundedVec::new(prepared.mappings)?;
+    let tombstones = medulla_types_contract::contract::BoundedVec::new(prepared.tombstones)?;
     let relationship_tombstones =
-        medulla_types::contract::BoundedVec::new(prepared.relationship_tombstones)?;
+        medulla_types_contract::contract::BoundedVec::new(prepared.relationship_tombstones)?;
     let stream_object_id = prepared.envelope.content_version.object_id.clone();
     let previous_content_digest = prepared
         .envelope
@@ -3788,7 +3788,7 @@ fn build_terminal_receipt(
                 refused: classes.refused.max(prepared.governance.refused),
             }
         },
-        classes: medulla_types::contract::BoundedVec::new(
+        classes: medulla_types_contract::contract::BoundedVec::new(
             prepared
                 .class_reports
                 .iter()
@@ -4127,7 +4127,7 @@ fn prepared_replay(
     envelope.mutation.envelope.rebind_attempt(
         ctx.verified
             .attempt_nonce()
-            .unwrap_or_else(medulla_types::contract::Nonce::minted),
+            .unwrap_or_else(medulla_types_contract::contract::Nonce::minted),
     )?;
     let batch_id = format!("source-ingest:{}", batch_digest.to_hex());
     if let Some(receipt) =
@@ -4851,7 +4851,7 @@ mod tests {
         source_ingestion::SourceJson, source_ingestion::SourceRecord,
         source_ingestion::SourceRecordProvenance,
     };
-    use medulla_types::contract::ResourceId;
+    use medulla_types_contract::contract::ResourceId;
 
     fn record() -> SourceRecord {
         SourceRecord {
@@ -5101,7 +5101,7 @@ mod tests {
         let mut target_record = records[0].clone();
         target_record.record_id = "target".into();
         records.push(target_record);
-        batch.records = medulla_types::contract::BoundedVec::new(records).unwrap();
+        batch.records = medulla_types_contract::contract::BoundedVec::new(records).unwrap();
         let relation_types = [
             "declares",
             "calls",
@@ -5322,7 +5322,7 @@ mod tests {
         let mut records = batch.records.as_slice().to_vec();
         records[0].payload = SourceJson::new(serde_json::json!({"id": page})).unwrap();
         records[0].provenance.server = server.into();
-        batch.records = medulla_types::contract::BoundedVec::new(records).unwrap();
+        batch.records = medulla_types_contract::contract::BoundedVec::new(records).unwrap();
         batch
     }
 

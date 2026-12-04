@@ -8,7 +8,7 @@
 use medulla_decision_statistical_types::decision::codes;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_source_types::lifecycle::Severity;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::defect_triage::TriageAbstainReason,
     medulla_decision_statistical_types::decision::defect_triage::TriageDecision,

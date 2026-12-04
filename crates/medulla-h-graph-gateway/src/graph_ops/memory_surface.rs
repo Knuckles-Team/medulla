@@ -34,7 +34,7 @@ use medulla_protocol_types::result_contract::graph::{
     MemoryExport as MemoryExportResultKind, MemoryRecall as MemoryRecallResultKind,
     MemoryRemember as MemoryRememberResultKind,
 };
-use medulla_types::contract::ResourceId;
+use medulla_types_contract::contract::ResourceId;
 use medulla_work_types::memory::{
     Episode, EpisodeScope, EpisodeSpec, MemoryDriftReport, MemoryExportManifest,
     MemoryExportRequest, MemoryExportResult, MemoryHit, MemoryRecallRequest, MemoryRecallResult,
@@ -891,7 +891,7 @@ async fn commit_embedding(ctx: &MutationCtx<'_>, write: &Method) -> Option<Respo
         let mut hasher = Sha256::new();
         hasher.update(attempt.as_bytes());
         hasher.update(b"memory-remember-embedding");
-        medulla_types::contract::Nonce::from_bytes(hasher.finalize().into())
+        medulla_types_contract::contract::Nonce::from_bytes(hasher.finalize().into())
     });
     let ctx = &MutationCtx {
         attempt_nonce: nonce,

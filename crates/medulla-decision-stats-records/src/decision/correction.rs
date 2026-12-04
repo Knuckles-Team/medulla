@@ -5,7 +5,7 @@
 //! between them, and [`nearest_corrections`] picks the nearest prior corrections
 //! of one tenant. The handler (R702.3) turns the plan into the write.
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Map, Value};
 use {
     medulla_decision_policy_types::correction::CandidateOutcomes,

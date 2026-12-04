@@ -8,8 +8,8 @@
 
 use super::super::knobs::{KnobSafety, KnobSpec, KnobValue};
 use super::super::policy::DecisionPolicy;
-use medulla_types::contract::BoundedVec;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Serialize};
 
 /// Most source runs one insight may cite. A `Fixed` safety bound.

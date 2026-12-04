@@ -4,7 +4,7 @@
 use medulla_catalog_types::connector_pack::{
     PackAnnotations, PackEntryKind, PackImportResult, PackViolationCode, PackWarningCode,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Value};
 
 use super::{bind, build_pack, import, ok, tool, Content, Served, ADMIN};

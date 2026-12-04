@@ -7,7 +7,7 @@ use medulla_source_types::{
     lifecycle::sha256_hex, lifecycle::Defect, lifecycle::DefectIntake, lifecycle::DefectStatus,
     lifecycle::Severity, lifecycle::Symptom,
 };
-use medulla_types::transition_refused::TransitionRefused;
+use medulla_types_contract::transition_refused::TransitionRefused;
 
 fn is_hex_address(token: &str) -> bool {
     token

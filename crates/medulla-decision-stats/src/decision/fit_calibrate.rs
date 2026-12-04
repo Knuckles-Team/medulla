@@ -21,7 +21,7 @@ use medulla_decision_types::{
 use medulla_decision_types::{
     decision::statistical::RiskMethod, decision::statistical::RiskStatement,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::decision::statistical::dataset::LabelledDataset,
     medulla_decision_policy_types::decision::statistical::dataset::LabelledItem,

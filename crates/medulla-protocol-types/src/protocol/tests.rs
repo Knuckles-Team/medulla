@@ -495,7 +495,7 @@ fn declared_response_error_separates_code_and_detail() {
         response.error_detail.as_deref(),
         Some("request context tenant does not match graph tenant")
     );
-    let server_errors = medulla_types::contract::ServerErrorCode::ALL
+    let server_errors = medulla_types_contract::contract::ServerErrorCode::ALL
         .iter()
         .map(|code| Response::err(3, format!("{}: declared server refusal", code.as_str())));
     for response in std::iter::once(response).chain(server_errors) {
@@ -821,7 +821,7 @@ fn partial_materialization_keeps_its_code_and_json_detail() {
         9,
         format!(
             "{}: {detail}",
-            medulla_types::contract::ServerErrorCode::PartialMaterialization
+            medulla_types_contract::contract::ServerErrorCode::PartialMaterialization
         ),
     );
     assert_eq!(resp.error.as_deref(), Some("PARTIAL_MATERIALIZATION"));

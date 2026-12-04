@@ -7,7 +7,7 @@
 
 use medulla_ann_codes::semantic_index_service::SemanticIndexService;
 use medulla_index_types::semantic_index::SemanticBinding;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 /// What one live probe answered.
 #[derive(Debug, Clone, PartialEq)]

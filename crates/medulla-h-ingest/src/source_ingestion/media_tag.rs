@@ -6,8 +6,8 @@
 
 use medulla_protocol_types::protocol::Method;
 use medulla_source_types::source_ingestion::{SourceIngestionBatch, MEDIA_TAG_FEATURE_KIND};
-use medulla_types::contract::Digest256;
-use medulla_types::media_tag::MediaTagValue;
+use medulla_types_contract::contract::Digest256;
+use medulla_types_contract::media_tag::MediaTagValue;
 
 use super::{policy, source_node_id, source_scoped_id, AdmittedRecords, PrepareContext};
 

@@ -12,7 +12,7 @@ import pytest
 pytestmark = pytest.mark.no_engine
 ROOT = Path(__file__).resolve().parents[1]
 UNION_REGISTRIES = (
-    "crates/medulla-types/src/contract/server_error_code.rs",
+    "crates/medulla-types-contract/src/contract/server_error_code.rs",
     "crates/medulla-types/src/lib.rs",
     "architecture/component-registry.yml",
 )

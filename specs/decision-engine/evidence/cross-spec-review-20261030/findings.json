@@ -7,7 +7,7 @@
   },
   {
    "row": "MEDULLA-DECISION-ENGINE-R061.1",
-   "module": "crates/medulla-types/src/test_support/decision.rs"
+   "module": "crates/medulla-types-contract/src/test_support/decision.rs"
   },
   {
    "row": "MEDULLA-DECISION-ENGINE-R079.1",

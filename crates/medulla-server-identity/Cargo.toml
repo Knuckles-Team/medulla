@@ -12,6 +12,7 @@ name = "medulla_server_identity"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 argon2 = { version = "0.5", optional = true, default-features = false, features = ["alloc", "password-hash"] }
 hex = "0.4"
 hmac = "0.12"

@@ -70,6 +70,7 @@ cold-tier = ["medulla-graph-core/cold-tier"]
 # --features contract` runs the suite.
 contract = ["medulla-graph-core/contract", "medulla-ann/contract"]
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-ingestion-types = { path = "../medulla-ingestion-types" }
 medulla-work-types = { path = "../medulla-work-types" }

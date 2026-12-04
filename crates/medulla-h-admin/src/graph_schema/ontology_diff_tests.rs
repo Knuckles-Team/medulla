@@ -6,7 +6,7 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_h_admin_schema::graph_schema::ontology_diff_serve::{
     diff_ontology, CHANGE_REQUEST_LABEL,
 };
-use medulla_types::contract::{Digest256, ResourceId};
+use medulla_types_contract::contract::{Digest256, ResourceId};
 use serde_json::Value;
 use {
     medulla_h_admin_schema::graph_schema::ontology_diff::diff_axioms,

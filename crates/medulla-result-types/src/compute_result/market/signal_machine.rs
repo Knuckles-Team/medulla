@@ -10,7 +10,7 @@
 //! status lives in `SignalCheckpoint.data_status`; the ontology description is `SignalDataMachine` in
 //! `state-machines-v1.ttl`.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -127,7 +127,7 @@ impl DataStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-FINANCE-PRIMITIVES-R905.3
     #[test]

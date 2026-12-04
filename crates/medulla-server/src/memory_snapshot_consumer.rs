@@ -161,7 +161,7 @@ mod worker {
         Ok(VerifiedRequestContext::from_verified_claims_with_nonce(
             service.claims().clone(),
             key,
-            Some(medulla_types::contract::Nonce::minted()),
+            Some(medulla_types_contract::contract::Nonce::minted()),
         ))
     }
 

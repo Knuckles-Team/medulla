@@ -16,7 +16,7 @@ use medulla_protocol_types::{
     storage_wire::SqlSourceBatchResult,
 };
 use medulla_transaction::Begin;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 mod checkpoint;
 mod rows;

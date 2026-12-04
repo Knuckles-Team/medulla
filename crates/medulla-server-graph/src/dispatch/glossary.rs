@@ -103,7 +103,7 @@ async fn serve(
     let tenant = target.verified.tenant();
     if tenant.trim().is_empty() {
         return Err(
-            medulla_types::contract::ServerErrorCode::TenantScopeRequired
+            medulla_types_contract::contract::ServerErrorCode::TenantScopeRequired
                 .as_str()
                 .to_string(),
         );
@@ -327,7 +327,7 @@ fn term_properties(tenant: &str, iri: &str, term: &GlossaryTerm) -> Result<Prope
 }
 
 fn status_name(status: GlossaryTermStatus) -> &'static str {
-    use medulla_types::transition_refused::MachineState;
+    use medulla_types_contract::transition_refused::MachineState;
     status.stored()
 }
 
@@ -562,7 +562,7 @@ async fn propose_description(
     target: &GraphTarget<'_>,
     proposal: &DescriptionProposal,
 ) -> Result<GlossaryReceipt, String> {
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
     if proposal.inputs.is_empty() {
         return Err(format!(
             "{}: a proposed description names at least one input",
@@ -604,7 +604,7 @@ async fn propose_description(
     .ok_or_else(|| {
         format!(
             "{}: no owner or steward governs '{}'",
-            medulla_types::contract::ServerErrorCode::StewardRoleMissing.as_str(),
+            medulla_types_contract::contract::ServerErrorCode::StewardRoleMissing.as_str(),
             proposal.target
         )
     })?;
@@ -654,7 +654,7 @@ async fn review_description(
     id: &str,
     approve: bool,
 ) -> Result<GlossaryReceipt, String> {
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
     let properties = read_node(state, target, id)
         .await?
         .ok_or_else(|| invalid(format!("proposal '{id}' does not exist")))?;

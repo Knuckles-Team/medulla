@@ -22,7 +22,7 @@ use medulla_catalog_types::{
     foreign_read::ForeignReadExecutionRef, foreign_read::ForeignReadLimits,
     foreign_read::ForeignReadRow, foreign_read::ForeignReadSourceIdentity,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 use super::foreign_catalog::{ForeignSourceCatalog, OwnedForeignRegistry};
 use super::session_machine::{SessionEvent, SessionState};
@@ -650,7 +650,7 @@ impl ForeignReadSessions {
         if Instant::now() >= record.expires_at {
             return Err(format!(
                 "{}: execution deadline elapsed",
-                medulla_types::contract::ServerErrorCode::ForeignReadExpired.as_str()
+                medulla_types_contract::contract::ServerErrorCode::ForeignReadExpired.as_str()
             ));
         }
         Ok(())
@@ -734,7 +734,7 @@ impl medulla_federation::federation::ForeignSource for PageBackedSource {
         if Instant::now() >= record.expires_at {
             return Err(format!(
                 "{}: execution deadline elapsed",
-                medulla_types::contract::ServerErrorCode::ForeignReadExpired.as_str()
+                medulla_types_contract::contract::ServerErrorCode::ForeignReadExpired.as_str()
             ));
         }
         if record.state != SessionState::Complete {
@@ -775,7 +775,7 @@ impl medulla_federation::federation::ForeignSource for PageBackedSource {
         if Instant::now() >= record.expires_at {
             return Err(format!(
                 "{}: execution deadline elapsed",
-                medulla_types::contract::ServerErrorCode::ForeignReadExpired.as_str()
+                medulla_types_contract::contract::ServerErrorCode::ForeignReadExpired.as_str()
             ));
         }
         if record.state != SessionState::Complete {
@@ -907,7 +907,7 @@ mod tests {
     };
     use medulla_identity_core_types::acl::RequestContextClaims;
     use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_types::contract::ResourceId;
+    use medulla_types_contract::contract::ResourceId;
 
     fn limits() -> ForeignReadLimits {
         ForeignReadLimits {

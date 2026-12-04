@@ -11,7 +11,7 @@ fn repository_source_batch_is_one_owner_commit_and_tenant_bound() {
 
     let store = RedbChunkStore::open_temp().unwrap();
     let bytes = b"def answer(): return 42".to_vec();
-    let sha256 = medulla_types::contract::Digest256::from_bytes(Sha256::digest(&bytes).into());
+    let sha256 = medulla_types_contract::contract::Digest256::from_bytes(Sha256::digest(&bytes).into());
     let source = crate::blob::engine_bodies::EngineBody {
         sha256,
         body: bytes.clone(),

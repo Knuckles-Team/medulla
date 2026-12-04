@@ -386,7 +386,7 @@ pub const INGEST_TASK_ID_DOMAIN: &[u8] = b"eg/ingest-task-id";
 /// `eg/ingest-task-id` over tenant, corpus key and job id
 /// (MEDULLA-INGEST-WORKER-R001.4).
 pub fn task_id(envelope: &IngestJobEnvelope) -> String {
-    medulla_types::contract::Digest256::framed(
+    medulla_types_contract::contract::Digest256::framed(
         INGEST_TASK_ID_DOMAIN,
         &[
             envelope.tenant.as_bytes(),

@@ -16,7 +16,7 @@ use medulla_h_decide_base::decide::SharedState;
 use medulla_protocol_types::protocol::{Response, ResultPayload};
 use medulla_protocol_types::result_contract::coordination::ParticipantReadAsk;
 use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::claims::ClaimRecord,
     medulla_decision_statistical_types::claims::EvidenceChannel,

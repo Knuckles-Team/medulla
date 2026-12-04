@@ -270,7 +270,7 @@ mod tests {
     use medulla_ingestion_types::ingestion_wire::{
         IndexDeltaChange, IndexDeltaRename, MAX_INDEX_DELTA_PATHS,
     };
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
     use medulla_work_types::scheduler_config;
 
     use super::*;

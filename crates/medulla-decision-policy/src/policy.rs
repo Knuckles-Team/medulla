@@ -15,7 +15,7 @@ use medulla_agent_types::agent_component::{
 use medulla_decision_statistical_types::decision::digest::policy_part::policy_digest;
 use medulla_decision_statistical_types::decision::policy::policy_from_attributes;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::DecisionPolicy,
     medulla_decision_statistical_types::decision::QuantScaleTag,

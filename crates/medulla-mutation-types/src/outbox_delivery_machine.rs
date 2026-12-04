@@ -7,7 +7,7 @@
 //! each delivery receipt applies one event to its predecessor's state. `Delivered` and
 //! `FailedTerminal` are terminal.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -169,7 +169,7 @@ impl OutboxDeliveryState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     const HOLDING: OutboxDeliveryFacts = OutboxDeliveryFacts {
         same_attempt: true,

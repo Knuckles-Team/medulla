@@ -11,7 +11,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Review receipt missing: no recorded review has the receipt digest the activation names.
 pub const POLICY_REVIEW_MISSING: &str = "POLICY_REVIEW_MISSING";

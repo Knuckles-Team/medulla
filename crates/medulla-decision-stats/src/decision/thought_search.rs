@@ -9,7 +9,7 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use medulla_decision_types::decision::digest::thought_path_digest;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::numeric::QuantScaleTag,
     medulla_decision_statistical_types::decision::numeric::QuantisedValue,

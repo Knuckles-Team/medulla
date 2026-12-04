@@ -32,7 +32,7 @@ use medulla_decision_types::{
 };
 use medulla_decision_types::{decision::replay::EvalMode, decision::replay::ReplaySpec};
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,
     medulla_decision_program_types::decision::statistical::body::content_digest_of,
@@ -1293,7 +1293,7 @@ mod threshold_tests {
     use medulla_decision_types::{
         decision::jobs::FullLabelMetrics, decision::jobs::LabelExclusions,
     };
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
     use {
         medulla_decision_statistical_types::decision::QuantScaleTag,
         medulla_decision_statistical_types::decision::QuantisedValue,

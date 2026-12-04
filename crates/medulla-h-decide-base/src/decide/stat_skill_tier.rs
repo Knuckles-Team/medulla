@@ -12,7 +12,7 @@ use medulla_graph_core::graph::GraphView;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
 use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::promotion_tier::SkillTier,
     medulla_decision_statistical_types::decision::promotion_tier::MEMBER_OF,

@@ -12,7 +12,7 @@ use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins
 use medulla_h_decide_stat_tests::decide::stat_tests::rule_promotion_tests::publish_invariant;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::decision_jobs::read_pointer;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use medulla_types::policy_document::{PolicyBinding, PolicyReview};
 use {
     medulla_decision_policy_types::decision::held_out::ReceiptKind,

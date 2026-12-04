@@ -12,6 +12,7 @@ name = "medulla_server_auth"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-server-api = { path = "../medulla-server-api" }
 hex = "0.4"
 hmac = "0.12"

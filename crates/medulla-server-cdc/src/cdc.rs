@@ -971,13 +971,13 @@ pub use dispatch::emit_for_method;
 pub fn emit_served_modality(
     hub: &CdcHub,
     graph: &str,
-    modality: medulla_types::ServedModalityKind,
+    modality: medulla_types_contract::modality::ServedModalityKind,
 ) {
     let node_id = match modality {
-        medulla_types::ServedModalityKind::Document => "__served_modality_document",
-        medulla_types::ServedModalityKind::Image => "__served_modality_image",
-        medulla_types::ServedModalityKind::Audio => "__served_modality_audio",
-        medulla_types::ServedModalityKind::Video => "__served_modality_video",
+        medulla_types_contract::modality::ServedModalityKind::Document => "__served_modality_document",
+        medulla_types_contract::modality::ServedModalityKind::Image => "__served_modality_image",
+        medulla_types_contract::modality::ServedModalityKind::Audio => "__served_modality_audio",
+        medulla_types_contract::modality::ServedModalityKind::Video => "__served_modality_video",
     };
     hub.emit(
         graph,

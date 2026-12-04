@@ -1161,7 +1161,7 @@ use medulla_result_types::retrieval_round::{BudgetUsage, CallerLimits, RoundAnsw
 use medulla_result_types::retrieval_stop::{
     CalibrationRefusal, CalibrationTable, RoundCalibration, StopReason,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 fn calibration(rounds: &[u32]) -> CalibrationTable {
     CalibrationTable {
@@ -1747,7 +1747,7 @@ async fn feedback_continuation_is_validated_and_bounded() {
     // Round 2 carries the weights forward and stays inside the knob bounds.
     let mut second = request(None);
     let mut part = feedback_part(2, &outcome.next_query);
-    part.prior_terms = medulla_types::contract::BoundedVec::new(vec![
+    part.prior_terms = medulla_types_contract::contract::BoundedVec::new(vec![
         medulla_result_types::retrieval_verdict::TermFeedback {
             term: "snapshot".into(),
             tier: medulla_result_types::retrieval_verdict::FeedbackTier::Reinforce,
@@ -1797,8 +1797,8 @@ async fn feedback_continuation_is_validated_and_bounded() {
         .starts_with("RETRIEVAL_BUDGET_EXCEEDED"));
 }
 
-fn bounded_ids(ids: &[&str]) -> medulla_types::contract::BoundedVec<String, 4096> {
-    medulla_types::contract::BoundedVec::new(ids.iter().map(|id| (*id).to_string()).collect())
+fn bounded_ids(ids: &[&str]) -> medulla_types_contract::contract::BoundedVec<String, 4096> {
+    medulla_types_contract::contract::BoundedVec::new(ids.iter().map(|id| (*id).to_string()).collect())
         .expect("ids fit")
 }
 
@@ -1966,8 +1966,8 @@ async fn feedback_premise_links_next_query_to_feedback() {
     assert!(result.premises.iter().any(|p| p.name == "retrieval.stop"));
 }
 
-fn digest_of(text: &str) -> medulla_types::contract::Digest256 {
-    medulla_types::contract::Digest256::sha256(text.as_bytes())
+fn digest_of(text: &str) -> medulla_types_contract::contract::Digest256 {
+    medulla_types_contract::contract::Digest256::sha256(text.as_bytes())
 }
 
 fn strategy_reuse(

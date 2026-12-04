@@ -12,6 +12,7 @@ name = "medulla_decision_memory"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 arc-swap = "1"
 medulla-ann = { path = "../medulla-ann" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }

@@ -15,7 +15,7 @@ use super::catalog_authority::{
 };
 use super::index::ConnectorPackIndex;
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
-use medulla_types::{contract::Digest256, contract::ResourceId};
+use medulla_types_contract::{contract::Digest256, contract::ResourceId};
 
 /// A verified producer asks EG to issue the binding for the catalog it serves
 /// itself. Tenant, attester principal and authorization scope come from the

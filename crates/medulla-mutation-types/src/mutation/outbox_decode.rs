@@ -9,10 +9,7 @@ use super::budget::{
 };
 use super::{OUTBOX_FIXED_BUDGET, OUTBOX_HEADER_FIXED_BUDGET, PROVENANCE_FIXED_BUDGET};
 use crate::outbox::{OutboxHeader, OutboxIntent, MAX_OUTBOX_HEADERS};
-use medulla_types::{
-    contract::BoundedVec, contract::Digest256, contract::OpaqueId, contract::RecordBytes,
-    contract::ResourceId, contract::TenantId,
-};
+use medulla_types_contract::{contract::BoundedVec, contract::Digest256, contract::OpaqueId, contract::RecordBytes, contract::ResourceId, contract::TenantId};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProvenanceBinding {

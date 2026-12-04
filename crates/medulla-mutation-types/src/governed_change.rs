@@ -22,7 +22,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};
@@ -438,27 +438,27 @@ impl GovernedRefusal {
     pub fn code(self) -> &'static str {
         match self {
             Self::InvalidRequest => {
-                medulla_types::contract::ServerErrorCode::GovernedInvalid.as_str()
+                medulla_types_contract::contract::ServerErrorCode::GovernedInvalid.as_str()
             }
             Self::UnknownKind => {
-                medulla_types::contract::ServerErrorCode::GovernedUnknownKind.as_str()
+                medulla_types_contract::contract::ServerErrorCode::GovernedUnknownKind.as_str()
             }
             Self::NotAuthorized => {
-                medulla_types::contract::ServerErrorCode::GovernedNotAuthorized.as_str()
+                medulla_types_contract::contract::ServerErrorCode::GovernedNotAuthorized.as_str()
             }
-            Self::Collision => medulla_types::contract::ServerErrorCode::GovernedCollision.as_str(),
-            Self::Full => medulla_types::contract::ServerErrorCode::GovernedLedgerFull.as_str(),
-            Self::NotFound => medulla_types::contract::ServerErrorCode::GovernedNotFound.as_str(),
+            Self::Collision => medulla_types_contract::contract::ServerErrorCode::GovernedCollision.as_str(),
+            Self::Full => medulla_types_contract::contract::ServerErrorCode::GovernedLedgerFull.as_str(),
+            Self::NotFound => medulla_types_contract::contract::ServerErrorCode::GovernedNotFound.as_str(),
             Self::SelfApproval => {
-                medulla_types::contract::ServerErrorCode::GovernedSelfApproval.as_str()
+                medulla_types_contract::contract::ServerErrorCode::GovernedSelfApproval.as_str()
             }
             Self::DelegatedApprover => {
-                medulla_types::contract::ServerErrorCode::GovernedDelegatedApprover.as_str()
+                medulla_types_contract::contract::ServerErrorCode::GovernedDelegatedApprover.as_str()
             }
             Self::DigestMismatch => {
-                medulla_types::contract::ServerErrorCode::GovernedDigestMismatch.as_str()
+                medulla_types_contract::contract::ServerErrorCode::GovernedDigestMismatch.as_str()
             }
-            Self::Conflict => medulla_types::contract::ServerErrorCode::GovernedConflict.as_str(),
+            Self::Conflict => medulla_types_contract::contract::ServerErrorCode::GovernedConflict.as_str(),
         }
     }
 }

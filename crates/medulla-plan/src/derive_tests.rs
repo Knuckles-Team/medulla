@@ -9,7 +9,7 @@ use medulla_semantic_index::semantic::SemanticStore;
 use crate::uql::serve::run_statement;
 use medulla_exec::exec::PlanCtx;
 use medulla_exec::exec::StagedSeries;
-use medulla_types::contract::UqlCode;
+use medulla_types_contract::contract::UqlCode;
 use medulla_uql::{parse_statement, Params};
 
 const ONE_S: i64 = 1_000_000_000;

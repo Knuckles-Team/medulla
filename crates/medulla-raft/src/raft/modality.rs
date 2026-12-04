@@ -85,9 +85,9 @@ pub enum SanitizedModalityMutation {
 #[cfg(feature = "modality-serving")]
 impl SanitizedModalityMutation {
     pub fn from_served(
-        op: &medulla_types::ServedModalityOp,
-    ) -> Option<(Self, medulla_types::ServedModalityKind)> {
-        use medulla_types::ServedModalityOp;
+        op: &medulla_types_contract::modality::ServedModalityOp,
+    ) -> Option<(Self, medulla_types_contract::modality::ServedModalityKind)> {
+        use medulla_types_contract::modality::ServedModalityOp;
         match op {
             ServedModalityOp::Ingest { modality, .. } => Some((Self::Ingest, *modality)),
             ServedModalityOp::IngestStream { modality, .. } => {
@@ -134,7 +134,7 @@ pub(crate) enum SanitizedModalityResultKind {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) struct SanitizedModalityResult {
     pub(crate) schema_version: u16,
-    pub(crate) modality: medulla_types::ServedModalityKind,
+    pub(crate) modality: medulla_types_contract::modality::ServedModalityKind,
     pub(crate) operation: SanitizedModalityMutation,
     pub(crate) kind: SanitizedModalityResultKind,
     #[serde(deserialize_with = "deserialize_bounded_modality_outcomes")]
@@ -167,7 +167,7 @@ impl SanitizedModalityResult {
     }
 
     fn from_wire(
-        modality: medulla_types::ServedModalityKind,
+        modality: medulla_types_contract::modality::ServedModalityKind,
         operation: SanitizedModalityMutation,
         result_msgpack: &[u8],
     ) -> Result<Self, String> {
@@ -280,7 +280,7 @@ fn encode_sanitized_modality_payload<T: Serialize + ?Sized>(
 /// reimplement the untagged `ResultPayload` or stream-cardinality checks.
 #[cfg(feature = "modality-serving")]
 pub fn decode_sanitized_modality_result(
-    modality: medulla_types::ServedModalityKind,
+    modality: medulla_types_contract::modality::ServedModalityKind,
     operation: SanitizedModalityMutation,
     result_msgpack: &[u8],
 ) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
@@ -333,7 +333,7 @@ impl SanitizedModalityAuthorityBinding {
 pub struct SanitizedModalityRaftCommand {
     pub(crate) schema_version: u16,
     authority: SanitizedModalityAuthorityBinding,
-    pub(crate) modality: medulla_types::ServedModalityKind,
+    pub(crate) modality: medulla_types_contract::modality::ServedModalityKind,
     pub(crate) operation: SanitizedModalityMutation,
     pub(crate) node_id: String,
     #[serde(with = "serde_bytes")]
@@ -352,7 +352,7 @@ impl SanitizedModalityRaftCommand {
     pub fn new(
         server_secret: &str,
         authority: (&str, &str, &str),
-        kind: (medulla_types::ServedModalityKind, SanitizedModalityMutation),
+        kind: (medulla_types_contract::modality::ServedModalityKind, SanitizedModalityMutation),
         node_id: String,
         sealed_runtime_state: Vec<u8>,
         receipt_query: String,
@@ -557,12 +557,12 @@ impl SanitizedModalityRaftCommand {
 }
 
 #[cfg(feature = "modality-serving")]
-fn sanitized_modality_name(modality: medulla_types::ServedModalityKind) -> &'static str {
+fn sanitized_modality_name(modality: medulla_types_contract::modality::ServedModalityKind) -> &'static str {
     match modality {
-        medulla_types::ServedModalityKind::Document => "document",
-        medulla_types::ServedModalityKind::Image => "image",
-        medulla_types::ServedModalityKind::Audio => "audio",
-        medulla_types::ServedModalityKind::Video => "video",
+        medulla_types_contract::modality::ServedModalityKind::Document => "document",
+        medulla_types_contract::modality::ServedModalityKind::Image => "image",
+        medulla_types_contract::modality::ServedModalityKind::Audio => "audio",
+        medulla_types_contract::modality::ServedModalityKind::Video => "video",
     }
 }
 
@@ -573,7 +573,7 @@ struct SanitizedModalityTagInput<'a> {
     tenant_scope: &'a str,
     graph_name: &'a str,
     graph_fname: &'a str,
-    modality: medulla_types::ServedModalityKind,
+    modality: medulla_types_contract::modality::ServedModalityKind,
     operation: SanitizedModalityMutation,
     node_id: &'a str,
     state_sha256: &'a str,

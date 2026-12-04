@@ -6,7 +6,7 @@
 //! (`agent_instance_statechart_def`), and [`AgentLifecycleState::apply`] is the typed
 //! transition function over it.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, StateMachineApply, TransitionRefused,
 };
 
@@ -111,7 +111,7 @@ impl StateMachineApply for AgentLifecycleState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-ORCH-VOCAB-R815.2
     #[test]

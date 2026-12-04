@@ -2,7 +2,7 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 
 #[cfg(feature = "program-optimization")]
 use medulla_modality::OpaqueRef;

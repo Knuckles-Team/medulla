@@ -828,7 +828,7 @@ mod outbox_reactivation_tests {
     };
     use medulla_protocol_types::mutation_batch::{MutationOperation, VersionExpectation};
     use medulla_transaction::OutboxClaimBudget;
-    use medulla_types::contract::Digest256;
+    use medulla_types_contract::contract::Digest256;
     pub const GRAPH: &str = "graph-a";
     pub const CONSUMER: &str = "reactivation-worker";
     pub const TOPIC: &str = "repository.enrichment.pending";

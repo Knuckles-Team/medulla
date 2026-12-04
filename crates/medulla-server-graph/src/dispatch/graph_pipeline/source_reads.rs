@@ -69,8 +69,8 @@ fn handle_transcript_read(ctx: GraphOpRouting<'_>, request: TranscriptReadReques
 
 fn handle_quarantine_read(
     ctx: GraphOpRouting<'_>,
-    connector: &medulla_types::contract::ResourceId,
-    stream: &medulla_types::contract::ResourceId,
+    connector: &medulla_types_contract::contract::ResourceId,
+    stream: &medulla_types_contract::contract::ResourceId,
     batch_id: &str,
 ) -> Response {
     let req_id = ctx.req_id;

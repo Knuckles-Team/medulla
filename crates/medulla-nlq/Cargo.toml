@@ -12,6 +12,7 @@ name = "medulla_nlq"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-core = { path = "../medulla-core" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }

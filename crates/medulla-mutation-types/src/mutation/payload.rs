@@ -5,11 +5,7 @@ use super::targets::MutationPrecondition;
 use super::{MAX_MUTATION_PRECONDITIONS, MAX_PROVENANCE_REFS};
 use crate::outbox::OutboxIntent;
 use medulla_identity_core_types::authority::AuthorityScope;
-use medulla_types::{
-    contract::BoundedVec, contract::Digest256, contract::OpaqueId,
-    contract::RequestedMutationResult, contract::TenantId, contract::MAX_MUTATION_EFFECTS,
-    contract::MAX_OUTBOX_INTENTS,
-};
+use medulla_types_contract::{contract::BoundedVec, contract::Digest256, contract::OpaqueId, contract::RequestedMutationResult, contract::TenantId, contract::MAX_MUTATION_EFFECTS, contract::MAX_OUTBOX_INTENTS};
 pub(super) fn validate_payload_shape_and_scope(
     tenant: &TenantId,
     scope: &AuthorityScope,

@@ -2,7 +2,7 @@
 //! versioned components, R802 improvement library).
 //!
 //! The closed set is registered in
-//! [`medulla_types::contract::declared_error_code`] so the wire reports each code
+//! [`medulla_types_contract::contract::declared_error_code`] so the wire reports each code
 //! verbatim instead of classifying the refusal as `INTERNAL`
 //! (MEDULLA-DURABLE-KERNEL-R043.8). The engine-internal typed refusals
 //! ([`super::HarnessComponentRefusal`], [`super::improvement::
@@ -10,7 +10,7 @@
 //! and the three R802 codes are the ones the spec rows name, the rest are the
 //! vocabulary's own additional refusals.
 
-use medulla_types::closed_error_codes;
+use medulla_types_contract::closed_error_codes;
 
 closed_error_codes! {
     /// Every refusal a harness-component write, an improvement-library write

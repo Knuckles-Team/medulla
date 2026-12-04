@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -74,7 +74,7 @@ impl ProfileGrantState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     #[test]
     fn revoke_is_the_one_legal_edge_and_a_second_revoke_is_refused() {

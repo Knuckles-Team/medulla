@@ -71,7 +71,7 @@ async fn read_committed_graph_version(
 pub struct GraphLifecycleRequest {
     req_id: u64,
     req_agent_id: Option<String>,
-    attempt_nonce: Option<medulla_types::contract::Nonce>,
+    attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     idempotency_key: String,
     /// Verified carrier tenant scope (EH-375): part of the durable lifecycle batch id,
     /// so two tenants sharing an agent id + idempotency key never replay each other.
@@ -131,7 +131,7 @@ impl GraphLifecycleRequest {
     /// must not consume the caller's nonce, or that write is refused as a
     /// replay (`REPLAY_NONCE_CONSUMED`).
     pub fn with_own_attempt_nonce(mut self) -> Self {
-        self.attempt_nonce = Some(medulla_types::contract::Nonce::minted());
+        self.attempt_nonce = Some(medulla_types_contract::contract::Nonce::minted());
         self
     }
 }

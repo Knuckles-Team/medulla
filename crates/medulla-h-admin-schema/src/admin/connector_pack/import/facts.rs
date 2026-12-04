@@ -8,7 +8,7 @@ use medulla_agent_types::{
 use medulla_catalog_types::{
     connector_pack::PackEntry, connector_pack::PackEntryKind, connector_pack::PackPromptRole,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 pub fn facts(entry: &PackEntry, digest: &Digest256) -> Result<AgentComponentFacts, String> {
     let modalities = ModalityFacts {
@@ -209,7 +209,7 @@ fn kind_semantics(kind: PackEntryKind) -> KindSemantics {
 #[cfg(test)]
 mod tests {
     use medulla_catalog_types::{connector_pack::PackAnnotations, connector_pack::PackSection};
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
 
     use super::*;
 

@@ -27,7 +27,7 @@ use medulla_decision_types::decision::statistical::run_credit::{
 };
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
-use medulla_types::contract::{BoundedVec, Digest256};
+use medulla_types_contract::contract::{BoundedVec, Digest256};
 use serde::{Deserialize, Serialize};
 use {
     medulla_decision_stats_records::decision::run_credit::credit_steps,

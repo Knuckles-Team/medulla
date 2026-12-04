@@ -15,7 +15,7 @@ use medulla_decision_outcome_types::decision::concentration::{
 };
 use medulla_decision_stats::decision::ladder::LadderResult;
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types::edit_machine::EditStatus;
 use {
     medulla_decision_statistical_types::decision::codes::MIXED_POLICY_REVISION,
@@ -198,7 +198,7 @@ fn scored(option_id: String, value: i64) -> ScoredOption {
     }
 }
 
-fn abstained(code: medulla_types::refusal_code::RefusalCode, detail: String) -> Executed {
+fn abstained(code: medulla_types_contract::refusal_code::RefusalCode, detail: String) -> Executed {
     executed(StatisticalOutcome::Abstained {
         reasons: BoundedVec::new(vec![AbstainReason::Family {
             family: QuestionKind::EditConcentration,

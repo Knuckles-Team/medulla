@@ -281,7 +281,7 @@ mod tests {
         assert_eq!(divergence.method, "Batch");
         assert!(divergence.message().starts_with("REPLAY_DIVERGED:"));
         assert!(divergence.detail.contains("batch operation 1"));
-        assert!(medulla_types::contract::ServerErrorCode::ALL
+        assert!(medulla_types_contract::contract::ServerErrorCode::ALL
             .iter()
             .any(|code| code.as_str() == "REPLAY_DIVERGED"));
     }

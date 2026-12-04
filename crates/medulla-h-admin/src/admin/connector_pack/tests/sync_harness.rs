@@ -103,7 +103,7 @@ impl SyncHarness {
             ],
         );
         let first = imported(&served, &pack, None).await;
-        let connector_id = medulla_types::contract::ResourceId::new(connector).unwrap();
+        let connector_id = medulla_types_contract::contract::ResourceId::new(connector).unwrap();
         let store = {
             use medulla_persistence_records::agent_library::AgentLibraryStateExt;
             served.state.write().await.ensure_agent_library().unwrap()

@@ -35,13 +35,7 @@ use super::{
     MutationOperation, MutationOutboxIntent, MutationScope, MutationScopeIdentity,
     MutationStateDescriptor,
 };
-use medulla_types::{
-    contract::ActorId, contract::AudienceId, contract::BoundedVec, contract::Digest256,
-    contract::IdempotencyKey, contract::IngressSurface, contract::MethodId, contract::Nonce,
-    contract::OpaqueId, contract::Operation, contract::PolicyRevision, contract::ProtocolId,
-    contract::PurposeKind, contract::ResourceId, contract::SchemaId, contract::ScopeKind,
-    contract::TenantId, contract::UtcUnixNanos,
-};
+use medulla_types_contract::{contract::ActorId, contract::AudienceId, contract::BoundedVec, contract::Digest256, contract::IdempotencyKey, contract::IngressSurface, contract::MethodId, contract::Nonce, contract::OpaqueId, contract::Operation, contract::PolicyRevision, contract::ProtocolId, contract::PurposeKind, contract::ResourceId, contract::SchemaId, contract::ScopeKind, contract::TenantId, contract::UtcUnixNanos};
 use {
     medulla_identity_core_types::authority::AuthorityContext,
     medulla_identity_core_types::authority::AuthorityScope,

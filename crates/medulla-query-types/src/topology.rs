@@ -23,10 +23,10 @@ pub const TOPOLOGY_TRIVIAL_GRAPH: &str = "TOPOLOGY_TRIVIAL_GRAPH";
 
 /// Every refusal `MineTopology` serves, registered so each reaches the wire
 /// under its own code (MEDULLA-FEDERATED-QUERY-R607.4).
-pub const REFUSALS: &[medulla_types::refusal_code::RefusalCode] = &[
-    medulla_types::refusal_code::RefusalCode::new(TOPOLOGY_GRAPH_TOO_LARGE),
-    medulla_types::refusal_code::RefusalCode::new(TOPOLOGY_PARAM_INVALID),
-    medulla_types::refusal_code::RefusalCode::new(TOPOLOGY_TRIVIAL_GRAPH),
+pub const REFUSALS: &[medulla_types_contract::refusal_code::RefusalCode] = &[
+    medulla_types_contract::refusal_code::RefusalCode::new(TOPOLOGY_GRAPH_TOO_LARGE),
+    medulla_types_contract::refusal_code::RefusalCode::new(TOPOLOGY_PARAM_INVALID),
+    medulla_types_contract::refusal_code::RefusalCode::new(TOPOLOGY_TRIVIAL_GRAPH),
 ];
 
 /// The request `k` when the caller sends none.

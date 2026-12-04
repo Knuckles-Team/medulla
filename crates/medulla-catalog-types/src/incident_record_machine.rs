@@ -5,7 +5,7 @@
 //! the one persisted field it writes. A status moves open, acknowledged, resolved; every other
 //! move is refused with the typed `TRANSITION_REFUSED` record.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, StateMachineApply, TransitionRefused,
 };
 
@@ -102,7 +102,7 @@ impl StateMachineApply for IncidentStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-ORCH-VOCAB-R815.6
     #[test]

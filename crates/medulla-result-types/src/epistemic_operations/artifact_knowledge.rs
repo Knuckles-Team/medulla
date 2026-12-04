@@ -252,7 +252,7 @@ impl TraceOutcome {
     pub fn conclude(
         mut self,
         event: super::trace_outcome_machine::TraceOutcomeEvent,
-    ) -> Result<Self, medulla_types::transition_refused::TransitionRefused> {
+    ) -> Result<Self, medulla_types_contract::transition_refused::TransitionRefused> {
         self.status = self.status.apply(event)?;
         Ok(self)
     }

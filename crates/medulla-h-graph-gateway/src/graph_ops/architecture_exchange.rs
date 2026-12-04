@@ -24,7 +24,7 @@ use medulla_types::archimate_exchange::{
     sha256_hex, ArchimateExchange, ArchitectureModelExported, ArchitectureModelImported,
     ARCHIMATE_EXCHANGE_SCHEMA_VERSION,
 };
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 /// The ontology-derived type map, or the refusal that it is not compiled in.
 #[cfg(feature = "rdf")]

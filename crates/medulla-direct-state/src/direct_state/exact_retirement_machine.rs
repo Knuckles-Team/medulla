@@ -6,7 +6,7 @@
 //! [`ExactRetirementPhase::apply`] the one transition function. A retirement starts
 //! `Live`, is `Quarantined` by renaming the public name away, and ends `Unlinked`.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -97,7 +97,7 @@ impl ExactRetirementPhase {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-DURABLE-KERNEL-R874.6
     #[test]

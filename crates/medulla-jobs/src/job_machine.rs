@@ -8,7 +8,7 @@
 //! [`JobFacts`], so no flag beside the state decides an edge.
 
 use crate::model::{AnalyticsJob, JobState};
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefusalReason,
     TransitionRefused,
 };
@@ -354,7 +354,7 @@ impl AnalyticsJob {
 #[cfg(test)]
 mod tests {
     use super::{JobEvent, JobFacts, JobStage, ANALYTICS_JOB_MACHINE, JOB_GUARD_LEASE_LAPSED};
-    use medulla_types::transition_refused::{MachineState, TransitionRefusalReason};
+    use medulla_types_contract::transition_refused::{MachineState, TransitionRefusalReason};
 
     fn edge_case(id: &str, from: JobStage, event: JobEvent, to: JobStage) {
         let edge = ANALYTICS_JOB_MACHINE

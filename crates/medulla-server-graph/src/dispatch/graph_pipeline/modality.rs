@@ -12,7 +12,7 @@ pub struct ModalityReplication<'a> {
     graph_name: &'a str,
     graph_type: medulla_protocol_types::protocol::GraphType,
     req_id: u64,
-    attempt_nonce: Option<medulla_types::contract::Nonce>,
+    attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     tenant_scope: &'a str,
     principal_fingerprint: &'a str,
     core: &'a Arc<medulla_graph_core::graph::GraphCore>,
@@ -25,7 +25,7 @@ pub struct ModalityReplication<'a> {
 #[cfg(all(feature = "raft", feature = "modality-serving"))]
 pub struct ModalityMutationInputs {
     operation: medulla_raft::raft::SanitizedModalityMutation,
-    modality: medulla_types::ServedModalityKind,
+    modality: medulla_types_contract::modality::ServedModalityKind,
     receipt_query: String,
     safe_method: Method,
 }
@@ -43,7 +43,7 @@ pub struct ModalityReplicationRequest<'a> {
     pub graph_name: &'a str,
     pub graph_type: medulla_protocol_types::protocol::GraphType,
     pub req_id: u64,
-    pub attempt_nonce: Option<medulla_types::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     pub idempotency_key: &'a str,
     pub tenant_scope: &'a str,
     pub principal_fingerprint: &'a str,
@@ -77,7 +77,7 @@ pub async fn modality_leader_fence(ctx: &ModalityReplication<'_>) -> Option<Resp
 pub fn decode_modality_replication_inputs(
     req_id: u64,
     method: Method,
-) -> Result<(medulla_types::ServedModalityOp, ModalityMutationInputs), Box<Response>> {
+) -> Result<(medulla_types_contract::modality::ServedModalityOp, ModalityMutationInputs), Box<Response>> {
     let safe_method = medulla_server_mutation::mutation::durable_receipt_method(&method);
     let Method::ServedModality { op } = method else {
         return Err(Box::new(Response::err(
@@ -515,7 +515,7 @@ pub async fn replicate_served_modality(request: ModalityReplicationRequest<'_>) 
 pub async fn prepare_and_replicate_modality(
     ctx: &ModalityReplication<'_>,
     inputs: &ModalityMutationInputs,
-    op: medulla_types::ServedModalityOp,
+    op: medulla_types_contract::modality::ServedModalityOp,
     authority: &medulla_h_ingest_repository::modality::ModalityAuthority,
     batch_id: String,
     graph_fname: String,

@@ -7,7 +7,7 @@
 use medulla_decision_types::decision::record::AbstainReason;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_server_api::api::conflict_decider::ConflictDecider;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::knobs::KnobName,
     medulla_decision_statistical_types::decision::knobs::KnobValue,

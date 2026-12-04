@@ -10,7 +10,7 @@
 use std::cmp::Ordering;
 
 use medulla_query_types::wire::OrderKey;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 use super::group::field;
 use super::PlanCtx;

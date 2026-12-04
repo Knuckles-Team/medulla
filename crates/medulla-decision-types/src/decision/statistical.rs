@@ -29,7 +29,7 @@ use super::request::LibraryCandidateScope;
 use medulla_agent_types::agent_component::ComponentDependency;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_statistical_types::decision::errors::DecisionErrorCode;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
 use {
     crate::decision::record::CandidateSourceRecord, crate::decision::record::ResolutionKind,

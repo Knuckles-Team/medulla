@@ -12,6 +12,7 @@ name = "medulla_semantic_index"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-ann = { path = "../medulla-ann" }
 medulla-numeric = { path = "../medulla-numeric" }

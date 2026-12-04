@@ -1,7 +1,7 @@
 //! Typed refusals of the clustering kernel (MEDULLA-CLUSTER-R001.2).
 
 use crate::error::NumericError;
-use medulla_types::transition_refused::TransitionRefused;
+use medulla_types_contract::transition_refused::TransitionRefused;
 
 /// Why a clustering run refused to start or stopped without centroids.
 #[derive(Debug, Clone, PartialEq, Eq)]

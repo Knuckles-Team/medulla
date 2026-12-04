@@ -16,7 +16,7 @@ use medulla_persistence_records::connector_pack::descriptor::{
     descriptor_of, triples_of, TripleIndex, INVALID,
 };
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Triple};
-use medulla_types::contract::TenantId;
+use medulla_types_contract::contract::TenantId;
 
 /// Replace every declared `cp:Capability` node of `individuals` (and the ports
 /// it consumes) by the canonical triples of its validated descriptor. Every

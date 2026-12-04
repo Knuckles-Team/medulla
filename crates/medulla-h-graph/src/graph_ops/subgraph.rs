@@ -50,7 +50,7 @@ fn handle_get_subgraph(req_id: u64, core: &Arc<GraphCore>, node_ids: &[String]) 
     )
 }
 
-fn neighborhood_refusal(code: medulla_types::contract::ServerErrorCode, detail: &str) -> String {
+fn neighborhood_refusal(code: medulla_types_contract::contract::ServerErrorCode, detail: &str) -> String {
     format!("{}: {detail}", code.as_str())
 }
 
@@ -73,7 +73,7 @@ fn handle_get_neighborhood(
     request: NeighborhoodRequest<'_>,
 ) -> Response {
     use medulla_graph_core::neighborhood::{self, NeighborhoodQuery};
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
     let graph_revision = raw_core.version();
     let skip = match request.cursor {
         None => 0,

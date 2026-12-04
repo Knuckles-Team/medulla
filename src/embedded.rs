@@ -243,7 +243,7 @@ impl EmbeddedEngine {
             Ok(None | Some(DeploymentProfile::Embedded)) => Ok(()),
             Ok(Some(DeploymentProfile::Served)) => Err(format!(
                 "{}: an in-process engine serves the embedded profile",
-                medulla_types::contract::ServerErrorCode::DeploymentProfileUnknown.as_str()
+                medulla_types_contract::contract::ServerErrorCode::DeploymentProfileUnknown.as_str()
             )),
             Err(unknown) => Err(unknown.to_string()),
         }

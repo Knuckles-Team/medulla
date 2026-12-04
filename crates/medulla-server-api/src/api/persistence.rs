@@ -995,7 +995,7 @@ pub struct RaftMutationContext {
     /// Authenticated transport nonce carried into the mutation envelope on the
     /// state-machine apply path. Internal control-plane entries leave this
     /// absent; replicated caller mutations must preserve it end to end.
-    pub attempt_nonce: Option<medulla_types::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     /// Opaque tenant scope derived from the verified carrier. Raw tenant names are
     /// never copied into consensus or MutationBatch authority.
     pub tenant_scope: String,
@@ -1031,7 +1031,7 @@ impl RaftMutationContext {
     pub fn from_verified_request(
         batch_id: String,
         request_id: u64,
-        attempt_nonce: Option<medulla_types::contract::Nonce>,
+        attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
         tenant_scope: &str,
         principal_fingerprint: String,
         identity_bootstrap: bool,

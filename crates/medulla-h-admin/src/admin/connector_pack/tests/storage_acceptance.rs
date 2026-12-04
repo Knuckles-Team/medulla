@@ -9,7 +9,7 @@ use medulla_catalog_types::{
     connector_pack::PackImportResult, connector_pack::CONNECTOR_PACK_IMPORT_TOPIC,
 };
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
-use medulla_types::contract::ResourceId;
+use medulla_types_contract::contract::ResourceId;
 
 use super::{
     bind, build_pack, head_of, import, import_uploaded, imported, ok, refused, tool, Served, ADMIN,
@@ -132,7 +132,7 @@ async fn competing_imports_have_one_head_winner_without_loser_effects() {
 async fn body_staging() {
     use medulla_server_blob::blob::engine_bodies::{read_engine_body, EngineBody};
     use medulla_server_blob::blob::BlobStateExt;
-    use medulla_types::contract::Digest256;
+    use medulla_types_contract::contract::Digest256;
     use sha2::{Digest, Sha256};
 
     let served = Served::new();
@@ -222,7 +222,7 @@ fn stage_orphan(
     at_ms: u64,
 ) -> medulla_server_blob::blob::engine_bodies::StoredEngineBody {
     use medulla_server_blob::blob::engine_bodies::EngineBody;
-    use medulla_types::contract::Digest256;
+    use medulla_types_contract::contract::Digest256;
     use sha2::{Digest, Sha256};
 
     blob.store
@@ -247,7 +247,7 @@ async fn orphan_grace_fault() {
     };
     use medulla_server_blob::blob::engine_bodies::read_engine_body;
     use medulla_server_blob::blob::BlobStateExt;
-    use medulla_types::contract::Digest256;
+    use medulla_types_contract::contract::Digest256;
     use sha2::{Digest, Sha256};
 
     let served = Served::new();

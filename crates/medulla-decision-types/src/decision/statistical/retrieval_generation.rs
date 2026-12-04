@@ -24,8 +24,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::retrieval::MAX_QUERY_DIMENSIONS;
-use medulla_types::contract::BoundedVec;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Format identity of a generation receipt.
 pub const GENERATION_RECEIPT_SCHEMA_VERSION: u16 = 1;
@@ -152,7 +152,7 @@ pub struct GenerationEvaluated {
 // re-embed the shadow graph in checkpointed batches, evaluate, activate.
 // ---------------------------------------------------------------------------
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 

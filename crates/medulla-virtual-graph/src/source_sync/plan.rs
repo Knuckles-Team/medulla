@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use medulla_source_types::source_sync::{
     OutboundDraft, SyncConflictEntry, SyncConflictReason, SyncReport, SyncSkippedType,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde_json::{Map, Value};
 
 use super::{

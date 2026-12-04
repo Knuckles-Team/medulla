@@ -489,7 +489,7 @@ async fn index_matview(state: &Arc<RwLock<ServerState>>, def: PlanMatView) {
             );
             matview::manager().note_fallback(
                 def,
-                medulla_types::contract::ServerErrorCode::MatviewNotIncremental
+                medulla_types_contract::contract::ServerErrorCode::MatviewNotIncremental
                     .as_str()
                     .to_string(),
             );

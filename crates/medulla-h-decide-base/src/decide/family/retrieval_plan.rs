@@ -13,7 +13,7 @@ use medulla_decision_types::decision::statistical::retrieval_plan::{
     PROVIDER_PARAM, REASONING_MODEL_PARAM, RETRIEVAL_PROVIDER_STALE,
     RETRIEVAL_PROVIDER_UNAVAILABLE,
 };
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode,
     medulla_decision_types::decision::statistical::DecideRequest,

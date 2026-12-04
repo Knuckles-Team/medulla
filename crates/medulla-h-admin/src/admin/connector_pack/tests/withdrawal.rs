@@ -233,7 +233,7 @@ async fn an_approved_mass_withdrawal_that_moves_every_uri_imports() {
     let members = store
         .connector_pack_members(
             TENANT,
-            &medulla_types::contract::ResourceId::new(connector).unwrap(),
+            &medulla_types_contract::contract::ResourceId::new(connector).unwrap(),
         )
         .unwrap();
     for name in ["alpha", "beta"] {

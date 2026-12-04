@@ -887,7 +887,7 @@ async fn submit(
         VerifiedRequestContext::from_verified_claims_with_nonce(
             service.claims().clone(),
             format!("{MIGRATION_SERVICE}:{graph}"),
-            Some(medulla_types::contract::Nonce::minted()),
+            Some(medulla_types_contract::contract::Nonce::minted()),
         )
     };
     let request = medulla_protocol_types::protocol::Request {

@@ -27,7 +27,7 @@ use medulla_server_api::state::ServerState;
 use medulla_server_blob::blob::media;
 use medulla_server_blob::blob::store;
 use medulla_server_blob::blob::BlobCursors;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 
 /// Handle the blob methods. Returns `Err(method)` for any non-blob method so the
 /// dispatch chain falls through (routing convention). When the engine is built

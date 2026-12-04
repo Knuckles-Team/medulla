@@ -68,7 +68,7 @@ use crate::intent::JobIntent;
 use crate::job_machine::{JobEvent, JobFacts};
 use crate::model::{AnalyticsJob, Checkpoint, JobId, JobPolicy, JobState, WorkerLease};
 use crate::result::TypedJobResult;
-use medulla_types::transition_refused::{MachineState, TransitionRefused};
+use medulla_types_contract::transition_refused::{MachineState, TransitionRefused};
 
 const JOBS: TableDefinition<'static, &str, &[u8]> = TableDefinition::new("analytics_job_records");
 const COMMITTED_RESULTS: TableDefinition<'static, &str, &str> =
@@ -3052,7 +3052,7 @@ fn job_operation_envelope(
     batch_id: &str,
 ) -> Result<MutationEnvelope> {
     let method =
-        medulla_types::contract::MethodId::new("analytics_job_transition").map_err(codec_err)?;
+        medulla_types_contract::contract::MethodId::new("analytics_job_transition").map_err(codec_err)?;
     MutationEnvelope::for_scope(
         medulla_protocol_types::mutation_batch::CompiledScope {
             identity,
@@ -3060,15 +3060,15 @@ fn job_operation_envelope(
             serving_principal,
             request_id: 0,
             idempotency_key: batch_id,
-            nonce: medulla_types::contract::Nonce::minted(),
+            nonce: medulla_types_contract::contract::Nonce::minted(),
             now_ms: 0,
         },
         medulla_protocol_types::mutation_batch::CompiledOperation {
             method_schema_id: medulla_protocol_types::mutation_batch::method_schema_id(&method)
                 .map_err(codec_err)?,
             method,
-            method_schema_digest: medulla_types::contract::Digest256::from_bytes([0_u8; 32]),
-            canonical_payload_digest: medulla_types::contract::Digest256::from_bytes([0_u8; 32]),
+            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
+            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
         },
     )
     .map_err(codec_err)
@@ -3122,7 +3122,7 @@ fn maintenance_batch(
         created_at_ms: 0,
     };
     batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([0_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))
         .map_err(codec_err)?;
     batch.validate().map_err(codec_err)?;
     Ok(batch)
@@ -3198,7 +3198,7 @@ fn internal_job_batch(
         created_at_ms: job.updated_at_ms.max(0) as u64,
     };
     batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([0_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))
         .map_err(codec_err)?;
     batch.validate().map_err(codec_err)?;
     Ok(batch)
@@ -3388,7 +3388,7 @@ mod tests {
         // with. Without it the envelope under-covers its own body, which
         // `validate_envelope_covers_this_batch` refuses at admission.
         batch
-            .reseal_envelope(medulla_types::contract::Digest256::from_bytes([0_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))
             .unwrap();
         batch.validate().unwrap();
         batch

@@ -9,7 +9,7 @@ use medulla_decision_outcome_types::{
 };
 use medulla_decision_policy_types::solve::ModelSpec;
 use medulla_decision_types::decision::request::effective_solver_budget;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
 use {
     medulla_decision_statistical_types::decision::record::premise::CoverageDerivation,

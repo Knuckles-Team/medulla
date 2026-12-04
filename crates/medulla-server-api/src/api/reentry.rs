@@ -322,7 +322,7 @@ pub trait DispatchApi: Send + Sync {
         Result<
             (
                 u64,
-                medulla_types::contract::Digest256,
+                medulla_types_contract::contract::Digest256,
                 medulla_protocol_types::result_contract::cluster::RegisteredServerView,
             ),
             String,
@@ -487,7 +487,7 @@ pub async fn verified_served_registration(
 ) -> Result<
     (
         u64,
-        medulla_types::contract::Digest256,
+        medulla_types_contract::contract::Digest256,
         medulla_protocol_types::result_contract::cluster::RegisteredServerView,
     ),
     String,

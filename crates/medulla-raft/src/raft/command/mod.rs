@@ -234,7 +234,7 @@ impl ReplicatedMutation {
         park: &medulla_work_types::native_control::EnrichmentBudgetPark,
     ) -> Result<(), String> {
         fn digest(value: &str) -> bool {
-            medulla_types::contract::Digest256::parse(value).is_ok()
+            medulla_types_contract::contract::Digest256::parse(value).is_ok()
         }
         if park.schema_version != 1
             || park.parked_at_ms == 0

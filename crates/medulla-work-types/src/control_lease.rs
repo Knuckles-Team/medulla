@@ -26,7 +26,7 @@
 //! seconds converts with `floor` -- which can shorten a lease by less than a
 //! millisecond and can never extend one.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};
@@ -34,9 +34,7 @@ use serde_json::{Map, Value};
 
 use crate::work_item_read::WORK_ITEM_ROW_REVISION;
 use medulla_types::tenant_cursor::CursorFamily;
-use medulla_types::{
-    keyset_page::matches_pairs, keyset_page::validate_pair_filter, keyset_page::KeysetListing,
-};
+use medulla_types::{keyset_page::matches_pairs, keyset_page::validate_pair_filter, keyset_page::KeysetListing};
 use medulla_types::{lease_vocab::MAX_CONTROL_LEASE_SPAN_MS, lease_vocab::RBAC_ELEVATION_KIND};
 
 mod kind_policy;

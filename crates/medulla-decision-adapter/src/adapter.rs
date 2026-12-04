@@ -20,7 +20,7 @@ use medulla_decision_types::{
     decision::statistical::retrieval_adapter::QUERY_ADAPTER_SCHEMA_VERSION,
     decision::statistical::retrieval_adapter::UNIT_SCALE_BITS,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use std::collections::BTreeMap;
 
 /// Power-iteration steps per direction.

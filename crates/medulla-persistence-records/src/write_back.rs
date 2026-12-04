@@ -22,7 +22,7 @@ use super::agent_library::AgentLibraryStore;
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 struct IdempotencyBinding {
     change_set_id: String,
-    change_set_digest: medulla_types::contract::Digest256,
+    change_set_digest: medulla_types_contract::contract::Digest256,
 }
 
 impl AgentLibraryStore {
@@ -273,7 +273,7 @@ impl AgentLibraryStore {
         &self,
         tenant_id: &str,
         change_set_id: &str,
-        digest: medulla_types::contract::Digest256,
+        digest: medulla_types_contract::contract::Digest256,
         idempotency_key: &str,
         now_ms: u64,
     ) -> Result<SourceChangeSet, String> {
@@ -379,13 +379,13 @@ fn validate_existing_change_set(
 
 fn receipt_id(
     kind: &str,
-    change_set_digest: &medulla_types::contract::Digest256,
+    change_set_digest: &medulla_types_contract::contract::Digest256,
     sequence: u64,
 ) -> Result<String, String> {
     let sequence = sequence.to_be_bytes();
     Ok(format!(
         "write-back-{kind}-{}",
-        medulla_types::contract::Digest256::framed(
+        medulla_types_contract::contract::Digest256::framed(
             b"eg/write-back-receipt-id/v1",
             &[kind.as_bytes(), change_set_digest.as_bytes(), &sequence],
         )?
@@ -701,7 +701,7 @@ pub mod tests {
     use medulla_mutation_types::{
         write_back::WriteBackAuthorizationDecision, write_back::WriteBackAuthorizationMode,
     };
-    use medulla_types::contract::Digest256;
+    use medulla_types_contract::contract::Digest256;
 
     use super::*;
 

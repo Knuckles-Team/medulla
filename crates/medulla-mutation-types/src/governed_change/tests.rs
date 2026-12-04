@@ -196,7 +196,7 @@ fn an_unapproved_proposal_expires() {
 
 // MEDULLA-IDENTITY-R720.1 — the governed change machine.
 use super::{GovernedEvent, GovernedStatus, GOVERNED_CHANGE_MACHINE};
-use medulla_types::transition_refused::{MachineState, TransitionRefusalReason};
+use medulla_types_contract::transition_refused::{MachineState, TransitionRefusalReason};
 
 fn edge_case(id: &str, from: GovernedStatus, event: GovernedEvent, to: GovernedStatus) {
     let edge = GOVERNED_CHANGE_MACHINE

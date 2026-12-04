@@ -13,7 +13,7 @@
 
 /// Refusal code returned once a diagnostic run has no retry left
 /// (MEDULLA-DURABLE-KERNEL-R014.3.2). Registered as
-/// `medulla_types::contract::ServerErrorCode::RaftRetryBudgetExhausted`.
+/// `medulla_types_contract::contract::ServerErrorCode::RaftRetryBudgetExhausted`.
 pub const RAFT_RETRY_BUDGET_EXHAUSTED: &str = "RAFT_RETRY_BUDGET_EXHAUSTED";
 
 /// How many transient failures a test run under load may retry past, and at
@@ -307,7 +307,7 @@ mod tests {
         );
         assert_eq!(
             RAFT_RETRY_BUDGET_EXHAUSTED,
-            medulla_types::contract::ServerErrorCode::RaftRetryBudgetExhausted.as_str()
+            medulla_types_contract::contract::ServerErrorCode::RaftRetryBudgetExhausted.as_str()
         );
         let attempts: Vec<_> = log.failures().iter().map(|f| f.attempt).collect();
         assert_eq!(attempts, [1, 2, 3]);

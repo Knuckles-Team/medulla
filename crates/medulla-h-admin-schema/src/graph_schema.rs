@@ -76,7 +76,7 @@ pub async fn commit_pack_projection(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
     verified: &medulla_server_api::authority_context::VerifiedRequestContext,
-    connector: &medulla_types::contract::ResourceId,
+    connector: &medulla_types_contract::contract::ResourceId,
     record_id: &str,
     documents: PackProjectionDocuments,
     idempotency_key: &str,
@@ -190,7 +190,7 @@ pub async fn commit_internal_graph_write<F>(
     verified: &medulla_server_api::authority_context::VerifiedRequestContext,
     graph_name: &str,
     idempotency_key: &str,
-    source: &medulla_types::contract::ResourceId,
+    source: &medulla_types_contract::contract::ResourceId,
     apply: F,
 ) -> Result<medulla_catalog_types::graph_schema::GraphSchemaCommitted, String>
 where
@@ -419,7 +419,7 @@ async fn handle_attach_pack_gateway(
     ctx: &MutationCtx<'_>,
     plan: &MutationPlan,
     method: &Method,
-    connector: &medulla_types::contract::ResourceId,
+    connector: &medulla_types_contract::contract::ResourceId,
     expected_digest: Option<&str>,
 ) -> Response {
     #[cfg(feature = "raft")]
@@ -481,7 +481,7 @@ pub fn apply_pack_source(
     core: &GraphCore,
     graph_name: &str,
     tenant: &str,
-    connector: &medulla_types::contract::ResourceId,
+    connector: &medulla_types_contract::contract::ResourceId,
     record_id: &str,
     documents: PackSourceDocuments,
     if_composed_digest: Option<&str>,
@@ -546,7 +546,7 @@ pub fn apply_pack_source(
 pub async fn prevalidate_pack_projection(
     core: &Arc<GraphCore>,
     tenant: &str,
-    connector: &medulla_types::contract::ResourceId,
+    connector: &medulla_types_contract::contract::ResourceId,
     record_id: &str,
     documents: &PackProjectionDocuments,
 ) -> Result<(), String> {
@@ -578,7 +578,7 @@ pub async fn prevalidate_pack_projection(
 pub fn pack_candidate_sources(
     current: &medulla_graph_core::graph::GraphSchemaSources,
     tenant: &str,
-    connector: &medulla_types::contract::ResourceId,
+    connector: &medulla_types_contract::contract::ResourceId,
     record_id: &str,
     documents: PackSourceDocuments,
     if_composed_digest: Option<&str>,
@@ -601,7 +601,7 @@ pub fn pack_candidate_sources(
         return Err("ATTACH_PACK_SCHEMA_INVALID: pack record id is empty".to_string());
     }
     if let Some(expected) = if_composed_digest {
-        medulla_types::contract::Digest256::parse(expected)
+        medulla_types_contract::contract::Digest256::parse(expected)
             .map_err(|error| format!("invalid if_composed_digest: {error}"))?;
     }
     let mut sources = current.clone();
@@ -692,7 +692,7 @@ fn pack_external_coverage(
         let value: serde_json::Value = serde_json::from_str(&document.body).map_err(|error| {
             format!(
                 "{}: external schema member '{}': {error}",
-                medulla_types::contract::ServerErrorCode::MalformedBody.as_str(),
+                medulla_types_contract::contract::ServerErrorCode::MalformedBody.as_str(),
                 document.uri
             )
         })?;
@@ -803,7 +803,7 @@ pub fn compose_pack_documents(
                 medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES
             ));
         }
-        let scope = medulla_types::contract::Digest256::sha256(document.uri.as_bytes()).to_hex();
+        let scope = medulla_types_contract::contract::Digest256::sha256(document.uri.as_bytes()).to_hex();
         let triples = medulla_rdf::mapping::parse_turtle_for_composition(&document.body).map_err(
             |error| {
                 format!(

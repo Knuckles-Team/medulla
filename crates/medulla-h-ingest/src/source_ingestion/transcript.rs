@@ -25,7 +25,7 @@ use medulla_source_types::source_transcript::{
     TranscriptReadView, TranscriptReceipt, TranscriptThread, SEGMENT_CLOCKS,
     TRANSCRIPT_READ_ACTION,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// The digest domain of a thread identity.
 const THREAD_DOMAIN: &[u8] = b"eg/transcript-thread";
@@ -141,12 +141,12 @@ pub(super) fn decode_transcript_items(items: &[SourceJson]) -> Result<DecodedTra
 fn memory_identifier(
     raw: &str,
     domain: &[u8],
-) -> Result<medulla_types::contract::ResourceId, String> {
-    if let Ok(id) = medulla_types::contract::ResourceId::new(raw) {
+) -> Result<medulla_types_contract::contract::ResourceId, String> {
+    if let Ok(id) = medulla_types_contract::contract::ResourceId::new(raw) {
         return Ok(id);
     }
     let hex = Digest256::framed(domain, &[raw.as_bytes()])?.to_hex();
-    medulla_types::contract::ResourceId::new(hex)
+    medulla_types_contract::contract::ResourceId::new(hex)
 }
 
 /// The conversation a transcripts batch carries, ready for the memory projection

@@ -12,7 +12,7 @@ use {medulla_decision_policy_types::decision::capability_designation::Capability
 use {medulla_decision_policy_types::decision::load_set::LoadSetAnswer, medulla_decision_policy_types::decision::load_set::LoadSetQuestion, medulla_decision_policy_types::decision::load_set::LOAD_SET_PARAM};
 use medulla_decision_types::decision::load_set_knobs::KNOBS as LOAD_SET_KNOBS;
 use {medulla_decision_statistical_types::decision::record::premise::PremiseClass, medulla_decision_statistical_types::decision::record::premise::PremiseProvenance, medulla_decision_types::decision::record::ResolutionKind};
-use medulla_types::contract::{OpaqueId, TenantId};
+use medulla_types_contract::contract::{OpaqueId, TenantId};
 use std::collections::BTreeSet;
 
 const VERSION: &str = "emb-v1";

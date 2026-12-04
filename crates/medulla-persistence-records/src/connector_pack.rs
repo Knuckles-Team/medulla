@@ -17,7 +17,7 @@ use medulla_catalog_types::{
     connector_pack::PackEntryKind, connector_pack::PackHeadView, connector_pack::PackImportReceipt,
     connector_pack::PackMemberCounts, connector_pack::PackProjectionState,
 };
-use medulla_types::contract::{BoundedVec, Digest256, ResourceId};
+use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
 
 use super::agent_library::AgentLibraryStore;
 

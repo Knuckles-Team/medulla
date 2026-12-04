@@ -543,7 +543,7 @@ impl RowSet {
     /// `eg/plan-result/v1` over the MessagePack of each row as
     /// `(id, score bits, confidence bits, valid_time_ms, tx_time_ms)`. Order and every
     /// float bit matter: two result sets share a digest only when they are identical.
-    pub fn result_digest(&self) -> medulla_types::contract::Digest256 {
+    pub fn result_digest(&self) -> medulla_types_contract::contract::Digest256 {
         type Framed<'r> = (&'r str, Option<u32>, Option<u32>, Option<i64>, Option<i64>);
         let rows: Vec<Framed<'_>> = self
             .rows
@@ -563,7 +563,7 @@ impl RowSet {
         #[allow(clippy::disallowed_methods)]
         let bytes = rmp_serde::to_vec(&rows).expect("row tuples always encode");
         #[allow(clippy::disallowed_methods)]
-        let digest = medulla_types::contract::Digest256::framed(b"eg/plan-result/v1", &[&bytes])
+        let digest = medulla_types_contract::contract::Digest256::framed(b"eg/plan-result/v1", &[&bytes])
             .expect("the plan-result domain is non-empty");
         digest
     }

@@ -17,7 +17,7 @@ use medulla_query_types::solve_scalar::digest_text;
 use medulla_decision_policy_types::decision::knob_families::trajectory as knobs;
 use medulla_decision_statistical_types::decision::codes::PARAMETER_INVALID;
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseRef,

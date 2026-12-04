@@ -10,7 +10,7 @@ use medulla_agent_types::{
     agent_component::FactQuality, agent_component::ModalityFacts, agent_component::PriceSource,
     agent_component::PromptMode, agent_component::ToolEffect,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseProvenance,

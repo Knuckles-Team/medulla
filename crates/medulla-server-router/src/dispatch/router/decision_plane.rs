@@ -228,7 +228,7 @@ async fn queue_outbound(
         framed.extend_from_slice(part.as_bytes());
         framed.push(0);
     }
-    let queue_id = medulla_types::contract::Digest256::sha256(&framed).to_hex();
+    let queue_id = medulla_types_contract::contract::Digest256::sha256(&framed).to_hex();
     let prefix = &queue_id[..16];
     let as_of_ms = i64::try_from(medulla_kernel::kernel::dispatch_support::authoritative_now_ms())
         .unwrap_or(i64::MAX);

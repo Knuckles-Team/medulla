@@ -496,7 +496,7 @@ pub struct ExplainPlanResult {
     /// ExplainPlan responses. A foreign-read client must fail closed when it is
     /// absent rather than substituting a zero or locally guessed digest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub plan_digest: Option<medulla_types::contract::Digest256>,
+    pub plan_digest: Option<medulla_types_contract::contract::Digest256>,
     /// The plan as a `PlanDag` BEFORE the DAG-aware cost optimizer.
     pub before: Vec<ExplainNodeWire>,
     /// The plan as a `PlanDag` AFTER `medulla_plan::optimizer::optimize_dag`.

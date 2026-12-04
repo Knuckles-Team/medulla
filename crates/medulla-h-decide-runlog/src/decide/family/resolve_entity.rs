@@ -49,7 +49,7 @@ use medulla_index_types::entity_resolution::{
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use tokio::sync::RwLock;
 use {
     medulla_decision_statistical_types::decision::codes::ER_BELOW_THRESHOLD,
@@ -582,7 +582,7 @@ fn first_declared_proposal(request: &DecideRequest) -> Option<String> {
 }
 
 fn family_abstention(
-    code: medulla_types::refusal_code::RefusalCode,
+    code: medulla_types_contract::refusal_code::RefusalCode,
     detail: String,
 ) -> Result<StatisticalOutcome, String> {
     Ok(StatisticalOutcome::Abstained {

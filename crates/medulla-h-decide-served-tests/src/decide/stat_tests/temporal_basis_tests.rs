@@ -4,7 +4,7 @@
 
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_decision_program_types::decision::temporal_query::TemporalContext,
     medulla_decision_program_types::decision::temporal_query::TemporalQueryInput,

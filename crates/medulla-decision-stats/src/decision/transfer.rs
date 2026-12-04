@@ -12,7 +12,7 @@ use medulla_numeric::{
     risk::pool_hierarchy, risk::BetaDistribution, risk::ConcentrationBounds, risk::GroupCounts,
     risk::PoolTree,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
 use {
     medulla_decision_policy_types::decision::transfer::BackboneRate,

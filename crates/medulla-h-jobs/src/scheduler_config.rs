@@ -17,7 +17,7 @@ use medulla_persistence::scheduler_config_store::{
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
 use medulla_protocol_types::result_contract::coordination as contract;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use medulla_work_types::scheduler_config::SchedulerConfig;
 use tokio::sync::RwLock;
 

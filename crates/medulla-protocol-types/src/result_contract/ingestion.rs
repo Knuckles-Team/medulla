@@ -119,13 +119,13 @@ method_results! {
     StewardshipCertify(Stewardship / "certify") => Raw<medulla_catalog_source_types::stewardship::StewardshipReceipt>;
     StewardshipMarkCritical(Stewardship / "mark_critical") => Raw<medulla_catalog_source_types::stewardship::StewardshipReceipt>;
     // MEDULLA-TYPED-PACKS-R109.3: every dashboard op answers one receipt.
-    DashboardAssetSave(DashboardAsset / "save") => Raw<medulla_types::dashboard::DashboardReceipt>;
-    DashboardAssetShare(DashboardAsset / "share") => Raw<medulla_types::dashboard::DashboardReceipt>;
-    DashboardAssetGrant(DashboardAsset / "grant") => Raw<medulla_types::dashboard::DashboardReceipt>;
-    DashboardAssetRevoke(DashboardAsset / "revoke") => Raw<medulla_types::dashboard::DashboardReceipt>;
-    DashboardAssetDelete(DashboardAsset / "delete") => Raw<medulla_types::dashboard::DashboardReceipt>;
-    DashboardAssetRestore(DashboardAsset / "restore") => Raw<medulla_types::dashboard::DashboardReceipt>;
-    DashboardAssetGet(DashboardAsset / "get") => Raw<medulla_types::dashboard::DashboardReceipt>;
+    DashboardAssetSave(DashboardAsset / "save") => Raw<medulla_types_contract::dashboard::DashboardReceipt>;
+    DashboardAssetShare(DashboardAsset / "share") => Raw<medulla_types_contract::dashboard::DashboardReceipt>;
+    DashboardAssetGrant(DashboardAsset / "grant") => Raw<medulla_types_contract::dashboard::DashboardReceipt>;
+    DashboardAssetRevoke(DashboardAsset / "revoke") => Raw<medulla_types_contract::dashboard::DashboardReceipt>;
+    DashboardAssetDelete(DashboardAsset / "delete") => Raw<medulla_types_contract::dashboard::DashboardReceipt>;
+    DashboardAssetRestore(DashboardAsset / "restore") => Raw<medulla_types_contract::dashboard::DashboardReceipt>;
+    DashboardAssetGet(DashboardAsset / "get") => Raw<medulla_types_contract::dashboard::DashboardReceipt>;
     StewardshipSetTrustFlag(Stewardship / "set_trust_flag") => Raw<medulla_catalog_source_types::stewardship::StewardshipReceipt>;
     // MEDULLA-SDLC-R002.3: the release and deployment records.
     RecordRelease(RecordRelease) => Raw<medulla_source_types::lifecycle::ReleaseReceipt>;

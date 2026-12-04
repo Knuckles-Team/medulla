@@ -452,7 +452,7 @@ impl ObjectStoreBackend {
             if local > version.graph_version {
                 return Err(format!(
                     "{}: graph {graph_fname} is at version {local} locally and at {} in the root; the local copy is ahead and is not purged",
-                    medulla_types::contract::ServerErrorCode::ObjectLocalAhead.as_str(),
+                    medulla_types_contract::contract::ServerErrorCode::ObjectLocalAhead.as_str(),
                     version.graph_version
                 ));
             }

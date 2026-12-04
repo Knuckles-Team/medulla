@@ -36,7 +36,7 @@ use medulla_decision_types::decision::request::LibraryCandidateScope;
 use medulla_decision_types::decision::statistical::TypedValue;
 use medulla_decision_types::decision::statistical::{CandidateSource, DecideRequest};
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::decision::playbook::NoTrigger,
     medulla_decision_policy_types::decision::playbook::Playbook,

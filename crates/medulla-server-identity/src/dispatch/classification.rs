@@ -40,7 +40,7 @@ use medulla_server_graph::dispatch::graph_client::GraphTarget;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
 use medulla_server_graph::dispatch::shared::typed_response;
 use medulla_server_graph::dispatch::stewardship::holds_review_role;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;
 
 /// The property that holds the markings stamped on an asset.

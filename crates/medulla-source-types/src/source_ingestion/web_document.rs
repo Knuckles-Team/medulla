@@ -69,7 +69,7 @@ pub struct EnrichDocumentRequest {
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct AlignmentMappingRef {
-    pub connector: medulla_types::contract::ResourceId,
+    pub connector: medulla_types_contract::contract::ResourceId,
     pub mapping_reference: String,
 }
 

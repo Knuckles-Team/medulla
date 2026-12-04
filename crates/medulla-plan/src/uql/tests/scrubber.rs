@@ -54,7 +54,7 @@ fn the_scrubber_transaction_axis_variant_parses() {
 #[test]
 fn cypher_shaped_text_is_rejected_with_a_typed_parse_error() {
     // A typed `UqlError` (stable code + span), not a panic or a silently-accepted plan.
-    let _: medulla_types::contract::UqlCode =
+    let _: medulla_types_contract::contract::UqlCode =
         parse("MATCH (e:Event) WHERE e.ts = 1700000000 RETURN e")
             .expect_err("Cypher-shaped text must not parse as UQL")
             .code;
@@ -64,7 +64,7 @@ fn cypher_shaped_text_is_rejected_with_a_typed_parse_error() {
 /// rejected with a typed parse error rather than being accepted or misread.
 #[test]
 fn an_iso8601_as_of_timestamp_is_rejected_with_a_typed_parse_error() {
-    let _: medulla_types::contract::UqlCode =
+    let _: medulla_types_contract::contract::UqlCode =
         parse("MATCH (:Event) |> VALID AS OF 2023-11-14T22:13:20Z")
             .expect_err("an ISO-8601 AS OF timestamp must not parse under the UQL grammar")
             .code;

@@ -400,7 +400,7 @@ fn cypher_policy(mode: &CypherMode) -> MethodPolicy {
 }
 
 #[cfg(feature = "modality-serving")]
-fn served_modality_policy(op: &medulla_types::modality::ServedModalityOp) -> MethodPolicy {
+fn served_modality_policy(op: &medulla_types_contract::modality::ServedModalityOp) -> MethodPolicy {
     if op.mutates() {
         MethodPolicy {
             mutates: true,

@@ -12,6 +12,7 @@ name = "medulla_wire_msg"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 async-trait = { version = "0.1" }
 futures = { version = "0.3", optional = true }
 hex = "0.4"

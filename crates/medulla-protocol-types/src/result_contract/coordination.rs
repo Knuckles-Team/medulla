@@ -344,7 +344,7 @@ method_results! {
     IndexHarnessSessionBatch(IndexHarnessSessionBatch) => Json<medulla_types::harness_session::IndexHarnessSessionBatchResult>;
     // MEDULLA-ORCH-VOCAB-R009.100: one page of the correlated run-trace export.
     RunTraceExport(RunTraceExport) => Json<medulla_types::run_trace_export::RunTraceExportPageV1>;
-    RunMetrics(RunMetrics) => Json<medulla_types::run_metrics::RunMetricsAnswer>;
+    RunMetrics(RunMetrics) => Json<medulla_types_contract::run_metrics::RunMetricsAnswer>;
     // MEDULLA-INGEST-WORKER-R003.21: the stored body text of one node at a revision.
     NodeBody(NodeBody) => Json<medulla_types::node_body::NodeBodyAnswer>;
     ProcessModelExport(ProcessModelExport) => Json<medulla_types::process_import::ProcessModelExported>;

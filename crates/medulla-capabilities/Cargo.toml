@@ -169,6 +169,7 @@ viz = ["medulla-query-types/viz", "medulla-protocol-types/viz"]
 contract-schema = ["dep:schemars", "dep:regex", "medulla-decision-policy-types/contract-schema", "medulla-decision-program-types/contract-schema", "medulla-decision-statistical-types/contract-schema", "medulla-decision-types/contract-schema", "medulla-protocol-types/contract-schema", "medulla-protocol-types/test-support", "medulla-decision-friction/contract-schema", "medulla-decision-knowledge-flag/contract-schema"]
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 # The served method catalog (MEDULLA-CONTRACT-R057) renders as JSON.
 serde_json = "1.0.154"
 schemars = { version = "1.2.3", optional = true }

@@ -44,7 +44,7 @@ use medulla_protocol_types::storage_wire::{
     SqliteTableRows,
 };
 use medulla_server_api::carrier::CarrierAuthority;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 
 mod transfer_fs;
 

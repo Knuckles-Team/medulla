@@ -15,7 +15,7 @@ use medulla_catalog_types::fleet_catalog::{
     FleetWriteReceipt,
 };
 use medulla_protocol_types::protocol::Method;
-use medulla_types::contract::{BoundedVec, ResourceId};
+use medulla_types_contract::contract::{BoundedVec, ResourceId};
 
 use super::{bind, build_pack, head_of, imported, ok, skill, Content, Served, ADMIN};
 

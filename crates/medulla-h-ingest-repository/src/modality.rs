@@ -22,10 +22,7 @@ use medulla_modality::{
     ServedNativeQuery, ServedPolicyScope, ServedQuery, ServedRecord,
 };
 use medulla_protocol_types::protocol::ResultPayload;
-use medulla_types::{
-    ServedModalityIngestItem, ServedModalityKind, ServedModalityOp, ServedNativePredicate,
-    ServedSegmentKind,
-};
+use medulla_types_contract::{modality::ServedModalityIngestItem, modality::ServedModalityKind, modality::ServedModalityOp, modality::ServedNativePredicate, modality::ServedSegmentKind};
 
 type HmacSha256 = Hmac<Sha256>;
 

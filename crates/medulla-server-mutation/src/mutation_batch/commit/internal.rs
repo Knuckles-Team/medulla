@@ -13,7 +13,7 @@ use medulla_protocol_types::mutation_batch::MutationStateDescriptor;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 
 use medulla_server_api::{
     batch_compile::compile::authoritative_graph_version,

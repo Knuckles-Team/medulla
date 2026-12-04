@@ -9,7 +9,7 @@ use medulla_decision_types::decision::statistical::TypedValue;
 use medulla_h_decide_stat_tests::decide::stat_tests::kernel_family_support::kernel_request;
 use medulla_h_decide_stat_tests::decide::stat_tests::log_tests::log_op;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_decision_program_types::decision::program_store::program_key,
     medulla_decision_program_types::decision::program_store::CompiledProgram,

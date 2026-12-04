@@ -83,7 +83,7 @@ use medulla_table_store::tables::store::OccLog;
 use medulla_table_store::tables::{TableStore, TableTxn, TxnOp};
 use medulla_tables::schema::{Column, ColumnType, TableSchema};
 use medulla_transaction::occ::{KeyRange, TxnFootprint};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use medulla_wire_core::sql_wire_auth::{
     resolve_wire_login, CachedWireLogins, WireLoginSource, WireProof,
 };

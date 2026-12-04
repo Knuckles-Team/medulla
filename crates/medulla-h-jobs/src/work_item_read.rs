@@ -160,8 +160,8 @@ pub async fn answer(
 /// widening other read contracts.
 fn preserves_native_refusal(error: &str, checkpoint: bool, critique: bool) -> bool {
     error.split_once(": ").is_some_and(|(code, _)| {
-        code == medulla_types::contract::ServerErrorCode::RunAdmissionUnavailable.as_str()
-            || (checkpoint && code == medulla_types::contract::EngineErrorCode::Conflict.as_str())
+        code == medulla_types_contract::contract::ServerErrorCode::RunAdmissionUnavailable.as_str()
+            || (checkpoint && code == medulla_types_contract::contract::EngineErrorCode::Conflict.as_str())
             || (critique && TRACE_CRITIQUE_CODES.contains(&code))
     })
 }

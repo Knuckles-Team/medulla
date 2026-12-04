@@ -15,7 +15,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredNumber,
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption,

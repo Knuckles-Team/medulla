@@ -48,7 +48,7 @@ fn event_batch(
         })
         .collect();
     value
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("an outbox fixture batch reseals its final outbox");
     value.validate().unwrap();
     value
@@ -742,7 +742,7 @@ fn an_unversioned_control_plane_outbox_row_reopens_with_its_commit_sequence() {
             headers: BTreeMap::new(),
         }];
         batch
-            .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
             .expect("a control-plane fixture batch reseals its final outbox");
         batch.validate().unwrap();
         apply_batch(&fixture, &owner, &batch);
@@ -1853,7 +1853,7 @@ fn reject_in_is_discarded_by_the_callers_abort() {
             let mut probe = batch(owner.identity().clone(), "reject-in-probe");
             probe.version_expectation = VersionExpectation::Native(version);
             probe
-                .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+                .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
                 .unwrap();
             Ok(probe)
         })
@@ -2212,7 +2212,7 @@ fn two_topic_fixture(path: &std::path::Path) -> (Fixture, OwnedStoreHandle<Ledge
         intent.topic = "engine.projection.audit".to_string();
     }
     value
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .unwrap();
     value.validate().unwrap();
     apply_batch(&fixture, &owner, &value);

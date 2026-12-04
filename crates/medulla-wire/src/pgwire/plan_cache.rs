@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use medulla_query_types::plan_cache_key::{PlanCache, PlanCacheLookup};
 use medulla_sql_lang::sql::classify::{classify, StatementKind};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// How many template classifications were served from the cache, process wide.
 static PLAN_CACHE_HITS: AtomicU64 = AtomicU64::new(0);

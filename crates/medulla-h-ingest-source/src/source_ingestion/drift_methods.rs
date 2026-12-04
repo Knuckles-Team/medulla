@@ -15,7 +15,7 @@ use medulla_source_types::schema_drift_methods::{
     SchemaRepairTarget, DRIFT_EVIDENCE_PROPERTY, DRIFT_NOT_FOUND, MAX_DRIFT_LIST,
     REPAIR_DIGEST_MISMATCH,
 };
-use medulla_types::contract::ResourceId;
+use medulla_types_contract::contract::ResourceId;
 
 /// One quarantine row: its node id and decoded properties.
 pub type QuarantineRow = (String, Map<String, Value>);

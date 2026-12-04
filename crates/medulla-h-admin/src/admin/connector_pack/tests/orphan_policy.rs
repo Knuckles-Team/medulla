@@ -9,7 +9,7 @@ use medulla_catalog_types::connector_pack::{
 };
 #[cfg(feature = "redb")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-use medulla_types::contract::ResourceId;
+use medulla_types_contract::contract::ResourceId;
 
 use super::{bind, build_pack, import, imported, ok, tool, Content, Served, ADMIN, TENANT};
 

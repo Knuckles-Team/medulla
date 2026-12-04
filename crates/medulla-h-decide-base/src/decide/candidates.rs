@@ -23,7 +23,7 @@ use medulla_agent_types::{
 };
 use medulla_decision_stats_records::decision::candidate::CandidateView;
 use medulla_decision_types::decision::statistical::log::RecordVisibility;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::statistical::graph_rows::GraphNodeClass,
     medulla_decision_program_types::decision::statistical::graph_rows::GraphRowProvenance,

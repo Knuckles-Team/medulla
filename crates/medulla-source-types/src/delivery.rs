@@ -6,8 +6,8 @@
 //! value never decodes; [`decode_delivery`] maps that to the stable refusal
 //! `DELIVERY_RECORD_INVALID`. Every record carries `schema_version`.
 
-use medulla_types::refusal_code::RefusalCode;
-use medulla_types::transition_refused::{
+use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};

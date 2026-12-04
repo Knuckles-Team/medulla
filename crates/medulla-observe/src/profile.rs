@@ -13,8 +13,8 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use medulla_types::contract::ServerErrorCode;
-use medulla_types::introspect::{ProfileKind, ProfileReport};
+use medulla_types_contract::contract::ServerErrorCode;
+use medulla_types_contract::introspect::{ProfileKind, ProfileReport};
 use serde_json::{json, Value};
 
 /// The most seconds one profile call may sample (`observe.profile_max_seconds`, a fixed knob).
@@ -173,7 +173,7 @@ pub fn task_dump() -> ProfileReport {
                 "method": row.method,
                 "graph": row.graph,
                 "principal_ref": row.principal_ref,
-                "phase": medulla_types::transition_refused::MachineState::stored(row.phase),
+                "phase": medulla_types_contract::transition_refused::MachineState::stored(row.phase),
                 "age_ms": row.age_ms,
                 "waiting_for": row.waiting_for,
             })
@@ -228,7 +228,7 @@ fn task_row(row: &crate::registry::tasks::TaskRow) -> Value {
         "name": row.name,
         "owner": row.owner,
         "kind": format!("{:?}", row.kind),
-        "state": medulla_types::transition_refused::MachineState::stored(row.state),
+        "state": medulla_types_contract::transition_refused::MachineState::stored(row.state),
         "units_done": row.units_done,
         "last_progress_unix_ms": row.last_progress_unix_ms,
         "last_progress_location": row.last_progress_location.map(crate::registry::tasks::file_line),
@@ -245,7 +245,7 @@ mod sampler {
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
-    use medulla_types::introspect::{FoldedStack, ProfileFrame};
+    use medulla_types_contract::introspect::{FoldedStack, ProfileFrame};
 
     /// Frames kept per sample.
     const MAX_FRAMES: usize = 48;

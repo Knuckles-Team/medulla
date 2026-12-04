@@ -259,7 +259,7 @@ fn parse_model_identity(
 fn model_version_mismatch(stored: &str, requested: &str) -> KvResponse {
     KvResponse::error(
         ReplyStatus::Conflict,
-        medulla_types::contract::ServerErrorCode::KvModelVersionMismatch.as_str(),
+        medulla_types_contract::contract::ServerErrorCode::KvModelVersionMismatch.as_str(),
         &format!("block stored at model revision {stored:?}, requested {requested:?}"),
     )
 }

@@ -17,7 +17,7 @@ use medulla_ingestion_types::ingestion_wire::{
     OntologySlice, OntologySliceRequest, SliceClass, SliceProperty,
 };
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term};
-use medulla_types::contract::{EngineErrorCode, ServerErrorCode};
+use medulla_types_contract::contract::{EngineErrorCode, ServerErrorCode};
 
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const RDFS_LABEL: &str = "http://www.w3.org/2000/01/rdf-schema#label";

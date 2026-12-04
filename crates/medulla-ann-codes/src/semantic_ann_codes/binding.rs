@@ -25,7 +25,7 @@ use medulla_storage::{
     SEMANTIC_TOMBSTONES,
 };
 use medulla_transaction::{AdmittedMutation, AdmittedOwnerWrite};
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 use redb::ReadableTable;
 use std::collections::BTreeMap;
 

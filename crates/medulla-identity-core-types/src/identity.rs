@@ -230,7 +230,7 @@ pub const MAX_ASSERTION_LIFETIME_MS: u64 = 24 * 60 * 60 * 1000;
 /// one-time tokens, API-key secrets): 32 characters of a URL-safe alphabet.
 pub const MIN_TOKEN_CHARS: usize = 32;
 
-medulla_types::closed_error_codes! {
+medulla_types_contract::closed_error_codes! {
     /// Why an identity operation was refused. Every refusal is typed; none is a
     /// fail-open fallback. Authentication failures are deliberately NOT refusals:
     /// they are an [`AuthenticateOutcome`], uniform for unknown and known users.

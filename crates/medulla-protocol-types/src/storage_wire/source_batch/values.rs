@@ -1,6 +1,6 @@
 //! Scalar fidelity and bounded structured content for SQL source submissions.
 
-use medulla_types::{contract::BoundedVec, contract::BoundedWriter, contract::MAX_RECORD_BYTES};
+use medulla_types_contract::{contract::BoundedVec, contract::BoundedWriter, contract::MAX_RECORD_BYTES};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
@@ -67,17 +67,17 @@ impl<'de> Deserialize<'de> for SqlSourceVector {
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct SqlSourceJson(
     #[cfg_attr(feature = "contract-schema", schemars(with = "Vec<u8>"))]
-    medulla_types::contract::RecordBytes,
+    medulla_types_contract::contract::RecordBytes,
 );
 
 impl SqlSourceJson {
     pub fn new(value: Value) -> Result<Self, String> {
         validate_json_depth(&value, 0)?;
         let encoded = bounded_json(&value)?;
-        Self::from_bytes(medulla_types::contract::RecordBytes::new(encoded)?)
+        Self::from_bytes(medulla_types_contract::contract::RecordBytes::new(encoded)?)
     }
 
-    pub fn from_bytes(bytes: medulla_types::contract::RecordBytes) -> Result<Self, String> {
+    pub fn from_bytes(bytes: medulla_types_contract::contract::RecordBytes) -> Result<Self, String> {
         // Parsing is bounded by RecordBytes, and serde_json's default recursion
         // guard stays enabled. The lower shared wire depth is checked below.
         let value =
@@ -87,7 +87,7 @@ impl SqlSourceJson {
         validate_json_depth(&value, 0)?;
         let canonical = canonical_json(value);
         let bytes = bounded_json(&canonical)?;
-        Ok(Self(medulla_types::contract::RecordBytes::new(bytes)?))
+        Ok(Self(medulla_types_contract::contract::RecordBytes::new(bytes)?))
     }
 
     pub fn canonical_bytes(&self) -> &[u8] {
@@ -101,7 +101,7 @@ impl SqlSourceJson {
 
 impl<'de> Deserialize<'de> for SqlSourceJson {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::from_bytes(medulla_types::contract::RecordBytes::deserialize(
+        Self::from_bytes(medulla_types_contract::contract::RecordBytes::deserialize(
             deserializer,
         )?)
         .map_err(serde::de::Error::custom)

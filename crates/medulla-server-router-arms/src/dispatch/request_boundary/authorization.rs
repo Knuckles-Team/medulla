@@ -176,7 +176,7 @@ fn enforce_bus_scope(
         req.id,
         format!(
             "{}: bus method requires scope '{required_scope}'",
-            medulla_types::contract::ServerErrorCode::BusScopeRequired.as_str()
+            medulla_types_contract::contract::ServerErrorCode::BusScopeRequired.as_str()
         ),
     )))
 }
@@ -210,7 +210,7 @@ fn enforce_memory_scope(
     medulla_kernel::metrics::process().access_denied();
     Err(Box::new(Response::err(
         req.id,
-        medulla_types::contract::ServerErrorCode::MemsyncNotAvailable.as_str(),
+        medulla_types_contract::contract::ServerErrorCode::MemsyncNotAvailable.as_str(),
     )))
 }
 

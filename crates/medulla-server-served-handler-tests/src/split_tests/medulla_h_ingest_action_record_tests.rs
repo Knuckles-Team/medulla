@@ -8,7 +8,7 @@ use std::sync::Arc;
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
 use medulla_source_types::source_action_record::{ActionKind, ActionRecordItem, FactUseItem};
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use {

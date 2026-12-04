@@ -1,6 +1,6 @@
 //! The dashboard asset record (MEDULLA-TYPED-PACKS-R109.1).
 
-use medulla_types::dashboard::{
+use medulla_types_contract::dashboard::{
     DashboardAsset, DashboardRole, DASHBOARD_BODY_TOO_LARGE, DASHBOARD_REVISION_STALE,
 };
 use serde_json::json;

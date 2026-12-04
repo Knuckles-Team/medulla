@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};
 
 use medulla_exec::rowset::RowSet;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use serde_json::{json, Value};
 
 use super::budget::RESULT_INCOMPLETE;

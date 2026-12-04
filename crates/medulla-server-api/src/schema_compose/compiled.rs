@@ -18,7 +18,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use parking_lot::Mutex;
 
 use super::ComposedSchema;

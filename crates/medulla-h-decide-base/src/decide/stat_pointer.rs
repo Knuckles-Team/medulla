@@ -7,7 +7,7 @@
 use medulla_decision_outcome_types::decision::promotion::RevisionStage;
 use medulla_decision_outcome_types::decision::revision_list::RevisionRow;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::decision::statistical::retrieval_pointer::PointerEvent,
     medulla_decision_policy_types::decision::statistical::retrieval_pointer::PointerState,
@@ -180,7 +180,7 @@ pub fn champion_pointer(
 ) -> Result<medulla_decision_outcome_types::decision::promotion::ChampionPointer, String> {
     use medulla_decision_outcome_types::decision::promotion::ChampionPointer;
     use medulla_decision_policy_types::decision::held_out::RevisionSubject;
-    use medulla_types::contract::OpaqueId;
+    use medulla_types_contract::contract::OpaqueId;
     let not_found = || {
         format!(
             "{}: no champion is active under `{pointer_key}`",

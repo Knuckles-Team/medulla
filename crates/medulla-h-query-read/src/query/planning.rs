@@ -1026,10 +1026,10 @@ pub fn parse_uql(req_id: u64, text: &str) -> Result<medulla_query_types::wire::P
 pub fn foreign_uql_query_digest(
     text: &str,
     params: &std::collections::BTreeMap<String, medulla_query_types::wire::UqlParam>,
-) -> Result<medulla_types::contract::Digest256, String> {
+) -> Result<medulla_types_contract::contract::Digest256, String> {
     let params_bytes = rmp_serde::to_vec_named(params)
         .map_err(|error| format!("INTERNAL: UQL parameter digest serialization failed: {error}"))?;
-    medulla_types::contract::Digest256::framed(
+    medulla_types_contract::contract::Digest256::framed(
         b"eg/foreign-read/uql-query/v1",
         &[text.as_bytes(), &params_bytes],
     )
@@ -1047,7 +1047,7 @@ mod foreign_query_digest_tests {
         let bytes = rmp_serde::to_vec_named(&plan).expect("serializable plan");
         assert_eq!(
             canonical_plan_digest(&plan).expect("canonical digest"),
-            medulla_types::contract::Digest256::sha256(&bytes)
+            medulla_types_contract::contract::Digest256::sha256(&bytes)
         );
     }
 
@@ -1682,7 +1682,7 @@ mod tests {
     use medulla_index_types::retrieval_request::{ModalityPair, RetrievalRequest, TopicRequest};
     use medulla_query_types::wire::{EntityPredicate, PredLiteral, RetrievalConstraints};
     use medulla_semantic_index::semantic::SemanticStore;
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
 
     fn request() -> RetrievalRequest {
         let space = EmbeddingSpaceRef::pinned("model", "1", "hash", "pre", 8, true)

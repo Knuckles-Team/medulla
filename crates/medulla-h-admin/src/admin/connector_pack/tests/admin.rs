@@ -9,7 +9,7 @@ use medulla_catalog_types::connector_pack::{
 #[cfg(feature = "redb")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_server_blob::blob::BlobStateExt;
-use medulla_types::contract::{BoundedVec, Digest256, ResourceId};
+use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
 use sha2::{Digest, Sha256};
 
 use super::{
@@ -608,7 +608,7 @@ async fn pack_import_refusals_leave_state_unchanged() {
             medulla_server_api::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
                 base.claims().clone(),
                 "r041-stale-projection".to_string(),
-                Some(medulla_types::contract::Nonce::minted()),
+                Some(medulla_types_contract::contract::Nonce::minted()),
             );
         let context =
             medulla_persistence_records::agent_library::context::bind_agent_library_context(

@@ -53,6 +53,7 @@ contract = ["dep:medulla-modality"]
 metastore = ["dep:sha2", "dep:orc-rust", "dep:arrow", "dep:bytes", "dep:apache-avro"]
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 serde = { version = "1.0", features = ["derive"] }
 # `ProjectionAccess` (MEDULLA-FEDERATED-QUERY-R080.1) is the canonical lake-catalog vocabulary.
 medulla-types = { path = "../medulla-types" }

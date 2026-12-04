@@ -11,7 +11,7 @@
 use serde::{Deserialize, Serialize};
 
 use medulla_decision_statistical_types::decision::numeric::QuantisedValue;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// Most belief slices one `Decide` may ask for.
 pub const MAX_BELIEF_SLICES: usize = 8;

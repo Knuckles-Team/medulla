@@ -9,7 +9,7 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::{Method, ResultPayload};
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_mutation::mutation_batch::*;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 use sha2::{Digest, Sha256};
 
 /// The opaque serving principal this test's job store is opened as.

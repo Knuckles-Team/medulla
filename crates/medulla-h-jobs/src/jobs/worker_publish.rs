@@ -150,7 +150,7 @@ pub(super) fn require_publishing_lease(
             req_id,
             format!(
                 "worker publication requires Publishing, got {}",
-                medulla_types::transition_refused::MachineState::stored(job.state.stage())
+                medulla_types_contract::transition_refused::MachineState::stored(job.state.stage())
             ),
         ))),
         Err(error) => Err(Box::new(Response::err(req_id, job_refusal(&error)))),

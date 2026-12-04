@@ -5,7 +5,7 @@ use medulla_catalog_types::{
     connector_pack::PackSourceApproval, connector_pack::PackSourceKind,
     connector_pack::PackSourceRegistration,
 };
-use medulla_types::contract::ResourceId;
+use medulla_types_contract::contract::ResourceId;
 use std::collections::BTreeMap;
 
 const AC: &str = medulla_types::ontology_iri!("access#");

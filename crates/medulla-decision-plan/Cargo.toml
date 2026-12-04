@@ -12,6 +12,7 @@ name = "medulla_decision_plan"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-types = { path = "../medulla-types" }

@@ -12,6 +12,7 @@ name = "medulla_h_mining"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-version = { path = "../medulla-version" }
 medulla-h-query-read = { path = "../medulla-h-query-read" }
 hex = "0.4"

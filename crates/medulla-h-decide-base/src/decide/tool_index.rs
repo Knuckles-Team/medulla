@@ -28,7 +28,7 @@ use medulla_decision_types::decision::tool_relevance::{
     ToolEntry, MAX_TOOL_CAPABILITIES, TOOL_RELEVANCE_SCHEMA_VERSION,
 };
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use parking_lot::Mutex;
 use sha2::{Digest, Sha256};
 

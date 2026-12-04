@@ -16,7 +16,7 @@ use medulla_decision_statistical_types::claims::ObserverRef;
 use medulla_protocol_types::protocol::{Method, Response};
 use medulla_server_api::knob_config;
 use medulla_server_ops::api::ingest::jobs_seam;
-use medulla_types::contract::{ResourceId, TenantId};
+use medulla_types_contract::contract::{ResourceId, TenantId};
 use medulla_work_types::memory::{
     MemoryKind, MemoryRecord, MemoryRememberRequest, MemoryTier, MEMORY_RECORD_SCHEMA_VERSION,
 };

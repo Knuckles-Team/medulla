@@ -14,8 +14,8 @@ use super::{plan_explicit_tasks, AggregationOp, TaskPlan, TaskPlanAggregation, T
 use crate::decision::knob_families::fanout::FanoutKnobs;
 use medulla_decision_statistical_types::decision::delegation::digest_parts;
 use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
-use medulla_types::contract::BoundedVec;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// The most subtasks one fan-out aggregates.
 pub const MAX_FANOUT_TASKS: usize = 64;

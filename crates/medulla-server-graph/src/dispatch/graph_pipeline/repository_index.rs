@@ -361,7 +361,7 @@ async fn admit_repository_sources(
         .iter()
         .map(
             |(_, bytes)| medulla_server_blob::blob::engine_bodies::EngineBody {
-                sha256: medulla_types::contract::Digest256::from_bytes(
+                sha256: medulla_types_contract::contract::Digest256::from_bytes(
                     Sha256::digest(bytes).into(),
                 ),
                 body: bytes.clone(),

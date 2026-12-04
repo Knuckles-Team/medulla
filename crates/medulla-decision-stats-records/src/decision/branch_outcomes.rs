@@ -89,7 +89,7 @@ pub fn adapt_breadth(
 
 #[cfg(test)]
 mod tests {
-    use medulla_types::contract::OpaqueId;
+    use medulla_types_contract::contract::OpaqueId;
 
     use super::*;
 

@@ -30,7 +30,7 @@ use medulla_persistence::branch_registry_store::{
 use medulla_protocol_types::protocol::{Response, ResultPayload};
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;
 
 /// The wire fields of `Method::CreateBranch`.

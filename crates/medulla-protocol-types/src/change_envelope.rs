@@ -448,7 +448,7 @@ mod validation {
         if envelope.content_version.object_id.trim().is_empty() {
             return Err(format!(
                 "{}: change content object_id must not be empty",
-                medulla_types::contract::ServerErrorCode::EnvelopeSourceMissing.as_str()
+                medulla_types_contract::contract::ServerErrorCode::EnvelopeSourceMissing.as_str()
             ));
         }
         validate_safe_text(&envelope.content_version.object_id)?;
@@ -917,7 +917,7 @@ mod tests {
     fn reseal(envelope: &mut ChangeEnvelope) {
         envelope
             .mutation
-            .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
             .expect("a fixture batch reseals its envelope over its final body");
     }
 
@@ -1098,7 +1098,7 @@ mod tests {
         // fails closed, whatever it spells.
         let mut forged = operation.clone();
         forged.authority.purpose_resource =
-            Some(medulla_types::contract::ResourceId::new("/home/person/notes").unwrap());
+            Some(medulla_types_contract::contract::ResourceId::new("/home/person/notes").unwrap());
         let err = forged.validate().unwrap_err();
         assert!(
             err.contains("purpose resource differs from scope target"),

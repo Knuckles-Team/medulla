@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::identity::{validate_principal_id, IdentityRefusal, ShareScope};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// Identity and policy claims carried by a verified request-context envelope.
 ///

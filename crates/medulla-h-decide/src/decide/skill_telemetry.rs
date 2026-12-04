@@ -54,8 +54,8 @@ mod served {
         SkillTelemetryTraces,
     };
     use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_types::contract::Digest256;
-    use medulla_types::refusal_code::RefusalCode;
+    use medulla_types_contract::contract::Digest256;
+    use medulla_types_contract::refusal_code::RefusalCode;
     use serde_json::{json, Map, Value};
     use {
         medulla_decision_statistical_types::skill_telemetry::principal_pseudonym,

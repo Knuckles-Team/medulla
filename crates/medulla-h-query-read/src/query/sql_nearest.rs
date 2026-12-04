@@ -26,7 +26,7 @@ pub fn plan_nearest(
         SemanticSourceSelector, SqlColumnRef, SEMANTIC_SQL_CATALOG_ID, SEMANTIC_SQL_SCHEMA_ID,
     };
     use medulla_server_auth::sql_catalog_acl::{open_authorized_table, SqlPrivilege};
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
 
     let Some(form) = medulla_sql::sql::nearest::nearest_form(sql)? else {
         return Ok(None);

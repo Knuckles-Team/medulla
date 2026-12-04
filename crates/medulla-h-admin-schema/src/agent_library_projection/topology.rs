@@ -113,7 +113,7 @@ mod tests {
         AgentGraphEdge, AgentGraphNode, AgentGraphNodeKind, AgentGraphShape,
     };
     use medulla_agent_types::agent_library::AgentLibraryLifecycle;
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
 
     const ENTRY: &str = "https://knuckles-team.github.io/ontology/core#agentGraph/t/g";
 

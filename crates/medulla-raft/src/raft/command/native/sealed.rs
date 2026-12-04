@@ -186,7 +186,7 @@ struct GraphCommandAuthority {
     group_id: GroupId,
     batch_id: String,
     request_id: u64,
-    attempt_nonce: Option<medulla_types::contract::Nonce>,
+    attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     tenant_scope: String,
     principal_fingerprint: String,
     identity_bootstrap: bool,

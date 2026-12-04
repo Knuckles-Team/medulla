@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use medulla_core::ontology::edits::{
     append, chain_head, edit_digest, invert, lint_names, revert, EditDraft,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_catalog_source_types::ontology_edit::EditKind,
     medulla_catalog_source_types::ontology_edit::NamingMode,
@@ -84,7 +84,7 @@ fn chain_links_invert_is_exact_and_revert_replays_newest_first() {
 #[test]
 fn broken_chain_sealed_revert_and_naming_refuse() {
     use medulla_core::ontology::edits::{refuse_naming_errors, verify_chain};
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
 
     let mut chain = Vec::new();
     push(&mut chain, EditKind::Add, "", "a");

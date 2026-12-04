@@ -6,11 +6,11 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 use medulla_decision_policy_types::decision::run_adjustment::INSUFFICIENT_SAMPLES;
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::knobs::KnobSafety,
     medulla_decision_statistical_types::decision::knobs::KnobSpec,
@@ -320,7 +320,7 @@ impl ToolComparison {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
     use {
         medulla_decision_statistical_types::decision::run_governance::StepOutcome,
         medulla_decision_statistical_types::decision::run_governance::TraceStep,

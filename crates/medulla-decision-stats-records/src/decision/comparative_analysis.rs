@@ -10,8 +10,8 @@
 //! refusal naming the registered code.
 
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_types::contract::BoundedVec;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::comparative_analysis::ComparativeAnalysisPlan,
     medulla_decision_statistical_types::decision::comparative_analysis::ComparativeAnalysisRequest,

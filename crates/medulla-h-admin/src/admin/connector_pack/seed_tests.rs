@@ -6,7 +6,7 @@ use medulla_catalog_types::{
 use medulla_graph_core::graph::{
     GraphSchemaSource, GraphSchemaSources, SchemaSourceOrigin, SchemaSourceRole,
 };
-use medulla_types::contract::{Digest256, ResourceId};
+use medulla_types_contract::contract::{Digest256, ResourceId};
 
 use {
     medulla_h_admin_schema::admin::connector_pack::seed::canonical_digest,
@@ -252,7 +252,7 @@ mod served {
 
     use medulla_catalog_types::connector_pack::{PackAnnotations, PackEntryKind, PackImportResult};
     use medulla_protocol_types::protocol::Method;
-    use medulla_types::contract::ResourceId;
+    use medulla_types_contract::contract::ResourceId;
 
     use crate::admin::connector_pack::tests::{
         bind, build_pack, head_of, import, imported, ok, Content, Served, ADMIN, TENANT,

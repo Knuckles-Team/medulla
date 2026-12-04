@@ -5,7 +5,7 @@
 //! in exactly one matching [`SourceBatchExtension`] variant and no records,
 //! relationships, withdrawals or live ids.
 
-use medulla_types::contract::{BoundedVec, ServerErrorCode};
+use medulla_types_contract::contract::{BoundedVec, ServerErrorCode};
 use serde::{Deserialize, Serialize};
 
 use super::{SourceEntityRef, SourceIngestionBatch, SourceJson};

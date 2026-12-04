@@ -13,7 +13,7 @@ use medulla_decision_types::decision::statistical::log::{
     HarnessLessonQuery, HarnessLessonsFound,
 };
 use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_work_types::orchestration::improvement::{
     AdoptedHarness, HarnessContrast, HarnessLesson, ImprovementLibraryRefusal,
 };

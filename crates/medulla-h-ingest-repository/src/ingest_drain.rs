@@ -15,7 +15,7 @@ use medulla_ingestion_types::ingest_drain::{
     IngestDrainError, PageCheckpoint,
 };
 use medulla_source_types::ingest_job::{drain_page_envelope, IngestJobEnvelope};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Map, Value};
 
 /// The domain tag under which a drain id is framed.

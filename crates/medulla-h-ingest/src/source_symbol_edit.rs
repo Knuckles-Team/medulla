@@ -66,14 +66,14 @@ impl SymbolEditRefusal {
 
 /// The seven stable refusal codes of a served symbol edit (MEDULLA-SCM-R013.5). Each code is
 /// declared here once; `SymbolEditRefusal::code` maps every refusal onto one of them.
-pub const REFUSALS: &[medulla_types::refusal_code::RefusalCode] = &[
-    medulla_types::refusal_code::RefusalCode::new("EDIT_BASE_STALE"),
-    medulla_types::refusal_code::RefusalCode::new("EDIT_OPS_OVERLAP"),
-    medulla_types::refusal_code::RefusalCode::new("EDIT_UNPARSEABLE"),
-    medulla_types::refusal_code::RefusalCode::new("EDIT_ROUNDTRIP_MISMATCH"),
-    medulla_types::refusal_code::RefusalCode::new("EDIT_SYMBOL_UNKNOWN"),
-    medulla_types::refusal_code::RefusalCode::new("EDIT_NO_OPS"),
-    medulla_types::refusal_code::RefusalCode::new("EDIT_BLOB_UNREADABLE"),
+pub const REFUSALS: &[medulla_types_contract::refusal_code::RefusalCode] = &[
+    medulla_types_contract::refusal_code::RefusalCode::new("EDIT_BASE_STALE"),
+    medulla_types_contract::refusal_code::RefusalCode::new("EDIT_OPS_OVERLAP"),
+    medulla_types_contract::refusal_code::RefusalCode::new("EDIT_UNPARSEABLE"),
+    medulla_types_contract::refusal_code::RefusalCode::new("EDIT_ROUNDTRIP_MISMATCH"),
+    medulla_types_contract::refusal_code::RefusalCode::new("EDIT_SYMBOL_UNKNOWN"),
+    medulla_types_contract::refusal_code::RefusalCode::new("EDIT_NO_OPS"),
+    medulla_types_contract::refusal_code::RefusalCode::new("EDIT_BLOB_UNREADABLE"),
 ];
 
 /// What a projected and verified edit becomes.

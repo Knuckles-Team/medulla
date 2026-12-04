@@ -64,7 +64,7 @@ mod tests {
             name,
         );
         entry.uri = uri.to_string();
-        entry.references = medulla_types::contract::BoundedVec::new(references).unwrap();
+        entry.references = medulla_types_contract::contract::BoundedVec::new(references).unwrap();
         entry
     }
 

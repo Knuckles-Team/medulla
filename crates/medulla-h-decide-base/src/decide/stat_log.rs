@@ -27,7 +27,7 @@ use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_persistence_records::decision_jobs::evaluation_key;
 use medulla_protocol_types::protocol::ResultPayload;
 use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use std::collections::BTreeMap;
 use {
     super::stat_log_reader::store_once, super::stat_log_reader::visible_entries,

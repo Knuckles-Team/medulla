@@ -3451,7 +3451,7 @@ mod tests {
             request_id: 1,
             principal: format!("principal:sha256:{}", "a".repeat(64)),
             caller_principal: format!("principal:sha256:{}", "b".repeat(64)),
-            attempt_nonce: medulla_types::contract::Nonce::from_bytes([9; 32]),
+            attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes([9; 32]),
             tenant_id: "tenant-a".into(),
             actor_scope: "agent-builder".into(),
             purpose_id: "agent-construction".into(),

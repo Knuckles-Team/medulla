@@ -5,7 +5,7 @@ use medulla_source_types::meeting_transcript::{
     MeetingSummaryLimitPolicy, MeetingTranscriptRevision, SummaryAdmissionRef, SummaryReceipt,
     TranscriptRevisionOp, REFUSALS,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 

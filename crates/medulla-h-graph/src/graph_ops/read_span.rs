@@ -12,7 +12,7 @@ use super::*;
 use medulla_document::toc::locate_span;
 use medulla_h_graph_gateway::graph_ops::ops_context::GraphOpsContext;
 use medulla_server_api::knob_config::knobs;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use {
     medulla_decision_statistical_types::source_toc::ReadSpanResult,
     medulla_decision_statistical_types::source_toc::SourceToc,

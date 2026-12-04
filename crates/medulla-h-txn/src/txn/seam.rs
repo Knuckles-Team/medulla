@@ -55,7 +55,7 @@ impl medulla_server_ops::api::query_txn::TxnApi for TxnSeam {
         caller: Option<&str>,
         coordinator_id: &str,
         txn: medulla_server_api::txn::GraphTxnState,
-        attempt_nonce: Option<medulla_types::contract::Nonce>,
+        attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     ) -> Result<bool, String> {
         super::commit_modal::commit_cross_modal_txn_with_nonce(
             state,

@@ -9,7 +9,7 @@ use medulla_agent_types::{
 };
 use medulla_decision_statistical_types::decision::numeric::UnitRationalWire;
 use medulla_mutation_types::capacity_lease::LeasePriority;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 mod context_policy;
 mod evidence_limits;

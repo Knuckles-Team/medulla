@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
 use medulla_server_mutation::mutation::{MutationCtx, MutationPlan};
 use medulla_source_types::source_changeset::Changeset;
-use medulla_types::contract::EngineErrorCode;
+use medulla_types_contract::contract::EngineErrorCode;
 use {
     medulla_catalog_source_types::ontology_inspection::RdfObject,
     medulla_catalog_source_types::ontology_inspection::RdfTriple,
@@ -1910,7 +1910,7 @@ fn append_classified(
     result: &mut medulla_ingestion_types::ingestion_wire::IndexResult,
 ) {
     use medulla_ingestion_types::ingestion_wire::IndexDiagnostic;
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
 
     for op in &classified.operations {
         result.nodes.push(index_node(op));
@@ -3462,7 +3462,7 @@ Provider: demo DEMO-R001\nConsumer: other OTHER-R009\n\n\
         use medulla_ingestion_types::ingestion_wire::{
             IndexFileOutcome, IndexFileVerdict, IndexResult,
         };
-        use medulla_types::contract::BoundedVec;
+        use medulla_types_contract::contract::BoundedVec;
 
         let files: Vec<(String, Vec<u8>)> = vec![
             ("specs/x/notes.md".into(), b"just notes\n".to_vec()),

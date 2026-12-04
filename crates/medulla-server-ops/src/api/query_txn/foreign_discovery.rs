@@ -21,7 +21,7 @@ use medulla_catalog_source_types::attached_catalog::AttachedCatalogGraph;
 use medulla_lake::metastore::scan::{list_all_tables, ScanLimits};
 use medulla_lake::metastore::{MetastoreClient, MetastoreError};
 use medulla_query_types::wire::ForeignSourceSpec;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use sha2::{Digest, Sha256};
 use {
     medulla_catalog_source_types::metadata_acceleration::MetadataContract,

@@ -15,7 +15,7 @@ use medulla_decision_types::decision::statistical::retrieval::{LearningRecorded,
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_protocol_types::protocol::Method;
-use medulla_types::contract::{Digest256, OpaqueId};
+use medulla_types_contract::contract::{Digest256, OpaqueId};
 
 use super::connector_pack::tests::{ok, Served, TENANT};
 

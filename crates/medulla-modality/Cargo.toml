@@ -19,6 +19,7 @@ name = "medulla_modality"
 # `medulla_plan::rowset::Row` (see `src/rowset.rs` for the full rationale) — never a
 # re-export of the real type.
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 serde = { version = "1.0", features = ["derive"] }

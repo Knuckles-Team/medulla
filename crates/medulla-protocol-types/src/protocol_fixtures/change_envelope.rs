@@ -10,13 +10,13 @@ use crate::change_envelope::{
 /// method with fixed schema and payload digests.
 pub fn compiled_batch_operation() -> crate::mutation_batch::CompiledOperation {
     let method =
-        medulla_types::contract::MethodId::new(crate::mutation_batch::BATCH_COMPILED_METHODS)
+        medulla_types_contract::contract::MethodId::new(crate::mutation_batch::BATCH_COMPILED_METHODS)
             .unwrap();
     crate::mutation_batch::CompiledOperation {
         method_schema_id: crate::mutation_batch::method_schema_id(&method).unwrap(),
         method,
-        method_schema_digest: medulla_types::contract::Digest256::from_bytes([1_u8; 32]),
-        canonical_payload_digest: medulla_types::contract::Digest256::from_bytes([2_u8; 32]),
+        method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]),
+        canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes([2_u8; 32]),
     }
 }
 
@@ -36,7 +36,7 @@ fn minimal_mutation_envelope() -> crate::mutation_batch::MutationEnvelope {
             serving_principal: &format!("principal:sha256:{}", "a".repeat(64)),
             request_id: 1,
             idempotency_key: "idem-1",
-            nonce: medulla_types::contract::Nonce::from_bytes([1_u8; 32]),
+            nonce: medulla_types_contract::contract::Nonce::from_bytes([1_u8; 32]),
             now_ms: 0,
         },
         compiled_batch_operation(),
@@ -75,7 +75,7 @@ pub fn minimal_envelope() -> ChangeEnvelope {
         created_at_ms: 0,
     };
     mutation
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("a fixture batch reseals");
     ChangeEnvelope {
         schema_version: CHANGE_ENVELOPE_VERSION,

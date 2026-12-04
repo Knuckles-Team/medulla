@@ -34,7 +34,7 @@ pub(in crate::decide) fn verified(key: &str, nonce: u8) -> VerifiedRequestContex
     VerifiedRequestContext::from_verified_claims_with_nonce(
         claims.claims().clone(),
         key.into(),
-        Some(medulla_types::contract::Nonce::from_bytes([nonce; 32])),
+        Some(medulla_types_contract::contract::Nonce::from_bytes([nonce; 32])),
     )
 }
 

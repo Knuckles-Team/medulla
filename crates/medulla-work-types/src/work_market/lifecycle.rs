@@ -13,7 +13,7 @@ use super::offer::{
 };
 use super::{bounded, evidence_digest, GapStatus, MAX_MARKET_REF_BYTES};
 use crate::work_item_read::WorkItemStatus;
-use medulla_types::transition_refused::TransitionRefused;
+use medulla_types_contract::transition_refused::TransitionRefused;
 
 /// How an upsert resolved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -12,6 +12,7 @@ name = "medulla_server_store_tests"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-h-mining = { path = "../medulla-h-mining" }
 async-trait = { version = "0.1" }
 hex = "0.4"

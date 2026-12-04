@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_query_types::solve_scalar::{digest_text, DIGEST_TEXT_PREFIX};
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use {
     medulla_decision_statistical_types::claims::ArtifactSeal,
     medulla_decision_statistical_types::claims::ClaimRecord,

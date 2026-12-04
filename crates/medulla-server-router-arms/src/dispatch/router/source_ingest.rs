@@ -90,7 +90,7 @@ async fn ingest_queue_depth(ctx: DispatchCtx<'_>, queue: Option<String>) -> Resp
                     req_id,
                     format!(
                         "{}: queue '{name}' is not an ingest queue",
-                        medulla_types::contract::EngineErrorCode::InvalidArgument.as_str()
+                        medulla_types_contract::contract::EngineErrorCode::InvalidArgument.as_str()
                     ),
                 )
             }
@@ -352,7 +352,7 @@ async fn start_source_drain(
                 req_id,
                 format!(
                     "{}: {error}",
-                    medulla_types::contract::EngineErrorCode::InvalidArgument.as_str()
+                    medulla_types_contract::contract::EngineErrorCode::InvalidArgument.as_str()
                 ),
             )
         }
@@ -372,7 +372,7 @@ async fn start_source_drain(
                 req_id,
                 format!(
                     "{}: {error}",
-                    medulla_types::contract::EngineErrorCode::InvalidArgument.as_str()
+                    medulla_types_contract::contract::EngineErrorCode::InvalidArgument.as_str()
                 ),
             )
         }
@@ -457,7 +457,7 @@ fn drain_unknown(req_id: u64) -> Response {
         req_id,
         format!(
             "{}: no drain of this tenant has that id",
-            medulla_types::contract::ServerErrorCode::DrainUnknown.as_str()
+            medulla_types_contract::contract::ServerErrorCode::DrainUnknown.as_str()
         ),
     )
 }
@@ -504,7 +504,7 @@ pub async fn ack_drain_page(ctx: DispatchCtx<'_>, method: Method) -> Response {
             req_id,
             format!(
                 "{}: {detail}",
-                medulla_types::contract::EngineErrorCode::InvalidArgument.as_str()
+                medulla_types_contract::contract::EngineErrorCode::InvalidArgument.as_str()
             ),
         )
     };
@@ -585,7 +585,7 @@ pub async fn ack_drain_page(ctx: DispatchCtx<'_>, method: Method) -> Response {
             req_id,
             format!(
                 "{}: page {} is below the stored checkpoint of the drain",
-                medulla_types::contract::ServerErrorCode::DrainCursorStale.as_str(),
+                medulla_types_contract::contract::ServerErrorCode::DrainCursorStale.as_str(),
                 page.page_index()
             ),
         );

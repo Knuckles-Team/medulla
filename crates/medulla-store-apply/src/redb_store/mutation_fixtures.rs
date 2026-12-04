@@ -104,7 +104,7 @@ pub fn batch(batch_id: &str, key: &str) -> MutationBatch {
         created_at_ms: 100,
     };
     batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("a fixture batch reseals its envelope over its final body");
     batch
 }
@@ -158,7 +158,7 @@ pub fn native_claim_batch(
         },
     }];
     claim
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("native claim fixture reseals its final body");
     claim
 }

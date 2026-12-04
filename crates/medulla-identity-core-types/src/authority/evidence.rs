@@ -4,11 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::context::{is_recorded_authority_protocol, AuthorityContext};
 use super::replay::{NonceReplayKey, OperationReplayIdentity, ReplayReceipt};
-use medulla_types::{
-    contract::AdmissionOutcome, contract::DecisionOutcome, contract::Digest256,
-    contract::Ed25519Signature, contract::MethodId, contract::OpaqueId, contract::ResourceId,
-    contract::SchemaId, contract::UtcUnixNanos, contract::VerificationStatus,
-};
+use medulla_types_contract::{contract::AdmissionOutcome, contract::DecisionOutcome, contract::Digest256, contract::Ed25519Signature, contract::MethodId, contract::OpaqueId, contract::ResourceId, contract::SchemaId, contract::UtcUnixNanos, contract::VerificationStatus};
 
 /// Immutable signed-envelope evidence. Validation proves only canonical field
 /// binding; signature verification, key-registry status, and trusted time are
@@ -16,12 +12,12 @@ use medulla_types::{
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SignedAuthorityEnvelopeEvidence {
-    pub protocol_id: medulla_types::contract::ProtocolId,
+    pub protocol_id: medulla_types_contract::contract::ProtocolId,
     pub schema_version: ResourceId,
     pub catalog_digest: Digest256,
     pub context_digest: Digest256,
     pub payload_digest: Digest256,
-    pub audience: medulla_types::contract::AudienceId,
+    pub audience: medulla_types_contract::contract::AudienceId,
     pub issued_at: UtcUnixNanos,
     pub expires_at: UtcUnixNanos,
     pub signer_key_id: OpaqueId,

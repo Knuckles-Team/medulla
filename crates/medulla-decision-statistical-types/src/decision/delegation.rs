@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::knobs::{KnobSafety, KnobSpec, KnobValue};
 use super::policy::DecisionPolicy;
 use crate::decision::record::outcome::refusal::DecisionRefusal;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// The window holds fewer counted outcomes than `delegation.min_samples`.
 pub const DELEGATION_INSUFFICIENT_SAMPLES: RefusalCode =

@@ -1,7 +1,7 @@
 //! The refusal and premise vocabulary shared by the trajectory decisions
 //! (MEDULLA-DECISION-ENGINE-R140.100 to R140.103).
 
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     crate::decision::record::premise::PremiseClass,
     crate::decision::record::premise::PremiseProvenance,

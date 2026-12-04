@@ -14,7 +14,7 @@ use medulla_catalog_types::graph_schema::{
 };
 use medulla_core::stewardship::{open_change_request, TargetScopes};
 use medulla_graph_core::graph::{GraphCore, SchemaSourceOrigin};
-use medulla_types::contract::{Digest256, ServerErrorCode, TenantId};
+use medulla_types_contract::contract::{Digest256, ServerErrorCode, TenantId};
 use serde_json::json;
 use {
     medulla_catalog_source_types::ontology_diff::ChangeImpact,

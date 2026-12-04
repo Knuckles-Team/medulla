@@ -403,7 +403,7 @@ struct OwnedMutationCtx {
     req_id: u64,
     caller: Option<String>,
     principal: Option<String>,
-    attempt_nonce: Option<medulla_types::contract::Nonce>,
+    attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     idempotency_key: String,
     tenant_scope: String,
     graph_name: String,

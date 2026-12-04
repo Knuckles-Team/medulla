@@ -683,7 +683,7 @@ $($variants)*
     /// a caller that supplies either is refused. Reads only.
     #[cfg(feature = "finance")]
     RegimeForecast {
-        request: medulla_types::regime_forecast::RegimeForecastRequest,
+        request: medulla_types_contract::regime_forecast::RegimeForecastRequest,
     },
 
     /// Turn a passing regime forecast into an advisory target weight per horizon
@@ -691,8 +691,8 @@ $($variants)*
     /// the forecast recomputed from `request`. Reads only; creates no order.
     #[cfg(feature = "finance")]
     RegimeSizingInput {
-        request: medulla_types::regime_forecast::RegimeForecastRequest,
-        policy: medulla_types::regime_forecast::RegimeSizingPolicy,
+        request: medulla_types_contract::regime_forecast::RegimeForecastRequest,
+        policy: medulla_types_contract::regime_forecast::RegimeSizingPolicy,
         forecast_digest: String,
     },
 

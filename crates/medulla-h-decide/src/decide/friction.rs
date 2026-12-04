@@ -50,8 +50,8 @@ mod served {
         FrictionReportFile, FrictionReportGet, FrictionReportGroup, FrictionReportMove,
     };
     use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_types::contract::Digest256;
-    use medulla_types::transition_refused::MachineState;
+    use medulla_types_contract::contract::Digest256;
+    use medulla_types_contract::transition_refused::MachineState;
     use serde_json::{json, Map, Value};
     use {
         medulla_decision_friction::friction::required_evidence,
@@ -101,7 +101,7 @@ mod served {
     const RAISED_BY: &str = "raisedBy";
 
     fn refuse(
-        code: medulla_types::refusal_code::RefusalCode,
+        code: medulla_types_contract::refusal_code::RefusalCode,
         detail: impl std::fmt::Display,
     ) -> String {
         format!("{}: {detail}", code.as_str())
@@ -478,7 +478,7 @@ mod served {
         view: &GraphView,
         verified: &VerifiedRequestContext,
         known: &Known,
-    ) -> Option<(medulla_types::refusal_code::RefusalCode, String)> {
+    ) -> Option<(medulla_types_contract::refusal_code::RefusalCode, String)> {
         let kind = required_evidence(to);
         if kind == EvidenceKind::None {
             return None;

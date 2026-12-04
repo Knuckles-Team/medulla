@@ -37,7 +37,7 @@ use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_protocol_types::protocol::{Method, Request, Response, ResultPayload};
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::{BoundedVec, Digest256, Nonce, OpaqueId};
+use medulla_types_contract::contract::{BoundedVec, Digest256, Nonce, OpaqueId};
 use serde::Serialize;
 use tokio::sync::RwLock;
 use {

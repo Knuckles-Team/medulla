@@ -56,12 +56,12 @@ pub fn audit_writer_unavailable(cause: impl std::fmt::Display) -> String {
 /// reader's next write, whose version claim came from that read, would meet
 /// `STALE_VERSION`. The chain therefore lives in a scope of its own, with its
 /// own sequence and version. Graph creation refuses the
-/// [`medulla_types::contract::READ_AUDIT_CHAIN_PREFIX`] prefix, so no graph's
+/// [`medulla_types_contract::contract::READ_AUDIT_CHAIN_PREFIX`] prefix, so no graph's
 /// durable key is this one.
 pub fn read_audit_chain_scope(tenant: &str, graph_fname: &str) -> String {
     super::sanitize(&format!(
         "{}{tenant}/{graph_fname}",
-        medulla_types::contract::READ_AUDIT_CHAIN_PREFIX
+        medulla_types_contract::contract::READ_AUDIT_CHAIN_PREFIX
     ))
 }
 

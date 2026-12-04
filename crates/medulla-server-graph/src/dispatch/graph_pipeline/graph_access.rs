@@ -348,7 +348,7 @@ pub fn check_materialization_valid(
                 req_id,
                 format!(
                     "{}: {detail}",
-                    medulla_types::contract::ServerErrorCode::PartialMaterialization
+                    medulla_types_contract::contract::ServerErrorCode::PartialMaterialization
                 ),
             )));
         }

@@ -399,7 +399,7 @@ fn compute(
                 .map_err(|detail| invalid_parameter(format!("propensity: {detail}")))?,
         },
         None => StatisticalOutcome::Abstained {
-            reasons: medulla_types::contract::BoundedVec::new(vec![
+            reasons: medulla_types_contract::contract::BoundedVec::new(vec![
                 AbstainReason::InsufficientConfidence,
             ])
             .expect("one reason is inside the bound"),

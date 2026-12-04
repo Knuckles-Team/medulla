@@ -181,7 +181,7 @@ pub fn select_branch(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
     use {
         medulla_decision_program_types::decision::task_plan::BranchComparison,
         medulla_decision_program_types::decision::task_plan::BranchDecisionCondition,

@@ -17,7 +17,7 @@ use medulla_mutation_types::graph_change_feed::{
 use medulla_query_types::wire::{CdcEvent, CdcKind};
 use medulla_server_api::knob_config::knobs;
 use medulla_server_cdc::cdc::{CdcHub, CdcStateExt};
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 /// The verified caller of one feed request.
 pub(super) struct FeedCaller {

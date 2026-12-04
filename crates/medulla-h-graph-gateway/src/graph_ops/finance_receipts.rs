@@ -74,7 +74,7 @@ fn stamp_new(node_id: &str, tenant_scope: &str, props: &mut Properties) -> Resul
         ));
     }
     let starts_due = props.get("receiptState").and_then(|v| v.as_str())
-        == Some(medulla_types::transition_refused::MachineState::stored(
+        == Some(medulla_types_contract::transition_refused::MachineState::stored(
             FINANCE_RECEIPT_MACHINE.initial,
         ))
         && props.get("receiptAttempt").and_then(|v| v.as_u64()) == Some(1);
@@ -136,7 +136,7 @@ fn admit_transition(
     props.insert(
         "receiptState".to_owned(),
         serde_json::Value::String(
-            medulla_types::transition_refused::MachineState::stored(state).to_owned(),
+            medulla_types_contract::transition_refused::MachineState::stored(state).to_owned(),
         ),
     );
     props.insert(

@@ -6,7 +6,7 @@
 //! machine [`KNOWLEDGE_FLAG_MACHINE`](medulla_decision_types::knowledge_flag::KNOWLEDGE_FLAG_MACHINE).
 //! The handler (R708.3) turns the answer into one write.
 
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_knowledge_flag::knowledge_flag::evidence_digest,
     medulla_decision_knowledge_flag::knowledge_flag::flag_id_of,

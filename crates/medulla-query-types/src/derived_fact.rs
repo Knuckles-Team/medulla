@@ -7,7 +7,7 @@
 //! `medulla-plan` and the write goes through the served `RunTemporalRules`,
 //! which stores each record as one `DerivedFact` node.
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde::{Deserialize, Serialize};
 
 /// The only rule-form version this build understands.

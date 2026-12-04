@@ -652,7 +652,7 @@ fn node_type(props: &Props) -> Option<&str> {
     props.get("node_type").and_then(|value| value.as_str())
 }
 
-fn refuse_code(code: medulla_types::contract::ServerErrorCode, detail: String) -> String {
+fn refuse_code(code: medulla_types_contract::contract::ServerErrorCode, detail: String) -> String {
     format!("{}: {}", code.as_str(), detail)
 }
 
@@ -758,7 +758,7 @@ fn validate_run_trace_node(
     }
     if let Some((shape, detail)) = run_trace_violation(props) {
         return Err(refuse_code(
-            medulla_types::contract::ServerErrorCode::RunTraceShapeInvalid,
+            medulla_types_contract::contract::ServerErrorCode::RunTraceShapeInvalid,
             format!("{shape}: {detail}"),
         ));
     }
@@ -868,7 +868,7 @@ fn decode_walkthrough(
 /// refuse with their own code and store nothing; the read checks arrive as the
 /// resolved `checks` argument.
 fn validate_walkthrough(props: &Props, checks: WalkthroughChecks) -> Result<(), String> {
-    use medulla_types::contract::ServerErrorCode as Code;
+    use medulla_types_contract::contract::ServerErrorCode as Code;
     let Some(raw) = props.get("walkthrough") else {
         return Ok(());
     };
@@ -942,7 +942,7 @@ fn validate_step_records(props: &Props) -> Result<(), String> {
     };
     let Some(steps) = steps.as_array() else {
         return Err(refuse_code(
-            medulla_types::contract::ServerErrorCode::RunTraceShapeInvalid,
+            medulla_types_contract::contract::ServerErrorCode::RunTraceShapeInvalid,
             "steps must be an ordered list of step records".to_string(),
         ));
     };
@@ -1007,7 +1007,7 @@ fn validate_run_observation(
     node_id: &str,
     props: &Props,
 ) -> Result<Option<Admission>, String> {
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
     use medulla_work_types::run_observation::{RunObservationWindow, WINDOW_SAMPLES_MAX_DEFAULT};
     if node_type(props) != Some("RunObservationWindow") {
         return Ok(None);
@@ -1058,7 +1058,7 @@ fn validate_durable_unit(
     node_id: &str,
     props: &Props,
 ) -> Result<Option<Admission>, String> {
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
     use medulla_types::durable_unit::DurableUnit;
     if node_type(props) != Some("DurableUnit") {
         return Ok(None);

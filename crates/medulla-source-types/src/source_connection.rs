@@ -12,9 +12,9 @@
 //! Pure data and decisions; the served handler reads the stored nodes the caller can see, calls
 //! the `handle_*` functions below and writes the nodes.
 
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use medulla_types::tenant_cursor::CursorFamily;
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};
@@ -88,7 +88,7 @@ impl ConnectionRefusal {
             Self::NotFound(_) => CONNECTION_NOT_FOUND,
             Self::MappingNotFound(_) => MAPPING_NOT_FOUND,
             Self::MappingChanged(_) => MAPPING_CHANGED,
-            Self::Transition(_) => medulla_types::transition_refused::TRANSITION_REFUSED,
+            Self::Transition(_) => medulla_types_contract::transition_refused::TRANSITION_REFUSED,
         }
     }
 

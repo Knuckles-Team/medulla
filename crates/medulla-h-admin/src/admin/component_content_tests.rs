@@ -84,7 +84,7 @@ async fn export_pins_revision_and_refuses_unknown() {
 #[tokio::test]
 async fn import_envelope_and_identity_checks_name_their_codes() {
     use medulla_agent_types::agent_component::{AgentComponentFacts, BlueprintImportRequest};
-    use medulla_types::contract::Nonce;
+    use medulla_types_contract::contract::Nonce;
     use {
         medulla_h_admin_schema::admin::component_content::check_blueprint_envelope,
         medulla_h_admin_schema::admin::component_content::check_blueprint_identity,
@@ -186,7 +186,7 @@ fn prompt_blueprint_reader_checks_pin_and_strict_json() {
         component_id: "prompt:a".to_string(),
         entry_revision: 1,
         schema_revision: 1,
-        body_sha256: medulla_types::contract::Digest256::sha256(body).to_hex(),
+        body_sha256: medulla_types_contract::contract::Digest256::sha256(body).to_hex(),
         provenance: ComponentProvenance::Native,
     };
     let body = br#"{"task":"t","schema_revision":1}"#;

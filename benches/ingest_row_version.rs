@@ -11,7 +11,7 @@
 
 use std::time::{Duration, Instant};
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_h_ingest_source::source_ingestion::row_version::admit_row_version,
     medulla_h_ingest_source::source_ingestion::row_version::HeldRowVersion,

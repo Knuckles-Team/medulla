@@ -18,7 +18,7 @@ use medulla_decision_stats::decision::quant::q32;
 use medulla_decision_stats_records::decision::candidate::CandidateView;
 use medulla_decision_stats_records::decision::context_partition::partition;
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseProvenance,

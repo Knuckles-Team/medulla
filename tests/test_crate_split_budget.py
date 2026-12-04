@@ -189,3 +189,43 @@ def test_h_decide_split_is_within_budget() -> None:
     # The family registry and the seam sit above every module they name.
     assert (kept / "family" / "registry.rs").is_file()
     assert (kept / "seam.rs").is_file()
+
+
+# spec: MEDULLA-CONTRACT-R067.14
+@pytest.mark.spec("MEDULLA-CONTRACT-R067.14")
+def test_types_split_is_within_budget() -> None:
+    _assert_split(["medulla-types-contract", "medulla-types"])
+    crates = REPO / "crates"
+    upper = crates / "medulla-types"
+    new = crates / "medulla-types-contract"
+    # No upward edge: the new crate never names the crate that held it.
+    assert 'medulla-types"' not in (new / "Cargo.toml").read_text()
+    for source in new.rglob("*.rs"):
+        assert "medulla_types::" not in source.read_text(), source
+    # The moved paths are gone from the upper crate; the new crate owns them.
+    moved = [
+        "contract",
+        "run_metrics.rs",
+        "transition_refused.rs",
+        "dashboard.rs",
+        "regime_forecast.rs",
+        "modality.rs",
+        "bookmark_query.rs",
+        "corpus_retrieval.rs",
+        "code_context.rs",
+        "introspect.rs",
+        "finance_accounting.rs",
+        "schedule_machine.rs",
+        "policy_source.rs",
+        "contract_catalog.rs",
+        "refusal_code.rs",
+        "readiness_report.rs",
+        "paper_ingest.rs",
+        "media_tag.rs",
+        "media_derivation.rs",
+        "runtime_limit.rs",
+        "test_support",
+    ]
+    for name in moved:
+        assert not (upper / "src" / name).exists(), f"{name} still sits in medulla-types"
+        assert (new / "src" / name).exists(), f"{name} is missing from medulla-types-contract"

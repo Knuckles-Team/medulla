@@ -11,7 +11,7 @@ use medulla_finance_types::finance_wallet_trust::{
     current_record, WalletKeyTrust, WALLET_KEY_TRUST_LABEL,
 };
 use medulla_h_graph_gateway::graph_ops::ops_context::GraphOpsContext;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 /// Page size of the label scan; every page is read.
 const PAGE: usize = 1024;

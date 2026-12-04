@@ -17,7 +17,7 @@ use medulla_decision_stats::decision::writeback::{
     WRITEBACK_QUEUE_TOO_LARGE, WRITEBACK_QUEUE_UNKNOWN, WRITEBACK_SELF_APPROVAL,
 };
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
-use medulla_types::contract::{ResourceId, TenantId};
+use medulla_types_contract::contract::{ResourceId, TenantId};
 use serde::{Deserialize, Serialize};
 use {
     medulla_decision_program_types::decision::statistical::writeback::GovernedChangeSet,

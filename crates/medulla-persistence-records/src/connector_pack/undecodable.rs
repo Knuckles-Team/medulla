@@ -15,7 +15,7 @@ use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_catalog_types::connector_pack::{
     ConnectorPackStatus, PackImportReceipt, PackMemberCounts, PackWarning, PackWarningCode,
 };
-use medulla_types::contract::{BoundedVec, ResourceId};
+use medulla_types_contract::contract::{BoundedVec, ResourceId};
 
 use super::admitted::PackOwnerWrite;
 use super::{ConnectorPackBindingRow, ConnectorPackHeadRow, ConnectorPackMemberRow};

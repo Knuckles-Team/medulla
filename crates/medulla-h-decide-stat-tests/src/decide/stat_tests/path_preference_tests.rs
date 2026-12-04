@@ -26,7 +26,7 @@ use medulla_persistence_records::decision_jobs::evaluation_key;
 #[cfg(test)]
 use medulla_persistence_records::decision_jobs::record_key;
 #[cfg(test)]
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredNumber,
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption,

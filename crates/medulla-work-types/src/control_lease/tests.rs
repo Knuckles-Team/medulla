@@ -265,7 +265,7 @@ fn paired_plan_preimage_is_bounded_and_cannot_name_another_pending_lease() {
 
 // MEDULLA-PLACEMENT-R782.3 — the control lease machine.
 use super::{ControlLeaseEvent, ControlLeaseStatus, CONTROL_LEASE_MACHINE};
-use medulla_types::transition_refused::{MachineState, TransitionRefusalReason};
+use medulla_types_contract::transition_refused::{MachineState, TransitionRefusalReason};
 
 fn edge_case(id: &str, from: ControlLeaseStatus, event: ControlLeaseEvent, to: ControlLeaseStatus) {
     let edge = CONTROL_LEASE_MACHINE

@@ -532,7 +532,7 @@ fn fresh_resource_attempt(batch: &MutationBatch, request_id: u64) -> MutationBat
         retry.idempotency_key(),
     );
     retry
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("a resource retry reseals its final body");
     retry
 }
@@ -2777,7 +2777,7 @@ fn native_retry_comparison_normalizes_only_authoritative_time() {
         created_at_ms: 1,
     };
     stored_batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("a fixture batch reseals its envelope over its final body");
     let mut failover_batch = stored_batch.clone();
     failover_batch.placement_epoch = 2;
@@ -3577,7 +3577,7 @@ fn delete_graph_with_active_native_hold_is_atomic_and_recreate_is_clean() {
             batch.operations[0].surface = MutationSurface::Lifecycle;
             batch.operations[0].domain = DurabilityDomain::Lifecycle;
             batch
-                .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+                .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
                 .expect("a lifecycle fixture reseals its final body");
             batch
         };

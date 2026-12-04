@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 mod tests {
-    use medulla_types::contract::{Digest256, OpaqueId};
+    use medulla_types_contract::contract::{Digest256, OpaqueId};
     use {
         medulla_decision_program_types::decision::skill_upgrade_request::SkillUpgradeReceipt,
         medulla_decision_program_types::decision::skill_upgrade_request::SKILL_UPGRADE_RECEIPT_SCHEMA_VERSION,

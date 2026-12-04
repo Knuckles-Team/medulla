@@ -33,7 +33,7 @@ use medulla_finance_quant::leverage::{daily_reset_path, DailyResetAssumptions};
 use medulla_result_types::compute_result::market::{
     CorporateAction, CorporateActionKind, ExchangeCalendar, TradingCalendar,
 };
-use medulla_types::finance_accounting::{
+use medulla_types_contract::finance_accounting::{
     FinanceAccountProjection, ProjectedFigure, BASIS_POLICY_UNSUPPORTED, FIGURE_PROVENANCE_MISSING,
 };
 use sha2::{Digest, Sha256};

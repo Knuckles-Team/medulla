@@ -396,7 +396,7 @@ impl OpCostRecorder {
 /// the MessagePack of the ops.
 pub fn plan_digest(ops: &[Op]) -> Result<String, String> {
     let bytes = rmp_serde::to_vec_named(ops).map_err(|error| format!("plan digest: {error}"))?;
-    medulla_types::contract::Digest256::framed(b"eg/plan-record/v1", &[&bytes])
+    medulla_types_contract::contract::Digest256::framed(b"eg/plan-record/v1", &[&bytes])
         .map(|digest| digest.to_hex())
 }
 
@@ -422,7 +422,7 @@ pub fn shape_digest(ops: &[Op]) -> Result<String, String> {
     let mut value = serde_json::to_value(ops).map_err(|error| format!("shape digest: {error}"))?;
     blank(&mut value);
     let bytes = rmp_serde::to_vec(&value).map_err(|error| format!("shape digest: {error}"))?;
-    medulla_types::contract::Digest256::framed(b"eg/plan-record/v1", &[&bytes])
+    medulla_types_contract::contract::Digest256::framed(b"eg/plan-record/v1", &[&bytes])
         .map(|digest| digest.to_hex())
 }
 

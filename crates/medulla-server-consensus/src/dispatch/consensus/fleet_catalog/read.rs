@@ -16,7 +16,7 @@ use medulla_protocol_types::{
     result_contract::cluster::FleetCatalogList, result_contract::cluster::FleetCatalogLookupRows,
     result_contract::cluster::ServerDesiredState,
 };
-use medulla_types::contract::{BoundedVec, Digest256};
+use medulla_types_contract::contract::{BoundedVec, Digest256};
 
 use super::super::registry::{live_desired_states, REGISTRY_GRAPH};
 use super::project::{

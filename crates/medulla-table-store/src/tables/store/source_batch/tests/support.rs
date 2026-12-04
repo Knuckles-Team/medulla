@@ -14,7 +14,7 @@ use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_protocol_types::mutation_batch::BATCH_COMPILED_METHODS;
 use medulla_protocol_types::protocol_fixtures::sql_source;
-use medulla_types::contract::{BoundedVec, Digest256, MethodId, Nonce};
+use medulla_types_contract::contract::{BoundedVec, Digest256, MethodId, Nonce};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};

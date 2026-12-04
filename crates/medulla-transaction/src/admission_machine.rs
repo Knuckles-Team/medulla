@@ -14,7 +14,7 @@
 
 use medulla_protocol_types::mutation_batch::MutationBatchRecord;
 use medulla_storage::OwnerLayout;
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefusalReason,
     TransitionRefused,
 };

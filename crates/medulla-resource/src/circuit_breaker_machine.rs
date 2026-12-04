@@ -6,7 +6,7 @@
 //! consulted, and `CircuitBreaker::apply` in `admission.rs` is the only code that assigns
 //! `CircuitBreaker.state` after construction.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -227,7 +227,7 @@ pub(crate) fn next_state(
 
 #[cfg(test)]
 mod tests {
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     use super::*;
     use crate::admission::CircuitBreaker;

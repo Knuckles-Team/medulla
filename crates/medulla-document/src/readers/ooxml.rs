@@ -4,7 +4,7 @@
 use std::io::{Cursor, Read};
 
 use medulla_modality::artifact::ModalityKind;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use quick_xml::events::Event;
 use zip::result::ZipError;
 use zip::ZipArchive;

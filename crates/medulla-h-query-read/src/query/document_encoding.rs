@@ -26,7 +26,7 @@ use medulla_index_types::embedding::{
 };
 use medulla_protocol_types::result_contract::query as results;
 use medulla_server_api::read_scope::ReadCaller;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use medulla_types::retrieval::{
     sha256_hex, EncodedDocument, EncodedHit, EncodedSearchRequest, EncodedSearchResult,
     EncodingReceipt,

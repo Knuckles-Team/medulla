@@ -6,11 +6,11 @@
 //! `QuestionKind::SkillWorkflowCompile` compiles a draft into a stored program
 //! (R135). Nothing here reads a clock or a store.
 
-use medulla_types::contract::{BoundedVec, Digest256};
+use medulla_types_contract::contract::{BoundedVec, Digest256};
 use serde::{Deserialize, Serialize};
 
 use super::program_store::MAX_PROGRAM_STEPS;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Most input or output types one step may declare.
 pub const MAX_STEP_TYPES: usize = 16;

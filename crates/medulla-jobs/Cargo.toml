@@ -21,6 +21,7 @@ name = "medulla_jobs"
 # features, which exist to keep THEIR lean/no-store path buildable) — there is no
 # "durable job plane without a durable store" configuration worth shipping.
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-core = { path = "../medulla-core" }
 medulla-decision-types = { path = "../medulla-decision-types" }

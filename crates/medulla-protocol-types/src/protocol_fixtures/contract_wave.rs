@@ -143,8 +143,8 @@ pub fn contract_wave_samples() -> Vec<(&'static str, Method)> {
 }
 
 /// One valid `DashboardAsset` op per op (MEDULLA-TYPED-PACKS-R109.3).
-fn dashboard_ops() -> Vec<(&'static str, medulla_types::dashboard::DashboardAssetOp)> {
-    use medulla_types::dashboard::{
+fn dashboard_ops() -> Vec<(&'static str, medulla_types_contract::dashboard::DashboardAssetOp)> {
+    use medulla_types_contract::dashboard::{
         DashboardAssetOp, DashboardBody, DashboardGrant, DashboardPanel, DashboardRole,
     };
     let body = DashboardBody {

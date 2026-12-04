@@ -10,7 +10,7 @@ use medulla_modality::media_memory::{
 use medulla_protocol_types::change_envelope::BlobReference;
 use medulla_protocol_types::protocol::Method;
 use medulla_source_types::source_ingestion::{SourceIngestionBatch, MEDIA_DERIVATION_FEATURE_KIND};
-use medulla_types::media_derivation::MediaDerivationValue;
+use medulla_types_contract::media_derivation::MediaDerivationValue;
 
 use super::{policy, AdmittedRecords, PrepareContext};
 

@@ -341,7 +341,7 @@ mod participant_surface_proofs {
     use medulla_server_auth::access::requires_write;
     use medulla_server_mutation::mutation::apply_coalescable_write;
     use medulla_server_mutation::mutation::plan::GATEWAY_ROUTED;
-    use medulla_types::contract::{ResourceId, TenantId};
+    use medulla_types_contract::contract::{ResourceId, TenantId};
     use medulla_work_types::memory::{
         ConversationMessage, ConversationRecord, MessageRole, ThreadAnchor,
     };
@@ -689,7 +689,7 @@ mod scoped_recall_proofs {
     use super::{SCOPE_A, SCOPE_B};
     use medulla_graph_core::graph::GraphCore;
     use medulla_server_mutation::mutation::apply_coalescable_write;
-    use medulla_types::contract::ResourceId;
+    use medulla_types_contract::contract::ResourceId;
     use medulla_work_types::memory::{EpisodeScope, MemoryRememberRequest, MemoryTier};
     use medulla_work_types::memory_scope::{scope_node_id, MemoryScope};
     use medulla_work_types::participant::ParticipantOp;
@@ -923,7 +923,7 @@ mod observation_flag_proofs {
     use medulla_graph_core::graph::GraphCore;
     use medulla_h_graph_gateway::graph_ops::participant_surface::{admit, observation_stored};
     use medulla_server_mutation::mutation::apply_coalescable_write;
-    use medulla_types::contract::{ResourceId, TenantId};
+    use medulla_types_contract::contract::{ResourceId, TenantId};
     use medulla_work_types::memory_scope::ObservationConfig;
     use medulla_work_types::participant::{
         Participant, ParticipantId, ParticipantKind, ParticipantOp, PARTICIPANT_SCHEMA_VERSION,
@@ -1129,7 +1129,7 @@ mod derive_worker_proofs {
     use medulla_graph_core::graph::GraphCore;
     use medulla_protocol_types::protocol::Method;
     use medulla_server_mutation::mutation::apply_coalescable_write;
-    use medulla_types::contract::ResourceId;
+    use medulla_types_contract::contract::ResourceId;
     use medulla_work_types::memory::{MemoryRememberRequest, MemoryTier};
     use medulla_work_types::participant::ParticipantId;
     use {

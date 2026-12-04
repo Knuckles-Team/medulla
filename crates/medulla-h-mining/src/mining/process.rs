@@ -242,7 +242,7 @@ pub(crate) fn handle_conformance(
             req_id,
             format!(
                 "{}: no ProcessModel '{process_model_id}'",
-                medulla_types::contract::ServerErrorCode::ProcessModelUnknown.as_str()
+                medulla_types_contract::contract::ServerErrorCode::ProcessModelUnknown.as_str()
             ),
         );
     };

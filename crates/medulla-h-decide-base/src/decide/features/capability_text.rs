@@ -101,7 +101,7 @@ pub fn catalog_rank_feature_schema(
     };
     FeatureSchemaBody {
         schema_version: FEATURE_SCHEMA_VERSION,
-        features: medulla_types::contract::BoundedVec::new(
+        features: medulla_types_contract::contract::BoundedVec::new(
             FEATURE_NAMES
                 .iter()
                 .map(|name| FeatureSpec {
@@ -311,7 +311,7 @@ mod tests {
         assert_eq!(json["features"][4]["missing"]["missing"], "impute");
         assert_eq!(json["features"][4]["missing"]["value"]["value"], 0);
     }
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
 
     fn option(id: &str, name: &str, description: &str) -> DeclaredOption {
         DeclaredOption {

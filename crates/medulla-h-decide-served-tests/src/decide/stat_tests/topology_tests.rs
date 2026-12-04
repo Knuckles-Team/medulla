@@ -19,7 +19,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_record::tests::{decided, seed_library, TENANT};
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use tokio::sync::RwLock;
 use {
     medulla_compute_assemble::assemble::admit_topology,

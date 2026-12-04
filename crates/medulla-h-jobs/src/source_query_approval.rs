@@ -16,7 +16,7 @@ use medulla_server_api::carrier::CarrierAuthority;
 use medulla_server_api::source_query_authority::source_query_authority;
 use medulla_server_api::state::ServerState;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use medulla_work_types::scheduler_config::source_query_knobs;
 use medulla_work_types::source_query_approval::{
     approval_refusal, ApproveSourceQueryRequest, SourceQueryAdmission,

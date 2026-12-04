@@ -81,7 +81,7 @@ fn current_plan_attachment_refusals_preserve_rows() {
     let mut reordered = attached_request(1);
     let proposal = reordered.task_plan_proposal.as_mut().unwrap();
     proposal.tasks =
-        medulla_types::contract::BoundedVec::new(proposal.tasks.iter().cloned().rev().collect())
+        medulla_types_contract::contract::BoundedVec::new(proposal.tasks.iter().cloned().rev().collect())
             .unwrap();
     reordered.snapshot.task_plan = Some(plan_explicit_tasks(proposal).unwrap());
     assert_eq!(

@@ -27,7 +27,7 @@ use medulla_mutation_types::capacity_lease::{
 use medulla_storage::{
     GraphShardOwner, PhysicalWriteCapability, ScopedOwnerTable, ScopedOwnerTableMut,
 };
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     MachineEvent, MachineState, TransitionRefusalReason, TransitionRefused,
 };
 use medulla_work_types::{

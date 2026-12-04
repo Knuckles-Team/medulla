@@ -40,7 +40,7 @@ pub async fn multi_graph_batch_update(
                 req_id,
                 format!(
                     "{}: {error}",
-                    medulla_types::contract::EngineErrorCode::InvalidArgument.as_str()
+                    medulla_types_contract::contract::EngineErrorCode::InvalidArgument.as_str()
                 ),
             )
         }
@@ -212,7 +212,7 @@ fn failed_outcome(error: &str) -> ShardFanoutOutcome {
             }
         }
         _ => ShardFanoutOutcome::Failed {
-            code: medulla_types::contract::ServerErrorCode::Internal
+            code: medulla_types_contract::contract::ServerErrorCode::Internal
                 .as_str()
                 .to_string(),
             message: error.to_string(),

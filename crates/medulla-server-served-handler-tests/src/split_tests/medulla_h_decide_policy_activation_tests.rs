@@ -9,7 +9,7 @@ use medulla_h_decide::decide::stat_test_support::{decode, Harness, TENANT};
 use medulla_protocol_types::protocol::{Method, Request, Response};
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use medulla_types::policy_document::{PolicyActivated, PolicyBinding, PolicyChange, PolicyReview};
 use serde_json::json;
 

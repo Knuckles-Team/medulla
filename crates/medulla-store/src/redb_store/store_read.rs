@@ -658,7 +658,7 @@ pub fn decode_meta_record(graph: &str, blob: &[u8]) -> Result<GraphMetaRecord, S
     if record.schema_version != GRAPH_META_SCHEMA_VERSION {
         return Err(format!(
             "{}: graph metadata for {graph} has unsupported schema version {}",
-            medulla_types::contract::ServerErrorCode::GraphMetaVersionUnsupported.as_str(),
+            medulla_types_contract::contract::ServerErrorCode::GraphMetaVersionUnsupported.as_str(),
             record.schema_version
         ));
     }
@@ -686,7 +686,7 @@ fn undecodable_meta_error(graph: &str, blob: &[u8], current_error: &str) -> Stri
         {
             format!(
                 "{}: graph metadata for {graph} has unsupported schema version {schema_version}",
-                medulla_types::contract::ServerErrorCode::GraphMetaVersionUnsupported.as_str(),
+                medulla_types_contract::contract::ServerErrorCode::GraphMetaVersionUnsupported.as_str(),
             )
         }
         _ => format!("decode graph metadata for {graph}: {current_error}"),
@@ -781,12 +781,12 @@ impl<'de> serde::Deserialize<'de> for GraphMetaRecord {
             }),
             GraphMetaRecordWire::Current(value) => Err(D::Error::custom(format!(
                 "{}: unsupported graph metadata schema version {}",
-                medulla_types::contract::ServerErrorCode::GraphMetaVersionUnsupported.as_str(),
+                medulla_types_contract::contract::ServerErrorCode::GraphMetaVersionUnsupported.as_str(),
                 value.schema_version
             ))),
             GraphMetaRecordWire::V2(value) => Err(D::Error::custom(format!(
                 "{}: unsupported legacy graph metadata schema version {}",
-                medulla_types::contract::ServerErrorCode::GraphMetaVersionUnsupported.as_str(),
+                medulla_types_contract::contract::ServerErrorCode::GraphMetaVersionUnsupported.as_str(),
                 value.schema_version
             ))),
         }

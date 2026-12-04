@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::promotion::{RevisionEvent, RevisionStage};
 use medulla_decision_policy_types::decision::held_out::{ReceiptKind, ReviewApproval};
-use medulla_types::transition_refused::TransitionRefused;
+use medulla_types_contract::transition_refused::TransitionRefused;
 
 /// The schema version of [`RevisionProposalPage`].
 pub const REVISION_PROPOSAL_PAGE_SCHEMA_VERSION: u16 = 1;

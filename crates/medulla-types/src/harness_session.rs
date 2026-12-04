@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// The one manifest revision the engine reads.
 pub const HARNESS_SESSION_MANIFEST_REVISION: u32 = 1;

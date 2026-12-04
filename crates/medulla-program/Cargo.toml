@@ -10,6 +10,7 @@ license = "MIT"
 name = "medulla_program"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-modality = { path = "../medulla-modality" }
 medulla-query-types = { path = "../medulla-query-types" }

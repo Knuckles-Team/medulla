@@ -74,9 +74,9 @@ use medulla_persistence_records::decision_jobs::encode_artifact;
 #[cfg(test)]
 use medulla_persistence_records::decision_jobs::receipt_key;
 #[cfg(test)]
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 #[cfg(test)]
-use medulla_types::contract::OpaqueId;
+use medulla_types_contract::contract::OpaqueId;
 use {
     medulla_decision_policy_types::decision::skill_evolution::Rollout,
     medulla_decision_policy_types::decision::skill_evolution::RolloutSet,
@@ -238,7 +238,7 @@ fn policy_row(subject: &RevisionSubject, tenant: &str) -> (String, serde_json::V
             evaluation_set_digest: Digest256::from_bytes([16; 32]),
             evaluator_digest: Digest256::from_bytes([17; 32]),
             evaluator_kind: GraderKind::Annotation,
-            held_out_trajectory_ids: medulla_types::contract::BoundedVec::new(vec![
+            held_out_trajectory_ids: medulla_types_contract::contract::BoundedVec::new(vec![
                 OpaqueId::new("poltraj:held-1").unwrap(),
                 OpaqueId::new("poltraj:held-2").unwrap(),
             ])

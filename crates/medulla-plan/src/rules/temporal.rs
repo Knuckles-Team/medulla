@@ -22,7 +22,7 @@ use medulla_query_types::derived_fact::{
     derived_fact_id, DerivationStep, DerivedFact, DerivedFactRecord, OriginKind,
     TEMPORAL_RULES_VERSION,
 };
-use medulla_types::contract::{Digest256, EngineErrorCode, ServerErrorCode};
+use medulla_types_contract::contract::{Digest256, EngineErrorCode, ServerErrorCode};
 
 /// Why a derivation or its write was refused. A refusal never changes the graph.
 #[derive(Clone, Debug, PartialEq, Eq)]

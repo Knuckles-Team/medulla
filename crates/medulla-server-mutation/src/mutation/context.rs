@@ -27,7 +27,7 @@ pub struct MutationCtx<'a> {
     pub principal: Option<&'a str>,
     /// Authenticated transport nonce; consumed by the mutation envelope's
     /// kernel replay ledger when this context commits a durable write.
-    pub attempt_nonce: Option<medulla_types::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     /// Stable caller retry identity from the authenticated request envelope.
     /// Unlike `req_id` and `attempt_nonce`, this is identical across attempts.
     pub idempotency_key: &'a str,
@@ -92,7 +92,7 @@ pub struct LifecycleAttempt<'a> {
     pub request_id: u64,
     /// Authenticated per-attempt transport nonce; see [`MutationCtx`]. A replay
     /// probe refuses an attempt that re-presents the nonce its receipt consumed.
-    pub attempt_nonce: Option<medulla_types::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     pub principal: Option<&'a str>,
     /// Stable across attempts, unlike `request_id`/`attempt_nonce`.
     pub idempotency_key: &'a str,
@@ -261,7 +261,7 @@ pub(super) fn idempotency_key(graph_name: &str, method: &Method, req_id: u64) ->
         #[cfg(feature = "modality-serving")]
         Method::ServedModality {
             op:
-                medulla_types::ServedModalityOp::Ingest {
+                medulla_types_contract::modality::ServedModalityOp::Ingest {
                     modality,
                     idempotency_ref,
                     target_occurrence_id,
@@ -281,7 +281,7 @@ pub(super) fn idempotency_key(graph_name: &str, method: &Method, req_id: u64) ->
         #[cfg(feature = "modality-serving")]
         Method::ServedModality {
             op:
-                medulla_types::ServedModalityOp::Delete {
+                medulla_types_contract::modality::ServedModalityOp::Delete {
                     modality,
                     idempotency_ref,
                     occurrence_id,
@@ -293,7 +293,7 @@ pub(super) fn idempotency_key(graph_name: &str, method: &Method, req_id: u64) ->
         ),
         #[cfg(feature = "modality-serving")]
         Method::ServedModality {
-            op: medulla_types::ServedModalityOp::IngestStream { modality, items },
+            op: medulla_types_contract::modality::ServedModalityOp::IngestStream { modality, items },
         } => served_modality_ingest_stream_key(graph_name, modality, items),
         other => format!("{other:?}|{graph_name}"),
     }
@@ -301,12 +301,12 @@ pub(super) fn idempotency_key(graph_name: &str, method: &Method, req_id: u64) ->
 
 /// The `modality`/discriminator half of every `ServedModality` idempotency key.
 #[cfg(feature = "modality-serving")]
-fn modality_discriminator(value: &medulla_types::ServedModalityKind) -> &'static str {
+fn modality_discriminator(value: &medulla_types_contract::modality::ServedModalityKind) -> &'static str {
     match value {
-        medulla_types::ServedModalityKind::Document => "document",
-        medulla_types::ServedModalityKind::Image => "image",
-        medulla_types::ServedModalityKind::Audio => "audio",
-        medulla_types::ServedModalityKind::Video => "video",
+        medulla_types_contract::modality::ServedModalityKind::Document => "document",
+        medulla_types_contract::modality::ServedModalityKind::Image => "image",
+        medulla_types_contract::modality::ServedModalityKind::Audio => "audio",
+        medulla_types_contract::modality::ServedModalityKind::Video => "video",
     }
 }
 
@@ -316,7 +316,7 @@ fn modality_discriminator(value: &medulla_types::ServedModalityKind) -> &'static
 #[allow(clippy::too_many_arguments)]
 fn served_modality_ingest_key(
     graph_name: &str,
-    modality: &medulla_types::ServedModalityKind,
+    modality: &medulla_types_contract::modality::ServedModalityKind,
     idempotency_ref: &str,
     target_occurrence_id: &str,
     expected_version: Option<u64>,
@@ -345,8 +345,8 @@ fn served_modality_ingest_key(
 #[cfg(feature = "modality-serving")]
 fn served_modality_ingest_stream_key(
     graph_name: &str,
-    modality: &medulla_types::ServedModalityKind,
-    items: &[medulla_types::ServedModalityIngestItem],
+    modality: &medulla_types_contract::modality::ServedModalityKind,
+    items: &[medulla_types_contract::modality::ServedModalityIngestItem],
 ) -> String {
     use sha2::{Digest, Sha256};
     let mut digest = Sha256::new();
@@ -390,7 +390,7 @@ pub fn durable_receipt_method(method: &Method) -> Method {
 }
 
 #[cfg(feature = "modality-serving")]
-fn served_modality_receipt_digest(op: &medulla_types::ServedModalityOp) -> Option<String> {
+fn served_modality_receipt_digest(op: &medulla_types_contract::modality::ServedModalityOp) -> Option<String> {
     use sha2::{Digest, Sha256};
 
     let mut digest = Sha256::new();
@@ -404,9 +404,9 @@ fn served_modality_receipt_digest(op: &medulla_types::ServedModalityOp) -> Optio
 #[cfg(feature = "modality-serving")]
 fn append_served_modality_receipt_fields(
     digest: &mut sha2::Sha256,
-    op: &medulla_types::ServedModalityOp,
+    op: &medulla_types_contract::modality::ServedModalityOp,
 ) -> bool {
-    use medulla_types::ServedModalityOp;
+    use medulla_types_contract::modality::ServedModalityOp;
 
     match op {
         ServedModalityOp::Ingest {
@@ -464,7 +464,7 @@ fn modality_receipt_field(digest: &mut sha2::Sha256, value: &[u8]) {
 #[cfg(feature = "modality-serving")]
 fn append_modality_receipt_kind(
     digest: &mut sha2::Sha256,
-    modality: &medulla_types::ServedModalityKind,
+    modality: &medulla_types_contract::modality::ServedModalityKind,
 ) {
     modality_receipt_field(digest, modality_discriminator(modality).as_bytes());
 }
@@ -472,7 +472,7 @@ fn append_modality_receipt_kind(
 #[cfg(feature = "modality-serving")]
 fn append_ingest_receipt_fields(
     digest: &mut sha2::Sha256,
-    modality: &medulla_types::ServedModalityKind,
+    modality: &medulla_types_contract::modality::ServedModalityKind,
     idempotency_ref: &str,
     target_occurrence_id: &str,
     expected_version: Option<u64>,
@@ -488,8 +488,8 @@ fn append_ingest_receipt_fields(
 #[cfg(feature = "modality-serving")]
 fn append_ingest_stream_receipt_fields(
     digest: &mut sha2::Sha256,
-    modality: &medulla_types::ServedModalityKind,
-    items: &[medulla_types::ServedModalityIngestItem],
+    modality: &medulla_types_contract::modality::ServedModalityKind,
+    items: &[medulla_types_contract::modality::ServedModalityIngestItem],
 ) -> bool {
     modality_receipt_field(digest, b"ingest-stream");
     append_modality_receipt_kind(digest, modality);
@@ -508,7 +508,7 @@ fn append_ingest_stream_receipt_fields(
 #[cfg(feature = "modality-serving")]
 fn append_delete_receipt_fields(
     digest: &mut sha2::Sha256,
-    modality: &medulla_types::ServedModalityKind,
+    modality: &medulla_types_contract::modality::ServedModalityKind,
     idempotency_ref: &str,
     occurrence_id: &str,
     expected_version: u64,
@@ -525,7 +525,7 @@ fn append_delete_receipt_fields(
 fn append_occurrence_receipt_fields(
     digest: &mut sha2::Sha256,
     tag: &[u8],
-    modality: &medulla_types::ServedModalityKind,
+    modality: &medulla_types_contract::modality::ServedModalityKind,
     occurrence_id: &str,
 ) -> bool {
     modality_receipt_field(digest, tag);
@@ -537,7 +537,7 @@ fn append_occurrence_receipt_fields(
 #[cfg(feature = "modality-serving")]
 fn append_tombstone_receipt_fields(
     digest: &mut sha2::Sha256,
-    modality: &medulla_types::ServedModalityKind,
+    modality: &medulla_types_contract::modality::ServedModalityKind,
     through_event_sequence: u64,
 ) -> bool {
     modality_receipt_field(digest, b"collect-tombstones");

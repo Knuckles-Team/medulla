@@ -24,8 +24,8 @@ use medulla_decision_statistical_types::decision::codes::{
 };
 use medulla_decision_types::decision::statistical::log::{ReviewDecision, RevisionReview};
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
-use medulla_types::contract::Digest256;
-use medulla_types::transition_refused::{
+use medulla_types_contract::contract::Digest256;
+use medulla_types_contract::transition_refused::{
     MachineEvent, MachineState, TransitionRefusalReason, TransitionRefused,
 };
 

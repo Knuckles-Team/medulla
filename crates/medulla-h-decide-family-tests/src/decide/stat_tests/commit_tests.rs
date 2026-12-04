@@ -325,7 +325,7 @@ async fn missing_stale_and_mismatched_approval_refuse_without_write() {
         VerifiedRequestContext::from_verified_claims_with_nonce(
             claims.claims().clone(),
             key.into(),
-            Some(medulla_types::contract::Nonce::from_bytes([nonce; 32])),
+            Some(medulla_types_contract::contract::Nonce::from_bytes([nonce; 32])),
         )
     };
     let commit_request =

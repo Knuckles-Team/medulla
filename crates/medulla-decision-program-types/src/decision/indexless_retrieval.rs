@@ -11,14 +11,14 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use medulla_query_types::indexless_cost::{CostReport, IndexlessBudget, MAX_INDEXLESS_OPS};
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 use super::knob_families::indexless::{
     MAX_COST_UNITS, MAX_ROWS, MAX_VISITS, READ_COST, SCAN_COST, VERIFY_COST,
 };
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::knobs::KnobSpec,
     medulla_decision_statistical_types::decision::knobs::KnobValue,

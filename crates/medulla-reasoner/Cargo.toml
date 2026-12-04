@@ -12,6 +12,7 @@ name = "medulla_reasoner"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-rdf = { path = "../medulla-rdf" }
 medulla-core = { path = "../medulla-core" }
 serde = { version = "1", features = ["derive"] }

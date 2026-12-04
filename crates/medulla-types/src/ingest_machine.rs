@@ -7,7 +7,7 @@
 //! stage accepts no event.
 
 use crate::ingest_throughput::IngestStage;
-use crate::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -110,7 +110,7 @@ impl IngestStage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-INGEST-WORKER-R911.3
     #[test]

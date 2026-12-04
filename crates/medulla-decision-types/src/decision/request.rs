@@ -18,7 +18,7 @@ use medulla_agent_types::{
     agent_library::AgentLibraryEntryDraft, agent_library::AgentLibraryMutationContext,
 };
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// Which policy decides this request: re-exported from the agent-component
 /// vocabulary it wraps, so the `decision::DecisionPolicyRef` path is kept

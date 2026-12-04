@@ -185,7 +185,7 @@ async fn an_orphan_class_refuses_the_import_by_name() {
 async fn source_claims_persist_held_and_old_or_other_tenant_members_stay_unbound() {
     use super::{head_of, imported, TENANT};
     use medulla_catalog_types::connector_pack::PackSourceApproval;
-    use medulla_types::contract::ResourceId;
+    use medulla_types_contract::contract::ResourceId;
     let connector = "held-source";
     let served = Served::new();
     bind(&served, connector, ADMIN).await;

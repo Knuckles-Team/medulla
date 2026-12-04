@@ -8,7 +8,7 @@ use medulla_catalog_types::{
     connector_pack::PackViolationCode, connector_pack::PackWarning,
     connector_pack::PackWarningCode,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use sha2::{Digest, Sha256};
 
 use medulla_persistence_records::connector_pack::decode_schema_mappings;
@@ -1149,7 +1149,7 @@ mod mcp_resource_uri_tests {
 mod duplicate_component_id_wiring_tests {
     use super::{check_duplicate_component_ids, PackEntry, PackEntryKind, PackViolationCode};
     use medulla_catalog_types::{connector_pack::PackAnnotations, connector_pack::PackSection};
-    use medulla_types::contract::Digest256;
+    use medulla_types_contract::contract::Digest256;
 
     fn entry(name: &str, uri: &str) -> PackEntry {
         PackEntry {

@@ -113,7 +113,7 @@ pub struct NlQueryExplainResult {
     /// accepted one (MEDULLA-FEDERATED-QUERY-R058.4.5).
     pub steps: Vec<NlPlanStepResult>,
     /// SHA-256 of the schema context the planner was given (MEDULLA-FEDERATED-QUERY-R058.4.5).
-    pub context_digest: medulla_types::contract::Digest256,
+    pub context_digest: medulla_types_contract::contract::Digest256,
     /// The identity of the planner that answered (MEDULLA-FEDERATED-QUERY-R058.4.5).
     pub planner_id: String,
     /// The revision of that planner; it changes when the planner's prompt or model does
@@ -188,9 +188,9 @@ pub struct NlQueryPlanResult {
     /// The exact UQL produced by the server-owned planner.
     pub uql: String,
     /// SHA-256 of the parsed plan for the exact UQL.
-    pub plan_digest: medulla_types::contract::Digest256,
+    pub plan_digest: medulla_types_contract::contract::Digest256,
     /// SHA-256 of the exact UQL and typed empty parameter map.
-    pub query_digest: medulla_types::contract::Digest256,
+    pub query_digest: medulla_types_contract::contract::Digest256,
     /// The standalone question planned in place of a follow-up; `Some` exactly when the
     /// request carried history (MEDULLA-FEDERATED-QUERY-R058.8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -214,7 +214,7 @@ mod tests {
                 query_text: "MATCH (:Doc) |> LIMIT 2".into(),
                 outcome: "accepted".into(),
             }],
-            context_digest: medulla_types::contract::Digest256::sha256(b"ctx"),
+            context_digest: medulla_types_contract::contract::Digest256::sha256(b"ctx"),
             planner_id: "scripted".into(),
             planner_revision: "1".into(),
         };
@@ -233,7 +233,7 @@ mod tests {
 
     #[test]
     fn plan_result_encodes_exact_uql_and_server_pins() {
-        let digest = medulla_types::contract::Digest256::sha256(b"pin");
+        let digest = medulla_types_contract::contract::Digest256::sha256(b"pin");
         let result = NlQueryPlanResult {
             uql: "MATCH (:Doc) |> LIMIT 1".into(),
             plan_digest: digest,

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::super::entry_types::TrustTier;
 use super::super::policy::ObjectiveLevelKind;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// How strong one premise is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

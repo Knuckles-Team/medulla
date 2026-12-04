@@ -6,7 +6,7 @@
 //! or deferred by an approver who holds the required role. A `Deferred` request is
 //! decided later. `Approved` and `Rejected` are terminal.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, StateMachineApply, TransitionRefused,
 };
 

@@ -165,7 +165,7 @@ pub trait TxnApi: Send + Sync {
         caller: Option<&str>,
         coordinator_id: &str,
         txn: medulla_server_api::txn::GraphTxnState,
-        attempt_nonce: Option<medulla_types::contract::Nonce>,
+        attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     ) -> Result<bool, String>;
 
     /// Land a GraphQL-staged cross-modal transaction durably.

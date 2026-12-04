@@ -67,7 +67,7 @@ pub async fn handle_record(
             ctx.req_id,
             format!(
                 "{}: the document is not readable by this principal",
-                medulla_types::contract::ServerErrorCode::FeedbackTargetHidden
+                medulla_types_contract::contract::ServerErrorCode::FeedbackTargetHidden
             ),
         ));
     }
@@ -77,7 +77,7 @@ pub async fn handle_record(
             ctx.req_id,
             format!(
                 "{}: {limit} feedback events were already recorded in the last hour",
-                medulla_types::contract::ServerErrorCode::FeedbackRateLimit
+                medulla_types_contract::contract::ServerErrorCode::FeedbackRateLimit
             ),
         ));
     }

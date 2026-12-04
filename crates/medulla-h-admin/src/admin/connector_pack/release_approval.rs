@@ -29,7 +29,7 @@ pub async fn activate_held_release(
     target: &str,
     proposed_digest: &str,
 ) -> Result<Option<String>, String> {
-    use medulla_types::contract::ResourceId;
+    use medulla_types_contract::contract::ResourceId;
 
     let Some(connector) = target.strip_prefix(PACK_TARGET_PREFIX) else {
         return Ok(None);
@@ -47,7 +47,7 @@ pub async fn activate_held_release(
         request_id: 0,
         principal: String::new(),
         caller_principal: String::new(),
-        attempt_nonce: medulla_types::contract::Nonce::minted(),
+        attempt_nonce: medulla_types_contract::contract::Nonce::minted(),
         tenant_id: verified.tenant().to_string(),
         actor_scope: String::new(),
         purpose_id: String::new(),

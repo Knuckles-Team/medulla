@@ -1,0 +1,51 @@
+//! medulla-types-contract: modules split from medulla-types.
+//!
+//! Budget: 15,000 lines of Rust.
+
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
+#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
+pub mod bookmark_query;
+#[allow(missing_docs)]
+pub mod code_context;
+#[allow(missing_docs)]
+pub mod contract;
+#[allow(missing_docs)]
+pub mod contract_catalog;
+#[allow(missing_docs)]
+pub mod corpus_retrieval;
+#[allow(missing_docs)]
+pub mod dashboard;
+#[allow(missing_docs)]
+pub mod finance_accounting;
+#[allow(missing_docs)]
+pub mod introspect;
+#[allow(missing_docs)]
+pub mod media_derivation;
+#[allow(missing_docs)]
+pub mod media_tag;
+#[cfg(feature = "modality-serving")]
+#[allow(missing_docs)]
+pub mod modality;
+#[allow(missing_docs)]
+pub mod paper_ingest;
+#[allow(missing_docs)]
+pub mod policy_source;
+#[allow(missing_docs)]
+pub mod readiness_report;
+#[allow(missing_docs)]
+pub mod regime_forecast;
+#[allow(missing_docs)]
+pub mod refusal_code;
+#[allow(missing_docs)]
+pub mod run_metrics;
+#[allow(missing_docs)]
+pub mod runtime_limit;
+#[allow(missing_docs)]
+pub mod schedule_machine;
+#[cfg(any(test, feature = "test-support"))]
+#[allow(missing_docs)]
+pub mod test_support;
+#[allow(missing_docs)]
+pub mod transition_refused;

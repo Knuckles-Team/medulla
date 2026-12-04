@@ -116,8 +116,8 @@ impl std::error::Error for AssembleError {}
 impl medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal
     for AssembleError
 {
-    fn code(&self) -> medulla_types::refusal_code::RefusalCode {
-        medulla_types::refusal_code::RefusalCode::new(self.code.as_str())
+    fn code(&self) -> medulla_types_contract::refusal_code::RefusalCode {
+        medulla_types_contract::refusal_code::RefusalCode::new(self.code.as_str())
     }
 
     fn detail(&self) -> String {
@@ -143,7 +143,7 @@ pub fn inputs(
     Ok(DecisionInputs {
         request,
         catalog_digest: digest::candidates_catalog_digest(&candidates),
-        candidates: medulla_types::contract::BoundedVec::new(candidates).map_err(|error| {
+        candidates: medulla_types_contract::contract::BoundedVec::new(candidates).map_err(|error| {
             AssembleError::new(DecisionErrorCode::CandidateScopeTooLarge, error)
         })?,
         ontology_digest: medulla_agent_types::agent_ontology::ontology_digest(),
@@ -156,7 +156,7 @@ pub fn inputs(
             algorithm: medulla_decision_policy_types::solve::Algorithm::DepthFirstDualAscent,
             node_budget,
         },
-        templates: medulla_types::contract::BoundedVec::new(templates)
+        templates: medulla_types_contract::contract::BoundedVec::new(templates)
             .map_err(|error| AssembleError::new(DecisionErrorCode::AssemblyInputsInvalid, error))?,
         topology: None,
         profile: None,

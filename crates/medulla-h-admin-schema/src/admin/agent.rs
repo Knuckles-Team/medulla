@@ -299,7 +299,7 @@ async fn stage_component_body(
                         .to_string(),
                 );
             }
-            let sha256 = medulla_types::contract::Digest256::sha256(source.as_bytes());
+            let sha256 = medulla_types_contract::contract::Digest256::sha256(source.as_bytes());
             let hex = sha256.to_hex();
             if request.component.content_digest != format!("sha256:{hex}") {
                 return Err(
@@ -340,7 +340,7 @@ async fn stage_prompt_body(
     };
     use medulla_agent_types::agent_component::PromptBlueprintIdentity;
 
-    let sha256 = medulla_types::contract::Digest256::sha256(blueprint.as_bytes());
+    let sha256 = medulla_types_contract::contract::Digest256::sha256(blueprint.as_bytes());
     let hex = sha256.to_hex();
     if hex != pin || request.component.content_digest != format!("sha256:{hex}") {
         return Err(
@@ -379,7 +379,7 @@ async fn stage_engine_body(
     tenant_id: &str,
     component_id: &str,
     entry_revision: u64,
-    sha256: medulla_types::contract::Digest256,
+    sha256: medulla_types_contract::contract::Digest256,
     body: Vec<u8>,
     created_at_ms: u64,
 ) -> Result<medulla_persistence_records::connector_pack::commit::ConnectorPackHolderCommit, String>
@@ -421,7 +421,7 @@ async fn stage_engine_body(
     _tenant_id: &str,
     _component_id: &str,
     _entry_revision: u64,
-    _sha256: medulla_types::contract::Digest256,
+    _sha256: medulla_types_contract::contract::Digest256,
     _body: Vec<u8>,
     _created_at_ms: u64,
 ) -> Result<medulla_persistence_records::connector_pack::commit::ConnectorPackHolderCommit, String>

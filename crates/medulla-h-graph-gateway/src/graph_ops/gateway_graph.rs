@@ -611,7 +611,7 @@ fn apply_run_temporal_rules(
         }
         medulla_plan::rules::temporal::DeriveRefusal::Invalid(detail) => format!(
             "{}: {detail}",
-            medulla_types::contract::EngineErrorCode::InvalidArgument.as_str()
+            medulla_types_contract::contract::EngineErrorCode::InvalidArgument.as_str()
         ),
     };
     let rule = TemporalRule::parse(text).map_err(refusal)?;
@@ -629,7 +629,7 @@ fn apply_run_temporal_rules(
     let rule_digest = rule.digest().map_err(|error| {
         format!(
             "{}: {error}",
-            medulla_types::contract::EngineErrorCode::InvalidArgument.as_str()
+            medulla_types_contract::contract::EngineErrorCode::InvalidArgument.as_str()
         )
     })?;
 
@@ -756,7 +756,7 @@ fn temporal_premises(
     let malformed = |source: &str, target: &str, field: &str| {
         format!(
             "{}: edge `{source}->{target}` has no integer `{field}`",
-            medulla_types::contract::ServerErrorCode::DerivedBoundMalformed.as_str()
+            medulla_types_contract::contract::ServerErrorCode::DerivedBoundMalformed.as_str()
         )
     };
     let mut premises = Vec::new();
@@ -1753,14 +1753,14 @@ mod tests {
             repository_revision: &str,
             entity_id: &str,
             source_revision: &str,
-            source_digest: &medulla_types::contract::Digest256,
+            source_digest: &medulla_types_contract::contract::Digest256,
         ) -> bool {
             tenant == "tenant-a"
                 && repository_id == "repo-1"
                 && repository_revision == "rev-2"
                 && entity_id == "entity-1"
                 && source_revision == "rev-2"
-                && *source_digest == medulla_types::contract::Digest256::sha256(b"source")
+                && *source_digest == medulla_types_contract::contract::Digest256::sha256(b"source")
         }
     }
 
@@ -1773,7 +1773,7 @@ mod tests {
     }
 
     fn walkthrough() -> serde_json::Value {
-        use medulla_types::contract::Digest256;
+        use medulla_types_contract::contract::Digest256;
         serde_json::json!({
             "run_id": "run-1",
             "repository_id": "repo-1",
@@ -1875,7 +1875,7 @@ mod tests {
         // An unresolved or tampered artifact.
         let mut tampered = walkthrough();
         tampered["artifact_digest"] =
-            serde_json::to_value(medulla_types::contract::Digest256::sha256(b"other")).unwrap();
+            serde_json::to_value(medulla_types_contract::contract::Digest256::sha256(b"other")).unwrap();
         let refusal = admit(&walkthrough_write(tampered), "tenant-a").unwrap_err();
         assert!(
             refusal.starts_with("WALKTHROUGH_ARTIFACT_UNRESOLVED"),

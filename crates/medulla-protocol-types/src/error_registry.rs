@@ -6,13 +6,13 @@
 /// The enums remain the single source of truth for the generated catalog.
 pub fn declared_error_code(code: &str) -> bool {
     [
-        medulla_types::contract::EngineErrorCode::ALL
+        medulla_types_contract::contract::EngineErrorCode::ALL
             .iter()
             .any(|item| item.as_str() == code),
-        medulla_types::contract::ServerErrorCode::ALL
+        medulla_types_contract::contract::ServerErrorCode::ALL
             .iter()
             .any(|item| item.as_str() == code),
-        medulla_types::contract::UqlCode::ALL
+        medulla_types_contract::contract::UqlCode::ALL
             .iter()
             .any(|item| item.as_str() == code),
         medulla_decision_statistical_types::decision::DecisionErrorCode::ALL

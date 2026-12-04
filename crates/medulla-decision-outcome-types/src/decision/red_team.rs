@@ -52,7 +52,7 @@ impl RedTeamPolicy {
 
 /// The registered refusal codes of the `probe_verdict` family
 /// (MEDULLA-DECISION-ENGINE-R138.4), in declaration order.
-pub const REFUSALS: &[medulla_types::refusal_code::RefusalCode] =
+pub const REFUSALS: &[medulla_types_contract::refusal_code::RefusalCode] =
     medulla_decision_statistical_types::decision::codes::PROBE_VERDICT;
 
 /// Why a probe verdict is refused or abstained (MEDULLA-DECISION-ENGINE-R138.4).
@@ -71,7 +71,7 @@ pub enum ProbeRefusal {
 impl medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal
     for ProbeRefusal
 {
-    fn code(&self) -> medulla_types::refusal_code::RefusalCode {
+    fn code(&self) -> medulla_types_contract::refusal_code::RefusalCode {
         use medulla_decision_statistical_types::decision::codes;
         match self {
             Self::NoScorerForCategory { .. } => codes::NO_SCORER_FOR_CATEGORY,

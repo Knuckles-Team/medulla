@@ -301,6 +301,7 @@ units = [
   "medulla-result-freshness",
   "medulla-source-types",
   "medulla-types",
+  "medulla-types-contract",
   "medulla-version",
   "medulla-vocab",
   "medulla-work-types",

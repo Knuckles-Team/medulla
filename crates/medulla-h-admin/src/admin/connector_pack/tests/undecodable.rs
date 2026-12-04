@@ -5,7 +5,7 @@ use medulla_catalog_types::connector_pack::{
     ConnectorPackOp, ConnectorPackStatus, ConnectorPackStatusRequest, PackWarningCode,
 };
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-use medulla_types::contract::ResourceId;
+use medulla_types_contract::contract::ResourceId;
 
 use super::{bind, build_pack, imported, ok, refused, tool, Served, ADMIN, TENANT};
 

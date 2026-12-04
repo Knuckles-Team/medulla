@@ -3,7 +3,7 @@
 
 use medulla_source_types::source_ingestion::SourceRecordProvenance;
 use medulla_source_types::source_transcript::segment_clock_properties;
-use medulla_types::contract::{Digest256, ResourceId};
+use medulla_types_contract::contract::{Digest256, ResourceId};
 use serde_json::json;
 
 fn provenance() -> SourceRecordProvenance {

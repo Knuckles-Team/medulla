@@ -17,7 +17,7 @@ use medulla_source_types::machine::lifecycle::{
 use medulla_source_types::machine::records::{
     self, canonical_text, ComponentKind, InventoryRecordSet, PropertyValue,
 };
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     MachineEvent, MachineState, TransitionRefusalReason, TransitionRefused,
 };
 use serde::Deserialize;

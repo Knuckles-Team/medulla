@@ -2,12 +2,12 @@
 //! trace group, over the caller's row-projected core.
 //!
 //! The handler only reads each `:RunTrace` node into the plain `RunSample` of
-//! `medulla_types::run_metrics` and calls its one `aggregate`. Rows the caller cannot read are
+//! `medulla_types_contract::run_metrics` and calls its one `aggregate`. Rows the caller cannot read are
 //! not in the projected core, so the read never reaches them. Nothing here writes.
 
 use super::*;
 use medulla_protocol_types::result_contract::coordination::RunMetrics;
-use medulla_types::run_metrics::{aggregate, RunMetricsRequest, RunSample};
+use medulla_types_contract::run_metrics::{aggregate, RunMetricsRequest, RunSample};
 
 type Props = serde_json::Map<String, serde_json::Value>;
 

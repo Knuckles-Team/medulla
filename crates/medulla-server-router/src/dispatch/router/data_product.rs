@@ -29,7 +29,7 @@ use medulla_server_graph::dispatch::graph_client::GraphTarget;
 use medulla_server_graph::dispatch::shared::typed_response;
 use medulla_types::access_request_machine::AccessRequestEvent;
 use medulla_types::access_request_machine::AccessRequestState;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use {
     medulla_catalog_source_types::data_product::parse_product_version,
     medulla_catalog_source_types::data_product::AccessRequest,
@@ -287,7 +287,7 @@ async fn open(
                 "an access request of '{}' for '{}' is already {}",
                 request.principal,
                 request.product,
-                medulla_types::transition_refused::MachineState::stored(held.state)
+                medulla_types_contract::transition_refused::MachineState::stored(held.state)
             )));
         }
     }
@@ -390,7 +390,7 @@ async fn delegated_context(
     Ok(VerifiedRequestContext::from_verified_claims_with_nonce(
         service.claims().clone(),
         key,
-        Some(medulla_types::contract::Nonce::minted()),
+        Some(medulla_types_contract::contract::Nonce::minted()),
     ))
 }
 

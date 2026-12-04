@@ -317,8 +317,8 @@ $($variants)*
     /// Latest authoritative SourceIngest checkpoint for restart/failover CAS
     /// recovery. Tenant and graph are taken only from verified request context.
     SourceIngestStatus {
-        connector: medulla_types::contract::ResourceId,
-        stream: medulla_types::contract::ResourceId,
+        connector: medulla_types_contract::contract::ResourceId,
+        stream: medulla_types_contract::contract::ResourceId,
     },
     /// MEDULLA-REPO-INGEST-R006.1: the daily paper target measured over the
     /// corpus's `:StageReceipt` nodes. A paper counts once when all four
@@ -326,7 +326,7 @@ $($variants)*
     /// `state` is `Unknown` for a partial window or telemetry older than
     /// `knob ingest.window_fresh_for`. Read-only: commits nothing.
     MeasureIngestThroughput {
-        corpus: medulla_types::contract::ResourceId,
+        corpus: medulla_types_contract::contract::ResourceId,
         window_end_ms: u64,
     },
     /// Independent readback of one ingest write (MEDULLA-REPO-INGEST-R002.100).

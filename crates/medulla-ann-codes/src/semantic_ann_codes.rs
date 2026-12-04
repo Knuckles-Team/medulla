@@ -64,7 +64,7 @@
 use door::ServingDoor;
 use medulla_index_types::{semantic_index::SemanticDigest, semantic_index::SemanticIndexError};
 use medulla_storage::ScopeGrantVerifier;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 use std::path::Path;
 use std::sync::Arc;
 

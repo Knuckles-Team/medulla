@@ -17,7 +17,7 @@ use medulla_server_api::state::ServerState;
 use medulla_server_graph::dispatch::shared::{
     authorized_graph_read, ensure_graph_resident, timed_read, typed_response,
 };
-use medulla_types::bookmark_query::BookmarkSemanticSearchRequest;
+use medulla_types_contract::bookmark_query::BookmarkSemanticSearchRequest;
 use tokio::sync::RwLock;
 
 /// Serve one bookmark search over the caller's projected core and the `bookmark` semantic index.
@@ -66,7 +66,7 @@ pub async fn handle_bookmark_search(
         let selector = medulla_h_retrieve::bookmark::bookmark_graph_selector(&service)?;
         if selector.graph_id != graph {
             return Err(medulla_h_retrieve::bookmark::refusal(
-                medulla_types::bookmark_query::BOOKMARK_INDEX_STALE,
+                medulla_types_contract::bookmark_query::BOOKMARK_INDEX_STALE,
                 "the bookmark index is built from another graph",
             ));
         }

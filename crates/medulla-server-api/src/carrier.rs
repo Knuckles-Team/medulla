@@ -6,7 +6,7 @@ use medulla_graph_core::graph::GraphView;
 #[cfg(feature = "security")]
 use medulla_graph_core::rls::row_visibility;
 use medulla_isolation::isolation::IsolationLayer;
-use medulla_types::contract::{Digest256, Nonce};
+use medulla_types_contract::contract::{Digest256, Nonce};
 use std::sync::Arc;
 
 /// Verified ownership carried into stores that are not naturally graph-scoped.

@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 use super::{
     error, valid_id, AggregationOp, TaskPlanAggregation, TaskPlanProposal, TaskPlanTask,

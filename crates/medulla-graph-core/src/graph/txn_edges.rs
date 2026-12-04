@@ -296,7 +296,7 @@ impl<'a> GraphTxn<'a> {
                 if invalid_at < valid_from {
                     return Err(format!(
                         "{}: valid_until {invalid_at} precedes valid_from {valid_from}",
-                        medulla_types::contract::ServerErrorCode::ValidityInverted
+                        medulla_types_contract::contract::ServerErrorCode::ValidityInverted
                     ));
                 }
             }
@@ -401,12 +401,12 @@ impl<'a> GraphTxn<'a> {
             let (code, state) =
                 if self.has_relationship(prior_source, prior_target, prior_relationship) {
                     (
-                        medulla_types::contract::ServerErrorCode::EdgeAlreadyClosed,
+                        medulla_types_contract::contract::ServerErrorCode::EdgeAlreadyClosed,
                         "is already closed",
                     )
                 } else {
                     (
-                        medulla_types::contract::ServerErrorCode::EdgeNotFound,
+                        medulla_types_contract::contract::ServerErrorCode::EdgeNotFound,
                         "is missing",
                     )
                 };

@@ -85,7 +85,7 @@ pub struct GraphLifecycleHealth {
     pub all_resident_materializations_valid: bool,
 }
 
-pub use medulla_types::readiness_report::{
+pub use medulla_types_contract::readiness_report::{
     Blocker, GraphReadiness, ReadinessReport, MAX_HEALTH_BLOCKERS,
 };
 

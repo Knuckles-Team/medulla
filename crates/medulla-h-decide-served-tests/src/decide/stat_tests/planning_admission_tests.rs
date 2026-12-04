@@ -7,7 +7,7 @@
 use medulla_core::architecture_view::{derive_architecture_view_of_snapshot, ViewRules};
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_decision_program_types::decision::planning_admission::AttachPoint,
     medulla_decision_program_types::decision::planning_admission::PlanFeature,

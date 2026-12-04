@@ -7,11 +7,7 @@ use medulla_decision_outcome_types::{
     policy_evolution::PolicyRecordView,
 };
 use medulla_query_types::rdf_report::LoadReport;
-use medulla_types::{
-    types::CompactNodesResult, types::DecayStats, types::GraphDiff, types::GraphMetrics,
-    types::NeighborhoodResult, types::PropertyBlob, types::PruneStats, types::ScenePose,
-    types::SubgraphResult,
-};
+use medulla_types::{types::CompactNodesResult, types::DecayStats, types::GraphDiff, types::GraphMetrics, types::NeighborhoodResult, types::PropertyBlob, types::PruneStats, types::ScenePose, types::SubgraphResult};
 
 method_results! {
     visit_graph;
@@ -29,7 +25,7 @@ method_results! {
     // MEDULLA-SRC-AUTH-R012.6: the source sync report.
     SourceSync(SourceSync) => Json<medulla_source_types::source_sync::SyncReport>;
     // MEDULLA-SRC-AUTH-R801: the activation record a reviewed policy source bind wrote.
-    PolicySourceBind(PolicySourceBind) => Json<medulla_types::policy_source::PolicySourceBinding>;
+    PolicySourceBind(PolicySourceBind) => Json<medulla_types_contract::policy_source::PolicySourceBinding>;
     DomainPackPreviewResult(DomainPack / "preview") => Raw<medulla_catalog_types::domain_pack::DomainPackPreview>;
     DomainPackRunResult(DomainPack / "run") => Raw<medulla_catalog_types::domain_pack::DomainPackRun>;
     // MEDULLA-CQ-ORCH-R010.3: the served architecture view.
@@ -96,16 +92,16 @@ method_results! {
     #[cfg(feature = "finance")]
     FinanceRecordGet(FinanceRecordGet) => RawOrNull<Dynamic> dynamic CallerProperties;
     #[cfg(feature = "finance")]
-    FinanceAccountProject(FinanceAccountProject) => Json<medulla_types::finance_accounting::FinanceAccountProjection>;
+    FinanceAccountProject(FinanceAccountProject) => Json<medulla_types_contract::finance_accounting::FinanceAccountProjection>;
     // MEDULLA-FINANCE-PRIMITIVES-R005.3.4: the return figure of one account over a range.
     #[cfg(feature = "finance")]
-    FinancePerformance(FinancePerformance) => Json<medulla_types::finance_accounting::FinancePerformanceCard>;
+    FinancePerformance(FinancePerformance) => Json<medulla_types_contract::finance_accounting::FinancePerformanceCard>;
     // The pinned-model regime forecast and its calibration gate.
     #[cfg(feature = "finance")]
-    RegimeForecast(RegimeForecast) => Json<medulla_types::regime_forecast::RegimeForecastResult>;
+    RegimeForecast(RegimeForecast) => Json<medulla_types_contract::regime_forecast::RegimeForecastResult>;
     // The advisory policy-bound target weight per horizon.
     #[cfg(feature = "finance")]
-    RegimeSizingInput(RegimeSizingInput) => Json<medulla_types::regime_forecast::RegimeSizingResult>;
+    RegimeSizingInput(RegimeSizingInput) => Json<medulla_types_contract::regime_forecast::RegimeSizingResult>;
     // The event id of a raised finance alert.
     #[cfg(feature = "finance")]
     FinanceAlertRaise(FinanceAlertRaise) => Text<String>;

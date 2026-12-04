@@ -553,7 +553,7 @@ $($variants)*
     // accepted by the operation DTO.
     #[cfg(feature = "modality-serving")]
     ServedModality {
-        op: medulla_types::modality::ServedModalityOp,
+        op: medulla_types_contract::modality::ServedModalityOp,
     },
 
 

@@ -10,7 +10,7 @@
 use medulla_source_types::lifecycle::{
     sha256_hex, EvidenceKind, LifecycleRefusal, Proposal, ProposalKind,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredNumber,
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption,

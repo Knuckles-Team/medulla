@@ -123,7 +123,7 @@ fn epoch_cas_request(
         0,
         0,
     );
-    mutation.attempt_nonce = Some(medulla_types::contract::Nonce::from_bytes([nonce; 32]));
+    mutation.attempt_nonce = Some(medulla_types_contract::contract::Nonce::from_bytes([nonce; 32]));
     let mut request = RaftRequest {
         graph_fname: medulla_kernel::persist::sanitize(
             medulla_raft::raft::placement::PLACEMENT_GRAPH,

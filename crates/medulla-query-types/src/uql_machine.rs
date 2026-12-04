@@ -10,7 +10,7 @@
 //! ontology description is `UqlMachine` in `state-machines-v1.ttl`.
 
 use crate::wire::{UqlModality, UqlStage, UqlStageReport};
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -109,7 +109,7 @@ impl UqlStageReport {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-FEDERATED-QUERY-R738.17
     #[test]

@@ -8,7 +8,7 @@
 //! naming the machine, the current state and the event. The ontology description is
 //! `StatechartInstanceMachine` in `state-machines-v1.ttl`.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 
@@ -126,7 +126,7 @@ impl StatechartInstanceStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     const EVENTS: [StatechartInstanceEvent; 4] = [
         StatechartInstanceEvent::Remain,

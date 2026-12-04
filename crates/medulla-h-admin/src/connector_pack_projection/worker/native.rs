@@ -214,7 +214,7 @@ async fn write_revision(
     if !anonymous {
         grant_access(state, graph).await.map_err(Settle::Retry)?;
     }
-    let source = medulla_types::contract::ResourceId::new(NATIVE_SOURCE)
+    let source = medulla_types_contract::contract::ResourceId::new(NATIVE_SOURCE)
         .map_err(|error| Settle::Reject(OutboxRejectReason::InvalidEvent, error.to_string()))?;
     medulla_h_admin_schema::graph_schema::resident_internal_graph(
         state,

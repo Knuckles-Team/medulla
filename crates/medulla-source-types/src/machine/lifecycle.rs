@@ -6,7 +6,7 @@
 //! `crates/medulla-core/ontology/state-machines-v1.ttl`; a test asserts that it equals the
 //! table. The evidence is six booleans; [`derive_event`] turns them into at most one event.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};
@@ -284,7 +284,7 @@ impl MachineLifecycleFacts {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
     use MachineLifecycleEvent as E;
     use MachineLifecycleState as S;
 

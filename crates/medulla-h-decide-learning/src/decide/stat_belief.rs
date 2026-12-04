@@ -16,7 +16,7 @@ use medulla_decision_stats::{
 };
 use medulla_decision_stats::{decision::trajectory::belief, decision::trajectory::Prefix};
 use medulla_decision_stats_records::decision::candidate::CandidateView;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::statistical::belief::BeliefPoint,
     medulla_decision_program_types::decision::statistical::belief::BeliefSliceInputs,

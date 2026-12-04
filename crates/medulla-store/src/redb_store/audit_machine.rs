@@ -7,7 +7,7 @@
 //! states, which accept no further event.
 
 use super::audit_status::AuditStatus;
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, TransitionRefused,
 };
 
@@ -94,7 +94,7 @@ impl AuditStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::{MachineState, TransitionRefusalReason};
+    use medulla_types_contract::transition_refused::{MachineState, TransitionRefusalReason};
 
     // spec: MEDULLA-DURABLE-KERNEL-R874.12
     #[test]

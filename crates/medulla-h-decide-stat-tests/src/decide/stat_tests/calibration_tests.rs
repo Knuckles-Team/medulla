@@ -17,7 +17,7 @@ use medulla_decision_types::decision::statistical::retrieval_calibration::{
 };
 use medulla_h_decide::decide::stat_calibration::fit_isotonic;
 use medulla_persistence_records::decision_jobs::champion_calibration;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 const SCORER: &str = "rr-v1";
 const UNITS: usize = 14;

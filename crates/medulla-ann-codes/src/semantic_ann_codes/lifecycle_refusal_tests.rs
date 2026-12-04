@@ -16,7 +16,7 @@ use medulla_index_types::{
     semantic_index::SemanticSqlSourceManifestDraft,
 };
 use medulla_storage::{OwnerLayout, SEMANTIC_BINDINGS, SEMANTIC_HEADS};
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 
 use super::activation::live_transition;
 use super::door::store_file_name;

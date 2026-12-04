@@ -45,7 +45,7 @@ pub fn positive_runtime_limit_from_env<T>(variable: &str, default: T) -> T
 where
     T: std::str::FromStr + PartialOrd + Default,
 {
-    medulla_types::runtime_limit::positive_from_env(variable, default)
+    medulla_types_contract::runtime_limit::positive_from_env(variable, default)
 }
 
 /// Resolve the `GetNodes` full-dump node cap from `MEDULLA_MAX_RESPONSE_NODES`
@@ -54,7 +54,7 @@ where
 /// field. Zero, absent, and non-parsable values resolve to
 /// [`DEFAULT_MAX_RESPONSE_NODES`]; the served response bound cannot be disabled.
 pub fn max_response_nodes_from_env() -> usize {
-    medulla_types::runtime_limit::positive_from_env(
+    medulla_types_contract::runtime_limit::positive_from_env(
         "MEDULLA_MAX_RESPONSE_NODES",
         DEFAULT_MAX_RESPONSE_NODES,
     )
@@ -115,7 +115,7 @@ pub(crate) fn placement_authority_kind(
 /// [`ServerState::max_response_edges`]. Zero, absent, and non-parsable values
 /// resolve to [`DEFAULT_MAX_RESPONSE_EDGES`].
 pub fn max_response_edges_from_env() -> usize {
-    medulla_types::runtime_limit::positive_from_env(
+    medulla_types_contract::runtime_limit::positive_from_env(
         "MEDULLA_MAX_RESPONSE_EDGES",
         DEFAULT_MAX_RESPONSE_EDGES,
     )

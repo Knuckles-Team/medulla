@@ -108,7 +108,7 @@ fn every_refusal_code_has_a_vector_and_the_transition_record_names_its_fields() 
         let detail = error
             .strip_prefix("TRANSITION_REFUSED: ")
             .expect("prefixed");
-        let parsed = medulla_types::transition_refused::TransitionRefused::from_detail(detail)
+        let parsed = medulla_types_contract::transition_refused::TransitionRefused::from_detail(detail)
             .expect("the text is the refusal's own detail");
         assert_eq!(parsed.machine, vector["fields"]["machine"]);
         assert_eq!(parsed.from, vector["fields"]["from"]);

@@ -409,7 +409,7 @@ pub(super) fn response_body<T: serde::de::DeserializeOwned>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
 
     // spec: MEDULLA-FEDERATED-QUERY-R701.3
     #[test]

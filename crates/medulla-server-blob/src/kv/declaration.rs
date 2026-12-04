@@ -15,7 +15,7 @@
 use super::wire::{RowAccess, WireWrite};
 use super::*;
 use medulla_protocol_types::storage_wire::KvNamespaceClass;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use medulla_types::durability_class::DurabilityClass;
 
 /// The reserved namespace that holds one declaration row per served namespace.

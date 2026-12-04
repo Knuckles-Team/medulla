@@ -12,7 +12,7 @@
 use super::knobs::{KnobSafety, KnobSpec, KnobValue};
 use super::policy::DecisionPolicy;
 use crate::decision::record::outcome::refusal::DecisionRefusal;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Neither candidate wins by the margin, and no recency tie-break applies.
 pub const CONFLICT_UNRESOLVED: &str = "CONFLICT_UNRESOLVED";

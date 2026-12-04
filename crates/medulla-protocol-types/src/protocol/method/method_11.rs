@@ -293,7 +293,7 @@ $($variants)*
     /// tokens are per solved run; a population that solved nothing answers `abstained` with no
     /// groups, never a zero. Reads only, through the caller's graph view.
     RunMetrics {
-        request: Box<medulla_types::run_metrics::RunMetricsRequest>,
+        request: Box<medulla_types_contract::run_metrics::RunMetricsRequest>,
     },
 
     // ── Node body (MEDULLA-INGEST-WORKER-R003.21) ───────────────────────────
@@ -381,7 +381,7 @@ $($variants)*
     /// Refusals: `DASHBOARD_REVISION_CONFLICT`, `DASHBOARD_NOT_GRANTED`,
     /// `DASHBOARD_BODY_INVALID`, `DASHBOARD_PURGED`.
     DashboardAsset {
-        op: Box<medulla_types::dashboard::DashboardAssetOp>,
+        op: Box<medulla_types_contract::dashboard::DashboardAssetOp>,
     },
 
     // ── Governed actions (MEDULLA-UNIFIED-DATA-PLANE-R700.3) ───────────────
@@ -842,8 +842,8 @@ $($variants)*
     /// concept links and provenance) of the verified tenant. Needs the stored policy action
     /// `source:transcript:read`, held exactly. Tenant and graph come from verified context only.
     TranscriptRead {
-        connector: medulla_types::contract::ResourceId,
-        stream: medulla_types::contract::ResourceId,
+        connector: medulla_types_contract::contract::ResourceId,
+        stream: medulla_types_contract::contract::ResourceId,
         session_id: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         after_sequence: Option<u64>,
@@ -861,8 +861,8 @@ $($variants)*
     /// the stored policy action `source:quarantine:read`, held exactly, whatever the caller's
     /// tenant membership.
     QuarantineRead {
-        connector: medulla_types::contract::ResourceId,
-        stream: medulla_types::contract::ResourceId,
+        connector: medulla_types_contract::contract::ResourceId,
+        stream: medulla_types_contract::contract::ResourceId,
         batch_id: String,
     },
 
@@ -962,7 +962,7 @@ $($variants)*
     /// Refuses `INTROSPECT_LIMIT_INVALID` and `INTROSPECT_CURSOR_INVALID`; an unknown
     /// section is refused at decode.
     Introspect {
-        section: medulla_types::introspect::IntrospectSection,
+        section: medulla_types_contract::introspect::IntrospectSection,
         #[serde(default)]
         limit: Option<u16>,
         #[serde(default)]
@@ -974,7 +974,7 @@ $($variants)*
     /// requests, locks and last events. Scope `observe:profile` (admin class); audited. Refuses
     /// `PROFILE_BUSY`, `PROFILE_DURATION_INVALID` and `PROFILE_UNAVAILABLE`.
     Profile {
-        kind: medulla_types::introspect::ProfileKind,
+        kind: medulla_types_contract::introspect::ProfileKind,
         #[serde(default)]
         seconds: u16,
     },
@@ -1090,7 +1090,7 @@ $($variants)*
     /// (`POLICY_SOURCE_UNREVIEWED`, `POLICY_SOURCE_STALE`,
     /// `POLICY_SOURCE_DIGEST_MISMATCH`) leaves the active policy unchanged.
     PolicySourceBind {
-        request: medulla_types::policy_source::PolicySourceBind,
+        request: medulla_types_contract::policy_source::PolicySourceBind,
     },
     /// Replace the scheduler policy (MEDULLA-DURABLE-KERNEL-R076.2). Scope
     /// `scheduler:admin`. A setting that fails `SchedulerConfig::validate`
@@ -1136,12 +1136,12 @@ $($variants)*
     /// One semantic search over the caller's bookmarks, on one pinned index and graph snapshot
     /// (MEDULLA-MEDIA-VOCAB-R001.102.2). A read; nothing is committed.
     BookmarkSemanticSearch {
-        request: Box<medulla_types::bookmark_query::BookmarkSemanticSearchRequest>,
+        request: Box<medulla_types_contract::bookmark_query::BookmarkSemanticSearchRequest>,
     },
     /// The authorized relations among bookmark nodes, read at one pinned graph snapshot
     /// (MEDULLA-MEDIA-VOCAB-R001.102.3). A read; nothing is committed.
     BookmarkRelations {
-        request: Box<medulla_types::bookmark_query::BookmarkRelationsRequest>,
+        request: Box<medulla_types_contract::bookmark_query::BookmarkRelationsRequest>,
     },
         ]);
     };

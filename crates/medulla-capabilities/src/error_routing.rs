@@ -9,7 +9,7 @@ use medulla_decision_policy_types::solve::SolveErrorCode;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_statistical_types::decision::DecisionErrorCode;
 use medulla_decision_types::decision::harness_contrast::HarnessContrastErrorCode;
-use medulla_types::contract::{EngineErrorCode, ServerErrorCode, UqlCode};
+use medulla_types_contract::contract::{EngineErrorCode, ServerErrorCode, UqlCode};
 use medulla_work_types::orchestration::HarnessVocabularyErrorCode;
 
 use crate::MethodDescriptor;
@@ -3121,7 +3121,7 @@ mod tests {
         }
         assert_eq!(
             super::TRANSITION_REFUSED,
-            medulla_types::transition_refused::TRANSITION_REFUSED
+            medulla_types_contract::transition_refused::TRANSITION_REFUSED
         );
     }
 
@@ -3204,7 +3204,7 @@ mod tests {
     // spec: MEDULLA-CONTRACT-R014
     #[test]
     fn governed_refusals_are_only_routed_to_governed_changes() {
-        for code in medulla_types::contract::ServerErrorCode::ALL
+        for code in medulla_types_contract::contract::ServerErrorCode::ALL
             .iter()
             .map(|code| code.as_str())
             .filter(|code| code.starts_with("GOVERNED_"))
