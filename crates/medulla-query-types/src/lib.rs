@@ -18,6 +18,8 @@ pub mod causal_wire;
 pub mod derived_fact;
 // MEDULLA-UNIFIED-DATA-PLANE-R651.1 — document delete request and receipt.
 pub mod document_ops;
+// MEDULLA-INGEST-WORKER-R921.7 — the served explanation of one fact.
+pub mod fact_explanation;
 // MEDULLA-FEDERATED-QUERY-R086.100.1 — ordered n-ary inductive link prediction model.
 pub mod graphlearn_nary;
 // MEDULLA-FEDERATED-QUERY-R058.2.2.1 — the disclosed NL query result (executed UQL + rows).

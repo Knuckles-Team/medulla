@@ -800,6 +800,10 @@ knobs! {
     ingest_context_token_budget: u64 = "ingest.context_token_budget", U64(2_000), [100, 32_000], "words", Tunable;
     /// Ingest link minimum shared mentions.
     ingest_link_min_shared_mentions: u64 = "ingest.link_min_shared_mentions", U64(2), [1, 20], "count", Tunable;
+    /// Most shape-check rounds an `Ontology` facts batch runs before every candidate on a violating node is rejected (MEDULLA-INGEST-WORKER-R921.3).
+    ingest_admission_max_rounds: u64 = "ingest.admission_max_rounds", U64(4), [1, 16], "rounds", Tunable;
+    /// Search steps the consistency check of an `Ontology` facts batch may spend (MEDULLA-INGEST-WORKER-R921.3).
+    ingest_admission_reasoning_steps: u64 = "ingest.admission_reasoning_steps", U64(200_000), [10_000, 5_000_000], "steps", Tunable;
     /// Largest source a document reader accepts, and the base of its memory bound (MEDULLA-INGEST-WORKER-R700.2).
     ingest_reader_max_bytes: u64 = "ingest.reader_max_bytes", U64(67_108_864), [1_048_576, 268_435_456], "bytes", Tunable;
     /// Threads a document reader uses for independent page and sheet units (MEDULLA-INGEST-WORKER-R700.2).

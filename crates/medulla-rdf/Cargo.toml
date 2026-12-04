@@ -117,6 +117,7 @@ medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 

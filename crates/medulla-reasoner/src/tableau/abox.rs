@@ -181,6 +181,16 @@ pub fn abox_consistency_within(
     is_consistent_within(&parse_dl_ontology(triples), budget)
 }
 
+/// The witness of an inconsistent triple set within the budget: the least individual of the first
+/// inconsistent ABox component, `owl:Thing` for an unsatisfiable TBox, `None` when the set has a
+/// model. `Err` when the tableau needed more than `budget` steps.
+pub fn inconsistency_witness_within(
+    triples: &[Triple],
+    budget: DerivationBudget,
+) -> Result<Option<String>, BudgetExhausted> {
+    inconsistency_within(&parse_dl_ontology(triples), budget)
+}
+
 /// Every component must be consistent; stops at the first that is not (or when the
 /// budget is spent).
 pub(super) fn consistent_with(ont: &DlOntology, meter: &Rc<SearchBudget>) -> bool {

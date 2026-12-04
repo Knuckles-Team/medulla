@@ -22,6 +22,41 @@ pub fn export_triples(core: &GraphCore, graph_name: &str) -> Result<Vec<Triple>,
     Ok(out)
 }
 
+/// The triples that touch `focus` (each an RDF node id, `<iri>`): the literal and type triples of
+/// each focus node, every edge leaving it and every edge entering it. This is [`export_triples`]
+/// restricted to the neighbourhood a write reads, so its cost follows the batch, not the graph
+/// (MEDULLA-INGEST-WORKER-R921.3).
+pub fn export_focus_triples(core: &GraphCore, focus: &[String]) -> Result<Vec<Triple>, String> {
+    let mut out: Vec<Triple> = Vec::new();
+    let mut seen_edges: std::collections::BTreeSet<(String, String)> = Default::default();
+    for id in focus {
+        if let Some(props) = core.get_node_properties(id) {
+            export_node_triples(id, &props, &mut out)?;
+        }
+        let outgoing = core.get_successors(id).unwrap_or_default();
+        let incoming = core.get_predecessors(id).unwrap_or_default();
+        let pairs = outgoing
+            .into_iter()
+            .map(|other| (id.clone(), other))
+            .chain(incoming.into_iter().map(|other| (other, id.clone())));
+        for (source, target) in pairs {
+            if !seen_edges.insert((source.clone(), target.clone())) {
+                continue;
+            }
+            for blob in core.get_edge_properties(&source, &target) {
+                let Some(relationship) = medulla_types::msgpack::decode_edge_relationship(&blob)
+                else {
+                    continue;
+                };
+                if is_rdf_term(&source) && is_rdf_term(&target) {
+                    out.push(make_triple(&source, &relationship, &target)?);
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Project an off-lock [`medulla_graph_core::graph::GraphView`] snapshot to RDF triples — the
 /// snapshot twin of [`export_triples`] over the same node/edge encodings (EH-196: the
 /// data graph a query-time shape validation reads). Only resources are projected: a node

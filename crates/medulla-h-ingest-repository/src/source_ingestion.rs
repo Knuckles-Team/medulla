@@ -8,6 +8,8 @@ pub mod drift_methods;
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub mod facts;
 pub mod governance;
+#[cfg(all(feature = "redb", feature = "blob"))]
+pub mod ontology_admission;
 pub mod permissions;
 pub mod policy_candidates;
 pub mod row_version;
