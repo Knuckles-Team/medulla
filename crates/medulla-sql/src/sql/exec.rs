@@ -1222,7 +1222,13 @@ fn collect_sql_batches_with(
         if let Some(store) = &catalog.source_store {
             record_text_search_usage(store, df.logical_plan());
         }
+        let plan_schema: SchemaRef = Arc::clone(df.schema().inner());
         let mut batches = super::spill::collect_default(df, cancel).await?;
+        // A plan the optimizer proved empty (a join with an empty side) yields no batch at all,
+        // and a result with no batch has no columns; the plan's own schema names them.
+        if batches.is_empty() {
+            batches.push(arrow::record_batch::RecordBatch::new_empty(plan_schema));
+        }
         if let (true, Some(ranking)) = (explain_nearest, &nearest) {
             super::nearest::append_vector_scan(&mut batches, ranking)?;
         }
