@@ -4178,6 +4178,7 @@ components:
       - "tests/test_ci_no_repeated_checks.py"
       - "tests/test_ci_job_split.py"
       - "tests/test_local_stages_do_not_repeat.py"
+      - "tests/test_check_inputs_declared.py"
       - "tests/test_ci_full_crate_sweep_disk.py"
       - "tests/test_pages_workflow_contract.py"
       - "tests/test_normal_release_publication.py"
