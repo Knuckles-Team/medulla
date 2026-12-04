@@ -19,7 +19,9 @@ use medulla_decision_types::{
     decision::statistical::head::FeatureStandardisation,
 };
 
-use super::fixed::{add, dot, dot_strided, mul, rescale, saturate, softmax, to_q32, FRAC_BITS, ONE};
+use super::fixed::{
+    add, dot, dot_strided, mul, rescale, saturate, softmax, to_q32, FRAC_BITS, ONE,
+};
 use super::legal::{shortlist, LegalSet};
 use {
     medulla_decision_stats_records::decision::refusal::Refusal,
@@ -169,7 +171,13 @@ impl<'a> Scorer<'a> {
         let d = self.width;
         let p = self.params;
         let hidden: Vec<i64> = (0..d)
-            .map(|j| add(dot_strided(x, p.embed.as_slice(), j, d), p.embed_bias.as_slice()[j]).max(0))
+            .map(|j| {
+                add(
+                    dot_strided(x, p.embed.as_slice(), j, d),
+                    p.embed_bias.as_slice()[j],
+                )
+                .max(0)
+            })
             .collect();
         Token {
             option,

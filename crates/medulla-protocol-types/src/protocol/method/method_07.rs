@@ -701,9 +701,10 @@ mod tests {
     // spec: MEDULLA-FEDERATED-QUERY-R746.1
     #[test]
     fn sparql_dataset_fields_default_empty_and_round_trip() {
-        let old: Method =
-            serde_json::from_str(r#"{"method":"Sparql","params":{"query":"SELECT * WHERE { ?s ?p ?o }"}}"#)
-                .expect("a request without the dataset fields still decodes");
+        let old: Method = serde_json::from_str(
+            r#"{"method":"Sparql","params":{"query":"SELECT * WHERE { ?s ?p ?o }"}}"#,
+        )
+        .expect("a request without the dataset fields still decodes");
         let Method::Sparql {
             default_graph_uris,
             named_graph_uris,
