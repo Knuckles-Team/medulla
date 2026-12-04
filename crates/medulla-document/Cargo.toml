@@ -1,5 +1,6 @@
 [package]
 name = "medulla-document"
+autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
@@ -59,6 +60,11 @@ reader-ooxml = ["dep:zip", "dep:quick-xml"]
 reader-spreadsheet = ["dep:calamine"]
 reader-email = ["dep:mail-parser"]
 reader-csv = []
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
 [dev-dependencies]
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }

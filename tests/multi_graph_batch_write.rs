@@ -22,9 +22,8 @@
 // `redb`+`security` precedent in `tests/txn_recovery_key_decoupled_d_orc_50.rs`).
 #![cfg(all(feature = "server", feature = "security"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use serde_json::json;
 

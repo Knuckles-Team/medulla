@@ -1,5 +1,6 @@
 [package]
 name = "medulla-persistence"
+autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
@@ -105,6 +106,11 @@ owl = ["dep:medulla-rdf", "medulla-rdf/owl", "medulla-protocol-types/owl", "medu
 owl-dl = ["dep:medulla-rdf", "medulla-rdf/owl-dl", "medulla-server-api/owl-dl", "owl", "rdf", "server", "sparql"]
 promql = ["dep:medulla-tsdb", "medulla-tsdb/promql", "medulla-server-api/promql", "medulla-store/promql", "query", "redb", "server", "tsdb"]
 traces = ["dep:medulla-tsdb", "medulla-tsdb/traces", "medulla-server-api/traces", "medulla-store/traces", "query", "redb", "server", "tsdb"]
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
 [dev-dependencies]
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-identity-types = { path = "../medulla-identity-types", features = ["test-support"] }

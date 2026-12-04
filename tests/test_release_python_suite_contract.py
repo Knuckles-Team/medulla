@@ -206,7 +206,9 @@ def test_validation_profile_is_warmed_without_affecting_release_wheels() -> None
         profile["release"]["lto"],
         profile["release"]["codegen-units"],
     ) == (3, "thin", 1)
-    assert profile["dev"]["opt-level"] == 1
+    # MEDULLA-CONTRACT-R073.1: own crates at 0, dependencies at 1.
+    assert profile["dev"]["opt-level"] == 0
+    assert profile["dev"]["package"]["*"]["opt-level"] == 1
     builds = [
         s["run"] for s in workflow["jobs"]["python-server"]["steps"] if "run" in s
     ]
@@ -386,7 +388,9 @@ def test_offline_tools_are_subcommands_not_separate_executables() -> None:
     manifest = tomllib.loads((REPO / "Cargo.toml").read_text())
     names = {target["name"] for target in manifest["bin"]}
     assert names == {"medulla-server", "nemesis"}
-    assert manifest["package"].get("autotests", True) is True
+    # MEDULLA-CONTRACT-R074.1: one `integration` target replaces auto-discovery.
+    assert manifest["package"]["autotests"] is False
+    assert [t["name"] for t in manifest["test"]] == ["integration"]
     assert manifest.get("lib", {}).get("test", True) is True
     assert all(target.get("test", True) for target in manifest.get("test", []))
     for path in sorted((REPO / "src/offline_tools").glob("*.rs")):
@@ -589,7 +593,7 @@ COMPILER_CACHE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
         ("Test (SQLite format differential conformance)"): (
             (
                 "python3 scripts/cargo_test_rescue.py cargo test --locked -p "
-                "medulla-sqlite-format --test differential --no-fail-fast"
+                "medulla-sqlite-format --test integration differential:: --no-fail-fast"
             ),
         ),
         (
@@ -598,7 +602,8 @@ COMPILER_CACHE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
         ): (
             (
                 "python3 scripts/cargo_test_rescue.py cargo test -p medulla-jobs -p "
-                "medulla-statechart --test replay_determinism --no-fail-fast"
+                "medulla-statechart --test integration replay_determinism:: "
+                "--no-fail-fast"
             ),
         ),
     },
@@ -615,7 +620,7 @@ COMPILER_CACHE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
             (
                 "python3 scripts/cargo_test_rescue.py cargo test -p medulla-plan "
                 '--features "query,owl,text,timeseries,federation" --test '
-                "fuzz_pipelines --no-fail-fast"
+                "integration fuzz_pipelines:: --no-fail-fast"
             ),
         ),
     },
@@ -761,7 +766,7 @@ def test_sqlite_and_whisper_differential_commands_are_pinned_in_ci() -> None:
     )
     assert sqlite["run"] == (
         "python3 scripts/cargo_test_rescue.py cargo test --locked -p "
-        "medulla-sqlite-format --test differential --no-fail-fast"
+        "medulla-sqlite-format --test integration differential:: --no-fail-fast"
     )
     whisper = _step_by_name(
         workflow["jobs"]["gates-whisper"]["steps"],
@@ -769,7 +774,7 @@ def test_sqlite_and_whisper_differential_commands_are_pinned_in_ci() -> None:
     )
     assert whisper["run"] == (
         "python3 scripts/cargo_test_rescue.py cargo test --locked -p "
-        "medulla-asr-whisper --test real_transcription --no-fail-fast"
+        "medulla-asr-whisper --test integration real_transcription:: --no-fail-fast"
     )
     for job_name in ("gates", "gates-whisper"):
         job = workflow["jobs"][job_name]

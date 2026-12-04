@@ -3,7 +3,7 @@
 //! in the core system class.
 #![cfg(feature = "rdf")]
 
-mod common;
+use crate::common;
 
 use common::{has_iri, parse_all, KG, RDFS};
 

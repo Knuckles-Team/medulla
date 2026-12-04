@@ -341,14 +341,14 @@ done
 # fast local iteration loop -- never in CI or the merge queue.
 if [ "${MEDULLA_CONSTRAINED_EXTRA_TESTS:-1}" != "0" ]; then
   echo "-- extra: concurrency-sensitive integration test binaries under taskset -c $CORES --"
-  EXTRA_TESTS="pgwire_roundtrip mysql_roundtrip mssql_roundtrip advanced_crossmodal_roundtrip incremental_server_indexes txn_recovery_key_decoupled_d_orc_50 external_compute_e2e"
-  build_args=()
-  for t in $EXTRA_TESTS; do build_args+=(--test "$t"); done
-  if ! bounded_build "constrained-extra-build" cargo test --no-run -p medulla-engine --features full "${build_args[@]}"; then
+  # These modules read and write process environment: nextest runs each test in its own
+  # process, where a threaded `cargo test` of the merged `integration` binary would not.
+  EXTRA_FILTER='test(/^(pgwire_roundtrip|mysql_roundtrip|mssql_roundtrip|advanced_crossmodal_roundtrip|incremental_server_indexes|txn_recovery_key_decoupled_d_orc_50|external_compute_e2e)::/)'
+  if ! bounded_build "constrained-extra-build" cargo nextest run --no-run -p medulla-engine --features full; then
     echo "FAIL: extra-target build failed." >&2
     exit 1
   fi
-  if bounded_test "constrained-extra" taskset -c "$CORES" cargo test -p medulla-engine --features full "${build_args[@]}" --no-fail-fast; then
+  if bounded_test "constrained-extra" taskset -c "$CORES" cargo nextest run -p medulla-engine --features full -E "$EXTRA_FILTER" --no-fail-fast; then
     extra_rc=0
   else
     extra_rc=$?

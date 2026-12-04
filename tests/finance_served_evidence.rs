@@ -4,11 +4,9 @@
 //! the risk cap applied, and no sample value.
 #![cfg(all(feature = "server", feature = "security", feature = "finance"))]
 
-mod common;
-#[path = "common/span_capture.rs"]
-mod span_capture;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::span_capture;
+use crate::test_support;
 
 use medulla_protocol_types::protocol::{GraphType, Method, Response};
 use medulla_result_types::compute_result::finance::GroupInput;

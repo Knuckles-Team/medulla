@@ -2,7 +2,7 @@
 //! role declaration uses resolve in the virtual-graph core ontology.
 #![cfg(feature = "rdf")]
 
-mod common;
+use crate::common;
 
 use common::has_iri;
 use medulla_rdf::mapping::parse_turtle;

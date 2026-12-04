@@ -7,7 +7,7 @@
 //! authority row.
 #![cfg(feature = "sparql")]
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeSet;
 

@@ -5,7 +5,6 @@
 //! rows declare for the classes they ask about.
 #![cfg(feature = "sparql")]
 
-mod common;
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;

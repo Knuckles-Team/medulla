@@ -6,7 +6,7 @@
 //! 3. A noise request must never return `exact: true`.
 //! 4. An explicit `backend_id` override is honoured AND audited.
 
-mod common;
+use crate::common;
 
 use medulla_quantum_core::{
     estimate, BackendFamily, BackendId, EntanglingConnectivity, EstimateOptions, NoiseRequest,

@@ -10,8 +10,7 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_sql::sql::exec_sql;
 use serde_json::json;
 
-#[path = "common/query_rows.rs"]
-mod query_rows;
+use crate::query_rows;
 
 /// n1/n2/n3 carrying an integer `v` (10/20/30) and a string `id`.
 fn graph() -> GraphCore {

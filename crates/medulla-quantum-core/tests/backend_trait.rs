@@ -2,7 +2,7 @@
 //! (submit/poll/result/cancel/run) by a minimal in-process stub — without linking
 //! any real simulator, vendor SDK, CUDA, or MPI, which is exactly the point at Q0.
 
-mod common;
+use crate::common;
 
 use medulla_quantum_core::{
     BackendCapabilities, BackendError, BackendFamily, BackendId, JobHandle, JobStatus, Outcome,

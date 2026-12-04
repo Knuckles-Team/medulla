@@ -14,9 +14,8 @@
     feature = "decide"
 ))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_decision_outcome_types::decision::web_fetch_selection::SelectWebPagesAnswer;
 use medulla_decision_outcome_types::decision::web_fetch_selection::SelectWebPagesRequest;

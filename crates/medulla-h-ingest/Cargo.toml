@@ -2,6 +2,7 @@
 
 [package]
 name = "medulla-h-ingest"
+autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
@@ -79,6 +80,11 @@ cypher = ["medulla-kernel/cypher", "medulla-server-api/cypher", "medulla-server-
 cypher-plan = ["medulla-kernel/cypher-plan", "medulla-server-api/cypher-plan", "cypher", "medulla-h-ingest-repository/cypher-plan"]
 result-cache = ["medulla-core/result-cache", "medulla-graph-core/result-cache", "medulla-kernel/result-cache", "medulla-server-api/result-cache", "medulla-server-ops/result-cache", "medulla-h-ingest-repository/result-cache"]
 server = ["medulla-kernel/server", "medulla-server-api/server", "medulla-h-ingest-repository/server"]
+
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [dev-dependencies]
 async-trait = { version = "0.1" }

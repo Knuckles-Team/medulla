@@ -23,7 +23,7 @@
 //! silently drops dateTime lexicals.
 #![cfg(feature = "sparql")]
 
-mod common;
+use crate::common;
 
 use common::parse_all;
 use medulla_graph_core::graph::GraphCore;

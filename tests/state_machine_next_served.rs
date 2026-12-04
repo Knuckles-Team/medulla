@@ -5,9 +5,8 @@
 
 #![cfg(all(feature = "server", feature = "security", feature = "sparql"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_h_query::query::state_machine_next::next_events_sparql;
 use medulla_protocol_types::protocol::{

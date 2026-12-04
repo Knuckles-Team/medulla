@@ -3,9 +3,8 @@
 //! request boundary, over a durable engine.
 #![cfg(all(feature = "server", feature = "security", feature = "streaming"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_mutation_types::graph_change_feed::{GraphChange, GraphChangePage, GraphSnapshot};
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};

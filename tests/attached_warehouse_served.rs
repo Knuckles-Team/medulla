@@ -13,11 +13,10 @@
     feature = "security"
 ))]
 
-mod common;
+use crate::common;
 #[path = "../crates/medulla-sql-tests/tests/iceberg_lake/mod.rs"]
 mod iceberg_lake;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::test_support;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

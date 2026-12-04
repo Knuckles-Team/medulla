@@ -1,5 +1,6 @@
 [package]
 name = "medulla-observe"
+autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
@@ -30,6 +31,11 @@ serde_json = "1.0"
 tokio = { version = "1.53", features = ["rt", "sync", "time", "macros"] }
 tracing = "0.1"
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [dev-dependencies]
 criterion = { version = "0.8", default-features = false }

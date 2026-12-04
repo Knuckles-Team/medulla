@@ -8,9 +8,8 @@
 
 #![cfg(all(feature = "redb", feature = "rdf", feature = "federation"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

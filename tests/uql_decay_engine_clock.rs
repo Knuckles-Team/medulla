@@ -6,9 +6,8 @@
 // spec: MEDULLA-CQ-XSRC-R009.3
 #![cfg(all(feature = "query", feature = "redb", feature = "security"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_kernel::kernel::dispatch_support::{authoritative_now_ms, with_engine_clock_offset};
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};

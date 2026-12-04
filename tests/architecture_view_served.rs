@@ -7,9 +7,8 @@
 
 #![cfg(all(feature = "redb", feature = "mining"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
 use {

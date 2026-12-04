@@ -1,7 +1,7 @@
 //! Risk control against published reference values, exact coverage and planted
 //! (synthetic) error curves.
 
-use crate::common::{assert_close, level, rng, uniform};
+use super::common::{assert_close, level, rng, uniform};
 use medulla_numeric::detkernel::math;
 use medulla_numeric::risk::beta::{beta_interval, ln_beta};
 use medulla_numeric::risk::pooling::fit_concentration;

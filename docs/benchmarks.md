@@ -127,7 +127,7 @@ Two complementary layers fuzz the query surface:
   stable with no extra toolchain:
 
   ```sh
-  cargo test -p medulla-plan --test fuzz_pipelines
+  cargo test -p medulla-plan --test integration fuzz_pipelines::
   ```
 
 - **Unstructured, ARBITRARY bytes (nightly, out of the standard gate).** A

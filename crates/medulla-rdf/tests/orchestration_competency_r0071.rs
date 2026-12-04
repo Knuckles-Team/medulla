@@ -1,7 +1,7 @@
 //! Native ontology coverage for the Q7 agent-graph slot edge.
 #![cfg(feature = "owl")]
 
-mod common;
+use crate::common;
 
 use common::{has_iri, parse_all};
 use medulla_rdf::oxrdf::Triple;

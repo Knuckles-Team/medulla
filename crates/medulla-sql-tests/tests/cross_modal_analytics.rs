@@ -21,11 +21,9 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_sql::sql::exec_sql;
 use serde_json::json;
 
-#[path = "common/query_rows.rs"]
-mod query_rows;
+use crate::query_rows;
 
-#[path = "common/numeric_assertions.rs"]
-mod numeric_assertions;
+use crate::numeric_assertions;
 use numeric_assertions::{kmeans_labels, pca_diagonal_component};
 
 /// A 6-node graph in TWO communities, each node carrying:

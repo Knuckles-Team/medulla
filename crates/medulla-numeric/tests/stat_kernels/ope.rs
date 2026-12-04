@@ -3,7 +3,7 @@
 //! exactly), support-refusal behaviour, and a seeded-draw property check that
 //! IPS and doubly robust recover a planted policy value.
 
-use crate::common::{assert_close, categorical, rng};
+use super::common::{assert_close, categorical, rng};
 use medulla_decision_stats::{
     ope::clipped_ips, ope::doubly_robust, ope::effective_sample_size, ope::ips,
     ope::require_support, ope::snips, ope::support_report, ope::switch, ope::EssGate,

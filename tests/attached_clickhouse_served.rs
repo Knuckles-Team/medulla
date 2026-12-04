@@ -9,9 +9,8 @@
 //! the reason `clickhouse_no_cdc`, and a column the table lacks is `SCHEMA_DRIFT`.
 #![cfg(all(feature = "federation", feature = "server", feature = "security"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};

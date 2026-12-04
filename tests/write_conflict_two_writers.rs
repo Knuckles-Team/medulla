@@ -7,9 +7,8 @@
 //! `resolve_envelope_conflict` through the real served dispatch chain.
 #![cfg(all(feature = "server", feature = "security", feature = "redb"))]
 
-mod common;
-#[path = "common/test_support.rs"]
-mod test_support;
+use crate::common;
+use crate::test_support;
 
 use std::collections::BTreeMap;
 

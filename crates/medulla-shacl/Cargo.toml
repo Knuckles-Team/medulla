@@ -16,6 +16,7 @@
 # (which implies `rdf`).
 [package]
 name = "medulla-shacl"
+autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
@@ -55,5 +56,10 @@ default = []
 # into any tier aggregate (pi/node/full) — it is a capability-discovery/testing seam,
 # not a serving feature. `cargo test -p medulla-shacl --features contract` runs the suite.
 contract = ["dep:medulla-modality", "medulla-rdf/contract"]
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
 [dev-dependencies]
 serde_json = "1"
