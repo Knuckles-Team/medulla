@@ -97,7 +97,9 @@ use tokio::net::TcpListener;
 use tokio::sync::RwLock;
 
 use medulla_kvcache::{
-    BranchId, DataVersion, KvTierError, ReleaseOutcome, SharedKvBackend, SharedKvIndex, SnapshotId,
+    rendition_key, valid_session_token, AttentionReport, BranchId, DataVersion, KvPrecision,
+    KvTierError, PromoteKnobs, PromotionPlan, PromotionPredictor, ReleaseOutcome, SharedKvBackend,
+    SharedKvIndex, SnapshotId,
 };
 use medulla_server_api::http1;
 use medulla_server_api::http1::HttpMessage;
@@ -112,6 +114,9 @@ mod fork;
 /// The networked (mutation-store-backed) shared backend — the durable, fleet-shared
 /// KV-cache over the engine's live `kv.redb` (feature `kv`). See [`shared_store`].
 mod metrics;
+use metrics::RenditionEvent;
+/// The attention-promotion sub-surface: `/kv/attention/<session>`.
+mod promote;
 #[cfg(feature = "kv")]
 mod shared_store;
 #[cfg(feature = "kv")]
@@ -166,6 +171,12 @@ pub const KVCACHE_MODEL_VERSION_HEADER: &str = "x-medulla-model-version";
 /// neighbours the caller read for the block it asks for. A hit pages those of them that
 /// sit in the COLD tier up to HOT.
 pub const KVCACHE_NEIGHBORS_HEADER: &str = "x-medulla-neighbors";
+/// Request header (MEDULLA-DURABLE-KERNEL-R083.9.2): the rendition precision a block route
+/// stores, serves or probes: `raw`, `q8` or `k2v1-g128`. Absent means `raw`.
+pub const KVCACHE_PRECISION_HEADER: &str = "x-medulla-kv-precision";
+/// Request header (MEDULLA-DURABLE-KERNEL-R083.9.4): the session a rendition `PUT` is
+/// charged to. A token is 1 to 128 characters of `[A-Za-z0-9._-]`.
+pub const KVCACHE_SESSION_HEADER: &str = "x-medulla-kv-session";
 const MAX_KVCACHE_BODY_BYTES: usize = 64 * 1024 * 1024;
 const HTTP_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 
@@ -223,6 +234,11 @@ pub struct KvCacheStore {
     /// The model revision each `(model id, block hash)` was stored under
     /// (MEDULLA-DURABLE-KERNEL-R083.4), checked before any byte is served or replaced.
     model_revisions: Mutex<HashMap<(String, String), String>>,
+    /// The attention predictor and its session map (MEDULLA-DURABLE-KERNEL-R083.9.3),
+    /// held for one `observe` or one charge at a time.
+    predictor: Mutex<PromotionPredictor>,
+    /// The resolved promotion knobs (MEDULLA-DURABLE-KERNEL-R083.9.5).
+    promote_knobs: PromoteKnobs,
 }
 
 /// The model identity a request names, or the refusal for a half-stated one.
@@ -264,6 +280,16 @@ fn model_version_mismatch(stored: &str, requested: &str) -> KvResponse {
     )
 }
 
+/// Milliseconds on a monotonic clock that starts with the process: what the session map
+/// measures idleness against.
+fn now_ms() -> u64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_millis() as u64
+}
+
 impl Default for KvCacheStore {
     fn default() -> Self {
         Self::new()
@@ -278,6 +304,8 @@ impl KvCacheStore {
             #[cfg(feature = "kv")]
             durable: None,
             model_revisions: Mutex::new(HashMap::new()),
+            predictor: Mutex::new(PromotionPredictor::new()),
+            promote_knobs: PromoteKnobs::default(),
         }
     }
 
@@ -290,7 +318,86 @@ impl KvCacheStore {
             index: Mutex::new(SharedKvIndex::new()),
             durable: Some(backend),
             model_revisions: Mutex::new(HashMap::new()),
+            predictor: Mutex::new(PromotionPredictor::new()),
+            promote_knobs: PromoteKnobs::default(),
         }
+    }
+
+    /// This store with the promotion knobs the registry resolved
+    /// (MEDULLA-DURABLE-KERNEL-R083.9.5).
+    pub fn with_promote_knobs(mut self, knobs: PromoteKnobs) -> Self {
+        self.promote_knobs = knobs;
+        self
+    }
+
+    /// Plan the promotions one attention report asks for, then warm the `q8` renditions
+    /// of the blocks to promote to the HOT rung (MEDULLA-DURABLE-KERNEL-R083.9.3). The
+    /// predictor lock is held for the `observe` alone.
+    fn plan_promotion(
+        &self,
+        session: &str,
+        report: &AttentionReport,
+    ) -> Result<PromotionPlan, KvTierError> {
+        let metrics = metrics::global();
+        let started = std::time::Instant::now();
+        let observed = self.predictor.lock().unwrap().observe_with_replay(
+            session,
+            report,
+            &self.promote_knobs,
+            now_ms(),
+        );
+        let (plan, replayed) = observed?;
+        metrics.observe_plan(started.elapsed());
+        metrics.promote_event(metrics::PromoteEvent::Report, 1);
+        if replayed {
+            metrics.promote_event(metrics::PromoteEvent::Replayed, 1);
+        } else {
+            metrics.promote_event(metrics::PromoteEvent::Promoted, plan.promote.len() as u64);
+            metrics.promote_event(metrics::PromoteEvent::Demoted, plan.demote.len() as u64);
+            metrics.record_promotion(session, plan.step, plan.promote.len(), plan.demote.len());
+            #[cfg(feature = "kv")]
+            if let Some(durable) = &self.durable {
+                let ranked: Vec<String> = plan
+                    .promote
+                    .iter()
+                    .map(|hash| rendition_key(hash, KvPrecision::Q8))
+                    .collect();
+                durable.page_in_ranked(&ranked, ranked.len());
+            }
+        }
+        Ok(plan)
+    }
+
+    /// Charge `bytes` of a rendition `PUT` to `session`; a put that would pass
+    /// `kvcache.session_max_bytes` refuses (MEDULLA-DURABLE-KERNEL-R083.9.4).
+    fn charge_session(
+        &self,
+        session: &str,
+        bytes: u64,
+        model: Option<&ModelIdentity>,
+    ) -> Result<(), KvTierError> {
+        self.predictor.lock().unwrap().charge(
+            session,
+            bytes,
+            model.map(|model| (model.id.as_str(), model.version.as_str())),
+            &self.promote_knobs,
+            now_ms(),
+        )
+    }
+
+    /// Take back a charge whose put did not store.
+    fn refund_session(&self, session: &str, bytes: u64) {
+        self.predictor.lock().unwrap().refund(session, bytes);
+    }
+
+    /// End `session` and clear its tally.
+    fn end_session(&self, session: &str) -> bool {
+        self.predictor.lock().unwrap().end(session)
+    }
+
+    /// Live attention sessions.
+    fn session_count(&self) -> usize {
+        self.predictor.lock().unwrap().session_count()
     }
 
     /// The block under `hash`; a durable page-in whose digest differs from the digest
@@ -557,6 +664,8 @@ impl KvCacheStore {
                 "stale_missed": s.stale_missed,
                 "hit_rate": s.hit_rate(),
                 "policy": metrics::global().snapshot_json(),
+                "renditions": metrics::global().renditions_json(),
+                "promote": metrics::global().promote_json(self.session_count()),
             })
             .to_string();
         }
@@ -574,6 +683,8 @@ impl KvCacheStore {
             "get_misses": s.get_misses,
             "stale_retired": s.stale_retired,
             "policy": metrics::global().snapshot_json(),
+            "renditions": metrics::global().renditions_json(),
+            "promote": metrics::global().promote_json(self.session_count()),
         })
         .to_string()
     }
@@ -792,6 +903,9 @@ fn handle_authorized(store: &KvCacheStore, req: &HttpMessage) -> KvResponse {
     else {
         return KvResponse::error(ReplyStatus::NotFound, "NotFound", "unknown path");
     };
+    if let Some(route) = promote::route(&req.method, rest) {
+        return route.serve(store, req);
+    }
     match fork::route(&req.method, rest) {
         Some(route) => route.serve(store, req),
         None => block_route(rest).serve(store, req),
@@ -879,7 +993,7 @@ impl BlockRoute<'_> {
             Self::SetVersion(version) => {
                 on_write(&req.method, || set_version(store, version, &req.body))
             }
-            Self::Exists(hash) => exists(store, hash),
+            Self::Exists(hash) => exists(store, req, hash),
             Self::Block(hash) => block(store, req, hash),
         }
     }
@@ -922,33 +1036,73 @@ fn parse_topology_edges(body: &[u8]) -> Result<Option<Vec<(String, String)>>, &'
         .map_err(|_| "body must be {\"edges\": [[from, to], ...]}")
 }
 
-/// `/kv/<hash>/exists` — presence as JSON, without transferring the page.
-fn exists(store: &KvCacheStore, hash: &str) -> KvResponse {
-    if hash.is_empty() {
-        return KvResponse::error(ReplyStatus::BadRequest, "BadRequest", "empty hash");
-    }
+/// `/kv/<hash>/exists` — presence as JSON, without transferring the page. With the
+/// precision header it probes that rendition (MEDULLA-DURABLE-KERNEL-R083.9.2).
+fn exists(store: &KvCacheStore, req: &HttpMessage, hash: &str) -> KvResponse {
+    let key = match rendition_of(&req.headers, hash) {
+        Ok((_, key)) => key,
+        Err(refusal) => return refusal,
+    };
     KvResponse::json(
         ReplyStatus::Ok,
-        serde_json::json!({ "hash": hash, "exists": store.contains(hash) }).to_string(),
+        serde_json::json!({ "hash": hash, "exists": store.contains(&key) }).to_string(),
     )
 }
 
-/// `/kv/<hash>` — `GET` the page, `HEAD` its presence, `PUT` it.
-fn block(store: &KvCacheStore, req: &HttpMessage, hash: &str) -> KvResponse {
+/// The rendition a block route names: its precision (absent header means `raw`) and the
+/// store key of that rendition of `hash`. An empty hash, a hash that contains `~` and an
+/// unsupported precision token are refused (MEDULLA-DURABLE-KERNEL-R083.9.2).
+fn rendition_of(
+    headers: &HashMap<String, String>,
+    hash: &str,
+) -> Result<(KvPrecision, String), KvResponse> {
     if hash.is_empty() {
-        return KvResponse::error(ReplyStatus::BadRequest, "BadRequest", "empty hash");
+        return Err(KvResponse::error(
+            ReplyStatus::BadRequest,
+            "BadRequest",
+            "empty hash",
+        ));
     }
+    if hash.contains('~') {
+        return Err(KvResponse::error(
+            ReplyStatus::BadRequest,
+            "BadRequest",
+            "a block hash never contains '~'",
+        ));
+    }
+    let precision = match headers.get(KVCACHE_PRECISION_HEADER).map(|raw| raw.trim()) {
+        None => KvPrecision::Raw,
+        Some(token) => match KvPrecision::parse(token) {
+            Ok(precision) => precision,
+            Err(refusal) => {
+                metrics::global().rendition_event("invalid", RenditionEvent::Refused);
+                return Err(tier_refusal(refusal));
+            }
+        },
+    };
+    Ok((precision, rendition_key(hash, precision)))
+}
+
+/// `/kv/<hash>` — `GET` the page, `HEAD` its presence, `PUT` it. The precision header
+/// picks the rendition (MEDULLA-DURABLE-KERNEL-R083.9.2): the hash maps to its
+/// [`rendition_key`] once, and the key is what the rest of the path stores and reads.
+fn block(store: &KvCacheStore, req: &HttpMessage, hash: &str) -> KvResponse {
+    let (precision, key) = match rendition_of(&req.headers, hash) {
+        Ok(rendition) => rendition,
+        Err(refusal) => return refusal,
+    };
     let model = match parse_model_identity(&req.headers) {
         Ok(model) => model,
         Err(refusal) => return refusal,
     };
     if let (Some(model), "GET") = (&model, req.method.as_str()) {
-        if let Some(stored) = store.stored_revision_conflict(model, hash) {
+        if let Some(stored) = store.stored_revision_conflict(model, &key) {
             return model_version_mismatch(&stored, &model.version);
         }
     }
     match req.method.as_str() {
         "GET" => {
+            // The neighbours the request read are fetched in the same rendition.
             let neighbors: Vec<String> = req
                 .headers
                 .get(KVCACHE_NEIGHBORS_HEADER)
@@ -956,50 +1110,65 @@ fn block(store: &KvCacheStore, req: &HttpMessage, hash: &str) -> KvResponse {
                     raw.split(',')
                         .map(str::trim)
                         .filter(|hash| !hash.is_empty())
-                        .map(str::to_string)
+                        .map(|hash| rendition_key(hash, precision))
                         .collect()
                 })
                 .unwrap_or_default();
-            match store.get(hash, &neighbors) {
-                Ok(Some(bytes)) => KvResponse::bytes(ReplyStatus::Ok, bytes),
-                Ok(None) => KvResponse::error(
-                    ReplyStatus::NotFound,
-                    "NoSuchBlock",
-                    "no block under that hash",
-                ),
+            match store.get(&key, &neighbors) {
+                Ok(Some(bytes)) => {
+                    metrics::global().rendition_event(precision.as_str(), RenditionEvent::Hit);
+                    KvResponse::bytes(ReplyStatus::Ok, bytes)
+                }
+                Ok(None) => missing(precision),
                 Err(refusal) => tier_refusal(refusal),
             }
         }
-        "HEAD" => head(store, hash),
-        "PUT" => put_block(store, req, hash, model.as_ref()),
+        "HEAD" => head(store, precision, &key),
+        "PUT" => put_block(store, req, hash, precision, &key, model.as_ref()),
         _ => method_not_allowed(),
     }
 }
 
-/// The refusal a tier error answers with: its registered code and HTTP status
-/// (MEDULLA-DURABLE-KERNEL-R083.8).
-fn tier_refusal(refusal: KvTierError) -> KvResponse {
-    let status = match refusal.http_status() {
-        507 => ReplyStatus::InsufficientStorage,
-        _ => ReplyStatus::UnprocessableEntity,
-    };
-    KvResponse::error(
-        status,
-        refusal.code(),
-        "the KV-cache tier refused the block",
-    )
-}
-
-/// `HEAD /kv/<hash>` — the presence answer with the body suppressed.
-fn head(store: &KvCacheStore, hash: &str) -> KvResponse {
-    let mut response = if store.contains(hash) {
-        KvResponse::empty(ReplyStatus::Ok)
-    } else {
-        KvResponse::error(
+/// The answer for an absent block: a `raw` miss keeps the plain `NoSuchBlock`, a missing
+/// rendition of another precision is `KV_PRECISION_UNAVAILABLE`.
+fn missing(precision: KvPrecision) -> KvResponse {
+    if precision == KvPrecision::Raw {
+        return KvResponse::error(
             ReplyStatus::NotFound,
             "NoSuchBlock",
             "no block under that hash",
-        )
+        );
+    }
+    metrics::global().rendition_event(precision.as_str(), RenditionEvent::Unavailable);
+    tier_refusal(KvTierError::PrecisionUnavailable)
+}
+
+/// The refusal a tier error answers with: its registered code and HTTP status
+/// (MEDULLA-DURABLE-KERNEL-R083.8, MEDULLA-DURABLE-KERNEL-R083.9.6).
+fn tier_refusal(refusal: KvTierError) -> KvResponse {
+    let status = match refusal.http_status() {
+        400 => ReplyStatus::BadRequest,
+        404 => ReplyStatus::NotFound,
+        409 => ReplyStatus::Conflict,
+        507 => ReplyStatus::InsufficientStorage,
+        // 422: the digest check of a paged-in block.
+        _ => ReplyStatus::UnprocessableEntity,
+    };
+    let message = match refusal {
+        KvTierError::ColdWriteFailed | KvTierError::BlockDigestMismatch => {
+            "the KV-cache tier refused the block"
+        }
+        _ => "the KV-cache refused the request",
+    };
+    KvResponse::error(status, refusal.code(), message)
+}
+
+/// `HEAD /kv/<hash>` — the presence answer with the body suppressed.
+fn head(store: &KvCacheStore, precision: KvPrecision, key: &str) -> KvResponse {
+    let mut response = if store.contains(key) {
+        KvResponse::empty(ReplyStatus::Ok)
+    } else {
+        missing(precision)
     };
     response.head_only = true;
     response
@@ -1010,15 +1179,45 @@ fn head(store: &KvCacheStore, hash: &str) -> KvResponse {
 /// absent ⇒ a pure content-addressed page, never version-invalidated. `201` on a
 /// brand-new block, `200` on a dedup hit, `500` on a durable-store write failure
 /// — never a silent success.
+///
+/// `key` is the store key of the `precision` rendition of `hash`
+/// (MEDULLA-DURABLE-KERNEL-R083.9.2). A `k2v1-g128` put needs the `q8` rendition of the
+/// same hash stored first. A put that carries `x-medulla-kv-session` is charged to that
+/// session before it stores (MEDULLA-DURABLE-KERNEL-R083.9.4) and the charge is taken
+/// back when nothing was stored.
 fn put_block(
     store: &KvCacheStore,
     req: &HttpMessage,
     hash: &str,
+    precision: KvPrecision,
+    key: &str,
     model: Option<&ModelIdentity>,
 ) -> KvResponse {
+    let metrics = metrics::global();
+    let refused = |refusal: KvTierError| {
+        metrics.rendition_event(precision.as_str(), RenditionEvent::Refused);
+        tier_refusal(refusal)
+    };
     if let Some(model) = model {
-        if let Some(stored) = store.stored_revision_conflict(model, hash) {
+        if let Some(stored) = store.stored_revision_conflict(model, key) {
             return model_version_mismatch(&stored, &model.version);
+        }
+    }
+    if precision == KvPrecision::K2v1G128 && !store.contains(&rendition_key(hash, KvPrecision::Q8))
+    {
+        return refused(KvTierError::PrecisionBaseMissing);
+    }
+    let session = req
+        .headers
+        .get(KVCACHE_SESSION_HEADER)
+        .map(|raw| raw.trim().to_string());
+    let bytes = req.body.len() as u64;
+    if let Some(session) = &session {
+        if !valid_session_token(session) {
+            return refused(KvTierError::AttentionReportInvalid);
+        }
+        if let Err(refusal) = store.charge_session(session, bytes, model) {
+            return refused(refusal);
         }
     }
     let derived_at = parse_data_version(&req.headers);
@@ -1026,13 +1225,23 @@ fn put_block(
         .headers
         .get(KVCACHE_REBUILD_COST_HEADER)
         .and_then(|value| value.trim().parse::<u64>().ok());
-    let outcome = store.put_priced(hash, req.body.clone(), derived_at, rebuild_cost_ms);
+    let outcome = store.put_priced(key, req.body.clone(), derived_at, rebuild_cost_ms);
     if let (Some(model), Ok(PutStatus::Created | PutStatus::Deduplicated)) = (model, &outcome) {
-        store.bind_revision(model, hash);
+        store.bind_revision(model, key);
+    }
+    if let (Some(session), Ok(PutStatus::Refused) | Err(_)) = (&session, &outcome) {
+        store.refund_session(session, bytes);
     }
     match outcome {
-        Ok(PutStatus::Created) => KvResponse::empty(ReplyStatus::Created),
-        Ok(PutStatus::Deduplicated) => KvResponse::empty(ReplyStatus::Ok),
+        Ok(PutStatus::Created) => {
+            metrics.rendition_event(precision.as_str(), RenditionEvent::Stored);
+            metrics.rendition_stored(precision.as_str(), bytes);
+            KvResponse::empty(ReplyStatus::Created)
+        }
+        Ok(PutStatus::Deduplicated) => {
+            metrics.rendition_event(precision.as_str(), RenditionEvent::Stored);
+            KvResponse::empty(ReplyStatus::Ok)
+        }
         // Accepted, not stored: the tier policy kept the block out, and a refusal is a
         // miss for the next GET, never an error for the writer.
         Ok(PutStatus::Refused) => KvResponse::empty(ReplyStatus::Accepted),
@@ -1084,12 +1293,13 @@ pub async fn serve_with_security(
 /// (default, unchanged).
 async fn resolve_store(state: &Arc<RwLock<ServerState>>) -> std::io::Result<KvCacheStore> {
     let backend = std::env::var(KVCACHE_BACKEND_ENV).unwrap_or_default();
+    let promote = promote_knobs();
     let want_durable = matches!(
         backend.trim().to_ascii_lowercase().as_str(),
         "durable" | "shared" | "store"
     );
     if !want_durable {
-        return Ok(KvCacheStore::new());
+        return Ok(KvCacheStore::new().with_promote_knobs(promote));
     }
     #[cfg(feature = "kv")]
     {
@@ -1122,22 +1332,21 @@ async fn resolve_store(state: &Arc<RwLock<ServerState>>) -> std::io::Result<KvCa
         );
         // The block tier follows the server's loaded knobs, like the served answer cache.
         let knobs = medulla_server_api::knob_config::knobs();
-        Ok(KvCacheStore::with_durable(
-            SharedKvStoreBackend::with_tiers(
-                kv,
-                instance_id,
-                medulla_kvcache::TierPolicy {
-                    max_bytes: knobs.kvcache_answer_max_bytes,
-                    min_worth: knobs.kvcache_min_worth,
-                },
-                TierBudgets {
-                    hot_bytes: knobs.kvcache_hot_bytes,
-                    warm_bytes: knobs.kvcache_warm_bytes,
-                    cold_bytes: knobs.kvcache_cold_bytes,
-                    importance_weight: knobs.kvcache_importance_weight,
-                },
-            ),
+        Ok(KvCacheStore::with_durable(SharedKvStoreBackend::with_tiers(
+            kv,
+            instance_id,
+            medulla_kvcache::TierPolicy {
+                max_bytes: knobs.kvcache_answer_max_bytes,
+                min_worth: knobs.kvcache_min_worth,
+            },
+            TierBudgets {
+                hot_bytes: knobs.kvcache_hot_bytes,
+                warm_bytes: knobs.kvcache_warm_bytes,
+                cold_bytes: knobs.kvcache_cold_bytes,
+                importance_weight: knobs.kvcache_importance_weight,
+            },
         ))
+        .with_promote_knobs(promote))
     }
     #[cfg(not(feature = "kv"))]
     {
@@ -1146,6 +1355,24 @@ async fn resolve_store(state: &Arc<RwLock<ServerState>>) -> std::io::Result<KvCa
             std::io::ErrorKind::InvalidInput,
             "MEDULLA_KVCACHE_BACKEND=durable requires the `kv` feature",
         ))
+    }
+}
+
+/// The promotion knobs the server loaded (MEDULLA-DURABLE-KERNEL-R083.9.5). The leaf
+/// crate reads no environment variable, so the values cross here.
+fn promote_knobs() -> PromoteKnobs {
+    let knobs = medulla_server_api::knob_config::knobs();
+    let narrow = |value: u64| u32::try_from(value).unwrap_or(u32::MAX);
+    PromoteKnobs {
+        ema_alpha: knobs.kvcache_promote_ema_alpha,
+        hysteresis: knobs.kvcache_promote_hysteresis,
+        neighbor_radius: narrow(knobs.kvcache_promote_neighbor_radius),
+        sink_blocks: narrow(knobs.kvcache_promote_sink_blocks),
+        recent_blocks: narrow(knobs.kvcache_promote_recent_blocks),
+        report_max_blocks: narrow(knobs.kvcache_attention_report_max_blocks),
+        sessions_max: narrow(knobs.kvcache_attention_sessions_max),
+        session_idle_ms: knobs.kvcache_attention_session_idle_ms,
+        session_max_bytes: knobs.kvcache_session_max_bytes,
     }
 }
 
@@ -1224,11 +1451,16 @@ mod tests {
     //! guard accept/reject, and a live TCP listener round-trip.
     use super::*;
 
-    fn store() -> KvCacheStore {
+    pub(super) fn store() -> KvCacheStore {
         KvCacheStore::new()
     }
 
-    fn req(method: &str, path: &str, body: &[u8], headers: &[(&str, &str)]) -> HttpMessage {
+    pub(super) fn req(
+        method: &str,
+        path: &str,
+        body: &[u8],
+        headers: &[(&str, &str)],
+    ) -> HttpMessage {
         HttpMessage {
             method: method.to_string(),
             target: path.to_string(),
@@ -1819,5 +2051,136 @@ mod tests {
             handle_authorized(&s, &req("GET", "/kv/branch/1", b"", &[])).status,
             "400 Bad Request"
         );
+    }
+
+    fn precision(token: &'static str) -> [(&'static str, &'static str); 1] {
+        [(KVCACHE_PRECISION_HEADER, token)]
+    }
+
+    fn error_code(reply: &KvResponse) -> String {
+        serde_json::from_slice::<serde_json::Value>(&reply.body).unwrap()["error"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R083.9.2
+    #[test]
+    fn renditions_store_and_serve_by_precision_header() {
+        let s = store();
+        let raw = vec![1u8; 64];
+        let q8 = vec![2u8; 32];
+        let low = vec![3u8; 8];
+        // Each rendition is its own entry; the low-bit put needs the q8 one first.
+        assert_eq!(
+            handle_authorized(&s, &req("PUT", "/kv/blk", &raw, &[])).status,
+            "201 Created"
+        );
+        let early = handle_authorized(&s, &req("PUT", "/kv/blk", &low, &precision("k2v1-g128")));
+        assert_eq!(error_code(&early), "KV_PRECISION_BASE_MISSING");
+        assert_eq!(
+            handle_authorized(&s, &req("PUT", "/kv/blk", &q8, &precision("q8"))).status,
+            "201 Created"
+        );
+        assert_eq!(
+            handle_authorized(&s, &req("PUT", "/kv/blk", &low, &precision("k2v1-g128"))).status,
+            "201 Created"
+        );
+        // A repeat put of a rendition is a dedup hit.
+        assert_eq!(
+            handle_authorized(&s, &req("PUT", "/kv/blk", &q8, &precision("q8"))).status,
+            "200 OK"
+        );
+        // A reader gets exactly the rendition it names; an absent header means raw.
+        for (header, expect) in [(None, &raw), (Some("q8"), &q8), (Some("k2v1-g128"), &low)] {
+            let headers = header.map(precision).unwrap_or([("x-unused", "")]);
+            let reply = handle_authorized(&s, &req("GET", "/kv/blk", b"", &headers));
+            assert_eq!(reply.status, "200 OK");
+            assert_eq!(&reply.body, expect, "{header:?}");
+        }
+        let probe = handle_authorized(&s, &req("HEAD", "/kv/blk", b"", &precision("q8")));
+        assert_eq!(probe.status, "200 OK");
+        assert!(probe.head_only);
+        let exists = handle_authorized(&s, &req("GET", "/kv/blk/exists", b"", &precision("q8")));
+        assert!(String::from_utf8_lossy(&exists.body).contains("\"exists\":true"));
+        // A hash with another block's renditions only: raw misses keep NoSuchBlock, the
+        // other precisions answer KV_PRECISION_UNAVAILABLE.
+        handle_authorized(&s, &req("PUT", "/kv/only-q8", &q8, &precision("q8")));
+        let raw_miss = handle_authorized(&s, &req("GET", "/kv/only-q8", b"", &[]));
+        assert_eq!(error_code(&raw_miss), "NoSuchBlock");
+        let low_miss =
+            handle_authorized(&s, &req("GET", "/kv/only-q8", b"", &precision("k2v1-g128")));
+        assert_eq!(low_miss.status, "404 Not Found");
+        assert_eq!(error_code(&low_miss), "KV_PRECISION_UNAVAILABLE");
+        // An unknown token and a hash with '~' are 400s that store nothing.
+        let unknown = handle_authorized(&s, &req("GET", "/kv/blk", b"", &precision("q4")));
+        assert_eq!(unknown.status, "400 Bad Request");
+        assert_eq!(error_code(&unknown), "KV_PRECISION_UNSUPPORTED");
+        let tilde = handle_authorized(&s, &req("PUT", "/kv/blk~q8", b"x", &[]));
+        assert_eq!(tilde.status, "400 Bad Request");
+        // A rendition binds its model revision under its own key: another revision of
+        // the q8 rendition refuses while the raw block is still free to be written.
+        let rev = |version: &'static str| {
+            [
+                (KVCACHE_MODEL_ID_HEADER, "m"),
+                (KVCACHE_MODEL_VERSION_HEADER, version),
+                (KVCACHE_PRECISION_HEADER, "q8"),
+            ]
+        };
+        handle_authorized(&s, &req("PUT", "/kv/versioned", &q8, &rev("r1")));
+        let clash = handle_authorized(&s, &req("GET", "/kv/versioned", b"", &rev("r2")));
+        assert_eq!(error_code(&clash), "KV_MODEL_VERSION_MISMATCH");
+        let stats: serde_json::Value =
+            serde_json::from_slice(&handle_authorized(&s, &req("GET", "/kv/stats", b"", &[])).body)
+                .unwrap();
+        assert!(
+            stats["renditions"]["stored"]["q8"]["count"]
+                .as_u64()
+                .unwrap()
+                >= 2
+        );
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R083.9.4
+    #[test]
+    fn session_budget_refuses_the_put_that_would_pass_it_and_delete_resets_it() {
+        let knobs = PromoteKnobs {
+            session_max_bytes: 100,
+            ..PromoteKnobs::default()
+        };
+        let s = KvCacheStore::new().with_promote_knobs(knobs);
+        let headers = |token: &'static str| {
+            [
+                (KVCACHE_PRECISION_HEADER, "q8"),
+                (KVCACHE_SESSION_HEADER, token),
+            ]
+        };
+        let put = |hash: &str, bytes: usize, token: &'static str| {
+            handle_authorized(
+                &s,
+                &req(
+                    "PUT",
+                    &format!("/kv/{hash}"),
+                    &vec![9u8; bytes],
+                    &headers(token),
+                ),
+            )
+        };
+        assert_eq!(put("a", 60, "s1").status, "201 Created");
+        // A dedup put counts its bytes too: the session references the block.
+        assert_eq!(put("a", 30, "s1").status, "200 OK");
+        let over = put("b", 20, "s1");
+        assert_eq!(over.status, "507 Insufficient Storage");
+        assert_eq!(error_code(&over), "KV_SESSION_BUDGET_EXCEEDED");
+        // Nothing was stored by the refused put, and another session has its own tally.
+        let missing = handle_authorized(&s, &req("GET", "/kv/b", b"", &precision("q8")));
+        assert_eq!(missing.status, "404 Not Found");
+        assert_eq!(put("b", 90, "s2").status, "201 Created");
+        // Ending the session clears its tally.
+        let end = handle_authorized(&s, &req("DELETE", "/kv/attention/s1", b"", &[]));
+        assert_eq!(end.status, "204 No Content");
+        assert_eq!(put("c", 100, "s1").status, "201 Created");
+        // The tally is exact: a put of one more byte past the cap refuses.
+        assert_eq!(put("c", 1, "s1").status, "507 Insufficient Storage");
     }
 }
