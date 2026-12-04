@@ -2666,7 +2666,7 @@ panic = "unwind"
 # fast; nextest's process-per-test model does not defeat incremental caching
 # (it reuses the one already-linked binary, it just forks a process per test).
 [profile.test]
-opt-level = 1
+opt-level = 0
 debug = 0
 incremental = true
 codegen-units = 256
@@ -2680,10 +2680,27 @@ codegen-units = 256
 # inspection -- most of the size win, without making a live debugging session
 # on a plain `cargo build` blind.
 [profile.dev]
-opt-level = 1
+opt-level = 0
 debug = "line-tables-only"
 incremental = true
 codegen-units = 256
+
+# MEDULLA-CONTRACT-R073.1: medulla's own crates compile at opt-level 0 (the cheapest
+# code generation, so a one-crate change rebuilds in minutes) while every third-party
+# dependency keeps opt-level 1 and drops its debug information (no medulla test reads it,
+# and it is 22 percent of the dependency library bytes). `"*"` matches only non-workspace
+# packages, so the optimized dependency artifacts stay valid and cached, and a panic in
+# medulla code still resolves file and line. The opt-level note in the `[profile.test]`
+# comment above predates this table and describes the dependency level. A workspace crate
+# whose own tests measurably need optimization sets `[profile.test.package.<crate>]
+# opt-level = 1` with a comment naming the measured test runtime.
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+
+[profile.test.package."*"]
+opt-level = 1
+debug = false
 
 # Private portable zstd RustSec remediation candidate; do not publish this path block.
 [patch.crates-io]

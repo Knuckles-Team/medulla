@@ -305,6 +305,13 @@ repos:
     pass_filenames: false
     always_run: true
     stages: [manual]  # compiles: `cargo xtask checks` runs it in CI
+  - id: test-layout
+    name: Every workspace package declares at most one integration-test target
+    entry: cargo xtask test-layout
+    language: system
+    pass_filenames: false
+    always_run: true
+    stages: [manual]  # compiles: `cargo xtask checks` runs it in CI
   - id: workspace-hack
     name: The generated workspace-hack crate is current
     entry: cargo xtask workspace-hack
@@ -662,15 +669,15 @@ repos:
   # file I/O), so it stays manual locally; CI is the always-on backstop.
   # perf/gate-dedup (2026-08-15): the standalone `replay-determinism` hook that
   # used to live here ran `cargo nextest run -p medulla-jobs -p medulla-statechart --test
-  # replay_determinism --no-fail-fast` on every push — the same crate/test
+  # integration replay_determinism:: --no-fail-fast` on every push — the same crate/test
   # scope as release.yml's `gates` job "Test (replay-determinism —
   # medulla-jobs/medulla-statechart crash-replay proofs, DE7)" step (`cargo test -p
-  # medulla-jobs -p medulla-statechart --test replay_determinism --no-fail-fast`), which
+  # medulla-jobs -p medulla-statechart --test integration replay_determinism:: --no-fail-fast`), which
   # hosted CI executes. Same nextest-vs-cargo-test
   # harness swap as the `cargo-test` hook above, not a different test
   # selection. Removed
   # from the automatic pre-push stage. To run it standalone:
-  #   cargo nextest run -p medulla-jobs -p medulla-statechart --test replay_determinism --no-fail-fast
+  #   cargo nextest run -p medulla-jobs -p medulla-statechart --test integration replay_determinism:: --no-fail-fast
   # W0.12 — Rust dependency CVE gate: fail-closed `cargo deny check advisories`
   # against `.config/deny.toml`. The wrapper cross-validates .config/deny.toml's
   # `[advisories].ignore` list against the justified, <=90-day-expiring
