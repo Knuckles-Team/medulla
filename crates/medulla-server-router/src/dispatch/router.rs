@@ -400,6 +400,34 @@ async fn dispatch_request_method_inner(
             retargeted = Some(target.clone());
         }
     }
+    // MEDULLA-FEDERATED-QUERY-R752.1: an N-Quads or TriG body that names other graphs commits as
+    // one atomic write across those graphs, through the SPARQL update coordinator.
+    #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+    if let Method::AddTriples {
+        turtle,
+        ntriples,
+        nquads,
+        trig,
+    } = &method
+    {
+        if let Some(response) =
+            medulla_server_graph::dispatch::sparql_update::coordinated_dataset_add_triples(
+                state,
+                req.id,
+                verified_context,
+                &req.graph,
+                [
+                    turtle.as_str(),
+                    ntriples.as_str(),
+                    nquads.as_str(),
+                    trig.as_str(),
+                ],
+            )
+            .await
+        {
+            return response;
+        }
+    }
     // Every counted write names its verified principal to the durable commit it makes
     // (MEDULLA-IDENTITY-R700.7), whichever plane handles it: graph, change-envelope and
     // cross-modal commits all read the scope where they commit.

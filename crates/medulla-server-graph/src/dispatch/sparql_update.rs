@@ -1186,6 +1186,142 @@ pub async fn coordinated_rdf_graph_write(
     .await
 }
 
+/// `AddTriples` over an N-Quads or TriG dataset that names graphs other than the request graph
+/// (MEDULLA-FEDERATED-QUERY-R752.1). Returns `None` when the request is not such a write (one text
+/// field is not exactly `nquads` or `trig`, the body does not parse, or it names no other graph),
+/// so the ordinary `AddTriples` handler answers it.
+///
+/// The quads become one `INSERT DATA` update with a `GRAPH` block per named graph, and that update
+/// commits through [`coordinated_sparql_http_update`]: one atomic write across every graph it
+/// names, validated against each graph's integrity policy before any graph changes, so one
+/// refusal writes nothing. A graph the caller cannot write refuses `RDF_DATASET_GRAPH_MISMATCH`
+/// before anything is planned; a graph that does not exist is created only for `graph:admin`.
+#[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+pub async fn coordinated_dataset_add_triples(
+    state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    verified_context: &VerifiedRequestContext,
+    graph: &str,
+    texts: [&str; 4],
+) -> Option<Response> {
+    use medulla_rdf::oxrdf::{GraphName, Triple};
+    use medulla_types::contract::ServerErrorCode as Code;
+    let [_, _, nquads, trig] = texts;
+    let given = texts.iter().filter(|text| !text.trim().is_empty()).count();
+    if given != 1 || (nquads.trim().is_empty() && trig.trim().is_empty()) {
+        return None;
+    }
+    let parsed = if nquads.trim().is_empty() {
+        medulla_rdf::mapping::parse_trig(trig)
+    } else {
+        medulla_rdf::mapping::parse_nquads(nquads)
+    };
+    let quads = parsed.ok()?;
+    let mut groups: std::collections::BTreeMap<Option<String>, Vec<Triple>> =
+        std::collections::BTreeMap::new();
+    for quad in quads {
+        let key = match &quad.graph_name {
+            GraphName::DefaultGraph => None,
+            GraphName::NamedNode(name) if name.as_str() == graph => None,
+            GraphName::NamedNode(name) => Some(name.as_str().to_string()),
+            _ => return None,
+        };
+        groups.entry(key).or_default().push(Triple {
+            subject: quad.subject,
+            predicate: quad.predicate,
+            object: quad.object,
+        });
+    }
+    if groups.keys().all(Option::is_none) {
+        return None;
+    }
+    let total: usize = groups.values().map(Vec::len).sum();
+    if total > medulla_server_blob::sparql_http::RDF_BODY_MAX_TRIPLES {
+        return Some(Response::err(
+            req_id,
+            format!(
+                "{}: the body holds more than {} triples",
+                Code::RdfBodyTooLarge.as_str(),
+                medulla_server_blob::sparql_http::RDF_BODY_MAX_TRIPLES
+            ),
+        ));
+    }
+    let mismatch = || {
+        Response::err(
+            req_id,
+            format!(
+                "{}: a quad names a graph the caller cannot write",
+                Code::RdfDatasetGraphMismatch.as_str()
+            ),
+        )
+    };
+    {
+        let current = timed_read(state).await;
+        let admin = verified_context.allows_method("graph:admin", true);
+        for target in groups.keys().flatten() {
+            match current.registry.get(target) {
+                Some(entry) => {
+                    if check_graph_access(
+                        &current.isolation,
+                        Some(verified_context.agent_id()),
+                        target,
+                        entry.graph_type,
+                        entry.owner.as_deref(),
+                        entry.importing.as_deref(),
+                        AccessLevel::Write,
+                    )
+                    .is_err()
+                    {
+                        return Some(mismatch());
+                    }
+                }
+                None if !admin => return Some(mismatch()),
+                None => {}
+            }
+        }
+    }
+    let mut update = String::from("INSERT DATA {\n");
+    for (target, triples) in &groups {
+        let body = match medulla_rdf::mapping::to_ntriples(triples) {
+            Ok(body) => body,
+            Err(error) => {
+                return Some(Response::err(
+                    req_id,
+                    format!("{}: {error}", Code::RdfParseFailed.as_str()),
+                ))
+            }
+        };
+        match target {
+            None => update.push_str(&body),
+            Some(name) => update.push_str(&format!("GRAPH <{name}> {{\n{body}}}\n")),
+        }
+    }
+    update.push('}');
+    let response = coordinated_sparql_http_update(
+        state,
+        req_id,
+        Some(verified_context.agent_id()),
+        verified_context,
+        graph,
+        update,
+        None,
+    )
+    .await;
+    if response.refusal_text().is_some() {
+        return Some(response);
+    }
+    let report = medulla_query_types::rdf_report::LoadReport {
+        triples: total,
+        multivalue: 0,
+    };
+    Some(Response::ok(
+        req_id,
+        ResultPayload::of_ref::<medulla_protocol_types::result_contract::graph::AddTriples>(
+            &report,
+        ),
+    ))
+}
+
 #[cfg(all(
     feature = "sparql-http",
     not(all(feature = "redb", feature = "security"))
