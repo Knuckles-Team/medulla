@@ -109,6 +109,11 @@ The labelled requirements bind the table to rows:
 - FR-004 Heavy enrichment never blocks the native commit (`MEDULLA-REPO-INGEST-R006`, `MEDULLA-REPO-INGEST-R600.3`).
 - FR-005 Source ingestion applies envelopes idempotently with typed refusals (`MEDULLA-REPO-INGEST-R002.651.1`, `MEDULLA-REPO-INGEST-R002.653`).
 - FR-006 Documents and sessions reuse the same writer (`MEDULLA-REPO-INGEST-R652.3`, `MEDULLA-REPO-INGEST-R800.1`).
+- FR-007 A caller finds code by meaning and by structure in one query (`MEDULLA-REPO-INGEST-R803`).
+- FR-008 A change names the symbols, tests, rows and services it reaches (`MEDULLA-REPO-INGEST-R804`, `MEDULLA-REPO-INGEST-R808`).
+- FR-009 Code joins other repositories, routes, tables and images (`MEDULLA-REPO-INGEST-R805`, `MEDULLA-REPO-INGEST-R806`, `MEDULLA-REPO-INGEST-R602.7`).
+- FR-010 Edges carry the strongest evidence the producer holds (`MEDULLA-REPO-INGEST-R807`).
+- FR-011 Code reads are fast, compact and equal to a full index after a delta (`MEDULLA-REPO-INGEST-R809`, `MEDULLA-REPO-INGEST-R810`, `MEDULLA-REPO-INGEST-R006.7`).
 
 ### Success criteria
 
@@ -116,6 +121,8 @@ The labelled requirements bind the table to rows:
 - SC-002 The native commit p99 stays at most 5 s on 5,000 files (`MEDULLA-REPO-INGEST-R006`).
 - SC-003 Concurrent, stale, oversized and interrupted writes fail with stable codes and leave the graph version unchanged (`MEDULLA-REPO-INGEST-R008`).
 - SC-004 A code query reaches specification, test and release edges without another store (`MEDULLA-REPO-INGEST-R009`).
+- SC-005 The graded code questions score at least 0.9 on key-fact coverage over three languages (`MEDULLA-REPO-INGEST-R811`).
+- SC-006 `CodeContext` at depth 3 over 1,000,000 symbols has p99 at most 50 ms end to end (`MEDULLA-REPO-INGEST-R809`).
 
 ## Traceability
 
