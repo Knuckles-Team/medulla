@@ -53,6 +53,9 @@ from scanner_contract import (
 
 ROOT = Path(__file__).resolve().parent.parent
 CENSUS_ROOT = "."
+# Vendored third-party crates are not our code: the census measures src/ and crates/
+# only, and the whole-tree run would otherwise parse them (MEDULLA-CONTRACT-R012).
+OUT_OF_UNIVERSE = ["vendor"]
 PACKAGE_WORKERS = 4
 _VIOLATION = re.compile(rb"^VIOLATION:([^:]+):(.+?):(\d+):([^:]*):", re.M)
 
@@ -262,7 +265,9 @@ def main() -> int:
 
     paths = _manifest(env)
     roots = [CENSUS_ROOT, *package_roots(paths)]
-    union = union_census(kiss_bin, roots, untracked_rust_sources(), env)
+    union = union_census(
+        kiss_bin, roots, [*OUT_OF_UNIVERSE, *untracked_rust_sources()], env
+    )
 
     print(
         f"kiss census: {len(paths)} tracked Rust file(s); whole-tree run + "

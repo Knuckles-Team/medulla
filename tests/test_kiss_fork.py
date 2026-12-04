@@ -59,3 +59,40 @@ def test_installer_and_gates_probe_exactly_the_pinned_fork_rev() -> None:
     assert "require_fork_build" in census
     staged = (REPO / "scripts" / "check_kiss_staged.sh").read_text(encoding="utf-8")
     assert "scripts/kiss_fork.py" in staged
+
+
+def _load_census():
+    sys.path.insert(0, str(REPO / "scripts"))
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "medulla_check_kiss_census", REPO / "scripts/check_kiss_census.py"
+        )
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(REPO / "scripts"))
+    return module
+
+
+@pytest.mark.spec("MEDULLA-CONTRACT-R012")
+def test_the_census_universe_excludes_vendored_crates(monkeypatch) -> None:
+    """Vendored third-party crates are not parsed by the whole-tree run."""
+    census = _load_census()
+    assert "vendor" in census.OUT_OF_UNIVERSE
+    command = census.census_command("kiss", census.OUT_OF_UNIVERSE)
+    assert command[command.index("--ignore") + 1] == "vendor"
+    seen: list[list[str]] = []
+    monkeypatch.setattr(census, "_resolve_binary", lambda raw: "kiss")
+    monkeypatch.setattr(census, "_require_pinned_version", lambda b, e: None)
+    monkeypatch.setattr(census, "_manifest", lambda env: ["src/lib.rs"])
+    monkeypatch.setattr(census, "untracked_rust_sources", lambda: ["crates/x/y.rs"])
+
+    def record(binary, roots, ignored, env):
+        seen.append(ignored)
+        return set()
+
+    monkeypatch.setattr(census, "union_census", record)
+    assert census.main() == 0
+    assert seen == [["vendor", "crates/x/y.rs"]]
