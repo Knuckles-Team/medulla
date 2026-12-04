@@ -115,6 +115,8 @@ pub async fn handle_rdf_stage_chunk(
     let limits = RdfStageLimits::from_knobs();
     let principal = context.principal_persistence_id();
     let graph = graph.to_string();
+    let graph_for_audit = graph.clone();
+    let seq = chunk.seq;
     let outcome = tokio::task::spawn_blocking(move || {
         let now = now_secs();
         expire_stale(&root, now, limits.ttl_secs);
@@ -136,6 +138,10 @@ pub async fn handle_rdf_stage_chunk(
     .await;
     match outcome {
         Ok(Ok((stage_id, held))) => {
+            if let Err(error) = audit_chunk(state, context, &graph_for_audit, &stage_id, seq).await
+            {
+                return Response::err(req_id, error);
+            }
             let ack = medulla_query_types::rdf_report::RdfStageAck {
                 stage_id,
                 chunks: held.chunks,
@@ -235,10 +241,104 @@ pub async fn handle_rdf_stage_commit(
         Err(error) => return task_failed(req_id, error),
     }
     match result {
-        Ok(payload) => Response::ok(req_id, payload),
+        Ok(payload) => {
+            emit_commit_cdc(state, &commit).await;
+            Response::ok(req_id, payload)
+        }
         Err(message) => Response::err(req_id, message),
     }
 }
+
+/// One write-audit event for an accepted chunk (MEDULLA-FEDERATED-QUERY-R747.3): the chunk
+/// writes only staging, so it takes the write-audit chain of the graph and never the
+/// graph's mutation scope.
+#[cfg(all(feature = "security", feature = "redb"))]
+async fn audit_chunk(
+    state: &Arc<RwLock<ServerState>>,
+    context: &VerifiedRequestContext,
+    graph: &str,
+    stage_id: &str,
+    seq: u32,
+) -> Result<(), String> {
+    use medulla_persistence::AsRedb;
+    use medulla_store::redb_store::audit_machine::AuditEvent;
+    use medulla_store::redb_store::audit_status::AuditStatus;
+    let line = medulla_kernel::audit::audit_line(&medulla_protocol_types::protocol::Method::RdfStageChunk {
+        stage_id: stage_id.to_string(),
+        seq,
+        media_type: String::new(),
+        body: Vec::new(),
+    });
+    let Some(line) = line else { return Ok(()) };
+    let digest = hex::encode(Sha256::digest(line.as_bytes()));
+    let event = medulla_store::redb_store::OperationAuditEvent {
+        tenant: context.tenant().to_string(),
+        principal: context.principal_persistence_id(),
+        op: "rdf_stage_chunk".to_string(),
+        surface: "write".to_string(),
+        request_id: format!("rdf-stage-chunk-{}", &digest[..32]),
+        params_sha256: digest,
+        status: AuditStatus::settled(AuditEvent::Succeed),
+        audit_class: "event".to_string(),
+        subject_iri: None,
+        policy_iri: None,
+        evidence: Default::default(),
+    };
+    let chain = medulla_store::redb_store::read_audit_chain_scope(
+        &event.tenant,
+        &medulla_kernel::persist::sanitize(graph),
+    );
+    let persistence = timed_read(state).await.persistence.clone();
+    let Some(redb) = persistence.as_ref().and_then(|backend| backend.as_redb()) else {
+        return Ok(());
+    };
+    redb.audit_append(&chain, event).await.map(|_| ())
+}
+
+#[cfg(not(all(feature = "security", feature = "redb")))]
+async fn audit_chunk(
+    _state: &Arc<RwLock<ServerState>>,
+    _context: &VerifiedRequestContext,
+    _graph: &str,
+    _stage_id: &str,
+    _seq: u32,
+) -> Result<(), String> {
+    Ok(())
+}
+
+/// The CDC event of a landed staged commit (MEDULLA-FEDERATED-QUERY-R747.3): the marker
+/// event every whole-graph write emits, once the commit has landed.
+#[cfg(feature = "streaming")]
+async fn emit_commit_cdc(state: &Arc<RwLock<ServerState>>, commit: &StageCommitCall) {
+    use medulla_server_cdc::cdc::CdcStateExt;
+    let (hub, core) = {
+        let current = timed_read(state).await;
+        (
+            current.cdc_hub().cloned(),
+            current.registry.get(&commit.graph).map(|entry| entry.core.clone()),
+        )
+    };
+    let (Some(hub), Some(core)) = (hub, core) else {
+        return;
+    };
+    let method = medulla_protocol_types::protocol::Method::RdfStageCommit {
+        stage_id: commit.stage_id.clone(),
+        graph: commit.graph.clone(),
+        mode: commit.mode.clone(),
+        chunk_count: commit.chunk_count,
+        sha256: commit.sha256.clone(),
+    };
+    medulla_server_cdc::cdc::emit_for_method(
+        &hub,
+        &core,
+        &commit.graph,
+        &method,
+        medulla_server_cdc::cdc::CdcPre::Skip,
+    );
+}
+
+#[cfg(not(feature = "streaming"))]
+async fn emit_commit_cdc(_state: &Arc<RwLock<ServerState>>, _commit: &StageCommitCall) {}
 
 /// Build the new content from a sealed stage, check it and persist its delta.
 async fn commit_sealed(

@@ -241,6 +241,8 @@ fn marker_event_id(method: &Method) -> Option<&'static str> {
         Method::ApplyMutation { .. } => Some("__apply_mutation"),
         Method::ApplyMultisigMutation { .. } => Some("__apply_multisig_mutation"),
         Method::RegisterServer { .. } => Some("__register_server"),
+        #[cfg(feature = "rdf")]
+        Method::RdfStageCommit { .. } => Some("__rdf_stage_commit"),
         #[cfg(feature = "shacl")]
         Method::IcvConfigure { .. } => Some("__icv_configure"),
         #[cfg(feature = "reasoning")]

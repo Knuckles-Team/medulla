@@ -709,6 +709,9 @@ pub(crate) const MUTATION_APPLY_DURABLE_OUTBOX: &[&str] = &[
 /// `commit_ops`/`commit_crossmodal`, gateway-routed or not), so this mirror grows
 /// with the durable surface and is compared exactly below.
 pub(crate) const AUDIT_RS_AUDITED: &[&str] = &[
+    // MEDULLA-FEDERATED-QUERY-R747.3: the staged bulk RDF write names its audit lines.
+    "RdfStageChunk",
+    "RdfStageCommit",
     "AddEdge",
     "AddEmbedding",
     "AddNode",
@@ -1028,6 +1031,8 @@ pub(crate) const AUDIT_RS_AUDITED: &[&str] = &[
 /// GraphCore node/edge state; their typed results/status and audit lines are the
 /// reconciliation surfaces, so `emits_cdc: false` is deliberate.
 pub(crate) const CDC_RS_EMITS_CDC: &[&str] = &[
+    // MEDULLA-FEDERATED-QUERY-R747.3: the staged commit emits the whole-graph marker event.
+    "RdfStageCommit",
     "AddEdge",
     "AddNode",
     "ApplyChangeEnvelope",

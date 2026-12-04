@@ -965,6 +965,21 @@ pub(super) fn query_audit_line(method: &Method) -> Option<String> {
         }
         #[cfg(feature = "rdf")]
         Method::AddTriples { .. } => Some("ADD_TRIPLES".to_string()),
+        // MEDULLA-FEDERATED-QUERY-R747.3: the staged bulk RDF write.
+        #[cfg(feature = "rdf")]
+        Method::RdfStageChunk { stage_id, seq, .. } => {
+            Some(format!("RDF_STAGE_CHUNK|{stage_id}|{seq}"))
+        }
+        #[cfg(feature = "rdf")]
+        Method::RdfStageCommit {
+            stage_id,
+            graph,
+            mode,
+            chunk_count,
+            sha256,
+        } => Some(format!(
+            "RDF_STAGE_COMMIT|{stage_id}|{graph}|{mode}|{chunk_count}|{sha256}"
+        )),
         #[cfg(feature = "rdf")]
         Method::RemoveTriples { .. } => Some("REMOVE_TRIPLES".to_string()),
         #[cfg(feature = "rdf")]
