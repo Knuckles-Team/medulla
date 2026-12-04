@@ -326,8 +326,25 @@ pub fn compile_process_view(
     annotations: &[KindAnnotation],
 ) -> Result<CompiledProcess, ProcessCompilationError> {
     let graph = load_process_graph(process_iri, nodes, edges, max_nodes)?;
-    let process_revision = process_revision(&graph);
-    let workflow = compile_process(&graph, annotations)?;
+    compile_source_graph(&graph, max_nodes, annotations)
+}
+
+/// Compile a source graph that is already lowered (a stored BPMN process read back from its
+/// element nodes, MEDULLA-CQ-ORCH-R701.7), under the same node ceiling and the same
+/// every-step-has-an-outgoing-flow rule as [`compile_process_view`].
+pub fn compile_source_graph(
+    graph: &SourceGraph,
+    max_nodes: u64,
+    annotations: &[KindAnnotation],
+) -> Result<CompiledProcess, ProcessCompilationError> {
+    if graph.nodes.len() as u64 > max_nodes {
+        return Err(ProcessCompilationError::TooLarge {
+            nodes: graph.nodes.len() as u64,
+            limit: max_nodes,
+        });
+    }
+    let process_revision = process_revision(graph);
+    let workflow = compile_process(graph, annotations)?;
     let with_outgoing: BTreeSet<&str> = workflow.flows.iter().map(|f| f.source.as_str()).collect();
     for step in &workflow.steps {
         if step.kind != StepKind::End && !with_outgoing.contains(step.id.as_str()) {

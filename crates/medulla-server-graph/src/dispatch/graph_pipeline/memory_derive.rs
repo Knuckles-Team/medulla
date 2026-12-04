@@ -90,11 +90,13 @@ pub(crate) async fn fresh_memory_ids(
         return BTreeSet::new();
     };
     let id = request.record.memory_id.as_str();
+    // The memory surface stores a record under the verified tenant's carrier scope.
+    let scope = medulla_server_api::carrier::tenant_scope_of(tenant);
     let stored = entry
         .core
-        .get_node_properties(
-            &medulla_h_graph_gateway::graph_ops::memory_surface::node_id(tenant, id),
-        )
+        .get_node_properties(&medulla_h_graph_gateway::graph_ops::memory_surface::node_id(
+            &scope, id,
+        ))
         .is_some();
     if stored || request.record.speaker.is_none() {
         BTreeSet::new()
@@ -106,7 +108,9 @@ pub(crate) async fn fresh_memory_ids(
 /// Enqueue (or extend) the derive job of every key each fresh turn belongs to.
 pub(crate) async fn enqueue_derivations(request: EnqueueRequest<'_>) -> DeriveOutcome {
     let mut outcome = DeriveOutcome::default();
-    let tenant = request.verified_context.tenant().to_string();
+    // Memory records, derive payloads and the queue all key on the verified tenant's carrier
+    // scope (MEDULLA-DECISION-ENGINE-R154.1), the key the memory surface stores a turn under.
+    let tenant = medulla_server_api::carrier::tenant_scope_of(request.verified_context.tenant());
     let (core, persist_dir) = {
         let current = request.state.read().await;
         (
@@ -278,12 +282,17 @@ async fn write_payload(
     payload: &DerivePayload,
 ) -> Result<(), String> {
     let method: Method = payload_write(tenant, node_id, payload)?;
+    // The payload node is its own durable commit: it takes an attempt identity of its own so it
+    // does not consume the nonce of the turn's write that triggered it.
+    let own = request
+        .verified_context
+        .with_derived_attempt(&format!("derive-payload:{node_id}"));
     let response = Box::pin(super::dispatch_graph_op(
         request.state,
         request.graph_name,
         request.req_id,
         request.caller,
-        request.verified_context,
+        &own,
         method,
     ))
     .await;

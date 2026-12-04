@@ -982,9 +982,24 @@ impl EngineBackend {
             .column_types(graph)
             .await
             .map_err(wire_err_to_pg)?;
+        // A statement over a user table types its parameters from that table's own columns,
+        // `id` included; the node property map only covers the schema-on-read graph.
+        let table_columns = match medulla_sql_lang::sql::classify::param_statement_table(sql) {
+            Some(table) => self.session.user_table_column_types(&table).await,
+            None => None,
+        };
         let mut out = Vec::with_capacity(sites.len());
         for site in sites {
-            out.push(pg_type(param_site_pg_col_type(site, &cols)));
+            let column = match &site {
+                medulla_sql_lang::sql::classify::ParamSite::IdColumn => Some("id".to_string()),
+                medulla_sql_lang::sql::classify::ParamSite::Column(name) => Some(name.clone()),
+                medulla_sql_lang::sql::classify::ParamSite::Literal(_) => None,
+            };
+            let typed = column
+                .and_then(|name| table_columns.as_ref().and_then(|map| map.get(&name).copied()));
+            out.push(pg_type(
+                typed.unwrap_or_else(|| param_site_pg_col_type(site, &cols)),
+            ));
         }
         Ok(out)
     }

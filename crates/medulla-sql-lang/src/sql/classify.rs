@@ -1150,6 +1150,31 @@ pub fn infer_param_sites(sql: &str) -> Result<Vec<ParamSite>, String> {
     Ok(dense_param_sites(sites))
 }
 
+/// The one table a single-table `SELECT ... FROM t` or `UPDATE t ...` statement reads or writes;
+/// `None` for any other shape (a join, a subquery, a statement without a table). The wire uses it
+/// to type a parameter from the user table's own column rather than the node property map.
+pub fn param_statement_table(sql: &str) -> Option<String> {
+    let stmts = Parser::parse_sql(&PostgreSqlDialect {}, sql).ok()?;
+    let [stmt] = stmts.as_slice() else {
+        return None;
+    };
+    let from = match stmt {
+        Statement::Query(q) => match q.body.as_ref() {
+            SetExpr::Select(select) => match select.from.as_slice() {
+                [only] if only.joins.is_empty() => &only.relation,
+                _ => return None,
+            },
+            _ => return None,
+        },
+        Statement::Update(update) if update.table.joins.is_empty() => &update.table.relation,
+        _ => return None,
+    };
+    match from {
+        TableFactor::Table { name, .. } => Some(last_ident(name)),
+        _ => None,
+    }
+}
+
 /// Record the site of a `$N` whose VALUE is `expr` set/inserted into `column`.
 fn record_value_site(
     column: &str,

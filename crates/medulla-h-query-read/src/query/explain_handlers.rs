@@ -648,12 +648,29 @@ pub async fn handle_causal_verify(
 ) -> Result<Response, Method> {
     let req_id = ctx.req_id;
     let nrmse_max = medulla_work_types::scheduler_config::reasoning_knobs().causal_nrmse_max;
+    // MEDULLA-FEDERATED-QUERY-R608.5: the evidence counts of the fit ride the span.
+    let span = tracing::info_span!(
+        "medulla.reasoning.causal_verify",
+        variables = variables.len(),
+        observations = observations.len(),
+        over_limit = tracing::field::Empty,
+    );
     let resp = match compute_off_lock(req_id, move || {
         causal_verify_wire(&variables, &observations, nrmse_max)
     })
     .await
     {
-        Ok(Ok(verdict)) => result_response::<query_results::CausalVerify>(req_id, &verdict),
+        Ok(Ok(verdict)) => {
+            span.record(
+                "over_limit",
+                verdict
+                    .per_variable
+                    .iter()
+                    .filter(|fit| fit.nrmse > fit.limit)
+                    .count(),
+            );
+            result_response::<query_results::CausalVerify>(req_id, &verdict)
+        }
         Ok(Err(msg)) => Response::err(
             req_id,
             medulla_protocol_types::error_registry::classify_refusal(

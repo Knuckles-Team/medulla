@@ -333,6 +333,51 @@ fn stored_model_mutations(
     Ok((version_scope(model_iri, version), out))
 }
 
+/// The source graph of the BPMN process `process_iri` (`process:<model_iri>:v<n>:<element>`),
+/// lowered from the element nodes of the stored model version that records it. `None` when no
+/// model of the caller's tenant records the process, so the caller compiles the graph's own
+/// `hasStep` view instead.
+pub fn stored_bpmn_source_graph(
+    core: &GraphCore,
+    tenant: &str,
+    process_iri: &str,
+) -> Result<Option<medulla_types::process_import::SourceGraph>, String> {
+    let model = core
+        .get_nodes_by_label("ProcessModel", 0)
+        .into_iter()
+        .filter_map(|(_, blob)| medulla_types::msgpack::decode_property_object(&blob).ok())
+        .find(|properties| {
+            let text = |key: &str| properties.get(key).and_then(serde_json::Value::as_str);
+            text("format") == Some("bpmn20")
+                && text("tenant_id").is_none_or(|owner| owner == tenant)
+                && recorded_elements(properties)
+                    .iter()
+                    .any(|element| element == process_iri)
+        });
+    let Some(model) = model else {
+        return Ok(None);
+    };
+    let model_iri = model
+        .get("modelIri")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default();
+    let version = model
+        .get("version")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|version| u32::try_from(version).ok());
+    let (scope, stored) = stored_model_mutations(
+        core,
+        tenant,
+        model_iri,
+        ProcessDocumentFormat::Bpmn20,
+        version,
+    )?;
+    let document = bpmn_document(&stored, &scope).map_err(|error| exchange_refusal(&error))?;
+    medulla_core::process_exchange::bpmn_lower::bpmn_source_graph(&document)
+        .map(Some)
+        .map_err(|error| refuse(error.code(), &error))
+}
+
 /// Answer one document export, writing nothing.
 pub fn export_document(
     core: &GraphCore,

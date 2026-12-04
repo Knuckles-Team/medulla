@@ -5020,6 +5020,34 @@ impl WireSession {
         Ok(map)
     }
 
+    /// The wire types of the columns of the user table `table`, for typing a prepared statement's
+    /// parameters; `None` when the table does not exist or the caller cannot read the catalog.
+    /// Only the scalar kinds that map one to one to a wire type are listed.
+    pub async fn user_table_column_types(
+        &self,
+        table: &str,
+    ) -> Option<std::collections::HashMap<String, PgColType>> {
+        use medulla_tables::schema::ColumnType;
+        let store = self.user_table_store().await.ok()?;
+        let schema = store.get_schema(table).ok()??;
+        Some(
+            schema
+                .columns()
+                .iter()
+                .filter_map(|column| {
+                    let ty = match column.ty {
+                        ColumnType::Int | ColumnType::BigInt => PgColType::Int8,
+                        ColumnType::Float | ColumnType::Double => PgColType::Float8,
+                        ColumnType::Bool => PgColType::Bool,
+                        ColumnType::Text => PgColType::Text,
+                        _ => return None,
+                    };
+                    Some((column.name.clone(), ty))
+                })
+                .collect(),
+        )
+    }
+
     // ── pgwire CROSS-MODAL transaction seam (CONCEPT:MEDULLA-KG.txn.isolation-ryow-begin-set) ──────────────────────
     // The PGWIRE TEXT entrypoint for the MEDULLA-359..363 in-txn cross-modal seam. These
     // recognize the cross-modal verbs (`UQL …`, `SET EMBEDDING FOR …`, `INSERT INTO

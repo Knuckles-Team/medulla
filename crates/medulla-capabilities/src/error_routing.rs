@@ -429,6 +429,13 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // registration; a warehouse read refuses a kind the engine does not serve, an unreadable
     // source, a drifted schema and a denied file with these typed codes.
     ("RegisterForeignSource", &["DUCKDB_FILE_DENIED"]),
+    // MEDULLA-UNIFIED-DATA-PLANE-R031.2: a per-source quota outside its bounds is refused at
+    // registration; MEDULLA-UNIFIED-DATA-PLANE-R017.2.2: a source kind without change capture
+    // refuses a capture request with its capability code.
+    (
+        "RegisterForeignSource",
+        &["SOURCE_QUOTA_INVALID", "CAPABILITY_UNSUPPORTED"],
+    ),
     (
         "QueryForeignColumns",
         &[
@@ -2647,6 +2654,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-FEDERATED-QUERY-R733: the GROUP stage refusals.
     ("Uql", &["UQL_GROUP_LIMIT", "UQL_UNKNOWN_FIELD"]),
     ("UnifiedQuery", &["UQL_GROUP_LIMIT", "UQL_UNKNOWN_FIELD"]),
+    // MEDULLA-UNIFIED-DATA-PLANE-R031.2: a source past its own quota or failing refuses for that source only.
+    ("UnifiedQuery", &["SOURCE_QUOTA_EXCEEDED", "SOURCE_UNAVAILABLE"]),
     // MEDULLA-FEDERATED-QUERY-R731: an interactive query past its node budget.
     ("UnifiedQuery", &["QUERY_BUDGET_EXCEEDED"]),
     // MEDULLA-FEDERATED-QUERY-R734: the ORDER and SKIP stage refusals.

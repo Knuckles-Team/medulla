@@ -240,18 +240,28 @@ pub fn admit_compile(
             format!("the process annotations are unreadable: {error}"),
         )
     })?;
-    let (nodes, edges) = read_view(core, tenant);
+    let max_nodes = knobs().scheduler_process_compile_max_nodes;
+    // A process an imported BPMN document wrote is read back from its model's element nodes and
+    // lowered; every other process is the `hasStep` / `handsOffTo` view of the graph.
+    let compiled = match super::process_document::stored_bpmn_source_graph(
+        core,
+        tenant,
+        process_iri,
+    )? {
+        Some(graph) => medulla_core::process_compile::compile_source_graph(
+            &graph,
+            max_nodes,
+            annotations,
+        ),
+        None => {
+            let (nodes, edges) = read_view(core, tenant);
+            compile_process_view(process_iri, &nodes, &edges, max_nodes, annotations)
+        }
+    };
     let CompiledProcess {
         workflow,
         process_revision,
-    } = compile_process_view(
-        process_iri,
-        &nodes,
-        &edges,
-        knobs().scheduler_process_compile_max_nodes,
-        annotations,
-    )
-    .map_err(|error| compile_refusal(&error))?;
+    } = compiled.map_err(|error| compile_refusal(&error))?;
     let stored = check_version(core, process_iri, expected_version)?;
     let version = stored + 1;
     let workflow_id = workflow_node_id(process_iri, version);

@@ -372,6 +372,24 @@ impl VerifiedRequestContext {
         self.wire_nonce
     }
 
+    /// This context under its own attempt identity for one engine-internal durable commit that
+    /// follows the caller's write. The replay ledger refuses a second commit under one nonce
+    /// (`REPLAY_NONCE_CONSUMED`), so the follow-up derives a nonce and an idempotency key from the
+    /// caller's and `purpose`: distinct from the caller's and from every other purpose, and
+    /// deterministic, so a retried request derives the same identity.
+    pub fn with_derived_attempt(&self, purpose: &str) -> Self {
+        use sha2::{Digest, Sha256};
+        let mut derived = self.clone();
+        derived.idempotency_key = format!("{}#{purpose}", self.idempotency_key);
+        derived.wire_nonce = self.wire_nonce.map(|nonce| {
+            let mut hasher = Sha256::new();
+            hasher.update(nonce.as_bytes());
+            hasher.update(purpose.as_bytes());
+            Nonce::from_bytes(hasher.finalize().into())
+        });
+        derived
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub fn verified_for_test(agent_id: &str) -> Self {
         Self::verified_for_test_in_tenant(agent_id, "tenant-shared")

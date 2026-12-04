@@ -1869,6 +1869,9 @@ pub(crate) async fn register_system_catalogs(
         None,
     )));
     ctx.register_udf(ScalarUDF::from(ConstTextUdf::new("pg_get_expr", Some(""))));
+    // MEDULLA-DURABLE-KERNEL-R035.2: `pg_dump` opens with `SELECT pg_catalog.set_config('search_path',
+    // '', false)`. The engine has one visible schema, so the call answers the empty path it set.
+    ctx.register_udf(ScalarUDF::from(ConstTextUdf::new("set_config", Some(""))));
     ctx.register_udf(ScalarUDF::from(ConstTextUdf::new(
         "pg_get_userbyid",
         Some("epistemic"),
