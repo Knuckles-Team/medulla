@@ -40,6 +40,8 @@ pub async fn commit_asset(
         Method::AddTriples {
             turtle: String::new(),
             ntriples: medulla_catalog::emit::to_ntriples(&triples),
+            nquads: String::new(),
+            trig: String::new(),
         },
     )
     .await;

@@ -15460,23 +15460,38 @@ class RdfClient:
         self,
         turtle: str | None = None,
         ntriples: str | None = None,
+        nquads: str | None = None,
+        trig: str | None = None,
     ) -> dict[str, int]:
-        """Parse Turtle OR N-Triples (exactly one) into the connection's graph.
+        """Parse Turtle, N-Triples, N-Quads OR TriG (exactly one) into the connection's
+        graph.
+
+        N-Quads and TriG may name the default graph or the connection's own graph;
+        a quad that names another graph refuses the whole body with
+        ``RDF_DATASET_GRAPH_MISMATCH`` and writes nothing.
 
         Returns a ``LoadReport`` dict ``{triples, multivalue, dropped_multivalue}``.
         ``dropped_multivalue`` is non-zero only when a multi-valued literal predicate
         was seen AND the server has no lossless quad store (no persist dir) — the
         extras beyond the first value are then reported, never silently lost.
         """
-        if (turtle is None) == (ntriples is None):
+        given = {
+            "turtle": turtle,
+            "ntriples": ntriples,
+            "nquads": nquads,
+            "trig": trig,
+        }
+        if sum(value is not None for value in given.values()) != 1:
             raise ValueError(
-                "add_triples: provide exactly one of `turtle` or `ntriples`"
+                "add_triples: provide exactly one of `turtle`, `ntriples`, "
+                "`nquads` or `trig`"
             )
-        return (
-            await _gen.graph.send_add_triples(
-                self._client, {"turtle": turtle or "", "ntriples": ntriples or ""}
-            )
-        ).payload
+        params = {"turtle": turtle or "", "ntriples": ntriples or ""}
+        if nquads is not None:
+            params["nquads"] = nquads
+        if trig is not None:
+            params["trig"] = trig
+        return (await _gen.graph.send_add_triples(self._client, params)).payload
 
     async def add_triples_chunked(
         self,

@@ -86,6 +86,13 @@ $($variants)*
         /// N-Triples document (empty ⇒ use `turtle`).
         #[serde(default)]
         ntriples: String,
+        /// N-Quads document; every quad names the default graph or the request graph
+        /// (MEDULLA-FEDERATED-QUERY-R752.1). Exactly one of the four text fields is non-empty.
+        #[serde(default)]
+        nquads: String,
+        /// TriG document, under the same rule as `nquads`.
+        #[serde(default)]
+        trig: String,
     },
 
     /// Serialize the request's graph back OUT to RDF as N-Triples (CONCEPT:MEDULLA-KG.ontology.kg-native-rdf-sparql).

@@ -144,8 +144,16 @@ pub(crate) fn statement_text(method: &Method) -> Option<Vec<&str>> {
         | Method::Sql { query, .. }
         | Method::CypherQuery { query, .. } => Some(vec![query.as_str()]),
         Method::AddTriples {
-            turtle, ntriples, ..
-        } => Some(vec![turtle.as_str(), ntriples.as_str()]),
+            turtle,
+            ntriples,
+            nquads,
+            trig,
+        } => Some(vec![
+            turtle.as_str(),
+            ntriples.as_str(),
+            nquads.as_str(),
+            trig.as_str(),
+        ]),
         _ => None,
     }
 }

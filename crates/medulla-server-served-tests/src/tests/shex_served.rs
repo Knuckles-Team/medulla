@@ -88,6 +88,8 @@ async fn inline_and_live_data_selection() {
     let live_seed = Method::AddTriples {
         turtle: LIVE_OTHER_GRAPH.into(),
         ntriples: String::new(),
+        nquads: String::new(),
+        trig: String::new(),
     };
     assert_ok(&dispatch_on_heap(&state, request(1, "__commons__", None, live_seed)).await);
 

@@ -168,9 +168,9 @@ async fn commit_rdf_gateway(ctx: GatewayRouteCtx<'_>, method: Method) -> Respons
                 // registers the catalog stored queries in the same staged graph.
                 #[cfg(feature = "query")]
                 let seed_core = match &method_apply {
-                    Method::AddTriples { turtle, ntriples }
-                        if medulla_h_sparql::rdf::carries_catalog_asset(turtle, ntriples) =>
-                    {
+                    Method::AddTriples {
+                        turtle, ntriples, ..
+                    } if medulla_h_sparql::rdf::carries_catalog_asset(turtle, ntriples) => {
                         Some(staged_core.clone())
                     }
                     _ => None,

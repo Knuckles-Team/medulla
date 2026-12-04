@@ -1,0 +1,108 @@
+"""MEDULLA-FEDERATED-QUERY-R752.2 served proof: one TriG body fills two graphs.
+
+One TriG document names graphs A and B and is sent through `add_triples(trig=...)`;
+each graph is read back with `Method::Sparql` `named_graph_uris`. An N-Quads body with a
+quad in a graph the caller cannot write refuses as a whole and both graphs stay as
+they were.
+"""
+
+from __future__ import annotations
+
+import os
+import uuid
+
+import pytest
+from _sparql_solutions import solution_values
+from conftest import TEST_AGENT_ID, TEST_SIGNER_KEY, request_context
+
+from medulla.client import EngineResponseError, MedullaClient, SyncMedullaClient
+
+EX = "http://example.test/"
+SHAPES = """
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+<urn:shape:none> a sh:NodeShape ; sh:targetClass <urn:none> .
+"""
+
+
+async def _connect(graph: str, **context: object) -> MedullaClient:
+    return await MedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        graph_name=graph,
+        verified_context=request_context(**context),
+    )
+
+
+def _grant_write(agent_id: str, graphs: list[str]) -> None:
+    """Register `agent_id` with read and write on exactly `graphs`."""
+    system = SyncMedullaClient.connect(
+        socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+        verified_context=request_context(),
+    )
+    try:
+        roles = []
+        for graph in graphs:
+            role = f"graph-access:{graph}"
+            system.rbac.add_role(role)
+            for action in ("Read", "Write"):
+                system.rbac.add_grant(role, {"Graph": graph}, action)
+            roles.append(role)
+        system.consensus.register_identity(
+            agent_id,
+            "Agent",
+            [],
+            roles,
+            signer_id=TEST_AGENT_ID,
+            signer_key=TEST_SIGNER_KEY,
+        )
+    finally:
+        system.close()
+
+
+async def _objects(client: MedullaClient, graph: str) -> list[str]:
+    rows = solution_values(
+        await client.rdf.sparql(
+            f"SELECT ?o WHERE {{ GRAPH <{graph}> {{ ?s <{EX}p> ?o }} }}",
+            named_graph_uris=[graph],
+        )
+    )
+    return sorted(row["o"] for row in rows)
+
+
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R752")
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R752.2")
+@pytest.mark.asyncio
+async def test_nquads_and_trig_split_into_their_graphs() -> None:
+    """Verifies MEDULLA-FEDERATED-QUERY-R752.2: both graphs hold exactly their
+    triples; the refused body changes nothing."""
+    run = uuid.uuid4().hex[:8]
+    graph_a, graph_b, graph_c = (f"{EX}g/{run}/{name}" for name in "abc")
+    writer = f"dataset-writer-{run}"
+    _grant_write(writer, [graph_a, graph_b])
+
+    client = await _connect(graph_a, agent_id=writer)
+    try:
+        for graph in (graph_a, graph_b):
+            target = await _connect(graph, agent_id=writer)
+            try:
+                await target.rdf.icv_configure(SHAPES)
+            finally:
+                await target.close()
+        trig = (
+            f"<{graph_a}> {{ <{EX}s1> <{EX}p> <{EX}oa> . }}\n"
+            f"<{graph_b}> {{ <{EX}s2> <{EX}p> <{EX}ob> . }}\n"
+        )
+        await client.rdf.add_triples(trig=trig)
+        assert await _objects(client, graph_a) == [f"<{EX}oa>"]
+        assert await _objects(client, graph_b) == [f"<{EX}ob>"]
+
+        # A quad in a graph the caller cannot write refuses the whole body.
+        nquads = (
+            f"<{EX}s3> <{EX}p> <{EX}oa2> <{graph_a}> .\n"
+            f"<{EX}s4> <{EX}p> <{EX}oc> <{graph_c}> .\n"
+        )
+        with pytest.raises(EngineResponseError, match="RDF_DATASET_GRAPH_MISMATCH"):
+            await client.rdf.add_triples(nquads=nquads)
+        assert await _objects(client, graph_a) == [f"<{EX}oa>"]
+        assert await _objects(client, graph_b) == [f"<{EX}ob>"]
+    finally:
+        await client.close()

@@ -205,8 +205,13 @@ pub fn apply(
         // multi-valued literal extras are embedded in the node blob, so this one
         // replay reconstructs the lossless dataset without a second authority.
         #[cfg(feature = "rdf")]
-        Method::AddTriples { turtle, ntriples } => {
-            if let Ok(triples) = parse_replayed_triples(turtle, ntriples) {
+        Method::AddTriples {
+            turtle,
+            ntriples,
+            nquads,
+            trig,
+        } => {
+            if let Ok(triples) = parse_replayed_dataset(turtle, ntriples, nquads, trig) {
                 let mut iris = medulla_rdf::mapping::IriStore::default();
                 // Rebuild the canonical property-graph RDF projection.
                 let _ = medulla_rdf::mapping::load_triples(core, &mut iris, "", triples);
@@ -280,6 +285,33 @@ fn parse_replayed_triples(
     } else {
         Ok(Vec::new())
     }
+}
+
+/// The replayed triples of an `AddTriples`: the Turtle or N-Triples text, or the triples of the
+/// N-Quads or TriG text (the live handler admitted only quads of the request graph, so
+/// replay reads each quad as a triple of that graph).
+#[cfg(feature = "rdf")]
+fn parse_replayed_dataset(
+    turtle: &str,
+    ntriples: &str,
+    nquads: &str,
+    trig: &str,
+) -> Result<Vec<medulla_rdf::oxrdf::Triple>, String> {
+    let quads = if !nquads.trim().is_empty() {
+        medulla_rdf::mapping::parse_nquads(nquads)?
+    } else if !trig.trim().is_empty() {
+        medulla_rdf::mapping::parse_trig(trig)?
+    } else {
+        return parse_replayed_triples(turtle, ntriples);
+    };
+    Ok(quads
+        .into_iter()
+        .map(|quad| medulla_rdf::oxrdf::Triple {
+            subject: quad.subject,
+            predicate: quad.predicate,
+            object: quad.object,
+        })
+        .collect())
 }
 
 /// EH-323 regression coverage: `DropNamedGraph` is a zero-field, wire-unconditional

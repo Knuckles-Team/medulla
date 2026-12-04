@@ -115,7 +115,12 @@ async fn try_handle_rdf(
     method: &Method,
 ) -> Option<Response> {
     match method {
-        Method::AddTriples { turtle, ntriples } => Some(
+        Method::AddTriples {
+            turtle,
+            ntriples,
+            nquads,
+            trig,
+        } => Some(
             super::triples::handle_add_triples(
                 req_id,
                 graph_name,
@@ -123,6 +128,8 @@ async fn try_handle_rdf(
                 read_authority,
                 turtle.clone(),
                 ntriples.clone(),
+                nquads.clone(),
+                trig.clone(),
             )
             .await,
         ),
