@@ -6,7 +6,7 @@
 //! transition/result/outbox before refreshing the in-memory graph projection.
 
 #[cfg(feature = "redb")]
-use medulla_persistence::AsRedb;
+use medulla_persistence_object_store_backend::AsRedb;
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;

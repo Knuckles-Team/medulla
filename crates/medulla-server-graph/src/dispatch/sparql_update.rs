@@ -4,7 +4,7 @@ use crate::dispatch::shared::timed_read;
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 use crate::dispatch::*;
 #[cfg(feature = "redb")]
-use medulla_persistence::AsRedb;
+use medulla_persistence_object_store_backend::AsRedb;
 
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 const MAX_PRIVATE_COORDINATOR_PLAN_BYTES: usize = 256 * 1024 * 1024;
@@ -1606,7 +1606,7 @@ mod coordinator_restart_tests {
 #[cfg(all(test, feature = "redb", feature = "security", feature = "sparql-http"))]
 mod tests {
     use super::*;
-    use medulla_persistence::AsRedb;
+    use medulla_persistence_object_store_backend::AsRedb;
     use medulla_protocol_types::protocol::GraphType;
     use medulla_protocol_types::result_contract::transactions::SparqlUpdateReport;
 

@@ -16,7 +16,7 @@
 //! concurrent issue must not supply an unapproved kind after this lookup.
 
 #[cfg(feature = "redb")]
-use medulla_persistence::AsRedb;
+use medulla_persistence_object_store_backend::AsRedb;
 use std::sync::OnceLock;
 
 use medulla_work_types_orchestration::control_lease::ControlLeaseKindPolicy;

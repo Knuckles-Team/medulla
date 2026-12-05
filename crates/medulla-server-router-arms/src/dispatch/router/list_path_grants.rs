@@ -18,7 +18,7 @@ pub struct ListPathGrantsFields {
 #[cfg(feature = "redb")]
 mod served {
     use super::*;
-    use medulla_persistence::branch_registry_store::shared_branch_registry;
+    use medulla_persistence_object_store_backend::branch_registry_store::shared_branch_registry;
     use medulla_source_types_machine::source_path_grant::{PathGrantList, PathGrantRefusal};
 
     /// Whether `verified` may read the grants of `principal`: its own always, anyone

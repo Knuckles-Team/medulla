@@ -1241,3 +1241,66 @@ def test_medulla_h_jobs_executor_quality_split_is_within_budget() -> None:
     assert "medulla-h-jobs-executor-quality/redb" in origin_manifest["features"]["redb"]
     assert "medulla-h-jobs-executor-quality/shacl" in origin_manifest["features"]["shacl"]
     assert "medulla-h-jobs-executor-quality/federation-sql" in origin_manifest["features"]["federation-sql"]
+
+
+def test_medulla_persistence_object_store_backend_split_is_within_budget() -> None:
+    """The medulla-persistence split: moved partition in medulla-persistence-object-store-backend (9716 lines incl. its lib.rs, within the 15,000-line budget); origin keeps 13624 lines, honestly recorded and not asserted. Hard cutover, no re-exports."""
+    new = REPO / "crates" / "medulla-persistence-object-store-backend"
+    origin = REPO / "crates" / "medulla-persistence"
+    new_lines = _rust_lines("medulla-persistence-object-store-backend")
+    assert 0 < new_lines <= 15_000, f"medulla-persistence-object-store-backend holds 9716 lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'name = "medulla-persistence-object-store-backend"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-persistence" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_persistence::" not in source.read_text(), source
+    assert not (origin / "src" / "branch_registry_store.rs").exists(), "branch_registry_store"
+    assert (new / "src" / "branch_registry_store.rs").exists(), "branch_registry_store"
+    assert not (origin / "src" / "cluster_hierarchy_store.rs").exists(), "cluster_hierarchy_store"
+    assert (new / "src" / "cluster_hierarchy_store.rs").exists(), "cluster_hierarchy_store"
+    assert not (origin / "src" / "cold_offload.rs").exists(), "cold_offload"
+    assert (new / "src" / "cold_offload.rs").exists(), "cold_offload"
+    assert not (origin / "src" / "cost.rs").exists(), "cost"
+    assert (new / "src" / "cost.rs").exists(), "cost"
+    assert not (origin / "src" / "node_info_store.rs").exists(), "node_info_store"
+    assert (new / "src" / "node_info_store.rs").exists(), "node_info_store"
+    assert not (origin / "src" / "object_store_backend.rs").exists(), "object_store_backend"
+    assert (new / "src" / "object_store_backend.rs").exists(), "object_store_backend"
+    assert not (origin / "src" / "read_through.rs").exists(), "read_through"
+    assert (new / "src" / "read_through.rs").exists(), "read_through"
+    assert not (origin / "src" / "tenant_catalog.rs").exists(), "tenant_catalog"
+    assert (new / "src" / "tenant_catalog.rs").exists(), "tenant_catalog"
+    assert (origin / "src" / "redb_backend.rs").exists(), "redb_backend"
+    assert (new / "src" / "redb_backend.rs").exists(), "redb_backend"
+    assert (new / "src" / "lib.rs").exists()
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    new_lib = (new / "src" / "lib.rs").read_text()
+    assert "mod branch_registry_store;" not in origin_lib, "branch_registry_store"
+    assert "mod branch_registry_store;" in new_lib, "branch_registry_store"
+    assert "mod cluster_hierarchy_store;" not in origin_lib, "cluster_hierarchy_store"
+    assert "mod cluster_hierarchy_store;" in new_lib, "cluster_hierarchy_store"
+    assert "mod cold_offload;" not in origin_lib, "cold_offload"
+    assert "mod cold_offload;" in new_lib, "cold_offload"
+    assert "mod cost;" not in origin_lib, "cost"
+    assert "mod cost;" in new_lib, "cost"
+    assert "mod node_info_store;" not in origin_lib, "node_info_store"
+    assert "mod node_info_store;" in new_lib, "node_info_store"
+    assert "mod object_store_backend;" not in origin_lib, "object_store_backend"
+    assert "mod object_store_backend;" in new_lib, "object_store_backend"
+    assert "mod read_through;" not in origin_lib, "read_through"
+    assert "mod read_through;" in new_lib, "read_through"
+    assert "mod tenant_catalog;" not in origin_lib, "tenant_catalog"
+    assert "mod tenant_catalog;" in new_lib, "tenant_catalog"
+    assert "mod redb_backend;" in origin_lib, "redb_backend"
+    assert "mod redb_backend;" in new_lib, "redb_backend"
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-persistence-object-store-backend" in origin_manifest["dependencies"]
+    assert "medulla-persistence-object-store-backend/object-store" in origin_manifest["features"]["object-store"]
+    assert "medulla-persistence-object-store-backend/test-support" in origin_manifest["features"]["test-support"]
+    assert "medulla-persistence-object-store-backend/cost" in origin_manifest["features"]["cost"]
+    assert "medulla-persistence-object-store-backend/raft" in origin_manifest["features"]["raft"]
+    assert "medulla-persistence-object-store-backend/redb" in origin_manifest["features"]["redb"]
+    assert "medulla-persistence-object-store-backend/security" in origin_manifest["features"]["security"]
+    assert "medulla-persistence-object-store-backend/shacl" in origin_manifest["features"]["shacl"]
+    assert "medulla-persistence-object-store-backend/tsdb" in origin_manifest["features"]["tsdb"]

@@ -49,6 +49,7 @@ medulla-exec = { path = "../medulla-exec" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-raft-store = { path = "../medulla-raft-store" }
+medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
 [features]
 calvin = ["nonblocking", "medulla-raft/calvin"]
 compute-dist = ["raft", "medulla-raft/compute-dist", "medulla-persistence/compute-dist", "medulla-protocol-types/compute-dist", "medulla-result-types/compute-dist", "medulla-server-api/compute-dist", "medulla-types/compute-dist"]

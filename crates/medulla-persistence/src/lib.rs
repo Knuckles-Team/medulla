@@ -7,8 +7,6 @@
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[cfg(feature = "cost")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod cost;
-
 // ---- merged from the moved module root (src/server/persistence/mod.rs) ----
 // Authoritative durable graph-store contract (CONCEPT:MEDULLA-KG.storage.kg-kg).
 //
@@ -18,8 +16,6 @@ pub mod cost;
 // before acknowledgement; bounded queues apply backpressure and never drop work.
 
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod read_through;
-
 /// Bounded waits on the shard-owner writer thread's command replies.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod writer_reply;
@@ -35,21 +31,6 @@ pub mod durable_stores;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod redb_backend;
 
-/// Recovers the concrete [`redb_backend::RedbBackend`] from a
-/// `dyn PersistenceBackend` (the former `PersistenceBackend::as_redb`).
-#[cfg(feature = "redb")]
-pub trait AsRedb {
-    /// The concrete redb backend, or `None` for any other backend.
-    fn as_redb(&self) -> Option<&redb_backend::RedbBackend>;
-}
-
-#[cfg(feature = "redb")]
-impl<'a> AsRedb for dyn medulla_server_api::api::persistence::PersistenceBackend + 'a {
-    fn as_redb(&self) -> Option<&redb_backend::RedbBackend> {
-        self.as_any()
-            .and_then(|any| any.downcast_ref::<redb_backend::RedbBackend>())
-    }
-}
 
 // M3 — catalog-driven resharding (CONCEPT:MEDULLA-KG.sharding.atomic-shard-swap / MEDULLA-031). Both are redb-only:
 //   * `shard_migrate` — OFFLINE K-shard migration tool that rewrites an existing
@@ -63,8 +44,6 @@ pub mod shard_migrate;
 
 #[cfg(feature = "redb")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod tenant_catalog;
-
 // M3 keystone (CONCEPT:MEDULLA-KG.backend.catalog-shard-resolve / MEDULLA-034). Both redb-only:
 //   * `online_reshard` — move ONE graph between shards while the engine RUNS (verbatim
 //     row copy + catalog route flip + source GC), building on MEDULLA-030's copy + MEDULLA-031's
@@ -77,8 +56,6 @@ pub mod online_reshard;
 
 #[cfg(feature = "redb")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod cold_offload;
-
 // Provenance anchoring (CONCEPT:MEDULLA-KG.sharding.row-level-security): the periodic sweep that Merkle-anchors
 // each resident graph's `:ToolCall`/`:RunTrace` provenance-node window into the
 // SAME tamper-evident audit chain `security` already maintains. Redb-only (the
@@ -94,14 +71,6 @@ pub mod provenance_anchor;
 #[cfg(feature = "redb")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod rebalance;
-
-// MEDULLA-OBJECT-STORAGE-BACKEND-R003 — the object-store persistence backend.
-// Commit-before-ack: the local redb store is a cache the root overrides; the
-// ack is the object store's confirmation of the conditional `HEAD` put.
-// Feature-gated like the storage-authority `object-archive` seam; no default
-// feature links the object-store SDK.
-#[cfg(feature = "object-store")]
-pub mod object_store_backend;
 
 // MEDULLA-090 — online consistent backup/restore + PITR foundation. Redb-only:
 //   * `backup` — per-shard `begin_read()` MVCC snapshot (MEDULLA-027) streamed verbatim
@@ -125,7 +94,6 @@ pub mod backup_replay;
 // in-memory-cache shape. Redb-only, like its M3 siblings above.
 #[cfg(feature = "redb")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod node_info_store;
 // VIZ-1: durable cache for the computed hierarchical-Leiden cluster tree
 // (CONCEPT:MEDULLA-KG.compute.leiden-hierarchy) one graph's `Method::ClusterHierarchyRefresh`
 // produces. Own-file, own-table, keyed by graph name -- mirrors `node_info_store`'s
@@ -147,13 +115,8 @@ pub mod observe_startup_store;
 // MEDULLA-MEDIA-VOCAB-R001.102.2: the durable graph-sourced semantic binding registry owner file.
 #[cfg(feature = "redb")]
 pub mod graph_source_binding_store;
-// MEDULLA-BRANCH-MERGE-R001: the durable branch registry owner file.
-#[cfg(feature = "redb")]
-pub mod branch_registry_store;
 #[cfg(feature = "redb")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod cluster_hierarchy_store;
-
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).
 #[cfg(test)]
 use medulla_test_ambient_auth as _;

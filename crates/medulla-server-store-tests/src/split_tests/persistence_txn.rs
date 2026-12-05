@@ -6,7 +6,7 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_persistence::AsRedb;
+use medulla_persistence_object_store_backend::AsRedb;
 use medulla_protocol_types::protocol::*;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::ServerState;

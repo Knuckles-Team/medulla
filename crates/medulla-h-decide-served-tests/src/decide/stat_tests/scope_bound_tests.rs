@@ -95,7 +95,7 @@ async fn plan_scope_is_bounded_by_policy() {
             .clone()
             .expect("persistence");
         let redb = {
-            use medulla_persistence::AsRedb;
+            use medulla_persistence_object_store_backend::AsRedb;
             backend.as_redb().expect("a redb backend")
         };
         let mut events = Vec::new();

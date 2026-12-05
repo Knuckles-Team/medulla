@@ -170,7 +170,7 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
     )> = None;
     #[cfg(feature = "object-store")]
     let target = {
-        let archive = match medulla_persistence::object_store_backend::archive_from_env() {
+        let archive = match medulla_persistence_object_store_backend::object_store_backend::archive_from_env() {
             Ok(archive) => archive,
             Err(error) => {
                 eprintln!("restore FAILED: invalid archive backend: {error}");

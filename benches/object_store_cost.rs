@@ -13,7 +13,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use medulla_persistence::object_store_backend::ObjectStoreBackend;
+use medulla_persistence_object_store_backend::object_store_backend::ObjectStoreBackend;
 use medulla_storage::object::commit::{CommitRefusal, GraphBootstrap};
 use medulla_storage::object::counting::CountingObjectStore;
 use medulla_storage::object::fetch::{ObjectFetcher, SegmentHeader, VersionManifest};

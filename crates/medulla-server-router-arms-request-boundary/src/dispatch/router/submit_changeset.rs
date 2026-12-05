@@ -31,7 +31,7 @@ mod served {
     };
     use medulla_h_ingest::source_history::index_rows;
     use medulla_h_ingest::source_tree::checkpoint_after;
-    use medulla_persistence::branch_registry_store::{AppendError, CommitPlan, PayloadReader};
+    use medulla_persistence_object_store_backend::branch_registry_store::{AppendError, CommitPlan, PayloadReader};
     use medulla_server_auth::access::path_grant;
     use medulla_server_blob::blob::store::ChunkStore;
     use medulla_server_blob::blob::BlobStateExt;
@@ -151,7 +151,7 @@ mod served {
         tenant: &str,
         batch_id: &str,
         input: ChangesetAppend,
-    ) -> Result<medulla_persistence::branch_registry_store::AppendedCommit, AppendError> {
+    ) -> Result<medulla_persistence_object_store_backend::branch_registry_store::AppendedCommit, AppendError> {
         let ChangesetAppend {
             request,
             store,

@@ -68,6 +68,7 @@ medulla-exec = { path = "../medulla-exec" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-raft-store = { path = "../medulla-raft-store" }
+medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
 [features]
 blob = ["redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-types/blob", "server"]
 calvin = ["nonblocking", "server"]

@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use medulla_persistence::AsRedb;
+use medulla_persistence_object_store_backend::AsRedb;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_cdc::matview::{self, ViewStateSpill};
 

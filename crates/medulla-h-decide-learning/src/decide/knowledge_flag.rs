@@ -228,7 +228,7 @@ pub mod served {
     ) -> bool {
         #[cfg(feature = "redb")]
         {
-            use medulla_persistence::AsRedb;
+            use medulla_persistence_object_store_backend::AsRedb;
             let persistence = state.read().await.persistence.clone();
             let Some(redb) = persistence.as_ref().and_then(|p| p.as_redb()) else {
                 return false;

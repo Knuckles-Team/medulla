@@ -220,7 +220,7 @@ impl ClassUsage for GraphClassUsage {
         let mut found = super::target_vocabulary::TenantVocabularies::new();
         for candidate in candidates {
             let belongs = candidate.name == owned
-                || medulla_persistence::cost::tenant_of(&candidate.name) == tenant
+                || medulla_persistence_object_store_backend::cost::tenant_of(&candidate.name) == tenant
                 || candidate
                     .owner
                     .as_deref()

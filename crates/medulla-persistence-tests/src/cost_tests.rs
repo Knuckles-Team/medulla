@@ -1,9 +1,9 @@
 //! Moved from the in-crate test tree of medulla-persistence (MEDULLA-CONTRACT-R056.11).
 
 #[allow(unused_imports)]
-use medulla_persistence::cost::budget::enforce_memory_budgets;
+use medulla_persistence_object_store_backend::cost::budget::enforce_memory_budgets;
 #[allow(unused_imports)]
-use medulla_persistence::cost::*;
+use medulla_persistence_object_store_backend::cost::*;
 #[allow(unused_imports)]
 use medulla_protocol_types::result_contract::coordination::{GraphResourceStats, ResourceSnapshot};
 #[allow(unused_imports)]
@@ -185,7 +185,7 @@ mod integration {
     }
 
     async fn redb_state(dir_s: &str) -> Arc<RwLock<ServerState>> {
-        let state = medulla_persistence::cold_offload::test_redb_state(
+        let state = medulla_persistence_object_store_backend::cold_offload::test_redb_state(
             SECRET,
             dir_s,
             ServerState::test_isolation(TEST_AGENT),

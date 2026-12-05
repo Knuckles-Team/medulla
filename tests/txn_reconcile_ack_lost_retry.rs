@@ -27,7 +27,7 @@ use crate::test_support;
 
 use medulla_identity_core_types::acl::RequestContextClaims;
 #[cfg(feature = "redb")]
-use medulla_persistence::AsRedb;
+use medulla_persistence_object_store_backend::AsRedb;
 use medulla_protocol_types::mutation_batch::MutationBatchStatus;
 use medulla_protocol_types::protocol::{GraphType, Method, Request, Response, ResultPayload};
 use medulla_server_auth::auth::compute_verified_envelope_token;

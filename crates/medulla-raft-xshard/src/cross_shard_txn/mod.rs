@@ -182,7 +182,7 @@
 //! Calvin deterministic ordering.
 
 #[cfg(feature = "redb")]
-use medulla_persistence::AsRedb;
+use medulla_persistence_object_store_backend::AsRedb;
 use std::collections::BTreeMap;
 #[cfg(any(feature = "calvin", test, feature = "harness"))]
 use std::collections::{BTreeSet, HashMap};

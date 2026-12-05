@@ -24,7 +24,7 @@ mod served {
     use medulla_h_ingest::source_changeset::git::head_commit_id;
     use medulla_h_ingest::source_changeset::ChunkStoreBlobs;
     use medulla_mutation_types::branch::BranchRef;
-    use medulla_persistence::branch_registry_store::{shared_branch_registry, BranchRegistry};
+    use medulla_persistence_object_store_backend::branch_registry_store::{shared_branch_registry, BranchRegistry};
     use medulla_server_auth::access::path_grant;
     use medulla_server_blob::blob::store::ChunkStore;
     use medulla_server_blob::blob::BlobStateExt;

@@ -11,7 +11,7 @@ use crate::common;
 use crate::test_support;
 
 use medulla_h_jobs_executor_quality::bundle_import_recovery::recover_bundle_imports;
-use medulla_persistence::AsRedb;
+use medulla_persistence_object_store_backend::AsRedb;
 use medulla_protocol_types::protocol::Response;
 use medulla_protocol_types::protocol::{GraphType, Method};
 use medulla_server_auth::access::importing;

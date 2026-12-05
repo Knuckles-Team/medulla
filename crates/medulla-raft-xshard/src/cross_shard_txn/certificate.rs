@@ -15,7 +15,7 @@
 //! COMMIT or ABORT, written only by the storage writer); the owner-only driver
 //! here has no second copy of that state.
 
-use medulla_persistence::redb_backend::xshard_certificate::DecisionCertificate;
+use medulla_persistence_object_store_backend::redb_backend::xshard_certificate::DecisionCertificate;
 use medulla_persistence::redb_backend::RedbBackend;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -238,7 +238,7 @@ mod tests {
     }
 
     fn far() -> u64 {
-        medulla_persistence::redb_backend::xshard_certificate::writer_now_ms() + 600_000
+        medulla_persistence_object_store_backend::redb_backend::xshard_certificate::writer_now_ms() + 600_000
     }
 
     #[test]
