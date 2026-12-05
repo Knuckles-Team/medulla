@@ -2021,6 +2021,17 @@ jobs:
           if dpkg -s libsasl2-dev libcurl4-openssl-dev >/dev/null 2>&1; then exit 0; fi
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libsasl2-dev libcurl4-openssl-dev
+      # MEDULLA-CONTRACT-R066.5: a package whose features reach duckdb links the prebuilt library.
+      - *medulla-gates-duckdb
+      # MEDULLA-DURABLE-KERNEL-R035.2: the dump and restore round trip runs the real PostgreSQL
+      # client tools over the wire; the test names them through MEDULLA_PG_DUMP/MEDULLA_PG_RESTORE
+      # or finds them on PATH.
+      - name: Install the PostgreSQL client tools (pg_dump, pg_restore)
+        run: |
+          set -euo pipefail
+          if command -v pg_dump >/dev/null 2>&1 && command -v pg_restore >/dev/null 2>&1; then exit 0; fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         if: runner.environment != 'self-hosted'
         with:
