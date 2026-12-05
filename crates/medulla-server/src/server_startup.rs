@@ -857,13 +857,6 @@ pub fn open_isolation_layer(
         info!(
             "Identity policy is empty: only a signer-backed current-envelope System identity bootstrap is admitted"
         );
-    } else if let Err(error) =
-        medulla_server_api::service_grant::ensure_engine_service_identities(&mut isolation)
-    {
-        exit_with(
-            format_args!("could not register the engine service identities: {error}"),
-            1,
-        );
     }
     isolation
 }
@@ -1275,18 +1268,6 @@ pub async fn retention_cleanup_tick(state: SharedState) {
         crate::retention_cleanup::run_tick(&state, medulla_server_api::txn::now_ms()).await;
     if removed > 0 {
         tracing::info!(removed, "Retention cleanup: removed aged node(s) (R700.3)");
-    }
-}
-
-/// One commons reconcile sweep (MEDULLA-IDENTITY-R023.13.7): removes every
-/// `__commons__` copy whose source node no longer holds the commons share.
-pub async fn commons_reconcile_tick(state: SharedState) {
-    let removed = crate::commons_reconcile::run_tick(&state).await;
-    if removed > 0 {
-        tracing::info!(
-            removed,
-            "Commons reconcile: removed orphan copy(ies) (R023.13.7)"
-        );
     }
 }
 

@@ -109,6 +109,7 @@ mod commit_paths;
 mod commit_replay;
 mod conditional;
 mod context;
+mod row_write_guard;
 pub mod plan;
 
 use plan::consensus_apply_is_authorized;

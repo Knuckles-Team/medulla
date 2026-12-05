@@ -22,11 +22,13 @@ const TENANT: &str = "tenant-shared";
 const OWNER: &str = "usr:owner";
 const CONSUMER: &str = "usr:consumer";
 const STEWARD: &str = "usr:steward";
+/// A principal that owns datasets the other principals do not.
+const OTHER: &str = "usr:other";
 /// An ordinary member: the scopes of the data product and node operations, never `kg:admin`.
 const MEMBER: &[&str] = &["kg:read", "kg:write", "node:*", "catalog:*", "stewardship:*"];
 
 async fn durable_state() -> Arc<RwLock<ServerState>> {
-    let state = durable_provisioned_state(&[OWNER, CONSUMER, STEWARD]);
+    let state = durable_provisioned_state(&[OWNER, CONSUMER, STEWARD, OTHER]);
     #[cfg(feature = "redb")]
     {
         state.write().await.persistence = Some(std::sync::Arc::new(
@@ -241,7 +243,7 @@ async fn a_steward_approves_over_a_private_node_owned_by_someone_else() {
         "ds-private",
         serde_json::json!({
             "type": "Dataset",
-            "_owner_id": "usr:someone-else",
+            "_owner_id": OTHER,
             // An owned row with no scope reads as public; `private` is what hides it.
             "_shared_scope": "private",
         }),
@@ -252,7 +254,7 @@ async fn a_steward_approves_over_a_private_node_owned_by_someone_else() {
         "ds-other",
         serde_json::json!({
             "type": "Dataset",
-            "_owner_id": "usr:someone-else",
+            "_owner_id": OTHER,
             // An owned row with no scope reads as public; `private` is what hides it.
             "_shared_scope": "private",
         }),
@@ -261,7 +263,7 @@ async fn a_steward_approves_over_a_private_node_owned_by_someone_else() {
     register(&state, "ledger", "ds-private").await;
     let assigned = send_method(
         &state,
-        context(OWNER, MEMBER),
+        context(OTHER, MEMBER),
         Method::Stewardship {
             op: Box::new(StewardshipOp::Assign {
                 assignment: StewardshipAssignment {
@@ -297,6 +299,96 @@ async fn a_steward_approves_over_a_private_node_owned_by_someone_else() {
     );
     // A node the steward does not govern is untouched.
     assert_eq!(grants_of(&state, "ds-other").await, serde_json::Value::Null);
+}
+
+// spec: MEDULLA-IDENTITY-R760.2
+// spec: MEDULLA-IDENTITY-R760.4
+// spec: MEDULLA-IDENTITY-R760.5
+#[tokio::test(flavor = "multi_thread")]
+async fn steward_approves_a_node_they_do_not_own() {
+    let state = durable_state().await;
+    let private = |owner: &str| {
+        serde_json::json!({"type": "Dataset", "_owner_id": owner, "_shared_scope": "private"})
+    };
+    add_node(&state, "ds-d", private(OTHER)).await;
+    add_node(&state, "ds-e", private(OTHER)).await;
+    let assign = |who: &str, asset: &str| {
+        send_method(
+            &state,
+            context(who, MEMBER),
+            Method::Stewardship {
+                op: Box::new(StewardshipOp::Assign {
+                    assignment: StewardshipAssignment {
+                        scope: StewardshipScope::Asset(asset.to_string()),
+                        role: StewardRole::Steward,
+                        principal: STEWARD.to_string(),
+                    },
+                }),
+            },
+        )
+    };
+    // A forged assignment by a principal that owns neither asset is refused at the write
+    // chokepoint, and the node is not created.
+    let forged = send_method(
+        &state,
+        context(CONSUMER, MEMBER),
+        Method::AddNode {
+            node_id: "forged".to_string(),
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({
+                "type": "cat:StewardshipAssignment",
+                "scope_kind": "asset", "scope_id": "ds-d",
+                "role": "steward", "principal": CONSUMER, "_owner_id": CONSUMER,
+            }))
+            .expect("encode"),
+        },
+    )
+    .await;
+    assert!(
+        forged.refusal_text().is_some_and(|text| text.contains("confers authority")),
+        "{:?}",
+        forged.error
+    );
+    // The owner of the asset assigns the steward.
+    let assigned = assign(OTHER, "ds-d").await;
+    assert!(assigned.error.is_none(), "{:?}", assigned.refusal_text());
+
+    let share = |who: &str, node: &str| {
+        send_method(
+            &state,
+            context(who, MEMBER),
+            Method::CompareAndSetNodeFields {
+                node_id: node.to_string(),
+                conditions_msgpack: rmp_serde::to_vec_named(&serde_json::json!({})).expect("encode"),
+                updates_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"_grants": [CONSUMER]}))
+                    .expect("encode"),
+            },
+        )
+    };
+    let other = |who: &str, node: &str| {
+        send_method(
+            &state,
+            context(who, MEMBER),
+            Method::CompareAndSetNodeFields {
+                node_id: node.to_string(),
+                conditions_msgpack: rmp_serde::to_vec_named(&serde_json::json!({})).expect("encode"),
+                updates_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"name": "x"}))
+                    .expect("encode"),
+            },
+        )
+    };
+    // A non-steward is refused at the row level with the absent-node answer.
+    let stranger = share(CONSUMER, "ds-d").await;
+    assert!(
+        stranger.refusal_text().is_some_and(|text| text.contains("does not exist")),
+        "{:?}",
+        stranger.error
+    );
+    // The steward of D sets approval fields on D, cannot write other fields, and cannot touch E.
+    assert!(share(STEWARD, "ds-d").await.error.is_none());
+    assert_eq!(grants_of(&state, "ds-d").await, serde_json::json!([CONSUMER]));
+    assert!(other(STEWARD, "ds-d").await.error.is_some());
+    assert!(share(STEWARD, "ds-e").await.error.is_some());
+    assert_eq!(grants_of(&state, "ds-e").await, serde_json::Value::Null);
 }
 
 // spec: MEDULLA-TYPED-PACKS-R805.3

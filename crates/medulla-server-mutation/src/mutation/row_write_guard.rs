@@ -1,0 +1,79 @@
+//! The write-time row guards of the commit chokepoint (MEDULLA-IDENTITY-R760.4, R760.5).
+//!
+//! `commit_prepare` calls [`refuse_row_writes`] once per generic node write method, after the
+//! graph-level write check. Two rules run here, both against the CURRENT stored rows:
+//! a write may not forge a node that confers authority, and a write must pass the same row
+//! rule as a read of the node it changes. A node the caller cannot see answers exactly as an
+//! absent node does, so existence does not leak.
+
+use medulla_protocol_types::protocol::Method;
+use medulla_isolation::isolation::row_write::WriteShape;
+use medulla_isolation::isolation::steward_rows::{stewarded_assets, writes_only_approval_fields, ASSIGNMENT_LABEL};
+use medulla_kernel::authority_guard::{refuse_authority_forgery, WriteCaller};
+use medulla_kernel::sealed_guard::{written_nodes, StoredNodeRows};
+
+use super::MutationCtx;
+
+const ASSIGNMENT_PAGE: usize = 100_000;
+
+/// Refuse a generic node write that forges authority or changes a node the caller cannot see.
+pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Result<(), String> {
+    let Some(caller) = ctx.caller else {
+        return Ok(());
+    };
+    let privileged = ctx.isolation.is_system(caller) || ctx.isolation.has_admin_capability(caller);
+    if privileged {
+        return Ok(());
+    }
+    let core = ctx.core.as_ref();
+    let assignments = || {
+        core.get_nodes_by_label_page(ASSIGNMENT_LABEL, None, ASSIGNMENT_PAGE)
+            .into_iter()
+            .map(|(_, blob)| blob)
+            .collect::<Vec<_>>()
+    };
+    let steward_may_change = |node_id: &str, keys: &[&str]| {
+        writes_only_approval_fields(keys.iter().copied())
+            && stewarded_assets(caller, assignments().iter().map(Vec::as_slice)).contains(node_id)
+    };
+    for (node_id, fields) in written_nodes(method)? {
+        let Some(stored) = core.get_node_properties(&node_id) else {
+            continue;
+        };
+        let names: Vec<&str> = fields.iter().flatten().map(String::as_str).collect();
+        let shape = match &fields {
+            Some(_) => WriteShape::Fields(&names),
+            None => WriteShape::Whole,
+        };
+        let sees = ctx.isolation.writer_sees_row(caller, &node_id, &stored, shape, &assignments);
+        if !sees || !tenant_admits_write(ctx, &stored) {
+            return Err(format!("INVALID_ARGUMENT: node '{node_id}' does not exist"));
+        }
+    }
+    // Judged after the hidden-node rule, so a node the caller cannot see answers as absent.
+    refuse_authority_forgery(
+        method,
+        core as &dyn StoredNodeRows,
+        WriteCaller { agent_id: caller, privileged, steward_may_change: &steward_may_change },
+    )?;
+    Ok(())
+}
+
+/// A row stamped with another tenant is hidden unless the caller's tenant tree reaches it.
+fn tenant_admits_write(ctx: &MutationCtx<'_>, stored: &[u8]) -> bool {
+    let stamp = medulla_types::msgpack::decode_property_value(stored)
+        .ok()
+        .and_then(|row| {
+            row.get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        });
+    let Some(stamp) = stamp else {
+        return true;
+    };
+    if medulla_types::tenant_identity::same_tenant(&stamp, ctx.tenant_scope) {
+        return true;
+    }
+    let reach = medulla_server_api::read_scope::tenant_reach(&ctx.core.analysis_snapshot(), ctx.tenant_scope);
+    medulla_server_api::read_scope::tenant_admits(&stamp, ctx.tenant_scope, &reach)
+}

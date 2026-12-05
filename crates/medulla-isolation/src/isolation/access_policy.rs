@@ -44,6 +44,11 @@ pub fn access_clock_ms() -> u64 {
 }
 
 /// The source-group member sets of one view, built once per filtering pass.
+/// The dataset node ids one principal owns or stewards in one view, built once per filtering
+/// pass (MEDULLA-TYPED-PACKS-R805.3).
+#[cfg(feature = "security")]
+pub(crate) type StewardMemo = std::cell::OnceCell<std::collections::BTreeSet<String>>;
+
 #[cfg(feature = "security")]
 pub(crate) type SourceGroupMemo =
     std::cell::OnceCell<std::sync::Arc<medulla_graph_core::rls::SourceGroups>>;
@@ -220,6 +225,18 @@ impl IsolationLayer {
         })
     }
 
+    /// The agent ids registered with the `System` role, sorted (MEDULLA-IDENTITY-R760.1).
+    pub fn system_agent_ids(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self
+            .agents
+            .iter()
+            .filter(|(_, identity)| identity.role == AgentRole::System)
+            .map(|(id, _)| id.clone())
+            .collect();
+        ids.sort();
+        ids
+    }
+
     #[cfg(feature = "security")]
     pub fn is_system(&self, agent_id: &str) -> bool {
         self.agents
@@ -249,7 +266,13 @@ impl IsolationLayer {
         view: &medulla_graph_core::graph::GraphView,
         id: &str,
     ) -> bool {
-        self.can_see_node_with_groups(agent_id, view, id, &std::cell::OnceCell::new())
+        self.can_see_node_with_groups(
+            agent_id,
+            view,
+            id,
+            &std::cell::OnceCell::new(),
+            &std::cell::OnceCell::new(),
+        )
     }
 
     /// The row decision followed by the source access gate (MEDULLA-IDENTITY-R706).
@@ -261,6 +284,7 @@ impl IsolationLayer {
         view: &medulla_graph_core::graph::GraphView,
         id: &str,
         groups: &SourceGroupMemo,
+        stewards: &StewardMemo,
     ) -> bool {
         let mut visibility = view
             .visibility_index
@@ -278,7 +302,17 @@ impl IsolationLayer {
             return allowed;
         }
         visibility.schema = view.schema_node_ids.contains(id);
+        // The stewardship row rule (MEDULLA-TYPED-PACKS-R805.3): a principal who owns or
+        // stewards this dataset by the view's own assignment nodes sees it, whoever owns it.
         self.can_see_row(agent_id, &visibility)
+            || stewards
+                .get_or_init(|| {
+                    super::steward_rows::stewarded_assets(
+                        agent_id,
+                        view.node_properties.values().map(|blob| blob.as_slice()),
+                    )
+                })
+                .contains(id)
     }
 
     /// The source access gate: a governed source record is visible only to a caller its
@@ -302,10 +336,11 @@ impl IsolationLayer {
     #[cfg(feature = "security")]
     pub fn filter_view(&self, agent_id: &str, view: &mut medulla_graph_core::graph::GraphView) {
         let groups = std::cell::OnceCell::new();
+        let stewards = std::cell::OnceCell::new();
         let hidden: HashSet<String> = view
             .node_map
             .keys()
-            .filter(|id| !self.can_see_node_with_groups(agent_id, view, id, &groups))
+            .filter(|id| !self.can_see_node_with_groups(agent_id, view, id, &groups, &stewards))
             .cloned()
             .collect();
         for id in &hidden {

@@ -49,7 +49,7 @@ use super::graph_client::{
 use super::shared::typed_response;
 
 /// Node label of an assignment.
-pub const ASSIGNMENT_LABEL: &str = "cat:StewardshipAssignment";
+pub use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
 /// Node label of a change request.
 pub const CHANGE_REQUEST_LABEL: &str = "cat:ChangeRequest";
 /// Node label of a certification.

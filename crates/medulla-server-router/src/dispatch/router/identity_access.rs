@@ -330,11 +330,7 @@ fn register_identity(
     if mode.bootstrap
         || (mode.state_machine_authorized && replicated_identity_bootstrap_authorized())
     {
-        state.isolation.try_bootstrap_system_identity(identity)?;
-        // The engine's own service identities join the policy the bootstrap just opened.
-        return medulla_server_api::service_grant::ensure_engine_service_identities(
-            &mut state.isolation,
-        );
+        return state.isolation.try_bootstrap_system_identity(identity);
     }
     #[cfg(feature = "security")]
     {
