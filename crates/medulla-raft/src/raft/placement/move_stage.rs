@@ -9,7 +9,7 @@
 //! construction. The fence observations that choose an event stay at the call sites in
 //! `reshard.rs`.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 

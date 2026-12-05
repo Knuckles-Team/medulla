@@ -10,7 +10,7 @@ use medulla_agent_types::{
     agent_component::FactQuality, agent_component::ModalityFacts, agent_component::PriceSource,
     agent_component::PromptMode, agent_component::ToolEffect,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseProvenance,
@@ -56,7 +56,7 @@ pub fn candidate(
 ) -> CandidateFacts {
     CandidateFacts {
         fact_premises: bounded(vec![claim(component_id)]),
-        ..medulla_decision_types::decision_fixtures::decision::published_candidate(
+        ..medulla_decision_types_decision_fixtures::decision_fixtures::decision::published_candidate(
             component_id,
             kind,
             &digest_of(component_id),

@@ -7,7 +7,7 @@
 //! earlier body batch and the later atomic catalog commit.
 
 use medulla_agent_types::agent_component::MAX_COMPONENT_BODY_BYTES;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 

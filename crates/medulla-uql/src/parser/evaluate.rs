@@ -72,7 +72,7 @@ impl Parser<'_> {
             let word = self.name("an EVALUATE kernel")?;
             let Some(kernel) = evaluate_kernel(&word) else {
                 return Err(UqlError::new(
-                    medulla_types::contract::UqlCode::EvaluateKernel,
+                    medulla_types_contract::contract::UqlCode::EvaluateKernel,
                     format!("`{word}` is not an EVALUATE kernel"),
                     span,
                 )
@@ -121,7 +121,7 @@ mod tests {
     use medulla_query_types::wire::{uql_op, Op};
 
     use crate::parse;
-    use medulla_types::contract::UqlCode;
+    use medulla_types_contract::contract::UqlCode;
 
     fn spelling(kernel: &str) -> String {
         let k = EVALUATE_KERNELS.iter().find(|k| k.name == kernel).unwrap();

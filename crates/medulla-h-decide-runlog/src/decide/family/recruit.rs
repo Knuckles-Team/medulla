@@ -4,7 +4,7 @@
 //! capability coverage (MEDULLA-DECISION-ENGINE-R126.1) -- how many of the
 //! role's required capabilities each declares -- with ties on the lowest
 //! agent IRI. The allocation is the deterministic market selection:
-//! `allocate_offer` of `medulla_work_types::work_market::selection` keeps only
+//! `allocate_offer` of `medulla_work_types_orchestration::work_market::selection` keeps only
 //! the legal offers of `derive_legal_offers`, in their `RankedOffer` order by
 //! `utility_rate`, and returns the top one with its `priority_bucket`; every
 //! excluded Gap carries its `OfferExclusion` code and no allocation is made
@@ -21,7 +21,7 @@ use medulla_decision_statistical_types::decision::statistical::declared::Declare
 use medulla_decision_types::decision::statistical::{DecideRequest, StatisticalOutcome};
 use medulla_graph_core::graph::GraphView;
 use medulla_types::evidence_class::EvidenceClass;
-use medulla_work_types::work_market::selection::allocate_offer;
+use medulla_work_types_orchestration::work_market::selection::allocate_offer;
 use {
     medulla_decision_program_types::decision::recruit::RankedEmployee,
     medulla_decision_program_types::decision::recruit::RecruitRequest,

@@ -1,0 +1,30 @@
+[package]
+name = "medulla-mutation-types-harness-metrics"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: harness metrics, governance change records and transaction coordination, split from the mutation-types crate"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_mutation_types_harness_metrics"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-types = { path = "../medulla-types" }
+medulla-query-types = { path = "../medulla-query-types", features = ["query"] }
+medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = "1.0"
+sha2 = "0.10"
+schemars = { version = "1.2.3", optional = true }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+contract-schema = ["dep:schemars"]
+
+[dev-dependencies]
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

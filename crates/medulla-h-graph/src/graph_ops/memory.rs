@@ -62,7 +62,7 @@ pub(super) fn handle_evict_lru(
     let mut response = Response::ok(req_id, ResultPayload::Json(serde_json::json!(evicted)));
     if evicted < candidate_count {
         response.error_detail = Some(
-            medulla_types::contract::ServerErrorCode::EvictionUnconfirmed
+            medulla_types_contract::contract::ServerErrorCode::EvictionUnconfirmed
                 .as_str()
                 .to_string(),
         );

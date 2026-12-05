@@ -36,7 +36,7 @@ mod served {
         Changeset, ChangesetRefusal, ImportGitHistoryReceipt, ImportGitHistoryRequest,
         SubmitRefusal,
     };
-    use medulla_source_types::source_path_grant::PathAccess;
+    use medulla_source_types_machine::source_path_grant::PathAccess;
 
     fn refusal(code: ChangesetRefusal, detail: &str) -> String {
         SubmitRefusal::new(code, detail).message()

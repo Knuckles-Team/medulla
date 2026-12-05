@@ -251,7 +251,7 @@ async fn penalty_evidence() {
             3,
             &verified(),
             DecisionFitOp::Status {
-                request: medulla_decision_types::decision::jobs::DecisionJobStatusRequest {
+                request: medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobStatusRequest {
                     tenant_id: TENANT.to_string(),
                     job_id: job.job_id.clone(),
                 },

@@ -558,7 +558,7 @@ impl DeadlineSender {
                 self.stats.record_refused_full();
                 format!(
                     "{}: redb commit queue stayed full for {} ms; nothing was enqueued, retry with backoff",
-                    medulla_types::contract::ServerErrorCode::CommitQueueFull.as_str(),
+                    medulla_types_contract::contract::ServerErrorCode::CommitQueueFull.as_str(),
                     self.timeout.as_millis()
                 )
             }

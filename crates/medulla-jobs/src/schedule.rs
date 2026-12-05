@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::schedule_run::{validate_group, ScheduleBudget};
-use medulla_types::schedule_machine::{ScheduleEvent, ScheduleState};
-use medulla_types::transition_refused::TransitionRefused;
+use medulla_types_contract::schedule_machine::{ScheduleEvent, ScheduleState};
+use medulla_types_contract::transition_refused::TransitionRefused;
 
 pub const TICK_REPLAYED_AFTER_ACK: &str = "TICK_REPLAYED_AFTER_ACK";
 pub const LEADER_FENCE_EXPIRED: &str = "LEADER_FENCE_EXPIRED";

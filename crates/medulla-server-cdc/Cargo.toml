@@ -12,6 +12,7 @@ name = "medulla_server_cdc"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-server-api = { path = "../medulla-server-api" }
 dashmap = "6.2"
 medulla-core = { path = "../medulla-core" }
@@ -31,6 +32,7 @@ tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sy
 tracing = "0.1"
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-result-types = { path = "../medulla-result-types" }
+medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-query-cache = { path = "../medulla-query-cache" }
 medulla-graph-core = { path = "../medulla-graph-core" }

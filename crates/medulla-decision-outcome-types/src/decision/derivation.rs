@@ -27,7 +27,7 @@ use std::collections::BTreeMap;
 use medulla_agent_types::agent_ontology;
 use medulla_decision_types::decision::record::AssemblyStep;
 use medulla_decision_types::decision::request::AssemblyRequirements;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
 use {
     medulla_decision_statistical_types::decision::record::premise::CoverageDerivation,
@@ -520,7 +520,7 @@ mod capability_coverage_query_tests {
     #[test]
     fn an_unresolved_capability_iri_is_refused_before_any_coverage_is_computed() {
         let requirements = AssemblyRequirements {
-            capabilities: medulla_types::contract::BoundedVec::new(vec![
+            capabilities: medulla_types_contract::contract::BoundedVec::new(vec![
                 "not-a-real-capability".to_string()
             ])
             .unwrap(),

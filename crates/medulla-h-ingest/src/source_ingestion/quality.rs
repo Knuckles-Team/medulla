@@ -14,12 +14,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use medulla_catalog_types::incident::{AnomalyReading, IncidentStatus};
 use medulla_core::quality::{track_failure, Evaluation, IncidentSink, QualityAnomaly};
 use medulla_protocol_types::protocol::Method;
-use medulla_source_types::source_ingestion::{SourceIngestionBatch, SourceRecord};
+use medulla_source_types_machine::source_ingestion::{SourceIngestionBatch, SourceRecord};
 use medulla_stream::telemetry::incident_authority::IncidentAuthority;
 use medulla_stream::telemetry::incident_nodes::{
     incident_operations, incident_record, INCIDENT_TYPE,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Map, Value};
 use {
     medulla_catalog_source_types::quality::QualityRule,

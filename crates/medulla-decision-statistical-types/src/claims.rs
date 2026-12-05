@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::ServerErrorCode;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::ServerErrorCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use medulla_work_types::participant::ParticipantId;
 
 /// The property value of the shared observer (MEDULLA-DECISION-ENGINE-R652.9).
@@ -153,7 +153,7 @@ impl ClaimState {
     pub fn apply(
         self,
         event: medulla_types::claim_machine::ClaimEvent,
-    ) -> Result<Self, medulla_types::transition_refused::TransitionRefused> {
+    ) -> Result<Self, medulla_types_contract::transition_refused::TransitionRefused> {
         self.kind().apply(event).map(Self::from_kind)
     }
 
@@ -161,7 +161,7 @@ impl ClaimState {
     pub fn move_to(
         self,
         to: Self,
-    ) -> Result<Self, medulla_types::transition_refused::TransitionRefused> {
+    ) -> Result<Self, medulla_types_contract::transition_refused::TransitionRefused> {
         self.kind().move_to(to.kind()).map(Self::from_kind)
     }
 

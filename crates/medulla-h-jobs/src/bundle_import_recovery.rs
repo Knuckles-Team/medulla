@@ -16,7 +16,7 @@ use medulla_protocol_types::protocol::{Method, Request};
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::access::importing;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 use medulla_types::knowledge_bundle::{ImportRecord, ImportState, IMPORT_NODE_TYPE};
 use serde_json::Value;
 use tokio::sync::RwLock;

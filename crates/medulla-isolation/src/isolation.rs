@@ -125,7 +125,7 @@ pub struct IsolationLayer {
     /// (MEDULLA-SDLC-R023). Clones of one layer share it; two layers built
     /// apart share nothing.
     #[cfg(feature = "security")]
-    denials: std::sync::Arc<std::sync::Mutex<medulla_identity_core_types::identity::DenialSampler>>,
+    denials: std::sync::Arc<std::sync::Mutex<medulla_identity_core_types_relations::denials::DenialSampler>>,
     /// The R002 audit annotation (tenant + authorization digest change)
     /// staged to commit in this layer's next policy store save.
     #[cfg(feature = "security")]

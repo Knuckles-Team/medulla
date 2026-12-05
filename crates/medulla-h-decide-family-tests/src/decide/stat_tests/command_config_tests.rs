@@ -508,7 +508,7 @@ async fn config_evidence_binds_schema() {
     };
 
     let schema_digest =
-        medulla_types::contract::Digest256::sha256(&serde_json::to_vec(&schema()).unwrap())
+        medulla_types_contract::contract::Digest256::sha256(&serde_json::to_vec(&schema()).unwrap())
             .to_hex();
     let schema_premise = by_subject("command_config.schema");
     assert_eq!(
@@ -537,7 +537,7 @@ async fn config_evidence_binds_schema() {
     );
     assert_eq!(digest_premise.class, PremiseClass::Observation);
 
-    let settings_hash = medulla_types::contract::Digest256::sha256(
+    let settings_hash = medulla_types_contract::contract::Digest256::sha256(
         &serde_json::to_vec(&settings(5, "fast")).unwrap(),
     )
     .to_hex();

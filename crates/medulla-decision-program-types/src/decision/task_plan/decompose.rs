@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 use super::{
     error, valid_id, AggregationOp, TaskPlanAggregation, TaskPlanProposal, TaskPlanTask,
@@ -125,9 +125,9 @@ pub fn independent_count(proposal: &TaskPlanProposal) -> u32 {
 
 /// Carry the plan's independent count into the topology question.
 pub fn topology_requirements(
-    mut requirements: medulla_agent_types::agent_topology::TopologyRequirements,
+    mut requirements: medulla_agent_types_agent_graph::agent_topology::TopologyRequirements,
     proposal: &TaskPlanProposal,
-) -> medulla_agent_types::agent_topology::TopologyRequirements {
+) -> medulla_agent_types_agent_graph::agent_topology::TopologyRequirements {
     requirements.subtasks = independent_count(proposal);
     requirements
 }

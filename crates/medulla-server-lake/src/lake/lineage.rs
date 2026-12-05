@@ -330,7 +330,7 @@ pub async fn submit_events(
         VerifiedRequestContext::from_verified_claims_with_nonce(
             service.claims().clone(),
             session,
-            Some(medulla_types::contract::Nonce::minted()),
+            Some(medulla_types_contract::contract::Nonce::minted()),
         )
     };
     debug_assert_eq!(LINEAGE_ACTOR, format!("service:{LINEAGE_SERVICE}"));

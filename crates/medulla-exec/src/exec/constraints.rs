@@ -17,7 +17,7 @@ use medulla_query_types::wire::{
     RetrievalConstraints,
 };
 
-use medulla_types::contract::{Digest256, ServerErrorCode};
+use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 use medulla_types::retrieval::{PredicateOutcome, TraceConstraint};
 
 use crate::exec::expand::{admitted_edges, EdgeFilter};
@@ -257,7 +257,7 @@ mod tests {
     use super::*;
     use medulla_graph_core::graph::GraphCore;
     use medulla_query_types::wire::{EdgeDir, PredLiteral};
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
     use serde_json::json;
     use std::collections::BTreeMap;
 

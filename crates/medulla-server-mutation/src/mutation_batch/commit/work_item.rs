@@ -7,7 +7,7 @@ use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 
 use medulla_server_api::routed_write_coalescer::lock_graph;
 use medulla_server_api::{
@@ -409,7 +409,7 @@ fn mark_submit_replayed(result: ResultPayload, batch: bool) -> Result<ResultPayl
 }
 
 fn replayed_submit_batch(result: ResultPayload) -> Result<ResultPayload, String> {
-    let mut body: medulla_work_types::native_control::SubmitWorkItemsResult =
+    let mut body: medulla_work_types_orchestration::native_control::SubmitWorkItemsResult =
         decode_submit_receipt(result)?;
     body.replayed = true;
     for child in &mut body.results {
@@ -422,7 +422,7 @@ fn replayed_submit_batch(result: ResultPayload) -> Result<ResultPayload, String>
 }
 
 fn replayed_submit(result: ResultPayload) -> Result<ResultPayload, String> {
-    let mut body: medulla_work_types::native_control::SubmitWorkItemResult =
+    let mut body: medulla_work_types_orchestration::native_control::SubmitWorkItemResult =
         decode_submit_receipt(result)?;
     body.created = false;
     body.replayed = true;

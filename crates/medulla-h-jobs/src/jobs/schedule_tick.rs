@@ -315,7 +315,7 @@ fn missing_drain_pages(
     store: &JobStore,
     now_ms: u64,
     poll_s: u64,
-) -> Vec<medulla_source_types::ingest_job::IngestJobEnvelope> {
+) -> Vec<medulla_source_types_machine::ingest_job::IngestJobEnvelope> {
     let grace_ms = i64::try_from(poll_s.saturating_mul(1_000)).unwrap_or(i64::MAX);
     let now = i64::try_from(now_ms).unwrap_or(i64::MAX);
     let mut missing = Vec::new();
@@ -337,11 +337,11 @@ fn missing_drain_pages(
         if now.saturating_sub(record.updated_at_ms) < grace_ms {
             continue;
         }
-        let Ok(Some(page)) = medulla_source_types::ingest_job::recovery_page(&record) else {
+        let Ok(Some(page)) = medulla_source_types_machine::ingest_job::recovery_page(&record) else {
             continue;
         };
         if matches!(
-            store.get(&medulla_source_types::ingest_job::task_id(&page)),
+            store.get(&medulla_source_types_machine::ingest_job::task_id(&page)),
             Err(medulla_jobs::JobError::NotFound(_))
         ) {
             missing.push(page);
@@ -388,7 +388,7 @@ async fn recover_drains(
         .map_err(|e| e.to_string())?;
     let at = i64::try_from(now_ms).unwrap_or(i64::MAX);
     for page in missing {
-        let task = medulla_source_types::ingest_job::task_id(&page);
+        let task = medulla_source_types_machine::ingest_job::task_id(&page);
         let payload = serde_json::to_string(&page).map_err(|error| error.to_string())?;
         let spec = medulla_jobs::TaskSubmit {
             tenant: page.tenant.clone(),
@@ -424,10 +424,10 @@ async fn purge_due_dashboards(
     poll_s: u64,
 ) -> Result<(), String> {
     use medulla_core::dashboard::{purge_due, purge_operations, state_from_properties};
-    let retention_days = medulla_types::dashboard::dashboard_retention_days();
+    let retention_days = medulla_types_contract::dashboard::dashboard_retention_days();
     let mut operations = Vec::new();
     for id in core
-        .nodes_by_property("type", medulla_types::dashboard::DASHBOARD_ASSET_LABEL)
+        .nodes_by_property("type", medulla_types_contract::dashboard::DASHBOARD_ASSET_LABEL)
         .unwrap_or_default()
     {
         let Some(Value::Object(properties)) = decode_node(core, &id) else {
@@ -857,7 +857,7 @@ mod dashboard_purge_tick_tests {
     use medulla_server_auth::auth::{
         dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
     };
-    use medulla_types::dashboard::{
+    use medulla_types_contract::dashboard::{
         dashboard_node_id, dashboard_revision_node_id, DashboardAssetOp, DashboardBody,
         DashboardPanel, ENV_DASHBOARD_RETENTION_DAYS,
     };

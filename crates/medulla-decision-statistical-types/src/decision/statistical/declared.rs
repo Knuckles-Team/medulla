@@ -10,7 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// Most options one declared source may carry (the assembly candidate cap).
 pub const MAX_DECLARED_OPTIONS: usize = 64;

@@ -11,7 +11,7 @@
 ))]
 mod served {
     use medulla_protocol_types::protocol::Method;
-    use medulla_work_types::orchestration::visual_observation::{
+    use medulla_work_types_orchestration::orchestration::visual_observation::{
         VisualObservation, VisualObservationReceipt, VISUAL_OBSERVATION_NODE_TYPE,
     };
     use serde_json::json;

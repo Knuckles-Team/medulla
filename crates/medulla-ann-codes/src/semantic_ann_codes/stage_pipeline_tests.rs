@@ -33,7 +33,7 @@ use medulla_mutation_types::mutation_outbox::RewindTarget;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_storage::SEMANTIC_SOURCE_PROGRESS;
 use medulla_transaction::{OutboxClaimBudget, OutboxWrite, OutboxWriteReply};
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 
 use super::tests::{
     completed_sql_source_artifact, open_store, pending_binding, source_commit_intent,

@@ -11,7 +11,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types::process_import::{
     workflow_digest_hex, CanonicalStep, CanonicalWorkflow, GateKind, StepKind,
 };

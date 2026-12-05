@@ -23,14 +23,14 @@ use medulla_decision_statistical_types::decision::codes::PROMOTION_UNEVALUATED;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_stats::decision::promotion::{paired_rollout_evidence, rollout_set_digest};
-use medulla_decision_types::decision::jobs::DecisionEvalReceipt;
-use medulla_decision_types::decision::statistical::log::DecisionLogEntry;
+use medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt;
+use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogEntry;
 use medulla_graph_core::graph::GraphView;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::read_pointer;
 use medulla_persistence_records::decision_jobs::{decode_artifact, receipt_key, record_key};
-use medulla_types::refusal_code::RefusalCode;
-use medulla_work_types::orchestration::improvement::{AdoptedHarness, HarnessContrast};
+use medulla_types_contract::refusal_code::RefusalCode;
+use medulla_work_types_orchestration::orchestration::improvement::{AdoptedHarness, HarnessContrast};
 use {
     medulla_decision_policy_types::decision::held_out::DefinitionKind,
     medulla_decision_policy_types::decision::held_out::GraderKind,

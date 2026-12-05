@@ -6,7 +6,7 @@
 //! span also addresses the document text the atoms are cut from.
 
 use medulla_modality::artifact::ModalityKind;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 #[cfg(any(feature = "reader-pdf", feature = "reader-spreadsheet"))]
 use super::{ReaderLimits, READER_CORRUPT};

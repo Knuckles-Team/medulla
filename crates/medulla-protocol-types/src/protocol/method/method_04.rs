@@ -508,9 +508,9 @@ $($variants)*
     /// `actor` is SERVER-STAMPED from the verified request context at the
     /// request boundary; a caller-supplied value is overwritten.
     GovernedChange {
-        op: medulla_mutation_types::governed_change::GovernedChangeOp,
+        op: medulla_mutation_types_harness_metrics::governed_change::GovernedChangeOp,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        actor: Option<medulla_mutation_types::governed_change::GovernedActor>,
+        actor: Option<medulla_mutation_types_harness_metrics::governed_change::GovernedActor>,
     },
 
     /// The engine-owned identity store: principals, credentials,
@@ -683,7 +683,7 @@ $($variants)*
     /// a caller that supplies either is refused. Reads only.
     #[cfg(feature = "finance")]
     RegimeForecast {
-        request: medulla_types::regime_forecast::RegimeForecastRequest,
+        request: medulla_types_contract::regime_forecast::RegimeForecastRequest,
     },
 
     /// Turn a passing regime forecast into an advisory target weight per horizon
@@ -691,8 +691,8 @@ $($variants)*
     /// the forecast recomputed from `request`. Reads only; creates no order.
     #[cfg(feature = "finance")]
     RegimeSizingInput {
-        request: medulla_types::regime_forecast::RegimeForecastRequest,
-        policy: medulla_types::regime_forecast::RegimeSizingPolicy,
+        request: medulla_types_contract::regime_forecast::RegimeForecastRequest,
+        policy: medulla_types_contract::regime_forecast::RegimeSizingPolicy,
         forecast_digest: String,
     },
 

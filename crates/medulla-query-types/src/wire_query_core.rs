@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(feature = "query")]
 use super::{AttributionInput, AttributionMethod, AttributionValue};
 #[cfg(feature = "query")]
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// MEDULLA-FEDERATED-QUERY-R040.1.1: the most predicates one constraint list carries.
 #[cfg(feature = "query")]
@@ -1189,7 +1189,7 @@ pub enum PlanScopeLeaf {
 
 /// The caller scope a plan carries into execution (MEDULLA-FEDERATED-QUERY-R078.2):
 /// the closed tenant and clearance predicate set every scoped scan leaf enforces.
-/// The validated owner is `medulla_table_store::plan_scope::PlanScope`; this wire
+/// The validated owner is `medulla_table_scope::plan_scope::PlanScope`; this wire
 /// form is what `inject_scope` stamps onto the plan so the statement that reaches
 /// execution carries the predicate.
 #[cfg(feature = "query")]
@@ -1529,12 +1529,12 @@ pub enum UqlResult {
         /// authenticated server fills it before returning an EXPLAIN so a
         /// foreign-read host never has to reproduce planner serialization.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        plan_digest: Option<medulla_types::contract::Digest256>,
+        plan_digest: Option<medulla_types_contract::contract::Digest256>,
         /// Server-computed digest of the exact UQL text and typed parameter map.
         /// A host must use this value when opening the correlated foreign read;
         /// it must not locally reconstruct the MessagePack/framing convention.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        query_digest: Option<medulla_types::contract::Digest256>,
+        query_digest: Option<medulla_types_contract::contract::Digest256>,
         canonical: String,
         optimized: String,
         stages: Vec<UqlStageReport>,

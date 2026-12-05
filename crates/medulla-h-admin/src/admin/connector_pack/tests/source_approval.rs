@@ -17,7 +17,7 @@ use medulla_catalog_types::{
     foreign_read::ForeignReadOpenResult, foreign_read::ForeignReadRow,
     foreign_read::FOREIGN_READ_SCHEMA_VERSION,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 use super::{
     approve_source, bind, build_pack, context, head_of, imported, ok, refused, tool, Content,
@@ -82,7 +82,7 @@ async fn approve_source_requires_current_head_and_contract_digest() {
         ],
     );
     let first = imported(&served, &initial, None).await;
-    let connector_id = medulla_types::contract::ResourceId::new(connector).unwrap();
+    let connector_id = medulla_types_contract::contract::ResourceId::new(connector).unwrap();
     let store = served.state.write().await.ensure_agent_library().unwrap();
     let source = store
         .connector_pack_members(TENANT, &connector_id)
@@ -291,7 +291,7 @@ async fn foreign_read_four_phase_uses_authenticated_dispatch() {
         ],
     );
     let first = imported(&served, &initial, None).await;
-    let connector_id = medulla_types::contract::ResourceId::new(connector).unwrap();
+    let connector_id = medulla_types_contract::contract::ResourceId::new(connector).unwrap();
     let store = served.state.write().await.ensure_agent_library().unwrap();
     let member = store
         .connector_pack_members(TENANT, &connector_id)
@@ -524,7 +524,7 @@ async fn bind_for_requires_owner_catalog_and_rechecks_approval() {
         ],
     );
     let first = imported(&served, &initial, None).await;
-    let connector_id = medulla_types::contract::ResourceId::new(connector).unwrap();
+    let connector_id = medulla_types_contract::contract::ResourceId::new(connector).unwrap();
     let store = served.state.write().await.ensure_agent_library().unwrap();
     let member = store
         .connector_pack_members(TENANT, &connector_id)
@@ -795,7 +795,7 @@ async fn bind_for_requires_owner_catalog_and_rechecks_approval() {
 /// One admitted query consumes two individually approved source executions.
 #[tokio::test]
 async fn two_approved_sources_join_once_and_duplicate_refuses_atomically() {
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
     let connector = "r722-two-sources";
     let served = Served::new();
     let _env = served.with_graph_persistence().await;
@@ -814,7 +814,7 @@ async fn two_approved_sources_join_once_and_duplicate_refuses_atomically() {
         ],
     );
     let imported_pack = imported(&served, &pack, None).await;
-    let connector_id = medulla_types::contract::ResourceId::new(connector).unwrap();
+    let connector_id = medulla_types_contract::contract::ResourceId::new(connector).unwrap();
     let store = served.state.write().await.ensure_agent_library().unwrap();
     let member = store
         .connector_pack_members(TENANT, &connector_id)
@@ -1042,7 +1042,7 @@ async fn approved_source(served: &Served, connector: &str) -> ApprovedSource {
         ],
     );
     let first = imported(served, &pack, None).await;
-    let connector_id = medulla_types::contract::ResourceId::new(connector).unwrap();
+    let connector_id = medulla_types_contract::contract::ResourceId::new(connector).unwrap();
     let store = served.state.write().await.ensure_agent_library().unwrap();
     let member = store
         .connector_pack_members(TENANT, &connector_id)
@@ -1139,7 +1139,7 @@ async fn issue_source_query(
     key: &str,
     expires_in_ms: u64,
 ) -> medulla_result_types::source_query::ApprovedSourceQuery {
-    let issued: medulla_work_types::source_query_approval::SourceQueryApprovalIssued = ok(
+    let issued: medulla_work_types_orchestration::source_query_approval::SourceQueryApprovalIssued = ok(
         "ApproveSourceQuery",
         served
             .call_as(
@@ -1148,7 +1148,7 @@ async fn issue_source_query(
                 key,
                 medulla_protocol_types::protocol::Method::ApproveSourceQuery {
                     request: Box::new(
-                        medulla_work_types::source_query_approval::ApproveSourceQueryRequest {
+                        medulla_work_types_orchestration::source_query_approval::ApproveSourceQueryRequest {
                             tenant: TENANT.into(),
                             query: source_query(approved, expires_in_ms),
                             admission: None,
@@ -1161,7 +1161,7 @@ async fn issue_source_query(
     );
     assert_eq!(
         issued.outcome,
-        medulla_work_types::control_lease::ControlLeaseIssueOutcome::Issued
+        medulla_work_types_orchestration::control_lease::ControlLeaseIssueOutcome::Issued
     );
     issued
         .approved
@@ -1213,11 +1213,11 @@ async fn revoke_source_query(served: &Served, approval_id: &str, revision: u64, 
             .call(
                 key,
                 medulla_protocol_types::protocol::Method::TransitionControlLease {
-                    request: medulla_work_types::control_lease::TransitionControlLeaseRequest {
+                    request: medulla_work_types_orchestration::control_lease::TransitionControlLeaseRequest {
                         tenant: TENANT.into(),
                         lease_id: approval_id.to_string(),
                         expected_revision: revision,
-                        to: medulla_work_types::control_lease::ControlLeaseTarget::Revoked,
+                        to: medulla_work_types_orchestration::control_lease::ControlLeaseTarget::Revoked,
                         decided_by: String::new(),
                         pending_call_consumption: None,
                         idempotency_key: key.to_string(),
@@ -1438,7 +1438,7 @@ async fn real_dispatch_issues_and_verifies_approval() {
             "r085-dispatch:no-scope",
             medulla_protocol_types::protocol::Method::ApproveSourceQuery {
                 request: Box::new(
-                    medulla_work_types::source_query_approval::ApproveSourceQueryRequest {
+                    medulla_work_types_orchestration::source_query_approval::ApproveSourceQueryRequest {
                         tenant: TENANT.into(),
                         query: source_query(&source, 60_000),
                         admission: None,
@@ -1474,7 +1474,7 @@ async fn real_dispatch_issues_and_verifies_approval() {
     };
     let method = medulla_protocol_types::protocol::Method::ApproveSourceQuery {
         request: Box::new(
-            medulla_work_types::source_query_approval::ApproveSourceQueryRequest {
+            medulla_work_types_orchestration::source_query_approval::ApproveSourceQueryRequest {
                 tenant: TENANT.into(),
                 query: source_query(&source, 60_000),
                 admission: None,
@@ -1565,7 +1565,7 @@ async fn approval_to_verification_journey() {
 // spec: MEDULLA-FEDERATED-QUERY-R722.11
 #[tokio::test]
 async fn uql_joins_two_approved_sources_in_one_query() {
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
     let connector = "r722-uql-two-sources";
     let served = Served::new();
     let _env = served.with_graph_persistence().await;
@@ -1584,7 +1584,7 @@ async fn uql_joins_two_approved_sources_in_one_query() {
         ],
     );
     let imported_pack = imported(&served, &pack, None).await;
-    let connector_id = medulla_types::contract::ResourceId::new(connector).unwrap();
+    let connector_id = medulla_types_contract::contract::ResourceId::new(connector).unwrap();
     let store = served.state.write().await.ensure_agent_library().unwrap();
     let member = store
         .connector_pack_members(TENANT, &connector_id)

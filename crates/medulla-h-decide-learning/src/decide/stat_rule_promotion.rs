@@ -24,12 +24,12 @@ use medulla_agent_types::agent_guardrail::{
 };
 use medulla_agent_types::agent_library::{AgentLibraryLifecycle, AgentLibraryMutationContext};
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_decision_types::decision::statistical::log::{
+use medulla_decision_types_decision_fixtures::decision::statistical::log::{
     AbstentionResolver, RulePromotionResult, StoredResolution,
 };
 use medulla_persistence_records::agent_library::current_agent_library_policy_digest;
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_types::contract::{BoundedVec, Nonce};
+use medulla_types_contract::contract::{BoundedVec, Nonce};
 use {
     medulla_decision_program_types::decision::statistical::body::canonical_body_bytes,
     medulla_decision_program_types::decision::statistical::body::content_digest_of,

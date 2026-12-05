@@ -13,7 +13,7 @@ A connector fetches one page or one outside quality result and submits it throug
 
 ## Authoritative types
 
-`EnrichDocument` and its receipt in `crates/medulla-source-types/src/source_ingestion/web_document.rs`.
+`EnrichDocument` and its receipt in `crates/medulla-source-types-machine/src/source_ingestion/web_document.rs`.
 
 ## Test vectors
 

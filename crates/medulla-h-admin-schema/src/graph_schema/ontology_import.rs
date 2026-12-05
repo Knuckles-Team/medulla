@@ -20,7 +20,7 @@ use medulla_catalog_types::graph_schema::{
 use medulla_graph_core::graph::{
     GraphCore, GraphSchemaSource, SchemaSourceOrigin, MAX_SCHEMA_DOCUMENT_TRIPLES,
 };
-use medulla_types::contract::{Digest256, ServerErrorCode};
+use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 
 use super::edits;
 
@@ -45,7 +45,7 @@ fn check_authority(authority: &OntologyAuthority) -> Result<(), String> {
             "runtime ontology import needs an authenticated principal",
         ));
     }
-    if medulla_types::contract::TenantId::new(&authority.tenant).is_err() {
+    if medulla_types_contract::contract::TenantId::new(&authority.tenant).is_err() {
         return Err(refuse(
             ServerErrorCode::TenantDenied,
             "runtime ontology write outside the caller's tenant",

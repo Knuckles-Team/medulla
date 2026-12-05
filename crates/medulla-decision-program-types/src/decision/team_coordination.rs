@@ -7,8 +7,8 @@
 //! ontology half is `:TeamTaskMachine` in `crates/medulla-core/ontology/a2a-v1.ttl`.
 //! Nothing here reads a clock or a store.
 
-use medulla_types::contract::OpaqueId;
-use medulla_types::transition_refused::{
+use medulla_types_contract::contract::OpaqueId;
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, StateMachineApply, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};
@@ -210,7 +210,7 @@ impl StateMachineApply for TeamTaskStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::transition_refused::TransitionRefusalReason;
+    use medulla_types_contract::transition_refused::TransitionRefusalReason;
 
     // spec: MEDULLA-DECISION-ENGINE-R170.1
     #[test]

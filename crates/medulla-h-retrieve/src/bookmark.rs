@@ -8,11 +8,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_ann_codes::semantic_index_service::SemanticIndexService;
-use medulla_types::bookmark_query::{
+use medulla_types_contract::bookmark_query::{
     BookmarkBinding, BookmarkHit, BookmarkSearchResult, BookmarkSemanticSearchRequest,
     BOOKMARK_INDEX_STALE, BOOKMARK_LIMIT_EXCEEDED, BOOKMARK_RESPONSE_TOO_LARGE,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 use crate::semantic_index::search::probe_vector;
 use crate::semantic_index_runtime::semantic_cursor_secret;
@@ -85,7 +85,7 @@ pub fn entity_node_map(
 }
 
 /// The refusal text `<CODE>: <reason>`.
-pub fn refusal(code: medulla_types::refusal_code::RefusalCode, reason: &str) -> String {
+pub fn refusal(code: medulla_types_contract::refusal_code::RefusalCode, reason: &str) -> String {
     format!("{}: {reason}", code.as_str())
 }
 

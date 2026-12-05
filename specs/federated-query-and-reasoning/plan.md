@@ -168,7 +168,7 @@ Decision: opt-in binding per column. Rejected: embedding every text column, whic
 ### MEDULLA-FEDERATED-QUERY-R078 tenant predicate inside the plan
 
 Data flow: served UQL statement → `dispatch_query_family` (`crates/medulla-h-query/src/query/dispatch.rs:66`) → `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs:17`) → `inject_scope` → scan nodes → scoped rows.
-Types: `PlanScope{tenant, clearance_labels, verified}` in `crates/medulla-table-store/src/plan_scope.rs`. The predicate set is closed: tenant equality and label subset.
+Types: `PlanScope{tenant, clearance_labels, verified}` in `crates/medulla-table-scope/src/plan_scope.rs`. The predicate set is closed: tenant equality and label subset.
 Attach point: after planning, before execution, so no scan runs unscoped. Production caller is `dispatch_query_family`.
 Failure: an unverified caller gets `PLAN_SCOPE_UNVERIFIED` and no read runs.
 Reuses the scope check pattern in `crates/medulla-h-retrieve/src/semantic_index_runtime.rs:145`. New: the plan-level predicate.
@@ -629,7 +629,7 @@ Source inspected at Medulla `560b391592cd405f999fbc72ba8ee8ff64782bd4`:
 
 - [Foreign-query handler](https://github.com/Knuckles-Team/medulla/blob/560b391592cd405f999fbc72ba8ee8ff64782bd4/crates/medulla-h-sparql/src/foreign_source_handlers.rs#L21) uses `OwnerScopedCall`. Its `query_columns:66` validates read authority and resolves the owner-scoped catalog. The new methods attach beside it.
 - [Dispatch attachment](https://github.com/Knuckles-Team/medulla/blob/560b391592cd405f999fbc72ba8ee8ff64782bd4/crates/medulla-server-graph/src/dispatch/graph_pipeline/pipeline.rs#L333) reaches that handler under the existing federation feature.
-- [Control-lease contract](https://github.com/Knuckles-Team/medulla/blob/560b391592cd405f999fbc72ba8ee8ff64782bd4/crates/medulla-work-types/src/control_lease.rs#L1) already defines immutable grants, expiry and one-way CAS transitions. `crates/medulla-work-store/src/redb_store/work_item/control_lease.rs:58` and `:130` are existing issuance and read seams. Reserved-kind producer wiring is new.
+- [Control-lease contract](https://github.com/Knuckles-Team/medulla/blob/560b391592cd405f999fbc72ba8ee8ff64782bd4/crates/medulla-work-types-orchestration/src/control_lease.rs#L1) already defines immutable grants, expiry and one-way CAS transitions. `crates/medulla-work-store/src/redb_store/work_item/control_lease.rs:58` and `:130` are existing issuance and read seams. Reserved-kind producer wiring is new.
 - [SQL validation](https://github.com/Knuckles-Team/medulla/blob/560b391592cd405f999fbc72ba8ee8ff64782bd4/crates/medulla-federation/src/federation.rs#L933) rejects non-query statements, locking reads and SELECT INTO. Destination validation and database read-only transactions already exist. Complete effect checks and typed parameterized approval remain obligations.
 - [Column rendering](https://github.com/Knuckles-Team/medulla/blob/560b391592cd405f999fbc72ba8ee8ff64782bd4/crates/medulla-federation/src/federation_opt/columns.rs#L215) reuses `sql_text` helpers. Current literal rendering does not establish native parameter binding.
 - [Existing result fetch](https://github.com/Knuckles-Team/medulla/blob/560b391592cd405f999fbc72ba8ee8ff64782bd4/crates/medulla-federation/src/federation.rs#L1255) returns a vector. `handlers/federation.rs:112` collects output. `handlers/knowledge_stream/families.rs:93` also adapts a materialized SQL result. Bounded output batches do not prove flat producer memory.

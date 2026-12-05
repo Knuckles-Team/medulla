@@ -64,10 +64,6 @@ pub mod harness_session;
 pub mod defect_intake;
 pub mod gate_verdict;
 
-/// Moved from the facade (MEDULLA-CONTRACT-R056).
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod source_ingestion;
-
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).
 #[cfg(test)]
 use medulla_test_ambient_auth as _;

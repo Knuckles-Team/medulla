@@ -8,7 +8,7 @@
 
 use super::assistant_profile::node_blob;
 use super::*;
-use medulla_decision_types::participant_memory::{DeriveInput, DeriveTurn};
+use medulla_decision_types_decision_fixtures::participant_memory::{DeriveInput, DeriveTurn};
 use medulla_isolation::profile_access::read_stored;
 use medulla_work_types::memory_scope::ObservationConfig;
 use medulla_work_types::memory_scope::{scope_node_id, MemoryScope};

@@ -3,7 +3,7 @@
 //! credited against its capability baseline and one receipt is stored; every
 //! refusal writes nothing.
 
-use medulla_decision_types::decision::statistical::retrieval::{LearningRecorded, LearningWrite};
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{LearningRecorded, LearningWrite};
 use medulla_decision_types::decision::statistical::run_credit::{
     RunCreditReceipt, RunOutcome, StepRecord,
 };

@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-medulla_types::closed_error_codes! {
+medulla_types_contract::closed_error_codes! {
     /// Every typed refusal of the evidence forest; the engine's error registry declares
     /// these so a refusal keeps its code on the wire.
     pub enum ForestErrorCode {

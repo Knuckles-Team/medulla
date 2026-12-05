@@ -8,8 +8,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::decision::context_package::is_sha256_hex;
-use medulla_types::contract::BoundedVec;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::knobs::KnobSafety,
     medulla_decision_statistical_types::decision::knobs::KnobSpec,

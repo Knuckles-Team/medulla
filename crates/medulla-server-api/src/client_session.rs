@@ -14,7 +14,7 @@
 
 use medulla_identity_core_types::identity::IDENTITY_ADMIN_SCOPE;
 use medulla_protocol_types::protocol::Method;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 use crate::authority_context::VerifiedRequestContext;
 

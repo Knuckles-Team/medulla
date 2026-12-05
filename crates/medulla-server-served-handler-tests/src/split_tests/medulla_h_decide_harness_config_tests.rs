@@ -9,15 +9,15 @@ use medulla_agent_types::agent_component::{
 use medulla_decision_types::decision::statistical::harness_config::{
     ActionSpace, HarnessConfigAnswer, HarnessPart, PlanScaffold,
 };
-use medulla_decision_types::decision::statistical::log::DecisionLogEntry;
-use medulla_decision_types::decision::statistical::log::{DecisionLogCommitted, DecisionLogOp};
+use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogEntry;
+use medulla_decision_types_decision_fixtures::decision::statistical::log::{DecisionLogCommitted, DecisionLogOp};
 use medulla_h_decide::decide::stat_test_support::{
     decode, publish_route_schema, request, Harness, TENANT,
 };
 use medulla_protocol_types::protocol::{Method, Request, Response};
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
 use {
     medulla_decision_statistical_types::decision::knobs::KnobName,

@@ -9,11 +9,11 @@ use medulla_decision_policy_types::decision::statistical::enrichment_schedule::C
 #[cfg(test)]
 use medulla_decision_policy_types::decision::statistical::enrichment_schedule::EXPECTED_VALUE_KEY;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::log::AbstentionResolution;
+use medulla_decision_types_decision_fixtures::decision::statistical::log::AbstentionResolution;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::log::AbstentionResolver;
+use medulla_decision_types_decision_fixtures::decision::statistical::log::AbstentionResolver;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::log::StoredResolution;
+use medulla_decision_types_decision_fixtures::decision::statistical::log::StoredResolution;
 use {
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredNumber,
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption,
@@ -676,10 +676,10 @@ mod topology_question {
     //! The standalone topology `Decide` question (MEDULLA-DECISION-ENGINE-R111.1).
 
     use super::*;
-    use medulla_agent_types::agent_fixtures::topology::{
+    use medulla_agent_types_agent_graph::agent_fixtures::topology::{
         facts, requirements, FAN_OUT_JOIN, INDEPENDENT_SUBTASKS,
     };
-    use medulla_agent_types::agent_topology::{
+    use medulla_agent_types_agent_graph::agent_topology::{
         CapacityHeadroom, SchemaAuthority, TopologyAdmission, TopologyInputs, TopologyPlan,
     };
     use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;

@@ -44,23 +44,23 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::change_envelope::ChangeEnvelope;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::walkthrough_readers::{WalkthroughReadRefusal, WalkthroughReaders};
-use medulla_work_types::orchestration::capability_gap::{
+use medulla_work_types_orchestration::orchestration::capability_gap::{
     decode_enhancement_write, decode_gap_write, is_capability_gap_write,
     is_desired_enhancement_write,
 };
-use medulla_work_types::orchestration::decode_component_write;
-use medulla_work_types::orchestration::improvement::decode_adopted_harness_write;
-use medulla_work_types::orchestration::improvement::decode_harness_contrast_write;
-use medulla_work_types::orchestration::improvement::decode_harness_probe_run_write;
-use medulla_work_types::orchestration::improvement::decode_lesson_write;
-use medulla_work_types::orchestration::improvement::is_adopted_harness_write;
-use medulla_work_types::orchestration::improvement::is_harness_contrast_write;
-use medulla_work_types::orchestration::improvement::is_harness_lesson_write;
-use medulla_work_types::orchestration::improvement::is_harness_probe_run_write;
-use medulla_work_types::orchestration::improvement::ImprovementLibraryRefusal;
-use medulla_work_types::orchestration::is_harness_component_write;
-use medulla_work_types::orchestration::HarnessComponentRefusal;
-use medulla_work_types::orchestration::HarnessVocabularyErrorCode;
+use medulla_work_types_orchestration::orchestration::decode_component_write;
+use medulla_work_types_orchestration::orchestration::improvement::decode_adopted_harness_write;
+use medulla_work_types_orchestration::orchestration::improvement::decode_harness_contrast_write;
+use medulla_work_types_orchestration::orchestration::improvement::decode_harness_probe_run_write;
+use medulla_work_types_orchestration::orchestration::improvement::decode_lesson_write;
+use medulla_work_types_orchestration::orchestration::improvement::is_adopted_harness_write;
+use medulla_work_types_orchestration::orchestration::improvement::is_harness_contrast_write;
+use medulla_work_types_orchestration::orchestration::improvement::is_harness_lesson_write;
+use medulla_work_types_orchestration::orchestration::improvement::is_harness_probe_run_write;
+use medulla_work_types_orchestration::orchestration::improvement::ImprovementLibraryRefusal;
+use medulla_work_types_orchestration::orchestration::is_harness_component_write;
+use medulla_work_types_orchestration::orchestration::HarnessComponentRefusal;
+use medulla_work_types_orchestration::orchestration::HarnessVocabularyErrorCode;
 
 type Props = serde_json::Map<String, serde_json::Value>;
 
@@ -172,7 +172,7 @@ impl<'a> HarnessView<'a> {
     fn probe_run(
         &self,
         trace_id: &str,
-    ) -> Option<medulla_work_types::orchestration::improvement::HarnessProbeRun> {
+    ) -> Option<medulla_work_types_orchestration::orchestration::improvement::HarnessProbeRun> {
         let node_id = format!("harness-probe-run:{trace_id}");
         self.props(&node_id)
             .and_then(|props| decode_harness_probe_run_write(&props).ok())
@@ -652,7 +652,7 @@ fn node_type(props: &Props) -> Option<&str> {
     props.get("node_type").and_then(|value| value.as_str())
 }
 
-fn refuse_code(code: medulla_types::contract::ServerErrorCode, detail: String) -> String {
+fn refuse_code(code: medulla_types_contract::contract::ServerErrorCode, detail: String) -> String {
     format!("{}: {}", code.as_str(), detail)
 }
 
@@ -758,7 +758,7 @@ fn validate_run_trace_node(
     }
     if let Some((shape, detail)) = run_trace_violation(props) {
         return Err(refuse_code(
-            medulla_types::contract::ServerErrorCode::RunTraceShapeInvalid,
+            medulla_types_contract::contract::ServerErrorCode::RunTraceShapeInvalid,
             format!("{shape}: {detail}"),
         ));
     }
@@ -776,7 +776,7 @@ fn validate_agent_definition_node(
     node_id: &str,
     props: &Props,
 ) -> Result<(), String> {
-    use medulla_work_types::orchestration::knowledge_scope::{
+    use medulla_work_types_orchestration::orchestration::knowledge_scope::{
         parse_knowledge_scope, unknown_set, KNOWLEDGE_SCOPE_PROPERTY,
     };
     // An agent definition names its class as `type` (the retrieval read side) or `node_type`.
@@ -868,7 +868,7 @@ fn decode_walkthrough(
 /// refuse with their own code and store nothing; the read checks arrive as the
 /// resolved `checks` argument.
 fn validate_walkthrough(props: &Props, checks: WalkthroughChecks) -> Result<(), String> {
-    use medulla_types::contract::ServerErrorCode as Code;
+    use medulla_types_contract::contract::ServerErrorCode as Code;
     let Some(raw) = props.get("walkthrough") else {
         return Ok(());
     };
@@ -942,7 +942,7 @@ fn validate_step_records(props: &Props) -> Result<(), String> {
     };
     let Some(steps) = steps.as_array() else {
         return Err(refuse_code(
-            medulla_types::contract::ServerErrorCode::RunTraceShapeInvalid,
+            medulla_types_contract::contract::ServerErrorCode::RunTraceShapeInvalid,
             "steps must be an ordered list of step records".to_string(),
         ));
     };
@@ -1007,7 +1007,7 @@ fn validate_run_observation(
     node_id: &str,
     props: &Props,
 ) -> Result<Option<Admission>, String> {
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
     use medulla_work_types::run_observation::{RunObservationWindow, WINDOW_SAMPLES_MAX_DEFAULT};
     if node_type(props) != Some("RunObservationWindow") {
         return Ok(None);
@@ -1058,7 +1058,7 @@ fn validate_durable_unit(
     node_id: &str,
     props: &Props,
 ) -> Result<Option<Admission>, String> {
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
     use medulla_types::durable_unit::DurableUnit;
     if node_type(props) != Some("DurableUnit") {
         return Ok(None);

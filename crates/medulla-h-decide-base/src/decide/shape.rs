@@ -117,7 +117,7 @@ pub fn check_decision_shape(record: &DecisionRecord) -> Result<(), String> {
 mod tests {
     use super::*;
     use medulla_agent_types::agent_component::AgentComponentKind;
-    use medulla_decision_types::decision_fixtures::contract_decision as decision;
+    use medulla_decision_types_decision_fixtures::decision_fixtures::contract_decision as decision;
 
     fn solved() -> DecisionRecord {
         decision::record(
@@ -143,7 +143,7 @@ mod tests {
         };
         let mut forged = slots.as_slice().to_vec();
         forged[0].component = decision::dependency("component-elsewhere", AgentComponentKind::Tool);
-        *slots = medulla_types::contract::BoundedVec::new(forged).expect("bounded");
+        *slots = medulla_types_contract::contract::BoundedVec::new(forged).expect("bounded");
         let error = check_decision_shape(&record).expect_err("refused");
         assert!(error.starts_with("DERIVATION_REJECTED: "), "{error}");
     }
@@ -153,7 +153,7 @@ mod tests {
         let mut record = solved();
         let mut eliminated = record.eliminated.as_slice().to_vec();
         eliminated[0].component_id = "component-a".to_string();
-        record.eliminated = medulla_types::contract::BoundedVec::new(eliminated).expect("bounded");
+        record.eliminated = medulla_types_contract::contract::BoundedVec::new(eliminated).expect("bounded");
         assert!(check_decision_shape(&record).is_err());
     }
 }

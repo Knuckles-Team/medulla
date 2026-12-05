@@ -1,9 +1,9 @@
-use super::super::graph::AdjacencyGraph;
 use super::{
     cosine_from_neighbors, finish_similarity_pairs, jaccard_from_neighbors, knn_similarity,
     neighbor_norm, prepared_neighbors, KnnSimilarityApproxConfig, Metric, SimilarityPair,
 };
 use medulla_compute_assemble::SplitMix64;
+use medulla_graph_community::graph::AdjacencyGraph;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::hash::Hash;

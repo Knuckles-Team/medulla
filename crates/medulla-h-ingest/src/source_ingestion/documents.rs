@@ -21,11 +21,11 @@ use medulla_ingestion_types::knowledge_atom::{
     atom_node_id, KnowledgeAtom, ATOM_NODE_TYPE, ATOM_OF,
 };
 use medulla_protocol_types::protocol::Method;
-use medulla_source_types::source_document::{
+use medulla_source_types_machine::source_document::{
     DocumentIngestError, NormalizedDocument, MAX_DOCUMENT_REFS,
 };
-use medulla_source_types::source_ingestion::{SourceEntityRef, SourceIngestionBatch, SourceRecord};
-use medulla_types::contract::Digest256;
+use medulla_source_types_machine::source_ingestion::{SourceEntityRef, SourceIngestionBatch, SourceRecord};
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_compute_assemble::sketch::shingles, medulla_compute_assemble::sketch::LshIndex,
     medulla_compute_assemble::sketch::MinHashSketch,
@@ -159,11 +159,11 @@ pub fn read_quarantine(
     verified: &medulla_server_api::authority_context::VerifiedRequestContext,
     core: &medulla_graph_core::graph::GraphCore,
     visible: &dyn Fn(&str) -> bool,
-    connector: &medulla_types::contract::ResourceId,
-    stream: &medulla_types::contract::ResourceId,
+    connector: &medulla_types_contract::contract::ResourceId,
+    stream: &medulla_types_contract::contract::ResourceId,
     batch_id: &str,
-) -> Result<medulla_source_types::source_document::QuarantineReadView, String> {
-    use medulla_source_types::source_document::{
+) -> Result<medulla_source_types_machine::source_document::QuarantineReadView, String> {
+    use medulla_source_types_machine::source_document::{
         QuarantineEvidence, QuarantineReadView, QUARANTINE_READ_ACTION,
     };
     if !verified.allows_action(QUARANTINE_READ_ACTION) {
@@ -217,7 +217,7 @@ pub fn read_quarantine(
             restricted_evidence_ref: format!("quarantine:{node_id}"),
             reason: serde_json::from_value(field("reason")?).map_err(corrupt)?,
             rule_id: text("rule_id")?,
-            source_digest: medulla_types::contract::Digest256::parse(&text("source_digest")?)?,
+            source_digest: medulla_types_contract::contract::Digest256::parse(&text("source_digest")?)?,
             mapping_revision: text("mapping_revision")?,
             replay: serde_json::from_value(field("replay")?).map_err(corrupt)?,
             prior_accepted_checkpoint: prior,
@@ -682,8 +682,8 @@ pub(super) fn content_identity(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_source_types::source_ingestion::{SourceJson, SourceRecordProvenance};
-    use medulla_types::contract::ResourceId;
+    use medulla_source_types_machine::source_ingestion::{SourceJson, SourceRecordProvenance};
+    use medulla_types_contract::contract::ResourceId;
 
     fn record(payload: serde_json::Value) -> SourceRecord {
         SourceRecord {
@@ -927,7 +927,7 @@ mod tests {
     // spec: MEDULLA-INGEST-WORKER-R003.10
     #[test]
     fn each_error_maps_to_one_quarantine_reason() {
-        use medulla_source_types::source_document::QuarantineReason;
+        use medulla_source_types_machine::source_document::QuarantineReason;
         let cases = [
             (
                 DocumentIngestError::NormalizationFailed("no text".into()),
@@ -1181,19 +1181,19 @@ mod tests {
 
     /// A quarantine prepared for the fixture batch, with the stream's prior checkpoint.
     fn quarantine_fixture() -> (
-        medulla_source_types::source_ingestion::SourceIngestionBatch,
+        medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
         Digest256,
         String,
         crate::source_ingestion::PreparedSourceIngestion,
     ) {
-        use medulla_source_types::source_ingestion::SourceIngestionRequest;
-        let batch = medulla_source_types::source_ingestion::fixtures::request()
+        use medulla_source_types_machine::source_ingestion::SourceIngestionRequest;
+        let batch = medulla_source_types_machine::source_ingestion::fixtures::request()
             .as_batch()
             .clone();
         // A quarantined batch may carry features; the quarantine drops them.
         let mut batch = batch;
-        batch.features = medulla_source_types::source_ingestion::SourceFeatures::new(vec![
-            medulla_source_types::source_ingestion::SourceFeature {
+        batch.features = medulla_source_types_machine::source_ingestion::SourceFeatures::new(vec![
+            medulla_source_types_machine::source_ingestion::SourceFeature {
                 feature_id: "feature-1".into(),
                 object_id: "source:not-written".into(),
                 kind: "media_derivation".into(),
@@ -1307,7 +1307,7 @@ mod tests {
         use medulla_protocol_types::change_envelope::ChangeEnvelopeCommit;
         use medulla_protocol_types::protocol::{Response, ResultPayload};
         use medulla_protocol_types::result_contract::transactions::ChangeEnvelopeApplied;
-        use medulla_source_types::source_document::SourceIngestionOutcome;
+        use medulla_source_types_machine::source_document::SourceIngestionOutcome;
         let (batch, digest, batch_id, prepared) = quarantine_fixture();
         let first_receipt = prepared.quarantine.clone().expect("a quarantine receipt");
         let envelope = prepared.envelope.clone();
@@ -1410,7 +1410,7 @@ mod tests {
     #[test]
     fn failed_quarantine_commit_is_not_reported_durable() {
         use medulla_protocol_types::protocol::ResultPayload;
-        use medulla_source_types::source_document::SourceIngestionOutcome;
+        use medulla_source_types_machine::source_document::SourceIngestionOutcome;
         let (_batch, _digest, batch_id, prepared) = quarantine_fixture();
         let envelope = prepared.envelope.clone();
         let substrate = FailableCommit::new();

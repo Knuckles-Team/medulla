@@ -37,7 +37,7 @@ pub enum HeadKindRefusal {
 impl medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal
     for HeadKindRefusal
 {
-    fn code(&self) -> medulla_types::refusal_code::RefusalCode {
+    fn code(&self) -> medulla_types_contract::refusal_code::RefusalCode {
         match self {
             Self::NotAStatisticalHead { .. } => {
                 medulla_decision_statistical_types::decision::codes::HEAD_KIND_NOT_STATISTICAL

@@ -109,7 +109,7 @@ fn package_class_and_dependency_declared() {
 }
 
 mod propagation {
-    use medulla_core::ecosystem::{
+    use medulla_core_vocabulary::ecosystem::{
         inherit_severity, propagate_package_risk, propagate_package_risk_with, PackageFinding,
         PackageImpact, PackageRefusal, Severity,
     };

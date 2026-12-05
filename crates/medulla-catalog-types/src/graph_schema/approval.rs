@@ -29,14 +29,14 @@ use serde_json::Value;
 
 use super::repair::RecordContract;
 use super::GraphSchemaErrorCode;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use medulla_work_types::{control_lease::ControlLeaseStatus, control_lease::ControlLeaseView};
 
 /// Key prefix of a governed, approval-bound schema source.
 pub const APPROVED_SOURCE_PREFIX: &str = "approved:";
 /// Control-lease kind of the approval record (the AU approvals queue).
 pub const SCHEMA_APPROVAL_LEASE_KIND: &str =
-    medulla_work_types::control_lease::ACTION_APPROVAL_LEASE_KIND;
+    medulla_work_types_orchestration::control_lease::ACTION_APPROVAL_LEASE_KIND;
 /// The approved action a schema-activation grant must name.
 pub const SCHEMA_APPROVAL_ACTION: &str = "schema_repair";
 /// Domain separator of the candidate digest.

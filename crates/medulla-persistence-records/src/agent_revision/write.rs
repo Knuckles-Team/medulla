@@ -11,8 +11,8 @@ use std::sync::Arc;
 use medulla_storage::OwnedStoreHandle;
 use medulla_transaction::{AdmittedMutation, Begin, MutationKernel};
 use {
-    medulla_identity_core_types::authority::NonceReplayKey,
-    medulla_identity_core_types::authority::OperationReplayIdentity,
+    medulla_identity_core_types_relations::authority::NonceReplayKey,
+    medulla_identity_core_types_relations::authority::OperationReplayIdentity,
 };
 
 use super::super::agent_library::{

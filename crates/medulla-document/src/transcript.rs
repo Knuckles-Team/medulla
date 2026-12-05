@@ -6,7 +6,7 @@
 //! per producer.  Checkpoint identity is deliberately reused from `medulla-types`;
 //! this module does not create a second cursor contract.
 
-use medulla_types::contract::{Digest256, UtcUnixNanos};
+use medulla_types_contract::contract::{Digest256, UtcUnixNanos};
 use serde::{Deserialize, Serialize};
 
 /// The closed set of roles accepted by a transcript parser.
@@ -146,8 +146,8 @@ pub struct TranscriptTurn {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_source_types::source_ingestion::SourceCheckpoint;
-    use medulla_types::contract::ResourceId;
+    use medulla_source_types_machine::source_ingestion::SourceCheckpoint;
+    use medulla_types_contract::contract::ResourceId;
 
     // spec: MEDULLA-REPO-INGEST-R800.1
     #[test]
@@ -255,7 +255,7 @@ mod tests {
         // checkpoint with a subtly different cursor or digest contract.
         let checkpoint = SourceCheckpoint {
             stream: ResourceId::new("transcript:session-42").unwrap(),
-            position: medulla_source_types::source_ingestion::SourceJson::new(
+            position: medulla_source_types_machine::source_ingestion::SourceJson::new(
                 serde_json::json!({"ordinal": 7}),
             )
             .unwrap(),

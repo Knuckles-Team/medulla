@@ -190,7 +190,7 @@ fn non_breaking_applies_breaking_waits_and_queries_use_active_version() {
 // spec: MEDULLA-TYPED-PACKS-R107.2
 #[test]
 fn every_legal_and_illegal_release_transition_is_typed() {
-    use medulla_types::transition_refused::{MachineEvent, MachineState};
+    use medulla_types_contract::transition_refused::{MachineEvent, MachineState};
     use ReleaseEvent::{Activate, Reject, Supersede};
     use ReleaseStatus::{Active, Pending, Rejected, Superseded};
     let legal = [
@@ -218,7 +218,7 @@ fn every_legal_and_illegal_release_transition_is_typed() {
 // spec: MEDULLA-TYPED-PACKS-R107.2
 #[test]
 fn the_ontology_describes_the_same_release_machine() {
-    use medulla_types::transition_refused::{MachineEvent, MachineState};
+    use medulla_types_contract::transition_refused::{MachineEvent, MachineState};
     const MACHINES: &str =
         include_str!("../../../../../medulla-core/ontology/state-machines-v1.ttl");
     let title = |stored: &str| {

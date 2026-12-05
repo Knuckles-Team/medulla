@@ -27,7 +27,7 @@ use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_persistence_records::decision_jobs::evaluation_key;
 use medulla_protocol_types::protocol::ResultPayload;
 use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use std::collections::BTreeMap;
 use {
     super::stat_log_reader::store_once, super::stat_log_reader::visible_entries,
@@ -60,19 +60,19 @@ use {
 };
 use {
     medulla_decision_statistical_types::decision::QuantScaleTag,
-    medulla_decision_types::decision::jobs::RecordWindow,
+    medulla_decision_types_decision_fixtures::decision::jobs::RecordWindow,
     medulla_decision_types::decision::record::CandidateSourceRecord,
 };
 use {
-    medulla_decision_types::decision::statistical::log::CorrectionLabel,
-    medulla_decision_types::decision::statistical::log::DecisionLogEntry,
-    medulla_decision_types::decision::statistical::log::DecisionLogOp,
-    medulla_decision_types::decision::statistical::log::DecisionOutcomeEvaluation,
-    medulla_decision_types::decision::statistical::log::OutcomeAggregate,
-    medulla_decision_types::decision::statistical::log::OutcomeAggregateRequest,
-    medulla_decision_types::decision::statistical::log::RecordVisibility,
-    medulla_decision_types::decision::statistical::log::StoredEvaluation,
-    medulla_decision_types::decision::statistical::log::DECISION_LOG_SCHEMA_VERSION,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::CorrectionLabel,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogEntry,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionOutcomeEvaluation,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::OutcomeAggregate,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::OutcomeAggregateRequest,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::RecordVisibility,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::StoredEvaluation,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::DECISION_LOG_SCHEMA_VERSION,
 };
 
 pub fn executed_option(outcome: &StatisticalOutcome) -> Option<&str> {

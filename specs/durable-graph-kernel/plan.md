@@ -256,7 +256,7 @@ Its `commit_gateway` is an existing commit entry point.
 `crates/medulla-h-graph/src/graph_ops/memory.rs` serves existing memory maintenance and summary operations.
 Its mutation arms explicitly require gateway routing. They do not implement this contract.
 
-Reuse `crates/medulla-types/src/contract/crypto.rs::Digest256` for content digests.
+Reuse `crates/medulla-types-contract/src/contract/crypto.rs::Digest256` for content digests.
 Reuse `MutationScopeIdentity` and `MutationBatch` in `crates/medulla-types/src/mutation_batch/`.
 Reuse named holders in `crates/medulla-server-blob/src/blob/store/holders.rs`.
 R050 and R051 retain their garbage-collection and holder guarantees.
@@ -1194,7 +1194,7 @@ Organization constitution Article XXXI requires a closed set of states, one tran
 request and calls `AgentLibraryStore::{claim_concept, add_concept_edge, read_concept}`
 (`crates/medulla-persistence-records/src/concept_lineage.rs`). The store commits through the admitted
 pack-write lifecycle into the tenant-keyed `concept_ids` and `concept_lineage_edges` tables. The wire
-contract is `crates/medulla-agent-types/src/concept_lineage.rs`; five registered refusal codes route
+contract is `crates/medulla-agent-types-agent-graph/src/concept_lineage.rs`; five registered refusal codes route
 to this method only. Served proof: `tests/durable/test_concept_lineage_served.py` (L3) and the signed
 dispatch tests in `crates/medulla-h-admin/src/admin/connector_pack/tests/concept_lineage.rs`.
 

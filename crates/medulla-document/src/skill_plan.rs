@@ -10,7 +10,7 @@
 use medulla_ingestion_types::skill_plan::{
     SkillCompilation, SkillStepBinding, SKILL_GRAMMAR_REVISION,
 };
-use medulla_types::contract::{BoundedVec, Digest256, ServerErrorCode};
+use medulla_types_contract::contract::{BoundedVec, Digest256, ServerErrorCode};
 use {
     medulla_decision_program_types::decision::task_plan::plan_explicit_tasks,
     medulla_decision_program_types::decision::task_plan::TaskPlanProposal,

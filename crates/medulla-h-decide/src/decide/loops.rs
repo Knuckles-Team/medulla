@@ -98,10 +98,10 @@ pub mod served {
     use medulla_store::loop_statechart::{
         loop_record_statechart_def, loop_statechart_def, LOOP_RECORD_KEY,
     };
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
     use medulla_types::gap_machine::GapEvent;
     use medulla_types::gap_machine::GapState;
-    use medulla_types::transition_refused::{TransitionRefusalReason, TransitionRefused};
+    use medulla_types_contract::transition_refused::{TransitionRefusalReason, TransitionRefused};
     use {
         medulla_decision_policy_types::loops::Gap,
         medulla_decision_policy_types::loops::ImprovementLedger,

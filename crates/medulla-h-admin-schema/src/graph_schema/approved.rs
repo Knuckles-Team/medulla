@@ -27,7 +27,7 @@ use medulla_catalog_types::{
     graph_schema::repair::RecordContract,
 };
 use medulla_graph_core::graph::{GraphCore, GraphSchemaSource, GraphSchemaSources};
-use medulla_mutation_types::governed_change::{
+use medulla_mutation_types_harness_metrics::governed_change::{
     governed_change_of_ref, APPROVAL_SPENT_NODE_PREFIX, SOURCE_AUTHORITY_KIND,
 };
 use serde::{Deserialize, Serialize};
@@ -209,7 +209,7 @@ fn verify_governed_change(
     candidate: &str,
     now_ms: u64,
 ) -> Result<(), String> {
-    use medulla_mutation_types::governed_change::GovernedStatus;
+    use medulla_mutation_types_harness_metrics::governed_change::GovernedStatus;
     let mismatch = |detail: &str| {
         format!(
             "{}: {detail}",
@@ -320,7 +320,7 @@ async fn read_lease(
     ctx: &MutationCtx<'_>,
     tenant_id: &str,
     lease_id: &str,
-) -> Result<Option<medulla_work_types::control_lease::ControlLeaseView>, String> {
+) -> Result<Option<medulla_work_types_orchestration::control_lease::ControlLeaseView>, String> {
     let backend = ctx
         .persistence
         .and_then(|backend| backend.as_redb())
@@ -341,7 +341,7 @@ async fn read_lease(
     _ctx: &MutationCtx<'_>,
     _tenant_id: &str,
     _lease_id: &str,
-) -> Result<Option<medulla_work_types::control_lease::ControlLeaseView>, String> {
+) -> Result<Option<medulla_work_types_orchestration::control_lease::ControlLeaseView>, String> {
     Err(approval_store_unavailable())
 }
 
@@ -418,7 +418,7 @@ impl ShadowIngestReport {
 
     fn digest(&self) -> String {
         let canonical = serde_json::to_string(self).unwrap_or_default();
-        medulla_types::contract::Digest256::sha256(canonical.as_bytes()).to_hex()
+        medulla_types_contract::contract::Digest256::sha256(canonical.as_bytes()).to_hex()
     }
 
     fn node_id(candidate_digest: &str) -> String {
@@ -557,7 +557,7 @@ fn is_control_lease(properties: &[u8]) -> bool {
                 .get("node_type")
                 .and_then(serde_json::Value::as_str)
                 .map(|node_type| {
-                    node_type == medulla_work_types::control_lease::CONTROL_LEASE_NODE_TYPE
+                    node_type == medulla_work_types_orchestration::control_lease::CONTROL_LEASE_NODE_TYPE
                 })
         })
         .unwrap_or(false)

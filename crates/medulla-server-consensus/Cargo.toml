@@ -12,6 +12,7 @@ name = "medulla_server_consensus"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 hex = "0.4"
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }

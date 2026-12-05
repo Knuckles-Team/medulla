@@ -22,7 +22,7 @@ use medulla_decision_statistical_types::decision::statistical::declared::Declare
 use medulla_graph_core::graph::GraphView;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_types::evidence_class::EvidenceClass;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::item_recommendation::encoder_key,
     medulla_decision_statistical_types::decision::item_recommendation::encoder_prefix,

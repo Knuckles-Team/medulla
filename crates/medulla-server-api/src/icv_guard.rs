@@ -249,7 +249,7 @@ pub fn object_model_refusal(rejection: GuardRejection) -> GuardRejection {
         let value_digest = violation
             .get("value")
             .and_then(serde_json::Value::as_str)
-            .map(|value| medulla_types::contract::Digest256::sha256(value.as_bytes()).to_hex());
+            .map(|value| medulla_types_contract::contract::Digest256::sha256(value.as_bytes()).to_hex());
         typed.push(serde_json::json!({
             "code": code,
             "rule": rule,

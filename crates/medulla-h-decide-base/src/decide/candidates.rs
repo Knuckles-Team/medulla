@@ -22,8 +22,8 @@ use medulla_agent_types::{
     agent_component::AgentComponentSearchRequest,
 };
 use medulla_decision_stats_records::decision::candidate::CandidateView;
-use medulla_decision_types::decision::statistical::log::RecordVisibility;
-use medulla_types::contract::BoundedVec;
+use medulla_decision_types_decision_fixtures::decision::statistical::log::RecordVisibility;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::statistical::graph_rows::GraphNodeClass,
     medulla_decision_program_types::decision::statistical::graph_rows::GraphRowProvenance,
@@ -211,7 +211,7 @@ impl std::fmt::Display for AssembleRefusal {
 /// `entries[i]`; with no constrained slot the views come back unchanged. Kinds are data: no
 /// term list is read here.
 pub fn filter_by_slot_kind(
-    slots: &[medulla_agent_types::agent_topology::SlotTopology],
+    slots: &[medulla_agent_types_agent_graph::agent_topology::SlotTopology],
     entries: &[AgentComponentEntry],
     views: &[CandidateView],
 ) -> Result<Vec<CandidateView>, AssembleRefusal> {

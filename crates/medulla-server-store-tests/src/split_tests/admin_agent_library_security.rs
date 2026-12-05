@@ -13,7 +13,7 @@ use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
 use medulla_server_api::api::persistence::BundledStoreSource;
 use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 use redb::{ReadableDatabase, ReadableTableMetadata, TableDefinition};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;

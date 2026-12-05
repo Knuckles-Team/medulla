@@ -21,7 +21,7 @@ use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayloa
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::auth::{dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller};
 use medulla_server_blob::blob::BlobStateExt;
-use medulla_types::contract::{BoundedVec, Digest256, OpaqueId, ResourceId, TenantId};
+use medulla_types_contract::contract::{BoundedVec, Digest256, OpaqueId, ResourceId, TenantId};
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
@@ -285,7 +285,7 @@ fn context(key: &str) -> medulla_agent_types::agent_library::AgentLibraryMutatio
         request_id: 1,
         principal: "bound-by-engine".to_string(),
         caller_principal: "bound-by-engine".to_string(),
-        attempt_nonce: medulla_types::contract::Nonce::from_bytes([0; 32]),
+        attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes([0; 32]),
         tenant_id: TENANT.to_string(),
         actor_scope: "bound-by-engine".to_string(),
         purpose_id: "bound-by-engine".to_string(),

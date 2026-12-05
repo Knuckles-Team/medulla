@@ -6,7 +6,7 @@
 
 use medulla_decision_statistical_types::decision::codes::*;
 use medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// The `REFUSALS` table of every registered family, keyed by its question
 /// kind. A family module joins this list in the change that declares its table.
@@ -304,11 +304,9 @@ pub const FAMILY_TABLES: &[(QuestionKind, &[RefusalCode])] = &[
 /// table (MEDULLA-DECISION-ENGINE-R010.100.1).
 pub fn module_tables() -> Vec<(&'static str, Vec<RefusalCode>)> {
     use medulla_catalog_source_types::asset_usage;
-    use medulla_source_types::meeting_transcript;
-    use medulla_types::{
-        archimate_exchange, bookmark_query, media_tag, paper_ingest, participant,
-        transition_refused,
-    };
+    use medulla_source_types_machine::meeting_transcript;
+    use medulla_types::{archimate_exchange, participant};
+use medulla_types_contract::{bookmark_query, media_tag, paper_ingest, transition_refused};
     use {
         medulla_decision_statistical_types::belief_revision,
         medulla_decision_statistical_types::claims,
@@ -327,9 +325,9 @@ pub fn module_tables() -> Vec<(&'static str, Vec<RefusalCode>)> {
         // MEDULLA-DECISION-ENGINE-R702.4: the served correction refusals.
         ("correction", medulla_decision_policy_types::correction::REFUSALS.to_vec()),
         // MEDULLA-DECISION-ENGINE-R708.4: the knowledge flag refusals.
-        ("knowledge_flag", medulla_decision_statistical_types::knowledge_flag::REFUSALS.to_vec()),
+        ("knowledge_flag", medulla_decision_knowledge_flag::knowledge_flag::REFUSALS.to_vec()),
         // MEDULLA-DECISION-ENGINE-R710.4: the friction report refusals.
-        ("friction", medulla_decision_program_types::friction::REFUSALS.to_vec()),
+        ("friction", medulla_decision_friction::friction::REFUSALS.to_vec()),
         // MEDULLA-DECISION-ENGINE-R711.4: the skill evaluation refusals.
         ("skill_eval", medulla_decision_policy_types::skill_eval::REFUSALS.to_vec()),
         // MEDULLA-DECISION-ENGINE-R714.5, R715.1: the skill tier and always-on refusals.
@@ -452,7 +450,7 @@ pub fn module_tables() -> Vec<(&'static str, Vec<RefusalCode>)> {
         ),
         (
             "topology_enforcement",
-            medulla_agent_types::agent_topology::enforcement::REFUSALS.to_vec(),
+            medulla_agent_types_agent_graph::agent_topology::enforcement::REFUSALS.to_vec(),
         ),
         (
             "search_task",

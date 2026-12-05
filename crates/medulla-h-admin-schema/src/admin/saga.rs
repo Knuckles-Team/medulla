@@ -14,7 +14,7 @@ use medulla_server_api::state::ServerState;
 use medulla_server_ops::api::admin::saga::begin_admin_saga_with_nonce;
 use medulla_server_ops::api::admin::saga::finish_admin_saga;
 use medulla_server_ops::api::admin::saga::AdminSaga;
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 
 #[cfg(feature = "redb")]
 fn catalog_saga_replay_response(

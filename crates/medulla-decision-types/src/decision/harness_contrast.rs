@@ -20,8 +20,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::closed_error_codes;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::closed_error_codes;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_work_types::{
     orchestration::improvement::AdoptedHarness, orchestration::improvement::HarnessContrast,
 };
@@ -261,8 +261,8 @@ pub enum HarnessContrastRefusal {
 impl medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal
     for HarnessContrastRefusal
 {
-    fn code(&self) -> medulla_types::refusal_code::RefusalCode {
-        medulla_types::refusal_code::RefusalCode::new(HarnessContrastRefusal::code(*self))
+    fn code(&self) -> medulla_types_contract::refusal_code::RefusalCode {
+        medulla_types_contract::refusal_code::RefusalCode::new(HarnessContrastRefusal::code(*self))
     }
 
     fn detail(&self) -> String {
@@ -273,8 +273,8 @@ impl medulla_decision_statistical_types::decision::record::outcome::refusal::Dec
 impl medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal
     for HarnessContrastAbstainReason
 {
-    fn code(&self) -> medulla_types::refusal_code::RefusalCode {
-        medulla_types::refusal_code::RefusalCode::new(
+    fn code(&self) -> medulla_types_contract::refusal_code::RefusalCode {
+        medulla_types_contract::refusal_code::RefusalCode::new(
             match self {
                 Self::NoImprovement => HarnessContrastErrorCode::NoImprovement,
                 Self::TraceMismatch => HarnessContrastErrorCode::TraceMismatch,
@@ -322,7 +322,7 @@ pub struct ContrastEvidence<'a> {
     pub held_versions: &'a BTreeSet<String>,
     /// The stored probe runs, by trace id.
     pub probe_runs:
-        &'a BTreeMap<String, medulla_work_types::orchestration::improvement::HarnessProbeRun>,
+        &'a BTreeMap<String, medulla_work_types_orchestration::orchestration::improvement::HarnessProbeRun>,
     /// The stored contrasts, by node id.
     pub stored_contrasts: &'a BTreeMap<String, HarnessContrast>,
 }
@@ -708,7 +708,7 @@ mod tests {
     use medulla_agent_types::agent_component::DecisionPolicyRef;
     use medulla_query_types::solve_scalar::digest_text;
     use medulla_types::evidence_class::EvidenceClass;
-    use medulla_work_types::orchestration::improvement::HarnessProbeRun;
+    use medulla_work_types_orchestration::orchestration::improvement::HarnessProbeRun;
     use {
         crate::decision::record::ResolutionKind, crate::decision::record::TraceFidelity,
         crate::decision::statistical::StatisticalOutcome,

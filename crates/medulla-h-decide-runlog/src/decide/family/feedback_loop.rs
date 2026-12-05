@@ -12,7 +12,7 @@ use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_stats::decision::ladder::LadderResult;
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::{BoundedVec, Digest256};
+use medulla_types_contract::contract::{BoundedVec, Digest256};
 use {
     medulla_decision_program_types::decision::checker_feedback::effective_bound,
     medulla_decision_program_types::decision::checker_feedback::next_round,
@@ -68,7 +68,7 @@ const STOP: &str = "stop";
 /// The family of the `feedback_loop` question kind.
 pub struct FeedbackLoopFamily;
 
-fn coded(code: medulla_types::refusal_code::RefusalCode, detail: impl std::fmt::Display) -> String {
+fn coded(code: medulla_types_contract::refusal_code::RefusalCode, detail: impl std::fmt::Display) -> String {
     format!("{}: {detail}", code.as_str())
 }
 

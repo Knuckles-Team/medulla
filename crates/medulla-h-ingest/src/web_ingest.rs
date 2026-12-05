@@ -18,7 +18,7 @@ use medulla_document::processing::{
     ChunkSpan, ChunkingConfig, LinkAnchor, SectionNode, SectionSource, SectionTreeCheck,
     CHUNKER_VERSION,
 };
-use medulla_source_types::{
+use medulla_source_types_machine::{
     source_ingestion::web_document::AdmissionOutcome,
     source_ingestion::web_document::EnrichDocumentReceipt,
     source_ingestion::web_document::EnrichDocumentRequest,
@@ -182,7 +182,7 @@ pub fn processed_document_id(document_id: &str, digest_hex: &str) -> String {
 pub fn link_target_id(target: &str) -> Result<String, String> {
     Ok(format!(
         "link-target:{}",
-        medulla_types::contract::Digest256::framed(LINK_TARGET_DOMAIN, &[target.as_bytes()])?
+        medulla_types_contract::contract::Digest256::framed(LINK_TARGET_DOMAIN, &[target.as_bytes()])?
             .to_hex()
     ))
 }
@@ -361,7 +361,7 @@ pub fn prior_fact_supersession(
         .iter()
         .flat_map(|earlier| earlier.chunk_ids.iter().cloned())
         .collect();
-    medulla_h_ingest_repository::source_ingestion::facts::supersede_removed_chunks(
+    medulla_h_ingest_source::source_ingestion::facts::supersede_removed_chunks(
         tenant, &chunk_ids, read,
     )
 }

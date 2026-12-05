@@ -22,7 +22,7 @@ use medulla_decision_types::decision::context_package::{
 };
 use medulla_decision_types::decision::record::AbstainReason;
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
 use {
     medulla_decision_policy_types::solve::certificate::Certificate,
@@ -247,7 +247,7 @@ fn answered(outcome: StatisticalOutcome) -> Executed {
 /// An abstention of the package family: the registered code and its detail, then
 /// any further reasons.
 fn abstained(
-    code: medulla_types::refusal_code::RefusalCode,
+    code: medulla_types_contract::refusal_code::RefusalCode,
     detail: impl Into<String>,
     more: Vec<AbstainReason>,
 ) -> Result<Executed, String> {

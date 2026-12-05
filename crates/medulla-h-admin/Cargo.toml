@@ -14,6 +14,7 @@ name = "medulla_h_admin"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-version = { path = "../medulla-version" }
 hex = "0.4"
 medulla-agent-types = { path = "../medulla-agent-types" }
@@ -21,6 +22,7 @@ medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
+medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-decision-fixtures" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-persistence = { path = "../medulla-persistence" }
@@ -44,7 +46,9 @@ medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-reasoner = { path = "../medulla-reasoner" }
 medulla-source-types = { path = "../medulla-source-types" }
+medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }
 medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-blob = { path = "../medulla-server-blob", features = ["kv"] }
@@ -57,7 +61,7 @@ medulla-h-admin-schema = { path = "../medulla-h-admin-schema" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
-test-support = ["medulla-server-auth/test-support", "medulla-agent-types/test-support", "medulla-catalog-source-types/test-support", "medulla-catalog-types/test-support", "medulla-decision-program-types/test-support", "medulla-decision-types/test-support", "medulla-kernel/test-support", "medulla-persistence/test-support", "medulla-protocol-types/test-support", "medulla-server-api/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-source-types/test-support", "medulla-work-types/test-support", "medulla-persistence-records/test-support", "medulla-server-ops/test-support", "medulla-server-blob/test-support", "medulla-exec/test-support", "medulla-federation/test-support", "medulla-h-admin-schema/test-support"]
+test-support = ["medulla-server-auth/test-support", "medulla-agent-types/test-support", "medulla-catalog-source-types/test-support", "medulla-catalog-types/test-support", "medulla-decision-program-types/test-support", "medulla-decision-types/test-support", "medulla-kernel/test-support", "medulla-persistence/test-support", "medulla-protocol-types/test-support", "medulla-server-api/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-source-types/test-support", "medulla-source-types-machine/test-support", "medulla-work-types/test-support", "medulla-persistence-records/test-support", "medulla-server-ops/test-support", "medulla-server-blob/test-support", "medulla-exec/test-support", "medulla-federation/test-support", "medulla-h-admin-schema/test-support"]
 blob = ["redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-server-blob/blob", "medulla-types/blob", "server", "medulla-h-admin-schema/blob"]
 compute-dist = ["raft", "medulla-persistence/compute-dist", "medulla-protocol-types/compute-dist", "medulla-server-api/compute-dist", "medulla-server-ops/compute-dist", "medulla-types/compute-dist", "server", "medulla-h-admin-schema/compute-dist"]
 jobs = ["medulla-agent-types/jobs", "medulla-persistence/jobs", "medulla-protocol-types/jobs", "medulla-server-api/jobs", "medulla-server-ops/jobs", "medulla-types/jobs", "medulla-work-types/jobs", "epistemic", "query", "redb", "server", "medulla-h-admin-schema/jobs"]
@@ -102,6 +106,7 @@ traces = ["medulla-persistence/traces", "medulla-server-api/traces", "blob", "qu
 
 [dev-dependencies]
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
+medulla-agent-types-agent-graph = { path = "../medulla-agent-types-agent-graph" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
 medulla-catalog-types = { path = "../medulla-catalog-types", features = ["test-support"] }
 medulla-decision-program-types = { path = "../medulla-decision-program-types", features = ["test-support"] }

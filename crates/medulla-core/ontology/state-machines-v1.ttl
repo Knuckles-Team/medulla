@@ -8795,7 +8795,7 @@
 
 # spec: MEDULLA-BUSINESS-OPS-R001.7
 # The ApprovalRequest machine. The Rust edge table APPROVAL_REQUEST_MACHINE in
-# crates/medulla-core/src/approval_machine.rs is the same table; the ontology test
+# crates/medulla-core-vocabulary/src/approval_machine.rs is the same table; the ontology test
 # asserts equal edge sets.
 
 :ApprovalRequestState a owl:Class ;

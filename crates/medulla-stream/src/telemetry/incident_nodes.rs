@@ -5,7 +5,7 @@
 //! functions, so there is one stored shape.
 
 use medulla_catalog_types::incident::{AnomalyReading, IncidentRecord};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Map, Value};
 
 /// The node type of a served incident.

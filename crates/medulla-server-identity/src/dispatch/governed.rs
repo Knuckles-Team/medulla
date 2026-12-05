@@ -5,9 +5,9 @@
 //! verified context at the request boundary, before consensus routing; a
 //! replicated apply uses its leader's stamp and nothing else.
 
-use medulla_mutation_types::governed_change::GovernedActor;
+use medulla_mutation_types_harness_metrics::governed_change::GovernedActor;
 #[cfg(feature = "security")]
-use medulla_mutation_types::governed_change::GovernedChangeOp;
+use medulla_mutation_types_harness_metrics::governed_change::GovernedChangeOp;
 #[cfg(feature = "security")]
 use medulla_protocol_types::{
     result_contract::security::GovernedApprove, result_contract::security::GovernedGet,

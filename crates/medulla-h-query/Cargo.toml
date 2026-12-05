@@ -14,9 +14,12 @@ name = "medulla_h_query"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-version = { path = "../medulla-version" }
 medulla-cypher = { path = "../medulla-cypher" }
+medulla-edge-index = { path = "../medulla-edge-index" }
 medulla-table-store = { path = "../medulla-table-store" }
+medulla-table-scope = { path = "../medulla-table-scope" }
 hex = "0.4"
 hmac = "0.12"
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
@@ -27,12 +30,16 @@ medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
+medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-decision-fixtures" }
 medulla-core = { path = "../medulla-core" }
+medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-modality = { path = "../medulla-modality", optional = true }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
 medulla-persistence = { path = "../medulla-persistence" }
 medulla-plan = { path = "../medulla-plan", optional = true }
 medulla-protocol-types = { path = "../medulla-protocol-types" }

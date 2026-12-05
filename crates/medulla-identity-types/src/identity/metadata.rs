@@ -11,7 +11,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
-use medulla_identity_core_types::identity::segment::ShareScope;
+use medulla_identity_core_types_relations::segment::ShareScope;
 use medulla_identity_core_types::identity::text::validate_principal_id;
 
 /// The wire schema version of the typed metadata.

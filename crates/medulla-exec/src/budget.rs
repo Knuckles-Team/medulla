@@ -180,23 +180,23 @@ impl FederationBudget {
     pub fn from_env() -> Self {
         let d = Self::default();
         Self {
-            max_requests: medulla_types::runtime_limit::positive_from_env(
+            max_requests: medulla_types_contract::runtime_limit::positive_from_env(
                 "MEDULLA_FEDERATION_MAX_REQUESTS",
                 d.max_requests,
             ),
-            max_rows: medulla_types::runtime_limit::positive_from_env(
+            max_rows: medulla_types_contract::runtime_limit::positive_from_env(
                 "MEDULLA_FEDERATION_MAX_ROWS",
                 d.max_rows,
             ),
-            max_bind_keys: medulla_types::runtime_limit::positive_from_env(
+            max_bind_keys: medulla_types_contract::runtime_limit::positive_from_env(
                 "MEDULLA_FEDERATION_MAX_BIND_KEYS",
                 d.max_bind_keys,
             ),
-            max_wall_ms: medulla_types::runtime_limit::positive_from_env(
+            max_wall_ms: medulla_types_contract::runtime_limit::positive_from_env(
                 "MEDULLA_FEDERATION_MAX_WALL_MS",
                 d.max_wall_ms,
             ),
-            max_scan_bytes: medulla_types::runtime_limit::positive_from_env(
+            max_scan_bytes: medulla_types_contract::runtime_limit::positive_from_env(
                 "MEDULLA_FEDERATION_MAX_SCAN_BYTES",
                 d.max_scan_bytes,
             ),

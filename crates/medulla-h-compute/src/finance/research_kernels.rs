@@ -15,7 +15,7 @@ use medulla_protocol_types::protocol::ResultPayload;
 use medulla_protocol_types::result_contract::compute as results;
 use medulla_result_types::compute_result::finance::GroupInput;
 use medulla_server_api::knob_config;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 use super::telemetry;
 

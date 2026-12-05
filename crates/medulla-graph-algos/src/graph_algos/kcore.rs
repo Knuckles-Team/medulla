@@ -1,7 +1,7 @@
 // CONCEPT:MEDULLA-KG.compute.k-core-decomposition — k-core decomposition via degeneracy peeling
 // (Batagelj–Zaversnik / Matula–Beck). Neo4j GDS `gds.kcore` parity.
 
-use super::graph::AdjacencyGraph;
+use medulla_graph_community::graph::AdjacencyGraph;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::hash::Hash;

@@ -9,7 +9,7 @@
 use medulla_agent_types::agent_component::{
     SkillAdmissionRequest, SkillContractFieldWire, SkillMigrationWire,
 };
-use medulla_types::contract::{Digest256, OpaqueId};
+use medulla_types_contract::contract::{Digest256, OpaqueId};
 use {
     medulla_catalog_source_types::consumer_contract::ConsumerContractSchema,
     medulla_catalog_source_types::consumer_contract::ContractField,

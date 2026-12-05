@@ -1,0 +1,73 @@
+//! The served refusal codes of the harness vocabulary (MEDULLA-ORCH-VOCAB-R801
+//! versioned components, R802 improvement library).
+//!
+//! The closed set is registered in
+//! [`medulla_types_contract::contract::declared_error_code`] so the wire reports each code
+//! verbatim instead of classifying the refusal as `INTERNAL`
+//! (MEDULLA-DURABLE-KERNEL-R043.8). The engine-internal typed refusals
+//! ([`super::HarnessComponentRefusal`], [`super::improvement::
+//! ImprovementLibraryRefusal`]) map onto this set; the first four R801 codes
+//! and the three R802 codes are the ones the spec rows name, the rest are the
+//! vocabulary's own additional refusals.
+
+use medulla_types_contract::closed_error_codes;
+
+closed_error_codes! {
+    /// Every refusal a harness-component write, an improvement-library write
+    /// or read, or a lesson supersession can report.
+    pub enum HarnessVocabularyErrorCode {
+        /// A component version without an `evidence_run_id`.
+        VersionWithoutEvidence => "HarnessVersionWithoutEvidence",
+        /// A `kind` outside the closed set of eight components.
+        KindUnknown => "HarnessKindUnknown",
+        /// A confidence outside 0 to 1 (or not a number at all).
+        ConfidenceInvalid => "HarnessConfidenceInvalid",
+        /// A write that would mutate a published version.
+        VersionImmutable => "HarnessVersionImmutable",
+        /// A harness record whose identity names nothing.
+        IdentityMissing => "HarnessIdentityMissing",
+        /// A content digest that does not recompute from the content reference.
+        ContentDigestMismatch => "HarnessContentDigestMismatch",
+        /// A version written without its transaction-time stamp.
+        WithoutStamp => "HarnessVersionWithoutStamp",
+        /// A version record that does not decode to the vocabulary's shape.
+        RecordMalformed => "HarnessRecordMalformed",
+        /// A lesson without evidence runs, or one that does not cite its runs.
+        LessonWithoutEvidence => "LessonWithoutEvidence",
+        /// A lesson whose contrast shows no measurable improvement.
+        LessonWithoutImprovement => "LessonWithoutImprovement",
+        /// A lesson confidence outside 0 to 1 (or not a number at all).
+        LessonConfidenceInvalid => "LessonConfidenceInvalid",
+        /// A contrast whose conditions digest differs from its runs.
+        ContrastConditionsMismatch => "ContrastConditionsMismatch",
+        /// A lesson supersession that names an older lesson instead of the
+        /// current one. Lessons are claim histories and keep their pointer.
+        LessonSupersessionStale => "LessonSupersessionStale",
+        /// A lesson supersession that names a lesson the store does not hold.
+        LessonSupersessionUnknown => "LessonSupersessionUnknown",
+        /// An adopted harness without a decision reference.
+        AdoptedHarnessNoDecision => "AdoptedHarnessNoDecision",
+        /// The library query matched nothing; the read abstains, it does not fail.
+        NoLessons => "NoLessons",
+        /// A lesson, adoption, contrast or probe run written without its
+        /// transaction-time stamp.
+        RecordWithoutStamp => "HarnessRecordWithoutStamp",
+        /// A write that would mutate a published lesson, adoption, contrast
+        /// or probe run.
+        RecordImmutable => "HarnessRecordImmutable",
+        /// A capability gap or desired enhancement written at a stale revision
+        /// (MEDULLA-ORCH-VOCAB-R004.6.2).
+        GapRevisionConflict => "GAP_REVISION_CONFLICT",
+        /// A capability gap or desired enhancement that names a capability,
+        /// task class or domain the graph does not hold; no term is created.
+        GapReferenceUnknown => "GAP_REFERENCE_UNKNOWN",
+        /// A capability gap or desired enhancement rewritten by a principal
+        /// that is not its owner.
+        GapOwnerDenied => "GAP_OWNER_DENIED",
+        /// A descendant gap query whose `taxonomy_revision` is not the current one
+        /// (MEDULLA-ORCH-VOCAB-R004.6.3).
+        GapTaxonomyStale => "GAP_TAXONOMY_STALE",
+        /// A gap query cursor that is not a gap page cursor (MEDULLA-ORCH-VOCAB-R004.6.3).
+        GapCursorInvalid => "GAP_CURSOR_INVALID",
+    }
+}

@@ -55,7 +55,7 @@ use medulla_server_api::batch_compile::compile::compile_methods;
 #[cfg(test)]
 use medulla_server_api::batch_compile::compile::CompileBatch;
 #[cfg(test)]
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 #[cfg(test)]
 use sha2::{Digest, Sha256};
 

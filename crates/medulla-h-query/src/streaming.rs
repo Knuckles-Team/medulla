@@ -184,7 +184,7 @@ fn view_feed_graph(feed: &str) -> Result<Option<String>, String> {
         Some(def) => Ok(Some(def.graph)),
         None => Err(format!(
             "{}: plan view '{name}' is not defined",
-            medulla_types::contract::ServerErrorCode::MatviewUnknown.as_str()
+            medulla_types_contract::contract::ServerErrorCode::MatviewUnknown.as_str()
         )),
     }
 }

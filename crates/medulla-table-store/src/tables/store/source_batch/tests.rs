@@ -10,7 +10,7 @@ use medulla_tables::schema::Cell;
 use medulla_tables::schema::Column;
 use medulla_tables::schema::ColumnType;
 use medulla_tables::schema::TableSchema;
-use medulla_types::contract::{BoundedVec, Digest256, RecordBytes};
+use medulla_types_contract::contract::{BoundedVec, Digest256, RecordBytes};
 use serde_json::json;
 
 mod support;

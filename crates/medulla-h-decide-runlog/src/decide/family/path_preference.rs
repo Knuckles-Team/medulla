@@ -17,12 +17,12 @@ use std::collections::BTreeMap;
 
 use medulla_decision_rank::rank::path_success::rank_paths;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
-use medulla_decision_types::decision::jobs::RecordWindow;
-use medulla_decision_types::decision::statistical::log::OutcomeAggregateRequest;
+use medulla_decision_types_decision_fixtures::decision::jobs::RecordWindow;
+use medulla_decision_types_decision_fixtures::decision::statistical::log::OutcomeAggregateRequest;
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::path_success::PathPreferenceRule,
     medulla_decision_statistical_types::decision::path_success::SuccessRateEvidence,

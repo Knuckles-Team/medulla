@@ -71,6 +71,7 @@ cold-tier = ["medulla-graph-core/cold-tier"]
 # --features contract` runs the suite.
 contract = ["medulla-graph-core/contract", "medulla-ann/contract"]
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-ingestion-types = { path = "../medulla-ingestion-types" }
 medulla-work-types = { path = "../medulla-work-types" }
@@ -129,6 +130,7 @@ sha2 = { version = "0.10", optional = true }
 hmac = { version = "0.12", optional = true }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-result-types = { path = "../medulla-result-types" }
+medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
@@ -138,6 +140,7 @@ medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-ann-codes = { path = "../medulla-ann-codes" }
 medulla-source-types = { path = "../medulla-source-types" }
+medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 # Sensitive column scan over 10,000 values and 20 pattern detectors (MEDULLA-TYPED-PACKS-R803.6): nightly budget.
@@ -168,6 +171,8 @@ path = "benches/data_contract_check.rs"
 harness = false
 
 [dev-dependencies]
+medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-ingestion-types = { path = "../medulla-ingestion-types", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }

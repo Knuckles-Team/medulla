@@ -104,8 +104,8 @@ $($variants)*
         foreign_execution: Option<medulla_catalog_types::foreign_read::ForeignReadExecutionRef>,
         /// Alternative bounded set of completed sources for a multi-source plan.
         /// The single and multi-source forms are mutually exclusive.
-        #[serde(default, skip_serializing_if = "medulla_types::contract::BoundedVec::is_empty")]
-        foreign_executions: medulla_types::contract::BoundedVec<medulla_catalog_types::foreign_read::ForeignReadExecutionRef, 16>,
+        #[serde(default, skip_serializing_if = "medulla_types_contract::contract::BoundedVec::is_empty")]
+        foreign_executions: medulla_types_contract::contract::BoundedVec<medulla_catalog_types::foreign_read::ForeignReadExecutionRef, 16>,
         /// MEDULLA-REPO-INGEST-R006.3: serve a revision-bound code map of an
         /// indexed repository instead of running `plan` (which must then be
         /// empty). The answer is a `CodeMapResult`.
@@ -163,8 +163,8 @@ $($variants)*
         /// Host-driven foreign-read executions bound to this exact text and
         /// parameter map: one per approved source the statement reads, so one
         /// statement can join several sources (DECISIONS FQ-UQL-MULTI).
-        #[serde(default, skip_serializing_if = "medulla_types::contract::BoundedVec::is_empty")]
-        foreign_executions: medulla_types::contract::BoundedVec<medulla_catalog_types::foreign_read::ForeignReadExecutionRef, 16>,
+        #[serde(default, skip_serializing_if = "medulla_types_contract::contract::BoundedVec::is_empty")]
+        foreign_executions: medulla_types_contract::contract::BoundedVec<medulla_catalog_types::foreign_read::ForeignReadExecutionRef, 16>,
         /// MEDULLA-DECISION-ENGINE-R144.8: the caller's result budget. The engine clamps it
         /// field-wise to the tenant ceiling (`indexless.*` knobs) and answers the applied budget
         /// and the spent cost in `UqlResult::Rows.cost`. Absent means the statement is
@@ -636,7 +636,7 @@ $($variants)*
     /// source-approval receipt, a candidate reference that admission re-verifies; apply
     /// ignores it. The lease grant holds digests only, never SQL text or parameters.
     ApproveSourceQuery {
-        request: Box<medulla_work_types::source_query_approval::ApproveSourceQueryRequest>,
+        request: Box<medulla_work_types_orchestration::source_query_approval::ApproveSourceQueryRequest>,
         source_approval: Box<medulla_catalog_types::connector_pack::ConnectorPackSourceApprovalResult>,
     },
 
@@ -821,7 +821,7 @@ $($variants)*
     /// under a token budget, with a certified resolution choice per item. A
     /// read; nothing is committed.
     ContextCompile {
-        request: Box<medulla_decision_types::decision::context_bundle::ContextBundleRequest>,
+        request: Box<medulla_decision_types_decision_fixtures::decision::context_bundle::ContextBundleRequest>,
     },
 
     /// MEDULLA-FEDERATED-QUERY-R081.11: run one retrieval round. Executes the
@@ -848,20 +848,20 @@ $($variants)*
     /// MEDULLA-FEDERATED-QUERY-R653.3: grep, entity, session or lineage rows over
     /// the caller's projected core. A read; nothing is committed.
     CorpusRetrieve {
-        request: Box<medulla_types::corpus_retrieval::CorpusRequest>,
+        request: Box<medulla_types_contract::corpus_retrieval::CorpusRequest>,
     },
 
     /// MEDULLA-FEDERATED-QUERY-R654.3: how, usage or impact context of one code
     /// symbol over the caller's projected core. A read; nothing is committed.
     CodeContext {
-        request: Box<medulla_types::code_context::CodeContextRequest>,
+        request: Box<medulla_types_contract::code_context::CodeContextRequest>,
     },
 
     /// MEDULLA-FEDERATED-QUERY-R654.8: where a code symbol is defined, or the symbols that
     /// call it, each with its path, line and kind, over the same code index `CodeContext`
     /// reads. A read; nothing is committed.
     CodeNavigation {
-        request: Box<medulla_types::code_context::CodeNavigationRequest>,
+        request: Box<medulla_types_contract::code_context::CodeNavigationRequest>,
     },
 
     /// MEDULLA-REPO-INGEST-R700.3: the symbols the caller's declared entry points do
@@ -874,7 +874,7 @@ $($variants)*
     /// MEDULLA-FEDERATED-QUERY-R654.3: the ordered causal chain behind one
     /// operations symptom. A read; nothing is committed.
     Diagnose {
-        request: Box<medulla_types::code_context::DiagnoseRequest>,
+        request: Box<medulla_types_contract::code_context::DiagnoseRequest>,
     },
 
     /// MEDULLA-FEDERATED-QUERY-R039.2.5: encode one document through the pinned chunk

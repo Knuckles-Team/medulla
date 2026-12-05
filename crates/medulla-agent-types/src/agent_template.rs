@@ -41,7 +41,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::agent_component::{AgentComponentKind, ComponentDependency};
 use crate::agent_library::{AgentLibraryEntryDraft, AgentLibraryLifecycle};
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use medulla_types::tenant_cursor::CursorFamily;
 
 /// An instantiate binding would give the instance more than its template
@@ -642,7 +642,7 @@ macro_rules! validate_definition_texts {
         .try_for_each(|(field, value)| $validate_text(field, value))
     }};
 }
-pub(crate) use validate_definition_texts;
+pub use validate_definition_texts;
 
 /// Which durable mutation a template operation performs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1305,7 +1305,7 @@ mod tests {
             request_id: 1,
             principal: format!("principal:sha256:{}", "0".repeat(64)),
             caller_principal: format!("principal:sha256:{}", "a".repeat(64)),
-            attempt_nonce: medulla_types::contract::Nonce::from_bytes([7; 32]),
+            attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes([7; 32]),
             tenant_id: "tenant-a".into(),
             actor_scope: "agent-builder".into(),
             purpose_id: "agent-template:publish".into(),

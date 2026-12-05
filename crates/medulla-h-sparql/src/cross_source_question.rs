@@ -14,7 +14,7 @@
 use std::collections::BTreeSet;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_identity_core_types::authority_audit::AuditSourceMode;
+use medulla_identity_core_types_relations::authority_audit::AuditSourceMode;
 use medulla_protocol_types::protocol::Response;
 use medulla_protocol_types::protocol::ResultPayload;
 use medulla_server_api::carrier::GraphReadAuthority;
@@ -22,7 +22,7 @@ use medulla_source_types::cross_source_report::{
     assemble_cross_source_report, CrossSourceError, CrossSourceItem, CrossSourceQuestionId,
     CrossSourceReport, RelatedValue,
 };
-use medulla_source_types::supply_chain_report::SourceUsed;
+use medulla_source_types_machine::supply_chain_report::SourceUsed;
 use medulla_virtual_graph::source_selection::{
     connected_sources_from_turtle, fixture_from_schema_sources, select_sources_with,
     CoverageFixture, CoverageResult, Premise, SelectionQuery,

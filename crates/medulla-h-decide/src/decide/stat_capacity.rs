@@ -8,10 +8,10 @@
 //! refused. The cell is the proposal's `resource_class_iri`, read at
 //! `Orchestration` priority.
 
-use medulla_agent_types::agent_topology::CapacityScope;
+use medulla_agent_types_agent_graph::agent_topology::CapacityScope;
 use medulla_decision_types::decision::statistical::{DecideRequest, TypedParam, TypedValue};
 use medulla_mutation_types::capacity_lease::LeasePriority;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::decision::statistical::capacity::CapacityAdjustmentProposal,
     medulla_decision_policy_types::decision::statistical::capacity::Observation,

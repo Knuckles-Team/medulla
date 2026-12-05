@@ -3,20 +3,20 @@
 //! A receipt no review holds, another repository's and another tenant's all refuse before the
 //! pointer moves.
 
-use medulla_decision_types::decision::statistical::log::DecisionLogOp;
-use medulla_decision_types::decision::statistical::retrieval::{LearningRecorded, LearningWrite};
+use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{LearningRecorded, LearningWrite};
 use medulla_h_decide::decide::stat_test_support::{decode, Harness, TENANT};
 use medulla_protocol_types::protocol::{Method, Request, Response};
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use medulla_types::policy_document::{PolicyActivated, PolicyBinding, PolicyChange, PolicyReview};
 use serde_json::json;
 
 const OTHER_TENANT: &str = "tenant-other";
 /// The graph the served harness registers and the review is recorded in: the registered
 /// commons graph constant, not a literal.
-const GRAPH: &str = medulla_identity_core_types::tenancy::COMMONS_GRAPH;
+const GRAPH: &str = medulla_identity_core_types_relations::tenancy::COMMONS_GRAPH;
 const REPO: &str = "org/repo";
 const PATH: &str = ".specify/memory/constitution.md";
 const SCOPE: &str = "https://example.invalid/class/Repo";

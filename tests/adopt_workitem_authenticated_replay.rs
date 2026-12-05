@@ -1036,7 +1036,7 @@ async fn checkpoint_native_authenticated_cas_replay_and_owner_isolation() {
     let mut submission = run_submit_method();
     if let Method::SubmitWorkItem { request } = &mut submission {
         request.conversation = Some(Box::new(
-            medulla_work_types::native_control::ConversationTurnAdmission {
+            medulla_work_types_orchestration::native_control::ConversationTurnAdmission {
                 schema_version: NativeControlSchemaVersion::V1,
                 context_id: "checkpoint-context".into(),
                 expected_revision: 0,
@@ -1306,7 +1306,7 @@ async fn stale_holder_cannot_read_the_checkpoint_head() {
     let mut submission = run_submit_method();
     if let Method::SubmitWorkItem { request } = &mut submission {
         request.conversation = Some(Box::new(
-            medulla_work_types::native_control::ConversationTurnAdmission {
+            medulla_work_types_orchestration::native_control::ConversationTurnAdmission {
                 schema_version: NativeControlSchemaVersion::V1,
                 context_id: "fence-context".into(),
                 expected_revision: 0,
@@ -1412,7 +1412,7 @@ async fn cross_tenant_memory_ref_is_indistinguishable_from_absent() {
     let mut submission = run_submit_method();
     if let Method::SubmitWorkItem { request } = &mut submission {
         request.conversation = Some(Box::new(
-            medulla_work_types::native_control::ConversationTurnAdmission {
+            medulla_work_types_orchestration::native_control::ConversationTurnAdmission {
                 schema_version: NativeControlSchemaVersion::V1,
                 context_id: "memory-context".into(),
                 expected_revision: 0,
@@ -1501,7 +1501,7 @@ async fn cross_tenant_memory_ref_is_indistinguishable_from_absent() {
 // spec: MEDULLA-DURABLE-KERNEL-R028.4.1
 #[tokio::test]
 async fn run_admission_owner_read_survives_native_changes_and_restart() {
-    use medulla_work_types::work_item_read::RunWorkItemView;
+    use medulla_work_types_orchestration::work_item_read::RunWorkItemView;
     let (dir, concrete, state) = fresh_run_state("medulla-run-admission-read").await;
     let Method::SubmitWorkItem { request: original } = run_submit_method() else {
         unreachable!()
@@ -1552,7 +1552,7 @@ async fn assert_original_admission_reads(
     admitted: &SubmitWorkItemResult,
     backend: &RedbBackend,
 ) {
-    use medulla_work_types::work_item_read::RunWorkItemView;
+    use medulla_work_types_orchestration::work_item_read::RunWorkItemView;
     let get = || Method::GetRunWorkItem {
         tenant: TENANT.into(),
         run_id: original.run_id.clone().unwrap(),
@@ -1686,7 +1686,7 @@ async fn change_and_cancel_admission(
 // spec: MEDULLA-DURABLE-KERNEL-R028.4.1
 #[tokio::test]
 async fn run_admission_concurrent_retry_recovers_exact_winner() {
-    use medulla_work_types::work_item_read::RunWorkItemView;
+    use medulla_work_types_orchestration::work_item_read::RunWorkItemView;
     let (dir, concrete, state) = fresh_run_state("medulla-run-admission-race").await;
     let Method::SubmitWorkItem { request: original } = run_submit_method() else {
         unreachable!()
@@ -1859,7 +1859,7 @@ async fn assert_strict_admission_recovery(
             "{case} must not mutate receipt, outbox, version or row"
         );
     }
-    let found: Option<medulla_work_types::work_item_read::RunWorkItemView> = decode_raw(
+    let found: Option<medulla_work_types_orchestration::work_item_read::RunWorkItemView> = decode_raw(
         &test_support::dispatch(
             state,
             signed_run_request(
@@ -1917,7 +1917,7 @@ async fn strict_run_admission_refusals_preserve_durable_evidence_after_restart()
 }
 
 fn control_lease_issue(lease_id: &str, issued_at_ms: u64, expires_at_ms: u64) -> Method {
-    use medulla_work_types::control_lease::IssueControlLeaseRequest;
+    use medulla_work_types_orchestration::control_lease::IssueControlLeaseRequest;
     let mut grant = serde_json::Map::new();
     grant.insert("tool_ids".into(), serde_json::json!(["click"]));
     Method::IssueControlLease {
@@ -1938,9 +1938,9 @@ fn control_lease_issue(lease_id: &str, issued_at_ms: u64, expires_at_ms: u64) ->
 fn control_lease_end(
     lease_id: &str,
     expected_revision: u64,
-    to: medulla_work_types::control_lease::ControlLeaseTarget,
+    to: medulla_work_types_orchestration::control_lease::ControlLeaseTarget,
 ) -> Method {
-    use medulla_work_types::control_lease::TransitionControlLeaseRequest;
+    use medulla_work_types_orchestration::control_lease::TransitionControlLeaseRequest;
     Method::TransitionControlLease {
         request: TransitionControlLeaseRequest {
             pending_call_consumption: None,
@@ -1957,7 +1957,7 @@ fn control_lease_end(
 // spec: MEDULLA-DURABLE-KERNEL-R039.2
 #[tokio::test]
 async fn lease_consumption_expiry_through_signed_dispatch() {
-    use medulla_work_types::control_lease::{
+    use medulla_work_types_orchestration::control_lease::{
         ControlLeaseIssueOutcome, ControlLeaseIssued, ControlLeaseStatus, ControlLeaseTarget,
         ControlLeaseTransition, ControlLeaseTransitionOutcome, ControlLeaseView,
     };

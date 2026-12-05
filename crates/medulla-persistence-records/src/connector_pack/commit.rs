@@ -38,7 +38,7 @@ pub struct ConnectorPackComponentCommit {
 }
 
 pub struct ConnectorPackHolderCommit {
-    pub body_sha256: medulla_types::contract::Digest256,
+    pub body_sha256: medulla_types_contract::contract::Digest256,
     pub component_id: String,
     pub entry_revision: u64,
     pub row: ConnectorPackBodyHolderRow,

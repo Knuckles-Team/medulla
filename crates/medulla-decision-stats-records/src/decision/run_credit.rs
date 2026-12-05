@@ -11,9 +11,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_decision_types::decision::statistical::retrieval::RetrievalOutcome;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::RetrievalOutcome;
 use medulla_decision_types::decision::statistical::run_credit::StepRecord;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 use super::retrieval::hard_negatives;
 
@@ -135,7 +135,7 @@ pub fn credit_steps(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_decision_types::decision::statistical::retrieval::ReturnedEvidence;
+    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::ReturnedEvidence;
 
     fn outcome(returned: &[&str]) -> RetrievalOutcome {
         RetrievalOutcome {

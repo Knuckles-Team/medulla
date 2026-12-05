@@ -257,7 +257,7 @@ fn conclude_event(
     let Some(instructions) = ask.instructions else {
         let mut executed = advisory(Vec::new())?;
         executed.ladder.outcome = StatisticalOutcome::Abstained {
-            reasons: medulla_types::contract::BoundedVec::new(vec![AbstainReason::Family {
+            reasons: medulla_types_contract::contract::BoundedVec::new(vec![AbstainReason::Family {
                 family: QuestionKind::InstructionDisclosure,
                 code: DISCLOSURE_SET_UNDEFINED,
                 detail: format!(

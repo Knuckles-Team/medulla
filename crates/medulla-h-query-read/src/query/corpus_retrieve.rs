@@ -14,8 +14,8 @@ use medulla_plan::corpus_retrieval::{
     LINEAGE_RELATIONSHIPS,
 };
 use medulla_protocol_types::result_contract::query::CorpusRetrieve;
-use medulla_types::corpus_retrieval::CorpusRequest;
-use medulla_types::corpus_retrieval::{CorpusRequestError, LineageHop};
+use medulla_types_contract::corpus_retrieval::CorpusRequest;
+use medulla_types_contract::corpus_retrieval::{CorpusRequestError, LineageHop};
 
 /// Node type of one ingested transcript turn.
 const TRANSCRIPT_TURN: &str = "TranscriptTurn";

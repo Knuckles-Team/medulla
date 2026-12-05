@@ -10,7 +10,7 @@ use medulla_mutation_types::capacity_lease::{CapacityCell, CapacityResourceClass
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_work_types::native_control::{CapacityCellUpdateRequest, NativeControlSchemaVersion};
+use medulla_work_types_orchestration::native_control::{CapacityCellUpdateRequest, NativeControlSchemaVersion};
 
 use super::*;
 
@@ -161,7 +161,7 @@ async fn capacity_proposal_verdicts() {
         value: TypedValue::Text("{}".to_string()),
     });
     params.sort_by(|a, b| a.name.cmp(&b.name));
-    supplied.params = medulla_types::contract::BoundedVec::new(params).unwrap();
+    supplied.params = medulla_types_contract::contract::BoundedVec::new(params).unwrap();
     let error = decide(&h, supplied).await.unwrap_err();
     assert!(error.starts_with("PARAMETER_INVALID"), "{error}");
 

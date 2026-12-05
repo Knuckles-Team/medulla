@@ -1,16 +1,16 @@
 //! Reading the decided plan back from the certificate's selection, and the
 //! premises a topology answer rests on.
 
-use medulla_agent_types::agent_topology::CellLease;
-use medulla_agent_types::agent_topology::LeasePlan;
-use medulla_agent_types::agent_topology::SlotPlan;
-use medulla_agent_types::agent_topology::SubagentAllowance;
-use medulla_agent_types::agent_topology::SubagentFallback;
-use medulla_agent_types::agent_topology::TopologyPlan;
+use medulla_agent_types_agent_graph::agent_topology::CellLease;
+use medulla_agent_types_agent_graph::agent_topology::LeasePlan;
+use medulla_agent_types_agent_graph::agent_topology::SlotPlan;
+use medulla_agent_types_agent_graph::agent_topology::SubagentAllowance;
+use medulla_agent_types_agent_graph::agent_topology::SubagentFallback;
+use medulla_agent_types_agent_graph::agent_topology::TopologyPlan;
 use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
 use medulla_decision_statistical_types::decision::record::premise::PremiseProvenance;
 use medulla_decision_statistical_types::decision::record::premise::PremiseRef;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 use super::model::concurrent_amount;
 use super::tables::Choice;

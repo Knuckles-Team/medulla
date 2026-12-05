@@ -1,7 +1,7 @@
 //! Statements (UQL-11): version pragma, EXPLAIN/PROFILE, LET/FROM/JOIN DAGs.
 
 use medulla_query_types::wire::Op;
-use medulla_types::contract::UqlCode;
+use medulla_types_contract::contract::UqlCode;
 use medulla_uql::print::{dag_to_uql, statement_to_uql};
 use medulla_uql::{parse, parse_statement, Body, DagNode, Mode, Params};
 

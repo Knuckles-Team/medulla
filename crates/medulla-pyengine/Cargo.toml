@@ -89,6 +89,7 @@ blob = ["medulla-protocol-types/blob", "medulla-types/blob"]
 jobs = ["mining", "dep:medulla-jobs", "medulla-protocol-types/jobs", "medulla-types/jobs"]
 statechart = ["dep:medulla-statechart", "medulla-protocol-types/statechart", "medulla-work-types/statechart"]
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 # The engine core this binding embeds directly -- the SAME `GraphCore`/
 # `GraphRegistry` the out-of-process Tokio server dispatches against
 # (src/server/dispatch.rs) and the facade's own `EmbeddedEngine` (src/embedded.rs)
@@ -121,6 +122,7 @@ medulla-statechart = { path = "../medulla-statechart", optional = true }
 medulla-wasm = { path = "../medulla-wasm", optional = true }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-source-types = { path = "../medulla-source-types" }
+medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 medulla-protocol-types = { path = "../medulla-protocol-types" }

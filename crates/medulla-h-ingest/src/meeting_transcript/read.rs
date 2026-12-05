@@ -11,12 +11,12 @@ use std::collections::BTreeMap;
 use medulla_core::meeting_transcript::{
     finalization_digest, get_final, FinalizedRevision, SummaryMark, TranscriptSnapshot,
 };
-use medulla_source_types::meeting_transcript::{
+use medulla_source_types_machine::meeting_transcript::{
     MeetingSummaryGetAnswer, MeetingSummaryGetRequest, MeetingSummaryRecord,
     MeetingTranscriptReadAnswer, MeetingTranscriptReadRequest, SummaryClaim, TranscriptEventRecord,
     DEFAULT_TRANSCRIPT_READ_LIMIT, MAX_TRANSCRIPT_READ_LIMIT,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// The node id of one committed summary.
 pub fn summary_node_id(meeting_id: &str, summary_id: &str) -> String {
@@ -160,7 +160,7 @@ pub fn summary_answer(
 mod tests {
     use super::*;
     use medulla_core::meeting_transcript::{AppliedEvent, FinalizedRevision};
-    use medulla_source_types::meeting_transcript::TranscriptRevisionOp;
+    use medulla_source_types_machine::meeting_transcript::TranscriptRevisionOp;
 
     fn digest(byte: u8) -> Digest256 {
         Digest256::framed(b"test", &[&[byte][..]]).expect("frames")

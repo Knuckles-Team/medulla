@@ -7,12 +7,12 @@ This file describes the entities that the rows add or extend.
 ### TxnFootprint, KeyRange and CommittedWrites
 
 - Fields: `TxnFootprint{snapshot_seq, reads, writes}`; `KeyRange` is a table and a key range; `CommittedWrites` is the writes of one commit.
-- Owner: `crates/medulla-transaction/src/occ.rs`. `TableStore` keeps a ring of the last `tables.occ_history_commits` commits.
+- Owner: `crates/medulla-transaction-occ/src/occ.rs`. `TableStore` keeps a ring of the last `tables.occ_history_commits` commits.
 
 ### SqlFormEntry and SqlFormState
 
 - Fields: `SqlFormEntry{name, kind, state}`; `kind` is `Statement`, `Function`, `Operator` or `Type`; `SqlFormState` is `Supported`, `Partial` or `Refused`.
-- Owner: `crates/medulla-mutation-types/src/pg_operational_surface.rs`, inside `PgCompatibilityMatrix`. The matrix is closed: an absent form is `Refused`.
+- Owner: `crates/medulla-mutation-types-harness-metrics/src/pg_operational_surface.rs`, inside `PgCompatibilityMatrix`. The matrix is closed: an absent form is `Refused`.
 
 ### SQLSTATE table
 

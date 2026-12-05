@@ -9,7 +9,7 @@
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_decision_stats::decision::thought_search::choose_expansion;
 use medulla_query_types::solve_scalar::Scalar;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseProvenance,

@@ -28,14 +28,14 @@ use super::assistant_profile::node_blob;
 use super::*;
 use medulla_decision_statistical_types::claims::ObserverRef;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
-use medulla_decision_types::decision::knob_families::participant::KNOBS as PARTICIPANT_KNOBS;
+use medulla_decision_types_decision_fixtures::decision::knob_families::participant::KNOBS as PARTICIPANT_KNOBS;
 use medulla_isolation::profile_access::read_stored;
 use medulla_kernel::kernel::dispatch_support::authoritative_now_ms;
 use medulla_protocol_types::result_contract::coordination::{
     ParticipantAddMember, ParticipantCompleteDerivation, ParticipantPut, ParticipantPutScope,
     ParticipantSetObservation,
 };
-use medulla_types::contract::ResourceId;
+use medulla_types_contract::contract::ResourceId;
 use medulla_work_types::memory::ThreadAnchor;
 use medulla_work_types::memory_scope::{
     observation_node_id, resolve_scope_sessions, scope_node_id, scope_node_prefix, MemoryScope,
@@ -215,7 +215,7 @@ fn admit_put(
     participant: &Participant,
 ) -> Result<Admitted, String> {
     participant.validate().map_err(invalid)?;
-    let tenant = medulla_types::contract::TenantId::new(tenant_scope).map_err(invalid)?;
+    let tenant = medulla_types_contract::contract::TenantId::new(tenant_scope).map_err(invalid)?;
     let iri = participant.iri();
     let stored: Option<Participant> = read_stored(core, &iri, PARTICIPANT_NODE_TYPE, tenant_scope);
     // A node another tenant stored under this IRI is never overwritten.

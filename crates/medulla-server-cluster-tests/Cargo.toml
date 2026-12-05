@@ -12,8 +12,10 @@ name = "medulla_server_cluster_tests"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 hex = "0.4"
 medulla-agent-types = { path = "../medulla-agent-types" }
+medulla-agent-types-agent-graph = { path = "../medulla-agent-types-agent-graph" }
 medulla-capabilities = { path = "../medulla-capabilities" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-direct-state = { path = "../medulla-direct-state" }
@@ -42,6 +44,7 @@ medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }
 medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-auth = { path = "../medulla-server-auth" }

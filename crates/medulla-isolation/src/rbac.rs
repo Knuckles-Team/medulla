@@ -20,7 +20,7 @@ use std::collections::{HashMap, HashSet};
 use medulla_identity_core_types::identity::IdentityStore;
 use medulla_identity_types::rbac_elevation::ElevationLedger;
 use medulla_identity_types::resource_grant::ResourceGrantLedger;
-use medulla_mutation_types::governed_change::GovernedLedger;
+use medulla_mutation_types_harness_metrics::governed_change::GovernedLedger;
 use serde::{Deserialize, Serialize};
 use {
     medulla_identity_core_types::acl::Grant, medulla_identity_core_types::acl::GrantEffect,

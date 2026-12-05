@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::decision::knobs::{KnobSafety, KnobSpec, KnobValue};
 use crate::decision::record::outcome::refusal::DecisionRefusal;
-use medulla_types::contract::Digest256;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::Digest256;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Refusal code: no mode matches the request or the default ordinal.
 pub const MODE_UNKNOWN: &str = "MODE_UNKNOWN";

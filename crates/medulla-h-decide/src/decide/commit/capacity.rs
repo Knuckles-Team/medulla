@@ -14,8 +14,8 @@ use medulla_protocol_types::protocol::Method;
 use medulla_raft_xshard::cross_shard_txn::certificate::OwnerDecision;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_types::contract::EngineErrorCode;
-use medulla_work_types::native_control::{
+use medulla_types_contract::contract::EngineErrorCode;
+use medulla_work_types_orchestration::native_control::{
     CapacityAcquireRequest, CapacityAcquireResult, CapacityDecision, CapacityDemand,
     CapacityLeaseFence, CapacityLeaseMutationRequest, CapacityMutationResult,
     NativeControlSchemaVersion,

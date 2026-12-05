@@ -30,8 +30,8 @@ use medulla_result_types::source_query::{
 use medulla_server_api::source_query_authority::source_query_authority;
 use medulla_server_auth::access::OwnerScopedCall;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
-use medulla_work_types::control_lease::ControlLeaseStatus;
-use medulla_work_types::source_query_approval::{
+use medulla_work_types_orchestration::control_lease::ControlLeaseStatus;
+use medulla_work_types_orchestration::source_query_approval::{
     source_query_refusal, SourceQueryApprovalGrant, SOURCE_QUERY_APPROVAL_GRANT_KEY,
     SOURCE_QUERY_APPROVAL_KIND,
 };
@@ -102,7 +102,7 @@ async fn write_contract(
     let failed = |detail: String| {
         format!(
             "{}: {detail}",
-            medulla_types::contract::ServerErrorCode::DiscoveryContractWriteFailed
+            medulla_types_contract::contract::ServerErrorCode::DiscoveryContractWriteFailed
         )
     };
     let properties = serde_json::json!({

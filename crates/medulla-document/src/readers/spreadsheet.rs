@@ -5,7 +5,7 @@ use std::io::Cursor;
 
 use calamine::{Data, DataType as _, Reader as _, Xlsx};
 use medulla_modality::artifact::ModalityKind;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 use super::extracted::{extracted_fragments, map_in_order, ExtractedUnit};
 use super::{is_compound_file, ReaderLimits, READER_CORRUPT, READER_ENCRYPTED};

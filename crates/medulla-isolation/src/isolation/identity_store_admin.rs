@@ -21,7 +21,7 @@ use {
     medulla_identity_core_types::identity::ApplyContext,
     medulla_identity_core_types::identity::AuditRecord,
     medulla_identity_core_types::identity::ConfigOp,
-    medulla_identity_core_types::identity::DenialSample,
+    medulla_identity_core_types_relations::denials::DenialSample,
     medulla_identity_core_types::identity::IdentityEvent,
     medulla_identity_core_types::identity::IdentityOp,
     medulla_identity_core_types::identity::IdentityRefusal,

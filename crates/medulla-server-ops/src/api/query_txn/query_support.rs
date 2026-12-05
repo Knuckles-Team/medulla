@@ -525,10 +525,10 @@ pub fn plan_foreign_names(ops: &[medulla_query_types::wire::Op]) -> Vec<String> 
 #[cfg(feature = "query")]
 pub fn canonical_plan_digest(
     plan: &medulla_query_types::wire::Plan,
-) -> Result<medulla_types::contract::Digest256, String> {
+) -> Result<medulla_types_contract::contract::Digest256, String> {
     let plan_bytes = rmp_serde::to_vec_named(plan)
         .map_err(|error| format!("INTERNAL: plan digest serialization failed: {error}"))?;
-    Ok(medulla_types::contract::Digest256::sha256(&plan_bytes))
+    Ok(medulla_types_contract::contract::Digest256::sha256(&plan_bytes))
 }
 
 #[cfg(all(test, feature = "query"))]

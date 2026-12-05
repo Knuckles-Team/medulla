@@ -182,7 +182,7 @@ async fn try_handle_sparql(
                             req_id,
                             format!(
                                 "{}: `{requested}` is not one of the six RDF media types",
-                                medulla_types::contract::ServerErrorCode::RdfMediaTypeUnsupported
+                                medulla_types_contract::contract::ServerErrorCode::RdfMediaTypeUnsupported
                                     .as_str()
                             ),
                         ))
@@ -198,7 +198,7 @@ async fn try_handle_sparql(
                         req_id,
                         format!(
                             "{}: connector pack `{missing}` is not imported for this tenant",
-                            medulla_types::contract::ServerErrorCode::PackNotImported.as_str()
+                            medulla_types_contract::contract::ServerErrorCode::PackNotImported.as_str()
                         ),
                     ))
                 }

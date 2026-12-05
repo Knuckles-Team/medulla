@@ -4,11 +4,9 @@ use super::budget::{
     deserialize_and_charge, MutationBudgetCharge, MutationBudgetDeserialize, StructuralBudget,
     PRECONDITION_FIXED_BUDGET,
 };
-use medulla_identity_core_types::authority::AuthorityScope;
-use medulla_types::contract::MutationDomain;
-use medulla_types::{
-    contract::Digest256, contract::ResourceId, contract::SchemaId, contract::TenantId,
-};
+use medulla_identity_core_types_relations::authority::AuthorityScope;
+use medulla_types_contract::contract::MutationDomain;
+use medulla_types_contract::{contract::Digest256, contract::ResourceId, contract::SchemaId, contract::TenantId};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RecordTarget {

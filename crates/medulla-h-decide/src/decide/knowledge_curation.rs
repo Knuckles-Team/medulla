@@ -54,9 +54,14 @@ mod served {
         KnowledgeCurationStatus,
     };
     use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_types::contract::Digest256;
+    use medulla_types_contract::contract::Digest256;
     use serde::{Deserialize, Serialize};
     use serde_json::{json, Map, Value};
+    use {
+        medulla_decision_knowledge_flag::knowledge_flag::FlagState,
+        medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlag,
+        medulla_decision_knowledge_flag::knowledge_flag::KnowledgeKind,
+    };
     use {
         medulla_decision_policy_types::knowledge_curation::ContradictionFinding,
         medulla_decision_policy_types::knowledge_curation::CorrectionRef,
@@ -78,11 +83,6 @@ mod served {
         medulla_decision_policy_types::knowledge_curation::CURATION_PROPOSAL_CLASS,
         medulla_decision_policy_types::knowledge_curation::CURATION_PROPOSAL_NOT_FOUND,
         medulla_decision_policy_types::knowledge_curation::CURATION_ROLE_REQUIRED,
-    };
-    use {
-        medulla_decision_statistical_types::knowledge_flag::FlagState,
-        medulla_decision_statistical_types::knowledge_flag::KnowledgeFlag,
-        medulla_decision_statistical_types::knowledge_flag::KnowledgeKind,
     };
     use {
         medulla_decision_stats_records::decision::knowledge_curation::check_contradictions,
@@ -132,7 +132,7 @@ mod served {
     }
 
     fn refuse(
-        code: medulla_types::refusal_code::RefusalCode,
+        code: medulla_types_contract::refusal_code::RefusalCode,
         detail: impl std::fmt::Display,
     ) -> String {
         format!("{}: {detail}", code.as_str())
@@ -801,7 +801,7 @@ mod served {
     }
 
     fn stage_text(stage: RevisionStage) -> &'static str {
-        use medulla_types::transition_refused::MachineState;
+        use medulla_types_contract::transition_refused::MachineState;
         stage.stored()
     }
 }

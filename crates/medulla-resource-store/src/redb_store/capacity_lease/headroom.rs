@@ -2,7 +2,7 @@
 //! ST-8): what each named cell still admits for one priority, from one MVCC
 //! snapshot, priced by exactly the rule `AcquireCapacity` uses.
 
-use medulla_agent_types::agent_topology::CapacityHeadroom;
+use medulla_agent_types_agent_graph::agent_topology::CapacityHeadroom;
 use medulla_mutation_types::{capacity_lease::CapacityCell, capacity_lease::LeasePriority};
 
 use super::{validate_cell_bounds, DurableUsage, CELLS, USAGE};

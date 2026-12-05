@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use quick_xml::escape::escape;
 
 use super::dmn_read::{

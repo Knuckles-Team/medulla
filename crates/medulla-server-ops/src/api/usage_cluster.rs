@@ -53,7 +53,7 @@ pub fn request_for(proposal: &ProductProposal) -> Result<ChangeRequest, String> 
         let encoded = serde_json::to_vec(proposal).map_err(|error| error.to_string())?;
         format!(
             "sha256:{}",
-            medulla_types::contract::Digest256::sha256(&encoded).to_hex()
+            medulla_types_contract::contract::Digest256::sha256(&encoded).to_hex()
         )
     };
     let owner = StewardshipAssignment {

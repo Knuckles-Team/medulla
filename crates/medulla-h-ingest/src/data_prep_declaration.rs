@@ -18,7 +18,7 @@ use medulla_ingestion_types::data_prep_declaration::{
     DATA_PREP_DECLARATION_INVALID, DATA_PREP_DECLARATION_TOO_LARGE, MAX_FIELD_REFS,
 };
 use medulla_protocol_types::protocol::Method;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde_json::json;
 
 use {

@@ -8,10 +8,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
-    medulla_decision_statistical_types::knowledge_flag::KnowledgeFlag,
-    medulla_decision_statistical_types::knowledge_flag::KnowledgeKind,
+    medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlag,
+    medulla_decision_knowledge_flag::knowledge_flag::KnowledgeKind,
 };
 
 /// Most bytes one proposed body holds.
@@ -298,7 +298,7 @@ pub struct FlagStateRow {
     /// The flag.
     pub flag_id: String,
     /// Its state.
-    pub state: medulla_decision_statistical_types::knowledge_flag::FlagState,
+    pub state: medulla_decision_knowledge_flag::knowledge_flag::FlagState,
 }
 
 /// What `Status` answers.

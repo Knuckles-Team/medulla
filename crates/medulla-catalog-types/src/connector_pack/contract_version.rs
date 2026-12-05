@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_catalog_source_types::stewardship::ChangeRequest;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde::{Deserialize, Serialize};
 
 /// Longest connector name, version, IRI, reason or owner a record may carry.

@@ -8,13 +8,13 @@ use std::sync::Arc;
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
 use medulla_source_types::source_action_record::{ActionKind, ActionRecordItem, FactUseItem};
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use {
-    medulla_h_ingest_repository::source_ingestion::action_record::action_node_id,
-    medulla_h_ingest_repository::source_ingestion::action_record::admit_actions,
-    medulla_h_ingest_repository::source_ingestion::action_record::ActionReads,
+    medulla_h_ingest_source::source_ingestion::action_record::action_node_id,
+    medulla_h_ingest_source::source_ingestion::action_record::admit_actions,
+    medulla_h_ingest_source::source_ingestion::action_record::ActionReads,
 };
 
 const TENANT: &str = "tenant-a";
@@ -182,10 +182,10 @@ fn refusals_and_idempotent_replay() {
 // `StoredQueryCall` (a `query:write` method: a call can rewrite a materialized result).
 #[cfg(all(unix, feature = "shacl", feature = "security"))]
 mod why_chain {
-    use medulla_identity_core_types::identity::ShareScope;
+    use medulla_identity_core_types_relations::segment::ShareScope;
     use medulla_protocol_types::protocol::Method;
     use medulla_served_test_harness::connector_pack_harness::{next_id, ok, Served, GRAPH, TENANT};
-    use medulla_source_types::source_ingestion::SourceIngestionRequest;
+    use medulla_source_types_machine::source_ingestion::SourceIngestionRequest;
     use medulla_source_types::stored_query::{
         RefreshPolicy, StoredCall, StoredParamType, StoredQuery, StoredQueryLanguage,
     };

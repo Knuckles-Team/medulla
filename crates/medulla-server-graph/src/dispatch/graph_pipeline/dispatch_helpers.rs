@@ -418,7 +418,7 @@ pub struct ServedModalityCtx<'a> {
 #[cfg(feature = "modality-serving")]
 pub async fn apply_served_modality(
     ctx: ServedModalityCtx<'_>,
-    op: medulla_types::ServedModalityOp,
+    op: medulla_types_contract::modality::ServedModalityOp,
 ) -> Response {
     if op.mutates() && ctx.persistence.is_none() {
         return Response::err(
@@ -446,7 +446,7 @@ pub async fn apply_served_modality(
 #[cfg(all(feature = "raft", feature = "modality-serving"))]
 async fn try_replicate_served_modality(
     ctx: &ServedModalityCtx<'_>,
-    op: &medulla_types::ServedModalityOp,
+    op: &medulla_types_contract::modality::ServedModalityOp,
     method: &Method,
     authority: &medulla_h_ingest_repository::modality::ModalityAuthority,
 ) -> Option<Response> {
@@ -490,7 +490,7 @@ async fn try_replicate_served_modality(
 async fn commit_served_modality(
     ctx: ServedModalityCtx<'_>,
     method: Method,
-    op: medulla_types::ServedModalityOp,
+    op: medulla_types_contract::modality::ServedModalityOp,
     authority: medulla_h_ingest_repository::modality::ModalityAuthority,
 ) -> Response {
     let ServedModalityCtx {
@@ -804,7 +804,7 @@ mod tests {
         // Re-mint the envelope's method identity and canonical payload digest
         // from the batch's current operations (the fixture's cover its own).
         mutation
-            .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
             .expect("reseal");
         envelope
     }

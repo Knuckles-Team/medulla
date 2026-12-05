@@ -18,7 +18,7 @@ use medulla_decision_types::{
     decision::statistical::log::FidelityCounts, decision::statistical::log::OptionAggregate,
     decision::statistical::log::StoredEvaluation,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
 
 use super::quant::q32;
@@ -233,7 +233,7 @@ pub fn aggregate(
 mod tests {
     use super::*;
     use medulla_decision_policy_types::decision::statistical::dataset::OutcomeFidelity;
-    use medulla_decision_types::decision::statistical::log::DecisionOutcomeEvaluation;
+    use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionOutcomeEvaluation;
 
     fn evaluation(
         producer: &str,

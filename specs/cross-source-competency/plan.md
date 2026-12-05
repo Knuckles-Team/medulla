@@ -12,7 +12,7 @@ caller (arbora ask)
   -> try_handle                                                crates/medulla-h-sparql/src/foreign_source_handlers.rs
   -> handle (new)                                              crates/medulla-h-sparql/src/supply_chain_impact.rs, cross_source_question.rs
   -> select_sources_with                                       crates/medulla-virtual-graph/src/source_selection.rs
-  -> report assembly                                           crates/medulla-source-types/src/supply_chain_report.rs
+  -> report assembly                                           crates/medulla-source-types-machine/src/supply_chain_report.rs
 ```
 
 ## Technical Context

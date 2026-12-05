@@ -7,7 +7,7 @@ use medulla_decision_outcome_types::{
     policy_evolution::ArrayEncoding, policy_evolution::PolicyCapture,
     policy_evolution::PolicyEvolutionRecord,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 use super::*;
 use medulla_server_blob::blob::store::test_support::chunked_as;

@@ -228,7 +228,7 @@ fn capability_entry_result(
 fn capability_status_text<T: serde::Serialize>(status: &T) -> Result<String, String> {
     let text = enum_wire_name(status)?;
     medulla_types::capability_machine::CapabilityStatusKind::from_stored(&text)
-        .map(|kind| medulla_types::transition_refused::MachineState::stored(kind).to_string())
+        .map(|kind| medulla_types_contract::transition_refused::MachineState::stored(kind).to_string())
         .ok_or_else(|| format!("viz capability status '{text}' is not a CapabilityMachine state"))
 }
 

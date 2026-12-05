@@ -36,11 +36,11 @@ use medulla_numeric::evaluation::backtest::{
     deflated_sharpe_ratio, diebold_mariano, probability_of_backtest_overfit,
 };
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::QuantisedValue,
-    medulla_decision_types::decision::jobs::DecisionEvalRequest,
-    medulla_decision_types::decision::jobs::DecisionJobOutput,
+    medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalRequest,
+    medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobOutput,
 };
 
 use super::stat_jobs::{candidate_head, dataset_digest, EvalInputs, JobRun};
@@ -149,7 +149,7 @@ fn incumbent_head(
     store: &AgentLibraryStore,
     inputs: &EvalInputs,
     tenant_id: &str,
-    pin: &medulla_decision_types::decision::jobs::EvalCandidate,
+    pin: &medulla_decision_types_decision_fixtures::decision::jobs::EvalCandidate,
 ) -> Result<medulla_decision_types::decision::statistical::head::DecisionHeadBody, String> {
     let head = candidate_head(store, tenant_id, pin)?;
     if head.feature_schema_digest != inputs.dataset.feature_schema_digest {

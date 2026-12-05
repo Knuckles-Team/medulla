@@ -21,14 +21,14 @@ use medulla_virtual_graph::source_selection::{
 };
 use std::collections::BTreeSet;
 use {
-    medulla_identity_core_types::source_coverage::CoverageHop,
-    medulla_identity_core_types::source_coverage::CoverageVerdict,
-    medulla_identity_core_types::source_coverage::SourceCoverageFacet,
-    medulla_identity_core_types::source_coverage::SourceCoverageReply,
-    medulla_identity_core_types::source_coverage::MAX_HOP_BUDGET,
-    medulla_identity_core_types::source_coverage::SOURCE_COVERAGE_HOP_BUDGET_INVALID,
-    medulla_identity_core_types::source_coverage::SOURCE_COVERAGE_NO_CLASSES,
-    medulla_identity_core_types::source_coverage::SOURCE_COVERAGE_TOO_MANY_CLASSES,
+    medulla_identity_core_types_relations::source_coverage::CoverageHop,
+    medulla_identity_core_types_relations::source_coverage::CoverageVerdict,
+    medulla_identity_core_types_relations::source_coverage::SourceCoverageFacet,
+    medulla_identity_core_types_relations::source_coverage::SourceCoverageReply,
+    medulla_identity_core_types_relations::source_coverage::MAX_HOP_BUDGET,
+    medulla_identity_core_types_relations::source_coverage::SOURCE_COVERAGE_HOP_BUDGET_INVALID,
+    medulla_identity_core_types_relations::source_coverage::SOURCE_COVERAGE_NO_CLASSES,
+    medulla_identity_core_types_relations::source_coverage::SOURCE_COVERAGE_TOO_MANY_CLASSES,
 };
 
 fn render(premises: &[Premise]) -> Vec<String> {
@@ -210,7 +210,7 @@ pub async fn handle_source_coverage(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_identity_core_types::authority_audit::NotUsedReason;
+    use medulla_identity_core_types_relations::authority_audit::NotUsedReason;
 
     // spec: MEDULLA-SRC-AUTH-R004.6.1
     #[test]

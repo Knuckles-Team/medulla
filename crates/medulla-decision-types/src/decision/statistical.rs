@@ -9,14 +9,10 @@
 pub mod feedback;
 pub mod harness_config;
 pub mod head;
-pub mod log;
 pub mod nl;
 pub mod outcome;
 pub mod placement;
 pub mod placement_plan;
-pub mod retrieval;
-pub mod retrieval_adapter;
-pub mod retrieval_calibration;
 pub mod retrieval_generation;
 pub mod retrieval_plan;
 pub mod run_credit;
@@ -29,7 +25,7 @@ use super::request::LibraryCandidateScope;
 use medulla_agent_types::agent_component::ComponentDependency;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_statistical_types::decision::errors::DecisionErrorCode;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
 use {
     crate::decision::record::CandidateSourceRecord, crate::decision::record::ResolutionKind,
@@ -50,6 +46,9 @@ pub use outcome::{
 
 /// The largest record batch one `Decide` may return.
 pub const MAX_DECIDE_RECORDS: u16 = 256;
+
+/// Widest query vector an outcome may carry.
+pub const MAX_QUERY_DIMENSIONS: usize = 4_096;
 
 /// What is at stake. Exploration is permitted only for
 /// [`QuestionSafety::Ordinary`]; everything else must be decided on evidence

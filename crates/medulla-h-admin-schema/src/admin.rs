@@ -18,7 +18,7 @@ use medulla_protocol_types::protocol::Response;
 #[cfg(not(feature = "redb"))]
 use medulla_server_api::state::ServerState;
 #[cfg(not(feature = "redb"))]
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 #[cfg(not(feature = "redb"))]
 use std::sync::Arc;
 #[cfg(not(feature = "redb"))]

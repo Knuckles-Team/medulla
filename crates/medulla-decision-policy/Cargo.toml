@@ -12,6 +12,7 @@ name = "medulla_decision_policy"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 serde = { version = "1.0", features = ["derive", "rc"] }
@@ -21,6 +22,7 @@ tracing = "0.1"
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
+medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-decision-fixtures" }
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 

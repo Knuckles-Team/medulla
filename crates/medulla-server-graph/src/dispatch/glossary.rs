@@ -5,14 +5,14 @@
 //! (never from the body), decides every refusal before its first write, and
 //! commits through the ordinary graph gateway (`dispatch_graph_op`). Six ops:
 //!
-//! * `PutScheme` validates the batch (`medulla_core::glossary::PutScheme`) and
+//! * `PutScheme` validates the batch (`medulla_core_vocabulary::glossary::PutScheme`) and
 //!   upserts the scheme node and every term node as one batch.
 //! * `PutTerm` upserts one term. A put never moves a status: a new term starts in
 //!   `draft` and a stored term keeps its stored status.
 //! * `Transition` applies one `GlossaryTermMachine` event to the stored term as a
 //!   compare-and-set, recording the verified principal and the change request.
 //! * `Bind` links a term to an asset through `:definesAsset`
-//!   (`medulla_core::glossary::bind`, which refuses a deprecated term).
+//!   (`medulla_core_vocabulary::glossary::bind`, which refuses a deprecated term).
 //!
 //! * `ProposeDescription` stores a `cat:DescriptionProposal` node (typed properties) and opens a
 //!   change request for the target, reviewed by the stewards governing it.
@@ -24,7 +24,7 @@
 
 use std::sync::Arc;
 
-use medulla_core::glossary::{
+use medulla_core_vocabulary::glossary::{
     bind, check_broader_acyclic_over, check_label_free, require_review, GlossaryError, PutScheme,
 };
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
@@ -103,7 +103,7 @@ async fn serve(
     let tenant = target.verified.tenant();
     if tenant.trim().is_empty() {
         return Err(
-            medulla_types::contract::ServerErrorCode::TenantScopeRequired
+            medulla_types_contract::contract::ServerErrorCode::TenantScopeRequired
                 .as_str()
                 .to_string(),
         );
@@ -327,7 +327,7 @@ fn term_properties(tenant: &str, iri: &str, term: &GlossaryTerm) -> Result<Prope
 }
 
 fn status_name(status: GlossaryTermStatus) -> &'static str {
-    use medulla_types::transition_refused::MachineState;
+    use medulla_types_contract::transition_refused::MachineState;
     status.stored()
 }
 
@@ -562,7 +562,7 @@ async fn propose_description(
     target: &GraphTarget<'_>,
     proposal: &DescriptionProposal,
 ) -> Result<GlossaryReceipt, String> {
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
     if proposal.inputs.is_empty() {
         return Err(format!(
             "{}: a proposed description names at least one input",
@@ -604,7 +604,7 @@ async fn propose_description(
     .ok_or_else(|| {
         format!(
             "{}: no owner or steward governs '{}'",
-            medulla_types::contract::ServerErrorCode::StewardRoleMissing.as_str(),
+            medulla_types_contract::contract::ServerErrorCode::StewardRoleMissing.as_str(),
             proposal.target
         )
     })?;
@@ -654,7 +654,7 @@ async fn review_description(
     id: &str,
     approve: bool,
 ) -> Result<GlossaryReceipt, String> {
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
     let properties = read_node(state, target, id)
         .await?
         .ok_or_else(|| invalid(format!("proposal '{id}' does not exist")))?;

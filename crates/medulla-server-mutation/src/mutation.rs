@@ -1266,7 +1266,7 @@ mod tests {
     fn pack_and_agent_layer_write_methods_are_the_local_only_five() {
         // Only the mutating ops are LocalOnly: the capability policy is
         // runtime-conditional, so Status/Current reads classify ReadOnly.
-        let ctx = medulla_agent_types::agent_fixtures::agent_library::mutation_context;
+        let ctx = medulla_agent_types_agent_graph::agent_fixtures::agent_library::mutation_context;
         let methods: [(&str, Method); 5] = [
             (
                 "ConnectorPack",
@@ -1293,8 +1293,8 @@ mod tests {
             (
                 "AgentGraph",
                 Method::AgentGraph {
-                    op: medulla_agent_types::agent_graph::AgentGraphOp::Retire {
-                        request: medulla_agent_types::agent_graph::AgentGraphRetireRequest {
+                    op: medulla_agent_types_agent_graph::agent_graph::AgentGraphOp::Retire {
+                        request: medulla_agent_types_agent_graph::agent_graph::AgentGraphRetireRequest {
                             context: ctx(),
                             graph_id: "graph-a".to_string(),
                         },

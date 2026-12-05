@@ -14,6 +14,7 @@ name = "medulla_h_graph_gateway"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 hex = "0.4"
 hmac = "0.12"
 medulla-agent-types = { path = "../medulla-agent-types" }
@@ -24,6 +25,7 @@ medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-core = { path = "../medulla-core" }
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
+medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-decision-fixtures" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
@@ -37,6 +39,7 @@ medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 medulla-rdf = { path = "../medulla-rdf", optional = true }
 medulla-result-types = { path = "../medulla-result-types" }
+medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-server-api = { path = "../medulla-server-api" }
 medulla-tsdb = { path = "../medulla-tsdb", optional = true }
 medulla-types = { path = "../medulla-types" }
@@ -57,6 +60,7 @@ medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-mining = { path = "../medulla-mining" }
 medulla-reasoner = { path = "../medulla-reasoner" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-decision-stats-records = { path = "../medulla-decision-stats-records", features = ["decision"] }
 medulla-decision-memory = { path = "../medulla-decision-memory" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }

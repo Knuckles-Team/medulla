@@ -6,7 +6,7 @@
 
 use super::EmbeddingProvider;
 use medulla_index_types::embedding::EmbeddingSpaceRef;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use parking_lot::Mutex;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};

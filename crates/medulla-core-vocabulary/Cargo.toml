@@ -1,0 +1,22 @@
+[package]
+name = "medulla-core-vocabulary"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: the ecosystem, glossary, approval and spec-folder vocabulary of medulla-core, split out"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_core_vocabulary"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-types = { path = "../medulla-types" }
+medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
+medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[dev-dependencies]
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

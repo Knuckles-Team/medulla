@@ -72,7 +72,7 @@ fn verified_owner_principal(
     let digest = owner
         .strip_prefix("principal:sha256:")
         .ok_or_else(|| "AgentLibrary owner principal is invalid".to_string())?;
-    medulla_types::contract::Digest256::parse(digest)
+    medulla_types_contract::contract::Digest256::parse(digest)
         .map_err(|_| "AgentLibrary owner principal is invalid".to_string())?;
     Ok(owner.to_string())
 }
@@ -312,8 +312,8 @@ pub use observed_registration;
 pub struct ObservedRegistration<'a> {
     pub server_name: &'a str,
     pub registry_revision: u64,
-    pub registry_digest: medulla_types::contract::Digest256,
-    pub registration_config_digest: medulla_types::contract::Digest256,
+    pub registry_digest: medulla_types_contract::contract::Digest256,
+    pub registration_config_digest: medulla_types_contract::contract::Digest256,
     pub context: medulla_agent_types::agent_library::AgentLibraryMutationContext,
 }
 
@@ -357,8 +357,8 @@ pub async fn admit_catalog_write(
 #[cfg(feature = "redb")]
 pub fn registration_config_digest(
     registration: &medulla_protocol_types::result_contract::cluster::RegisteredServerView,
-) -> Result<medulla_types::contract::Digest256, String> {
-    Ok(medulla_types::contract::Digest256::sha256(
+) -> Result<medulla_types_contract::contract::Digest256, String> {
+    Ok(medulla_types_contract::contract::Digest256::sha256(
         &serde_json::to_vec(&serde_json::json!({
             "url": registration.url,
             "resources": registration.resources,

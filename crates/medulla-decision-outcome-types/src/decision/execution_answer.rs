@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseRef,

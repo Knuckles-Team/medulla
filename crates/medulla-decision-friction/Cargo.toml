@@ -1,0 +1,26 @@
+[package]
+name = "medulla-decision-friction"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: Decision ladder vocabulary: ResolutionKind, evidence classes, decision requests, answers and revision records (split: friction)"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_decision_friction"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
+medulla-types = { path = "../medulla-types" }
+serde = { version = "1.0", features = ["derive", "rc"] }
+serde_json = "1.0"
+schemars = { version = "1.2.3", optional = true }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+contract-schema = ["dep:schemars", "medulla-types/contract-schema"]
+
+[dev-dependencies]
+medulla-types = { path = "../medulla-types", features = ["test-support"] }

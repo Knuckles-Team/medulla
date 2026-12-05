@@ -370,11 +370,11 @@ pub enum PlanEvolutionRefusal {
 
 impl PlanEvolutionRefusal {
     /// The registered refusal code.
-    pub fn code(self) -> medulla_types::contract::ServerErrorCode {
+    pub fn code(self) -> medulla_types_contract::contract::ServerErrorCode {
         match self {
-            Self::ResultMismatch => medulla_types::contract::ServerErrorCode::PlanResultMismatch,
+            Self::ResultMismatch => medulla_types_contract::contract::ServerErrorCode::PlanResultMismatch,
             Self::AuthorityExpired => {
-                medulla_types::contract::ServerErrorCode::PlanAuthorityExpired
+                medulla_types_contract::contract::ServerErrorCode::PlanAuthorityExpired
             }
         }
     }

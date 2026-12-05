@@ -177,7 +177,7 @@ pub fn plan_result_claim(
         other => {
             return Err(format!(
                 "plan_result_claim requires a Publishing or Succeeded job, got {}",
-                medulla_types::transition_refused::MachineState::stored(other.stage())
+                medulla_types_contract::transition_refused::MachineState::stored(other.stage())
             ))
         }
     };
@@ -429,7 +429,7 @@ pub fn commit_result_claim(
         other => {
             return Err(format!(
                 "commit_result_claim requires a Succeeded job, got {}",
-                medulla_types::transition_refused::MachineState::stored(other.stage())
+                medulla_types_contract::transition_refused::MachineState::stored(other.stage())
             ))
         }
     };

@@ -5,7 +5,7 @@ struct JobPublicationSubmission<'a> {
     multi: &'a Arc<medulla_raft::raft::multi::MultiRaft>,
     authority: &'a CarrierAuthority,
     request_id: u64,
-    attempt_nonce: Option<medulla_types::contract::Nonce>,
+    attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     coordinator_id: &'a str,
     operation: &'a str,
     graph_name: &'a str,

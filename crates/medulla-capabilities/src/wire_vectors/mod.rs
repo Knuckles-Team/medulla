@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::result_contract::{visit_all, MethodResult, ResultVisitor};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Map, Value};
 
 use crate::method_descriptors;
@@ -102,7 +102,7 @@ fn sample_hook(reference: &str) -> Option<Value> {
             .expect("a fixed native identity"),
         ),
         "ReceiptId" => serde_json::to_value(
-            medulla_work_types::work_item_read::ReceiptId::parse(&format!(
+            medulla_work_types_orchestration::work_item_read::ReceiptId::parse(&format!(
                 "sha256:{}",
                 "0".repeat(64)
             ))

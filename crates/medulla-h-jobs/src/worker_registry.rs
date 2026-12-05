@@ -17,8 +17,8 @@ use medulla_protocol_types::result_contract::coordination as contract;
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_types::clock::Clock;
-use medulla_types::contract::Digest256;
-use medulla_types::contract::{EngineErrorCode, ServerErrorCode};
+use medulla_types_contract::contract::Digest256;
+use medulla_types_contract::contract::{EngineErrorCode, ServerErrorCode};
 use medulla_work_types::worker_registry::{
     OwnedWorkerError, OwnedWorkerRegistry, WorkerRecord, WorkerRegistration, WorkerRegistryError,
 };

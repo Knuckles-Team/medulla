@@ -34,11 +34,11 @@ use super::retrieval_tests::outcome;
 use super::retrieval_tests::sql;
 use super::*;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::log::DecisionLogOp;
+use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::retrieval::LearningRecorded;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningRecorded;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::retrieval::LearningWrite;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningWrite;
 #[cfg(test)]
 use medulla_decision_types::decision::statistical::retrieval_generation::GenerationCycleJob;
 #[cfg(test)]
@@ -58,12 +58,12 @@ use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::persistence::PersistenceBackend;
 #[cfg(test)]
-use medulla_work_types::native_control::CapacityStatusRequest;
+use medulla_work_types_orchestration::native_control::CapacityStatusRequest;
 #[cfg(test)]
 use serde_json::json;
 use {
-    medulla_work_types::native_control::CapacityCellUpdateRequest,
-    medulla_work_types::native_control::NativeControlSchemaVersion,
+    medulla_work_types_orchestration::native_control::CapacityCellUpdateRequest,
+    medulla_work_types_orchestration::native_control::NativeControlSchemaVersion,
 };
 
 #[cfg(test)]

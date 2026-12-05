@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Current record version of the export request and page.
 pub const RUN_TRACE_EXPORT_SCHEMA_VERSION: u16 = 1;

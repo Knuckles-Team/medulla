@@ -3,8 +3,8 @@
 use super::workflow_registry::{admit_registration, Admitted, REFUSALS};
 use medulla_graph_core::graph::GraphCore;
 use medulla_server_mutation::mutation::apply_coalescable_write;
-use medulla_types::contract::ServerErrorCode;
-use medulla_work_types::orchestration::workflows::{
+use medulla_types_contract::contract::ServerErrorCode;
+use medulla_work_types_orchestration::orchestration::workflows::{
     read_registration, WorkflowIdentity, WorkflowLifecycle, WorkflowRegistrationEntry,
     WorkflowRegistryError,
 };
@@ -167,7 +167,7 @@ fn codes_are_unique_and_stable() {
 // spec: MEDULLA-DECISION-ENGINE-R166.7
 #[test]
 fn declared_skills_are_stored_and_read_back_and_a_bad_declaration_refuses() {
-    use medulla_work_types::orchestration::workflows::WorkflowSkill;
+    use medulla_work_types_orchestration::orchestration::workflows::WorkflowSkill;
     let skill = |id: &str| WorkflowSkill {
         component_id: id.into(),
         kind: "skill".into(),

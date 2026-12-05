@@ -128,7 +128,7 @@ impl EvidenceLocusWire {
             ..
         } = address
         {
-            return medulla_types::contract::valid_evidence_region(*x, *y, *width, *height);
+            return medulla_types_contract::contract::valid_evidence_region(*x, *y, *width, *height);
         }
         if let EvidenceAddressWire::Point { x, y } = address {
             return x.is_finite() && y.is_finite();

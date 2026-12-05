@@ -3,14 +3,10 @@
 
 #[path = "asset_usage.rs"]
 mod asset_usage;
-#[path = "bookmark_query.rs"]
-mod bookmark_query;
 #[path = "connector_schema_datatypes.rs"]
 mod connector_schema_datatypes;
 #[path = "contract_wave.rs"]
 mod contract_wave;
-#[path = "dashboard.rs"]
-mod dashboard;
 #[path = "data_product.rs"]
 mod data_product;
 #[path = "engine_capabilities.rs"]

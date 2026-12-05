@@ -58,7 +58,7 @@ pub async fn try_handle_gateway(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
     caller: Option<&str>,
-    attempt_nonce: Option<medulla_types::contract::Nonce>,
+    attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     idempotency_key: &str,
     tenant_scope: &str,
     tenant_id: &str,

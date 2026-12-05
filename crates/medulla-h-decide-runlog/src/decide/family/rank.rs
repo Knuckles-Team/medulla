@@ -16,8 +16,8 @@ use medulla_decision_stats_records::decision::candidate::CandidateView;
 use medulla_epistemic::{
     rank_calibrated, CalibratedRankRules, CalibratedRanking, RankedCandidate, TieBreakPolicy,
 };
-use medulla_types::contract::BoundedVec;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseProvenance,

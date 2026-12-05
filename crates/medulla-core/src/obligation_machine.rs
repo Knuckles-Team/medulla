@@ -6,7 +6,7 @@
 //! or to `Overdue` once its due date has passed; `Overdue` still closes by evidence or
 //! waiver. `Satisfied` and `Waived` are terminal.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, StateMachineApply, TransitionRefused,
 };
 

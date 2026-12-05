@@ -161,7 +161,7 @@ pub(crate) mod tests {
 
     #[test]
     fn host_start_cannot_be_hidden_inside_a_generic_carrier() {
-        let request = medulla_work_types::host_start::fixtures::host_start_request("t");
+        let request = medulla_work_types_orchestration::host_start::fixtures::host_start_request("t");
         let host = from_json(serde_json::json!({
             "method": "IssueHostStartGrant", "params": {"request": request}
         }));
@@ -181,7 +181,7 @@ pub(crate) mod tests {
         use medulla_result_types::source_query::{
             SourceQueryDialect, SourceQueryLimits, SourceQueryRequest,
         };
-        use medulla_types::contract::{Digest256, ResourceId};
+        use medulla_types_contract::contract::{Digest256, ResourceId};
         let connector = ResourceId::new("connector").expect("connector id");
         let approval = ConnectorPackSourceApprovalResult {
             schema_version: CONNECTOR_PACK_SCHEMA_VERSION,

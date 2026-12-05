@@ -23,7 +23,7 @@
 //! tasks change.
 
 use medulla_types::geo_task_machine::{TaskEvent, TaskStatusKind};
-use medulla_types::transition_refused::TransitionRefused;
+use medulla_types_contract::transition_refused::TransitionRefused;
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::{Bbox, Geometry, Point, Polygon};

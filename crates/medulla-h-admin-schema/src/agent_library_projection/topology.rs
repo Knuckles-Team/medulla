@@ -8,8 +8,8 @@
 
 use std::collections::BTreeMap;
 
-use medulla_agent_types::agent_graph::{AgentGraphEdgeKind, AgentGraphEntry};
-use medulla_agent_types::agent_topology::SlotRole;
+use medulla_agent_types_agent_graph::agent_graph::{AgentGraphEdgeKind, AgentGraphEntry};
+use medulla_agent_types_agent_graph::agent_topology::SlotRole;
 use medulla_rdf::oxrdf::{Literal, NamedNode, Triple};
 
 use super::map::segment;
@@ -108,12 +108,12 @@ pub fn project_topology(entry_iri: &str, entry: &AgentGraphEntry) -> Vec<Triple>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_agent_types::agent_fixtures::topology::{facts, slot};
-    use medulla_agent_types::agent_graph::{
+    use medulla_agent_types_agent_graph::agent_fixtures::topology::{facts, slot};
+    use medulla_agent_types_agent_graph::agent_graph::{
         AgentGraphEdge, AgentGraphNode, AgentGraphNodeKind, AgentGraphShape,
     };
     use medulla_agent_types::agent_library::AgentLibraryLifecycle;
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
 
     const ENTRY: &str = "https://knuckles-team.github.io/ontology/core#agentGraph/t/g";
 

@@ -11,14 +11,14 @@ use medulla_decision_stats::{
 };
 use medulla_decision_stats::{decision::ladder::decide, decision::ladder::LadderInputs};
 use medulla_decision_stats::{decision::scorer::fixed::to_f64, decision::scorer::fixed::ONE};
-use medulla_decision_types::decision::jobs::DecisionEvalReceipt;
+use medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt;
 use medulla_decision_types::{
     decision::statistical::head::DecisionHeadBody, decision::statistical::head::HeadKind,
 };
 use medulla_decision_types::{
     decision::statistical::CalibrationMethod, decision::statistical::StatisticalOutcome,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::decision::statistical::dataset::ItemLabel,
     medulla_decision_policy_types::decision::statistical::dataset::LabelSource,

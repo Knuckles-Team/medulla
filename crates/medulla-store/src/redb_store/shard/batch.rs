@@ -26,7 +26,7 @@ use super::graph_scope_identity;
 /// a bounded `~h<sha256>` key), and an operation id composed from one inherits
 /// the same escapes. The canonical identifier alphabet that `IdempotencyKey`
 /// enforces deliberately excludes `~`
-/// (`medulla_types::contract::identifiers::validate_canonical_id`), so embedding
+/// (`medulla_types_contract::contract::identifiers::validate_canonical_id`), so embedding
 /// either part verbatim made the drain batch id unconstructible: `admit_drain`
 /// / `admit_maintenance` on a graph whose logical name carries punctuation
 /// failed closed with "idempotency key must use the canonical ASCII identifier

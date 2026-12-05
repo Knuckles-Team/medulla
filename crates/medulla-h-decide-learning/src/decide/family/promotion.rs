@@ -22,9 +22,9 @@ use medulla_decision_stats::decision::promotion::{
 use medulla_decision_stats_records::decision::promotion_tier::tier_gate;
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::OpaqueId;
+use medulla_types_contract::contract::OpaqueId;
 use medulla_types::evidence_class::EvidenceClass;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_policy_types::decision::held_out::HeldOutEvidence,
     medulla_decision_policy_types::decision::held_out::ReceiptKind,

@@ -5,7 +5,7 @@
 //! one [`write_work_item_props`] maintains.
 //!
 //! The lifecycle rules and the row shape are owned by
-//! [`medulla_work_types::control_lease`]; this module only reads and writes rows.
+//! [`medulla_work_types_orchestration::control_lease`]; this module only reads and writes rows.
 
 use medulla_protocol_types::{
     result_contract::coordination::IssueControlLease,
@@ -137,7 +137,7 @@ pub fn apply_transition_control_lease_row(
         return transition_result(ControlLeaseTransitionOutcome::NotFound, None, false);
     };
     let current = ControlLeaseView::from_row(&request.lease_id, &row)?;
-    if current.kind == medulla_work_types::host_start::HOST_START_KIND
+    if current.kind == medulla_work_types_orchestration::host_start::HOST_START_KIND
         && request.to == ControlLeaseTarget::Consumed
     {
         return Err(
@@ -163,7 +163,7 @@ pub fn apply_transition_control_lease_row(
     // Two-person approval is proven from the record: an approval is consumed only with the
     // verified decider the engine stamped, and the lease keeps it for every consumer.
     if request.to == ControlLeaseTarget::Consumed
-        && current.kind == medulla_work_types::control_lease::ACTION_APPROVAL_LEASE_KIND
+        && current.kind == medulla_work_types_orchestration::control_lease::ACTION_APPROVAL_LEASE_KIND
         && request.decided_by.is_empty()
     {
         return Err("ACCESS_DENIED: deciding an approval requires a verified decider".into());

@@ -11,14 +11,14 @@
 use std::collections::BTreeSet;
 
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
-use medulla_agent_types::concept_lineage::{ConceptEdgeRecord, ConceptReadResult, ConceptRecord};
+use medulla_agent_types_agent_graph::concept_lineage::{ConceptEdgeRecord, ConceptReadResult, ConceptRecord};
 use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;
 use medulla_types::concept_id::{
     ConceptId, ConceptIdError, ConceptLineage, ConceptLineageError, ConceptPathSet, LineageEdge,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use redb::ReadableTable;
 use serde::{Deserialize, Serialize};
 

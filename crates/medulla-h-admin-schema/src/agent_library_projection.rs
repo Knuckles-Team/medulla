@@ -533,8 +533,8 @@ pub mod worker {
             let state = state.read().await;
             (state.local_anonymous, state.context.clone())
         };
-        let graph = medulla_identity_core_types::tenancy::tenant_graph(
-            &medulla_identity_core_types::tenancy::TenantId::new(tenant)
+        let graph = medulla_identity_core_types_relations::tenancy::tenant_graph(
+            &medulla_identity_core_types_relations::tenancy::TenantId::new(tenant)
                 .map_err(|error| error.to_string())?,
         );
         let session = format!(
@@ -718,7 +718,7 @@ pub mod worker {
         Ok(VerifiedRequestContext::from_verified_claims_with_nonce(
             service.claims().clone(),
             key,
-            Some(medulla_types::contract::Nonce::minted()),
+            Some(medulla_types_contract::contract::Nonce::minted()),
         ))
     }
 

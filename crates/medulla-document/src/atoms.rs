@@ -6,7 +6,7 @@
 //! Context selection over the atoms is `medulla_ingestion_types::ingest_rules::select_atoms`.
 
 use medulla_ingestion_types::knowledge_atom::{AtomKind, KnowledgeAtom};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 use crate::processing::ChunkSpan;
 

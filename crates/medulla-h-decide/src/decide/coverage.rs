@@ -61,7 +61,7 @@ pub(super) async fn coverage_for(
         .collect();
     let candidates = medulla_persistence_records::decision_record::candidate_facts(&library)?;
     let card_scope = LibraryCandidateScope {
-        kinds: medulla_types::contract::BoundedVec::new(vec![AgentComponentKind::A2aAgentCard])
+        kinds: medulla_types_contract::contract::BoundedVec::new(vec![AgentComponentKind::A2aAgentCard])
             .map_err(|error| error.to_string())?,
         classification_under: None,
     };

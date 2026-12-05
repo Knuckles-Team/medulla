@@ -8,7 +8,7 @@ use super::retrieval_tests::sql;
 use super::*;
 use medulla_decision_policy_types::decision::statistical::retrieval_pointer::PointerState;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::retrieval_adapter::AdapterFitted;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::AdapterFitted;
 #[cfg(test)]
 use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvalItem;
 #[cfg(test)]
@@ -29,10 +29,10 @@ use {
     super::retrieval_tests::learn, super::retrieval_tests::outcome,
 };
 use {
-    medulla_decision_types::decision::statistical::retrieval_adapter::AdapterFitRequest,
-    medulla_decision_types::decision::statistical::retrieval_adapter::AdapterScope,
-    medulla_decision_types::decision::statistical::retrieval_adapter::AdapterSide,
-    medulla_decision_types::decision::statistical::retrieval_adapter::OutcomeSource,
+    medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::AdapterFitRequest,
+    medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::AdapterScope,
+    medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::AdapterSide,
+    medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::OutcomeSource,
 };
 
 pub const GRAPH: &str = "kg-retrieval";
@@ -263,8 +263,7 @@ async fn an_adapter_is_served_only_after_its_passing_receipt_and_rolls_back() {
 #[test]
 fn a_plan_rewrite_re_aims_every_vector_rank_only() {
     use {
-        medulla_decision_stats_records::decision::adapter::to_body,
-        medulla_decision_stats_records::decision::adapter::Direction,
+        medulla_decision_adapter::adapter::to_body, medulla_decision_adapter::adapter::Direction,
     };
     let body = to_body(
         &[Direction {

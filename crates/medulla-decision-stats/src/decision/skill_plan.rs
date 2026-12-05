@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::task_plan::independent_ids,
     medulla_decision_program_types::decision::task_plan::TaskPlanProposal,

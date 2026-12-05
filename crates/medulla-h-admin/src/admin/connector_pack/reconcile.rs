@@ -163,7 +163,7 @@ pub(super) async fn reconcile_locked(
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub(super) fn live_holders(
     tenant_id: &str,
-    held: &std::collections::BTreeSet<medulla_types::contract::Digest256>,
+    held: &std::collections::BTreeSet<medulla_types_contract::contract::Digest256>,
 ) -> Result<medulla_server_blob::blob::store::HolderReconcile, String> {
     use medulla_server_blob::blob::engine_bodies::engine_body_holder;
     use medulla_server_blob::blob::engine_bodies::engine_body_holder_namespace;

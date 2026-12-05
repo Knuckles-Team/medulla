@@ -8,7 +8,7 @@
 //! the one the record's certificate covers, so replay reproduces it exactly.
 
 use medulla_agent_types::agent_component::AgentComponentKind;
-use medulla_agent_types::agent_graph::AgentGraphDraft;
+use medulla_agent_types_agent_graph::agent_graph::AgentGraphDraft;
 use medulla_agent_types::agent_library::AgentLibraryEntryDraft;
 use medulla_decision_policy_types::solve::Certificate;
 use medulla_decision_policy_types::solve::ConstraintBody;
@@ -23,7 +23,7 @@ use medulla_decision_policy_types::solve::VarId;
 use medulla_decision_policy_types::solve::DEFAULT_CERTIFICATE_LEAVES;
 use medulla_decision_types::decision::request::effective_solver_budget;
 use medulla_query_types::solve_scalar::Scalar;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::DecisionErrorCode,
     medulla_decision_types::decision::digest,

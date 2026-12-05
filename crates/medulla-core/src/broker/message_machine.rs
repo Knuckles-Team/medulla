@@ -4,7 +4,7 @@
 //! The broker writers in `broker.rs` and `broker/consume_scan.rs` decide every status
 //! change with it (MEDULLA-CQ-ORCH-R810.3).
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};
@@ -323,7 +323,7 @@ impl MessageState {
 #[cfg(test)]
 mod tests {
     use super::{MessageEvent, MessageState, BROKER_MESSAGE_MACHINE};
-    use medulla_types::transition_refused::{MachineEvent, MachineState, TransitionRefusalReason};
+    use medulla_types_contract::transition_refused::{MachineEvent, MachineState, TransitionRefusalReason};
 
     fn edge_case(id: &str, from: MessageState, event: MessageEvent, to: MessageState) {
         let edge = BROKER_MESSAGE_MACHINE

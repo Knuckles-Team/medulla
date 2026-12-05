@@ -8,9 +8,9 @@ use serde::{Deserialize, Serialize};
 
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_types::contract::{BoundedVec, Digest256};
+use medulla_types_contract::contract::{BoundedVec, Digest256};
 use medulla_types::evidence_class::EvidenceClass;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::knobs::KnobSafety,
     medulla_decision_statistical_types::decision::knobs::KnobSpec,
@@ -330,7 +330,7 @@ pub fn check_request(
     now_ms: u64,
 ) -> Result<(), String> {
     let invalid = |detail: &str| StatisticalErrorCode::ParameterInvalid.refusal(detail);
-    medulla_types::contract::bounded_text_or(&request.scope, MAX_SCOPE_BYTES, ())
+    medulla_types_contract::contract::bounded_text_or(&request.scope, MAX_SCOPE_BYTES, ())
         .map_err(|()| invalid("scope must be non-empty text without control characters"))?;
     request
         .window

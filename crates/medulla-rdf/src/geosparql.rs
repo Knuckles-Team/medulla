@@ -87,8 +87,8 @@ pub enum GeoRefusal {
 
 impl GeoRefusal {
     /// The registered wire code of this refusal.
-    pub fn code(&self) -> medulla_types::contract::ServerErrorCode {
-        use medulla_types::contract::ServerErrorCode;
+    pub fn code(&self) -> medulla_types_contract::contract::ServerErrorCode {
+        use medulla_types_contract::contract::ServerErrorCode;
         match self {
             GeoRefusal::LiteralInvalid => ServerErrorCode::GeoLiteralInvalid,
             GeoRefusal::CrsUnsupported(_) => ServerErrorCode::GeoCrsUnsupported,

@@ -14,8 +14,8 @@ use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_support::invalid_parameter;
 use medulla_ingestion_types::skill_plan::skill_binding_stale;
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_types::contract::{BoundedVec, Digest256, ServerErrorCode};
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::{BoundedVec, Digest256, ServerErrorCode};
+use medulla_types_contract::refusal_code::RefusalCode;
 use std::collections::BTreeMap;
 use {
     medulla_decision_program_types::decision::task_plan::attach_critical_chain,

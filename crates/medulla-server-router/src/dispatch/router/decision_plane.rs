@@ -188,7 +188,7 @@ async fn queue_outbound(
     class: &str,
     response: Response,
 ) -> Response {
-    use medulla_decision_types::decision::statistical::log::DecisionLogOp;
+    use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
     use medulla_protocol_types::protocol::ResultPayload;
     use medulla_protocol_types::result_contract::graph::SourceSync;
     use medulla_source_types::source_sync::SyncReport;
@@ -228,7 +228,7 @@ async fn queue_outbound(
         framed.extend_from_slice(part.as_bytes());
         framed.push(0);
     }
-    let queue_id = medulla_types::contract::Digest256::sha256(&framed).to_hex();
+    let queue_id = medulla_types_contract::contract::Digest256::sha256(&framed).to_hex();
     let prefix = &queue_id[..16];
     let as_of_ms = i64::try_from(medulla_kernel::kernel::dispatch_support::authoritative_now_ms())
         .unwrap_or(i64::MAX);
@@ -402,7 +402,7 @@ async fn dispatch_decision_methods(
                 match *op {
                     // The suite report is a graph node: the job plans it and the router commits it
                     // (MEDULLA-DECISION-ENGINE-R711.3).
-                    medulla_decision_types::decision::jobs::DecisionEvalOp::SkillEval {
+                    medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalOp::SkillEval {
                         request,
                     } => {
                         match medulla_h_decide::decide::jobs::handle_skill_eval(
@@ -420,7 +420,7 @@ async fn dispatch_decision_methods(
                         }
                     }
                     // A case is a graph node too (MEDULLA-DECISION-ENGINE-R711.7).
-                    medulla_decision_types::decision::jobs::DecisionEvalOp::SkillEvalCaseAdd {
+                    medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalOp::SkillEvalCaseAdd {
                         request,
                     } => {
                         match medulla_h_decide::decide::jobs::handle_skill_eval_case_add(
@@ -437,7 +437,7 @@ async fn dispatch_decision_methods(
                         }
                     }
                     // A critique is recorded on the proposal's node (MEDULLA-DECISION-ENGINE-R038.6).
-                    medulla_decision_types::decision::jobs::DecisionEvalOp::HeldItemCritique {
+                    medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalOp::HeldItemCritique {
                         request,
                     } => {
                         match medulla_h_decide::decide::jobs::handle_held_item_critique(
@@ -615,7 +615,7 @@ async fn dispatch_decision_methods(
         // MEDULLA-DECISION-ENGINE-R655.2: a question reads the claim store, which only the decide
         // handler holds; every other participant read is a graph read and continues.
         Method::ParticipantRead { op } => match *op {
-            medulla_decision_types::participant_memory::ParticipantReadOp::Ask { question } => {
+            medulla_decision_types_decision_fixtures::participant_memory::ParticipantReadOp::Ask { question } => {
                 dispatch_boxed(async {
                     medulla_h_decide::decide::participant_ask::handle_participant_ask(
                         state,
@@ -629,7 +629,7 @@ async fn dispatch_decision_methods(
                 .await
             }
             // MEDULLA-DECISION-ENGINE-R655.4: a card is filtered through the claim store.
-            medulla_decision_types::participant_memory::ParticipantReadOp::Card {
+            medulla_decision_types_decision_fixtures::participant_memory::ParticipantReadOp::Card {
                 subject,
                 observer,
             } => {
@@ -764,7 +764,7 @@ async fn dispatch_catalog_admin_methods(
         // MEDULLA-DECISION-ENGINE-R166.3: `Read` is a graph read served here and
         // holds no write; `Register` continues to the mutation gateway.
         Method::WorkflowRegistry { op } if !op.is_mutation() => {
-            let medulla_work_types::orchestration::workflows::WorkflowRegistryOp::Read { identity } =
+            let medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistryOp::Read { identity } =
                 *op
             else {
                 unreachable!("only Register mutates");
@@ -785,10 +785,10 @@ async fn dispatch_catalog_admin_methods(
         // the registered definition is cataloged by the one emitter.
         Method::WorkflowRegistry { op } => {
             let registration = match op.as_ref() {
-                medulla_work_types::orchestration::workflows::WorkflowRegistryOp::Register {
+                medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistryOp::Register {
                     registration,
                 } => Some(registration.clone()),
-                medulla_work_types::orchestration::workflows::WorkflowRegistryOp::Read {
+                medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistryOp::Read {
                     ..
                 } => None,
             };
@@ -1057,7 +1057,7 @@ async fn dispatch_catalog_admin_methods(
 /// or `None` when every one is registered (MEDULLA-TYPED-PACKS-R108.6).
 async fn unregistered_workflow(
     ctx: DispatchCtx<'_>,
-    identities: Vec<medulla_work_types::orchestration::workflows::WorkflowIdentity>,
+    identities: Vec<medulla_work_types_orchestration::orchestration::workflows::WorkflowIdentity>,
 ) -> Option<Response> {
     for identity in identities {
         let response = dispatch_boxed(async {

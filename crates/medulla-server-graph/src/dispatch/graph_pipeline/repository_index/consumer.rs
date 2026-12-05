@@ -13,7 +13,7 @@ use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_result_types::epistemic_operations::RequestContext;
 #[cfg(feature = "blob")]
-use medulla_work_types::native_control::EnrichmentBudgetPark;
+use medulla_work_types_orchestration::native_control::EnrichmentBudgetPark;
 use medulla_work_types::{
     native_control::EnrichmentBudgetCheckpoint as DurableBudgetCheckpoint,
     native_control::EnrichmentBudgetReservation, native_control::NativeControlSchemaVersion,
@@ -907,7 +907,7 @@ mod tests {
             medulla_server_api::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
                 fixture.claims().clone(),
                 page_key.to_string(),
-                Some(medulla_types::contract::Nonce::minted()),
+                Some(medulla_types_contract::contract::Nonce::minted()),
             );
         let mut wire = service_context("tenant", "code", page_key);
         wire.agent_id = verified.agent_id().to_string();
@@ -1129,7 +1129,7 @@ mod tests {
         let store = medulla_server_blob::blob::store::RedbChunkStore::open_temp().unwrap();
         let body = b"verified repository source";
         let source_digest =
-            medulla_types::contract::Digest256::from_bytes(Sha256::digest(body).into());
+            medulla_types_contract::contract::Digest256::from_bytes(Sha256::digest(body).into());
         let stored = store
             .put_repository_bodies(
                 "tenant",

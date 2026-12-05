@@ -1291,7 +1291,7 @@ pub async fn downtime_tick(state: SharedState) {
 /// served `ReclaimExpiredCapacity`; its tenant is the engine's own all-tenants marker.
 pub async fn capacity_sweep_tick(state: SharedState) {
     use medulla_kernel::kernel::persistence::ResidentProjectionHost;
-    use medulla_work_types::native_control::{
+    use medulla_work_types_orchestration::native_control::{
         CapacityReclaimRequest, NativeControlSchemaVersion, CAPACITY_SWEEP_ALL_TENANTS,
         MAX_CAPACITY_RECLAIM_BATCH,
     };
@@ -1395,7 +1395,7 @@ pub fn validate_deployment_profile(args: &ServerArgs) -> Result<(), BoxError> {
         DeploymentProfile::Served => Ok(()),
         DeploymentProfile::Embedded => Err(format!(
             "{}: the server binary serves the served profile; the embedded profile is the in-process library",
-            medulla_types::contract::ServerErrorCode::DeploymentProfileUnknown.as_str()
+            medulla_types_contract::contract::ServerErrorCode::DeploymentProfileUnknown.as_str()
         )
         .into()),
     }

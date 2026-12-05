@@ -12,12 +12,12 @@ use std::sync::Arc;
 
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_stats_records::decision::memory_rewrite::evaluate_rewrite;
-use medulla_decision_types::decision::jobs::DecisionJobOutput;
+use medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobOutput;
 use medulla_mutation_types::memory_sync::DocId;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
 use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::memory_benchmark::BenchmarkKnobs,
     medulla_decision_statistical_types::decision::memory_benchmark::BenchmarkVerdictKind,

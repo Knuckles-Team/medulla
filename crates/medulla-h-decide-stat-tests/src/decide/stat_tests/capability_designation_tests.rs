@@ -9,7 +9,7 @@ use medulla_decision_memory::memory::capability_index::Change;
 use {medulla_decision_policy_types::decision::capability_designation::CapabilityDesignation, medulla_decision_policy_types::decision::capability_designation::CapabilityDesignationQuestion, medulla_decision_policy_types::decision::capability_designation::CapabilityOutcomeApplied, medulla_decision_policy_types::decision::capability_designation::CapabilityRecord, medulla_decision_policy_types::decision::capability_designation::CapabilityReward, medulla_decision_policy_types::decision::capability_designation::DesignationAsk, medulla_decision_policy_types::decision::capability_designation::DesignationKnobs, medulla_decision_policy_types::decision::capability_designation::DesignationWeights, medulla_decision_policy_types::decision::capability_designation::EntityKind, medulla_decision_policy_types::decision::capability_designation::QueryVector, medulla_decision_policy_types::decision::capability_designation::SchemaProjection, medulla_decision_policy_types::decision::capability_designation::DESIGNATION_PARAM, medulla_decision_policy_types::decision::capability_designation::KNOBS as DESIGNATION_KNOBS, medulla_decision_policy_types::decision::capability_designation::NEUTRAL_REWARD_Q32, medulla_decision_policy_types::decision::capability_designation::Q32_ONE};
 use {medulla_decision_statistical_types::decision::knobs::KnobName, medulla_decision_statistical_types::decision::knobs::KnobValue};
 use medulla_decision_types::decision::record::ResolutionKind;
-use medulla_types::contract::{OpaqueId, TenantId};
+use medulla_types_contract::contract::{OpaqueId, TenantId};
 use std::collections::BTreeSet;
 
 const VERSION: &str = "emb-v1";
@@ -916,8 +916,8 @@ async fn pack_target_refusals() {
 use super::learning_tests::{
     activate, embedded_graph, fit_request, judged_runs, pointer_state, GRAPH,
 };
-use medulla_decision_types::decision::statistical::retrieval::{PointerMovement, PointerRef};
-use medulla_decision_types::decision::statistical::retrieval_adapter::{
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{PointerMovement, PointerRef};
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::{
     AdapterDirection, QueryAdapterBody,
 };
 use medulla_server_ops::api::admin::served_adapter::ServedAdapter;
@@ -1323,14 +1323,14 @@ async fn designation_journey() {
     let fitted = match super::retrieval_tests::learn(
         &h,
         "decider",
-        medulla_decision_types::decision::statistical::retrieval::LearningWrite::FitAdapter {
+        medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningWrite::FitAdapter {
             request: Box::new(fit_request(&space)),
         },
     )
     .await
     .unwrap()
     {
-        medulla_decision_types::decision::statistical::retrieval::LearningRecorded::Fitted(f) => *f,
+        medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningRecorded::Fitted(f) => *f,
         other => panic!("fit: {other:?}"),
     };
     assert!(fitted.receipt.passed, "{:?}", fitted.receipt);
@@ -1505,7 +1505,7 @@ async fn designation_returns_descriptor_and_closure() {
         derived_reliability, ApprovalClass, CapabilityDescriptor, DataPort, Locality,
         SideEffectClass, CAPABILITY_DESCRIPTOR_VERSION,
     };
-    use medulla_types::contract::{ResourceId, ScopeKind};
+    use medulla_types_contract::contract::{ResourceId, ScopeKind};
 
     const CAP: &str = "eg:capability/translate";
     let descriptor = |cost: u64| CapabilityDescriptor {
@@ -1600,7 +1600,7 @@ async fn descriptor_designation(h: &Harness) -> StatisticalDecisionRecord {
         ApprovalClass, CapabilityDescriptor, DataPort, Locality, SideEffectClass,
         CAPABILITY_DESCRIPTOR_VERSION,
     };
-    use medulla_types::contract::{ResourceId, ScopeKind};
+    use medulla_types_contract::contract::{ResourceId, ScopeKind};
 
     const CAP: &str = "eg:capability/translate";
     let mut packed = record(Some(TENANT), "tool-translate", &[CAP]);
@@ -1648,7 +1648,7 @@ async fn descriptor_designation(h: &Harness) -> StatisticalDecisionRecord {
 // spec: MEDULLA-DECISION-ENGINE-R650.5
 #[tokio::test]
 async fn descriptor_evidence_reads_back_through_decision_log() {
-    use medulla_decision_types::decision::statistical::log::{DecisionLogEntry, RecordVisibility};
+    use medulla_decision_types_decision_fixtures::decision::statistical::log::{DecisionLogEntry, RecordVisibility};
 
     let h = Harness::new().await;
     let sealed = descriptor_designation(&h).await;

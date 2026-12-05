@@ -10,7 +10,7 @@
 //! trajectory return identical bytes.
 
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::numeric::micros_to_q32,
     medulla_decision_statistical_types::decision::numeric::QuantScaleTag,

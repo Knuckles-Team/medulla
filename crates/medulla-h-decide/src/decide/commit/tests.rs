@@ -4,20 +4,20 @@
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use std::sync::Arc;
 
-use medulla_agent_types::agent_fixtures::topology::facts;
-use medulla_agent_types::agent_fixtures::topology::requirements;
-use medulla_agent_types::agent_fixtures::topology::FAN_OUT_JOIN;
-use medulla_agent_types::agent_fixtures::topology::INDEPENDENT_SUBTASKS;
-use medulla_agent_types::agent_topology::CapacityHeadroom;
-use medulla_agent_types::agent_topology::SchemaAuthority;
-use medulla_agent_types::agent_topology::TopologyAdmission;
-use medulla_agent_types::agent_topology::TopologyInputs;
-use medulla_agent_types::delegation::AgentGraphEntryRef;
+use medulla_agent_types_agent_graph::agent_fixtures::topology::facts;
+use medulla_agent_types_agent_graph::agent_fixtures::topology::requirements;
+use medulla_agent_types_agent_graph::agent_fixtures::topology::FAN_OUT_JOIN;
+use medulla_agent_types_agent_graph::agent_fixtures::topology::INDEPENDENT_SUBTASKS;
+use medulla_agent_types_agent_graph::agent_topology::CapacityHeadroom;
+use medulla_agent_types_agent_graph::agent_topology::SchemaAuthority;
+use medulla_agent_types_agent_graph::agent_topology::TopologyAdmission;
+use medulla_agent_types_agent_graph::agent_topology::TopologyInputs;
+use medulla_agent_types_agent_graph::delegation::AgentGraphEntryRef;
 use medulla_decision_types::decision::record::TemplateFacts;
 use medulla_decision_types::decision::request::DecisionCommitRequest;
 use medulla_decision_types::decision::request::DecisionCommitResult;
 use medulla_mutation_types::{capacity_lease::CapacityCell, capacity_lease::CapacityResourceClass};
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_work_types::{
     native_control::CapacityCellUpdateRequest, native_control::CapacityStatusRequest,
     native_control::NativeControlSchemaVersion,
@@ -80,7 +80,7 @@ pub(in crate::decide) fn topology_assembly(
     draft.synthesis_evidence = None;
     draft.topology = Some(topology);
     let entry = store
-        .publish_graph(medulla_agent_types::agent_graph::AgentGraphPublishRequest {
+        .publish_graph(medulla_agent_types_agent_graph::agent_graph::AgentGraphPublishRequest {
             context: medulla_persistence_records::agent_fixtures::mutation_context(
                 store,
                 TENANT,
@@ -248,7 +248,7 @@ async fn topology_commit_refuses_uncoordinated_owners() {
     let verified = VerifiedRequestContext::from_verified_claims_with_nonce(
         claims.claims().clone(),
         "ordinary-commit".into(),
-        Some(medulla_types::contract::Nonce::from_bytes([3; 32])),
+        Some(medulla_types_contract::contract::Nonce::from_bytes([3; 32])),
     );
     let response = super::handle_decision_commit(&state, 1, &verified, request.clone()).await;
     assert_eq!(response.error.as_deref(), Some("DERIVATION_REJECTED"));

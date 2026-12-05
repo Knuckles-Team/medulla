@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use medulla_modality::artifact::ModalityKind;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde::{Deserialize, Serialize};
 
 use crate::processing::ChunkSpan;

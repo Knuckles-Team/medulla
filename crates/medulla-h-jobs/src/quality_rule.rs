@@ -9,7 +9,7 @@
 //! `QualityEvaluate` job updates. A put compiles the rule first, so a rule that cannot be
 //! evaluated is refused and writes nothing.
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Value};
 use {
     medulla_catalog_source_types::quality::InvalidQualityRule,

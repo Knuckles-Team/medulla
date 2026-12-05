@@ -30,7 +30,7 @@ use medulla_result_types::epistemic_operations::ResourceReservationStatusResult;
 use medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityMintRequest;
 use medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityResult;
 use medulla_result_types::epistemic_operations_ext::WorkItemClaimCapabilityVerifyRequest;
-use medulla_work_types::native_control::CapacityStatusResult;
+use medulla_work_types_orchestration::native_control::CapacityStatusResult;
 // The sweep-scoped claim budget carrying DESIGN.md's per-tenant weighted round
 // robin between graphs. It is a kernel type, so the claim it parameterises is
 // gated on `redb` exactly like the two WorkItem-capability methods below: the
@@ -126,7 +126,7 @@ pub trait PersistenceBackend: Send + Sync {
     async fn read_capacity_status(
         &self,
         _graph_fname: &str,
-        _request: &medulla_work_types::native_control::CapacityStatusRequest,
+        _request: &medulla_work_types_orchestration::native_control::CapacityStatusRequest,
     ) -> Result<CapacityStatusResult, String> {
         Err("persistence backend does not support native capacity status".to_string())
     }
@@ -139,7 +139,7 @@ pub trait PersistenceBackend: Send + Sync {
         _graph_fname: &str,
         _cells: &[String],
         _priority: medulla_mutation_types::capacity_lease::LeasePriority,
-    ) -> Result<Vec<medulla_agent_types::agent_topology::CapacityHeadroom>, String> {
+    ) -> Result<Vec<medulla_agent_types_agent_graph::agent_topology::CapacityHeadroom>, String> {
         Err("persistence backend does not support native capacity headroom".to_string())
     }
 
@@ -150,7 +150,7 @@ pub trait PersistenceBackend: Send + Sync {
         &self,
         _graph_fname: &str,
         _source_envelope: &str,
-    ) -> Result<Option<medulla_work_types::native_control::EnrichmentBudgetCheckpoint>, String>
+    ) -> Result<Option<medulla_work_types_orchestration::native_control::EnrichmentBudgetCheckpoint>, String>
     {
         Err("persistence backend does not support enrichment budget reads".to_string())
     }
@@ -173,7 +173,7 @@ pub trait PersistenceBackend: Send + Sync {
     async fn read_enrichment_budget_park(
         &self,
         _graph_fname: &str,
-    ) -> Result<Option<medulla_work_types::native_control::EnrichmentBudgetPark>, String> {
+    ) -> Result<Option<medulla_work_types_orchestration::native_control::EnrichmentBudgetPark>, String> {
         Err("persistence backend does not support enrichment park reads".to_string())
     }
 
@@ -195,7 +195,7 @@ pub trait PersistenceBackend: Send + Sync {
     async fn park_enrichment_budget(
         &self,
         _graph_fname: &str,
-        _park: medulla_work_types::native_control::EnrichmentBudgetPark,
+        _park: medulla_work_types_orchestration::native_control::EnrichmentBudgetPark,
     ) -> Result<(), String> {
         Err("persistence backend does not support enrichment budget parking".to_string())
     }
@@ -995,7 +995,7 @@ pub struct RaftMutationContext {
     /// Authenticated transport nonce carried into the mutation envelope on the
     /// state-machine apply path. Internal control-plane entries leave this
     /// absent; replicated caller mutations must preserve it end to end.
-    pub attempt_nonce: Option<medulla_types::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     /// Opaque tenant scope derived from the verified carrier. Raw tenant names are
     /// never copied into consensus or MutationBatch authority.
     pub tenant_scope: String,
@@ -1031,7 +1031,7 @@ impl RaftMutationContext {
     pub fn from_verified_request(
         batch_id: String,
         request_id: u64,
-        attempt_nonce: Option<medulla_types::contract::Nonce>,
+        attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
         tenant_scope: &str,
         principal_fingerprint: String,
         identity_bootstrap: bool,

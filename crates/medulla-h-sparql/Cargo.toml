@@ -12,6 +12,7 @@ name = "medulla_h_sparql"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-tables = { path = "../medulla-tables" }
 medulla-catalog = { path = "../medulla-catalog" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
@@ -39,7 +40,9 @@ medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-reasoner = { path = "../medulla-reasoner", features = ["owl"] }
 medulla-virtual-graph = { path = "../medulla-virtual-graph" }
 medulla-source-types = { path = "../medulla-source-types" }
+medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }
 medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-mutation = { path = "../medulla-server-mutation" }
@@ -52,6 +55,7 @@ medulla-persistence = { path = "../medulla-persistence" }
 medulla-store = { path = "../medulla-store" }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 
 medulla-plan = { path = "../medulla-plan", optional = true }
 medulla-storage = { path = "../medulla-storage", optional = true }

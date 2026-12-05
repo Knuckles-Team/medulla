@@ -9,8 +9,8 @@ fn id(raw: &str) -> OpaqueId {
     OpaqueId::new(raw).unwrap()
 }
 
-fn resource(raw: &str) -> medulla_types::contract::ResourceId {
-    medulla_types::contract::ResourceId::new(raw).unwrap()
+fn resource(raw: &str) -> medulla_types_contract::contract::ResourceId {
+    medulla_types_contract::contract::ResourceId::new(raw).unwrap()
 }
 
 fn capability(chosen_token: bool, capture_enabled: bool) -> OpenWeightPolicyCapability {
@@ -245,7 +245,7 @@ fn every_policy_operation_and_receipt_round_trips() {
         capability_id: id("polcap:1"),
         work_item_id: id("work:1"),
         base_version_id: id("polver:base"),
-        input_capture_ids: medulla_types::contract::BoundedVec::new(vec![id("polcapture:1")])
+        input_capture_ids: medulla_types_contract::contract::BoundedVec::new(vec![id("polcapture:1")])
             .unwrap(),
         method: TrainingMethod::Klpo {
             estimator: KlEstimator::SampledToken,
@@ -275,7 +275,7 @@ fn every_policy_operation_and_receipt_round_trips() {
         evaluation_set_digest: digest(16),
         evaluator_digest: digest(17),
         evaluator_kind: medulla_decision_policy_types::decision::held_out::GraderKind::Annotation,
-        held_out_trajectory_ids: medulla_types::contract::BoundedVec::new(vec![id(
+        held_out_trajectory_ids: medulla_types_contract::contract::BoundedVec::new(vec![id(
             "poltraj:held-1",
         )])
         .expect("held-out ids within bound"),

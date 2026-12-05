@@ -1,14 +1,14 @@
 //! Dashboard asset rules (MEDULLA-TYPED-PACKS-R109.2).
 //!
-//! Pure functions over `medulla_types::dashboard`: who may do what to a stored dashboard, how a
+//! Pure functions over `medulla_types_contract::dashboard`: who may do what to a stored dashboard, how a
 //! save advances the revision and rebuilds the links, how a delete keeps the body for the
 //! retention window and when a purge is due. The handler (`Method::DashboardAsset`) and the
 //! scheduler tick (`purge_due_dashboards`) import this module and never the other way round.
 
 use std::collections::BTreeSet;
 
-use medulla_types::contract::ServerErrorCode;
-use medulla_types::dashboard::{
+use medulla_types_contract::contract::ServerErrorCode;
+use medulla_types_contract::dashboard::{
     DashboardAsset, DashboardBody, DashboardGrant, DashboardRole, DASHBOARD_BODY_TOO_LARGE,
 };
 
@@ -449,7 +449,7 @@ pub fn node_properties(
     let mut props = serde_json::Map::new();
     props.insert(
         "type".into(),
-        medulla_types::dashboard::DASHBOARD_ASSET_LABEL.into(),
+        medulla_types_contract::dashboard::DASHBOARD_ASSET_LABEL.into(),
     );
     props.insert("tenant_id".into(), tenant.into());
     props.insert("dashboard_id".into(), state.asset.id.clone().into());
@@ -495,7 +495,7 @@ pub fn state_from_properties(
 ) -> Option<DashboardState> {
     use serde_json::Value;
     if props.get("type").and_then(Value::as_str)
-        != Some(medulla_types::dashboard::DASHBOARD_ASSET_LABEL)
+        != Some(medulla_types_contract::dashboard::DASHBOARD_ASSET_LABEL)
     {
         return None;
     }
@@ -535,7 +535,7 @@ pub fn state_from_properties(
 /// The batch operations of a purge: the body becomes null on the asset node and on every
 /// revision node, and the revision nodes themselves stay (revision, digest, saver, time).
 pub fn purge_operations(id: &str, revision: u64) -> Vec<serde_json::Value> {
-    use medulla_types::dashboard::{dashboard_node_id, dashboard_revision_node_id};
+    use medulla_types_contract::dashboard::{dashboard_node_id, dashboard_revision_node_id};
     let null_body = || serde_json::json!({"body": serde_json::Value::Null});
     let mut operations = vec![serde_json::json!({
         "op": "upsert_node",

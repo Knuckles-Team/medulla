@@ -8,11 +8,11 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
 
 use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Most steps one playbook may propose.
 pub const MAX_PLAYBOOK_STEPS: usize = medulla_agent_types::agent_component::PLAYBOOK_MAX_STEPS;

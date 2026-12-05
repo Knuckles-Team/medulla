@@ -15,7 +15,7 @@ use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_types::evidence_class::EvidenceClass;
-use medulla_work_types::native_control::{CapacityCellUpdateRequest, NativeControlSchemaVersion};
+use medulla_work_types_orchestration::native_control::{CapacityCellUpdateRequest, NativeControlSchemaVersion};
 use {
     medulla_decision_statistical_types::decision::record::premise::Violation,
     medulla_decision_types::decision::record::AbstainReason,
@@ -418,7 +418,7 @@ async fn placement_abstains_with_typed_reasons() {
     let mut capped_policy =
         medulla_decision_statistical_types::decision::DecisionPolicy::engine_default();
     capped_policy.knobs.insert(
-        medulla_decision_types::decision::knob_families::placement::KNOBS[0].knob_name(),
+        medulla_decision_types_decision_fixtures::decision::knob_families::placement::KNOBS[0].knob_name(),
         medulla_decision_statistical_types::decision::knobs::KnobValue::Integer(2),
     );
     let mut loosening = body(false, 2);

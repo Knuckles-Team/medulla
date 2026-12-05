@@ -6,7 +6,7 @@
 //! caller is `verified.agent_id()`, the same principal `check_graph_access`
 //! decides on.
 
-use medulla_source_types::source_path_grant::{
+use medulla_source_types_machine::source_path_grant::{
     in_prefix, resolve, PathAccess, PathGrant, PathGrantRefusal,
 };
 

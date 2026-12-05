@@ -1,6 +1,6 @@
 //! EH-406: one error-budget AIMD step on one durable capacity cell.
 //!
-//! The pure step (`medulla_mutation_types::capacity_throttle::apply_error_budget`) decides;
+//! The pure step (`medulla_mutation_types_harness_metrics::capacity_throttle::apply_error_budget`) decides;
 //! this writes its result in the same admitted group the capacity ledger uses
 //! for every other cell change. Only the throttle's ceiling, cursor and
 //! history move: the declared capacity, reserved floor, epoch and policy are
@@ -8,7 +8,7 @@
 //! narrowed ceiling never touches a lease already held.
 
 use medulla_mutation_types::capacity_lease::CapacityCell;
-use medulla_mutation_types::capacity_throttle::apply_error_budget;
+use medulla_mutation_types_harness_metrics::capacity_throttle::apply_error_budget;
 use medulla_work_types::{
     native_control::CapacityThrottleRequest, native_control::CapacityThrottleResult,
     native_control::NativeControlSchemaVersion,

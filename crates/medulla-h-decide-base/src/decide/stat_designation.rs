@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use medulla_decision_memory::memory::capability_index::{CapabilityIndex, ShardLimits};
 use medulla_decision_statistical_types::decision::DecisionPolicy;
-use medulla_decision_types::decision::statistical::retrieval_adapter::AdapterScope;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::AdapterScope;
 use medulla_decision_types::decision::statistical::{
     CandidateSource, DecideRequest, QuestionSafety, TypedValue,
 };
@@ -109,7 +109,7 @@ async fn adapter_of(
 
 /// `CODE: detail`, the one refusal text form of a registered code.
 pub fn coded(
-    code: medulla_types::refusal_code::RefusalCode,
+    code: medulla_types_contract::refusal_code::RefusalCode,
     detail: impl std::fmt::Display,
 ) -> String {
     format!("{}: {detail}", code.as_str())

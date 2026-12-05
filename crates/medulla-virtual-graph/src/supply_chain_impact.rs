@@ -11,7 +11,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_source_types::{
+use medulla_source_types_machine::{
     supply_chain_report::assemble_supply_chain_report,
     supply_chain_report::sources_used_from_audit, supply_chain_report::ContractCoverage,
     supply_chain_report::ImpactRow, supply_chain_report::ReportAbstention,
@@ -154,7 +154,7 @@ pub fn abstentions_from(results: &[CoverageResult]) -> Vec<ReportAbstention> {
 mod tests {
     use super::*;
     use crate::source_selection::select_sources;
-    use medulla_identity_core_types::authority_audit::SourceRole;
+    use medulla_identity_core_types_relations::authority_audit::SourceRole;
 
     // spec: MEDULLA-CQ-XSRC-R006.5
     #[test]
@@ -192,7 +192,7 @@ mod tests {
             component_version:
                 "https://knuckles-team.github.io/ontology/source-record#version-1.18.0".to_string(),
             vulnerability: Some("CVE-2021-23017".to_string()),
-            impact_kind: medulla_source_types::supply_chain_report::ImpactKind::RuntimeChain,
+            impact_kind: medulla_source_types_machine::supply_chain_report::ImpactKind::RuntimeChain,
             source: "gitlab-mcp".to_string(),
             mapping: None,
             read_at_ms: None,
@@ -230,7 +230,7 @@ mod tests {
             supplier: "supplier-acme".to_string(),
             component_version: version.to_string(),
             vulnerability: None,
-            impact_kind: medulla_source_types::supply_chain_report::ImpactKind::RuntimeChain,
+            impact_kind: medulla_source_types_machine::supply_chain_report::ImpactKind::RuntimeChain,
             source: source.to_string(),
             mapping: None,
             read_at_ms: None,
@@ -298,7 +298,7 @@ mod tests {
     // spec: MEDULLA-CQ-XSRC-R006.3
     #[test]
     fn one_report_per_abstention_kind() {
-        use medulla_identity_core_types::authority_audit::NotUsedReason;
+        use medulla_identity_core_types_relations::authority_audit::NotUsedReason;
         use std::collections::BTreeSet;
 
         let reasons = [

@@ -22,7 +22,7 @@ use medulla_persistence_records::agent_fixtures::mutation_context;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
 use medulla_server_api::state::ServerState;
-use medulla_types::policy_source::{PolicySourceBind, PolicySourceBinding};
+use medulla_types_contract::policy_source::{PolicySourceBind, PolicySourceBinding};
 
 const SECRET: &str = "policy-source-served-secret";
 const GRAPH: &str = "__commons__";

@@ -94,18 +94,18 @@ $($variants)*
     },
     /// Admin job: fit a decision head into a Blob CAS draft artifact.
     DecisionFit {
-        op: Box<medulla_decision_types::decision::jobs::DecisionFitOp>,
+        op: Box<medulla_decision_types_decision_fixtures::decision::jobs::DecisionFitOp>,
     },
     /// Admin job: off-policy and calibration evaluation producing the
     /// promotion receipt a head must carry before it may be published.
     DecisionEval {
-        op: Box<medulla_decision_types::decision::jobs::DecisionEvalOp>,
+        op: Box<medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalOp>,
     },
     /// The statistical decision log: commit an acted-on record after
     /// verify-replay, join independent outcome evaluations, and read the
     /// outcome aggregate the log answers.
     DecisionLog {
-        op: Box<medulla_decision_types::decision::statistical::log::DecisionLogOp>,
+        op: Box<medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp>,
     },
     /// Human corrections (MEDULLA-DECISION-ENGINE-R702.3): record one correction
     /// with its rule candidate, independent outcome and eval case in one atomic
@@ -119,7 +119,7 @@ $($variants)*
     /// domain term or a data access source is missing or wrong; a curator resolves it. The
     /// `KnowledgeFlag` handler is the single writer of flag state.
     KnowledgeFlag {
-        op: Box<medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagOp>,
+        op: Box<medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagOp>,
     },
     /// The knowledge curation cycle (MEDULLA-DECISION-ENGINE-R709.3): serve the curation inputs,
     /// check one proposal for contradiction and record it as an evaluated revision, close the
@@ -131,7 +131,7 @@ $($variants)*
     /// and saw while using a skill; the engine groups the reports by skill and moves each group
     /// along the friction machine, every move naming its evidence.
     FrictionReport {
-        op: Box<medulla_decision_program_types::friction::FrictionOp>,
+        op: Box<medulla_decision_friction::friction::FrictionOp>,
     },
     /// Skill telemetry (MEDULLA-DECISION-ENGINE-R713.3): a service ingests skill invocations, and
     /// callers read the twelve measures of a skill, a quality rank, peer skills and the run traces
@@ -201,7 +201,7 @@ $($variants)*
     /// registration as a tenant graph node through the mutation gateway; `Read`
     /// returns one registration by exact identity. Not a `Decide` stage.
     WorkflowRegistry {
-        op: Box<medulla_work_types::orchestration::workflows::WorkflowRegistryOp>,
+        op: Box<medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistryOp>,
     },
 
     /// Import one ArchiMate Open Exchange Format document (MEDULLA-CQ-ORCH-R705.6).
@@ -238,7 +238,7 @@ $($variants)*
         /// What the pattern needs to hold before it applies, stored on the workflow node
         /// (MEDULLA-ORCH-VOCAB-R800.3). At most 32 entries of at most 512 characters.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        preconditions: Vec<medulla_work_types::orchestration::definitions::PatternPrecondition>,
+        preconditions: Vec<medulla_work_types_orchestration::orchestration::definitions::PatternPrecondition>,
     },
     /// Store one canonical workflow as the next `WorkflowPattern` version of
     /// `workflow_id` (MEDULLA-CQ-ORCH-R701.3). `admit_canonical` checks the document;
@@ -249,7 +249,7 @@ $($variants)*
         expected_version: Option<u32>,
         /// As on `ProcessCompile` (MEDULLA-ORCH-VOCAB-R800.3).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        preconditions: Vec<medulla_work_types::orchestration::definitions::PatternPrecondition>,
+        preconditions: Vec<medulla_work_types_orchestration::orchestration::definitions::PatternPrecondition>,
     },
     /// Import one BPMN 2.0 or DMN 1.3 document as the next version of the model `model_iri`
     /// (MEDULLA-CQ-ORCH-R702.9). The document is parsed, mapped onto element nodes and
@@ -311,14 +311,14 @@ $($variants)*
     /// Manifest mapping under the verified tenant, admits raw records to CAS,
     /// maps them and atomically commits graph material, provenance and cursor.
     SourceIngest {
-        request: Box<medulla_source_types::source_ingestion::SourceIngestionRequest>,
+        request: Box<medulla_source_types_machine::source_ingestion::SourceIngestionRequest>,
     },
 
     /// Latest authoritative SourceIngest checkpoint for restart/failover CAS
     /// recovery. Tenant and graph are taken only from verified request context.
     SourceIngestStatus {
-        connector: medulla_types::contract::ResourceId,
-        stream: medulla_types::contract::ResourceId,
+        connector: medulla_types_contract::contract::ResourceId,
+        stream: medulla_types_contract::contract::ResourceId,
     },
     /// MEDULLA-REPO-INGEST-R006.1: the daily paper target measured over the
     /// corpus's `:StageReceipt` nodes. A paper counts once when all four
@@ -326,7 +326,7 @@ $($variants)*
     /// `state` is `Unknown` for a partial window or telemetry older than
     /// `knob ingest.window_fresh_for`. Read-only: commits nothing.
     MeasureIngestThroughput {
-        corpus: medulla_types::contract::ResourceId,
+        corpus: medulla_types_contract::contract::ResourceId,
         window_end_ms: u64,
     },
     /// Independent readback of one ingest write (MEDULLA-REPO-INGEST-R002.100).
@@ -348,7 +348,7 @@ $($variants)*
     /// collision, a malformed id, an unknown endpoint, a self edge and a cycle
     /// by registered code.
     ConceptLineage {
-        op: Box<medulla_agent_types::concept_lineage::ConceptLineageOp>,
+        op: Box<medulla_agent_types_agent_graph::concept_lineage::ConceptLineageOp>,
     },
 
     // ── Graph schema sources and the mutation outbox (X9, X10) ─────────────
@@ -670,23 +670,23 @@ $($variants)*
     /// List the quarantined schema drifts of the caller's tenant, optionally of one stream
     /// (MEDULLA-TYPED-PACKS-R806). Reads only.
     SchemaDriftList {
-        request: medulla_source_types::schema_drift_methods::SchemaDriftListRequest,
+        request: medulla_source_types_machine::schema_drift_methods::SchemaDriftListRequest,
     },
     /// Read one quarantined schema drift of the caller's tenant with its report per stream.
     /// An unknown id and another tenant's drift refuse `DRIFT_NOT_FOUND`. Reads only.
     SchemaDriftGet {
-        request: medulla_source_types::schema_drift_methods::SchemaDriftRef,
+        request: medulla_source_types_machine::schema_drift_methods::SchemaDriftRef,
     },
     /// Derive the repair candidate of one drifted stream and verify it on a shadow check of
     /// the request graph. Applies nothing; answers the candidate and its digest.
     SchemaRepairPropose {
-        request: medulla_source_types::schema_drift_methods::SchemaRepairTarget,
+        request: medulla_source_types_machine::schema_drift_methods::SchemaRepairTarget,
     },
     /// Activate the repair candidate of one drifted stream. Needs the approval receipt bound
     /// to the candidate digest; refuses `REPAIR_APPROVAL_MISSING` and
     /// `REPAIR_DIGEST_MISMATCH`. The activation commits through the graph schema gateway.
     SchemaRepairApprove {
-        request: medulla_source_types::schema_drift_methods::SchemaRepairApproveRequest,
+        request: medulla_source_types_machine::schema_drift_methods::SchemaRepairApproveRequest,
     },
     /// Read the derived state of every requirement row of `repo` at the changeset `rev`
     /// (MEDULLA-SDLC-R005.3), from the `:Requirement`, changeset and test-binding records
@@ -732,7 +732,7 @@ $($variants)*
     SourceCoverage {
         classes: Vec<String>,
         #[serde(default)]
-        facets: Vec<medulla_identity_core_types::source_coverage::SourceCoverageFacet>,
+        facets: Vec<medulla_identity_core_types_relations::source_coverage::SourceCoverageFacet>,
         #[serde(default)]
         hop_budget: Option<u32>,
         #[serde(default)]

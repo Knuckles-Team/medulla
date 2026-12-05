@@ -9,7 +9,7 @@
 //! machine, the current state and the event, and changes nothing. The ontology description is
 //! `AgentLibraryMachine` in `state-machines-v1.ttl`.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefusalReason,
     TransitionRefused,
 };
@@ -248,7 +248,7 @@ mod tests {
         // result of `AgentLibraryLifecycle::apply`.
         let files = [
             ("agent_component.rs", include_str!("../agent_component.rs")),
-            ("agent_graph.rs", include_str!("../agent_graph.rs")),
+            ("agent_graph.rs", include_str!("../../../medulla-agent-types-agent-graph/src/agent_graph.rs")),
             ("agent_library.rs", include_str!("../agent_library.rs")),
             ("agent_template.rs", include_str!("../agent_template.rs")),
             (

@@ -9,7 +9,7 @@ use medulla_agent_types::agent_guardrail::RuleInvariant;
 #[cfg(test)]
 use medulla_agent_types::agent_guardrail::RulePromotionVerdict;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::log::RulePromotionResult;
+use medulla_decision_types_decision_fixtures::decision::statistical::log::RulePromotionResult;
 use medulla_persistence_records::agent_component::test_component_draft;
 use medulla_persistence_records::agent_fixtures::mutation_context;
 
@@ -58,7 +58,7 @@ pub fn publish_invariant(h: &Harness, tenant: &str, invariant: &RuleInvariant) {
 #[cfg(test)]
 async fn resolutions(h: &Harness, human: usize, model: usize) -> Vec<String> {
     use super::consumer_tests::{logged_abstention, resolution, resolve};
-    use medulla_decision_types::decision::statistical::log::AbstentionResolver;
+    use medulla_decision_types_decision_fixtures::decision::statistical::log::AbstentionResolver;
     let record_id = logged_abstention(h).await.record_id;
     let mut ids = Vec::new();
     for i in 0..human + model {

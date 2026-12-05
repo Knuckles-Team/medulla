@@ -1,0 +1,20 @@
+[package]
+name = "medulla-table-scope"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: query-plan scope predicates (PlanScope, ScopePredicate, inject_scope), split from medulla-table-store"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_table_scope"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-query-types = { path = "../medulla-query-types" }
+serde = { version = "1.0", features = ["derive"] }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[dev-dependencies]
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

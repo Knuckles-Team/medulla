@@ -15,6 +15,7 @@ name = "medulla_h_ingest"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 jiff = { version = "0.2", optional = true, default-features = false, features = ["std"] }
 hex = "0.4"
 medulla-capabilities = { path = "../medulla-capabilities" }
@@ -23,6 +24,7 @@ medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-compute = { path = "../medulla-compute" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-core = { path = "../medulla-core" }
+medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
@@ -47,9 +49,11 @@ tracing = "0.1"
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-transaction = { path = "../medulla-transaction", optional = true }
+medulla-transaction-occ = { path = "../medulla-transaction-occ", optional = true }
 medulla-decision-stats = { path = "../medulla-decision-stats" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-source-types = { path = "../medulla-source-types" }
+medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }
 medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-blob = { path = "../medulla-server-blob" }
@@ -58,18 +62,19 @@ medulla-server-mutation = { path = "../medulla-server-mutation" }
 medulla-rdf = { path = "../medulla-rdf", optional = true }
 
 medulla-h-ingest-repository = { path = "../medulla-h-ingest-repository" }
+medulla-h-ingest-source = { path = "../medulla-h-ingest-source" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
-test-support = ["medulla-catalog-source-types/test-support", "medulla-catalog-types/test-support", "medulla-compute/test-support", "medulla-compute-assemble/test-support", "medulla-kernel/test-support", "medulla-protocol-types/test-support", "medulla-server-api/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-work-types/test-support", "medulla-source-types/test-support", "medulla-persistence-records/test-support", "medulla-server-ops/test-support", "medulla-server-blob/test-support", "medulla-server-mutation/test-support", "medulla-h-ingest-repository/test-support"]
+test-support = ["medulla-catalog-source-types/test-support", "medulla-catalog-types/test-support", "medulla-compute/test-support", "medulla-compute-assemble/test-support", "medulla-kernel/test-support", "medulla-protocol-types/test-support", "medulla-server-api/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-work-types/test-support", "medulla-source-types/test-support", "medulla-source-types-machine/test-support", "medulla-persistence-records/test-support", "medulla-server-ops/test-support", "medulla-server-blob/test-support", "medulla-server-mutation/test-support", "medulla-h-ingest-repository/test-support"]
 asr-whisper = ["medulla-server-api/asr-whisper", "server", "medulla-h-ingest-repository/asr-whisper"]
 ast = ["medulla-compute/ast", "medulla-compute-assemble/ast", "medulla-server-api/ast", "medulla-h-ingest-repository/ast"]
-blob = ["dep:jiff", "dep:medulla-rdf", "medulla-rdf/rdf", "redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-server-blob/blob", "medulla-types/blob", "server", "medulla-h-ingest-repository/blob"]
+blob = ["dep:jiff", "dep:medulla-rdf", "medulla-rdf/rdf", "redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-server-blob/blob", "medulla-types/blob", "server", "medulla-h-ingest-repository/blob", "medulla-h-ingest-source/blob"]
 decide = ["medulla-decision-stats/decision", "redb", "medulla-compute/decide", "medulla-compute-assemble/decide", "medulla-persistence-records/decide", "medulla-server-api/decide", "medulla-server-ops/decide", "epistemic", "numeric", "query", "server", "medulla-h-ingest-repository/decide"]
 modality-serving = ["medulla-document/serving", "redb", "security", "medulla-kernel/modality-serving", "medulla-protocol-types/modality-serving", "medulla-server-api/modality-serving", "medulla-server-mutation/modality-serving", "medulla-server-ops/modality-serving", "medulla-types/modality-serving", "server", "medulla-h-ingest-repository/modality-serving"]
 query = ["redb", "medulla-kernel/query", "medulla-protocol-types/query", "medulla-server-api/query", "medulla-server-mutation/query", "medulla-server-ops/query", "medulla-types/query", "medulla-query-types/query", "medulla-h-ingest-repository/query"]
 raft = ["redb", "medulla-kernel/raft", "medulla-server-api/raft", "medulla-server-mutation/raft", "server", "medulla-h-ingest-repository/raft"]
-redb = ["dep:medulla-transaction", "medulla-kernel/redb", "medulla-persistence-records/redb", "medulla-server-api/redb", "medulla-server-blob/redb", "medulla-server-mutation/redb", "medulla-server-ops/redb", "medulla-h-ingest-repository/redb"]
+redb = ["dep:medulla-transaction", "dep:medulla-transaction-occ", "medulla-kernel/redb", "medulla-persistence-records/redb", "medulla-server-api/redb", "medulla-server-blob/redb", "medulla-server-mutation/redb", "medulla-server-ops/redb", "medulla-h-ingest-repository/redb", "medulla-h-ingest-source/redb"]
 security = ["redb", "medulla-core/security", "medulla-graph-core/security", "medulla-kernel/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-blob/security", "medulla-server-ops/security", "medulla-types/security", "medulla-h-ingest-repository/security"]
 tts-piper = ["medulla-h-ingest-repository/tts-piper"]
 epistemic = ["medulla-kernel/epistemic", "medulla-protocol-types/epistemic", "medulla-server-api/epistemic", "medulla-server-mutation/epistemic", "medulla-server-ops/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic", "query", "redb", "medulla-h-ingest-repository/epistemic"]

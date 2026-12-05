@@ -14,12 +14,12 @@ use medulla_decision_policy::solve::context_package::{select, PackageRefusal};
 use medulla_decision_types::decision::context_package::{
     ContextPackageCandidate, ContextPackageRequest, MAX_CONTEXT_PACKAGE_CANDIDATES,
 };
-use medulla_types::contract::{BoundedVec, Digest256};
+use medulla_types_contract::contract::{BoundedVec, Digest256};
 
 use crate::rerank::{
     calibrate, rerank_with, CalibrationCurve, LexicalDoc, ModelBinding, RerankReceipt,
 };
-use medulla_decision_types::decision::context_bundle::*;
+use medulla_decision_types_decision_fixtures::decision::context_bundle::*;
 
 /// The registered knobs the compile reads (`context.*`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -198,7 +198,7 @@ mod tests {
 
     fn providing(iri: &str) -> PackAnnotations {
         PackAnnotations {
-            provides: medulla_types::contract::BoundedVec::new(vec![iri.to_string()]).unwrap(),
+            provides: medulla_types_contract::contract::BoundedVec::new(vec![iri.to_string()]).unwrap(),
             ..PackAnnotations::default()
         }
     }
@@ -242,7 +242,7 @@ mod tests {
     #[test]
     fn parent_ontology_import_requirement_resolves() {
         let requiring = |iri: &str| PackAnnotations {
-            requires_capabilities: medulla_types::contract::BoundedVec::new(vec![iri.to_string()])
+            requires_capabilities: medulla_types_contract::contract::BoundedVec::new(vec![iri.to_string()])
                 .unwrap(),
             ..PackAnnotations::default()
         };

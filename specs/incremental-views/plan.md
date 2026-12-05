@@ -60,7 +60,7 @@ crates/medulla-epistemic/src/recompute.rs                 existing (R016.1: Trut
 crates/medulla-h-retrieve/src/reasoning_projection.rs     existing (R016.1: versioned snapshot directory)
 crates/medulla-h-query-read/src/query/explain_handlers.rs      existing (R016.1: status rendered by result_text)
 crates/medulla-core/ontology/state-machines-v1.ttl        existing (R016.1: MaterializationStatusMachine)
-crates/medulla-types/src/contract/server_error_code.rs    existing, new codes
+crates/medulla-types-contract/src/contract/server_error_code.rs    existing, new codes
 crates/medulla-exec/src/incremental/zset.rs               existing, deleted (R002.1)
 crates/medulla-exec/src/incremental/circuit.rs            existing (R002.3, R007.1, R010.1)
 crates/medulla-exec/src/incremental/oracle.rs             new (R003)

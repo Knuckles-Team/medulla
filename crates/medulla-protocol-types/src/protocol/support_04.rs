@@ -126,7 +126,7 @@ pub struct Response {
     /// The four fields of a refused state-machine transition
     /// (MEDULLA-ORCH-VOCAB-R811.9). Present only when `error` is `TRANSITION_REFUSED`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub transition_refused: Option<medulla_types::transition_refused::TransitionRefusedWire>,
+    pub transition_refused: Option<medulla_types_contract::transition_refused::TransitionRefusedWire>,
     /// The structured detail of a refusal, tagged by its code (MEDULLA-FEDERATED-QUERY-R040.2.4).
     /// Present only for a refusal that declares a variant of `ErrorDetail`. The
     /// human-readable text stays in `error_detail`.
@@ -148,7 +148,7 @@ fn embedded_declared_code(text: &str) -> Option<(String, String)> {
         };
         // `INTERNAL` is never lifted out of free text: its detail is what the
         // unclassified path below keeps off the wire.
-        if code != medulla_types::contract::ServerErrorCode::Internal.as_str()
+        if code != medulla_types_contract::contract::ServerErrorCode::Internal.as_str()
             && crate::error_registry::declared_error_code(code)
         {
             let context = &text[..start + offset];
@@ -316,7 +316,7 @@ impl Response {
                         "unclassified engine refusal reported as INTERNAL"
                     );
                     (
-                        medulla_types::contract::ServerErrorCode::Internal
+                        medulla_types_contract::contract::ServerErrorCode::Internal
                             .as_str()
                             .to_string(),
                         Some(format!("{UNCLASSIFIED_DETAIL} ({cause})")),
@@ -324,10 +324,10 @@ impl Response {
                 }
             },
         };
-        let transition_refused = (error == medulla_types::transition_refused::TRANSITION_REFUSED)
+        let transition_refused = (error == medulla_types_contract::transition_refused::TRANSITION_REFUSED)
             .then_some(error_detail.as_deref())
             .flatten()
-            .and_then(medulla_types::transition_refused::TransitionRefused::from_detail)
+            .and_then(medulla_types_contract::transition_refused::TransitionRefused::from_detail)
             .map(Into::into);
         let error_data = error_detail
             .as_deref()

@@ -7,7 +7,7 @@
 //! the record abstains with `RecordTooLarge { bytes }` -- a committed record is
 //! never silently cut.
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::DecisionErrorCode,
     medulla_decision_statistical_types::decision::MAX_DECISION_RECORD_BYTES,

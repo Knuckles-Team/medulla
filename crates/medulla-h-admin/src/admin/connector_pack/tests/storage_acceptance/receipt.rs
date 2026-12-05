@@ -11,7 +11,7 @@ use medulla_mutation_types::{mutation::MutationReceipt, mutation::MutationResult
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_types::mutation_batch::MutationBatchRecord;
 use medulla_protocol_types::mutation_batch::MutationBatchStatus;
-use medulla_types::contract::{Digest256, Nonce};
+use medulla_types_contract::contract::{Digest256, Nonce};
 
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack::admitted::PackWriteEffects;

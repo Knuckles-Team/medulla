@@ -19,7 +19,7 @@ This file describes the entities that source authority adds: the ontology row, t
 ### AuthorityAudit
 
 - Fields: used entries and not-used entries, each with source, concept, facet, role, premises, mode and reason.
-- Owner: `crates/medulla-identity-core-types/src/authority_audit.rs`.
+- Owner: `crates/medulla-identity-core-types-relations/src/authority_audit.rs`.
 - Rule: the wire refuses unknown fields and open values.
 
 ### TrustMark
@@ -31,4 +31,4 @@ This file describes the entities that source authority adds: the ontology row, t
 ### SourceCoverageReply and PolicySourceBinding
 
 - Fields: verdicts and audit; source reference, revision, digest, policy IRI, approver and bind time.
-- Owners: `crates/medulla-types/src/source_coverage.rs` and `crates/medulla-types/src/policy_source.rs` (new).
+- Owners: `crates/medulla-types/src/source_coverage.rs` and `crates/medulla-types-contract/src/policy_source.rs` (new).

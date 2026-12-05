@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::supply_chain_report::{ReportAbstention, SourceUsed};
+use medulla_source_types_machine::supply_chain_report::{ReportAbstention, SourceUsed};
 
 /// The closed set of served cross-source questions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -185,7 +185,7 @@ pub fn assemble_cross_source_report(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_identity_core_types::authority_audit::AuditSourceMode;
+    use medulla_identity_core_types_relations::authority_audit::AuditSourceMode;
 
     fn related(relation: &str, value: &str) -> RelatedValue {
         RelatedValue {

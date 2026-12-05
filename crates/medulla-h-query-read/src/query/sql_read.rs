@@ -478,7 +478,7 @@ pub async fn handle_unified_query(
     ctx: &QueryHandlerCtx<'_>,
     plan: medulla_query_types::wire::Plan,
     foreign_execution: Option<medulla_catalog_types::foreign_read::ForeignReadExecutionRef>,
-    foreign_executions: medulla_types::contract::BoundedVec<
+    foreign_executions: medulla_types_contract::contract::BoundedVec<
         medulla_catalog_types::foreign_read::ForeignReadExecutionRef,
         16,
     >,
@@ -519,7 +519,7 @@ pub async fn handle_unified_query(
                 ));
             }
         };
-        let expected = medulla_types::contract::Digest256::sha256(&bytes);
+        let expected = medulla_types_contract::contract::Digest256::sha256(&bytes);
         if foreign_execution
             .iter()
             .chain(foreign_executions.as_slice())
@@ -800,7 +800,7 @@ mod retrieval_request_tests {
     use medulla_index_types::retrieval_request::RetrievalRequest;
     use medulla_query_types::wire::{EntityPredicate, PredLiteral, RetrievalConstraints};
     use medulla_query_types::wire::{Op, Plan};
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
 
     fn request(kind: &str) -> RetrievalRequest {
         RetrievalRequest {

@@ -39,11 +39,11 @@ crates/medulla-core/ontology/core-foundation-v1.ttl              existing: Serve
 crates/medulla-core/ontology/supply_chain-v1.ttl                 existing: range Machine
 crates/medulla-core/ontology/placement.ttl                       existing: placement Host extends Machine
 crates/medulla-graph-core/src/graph/schema_sources.rs            existing: two CoreSpec entries
-crates/medulla-source-types/src/machine/mod.rs                   new
-crates/medulla-source-types/src/machine/identity.rs              new
-crates/medulla-source-types/src/machine/lifecycle.rs             new
-crates/medulla-source-types/src/machine/hosts.rs                 new
-crates/medulla-source-types/src/machine/records.rs               new
+crates/medulla-source-types-machine/src/machine/mod.rs                   new
+crates/medulla-source-types-machine/src/machine/identity.rs              new
+crates/medulla-source-types-machine/src/machine/lifecycle.rs             new
+crates/medulla-source-types-machine/src/machine/hosts.rs                 new
+crates/medulla-source-types-machine/src/machine/records.rs               new
 crates/medulla-source-types/tests/vectors/machine_iri.json       new
 crates/medulla-pyengine/src/machine.rs                           new
 crates/medulla-pyengine/src/lib.rs                               existing: register functions

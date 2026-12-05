@@ -92,8 +92,8 @@ pub fn list(
         graph: graph_name.to_string(),
         core_catalog_digest: medulla_graph_core::graph::current_core_set_digest().to_hex(),
         composed_digest: sources.composed_digest().to_hex(),
-        core_sources: medulla_types::contract::BoundedVec::new(core_sources)?,
-        dynamic_sources: medulla_types::contract::BoundedVec::new(dynamic_sources)?,
+        core_sources: medulla_types_contract::contract::BoundedVec::new(core_sources)?,
+        dynamic_sources: medulla_types_contract::contract::BoundedVec::new(dynamic_sources)?,
     })
 }
 
@@ -324,7 +324,7 @@ mod get_tests {
                 revision: 2,
                 importer: "principal:importer".to_string(),
                 history: vec![OntologyRevisionEntry {
-                    digest: medulla_types::contract::Digest256::sha256(b"o"),
+                    digest: medulla_types_contract::contract::Digest256::sha256(b"o"),
                     revision: 2,
                     importer: "principal:importer".to_string(),
                     at: 9,

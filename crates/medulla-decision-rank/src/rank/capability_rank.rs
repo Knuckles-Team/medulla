@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_types::contract::OpaqueId;
+use medulla_types_contract::contract::OpaqueId;
 use {
     medulla_decision_policy_types::decision::capability_designation::CapabilityDesignationQuestion,
     medulla_decision_policy_types::decision::capability_designation::CapabilityReward,
@@ -188,7 +188,7 @@ pub fn rank_capability_candidates(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::contract::TenantId;
+    use medulla_types_contract::contract::TenantId;
     use {
         medulla_decision_policy_types::decision::capability_designation::DesignationWeights,
         medulla_decision_policy_types::decision::capability_designation::QueryVector,

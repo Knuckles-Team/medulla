@@ -12,12 +12,14 @@ name = "medulla_h_mining"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-version = { path = "../medulla-version" }
 medulla-h-query-read = { path = "../medulla-h-query-read" }
 hex = "0.4"
 medulla-epistemic = { path = "../medulla-epistemic", optional = true }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-result-types = { path = "../medulla-result-types" }
+medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-server-api = { path = "../medulla-server-api" }
 medulla-tsdb = { path = "../medulla-tsdb", optional = true }
 medulla-types = { path = "../medulla-types" }
@@ -29,8 +31,10 @@ serde_json = "1.0"
 sha2 = "0.10"
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-core = { path = "../medulla-core" }
+medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
+medulla-graph-community = { path = "../medulla-graph-community" }
 medulla-mining = { path = "../medulla-mining" }
 medulla-server-ops = { path = "../medulla-server-ops" }
 medulla-server-mutation = { path = "../medulla-server-mutation" }

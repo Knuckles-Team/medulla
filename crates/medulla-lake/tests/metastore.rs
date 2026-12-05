@@ -20,7 +20,7 @@ use medulla_lake::metastore::{
     FileStats, LakeFileFormat, MetastoreCatalogSpec, MetastoreClient, MetastoreColumn,
     MetastoreError, MetastoreTable, PartitionInfo, TablePage,
 };
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 fn file(path: &str) -> FileStats {
     FileStats {
@@ -416,7 +416,11 @@ fn with_stripe_statistics(file: Vec<u8>) -> Vec<u8> {
     let footer_start = ps_start - footer_len;
     let footer = Footer::decode(&file[footer_start..ps_start]).unwrap();
     assert_eq!(footer.stripes.len(), 3, "the fixture has three stripes");
-    assert_eq!(postscript.metadata_length(), 0, "the writer wrote no metadata");
+    assert_eq!(
+        postscript.metadata_length(),
+        0,
+        "the writer wrote no metadata"
+    );
 
     let stripe_stats = [(0i64, "a"), (1, "m"), (2, "x")]
         .iter()

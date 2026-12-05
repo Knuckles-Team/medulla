@@ -54,8 +54,8 @@ use tokio::sync::RwLock;
 use medulla_graph_core::graph::GraphCore;
 use medulla_jobs::model::InputSnapshotHandle;
 use medulla_jobs::store::{JobStore, SubmitSpec};
-use medulla_types::contract::Nonce;
-use medulla_types::schedule_machine::ScheduleEvent;
+use medulla_types_contract::contract::Nonce;
+use medulla_types_contract::schedule_machine::ScheduleEvent;
 use medulla_work_types::jobs::JobKind;
 use medulla_work_types::jobs::JobOp;
 use medulla_work_types::jobs::SubmitJobSpec;
@@ -356,10 +356,10 @@ pub(super) fn job_refusal(error: &medulla_jobs::JobError) -> String {
         medulla_jobs::JobError::InvalidTransition { .. } => "CONFLICT",
         medulla_jobs::JobError::NotFound(_) => "INVALID_ARGUMENT",
         medulla_jobs::JobError::ClaimPaced => {
-            medulla_types::contract::ServerErrorCode::ClaimPaced.as_str()
+            medulla_types_contract::contract::ServerErrorCode::ClaimPaced.as_str()
         }
         medulla_jobs::JobError::PriorityOutOfRange(_) => {
-            medulla_types::contract::ServerErrorCode::PriorityOutOfRange.as_str()
+            medulla_types_contract::contract::ServerErrorCode::PriorityOutOfRange.as_str()
         }
         // A lost optimistic-concurrency race is a retryable conflict, not a fault.
         medulla_jobs::JobError::Redb(message) if message.contains("WRITE_CONFLICT") => "CONFLICT",
@@ -1120,9 +1120,9 @@ async fn handle_resume(
 pub fn observe_downtime_job(
     persist_dir: Option<&str>,
     job_id: &str,
-) -> Option<medulla_work_types::downtime::DowntimeJobObservation> {
+) -> Option<medulla_work_types_orchestration::downtime::DowntimeJobObservation> {
     use medulla_jobs::model::JobState;
-    use medulla_work_types::downtime::{DowntimeJobObservation, DowntimeJobState};
+    use medulla_work_types_orchestration::downtime::{DowntimeJobObservation, DowntimeJobState};
 
     let store = core::job_store(persist_dir).ok()?;
     let job = store.get(job_id).ok()?;

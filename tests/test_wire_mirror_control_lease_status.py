@@ -2,7 +2,7 @@
 
 MEDULLA-PLACEMENT-R785.2: the control lease views type `status` as the
 `ControlLeaseStatus` enum, mirrored from the Rust `ControlLeaseStatus`
-(`crates/medulla-work-types/src/control_lease.rs`); a word outside the enum is
+(`crates/medulla-work-types-orchestration/src/control_lease.rs`); a word outside the enum is
 refused when decoded, and the mirror holds no transition function.
 """
 

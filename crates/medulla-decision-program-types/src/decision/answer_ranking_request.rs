@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 pub const MAX_ANSWER_CANDIDATES: usize = 16;
 /// Every unordered pair of the largest candidate set.

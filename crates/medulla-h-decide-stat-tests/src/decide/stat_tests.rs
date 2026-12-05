@@ -30,7 +30,7 @@ pub use medulla_decision_types::{
     decision::statistical::log::OutcomeAggregateRequest,
     decision::statistical::log::StoredEvaluation,
 };
-pub use medulla_types::contract::BoundedVec;
+pub use medulla_types_contract::contract::BoundedVec;
 pub use medulla_types::evidence_class::EvidenceClass;
 pub use {
     medulla_decision_policy_types::decision::statistical::dataset::ItemLabel,
@@ -63,12 +63,12 @@ pub use {
     medulla_decision_statistical_types::decision::QuantScaleTag,
     medulla_decision_statistical_types::decision::QuantisedValue,
     medulla_decision_statistical_types::decision::UnitRationalWire,
-    medulla_decision_types::decision::jobs::DecisionEvalOp,
-    medulla_decision_types::decision::jobs::DecisionEvalRequest,
-    medulla_decision_types::decision::jobs::DecisionFitOp,
-    medulla_decision_types::decision::jobs::DecisionFitRequest,
-    medulla_decision_types::decision::jobs::DecisionJobRecord,
-    medulla_decision_types::decision::jobs::HeadKind,
+    medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalOp,
+    medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalRequest,
+    medulla_decision_types_decision_fixtures::decision::jobs::DecisionFitOp,
+    medulla_decision_types_decision_fixtures::decision::jobs::DecisionFitRequest,
+    medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobRecord,
+    medulla_decision_types_decision_fixtures::decision::jobs::HeadKind,
     medulla_decision_types::decision::request::LibraryCandidateScope,
 };
 
@@ -153,14 +153,14 @@ pub async fn decide_and_assert_abstains(
 pub async fn receipt_timeline_first_page(
     h: &Harness,
     req_id: u64,
-) -> medulla_decision_types::decision::jobs::DecisionReceiptTimelinePage {
+) -> medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptTimelinePage {
     decode(
         medulla_h_decide::decide::jobs::handle_decision_eval(
             &h.state,
             req_id,
             &verified(),
             DecisionEvalOp::Timeline {
-                request: medulla_decision_types::decision::jobs::DecisionReceiptTimelineRequest {
+                request: medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptTimelineRequest {
                     tenant_id: TENANT.to_string(),
                     after: None,
                     limit: 1,
@@ -307,7 +307,7 @@ pub async fn inline_human_labels_cannot_publish_threshold(
                     source: DatasetSource::Inline {
                         dataset: Box::new(heldout),
                     },
-                    mode: medulla_decision_types::decision::replay::EvalMode::OffPolicy,
+                    mode: medulla_decision_types_decision_fixtures::decision::replay::EvalMode::OffPolicy,
                     gold_guarantee: None,
                 }),
             },
@@ -324,13 +324,13 @@ pub async fn inline_human_labels_cannot_publish_threshold(
             && cal.method
                 == medulla_decision_types::decision::statistical::CalibrationMethod::Conformal
     }));
-    let timeline: medulla_decision_types::decision::jobs::DecisionReceiptTimelinePage = decode(
+    let timeline: medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptTimelinePage = decode(
         medulla_h_decide::decide::jobs::handle_decision_eval(
             &h.state,
             59,
             &verified(),
             DecisionEvalOp::Timeline {
-                request: medulla_decision_types::decision::jobs::DecisionReceiptTimelineRequest {
+                request: medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptTimelineRequest {
                     tenant_id: TENANT.to_string(),
                     after: None,
                     limit: 10,
@@ -515,7 +515,7 @@ pub async fn fit_evaluate_publish_and_decide_end_to_end() {
         source: DatasetSource::Inline {
             dataset: Box::new(data),
         },
-        mode: medulla_decision_types::decision::replay::EvalMode::OffPolicy,
+        mode: medulla_decision_types_decision_fixtures::decision::replay::EvalMode::OffPolicy,
         gold_guarantee: None,
     };
     let job: DecisionJobRecord = decode(
@@ -539,13 +539,13 @@ pub async fn fit_evaluate_publish_and_decide_end_to_end() {
         "gates: {:?}",
         receipt.failed_gates.as_slice()
     );
-    let read: Option<medulla_decision_types::decision::jobs::DecisionEvalReceipt> = decode(
+    let read: Option<medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt> = decode(
         medulla_h_decide::decide::jobs::handle_decision_eval(
             &h.state,
             51,
             &verified(),
             DecisionEvalOp::Receipt {
-                request: medulla_decision_types::decision::jobs::DecisionReceiptGetRequest {
+                request: medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptGetRequest {
                     tenant_id: TENANT.to_string(),
                     receipt_digest: receipt.receipt_digest.clone(),
                 },
@@ -555,13 +555,13 @@ pub async fn fit_evaluate_publish_and_decide_end_to_end() {
     )
     .unwrap();
     assert_eq!(read.as_ref(), Some(&receipt));
-    let page: medulla_decision_types::decision::jobs::DecisionReceiptPage = decode(
+    let page: medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptPage = decode(
         medulla_h_decide::decide::jobs::handle_decision_eval(
             &h.state,
             52,
             &verified(),
             DecisionEvalOp::Receipts {
-                request: medulla_decision_types::decision::jobs::DecisionReceiptListRequest {
+                request: medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptListRequest {
                     tenant_id: TENANT.to_string(),
                     after: None,
                     limit: 1,
@@ -615,7 +615,7 @@ pub async fn fit_evaluate_publish_and_decide_end_to_end() {
         source: DatasetSource::Inline {
             dataset: Box::new(human_data),
         },
-        mode: medulla_decision_types::decision::replay::EvalMode::OffPolicy,
+        mode: medulla_decision_types_decision_fixtures::decision::replay::EvalMode::OffPolicy,
         gold_guarantee: None,
     };
     let human_job: DecisionJobRecord = decode(
@@ -665,13 +665,13 @@ pub async fn fit_evaluate_publish_and_decide_end_to_end() {
         .unwrap()
         .is_none());
     inline_human_labels_cannot_publish_threshold(&h, &schema_pin, heldout_data).await;
-    let foreign = decode::<Option<medulla_decision_types::decision::jobs::DecisionEvalReceipt>>(
+    let foreign = decode::<Option<medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt>>(
         medulla_h_decide::decide::jobs::handle_decision_eval(
             &h.state,
             53,
             &verified(),
             DecisionEvalOp::Receipt {
-                request: medulla_decision_types::decision::jobs::DecisionReceiptGetRequest {
+                request: medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptGetRequest {
                     tenant_id: "foreign".into(),
                     receipt_digest: receipt.receipt_digest.clone(),
                 },
@@ -907,7 +907,7 @@ pub async fn graph_candidates_are_read_through_acl_rls_and_a_select_only_plan() 
         schema_version: FEATURE_SCHEMA_VERSION,
         features: BoundedVec::new(vec![
             number_feature("score"),
-            medulla_decision_types::decision_fixtures::decision::summary_text_feature(),
+            medulla_decision_types_decision_fixtures::decision_fixtures::decision::summary_text_feature(),
         ])
         .unwrap(),
     };
@@ -1048,7 +1048,7 @@ pub async fn graph_log_record(h: &Harness) -> StatisticalDecisionRecord {
         schema_version: FEATURE_SCHEMA_VERSION,
         features: BoundedVec::new(vec![
             number_feature("score"),
-            medulla_decision_types::decision_fixtures::decision::summary_text_feature(),
+            medulla_decision_types_decision_fixtures::decision_fixtures::decision::summary_text_feature(),
         ])
         .unwrap(),
     };

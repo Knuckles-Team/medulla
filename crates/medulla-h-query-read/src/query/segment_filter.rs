@@ -8,7 +8,7 @@ use std::sync::Arc;
 use medulla_graph_core::graph::GraphView;
 use medulla_protocol_types::protocol::Response;
 use medulla_server_api::read_scope::{scope_view, ReadCaller, ScopedView};
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 /// The verified reader of one served read plus where its audit line goes.
 pub struct ReadScope {
@@ -77,7 +77,7 @@ impl ReadScope {
         revision: u64,
         scoped: &ScopedView,
     ) -> Result<(), ServerErrorCode> {
-        use medulla_identity_core_types::identity::SegmentReadAudit;
+        use medulla_identity_core_types_relations::segment::SegmentReadAudit;
         use sha2::{Digest, Sha256};
 
         let Some(persistence) = self.persistence.clone() else {
@@ -228,6 +228,6 @@ pub fn filter_visible_units(
     view: Arc<GraphView>,
     caller: &ReadCaller,
     plan_variables: &[String],
-) -> Result<ScopedView, medulla_identity_core_types::tenancy::TenancyError> {
+) -> Result<ScopedView, medulla_identity_core_types_relations::tenancy::TenancyError> {
     scope_view(view, caller, plan_variables)
 }

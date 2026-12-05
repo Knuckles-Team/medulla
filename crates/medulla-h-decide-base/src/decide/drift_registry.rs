@@ -22,7 +22,7 @@ use medulla_decision_stats_records::decision::refusal::Refusal;
 use medulla_retrieval::discover_signals::{
     set_discover_signals, DiscoverSignals, SignalsReading, WrittenVector,
 };
-use medulla_types::transition_refused::TransitionRefused;
+use medulla_types_contract::transition_refused::TransitionRefused;
 use parking_lot::Mutex;
 use {
     medulla_decision_policy_types::decision::statistical::retrieval_drift::DriftKind,
@@ -459,7 +459,7 @@ pub fn install() -> bool {
 mod tests {
     use super::*;
     use medulla_decision_policy_types::decision::statistical::shard_monitor::SHARD_MONITOR_MACHINE;
-    use medulla_types::transition_refused::{MachineEvent, MachineState, TransitionRefusalReason};
+    use medulla_types_contract::transition_refused::{MachineEvent, MachineState, TransitionRefusalReason};
 
     const DIM: usize = 2;
 

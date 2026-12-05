@@ -7,8 +7,8 @@
 //! THROUGH that record: a reader that cannot see the record sees neither the
 //! outcome nor anything learned from it.
 
-use medulla_decision_types::decision::jobs::RecordWindow;
-use medulla_decision_types::decision::statistical::log::DecisionLogEntry;
+use medulla_decision_types_decision_fixtures::decision::jobs::RecordWindow;
+use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogEntry;
 use medulla_decision_types::{
     decision::statistical::retrieval::RetrievalOutcome,
     decision::statistical::retrieval::StoredRetrievalOutcome,

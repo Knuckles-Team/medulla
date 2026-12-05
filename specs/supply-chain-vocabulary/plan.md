@@ -36,7 +36,7 @@ crates/medulla-core/ontology/commercial-v1.shapes.ttl      existing: commercial 
 crates/medulla-core/ontology/infrastructure-v1.ttl         existing: host limit terms
 crates/medulla-core/ontology/infrastructure-v1.shapes.ttl  existing: HostLimitShape
 crates/medulla-graph-core/src/graph/schema_sources.rs      existing: CoreSpec entries
-crates/medulla-core/src/ecosystem.rs                       existing: propagate_package_risk
+crates/medulla-core-vocabulary/src/ecosystem.rs                       existing: propagate_package_risk
 crates/medulla-core/tests/                                 existing: vocabulary, fixtures, blocking keys
 crates/medulla-rdf/tests/                                  existing: declaration and reasoner tests
 crates/medulla-h-mining/src/mining/impact.rs               existing: ecosystem branch added
@@ -258,7 +258,7 @@ Live competency tests must abstain when required source fields or approved mappi
 
 ### Ecosystem package risk propagation (R009)
 
-Data flow: served impact operation → `handle_impact` (`crates/medulla-h-mining/src/mining/impact.rs:268`) → `propagate_package_risk` (`crates/medulla-core/src/ecosystem.rs:69`) → `PackageImpact` list with paths. `medulla-h-mining` depends on `medulla-core` for this call, a downward dependency that keeps the layering.
+Data flow: served impact operation → `handle_impact` (`crates/medulla-h-mining/src/mining/impact.rs:268`) → `propagate_package_risk` (`crates/medulla-core-vocabulary/src/ecosystem.rs:69`) → `PackageImpact` list with paths. `medulla-h-mining` depends on `medulla-core` for this call, a downward dependency that keeps the layering.
 
 Types: `:EcosystemPackage`, `:affectsPackage`, `PackageImpact { dependent, path, severity }` and `PackageRefusal::UnknownPackage`.
 

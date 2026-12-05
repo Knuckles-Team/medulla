@@ -17,12 +17,12 @@ name = "medulla_types"
 # selected by nothing in the engine build since the contract generator was removed. Adding an optional
 # schema crate behind a feature flag does not invert the crate DAG this crate sits at
 # the bottom of -- that rule is about depending on `medulla-capabilities`/`medulla-core`.
-contract-schema = ["dep:schemars"]
-# Shared test fixtures (`medulla_types::test_support`): the canonical SQL source batch
+contract-schema = ["dep:schemars", "medulla-types-contract/contract-schema"]
+# Shared test fixtures (`medulla_types_contract::test_support`): the canonical SQL source batch
 # fixture. Default OFF; consumers enable it only from
 # `[dev-dependencies]` (the medulla-query `dev-scope-grant` precedent) because
 # `cfg(test)` does not cross a crate boundary.
-test-support = []
+test-support = ["medulla-types-contract/test-support"]
 # Mirror the facade's feature names so cross-crate passthrough is 1:1. `metrics`
 # adds the strum static-str derive on `Method` (per-op gauge labels). `finance` /
 # `datascience` gate the wire DTOs + the Method variants that embed them — a slim
@@ -206,7 +206,7 @@ program-optimization = ["jobs", "epistemic", "mining", "query"]
 knowledge-batch = ["query"]
 # Governed document/image/audio/video serving. This adds only pure-serde wire
 # operations; concrete runtimes and persistence remain above `medulla-types`.
-modality-serving = ["security", "streaming"]
+modality-serving = ["security", "streaming", "medulla-types-contract/modality-serving"]
 # The type gates the capability ledger (`medulla-capabilities`) always compiles
 # against: every wire family whose policy rows are unconditional. The
 # cfg-mirrored families (`jobs`, `statechart`, ...) stay out: medulla-capabilities
@@ -236,6 +236,7 @@ strum = { version = "0.28", features = ["derive"], optional = true }
 # `contract-schema` only (RF-RULING-003): emits the wire request/result JSON Schemas
 # the engine-contract generator publishes. Never linked by a default build.
 schemars = { version = "1.2.3", optional = true }
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 # MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
@@ -244,6 +245,8 @@ name = "integration"
 path = "tests/integration.rs"
 
 [dev-dependencies]
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
+medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 medulla-identity-types = { path = "../medulla-identity-types", features = ["test-support"] }
 medulla-result-types = { path = "../medulla-result-types" }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
@@ -251,6 +254,7 @@ medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
+medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-decision-fixtures", features = ["test-support"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-agent-types = { path = "../medulla-agent-types" }

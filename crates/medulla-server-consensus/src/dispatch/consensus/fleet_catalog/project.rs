@@ -27,7 +27,7 @@ use medulla_catalog_types::{
     fleet_catalog::MAX_FLEET_SNAPSHOT_ROWS,
 };
 use medulla_protocol_types::result_contract::cluster::ServerDesiredState;
-use medulla_types::contract::{BoundedVec, Digest256, ResourceId};
+use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
 
 use super::records::{discovery_record_id, DiscoveryBody, StoredRecord};
 use super::rendered::render_skill_package;

@@ -2,7 +2,7 @@
 
 use medulla_h_admin_schema::graph_schema::*;
 
-use medulla_types::contract::ResourceId;
+use medulla_types_contract::contract::ResourceId;
 
 const EX_A: &str = "@prefix owl: <http://www.w3.org/2002/07/owl#> . <http://example.org/onto#Alpha> a owl:Class .\n";
 const EX_B: &str = "@prefix owl: <http://www.w3.org/2002/07/owl#> . <http://example.org/onto#Beta> a owl:Class .\n";
@@ -401,8 +401,8 @@ mod served {
         assert_eq!(
             digests,
             vec![
-                medulla_types::contract::Digest256::sha256(EX_A.as_bytes()),
-                medulla_types::contract::Digest256::sha256(EX_B.as_bytes()),
+                medulla_types_contract::contract::Digest256::sha256(EX_A.as_bytes()),
+                medulla_types_contract::contract::Digest256::sha256(EX_B.as_bytes()),
             ]
         );
         assert!(history.iter().all(|entry| entry.importer

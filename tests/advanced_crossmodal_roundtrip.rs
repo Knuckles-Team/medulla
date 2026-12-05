@@ -1785,7 +1785,7 @@ async fn explain_plan_surfaces_the_optimizer_rewrite() {
             }],
         },
     ]);
-    let expected_plan_digest = medulla_types::contract::Digest256::sha256(
+    let expected_plan_digest = medulla_types_contract::contract::Digest256::sha256(
         &rmp_serde::to_vec_named(&plan).expect("serialize ExplainPlan input"),
     );
     let resp = Box::pin(dispatch(&state, req(200, Method::ExplainPlan { plan }))).await;

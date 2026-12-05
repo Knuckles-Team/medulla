@@ -14,6 +14,7 @@ name = "medulla_h_graph"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 hex = "0.4"
 hmac = "0.12"
 medulla-agent-types = { path = "../medulla-agent-types" }
@@ -22,6 +23,7 @@ medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-core = { path = "../medulla-core" }
 medulla-decision-types = { path = "../medulla-decision-types" }
+medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-decision-fixtures" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-direct-state = { path = "../medulla-direct-state" }
@@ -34,6 +36,7 @@ medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 medulla-raft = { path = "../medulla-raft" }
 medulla-result-types = { path = "../medulla-result-types" }
+medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-server-api = { path = "../medulla-server-api" }
 medulla-types = { path = "../medulla-types" }
 medulla-finance-types = { path = "../medulla-finance-types" }
@@ -47,6 +50,7 @@ sha2 = "0.10"
 tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "signal", "macros"] }
 tracing = "0.1"
 medulla-graph-core = { path = "../medulla-graph-core" }
+medulla-graph-neighborhood = { path = "../medulla-graph-neighborhood" }
 medulla-isolation = { path = "../medulla-isolation", features = ["security"] }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-work-types = { path = "../medulla-work-types" }
@@ -62,6 +66,7 @@ medulla-document = { path = "../medulla-document" }
 medulla-h-ingest-repository = { path = "../medulla-h-ingest-repository" }
 medulla-finance-quant = { path = "../medulla-finance-quant", optional = true }
 medulla-source-types = { path = "../medulla-source-types" }
+medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 
 medulla-h-graph-gateway = { path = "../medulla-h-graph-gateway" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

@@ -19,7 +19,7 @@ use medulla_source_types::agent_goal::{
     validate_goal_id, AgentGoal, GoalControlOp, GoalIteration, StoredGoal, AGENT_GOAL_TYPE,
     GOAL_ITERATIONS_PROPERTY, GOAL_ITERATION_TYPE,
 };
-use medulla_types::transition_refused::MachineState;
+use medulla_types_contract::transition_refused::MachineState;
 
 /// Most goal nodes one list reads.
 const MAX_GOALS_READ: usize = 100_000;

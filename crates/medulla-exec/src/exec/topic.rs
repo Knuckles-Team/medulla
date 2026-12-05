@@ -10,7 +10,7 @@
 
 use medulla_graph_core::graph::GraphView;
 use medulla_index_types::embedding::EmbeddingSpaceRef;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 use crate::exec::PlanCtx;
 

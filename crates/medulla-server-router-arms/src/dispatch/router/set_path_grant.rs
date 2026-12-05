@@ -11,7 +11,7 @@ use super::*;
 
 /// The wire field of `Method::SetPathGrant`.
 pub struct SetPathGrantFields {
-    pub request: Box<medulla_source_types::source_path_grant::SetPathGrantRequest>,
+    pub request: Box<medulla_source_types_machine::source_path_grant::SetPathGrantRequest>,
 }
 
 #[cfg(feature = "redb")]
@@ -19,7 +19,7 @@ mod served {
     use super::*;
     use medulla_h_graph::graph_ops::branch as ops;
     use medulla_persistence::branch_registry_store::shared_branch_registry;
-    use medulla_source_types::source_path_grant::{PathGrant, PathGrantRefusal};
+    use medulla_source_types_machine::source_path_grant::{PathGrant, PathGrantRefusal};
 
     fn receipt_response(req_id: u64, grant: PathGrant) -> Response {
         match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::SetPathGrant>(

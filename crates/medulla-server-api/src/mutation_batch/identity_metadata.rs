@@ -10,7 +10,7 @@
 use std::fmt;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use {

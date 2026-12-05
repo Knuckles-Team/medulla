@@ -20,7 +20,7 @@ use medulla_decision_types::decision::statistical::{
     CandidateSource, DecideRequest, StatisticalOutcome, TypedValue,
 };
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
 use {
     medulla_decision_statistical_types::decision::codes,

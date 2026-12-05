@@ -46,9 +46,9 @@ mod served {
         FailureGet, FailureIngestRun, FailureMarkAddressed,
     };
     use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
     use medulla_types::gap_topic_machine::{GapStatusKind, GapTopicEvent};
-    use medulla_types::transition_refused::MachineState;
+    use medulla_types_contract::transition_refused::MachineState;
     use serde_json::{json, Map, Value};
     use {
         medulla_decision_statistical_types::failure_patterns::FailureIngestResult,

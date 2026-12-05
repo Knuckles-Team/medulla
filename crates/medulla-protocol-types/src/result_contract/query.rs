@@ -80,13 +80,13 @@ method_results! {
     #[cfg(feature = "query")]
     RetrievalRound(RetrievalRound) => Json<medulla_result_types::retrieval_round::RoundResult>;
     // MEDULLA-FEDERATED-QUERY-R653.3: the rows of one corpus mode.
-    CorpusRetrieve(CorpusRetrieve) => Raw<medulla_types::corpus_retrieval::CorpusResult>;
+    CorpusRetrieve(CorpusRetrieve) => Raw<medulla_types_contract::corpus_retrieval::CorpusResult>;
     // MEDULLA-FEDERATED-QUERY-R081.103.1: the bins of one viewport query.
     ViewportQuery(ViewportQuery) => Raw<medulla_types::viewport::ViewportResult>;
     // MEDULLA-FEDERATED-QUERY-R081.103.3: the raw points of one resolved selection token.
     ResolveViewportSelection(ResolveViewportSelection) => Raw<medulla_types::viewport::ResolvedSelection>;
     // MEDULLA-SRC-AUTH-R004.6.1: the verdicts and audit of one source-coverage read.
-    SourceCoverage(SourceCoverage) => Raw<medulla_identity_core_types::source_coverage::SourceCoverageReply>;
+    SourceCoverage(SourceCoverage) => Raw<medulla_identity_core_types_relations::source_coverage::SourceCoverageReply>;
     // MEDULLA-DECISION-ENGINE-R100.100.4: the spans of one context search.
     RetrievalContextSearch(RetrievalContextSearch) => Raw<medulla_decision_policy_types::decision::statistical::context_search::RetrievalContextSearchResult>;
     // MEDULLA-DECISION-ENGINE-R144.3: the rows and the cost report of one indexless retrieval.
@@ -94,21 +94,21 @@ method_results! {
     // MEDULLA-FEDERATED-QUERY-R702.3: the accepted task or the typed rejection of one synthesis.
     SynthesizeSearchTask(SynthesizeSearchTask) => Raw<medulla_work_types::search_task::SynthesizeSearchTaskAnswer>;
     // MEDULLA-FEDERATED-QUERY-R654.3: code context and symptom diagnosis.
-    CodeContext(CodeContext) => Raw<medulla_types::code_context::CodeContextAnswer>;
+    CodeContext(CodeContext) => Raw<medulla_types_contract::code_context::CodeContextAnswer>;
     // MEDULLA-REPO-INGEST-R700.3: the findings of one code-health sweep.
     CodeHealthSweep(CodeHealthSweep) => Raw<medulla_ingestion_types::code_health::CodeHealthReport>;
     // MEDULLA-FEDERATED-QUERY-R654.8: symbol locations of the code index.
-    CodeNavigation(CodeNavigation) => Raw<medulla_types::code_context::CodeNavigationAnswer>;
-    Diagnose(Diagnose) => Raw<medulla_types::code_context::SymptomDiagnosis>;
+    CodeNavigation(CodeNavigation) => Raw<medulla_types_contract::code_context::CodeNavigationAnswer>;
+    Diagnose(Diagnose) => Raw<medulla_types_contract::code_context::SymptomDiagnosis>;
     // MEDULLA-MEDIA-VOCAB-R001.102.2, R001.102.3: bookmark search and relations.
-    BookmarkSemanticSearch(BookmarkSemanticSearch) => Raw<medulla_types::bookmark_query::BookmarkSearchResult>;
-    BookmarkRelations(BookmarkRelations) => Raw<medulla_types::bookmark_query::BookmarkRelationsResult>;
-    ContextCompile(ContextCompile) => Raw<medulla_decision_types::decision::context_bundle::ContextBundle>;
+    BookmarkSemanticSearch(BookmarkSemanticSearch) => Raw<medulla_types_contract::bookmark_query::BookmarkSearchResult>;
+    BookmarkRelations(BookmarkRelations) => Raw<medulla_types_contract::bookmark_query::BookmarkRelationsResult>;
+    ContextCompile(ContextCompile) => Raw<medulla_decision_types_decision_fixtures::decision::context_bundle::ContextBundle>;
     ColumnLineage(ColumnLineage) => Raw<medulla_catalog_source_types::lineage::LineageResult>;
     // MEDULLA-CQ-XSRC-R008.4: the report of one cross-source question.
     CrossSourceQuestion(CrossSourceQuestion) => Raw<medulla_source_types::cross_source_report::CrossSourceReport>;
     // MEDULLA-CQ-XSRC-R011: the supply-chain impact report.
-    SupplyChainImpact(SupplyChainImpact) => Raw<medulla_source_types::supply_chain_report::SupplyChainImpactReport>;
+    SupplyChainImpact(SupplyChainImpact) => Raw<medulla_source_types_machine::supply_chain_report::SupplyChainImpactReport>;
     // MEDULLA-UNIFIED-DATA-PLANE-R764.8: frequent users and usage suggestions of one asset.
     CatalogUsage(CatalogUsage) => Raw<medulla_catalog_source_types::asset_usage::CatalogUsageAnswer>;
     // MEDULLA-TYPED-PACKS-R108.17: every catalog read answers one `CatalogReadAnswer`.

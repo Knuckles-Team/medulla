@@ -43,7 +43,7 @@ async fn state_edges(h: &Harness, edges: &[(&str, &str, &str)]) {
 fn asking(tasks: &[&str]) -> medulla_decision_types::decision::request::AssemblyRequest {
     let mut asked = request(Vec::new());
     asked.requirements.tasks =
-        medulla_types::contract::BoundedVec::new(tasks.iter().map(|t| t.to_string()).collect())
+        medulla_types_contract::contract::BoundedVec::new(tasks.iter().map(|t| t.to_string()).collect())
             .unwrap();
     asked
 }
@@ -144,7 +144,7 @@ fn shield_contract(step_id: &str) -> medulla_decision_types::decision::request::
             &schema,
         ),
         input_schema: schema,
-        source_slots: medulla_types::contract::BoundedVec::new(vec![
+        source_slots: medulla_types_contract::contract::BoundedVec::new(vec![
             slot("customer.name", "slot:customer-name"),
             slot("note", "slot:note"),
         ])
@@ -158,7 +158,7 @@ fn shield_contract(step_id: &str) -> medulla_decision_types::decision::request::
 /// schema that no longer matches its source revision refuses `SHIELD_SCHEMA_STALE`.
 #[tokio::test]
 async fn shield_declares_schema_and_digest_only() {
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
     let h = harness().await;
     seed(&h.store, None);
     state_edges(&h, &[(TASK, "hasStep", "urn:step:gather")]).await;
@@ -212,8 +212,8 @@ async fn shield_declares_schema_and_digest_only() {
 async fn assemble_enforces_slot_agent_kind() {
     use super::assemble_tests::publish_with;
     use medulla_agent_types::agent_component::{AgentComponentKind, A2A_AGENT_KIND_ATTRIBUTE};
-    use medulla_agent_types::agent_fixtures::topology::slot;
-    use medulla_agent_types::agent_topology::SlotRole;
+    use medulla_agent_types_agent_graph::agent_fixtures::topology::slot;
+    use medulla_agent_types_agent_graph::agent_topology::SlotRole;
     use {
         medulla_h_decide_base::decide::candidates::filter_by_slot_kind,
         medulla_h_decide_base::decide::candidates::library_candidates,

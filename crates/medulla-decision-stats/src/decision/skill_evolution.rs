@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use medulla_agent_types::agent_component::capability_descriptor::SideEffectClass;
 use medulla_decision_policy_types::decision::skill_evolution::SkillMergeCandidate;
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::knob_families::skill::integer,
     medulla_decision_statistical_types::decision::knob_families::skill::MAX_BLOCK,

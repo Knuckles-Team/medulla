@@ -42,7 +42,7 @@ impl RedTeamPolicy {
     pub fn from_policy(
         policy: &medulla_decision_statistical_types::decision::DecisionPolicy,
     ) -> Self {
-        use medulla_decision_types::decision::knob_families::red_team;
+        use medulla_decision_types_decision_fixtures::decision::knob_families::red_team;
         Self {
             category_match: red_team::category_match(policy),
             any_scorer_compromises: red_team::any_scorer_compromises(policy),
@@ -52,7 +52,7 @@ impl RedTeamPolicy {
 
 /// The registered refusal codes of the `probe_verdict` family
 /// (MEDULLA-DECISION-ENGINE-R138.4), in declaration order.
-pub const REFUSALS: &[medulla_types::refusal_code::RefusalCode] =
+pub const REFUSALS: &[medulla_types_contract::refusal_code::RefusalCode] =
     medulla_decision_statistical_types::decision::codes::PROBE_VERDICT;
 
 /// Why a probe verdict is refused or abstained (MEDULLA-DECISION-ENGINE-R138.4).
@@ -71,7 +71,7 @@ pub enum ProbeRefusal {
 impl medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal
     for ProbeRefusal
 {
-    fn code(&self) -> medulla_types::refusal_code::RefusalCode {
+    fn code(&self) -> medulla_types_contract::refusal_code::RefusalCode {
         use medulla_decision_statistical_types::decision::codes;
         match self {
             Self::NoScorerForCategory { .. } => codes::NO_SCORER_FOR_CATEGORY,

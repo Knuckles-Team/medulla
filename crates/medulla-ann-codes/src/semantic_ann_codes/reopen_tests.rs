@@ -9,7 +9,7 @@ use medulla_index_types::{
     semantic_index::SemanticQueueClass, semantic_index::SemanticStageIntent,
 };
 use medulla_transaction::{OutboxClaimBudget, OutboxView, OutboxViewAnswer};
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 
 use super::tests::{open_store, pending_binding, source_commit_intent, tmp_dir};
 use super::{stage_consumer, SemanticCodeStore};

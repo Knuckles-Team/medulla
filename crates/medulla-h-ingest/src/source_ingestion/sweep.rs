@@ -16,10 +16,10 @@ use std::sync::Arc;
 use medulla_ingestion_types::ingest_rules::plan_reconcile_digests;
 use medulla_protocol_types::protocol::{Method, ResultPayload};
 use medulla_server_api::state::ServerState;
-use medulla_source_types::source_ingestion::batch_kind::EnumerationPage;
-use medulla_source_types::source_ingestion::SourceEntityRef;
-use medulla_types::contract::Digest256;
-use medulla_types::transition_refused::{
+use medulla_source_types_machine::source_ingestion::batch_kind::EnumerationPage;
+use medulla_source_types_machine::source_ingestion::SourceEntityRef;
+use medulla_types_contract::contract::Digest256;
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};
@@ -526,8 +526,8 @@ pub fn sweep_methods(
     }
     let marker_id = super::source_marker_id_for(
         &plan.tenant,
-        &medulla_types::contract::ResourceId::new(plan.connector.as_str())?,
-        &medulla_types::contract::ResourceId::new(plan.stream.as_str())?,
+        &medulla_types_contract::contract::ResourceId::new(plan.connector.as_str())?,
+        &medulla_types_contract::contract::ResourceId::new(plan.stream.as_str())?,
     )?;
     if let Some(blob) = core.get_node_properties(&marker_id) {
         let mut marker: super::SourceLiveSetMarker = rmp_serde::from_slice(&blob)
@@ -619,8 +619,8 @@ pub fn spawn_reconcile_sweep(state: Arc<RwLock<ServerState>>) -> tokio::task::Jo
 mod tests {
     use super::*;
     use medulla_ingestion_types::ingest_rules::MASS_DELETE_PERCENT;
-    use medulla_source_types::source_ingestion::batch_kind::MAX_ENUMERATION_IDS;
-    use medulla_types::contract::{BoundedVec, ResourceId};
+    use medulla_source_types_machine::source_ingestion::batch_kind::MAX_ENUMERATION_IDS;
+    use medulla_types_contract::contract::{BoundedVec, ResourceId};
 
     fn entity(id: &str) -> SourceEntityRef {
         SourceEntityRef {
@@ -796,7 +796,7 @@ mod tests {
     // spec: MEDULLA-INGEST-WORKER-R912.1
     #[test]
     fn every_illegal_pair_is_refused_with_transition_refused() {
-        use medulla_types::transition_refused::TransitionRefusalReason;
+        use medulla_types_contract::transition_refused::TransitionRefusalReason;
         let machine = &ENUMERATION_RUN_MACHINE;
         let mut illegal = 0;
         for &state in machine.states {

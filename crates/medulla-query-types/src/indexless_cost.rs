@@ -7,7 +7,7 @@
 //! both the query wire (`UqlResult`) and the decision plane consult, so no second
 //! budget or cost shape exists.
 
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use serde::{Deserialize, Serialize};
 
 /// Most operations one metered request may carry.

@@ -5,10 +5,10 @@
 
 use std::sync::Arc;
 
-use medulla_agent_types::agent_topology::TopologyInputs;
-use medulla_agent_types::agent_topology::TopologyRequirements;
+use medulla_agent_types_agent_graph::agent_topology::TopologyInputs;
+use medulla_agent_types_agent_graph::agent_topology::TopologyRequirements;
 use medulla_decision_types::decision::record::TemplateFacts;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 use super::{capacity_premise, topology_schema, SharedState};
 use medulla_server_api::authority_context::VerifiedRequestContext;

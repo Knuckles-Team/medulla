@@ -225,7 +225,7 @@ pub fn check_blueprint_envelope(
     if std::str::from_utf8(&envelope.body).is_err() {
         return malformed("the body is not UTF-8");
     }
-    let body_hash = medulla_types::contract::Digest256::sha256(&envelope.body).to_hex();
+    let body_hash = medulla_types_contract::contract::Digest256::sha256(&envelope.body).to_hex();
     if envelope.content_digest != format!("sha256:{body_hash}") {
         return malformed("content_digest is not the SHA-256 of the body");
     }
@@ -426,7 +426,7 @@ pub fn read_prompt_blueprint(
     body: &[u8],
     identity: &medulla_agent_types::agent_component::PromptBlueprintIdentity,
 ) -> Result<serde_json::Value, &'static str> {
-    if medulla_types::contract::Digest256::sha256(body).to_hex() != identity.body_sha256 {
+    if medulla_types_contract::contract::Digest256::sha256(body).to_hex() != identity.body_sha256 {
         return Err(
             medulla_compute_assemble::assemble::prompt::RefusalCode::PromptPinUnresolved.as_str(),
         );
@@ -519,7 +519,7 @@ pub async fn serve_prompt_render(
         };
         use medulla_decision_policy_types::decision::knob_families::prompt_render;
         use medulla_decision_statistical_types::decision::knobs::KnobValue;
-        use medulla_types::contract::Digest256;
+        use medulla_types_contract::contract::Digest256;
         use {
             medulla_compute_assemble::assemble::prompt::canonical_bytes,
             medulla_compute_assemble::assemble::prompt::render_prompt,

@@ -9,7 +9,7 @@
 
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::carrier::GraphReadAuthority;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use std::collections::BTreeSet;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,

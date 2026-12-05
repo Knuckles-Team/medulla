@@ -464,7 +464,7 @@ mod tests {
     use super::*;
     use medulla_server_blob::blob::engine_bodies::EngineBody;
     use medulla_server_blob::blob::store::ChunkStore as _;
-    use medulla_types::contract::Digest256;
+    use medulla_types_contract::contract::Digest256;
     use sha2::{Digest as _, Sha256};
 
     fn body(bytes: &[u8]) -> EngineBody {

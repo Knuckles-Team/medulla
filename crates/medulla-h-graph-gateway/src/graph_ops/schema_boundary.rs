@@ -11,7 +11,7 @@
 
 use super::*;
 use medulla_protocol_types::result_contract::graph::SchemaProjectionsPut;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use {
     medulla_catalog_source_types::schema_boundary::SchemaBoundary,
     medulla_catalog_source_types::schema_boundary::SchemaProjectionsOp,

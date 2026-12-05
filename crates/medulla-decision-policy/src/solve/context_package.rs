@@ -14,7 +14,7 @@ use medulla_decision_types::decision::context_package::{
     ContextPackageBudget, ContextPackageCandidate, ContextPackageErrorCode, ContextPackageRequest,
     ContextPackageSelection,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 use super::{verify, Model, Verdict};
 use medulla_query_types::solve_scalar::Scalar;

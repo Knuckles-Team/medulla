@@ -734,7 +734,7 @@ fn validate_shard_file_digests(dir: &Path, manifest: &BackupManifest) -> Result<
 fn archive_digest_mismatch(file_name: &str) -> String {
     format!(
         "{}: {file_name} does not match its manifest digest",
-        medulla_types::contract::ServerErrorCode::ArchiveDigestMismatch.as_str()
+        medulla_types_contract::contract::ServerErrorCode::ArchiveDigestMismatch.as_str()
     )
 }
 

@@ -6,7 +6,7 @@ use super::*;
 
 /// The wire field of `Method::BisectStep`.
 pub struct BisectStepFields {
-    pub request: Box<medulla_source_types::source_bisect::BisectStepRequest>,
+    pub request: Box<medulla_source_types_machine::source_bisect::BisectStepRequest>,
 }
 
 #[cfg(all(feature = "redb", feature = "blob"))]
@@ -22,8 +22,8 @@ mod served {
     use medulla_source_types::gate_verdict::{
         gate_verdict_node_id, GateVerdictRecord, GATE_VERDICT_RECORD_PROPERTY,
     };
-    use medulla_source_types::source_bisect::BisectStepReceipt;
-    use medulla_source_types::source_path_grant::PathAccess;
+    use medulla_source_types_machine::source_bisect::BisectStepReceipt;
+    use medulla_source_types_machine::source_path_grant::PathAccess;
     use medulla_work_types::step_verdict::VerificationVerdict;
     use serde_json::Value;
     use std::collections::BTreeMap;

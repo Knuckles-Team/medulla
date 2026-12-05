@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_catalog_source_types::ontology_inspection::OntologyClassView,
     medulla_catalog_source_types::ontology_inspection::OntologyCoverageView,

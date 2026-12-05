@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use super::record::DecisionRecord;
 use medulla_agent_types::agent_component::{ModelInputCapabilities, ModelInputMediaType};
-use medulla_agent_types::agent_graph::AgentGraphDraft;
-use medulla_agent_types::delegation::AgentGraphEntryRef;
+use medulla_agent_types_agent_graph::agent_graph::AgentGraphDraft;
+use medulla_agent_types_agent_graph::delegation::AgentGraphEntryRef;
 use medulla_agent_types::{
     agent_component::AgentComponentCommittedResult, agent_component::AgentComponentKind,
     agent_component::ComponentDependency,
@@ -18,7 +18,7 @@ use medulla_agent_types::{
     agent_library::AgentLibraryEntryDraft, agent_library::AgentLibraryMutationContext,
 };
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// Which policy decides this request: re-exported from the agent-component
 /// vocabulary it wraps, so the `decision::DecisionPolicyRef` path is kept
@@ -117,7 +117,7 @@ pub struct AssemblyRequirements {
     /// A swarm-topology question over the request's templates. Absent from a
     /// plain assembly, so a v1 request keeps its exact digest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub topology: Option<medulla_agent_types::agent_topology::TopologyRequirements>,
+    pub topology: Option<medulla_agent_types_agent_graph::agent_topology::TopologyRequirements>,
     /// Input media the selected model must declare (MEDULLA-DECISION-ENGINE-R815).
     /// Omitted from the encoding, and so from the digest, when empty.
     #[serde(default, skip_serializing_if = "BoundedVec::is_empty")]
@@ -269,7 +269,7 @@ pub struct StepShield {
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct SlotAssignment {
     pub name: String,
-    pub value: medulla_work_types::orchestration::definitions::SlotValue,
+    pub value: medulla_work_types_orchestration::orchestration::definitions::SlotValue,
 }
 
 /// A prompt template assigned to one assembled agent, with its slot values
@@ -379,7 +379,7 @@ pub struct TopologyCommitEvidence {
     pub capacity_graph: String,
     /// The evidence graph: it pins the decision record through
     /// `synthesis_evidence`, and is written with the record.
-    pub evidence: medulla_agent_types::agent_graph::AgentGraphPublishRequest,
+    pub evidence: medulla_agent_types_agent_graph::agent_graph::AgentGraphPublishRequest,
 }
 
 /// The committed record's durable identity.

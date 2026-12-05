@@ -20,7 +20,7 @@ use medulla_decision_types::{
     decision::statistical::nl::NlBinding, decision::statistical::nl::NlChoiceSource,
 };
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
@@ -1215,7 +1215,7 @@ fn knob_premises(sealing: &Sealing) -> Vec<PremiseRef> {
             medulla_decision_statistical_types::decision::comparative_analysis::KNOBS
         }
         QuestionKind::ProbeVerdict | QuestionKind::ProbeSelection => {
-            medulla_decision_types::decision::knob_families::red_team::KNOBS
+            medulla_decision_types_decision_fixtures::decision::knob_families::red_team::KNOBS
         }
         QuestionKind::TrajectoryLadder => {
             medulla_decision_policy_types::decision::knob_families::trajectory::KNOBS

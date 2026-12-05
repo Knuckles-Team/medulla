@@ -13,6 +13,7 @@ name = "medulla_isolation"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0"
@@ -27,7 +28,9 @@ hmac = { version = "0.12", optional = true }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

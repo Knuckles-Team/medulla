@@ -30,7 +30,7 @@ use medulla_persistence::branch_registry_store::{
 use medulla_protocol_types::protocol::{Response, ResultPayload};
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;
 
 /// The wire fields of `Method::CreateBranch`.
@@ -485,7 +485,7 @@ impl BranchTarget {
         tenant: &str,
         repo: &str,
         principal: &str,
-    ) -> Result<Vec<medulla_source_types::source_path_grant::PathGrant>, String> {
+    ) -> Result<Vec<medulla_source_types_machine::source_path_grant::PathGrant>, String> {
         let registry = Arc::clone(&self.registry);
         let (tenant, repo, principal) =
             (tenant.to_string(), repo.to_string(), principal.to_string());

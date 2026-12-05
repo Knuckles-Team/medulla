@@ -55,7 +55,7 @@ use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_result_types::row_predicate::CmpOp;
 use medulla_result_types::row_predicate::RowPredicate;
 use medulla_storage::{OwnerLayout, PhysicalStoreIdentity, ScopeGrantVerifier};
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 

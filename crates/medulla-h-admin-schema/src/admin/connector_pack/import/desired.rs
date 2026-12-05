@@ -14,7 +14,7 @@ use medulla_catalog_types::{
     connector_pack::PackEntryKind, connector_pack::PackViolation,
     connector_pack::PackViolationCode,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack::ConnectorPackMemberRow;

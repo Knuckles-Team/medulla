@@ -34,16 +34,16 @@ crates/medulla-core/ontology/virtual_graph-v1.shapes.ttl    existing: SourceAuth
 crates/medulla-virtual-graph/src/source_selection.rs        existing: selection, premises, audit builder
 crates/medulla-virtual-graph/src/source_selection/live.rs   existing: schema-source reader
 crates/medulla-virtual-graph/src/source_selection/trust.rs  existing: trust mark policy
-crates/medulla-identity-core-types/src/authority_audit.rs        existing: AuthorityAudit, SourceRole, NotUsedReason
+crates/medulla-identity-core-types-relations/src/authority_audit.rs        existing: AuthorityAudit, SourceRole, NotUsedReason
 crates/medulla-graph-core/src/graph/schema_sources.rs       existing: attach check for approval claims
-crates/medulla-mutation-types/src/governed_change.rs        existing: source-authority kind
+crates/medulla-mutation-types-harness-metrics/src/governed_change.rs        existing: source-authority kind
 crates/medulla-h-admin-schema/src/graph_schema/approved.rs         existing: AttachApproved
 crates/medulla-federation/src/federation.rs                 existing: ConnectedSources added here
 crates/medulla-h-query-read/src/query/source_coverage.rs              new: SourceCoverage handler
 crates/medulla-types/src/source_coverage.rs                 new: request and reply types
 crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph.rs       existing: trust mark stamp added here
 crates/medulla-h-graph-gateway/src/graph_ops/policy_source.rs       new: PolicySourceBind handler
-crates/medulla-types/src/policy_source.rs                   new: PolicySourceBinding
+crates/medulla-types-contract/src/policy_source.rs                   new: PolicySourceBinding
 tests/federated/                                            new: served Python tests
 ```
 
@@ -86,7 +86,7 @@ answer rows + provenance (source, record id, as-of) + "sources used and why" (fr
 |---|---|
 | Vocabulary and shapes | Medulla, `crates/medulla-core/ontology/virtual_graph-v1.ttl`, `virtual_graph-v1.shapes.ttl` (loaded as the core sources `virtual-graph` and `virtual-graph-shapes` by `crates/medulla-graph-core/src/graph/schema_sources.rs`) |
 | Authority-aware selection, abstention and audit types | Medulla, `crates/medulla-virtual-graph/src/source_selection.rs` and `source_selection/live.rs` (extend; no new planner) |
-| Approval of authority | Medulla, governed-change ledger `crates/medulla-mutation-types/src/governed_change.rs` plus `GraphSchema.AttachApproved` (`crates/medulla-h-admin-schema/src/graph_schema/approved.rs`) |
+| Approval of authority | Medulla, governed-change ledger `crates/medulla-mutation-types-harness-metrics/src/governed_change.rs` plus `GraphSchema.AttachApproved` (`crates/medulla-h-admin-schema/src/graph_schema/approved.rs`) |
 | Registered, connected source lookup | Medulla, owner-scoped foreign catalog (`MEDULLA-FEDERATED-QUERY-R013`), variants in `crates/medulla-query-types/src/wire_query_modalities.rs` |
 | Printing the audit block | Arbora (cross-repo row) |
 
@@ -142,7 +142,7 @@ All terms go in `crates/medulla-core/ontology/virtual_graph-v1.ttl` (namespace `
 - **Read path:** `medulla_virtual_graph::source_selection` holds `AuthorityRow` (parsed from the composed graph schema sources: `GraphSchemaSources` in `crates/medulla-graph-core/src/graph/schema_sources.rs`). It also gains a `ConnectedSources` view built from the owner-scoped foreign catalog of the calling tenant and actor. `select_sources` takes both. The fixture type stays for unit tests; the live read is the "later child" the module doc names, and it is where this spec plugs in.
 - **Connected check:** a row is *connected* when its connection's `vg:foreignSourceName` resolves in the caller's catalog scope (R013) to a spec whose kind matches `vg:authorityContract` (R073 variants `Api`, `Mcp`, `A2a`, `GraphQl`; the existing SQL, Iceberg, Spark and SPARQL source kinds map to `virtual-graph`). A name that exists only under another principal counts as unconnected for this caller, with the R013 refusal kept for execution.
 - **Scopes:** only existing scopes: `kg:read` style read scope of the select method; `governance:propose` for proposing. One new approver scope, `governance:approve-source-authority`, is a BLOCKED dependency below (owner: engine identity, `MEDULLA-IDENTITY-R004` generated scope registry; it cannot be hand-added).
-- **Approval path:** `GOVERNED_KINDS` in `crates/medulla-mutation-types/src/governed_change.rs` holds one kind. A second kind `governed.source-authority` (proposer `governance:propose`, approver `governance:approve-source-authority`, two-person rule already built in) is the approval record. `GraphSchema.AttachApproved` (`crates/medulla-h-admin-schema/src/graph_schema/approved.rs`) currently renders repair shapes only (`render_repair_shapes`, error "needs a repair operation"); it gains a second candidate type "authority" whose candidate bytes are the authority Turtle and whose digest the approval lease binds (`verify_schema_approval` already binds kind, target and `candidate_digest`).
+- **Approval path:** `GOVERNED_KINDS` in `crates/medulla-mutation-types-harness-metrics/src/governed_change.rs` holds one kind. A second kind `governed.source-authority` (proposer `governance:propose`, approver `governance:approve-source-authority`, two-person rule already built in) is the approval record. `GraphSchema.AttachApproved` (`crates/medulla-h-admin-schema/src/graph_schema/approved.rs`) currently renders repair shapes only (`render_repair_shapes`, error "needs a repair operation"); it gains a second candidate type "authority" whose candidate bytes are the authority Turtle and whose digest the approval lease binds (`verify_schema_approval` already binds kind, target and `candidate_digest`).
 - **Pack entry:** a connector pack's ontology section is bounded Turtle (`MEDULLA-TYPED-PACKS-R033`), SHACL cross-validated (`R035`), and attaches as a `pack:<connector>` schema source (`SchemaSourceOrigin::Pack`, `schema_sources.rs` line 410). A new attach-time check refuses `vg:approved true` inside a `Pack` or `Ingestion` origin source (D3).
 
 ### Decisions
@@ -183,7 +183,7 @@ sources_used: [{ concept, facet?, source, contract, rank, scope, freshness_seen,
 not_used:     [{ concept, source, reason: Unconnected|UnapprovedMapping|Stale|ContractMismatch|Ambiguous|Proposed }]
 ```
 
-The type is `AuthorityAudit` in `crates/medulla-identity-core-types/src/authority_audit.rs` (so it appears in the contract schema); Arbora renders it. It is computed from premises, never separately, so it cannot disagree with the selection.
+The type is `AuthorityAudit` in `crates/medulla-identity-core-types-relations/src/authority_audit.rs` (so it appears in the contract schema); Arbora renders it. It is computed from premises, never separately, so it cannot disagree with the selection.
 
 ### Worked example
 
@@ -215,7 +215,7 @@ Executing the fetch, pushdown and the copy pipeline (R073, R046, R069, R038); en
 
 Data flow: served `Method::SourceCoverage` → `crates/medulla-h-query-read/src/query/source_coverage.rs::handle_source_coverage` → `select_sources_with` (`crates/medulla-virtual-graph/src/source_selection.rs`) → `RoleOrder` → verdict, premises and audit.
 
-Types: `SourceRole`, `NotUsedReason::RoleInsufficient` in `crates/medulla-identity-core-types/src/authority_audit.rs`, and `Premise::Role`. Attach point: candidate ordering in `Candidate::key`. Failure behavior: an inspiration-only source abstains for a current-state question.
+Types: `SourceRole`, `NotUsedReason::RoleInsufficient` in `crates/medulla-identity-core-types-relations/src/authority_audit.rs`, and `Premise::Role`. Attach point: candidate ordering in `Candidate::key`. Failure behavior: an inspiration-only source abstains for a current-state question.
 
 Decision: store the role on the connection and order by it before rank, so one declaration governs every mapped class. Rejected alternative: encode the role as a low rank number, because rank is per class and cannot express trust.
 
@@ -277,4 +277,4 @@ none
 - Policy source binding after human review: `MEDULLA-SRC-AUTH-R801` provides, `ARBORA-OPS-R050.2.1` consumes. Contract: [arbora-policy-source-bind.md](contracts/arbora-policy-source-bind.md).
 - Connector data locations: `SCION-CONNECTOR-CONTROL-R916.3` provides the `sc:DataLocation` individuals and `PIPE-GATES-R014.7` requires them; `MEDULLA-SRC-AUTH-R013` consumes them. Contract: [scion-data-locations.md](contracts/scion-data-locations.md).
 
-Served SourceCoverage (R004.6, R004.6.1): `crates/medulla-h-query-read/src/query/source_coverage.rs::handle_source_coverage` validates the request against the registry knobs `source_coverage.hop_budget` and `source_coverage.max_classes`, builds the fixture with `fixture_from_schema_sources`, takes the approved names from `connected_sources_from_turtle`, builds `ConnectedSources::from_registry` from `ForeignSourceCatalog::registry_for`, marks every authority-row source outside the view unconnected, runs `select_sources_with` and builds the reply with `audit_from`. The wire types are in `crates/medulla-identity-core-types/src/source_coverage.rs`. The served tests are `crates/medulla-server-served-tests/src/tests/foreign_tenancy.rs` (L2) and `tests/federated/test_source_coverage_served.py` (L3).
+Served SourceCoverage (R004.6, R004.6.1): `crates/medulla-h-query-read/src/query/source_coverage.rs::handle_source_coverage` validates the request against the registry knobs `source_coverage.hop_budget` and `source_coverage.max_classes`, builds the fixture with `fixture_from_schema_sources`, takes the approved names from `connected_sources_from_turtle`, builds `ConnectedSources::from_registry` from `ForeignSourceCatalog::registry_for`, marks every authority-row source outside the view unconnected, runs `select_sources_with` and builds the reply with `audit_from`. The wire types are in `crates/medulla-identity-core-types-relations/src/source_coverage.rs`. The served tests are `crates/medulla-server-served-tests/src/tests/foreign_tenancy.rs` (L2) and `tests/federated/test_source_coverage_served.py` (L3).

@@ -386,7 +386,7 @@ impl Rows<'_> {
         if !self.infeasible.is_empty() {
             let constraints = self.infeasible.iter().take(64).cloned().collect();
             reasons.push(AbstainReason::Infeasible {
-                constraints: medulla_types::contract::BoundedVec::new(constraints)
+                constraints: medulla_types_contract::contract::BoundedVec::new(constraints)
                     .expect("taken to the bound"),
             });
         }

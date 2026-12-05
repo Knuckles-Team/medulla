@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use medulla_ingestion_types::extracted_fact::{ExtractedFact, GroundingResult};
 use medulla_ingestion_types::ingest_rules::ground_fact;
 use {
-    medulla_h_ingest_repository::source_ingestion::facts::build_grounding_cache,
-    medulla_h_ingest_repository::source_ingestion::facts::with_reasoner_closure,
+    medulla_h_ingest_source::source_ingestion::facts::build_grounding_cache,
+    medulla_h_ingest_source::source_ingestion::facts::with_reasoner_closure,
 };
 
 const FLAT_ONTOLOGY: &str = r#"

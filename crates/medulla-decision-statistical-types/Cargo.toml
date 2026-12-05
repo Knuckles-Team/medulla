@@ -14,6 +14,7 @@ name = "medulla_decision_statistical_types"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 serde = { version = "1.0", features = ["derive", "rc"] }
@@ -23,6 +24,7 @@ sha2 = "0.10"
 hex = "0.4"
 schemars = { version = "1.2.3", optional = true }
 medulla-agent-types = { path = "../medulla-agent-types" }
+medulla-agent-types-agent-graph = { path = "../medulla-agent-types-agent-graph" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-source-types = { path = "../medulla-source-types" }
@@ -34,7 +36,7 @@ wire-contract = ["query", "medulla-types/wire-contract", "medulla-query-types/wi
 wire-complete = ["wire-contract", "medulla-query-types/wire-complete", "medulla-mutation-types/wire-complete", "medulla-agent-types/wire-complete"]
 contract-schema = ["dep:schemars", "medulla-types/contract-schema", "medulla-query-types/contract-schema", "medulla-mutation-types/contract-schema", "medulla-agent-types/contract-schema", "medulla-work-types/contract-schema", "medulla-source-types/contract-schema"]
 query = ["medulla-types/query", "medulla-query-types/query"]
-test-support = ["medulla-types/test-support", "medulla-query-types/test-support", "medulla-agent-types/test-support", "medulla-work-types/test-support", "medulla-source-types/test-support"]
+test-support = ["medulla-types/test-support", "medulla-query-types/test-support", "medulla-agent-types/test-support", "medulla-work-types/test-support", "medulla-source-types/test-support", "medulla-agent-types-agent-graph/test-support"]
 
 [dev-dependencies]
 medulla-types = { path = "../medulla-types", features = ["test-support"] }

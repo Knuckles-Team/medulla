@@ -14,6 +14,7 @@ name = "medulla_decision_program_types"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 serde = { version = "1.0", features = ["derive", "rc"] }
@@ -24,7 +25,9 @@ hex = "0.4"
 schemars = { version = "1.2.3", optional = true }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-agent-types = { path = "../medulla-agent-types" }
+medulla-agent-types-agent-graph = { path = "../medulla-agent-types-agent-graph" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-source-types = { path = "../medulla-source-types" }
 
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
@@ -36,7 +39,7 @@ wire-contract = ["query", "medulla-types/wire-contract", "medulla-query-types/wi
 wire-complete = ["wire-contract", "medulla-query-types/wire-complete", "medulla-agent-types/wire-complete", "medulla-catalog-source-types/wire-complete", "medulla-decision-policy-types/wire-complete", "medulla-decision-statistical-types/wire-complete"]
 contract-schema = ["dep:schemars", "medulla-types/contract-schema", "medulla-query-types/contract-schema", "medulla-agent-types/contract-schema", "medulla-work-types/contract-schema", "medulla-catalog-source-types/contract-schema", "medulla-source-types/contract-schema", "medulla-decision-policy-types/contract-schema", "medulla-decision-statistical-types/contract-schema"]
 query = ["medulla-types/query", "medulla-query-types/query", "medulla-decision-policy-types/query", "medulla-decision-statistical-types/query"]
-test-support = ["medulla-types/test-support", "medulla-query-types/test-support", "medulla-agent-types/test-support", "medulla-work-types/test-support", "medulla-catalog-source-types/test-support", "medulla-source-types/test-support", "medulla-decision-policy-types/test-support", "medulla-decision-statistical-types/test-support"]
+test-support = ["medulla-types/test-support", "medulla-query-types/test-support", "medulla-agent-types/test-support", "medulla-work-types/test-support", "medulla-catalog-source-types/test-support", "medulla-source-types/test-support", "medulla-decision-policy-types/test-support", "medulla-decision-statistical-types/test-support", "medulla-agent-types-agent-graph/test-support"]
 
 [dev-dependencies]
 medulla-types = { path = "../medulla-types", features = ["test-support"] }

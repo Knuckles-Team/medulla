@@ -47,16 +47,16 @@ fn worst_case_stream_result(items: usize) -> Vec<u8> {
     rmp_serde::to_vec_named(&encode_sanitized_modality_payload(&outcomes).unwrap()).unwrap()
 }
 
-const DOCUMENT_INGEST: (medulla_types::ServedModalityKind, SanitizedModalityMutation) = (
-    medulla_types::ServedModalityKind::Document,
+const DOCUMENT_INGEST: (medulla_types_contract::modality::ServedModalityKind, SanitizedModalityMutation) = (
+    medulla_types_contract::modality::ServedModalityKind::Document,
     SanitizedModalityMutation::Ingest,
 );
-const DOCUMENT_INGEST_STREAM: (medulla_types::ServedModalityKind, SanitizedModalityMutation) = (
-    medulla_types::ServedModalityKind::Document,
+const DOCUMENT_INGEST_STREAM: (medulla_types_contract::modality::ServedModalityKind, SanitizedModalityMutation) = (
+    medulla_types_contract::modality::ServedModalityKind::Document,
     SanitizedModalityMutation::IngestStream,
 );
-const AUDIO_DELETE: (medulla_types::ServedModalityKind, SanitizedModalityMutation) = (
-    medulla_types::ServedModalityKind::Audio,
+const AUDIO_DELETE: (medulla_types_contract::modality::ServedModalityKind, SanitizedModalityMutation) = (
+    medulla_types_contract::modality::ServedModalityKind::Audio,
     SanitizedModalityMutation::Delete,
 );
 
@@ -68,7 +68,7 @@ fn sealed_state(state: &[u8]) -> Vec<u8> {
 /// A sanitized command for `kind` under the fixture secret and authority, the
 /// canonical partition node for its modality, and a fixture receipt.
 fn fixture_command(
-    kind: (medulla_types::ServedModalityKind, SanitizedModalityMutation),
+    kind: (medulla_types_contract::modality::ServedModalityKind, SanitizedModalityMutation),
     sealed_runtime_state: Vec<u8>,
     result_msgpack: Vec<u8>,
 ) -> Result<SanitizedModalityRaftCommand, String> {
@@ -201,7 +201,7 @@ fn unsealed_or_forged_replica_state_fails_closed() {
     assert!(fixture_command(AUDIO_DELETE, b"plaintext".to_vec(), result()).is_err());
 
     let video_restore = (
-        medulla_types::ServedModalityKind::Video,
+        medulla_types_contract::modality::ServedModalityKind::Video,
         SanitizedModalityMutation::Restore,
     );
     let command = fixture_command(video_restore, sealed_state(b"opaque state"), result()).unwrap();
@@ -269,7 +269,7 @@ fn mutation_batch_audit_and_outbox_retain_only_the_safe_receipt() {
     let source = b"ephemeral source excluded from durable coordination";
     let sealed = sealed_state(source);
     let image_move = (
-        medulla_types::ServedModalityKind::Image,
+        medulla_types_contract::modality::ServedModalityKind::Image,
         SanitizedModalityMutation::MoveToCold,
     );
     let command = fixture_command(image_move, sealed.clone(), result()).unwrap();

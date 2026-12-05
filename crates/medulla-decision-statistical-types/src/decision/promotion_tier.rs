@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// The graph class of a persona node (vocabulary R817).
 pub const PERSONA_CLASS: &str = "Persona";

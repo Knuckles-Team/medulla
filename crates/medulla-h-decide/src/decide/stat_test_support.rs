@@ -24,7 +24,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_protocol_types::protocol::ResultPayload;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::statistical::features::FeatureKind,
     medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
@@ -351,7 +351,7 @@ pub fn schema() -> FeatureSchemaBody {
     FeatureSchemaBody {
         schema_version: FEATURE_SCHEMA_VERSION,
         features: BoundedVec::new(vec![
-            medulla_decision_types::decision_fixtures::decision::summary_text_feature(),
+            medulla_decision_types_decision_fixtures::decision_fixtures::decision::summary_text_feature(),
             FeatureSpec {
                 name: "coverage".to_string(),
                 kind: FeatureKind::CoverageFraction {
@@ -508,7 +508,7 @@ pub async fn generation_cycle_fixture(
     use medulla_mutation_types::capacity_lease::{CapacityCell, CapacityResourceClass};
     use medulla_protocol_types::protocol::Method;
     use medulla_server_api::api::persistence::PersistenceBackend;
-    use medulla_work_types::native_control::{
+    use medulla_work_types_orchestration::native_control::{
         CapacityCellUpdateRequest, NativeControlSchemaVersion,
     };
 
@@ -601,8 +601,8 @@ pub async fn submit_generation_cycle(
     h: &Harness,
     request: &medulla_decision_types::decision::statistical::retrieval_generation::GenerationCycleRequest,
 ) -> Result<(String, u64), String> {
-    use medulla_decision_types::decision::statistical::log::DecisionLogOp;
-    use medulla_decision_types::decision::statistical::retrieval::{
+    use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
+    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
         LearningRecorded, LearningWrite,
     };
     let verified =

@@ -18,9 +18,9 @@ pub use statechart::*;
 pub use statechart_instance_machine::*;
 pub use work_items::*;
 
-use medulla_agent_types::delegation::KgDelegateResult;
-use medulla_decision_types::decision::jobs::DecisionJobRecord;
-use medulla_decision_types::decision::statistical::retrieval::LearningRecorded;
+use medulla_agent_types_agent_graph::delegation::KgDelegateResult;
+use medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobRecord;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningRecorded;
 use medulla_decision_types::{
     decision::statistical::log::DecisionLogCommitted,
     decision::statistical::log::DecisionLogCompacted, decision::statistical::log::DecisionLogEntry,
@@ -75,9 +75,9 @@ method_results! {
     // MEDULLA-DURABLE-KERNEL-R072: the stored task id, the leased task or nil, the recorded outcome.
     TaskQueueEnqueue(TaskQueueEnqueue) => Raw<medulla_work_types::task_queue::TaskEnqueued>;
     // MEDULLA-INGEST-WORKER-R001.4.1: the receipt of one ingest enqueue.
-    IngestEnqueue(IngestEnqueue) => Raw<medulla_source_types::ingest_job::IngestEnqueueReceipt>;
+    IngestEnqueue(IngestEnqueue) => Raw<medulla_source_types_machine::ingest_job::IngestEnqueueReceipt>;
     // MEDULLA-INGEST-WORKER-R001.11: the depth and oldest age of the tenant's ingest queues.
-    IngestQueueDepth(IngestQueueDepth) => Raw<medulla_source_types::ingest_job::IngestQueueDepthReport>;
+    IngestQueueDepth(IngestQueueDepth) => Raw<medulla_source_types_machine::ingest_job::IngestQueueDepthReport>;
     TaskQueueClaim(TaskQueueClaim) => Raw<Option<medulla_work_types::task_queue::ClaimedTask>>;
     TaskQueueRenew(TaskQueueRenew) => Raw<medulla_work_types::task_queue::TaskRenewed>;
     DeadLetterList(DeadLetterList) => Raw<medulla_ingestion_types::ingest_capabilities::DeadLetterListed>;
@@ -92,7 +92,7 @@ method_results! {
     WorkerRegister(WorkerRegister) => Raw<medulla_work_types::worker_registry::WorkerRecord>;
     WorkerHeartbeat(WorkerHeartbeat) => Raw<medulla_work_types::worker_registry::WorkerRecord>;
     // MEDULLA-DURABLE-KERNEL-R101.3: the latest downtime tick's decision.
-    DowntimeSelections(DowntimeSelections) => Raw<medulla_work_types::downtime::DowntimeSelections>;
+    DowntimeSelections(DowntimeSelections) => Raw<medulla_work_types_orchestration::downtime::DowntimeSelections>;
     ActionSubmit(ActionSubmit) => Raw<medulla_work_types::action_spec::ActionRun>;
     // MEDULLA-UNIFIED-DATA-PLANE-R792: the registered actions with their parameter schemas.
     ActionList(ActionList) => Raw<medulla_work_types::action_spec::ActionList>;
@@ -105,7 +105,7 @@ method_results! {
     ReconcileCapacity(ReconcileCapacity) => Raw<CapacityStatusResult>;
     CapacityStatus(CapacityStatus) => Raw<CapacityStatusResult>;
     UpdateCapacityCell(UpdateCapacityCell) => Raw<CapacityCellUpdateResult>;
-    ThrottleCapacityCell(ThrottleCapacityCell) => Raw<medulla_work_types::native_control::CapacityThrottleResult>;
+    ThrottleCapacityCell(ThrottleCapacityCell) => Raw<medulla_work_types_orchestration::native_control::CapacityThrottleResult>;
     KgDelegate(KgDelegate) => Raw<KgDelegateResult>;
     SubmitWorkItem(SubmitWorkItem) => Raw<SubmitWorkItemResult>;
     SubmitWorkItems(SubmitWorkItems) => Raw<SubmitWorkItemsResult>;
@@ -125,16 +125,16 @@ method_results! {
     GetSessionUsage(GetSessionUsage) => Raw<medulla_work_types::run_usage::SessionUsage>;
     GetShardWriterWidth(GetShardWriterWidth) => Raw<medulla_work_types::worker_registry::ShardWriterWidth>;
     AdmitWorkerTask(AdmitWorkerTask) => Raw<medulla_work_types::worker_registry::WorkerAdmission>;
-    GetRunWorkItem(GetRunWorkItem) => Raw<Option<medulla_work_types::work_item_read::RunWorkItemView>>;
+    GetRunWorkItem(GetRunWorkItem) => Raw<Option<medulla_work_types_orchestration::work_item_read::RunWorkItemView>>;
     GetWorkItem(GetWorkItem) => Raw<Option<WorkItemView>>;
-    ListWorkItemTransitions(ListWorkItemTransitions) => Raw<Option<medulla_work_types::work_item_read::WorkItemTransitionPage>>;
+    ListWorkItemTransitions(ListWorkItemTransitions) => Raw<Option<medulla_work_types_orchestration::work_item_read::WorkItemTransitionPage>>;
     // MEDULLA-DURABLE-KERNEL-R820.3 uncertain-effect protocol. Reads are
     // `null` when absent or not visible to the verified tenant (and session).
-    MarkWorkItemEffectStarted(MarkWorkItemEffectStarted) => Raw<medulla_work_types::work_item_read::EffectWriteResult>;
-    RecordEffectReceipt(RecordEffectReceipt) => Raw<medulla_work_types::work_item_read::EffectWriteResult>;
-    SubmitAdmittedRequest(SubmitAdmittedRequest) => Raw<medulla_work_types::work_item_read::EffectWriteResult>;
-    GetEffectReceipt(GetEffectReceipt) => Raw<Option<medulla_work_types::work_item_read::EffectReceipt>>;
-    GetAdmittedRequest(GetAdmittedRequest) => Raw<Option<medulla_work_types::work_item_read::AdmittedRequestRecord>>;
+    MarkWorkItemEffectStarted(MarkWorkItemEffectStarted) => Raw<medulla_work_types_orchestration::work_item_read::EffectWriteResult>;
+    RecordEffectReceipt(RecordEffectReceipt) => Raw<medulla_work_types_orchestration::work_item_read::EffectWriteResult>;
+    SubmitAdmittedRequest(SubmitAdmittedRequest) => Raw<medulla_work_types_orchestration::work_item_read::EffectWriteResult>;
+    GetEffectReceipt(GetEffectReceipt) => Raw<Option<medulla_work_types_orchestration::work_item_read::EffectReceipt>>;
+    GetAdmittedRequest(GetAdmittedRequest) => Raw<Option<medulla_work_types_orchestration::work_item_read::AdmittedRequestRecord>>;
     // MEDULLA-DECISION-ENGINE-R133.7.3: one authorized page of a stored recursive trace.
     TraceCritique(TraceCritique) => Raw<medulla_decision_program_types::decision::recursive_trace::TraceCritiquePage>;
     ListWorkItems(ListWorkItems) => Raw<WorkItemPage>;
@@ -144,7 +144,7 @@ method_results! {
     // is visible to the verified tenant.
     IssueHostStartGrant(IssueHostStartGrant) => Json<ControlLeaseIssued>;
     // MEDULLA-FEDERATED-QUERY-R085.2: the dedicated source-query approval issuer.
-    ApproveSourceQuery(ApproveSourceQuery) => Json<medulla_work_types::source_query_approval::SourceQueryApprovalIssued>;
+    ApproveSourceQuery(ApproveSourceQuery) => Json<medulla_work_types_orchestration::source_query_approval::SourceQueryApprovalIssued>;
     IssueControlLease(IssueControlLease) => Json<ControlLeaseIssued>;
     TransitionControlLease(TransitionControlLease) => Json<ControlLeaseTransition>;
     GetControlLease(GetControlLease) => Raw<Option<ControlLeaseView>>;
@@ -234,9 +234,9 @@ method_results! {
     DecisionEvalCertifyLocalSkill(DecisionEval / "certify_local_skill") => Raw<DecisionJobRecord>;
     DecisionEvalHeldItemCritique(DecisionEval / "held_item_critique") => Raw<medulla_decision_types::decision::held_item::HeldItemCritiqueRecorded>;
     DecisionEvalCertification(DecisionEval / "certification") => Raw<medulla_decision_types::decision::local_certification::CertificationReadAnswer>;
-    DecisionEvalReceiptGet(DecisionEval / "receipt") => Raw<Option<medulla_decision_types::decision::jobs::DecisionEvalReceipt>>;
-    DecisionEvalReceipts(DecisionEval / "receipts") => Raw<medulla_decision_types::decision::jobs::DecisionReceiptPage>;
-    DecisionEvalTimeline(DecisionEval / "timeline") => Raw<medulla_decision_types::decision::jobs::DecisionReceiptTimelinePage>;
+    DecisionEvalReceiptGet(DecisionEval / "receipt") => Raw<Option<medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt>>;
+    DecisionEvalReceipts(DecisionEval / "receipts") => Raw<medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptPage>;
+    DecisionEvalTimeline(DecisionEval / "timeline") => Raw<medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptTimelinePage>;
     DecisionEvalSkillEval(DecisionEval / "skill_eval") => Raw<medulla_decision_policy_types::skill_eval::SkillEvalOutcome>;
     DecisionEvalSkillEvalCaseAdd(DecisionEval / "skill_eval_case_add") => Raw<medulla_decision_policy_types::skill_eval::SkillEvalCaseAdded>;
     DecisionEvalSkillEvalReport(DecisionEval / "skill_eval_report") => Raw<medulla_decision_policy_types::skill_eval::SkillEvalReportAnswer>;
@@ -250,7 +250,7 @@ method_results! {
     DecisionLogVerify(DecisionLog / "verify") => Raw<DecisionLogVerification>;
     DecisionLogResolve(DecisionLog / "resolve") => Raw<StoredResolution>;
     DecisionLogLearn(DecisionLog / "learn") => Raw<LearningRecorded>;
-    DecisionLogPromoteRule(DecisionLog / "promote_rule") => Raw<medulla_decision_types::decision::statistical::log::RulePromotionResult>;
+    DecisionLogPromoteRule(DecisionLog / "promote_rule") => Raw<medulla_decision_types_decision_fixtures::decision::statistical::log::RulePromotionResult>;
     DecisionLogProposeRule(DecisionLog / "propose_rule") => Raw<medulla_agent_types::agent_guardrail::RuleVersion>;
     DecisionLogApproveRule(DecisionLog / "approve_rule") => Raw<medulla_agent_types::agent_guardrail::RuleVersion>;
     DecisionLogRevokeRule(DecisionLog / "revoke_rule") => Raw<medulla_agent_types::agent_guardrail::RuleVersion>;
@@ -261,15 +261,15 @@ method_results! {
     DecisionLogGenerationSpace(DecisionLog / "generation_space") => Raw<medulla_decision_types::decision::statistical::retrieval_generation::GenerationSpaceRead>;
     DecisionLogWritebackAudit(DecisionLog / "writeback_audit") => Raw<medulla_decision_program_types::decision::statistical::writeback::WritebackAuditRows>;
     DecisionLogFeedbackContinuation(DecisionLog / "feedback_continuation") => Raw<medulla_decision_program_types::decision::checker_feedback::ContinuationRead>;
-    DecisionLogHarnessAdoption(DecisionLog / "harness_adoption") => Raw<medulla_decision_types::decision::statistical::log::HarnessAdoptionStored>;
-    DecisionLogHarnessLessons(DecisionLog / "harness_lessons") => Raw<medulla_decision_types::decision::statistical::log::HarnessLessonsFound>;
+    DecisionLogHarnessAdoption(DecisionLog / "harness_adoption") => Raw<medulla_decision_types_decision_fixtures::decision::statistical::log::HarnessAdoptionStored>;
+    DecisionLogHarnessLessons(DecisionLog / "harness_lessons") => Raw<medulla_decision_types_decision_fixtures::decision::statistical::log::HarnessLessonsFound>;
     DecisionLogPointer(DecisionLog / "pointer") => Raw<medulla_decision_outcome_types::decision::promotion::ChampionPointer>;
     DecisionLogReview(DecisionLog / "review") => Raw<medulla_decision_outcome_types::decision::revision_list::RevisionReviewReceipt>;
     DecisionLogLifecycleRecord(DecisionLog / "lifecycle_record") => Raw<medulla_decision_policy_types::decision::statistical::lifecycle_record::LifecycleRecordStored>;
     DecisionLogLifecycleRecords(DecisionLog / "lifecycle_records") => Raw<medulla_decision_policy_types::decision::statistical::lifecycle_record::LifecycleRecordsFound>;
-    DecisionLogList(DecisionLog / "list") => Raw<medulla_decision_types::decision::statistical::log::DecisionLogList>;
-    DecisionLogProvenance(DecisionLog / "provenance") => Raw<medulla_decision_types::decision::statistical::log::DecisionProvenance>;
-    DecisionLogWhyNot(DecisionLog / "why_not") => Raw<medulla_decision_types::decision::statistical::log::DecisionWhyNot>;
+    DecisionLogList(DecisionLog / "list") => Raw<medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogList>;
+    DecisionLogProvenance(DecisionLog / "provenance") => Raw<medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionProvenance>;
+    DecisionLogWhyNot(DecisionLog / "why_not") => Raw<medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionWhyNot>;
     FeatureLedgerOpen(FeatureLedger / "open") => Raw<medulla_decision_statistical_types::decision::feature_match::FeatureLedgerView>;
     FeatureLedgerPlan(FeatureLedger / "plan") => Raw<medulla_decision_statistical_types::decision::feature_match::FeatureLedgerView>;
     FeatureLedgerClose(FeatureLedger / "close") => Raw<medulla_decision_statistical_types::decision::feature_match::FeatureLedgerView>;
@@ -287,20 +287,20 @@ method_results! {
     FailureMarkAddressed(FailureIngest / "mark_addressed") => Raw<medulla_decision_statistical_types::failure_patterns::GapTopic>;
     FailureGet(FailureIngest / "get") => Raw<medulla_decision_statistical_types::failure_patterns::GapTopic>;
     // MEDULLA-DECISION-ENGINE-R708.3: knowledge flag raise, resolve, get and list.
-    KnowledgeFlagRaise(KnowledgeFlag / "raise") => Raw<medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagReceipt>;
-    KnowledgeFlagResolve(KnowledgeFlag / "resolve") => Raw<medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagReceipt>;
-    KnowledgeFlagGet(KnowledgeFlag / "get") => Raw<medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagView>;
-    KnowledgeFlagListFlags(KnowledgeFlag / "list") => Raw<medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagList>;
+    KnowledgeFlagRaise(KnowledgeFlag / "raise") => Raw<medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagReceipt>;
+    KnowledgeFlagResolve(KnowledgeFlag / "resolve") => Raw<medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagReceipt>;
+    KnowledgeFlagGet(KnowledgeFlag / "get") => Raw<medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagView>;
+    KnowledgeFlagListFlags(KnowledgeFlag / "list") => Raw<medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagList>;
     // MEDULLA-DECISION-ENGINE-R709.3: knowledge curation inputs, propose, status and metrics.
     KnowledgeCurationInputs(KnowledgeCuration / "inputs") => Raw<medulla_decision_policy_types::knowledge_curation::CurationInputs>;
     KnowledgeCurationPropose(KnowledgeCuration / "propose") => Raw<medulla_decision_policy_types::knowledge_curation::CurationAdmitted>;
     KnowledgeCurationStatus(KnowledgeCuration / "status") => Raw<medulla_decision_policy_types::knowledge_curation::CurationStatus>;
     KnowledgeCurationMetrics(KnowledgeCuration / "metrics") => Raw<medulla_decision_policy_types::knowledge_curation::LoopMetrics>;
     // MEDULLA-DECISION-ENGINE-R710.3: friction report, transition, group and get.
-    FrictionReportFile(FrictionReport / "report") => Raw<medulla_decision_program_types::friction::FrictionFiled>;
-    FrictionReportMove(FrictionReport / "transition") => Raw<medulla_decision_program_types::friction::FrictionMoved>;
-    FrictionReportGroup(FrictionReport / "group") => Raw<medulla_decision_program_types::friction::FrictionGroups>;
-    FrictionReportGet(FrictionReport / "get") => Raw<medulla_decision_program_types::friction::FrictionGroupView>;
+    FrictionReportFile(FrictionReport / "report") => Raw<medulla_decision_friction::friction::FrictionFiled>;
+    FrictionReportMove(FrictionReport / "transition") => Raw<medulla_decision_friction::friction::FrictionMoved>;
+    FrictionReportGroup(FrictionReport / "group") => Raw<medulla_decision_friction::friction::FrictionGroups>;
+    FrictionReportGet(FrictionReport / "get") => Raw<medulla_decision_friction::friction::FrictionGroupView>;
     // MEDULLA-DECISION-ENGINE-R713.3: skill telemetry ingest, measures, rank, peers and traces.
     SkillTelemetryIngest(SkillTelemetry / "ingest") => Raw<medulla_decision_statistical_types::skill_telemetry::IngestReceipt>;
     SkillTelemetryMeasures(SkillTelemetry / "measures") => Raw<medulla_decision_statistical_types::skill_telemetry::SkillMeasures>;
@@ -328,8 +328,8 @@ method_results! {
     LoopsRatchet(Loops / "ratchet") => Raw<medulla_decision_policy_types::loops::LoopView>;
     LoopsMine(Loops / "mine") => Raw<medulla_decision_policy_types::loops::LoopView>;
     LoopsGet(Loops / "get") => Raw<medulla_decision_policy_types::loops::LoopView>;
-    WorkflowRegistryRegister(WorkflowRegistry / "register") => Raw<medulla_work_types::orchestration::workflows::WorkflowRegistrationEntry>;
-    WorkflowRegistryRead(WorkflowRegistry / "read") => Raw<medulla_work_types::orchestration::workflows::WorkflowRegistrationEntry>;
+    WorkflowRegistryRegister(WorkflowRegistry / "register") => Raw<medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistrationEntry>;
+    WorkflowRegistryRead(WorkflowRegistry / "read") => Raw<medulla_work_types_orchestration::orchestration::workflows::WorkflowRegistrationEntry>;
     // MEDULLA-CQ-ORCH-R700.3: the stored workflow version a process compile wrote.
     ProcessCompile(ProcessCompile) => Json<medulla_types::process_import::ProcessCompiled>;
     // MEDULLA-CQ-ORCH-R701.3: the stored import version and the exported workflow.
@@ -344,15 +344,15 @@ method_results! {
     IndexHarnessSessionBatch(IndexHarnessSessionBatch) => Json<medulla_types::harness_session::IndexHarnessSessionBatchResult>;
     // MEDULLA-ORCH-VOCAB-R009.100: one page of the correlated run-trace export.
     RunTraceExport(RunTraceExport) => Json<medulla_types::run_trace_export::RunTraceExportPageV1>;
-    RunMetrics(RunMetrics) => Json<medulla_types::run_metrics::RunMetricsAnswer>;
+    RunMetrics(RunMetrics) => Json<medulla_types_contract::run_metrics::RunMetricsAnswer>;
     // MEDULLA-INGEST-WORKER-R003.21: the stored body text of one node at a revision.
     NodeBody(NodeBody) => Json<medulla_types::node_body::NodeBodyAnswer>;
     ProcessModelExport(ProcessModelExport) => Json<medulla_types::process_import::ProcessModelExported>;
     HarnessEditCreate(HarnessEdit / "create") => Raw<medulla_work_types::harness_edit::HarnessEditRecord>;
     HarnessEditTransition(HarnessEdit / "transition") => Raw<medulla_work_types::harness_edit::HarnessEditRecord>;
     HarnessEditGet(HarnessEdit / "get") => Raw<medulla_work_types::harness_edit::HarnessEditRecord>;
-    ObservationStatePut(ObservationState / "put") => Raw<medulla_work_types::observation_state::ObservationRecord>;
-    ObservationStateGet(ObservationState / "get") => Raw<medulla_work_types::observation_state::ObservationRecord>;
+    ObservationStatePut(ObservationState / "put") => Raw<medulla_work_types_orchestration::observation_state::ObservationRecord>;
+    ObservationStateGet(ObservationState / "get") => Raw<medulla_work_types_orchestration::observation_state::ObservationRecord>;
     ParticipantPut(Participant / "put") => Raw<medulla_work_types::participant::Participant>;
     ParticipantAddMember(Participant / "add_member") => Raw<medulla_work_types::participant::Membership>;
     ParticipantPutScope(Participant / "put_scope") => Raw<medulla_work_types::memory_scope::MemoryScope>;
@@ -360,10 +360,10 @@ method_results! {
     ParticipantCompleteDerivation(Participant / "complete_derivation") => Raw<medulla_decision_statistical_types::memory_events::DerivationCompleted>;
     ParticipantReadGet(ParticipantRead / "get") => Raw<medulla_work_types::participant::Participant>;
     ParticipantReadList(ParticipantRead / "list") => Raw<Vec<medulla_work_types::participant::Participant>>;
-    ParticipantReadAsk(ParticipantRead / "ask") => Raw<medulla_decision_types::participant_memory::ParticipantAnswer>;
-    ParticipantReadCard(ParticipantRead / "card") => Raw<medulla_decision_types::participant_memory::ParticipantCard>;
-    ParticipantReadStatus(ParticipantRead / "status") => Raw<Vec<medulla_decision_types::participant_memory::DerivationStatus>>;
-    ParticipantReadDeriveInput(ParticipantRead / "derive_input") => Raw<medulla_decision_types::participant_memory::DeriveInput>;
+    ParticipantReadAsk(ParticipantRead / "ask") => Raw<medulla_decision_types_decision_fixtures::participant_memory::ParticipantAnswer>;
+    ParticipantReadCard(ParticipantRead / "card") => Raw<medulla_decision_types_decision_fixtures::participant_memory::ParticipantCard>;
+    ParticipantReadStatus(ParticipantRead / "status") => Raw<Vec<medulla_decision_types_decision_fixtures::participant_memory::DerivationStatus>>;
+    ParticipantReadDeriveInput(ParticipantRead / "derive_input") => Raw<medulla_decision_types_decision_fixtures::participant_memory::DeriveInput>;
     AssistantProfilePutProfile(AssistantProfile / "put_profile") => Raw<medulla_identity_types::assistant_profile::AssistantProfile>;
     AssistantProfilePutDocumentSet(AssistantProfile / "put_document_set") => Raw<medulla_identity_types::assistant_profile::DocumentSet>;
     AssistantProfileGetProfile(AssistantProfile / "get_profile") => Raw<medulla_identity_types::assistant_profile::AssistantProfile>;

@@ -35,11 +35,11 @@ use {
     medulla_decision_types::decision::statistical::StatisticalDecisionRecord,
 };
 use {
-    medulla_decision_types::decision::statistical::log::DecisionLogCompacted,
-    medulla_decision_types::decision::statistical::log::DecisionLogEntry,
-    medulla_decision_types::decision::statistical::log::EntryInputs,
-    medulla_decision_types::decision::statistical::log::InputsBlob,
-    medulla_decision_types::decision::statistical::log::MAX_COMPACT_PER_CALL,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogCompacted,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogEntry,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::EntryInputs,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::InputsBlob,
+    medulla_decision_types_decision_fixtures::decision::statistical::log::MAX_COMPACT_PER_CALL,
 };
 
 /// The blob store and the authority its holder changes are made under.
@@ -109,7 +109,7 @@ fn store_inputs(
 ) -> Result<InputsBlob, String> {
     use sha2::{Digest, Sha256};
     let blob = retention.blob.as_ref().ok_or_else(unavailable)?;
-    let sha256 = medulla_types::contract::Digest256::from_bytes(Sha256::digest(&body).into());
+    let sha256 = medulla_types_contract::contract::Digest256::from_bytes(Sha256::digest(&body).into());
     let engine_body = medulla_server_blob::blob::engine_bodies::EngineBody { sha256, body };
     let stored = blob
         .store
@@ -131,7 +131,7 @@ fn load_inputs(
 ) -> Result<Vec<u8>, String> {
     let blob = retention.blob.as_ref().ok_or_else(unavailable)?;
     let sha256 =
-        medulla_types::contract::Digest256::parse(pin.sha256.trim_start_matches("sha256:"))?;
+        medulla_types_contract::contract::Digest256::parse(pin.sha256.trim_start_matches("sha256:"))?;
     medulla_server_blob::blob::engine_bodies::read_engine_body(
         blob.store.as_ref(),
         tenant_id,

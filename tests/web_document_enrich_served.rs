@@ -23,10 +23,10 @@ use medulla_decision_outcome_types::decision::web_fetch_selection::SkipReason;
 use medulla_decision_outcome_types::decision::web_fetch_selection::WebCandidate;
 use medulla_exec::exec::TextEmbedder;
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
-use medulla_source_types::source_ingestion::web_document::AdmissionOutcome;
-use medulla_source_types::source_ingestion::web_document::EnrichDocumentReceipt;
-use medulla_source_types::source_ingestion::web_document::EnrichDocumentRequest;
-use medulla_source_types::source_ingestion::web_document::FetchBackend;
+use medulla_source_types_machine::source_ingestion::web_document::AdmissionOutcome;
+use medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentReceipt;
+use medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentRequest;
+use medulla_source_types_machine::source_ingestion::web_document::FetchBackend;
 
 const SECRET: &str = "web-document-enrich-secret";
 const GRAPH: &str = "webenrich";
@@ -443,7 +443,7 @@ fn section_tree_and_links_are_written() {
 fn link_target_node(target: &str) -> String {
     format!(
         "link-target:{}",
-        medulla_types::contract::Digest256::framed(
+        medulla_types_contract::contract::Digest256::framed(
             b"eg/document-link-target/v1",
             &[target.as_bytes()],
         )
@@ -1110,13 +1110,13 @@ async fn committed_executed_retrieval_record(state: &test_support::SharedState) 
     use medulla_agent_types::agent_component::DecisionPolicyRef;
     use medulla_decision_program_types::decision::statistical::body::encode_body;
     use medulla_decision_statistical_types::decision::UnitRationalWire;
-    use medulla_decision_types::decision::statistical::log::{
+    use medulla_decision_types_decision_fixtures::decision::statistical::log::{
         DecisionLogCommitted, DecisionLogEntry, DecisionLogOp,
     };
     use medulla_h_decide::decide::stat_test_support::Harness;
     use medulla_persistence_records::agent_component::test_component_draft;
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
     use {
         medulla_decision_program_types::decision::statistical::features::FeatureKind,
         medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
@@ -1240,11 +1240,11 @@ fn retrieval_feedback_demotes_unused_content() {
 }
 
 async fn demotion_run() {
-    use medulla_decision_types::decision::statistical::log::DecisionLogOp;
-    use medulla_decision_types::decision::statistical::retrieval::{
+    use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
+    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
         LearningWrite, RetrievalOutcome, ReturnedEvidence,
     };
-    use medulla_types::contract::BoundedVec;
+    use medulla_types_contract::contract::BoundedVec;
 
     let (_dir, _backend, state) = durable_graph().await;
 

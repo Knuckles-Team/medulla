@@ -26,7 +26,7 @@ use medulla_persistence::branch_registry_store::{
 use medulla_server_api::api::conflict_decider::conflict_feature_schema;
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;
 
 use super::conflict::merge_conflicts;

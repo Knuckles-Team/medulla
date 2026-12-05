@@ -202,7 +202,7 @@ pub enum RdfBodyRefusal {
 impl RdfBodyRefusal {
     /// The wire code of the refusal.
     pub fn code(&self) -> &'static str {
-        use medulla_types::contract::ServerErrorCode as Code;
+        use medulla_types_contract::contract::ServerErrorCode as Code;
         match self {
             Self::MediaTypeUnsupported { .. } => Code::RdfMediaTypeUnsupported,
             Self::ParseFailed { .. } => Code::RdfParseFailed,

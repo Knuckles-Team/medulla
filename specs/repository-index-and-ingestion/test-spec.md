@@ -131,7 +131,7 @@ One row per leaf requirement. A planned test names the exact path that the row a
 - `crates/medulla-compute/src/parser/branch_index_tests.rs` for branch scope, occurrence IDs and deterministic resolution.
 - `tests/repository_index_durable.rs` for graph-scoped envelope, replay, tombstone, restart and CAS holder behavior.
 - `tests/test_index_repository_result_contract.py` and generated-client tests for typed outcomes and refusal codes.
-- `crates/medulla-source-types/src/source_ingestion/tests.rs` and server source-ingestion tests for checkpoint and mapping rules.
+- `crates/medulla-source-types-machine/src/source_ingestion/tests.rs` and server source-ingestion tests for checkpoint and mapping rules.
 - `crates/medulla-server-graph/src/dispatch/graph_pipeline/repository_index/enrichment.rs` and repository worker tests for admission, lease and budget.
 
 ## Existing test entrypoints to extend
@@ -139,7 +139,7 @@ One row per leaf requirement. A planned test names the exact path that the row a
 - `crates/medulla-compute/src/parser/branch_index_tests.rs` for branch scope, occurrence IDs and deterministic resolution.
 - `tests/repository_index_durable.rs` for graph-scoped envelope, replay, tombstone, restart and CAS holder behavior.
 - `tests/test_index_repository_result_contract.py` and generated-client tests for typed outcomes and refusal codes.
-- `crates/medulla-source-types/src/source_ingestion/tests.rs` and server source-ingestion tests for checkpoint and mapping rules.
+- `crates/medulla-source-types-machine/src/source_ingestion/tests.rs` and server source-ingestion tests for checkpoint and mapping rules.
 - `crates/medulla-server-graph/src/dispatch/graph_pipeline/repository_index/enrichment.rs` and repository worker tests for admission, lease and budget.
 
 ### Inventory authority and map generation proof
@@ -149,7 +149,7 @@ Advance inventory before indexing completes. Both changed and unchanged symbol q
 
 Test same-content renames with unchanged grammar suffix and parser/identity scheme: retain symbol IDs while updating file-version and membership. Change the grammar suffix and require reparse; allow changed symbol IDs. Also reparse after parser/identity scheme changes. Independently read current spans, revisions and generation in each case.
 
-- **MEDULLA-REPO-INGEST-R002.1.6:** `crates/medulla-h-ingest/src/source_ingestion.rs::admit_kind_tests::skill_documents_and_facts_are_admitted` (L1, exists under the old name; renamed by the owning change) and `crates/medulla-h-ingest-repository/src/source_ingestion/skill_document.rs::tests::a_document_compiles_to_one_node_and_a_refusal_writes_nothing` (planned, L1).
+- **MEDULLA-REPO-INGEST-R002.1.6:** `crates/medulla-h-ingest/src/source_ingestion.rs::admit_kind_tests::skill_documents_and_facts_are_admitted` (L1, exists under the old name; renamed by the owning change) and `crates/medulla-h-ingest-source/src/source_ingestion/skill_document.rs::tests::a_document_compiles_to_one_node_and_a_refusal_writes_nothing` (planned, L1).
 
 ## Explicit state machine rows (Article XXXI)
 

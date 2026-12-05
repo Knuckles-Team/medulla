@@ -152,7 +152,7 @@ fn compile_batch_envelope(
         authoritative_state: None,
     };
     let method_schema_digest = medulla_capabilities::method_schema("ApplyMutation")
-        .map(|(_, digest)| medulla_types::contract::Digest256::from_bytes(digest))
+        .map(|(_, digest)| medulla_types_contract::contract::Digest256::from_bytes(digest))
         .ok_or_else(|| "ApplyMutation is missing from the contract catalog".to_string())?;
     let compiled = CompiledOperation::for_content(owner.identity(), content, method_schema_digest)?;
     let mut compiled_envelope = CompiledEnvelope::new(
@@ -168,7 +168,7 @@ fn compile_batch_envelope(
         compiled,
     )?;
     compiled_envelope.catalog_digest =
-        medulla_types::contract::Digest256::parse(medulla_capabilities::contract_catalog_digest())?;
+        medulla_types_contract::contract::Digest256::parse(medulla_capabilities::contract_catalog_digest())?;
     compiled_envelope.policy_digest = parse_prefixed_digest(&context.policy_digest)?;
     compiled_envelope.policy_revision = context.policy_revision.clone();
     compiled_envelope.policy_decision_id = context.policy_decision_id.clone();

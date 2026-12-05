@@ -19,7 +19,7 @@ use medulla_catalog_types::{
     connector_pack::PackViolationCode, connector_pack::PackWarning,
     connector_pack::PACK_IMPORT_RECORD_SCHEMA_VERSION,
 };
-use medulla_types::contract::{BoundedVec, Digest256};
+use medulla_types_contract::contract::{BoundedVec, Digest256};
 
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::connector_pack::commit::ConnectorPackCommitPlan;
@@ -817,7 +817,7 @@ fn rejected(
 fn declared_sources(
     entry: &PackEntry,
     body: &[u8],
-    connector: &medulla_types::contract::ResourceId,
+    connector: &medulla_types_contract::contract::ResourceId,
 ) -> Result<Vec<medulla_catalog_types::connector_pack::PackSourceRegistration>, String> {
     if entry.kind == PackEntryKind::Resource && entry.uri.starts_with("contract://") {
         if entry.uri != format!("contract://{}", connector.as_str())

@@ -78,7 +78,7 @@ fn visible(ctx: &GraphOpRouting<'_>, node_id: &str) -> bool {
 #[cfg(all(feature = "query", feature = "modality-serving"))]
 async fn enrich(
     ctx: GraphOpRouting<'_>,
-    request: medulla_source_types::source_ingestion::web_document::EnrichDocumentRequest,
+    request: medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentRequest,
 ) -> Response {
     use medulla_h_ingest::web_ingest as web;
     let req_id = ctx.req_id;
@@ -155,7 +155,7 @@ async fn enrich(
             .iter()
             .filter(|unit| {
                 unit.admission.outcome
-                    == medulla_source_types::source_ingestion::web_document::AdmissionOutcome::Admitted
+                    == medulla_source_types_machine::source_ingestion::web_document::AdmissionOutcome::Admitted
             })
             .map(|unit| unit.span.text(&document.text))
             .collect();
@@ -196,7 +196,7 @@ async fn enrich(
             medulla_types::msgpack::decode_property_value(&bytes).ok()
         };
         // The same ChunkFacts scope key the facts batch handler derives.
-        let scope = medulla_h_ingest_repository::source_ingestion::facts::chunk_facts_scope(
+        let scope = medulla_h_ingest_source::source_ingestion::facts::chunk_facts_scope(
             ctx.verified_context,
         );
         match web::prior_fact_supersession(&scope, &prior, &read) {
@@ -315,7 +315,7 @@ async fn demoted_classes(
 #[cfg(all(feature = "query", feature = "modality-serving"))]
 async fn enrich_alignment(
     ctx: GraphOpRouting<'_>,
-    request: &medulla_source_types::source_ingestion::web_document::EnrichDocumentRequest,
+    request: &medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentRequest,
     doc_id: &str,
     document: medulla_h_ingest::web_ingest::HeldDocument,
 ) -> Response {
@@ -352,7 +352,7 @@ async fn enrich_alignment(
 #[cfg(all(feature = "query", feature = "modality-serving", feature = "redb"))]
 async fn resolve_alignment_mapping(
     ctx: &GraphOpRouting<'_>,
-    selection: &medulla_source_types::source_ingestion::web_document::AlignmentMappingRef,
+    selection: &medulla_source_types_machine::source_ingestion::web_document::AlignmentMappingRef,
 ) -> Result<medulla_catalog_types::connector_pack::ConnectorSchemaMapping, String> {
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
     let Some(agent_library) = ctx.state.read().await.agent_library() else {
@@ -375,7 +375,7 @@ async fn resolve_alignment_mapping(
 #[cfg(all(feature = "query", feature = "modality-serving", not(feature = "redb")))]
 async fn resolve_alignment_mapping(
     _ctx: &GraphOpRouting<'_>,
-    _selection: &medulla_source_types::source_ingestion::web_document::AlignmentMappingRef,
+    _selection: &medulla_source_types_machine::source_ingestion::web_document::AlignmentMappingRef,
 ) -> Result<medulla_catalog_types::connector_pack::ConnectorSchemaMapping, String> {
     Err("ENRICHMENT_UNAVAILABLE: alignment mappings require the redb feature".to_string())
 }
@@ -385,7 +385,7 @@ async fn commit(
     ctx: GraphOpRouting<'_>,
     write_set: medulla_h_ingest_repository::repository_index::IndexWriteSet,
     labels: &medulla_h_ingest_repository::repository_index::EnvelopeLabels,
-    mut receipt: medulla_source_types::source_ingestion::web_document::EnrichDocumentReceipt,
+    mut receipt: medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentReceipt,
     extraction_digest: Option<&str>,
 ) -> Response {
     let (placement_epoch, fencing_token) = match source_ingestion_route_fence(&ctx).await {
@@ -429,7 +429,7 @@ async fn enqueue_extraction(
     digest_hex: &str,
     chunks: &[String],
 ) -> Vec<String> {
-    use medulla_source_types::ingest_job::{IngestJobEnvelope, IngestJobKind, IngestRetryPolicy};
+    use medulla_source_types_machine::ingest_job::{IngestJobEnvelope, IngestJobKind, IngestRetryPolicy};
     if chunks.is_empty() {
         return Vec::new();
     }
@@ -450,7 +450,7 @@ async fn enqueue_extraction(
     };
     let jobs = medulla_server_ops::api::ingest::jobs_seam(ctx.state).await;
     let tenant = ctx.verified_context.tenant();
-    let queue = medulla_source_types::ingest_job::lane_for(IngestJobKind::Extraction).queue_name();
+    let queue = medulla_source_types_machine::ingest_job::lane_for(IngestJobKind::Extraction).queue_name();
     let mut depth = match jobs.as_ref() {
         Some(jobs) => match jobs.task_queue_load(&persist_dir, tenant, queue) {
             Ok((queued, running, _)) => queued.saturating_add(running),
@@ -518,7 +518,7 @@ async fn enqueue_extraction(
 #[cfg(all(feature = "query", feature = "modality-serving"))]
 fn respond(
     req_id: u64,
-    receipt: medulla_source_types::source_ingestion::web_document::EnrichDocumentReceipt,
+    receipt: medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentReceipt,
 ) -> Response {
     Response::ok(
         req_id,
@@ -531,7 +531,7 @@ fn respond(
 #[cfg(not(all(feature = "query", feature = "modality-serving")))]
 async fn enrich(
     ctx: GraphOpRouting<'_>,
-    _request: medulla_source_types::source_ingestion::web_document::EnrichDocumentRequest,
+    _request: medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentRequest,
 ) -> Response {
     Response::err(
         ctx.req_id,

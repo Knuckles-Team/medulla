@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use medulla_graph_core::graph::GraphCore;
 use medulla_h_ingest::data_prep_declaration::{declare_data_prep, CoreDeclarationView, Declared};
 use medulla_protocol_types::protocol::Method;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 const DECLARATIONS: usize = 1_000;
 const FIELDS: usize = 50;

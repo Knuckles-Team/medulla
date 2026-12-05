@@ -12,6 +12,7 @@ name = "medulla_server"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-cypher = { path = "../medulla-cypher" }
 medulla-sql = { path = "../medulla-sql" }
 medulla-sql-udfs = { path = "../medulla-sql-udfs" }
@@ -34,6 +35,7 @@ medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
+medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-decision-fixtures" }
 medulla-graphql = { path = "../medulla-graphql", optional = true }
 medulla-h-admin = { path = "../medulla-h-admin", optional = true }
 medulla-h-admin-schema = { path = "../medulla-h-admin-schema", optional = true }
@@ -49,6 +51,7 @@ medulla-h-query = { path = "../medulla-h-query", optional = true }
 medulla-h-query-read = { path = "../medulla-h-query-read", optional = true }
 medulla-h-txn = { path = "../medulla-h-txn", optional = true }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-observe = { path = "../medulla-observe" }
 medulla-kvcache = { path = "../medulla-kvcache", optional = true }
@@ -109,6 +112,7 @@ medulla-decision-stats = { path = "../medulla-decision-stats" }
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-store-apply = { path = "../medulla-store-apply" }
 medulla-work-store = { path = "../medulla-work-store" }
 medulla-lane-store = { path = "../medulla-lane-store" }

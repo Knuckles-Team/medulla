@@ -35,7 +35,7 @@ pub fn mutation_context(
         request_id: u64::from(nonce),
         principal: store.owner_principal().to_string(),
         caller_principal: format!("principal:sha256:{}", "a".repeat(64)),
-        attempt_nonce: medulla_types::contract::Nonce::from_bytes([nonce; 32]),
+        attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes([nonce; 32]),
         tenant_id: tenant_id.to_string(),
         actor_scope: "action-scope:a".to_string(),
         purpose_id: purpose_id.to_string(),

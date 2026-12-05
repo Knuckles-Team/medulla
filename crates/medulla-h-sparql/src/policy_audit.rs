@@ -5,7 +5,7 @@
 //! their evaluation here, so a record has one shape wherever the statement came from.
 
 use medulla_exec::policy_mask::PolicyEvaluation;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 /// Queue the audit record of one evaluation on the read-audit chain, once per evaluation and
 /// settled at once: the digest of the policy set, the principal, and the counts of `allowed`,

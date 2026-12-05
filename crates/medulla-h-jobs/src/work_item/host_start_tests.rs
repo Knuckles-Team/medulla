@@ -6,8 +6,8 @@ use medulla_server_api::state::ServerState;
 use medulla_server_auth::auth::dispatch_test_on_heap;
 use medulla_server_auth::auth::scoped_test_request_on;
 use medulla_server_auth::auth::ScopedTestCaller;
-use medulla_work_types::control_lease::ControlLeaseIssued;
-use medulla_work_types::host_start::{
+use medulla_work_types_orchestration::control_lease::ControlLeaseIssued;
+use medulla_work_types_orchestration::host_start::{
     HostStartBinding, HostStartInterfaces, IssueHostStartGrantRequest,
 };
 use tokio::sync::RwLock;
@@ -236,7 +236,7 @@ async fn signed_wrong_tenant_and_forged_provenance_refuse_without_mutation() {
     );
     assert_eq!(
         issued.outcome,
-        medulla_work_types::control_lease::ControlLeaseIssueOutcome::Issued
+        medulla_work_types_orchestration::control_lease::ControlLeaseIssueOutcome::Issued
     );
     assert_eq!(
         issued
@@ -327,7 +327,7 @@ async fn signed_dispatch_issues_and_arbora_client_reads_the_grant() {
     assert_eq!(keys, CLIENT_VIEW_FIELDS, "client view contract drifted");
     assert_eq!(
         view["kind"],
-        medulla_work_types::host_start::HOST_START_KIND
+        medulla_work_types_orchestration::host_start::HOST_START_KIND
     );
     let binding: HostStartBinding = serde_json::from_value(view["grant"].clone())
         .expect("grant carries exactly the Rust HostStartBinding fields");

@@ -54,7 +54,7 @@ pub(crate) fn nl_config_refusal(e: &medulla_nlq::nl::NlConfigError) -> String {
 #[cfg(feature = "nl-query")]
 pub(crate) struct NlPlanEvidence {
     pub(crate) steps: Vec<medulla_query_types::nl_query::NlPlanStepResult>,
-    pub(crate) context_digest: medulla_types::contract::Digest256,
+    pub(crate) context_digest: medulla_types_contract::contract::Digest256,
     pub(crate) planner_id: String,
     pub(crate) planner_revision: String,
 }
@@ -248,7 +248,7 @@ pub(crate) fn handle_nl_query_plan(
         &corrections,
     )
     .map_err(|e| Response::err(req_id, nl_refusal(&e)))?;
-    let context_digest = medulla_types::contract::Digest256::parse(&context.compute_digest())
+    let context_digest = medulla_types_contract::contract::Digest256::parse(&context.compute_digest())
         .map_err(|e| Response::err(req_id, format!("INTERNAL: NlQuery: {e}")))?;
     let evidence = NlPlanEvidence {
         steps: candidate
@@ -443,7 +443,7 @@ pub(crate) fn nl_refusal(error: &medulla_nlq::nl::NlQueryError) -> String {
         ),
         E::BudgetExceeded { .. } => format!(
             "{}: {error}",
-            medulla_types::contract::EngineErrorCode::UqlBudgetExceeded.as_str()
+            medulla_types_contract::contract::EngineErrorCode::UqlBudgetExceeded.as_str()
         ),
         E::RewriteFailed(_) => format!("ENGINE_UNAVAILABLE: NlQuery: {error}"),
         E::StepsExhausted { steps } => format!(

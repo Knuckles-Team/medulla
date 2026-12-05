@@ -32,7 +32,7 @@ use std::sync::{Arc, OnceLock};
 use medulla_graph_core::graph::GraphSchemaSources;
 use medulla_reasoner::owl::{Classification, Reasoner};
 use medulla_stream::telemetry::EntityClass;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use parking_lot::Mutex;
 
 use medulla_server_api::schema_compose::validate_and_compose;

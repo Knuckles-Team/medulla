@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use medulla_rdf::mapping::parse_turtle;
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 use medulla_shacl::validate_turtle;
-use medulla_types::transition_refused::{MachineEvent, MachineState};
+use medulla_types_contract::transition_refused::{MachineEvent, MachineState};
 use medulla_work_types::work_item_machine::{
     WorkItemEvent, WorkItemStatus, WORK_ITEM_EDGES, WORK_ITEM_MACHINE, WORK_ITEM_STATES,
 };
@@ -509,7 +509,7 @@ mod sm {
 
     use super::common::{parse_all, KG, RDFS};
     use medulla_rdf::oxrdf::{Literal, NamedNode, NamedOrBlankNode, Term, Triple};
-    use medulla_types::transition_refused::{MachineDef, MachineEvent, MachineState};
+    use medulla_types_contract::transition_refused::{MachineDef, MachineEvent, MachineState};
 
     const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
     const TTL: &str = include_str!("../../medulla-core/ontology/state-machines-v1.ttl");
@@ -743,7 +743,7 @@ mod sm {
 // spec: MEDULLA-IDENTITY-R720.2
 #[test]
 fn governed_change_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_mutation_types::governed_change::GOVERNED_CHANGE_MACHINE);
+    sm::assert_matches(&medulla_mutation_types_harness_metrics::governed_change::GOVERNED_CHANGE_MACHINE);
 }
 // spec: MEDULLA-IDENTITY-R720.2
 #[test]
@@ -776,7 +776,7 @@ fn rbac_elevation_machine_classes_extend_core() {
 // spec: MEDULLA-PLACEMENT-R782.2
 #[test]
 fn control_lease_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_work_types::control_lease::CONTROL_LEASE_MACHINE);
+    sm::assert_matches(&medulla_work_types_orchestration::control_lease::CONTROL_LEASE_MACHINE);
 }
 // spec: MEDULLA-PLACEMENT-R782.2
 #[test]
@@ -927,7 +927,7 @@ fn capacity_lease_machine_classes_extend_core() {
 // spec: MEDULLA-MACHINE-R005.4
 #[test]
 fn machine_lifecycle_machine_matches_edge_table() {
-    let machine = &medulla_source_types::machine::lifecycle::MACHINE_LIFECYCLE_MACHINE;
+    let machine = &medulla_source_types_machine::machine::lifecycle::MACHINE_LIFECYCLE_MACHINE;
     // The Turtle edge set equals the Rust table: 7 edges, 5 states, 1 of them terminal.
     assert_eq!(machine.edges.len(), 7);
     assert_eq!(machine.states.len(), 5);
@@ -968,7 +968,7 @@ fn incident_record_machine_classes_extend_core() {
 #[test]
 fn agent_lifecycle_machine_matches_edge_table() {
     sm::assert_matches(
-        &medulla_work_types::orchestration::agent_lifecycle_machine::AGENT_LIFECYCLE_MACHINE,
+        &medulla_work_types_orchestration::orchestration::agent_lifecycle_machine::AGENT_LIFECYCLE_MACHINE,
     );
 }
 // spec: MEDULLA-ORCH-VOCAB-R815.2
@@ -980,7 +980,7 @@ fn agent_lifecycle_machine_classes_extend_core() {
 // spec: MEDULLA-ORCH-VOCAB-R815.4
 #[test]
 fn gap_view_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_work_types::work_market::gap_machine::GAP_VIEW_MACHINE);
+    sm::assert_matches(&medulla_work_types_orchestration::work_market::gap_machine::GAP_VIEW_MACHINE);
 }
 // spec: MEDULLA-ORCH-VOCAB-R815.4
 #[test]
@@ -1002,7 +1002,7 @@ fn incident_machine_classes_extend_core() {
 // spec: MEDULLA-ORCH-VOCAB-R815.9
 #[test]
 fn workflow_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_work_types::orchestration::workflow_machine::WORKFLOW_MACHINE);
+    sm::assert_matches(&medulla_work_types_orchestration::orchestration::workflow_machine::WORKFLOW_MACHINE);
 }
 // spec: MEDULLA-ORCH-VOCAB-R815.9
 #[test]
@@ -1142,7 +1142,7 @@ fn cluster_run_machine_classes_extend_core() {
 // spec: MEDULLA-PLACEMENT-R785.1
 #[test]
 fn schedule_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_types::schedule_machine::SCHEDULE_MACHINE);
+    sm::assert_matches(&medulla_types_contract::schedule_machine::SCHEDULE_MACHINE);
 }
 // spec: MEDULLA-PLACEMENT-R751.756
 #[test]
@@ -1435,7 +1435,7 @@ fn outbox_delivery_machine_matches_edge_table() {
 #[test]
 fn parent_transaction_machine_matches_edge_table() {
     sm::assert_matches(
-        &medulla_mutation_types::parent_transaction_machine::PARENT_TRANSACTION_MACHINE,
+        &medulla_mutation_types_harness_metrics::parent_transaction_machine::PARENT_TRANSACTION_MACHINE,
     );
     sm::assert_extends_core("ParentTransaction");
 }
@@ -1444,7 +1444,7 @@ fn parent_transaction_machine_matches_edge_table() {
 #[test]
 fn participant_transaction_machine_matches_edge_table() {
     sm::assert_matches(
-        &medulla_mutation_types::participant_transaction_machine::PARTICIPANT_TRANSACTION_MACHINE,
+        &medulla_mutation_types_harness_metrics::participant_transaction_machine::PARTICIPANT_TRANSACTION_MACHINE,
     );
     sm::assert_extends_core("ParticipantTransaction");
 }
@@ -1586,7 +1586,7 @@ fn innovation_shift_machine_classes_extend_core() {
 // spec: MEDULLA-BUSINESS-OPS-R001.7
 #[test]
 fn approval_request_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_core::approval_machine::APPROVAL_REQUEST_MACHINE);
+    sm::assert_matches(&medulla_core_vocabulary::approval_machine::APPROVAL_REQUEST_MACHINE);
 }
 // spec: MEDULLA-BUSINESS-OPS-R001.7
 #[test]
@@ -1691,14 +1691,14 @@ fn materialization_machine_matches_edge_table() {
 // spec: MEDULLA-DECISION-ENGINE-R708.2
 #[test]
 fn knowledge_flag_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_decision_statistical_types::knowledge_flag::KNOWLEDGE_FLAG_MACHINE);
+    sm::assert_matches(&medulla_decision_knowledge_flag::knowledge_flag::KNOWLEDGE_FLAG_MACHINE);
     sm::assert_extends_core("KnowledgeFlag");
 }
 
 // spec: MEDULLA-DECISION-ENGINE-R710.2
 #[test]
 fn friction_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_decision_program_types::friction::FRICTION_MACHINE);
+    sm::assert_matches(&medulla_decision_friction::friction::FRICTION_MACHINE);
     sm::assert_extends_core("Friction");
 }
 

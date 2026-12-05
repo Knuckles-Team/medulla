@@ -4,8 +4,8 @@
 
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_policy_types::decision::held_out::RevisionSubject;
-use medulla_decision_types::decision::statistical::log::{DecisionLogCommitted, DecisionLogOp};
-use medulla_decision_types::decision::statistical::retrieval::{
+use medulla_decision_types_decision_fixtures::decision::statistical::log::{DecisionLogCommitted, DecisionLogOp};
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite, PointerMovement, PointerRef,
 };
 use medulla_h_decide::decide::stat_test_support::{

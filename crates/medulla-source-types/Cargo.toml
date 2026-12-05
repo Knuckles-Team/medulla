@@ -4,7 +4,7 @@ autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Source ingestion, source documents and transcripts, ingest jobs and development-lifecycle record types (pre-merge tests, standards drift, live artifacts, supply-chain reports)"
+description = "medulla-engine: source connections and development-lifecycle record types (changeset review, pre-merge tests, standards drift, live artifacts, cross-source reports)"
 license = "MIT"
 publish = false
 
@@ -13,27 +13,24 @@ name = "medulla_source_types"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-catalog-types = { path = "../medulla-catalog-types" }
-medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-types = { path = "../medulla-types" }
-medulla-ingestion-types = { path = "../medulla-ingestion-types" }
-medulla-query-types = { path = "../medulla-query-types" }
 medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0"
-serde_bytes = "0.11.19"
 thiserror = "2.0"
-rmp-serde = "1.3"
 sha2 = "0.10"
 hex = "0.4"
-serde_yaml_ng = "0.10"
 schemars = { version = "1.2.3", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
-contract-schema = ["dep:schemars", "medulla-types/contract-schema", "medulla-identity-core-types/contract-schema", "medulla-catalog-types/contract-schema", "medulla-identity-core-types/contract-schema", "medulla-ingestion-types/contract-schema", "medulla-work-types/contract-schema"]
-test-support = ["medulla-types/test-support", "medulla-query-types/test-support", "medulla-catalog-types/test-support", "medulla-identity-core-types/test-support", "medulla-ingestion-types/test-support", "medulla-work-types/test-support"]
+contract-schema = ["dep:schemars", "medulla-types/contract-schema", "medulla-catalog-types/contract-schema", "medulla-identity-core-types-relations/contract-schema", "medulla-source-types-machine/contract-schema", "medulla-work-types/contract-schema"]
+test-support = ["medulla-types/test-support", "medulla-catalog-types/test-support", "medulla-source-types-machine/test-support", "medulla-work-types/test-support"]
 
 # MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
 [[test]]

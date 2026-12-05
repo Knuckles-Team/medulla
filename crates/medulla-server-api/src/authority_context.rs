@@ -8,7 +8,7 @@
 
 use hmac::{Hmac, Mac};
 use medulla_identity_core_types::acl::RequestContextClaims;
-use medulla_types::contract::{Digest256, Nonce};
+use medulla_types_contract::contract::{Digest256, Nonce};
 use sha2::Sha256;
 use std::collections::HashSet;
 

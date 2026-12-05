@@ -105,7 +105,7 @@ pub type PageAuthorityFn = Box<
 pub type PageSubmitFn = Box<
     dyn FnMut(
             VerifiedRequestContext,
-            medulla_work_types::native_control::SubmitWorkItemsRequest,
+            medulla_work_types_orchestration::native_control::SubmitWorkItemsRequest,
         ) -> SeamFuture<'static, Result<(), String>>
         + Send,
 >;
@@ -115,7 +115,7 @@ pub type PageSubmitFn = Box<
 pub type PageParkFn = Box<
     dyn FnMut(
             medulla_mutation_types::mutation_scope::MutationOutboxLease,
-            medulla_work_types::native_control::EnrichmentBudgetPark,
+            medulla_work_types_orchestration::native_control::EnrichmentBudgetPark,
         ) -> SeamFuture<'static, Result<(), String>>
         + Send,
 >;
@@ -322,7 +322,7 @@ pub trait DispatchApi: Send + Sync {
         Result<
             (
                 u64,
-                medulla_types::contract::Digest256,
+                medulla_types_contract::contract::Digest256,
                 medulla_protocol_types::result_contract::cluster::RegisteredServerView,
             ),
             String,
@@ -336,7 +336,7 @@ pub trait DispatchApi: Send + Sync {
         &'a self,
         state: &'a Arc<RwLock<ServerState>>,
         verified: VerifiedRequestContext,
-        request: medulla_work_types::native_control::SubmitWorkItemsRequest,
+        request: medulla_work_types_orchestration::native_control::SubmitWorkItemsRequest,
     ) -> SeamFuture<'a, Result<(), String>> {
         Box::pin(async { Err(RAFT_NOT_SERVED.to_string()) })
     }
@@ -355,7 +355,7 @@ pub trait DispatchApi: Send + Sync {
         Result<
             (
                 medulla_compute_assemble::parser::enrichment_snapshot::EligibleSnapshot,
-                medulla_work_types::native_control::EnrichmentBudgetPark,
+                medulla_work_types_orchestration::native_control::EnrichmentBudgetPark,
             ),
             String,
         >,
@@ -487,7 +487,7 @@ pub async fn verified_served_registration(
 ) -> Result<
     (
         u64,
-        medulla_types::contract::Digest256,
+        medulla_types_contract::contract::Digest256,
         medulla_protocol_types::result_contract::cluster::RegisteredServerView,
     ),
     String,
@@ -762,7 +762,7 @@ pub async fn apply_replicated_job_publication_finalize(
 pub async fn submit_repository_enrichment_page(
     state: &Arc<RwLock<ServerState>>,
     verified: VerifiedRequestContext,
-    request: medulla_work_types::native_control::SubmitWorkItemsRequest,
+    request: medulla_work_types_orchestration::native_control::SubmitWorkItemsRequest,
 ) -> Result<(), String> {
     dispatch_api(state)
         .await?
@@ -781,7 +781,7 @@ pub async fn plan_held_underfunded_park(
 ) -> Result<
     (
         medulla_compute_assemble::parser::enrichment_snapshot::EligibleSnapshot,
-        medulla_work_types::native_control::EnrichmentBudgetPark,
+        medulla_work_types_orchestration::native_control::EnrichmentBudgetPark,
     ),
     String,
 > {

@@ -23,7 +23,7 @@ use super::index::{
 use medulla_agent_types::{
     agent_component::DeclaredLatency, agent_component::ModelInputCapabilities,
 };
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// Framing domain of one pack entry.
 pub const ENTRY_DIGEST_DOMAIN: &[u8] = b"eg/connector-pack-entry/v1";

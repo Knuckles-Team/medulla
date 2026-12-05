@@ -12,15 +12,19 @@ name = "medulla_server_identity"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-decision-fixtures" }
+medulla-types-contract = { path = "../medulla-types-contract" }
 argon2 = { version = "0.5", optional = true, default-features = false, features = ["alloc", "password-hash"] }
 hex = "0.4"
 hmac = "0.12"
 medulla-capabilities = { path = "../medulla-capabilities" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
+medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }
 medulla-server-api = { path = "../medulla-server-api" }
 medulla-types = { path = "../medulla-types" }

@@ -12,6 +12,7 @@ name = "medulla_federation"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 hex = "0.4"
 hmac = "0.12"
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }

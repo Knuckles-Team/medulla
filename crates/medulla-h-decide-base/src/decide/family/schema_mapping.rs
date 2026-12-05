@@ -14,7 +14,7 @@ use medulla_decision_statistical_types::decision::knob_families::schema_mapping 
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_stats::decision::ladder::LadderResult;
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseRef,
     medulla_decision_statistical_types::decision::DecisionPolicy,

@@ -59,7 +59,7 @@ pub fn admits(differences: &[DesignDifference]) -> bool {
 mod tests {
     use super::*;
     use medulla_catalog_source_types::architecture_view::ViewContainer;
-    use medulla_types::contract::{BoundedVec, Digest256};
+    use medulla_types_contract::contract::{BoundedVec, Digest256};
     use {
         medulla_decision_program_types::decision::planning_admission::AttachPoint,
         medulla_decision_program_types::decision::planning_admission::PlanFeature,

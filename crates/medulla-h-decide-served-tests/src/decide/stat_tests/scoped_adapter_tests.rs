@@ -3,10 +3,10 @@
 //! to a `Discover` or `SemanticSearch` query vector, and a rollback serves the
 //! base query again.
 
-use medulla_decision_types::decision::statistical::retrieval::{
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite, PointerMovement, PointerRef,
 };
-use medulla_decision_types::decision::statistical::retrieval_adapter::{
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::{
     AdapterFitted, AdapterScope,
 };
 use medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::learn;
@@ -120,9 +120,9 @@ async fn discover_applies_the_resolved_adapter() {
 
 // --- scoped fit, activation, rollback, monitor and refusals ---------------
 
-use medulla_decision_types::decision::jobs::RecordWindow;
-use medulla_decision_types::decision::statistical::retrieval::QueryVector;
-use medulla_decision_types::decision::statistical::retrieval_adapter::{
+use medulla_decision_types_decision_fixtures::decision::jobs::RecordWindow;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::QueryVector;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::{
     AdapterFitRequest, AdapterMonitorRequest, AdapterSide, AdapterVerdict, OutcomeSource,
 };
 use medulla_h_decide_base::decide::stat_adapter_lo::scoped_adapter_pointer;
@@ -315,7 +315,7 @@ async fn monitor_rolls_back_a_degrading_adapter_through_the_pointer() {
     .unwrap();
     async fn monitor(
         h: &Harness,
-    ) -> medulla_decision_types::decision::statistical::retrieval_adapter::AdapterMonitored {
+    ) -> medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::AdapterMonitored {
         let request = AdapterMonitorRequest {
             graph: GRAPH.to_string(),
             scope: corpus(),
@@ -467,7 +467,7 @@ async fn scoped_adapter_refusals() {
 
 // --- index-side adapters materialized by the generation cycle -------------
 
-use medulla_decision_stats_records::decision::adapter::AdapterKernel;
+use medulla_decision_adapter::adapter::AdapterKernel;
 use medulla_decision_types::decision::statistical::retrieval_generation::{
     GenerationCycleRequest, GenerationCycleState, GenerationEvalItem, GenerationEvalRequest,
     IndexAdapterRef, ModelRef,
@@ -729,7 +729,7 @@ async fn index_adapter_materializes_without_an_endpoint_call() {
 
 // --- evidence: fit receipt, rollback receipt and the Discover verdict field ---
 
-use medulla_decision_types::decision::statistical::retrieval_adapter::AdapterMonitored;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::AdapterMonitored;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_protocol_types::protocol::{Method, ResultPayload};
 

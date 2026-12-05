@@ -63,6 +63,7 @@ traces = []
 # --features contract` runs the suite.
 contract = ["dep:medulla-modality", "redb-store", "traces", "medulla-compute/contract", "medulla-core/contract", "medulla-numeric/contract"]
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 # The ONE shared decay curve (CONCEPT:KG-2.211) lives in medulla-core; the finance
 # kernels (ewma_signal/rolling_zscore) we REUSE live in medulla-compute. Depending on
 # both puts medulla-tsdb ABOVE medulla-compute in the DAG — parallel to where medulla-query sits.

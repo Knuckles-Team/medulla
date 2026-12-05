@@ -10,9 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::capture::HeldBlobRef;
 use super::{PolicyRefusal, MAX_HELD_OUT_TRAJECTORIES, MAX_TRAINING_INPUTS, PPM_SCALE};
-use medulla_types::{
-    contract::BoundedVec, contract::Digest256, contract::OpaqueId, contract::ResourceId,
-};
+use medulla_types_contract::{contract::BoundedVec, contract::Digest256, contract::OpaqueId, contract::ResourceId};
 use {
     medulla_decision_policy_types::decision::held_out::GraderKind,
     medulla_decision_policy_types::decision::held_out::RevisionSubject,

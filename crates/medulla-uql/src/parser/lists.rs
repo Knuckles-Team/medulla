@@ -6,7 +6,7 @@ use super::literal::Want;
 use super::Parser;
 use crate::diag::UqlError;
 use crate::lexer::Tok;
-use medulla_types::contract::UqlCode;
+use medulla_types_contract::contract::UqlCode;
 
 impl<'a> Parser<'a> {
     /// `"[" item { "," item } "]"` (possibly empty).

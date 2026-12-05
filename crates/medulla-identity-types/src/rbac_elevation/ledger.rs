@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use serde::{Deserialize, Serialize};
@@ -608,7 +608,7 @@ fn new_lease(actor: &ElevationActor, request: &ElevationRequest, now_ms: u64) ->
 #[cfg(test)]
 mod tests {
     use super::{ElevationMachineEvent, ElevationStatus, RBAC_ELEVATION_MACHINE};
-    use medulla_types::transition_refused::{MachineState, TransitionRefusalReason};
+    use medulla_types_contract::transition_refused::{MachineState, TransitionRefusalReason};
 
     fn edge_case(
         id: &str,

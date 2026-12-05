@@ -1,8 +1,8 @@
 //! Independent bounded topology oracle for R110.1. No solver, row evaluator or
 //! production choice-table helper is used to compute the expected answer.
 
-use medulla_agent_types::agent_topology::LeaseDemand;
-use medulla_agent_types::agent_topology::StopRule;
+use medulla_agent_types_agent_graph::agent_topology::LeaseDemand;
+use medulla_agent_types_agent_graph::agent_topology::StopRule;
 use medulla_decision_types::decision::request::SolverBudget;
 
 use super::*;

@@ -3,7 +3,7 @@
 //! `CatalogRead::Search` is the one catalog search path. A glossary term is a
 //! `cat:CatalogGlossaryTerm` graph node, not an asset the ranked stored query reads, so the
 //! search reads the caller's terms and answers a label match through
-//! [`medulla_core::glossary::GlossaryLabelIndex`]: a word-prefix index over preferred and
+//! [`medulla_core_vocabulary::glossary::GlossaryLabelIndex`]: a word-prefix index over preferred and
 //! alternative labels, so a search verifies only the terms of its rarest query word.
 //!
 //! The terms and their index are built once per graph version and caller and reused until the
@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use medulla_catalog_types::catalog_read::{CatalogAssetRow, CATALOG_GLOSSARY_KIND};
-use medulla_core::glossary::GlossaryLabelIndex;
+use medulla_core_vocabulary::glossary::GlossaryLabelIndex;
 use {
     medulla_catalog_source_types::glossary::GlossaryTerm,
     medulla_catalog_source_types::glossary::CAT_GLOSSARY_TERM,

@@ -9,7 +9,7 @@ use medulla_result_types::outcome_bundle::{
 use medulla_server_api::walkthrough_readers::{
     BlobReader, RepositoryIndexReader, WalkthroughReadRefusal, WalkthroughReaders,
 };
-use medulla_types::contract::{Digest256, ServerErrorCode};
+use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 
 const ARTIFACT: &[u8] = b"walkthrough artifact";
 

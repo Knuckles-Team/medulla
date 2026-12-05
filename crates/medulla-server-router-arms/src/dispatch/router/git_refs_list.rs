@@ -29,7 +29,7 @@ mod served {
     use medulla_server_blob::blob::store::ChunkStore;
     use medulla_server_blob::blob::BlobStateExt;
     use medulla_source_types::source_changeset::{git_ref_name, GitRef, GitRefsListRequest};
-    use medulla_source_types::source_path_grant::{PathAccess, PathGrant};
+    use medulla_source_types_machine::source_path_grant::{PathAccess, PathGrant};
 
     /// Every path the branch chain from `head` back to the root changed.
     fn chain_paths(tree: &RegistryTree<'_>, head: &str) -> Result<Vec<String>, String> {

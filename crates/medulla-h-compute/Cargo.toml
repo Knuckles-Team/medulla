@@ -12,6 +12,7 @@ name = "medulla_h_compute"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-core = { path = "../medulla-core" }
 medulla-protocol-types = { path = "../medulla-protocol-types" }

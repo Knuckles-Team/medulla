@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use super::*;
+use medulla_identity_core_types_relations::denials::{DenialSample, DenialSampler};
 
 mod access;
 mod approval_keys;

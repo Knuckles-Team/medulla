@@ -28,7 +28,7 @@ use medulla_transaction::{
     AdmittedMutation, AdmittedOwnerWrite, Begin, MutationKernel, OutboxClaimBudget,
     OutboxClaimOutcome,
 };
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

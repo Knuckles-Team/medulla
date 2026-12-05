@@ -172,7 +172,7 @@ pub struct RunTraceAsset {
     pub run_id: String,
     pub tenant: String,
     pub work_item_id: String,
-    pub definition: Option<medulla_work_types::orchestration::workflows::WorkflowIdentity>,
+    pub definition: Option<medulla_work_types_orchestration::orchestration::workflows::WorkflowIdentity>,
 }
 
 /// The runs a terminal commit records: one per `RunTrace` receipt node of its outcome
@@ -219,8 +219,8 @@ fn run_traces(
 /// valid. Any other row (no workflow, a malformed digest) still records the run, with no link.
 #[cfg(feature = "rdf")]
 fn definition_of(
-    view: Option<&medulla_work_types::work_item_read::WorkItemView>,
-) -> Option<medulla_work_types::orchestration::workflows::WorkflowIdentity> {
+    view: Option<&medulla_work_types_orchestration::work_item_read::WorkItemView>,
+) -> Option<medulla_work_types_orchestration::orchestration::workflows::WorkflowIdentity> {
     view.and_then(|view| view.workflow.clone())
         .filter(|identity| identity.validate().is_ok())
 }
@@ -234,7 +234,7 @@ async fn read_work_item(
     verified_context: &VerifiedRequestContext,
     graph: &str,
     run: &RunTraceAsset,
-) -> Option<medulla_work_types::work_item_read::WorkItemView> {
+) -> Option<medulla_work_types_orchestration::work_item_read::WorkItemView> {
     use medulla_protocol_types::protocol::ResultPayload;
     let response = dispatch_graph_op(
         state,
@@ -250,7 +250,7 @@ async fn read_work_item(
     .await;
     match response.result {
         Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice::<
-            Option<medulla_work_types::work_item_read::WorkItemView>,
+            Option<medulla_work_types_orchestration::work_item_read::WorkItemView>,
         >(&bytes)
         .ok()
         .flatten(),
@@ -293,8 +293,8 @@ pub async fn commit_runs(
 mod run_trace_tests {
     use super::*;
     use medulla_result_types::outcome_bundle::{ReceiptNode, ReceiptNodeKind};
-    use medulla_work_types::orchestration::workflows::WorkflowIdentity;
-    use medulla_work_types::work_item_read::WorkItemView;
+    use medulla_work_types_orchestration::orchestration::workflows::WorkflowIdentity;
+    use medulla_work_types_orchestration::work_item_read::WorkItemView;
 
     fn trace_node(run_id: &str) -> ReceiptNode {
         ReceiptNode {

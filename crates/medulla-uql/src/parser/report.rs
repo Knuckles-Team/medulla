@@ -2,7 +2,7 @@
 
 use super::Parser;
 use crate::diag::{UqlError, UqlWarning};
-use medulla_types::contract::UqlCode;
+use medulla_types_contract::contract::UqlCode;
 
 impl<'a> Parser<'a> {
     /// Span of the current token (or end of input).

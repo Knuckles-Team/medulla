@@ -22,7 +22,7 @@ pub struct CarrierNativeCommand<'a> {
     pub multi: &'a Arc<medulla_raft::raft::multi::MultiRaft>,
     pub authority: &'a CarrierAuthority,
     pub request_id: u64,
-    pub attempt_nonce: Option<medulla_types::contract::Nonce>,
+    pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     pub batch_id: String,
     pub graph_name: String,
     pub graph_type: medulla_protocol_types::protocol::GraphType,

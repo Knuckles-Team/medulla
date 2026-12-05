@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 
 use medulla_federation::federation::ForeignSourceRegistry;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_catalog_source_types::foreign_source_catalog::ForeignSourceParityAnswer,
     medulla_catalog_source_types::foreign_source_catalog::MAX_PARITY_SAMPLE,

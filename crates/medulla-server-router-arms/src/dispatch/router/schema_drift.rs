@@ -25,19 +25,19 @@ use medulla_server_api::state::ServerState;
 use medulla_server_graph::dispatch::shared::{
     authorized_graph_read, ensure_graph_resident, timed_read, typed_response,
 };
-use medulla_source_types::schema_drift_methods::{
+use medulla_source_types_machine::schema_drift_methods::{
     SchemaDriftListRequest, SchemaDriftRef, SchemaRepairApproveRequest, SchemaRepairApproved,
     SchemaRepairPreview, SchemaRepairTarget, REPAIR_APPROVAL_MISSING, SOURCE_QUARANTINE_TYPE,
 };
 use serde_json::{Map, Value};
 use tokio::sync::RwLock;
 use {
-    medulla_h_ingest_repository::source_ingestion::drift_methods::approved_proposal,
-    medulla_h_ingest_repository::source_ingestion::drift_methods::get,
-    medulla_h_ingest_repository::source_ingestion::drift_methods::list,
-    medulla_h_ingest_repository::source_ingestion::drift_methods::repair_proposal,
-    medulla_h_ingest_repository::source_ingestion::drift_methods::source_id_of,
-    medulla_h_ingest_repository::source_ingestion::drift_methods::QuarantineRow,
+    medulla_h_ingest_source::source_ingestion::drift_methods::approved_proposal,
+    medulla_h_ingest_source::source_ingestion::drift_methods::get,
+    medulla_h_ingest_source::source_ingestion::drift_methods::list,
+    medulla_h_ingest_source::source_ingestion::drift_methods::repair_proposal,
+    medulla_h_ingest_source::source_ingestion::drift_methods::source_id_of,
+    medulla_h_ingest_source::source_ingestion::drift_methods::QuarantineRow,
 };
 
 const MAX_QUARANTINES_READ: usize = 100_000;

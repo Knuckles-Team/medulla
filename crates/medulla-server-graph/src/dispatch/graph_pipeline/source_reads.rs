@@ -7,7 +7,7 @@
 //! authority; the check never reads the request, and a refusal returns no text.
 
 use super::*;
-use medulla_source_types::source_transcript::TranscriptReadRequest;
+use medulla_source_types_machine::source_transcript::TranscriptReadRequest;
 
 /// Route the two stored-evidence reads; hand any other method back.
 pub async fn route_source_reads(
@@ -69,8 +69,8 @@ fn handle_transcript_read(ctx: GraphOpRouting<'_>, request: TranscriptReadReques
 
 fn handle_quarantine_read(
     ctx: GraphOpRouting<'_>,
-    connector: &medulla_types::contract::ResourceId,
-    stream: &medulla_types::contract::ResourceId,
+    connector: &medulla_types_contract::contract::ResourceId,
+    stream: &medulla_types_contract::contract::ResourceId,
     batch_id: &str,
 ) -> Response {
     let req_id = ctx.req_id;

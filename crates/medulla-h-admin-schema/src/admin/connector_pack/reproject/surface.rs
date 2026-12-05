@@ -349,7 +349,7 @@ fn seed_triples(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_types::contract::Digest256;
+    use medulla_types_contract::contract::Digest256;
 
     #[test]
     fn class_level_triples_and_individuals_are_both_projected() {
@@ -431,7 +431,7 @@ mod tests {
             .collect();
         let content_digest = seed_content_digest(&digests);
         let receipt = SeedImportReceipt {
-            connector: medulla_types::contract::ResourceId::new("demo").unwrap(),
+            connector: medulla_types_contract::contract::ResourceId::new("demo").unwrap(),
             content_digest,
             outcomes: [
                 (SeedPartKey::Identity, SeedPartOutcome::Unchanged),

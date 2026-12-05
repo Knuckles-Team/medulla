@@ -10,7 +10,7 @@
 use std::collections::BTreeSet;
 
 use medulla_query_types::wire::{OpKind, UQL_RESERVED_WORDS};
-use medulla_types::contract::UqlCode;
+use medulla_types_contract::contract::UqlCode;
 use medulla_uql::grammar::{self, Feature, PRODUCTIONS};
 use medulla_uql::parser::Parser;
 use medulla_uql::{parse_statement, Params, UqlError};

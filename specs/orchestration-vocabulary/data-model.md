@@ -25,7 +25,7 @@ This file names the records and graph terms that the rows add. Each entity has o
 
 - Node: `node_type = "EvolutionProgress"` with `:proposalId`, `:proposalRevision`, `:promptVersionId`, `:promptRevision`, `:metricWindowId`, `:metricWindowRevision`, `:sourceRunIds` (JSON array in run order) and `:observedAtMs`; written by the harness producer (MERISTEM-HARNESS-CYCLE-R064).
 - Records: `EvolutionTraceQuery`, `EvolutionProgress`, `EvolutionTraceAnswer`, `EvolutionMetric`, and the `Copy` classifications `AnswerState` and `MetricState`.
-- Owner: `crates/medulla-mutation-types/src/evolution_metrics.rs` (MEDULLA-ORCH-VOCAB-R010.100).
+- Owner: `crates/medulla-mutation-types-harness-metrics/src/evolution_metrics.rs` (MEDULLA-ORCH-VOCAB-R010.100).
 - Relation: a source run id is the node id of a `:RunTrace`; the prompt identity is a `ProgramRevision` node (`program_ref`, `revision`, `content_digest`).
 
 ### A2A card membership
@@ -37,13 +37,13 @@ This file names the records and graph terms that the rows add. Each entity has o
 ### Definition records
 
 - Records: `PromptTemplate`, `WorkflowPattern`, `OrgChart`, `AgentTwin`, `AgentInstance`, `TeamConfig`, `CapabilityGap`.
-- Owner: `crates/medulla-work-types/src/orchestration/`.
+- Owner: `crates/medulla-work-types-orchestration/src/orchestration/`.
 - Relation: a stored definition is a revision of the subject named in `MEDULLA-DECISION-ENGINE-R805.10`.
 
 ### Harness components and lessons
 
 - Records: `HarnessComponentVersion`, `AdoptedHarness`, `HarnessContrast`, `HarnessLesson`.
-- Owner: `crates/medulla-work-types/src/orchestration/mod.rs` and `improvement.rs`.
+- Owner: `crates/medulla-work-types-orchestration/src/orchestration/mod.rs` and `improvement.rs`.
 - Relation: every admitted version stays readable as a node; a version or an adoption becomes current only by a champion pointer move (`champion:definition:harness_component:<component_id>`, `champion:definition:harness_bundle:<agent_ref>:<task_class>`, R801.7), and the pointer history is the supersession provenance. Lessons keep their write-time supersession.
 
 ### PolicyRule and PolicyCandidate
@@ -59,7 +59,7 @@ This file names the records and graph terms that the rows add. Each entity has o
 
 ### State machine fields
 
-- `WorkItemMachine`. States: `Submitted`, `Ready`, `Leased`, `Running`, `Succeeded`, `Failed`, `Cancelled`, `DeadLetter`. Persisted state: `status` (stored text of `WorkItemStatus`, `crates/medulla-work-types/src/work_item_read.rs:88`). `is_terminal` and `lease_is_live(now)` are derived.
+- `WorkItemMachine`. States: `Submitted`, `Ready`, `Leased`, `Running`, `Succeeded`, `Failed`, `Cancelled`, `DeadLetter`. Persisted state: `status` (stored text of `WorkItemStatus`, `crates/medulla-work-types-orchestration/src/work_item_read.rs:88`). `is_terminal` and `lease_is_live(now)` are derived.
 
 ## DMN vocabulary
 

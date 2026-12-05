@@ -2359,11 +2359,11 @@ fn ontology_triples_from_view(view: &medulla_graph_core::graph::GraphView) -> Ve
     let mut seen_documents = BTreeSet::new();
     for (source_id, document) in view.schema_sources.ontologies() {
         let document_digest =
-            medulla_types::contract::Digest256::sha256(document.as_bytes()).to_hex();
+            medulla_types_contract::contract::Digest256::sha256(document.as_bytes()).to_hex();
         if !seen_documents.insert(document_digest) {
             continue;
         }
-        let scope = medulla_types::contract::Digest256::sha256(source_id.as_bytes()).to_hex();
+        let scope = medulla_types_contract::contract::Digest256::sha256(source_id.as_bytes()).to_hex();
         let triples = medulla_rdf::mapping::parse_turtle(document)
             .expect("installed graph schema ontology was validated before publication");
         out.extend(triples.into_iter().map(|triple| {

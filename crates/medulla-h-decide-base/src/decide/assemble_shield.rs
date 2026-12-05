@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_types::contract::{BoundedVec, Digest256};
+use medulla_types_contract::contract::{BoundedVec, Digest256};
 use {
     medulla_decision_types::decision::request::StepContract,
     medulla_decision_types::decision::request::StepShield,

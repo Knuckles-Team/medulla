@@ -3,7 +3,7 @@ name = "medulla-work-types"
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
-description = "medulla-engine: Work items, work market, control leases, host start, jobs, worker registry, run history and orchestration record types"
+description = "medulla-engine: Work items, jobs, worker registry, run history and remaining record types"
 license = "MIT"
 publish = false
 
@@ -12,6 +12,8 @@ name = "medulla_work_types"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 serde = { version = "1.0", features = ["derive", "rc"] }
@@ -27,7 +29,7 @@ serde_bytes = "0.11.19"
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
-contract-schema = ["dep:schemars", "medulla-types/contract-schema", "medulla-query-types/contract-schema", "medulla-mutation-types/contract-schema", "medulla-result-types/contract-schema"]
+contract-schema = ["dep:schemars", "medulla-types/contract-schema", "medulla-query-types/contract-schema", "medulla-mutation-types/contract-schema", "medulla-result-types/contract-schema", "medulla-work-types-orchestration/contract-schema"]
 jobs = ["medulla-types/jobs"]
 program-optimization = ["jobs", "medulla-types/program-optimization"]
 # CONCEPT:INT-P2-2 — the native statechart engine: gates the `statechart` wire module of this crate

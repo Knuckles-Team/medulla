@@ -15,7 +15,7 @@ use medulla_protocol_types::{
     result_contract::cluster::RegisteredServerListRequest,
     result_contract::cluster::ServerDesiredState,
 };
-use medulla_types::contract::{Digest256, ResourceId};
+use medulla_types_contract::contract::{Digest256, ResourceId};
 
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Response;

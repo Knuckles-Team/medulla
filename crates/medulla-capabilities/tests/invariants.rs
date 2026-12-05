@@ -206,7 +206,7 @@ fn runtime_conditional_policy_uses_query_mode_and_modality_operation() {
 
     #[cfg(feature = "modality-serving")]
     {
-        use medulla_types::modality::{ServedModalityKind, ServedModalityOp};
+        use medulla_types_contract::modality::{ServedModalityKind, ServedModalityOp};
 
         let query = Method::ServedModality {
             op: ServedModalityOp::Query {

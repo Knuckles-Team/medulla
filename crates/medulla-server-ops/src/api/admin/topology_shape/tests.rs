@@ -1,9 +1,9 @@
-use medulla_agent_types::agent_fixtures::topology::facts;
-use medulla_agent_types::agent_fixtures::topology::slot;
+use medulla_agent_types_agent_graph::agent_fixtures::topology::facts;
+use medulla_agent_types_agent_graph::agent_fixtures::topology::slot;
 use medulla_agent_types::{
     agent_graph::AgentGraphEdge, agent_graph::AgentGraphNode, agent_graph::AgentGraphShape,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 use super::*;
 
@@ -31,7 +31,7 @@ fn edge(from: &str, to: &str) -> AgentGraphEdge {
         from: from.to_string(),
         to: to.to_string(),
         condition: None,
-        kind: medulla_agent_types::agent_graph::AgentGraphEdgeKind::Feeds,
+        kind: medulla_agent_types_agent_graph::agent_graph::AgentGraphEdgeKind::Feeds,
     }
 }
 
@@ -129,7 +129,7 @@ fn every_planted_shape_defect_is_refused_by_name() {
 // spec: MEDULLA-ORCH-VOCAB-R006.5
 #[test]
 fn feeds_cycle_and_misplaced_loop_back_refuse() {
-    use medulla_agent_types::agent_graph::AgentGraphEdgeKind;
+    use medulla_agent_types_agent_graph::agent_graph::AgentGraphEdgeKind;
 
     let loop_back = |from: &str, to: &str| AgentGraphEdge {
         kind: AgentGraphEdgeKind::LoopsBack,

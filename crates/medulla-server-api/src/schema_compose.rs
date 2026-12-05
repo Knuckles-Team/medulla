@@ -149,7 +149,7 @@ fn compose_documents<'a>(
     for (source_id, document) in documents {
         reject_base_directive(source_id, document, shapes)?;
         let document_digest =
-            medulla_types::contract::Digest256::sha256(document.as_bytes()).to_hex();
+            medulla_types_contract::contract::Digest256::sha256(document.as_bytes()).to_hex();
         if !seen_documents.insert(document_digest) {
             continue;
         }
@@ -176,7 +176,7 @@ fn compose_documents<'a>(
             reject_remote_sparql_service(source_id, &parsed)?;
         }
         let scope = hex::encode(
-            medulla_types::contract::Digest256::sha256(source_id.as_bytes()).as_bytes(),
+            medulla_types_contract::contract::Digest256::sha256(source_id.as_bytes()).as_bytes(),
         );
         for triple in parsed {
             let triple = scope_blank_nodes(triple, &scope[..16])?;

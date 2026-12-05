@@ -13,8 +13,15 @@ use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
 use medulla_protocol_types::protocol::ResultPayload;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Value};
+use {
+    medulla_decision_knowledge_flag::knowledge_flag::FlagKind,
+    medulla_decision_knowledge_flag::knowledge_flag::FlagState,
+    medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagList,
+    medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagOp,
+    medulla_decision_knowledge_flag::knowledge_flag::KnowledgeKind,
+};
 use {
     medulla_decision_policy_types::knowledge_curation::CurationAdmitted,
     medulla_decision_policy_types::knowledge_curation::CurationEdit,
@@ -34,13 +41,6 @@ use {
 };
 use {
     medulla_decision_policy_types::loops::LoopOp, medulla_decision_policy_types::loops::LoopView,
-};
-use {
-    medulla_decision_statistical_types::knowledge_flag::FlagKind,
-    medulla_decision_statistical_types::knowledge_flag::FlagState,
-    medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagList,
-    medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagOp,
-    medulla_decision_statistical_types::knowledge_flag::KnowledgeKind,
 };
 
 const GRAPH: &str = "__commons__";
@@ -168,7 +168,7 @@ async fn raise(
     .await
     .expect("raises");
     commit(core, &write);
-    let receipt: medulla_decision_statistical_types::knowledge_flag::KnowledgeFlagReceipt =
+    let receipt: medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagReceipt =
         reply(&write);
     receipt.flag.flag_id
 }

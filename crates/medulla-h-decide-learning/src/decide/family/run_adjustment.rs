@@ -20,8 +20,8 @@
 
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::BoundedVec;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::refusal_code::RefusalCode;
 use medulla_work_types::run_observation::{Measured, RunObservationWindow};
 use {
     medulla_decision_policy_types::decision::run_adjustment::decide_adjustment,

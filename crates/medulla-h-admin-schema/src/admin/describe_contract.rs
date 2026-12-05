@@ -10,7 +10,7 @@
 
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
 
-use medulla_types::contract_catalog::{ContractMethodRow, ContractScopeRow, DescribeContractPage};
+use medulla_types_contract::contract_catalog::{ContractMethodRow, ContractScopeRow, DescribeContractPage};
 
 /// The default and maximum page size of the served contract read.
 const DEFAULT_PAGE_LIMIT: usize = 500;

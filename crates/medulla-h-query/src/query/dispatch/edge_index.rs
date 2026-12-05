@@ -10,12 +10,16 @@
 //! may not see is absent from that view, and the edge's own visibility metadata
 //! is checked inside the walk with the same rule the graph applies.
 
-use medulla_cypher::{
-    edge_index::create_durable_edge_index, edge_index::drop_durable_edge_index,
-    edge_index::edge_index, edge_index::install_edge_indexes,
-    edge_index::refresh_durable_edge_index, edge_index::EdgeIndexKind, edge_index::EdgeIndexSpec,
-    edge_index::EdgeQuery, edge_index::EdgeScope, edge_index::EdgeSearchRequest,
-};
+use medulla_edge_index::edge_index::create_durable_edge_index;
+use medulla_edge_index::edge_index::drop_durable_edge_index;
+use medulla_edge_index::edge_index::edge_index;
+use medulla_edge_index::edge_index::install_edge_indexes;
+use medulla_edge_index::edge_index::refresh_durable_edge_index;
+use medulla_edge_index::edge_index::EdgeIndexKind;
+use medulla_edge_index::edge_index::EdgeIndexSpec;
+use medulla_edge_index::edge_index::EdgeQuery;
+use medulla_edge_index::edge_index::EdgeScope;
+use medulla_edge_index::edge_index::EdgeSearchRequest;
 use medulla_index_types::{
     managed_index as wire, managed_index::EdgeIndexOp, managed_index::EdgeIndexStatusView,
     managed_index::EdgeSearchHit, managed_index::EdgeSearchView,
@@ -126,7 +130,7 @@ fn edge_spec(tenant: &str, definition: wire::EdgeIndexDefinition) -> EdgeIndexSp
 
 fn status_view(core: &GraphCore) -> Result<EdgeIndexStatusView, String> {
     Ok(EdgeIndexStatusView {
-        indexes: medulla_types::contract::BoundedVec::new(core.indexes().managed_statuses())?,
+        indexes: medulla_types_contract::contract::BoundedVec::new(core.indexes().managed_statuses())?,
     })
 }
 
@@ -203,7 +207,7 @@ fn search(
         })
         .collect();
     Ok(EdgeSearchView {
-        hits: medulla_types::contract::BoundedVec::new(hits)?,
+        hits: medulla_types_contract::contract::BoundedVec::new(hits)?,
         generation: answer.path.ok(),
         fallback: answer.path.err().map(|reason| format!("{reason:?}")),
     })

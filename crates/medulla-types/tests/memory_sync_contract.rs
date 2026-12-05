@@ -7,7 +7,7 @@ use medulla_mutation_types::memory_sync::{
     RequestId, Resolution, SnapshotProvenance, SyncAction, SyncOutcome, SyncRequest, SyncStanding,
     MAX_CONTENT_BYTES,
 };
-use medulla_types::contract::{Digest256, ServerErrorCode};
+use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 

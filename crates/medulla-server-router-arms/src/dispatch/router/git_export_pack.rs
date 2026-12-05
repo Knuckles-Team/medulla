@@ -31,7 +31,7 @@ mod served {
     use medulla_source_types::source_changeset::{
         Changeset, ChangesetRefusal, GitExportPackReceipt, SubmitRefusal,
     };
-    use medulla_source_types::source_path_grant::PathAccess;
+    use medulla_source_types_machine::source_path_grant::PathAccess;
 
     /// Store `pack` as one content-addressed blob and answer its reference: the pack is
     /// never carried in the reply (MEDULLA-SCM-R014).

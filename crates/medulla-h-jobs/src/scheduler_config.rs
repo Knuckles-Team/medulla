@@ -17,7 +17,7 @@ use medulla_persistence::scheduler_config_store::{
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
 use medulla_protocol_types::result_contract::coordination as contract;
 use medulla_server_api::state::ServerState;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use medulla_work_types::scheduler_config::SchedulerConfig;
 use tokio::sync::RwLock;
 
@@ -127,8 +127,8 @@ pub fn selection_page(
     core: &medulla_graph_core::graph::GraphCore,
     after: Option<&str>,
     limit: usize,
-) -> medulla_work_types::downtime::DowntimeSelections {
-    use medulla_work_types::downtime::{
+) -> medulla_work_types_orchestration::downtime::DowntimeSelections {
+    use medulla_work_types_orchestration::downtime::{
         DowntimeSelected, DowntimeSelectionRecord, DowntimeSelections, DowntimeSkipReason,
         DowntimeSkipped,
     };

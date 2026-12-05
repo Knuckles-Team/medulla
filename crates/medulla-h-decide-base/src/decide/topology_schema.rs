@@ -17,9 +17,9 @@
 
 use std::collections::BTreeSet;
 
-use medulla_agent_types::agent_topology::SchemaAuthority;
-use medulla_agent_types::agent_topology::TopologyAdmission;
-use medulla_types::contract::BoundedVec;
+use medulla_agent_types_agent_graph::agent_topology::SchemaAuthority;
+use medulla_agent_types_agent_graph::agent_topology::TopologyAdmission;
+use medulla_types_contract::contract::BoundedVec;
 
 /// The engine's admissibility role.
 pub(crate) const ADMITS_TOPOLOGY: &str = medulla_types::ontology_iri!("reasoning#admitsTopology");
@@ -69,7 +69,7 @@ pub(super) fn ontology(
     let mut authority = SchemaAuthority::Admin;
     let mut keys = BTreeSet::new();
     for (source_id, document) in sources.ontologies() {
-        let scope = medulla_types::contract::Digest256::sha256(source_id.as_bytes()).to_hex();
+        let scope = medulla_types_contract::contract::Digest256::sha256(source_id.as_bytes()).to_hex();
         if document.contains("admits") {
             keys.insert(source_id.to_string());
             authority = authority.max(authority_of(source_id));

@@ -23,7 +23,7 @@ use medulla_ingestion_types::ingestion_wire::{
 };
 use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
 use medulla_server_blob::blob::BlobStateExt;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use sha2::{Digest, Sha256};
 
 const SECRET: &str = "repository-index-durable-secret";

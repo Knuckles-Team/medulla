@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use medulla_types::contract::{Digest256, ServerErrorCode};
+use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 use {
     medulla_catalog_source_types::ontology_edit::NamingFinding,
     medulla_catalog_source_types::ontology_edit::NamingMode,

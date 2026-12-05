@@ -74,7 +74,7 @@ pub async fn begin_session_control_saga(
     request_id: u64,
     verified_context: &VerifiedRequestContext,
     method: &Method,
-    attempt_nonce: Option<medulla_types::contract::Nonce>,
+    attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
 ) -> Result<Option<SessionControlSaga>, String> {
     if !is_session_control_mutation(method) {
         return Ok(None);
@@ -105,7 +105,7 @@ pub async fn begin_session_control_saga(
     _request_id: u64,
     _verified_context: &VerifiedRequestContext,
     method: &Method,
-    _attempt_nonce: Option<medulla_types::contract::Nonce>,
+    _attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
 ) -> Result<Option<()>, String> {
     if is_session_control_mutation(method) {
         Err("session control mutation requires the redb MutationBatch coordinator".to_string())

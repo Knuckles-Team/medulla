@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use super::knobs::{KnobSafety, KnobSpec, KnobValue};
 use super::policy::DecisionPolicy;
-use medulla_types::contract::BoundedVec;
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::contract::BoundedVec;
+use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Current wire schema version of [`MemoryRewriteProposal`].
 pub const MEMORY_REWRITE_SCHEMA_VERSION: u32 = 1;

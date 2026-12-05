@@ -8,12 +8,12 @@
 //! derive from their own verified carrier) and the ACL-checked graphs a fit or
 //! a generation evaluation probes.
 
-use medulla_decision_stats_records::decision::adapter::AdapterKernel;
-use medulla_decision_types::decision::statistical::log::DecisionLogOp;
-use medulla_decision_types::decision::statistical::retrieval_adapter::{
+use medulla_decision_adapter::adapter::AdapterKernel;
+use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::{
     AdapterFitRequest, AdapterMonitorRequest, AdapterScope,
 };
-use medulla_decision_types::decision::statistical::retrieval_calibration::CalibrationFitRequest;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_calibration::CalibrationFitRequest;
 use medulla_decision_types::decision::statistical::retrieval_generation::GenerationCycleRequest;
 use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvalRequest;
 use medulla_decision_types::decision::statistical::retrieval_generation::IndexAdapterRef;
@@ -43,7 +43,7 @@ use medulla_protocol_types::protocol::Method;
 use medulla_query_types::solve_scalar::digest_text;
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::carrier::CarrierAuthority;
-use medulla_work_types::native_control::{
+use medulla_work_types_orchestration::native_control::{
     CapacityAcquireRequest, CapacityDemand, NativeControlSchemaVersion,
 };
 use {

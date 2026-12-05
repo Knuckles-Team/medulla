@@ -14,9 +14,9 @@ use medulla_protocol_types::result_contract::ingestion::CredentialReceipt as Cre
 use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;
 use {
-    medulla_identity_core_types::credential_receipt::CredentialReceiptOp,
-    medulla_identity_core_types::credential_receipt::CredentialReceiptRecorded,
-    medulla_identity_core_types::credential_receipt::RECEIPT_NODE_TYPE,
+    medulla_identity_core_types_relations::credential_receipt::CredentialReceiptOp,
+    medulla_identity_core_types_relations::credential_receipt::CredentialReceiptRecorded,
+    medulla_identity_core_types_relations::credential_receipt::RECEIPT_NODE_TYPE,
 };
 
 use super::graph_client::{encode, write, GraphTarget, Properties, TENANT_PROPERTY};

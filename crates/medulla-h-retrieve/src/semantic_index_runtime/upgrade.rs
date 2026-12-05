@@ -19,7 +19,7 @@ use medulla_storage::{
     prove_semantic_owner_union_read_only, strict_recovery_evidence_read_only, OwnerLayout,
     PhysicalStoreIdentity, StrictRecoveryEvidence,
 };
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };
 use sha2::{Digest, Sha256};
@@ -1107,7 +1107,7 @@ mod tests {
     #[test]
     fn populated_two_binding_observation_is_exact_and_source_mutation_refused() {
         use medulla_ann_codes::semantic_index_service::SemanticIndexService;
-        use medulla_types::contract::Nonce;
+        use medulla_types_contract::contract::Nonce;
         use std::io::Write;
         use std::sync::Arc;
 
@@ -1490,7 +1490,7 @@ mod tests {
     }
 
     // MEDULLA-DURABLE-KERNEL-R872.1 — the upgrade phase machine.
-    use medulla_types::transition_refused::{MachineState, TransitionRefusalReason};
+    use medulla_types_contract::transition_refused::{MachineState, TransitionRefusalReason};
 
     fn edge_case(id: &str, from: UpgradePhase, event: UpgradeEvent, to: UpgradePhase) {
         let edge = SEMANTIC_INDEX_UPGRADE_MACHINE

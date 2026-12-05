@@ -8,7 +8,7 @@ use std::time::Instant;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_program_types::decision::team_coordination::ChannelSignal;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
-use medulla_types::contract::{BoundedVec, OpaqueId};
+use medulla_types_contract::contract::{BoundedVec, OpaqueId};
 use {
     medulla_decision_statistical_types::decision::knobs::KnobName,
     medulla_decision_statistical_types::decision::knobs::KnobValue,
@@ -373,7 +373,7 @@ async fn team_evidence_names_signal_and_members() {
         members.fact,
         format!(
             "team:members:{TEAM} digest={}",
-            medulla_types::contract::Digest256::sha256(b"member:a\nmember:b").to_hex()
+            medulla_types_contract::contract::Digest256::sha256(b"member:a\nmember:b").to_hex()
         )
     );
     assert_eq!(members.class, PremiseClass::Observation);

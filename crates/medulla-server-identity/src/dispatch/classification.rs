@@ -26,7 +26,7 @@ use std::sync::Arc;
 use medulla_core::stewardship::TargetScopes;
 use medulla_decision_statistical_types::decision::knob_families::classification as classification_knobs;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
-use medulla_identity_core_types::tenancy::Marking;
+use medulla_identity_core_types_relations::tenancy::Marking;
 use medulla_identity_types::classification::{
     claim_id as derive_claim_id, ClaimRecord, ClaimState, ClassificationClaim,
     ClassificationClaimOp, ClassificationClaimResult,
@@ -40,7 +40,7 @@ use medulla_server_graph::dispatch::graph_client::GraphTarget;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
 use medulla_server_graph::dispatch::shared::typed_response;
 use medulla_server_graph::dispatch::stewardship::holds_review_role;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;
 
 /// The property that holds the markings stamped on an asset.
@@ -98,7 +98,7 @@ fn unknown_marking(name: &str) -> String {
 
 /// The lineage hop bound: `classification.propagation_depth_max` from the server's resolved
 /// knob snapshot, the pinned decision policy, or the knob default when none is pinned
-/// (`medulla_decision_types::decision::knob_families::classification`).
+/// (`medulla_decision_types_decision_fixtures::decision::knob_families::classification`).
 async fn propagation_depth_max(state: &Arc<RwLock<ServerState>>) -> u32 {
     let guard = state.read().await;
     let spec = &classification_knobs::KNOBS[classification_knobs::PROPAGATION_DEPTH_MAX];

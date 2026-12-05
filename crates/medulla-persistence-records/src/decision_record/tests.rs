@@ -3,7 +3,7 @@
 
 use medulla_agent_types::agent_component::ComponentDependency;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
-use medulla_agent_types::agent_graph::AgentGraphPublishRequest;
+use medulla_agent_types_agent_graph::agent_graph::AgentGraphPublishRequest;
 use medulla_agent_types::agent_library::AgentLibraryPublishRequest;
 use medulla_agent_types::{
     agent_component::AgentComponentDraft, agent_component::AgentComponentFacts,
@@ -12,7 +12,7 @@ use medulla_agent_types::{
 };
 #[cfg(test)]
 use medulla_decision_types::decision::record::DecisionOutcome;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_compute_assemble::assemble::assemble, medulla_compute_assemble::assemble::inputs,
     medulla_compute_assemble::assemble::replay_check, medulla_compute_assemble::assemble::Assembly,

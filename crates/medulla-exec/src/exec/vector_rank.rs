@@ -24,7 +24,7 @@ use std::collections::HashSet;
 use medulla_index_types::embedding::{EmbeddingSpaceRef, Modality};
 use medulla_query_types::wire::PlanScopeLeaf;
 use medulla_semantic_index::semantic::SemanticStore;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use medulla_types::retrieval::{Shortfall, ShortfallReason};
 
 use crate::exec::PlanCtx;
@@ -263,7 +263,7 @@ fn check_pair(
     Err(format!(
         "{}: modality pair {query:?} -> {target:?} does not bind one embedding space \
          (the store's declared space must bind both under the same id, dimensions and revision)",
-        medulla_types::contract::ServerErrorCode::EmbeddingSpaceIncompatible
+        medulla_types_contract::contract::ServerErrorCode::EmbeddingSpaceIncompatible
     ))
 }
 

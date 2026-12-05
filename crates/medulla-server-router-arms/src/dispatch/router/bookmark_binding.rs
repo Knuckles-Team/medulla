@@ -27,7 +27,7 @@ pub async fn author_on_pack_activation(
     connector: &str,
 ) -> Result<(), String> {
     let connector =
-        medulla_types::contract::ResourceId::new(connector).map_err(|error| error.to_string())?;
+        medulla_types_contract::contract::ResourceId::new(connector).map_err(|error| error.to_string())?;
     let store = medulla_persistence_records::agent_library::shared_agent_library(state).await?;
     let declares = store.connector_declares_class(
         medulla_persistence_records::connector_pack::pack_tenant_key(verified),

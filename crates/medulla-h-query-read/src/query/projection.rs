@@ -12,7 +12,7 @@
 use medulla_plan::virtual_graph_mapping::{MappingApproval, VirtualGraphMapping};
 use medulla_protocol_types::result_contract::query as results;
 use medulla_server_api::read_scope::ReadCaller;
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 use medulla_types::projection_read::{
     evaluate, projection_mapping_node_id, projection_mapping_prefix, row_of, ProjectionMapping,
     ProjectionReadRequest, ProjectionReadResponse, PROJECTION_MAPPING_LABEL,

@@ -8,14 +8,14 @@
 //! The ack order is node, then task ack, then next-page enqueue (the node write is idempotent on
 //! the page cursor). A crash between two steps leaves a state the next step or the recovery pass
 //! completes: the worker's retry of the ack is a [`DrainAckOutcome::Replay`], and the scheduler
-//! tick re-enqueues the page of a Running drain that has no task (`medulla_source_types::ingest_job::recovery_page`).
+//! tick re-enqueues the page of a Running drain that has no task (`medulla_source_types_machine::ingest_job::recovery_page`).
 
 use medulla_ingestion_types::ingest_drain::{
     drain_node_id, DrainAck, DrainAckError, DrainHandle, DrainRecord, DrainState, DrainStatus,
     IngestDrainError, PageCheckpoint,
 };
-use medulla_source_types::ingest_job::{drain_page_envelope, IngestJobEnvelope};
-use medulla_types::contract::Digest256;
+use medulla_source_types_machine::ingest_job::{drain_page_envelope, IngestJobEnvelope};
+use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Map, Value};
 
 /// The domain tag under which a drain id is framed.
@@ -282,7 +282,7 @@ pub fn drain_status(record: &DrainRecord, tenant: &str) -> Option<DrainStatus> {
 mod tests {
     use super::*;
     use medulla_ingestion_types::ingest_drain::StageProfile;
-    use medulla_source_types::ingest_job::recovery_page;
+    use medulla_source_types_machine::ingest_job::recovery_page;
     use medulla_types::ingest_throughput::IngestStage;
 
     fn started() -> StartedDrain {
@@ -322,8 +322,8 @@ mod tests {
         let next_page = next.page.clone().unwrap();
         assert_eq!((next_page.page_index(), next_page.cursor()), (1, "c1"));
         assert_ne!(
-            medulla_source_types::ingest_job::task_id(&next),
-            medulla_source_types::ingest_job::task_id(&drain.first_page)
+            medulla_source_types_machine::ingest_job::task_id(&next),
+            medulla_source_types_machine::ingest_job::task_id(&drain.first_page)
         );
         // The same ack again is stale and changes nothing.
         assert_eq!(
@@ -418,7 +418,7 @@ mod tests {
         fn new(drain: &StartedDrain) -> Self {
             let mut tasks = std::collections::BTreeMap::new();
             tasks.insert(
-                medulla_source_types::ingest_job::task_id(&drain.first_page),
+                medulla_source_types_machine::ingest_job::task_id(&drain.first_page),
                 false,
             );
             Self {
@@ -431,7 +431,7 @@ mod tests {
 
         fn lease_held(&self, page: &IngestJobEnvelope) -> bool {
             self.tasks
-                .get(&medulla_source_types::ingest_job::task_id(page))
+                .get(&medulla_source_types_machine::ingest_job::task_id(page))
                 == Some(&false)
         }
 
@@ -447,11 +447,11 @@ mod tests {
                     DrainAckStep::WriteNode(record) => self.node = record.clone(),
                     DrainAckStep::AckTask => {
                         self.tasks
-                            .insert(medulla_source_types::ingest_job::task_id(page), true);
+                            .insert(medulla_source_types_machine::ingest_job::task_id(page), true);
                     }
                     DrainAckStep::EnqueuePage(next) => {
                         self.tasks
-                            .entry(medulla_source_types::ingest_job::task_id(next))
+                            .entry(medulla_source_types_machine::ingest_job::task_id(next))
                             .or_insert(false);
                     }
                 }
@@ -463,7 +463,7 @@ mod tests {
         fn recover(&mut self) {
             if let Some(page) = recovery_page(&self.node).unwrap() {
                 self.tasks
-                    .entry(medulla_source_types::ingest_job::task_id(&page))
+                    .entry(medulla_source_types_machine::ingest_job::task_id(&page))
                     .or_insert(false);
             }
         }
@@ -526,7 +526,7 @@ mod tests {
                         page = waiting;
                         assert!(world
                             .tasks
-                            .contains_key(&medulla_source_types::ingest_job::task_id(&page)));
+                            .contains_key(&medulla_source_types_machine::ingest_job::task_id(&page)));
                     }
                 }
                 assert_eq!(world.node.state, DrainState::Complete, "crash {crash_at}");

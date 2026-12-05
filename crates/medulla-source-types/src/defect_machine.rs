@@ -3,7 +3,7 @@
 //! `DefectStatus::apply` is the one transition function. The machine has no terminal
 //! state: Closed and Rejected leave only by Reopen. New to Verified is refused.
 
-use medulla_types::transition_refused::{
+use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, StateMachineApply, TransitionRefused,
 };
 
@@ -194,7 +194,7 @@ impl StateMachineApply for DefectStatus {
 #[cfg(test)]
 mod tests {
     use super::{DefectEvent, DefectFacts, DefectStatus, DEFECT_MACHINE};
-    use medulla_types::transition_refused::{MachineEvent, MachineState, TransitionRefusalReason};
+    use medulla_types_contract::transition_refused::{MachineEvent, MachineState, TransitionRefusalReason};
 
     const ALL: DefectFacts = DefectFacts {
         fix_reference_recorded: true,

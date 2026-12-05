@@ -8,7 +8,7 @@ use medulla_protocol_types::protocol::Request;
 use medulla_protocol_types::protocol_fixtures::sql_source::change;
 use medulla_protocol_types::protocol_fixtures::sql_source::id;
 use medulla_server_auth::auth::dispatch_test_on_heap;
-use medulla_types::contract::RecordBytes;
+use medulla_types_contract::contract::RecordBytes;
 
 const SECRET: &str = "sql-source-served-secret";
 const WRITER: &str = "bob";

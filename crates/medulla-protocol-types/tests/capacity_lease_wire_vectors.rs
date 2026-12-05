@@ -4,7 +4,7 @@
 //! (`ARBORA-CAPACITY-R754`) replays the same file in its own tests.
 
 use medulla_protocol_types::protocol::Method;
-use medulla_work_types::native_control::{
+use medulla_work_types_orchestration::native_control::{
     CapacityAcquireResult, CapacityMutationResult, CapacityStatusResult,
 };
 use serde_json::Value;
@@ -108,7 +108,7 @@ fn every_refusal_code_has_a_vector_and_the_transition_record_names_its_fields() 
         let detail = error
             .strip_prefix("TRANSITION_REFUSED: ")
             .expect("prefixed");
-        let parsed = medulla_types::transition_refused::TransitionRefused::from_detail(detail)
+        let parsed = medulla_types_contract::transition_refused::TransitionRefused::from_detail(detail)
             .expect("the text is the refusal's own detail");
         assert_eq!(parsed.machine, vector["fields"]["machine"]);
         assert_eq!(parsed.from, vector["fields"]["from"]);

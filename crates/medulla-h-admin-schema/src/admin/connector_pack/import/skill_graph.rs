@@ -401,7 +401,7 @@ mod tests {
     use super::*;
     use medulla_catalog_types::connector_pack::skill_graph::{Sha256Hex, SkillGraphEntry};
     use medulla_catalog_types::connector_pack::{PackEntryKind, PackSection};
-    use medulla_types::contract::Digest256;
+    use medulla_types_contract::contract::Digest256;
 
     const GRAPH: &str = "demo";
 

@@ -50,7 +50,7 @@ const MAX_PATH_OWNERS: usize = 64;
 pub struct DefectTriageFamily;
 
 fn refused(
-    code: &medulla_types::refusal_code::RefusalCode,
+    code: &medulla_types_contract::refusal_code::RefusalCode,
     detail: String,
 ) -> Result<Executed, String> {
     Err(format!("{}: {detail}", code.as_str()))

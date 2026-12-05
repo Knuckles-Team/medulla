@@ -3,8 +3,8 @@
 //! measurable-improvement retention gate, the confidence-ranked bitemporal
 //! query, the supersession behavior and the typed refusals.
 
-use medulla_types::contract::BoundedVec;
-use medulla_work_types::orchestration::HarnessComponentKind;
+use medulla_types_contract::contract::BoundedVec;
+use medulla_work_types_orchestration::orchestration::HarnessComponentKind;
 use medulla_work_types::{
     orchestration::improvement::register_adoption, orchestration::improvement::register_lesson,
     orchestration::improvement::retrieve_lessons, orchestration::improvement::AdoptedHarness,

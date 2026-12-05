@@ -290,7 +290,7 @@ pub(crate) fn service_context(
     Ok(VerifiedRequestContext::from_verified_claims_with_nonce(
         service.claims().clone(),
         format!("{WATCH_SERVICE}:{watch_id}:{as_of_ms}"),
-        Some(medulla_types::contract::Nonce::minted()),
+        Some(medulla_types_contract::contract::Nonce::minted()),
     ))
 }
 

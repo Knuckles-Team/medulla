@@ -12,7 +12,7 @@ use medulla_index_types::{
     semantic_index::SemanticDigest, semantic_index::SemanticTombstone,
 };
 use medulla_storage::{SEMANTIC_BINDINGS, SEMANTIC_HEADS, SEMANTIC_POINTERS, SEMANTIC_TOMBSTONES};
-use medulla_types::contract::Nonce;
+use medulla_types_contract::contract::Nonce;
 
 use super::batch::MetadataMutation;
 use super::tests::{binding_for_generation, open_store, tmp_dir, BINDING, TENANT};

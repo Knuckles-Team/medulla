@@ -4,11 +4,11 @@
 //! refusal precedes ranking and writes nothing, and the evidence names the
 //! scorer.
 
-use medulla_decision_types::decision::statistical::retrieval::{LearningRecorded, LearningWrite};
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{LearningRecorded, LearningWrite};
 use medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::learn;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::decision_jobs::encode_artifact;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_decision_statistical_types::decision::statistical::distilled::DistilledScorerManifest,
     medulla_decision_statistical_types::decision::statistical::distilled::DistilledUpload,

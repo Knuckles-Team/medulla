@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use medulla_decision_stats_records::decision::adapter::AdapterKernel;
+use medulla_decision_adapter::adapter::AdapterKernel;
 use medulla_graph_core::graph::GraphCore;
 
 use medulla_server_api::state::ServerState;
@@ -24,7 +24,7 @@ impl ServedAdapter {
     /// Decode a checked body for serving under its content `digest`.
     pub fn for_body(
         digest: &str,
-        body: &medulla_decision_types::decision::statistical::retrieval_adapter::QueryAdapterBody,
+        body: &medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::QueryAdapterBody,
     ) -> Result<Self, String> {
         Ok(Self {
             digest: digest.to_string(),

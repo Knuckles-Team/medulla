@@ -12,7 +12,7 @@
 
 use std::collections::BTreeSet;
 
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

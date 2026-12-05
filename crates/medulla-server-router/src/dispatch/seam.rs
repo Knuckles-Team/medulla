@@ -72,7 +72,7 @@ impl DispatchApi for DispatchSeam {
         Result<
             (
                 u64,
-                medulla_types::contract::Digest256,
+                medulla_types_contract::contract::Digest256,
                 medulla_protocol_types::result_contract::cluster::RegisteredServerView,
             ),
             String,
@@ -308,7 +308,7 @@ impl DispatchApi for DispatchSeam {
         &'a self,
         state: &'a Arc<RwLock<ServerState>>,
         verified: VerifiedRequestContext,
-        request: medulla_work_types::native_control::SubmitWorkItemsRequest,
+        request: medulla_work_types_orchestration::native_control::SubmitWorkItemsRequest,
     ) -> SeamFuture<'a, Result<(), String>> {
         Box::pin(submit_repository_enrichment_page(state, verified, request))
     }
@@ -325,7 +325,7 @@ impl DispatchApi for DispatchSeam {
         Result<
             (
                 medulla_compute_assemble::parser::enrichment_snapshot::EligibleSnapshot,
-                medulla_work_types::native_control::EnrichmentBudgetPark,
+                medulla_work_types_orchestration::native_control::EnrichmentBudgetPark,
             ),
             String,
         >,
@@ -407,7 +407,7 @@ impl DispatchApi for DispatchSeam {
 pub async fn submit_repository_enrichment_page(
     state: &Arc<RwLock<ServerState>>,
     verified: VerifiedRequestContext,
-    request: medulla_work_types::native_control::SubmitWorkItemsRequest,
+    request: medulla_work_types_orchestration::native_control::SubmitWorkItemsRequest,
 ) -> Result<(), String> {
     let debit = request
         .enrichment_budget
@@ -468,7 +468,7 @@ pub async fn ensure_internal_global_graph(
         )
         .await;
     }
-    let create_identity = medulla_types::contract::Digest256::framed(
+    let create_identity = medulla_types_contract::contract::Digest256::framed(
         b"eg/internal-graph-lifecycle/v1",
         &[idempotency_key.as_bytes(), graph_name.as_bytes()],
     )?;

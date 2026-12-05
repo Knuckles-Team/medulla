@@ -14,7 +14,7 @@ use medulla_resource::admission::{
     InferenceBudget, ModelCapacityController, Outcome, PriorityClass,
     CONCURRENCY_ABOVE_CELL_CEILING,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use sha2::{Digest, Sha256};
 use {
     medulla_decision_statistical_types::decision::model_capacity::breaker_cooldown_ms,

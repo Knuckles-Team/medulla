@@ -11,7 +11,7 @@
 //! without a new change), and an answer never names an illegal option. The
 //! decision writes nothing.
 
-use medulla_types::refusal_code::RefusalCode;
+use medulla_types_contract::refusal_code::RefusalCode;
 use medulla_work_types::step_verdict::VerificationVerdict;
 use serde::{Deserialize, Serialize};
 

@@ -13,7 +13,7 @@
 
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_graph_core::graph::GraphView;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 use medulla_types::evidence_class::EvidenceClass;
 use {
     medulla_decision_statistical_types::decision::command_config::build_config,

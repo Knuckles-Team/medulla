@@ -15,8 +15,8 @@ use medulla_server_api::state::ServerState;
 use medulla_server_auth::auth::dispatch_test_on_heap;
 use medulla_server_auth::auth::scoped_test_request_on;
 use medulla_server_auth::auth::ScopedTestCaller;
-use medulla_types::contract::{Digest256, ResourceId};
-use medulla_work_types::source_query_approval::{
+use medulla_types_contract::contract::{Digest256, ResourceId};
+use medulla_work_types_orchestration::source_query_approval::{
     ApproveSourceQueryRequest, SOURCE_QUERY_APPROVAL_KIND,
 };
 use tokio::sync::RwLock;
@@ -189,7 +189,7 @@ async fn approval_requires_authority_and_native_commit() {
         "generic-1",
         &["lease:write"],
         Method::IssueControlLease {
-            request: medulla_work_types::control_lease::IssueControlLeaseRequest {
+            request: medulla_work_types_orchestration::control_lease::IssueControlLeaseRequest {
                 tenant: TENANT.into(),
                 lease_id: "generic-approval".into(),
                 kind: SOURCE_QUERY_APPROVAL_KIND.into(),

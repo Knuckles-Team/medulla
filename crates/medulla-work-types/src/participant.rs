@@ -9,7 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_types::contract::{ResourceId, TenantId};
+use medulla_types_contract::contract::{ResourceId, TenantId};
 
 use crate::memory::{identifier, tenant_id, MemoryError};
 

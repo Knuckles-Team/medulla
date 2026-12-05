@@ -87,7 +87,7 @@ pub(super) mod served {
         StatechartStore,
     };
     use medulla_store::belief_statechart::belief_statechart_def;
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
     use medulla_types::evidence_class::EvidenceClass;
     use sha2::{Digest, Sha256};
     use {

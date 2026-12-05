@@ -296,15 +296,15 @@ method_results! {
     // carry a hash, token or sealed secret.
     Identity(Identity) => Json<medulla_identity_core_types::identity::IdentityReply<medulla_identity_core_types::acl::RequestContextClaims>>;
     // EH-560: every write answers the governed change as it now stands.
-    GovernedPropose(GovernedChange / "propose") => Json<medulla_mutation_types::governed_change::GovernedChange>;
-    GovernedApprove(GovernedChange / "approve") => Json<medulla_mutation_types::governed_change::GovernedChange>;
-    GovernedRevoke(GovernedChange / "revoke") => Json<medulla_mutation_types::governed_change::GovernedChange>;
-    GovernedGet(GovernedChange / "get") => Json<Option<medulla_mutation_types::governed_change::GovernedChange>>;
-    GovernedList(GovernedChange / "list") => Json<Vec<medulla_mutation_types::governed_change::GovernedChange>>;
+    GovernedPropose(GovernedChange / "propose") => Json<medulla_mutation_types_harness_metrics::governed_change::GovernedChange>;
+    GovernedApprove(GovernedChange / "approve") => Json<medulla_mutation_types_harness_metrics::governed_change::GovernedChange>;
+    GovernedRevoke(GovernedChange / "revoke") => Json<medulla_mutation_types_harness_metrics::governed_change::GovernedChange>;
+    GovernedGet(GovernedChange / "get") => Json<Option<medulla_mutation_types_harness_metrics::governed_change::GovernedChange>>;
+    GovernedList(GovernedChange / "list") => Json<Vec<medulla_mutation_types_harness_metrics::governed_change::GovernedChange>>;
     // MEDULLA-CONTRACT-R054: the served contract page (descriptors + scopes).
-    DescribeContract(DescribeContract) => Json<medulla_types::contract_catalog::DescribeContractPage>;
+    DescribeContract(DescribeContract) => Json<medulla_types_contract::contract_catalog::DescribeContractPage>;
     // MEDULLA-OBSERVE-R006.1: one page of one runtime-registry section.
-    Introspect(Introspect) => Json<medulla_types::introspect::IntrospectPage>;
+    Introspect(Introspect) => Json<medulla_types_contract::introspect::IntrospectPage>;
     // MEDULLA-OBSERVE-R010.1: folded stacks or one task dump.
-    Profile(Profile) => Json<medulla_types::introspect::ProfileReport>;
+    Profile(Profile) => Json<medulla_types_contract::introspect::ProfileReport>;
 }

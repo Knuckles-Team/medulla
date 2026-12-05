@@ -7,7 +7,7 @@
 //! the caller (the semantic index worker) and passed in; this module never
 //! reads configuration itself.
 
-use medulla_types::contract::ServerErrorCode;
+use medulla_types_contract::contract::ServerErrorCode;
 
 /// How token positions are presented to the encoder for each window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -2,8 +2,8 @@
 // The served `prepare` cases (provenance and stale-revision refusals, replay) need a connector
 // pack harness and are listed under `## wave-4b gaps` in the spec gaps file.
 
-use medulla_source_types::source_ingestion::{fixtures, SourceIngestionRequest};
-use medulla_types::media_tag::{MediaTagValue, TagKind, REFUSALS};
+use medulla_source_types_machine::source_ingestion::{fixtures, SourceIngestionRequest};
+use medulla_types_contract::media_tag::{MediaTagValue, TagKind, REFUSALS};
 use serde_json::json;
 
 fn tag_value() -> MediaTagValue {

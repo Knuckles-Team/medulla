@@ -197,7 +197,7 @@ pub async fn dispatch_served_modality(
     req_id: u64,
     caller: Option<&str>,
     verified_context: &VerifiedRequestContext,
-    op: medulla_types::ServedModalityOp,
+    op: medulla_types_contract::modality::ServedModalityOp,
     authority: medulla_h_ingest_repository::modality::ModalityAuthority,
 ) -> Response {
     dispatch_graph_op_inner(
@@ -280,7 +280,7 @@ mod modality_replay_receipt_tests {
     #[test]
     fn replay_decoder_accepts_single_receipt() {
         let payload = medulla_raft::raft::decode_sanitized_modality_result(
-            medulla_types::ServedModalityKind::Document,
+            medulla_types_contract::modality::ServedModalityKind::Document,
             medulla_raft::raft::SanitizedModalityMutation::Ingest,
             &single_wire(),
         )
@@ -296,7 +296,7 @@ mod modality_replay_receipt_tests {
     #[test]
     fn replay_decoder_accepts_bounded_stream_receipt() {
         let payload = medulla_raft::raft::decode_sanitized_modality_result(
-            medulla_types::ServedModalityKind::Document,
+            medulla_types_contract::modality::ServedModalityKind::Document,
             medulla_raft::raft::SanitizedModalityMutation::IngestStream,
             &stream_wire(),
         )
@@ -316,7 +316,7 @@ mod modality_replay_receipt_tests {
     fn replay_decoder_rejects_wrong_shape_and_oversized_receipts() {
         let wrong_payload = rmp_serde::to_vec_named(&ResultPayload::Bool(true)).unwrap();
         assert!(medulla_raft::raft::decode_sanitized_modality_result(
-            medulla_types::ServedModalityKind::Document,
+            medulla_types_contract::modality::ServedModalityKind::Document,
             medulla_raft::raft::SanitizedModalityMutation::Ingest,
             &wrong_payload,
         )
@@ -325,7 +325,7 @@ mod modality_replay_receipt_tests {
         // A stream operation requires the typed stream result; a single outcome
         // must not be silently reinterpreted as a one-item stream.
         assert!(medulla_raft::raft::decode_sanitized_modality_result(
-            medulla_types::ServedModalityKind::Document,
+            medulla_types_contract::modality::ServedModalityKind::Document,
             medulla_raft::raft::SanitizedModalityMutation::IngestStream,
             &single_wire(),
         )
@@ -339,7 +339,7 @@ mod modality_replay_receipt_tests {
         let oversized = vec![outcome; 65];
         let oversized_wire = encode_modality_replay_wire(&oversized);
         assert!(medulla_raft::raft::decode_sanitized_modality_result(
-            medulla_types::ServedModalityKind::Document,
+            medulla_types_contract::modality::ServedModalityKind::Document,
             medulla_raft::raft::SanitizedModalityMutation::IngestStream,
             &oversized_wire,
         )

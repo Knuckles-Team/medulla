@@ -33,7 +33,7 @@ use medulla_storage::{
     strict_recovery_evidence, BlobOwner, LedgerOnlyOwner, OwnedStoreHandle, OwnerDomain,
     OwnerLayout, PhysicalStoreIdentity, PrivatePayloadIntegrity, ScopeGrantVerifier, StorageKernel,
 };
-use medulla_types::contract::{
+use medulla_types_contract::contract::{
     ActorId, AudienceId, BoundedVec, Digest256, IdempotencyKey, IngressSurface, MethodId,
     MutationDisposition, Nonce, OpaqueId, Operation, PolicyRevision, ProtocolId, PurposeKind,
     ResourceId, SchemaId, ScopeKind, TenantId, UtcUnixNanos,
@@ -43,12 +43,12 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 use {
-    medulla_identity_core_types::authority::AuthorityContext,
-    medulla_identity_core_types::authority::AuthorityScope,
-    medulla_identity_core_types::authority::NonceReplayKey,
-    medulla_identity_core_types::authority::OperationReplayIdentity,
-    medulla_identity_core_types::authority::AUTHORITY_CONTEXT_SCHEMA_V1,
-    medulla_identity_core_types::authority::AUTHORITY_PROTOCOL_V1,
+    medulla_identity_core_types_relations::authority::AuthorityContext,
+    medulla_identity_core_types_relations::authority::AuthorityScope,
+    medulla_identity_core_types_relations::authority::NonceReplayKey,
+    medulla_identity_core_types_relations::authority::OperationReplayIdentity,
+    medulla_identity_core_types_relations::authority::AUTHORITY_CONTEXT_SCHEMA_V1,
+    medulla_identity_core_types_relations::authority::AUTHORITY_PROTOCOL_V1,
 };
 
 /// One `cas_blobs` owner-row key.
@@ -136,7 +136,7 @@ fn operation_envelope(
     identity: &MutationScopeIdentity,
     batch_id: &str,
 ) -> medulla_protocol_types::mutation_batch::MutationEnvelope {
-    let method = medulla_types::contract::MethodId::new(
+    let method = medulla_types_contract::contract::MethodId::new(
         medulla_protocol_types::mutation_batch::BATCH_COMPILED_METHODS,
     )
     .unwrap();
@@ -147,15 +147,15 @@ fn operation_envelope(
             serving_principal: PRINCIPAL,
             request_id: 1,
             idempotency_key: &format!("retry-{batch_id}"),
-            nonce: medulla_types::contract::Nonce::minted(),
+            nonce: medulla_types_contract::contract::Nonce::minted(),
             now_ms: 1,
         },
         medulla_protocol_types::mutation_batch::CompiledOperation {
             method_schema_id: medulla_protocol_types::mutation_batch::method_schema_id(&method)
                 .unwrap(),
             method,
-            method_schema_digest: medulla_types::contract::Digest256::from_bytes([1_u8; 32]),
-            canonical_payload_digest: medulla_types::contract::Digest256::from_bytes([2_u8; 32]),
+            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]),
+            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes([2_u8; 32]),
         },
     )
     .unwrap()
@@ -172,7 +172,7 @@ fn retry_of(batch: &MutationBatch) -> MutationBatch {
     let mut retried = batch.clone();
     retried.envelope = operation_envelope(&retried.identity, &retried.batch_id);
     retried
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("a retried fixture batch reseals its envelope");
     retried
 }
@@ -219,7 +219,7 @@ fn batch(identity: MutationScopeIdentity, batch_id: &str) -> MutationBatch {
         created_at_ms: 1,
     };
     batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("a fixture batch reseals its envelope over its final body");
     batch
 }
@@ -247,7 +247,7 @@ fn recovery_batch(identity: MutationScopeIdentity, batch_id: &str) -> (MutationB
         query: format!("sha256:{digest}"),
     };
     batch
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("a fixture batch reseals its envelope over its final body");
     (batch, format!("sealed:{digest}").into_bytes())
 }

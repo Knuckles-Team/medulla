@@ -348,7 +348,7 @@ reviewed_on = "2026-09-25"
 reason = """This maps UQL feature gates to their advertised names. The modality function renders validation error prose. The feature identifier contract has no shared enum or consumer with modality-row errors."""
 
 [[pair]]
-left_file = "crates/medulla-agent-types/src/agent_graph.rs"
+left_file = "crates/medulla-agent-types-agent-graph/src/agent_graph.rs"
 left_name = "as_draft"
 left_digest = "sha256:d153861fdf37f4a46f64b9065fb87c504c4443c70baa9320ce5b2839eef663c2"
 right_file = "crates/medulla-agent-types/src/agent_library.rs"
@@ -358,7 +358,7 @@ reviewed_on = "2026-09-25"
 reason = """These RF-ADR-008 record-to-draft accessors copy different field sets from AgentGraph and AgentLibraryEntry respectively. The draft types and validation contracts are separate; a generic builder would erase compile-time schema checks for each layer."""
 
 [[pair]]
-left_file = "crates/medulla-decision-types/src/decision/statistical/retrieval.rs"
+left_file = "crates/medulla-decision-types-decision-fixtures/src/decision/statistical/retrieval.rs"
 left_name = "class"
 left_digest = "sha256:87a35bdd9d628c3a98e11fdd1d7c6f930c9b1a014156b15902d915b6e2704ef3"
 right_file = "crates/medulla-h-decide/src/decide/stat_decide.rs"
@@ -368,7 +368,7 @@ reviewed_on = "2026-09-25"
 reason = """This classifies statistical log operations as write or governance for admission. The served handler classifies decision outcomes as abstention or statistical resolution. Matching three grouped enum variants is a shape coincidence across unrelated security and result types."""
 
 [[pair]]
-left_file = "crates/medulla-result-types/src/freshness.rs"
+left_file = "crates/medulla-result-freshness/src/freshness.rs"
 left_name = "parse"
 left_digest = "sha256:b8d0c51efe5db8fa3566eb25ab9df8a09eb09d882ca4a27db69c2710de9632bb"
 right_file = "crates/medulla-catalog-types/src/fleet_catalog/vocabulary.rs"

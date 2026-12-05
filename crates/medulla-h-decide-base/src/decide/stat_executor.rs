@@ -28,7 +28,7 @@ use medulla_decision_stats_records::decision::candidate::CandidateView;
 use medulla_decision_types::decision::record::AbstainReason;
 use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
 use medulla_decision_types::decision::statistical::CandidatePool;
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::decision::statistical::keyed::decision_seed,
     medulla_decision_policy_types::decision::statistical::keyed::exploration_key,
@@ -74,7 +74,7 @@ pub struct ExecutionContext<'a> {
     /// The composed schema digest of the graph the question reads, for the
     /// type-registry comparison of a skill binding (MEDULLA-REPO-INGEST-R002.1.3);
     /// `None` skips only that comparison.
-    pub type_digest: Option<medulla_types::contract::Digest256>,
+    pub type_digest: Option<medulla_types_contract::contract::Digest256>,
     /// The item catalog an `item_recommendation` question ranks, read by the
     /// serving path from the graph its request names under the caller's access
     /// (MEDULLA-DECISION-ENGINE-R175.3); `None` for every other kind.

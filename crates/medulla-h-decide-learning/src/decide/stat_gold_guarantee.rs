@@ -13,10 +13,10 @@
 use medulla_decision_program_types::decision::knob_families::resolve_entity as knobs;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_stats::decision::evaluate::seal_receipt;
-use medulla_decision_types::decision::jobs::{
+use medulla_decision_types_decision_fixtures::decision::jobs::{
     DecisionEvalReceipt, GoldGuarantee, GoldGuaranteeEvidence,
 };
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::DecisionPolicy,
     medulla_decision_statistical_types::decision::UnitRationalWire,

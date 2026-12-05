@@ -14,6 +14,7 @@ name = "medulla_decision_policy_types"
 path = "src/lib.rs"
 
 [dependencies]
+medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
 medulla-query-types = { path = "../medulla-query-types" }
 serde = { version = "1.0", features = ["derive", "rc"] }
@@ -29,12 +30,13 @@ medulla-agent-types = { path = "../medulla-agent-types" }
 medulla-source-types = { path = "../medulla-source-types" }
 
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
+medulla-decision-knowledge-flag = { path = "../medulla-decision-knowledge-flag" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
 wire-contract = ["query", "medulla-types/wire-contract", "medulla-query-types/wire-contract", "medulla-agent-types/wire-contract", "medulla-decision-statistical-types/wire-contract"]
 wire-complete = ["wire-contract", "medulla-query-types/wire-complete", "medulla-agent-types/wire-complete", "medulla-decision-statistical-types/wire-complete"]
-contract-schema = ["dep:schemars", "medulla-types/contract-schema", "medulla-query-types/contract-schema", "medulla-agent-types/contract-schema", "medulla-source-types/contract-schema", "medulla-decision-statistical-types/contract-schema"]
+contract-schema = ["dep:schemars", "medulla-types/contract-schema", "medulla-query-types/contract-schema", "medulla-agent-types/contract-schema", "medulla-source-types/contract-schema", "medulla-decision-statistical-types/contract-schema", "medulla-decision-knowledge-flag/contract-schema"]
 query = ["medulla-types/query", "medulla-query-types/query", "medulla-decision-statistical-types/query"]
 test-support = ["medulla-types/test-support", "medulla-query-types/test-support", "medulla-agent-types/test-support", "medulla-source-types/test-support", "medulla-decision-statistical-types/test-support"]
 

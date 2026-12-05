@@ -137,7 +137,7 @@ fn with_node_counts(
         }
         term.node_count = Some(count);
     }
-    view.terms = medulla_types::contract::BoundedVec::new(terms)?;
+    view.terms = medulla_types_contract::contract::BoundedVec::new(terms)?;
     Ok(view)
 }
 
@@ -182,7 +182,7 @@ fn classes_page(
         graph: graph_name.to_string(),
         composed_digest: sources.composed_digest().to_hex(),
         total_terms,
-        terms: medulla_types::contract::BoundedVec::new(page)?,
+        terms: medulla_types_contract::contract::BoundedVec::new(page)?,
         interfaces: interface_reports(&model)?,
         next_cursor,
     })
