@@ -130,7 +130,7 @@ pub async fn handle_schema_context(
         .iter()
         .map(|column| format!("{}.{}", answer.table, column.name))
         .collect();
-    match super::column_lineage::downstream_of(ctx, &columns) {
+    match medulla_h_query_read_explain_handlers::query::column_lineage::downstream_of(ctx, &columns) {
         Ok(reached) if reached.is_empty() => {
             answer.change_impact = "no downstream column reads this table".to_string();
         }

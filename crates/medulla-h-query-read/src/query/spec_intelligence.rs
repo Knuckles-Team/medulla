@@ -11,7 +11,7 @@
 //! * shape violations: each requirement row and its row-level edges are rendered to Turtle and
 //!   checked against the `sdd-row-shapes` source with the one SHACL validator.
 
-use super::code_map::{out_edges, text};
+use medulla_h_query_read_explain_handlers::query::code_map::{out_edges, text};
 use super::*;
 
 use std::collections::{BTreeMap, BTreeSet};

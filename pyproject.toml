@@ -491,6 +491,7 @@ units = [
   "medulla-h-packs",
   "medulla-h-query",
   "medulla-h-query-read",
+  "medulla-h-query-read-explain-handlers",
   "medulla-h-retrieve",
   "medulla-h-sparql",
   "medulla-h-txn",

@@ -147,6 +147,7 @@ obs = ["medulla-server-api/obs", "query", "redb", "server", "text", "tsdb", "med
 promql = ["dep:medulla-tsdb", "medulla-tsdb/promql", "medulla-persistence/promql", "medulla-server-api/promql", "obs", "query", "redb", "server", "text", "tsdb", "medulla-h-query-read/promql"]
 traces = ["dep:medulla-tsdb", "medulla-tsdb/traces", "medulla-persistence/traces", "medulla-server-api/traces", "obs", "query", "redb", "server", "text", "tsdb", "medulla-h-query-read/traces"]
 
+medulla-h-query-read-explain-handlers = { path = "../medulla-h-query-read-explain-handlers" }
 [dev-dependencies]
 medulla-plan-uql = { path = "../medulla-plan-uql", features = ["query"] }
 medulla-sql = { path = "../medulla-sql" }

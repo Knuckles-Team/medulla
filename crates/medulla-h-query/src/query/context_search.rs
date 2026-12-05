@@ -15,7 +15,7 @@ use medulla_agent_types::agent_component::AgentComponentEntry;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
-use medulla_h_query_read::query::segment_filter::ReadScope;
+use medulla_h_query_read_explain_handlers::query::segment_filter::ReadScope;
 use medulla_h_query_read::query::sql_read::sql_read_snapshot;
 use medulla_protocol_types::result_contract::query::RetrievalContextSearch;
 use {

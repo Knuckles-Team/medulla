@@ -127,11 +127,11 @@ async fn dispatch_query_family(
         }
         // MEDULLA-ORCH-VOCAB-R820.1: cost, tokens and solved count per run group.
         Method::RunMetrics { request } => {
-            return Ok(medulla_h_query_read::query::run_metrics::handle_run_metrics(hctx, *request))
+            return Ok(medulla_h_query_read_explain_handlers::query::run_metrics::handle_run_metrics(hctx, *request))
         }
         // MEDULLA-ORCH-VOCAB-R820.3: the engine's usage query limit, read from its knobs.
         Method::UsageLiveLimits => {
-            return Ok(medulla_h_query_read::query::run_metrics::handle_usage_live_limits(hctx))
+            return Ok(medulla_h_query_read_explain_handlers::query::run_metrics::handle_usage_live_limits(hctx))
         }
         // MEDULLA-INGEST-WORKER-R003.21: the stored body text of one node at a revision.
         Method::NodeBody { request } => {
@@ -142,7 +142,7 @@ async fn dispatch_query_family(
         // MEDULLA-ORCH-VOCAB-R009.100: one page of the records correlated to a root run.
         Method::RunTraceExport { request } => {
             return Ok(
-                medulla_h_query_read::query::run_trace_export::handle_run_trace_export(
+                medulla_h_query_read_explain_handlers::query::run_trace_export::handle_run_trace_export(
                     hctx, *request,
                 ),
             )
@@ -194,7 +194,7 @@ async fn dispatch_query_family(
     let method = match method {
         Method::EncodedDocumentSearch { request } => {
             return Ok(
-                medulla_h_query_read::query::document_encoding::handle_encoded_search(
+                medulla_h_query_read_explain_handlers::query::document_encoding::handle_encoded_search(
                     hctx, *request,
                 ),
             )
@@ -206,7 +206,7 @@ async fn dispatch_query_family(
     let method = match method {
         Method::ProjectionRead { request } => {
             return Ok(
-                medulla_h_query_read::query::projection::handle_projection_read(hctx, *request),
+                medulla_h_query_read_explain_handlers::query::projection::handle_projection_read(hctx, *request),
             )
         }
         other => other,
@@ -387,7 +387,7 @@ async fn run_sql_query(ctx: &QueryHandlerCtx<'_>, method: Method) -> Result<Resp
                 .await);
             }
             if let Some(query) = code_map {
-                return Ok(medulla_h_query_read::query::code_map::serve(ctx, &plan, &query).await);
+                return Ok(medulla_h_query_read_explain_handlers::query::code_map::serve(ctx, &plan, &query).await);
             }
             handle_unified_query(
                 ctx,
@@ -410,7 +410,7 @@ async fn run_sql_query(ctx: &QueryHandlerCtx<'_>, method: Method) -> Result<Resp
         Method::SchemaProjections { op } => handle_schema_projections(ctx, op),
         // MEDULLA-UNIFIED-DATA-PLANE-R030.3: approving one entity link writes its owl:sameAs edge.
         Method::ApproveEntityLink { left, right } => Ok(
-            medulla_h_query_read::query::entity_link::handle_approve(ctx, left, right),
+            medulla_h_query_read_explain_handlers::query::entity_link::handle_approve(ctx, left, right),
         ),
         // MEDULLA-FEDERATED-QUERY-R708.3: stored, versioned queries.
         other @ (Method::StoredQueryPut { .. }
@@ -429,7 +429,7 @@ async fn run_sql_query(ctx: &QueryHandlerCtx<'_>, method: Method) -> Result<Resp
             text,
             policy,
         } => Ok(
-            medulla_h_query_read::query::document_encoding::handle_encode_document(
+            medulla_h_query_read_explain_handlers::query::document_encoding::handle_encode_document(
                 ctx,
                 document_id,
                 token_ids,
