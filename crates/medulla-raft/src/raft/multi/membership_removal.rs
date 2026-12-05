@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 
 use openraft::async_runtime::watch::WatchReceiver;
 
-use super::super::membership_shrink::{
+use medulla_raft_store::raft::membership_shrink::{
     MembershipShrinkEvidence, MembershipShrinkJournal, MembershipShrinkPhase,
 };
 use super::{GroupId, MedullaRaft, MultiRaft, NodeId};

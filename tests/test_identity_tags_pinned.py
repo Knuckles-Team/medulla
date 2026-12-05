@@ -207,7 +207,7 @@ PINNED_TAGS: tuple[tuple[str, str, str], ...] = (
         "medulla-engine/raft-transport-key/v1\\0",
     ),
     (
-        "crates/medulla-raft/src/raft/membership_shrink.rs",
+        "crates/medulla-raft-store/src/raft/membership_shrink.rs",
         "epistemic-graph/membership-shrink/v1\\0",
         "medulla/membership-shrink/v1\\0",
     ),

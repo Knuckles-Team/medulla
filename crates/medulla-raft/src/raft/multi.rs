@@ -39,7 +39,7 @@ use openraft::BasicNode;
 use openraft::Config;
 use tokio::sync::RwLock;
 
-use super::membership_shrink::MembershipShrinkJournal;
+use medulla_raft_store::raft::membership_shrink::MembershipShrinkJournal;
 use super::network::{self, RaftFrame, RaftFrameReply};
 use super::placement::{self, PlacementCatalog, PlacementRoute};
 use super::store::MedullaStore;
