@@ -19,7 +19,7 @@ use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;
 
 /// The service actor the pass runs under.
-pub const RECONCILE_ACTOR: &str = "engine:commons-reconcile";
+pub const RECONCILE_ACTOR: &str = medulla_server_api::service_grant::COMMONS_RECONCILE_SERVICE;
 
 /// The graph that holds the commons copies.
 const COMMONS_GRAPH: &str = "__commons__";

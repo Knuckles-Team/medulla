@@ -22,7 +22,7 @@ const PASSWORD: &str = "correct horse battery staple";
 const SESSION: &str = "sess-0123456789abcdefghijklmnopqrstuv";
 
 use super::super::test_support::{
-    bootstrapped_state as state, durable_provisioned_state, provisioned_state, send as send_method,
+    bootstrapped_state as state, durable_provisioned_state, send as send_method,
     state as unbootstrapped_state, verified,
 };
 

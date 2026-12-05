@@ -850,6 +850,13 @@ pub fn open_isolation_layer(
         info!(
             "Identity policy is empty: only a signer-backed current-envelope System identity bootstrap is admitted"
         );
+    } else if let Err(error) =
+        medulla_server_api::service_grant::ensure_engine_service_identities(&mut isolation)
+    {
+        exit_with(
+            format_args!("could not register the engine service identities: {error}"),
+            1,
+        );
     }
     isolation
 }

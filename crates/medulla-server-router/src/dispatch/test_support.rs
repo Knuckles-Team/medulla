@@ -146,6 +146,10 @@ fn provisioned_layer(
             roles: Vec::new(),
         })
         .expect("a fresh layer bootstraps its System identity");
+    // Boot registers the engine's own service identities once the bootstrap has consumed an
+    // empty policy; this runs the same function.
+    medulla_server_api::service_grant::ensure_engine_service_identities(&mut layer)
+        .expect("the engine service identities register");
     layer.add_role(Role::new("shared-graph-member".to_string()));
     for action in [RbacAction::Read, RbacAction::Write] {
         layer.add_grant(Grant {
