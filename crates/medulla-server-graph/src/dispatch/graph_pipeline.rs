@@ -744,10 +744,11 @@ mod eg318_dispatch_tests {
         }
     }
 
-    /// CONCEPT:MEDULLA-KG.memory.medulla-batch-decay-caller/MEDULLA-221 — Consolidate over the wire returns the deterministic
-    /// semantic node id.
+    /// CONCEPT:MEDULLA-KG.memory.medulla-batch-decay-caller/MEDULLA-221 — Consolidate over the wire is gated on an admit
+    /// receipt and refuses without one.
+    // spec: MEDULLA-DECISION-ENGINE-R141.104
     #[tokio::test(flavor = "multi_thread")]
-    async fn eg318_consolidate_returns_semantic_id() {
+    async fn eg318_consolidate_without_a_receipt_is_refused() {
         // Reads the ambient encryption env at its durable open, so the env must hold
         // still for this whole body. READ guard: it excludes only a key MUTATOR, never
         // another opener. See `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
@@ -778,10 +779,18 @@ mod eg318_dispatch_tests {
             ),
         )
         .await;
-        match r.result {
-            Some(ResultPayload::String(s)) => assert!(s.starts_with("semantic:")),
-            other => panic!("Consolidate: {:?} / {:?}", other, r.error),
-        }
+        // A consolidation commits only under a current admit receipt (MEDULLA-DECISION-ENGINE-R141.104):
+        // with none named the wire answer is the refusal and no semantic node exists. The
+        // admitted path, which returns the deterministic semantic id, is proved beside the gate
+        // in `consolidate_requires_a_current_admit_receipt`.
+        assert!(r.result.is_none(), "an ungated consolidation committed: {:?}", r.result);
+        assert!(
+            r.error
+                .as_deref()
+                .is_some_and(|error| error.starts_with("MEMORY_RECEIPT_REQUIRED")),
+            "{:?}",
+            r.error
+        );
     }
 
     /// CONCEPT:MEDULLA-KG.memory.medulla-batch-decay-caller/MEDULLA-222 — Maintain (decay + evict) over the wire returns the
@@ -823,7 +832,8 @@ mod eg318_dispatch_tests {
             Some(ResultPayload::Raw(b)) => b,
             other => panic!("Maintain: {:?} / {:?}", other, r.error),
         };
-        let (_decayed, pruned): (usize, Vec<String>) = rmp_serde::from_slice(&raw).unwrap();
+        let (_decayed, pruned, _live_referenced, _held): (usize, Vec<String>, Vec<String>, Vec<String>) =
+            rmp_serde::from_slice(&raw).unwrap();
         assert_eq!(pruned, vec!["low"]);
     }
 
