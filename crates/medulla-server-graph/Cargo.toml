@@ -29,11 +29,11 @@ medulla-enrich = { path = "../medulla-enrich" }
 medulla-h-compute = { path = "../medulla-h-compute" }
 medulla-h-graph = { path = "../medulla-h-graph" }
 medulla-h-graph-gateway = { path = "../medulla-h-graph-gateway" }
-medulla-h-ingest = { path = "../medulla-h-ingest" }
+medulla-h-ingest = { path = "../medulla-h-ingest", features = ["blob"] }
 medulla-h-ingest-repository = { path = "../medulla-h-ingest-repository" }
 medulla-h-ingest-source = { path = "../medulla-h-ingest-source" }
 medulla-h-jobs = { path = "../medulla-h-jobs" }
-medulla-h-query = { path = "../medulla-h-query" }
+medulla-h-query = { path = "../medulla-h-query", features = ["query"] }
 medulla-h-query-read = { path = "../medulla-h-query-read" }
 medulla-h-txn = { path = "../medulla-h-txn" }
 medulla-kernel = { path = "../medulla-kernel" }

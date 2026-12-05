@@ -9,7 +9,7 @@
 //! progress and the moved head.
 
 use super::batch::{
-    binding_subject, mutation_row, operation_batch_id, require_attribution, MetadataMutation,
+    MetadataMutation, binding_subject, mutation_row, operation_batch_id, require_attribution,
 };
 use super::persist::{put_bytes_once, replace_bytes};
 use super::reconciliation::{compare_source_revision, validate_sql_source_revision};
@@ -19,9 +19,9 @@ use super::stage::{
     stage_receipt_index_key,
 };
 use super::{
-    corrupt, ensure, is_stage_intent_topic, kernel_error, refused, semantic_contract_error,
-    OperationAttribution, SemanticCodeError, SemanticCodeStore, SemanticMutationReceipt,
-    SEMANTIC_BINDING_CREATED_TOPIC,
+    OperationAttribution, SEMANTIC_BINDING_CREATED_TOPIC, SemanticCodeError, SemanticCodeStore,
+    SemanticMutationReceipt, corrupt, ensure, is_stage_intent_topic, kernel_error, refused,
+    semantic_contract_error,
 };
 use medulla_index_types::semantic_index::{SemanticSourceKind, SemanticSourceRevision};
 use medulla_index_types::{
@@ -34,8 +34,8 @@ use medulla_index_types::{
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_storage::{
-    SemanticIndexOwner, SEMANTIC_BINDINGS, SEMANTIC_HEADS, SEMANTIC_SOURCE_PROGRESS,
-    SEMANTIC_STAGES,
+    SEMANTIC_BINDINGS, SEMANTIC_HEADS, SEMANTIC_SOURCE_PROGRESS, SEMANTIC_STAGES,
+    SemanticIndexOwner,
 };
 use medulla_transaction::{AdmittedMutation, AdmittedOwnerWrite};
 use std::cmp::Ordering;
@@ -347,6 +347,154 @@ impl SemanticCodeStore {
             .insert(owner, proof.replacement.generation)
             .map_err(kernel_error)?;
         Ok(())
+    }
+}
+
+impl SemanticCodeStore {
+    /// Pin an unbuilt generation to the source revision observed at S1 admission
+    /// (MEDULLA-FEDERATED-QUERY-R756.2). A graph-sourced binding is authored before any of its
+    /// source exists, so its head names the revision of the authoring instant; the first
+    /// admission observes a newer epoch of the same authority. The replacement is the next
+    /// generation at that revision, installed as the head exactly as a refresh installs one,
+    /// but with no predecessor to supersede: the replaced generation is `Pending`, so it
+    /// has no progress, no pointer and no stage. A `Live` head is refreshed, never rebased.
+    pub(crate) fn rebase_pending_binding_operation(
+        &self,
+        expected_generation: u64,
+        replacement: &SemanticBinding,
+        now_ms: u64,
+        attribution: OperationAttribution<'_>,
+    ) -> Result<SemanticMutationReceipt, SemanticCodeError> {
+        let OperationAttribution {
+            actor,
+            idempotency_key,
+            nonce,
+        } = attribution;
+        require_attribution(
+            actor,
+            idempotency_key,
+            "semantic rebase requires verified actor and idempotency key",
+        )?;
+        replacement.validate().map_err(semantic_contract_error)?;
+        let replayed = self.door.replay_operation_if_recorded(
+            actor,
+            idempotency_key,
+            nonce,
+            now_ms,
+            |batch| {
+                let event = batch
+                    .outbox
+                    .first()
+                    .ok_or_else(|| corrupt("semantic rebase replay batch has no binding event"))?;
+                let existing: SemanticBinding = decode(&event.payload)?;
+                ensure(
+                    existing == *replacement,
+                    "semantic rebase idempotency key names different content",
+                )
+            },
+        )?;
+        if let Some(receipt) = replayed {
+            return Ok(receipt);
+        }
+        let current = self
+            .read_binding()?
+            .ok_or_else(|| refused("semantic rebase has no durable binding"))?;
+        if (current.generation, current.durable_state)
+            != (expected_generation, SemanticBindingState::Pending)
+        {
+            return Err(refused(
+                "semantic rebase requires the expected pending generation",
+            ));
+        }
+        if replacement.durable_state != SemanticBindingState::Pending
+            || replacement.generation != current.generation.saturating_add(1)
+            || replacement.tenant_id != current.tenant_id
+            || replacement.binding_id != current.binding_id
+            || refresh_changes_authority(&current, replacement)
+        {
+            return Err(refused(
+                "semantic rebase changed an immutable binding authority",
+            ));
+        }
+        validate_sql_source_revision(&replacement.source_revision)?;
+        ensure_newer_source_revision(&current.source_revision, &replacement.source_revision)?;
+        let (payload, mutation_digest) = rebase_admission(replacement)?;
+        let outbox = vec![rebase_event(replacement, payload.clone(), actor)];
+        let batch_id = operation_batch_id(idempotency_key);
+        let subject = binding_subject(replacement.binding_digest);
+        self.commit_operation(
+            MetadataMutation {
+                batch_id: &batch_id,
+                event_type: "semantic_binding_rebased",
+                subject: &subject,
+                mutation_digest,
+            },
+            outbox,
+            now_ms,
+            OperationAttribution {
+                actor,
+                idempotency_key,
+                nonce,
+            },
+            |write, rows| {
+                let head = self
+                    .read_binding_in_write(write)?
+                    .ok_or_else(|| refused("semantic rebase head disappeared during admission"))?;
+                if head != current {
+                    return Err(refused("semantic rebase head changed during admission"));
+                }
+                let owner = (self.tenant.as_str(), self.binding.as_str());
+                put_bytes_once(
+                    &mut rows.open_table(SEMANTIC_BINDINGS).map_err(kernel_error)?,
+                    (owner.0, owner.1, replacement.generation),
+                    &payload,
+                )?;
+                rows.open_table(SEMANTIC_HEADS)
+                    .map_err(kernel_error)?
+                    .insert(owner, replacement.generation)
+                    .map_err(kernel_error)?;
+                Ok(())
+            },
+        )
+    }
+}
+
+fn rebase_admission(
+    replacement: &SemanticBinding,
+) -> Result<(Vec<u8>, SemanticDigest), SemanticCodeError> {
+    let payload = encode(replacement)?;
+    let (_, digest) = mutation_row(&SemanticIndexMutation::StoreBinding {
+        binding: Box::new(replacement.clone()),
+    })?;
+    Ok((payload, digest))
+}
+
+fn rebase_event(
+    replacement: &SemanticBinding,
+    payload: Vec<u8>,
+    actor: &str,
+) -> MutationOutboxIntent {
+    MutationOutboxIntent {
+        topic: SEMANTIC_BINDING_CREATED_TOPIC.to_string(),
+        key: format!("{}:{}", replacement.binding_id, replacement.generation),
+        payload,
+        headers: BTreeMap::from([
+            (
+                "schema".to_string(),
+                medulla_index_types::semantic_index::SEMANTIC_BINDING_SCHEMA.to_string(),
+            ),
+            ("actor".to_string(), actor.to_string()),
+            ("binding_id".to_string(), replacement.binding_id.clone()),
+            (
+                "binding_digest".to_string(),
+                replacement.binding_digest.to_string(),
+            ),
+            ("generation".to_string(), replacement.generation.to_string()),
+            (
+                "source_revision".to_string(),
+                replacement.source_revision.clone(),
+            ),
+        ]),
     }
 }
 

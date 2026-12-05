@@ -58,11 +58,13 @@ pub mod stat_executor;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_generation;
+#[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_harness_adoption;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_harness_contrast;
+#[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_lifecycle_record;
 #[cfg(feature = "decide")]
@@ -74,13 +76,16 @@ pub mod stat_log;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_log_reader;
+#[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_model_capacity;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_pointer;
+#[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_promotion;
+#[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_proposals;
 #[cfg(feature = "decide")]
@@ -94,6 +99,7 @@ pub mod stat_review;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_skill_ablation;
+#[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_skill_tier;
 // MEDULLA-DECISION-ENGINE-R001.100.2: the served safety bound stage.
@@ -168,8 +174,24 @@ pub mod capacity_premise;
 pub mod topology_read;
 #[cfg(feature = "decide")]
 mod topology_schema;
+#[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod triage_read;
 
-#[cfg(feature = "statechart")]
+#[cfg(all(feature = "statechart", feature = "decide"))]
 pub use stat_proposals::handle_revision_proposal_list;
+
+/// A build without the Decide layer refuses by name.
+#[cfg(all(feature = "statechart", not(feature = "decide")))]
+pub async fn handle_revision_proposal_list(
+    _state: &SharedState,
+    req_id: u64,
+    _graph: &str,
+    _verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    _request: medulla_decision_outcome_types::decision::revision_list::RevisionProposalListRequest,
+) -> medulla_protocol_types::protocol::Response {
+    medulla_protocol_types::protocol::Response::err(
+        req_id,
+        "RevisionProposalList requires the `decide` feature",
+    )
+}

@@ -21,6 +21,22 @@ use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(all(feature = "raft", feature = "jobs"))]
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
+/// What a feature-gated seam item answers when the installed implementation was built without
+/// that feature: every gated item has a default, so an implementation compiles under any
+/// feature set its crate is built with.
+#[cfg(any(
+    feature = "federation-search",
+    feature = "nl-query",
+    feature = "amqp-wire",
+    feature = "mqtt-wire",
+    feature = "stomp-wire",
+    feature = "mssql-wire",
+    feature = "redis-wire",
+    all(feature = "ast", feature = "redb", feature = "blob"),
+))]
+const SEAM_ITEM_NOT_SERVED: &str =
+    "UNAVAILABLE: this seam item is not compiled into the installed implementation";
+
 /// Refusal a seam implementation without the Raft handlers answers with: the trait is built with
 /// `raft` by a dependency whose own `raft` feature is off.
 #[cfg(feature = "raft")]
@@ -142,9 +158,12 @@ pub trait DispatchApi: Send + Sync {
     #[cfg(any(feature = "federation-search", feature = "nl-query"))]
     fn dispatch_authenticated_local_query<'a>(
         &'a self,
-        state: &'a Arc<RwLock<ServerState>>,
+        _state: &'a Arc<RwLock<ServerState>>,
         req: Request,
-    ) -> SeamFuture<'a, Response>;
+    ) -> SeamFuture<'a, Response> {
+        let id = req.id;
+        Box::pin(async move { Response::err(id, SEAM_ITEM_NOT_SERVED.to_string()) })
+    }
 
     /// Dispatch a request on behalf of an authenticated auxiliary broker actor.
     #[cfg(any(
@@ -156,19 +175,25 @@ pub trait DispatchApi: Send + Sync {
     ))]
     fn dispatch_authenticated_broker_actor<'a>(
         &'a self,
-        state: &'a Arc<RwLock<ServerState>>,
+        _state: &'a Arc<RwLock<ServerState>>,
         req: Request,
-        actor_ref: &'a str,
-    ) -> SeamFuture<'a, Response>;
+        _actor_ref: &'a str,
+    ) -> SeamFuture<'a, Response> {
+        let id = req.id;
+        Box::pin(async move { Response::err(id, SEAM_ITEM_NOT_SERVED.to_string()) })
+    }
 
     /// Dispatch a request on behalf of an authenticated RESP session actor.
     #[cfg(feature = "redis-wire")]
     fn dispatch_authenticated_resp_actor<'a>(
         &'a self,
-        state: &'a Arc<RwLock<ServerState>>,
+        _state: &'a Arc<RwLock<ServerState>>,
         req: Request,
-        actor_ref: &'a str,
-    ) -> SeamFuture<'a, Response>;
+        _actor_ref: &'a str,
+    ) -> SeamFuture<'a, Response> {
+        let id = req.id;
+        Box::pin(async move { Response::err(id, SEAM_ITEM_NOT_SERVED.to_string()) })
+    }
 
     /// Propose a native mutation through the graph's Raft group.
     #[cfg(feature = "raft")]
@@ -400,13 +425,15 @@ pub trait DispatchApi: Send + Sync {
     #[cfg(all(feature = "ast", feature = "redb", feature = "blob"))]
     fn drain_repository_enrichment_once<'a>(
         &'a self,
-        persistence: &'a dyn crate::api::persistence::PersistenceBackend,
-        graph_fname: &'a str,
-        store: crate::state::ErasedHandle,
-        authority_for_page: PageAuthorityFn,
-        submit: PageSubmitFn,
-        park_source: PageParkFn,
-    ) -> SeamFuture<'a, Result<DrainOutcome, String>>;
+        _persistence: &'a dyn crate::api::persistence::PersistenceBackend,
+        _graph_fname: &'a str,
+        _store: crate::state::ErasedHandle,
+        _authority_for_page: PageAuthorityFn,
+        _submit: PageSubmitFn,
+        _park_source: PageParkFn,
+    ) -> SeamFuture<'a, Result<DrainOutcome, String>> {
+        Box::pin(async { Err(SEAM_ITEM_NOT_SERVED.to_string()) })
+    }
 }
 
 const NOT_INSTALLED: &str = "dispatch seam is not installed";

@@ -362,11 +362,11 @@ impl UqlMetering {
 }
 
 /// MEDULLA-FEDERATED-QUERY-R078.3: the caller scope a served statement's plan
-/// must carry into execution. The tenant is the graph the statement is served
-/// on — the cross-tenant chokepoint has already established the caller's
-/// authority over it; the clearance labels are the verified carrier's scopes.
-/// `verified` reflects whether a verified carrier actually exists (refusing an
-/// unverified scope is R078.4's).
+/// must carry into execution. The tenant is the verified carrier's tenant scope, the one
+/// canonical tenant identity; the graph name is a storage address and never carries
+/// authorization. The clearance labels are the verified carrier's scopes. `verified`
+/// reflects whether a verified carrier actually exists (refusing an unverified scope is
+/// R078.4's, and without a carrier the graph name only fills the unverified placeholder).
 #[cfg(feature = "query")]
 fn served_plan_scope(
     ctx: &QueryHandlerCtx<'_>,
@@ -377,12 +377,12 @@ fn served_plan_scope(
     let clearance_labels = carrier
         .map(|carrier| carrier.scopes().to_vec())
         .unwrap_or_default();
-    medulla_table_scope::plan_scope::PlanScope::new(
-        ctx.graph_name,
-        clearance_labels,
-        carrier.is_some(),
-    )
-    .map_err(|error| error.to_string())
+    let tenant = carrier.map_or_else(
+        || ctx.graph_name.to_owned(),
+        |carrier| carrier.tenant_scope().to_owned(),
+    );
+    medulla_table_scope::plan_scope::PlanScope::new(tenant, clearance_labels, carrier.is_some())
+        .map_err(|error| error.to_string())
 }
 
 /// MEDULLA-FEDERATED-QUERY-R078.3: inject the closed scope predicate set into

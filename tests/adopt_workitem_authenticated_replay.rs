@@ -1512,6 +1512,7 @@ async fn run_admission_owner_read_survives_native_changes_and_restart() {
     let Method::SubmitWorkItem { request: original } = run_submit_method() else {
         unreachable!()
     };
+    let original = *original;
     let admitted: SubmitWorkItemResult = decode_raw(
         &test_support::dispatch(
             &state,
@@ -1617,7 +1618,9 @@ async fn assert_original_admission_reads(
         state,
         signed_run_request(
             905,
-            Method::SubmitWorkItem { request: refreshed },
+            Method::SubmitWorkItem {
+                request: Box::new(refreshed),
+            },
             "recover-admission",
         ),
     )
@@ -1697,6 +1700,7 @@ async fn run_admission_concurrent_retry_recovers_exact_winner() {
     let Method::SubmitWorkItem { request: original } = run_submit_method() else {
         unreachable!()
     };
+    let original = *original;
     let mut refreshed = original.clone();
     refreshed.context.issued_at_ms += 1;
     refreshed.context.expires_at_ms += 1;
@@ -1883,6 +1887,7 @@ async fn assert_strict_admission_recovery(
     let Method::SubmitWorkItem { request: original } = run_submit_method() else {
         unreachable!()
     };
+    let original = *original;
     let found = found.unwrap();
     assert_eq!(found.admission, original);
     assert_eq!(found.work_item.work_item_id, admitted.work_item_id);

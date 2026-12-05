@@ -8691,7 +8691,9 @@ version = "0.1.0"
 dependencies = [
  "hex",
  "medulla-agent-types",
+ "medulla-ann-codes",
  "medulla-catalog-types",
+ "medulla-h-retrieve",
  "medulla-identity-core-types",
  "medulla-index-types",
  "medulla-kernel",

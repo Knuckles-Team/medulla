@@ -261,6 +261,10 @@ pub struct KernelMetrics {
     pub(super) shard_writer_inflight: IntGaugeVec,
     pub(super) shard_writer_commit_seconds: HistogramVec,
     pub(super) refusal_unclassified_total: IntCounterVec,
+    pub(super) semantic_worker_claimed_total: IntCounterVec,
+    pub(super) semantic_worker_completed_total: IntCounterVec,
+    pub(super) semantic_worker_refused_total: IntCounterVec,
+    pub(super) semantic_worker_lag_ms: IntGauge,
     pub(super) refusal_unclassified_synced: Mutex<std::collections::BTreeMap<String, u64>>,
 }
 
@@ -814,6 +818,29 @@ impl KernelMetrics {
             &["shard"],
             lock_gap_buckets(),
         ),
+            semantic_worker_claimed_total: counter_vec(
+                &registry,
+                "medulla_semantic_worker_claimed_total",
+                "Stage leases the engine's semantic stage worker claimed, by stage",
+                &["stage"],
+            ),
+            semantic_worker_completed_total: counter_vec(
+                &registry,
+                "medulla_semantic_worker_completed_total",
+                "Stage leases the engine's semantic stage worker completed, by stage",
+                &["stage"],
+            ),
+            semantic_worker_refused_total: counter_vec(
+                &registry,
+                "medulla_semantic_worker_refused_total",
+                "Stage leases the engine's semantic stage worker refused or deferred, by code",
+                &["code"],
+            ),
+            semantic_worker_lag_ms: gauge(
+                &registry,
+                "medulla_semantic_worker_lag_ms",
+                "Age of the oldest pending stage lease of the engine's semantic stage worker",
+            ),
             refusal_unclassified_total: counter_vec(&registry,
             "medulla_refusal_unclassified_total",
             "Refusals a handler reported without a declared code, answered as INTERNAL with a \

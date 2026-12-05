@@ -11,21 +11,21 @@ use std::sync::Arc;
 use medulla_ann_codes::semantic_index_service::SemanticIndexService;
 #[cfg(feature = "query")]
 use medulla_ann_codes::semantic_index_service::{
-    sql_source_revision_for_epoch, SemanticSqlSourceReadPage, SemanticSqlSourceReadPort,
-    SemanticSqlSourceValue,
+    SemanticSqlSourceReadPage, SemanticSqlSourceReadPort, SemanticSqlSourceValue,
+    sql_source_revision_for_epoch,
 };
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 #[cfg(feature = "query")]
 use medulla_server_auth::{
-    sql_catalog_acl::open_authorized_table, sql_catalog_acl::SemanticTextSnapshot,
-    sql_catalog_acl::SqlPrivilege,
+    sql_catalog_acl::SemanticTextSnapshot, sql_catalog_acl::SqlPrivilege,
+    sql_catalog_acl::open_authorized_table,
 };
 use medulla_transaction::OutboxClaimBudget;
 
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api::batch_compile::compile_opaque_method;
 use medulla_server_api::batch_compile::CompileBatch;
+use medulla_server_api::batch_compile::compile_opaque_method;
 use medulla_server_auth::sql_catalog_acl::create_owned_table;
 use medulla_server_auth::sql_catalog_acl::grant;
 use medulla_server_auth::sql_catalog_acl::revoke;
@@ -39,16 +39,16 @@ use medulla_tables::{schema::Column, schema::ColumnType, schema::TableSchema};
 // one that belongs here; importing medulla_query's next to it is the mistake that
 // kept this module's tests from compiling.
 use medulla_index_types::{
-    semantic_index::SemanticAnnIndexMethod, semantic_index::SemanticAnnIndexSpec,
-    semantic_index::SemanticBindingDraft, semantic_index::SemanticDeadLetter,
-    semantic_index::SemanticDeadLetterDraft, semantic_index::SemanticLexicalIndexSpec,
-    semantic_index::SemanticModelIdentity, semantic_index::SemanticPolicyComponents,
-    semantic_index::SemanticSourceSelector, semantic_index::SemanticStage,
-    semantic_index::SemanticStageArtifact, semantic_index::SemanticStageOutcome,
-    semantic_index::SemanticStagePredecessor, semantic_index::SemanticStageReceipt,
-    semantic_index::SemanticVectorMetric, semantic_index::SqlColumnRef,
     semantic_index::SEMANTIC_SOURCE_DIRTY_TOPIC, semantic_index::SEMANTIC_SQL_CATALOG_ID,
-    semantic_index::SEMANTIC_SQL_SCHEMA_ID,
+    semantic_index::SEMANTIC_SQL_SCHEMA_ID, semantic_index::SemanticAnnIndexMethod,
+    semantic_index::SemanticAnnIndexSpec, semantic_index::SemanticBindingDraft,
+    semantic_index::SemanticDeadLetter, semantic_index::SemanticDeadLetterDraft,
+    semantic_index::SemanticLexicalIndexSpec, semantic_index::SemanticModelIdentity,
+    semantic_index::SemanticPolicyComponents, semantic_index::SemanticSourceSelector,
+    semantic_index::SemanticStage, semantic_index::SemanticStageArtifact,
+    semantic_index::SemanticStageOutcome, semantic_index::SemanticStagePredecessor,
+    semantic_index::SemanticStageReceipt, semantic_index::SemanticVectorMetric,
+    semantic_index::SqlColumnRef,
 };
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationSurface;
@@ -186,6 +186,8 @@ pub(super) struct DispatchTableFixture {
     pub(super) snapshot: SemanticTextSnapshot,
     pub(super) dirty: MutationOutboxRecord,
     pub(super) source_digest: SemanticDigest,
+    /// The source revision the committed row is read at: the revision S1 admission observes.
+    pub(super) observed_revision: String,
 }
 
 pub(super) fn dispatch_table_fixture(
@@ -246,6 +248,7 @@ pub(super) fn dispatch_table_fixture(
     let read_port =
         AuthorizedSqlSourceReadPort::new(persist_dir.clone(), worker.clone(), CURSOR_SECRET);
     let page = read_dirty(&read_port, &binding, &dirty);
+    let observed_revision = page.source_revision.clone();
     let source_digest = match &page.sources[0].value {
         SemanticSqlSourceValue::Present { source_bytes } => {
             SemanticDigest::from_bytes(Sha256::digest(source_bytes).into())
@@ -259,6 +262,7 @@ pub(super) fn dispatch_table_fixture(
         snapshot,
         dirty,
         source_digest,
+        observed_revision,
     }
 }
 

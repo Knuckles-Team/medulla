@@ -14,7 +14,7 @@ use super::PlanCtx;
 use crate::rowset::RowSet;
 
 /// The node property naming the tenant a row belongs to.
-const TENANT_PROPERTY: &str = "tenant";
+use medulla_types::tenant_identity::{same_tenant, NODE_TENANT_PROPERTY as TENANT_PROPERTY};
 
 /// Whether the plan scope admits node `id` at a leaf of class `leaf`. A plan with no
 /// scope, or a scope that does not cover `leaf`, admits every row; an unverified scope
@@ -36,7 +36,7 @@ pub(crate) fn allows(ctx: &PlanCtx, leaf: PlanScopeLeaf, id: &str) -> bool {
         .get(TENANT_PROPERTY)
         .and_then(serde_json::Value::as_str)
     {
-        if tenant != scope.tenant {
+        if !same_tenant(tenant, &scope.tenant) {
             return false;
         }
     }

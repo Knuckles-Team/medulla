@@ -18,6 +18,9 @@ async fn a_range_without_a_valuation_is_a_null_card_with_no_valuation() {
         "accountBindingState".to_string(),
         "\"verified\"".to_string(),
     );
+    // The account shape names exactly one account id and one base currency.
+    fields.insert("accountId".to_string(), "\"acct\"".to_string());
+    fields.insert("baseCurrency".to_string(), "\"USD\"".to_string());
     let put = served
         .verified(
             TENANT,

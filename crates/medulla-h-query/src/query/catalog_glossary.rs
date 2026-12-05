@@ -27,7 +27,7 @@ use super::*;
 /// The property that holds a term's whole record (`medulla-server-graph`'s glossary writer).
 const RECORD_PROPERTY: &str = "record";
 /// The property that holds the owning tenant of a term node.
-const TENANT_PROPERTY: &str = "tenant";
+const TENANT_PROPERTY: &str = medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
 /// Most term nodes one search reads.
 const MAX_TERMS_READ: usize = 1_000_000;
 /// Most (graph, caller) term lists kept; past it the cache is dropped and rebuilt on demand.

@@ -13,8 +13,8 @@ use crate::semantic_index_runtime::SqlSourceStageCompletion;
 use medulla_protocol_types_result_contract::support_04::Response;
 
 use super::{
-    blocking, consumer_ack, contracts, current_binding, decode_cursor, own_lease, read_port, reply,
-    typed_payload, SemanticIndexContext,
+    SemanticIndexContext, blocking, consumer_ack, contracts, current_binding, decode_cursor,
+    own_lease, read_port, reply, typed_payload,
 };
 
 pub(super) async fn handle(ctx: &SemanticIndexContext<'_>, op: SemanticIndexOp) -> Response {
@@ -310,7 +310,7 @@ pub(super) fn build_and_store_state(
     text: &str,
 ) -> Result<(), String> {
     use medulla_plan::doc_state::{
-        build_document_state, content_digest, segment_policy, StateEncoder,
+        StateEncoder, build_document_state, content_digest, segment_policy,
     };
     let encoder = medulla_plan::doc_state::HashSegmentsEncoder;
     let segment_bytes =
@@ -417,4 +417,30 @@ async fn release(
         ctx.req_id,
         released.await.map(|()| true),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    // spec: MEDULLA-FEDERATED-QUERY-R756.7
+    #[test]
+    fn wire_ops_are_unchanged_for_external_workers() {
+        // The engine's stage worker is one more consumer; the worker op family an external
+        // worker calls is still dispatched here, each by the owner's own lease fence.
+        let source = include_str!("worker.rs");
+        for op in [
+            "SubscribeStageConsumer",
+            "ClaimStageLeases",
+            "ValidateStageLease",
+            "StageStatus",
+            "CompleteStage",
+            "CompleteGenerationStage",
+            "CompleteSqlSourceStage",
+            "ReplayCompletedSqlSourceStage",
+        ] {
+            assert!(
+                source.contains(&format!("SemanticIndexOp::{op}")),
+                "{op} is no longer dispatched to external workers"
+            );
+        }
+    }
 }

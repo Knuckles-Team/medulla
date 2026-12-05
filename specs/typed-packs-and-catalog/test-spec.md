@@ -455,7 +455,7 @@ requires an error response with no result. Canonical artifact freshness passes. 
 | `MEDULLA-TYPED-PACKS-R805` | See each child. |
 | `MEDULLA-TYPED-PACKS-R805.1` | `crates/medulla-types/tests/data_product.rs::records_round_trip` |
 | `MEDULLA-TYPED-PACKS-R805.2` | `crates/medulla-core/tests/data_product.rs::breach_records_violation` |
-| `MEDULLA-TYPED-PACKS-R805.3` | `crates/medulla-server-router/src/dispatch/dispatch_e2e_tests/identity/data_product.rs::request_grants_access_after_steward_approval` |
+| `MEDULLA-TYPED-PACKS-R805.3` | `crates/medulla-server-router/src/dispatch/dispatch_e2e_tests/identity/data_product.rs::request_grants_access_after_steward_approval`; `crates/medulla-isolation/src/isolation/steward_rows.rs::tests::a_steward_sees_only_the_assets_assigned_to_them` (planned) |
 | `MEDULLA-TYPED-PACKS-R805.4` | `crates/medulla-server-router/src/dispatch/dispatch_e2e_tests/identity/data_product.rs::product_refusals` |
 | `MEDULLA-TYPED-PACKS-R805.5` | `tests/data_plane/test_quality_served.py::test_violation_evidence_reads_back` |
 | `MEDULLA-TYPED-PACKS-R805.6` | `crates/medulla-core/src/data_product.rs::tests::contract_check_is_linear_in_promises`, `crates/medulla-core/benches/data_contract_check.rs` |
@@ -511,7 +511,7 @@ requires an error response with no result. Canonical artifact freshness passes. 
 - `MEDULLA-TYPED-PACKS-R108.16`: `tests/typed_packs/test_catalog_capabilities_served.py::test_one_search_ranks_all_families_with_usage_and_endorsement_boost`
 
 - `MEDULLA-TYPED-PACKS-R109`: See each child.
-- `MEDULLA-TYPED-PACKS-R109.1`: `crates/medulla-types/tests/dashboard.rs::dashboard_asset_round_trips_and_shape_validates`.
+- `MEDULLA-TYPED-PACKS-R109.1`: `crates/medulla-types-contract/tests/dashboard.rs::dashboard_asset_round_trips_and_shape_validates`.
 - `MEDULLA-TYPED-PACKS-R109.2`: `crates/medulla-core/tests/dashboard_asset.rs::save_bumps_revision_rebuilds_links_and_delete_keeps_then_purges`.
 - `MEDULLA-TYPED-PACKS-R109.3`: `tests/typed_packs/test_dashboard_asset_served.py::test_save_share_delete_restore_reach_the_handler_with_grant_checks`.
 - `MEDULLA-TYPED-PACKS-R109.4`: `tests/typed_packs/test_dashboard_asset_served.py::test_stale_revision_missing_grant_invalid_body_and_purged_asset_refuse`; `crates/medulla-h-jobs/src/jobs/schedule_tick.rs::dashboard_purge_tick_tests::the_schedule_tick_purges_a_deleted_dashboard_after_its_retention_and_a_read_refuses_purged` (the real purge tick over a served state, retention knob at its one-day floor and a controlled clock, so the purged read is proved on a body the tick nulled, never one written as null).

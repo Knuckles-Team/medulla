@@ -56,6 +56,8 @@ pub fn process() -> &'static KernelMetrics {
 
 // X10 outbox consumer metrics.
 mod outbox;
+// MEDULLA-FEDERATED-QUERY-R756.8: the engine semantic stage worker series.
+pub mod semantic_worker;
 // Ingest job outcomes and dead letters (MEDULLA-INGEST-WORKER-R001.13).
 mod ingest;
 pub use ingest::IngestJobOutcome;

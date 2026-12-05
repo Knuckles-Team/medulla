@@ -50,13 +50,19 @@ impl SemanticIndexService {
             .store
             .claim_stage_class(ENGINE_S6_WORKER, class, &mut budget)?;
         for lease in claimed.claims {
-            let intent = self.validate_stage_lease(&lease, &lease.consumer, now_ms)?;
-            if intent.stage != SemanticStage::ReconcileAndActivate
-                || !matches!(intent.scope, SemanticStageScope::Generation)
+            // The lease is read without the predecessor proof first: a lease of another stage is
+            // this consumer's copy of work a stage worker completed on its own consumer, so it is
+            // acknowledged and skipped whatever its progress is (MEDULLA-FEDERATED-QUERY-R756.7).
+            let parsed = self
+                .store
+                .parse_stage_lease(&lease, &lease.consumer, now_ms)?;
+            if parsed.stage != SemanticStage::ReconcileAndActivate
+                || !matches!(parsed.scope, SemanticStageScope::Generation)
             {
                 self.store.ack_stage_lease(&lease, now_ms)?;
                 continue;
             }
+            let intent = self.validate_stage_lease(&lease, &lease.consumer, now_ms)?;
             return match self.activate_intent(&lease, &intent, space, now_ms) {
                 Ok(()) => Ok(Some(intent.generation)),
                 Err(error) => {

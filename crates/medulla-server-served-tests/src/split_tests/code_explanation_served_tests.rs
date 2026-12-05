@@ -109,7 +109,7 @@ async fn explanation_and_notes_read_back_by_revision_and_refuse_stale() {
         let served = &served;
         async move {
             served
-                .verified(
+                .verified_for_tenant(
                     tenant,
                     &["kg:read"],
                     Method::CodeExplanationRead {

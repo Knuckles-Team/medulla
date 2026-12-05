@@ -54,6 +54,7 @@ mod medulla_wire_wire_tests;
     feature = "sparql-http"
 ))]
 mod rdf_stage_served_tests;
+mod semantic_stage_worker_tests;
 #[cfg(all(test, feature = "sparql", feature = "security", feature = "shacl"))]
 mod sparql_dataset_served_tests;
 // MEDULLA-CONTRACT-R076.3: stored_query_workspace_tests and tenant_separation_tests

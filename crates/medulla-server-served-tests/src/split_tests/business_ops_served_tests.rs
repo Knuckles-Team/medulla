@@ -314,7 +314,7 @@ async fn digest_hides_out_of_scope_nodes() {
             "type": "ObligationInstance",
             "obligationStatus": "open",
             "instanceDueDate": "2026-01-05",
-            "_tenant": tenant,
+            "tenant": tenant,
         });
         assert_ok(&send(node(id, properties)).await);
     }

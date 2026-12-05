@@ -252,13 +252,25 @@ impl RedbBackend {
         requested_k: usize,
     ) -> Result<Self, String> {
         let crypto = medulla_kernel::crypto::AtRestConfig::from_env()?;
+        Self::open_with_shards_and_crypto(persist_dir, capacity, requested_k, &crypto)
+    }
+
+    /// [`Self::open_with_shards`] under an explicit at-rest encryption posture, so a caller
+    /// that fixes the shard count (the sharding and scrub tests) also injects the posture
+    /// instead of setting an encryption variable of the process environment.
+    pub fn open_with_shards_and_crypto(
+        persist_dir: String,
+        capacity: usize,
+        requested_k: usize,
+        crypto: &medulla_kernel::crypto::AtRestConfig,
+    ) -> Result<Self, String> {
         Self::open_with_shards_and_config(
             persist_dir,
             capacity,
             requested_k,
             RedbGroupCommitConfig::from_env(),
             StoreOpenOptions::default(),
-            &crypto,
+            crypto,
         )
     }
 

@@ -13,8 +13,10 @@
 
 use medulla_storage_recovery::codec::decode_batch_record;
 use crate::object::archive::{ArchiveRefusal, ObjectArchive};
+use crate::owner::row_key::GRAPH_SHARD_CONTROL_GRAPH;
 use medulla_storage_recovery::tables::BATCHES;
 use crate::StorageKernel;
+use medulla_mutation_types::mutation_scope::MutationScope;
 use medulla_protocol_types::mutation_batch::MutationBatchStatus;
 use redb::ReadableTable;
 use serde::{Deserialize, Serialize};
@@ -71,6 +73,15 @@ fn committed_by_scope(kernel: &StorageKernel) -> Result<ScopeRecords, String> {
         let bytes = value.value();
         let record = decode_batch_record(bytes)?;
         if record.status != MutationBatchStatus::Committed {
+            continue;
+        }
+        // The shard's control scope holds the kernel's own drain bookkeeping, one record per
+        // drained write. It is rebuilt by the drain, and its reserved tenant refuses a replay
+        // through the commit path, so the archive holds the callers' scopes only.
+        if matches!(
+            record.identity.scope(),
+            MutationScope::Graph { graph } if graph.as_str() == GRAPH_SHARD_CONTROL_GRAPH
+        ) {
             continue;
         }
         let Some(seq) = record.committed_version.target() else {

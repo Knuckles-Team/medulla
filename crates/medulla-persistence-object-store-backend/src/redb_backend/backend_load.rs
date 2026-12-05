@@ -201,6 +201,40 @@ impl RedbBackend {
             .await
     }
 
+    /// Commit one batch that is already bound to this store, through the same writer command,
+    /// kernel admission (version expectations, fences, publish) and idempotency as a caller
+    /// batch. Only the caller-binding step is skipped; the writer proves the batch's identity is
+    /// this store's shard scope and refuses any other
+    /// (`BATCH_NOT_BOUND_TO_STORE`). Restore replays archived records through here
+    /// (MEDULLA-ENGINE-PARITY-R016.2).
+    pub async fn commit_bound_mutation_batch(
+        &self,
+        graph_fname: &str,
+        batch: &medulla_protocol_types::mutation_batch::MutationBatch,
+        result_msgpack: Option<&[u8]>,
+        committed_at_ms: u64,
+    ) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, String> {
+        let (done, rx) = tokio::sync::oneshot::channel();
+        let cmd = Cmd::MutationBatchCommit {
+            payload: Box::new(MutationBatchPayload {
+                graph: graph_fname.to_string(),
+                batch: batch.clone(),
+                authoritative_state_msgpack: None,
+                staged_segments: None,
+                result_msgpack: result_msgpack.map(ToOwned::to_owned),
+                committed_at_ms,
+                write_count: super::backend_write_ledger::current_write_count(graph_fname),
+                audited: true,
+                pre_bound: true,
+            }),
+            done,
+        };
+        self.enqueue(graph_fname, cmd, "commit_bound_mutation_batch")
+            .await?;
+        rx.await
+            .map_err(|_| "redb writer dropped MutationBatch completion".to_string())?
+    }
+
     /// Run one typed MVCC read on Tokio's blocking pool. Redb snapshot reads
     /// are independent of the writer channel, but opening a snapshot and
     /// decoding rows are still synchronous work; keeping that shell here makes

@@ -199,6 +199,9 @@ pub(super) async fn handle_sparql(
     shapes: Option<SparqlShapeGate>,
     #[cfg(feature = "security")] caller: &str,
     #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
+    #[cfg(feature = "security")] authority: Option<
+        &medulla_server_api::carrier::GraphReadAuthority,
+    >,
 ) -> Response {
     let SparqlQuery {
         query,
@@ -228,6 +231,8 @@ pub(super) async fn handle_sparql(
                 caller,
                 #[cfg(feature = "security")]
                 rls,
+                #[cfg(feature = "security")]
+                authority,
             );
             #[cfg(not(feature = "result-cache"))]
             let (view, version) = (
@@ -237,6 +242,8 @@ pub(super) async fn handle_sparql(
                     caller,
                     #[cfg(feature = "security")]
                     rls,
+                    #[cfg(feature = "security")]
+                    authority,
                 ),
                 pack.version(),
             );
@@ -286,6 +293,8 @@ pub(super) async fn handle_sparql(
         caller,
         #[cfg(feature = "security")]
         rls,
+        #[cfg(feature = "security")]
+        authority,
     );
     #[cfg(not(feature = "result-cache"))]
     let snap = sparql_snapshot_uncached(
@@ -294,6 +303,8 @@ pub(super) async fn handle_sparql(
         caller,
         #[cfg(feature = "security")]
         rls,
+        #[cfg(feature = "security")]
+        authority,
     );
     // MEDULLA-FEDERATED-QUERY-R746.2: each graph of the dataset is held to the caller's
     // row-level filter before the dataset is built; the default set replaces the request
@@ -308,7 +319,7 @@ pub(super) async fn handle_sparql(
                     #[cfg(feature = "security")]
                     let view = {
                         let mut view = view;
-                        rls.filter_view(caller, &mut view);
+                        rls_filter(rls, authority, caller, &mut view);
                         view
                     };
                     (name, Arc::new(view))
@@ -419,19 +430,22 @@ fn sparql_snapshot(
     core: &Arc<GraphCore>,
     #[cfg(feature = "security")] caller: &str,
     #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
+    #[cfg(feature = "security")] authority: Option<
+        &medulla_server_api::carrier::GraphReadAuthority,
+    >,
 ) -> (Arc<GraphView>, u64) {
     #[cfg(feature = "security")]
     {
         let probe_version = core.version();
-        match core.cached_filtered_view(caller, probe_version) {
+        match core.cached_filtered_view(&read_view_key(authority, caller), probe_version) {
             Some(cached) => (cached, probe_version),
             None => {
                 let generation = core.filtered_view_cache_generation();
                 let (mut snap, built_version) = core.analysis_snapshot_versioned();
-                rls.filter_view(caller, &mut snap);
+                rls_filter(rls, authority, caller, &mut snap);
                 let snap = Arc::new(snap);
                 core.put_cached_filtered_view(
-                    caller.to_string(),
+                    read_view_key(authority, caller),
                     built_version,
                     generation,
                     snap.clone(),
@@ -450,19 +464,22 @@ fn sparql_snapshot_uncached(
     core: &Arc<GraphCore>,
     #[cfg(feature = "security")] caller: &str,
     #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
+    #[cfg(feature = "security")] authority: Option<
+        &medulla_server_api::carrier::GraphReadAuthority,
+    >,
 ) -> Arc<GraphView> {
     #[cfg(feature = "security")]
     {
         let probe_version = core.version();
-        return match core.cached_filtered_view(caller, probe_version) {
+        return match core.cached_filtered_view(&read_view_key(authority, caller), probe_version) {
             Some(cached) => cached,
             None => {
                 let generation = core.filtered_view_cache_generation();
                 let mut snap = core.analysis_snapshot();
-                rls.filter_view(caller, &mut snap);
+                rls_filter(rls, authority, caller, &mut snap);
                 let snap = Arc::new(snap);
                 core.put_cached_filtered_view(
-                    caller.to_string(),
+                    read_view_key(authority, caller),
                     probe_version,
                     generation,
                     snap.clone(),
@@ -632,4 +649,28 @@ fn run_sparql(
         spatial,
         graph_body,
     })
+}
+
+/// The caller's row filter at the one chokepoint: the verified read authority's projection
+/// (row rules plus tenant scope) when one exists, the isolation layer alone otherwise.
+#[cfg(feature = "security")]
+pub(super) fn rls_filter(
+    rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
+    authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+    caller: &str,
+    view: &mut GraphView,
+) {
+    match authority {
+        Some(authority) => authority.filter_view(view),
+        None => rls.filter_view(caller, view),
+    }
+}
+
+/// The filtered-view cache key: actor plus tenant scope, so two tenants never share a view.
+#[cfg(feature = "security")]
+pub(super) fn read_view_key(
+    authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+    caller: &str,
+) -> String {
+    authority.map_or_else(|| caller.to_string(), |a| a.view_cache_key())
 }

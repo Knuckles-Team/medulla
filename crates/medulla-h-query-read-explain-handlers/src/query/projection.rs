@@ -156,9 +156,9 @@ fn read(
             continue;
         }
         if props
-            .get("_tenant")
+            .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
             .and_then(Value::as_str)
-            .is_some_and(|owner| owner != tenant)
+            .is_some_and(|owner| !medulla_types::tenant_identity::same_tenant(owner, &tenant))
         {
             continue;
         }

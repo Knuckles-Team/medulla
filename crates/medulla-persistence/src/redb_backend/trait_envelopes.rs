@@ -22,7 +22,11 @@ pub(super) async fn commit_one_envelope(
         done,
     };
     backend.enqueue(graph_fname, cmd, label).await?;
-    rx.await.map_err(|_| dropped.to_string())?
+    let committed = rx.await.map_err(|_| dropped.to_string())?;
+    if committed.is_ok() {
+        medulla_server_api::state::SemanticWake::signal_for_batch(&envelope.mutation);
+    }
+    committed
 }
 
 macro_rules! persistence_envelopes {
@@ -115,12 +119,18 @@ macro_rules! persistence_envelopes {
             send_result
                 .map_err(|e| (0usize, format!("commit_change_envelopes join error: {e}")))?
                 .map_err(|_| (0usize, "redb writer thread is gone".to_string()))?;
-            rx.await.map_err(|_| {
+            let committed = rx.await.map_err(|_| {
                 (
                     0usize,
                     "redb writer dropped ChangeEnvelopes completion".to_string(),
                 )
-            })?
+            })?;
+            if committed.is_ok() {
+                for envelope in envelopes {
+                    medulla_server_api::state::SemanticWake::signal_for_batch(&envelope.mutation);
+                }
+            }
+            committed
         }
 
         async fn read_change_envelope(

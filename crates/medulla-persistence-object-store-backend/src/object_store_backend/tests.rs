@@ -476,14 +476,14 @@ async fn two_nodes_read_identical_state() {
 }
 
 // spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002.2
-// Secret references resolve from named environment variables; each refusal names its
-// code and happens before any request to the store. Variable names are unique per case,
-// so the test is safe under parallel tests.
-// spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002.2
+// Secret references resolve through the lookup the composition hands down (the process
+// environment in a deployed engine); each refusal names its code and happens before any request
+// to the store. The test hands its own table, so it touches no process state.
 #[test]
-fn client_resolves_secret_refs_from_the_environment() {
-    use crate::object_store_backend::resolve_object_store_client;
+fn client_resolves_secret_refs_from_the_lookup() {
+    use crate::object_store_backend::resolve_object_store_client_with;
     use medulla_storage::SecretRef;
+    use std::collections::BTreeMap;
 
     fn spec(case: &str, with_root: bool) -> StorageBackendSpec {
         StorageBackendSpec::ObjectStore {
@@ -494,46 +494,60 @@ fn client_resolves_secret_refs_from_the_environment() {
             layout_digest: None,
         }
     }
-    fn set(case: &str, endpoint: &str) {
-        std::env::set_var(format!("R2_2_{case}_ENDPOINT"), endpoint);
-        std::env::set_var(format!("R2_2_{case}_BUCKET"), "bucket-a");
-        std::env::set_var(format!("R2_2_{case}_ROOT"), "root-a/prefix");
+    fn table(case: &str, endpoint: &str) -> BTreeMap<String, String> {
+        BTreeMap::from([
+            (format!("R2_2_{case}_ENDPOINT"), endpoint.to_string()),
+            (format!("R2_2_{case}_BUCKET"), "bucket-a".to_string()),
+            (format!("R2_2_{case}_ROOT"), "root-a/prefix".to_string()),
+        ])
+    }
+    fn resolve(
+        spec: &StorageBackendSpec,
+        table: &BTreeMap<String, String>,
+    ) -> Result<String, crate::object_store_backend::ObjectStoreOpenRefusal> {
+        resolve_object_store_client_with(spec, &|name| table.get(name).cloned())
+            .map(|(_client, root)| root)
     }
 
-    set("OK", "http://127.0.0.1:9000");
-    let (_client, root) = resolve_object_store_client(&spec("OK", true)).unwrap();
-    assert_eq!(root, "root-a/prefix");
+    assert_eq!(
+        resolve(&spec("OK", true), &table("OK", "http://127.0.0.1:9000")).unwrap(),
+        "root-a/prefix"
+    );
 
-    set("HTTPS", "https://s3.example.invalid");
-    assert!(resolve_object_store_client(&spec("HTTPS", true)).is_ok());
+    assert!(resolve(
+        &spec("HTTPS", true),
+        &table("HTTPS", "https://s3.example.invalid")
+    )
+    .is_ok());
 
-    set("UNSET", "http://127.0.0.1:9000");
-    std::env::remove_var("R2_2_UNSET_BUCKET");
-    let err = resolve_object_store_client(&spec("UNSET", true))
-        .err()
-        .unwrap();
+    let mut unset = table("UNSET", "http://127.0.0.1:9000");
+    unset.remove("R2_2_UNSET_BUCKET");
+    let err = resolve(&spec("UNSET", true), &unset).unwrap_err();
     assert_eq!(err.wire_code(), "OBJECT_STORE_SECRET_UNRESOLVED");
     assert_eq!(
         err,
         crate::object_store_backend::ObjectStoreOpenRefusal::SecretUnresolved { field: "bucket" }
     );
 
-    set("PLAIN", "http://s3.example.invalid:9000");
-    let err = resolve_object_store_client(&spec("PLAIN", true))
-        .err()
-        .unwrap();
+    let err = resolve(
+        &spec("PLAIN", true),
+        &table("PLAIN", "http://s3.example.invalid:9000"),
+    )
+    .unwrap_err();
     assert_eq!(err.wire_code(), "OBJECT_STORE_PLAIN_HTTP_REFUSED");
 
-    set("PG", "postgres://db.example.invalid/x");
-    let err = resolve_object_store_client(&spec("PG", true))
-        .err()
-        .unwrap();
+    let err = resolve(
+        &spec("PG", true),
+        &table("PG", "postgres://db.example.invalid/x"),
+    )
+    .unwrap_err();
     assert_eq!(err.wire_code(), "EXTERNAL_PLACEMENT_FORBIDDEN");
 
-    set("NOROOT", "http://127.0.0.1:9000");
-    let err = resolve_object_store_client(&spec("NOROOT", false))
-        .err()
-        .unwrap();
+    let err = resolve(
+        &spec("NOROOT", false),
+        &table("NOROOT", "http://127.0.0.1:9000"),
+    )
+    .unwrap_err();
     assert_eq!(err.wire_code(), "OBJECT_STORE_SECRET_UNRESOLVED");
 }
 
@@ -636,60 +650,46 @@ async fn restore_refuses_a_root_sealed_under_a_key_the_store_lacks() {
     assert!(error.contains("does not hold"), "{error}");
 }
 
-// spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002.4
-/// Holds the process-wide environment write lock while a test sets `MEDULLA_STORAGE_BACKEND`,
-/// and clears the variable when it ends, even when an assertion fails: every redb open in the
-/// process reads this variable, so a leaked object-store spec refuses all of them.
-struct StorageBackendEnv {
-    _lock: tokio::sync::RwLockWriteGuard<'static, ()>,
-}
-
-impl StorageBackendEnv {
-    fn acquire() -> Self {
-        Self {
-            _lock: medulla_kernel::crypto::acquire_test_env_lock_blocking(),
-        }
-    }
-}
-
-impl Drop for StorageBackendEnv {
-    fn drop(&mut self) {
-        std::env::remove_var(crate::object_store_backend::STORAGE_BACKEND_ENV);
-    }
-}
-
 /// A pinned layout digest of the owner-store lineage: an admitted spec names one.
 fn pinned_digest() -> String {
     medulla_storage::pinned_layout_digest(medulla_storage::OwnerLayout::GraphShard).to_string()
 }
 
-// The startup open reads the setting once and refuses before any effect. The cases share one
-// process-wide variable, so they run in one test; the secret variables are unique to it.
-#[test]
-fn open_from_env_refuses_before_the_listener() {
-    use crate::object_store_backend::{open_from_env, STORAGE_BACKEND_ENV};
+/// A secret lookup over a fixed table: what a test hands the startup open instead of mutating
+/// the process environment.
+fn secrets<'a>(table: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+    move |name| {
+        table
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| (*value).to_string())
+    }
+}
 
-    let _env = StorageBackendEnv::acquire();
+// spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002.4
+// The startup open reads the setting once and refuses before any effect.
+#[test]
+fn open_from_setting_refuses_before_the_listener() {
+    use crate::object_store_backend::open_from_setting;
+
     let spec = format!(
         r#"{{"variant":"object_store","endpoint":"R2_4_ENDPOINT","bucket":"R2_4_BUCKET","root":"R2_4_ROOT","durability":"object_store_conditional_put","layout_digest":"{}"}}"#,
         pinned_digest()
     );
     let spec = spec.as_str();
+    let none = secrets(&[]);
 
     // Unset, empty and `local` are the redb default: nothing is opened.
-    std::env::remove_var(STORAGE_BACKEND_ENV);
-    assert!(open_from_env().unwrap().is_none());
+    assert!(open_from_setting(None, &none).unwrap().is_none());
     for setting in ["", "local"] {
-        std::env::set_var(STORAGE_BACKEND_ENV, setting);
-        assert!(open_from_env().unwrap().is_none(), "{setting:?}");
+        assert!(
+            open_from_setting(Some(setting), &none).unwrap().is_none(),
+            "{setting:?}"
+        );
     }
 
     // A spec whose secret variables are unset refuses naming the field, never a value.
-    std::env::set_var(STORAGE_BACKEND_ENV, spec);
-    for name in ["R2_4_ENDPOINT", "R2_4_BUCKET", "R2_4_ROOT"] {
-        std::env::remove_var(name);
-    }
-    let refusal = open_from_env().expect_err("an unset secret refuses");
+    let refusal = open_from_setting(Some(spec), &none).expect_err("an unset secret refuses");
     assert!(
         refusal.starts_with("OBJECT_STORE_SECRET_UNRESOLVED"),
         "{refusal}"
@@ -697,18 +697,18 @@ fn open_from_env_refuses_before_the_listener() {
 
     // An unknown variant and an unreadable body are `STORAGE_BACKEND_UNKNOWN`.
     for setting in [r#"{"variant":"tape_library"}"#, "{"] {
-        std::env::set_var(STORAGE_BACKEND_ENV, setting);
-        let refusal = open_from_env().expect_err("an unknown spec refuses");
+        let refusal =
+            open_from_setting(Some(setting), &none).expect_err("an unknown spec refuses");
         assert!(refusal.starts_with("STORAGE_BACKEND_UNKNOWN"), "{refusal}");
     }
 
     // A resolvable spec opens: the same function the listener waits on.
-    std::env::set_var(STORAGE_BACKEND_ENV, spec);
-    std::env::set_var("R2_4_ENDPOINT", "http://127.0.0.1:9");
-    std::env::set_var("R2_4_BUCKET", "bucket-a");
-    std::env::set_var("R2_4_ROOT", "root-a");
-    assert!(open_from_env().unwrap().is_some());
-    std::env::remove_var(STORAGE_BACKEND_ENV);
+    let resolvable = secrets(&[
+        ("R2_4_ENDPOINT", "http://127.0.0.1:9"),
+        ("R2_4_BUCKET", "bucket-a"),
+        ("R2_4_ROOT", "root-a"),
+    ]);
+    assert!(open_from_setting(Some(spec), &resolvable).unwrap().is_some());
 }
 
 /// One single-node batch of graph `GRAPH_FNAME`, committing at graph version `index + 1`.
@@ -919,29 +919,30 @@ async fn first_commit_bootstraps_head_and_later_commits_publish() {
 // spec: MEDULLA-OBJECT-STORAGE-BACKEND-R002.4
 // The server reads `MEDULLA_STORAGE_BACKEND` once at startup. Unset, empty or `local` opens
 // nothing; an `object_store` spec whose secret variable is unset and a spec of an unknown
-// variant each refuse with their wire code, before the listener opens. The variable is
-// process-wide, so the cases run in one test under a lock.
+// variant each refuse with their wire code, before the listener opens. The test hands the
+// setting and the secrets in, so it touches no process state.
 #[test]
-fn open_from_env_refuses_an_unset_secret_and_an_unknown_variant_before_the_listener() {
-    use crate::object_store_backend::{open_from_env, STORAGE_BACKEND_ENV};
+fn open_from_setting_refuses_an_unset_secret_and_an_unknown_variant_before_the_listener() {
+    use crate::object_store_backend::open_from_setting;
     use medulla_storage::SecretRef;
 
-    let _env = StorageBackendEnv::acquire();
-
-    std::env::remove_var(STORAGE_BACKEND_ENV);
-    assert!(open_from_env().unwrap().is_none(), "unset opens nothing");
+    let none = secrets(&[]);
+    assert!(
+        open_from_setting(None, &none).unwrap().is_none(),
+        "unset opens nothing"
+    );
     for local in ["", "local", "  local  "] {
-        std::env::set_var(STORAGE_BACKEND_ENV, local);
         assert!(
-            open_from_env().unwrap().is_none(),
+            open_from_setting(Some(local), &none).unwrap().is_none(),
             "{local:?} opens nothing"
         );
     }
 
     // The bucket variable is unset: the secret reference does not resolve.
-    std::env::set_var("R2_4_ENDPOINT", "http://127.0.0.1:9000");
-    std::env::set_var("R2_4_ROOT", "root-a");
-    std::env::remove_var("R2_4_BUCKET");
+    let without_bucket = secrets(&[
+        ("R2_4_ENDPOINT", "http://127.0.0.1:9000"),
+        ("R2_4_ROOT", "root-a"),
+    ]);
     let spec = StorageBackendSpec::ObjectStore {
         endpoint: Some(SecretRef("R2_4_ENDPOINT".into())),
         bucket: Some(SecretRef("R2_4_BUCKET".into())),
@@ -949,19 +950,18 @@ fn open_from_env_refuses_an_unset_secret_and_an_unknown_variant_before_the_liste
         durability: Some(DurabilityClass::ObjectStoreConditionalPut),
         layout_digest: Some(pinned_digest()),
     };
-    std::env::set_var(STORAGE_BACKEND_ENV, serde_json::to_string(&spec).unwrap());
-    let error = open_from_env().expect_err("the unset secret refuses");
+    let setting = serde_json::to_string(&spec).unwrap();
+    let error = open_from_setting(Some(&setting), &without_bucket)
+        .expect_err("the unset secret refuses");
     assert!(
         error.starts_with("OBJECT_STORE_SECRET_UNRESOLVED:"),
         "{error}"
     );
 
     // An unknown variant is not a backend.
-    std::env::set_var(STORAGE_BACKEND_ENV, r#"{"variant":"tape"}"#);
-    let error = open_from_env().expect_err("the unknown variant refuses");
+    let error = open_from_setting(Some(r#"{"variant":"tape"}"#), &none)
+        .expect_err("the unknown variant refuses");
     assert!(error.starts_with("STORAGE_BACKEND_UNKNOWN:"), "{error}");
-
-    std::env::remove_var(STORAGE_BACKEND_ENV);
 }
 
 // spec: MEDULLA-OBJECT-STORAGE-BACKEND-R003.3
