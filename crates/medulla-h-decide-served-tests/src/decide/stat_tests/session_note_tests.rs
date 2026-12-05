@@ -15,7 +15,7 @@ use medulla_h_decide::decide::stat_session_note::record_note;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_log_reader::LogReader;
 use medulla_h_decide_base::decide::stat_vectors::GraphVectors;
-use medulla_h_decide_runlog::decide::stat_generation_cycle::Reembedder;
+use medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder;
 
 const DIMS: usize = 16;
 

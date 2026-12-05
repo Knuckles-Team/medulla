@@ -147,7 +147,7 @@ pub(super) fn dispatch(
         } => ResultPayload::of::<
             medulla_protocol_types::result_contract::coordination::DecisionLogPolicyActivation,
         >(
-            medulla_h_decide_runlog::decide::policy_activation::activate_policy(
+            medulla_h_decide_runlog_policy_activation::decide::policy_activation::activate_policy(
                 ctx,
                 reader,
                 change,
@@ -371,7 +371,7 @@ pub(super) async fn serve(
         let tenant = CarrierAuthority::from_verified(verified)?
             .tenant_scope()
             .to_string();
-        let read = medulla_h_decide_runlog::decide::stat_generation_space::serve(
+        let read = medulla_h_decide_runlog_policy_activation::decide::stat_generation_space::serve(
             state,
             &store,
             &tenant,

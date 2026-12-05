@@ -34,7 +34,7 @@ use medulla_decision_stats::decision::drift::DriftThresholds;
 use medulla_h_decide_base::decide::drift_registry::registry;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::SharedState;
-use medulla_h_decide_runlog::decide::stat_retrieval::record_outcome;
+use medulla_h_decide_runlog_policy_activation::decide::stat_retrieval::record_outcome;
 use medulla_mutation_types::capacity_lease::{CapacityResourceClass, LeasePriority};
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_jobs::read_pointer;
@@ -77,7 +77,7 @@ use {
     medulla_h_decide_base::decide::stat_generation::generation_pointer,
     medulla_h_decide_base::decide::stat_generation::qualified_generation,
     medulla_h_decide_base::decide::stat_generation::Generations,
-    medulla_h_decide_runlog::decide::stat_generation_hi::evaluate_generation,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_hi::evaluate_generation,
 };
 use {
     medulla_h_decide_base::decide::stat_log_reader::store_once,
@@ -102,16 +102,16 @@ use {
     medulla_h_decide_base::decide::stat_vectors::GraphVectors,
 };
 use {
-    medulla_h_decide_runlog::decide::policy_activation::guard_activation,
-    medulla_h_decide_runlog::decide::policy_activation::record_review,
+    medulla_h_decide_runlog_policy_activation::decide::policy_activation::guard_activation,
+    medulla_h_decide_runlog_policy_activation::decide::policy_activation::record_review,
 };
 use {
-    medulla_h_decide_runlog::decide::stat_generation_cycle::job_id,
-    medulla_h_decide_runlog::decide::stat_generation_cycle::run_cycle,
-    medulla_h_decide_runlog::decide::stat_generation_cycle::ConfiguredEmbedder,
-    medulla_h_decide_runlog::decide::stat_generation_cycle::CycleRun,
-    medulla_h_decide_runlog::decide::stat_generation_cycle::NoEndpoint,
-    medulla_h_decide_runlog::decide::stat_generation_cycle::Reembedder,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::job_id,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::run_cycle,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::ConfiguredEmbedder,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::CycleRun,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::NoEndpoint,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder,
 };
 
 /// What a learning write resolved before its blocking store work.

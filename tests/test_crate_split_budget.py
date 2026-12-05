@@ -845,3 +845,49 @@ def test_h_decide_family_tests_part_split_is_within_budget() -> None:
     new_host = (new / "src" / "decide" / "stat_tests.rs").read_text()
     for source in moved:
         assert f"mod {source.replace('.rs','')};" in new_host, source
+
+
+# spec: MEDULLA-CONTRACT-R076.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R076.3")
+def test_h_decide_runlog_policy_activation_split_is_within_budget() -> None:
+    """The 28 module partitions moved out of medulla-h-decide-runlog into the new sibling
+    crate medulla-h-decide-runlog-policy-activation (same handlers layer, below the origin;
+    the origin keeps the 6 stay-side mods + the rewritten hosts, 10,070 lines honestly
+    recorded and now under the cap). The new crate is within the 15,000-line budget."""
+    new = REPO / "crates" / "medulla-h-decide-runlog-policy-activation"
+    origin = REPO / "crates" / "medulla-h-decide-runlog"
+    new_lines = _rust_lines("medulla-h-decide-runlog-policy-activation")
+    assert 0 < new_lines <= 15_000, f"medulla-h-decide-runlog-policy-activation holds {new_lines} lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'medulla-h-decide-runlog-policy-activation"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-h-decide-runlog" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_h_decide_runlog::" not in source.read_text(), source
+    moved_family = [
+        "held_item_admission", "runtime_quota", "probe_verdict", "resolve_conflict",
+        "trajectory_ladder", "recruit", "autonomy", "analyst_synthesis",
+        "insight_selection", "branch_outcome", "step_verification", "answer_ranking",
+        "population_drift", "context_replacement", "reward_decomposition", "fanout_width",
+        "serving_technique", "task_plan", "capacity_proposal",
+    ]
+    moved_top = [
+        "policy_activation", "stat_task_plan", "stat_generation_cycle", "stat_reputation",
+        "stat_generation_space", "steps_read", "stat_retrieval", "stat_generation_hi",
+        "stat_view_lo",
+    ]
+    for m in moved_family:
+        assert not (origin / "src" / "decide" / "family" / f"{m}.rs").exists(), m
+        assert (new / "src" / "decide" / "family" / f"{m}.rs").exists(), m
+    for m in moved_top:
+        assert not (origin / "src" / "decide" / f"{m}.rs").exists(), m
+        assert (new / "src" / "decide" / f"{m}.rs").exists(), m
+    assert (new / "src" / "decide.rs").exists()
+    assert (new / "src" / "decide" / "family" / "mod.rs").exists()
+    assert (new / "src" / "lib.rs").exists()
+    origin_host = (origin / "src" / "decide" / "family" / "mod.rs").read_text()
+    for m in moved_family:
+        assert f"mod {m};" not in origin_host, m
+    new_host = (new / "src" / "decide" / "family" / "mod.rs").read_text()
+    for m in moved_family:
+        assert f"mod {m};" in new_host, m

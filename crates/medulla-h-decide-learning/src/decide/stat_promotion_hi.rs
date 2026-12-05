@@ -60,7 +60,7 @@ pub fn held_out_evidence(
         }
         // A policy scope resolves through its recorded review (MEDULLA-ORCH-VOCAB-R012.7.3).
         RevisionSubject::GovernedSet { scope_ref } => {
-            match medulla_h_decide_runlog::decide::policy_activation::review_evidence(
+            match medulla_h_decide_runlog_policy_activation::decide::policy_activation::review_evidence(
                 sources.store,
                 sources.tenant,
                 sources.graph,

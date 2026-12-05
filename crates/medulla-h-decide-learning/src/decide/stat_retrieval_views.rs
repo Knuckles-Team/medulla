@@ -43,12 +43,12 @@ use medulla_server_auth::sql_catalog_acl::relations::Relation;
 use {
     crate::decide::stat_view::millis, crate::decide::stat_view::producer,
     crate::decide::stat_view::relation, crate::decide::stat_view::text,
-    crate::decide::stat_view::wire_name, medulla_h_decide_runlog::decide::stat_view_lo::Col,
+    crate::decide::stat_view::wire_name, medulla_h_decide_runlog_policy_activation::decide::stat_view_lo::Col,
 };
 use {
-    medulla_h_decide_runlog::decide::stat_retrieval::judged_outcomes,
-    medulla_h_decide_runlog::decide::stat_retrieval::JudgedOutcome,
-    medulla_h_decide_runlog::decide::stat_retrieval::Scope,
+    medulla_h_decide_runlog_policy_activation::decide::stat_retrieval::judged_outcomes,
+    medulla_h_decide_runlog_policy_activation::decide::stat_retrieval::JudgedOutcome,
+    medulla_h_decide_runlog_policy_activation::decide::stat_retrieval::Scope,
 };
 
 /// Digest domain of a path template.

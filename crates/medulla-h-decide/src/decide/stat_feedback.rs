@@ -27,8 +27,8 @@ use {
     medulla_h_decide_base::decide::stat_log_reader::LogReader,
 };
 use {
-    medulla_h_decide_runlog::decide::stat_retrieval::check_joinable,
-    medulla_h_decide_runlog::decide::stat_retrieval::stored_outcome,
+    medulla_h_decide_runlog_policy_activation::decide::stat_retrieval::check_joinable,
+    medulla_h_decide_runlog_policy_activation::decide::stat_retrieval::stored_outcome,
 };
 
 fn coded(code: RefusalCode, detail: impl std::fmt::Display) -> String {

@@ -23,7 +23,7 @@ use medulla_decision_types::{
 };
 use medulla_h_decide_base::decide::stat_retention::Retention;
 use medulla_h_decide_base::decide::SharedState;
-use medulla_h_decide_runlog::decide::stat_view_lo::Col;
+use medulla_h_decide_runlog_policy_activation::decide::stat_view_lo::Col;
 #[cfg(feature = "redb")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
@@ -261,7 +261,7 @@ impl medulla_exec::exec::DecisionSource for DecisionViews {
         subject: &str,
     ) -> Result<medulla_decision_policy_types::decision::reputation::SourceReliability, String>
     {
-        medulla_h_decide_runlog::decide::stat_reputation::learned_reliability(
+        medulla_h_decide_runlog_policy_activation::decide::stat_reputation::learned_reliability(
             &self.store,
             &self.reader,
             subject,

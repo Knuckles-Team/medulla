@@ -59,6 +59,7 @@ medulla-store = { path = "../medulla-store", optional = true }
 medulla-epistemic = { path = "../medulla-epistemic", optional = true }
 
 medulla-h-decide-base = { path = "../medulla-h-decide-base" }
+medulla-h-decide-runlog-policy-activation = { path = "../medulla-h-decide-runlog-policy-activation" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
