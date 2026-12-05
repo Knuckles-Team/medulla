@@ -490,18 +490,27 @@ fn finish_inner<D: OwnerDomain>(
     // typed replay row, so a replayed member cannot overwrite its evidence.
     write.validate_finish_admission(batch)?;
     certification_fault(batch, MutationCommitPhase::AfterRowsBeforeMetadata)?;
+    let mut stored = batch.clone();
     let committed_version = match installed {
         Some(version) => {
             let source = version
                 .checked_sub(1)
                 .ok_or_else(|| "a restore installs a version of at least one".to_string())?;
             crate::ledger::install_scope_version(write, &batch.identity, source)?;
+            // The batch was admitted against the scope's version before the install; the
+            // receipt names the installed version, so the stored expectation is rebased to
+            // it. The expectation sits outside the sealed batch content, so the batch id and
+            // seal are unchanged. Replay rebases the same way (`backup_replay`).
+            stored.version_expectation = match batch.version_expectation {
+                VersionExpectation::Native(_) => VersionExpectation::Native(source),
+                _ => VersionExpectation::Graph(source),
+            };
             CommittedVersion::checked_graph(source)?
         }
         None => committed_version(batch.version_expectation, source_version)?,
     };
     let record = MutationBatchRecord {
-        batch: batch.clone(),
+        batch: stored,
         identity: batch.identity.clone(),
         status: MutationBatchStatus::committed(),
         committed_version,
