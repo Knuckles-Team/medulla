@@ -453,3 +453,35 @@ pub fn signed_method(id: u64, method: Method) -> Request {
     );
     request
 }
+
+/// Pin a pending binding of a signed dispatch state to `observed_revision`, with the production
+/// helper the engine's stage worker calls (MEDULLA-FEDERATED-QUERY-R756.2).
+pub async fn pin_signed_binding(
+    state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
+    binding_id: &str,
+    observed_revision: &str,
+) -> u64 {
+    let driver = Driver {
+        target: Target::Signed(state),
+        binding_id,
+    };
+    let binding = driver.binding().await;
+    let service = driver.service().await;
+    let observed = observed_revision.to_string();
+    let current = binding.generation;
+    let pinned = tokio::task::spawn_blocking(move || {
+        medulla_h_retrieve::semantic_index_runtime::graph_source::pin_pending_binding(
+            &service,
+            &binding,
+            &observed,
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("system clock")
+                .as_millis() as u64,
+        )
+    })
+    .await
+    .expect("the pin task runs")
+    .expect("the pending binding is pinned to the observed revision");
+    pinned.map_or(current, |head| head.generation)
+}

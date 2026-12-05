@@ -42,6 +42,8 @@ async fn worker_row(served: &Served) -> serde_json::Value {
 }
 
 // spec: MEDULLA-FEDERATED-QUERY-R756.9
+// spec: MEDULLA-FEDERATED-QUERY-R756.3
+// spec: MEDULLA-FEDERATED-QUERY-R756.4
 #[tokio::test(flavor = "multi_thread")]
 async fn a_written_bookmark_is_searchable_with_no_stage_calls() {
     let embedder = TextEmbedderOverride::new(

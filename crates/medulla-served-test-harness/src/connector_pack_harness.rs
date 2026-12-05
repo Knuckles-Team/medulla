@@ -3,13 +3,13 @@
 // signed and verified dispatches a journey needs. A journey names its streams and reads back
 // through `GetNodeProperties` and UQL as a `kg:read` reader.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use medulla_catalog_types::connector_pack::{
-    ConnectorPackBindRequest, ConnectorPackImportRequest, ConnectorPackIndex, ConnectorPackOp,
-    McpCatalogSnapshotBinding, PackAnnotations, PackArchiveRef, PackEntry, PackEntryKind,
-    PackImportResult, PackProducer, PackSection, CONNECTOR_PACK_SCHEMA_VERSION,
+    CONNECTOR_PACK_SCHEMA_VERSION, ConnectorPackBindRequest, ConnectorPackImportRequest,
+    ConnectorPackIndex, ConnectorPackOp, McpCatalogSnapshotBinding, PackAnnotations,
+    PackArchiveRef, PackEntry, PackEntryKind, PackImportResult, PackProducer, PackSection,
 };
 use medulla_index_types::semantic_index::SEMANTIC_SOURCE_DIRTY_TOPIC;
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
@@ -18,13 +18,13 @@ use medulla_query_types::wire::UqlResult;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::{ServerState, TextEmbedderOverride};
-use medulla_server_auth::auth::{dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller};
+use medulla_server_auth::auth::{ScopedTestCaller, dispatch_test_on_heap, scoped_test_request_on};
 use medulla_server_blob::blob::BlobStateExt;
 use medulla_source_types::source_document::SourceIngestionOutcome;
 use medulla_source_types::source_ingestion::{SourceIngestionReceipt, SourceIngestionRequest};
 use medulla_types::contract::{BoundedVec, Digest256, Nonce, ResourceId};
 use serde::de::DeserializeOwned;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
 
@@ -418,17 +418,27 @@ impl Served {
         .await
     }
 
-    /// Register `agent_id` as a regular (non-System) identity with no team and no role, so the
-    /// row rules decide what its reads return.
+    /// Register `agent_id` as a regular (non-System) identity holding only the ingest graph's
+    /// read grant, so the row rules decide what its reads return.
     pub async fn register_reader(&self, agent_id: &str) {
-        self.state.write().await.isolation.register_agent(
-            medulla_identity_core_types::acl::AgentIdentity {
-                agent_id: agent_id.to_string(),
-                role: medulla_identity_core_types::acl::AgentRole::Agent,
-                teams: Vec::new(),
-                roles: Vec::new(),
-            },
-        );
+        use medulla_identity_core_types::acl::{
+            AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+        };
+        let role = format!("graph-reader-{agent_id}");
+        let mut state = self.state.write().await;
+        state.isolation.add_role(Role::new(&role));
+        state.isolation.add_grant(Grant {
+            role: role.clone(),
+            resource: ResourceSelector::Graph(self.graph.clone()),
+            action: RbacAction::Read,
+            effect: GrantEffect::Allow,
+        });
+        state.isolation.register_agent(AgentIdentity {
+            agent_id: agent_id.to_string(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles: vec![role],
+        });
     }
 
     /// Register `agent_id` as a regular (non-System) identity holding the ingest graph's

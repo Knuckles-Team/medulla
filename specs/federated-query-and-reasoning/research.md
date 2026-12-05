@@ -577,3 +577,21 @@ Decisions and rejected options.
 - Finding: the first design signalled from two functions of the mutation layer. The served source ingest commits through another path, so a bookmark written through it never woke the worker; the proof test saw one boot pass and nothing after.
 - Decision: signal after the durable commit in the redb backend's four batch-commit methods, the one place every write reaches. The signal is one coalescing permit, so signalling from the chokepoint costs nothing on a batch with no source-dirty intent.
 - Alternative refused: signal from each write path. A new path would silently not wake the index.
+
+## R756 stage worker: findings while binding the proofs
+
+- The S6 worker acknowledges and skips a lease whose stage another consumer owns, rather than
+  refusing the whole claim: with one outbox per binding the S6 consumer sees leases of S2 to S5
+  too, and a refusal there stalled the queue at `OUTBOX_ORDER_GAP`.
+- A pending binding whose source is still empty stays pending: the worker retries at most five
+  times a second, a bounded one-shot wake, until the first source exists, then pins the
+  generation to the revision it observes (R756.2).
+- A served SQL-sourced binding is pinned to the observed revision by the same production helper
+  (`pin_pending_binding`) the worker calls, so the handler proof for R077.5 follows the worker's
+  revision rule instead of a copy.
+- Known remaining: a wakeup at a newer revision than a live generation does not yet start a new
+  generation, because `RefreshBinding` needs a per-entity predecessor that a new entity lacks.
+- Two bookmark relations proofs (`ingest_search_and_relations_share_one_snapshot`,
+  `relations_hide_denied_edges_and_counts`) still fail after the semantic index is live. Both fail
+  in the relations read, which does not use the semantic index: a re-ingest repeats the edge rows
+  past the read window, and a registered reader with a graph read grant sees no node row.

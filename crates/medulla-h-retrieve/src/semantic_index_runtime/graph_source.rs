@@ -64,11 +64,25 @@ pub fn pin_pending_graph_binding(
             graph_epoch.max(1),
         )
         .map_err(|error| format!("{error:?}"))?;
-    if observed == binding.source_revision {
+    pin_pending_binding(service, binding, &observed, now_ms)
+}
+
+/// Replace a pending binding whose head names another revision than `observed` with the next
+/// generation at `observed` (MEDULLA-FEDERATED-QUERY-R756.2). Returns the new head, or `None`
+/// when the head already names `observed` or is not pending.
+pub fn pin_pending_binding(
+    service: &medulla_ann_codes::semantic_index_service::SemanticIndexService,
+    binding: &SemanticBinding,
+    observed: &str,
+    now_ms: u64,
+) -> Result<Option<SemanticBinding>, String> {
+    use medulla_index_types::semantic_index::SemanticBindingState;
+    if binding.durable_state != SemanticBindingState::Pending || observed == binding.source_revision
+    {
         return Ok(None);
     }
     let replacement = binding
-        .pinned_successor(&observed)
+        .pinned_successor(observed)
         .map_err(|error| format!("{error:?}"))?;
     let key = format!(
         "engine-semantic-rebase:{}:{}",

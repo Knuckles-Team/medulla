@@ -15,7 +15,7 @@
 //! method is reachable at all, which is the only thing that has ever gone wrong
 //! here.
 pub(super) use medulla_served_test_harness::semantic_live_generation::{
-    claims, signed, signed_method, SECRET, WORKER,
+    SECRET, WORKER, claims, signed, signed_method,
 };
 use std::sync::Arc;
 
@@ -111,7 +111,7 @@ pub(super) async fn drive_binding_to_live_generation(
     fixture: &super::medulla_h_query_sql_source_read_tests::DispatchTableFixture,
 ) -> LiveBinding {
     use medulla_served_test_harness::semantic_live_generation::{
-        drive_signed_generation_to_live, DRIVER,
+        DRIVER, drive_signed_generation_to_live,
     };
     let binding_id = draft.binding_id.clone();
     let dispatch = |op: SemanticIndexOp| {
@@ -130,6 +130,14 @@ pub(super) async fn drive_binding_to_live_generation(
         })
         .await,
     );
+    // The generation is pinned to the revision S1 admission observes
+    // (MEDULLA-FEDERATED-QUERY-R756.2): the binding was drafted before the row existed.
+    let generation = medulla_served_test_harness::semantic_live_generation::pin_signed_binding(
+        state,
+        &binding_id,
+        &fixture.observed_revision,
+    )
+    .await;
     let _: serde_json::Value = ok(
         "AdmitSourceRecord",
         dispatch(SemanticIndexOp::AdmitSourceRecord {
@@ -144,7 +152,7 @@ pub(super) async fn drive_binding_to_live_generation(
         dispatch(SemanticIndexOp::TransitionBinding {
             tenant_id: TENANT.to_string(),
             binding_id: binding_id.clone(),
-            expected_generation: draft.generation,
+            expected_generation: generation,
             next_state: SemanticBindingState::Building,
             idempotency_key: "semantic-live-build".to_string(),
         })
@@ -346,8 +354,10 @@ async fn dispatch_drives_a_source_through_s1_and_publishes_s2() {
         ),
     )
     .await;
-    assert!(refused("unsupported public semantic command", denied)
-        .contains("only semantic_binding_get"));
+    assert!(
+        refused("unsupported public semantic command", denied)
+            .contains("only semantic_binding_get")
+    );
 
     // ---- S1 admission from the authoritative SQL wakeup ---------------
     let _: serde_json::Value = ok(
@@ -645,8 +655,10 @@ async fn dispatch_refuses_a_cross_tenant_semantic_operation() {
         ),
     )
     .await;
-    assert!(refused("cross-tenant public semantic read", denied)
-        .contains("does not match verified carrier"));
+    assert!(
+        refused("cross-tenant public semantic read", denied)
+            .contains("does not match verified carrier")
+    );
     let _ = selector();
 }
 
