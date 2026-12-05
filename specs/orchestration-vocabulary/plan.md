@@ -134,7 +134,7 @@ none
 - Envelope write: `Method::ApplyChangeEnvelopes` to `dispatch_change_envelopes` (`crates/medulla-server-graph/src/dispatch/change_envelope.rs:18`) to `harness_boundary_envelope` (`crates/medulla-server-graph/src/dispatch/change_envelope.rs:580`).
 - Read: `Method::Uql` (`crates/medulla-h-query/src/query/dispatch.rs:138`) to `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs:17`).
 - Assembly: `Method::AgentAssemble` arm (`crates/medulla-server-router/src/dispatch/router/decision_plane.rs:64`) to `handle_agent_assemble` (`crates/medulla-h-decide-runlog/src/decide/assemble.rs:25`) to `assemble_for` (`crates/medulla-h-decide-runlog/src/decide/assemble.rs:46`).
-- Commit: `Method::DecisionCommit` arm to `handle_decision_commit` (`crates/medulla-h-decide/src/decide/commit.rs:22`).
+- Commit: `Method::DecisionCommit` arm to `handle_decision_commit` (`crates/medulla-h-decide-commit/src/decide/commit.rs:22`).
 - Spec folders: `Method::IndexRepository { scope: Some }` to `route_repository_index` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/repository_index.rs:208`).
 - Agent Library projection: `src/main.rs` bootstrap (`src/main.rs:488`) starts the worker beside the connector-pack worker.
 - Obsolete paths to delete in R801.7: the write-time supersession of `register_version`, `current_harness_component`, `HarnessSupersession`, `AdoptionSupersession`, `current_adopted_harness`, the head-relative check of `component_admission` and the `supersedes_id` stamp of `stamp_new_record` for components.

@@ -25,7 +25,7 @@ pub fn install_freshness_search_port(state: &ServerState) {
     #[cfg(all(feature = "decide", feature = "federation"))]
     {
         use medulla_server_ops::api::query_txn::ForeignStateExt;
-        medulla_h_decide::decide::stat_freshness::register_search_source_port(std::sync::Arc::new(
+        medulla_h_decide_commit::decide::stat_freshness::register_search_source_port(std::sync::Arc::new(
             crate::freshness_search_port::FederationSearchPort::new(state.foreign_sources()),
         ));
     }
@@ -144,7 +144,7 @@ pub fn install_state_seams(state: &ServerState) {
     );
     let _ = medulla_server_ops::api::admin::install_decide_seam(
         &state.seams,
-        std::sync::Arc::new(medulla_h_decide::decide::seam::DecideSeam),
+        std::sync::Arc::new(medulla_h_decide_commit::decide::seam::DecideSeam),
     );
 
     // The branch-merge conflict decider (MEDULLA-DECISION-ENGINE-R828).

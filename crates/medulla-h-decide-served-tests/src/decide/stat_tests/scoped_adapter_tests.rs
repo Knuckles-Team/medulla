@@ -30,7 +30,7 @@ async fn discover_applies_the_resolved_adapter() {
     // same route `Discover` and `SemanticSearch` take in the graph operations.
     assert!(medulla_server_ops::api::admin::install_decide_seam(
         &h.state.read().await.seams,
-        Arc::new(medulla_h_decide::decide::seam::DecideSeam),
+        Arc::new(medulla_h_decide_commit::decide::seam::DecideSeam),
     ));
     let core = embedded_graph(&h).await;
     let space = core.semantic_store.read().space().unwrap().digest.clone();
@@ -810,7 +810,7 @@ async fn fit_and_rollback_receipts_and_verdict_field() {
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     assert!(medulla_server_ops::api::admin::install_decide_seam(
         &h.state.read().await.seams,
-        Arc::new(medulla_h_decide::decide::seam::DecideSeam),
+        Arc::new(medulla_h_decide_commit::decide::seam::DecideSeam),
     ));
     let core = embedded_graph(&h).await;
     let space = core.semantic_store.read().space().unwrap().digest.clone();
@@ -923,7 +923,7 @@ async fn outcome_adapter_lifts_and_reverts() {
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     assert!(medulla_server_ops::api::admin::install_decide_seam(
         &h.state.read().await.seams,
-        Arc::new(medulla_h_decide::decide::seam::DecideSeam),
+        Arc::new(medulla_h_decide_commit::decide::seam::DecideSeam),
     ));
     let core = embedded_graph(&h).await;
     let space = core.semantic_store.read().space().unwrap().digest.clone();
@@ -995,7 +995,7 @@ async fn capability_outcome_adapter_lifts_and_reverts() {
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     assert!(medulla_server_ops::api::admin::install_decide_seam(
         &h.state.read().await.seams,
-        Arc::new(medulla_h_decide::decide::seam::DecideSeam),
+        Arc::new(medulla_h_decide_commit::decide::seam::DecideSeam),
     ));
     let core = embedded_graph(&h).await;
     let space = core.semantic_store.read().space().unwrap().digest.clone();

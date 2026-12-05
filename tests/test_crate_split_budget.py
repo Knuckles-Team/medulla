@@ -948,3 +948,33 @@ def test_plan_uql_split_is_within_budget() -> None:
     assert "medulla-plan-uql" in origin_manifest["dependencies"]
     assert "medulla-plan-uql/query" in origin_manifest["features"]["query"]
     assert "medulla-plan-uql/source-duckdb" in origin_manifest["features"]["source-duckdb"]
+
+
+def test_medulla_h_decide_commit_split_is_within_budget() -> None:
+    """The medulla-h-decide split: moved partition in medulla-h-decide-commit (7615 lines incl. its lib.rs, within the 15,000-line budget); origin keeps 12100 lines, honestly recorded and not asserted. Hard cutover, no re-exports."""
+    new = REPO / "crates" / "medulla-h-decide-commit"
+    origin = REPO / "crates" / "medulla-h-decide"
+    new_lines = _rust_lines("medulla-h-decide-commit")
+    assert 0 < new_lines <= 15_000, f"medulla-h-decide-commit holds 7615 lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'name = "medulla-h-decide-commit"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-h-decide" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_h_decide::" not in source.read_text(), source
+    assert (origin / "src" / "decide.rs").exists(), "decide"
+    assert (new / "src" / "decide.rs").exists(), "decide"
+    assert (new / "src" / "lib.rs").exists()
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    new_lib = (new / "src" / "lib.rs").read_text()
+    assert "mod decide;" in origin_lib, "decide"
+    assert "mod decide;" in new_lib, "decide"
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-h-decide-commit" in origin_manifest["dependencies"]
+    assert "medulla-h-decide-commit/decide" in origin_manifest["features"]["decide"]
+    assert "medulla-h-decide-commit/query" in origin_manifest["features"]["query"]
+    assert "medulla-h-decide-commit/raft" in origin_manifest["features"]["raft"]
+    assert "medulla-h-decide-commit/redb" in origin_manifest["features"]["redb"]
+    assert "medulla-h-decide-commit/statechart" in origin_manifest["features"]["statechart"]
+    assert "medulla-h-decide-commit/security" in origin_manifest["features"]["security"]
+    assert "medulla-h-decide-commit/test-support" in origin_manifest["features"]["test-support"]

@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
-use medulla_h_decide::decide::claims::handle_claims;
+use medulla_h_decide_commit::decide::claims::handle_claims;
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_types::evidence_class::EvidenceClass;
 use {

@@ -354,7 +354,7 @@ async fn dispatch_decision_methods(
         }
         Method::DecisionCommit { request } => {
             dispatch_boxed(async {
-                medulla_h_decide::decide::commit::handle_decision_commit(
+                medulla_h_decide_commit::decide::commit::handle_decision_commit(
                     state,
                     req.id,
                     verified_context,
@@ -527,7 +527,7 @@ async fn dispatch_decision_methods(
         }
         Method::KnowledgeCuration { op } => {
             dispatch_boxed(async {
-                match medulla_h_decide::decide::knowledge_curation::handle_knowledge_curation(
+                match medulla_h_decide_commit::decide::knowledge_curation::handle_knowledge_curation(
                     state,
                     verified_context,
                     *op,
@@ -635,7 +635,7 @@ async fn dispatch_decision_methods(
                 observer,
             } => {
                 dispatch_boxed(async {
-                    medulla_h_decide::decide::participant_card::handle_participant_card(
+                    medulla_h_decide_commit::decide::participant_card::handle_participant_card(
                         state,
                         req.id,
                         &req.graph,
@@ -661,7 +661,7 @@ async fn dispatch_decision_methods(
                 claims_written,
             } => {
                 if let Err(error) =
-                    medulla_h_decide::decide::participant_derivation::check_derivation_count(
+                    medulla_h_decide_commit::decide::participant_derivation::check_derivation_count(
                         state,
                         &req.graph,
                         verified_context,
@@ -689,7 +689,7 @@ async fn dispatch_decision_methods(
         },
         Method::Loops { op } => {
             dispatch_boxed(async {
-                medulla_h_decide::decide::loops::handle_loops(state, req.id, verified_context, *op)
+                medulla_h_decide_commit::decide::loops::handle_loops(state, req.id, verified_context, *op)
                     .await
             })
             .await

@@ -344,7 +344,7 @@ async fn missing_stale_and_mismatched_approval_refuse_without_write() {
             verified(key, nonce),
         );
         async move {
-            medulla_h_decide::decide::commit::handle_decision_commit(&state, 1, &verified, request)
+            medulla_h_decide_commit::decide::commit::handle_decision_commit(&state, 1, &verified, request)
                 .await
         }
     };

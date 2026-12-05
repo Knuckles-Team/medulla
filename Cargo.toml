@@ -86,6 +86,7 @@ members = ["tools/xtask", "crates/medulla-workspace-hack", "crates/medulla-types
 
 # One version for a dependency several members declare, so a bump is one edit.
 [workspace.dependencies]
+medulla-h-decide-commit = { path = "crates/medulla-h-decide-commit" }
 # Held on 4.1: redb 4.3+ (a) no longer locks in `FileBackend::new`, which the
 # store-upgrade exclusive-lock proof relies on, and (b) grows an existing store
 # file on a plain open/close, changing the physical census the semantic-owner
@@ -1894,6 +1895,7 @@ medulla-server-router = { path = "crates/medulla-server-router" }
 medulla-workspace-hack = { version = "0.1", path = "crates/medulla-workspace-hack" }
 
 [dev-dependencies]
+medulla-h-decide-commit = { workspace = true }
 medulla-work-types-orchestration = { path = "crates/medulla-work-types-orchestration" }
 medulla-core-vocabulary = { path = "crates/medulla-core-vocabulary" }
 medulla-graph-neighborhood = { path = "crates/medulla-graph-neighborhood" }

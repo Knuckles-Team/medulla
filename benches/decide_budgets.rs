@@ -788,7 +788,7 @@ const CLAIM_EVIDENCE_ITEMS: usize = 50;
 /// One claim operation through the served handler.
 fn claims(rt: &Runtime, h: &Harness, op: ClaimOp) -> Response {
     let verified = VerifiedRequestContext::verified_for_test_in_tenant("bench", TENANT);
-    rt.block_on(medulla_h_decide::decide::claims::handle_claims(
+    rt.block_on(medulla_h_decide_commit::decide::claims::handle_claims(
         &h.state, 1, "default", &verified, op,
     ))
 }
