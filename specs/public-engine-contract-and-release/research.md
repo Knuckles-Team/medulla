@@ -57,6 +57,8 @@ Measured on the shared validator on the integration state that holds R073.1 (rus
 - Finding (rejected levers): `-C prefer-dynamic` with a shared engine dylib needs the nightly `-Zshare-generics` ABI guarantees and a runtime library path in every test process; `cargo-sweep` is the same idea as `scripts/prune_target_dir.sh` but needs an install on every host; mold has no measured gain (above); `strip = "symbols"` as a committed default would blind backtraces in CI, so it is opt-in.
 - Decision: levers adopted as rows R073.1 (amended), R074.1 to R074.9; lever 3 is documentation only (R074.7) because the default linker is already lld and the row of R056.14 stays.
 
+- Finding (per-crate test optimization, medulla-ann and medulla-numeric): 15 `medulla-ann` tests and 3 `ivfpq_kernel` tests timed out at 600 s at opt-level 0, and still took 124 s to 532 s at opt-level 1 (one pass, 109 tests, load 41 to 124 on 24 cores). Sampling a running test under gdb showed every busy thread in `medulla_numeric::cluster::distance::nearest_with_dist` at 40 percent CPU each: slow work, not a hang or a lock. Level 1 does not auto-vectorize the 8-lane distance loops. At `opt-level = 3` on both crates the same tests passed in 5 s to 35 s at their original sizes and thresholds, so no test was shrunk and no scale measurement moved to a bench. Decision: R073.1 allows a per-crate level of 1 to 3 with the measured runtimes in the comment above the table; only these two crates carry one.
+
 Before and after (disk is `target/debug`; "after" is an estimate until R074.9):
 
 | Quantity | Before, measured | After, estimate |
