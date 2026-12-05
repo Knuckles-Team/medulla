@@ -191,17 +191,8 @@ pub fn encryption_required_mode() -> EncryptionRequiredMode {
 }
 
 /// The process environment as a variable lookup: the one place the resolvers below touch it.
-///
-/// Test builds (`test`, `test-support`) that provisioned the shared at-rest key through
-/// [`provision_test_at_rest_key_under_write_guard`] see it here as the data key, without
-/// any process-environment mutation; a real variable of the same name still wins.
 fn env_lookup(name: &str) -> Option<std::ffi::OsString> {
-    let real = std::env::var_os(name);
-    #[cfg(any(test, feature = "test-support"))]
-    if real.is_none() && name == ENCRYPTION_KEY_ENV && TEST_AT_REST_KEY_PROVISIONED.is_completed() {
-        return Some(std::ffi::OsString::from(TEST_AT_REST_KEY));
-    }
-    real
+    std::env::var_os(name)
 }
 
 /// [`encryption_required_mode`] over an injected variable lookup, so a test supplies
@@ -781,69 +772,23 @@ pub fn acquire_test_env_read_lock_blocking() -> TestEnvReadGuard {
     TEST_ENV_LOCK.blocking_read()
 }
 
-/// The ONE at-rest key every test in this binary that merely needs encryption
-/// CONFIGURED (rather than a specific key) provisions.
-///
-/// Before this existed, SEVEN modules each provisioned their own distinct key value
-/// through their own `std::sync::Once` -- `medulla_server::mod::ensure_txn_recovery_key`,
-/// `redb_backend::tests::cm_dir`, `redb_backend::tests::txn_commit_persists_to_redb`,
-/// `handlers::query`'s RYOW fixture, `raft::xshard_harness`, and BOTH of
-/// `medulla_server::wire`'s `ensure_env`s. Each `Once` fires at most once, but seven of them
-/// fire in some scheduling-dependent order, so the ambient key CHANGED up to seven
-/// times over the life of one test binary. A store opened under one of those values
-/// and read back after the next transition fails with "decryption failed (wrong key
-/// or tampered ciphertext)" -- and the two `wire` sites held NO lock at all while
-/// doing it, so the change could land inside another test's body no matter what guard
-/// that test held. One value, provisioned through the ONE `Once` below, makes the
-/// ambient key transition exactly once per process (absent -> this), which is the
-/// smallest amount of shared state this requirement can have.
+/// The ONE at-rest key every test that merely needs encryption CONFIGURED (rather than a
+/// specific key) seals under, through [`test_at_rest_config`]. It reaches a store only as an
+/// injected [`AtRestConfig`]; it is never placed in the process environment, so two tests that
+/// open stores concurrently cannot disagree about the key.
 #[cfg(any(test, feature = "test-support"))]
 pub const TEST_AT_REST_KEY: &str = "medulla-test-at-rest-key";
 
+/// The at-rest posture of a test store that needs encryption CONFIGURED (the transaction-recovery
+/// seal fails closed without a key) rather than a specific key: sealed under [`TEST_AT_REST_KEY`].
+/// A test passes it to the store it opens (`RedbBackend::open_with_crypto`); nothing is read from
+/// or written to the process environment.
 #[cfg(any(test, feature = "test-support"))]
-static TEST_AT_REST_KEY_PROVISIONED: std::sync::Once = std::sync::Once::new();
-
-/// Provision [`TEST_AT_REST_KEY`]. **The caller must already hold the WRITE guard.**
-///
-/// For the test bodies that mutate the encryption environment themselves and so
-/// already hold [`acquire_test_env_lock`]: `tokio::sync::RwLock` is not reentrant, so
-/// this must not acquire anything of its own. Every other caller wants
-/// [`provisioned_test_env_read_lock`] instead, which takes the write guard for the
-/// provisioning and hands back a read guard.
-#[cfg(any(test, feature = "test-support"))]
-pub fn provision_test_at_rest_key_under_write_guard() {
-    TEST_AT_REST_KEY_PROVISIONED.call_once(|| {});
-}
-
-/// Provision [`TEST_AT_REST_KEY`] if it is not provisioned yet -- under the WRITE
-/// guard, because that is a process-global mutation -- and then hold the ambient
-/// encryption environment still for the caller's ENTIRE body under the READ guard.
-///
-/// This is what a store-opening test wants when it also needs a key to BE configured
-/// (the transaction-recovery seal fails closed without one). The two guards are taken
-/// in this order and never nested: the write guard is released before the read guard
-/// is acquired, so no body ever holds both. Once the `Once` has completed this costs
-/// one atomic load plus the read acquisition.
-#[cfg(any(test, feature = "test-support"))]
-pub async fn provisioned_test_env_read_lock() -> TestEnvReadGuard {
-    if !TEST_AT_REST_KEY_PROVISIONED.is_completed() {
-        let _env_lock = acquire_test_env_lock().await;
-        provision_test_at_rest_key_under_write_guard();
-    }
-    acquire_test_env_read_lock().await
-}
-
-/// Synchronous counterpart to [`provisioned_test_env_read_lock`], for plain `#[test]`
-/// bodies. `blocking_write`/`blocking_read` are legal only outside an async execution
-/// context, which is exactly where a plain `#[test]` runs -- see
-/// [`acquire_test_env_read_lock_blocking`]'s doc.
-#[cfg(any(test, feature = "test-support"))]
-pub fn provisioned_test_env_read_lock_blocking() -> TestEnvReadGuard {
-    if !TEST_AT_REST_KEY_PROVISIONED.is_completed() {
-        let _env_lock = acquire_test_env_lock_blocking();
-        provision_test_at_rest_key_under_write_guard();
-    }
-    acquire_test_env_read_lock_blocking()
+pub fn test_at_rest_config() -> AtRestConfig {
+    AtRestConfig::sealed_under(&EncryptionKeyConfig::new(
+        EncryptionKeyRef::legacy(),
+        TEST_AT_REST_KEY.as_bytes().to_vec(),
+    ))
 }
 
 #[cfg(test)]

@@ -483,7 +483,7 @@ async fn knowledge_stream_sql_lists_the_request_graph_edge_indexes() {
     use medulla_server_ops::api::query_txn::edge_test_support::sql_rows;
     use medulla_server_ops::api::query_txn::edge_test_support::EDGE_STATUS_SQL;
 
-    let _env_read_lock = medulla_kernel::crypto::provisioned_test_env_read_lock().await;
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let fixture = durable_read_lease("tenant-graph", "alice");
     let state = query_state_with_services(
         "ks-edge-status-secret",
@@ -669,11 +669,12 @@ fn query_state_with_services(
             .into_owned(),
     );
     state.persistence = Some(std::sync::Arc::new(
-        medulla_persistence::redb_backend::RedbBackend::open(
+        medulla_persistence::redb_backend::RedbBackend::open_with_crypto(
             medulla_server_api::api::dispatch_support::unique_temp_dir(persistence_label)
                 .to_string_lossy()
                 .into_owned(),
             256,
+            &medulla_kernel::crypto::test_at_rest_config(),
         )
         .expect("open test redb backend"),
     ));

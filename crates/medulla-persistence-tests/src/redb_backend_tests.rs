@@ -189,7 +189,12 @@ async fn redb_backend_outbox_subscription_is_durable_and_topic_bound() {
     backend.shutdown();
     drop(backend);
 
-    let backend = RedbBackend::open(dir_s.clone(), 64).expect("reopen redb backend");
+    let backend = RedbBackend::open_with_crypto(
+        dir_s.clone(),
+        64,
+        &medulla_kernel::crypto::test_at_rest_config(),
+    )
+    .expect("reopen redb backend");
     PersistenceBackend::subscribe_mutation_outbox(&backend, graph, consumer, topic)
         .await
         .expect("subscription survives restart");
@@ -1009,26 +1014,26 @@ async fn txn_commit_persists_to_redb() {
     use medulla_protocol_types::protocol::ResultPayload;
 
     // Held for the whole test: the `Commit` below reaches `seal_txn_recovery_plan`
-    // (fails closed without a configured `MEDULLA_ENCRYPTION_KEY`), and
+    // (fails closed without a configured at-rest key), and
     // this test ALSO reopens the backend ("reload via redb-only") — both opens
-    // must resolve the same cipher. See `medulla_kernel::crypto::acquire_test_env_lock`'s
+    // are keyed through `test_at_rest_config`. See `medulla_kernel::crypto::acquire_test_env_lock`'s
     // doc for the full mechanism.
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    // Under the write guard taken above, so it does not acquire anything itself.
-    // ONE shared key value for the whole binary -- see
-    // `medulla_kernel::crypto::TEST_AT_REST_KEY`'s doc for why a per-module value was the
-    // bug and not a convenience.
-    #[cfg(feature = "security")]
-    medulla_kernel::crypto::provision_test_at_rest_key_under_write_guard();
 
     const SECRET: &str = "redb-txn-secret";
     let dir = std::env::temp_dir().join(format!("medulla-redb-txn-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let dir_s = dir.to_string_lossy().to_string();
 
-    let backend: Arc<dyn medulla_server_api::api::persistence::PersistenceBackend> =
-        Arc::new(RedbBackend::open(dir_s.clone(), 64).expect("open redb backend"));
+    let backend: Arc<dyn medulla_server_api::api::persistence::PersistenceBackend> = Arc::new(
+        RedbBackend::open_with_crypto(
+            dir_s.clone(),
+            64,
+            &medulla_kernel::crypto::test_at_rest_config(),
+        )
+        .expect("open redb backend"),
+    );
     backend
         .register_graph("__commons__", "__commons__", GraphType::Commons)
         .await
