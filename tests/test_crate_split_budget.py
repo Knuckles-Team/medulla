@@ -1075,3 +1075,44 @@ def test_medulla_server_router_arms_request_boundary_split_is_within_budget() ->
     assert "medulla-server-router-arms-request-boundary/streaming" in origin_manifest["features"]["streaming"]
     assert "medulla-server-router-arms-request-boundary/traces" in origin_manifest["features"]["traces"]
     assert "medulla-server-router-arms-request-boundary/wasm-udf" in origin_manifest["features"]["wasm-udf"]
+
+
+def test_medulla_h_query_read_explain_handlers_split_is_within_budget() -> None:
+    """The medulla-h-query-read split: moved partition in medulla-h-query-read-explain-handlers (6692 lines incl. its lib.rs, within the 15,000-line budget); origin keeps 10251 lines, honestly recorded and not asserted. Hard cutover, no re-exports."""
+    new = REPO / "crates" / "medulla-h-query-read-explain-handlers"
+    origin = REPO / "crates" / "medulla-h-query-read"
+    new_lines = _rust_lines("medulla-h-query-read-explain-handlers")
+    assert 0 < new_lines <= 15_000, f"medulla-h-query-read-explain-handlers holds 6692 lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'name = "medulla-h-query-read-explain-handlers"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-h-query-read" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_h_query_read::" not in source.read_text(), source
+    assert (origin / "src" / "query.rs").exists(), "query"
+    assert (new / "src" / "query.rs").exists(), "query"
+    assert (new / "src" / "lib.rs").exists()
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    new_lib = (new / "src" / "lib.rs").read_text()
+    assert "mod query;" in origin_lib, "query"
+    assert "mod query;" in new_lib, "query"
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-h-query-read-explain-handlers" in origin_manifest["dependencies"]
+    assert "medulla-h-query-read-explain-handlers/alignment" in origin_manifest["features"]["alignment"]
+    assert "medulla-h-query-read-explain-handlers/cypher" in origin_manifest["features"]["cypher"]
+    assert "medulla-h-query-read-explain-handlers/decide" in origin_manifest["features"]["decide"]
+    assert "medulla-h-query-read-explain-handlers/epistemic" in origin_manifest["features"]["epistemic"]
+    assert "medulla-h-query-read-explain-handlers/epistemic-causal" in origin_manifest["features"]["epistemic-causal"]
+    assert "medulla-h-query-read-explain-handlers/epistemic-redaction" in origin_manifest["features"]["epistemic-redaction"]
+    assert "medulla-h-query-read-explain-handlers/epistemic-tms" in origin_manifest["features"]["epistemic-tms"]
+    assert "medulla-h-query-read-explain-handlers/evidence-graph" in origin_manifest["features"]["evidence-graph"]
+    assert "medulla-h-query-read-explain-handlers/federation" in origin_manifest["features"]["federation"]
+    assert "medulla-h-query-read-explain-handlers/federation-sql" in origin_manifest["features"]["federation-sql"]
+    assert "medulla-h-query-read-explain-handlers/graphql" in origin_manifest["features"]["graphql"]
+    assert "medulla-h-query-read-explain-handlers/query" in origin_manifest["features"]["query"]
+    assert "medulla-h-query-read-explain-handlers/raft" in origin_manifest["features"]["raft"]
+    assert "medulla-h-query-read-explain-handlers/rdf" in origin_manifest["features"]["rdf"]
+    assert "medulla-h-query-read-explain-handlers/redb" in origin_manifest["features"]["redb"]
+    assert "medulla-h-query-read-explain-handlers/result-cache" in origin_manifest["features"]["result-cache"]
+    assert "medulla-h-query-read-explain-handlers/security" in origin_manifest["features"]["security"]
+    assert "medulla-h-query-read-explain-handlers/text" in origin_manifest["features"]["text"]

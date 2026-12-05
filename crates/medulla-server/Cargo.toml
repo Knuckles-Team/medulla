@@ -244,6 +244,7 @@ geosparql = ["dep:medulla-rdf", "medulla-rdf/geosparql", "medulla-h-admin/geospa
 owl-dl = ["dep:medulla-rdf", "medulla-rdf/owl-dl", "medulla-h-admin/owl-dl", "medulla-h-admin-schema/owl-dl", "medulla-h-decide/owl-dl", "medulla-h-decide-base/owl-dl", "medulla-h-graph/owl-dl", "medulla-h-graph-gateway/owl-dl", "medulla-h-query/owl-dl", "medulla-h-query-read/owl-dl", "medulla-h-txn/owl-dl", "medulla-persistence/owl-dl", "medulla-reasoner/owl-dl", "medulla-server-api/owl-dl", "owl", "rdf", "server", "sparql"]
 mysql-wire = ["dep:sha1", "medulla-wire-core/mysql-wire", "medulla-wire/mysql-wire", "query", "redb", "server"]
 medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
+medulla-h-query-read-explain-handlers = { path = "../medulla-h-query-read-explain-handlers" }
 [dev-dependencies]
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }

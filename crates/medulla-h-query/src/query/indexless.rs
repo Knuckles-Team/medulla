@@ -27,7 +27,7 @@ use std::collections::BTreeMap;
 
 use super::context_search::{node_type, resolve_policy};
 use super::*;
-use medulla_h_query_read::query::segment_filter::ReadScope;
+use medulla_h_query_read_explain_handlers::query::segment_filter::ReadScope;
 use medulla_h_query_read::query::sql_read::sql_read_snapshot;
 use medulla_protocol_types::result_contract::query::IndexlessRetrieve;
 use medulla_query_types::indexless_cost::CostReport;

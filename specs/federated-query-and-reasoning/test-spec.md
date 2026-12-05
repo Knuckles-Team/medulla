@@ -610,7 +610,7 @@ Each row below names the test that proves it as `path::name`. State `exists` mea
 | MEDULLA-FEDERATED-QUERY-R015 | `crates/medulla-sql/src/sql/read_only.rs::only_a_single_read_statement_passes` | exists |
 | MEDULLA-FEDERATED-QUERY-R016 | `crates/medulla-plan-uql/src/uql/tests/legacy.rs::as_of_rejects_iso_date_and_cypher_shaped_text` | exists |
 | MEDULLA-FEDERATED-QUERY-R017 | `crates/medulla-core/tests/dependency_scoped_edges.rs::typed_traversal_survives_an_edge_of_another_type` | exists |
-| MEDULLA-FEDERATED-QUERY-R018 | `crates/medulla-h-query-read/src/query/foreign_watermarks.rs::a_stale_watermark_refuses_caching` | exists |
+| MEDULLA-FEDERATED-QUERY-R018 | `crates/medulla-h-query-read-explain-handlers/src/query/foreign_watermarks.rs::a_stale_watermark_refuses_caching` | exists |
 | MEDULLA-FEDERATED-QUERY-R019 | `crates/medulla-finance-market/src/market/record_tests.rs::a_revision_appends_revision_records_and_never_rewrites` | exists |
 | MEDULLA-FEDERATED-QUERY-R020 | `crates/medulla-capabilities/tests/contract_registry.rs::retired_methods_never_reappear` | exists |
 | MEDULLA-FEDERATED-QUERY-R021 | `crates/medulla-exec/src/pred_eval.rs::the_sql_leg_and_the_row_evaluator_keep_identical_rows` | exists |

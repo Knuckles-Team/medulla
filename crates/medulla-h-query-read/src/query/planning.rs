@@ -1425,7 +1425,7 @@ mod tensor_served_round_trip_tests {
 #[cfg(all(test, feature = "query"))]
 mod tenant_scope_served_tests {
     use super::{run_unified_off_lock_with, ServedPlanLegs, UnifiedRead};
-    use crate::query::segment_filter::ReadScope;
+    use medulla_h_query_read_explain_handlers::query::segment_filter::ReadScope;
     use medulla_graph_core::graph::{GraphCore, GraphView};
     use medulla_identity_core_types_relations::segment::UnitPrincipal;
     use medulla_identity_core_types_relations::tenancy::TenantId;
