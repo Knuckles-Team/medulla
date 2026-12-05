@@ -95,6 +95,12 @@ pub struct LexicalEmbedder {
     space: medulla_index_types::embedding::EmbeddingSpaceRef,
 }
 
+impl Default for LexicalEmbedder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl LexicalEmbedder {
     const DIMS: usize = 128;
 
