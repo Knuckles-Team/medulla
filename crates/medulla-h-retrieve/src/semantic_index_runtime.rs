@@ -598,8 +598,10 @@ impl SemanticSqlSourceReadPort for AuthorizedSqlSourceReadPort {
         record
             .validate()
             .map_err(|_| SemanticIndexError::SourceManifestMismatch)?;
-        let source_scope_digest =
-            SemanticDigest::from_bytes(*record.identity.binding_digest().as_bytes());
+        let committed = SemanticDigest::from_bytes(*record.identity.binding_digest().as_bytes());
+        let source_scope_digest = medulla_ann_codes::semantic_index_service::wakeup_scope_digest(
+            binding, record, committed,
+        )?;
         if wakeup.source_scope_digest != source_scope_digest {
             return Err(SemanticIndexError::SourceManifestMismatch);
         }
