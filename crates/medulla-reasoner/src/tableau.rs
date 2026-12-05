@@ -1403,7 +1403,10 @@ fn classify_among(
             for b in classes {
                 if a != b
                     && module.uses(b)
-                    && !concept_sat(&module.tbox, vec![a_concept.clone(), named_concept(b).negate()])
+                    && !concept_sat(
+                        &module.tbox,
+                        vec![a_concept.clone(), named_concept(b).negate()],
+                    )
                 {
                     subs.insert(b.clone());
                 }
