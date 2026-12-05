@@ -66,6 +66,14 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
             return Err(format!("INVALID_ARGUMENT: node '{node_id}' does not exist"));
         }
     }
+    // A create names no owner or tenant but its writer's (MEDULLA-IDENTITY-R760.6).
+    medulla_kernel::authority_guard::refuse_forged_stamps(
+        method,
+        core as &dyn StoredNodeRows,
+        caller,
+        ctx.tenant_scope,
+        privileged,
+    )?;
     // Judged after the hidden-node rule, so a node the caller cannot see answers as absent.
     refuse_authority_forgery(
         method,

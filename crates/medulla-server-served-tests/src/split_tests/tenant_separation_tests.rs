@@ -181,6 +181,44 @@ impl Served {
         .await
     }
 
+    /// `method` as the ordinary writer of `tenant`, below the door, through the dispatch
+    /// chokepoint. The writer holds no admin capability.
+    async fn write_as(&self, tenant: &str, method: Method) -> Response {
+        let writer = medulla_served_test_harness::register_tenant_writer(
+            &mut *self.state.write().await,
+            COMMONS,
+            tenant,
+        );
+        let request = Request {
+            id: next_id(),
+            graph: COMMONS.into(),
+            auth_token: String::new(),
+            agent_id: Some(writer.clone()),
+            method,
+            trace_id: None,
+        };
+        let verified = VerifiedRequestContext::from_verified_claims(
+            medulla_identity_core_types::acl::RequestContextClaims {
+                principal: format!("principal:{writer}"),
+                tenant: tenant.to_string(),
+                agent_id: writer.clone(),
+                audience: "medulla".to_string(),
+                policy_version: "policy-test".to_string(),
+                scopes: vec!["kg:read".to_string(), "kg:write".to_string()],
+                ..Default::default()
+            },
+            format!("tenant-separation-write-{}", request.id),
+        );
+        Box::pin(
+            medulla_server_router::dispatch::request_boundary::dispatch_verified_request(
+                &self.state,
+                request,
+                verified,
+            ),
+        )
+        .await
+    }
+
     async fn read_at_door(&self, tenant: &str, method: Method) -> Response {
         let call_id = next_id();
         let request = scoped_test_request_on(
@@ -552,5 +590,122 @@ async fn an_unstamped_write_is_read_only_by_its_writers_tenant() {
                 "{tenant} {path} read: {answer}"
             );
         }
+    }
+}
+
+fn add_node(id: &str, properties: serde_json::Value) -> Method {
+    Method::AddNode {
+        node_id: id.to_string(),
+        properties_msgpack: rmp_serde::to_vec_named(&properties).unwrap(),
+    }
+}
+
+/// Verifies MEDULLA-IDENTITY-R760.6: a tenant writer creates a node with no owner and no
+/// tenant of its own and the engine stamps both, so the writer reads it and updates it, and
+/// another tenant does neither.
+// spec: MEDULLA-IDENTITY-R760.6
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tenant_writer_owns_what_it_creates() {
+    let served = Served::new().await;
+    let created = served
+        .write_as(
+            TENANT,
+            add_node(
+                "writer-doc",
+                serde_json::json!({"type": "Doc", "node_type": "Doc"}),
+            ),
+        )
+        .await;
+    assert!(
+        created.error.is_none(),
+        "create: {:?}",
+        created.refusal_text()
+    );
+    let read_own = served
+        .read_as(
+            TENANT,
+            wire(
+                "GetNodeProperties",
+                serde_json::json!({"node_id": "writer-doc"}),
+            ),
+        )
+        .await;
+    assert!(
+        read_own.error.is_none(),
+        "own read: {:?}",
+        read_own.refusal_text()
+    );
+    let updated = served
+        .write_as(
+            TENANT,
+            add_node(
+                "writer-doc",
+                serde_json::json!({"type": "Doc", "node_type": "Doc", "text": "edited"}),
+            ),
+        )
+        .await;
+    assert!(
+        updated.error.is_none(),
+        "own update: {:?}",
+        updated.refusal_text()
+    );
+    let foreign_read = served
+        .read_as(
+            OTHER_TENANT,
+            wire(
+                "GetNodeProperties",
+                serde_json::json!({"node_id": "writer-doc"}),
+            ),
+        )
+        .await;
+    let seen = if foreign_read.error.is_some() {
+        String::new()
+    } else {
+        answer_text("GetNodeProperties", foreign_read)
+    };
+    assert!(
+        !seen.contains("writer-doc"),
+        "another tenant read it: {seen}"
+    );
+    let foreign_write = served
+        .write_as(
+            OTHER_TENANT,
+            add_node(
+                "writer-doc",
+                serde_json::json!({"type": "Doc", "text": "hijack"}),
+            ),
+        )
+        .await;
+    assert!(
+        foreign_write.error.is_some(),
+        "another tenant updated the node"
+    );
+}
+
+/// Verifies MEDULLA-IDENTITY-R760.6: a create that names an owner or a tenant other than its
+/// writer's is refused `ACCESS_DENIED`.
+// spec: MEDULLA-IDENTITY-R760.6
+#[tokio::test(flavor = "multi_thread")]
+async fn a_forged_owner_or_tenant_on_create_is_refused() {
+    let served = Served::new().await;
+    for (id, forged) in [
+        (
+            "forged-owner",
+            serde_json::json!({"type": "Doc", "_owner_id": "someone-else"}),
+        ),
+        (
+            "forged-tenant",
+            serde_json::json!({"type": "Doc", "tenant": OTHER_TENANT}),
+        ),
+    ] {
+        let refused = served.write_as(TENANT, add_node(id, forged)).await;
+        assert!(
+            refused
+                .refusal_text()
+                .unwrap_or_default()
+                .contains("ACCESS_DENIED"),
+            "{id}: {:?}",
+            refused.refusal_text()
+        );
     }
 }
