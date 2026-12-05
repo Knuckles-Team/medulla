@@ -125,6 +125,10 @@ fn spawn_schedule_tick(state: Arc<RwLock<ServerState>>, clock: Arc<dyn Clock>) {
         loop {
             let poll_s = medulla_server_api::knob_config::knobs().jobs_schedule_poll_s;
             tokio::time::sleep(Duration::from_secs(poll_s)).await;
+            // A composition that drives the tick on its own clock owns it: this task stands down.
+            if state.read().await.seams.external_schedule_tick.get().is_some() {
+                continue;
+            }
             tick_once(
                 &state,
                 &host,
@@ -229,8 +233,7 @@ async fn tick_pass(
         }
         let cell = GraphLeaseCell { core: &core };
         let ttl_ms = poll_s.max(1) * 3_000;
-        let Some(fence) = contend(&cell, host, now_ms, ttl_ms).map_err(|e| format!("{e:?}"))?
-        else {
+        let Some(_) = contend(&cell, host, now_ms, ttl_ms).map_err(|e| format!("{e:?}"))? else {
             cache.followed.remove(&graph);
             continue;
         };
@@ -256,6 +259,19 @@ async fn tick_pass(
             if !matches!(ledger.record(&tick), Ok(TickStatus::Fresh)) {
                 continue;
             }
+            // Leadership is re-validated before every fire: the batch a previous window
+            // committed can replace the graph image the lease record lives in, and a fire
+            // must never act on a lease this engine no longer holds.
+            if decode_node(&core, LEASE_NODE_ID).is_none() {
+                let fields = LeaseRecord::default().to_fields();
+                commit(state, &graph, vec![upsert(LEASE_NODE_ID, fields)]).await?;
+            }
+            let Some(fence) =
+                contend(&cell, host, now_ms, ttl_ms).map_err(|e| format!("{e:?}"))?
+            else {
+                cache.followed.remove(&graph);
+                break;
+            };
             cell.read()
                 .leadership()
                 .authorize(host, fence, now_ms)
@@ -677,11 +693,20 @@ async fn dispatch(
     session: String,
     method: Method,
 ) -> Result<Response, String> {
+    // The request id is part of a job submit's batch identity, so it is derived from the
+    // session: one window always submits under one identity (a replay of it answers the job it
+    // made), and the next window under another. A shared id would make every window of a
+    // schedule replay the first window's job.
+    let id = {
+        use sha2::{Digest, Sha256};
+        let digest = Sha256::digest(session.as_bytes());
+        u64::from_le_bytes(digest[..8].try_into().expect("eight bytes"))
+    };
     let context = service_context(state, graph, session).await?;
     let response = medulla_server_api::api::reentry::dispatch_verified_request(
         state,
         Request {
-            id: 0,
+            id,
             graph: graph.to_string(),
             auth_token: String::new(),
             agent_id: Some(context.agent_id().to_string()),
@@ -1079,6 +1104,8 @@ mod schedule_lifecycle_tick_tests {
     const EVERY_MS: u64 = 2_000;
     const PERIOD_S: u64 = 12;
     const POLL_S: u64 = 1;
+    /// How far ahead of the wall the manual clock starts.
+    const AHEAD_MS: u64 = 3_600_000;
 
     fn next_nonce() -> u64 {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -1184,8 +1211,13 @@ mod schedule_lifecycle_tick_tests {
             .rev()
             .find_map(|tick| tick.work_item_id.clone())
             .expect("a fired tick links its work item");
-        let cancelled = job_op(state, clock, JobOp::Cancel { job_id }).await;
-        assert!(cancelled.error.is_none(), "{:?}", cancelled.error);
+        let cancelled = job_op(state, clock, JobOp::Cancel { job_id: job_id.clone() }).await;
+        assert!(
+            cancelled.error.is_none(),
+            "cancel {job_id} of {name}: {:?} among {:?}",
+            cancelled.refusal_text(),
+            list.ticks
+        );
     }
 
     /// One wake of the tick task at the manual clock's instant.
@@ -1215,12 +1247,17 @@ mod schedule_lifecycle_tick_tests {
             RedbBackend::open(dir.path().join("graphs").to_string_lossy().into_owned(), 64)
                 .unwrap();
         server.persistence = Some(Arc::new(backend));
+        // This test is the tick: it wakes the pass itself on the injected clock, so the engine's
+        // own wall-clock tick task stands down for this state instead of contending for the lease.
+        server.seams.external_schedule_tick.set(()).unwrap();
         std::mem::forget(dir);
         let state = Arc::new(RwLock::new(server));
 
         // The clock starts on a window boundary and every wake lands half a window after one,
-        // so no resume instant ever ties with a window.
-        let clock = ManualClock::new(authoritative_now_ms() / EVERY_MS * EVERY_MS);
+        // so no resume instant ever ties with a window. The engine clock moves ahead of the wall
+        // by an offset that cannot be negative, so the manual clock starts far enough ahead that
+        // the real time this test takes never overtakes it.
+        let clock = ManualClock::new((authoritative_now_ms() + AHEAD_MS) / EVERY_MS * EVERY_MS);
         let window0 = clock.now_ms();
         let created = call(
             &state,
@@ -1232,6 +1269,13 @@ mod schedule_lifecycle_tick_tests {
         )
         .await;
         assert!(created.error.is_none(), "{:?}", created.error);
+        // The runs this test finishes are its own: the schedule policy declares no colocated
+        // executor, so no pool worker claims a fired work item on the wall clock.
+        let mut policy: medulla_work_types::scheduler_config::SchedulerConfig =
+            body(call(&state, &clock, Method::GetSchedulerConfig).await);
+        policy.analytics_workers = 0;
+        let stored = call(&state, &clock, Method::SetSchedulerConfig { config: policy }).await;
+        assert!(stored.error.is_none(), "{:?}", stored.refusal_text());
         create(&state, &clock, "runs", "association.refresh", None).await;
         create(
             &state,
