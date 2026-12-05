@@ -200,7 +200,7 @@ pub(super) async fn handle_sparql(
     #[cfg(feature = "security")] caller: &str,
     #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
     #[cfg(feature = "security")] authority: Option<
-        &medulla_server_api::carrier::GraphReadAuthority,
+        &medulla_server_api_knob_config::carrier::GraphReadAuthority,
     >,
 ) -> Response {
     let SparqlQuery {
@@ -431,7 +431,7 @@ fn sparql_snapshot(
     #[cfg(feature = "security")] caller: &str,
     #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
     #[cfg(feature = "security")] authority: Option<
-        &medulla_server_api::carrier::GraphReadAuthority,
+        &medulla_server_api_knob_config::carrier::GraphReadAuthority,
     >,
 ) -> (Arc<GraphView>, u64) {
     #[cfg(feature = "security")]
@@ -465,7 +465,7 @@ fn sparql_snapshot_uncached(
     #[cfg(feature = "security")] caller: &str,
     #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
     #[cfg(feature = "security")] authority: Option<
-        &medulla_server_api::carrier::GraphReadAuthority,
+        &medulla_server_api_knob_config::carrier::GraphReadAuthority,
     >,
 ) -> Arc<GraphView> {
     #[cfg(feature = "security")]
@@ -656,7 +656,7 @@ fn run_sparql(
 #[cfg(feature = "security")]
 pub(super) fn rls_filter(
     rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
-    authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+    authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
     caller: &str,
     view: &mut GraphView,
 ) {
@@ -669,7 +669,7 @@ pub(super) fn rls_filter(
 /// The filtered-view cache key: actor plus tenant scope, so two tenants never share a view.
 #[cfg(feature = "security")]
 pub(super) fn read_view_key(
-    authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+    authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
     caller: &str,
 ) -> String {
     authority.map_or_else(|| caller.to_string(), |a| a.view_cache_key())

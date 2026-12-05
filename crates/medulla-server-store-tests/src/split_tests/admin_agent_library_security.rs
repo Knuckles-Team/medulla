@@ -23,7 +23,7 @@ const LEDGER_BATCHES: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("ledger_batches");
 const LEDGER_OUTBOX: TableDefinition<'static, (&str, &str, u32), &[u8]> =
     TableDefinition::new("ledger_outbox");
-// The durable table names are `medulla_storage::tables`' own (they are
+// The durable table names are `medulla_storage_recovery::tables`' own (they are
 // `pub(crate)` there, so this owner-inspection test restates them). The
 // typed replay receipt lives in `mutation_replay_operations` -- the
 // `mutation_` prefix is part of the name, not a namespace this test may
