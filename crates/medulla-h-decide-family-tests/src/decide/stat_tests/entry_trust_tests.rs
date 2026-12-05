@@ -228,10 +228,14 @@ async fn poisoned_only_required_fact_abstains() {
     )
     .await
     .unwrap();
-    assert!(!matches!(
-        batch.records.as_slice()[0].outcome,
-        StatisticalOutcome::Abstained { .. }
-    ));
+    assert!(
+        !matches!(
+            batch.records.as_slice()[0].outcome,
+            StatisticalOutcome::Abstained { .. }
+        ),
+        "{:?}",
+        batch.records.as_slice()[0].outcome
+    );
 
     // A required fact with no entry at all: nothing was refused.
     let batch = decide(
@@ -243,10 +247,14 @@ async fn poisoned_only_required_fact_abstains() {
     )
     .await
     .unwrap();
-    assert!(!matches!(
-        batch.records.as_slice()[0].outcome,
-        StatisticalOutcome::Abstained { .. }
-    ));
+    assert!(
+        !matches!(
+            batch.records.as_slice()[0].outcome,
+            StatisticalOutcome::Abstained { .. }
+        ),
+        "{:?}",
+        batch.records.as_slice()[0].outcome
+    );
 
     // An item without a `#` refuses.
     let error = decide(
