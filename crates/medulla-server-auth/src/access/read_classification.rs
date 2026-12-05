@@ -455,7 +455,7 @@ pub(super) const REASON_NATIVE_RESERVATION_READ: &str =
 pub(super) const REASON_NATIVE_CAPABILITY_LEDGER: &str =
     "dispatch.rs's dedicated WorkItem-claim-capability block routes VerifyWorkItemClaimCapability to redb_store::work_item_capability::verify_work_item_claim_capability against its own private ledger, keyed by an AuthenticatedAuthority derived from the verified request context -- never enters MutationBatch/result/outbox/CDC projections or a GraphView, same posture as MintWorkItemClaimCapability's write-side native ledger";
 // RMDD-28 dispatch wiring (fix/medulla-devlane-dispatch): `DevelopmentLaneStatus`/
-// `QueryDevelopmentLane` now route through `medulla_h_jobs::development_lane::try_handle` to
+// `QueryDevelopmentLane` now route through `medulla_h_jobs_executor_quality::development_lane::try_handle` to
 // `PersistenceBackend::read_development_lane[_status]`, which call
 // `redb_store::development_lane::read_development_lane[_status]` directly against the native
 // `development_lane_*` redb tables -- never a `GraphView`/`core.analysis_snapshot()`. Gated by
@@ -464,7 +464,7 @@ pub(super) const REASON_NATIVE_CAPABILITY_LEDGER: &str =
 // redacts `worktree_locator`/`host_ref`/`host_target_alias` on every row returned, so no
 // additional per-caller redaction is needed here the way `ResourceReservationStatus` needs one.
 pub(super) const REASON_NATIVE_DEVELOPMENT_LANE_READ: &str =
-    "medulla_h_jobs::development_lane::try_handle routes DevelopmentLaneStatus/QueryDevelopmentLane directly to PersistenceBackend::read_development_lane/read_development_lane_status, which call redb_store::development_lane::read_development_lane/read_development_lane_status against the native development_lane_* redb tables (redb_store/development_lane.rs), gated by the current placement leader under raft -- never a GraphView/core.analysis_snapshot() row read; the kernel's own public_hold projection already redacts worktree_locator/host_ref/host_target_alias on every row, so no dispatch-layer redaction is needed";
+    "medulla_h_jobs_executor_quality::development_lane::try_handle routes DevelopmentLaneStatus/QueryDevelopmentLane directly to PersistenceBackend::read_development_lane/read_development_lane_status, which call redb_store::development_lane::read_development_lane/read_development_lane_status against the native development_lane_* redb tables (redb_store/development_lane.rs), gated by the current placement leader under raft -- never a GraphView/core.analysis_snapshot() row read; the kernel's own public_hold projection already redacts worktree_locator/host_ref/host_target_alias on every row, so no dispatch-layer redaction is needed";
 
 // RF-ADR-010 A1: an assembly reads ONE tenant-bound agent_library.redb snapshot
 // through the same tenant-scoped accessors the four agent layers use. The
@@ -567,7 +567,7 @@ pub(super) const REASON_SOURCE_DRAIN_STATUS: &str =
     "source_ingest::source_drain_status reads the one source_drain:<id> node of the verified tenant through the graph client under the caller's own graph read authority -- the drain record of the caller's own tenant, never a GraphView/core.analysis_snapshot() row read; gated by task:enqueue in allows_method";
 // MEDULLA-REPO-INGEST-R002.651.3: the dead-letter list is the verified tenant's own parked tasks.
 pub(super) const REASON_DEAD_LETTER_LIST: &str =
-    "control_plane::dispatch_task_queue_arm routes DeadLetterList to medulla_h_jobs::task_queue, which lists only the dead-letter rows whose failed task row names the verified tenant -- queue state of the caller's own tenant, never a GraphView/core.analysis_snapshot() row read; gated by task:work in allows_method";
+    "control_plane::dispatch_task_queue_arm routes DeadLetterList to medulla_h_jobs_executor_quality::task_queue, which lists only the dead-letter rows whose failed task row names the verified tenant -- queue state of the caller's own tenant, never a GraphView/core.analysis_snapshot() row read; gated by task:work in allows_method";
 // MEDULLA-DURABLE-KERNEL-R101.5: the recorded downtime selections are engine-owned commons facts.
 // MEDULLA-DURABLE-KERNEL-R074.2: the worker registry is in-memory process state.
 pub(super) const REASON_WORKER_REGISTRY: &str =

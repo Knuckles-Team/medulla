@@ -24,8 +24,8 @@ use medulla_server_api::carrier::CarrierAuthority;
 use medulla_types_contract::schedule_machine::{ScheduleEvent, ScheduleState};
 use serde_json::{json, Map, Value};
 
-use super::prelude_server::*;
-use super::prelude_std::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_server::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
 use super::submit::resolve_submit_graph_core;
 use super::unix_ms;
 

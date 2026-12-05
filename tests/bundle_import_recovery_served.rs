@@ -10,7 +10,7 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_h_jobs::bundle_import_recovery::recover_bundle_imports;
+use medulla_h_jobs_executor_quality::bundle_import_recovery::recover_bundle_imports;
 use medulla_persistence::AsRedb;
 use medulla_protocol_types::protocol::Response;
 use medulla_protocol_types::protocol::{GraphType, Method};

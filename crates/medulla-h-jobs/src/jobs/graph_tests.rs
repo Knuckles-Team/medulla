@@ -677,9 +677,9 @@ mod colocated_executor_tests {
         let limit = Duration::from_secs(60);
 
         // The status tick follows the claim's lease: a third of it, never above 5 s.
-        assert_eq!(super::super::executor_claim::status_tick_ms(60_000), 5_000);
-        assert_eq!(super::super::executor_claim::status_tick_ms(9_000), 3_000);
-        assert_eq!(super::super::executor_claim::status_tick_ms(1), 1);
+        assert_eq!(medulla_h_jobs_executor_quality::jobs::executor_claim::status_tick_ms(60_000), 5_000);
+        assert_eq!(medulla_h_jobs_executor_quality::jobs::executor_claim::status_tick_ms(9_000), 3_000);
+        assert_eq!(medulla_h_jobs_executor_quality::jobs::executor_claim::status_tick_ms(1), 1);
 
         // A cancel request stops the running kernel and the job ends `Cancelled`.
         let job_id = submit_long(
@@ -747,7 +747,7 @@ mod colocated_executor_tests {
     // spec: MEDULLA-DURABLE-KERNEL-R082.8
     #[test]
     fn kernel_failed_twice_obeys_backoff_attempt_count_and_leaks_no_payload() {
-        use super::super::executor_claim::{fail_attempt, FAILURE_CODES};
+        use medulla_h_jobs_executor_quality::jobs::executor_claim::{fail_attempt, FAILURE_CODES};
         use medulla_jobs::model::{AlgoVersion, InputSnapshotHandle, JobPolicy};
         use medulla_jobs::store::{SubmitSpec, TenantJobQuota};
 

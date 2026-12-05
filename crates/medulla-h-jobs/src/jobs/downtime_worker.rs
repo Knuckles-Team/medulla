@@ -6,8 +6,8 @@
 //! when its budget is spent and hands it back at a step boundary while foreground load asks
 //! for the machine.
 
-use super::prelude_jobs::*;
-use super::prelude_std::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
 use super::*;
 use medulla_jobs::downtime::preempt_requested;
 use medulla_server_api::downtime::{
@@ -227,7 +227,7 @@ mod tests {
             let after = before + 1;
             self.done.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             if after >= self.total {
-                let result = super::super::downtime_complete::downtime_output_result(
+                let result = medulla_h_jobs_executor_quality::jobs::downtime_complete::downtime_output_result(
                     input.job,
                     &serde_json::json!({ "steps": after }),
                 )?;

@@ -237,7 +237,7 @@ Failure: A round outside the table retains `ROUND_NOT_CALIBRATED`. It may contin
 Consumers: MERISTEM-HARNESS-CYCLE (R079)
 Moves from Meristem: adaptive_stopping.py:151 (stop rule), adaptive_stopping.py:80 (calibration table)
 Existing code: `crates/medulla-exec/src/exec.rs:536`; `crates/medulla-finance-market/src/market/confidence.rs:113` (calibrated confidence with abstention, a separate finance rule). Reachable today: no.
-Existing-code search: no stop rule exists in the engine. Search terms: `calibrat`, `confidence_margin`, `stop_reason`, `StopReason`, `round_limit`. The only `stop_reason` hit is the job lease cycle in `crates/medulla-h-jobs/src/jobs/executor_claim.rs:82`, which is unrelated.
+Existing-code search: no stop rule exists in the engine. Search terms: `calibrat`, `confidence_margin`, `stop_reason`, `StopReason`, `round_limit`. The only `stop_reason` hit is the job lease cycle in `crates/medulla-h-jobs-executor-quality/src/jobs/executor_claim.rs:82`, which is unrelated.
 Reuses: the round history sent by the caller. New: the table, the rule, the verdict.
 Decision: One fixed rule over a calibration table with no learned part. Rejected alternative: a learned stopping classifier, because it needs labelled data and drifts without notice.
 Cross-repository: `MERISTEM-HARNESS-CYCLE-R079` consumes the verdict and ends the loop. `MEDULLA-FEDERATED-QUERY-R081` supplies the round limit.

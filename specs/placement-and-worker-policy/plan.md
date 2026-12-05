@@ -39,7 +39,7 @@ crates/medulla-h-decide-base/src/decide/capacity_premise.rs                   ex
 crates/medulla-h-decide-runlog/src/decide/assemble.rs                           existing  AgentAssemble (R001.12, R001.13)
 crates/medulla-core/ontology/placement.ttl, placement.shapes.ttl         existing  placement vocabulary and shapes; placement:Host node shape (R001.5, R004.3, R700.3)
 crates/medulla-work-types/src/worker_registry/grants.rs                  existing  granted_slots, admit_reserved_worker_task, WorkerGrant (R002.3, R002.4)
-crates/medulla-h-jobs/src/worker_registry.rs                             existing  served AdmitWorkerTask arm beside WorkerRegister (R002.4)
+crates/medulla-h-jobs-executor-quality/src/worker_registry.rs                             existing  served AdmitWorkerTask arm beside WorkerRegister (R002.4)
 crates/medulla-jobs/src/store/task_queue.rs                              existing  task_lane_counts: per-queue running and queued (R002.4)
 crates/medulla-work-types/src/scheduler_config.rs                             existing  engine-owned settings (R002.2, R002.14, R751.753)
 crates/medulla-h-jobs/src/jobs/submit.rs                                 existing  association bound (R003.1 to R003.6)

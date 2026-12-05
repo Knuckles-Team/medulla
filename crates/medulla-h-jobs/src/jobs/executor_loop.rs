@@ -1,7 +1,7 @@
 //! Private implementation module for the analytics job handler.
 
-use super::prelude_jobs::*;
-use super::prelude_std::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
 use super::*;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -29,7 +29,7 @@ pub(super) async fn analytics_pool_config(
         medulla_persistence::scheduler_config_store::shared_scheduler_config_store(&current)
             .map_err(|error| format!("INTERNAL: {error}"))?
     };
-    crate::scheduler_config::effective_config(&store)
+    medulla_h_jobs_executor_quality::scheduler_config::effective_config(&store)
 }
 
 /// Start the optional bounded colocated executor pool. Setting the count to zero

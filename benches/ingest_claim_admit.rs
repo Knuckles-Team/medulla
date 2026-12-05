@@ -14,8 +14,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
-use medulla_h_jobs::task_queue::{claim, enqueue, TaskQueueCall};
-use medulla_h_jobs::worker_admission::AdmissionInputs;
+use medulla_h_jobs_executor_quality::task_queue::{claim, enqueue, TaskQueueCall};
+use medulla_h_jobs_executor_quality::worker_admission::AdmissionInputs;
 use medulla_jobs::JobStore;
 use medulla_server_api::knob_config::{scheduler_config_from, KnobConfig};
 use medulla_source_types_machine::ingest_job::IngestRetryPolicy;

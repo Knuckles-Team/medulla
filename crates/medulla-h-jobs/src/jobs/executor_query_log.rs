@@ -6,7 +6,7 @@
 //! summary row and publishes it like every other analytics result. A refusal
 //! (`QUERY_LOG_UNSUPPORTED`, `QUERY_LOG_UNAVAILABLE`) fails the attempt with that code.
 
-use super::prelude_jobs::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
 use super::*;
 use medulla_server_api::state::ServerState;
 use medulla_server_ops::api::source_usage::{run_query_log_ingest, QueryLogRun, QueryLogSummary};

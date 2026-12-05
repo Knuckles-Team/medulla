@@ -297,7 +297,7 @@ async fn enrich(
     // (MEDULLA-TYPED-PACKS-R803.7). The detector set is validated before the first chunk.
     let claims = {
         use medulla_core::sensitive_scan::{scan_chunks, NoResources};
-        use medulla_h_jobs::jobs::sensitive_claims::{claim_methods, load_detectors};
+        use medulla_h_jobs_executor_quality::jobs::sensitive_claims::{claim_methods, load_detectors};
         let (detectors, limits) = match load_detectors(ctx.core, ctx.verified_context.tenant()) {
             Ok(loaded) => loaded,
             Err(refusal) => {
@@ -533,7 +533,7 @@ pub(super) async fn enqueue_extraction(
         };
         (guard.persist_dir.clone(), store)
     };
-    let config = match medulla_h_jobs::scheduler_config::effective_config(&config_store) {
+    let config = match medulla_h_jobs_executor_quality::scheduler_config::effective_config(&config_store) {
         Ok(config) => config,
         Err(error) => return unavailable(error),
     };

@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use medulla_h_jobs::quality_rule::put_quality_rule;
+use medulla_h_jobs_executor_quality::quality_rule::put_quality_rule;
 use medulla_protocol_types::protocol::{Method, Response};
 use medulla_protocol_types::result_contract::ingestion::QualityRulePut as QualityRulePutResult;
 use medulla_server_api::authority_context::VerifiedRequestContext;

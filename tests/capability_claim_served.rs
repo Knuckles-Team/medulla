@@ -108,7 +108,7 @@ async fn claim_uses_declared_host_capability() {
         (1, "worker-alpha", "host:alpha"),
         (2, "worker-beta", "host:beta"),
     ] {
-        let registered = medulla_h_jobs::worker_registry::try_handle(
+        let registered = medulla_h_jobs_executor_quality::worker_registry::try_handle(
             &state,
             id,
             &context,

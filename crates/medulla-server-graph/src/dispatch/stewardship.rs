@@ -709,7 +709,7 @@ async fn has_active_quality_rule(
     target: &GraphTarget<'_>,
     element: &str,
 ) -> Result<bool, String> {
-    use medulla_h_jobs::quality_rule::{
+    use medulla_h_jobs_executor_quality::quality_rule::{
         QUALITY_RULE_LABEL, RULE_BODY_PROPERTY, RULE_STATE_PROPERTY,
     };
     let tenant = target.verified.tenant();

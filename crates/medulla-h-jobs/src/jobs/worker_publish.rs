@@ -1,8 +1,8 @@
 //! Private implementation module for the analytics job handler.
 
-use super::prelude_jobs::*;
-use super::prelude_server::*;
-use super::prelude_std::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_server::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
 use super::*;
 
 #[allow(clippy::too_many_arguments)]
@@ -225,7 +225,7 @@ pub(super) fn handle_worker_fail(
         Ok(value) => value,
         Err(error) => return Response::err(req_id, error),
     };
-    if !super::executor_claim::FAILURE_CODES.contains(&reason_code) {
+    if !medulla_h_jobs_executor_quality::jobs::executor_claim::FAILURE_CODES.contains(&reason_code) {
         return Response::err(req_id, "analytics worker failure code is invalid");
     }
     if let Ok(job) = store.get(job_id) {
@@ -279,7 +279,7 @@ mod tests {
         assert_eq!(cancelled.error_detail, outside.error_detail);
         // A code of the closed set passes the code check and reaches the store, which
         // refuses the unknown job with a different reason.
-        for code in super::super::executor_claim::FAILURE_CODES {
+        for code in super::medulla_h_jobs_executor_quality::jobs::executor_claim::FAILURE_CODES {
             let reached = fail(code);
             assert!(
                 reached.error != cancelled.error || reached.error_detail != cancelled.error_detail,

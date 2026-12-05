@@ -2,9 +2,9 @@
 
 #[cfg(all(feature = "jobs", feature = "raft"))]
 use super::core::job_result_payload;
-use super::prelude_jobs::*;
-use super::prelude_server::*;
-use super::prelude_std::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_server::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
 use super::*;
 #[cfg(feature = "raft")]
 #[cfg(test)]

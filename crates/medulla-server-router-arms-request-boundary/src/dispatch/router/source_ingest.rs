@@ -143,7 +143,7 @@ async fn handle_ingest_enqueue(
         };
         (guard.persist_dir.clone(), store)
     };
-    let config = match medulla_h_jobs::scheduler_config::effective_config(&config_store) {
+    let config = match medulla_h_jobs_executor_quality::scheduler_config::effective_config(&config_store) {
         Ok(config) => config,
         Err(error) => return Response::err(req_id, error),
     };
@@ -517,7 +517,7 @@ pub async fn ack_drain_page(ctx: DispatchCtx<'_>, method: Method) -> Response {
         drain: None,
     };
     let tenant = ctx.verified_context.tenant();
-    let payload = match medulla_h_jobs::task_queue::task_payload(ctx.state, tenant, &task_id).await
+    let payload = match medulla_h_jobs_executor_quality::task_queue::task_payload(ctx.state, tenant, &task_id).await
     {
         Ok(Some((payload, _))) => payload,
         // An unknown or foreign task acks as any other and is refused as not claimed.
@@ -541,7 +541,7 @@ pub async fn ack_drain_page(ctx: DispatchCtx<'_>, method: Method) -> Response {
         let acked = ack_plain(ctx, plain).await;
         if acked.refusal_text().is_none() && record.state == DrainState::Running {
             let failed = matches!(
-                medulla_h_jobs::task_queue::task_payload(ctx.state, tenant, &task_id).await,
+                medulla_h_jobs_executor_quality::task_queue::task_payload(ctx.state, tenant, &task_id).await,
                 Ok(Some((_, true)))
             );
             if failed {
@@ -553,7 +553,7 @@ pub async fn ack_drain_page(ctx: DispatchCtx<'_>, method: Method) -> Response {
         return acked;
     }
     let max_items = medulla_server_api::knob_config::knobs().ingest_drain_page_records;
-    let held = match medulla_h_jobs::task_queue::task_lease_held(
+    let held = match medulla_h_jobs_executor_quality::task_queue::task_lease_held(
         ctx.state,
         ctx.verified_context,
         &task_id,
@@ -634,7 +634,7 @@ async fn run_drain_ack_plan(
 /// The task-queue handler's answer to `method`.
 #[cfg(feature = "jobs")]
 async fn ack_plain(ctx: DispatchCtx<'_>, method: Method) -> Response {
-    match medulla_h_jobs::task_queue::try_handle(
+    match medulla_h_jobs_executor_quality::task_queue::try_handle(
         ctx.state,
         ctx.req.id,
         ctx.verified_context,

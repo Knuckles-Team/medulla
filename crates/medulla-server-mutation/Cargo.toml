@@ -63,6 +63,7 @@ medulla-sql-lang = { path = "../medulla-sql-lang" }
 medulla-resource = { path = "../medulla-resource" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-h-jobs-executor-quality = { path = "../medulla-h-jobs-executor-quality" }
 [features]
 broker = ["medulla-server-api/broker", "medulla-server-auth/broker", "medulla-server-cdc/broker", "medulla-core/broker", "medulla-graph-core/broker", "medulla-kernel/broker", "medulla-protocol-types/broker", "medulla-types/broker"]
 cypher = ["medulla-server-api/cypher", "medulla-server-auth/cypher", "medulla-kernel/cypher"]
