@@ -300,7 +300,11 @@ fn pack_machine_conformance(document: &str, with: &Doc) -> Result<usize, String>
     if machines.is_empty() {
         return Ok(0);
     }
-    if own.triples.iter().any(|t| t.predicate.as_str() == OWL_IMPORTS) {
+    if own
+        .triples
+        .iter()
+        .any(|t| t.predicate.as_str() == OWL_IMPORTS)
+    {
         return Err("a pack machine file uses owl:imports".into());
     }
     let combined = Doc::new(
