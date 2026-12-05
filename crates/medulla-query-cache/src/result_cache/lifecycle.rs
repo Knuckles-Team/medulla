@@ -20,7 +20,7 @@ impl ResultCache {
     /// `new()` resolves the env cap once and delegates here; tests use it directly
     /// so cache construction never depends on the process-global
     /// `MEDULLA_RESULT_CACHE_CAP` (which would otherwise let one test's
-    /// `set_var`/`remove_var` leak into a concurrently-constructed cache).
+    /// an environment change leak into a concurrently-constructed cache).
     pub fn with_cap(cap: usize) -> Self {
         Self::with_cap_and_policy(cap, installed_tier_policy())
     }

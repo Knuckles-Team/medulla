@@ -3902,7 +3902,7 @@ async fn coalesced_write_and_transaction_commit_share_one_graph_lane() {
     // Held for the WHOLE test (not just the key provisioning): a `RedbBackend`
     // resolves its cipher once at `open()`, so `MEDULLA_ENCRYPTION_KEY`
     // must stay stable for the rest of this test too — a concurrent `crypto::
-    // tests::EnvGuard`-protected test transiently clearing/changing it mid-flight
+    // environment-mutating test transiently clearing/changing it mid-flight
     // would otherwise reproduce the "sealed framing"/"wrong key" failures. See
     // `medulla_kernel::crypto::acquire_test_env_lock`'s doc for the full mechanism.
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
