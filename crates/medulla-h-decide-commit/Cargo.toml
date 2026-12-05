@@ -153,10 +153,3 @@ medulla-server-auth = { path = "../medulla-server-auth", features = ["test-suppo
 medulla-exec = { path = "../medulla-exec", features = ["test-support"] }
 tempfile = "3"
 criterion = "0.8"
-
-# Nightly hot-path proof of the run-context assembly.
-
-[[bench]]
-name = "task_context"
-path = "benches/task_context.rs"
-harness = false

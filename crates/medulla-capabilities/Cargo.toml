@@ -56,8 +56,8 @@ features = ["metrics", "wire-contract"]
 path = "../medulla-protocol-types"
 features = ["metrics", "wire-contract"]
 
-medulla-h-jobs-executor-quality = { path = "../medulla-h-jobs-executor-quality" }
 [dev-dependencies]
+medulla-h-jobs-executor-quality = { path = "../medulla-h-jobs-executor-quality" }
 medulla-work-types = { path = "../medulla-work-types", features = ["test-support"] }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types", features = ["test-support"] }

@@ -89,11 +89,6 @@ cypher-plan = ["medulla-kernel/cypher-plan", "medulla-server-api/cypher-plan", "
 result-cache = ["medulla-core/result-cache", "medulla-graph-core/result-cache", "medulla-kernel/result-cache", "medulla-server-api/result-cache", "medulla-server-ops/result-cache", "medulla-h-ingest-repository/result-cache"]
 server = ["medulla-kernel/server", "medulla-server-api/server", "medulla-h-ingest-repository/server"]
 
-# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
-[[test]]
-name = "integration"
-path = "tests/integration.rs"
-
 [dev-dependencies]
 async-trait = { version = "0.1" }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }
@@ -114,46 +109,3 @@ medulla-server-blob = { path = "../medulla-server-blob", features = ["test-suppo
 medulla-server-mutation = { path = "../medulla-server-mutation", features = ["test-support"] }
 tempfile = "3"
 criterion = "0.8"
-
-# Nightly hot-path proofs of the repository enrichment hooks.
-
-[[bench]]
-name = "r601_history_served"
-path = "benches/r601_history_served.rs"
-harness = false
-
-[[bench]]
-name = "lifecycle_record_deployment"
-path = "benches/lifecycle_record_deployment.rs"
-harness = false
-
-[[bench]]
-name = "lifecycle_spec_history_ingest"
-path = "benches/lifecycle_spec_history_ingest.rs"
-harness = false
-
-[[bench]]
-name = "lifecycle_project_mode"
-path = "benches/lifecycle_project_mode.rs"
-harness = false
-
-[[bench]]
-name = "r602_links_served"
-path = "benches/r602_links_served.rs"
-harness = false
-
-[[bench]]
-name = "r603_fingerprint_served"
-path = "benches/r603_fingerprint_served.rs"
-harness = false
-
-[[bench]]
-name = "r600_enrich_served"
-path = "benches/r600_enrich_served.rs"
-harness = false
-required-features = ["test-support"]
-
-[[bench]]
-name = "spec_ingest"
-path = "benches/spec_ingest.rs"
-harness = false
