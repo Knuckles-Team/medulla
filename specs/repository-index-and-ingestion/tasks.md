@@ -96,3 +96,23 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T090 [US1] MEDULLA-REPO-INGEST-R802 Remaining lifecycles are explicit state machines (rollup) RETIRED: no index status field moves after construction
 - [ ] T091 [US1] MEDULLA-REPO-INGEST-R802.1 IndexFileStatus state machine RETIRED: IndexFileStatus is set once at construction
 - [ ] T092 [US1] MEDULLA-REPO-INGEST-R802.2 IndexRefStatus state machine RETIRED: IndexRefStatus is sender-declared and never reassigned
+- [ ] T093 [US2] MEDULLA-REPO-INGEST-R803.1 Behavior: every symbol is embedded and ranks by lexical and vector evidence.
+- [ ] T094 [US2] MEDULLA-REPO-INGEST-R803.2 Wiring: one query expands search hits along calls.
+- [ ] T095 [US2] MEDULLA-REPO-INGEST-R803.3 Hot-path proof: a search by meaning finds the code and its callers.
+- [ ] T096 [US2] MEDULLA-REPO-INGEST-R804.1 Behavior: a changeset or a revision range maps to changed symbols and their reverse closure.
+- [ ] T097 [US2] MEDULLA-REPO-INGEST-R804.2 Wiring: `ImpactOfChange` is a served read under `node:read`.
+- [ ] T098 [US2] MEDULLA-REPO-INGEST-R804.3 Hot-path proof: a changeset's impact reaches the test, the row and the service.
+- [ ] T099 [US2] MEDULLA-REPO-INGEST-R805.1 Behavior: a waiting reference becomes a real edge in either indexing order.
+- [ ] T100 [US2] MEDULLA-REPO-INGEST-R805.2 Wiring: code context crosses repositories through healed edges.
+- [ ] T101 [US2] MEDULLA-REPO-INGEST-R805.3 Hot-path proof: two repositories form one call graph.
+- [ ] T102 [US2] MEDULLA-REPO-INGEST-R806.1 Behavior: an HTTP client call joins the route that serves it.
+- [ ] T103 [US2] MEDULLA-REPO-INGEST-R806.2 Behavior: code that reads or writes a table links to the shared table node.
+- [ ] T104 [US2] MEDULLA-REPO-INGEST-R806.3 Wiring: the seam edges commit with the enrichment envelope.
+- [ ] T105 [US2] MEDULLA-REPO-INGEST-R806.4 Hot-path proof: a request path runs from a button to a table.
+- [ ] T106 [US2] MEDULLA-REPO-INGEST-R807 Compiler-grade symbol indexes raise call edges to the highest rung.
+- [ ] T107 [US2] MEDULLA-REPO-INGEST-R808 History attaches to symbols, and a `Spec:` trailer links a row to the symbols it changed.
+- [ ] T108 [US2] MEDULLA-REPO-INGEST-R809 Code reads answer from a maintained index, never from a scan of the graph.
+- [ ] T109 [US2] MEDULLA-REPO-INGEST-R810 Code answers come back compact, within a token budget, with citations.
+- [ ] T110 [US2] MEDULLA-REPO-INGEST-R006.7 Delta indexing equals a full index, including callers whose files did not change.
+- [ ] T111 [US2] MEDULLA-REPO-INGEST-R602.7 An image node joins the file that builds it, the service that runs it and the code it packages.
+- [ ] T112 [US2] MEDULLA-REPO-INGEST-R811 The code graph answers a fixed set of graded structural questions.

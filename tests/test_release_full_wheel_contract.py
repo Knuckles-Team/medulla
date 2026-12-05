@@ -402,15 +402,20 @@ def _assert_runner_budget(workflow: Path, name: str, job: dict) -> None:
             "no-auth-uds",
             "gates-pyo3",
             "clippy-release-profiles",
-            "ci",
+            "ci-select",
+            "ci-lint",
+            "ci-checks",
+            "ci-rust",
         }:
             expected = {
                 ("ci.yml", "gates-facade"): 60,
                 ("ci.yml", "clippy-release-profiles"): 60,
-                (
-                    "ci.yml",
-                    "ci",
-                ): "${{ github.event_name == 'pull_request' && 180 || 180 }}",
+                **{
+                    ("ci.yml", split): (
+                        "${{ github.event_name == 'pull_request' && 180 || 180 }}"
+                    )
+                    for split in ("ci-select", "ci-lint", "ci-checks", "ci-rust")
+                },
             }.get(
                 (workflow.name, name),
                 "${{ github.event_name == 'pull_request' && 90 || 90 }}",
@@ -433,6 +438,7 @@ def _assert_short_runner_budget(workflow: Path, name: str, job: dict) -> None:
         ("ci.yml", "gates-ontology"): thirty_min,
         # Builds one small example binary and prints the required-runtime manifest.
         ("ci.yml", "required-runtime-manifest"): 15,
+        ("ci.yml", "pr-scope"): 10,
     }.get(
         (workflow.name, name), "${{ github.event_name == 'pull_request' && 10 || 60 }}"
     )
@@ -442,6 +448,7 @@ def _assert_short_runner_budget(workflow: Path, name: str, job: dict) -> None:
         ("ci.yml", "gates-storage"),
         ("ci.yml", "gates-ontology"),
         ("ci.yml", "required-runtime-manifest"),
+        ("ci.yml", "pr-scope"),
     }:
         assert job.get("timeout-minutes") == pr_scoped
     elif (workflow.name, name) == ("release.yml", "server-binary"):

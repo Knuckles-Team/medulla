@@ -11059,7 +11059,6 @@ dependencies = [
  "windows-sys 0.61.2",
  "zerocopy",
  "zeroize",
- "zip",
  "zlib-rs",
  "zstd 0.14.3",
  "zstd-safe 8.2.0",
@@ -11072,7 +11071,6 @@ version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
  "flate2",
- "medulla-workspace-hack",
  "regex",
  "serde_json",
  "serde_yaml_ng",

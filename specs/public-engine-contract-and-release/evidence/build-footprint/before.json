@@ -1,0 +1,11 @@
+{
+  "layout": "origin/main before R074.1 (one test binary per file)",
+  "command": "cargo nextest run --workspace --all-features --no-run, cold target, 8 jobs, CARGO_INCREMENTAL=0, no compiler cache",
+  "wall_time": "2h19m37s",
+  "target_debug_size_gib": 150,
+  "test_executables": 663,
+  "test_executables_total_gib": 140.4,
+  "nextest_list": {"suites": 660, "test_ids": 15436},
+  "cgroup_memory_peak": "48G, equal to the cap (MemoryMax=48G); not a true peak",
+  "host_note": "the host was loaded during this run"
+}

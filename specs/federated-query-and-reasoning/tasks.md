@@ -539,3 +539,4 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T541 MEDULLA-FEDERATED-QUERY-R753 ShaclValidate validates stored graphs by name (rollup).
 - [ ] T542 MEDULLA-FEDERATED-QUERY-R753.1 Behavior: stored graphs are exported and validated on the engine.
 - [ ] T543 MEDULLA-FEDERATED-QUERY-R753.2 Hot-path proof: validation by name equals inline validation.
+- [ ] T545 [US1] MEDULLA-FEDERATED-QUERY-R754 UQL finds the shortest path between two nodes and names every hop.

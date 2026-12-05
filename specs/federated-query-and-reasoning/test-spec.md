@@ -1220,3 +1220,10 @@ Each entry names the test the row binds once its code lands; the path is the pos
 - `MEDULLA-FEDERATED-QUERY-R753`: Rollup closes when its children are verified. Root L4 journey `tests/federated/test_shacl_stored_graphs_served.py::test_validation_by_stored_graph_names_matches_inline_validation` (planned, L4): proves shaclValidate validates stored graphs by name (rollup).
 - `MEDULLA-FEDERATED-QUERY-R753.1`: `crates/medulla-h-sparql/src/rdf/validation.rs::tests::stored_and_inline_sources_give_equal_reports_and_bad_combinations_refuse` (planned, L1): proves behavior: stored graphs are exported and validated on the engine.
 - `MEDULLA-FEDERATED-QUERY-R753.2`: `tests/federated/test_shacl_stored_graphs_served.py::test_validation_by_stored_graph_names_matches_inline_validation` (planned, L4): proves hot-path proof: validation by name equals inline validation.
+- `MEDULLA-FEDERATED-QUERY-R754`: `crates/medulla-exec/src/exec/path.rs::tests::shortest_path_is_deterministic_and_bounded` and `tests/query/test_path_served.py::test_path_names_each_hop_and_refuses_over_bound` (planned, L3).
+
+## Failure modes
+
+| Row | Invalid input | Missing dependency | Concurrency or race | Partial failure | Retry and idempotency | Timeout or limit | Authz boundary | Upgrade, migration, rollback |
+|---|---|---|---|---|---|---|---|---|
+| `MEDULLA-FEDERATED-QUERY-R754` | MEDULLA-FEDERATED-QUERY-R754 | n/a: no-prerequisite | n/a: one-snapshot | n/a: all-or-nothing | n/a: read-only | MEDULLA-FEDERATED-QUERY-R754 | n/a: scope-bound | n/a: additive |

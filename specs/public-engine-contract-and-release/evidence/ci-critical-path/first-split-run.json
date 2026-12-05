@@ -1,0 +1,19 @@
+{
+  "status": "partial: the run was red, so no budget is derived from it (MEDULLA-CONTRACT-R075.7)",
+  "run": "ci.yml push run on main, head 89d2dc84ab, started 22:17:49 UTC",
+  "critical_path_seconds": 4536,
+  "baseline_seconds": "3668 to 6291 (old single ci job, code pull request, research.md)",
+  "jobs_seconds": {
+    "pr-scope (cold xtask build, cache miss)": 73,
+    "ci-select": 103,
+    "ci-lint": {"seconds": 267, "result": "failed on the epistemic-operations gate"},
+    "ci-checks": {"seconds": 374, "result": "failed on orphan-modules, registry-test-ownership, p2-analytics-reasoning-architecture"},
+    "ci-rust storage group": {"seconds": 2539, "result": "passed"},
+    "ci-rust numeric group": {"seconds": 2744, "result": "failed, 2 of 274 tests"},
+    "ci-rust agent-types group": {"seconds": 2777, "result": "failed, link of medulla-quantum-jobs without the duckdb library"},
+    "ci-rust engine group": {"seconds": 4176, "result": "failed, 59 of 599 tests and 4 timed out"},
+    "light-gates lint": {"seconds": 371, "result": "failed"},
+    "light-gates spec status": 84
+  },
+  "notes": "The longest job, the engine group, sets the critical path. pr-scope before the xtask crate left the generated workspace-hack crate did not finish inside 10 minutes."
+}

@@ -1,0 +1,26 @@
+# Stage time budgets in seconds (MEDULLA-CONTRACT-R075.7). `seconds` is the budget and `host` the
+# host class it is measured on. The initial values are the research.md baselines rounded up; a
+# value is lowered, never raised, when the change that earns the target lands. `clippy` and
+# `nextest` have no per-stage baseline yet (the old `ci` job was one serial job of 3,668 to 6,291 s),
+# so each starts at the whole-run budget. The enforcing step is `pipelines-hook stage-budget`
+# (PIPE-GATES-R110.6), which reads this file with a 20 percent margin.
+
+[lint]
+seconds = 900
+host = "runner"
+
+[checks]
+seconds = 600
+host = "runner"
+
+[clippy]
+seconds = 6300
+host = "runner"
+
+[nextest]
+seconds = 6300
+host = "runner"
+
+[ci-pr-total]
+seconds = 6300
+host = "runner"
