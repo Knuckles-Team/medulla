@@ -158,7 +158,7 @@ impl Binder<'_> {
             context_budget_tokens: u32::MAX,
             required_capabilities: BoundedVec::default(),
         };
-        match super::tool_relevance::fused_ranking(self.ctx, self.policy, &asked) {
+        match medulla_h_decide_learning_stat_adapter::decide::family::tool_relevance::fused_ranking(self.ctx, self.policy, &asked) {
             Ok((_, ranked)) => ranked,
             Err(detail) => {
                 self.failure.borrow_mut().get_or_insert(detail);

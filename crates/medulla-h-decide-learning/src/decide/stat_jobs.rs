@@ -58,8 +58,8 @@ use {
     medulla_decision_stats_records::decision::admission::Regime,
 };
 
-use super::stat_penalty::{draft_premises, precheck_importance, resolve_penalty};
-use super::stat_verdict_dataset::verdict_dataset;
+use medulla_h_decide_learning_stat_adapter::decide::stat_penalty::{draft_premises, precheck_importance, resolve_penalty};
+use medulla_h_decide_learning_stat_adapter::decide::stat_verdict_dataset::verdict_dataset;
 use medulla_h_decide_base::decide::telemetry;
 use medulla_h_decide_base::decide::SharedState;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
@@ -939,7 +939,7 @@ async fn serve_eval(
         DecisionEvalOp::DelegationQuality { request } => {
             let outcome = medulla_server_api::api::dispatch_support::blocking_task(
                 BLOCKING_TASK,
-                move || super::stat_delegation::seal(&store, now_ms, &request),
+                move || medulla_h_decide_learning_stat_adapter::decide::stat_delegation::seal(&store, now_ms, &request),
             )
             .await?;
             ResultPayload::of::<DecisionEvalDelegationQuality>(outcome)
@@ -1261,7 +1261,7 @@ pub async fn plan_held_item_critique(
         )
         .await?;
         let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-        super::stat_held_item_critique::plan(&view, verified, &request, now_ms)
+        medulla_h_decide_learning_stat_adapter::decide::stat_held_item_critique::plan(&view, verified, &request, now_ms)
     }
     .instrument(span)
     .await

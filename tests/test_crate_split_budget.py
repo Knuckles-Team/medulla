@@ -978,3 +978,28 @@ def test_medulla_h_decide_commit_split_is_within_budget() -> None:
     assert "medulla-h-decide-commit/statechart" in origin_manifest["features"]["statechart"]
     assert "medulla-h-decide-commit/security" in origin_manifest["features"]["security"]
     assert "medulla-h-decide-commit/test-support" in origin_manifest["features"]["test-support"]
+
+
+def test_medulla_h_decide_learning_stat_adapter_split_is_within_budget() -> None:
+    """The medulla-h-decide-learning split: moved partition in medulla-h-decide-learning-stat-adapter (5214 lines incl. its lib.rs, within the 15,000-line budget); origin keeps 13016 lines, honestly recorded and not asserted. Hard cutover, no re-exports."""
+    new = REPO / "crates" / "medulla-h-decide-learning-stat-adapter"
+    origin = REPO / "crates" / "medulla-h-decide-learning"
+    new_lines = _rust_lines("medulla-h-decide-learning-stat-adapter")
+    assert 0 < new_lines <= 15_000, f"medulla-h-decide-learning-stat-adapter holds 5214 lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'name = "medulla-h-decide-learning-stat-adapter"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-h-decide-learning" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_h_decide_learning::" not in source.read_text(), source
+    assert (origin / "src" / "decide.rs").exists(), "decide"
+    assert (new / "src" / "decide.rs").exists(), "decide"
+    assert (new / "src" / "lib.rs").exists()
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    new_lib = (new / "src" / "lib.rs").read_text()
+    assert "mod decide;" in origin_lib, "decide"
+    assert "mod decide;" in new_lib, "decide"
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-h-decide-learning-stat-adapter" in origin_manifest["dependencies"]
+    assert "medulla-h-decide-learning-stat-adapter/decide" in origin_manifest["features"]["decide"]
+    assert "medulla-h-decide-learning-stat-adapter/epistemic" in origin_manifest["features"]["epistemic"]

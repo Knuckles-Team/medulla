@@ -67,11 +67,11 @@ use {
 use {
     medulla_h_decide_base::decide::stat_adapter_lo::adapter_pointer,
     medulla_h_decide_base::decide::stat_adapter_lo::scoped_adapter_pointer,
-    medulla_h_decide_learning::decide::stat_adapter::ensure_room,
-    medulla_h_decide_learning::decide::stat_adapter::fit_adapter,
-    medulla_h_decide_learning::decide::stat_adapter::monitor,
-    medulla_h_decide_learning::decide::stat_adapter::qualified,
-    medulla_h_decide_learning::decide::stat_adapter::qualified_index,
+    medulla_h_decide_learning_stat_adapter::decide::stat_adapter::ensure_room,
+    medulla_h_decide_learning_stat_adapter::decide::stat_adapter::fit_adapter,
+    medulla_h_decide_learning_stat_adapter::decide::stat_adapter::monitor,
+    medulla_h_decide_learning_stat_adapter::decide::stat_adapter::qualified,
+    medulla_h_decide_learning_stat_adapter::decide::stat_adapter::qualified_index,
 };
 use {
     medulla_h_decide_base::decide::stat_generation::generation_pointer,

@@ -178,7 +178,7 @@ async fn attach_point_reads_published_invariants() {
 // spec: MEDULLA-DECISION-ENGINE-R129.3, MEDULLA-DECISION-ENGINE-R129.4, MEDULLA-DECISION-ENGINE-R129.5
 #[tokio::test]
 async fn contradicting_rule_is_rejected_and_compatible_rule_promotes() {
-    use medulla_h_decide_learning::decide::stat_rule_promotion::RulePromotionRecord;
+    use medulla_h_decide_learning_stat_adapter::decide::stat_rule_promotion::RulePromotionRecord;
     let h = Harness::new().await;
     let ids = resolutions(&h, 5, 0).await;
     publish_invariant(
@@ -274,7 +274,7 @@ async fn contradicting_rule_is_rejected_and_compatible_rule_promotes() {
 // spec: MEDULLA-DECISION-ENGINE-R129.5
 #[tokio::test]
 async fn rejected_rule_is_audited_not_active() {
-    use medulla_h_decide_learning::decide::stat_rule_promotion::RulePromotionRecord;
+    use medulla_h_decide_learning_stat_adapter::decide::stat_rule_promotion::RulePromotionRecord;
     let h = Harness::new().await;
     let ids = resolutions(&h, 5, 0).await;
     publish_invariant(

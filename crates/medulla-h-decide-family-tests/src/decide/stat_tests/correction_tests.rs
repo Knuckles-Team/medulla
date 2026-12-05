@@ -7,7 +7,7 @@
 use medulla_agent_types::agent_guardrail::RuleInvariant;
 use medulla_decision_stats_records::decision::correction::commit_correction;
 use medulla_h_decide_base::decide::planned_write::PlannedWrite;
-use medulla_h_decide_learning::decide::correction::handle_correction_record;
+use medulla_h_decide_learning_stat_adapter::decide::correction::handle_correction_record;
 use medulla_h_decide_stat_tests::decide::stat_tests::rule_promotion_tests::publish_invariant;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_protocol_types::protocol::ResultPayload;
@@ -645,7 +645,7 @@ async fn a_rule_candidate_promotes_on_its_independent_correction_outcomes() {
         medulla_h_decide_base::decide::stat_promotion::correction_set_digest,
         medulla_h_decide_base::decide::stat_promotion::EvidenceError,
         medulla_h_decide_base::decide::stat_promotion::EvidenceSources,
-        medulla_h_decide_learning::decide::stat_promotion_hi::held_out_evidence,
+        medulla_h_decide_learning_stat_adapter::decide::stat_promotion_hi::held_out_evidence,
     };
 
     let h = harness().await;
