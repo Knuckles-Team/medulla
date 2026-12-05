@@ -84,5 +84,3 @@ pub mod scene;
 pub(crate) mod test_scope_grant;
 #[cfg(test)]
 pub(crate) mod test_threads;
-#[cfg(test)]
-pub(crate) static PROP_ENV_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
