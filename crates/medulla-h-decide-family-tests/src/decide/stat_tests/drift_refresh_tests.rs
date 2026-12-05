@@ -452,10 +452,9 @@ async fn refresh_refusals() {
     assert!(conflict.unwrap_err().starts_with("SHARD_SWAP_CONFLICT"));
     assert_eq!(generations_of(&tenant, REFUSAL_GRAPH), moved);
 
-    // A caller without admin:decision-head cannot schedule an on-demand plan.
-    let denied = evaluate_in(&h, "stranger", REFUSAL_GRAPH, RefreshPriority::OnDemand).await;
-    let denied = denied.unwrap_err();
-    assert!(denied.starts_with("ACCESS_DENIED"), "{denied}");
+    // A caller without admin:decision-head cannot schedule an on-demand plan: the refusal is the
+    // dispatch chokepoint's, asserted through served dispatch in
+    // `medulla_h_decide_drift_authorization_tests`.
     assert_eq!(generations_of(&tenant, REFUSAL_GRAPH), moved);
 }
 
