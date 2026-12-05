@@ -84,6 +84,53 @@ fn handle_has_nodes_batch(req_id: u64, core: &Arc<GraphCore>, node_ids: &[String
     )
 }
 
+/// The readable nodes of `core` grouped by the connector that stamped them (`source_system`) and
+/// by class (`type`). A node with neither counts only in the total. Each group list is ordered
+/// by count descending, then by name ascending.
+fn node_count_by_source(core: &GraphCore) -> medulla_types::types::NodeCountBySourceResult {
+    use medulla_types::types::{ClassNodeCount, NodeCountBySourceResult, SourceNodeCount};
+    use std::collections::BTreeMap;
+    let mut sources: BTreeMap<String, u64> = BTreeMap::new();
+    let mut classes: BTreeMap<String, u64> = BTreeMap::new();
+    for id in core.node_ids() {
+        let Some(properties) = core
+            .get_node_properties(&id)
+            .and_then(|blob| medulla_types::msgpack::decode_property_object(&blob).ok())
+        else {
+            continue;
+        };
+        let text = |key: &str| {
+            properties
+                .get(key)
+                .and_then(serde_json::Value::as_str)
+                .filter(|value| !value.is_empty())
+                .map(str::to_string)
+        };
+        if let Some(source) = text("source_system") {
+            *sources.entry(source).or_default() += 1;
+        }
+        if let Some(class) = text("type") {
+            *classes.entry(class).or_default() += 1;
+        }
+    }
+    // BTreeMap order is name ascending; a stable sort by count descending keeps it within ties.
+    let mut by_source: Vec<SourceNodeCount> = sources
+        .into_iter()
+        .map(|(source, node_count)| SourceNodeCount { source, node_count })
+        .collect();
+    by_source.sort_by_key(|entry| std::cmp::Reverse(entry.node_count));
+    let mut by_class: Vec<ClassNodeCount> = classes
+        .into_iter()
+        .map(|(class, node_count)| ClassNodeCount { class, node_count })
+        .collect();
+    by_class.sort_by_key(|entry| std::cmp::Reverse(entry.node_count));
+    NodeCountBySourceResult {
+        node_count: core.node_count() as u64,
+        by_source,
+        by_class,
+    }
+}
+
 /// `GetNodeProperties`: pure extract-method from `try_handle`'s match arm,
 /// byte-identical behaviour, no signature change.
 fn handle_get_node_properties(
@@ -330,6 +377,14 @@ pub(super) async fn try_handle_node_batch(
             let g = core;
             Response::ok(req_id, ResultPayload::Count(g.node_count() as u64))
         }
+        // MEDULLA-FEDERATED-QUERY-R755, R755.1: the same projected core as `NodeCount`, so the
+        // counts cover only nodes the caller may read.
+        Method::NodeCountBySource => Response::ok(
+            req_id,
+            ResultPayload::of::<medulla_protocol_types::result_contract::graph::NodeCountBySource>(
+                node_count_by_source(core),
+            ),
+        ),
         Method::NodeIds => {
             let g = core;
             Response::ok(req_id, ResultPayload::Ids(g.node_ids()))

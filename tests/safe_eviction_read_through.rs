@@ -454,7 +454,7 @@ async fn restart_read_through(
         "release the durable backend before the restart",
     )
     .await;
-    test_support::durable_state_read_through(
+    test_support::durable_state_read_through_only(
         SECRET,
         common::current_isolation(),
         &dir.to_string_lossy(),

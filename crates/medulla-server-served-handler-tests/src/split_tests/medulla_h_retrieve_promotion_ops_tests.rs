@@ -1,7 +1,7 @@
 //! Served proof of the two promotion-gate ops (MEDULLA-UNIFIED-DATA-PLANE-R040.6): both
 //! go through the real request boundary, as a connector sends them.
 use super::medulla_h_query_dispatch_pipeline_tests::{
-    dispatch_state, refused, signed, worker_authority, TENANT, WORKER,
+    provisioned_dispatch_state, refused, signed, worker_authority, TENANT, WORKER,
 };
 use super::medulla_h_query_sql_source_read_tests::{binding_draft, dispatch_table_fixture};
 use medulla_index_types::semantic_index::{
@@ -39,7 +39,7 @@ async fn model_config_and_probe_measurement_are_served() {
     let fixture = dispatch_table_fixture(&worker, TENANT);
     let draft = binding_draft(&worker, &fixture.snapshot);
     let binding_id = draft.binding_id.clone();
-    let state = dispatch_state(&fixture.persist_dir);
+    let state = provisioned_dispatch_state(&fixture.persist_dir);
     let dispatch = medulla_server_router::dispatch::request_boundary::dispatch;
 
     let _: serde_json::Value = ok(

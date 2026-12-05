@@ -26,12 +26,34 @@ fn sequence(executor: &str, revision: u32, skills: &[&str]) -> (String, serde_js
 }
 
 async fn journey() -> Served {
-    let served = Served::provisioned(
+    let served = Served::provisioned_with_fields(
         "design",
         CONNECTOR,
         &[
             ("sequences", "SkillSequence"),
             ("artifacts", "DesignArtifact"),
+        ],
+        &[
+            (
+                "sequences",
+                &[
+                    "sequenceExecutorId",
+                    "sequenceRevision",
+                    "sequenceSkillIds",
+                    "sequenceAdmissionRef",
+                ],
+            ),
+            (
+                "artifacts",
+                &[
+                    "artifactRef",
+                    "artifactManifest",
+                    "artifactDigest",
+                    "artifactExecutionRef",
+                    "artifactSkillRevision",
+                    "artifactSourceRevision",
+                ],
+            ),
         ],
     )
     .await;

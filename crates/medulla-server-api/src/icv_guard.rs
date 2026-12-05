@@ -46,10 +46,35 @@ fn violation_seq(id: &str) -> Option<u64> {
     id.strip_prefix(ICV_VIOLATION_ID_PREFIX)?.parse().ok()
 }
 
+/// The shape a violation names. A property shape is an anonymous node of the shapes graph, so
+/// the log names the declared shape that holds it (`sh:property`), which a reader can find.
+fn declared_shape(policy: &IcvPolicy, shape: &str) -> String {
+    const SH_PROPERTY: &str = "http://www.w3.org/ns/shacl#property";
+    let mut current = shape.to_string();
+    for _ in 0..8 {
+        if !current.starts_with("_:") {
+            break;
+        }
+        let parent = policy
+            .shapes
+            .iter()
+            .find(|triple| {
+                triple.predicate.as_str() == SH_PROPERTY && triple.object.to_string() == current
+            })
+            .map(|triple| triple.subject.to_string());
+        match parent {
+            Some(parent) => current = parent,
+            None => break,
+        }
+    }
+    current
+}
+
 /// Append the introduced violations to the graph's bounded violation log, dropping the
 /// oldest records beyond `max` (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
 fn record_violations(
     core: &GraphCore,
+    policy: &IcvPolicy,
     introduced: &[medulla_shacl::icv::IcvViolation],
     max: usize,
 ) {
@@ -70,12 +95,14 @@ fn record_violations(
             "type": ICV_VIOLATION_LABEL,
             "seq": next,
             "focus_node": result.focus_node,
-            "shape": result.source_shape,
+            "shape": declared_shape(policy, &result.source_shape),
             "message": message,
             "batch_id": "",
         });
         if let Ok(blob) = rmp_serde::to_vec_named(&record) {
-            core.add_node(format!("{ICV_VIOLATION_ID_PREFIX}{next:020}"), blob);
+            // A committed one-shot write: the log is read back by label, so the label
+            // index must not serve a stale answer.
+            core.put_node(format!("{ICV_VIOLATION_ID_PREFIX}{next:020}"), blob);
             seqs.push(next);
             next += 1;
         }
@@ -83,6 +110,9 @@ fn record_violations(
     let excess = seqs.len().saturating_sub(max.max(1));
     for seq in seqs.into_iter().take(excess) {
         core.remove_node(format!("{ICV_VIOLATION_ID_PREFIX}{seq:020}"));
+    }
+    if excess > 0 {
+        core.mark_dirty();
     }
 }
 
@@ -310,7 +340,7 @@ impl WriteGuard for CoreIcvGuard<'_> {
                 })?;
             let max = usize::try_from(medulla_server_api_knob_config::knob_config::knobs().icv_violation_log_max)
                 .unwrap_or(usize::MAX);
-            record_violations(core, &check.introduced, max);
+            record_violations(core, &policy, &check.introduced, max);
             return Ok(());
         }
         IcvPolicyRegistry::new()
@@ -868,7 +898,7 @@ fn check_native_write_gated(
             })?;
         let max = usize::try_from(medulla_server_api_knob_config::knob_config::knobs().icv_violation_log_max)
             .unwrap_or(usize::MAX);
-        record_violations(before, &check.introduced, max);
+        record_violations(before, &icv_policy, &check.introduced, max);
         return Ok(());
     }
     IcvPolicyRegistry::new()

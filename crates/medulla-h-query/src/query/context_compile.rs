@@ -344,6 +344,7 @@ fn run_compile(
     principal: &str,
     policy_digest: &str,
     access_servers: BTreeMap<String, String>,
+    federation_allow: Vec<String>,
     curve: Option<&RerankCurve>,
 ) -> Result<Compiled, Refusal> {
     let knobs = medulla_server_api_knob_config::knob_config::knobs();
@@ -390,7 +391,7 @@ fn run_compile(
     let filtered = filter_hits(
         hits,
         principal,
-        &mut ForeignAccessCheckPort::new(access_servers),
+        &mut ForeignAccessCheckPort::new(access_servers, federation_allow),
         &mut cache,
         now_ms,
     );
@@ -711,6 +712,7 @@ pub(crate) async fn handle_context_compile(
     let started = std::time::Instant::now();
 
     let access_servers = access_check_servers(ctx).await;
+    let federation_allow = ctx.state.read().await.federation_allow.clone();
     let core = Arc::clone(ctx.core);
     let principal = ctx.caller.to_string();
     let worker_tenant = tenant.clone();
@@ -723,6 +725,7 @@ pub(crate) async fn handle_context_compile(
             &principal,
             &policy,
             access_servers,
+            federation_allow,
             curve.as_ref(),
         )
     })

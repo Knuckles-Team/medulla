@@ -24,9 +24,14 @@ pub fn capture_refusal() -> String {
 
 /// Vet the destination a ClickHouse source dials through the one federation outbound gate:
 /// public HTTPS, or an exact allowlist entry.
-pub fn check_outbound(host: &str, port: u16, tls: bool) -> Result<(), String> {
+pub fn check_outbound(
+    host: &str,
+    port: u16,
+    tls: bool,
+    allow: &crate::federation_ssrf::OutboundAllow,
+) -> Result<(), String> {
     let scheme = if tls { "https" } else { "http" };
-    crate::federation_ssrf::validate_http_json_target(&format!("{scheme}://{host}:{port}/"))
+    crate::federation_ssrf::validate_http_json_target(&format!("{scheme}://{host}:{port}/"), allow)
         .map(|_| ())
 }
 
@@ -43,6 +48,8 @@ pub struct ClickHouseRead<'a> {
     pub tls: bool,
     /// The secret reference of the credential, never the secret.
     pub auth_ref: Option<&'a str>,
+    /// The destinations the read may dial beyond public HTTPS.
+    pub allow: &'a crate::federation_ssrf::OutboundAllow,
     /// The table to read.
     pub table: &'a str,
     /// The columns to return (includes the id column when named).
@@ -92,6 +99,8 @@ pub struct ClickHouseSource<'a> {
     pub columns: &'a [String],
     /// The column carrying the row id; empty means the row ordinal.
     pub id_column: &'a str,
+    /// The destinations the source may dial beyond public HTTPS.
+    pub allow: &'a crate::federation_ssrf::OutboundAllow,
 }
 
 impl ClickHouseSource<'_> {
@@ -100,7 +109,7 @@ impl ClickHouseSource<'_> {
         columns: Vec<String>,
         filters: Vec<ColumnPredicate>,
     ) -> Result<ForeignRows, String> {
-        check_outbound(self.host, self.port, self.tls)?;
+        check_outbound(self.host, self.port, self.tls, self.allow)?;
         let reader = registered_reader().ok_or_else(|| {
             format!("{CAPABILITY_UNSUPPORTED}: no ClickHouse reader is installed in this build")
         })?;
@@ -110,6 +119,7 @@ impl ClickHouseSource<'_> {
             database: self.database,
             tls: self.tls,
             auth_ref: self.auth_ref,
+            allow: self.allow,
             table: self.table,
             columns,
             id_column: self.id_column,

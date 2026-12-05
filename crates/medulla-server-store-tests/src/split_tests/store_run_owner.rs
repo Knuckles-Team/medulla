@@ -160,20 +160,9 @@ async fn run_admission_unavailable_is_a_declared_wire_refusal() {
     use medulla_persistence::redb_backend::RedbBackend;
     use medulla_server_api::api::persistence::PersistenceBackend;
     use std::sync::Arc;
-    // The rows below are written unsealed (`DurableCrypto::none()`), so the backend must open
-    // them with no at-rest key configured. Another test in this binary provisions one for the
-    // whole process, so hold the environment exclusively, unset the key, and put it back.
-    struct KeyRestore(Option<String>);
-    impl Drop for KeyRestore {
-        fn drop(&mut self) {
-            if let Some(key) = self.0.take() {
-                std::env::set_var(medulla_kernel::crypto::ENCRYPTION_KEY_ENV, key);
-            }
-        }
-    }
-    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    let _restore = KeyRestore(std::env::var(medulla_kernel::crypto::ENCRYPTION_KEY_ENV).ok());
-    std::env::remove_var(medulla_kernel::crypto::ENCRYPTION_KEY_ENV);
+    // The rows below are written unsealed (`DurableCrypto::none()`), so the backend opens them
+    // under an explicit unencrypted posture: no process-environment key is read or changed.
+    let crypto = medulla_kernel::crypto::AtRestConfig::unencrypted();
     for (tag, evidence) in [("legacy", None), ("malformed", Some(serde_json::json!({})))] {
         let dir = medulla_store::redb_store::temp_path("medulla-run-wire-refusal", tag);
         std::fs::create_dir_all(&dir).unwrap();
@@ -190,8 +179,10 @@ async fn run_admission_unavailable_is_a_declared_wire_refusal() {
             }
         });
         drop(shard);
-        let backend =
-            Arc::new(RedbBackend::open(dir.to_string_lossy().into_owned(), 8192).unwrap());
+        let backend = Arc::new(
+            RedbBackend::open_with_crypto(dir.to_string_lossy().into_owned(), 8192, &crypto)
+                .unwrap(),
+        );
         let persistence: Option<Arc<dyn PersistenceBackend>> = Some(backend.clone());
         let response = answer(
             77,
@@ -635,7 +626,7 @@ fn ordinary_completion_native_ledger_outbox_restart_atomicity() {
         let submitted = compile(
             &shard,
             "submit",
-            Method::SubmitWorkItem { request: original },
+            Method::SubmitWorkItem { request: Box::new(original) },
             1000,
         );
         commit(&shard, &submitted);

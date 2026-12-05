@@ -38,6 +38,14 @@ pub struct SeamRegistry {
     /// Repository-index and blob readers of walkthrough validation
     /// (MEDULLA-ORCH-VOCAB-R013.7.2, R013.7.4).
     pub walkthrough: OnceLock<crate::walkthrough_readers::WalkthroughReaders>,
+    /// Set by a composition that drives the schedule tick itself on its own clock, so the
+    /// engine does not start its wall-clock tick task for this state
+    /// (MEDULLA-PLACEMENT-R751.759).
+    pub external_schedule_tick: OnceLock<()>,
+    /// The embedder of program text, composed once per state: production builds it from the
+    /// declared embedding settings, a test composition injects its own
+    /// (MEDULLA-DECISION-ENGINE-R135.16.3).
+    pub program_embedder: OnceLock<Arc<dyn medulla_semantic_index::semantic::EmbeddingProvider>>,
 }
 
 impl std::fmt::Debug for SeamRegistry {

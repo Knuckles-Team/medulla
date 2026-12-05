@@ -198,6 +198,9 @@
 
 mod abort_bridge;
 mod cpu_budget;
+#[cfg(test)]
+#[path = "../tests/fixture_env.rs"]
+mod fixture_env;
 mod model;
 mod wav;
 

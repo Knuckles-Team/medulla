@@ -326,6 +326,12 @@ pub fn copy_ephemeral_sql_store(
         std::process::id(),
     ));
     std::fs::copy(source, &path).map_err(|error| format!("projection overlay copy: {error}"))?;
+    // A store's physical root is derived from its path, so the byte copy is opened only after
+    // the copy this process just made from a store it trusts is rebound to its own path.
+    if let Err(error) = medulla_storage::rebind_copied_store(&path, source) {
+        let _ = std::fs::remove_file(&path);
+        return Err(format!("projection overlay rebind: {error}"));
+    }
     let authority = process_authority();
     match medulla_table_store::tables::TableStore::open(
         &path,

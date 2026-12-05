@@ -184,12 +184,9 @@ async fn foreign_source_resolves_only_for_the_registering_principal() {
 /// column before attempting the registered SQL connection.
 #[tokio::test]
 async fn foreign_column_read_is_owner_scoped_and_mapping_gated() {
-    #[cfg(feature = "federation-sql")]
-    let _allow =
-        medulla_server_api::test_support::FederationAllowGuard::acquire("127.0.0.1:5432").await;
-    #[cfg(not(feature = "federation-sql"))]
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let state = multi_tenant_state().await;
+    state.write().await.federation_allow = vec!["127.0.0.1:5432".to_string()];
     register_in(
         &state,
         940,
@@ -270,19 +267,7 @@ async fn foreign_column_http_read_returns_projected_filtered_rows() {
     use std::collections::BTreeMap;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    struct RestoreAllow(Option<std::ffi::OsString>);
-    impl Drop for RestoreAllow {
-        fn drop(&mut self) {
-            let key = medulla_federation_federation::federation::HTTP_JSON_FEDERATION_ALLOW_ENV;
-            if let Some(previous) = self.0.take() {
-                std::env::set_var(key, previous);
-            } else {
-                std::env::remove_var(key);
-            }
-        }
-    }
-
-    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
+    let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());
     let body = r#"{"data":[{"ref":"a","name":"Ada","age":19},{"ref":"b","name":"Bea","age":42},{"ref":"c","name":"Cam","age":55}]}"#;
@@ -296,11 +281,10 @@ async fn foreign_column_http_read_returns_projected_filtered_rows() {
         );
         socket.write_all(response.as_bytes()).await.unwrap();
     });
-    let key = medulla_federation_federation::federation::HTTP_JSON_FEDERATION_ALLOW_ENV;
-    let _restore = RestoreAllow(std::env::var_os(key));
-    std::env::set_var(key, &origin);
-
     let state = multi_tenant_state().await;
+    // The mock origin is this state's own declared allow-list entry: no other state, and no
+    // process environment, admits it.
+    state.write().await.federation_allow = vec![origin.clone()];
     register_in(
         &state,
         945,

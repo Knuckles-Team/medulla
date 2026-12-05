@@ -7,7 +7,7 @@
 //! HTTP/native-client request. It requires NO live ClickHouse server. Issuing a real
 //! request and pushing federated query fragments down to ClickHouse is the live slice
 //! `MEDULLA-UNIFIED-DATA-PLANE-R017.2.2` (the `query` and reader half of this file), mirroring the loopback-only refusal gate already
-//! used by `connect_remote_engine` in `medulla_federation::federation`.
+//! used by `connect_remote_engine` in `medulla_federation_federation::federation`.
 
 use std::net::ToSocketAddrs;
 
@@ -105,7 +105,7 @@ impl ClickHouseDriverConfig {
 
 /// Resolve the configured destination and refuse (never dial) anything that is not a
 /// local verified endpoint. Mirrors `connect_remote_engine`'s loopback-only gate in
-/// `medulla_federation::federation`; actually opening the HTTP/native-client session is the live
+/// `medulla_federation_federation::federation`; actually opening the HTTP/native-client session is the live
 /// slice `MEDULLA-UNIFIED-DATA-PLANE-R017.2.2`.
 pub fn connect(
     config: &ClickHouseDriverConfig,
@@ -168,27 +168,21 @@ fn credentials(handle: &ClickHouseConnection) -> Result<Option<(String, String)>
 }
 
 /// POST one rendered statement to `/?default_format=JSONCompact` through the shared outbound
-/// guard (`medulla_federation::federation_ssrf`): the destination is resolved once, vetted and
+/// guard (`medulla_federation_federation::federation_ssrf`): the destination is resolved once, vetted and
 /// pinned. Bound values travel as `param_<name>` query parameters. No error reflects the SQL,
 /// a parameter or a credential.
 #[cfg(feature = "federation")]
 pub fn query(
     handle: &ClickHouseConnection,
     statement: &medulla_exec::sql_text::ClickHouseStatement,
+    allow: &medulla_federation_federation::federation_ssrf::OutboundAllow,
 ) -> Result<ClickHouseResult, String> {
     use std::io::Read;
     let scheme = if handle.tls { "https" } else { "http" };
     let url = format!("{scheme}://{}:{}/", handle.host, handle.port);
-    let allow: Vec<String> =
-        std::env::var(medulla_federation_federation::federation_ssrf::HTTP_JSON_FEDERATION_ALLOW_ENV)
-            .unwrap_or_default()
-            .split(',')
-            .take(1024)
-            .map(str::to_string)
-            .collect();
     let target = medulla_federation_federation::federation_ssrf::validate_outbound_http_target(
         &url,
-        &allow,
+        allow.entries(),
         medulla_federation_federation::federation_ssrf::OutboundAllowPolicy::PublicHttps,
     )
     .map_err(|error| format!("{SOURCE_UNAVAILABLE}: {error}"))?;
@@ -327,6 +321,7 @@ fn engine_family(
 pub fn read_catalog(
     handle: &ClickHouseConnection,
     table: &str,
+    allow: &medulla_federation_federation::federation_ssrf::OutboundAllow,
 ) -> Result<
     medulla_catalog_source_types::clickhouse_attached_catalog::ClickHouseSourceCatalog,
     String,
@@ -353,12 +348,14 @@ pub fn read_catalog(
             "SELECT name, type FROM system.columns \
              WHERE database = {db:String} AND table = {tbl:String} ORDER BY position",
         ),
+        allow,
     )?;
     let engine = query(
         handle,
         &bind(
             "SELECT engine FROM system.tables WHERE database = {db:String} AND name = {tbl:String}",
         ),
+        allow,
     )?;
     let columns: Vec<ClickHouseColumn> = columns
         .rows
@@ -417,7 +414,7 @@ impl medulla_federation_federation::clickhouse_foreign::ClickHouseReader for Eng
         )
         .map_err(|error| format!("INVALID_ARGUMENT: {error}"))?;
         let handle = ClickHouseConnection::for_target(&config, request.auth_ref);
-        let catalog = read_catalog(&handle, request.table)?;
+        let catalog = read_catalog(&handle, request.table, request.allow)?;
         let table = catalog
             .tables
             .get(&format!("{}.{}", request.database, request.table))
@@ -467,7 +464,7 @@ impl medulla_federation_federation::clickhouse_foreign::ClickHouseReader for Eng
             .collect::<Result<Vec<_>, String>>()?;
         let statement = render_columnar_select(request.table, &request.columns, &filters)
             .map_err(|error| format!("INVALID_ARGUMENT: {error}"))?;
-        let result = query(&handle, &statement)?;
+        let result = query(&handle, &statement, request.allow)?;
         Ok(ForeignRows::from_rows(
             result.rows.into_iter().enumerate().map(|(ordinal, cells)| {
                 let columns: std::collections::BTreeMap<String, serde_json::Value> = result

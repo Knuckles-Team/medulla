@@ -20,7 +20,7 @@ use super::remote::{Identity, RemoteFetch};
 use super::run::Fragment;
 use medulla_federation_federation::federation_opt::stats::fingerprint;
 use super::{FederationSession, FetchStrategy, BUDGET_EXCEEDED, REQUIRES_KEYS};
-use medulla_federation_federation::test_guard::MockHttpAllowGuard;
+use medulla_federation_federation::federation_ssrf::OutboundAllow;
 use medulla_exec::budget::FederationBudget;
 use medulla_exec::exec::{execute, PlanCtx};
 use medulla_exec::rowset::RowSet;
@@ -169,8 +169,9 @@ fn execute_federated(
     fx: &medulla_exec::fixture::Fixture,
     session: &FederationSession,
     plan: Plan,
+    allow: &OutboundAllow,
 ) -> Result<RowSet, String> {
-    let federated = crate::federation_opt::FederatedExec::with_session(session);
+    let federated = crate::federation_opt::FederatedExec::with_session(session).with_allow(allow);
     let ctx = PlanCtx::new(&fx.view, &fx.semantic).with_foreign_executor(&federated);
     execute(&plan, &ctx)
 }
@@ -255,7 +256,7 @@ fn protocol_matrix_bounds_pushdown() {
 fn a_foreign_join_ships_local_ids_instead_of_fetching_the_source() {
     let fx = medulla_exec::fixture::build();
     let api = MockApi::spawn(catalog(1000), 1000);
-    let _allow = MockHttpAllowGuard::new(&api.base);
+    let allow = OutboundAllow::from_entries([api.base.trim_end_matches('/').to_string()]);
     let spec = api.spec("?ids={keys}");
     let local = execute(
         &Plan::new(vec![Op::Scan {
@@ -279,7 +280,7 @@ fn a_foreign_join_ships_local_ids_instead_of_fetching_the_source() {
             join: true,
         },
     ]);
-    let joined = execute_federated(&fx, &session, plan).unwrap();
+    let joined = execute_federated(&fx, &session, plan, &allow).unwrap();
 
     assert_eq!(
         ids(&joined),
@@ -301,15 +302,15 @@ fn a_foreign_join_ships_local_ids_instead_of_fetching_the_source() {
 #[test]
 fn a_paged_source_is_read_to_its_end_not_truncated_to_page_one() {
     let api = MockApi::spawn(catalog(250), 40);
-    let _allow = MockHttpAllowGuard::new(&api.base);
+    let allow = OutboundAllow::from_entries([api.base.trim_end_matches('/').to_string()]);
     let spec = api.spec("?offset={offset}&limit={limit}");
-    let naive = super::foreign_source_rows(&spec, None).unwrap();
+    let naive = super::foreign_source_rows(&spec, None, &allow).unwrap();
     assert_eq!(naive.len(), 40, "the naive single GET sees page one only");
 
     let fx = medulla_exec::fixture::build();
     let session = FederationSession::from_env();
     let plan = source_plan(spec, None);
-    let rows = execute_federated(&fx, &session, plan).unwrap();
+    let rows = execute_federated(&fx, &session, plan, &allow).unwrap();
     assert_eq!(ids(&rows), catalog(250), "(E) every page, in source order");
     assert_eq!(session.trace()[0].strategy, FetchStrategy::Paged);
 }
@@ -317,12 +318,12 @@ fn a_paged_source_is_read_to_its_end_not_truncated_to_page_one() {
 #[test]
 fn a_following_limit_is_pushed_into_the_source() {
     let api = MockApi::spawn(catalog(500), 1000);
-    let _allow = MockHttpAllowGuard::new(&api.base);
+    let allow = OutboundAllow::from_entries([api.base.trim_end_matches('/').to_string()]);
     let spec = api.spec("?limit={limit}");
     let fx = medulla_exec::fixture::build();
     let session = FederationSession::from_env();
     let plan = source_plan(spec, Some(5));
-    let rows = execute_federated(&fx, &session, plan).unwrap();
+    let rows = execute_federated(&fx, &session, plan, &allow).unwrap();
     assert_eq!(
         ids(&rows),
         catalog(500)[..5].to_vec(),
@@ -344,9 +345,9 @@ fn a_following_limit_is_pushed_into_the_source() {
 #[test]
 fn a_key_only_source_refuses_a_scan_without_keys() {
     let api = MockApi::spawn(catalog(10), 10);
-    let _allow = MockHttpAllowGuard::new(&api.base);
+    let allow = OutboundAllow::from_entries([api.base.trim_end_matches('/').to_string()]);
     let fx = medulla_exec::fixture::build();
-    let federated = crate::federation_opt::FederatedExec::default();
+    let federated = crate::federation_opt::FederatedExec::default().with_allow(&allow);
     let ctx = PlanCtx::new(&fx.view, &fx.semantic).with_foreign_executor(&federated);
     let plan = Plan::new(vec![Op::ForeignScan {
         source: Box::new(api.spec("?ids={keys}")),
@@ -361,14 +362,14 @@ fn a_key_only_source_refuses_a_scan_without_keys() {
 #[test]
 fn the_request_budget_refuses_instead_of_returning_partial_rows() {
     let api = MockApi::spawn(catalog(250), 40);
-    let _allow = MockHttpAllowGuard::new(&api.base);
+    let allow = OutboundAllow::from_entries([api.base.trim_end_matches('/').to_string()]);
     let fx = medulla_exec::fixture::build();
     let session = FederationSession::new(FederationBudget {
         max_requests: 2,
         ..FederationBudget::default()
     });
     let plan = source_plan(api.spec("?page={page}&limit={limit}"), None);
-    let err = execute_federated(&fx, &session, plan).unwrap_err();
+    let err = execute_federated(&fx, &session, plan, &allow).unwrap_err();
     assert!(
         err.starts_with(&format!("{BUDGET_EXCEEDED}:requests")),
         "{err}"
@@ -1420,6 +1421,7 @@ mod search_fusion {
                 source: Box::new(search_spec()),
                 join: false,
             }]),
+            medulla_federation_federation::federation_ssrf::deny_all(),
         );
         assert!(alone.unwrap_err().contains("UNSUPPORTED_SEARCH_ARGUMENT"));
         let branch = Op::ForeignScan {
@@ -1437,7 +1439,8 @@ mod search_fusion {
             k: 0.0,
         }]);
         session.prepare(&scan_plan.ops);
-        let rows = execute_federated(&fx, &session, scan_plan).unwrap();
+        let rows = execute_federated(&fx, &session, scan_plan, medulla_federation_federation::federation_ssrf::deny_all())
+            .unwrap();
         assert_eq!(rows.ids(), ["r-a", "r-b", "d4"], "score desc, ties by id");
     }
 }
@@ -1712,7 +1715,7 @@ mod web_metasearch {
         // Another owner never shares an entry.
         run("b", &session("owner-b-served", 60_000));
         assert_eq!(port.count(), 2, "the owner salt keeps tenants apart");
-        assert!(resolve_web(&spec(), None).is_some());
+        assert!(resolve_web(&spec(), None, medulla_federation_federation::federation_ssrf::deny_all()).is_some());
     }
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R038.7.4
@@ -2015,9 +2018,15 @@ mod oq2_tests {
     fn unbound_oq2_kinds_fail_closed_in_both_execution_paths() {
         use crate::federation_opt::remote;
         for (spec, label) in sources() {
-            let naive_error = medulla_federation_federation::federation::source_for(&spec).fetch().unwrap_err();
+            let naive_error = medulla_federation_federation::federation::source_for(
+                &spec,
+                &medulla_federation_federation::federation_ssrf::OutboundAllow::default(),
+            )
+            .fetch()
+            .unwrap_err();
             assert!(naive_error.contains(label), "{naive_error}");
-            let optimized = remote::resolve(&spec, None).unwrap();
+            let deny = medulla_federation_federation::federation_ssrf::OutboundAllow::default();
+            let optimized = remote::resolve(&spec, None, &deny).unwrap();
             let caps = optimized.capabilities();
             assert_eq!(
                 caps,

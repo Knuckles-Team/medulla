@@ -551,6 +551,7 @@ SEND_BY_METHOD: dict[str, Callable[..., Awaitable[Any]]] = {
     "NlQueryExplain": query.send_nl_query_explain,
     "NlQueryPlan": query.send_nl_query_plan,
     "NodeCount": graph.send_node_count,
+    "NodeCountBySource": graph.send_node_count_by_source,
     "NodeIds": graph.send_node_ids,
     "NumericEvaluate": compute.send_numeric_evaluate,
     "HarnessEdit": coordination.send_harness_edit,

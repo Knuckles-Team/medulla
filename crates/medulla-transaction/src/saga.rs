@@ -9,7 +9,7 @@ use crate::ledger::{
 use crate::replay::{record_operation_in, resolve_replay_in, ReplayResolution};
 use crate::{Begin, SagaBegin};
 use medulla_mutation_types::mutation_scope::CommittedVersion;
-use medulla_protocol_types::mutation_batch::MutationEnvelope;
+use medulla_protocol_types::mutation_batch::{MutationEnvelope, VersionExpectation};
 use medulla_protocol_types::{
     mutation_batch::MutationBatch, mutation_batch::MutationBatchEvent,
     mutation_batch::MutationBatchRecord, mutation_batch::MutationBatchStatus,
@@ -203,8 +203,19 @@ pub(crate) fn commit_saga<D: OwnerDomain>(
         write.commit()?;
         return Ok((record, true));
     }
-    write.admit_prepared_batch(batch)?;
     let source_version = source_version(&write, batch)?;
+    // A saga is prepared and ended in two steps, and another saga of the same scope may commit
+    // between them: the scope's version moves for a reason that is not this saga's. Its prepare
+    // already admitted the batch at the version it saw, so the end settles at the version the
+    // scope holds now rather than refusing a receipt for work that is already sealed.
+    let mut ending = batch.clone();
+    ending.version_expectation = match (batch.version_expectation, source_version) {
+        (VersionExpectation::Graph(_), Some(current)) => VersionExpectation::Graph(current),
+        (VersionExpectation::Native(_), Some(current)) => VersionExpectation::Native(current),
+        (other, _) => other,
+    };
+    let batch = &ending;
+    write.admit_prepared_batch(batch)?;
     let committed = finish(
         &write,
         batch,

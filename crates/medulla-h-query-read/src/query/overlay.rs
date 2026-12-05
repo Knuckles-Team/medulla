@@ -133,7 +133,20 @@ where
         #[cfg(feature = "security")]
         rls,
     };
-    match run_unified_overlaid_with(txn, plan, execute_rows).await {
+    // MEDULLA-FEDERATED-QUERY-R731: an in-transaction plan is interactive like the served read:
+    // it runs no live reasoning and stays within the node budget of `query.interactive_node_budget`.
+    let max_nodes =
+        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().query_interactive_node_budget)
+            .unwrap_or(usize::MAX);
+    let finish = move |plan: &medulla_query_types::wire::Plan,
+                       plan_ctx: &medulla_exec::exec::PlanCtx| {
+        let bounded = plan_ctx.clone().with_budget(medulla_exec::budget::Budget {
+            max_interactive_nodes: Some(max_nodes),
+            ..plan_ctx.budget
+        });
+        execute_rows(plan, &bounded)
+    };
+    match run_unified_overlaid_with(txn, plan, finish).await {
         Ok(Ok(rows)) => result_response::<M>(req_id, &rows),
         Ok(Err(msg)) => Response::err(req_id, msg),
         Err(resp) => resp,

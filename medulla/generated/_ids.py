@@ -321,6 +321,7 @@ METHOD_IDS = frozenset(
         "GetNodePropertiesBatch",
         "HasNodesBatch",
         "NodeCount",
+        "NodeCountBySource",
         "NodeIds",
         "AddEdge",
         "RemoveEdge",

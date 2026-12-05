@@ -322,7 +322,8 @@ impl Harness {
             .expect("graph exists")
             .core
             .clone();
-        core.add_node(
+        // Written directly and read back by label, so the label index must be retired.
+        core.put_node(
             node_id.to_string(),
             rmp_serde::to_vec_named(&props).expect("node properties"),
         );
@@ -358,6 +359,8 @@ pub fn decode<T: serde::de::DeserializeOwned>(
     }
     match response.result {
         Some(ResultPayload::Raw(bytes)) => Ok(rmp_serde::from_slice(&bytes).unwrap()),
+        // A handler that answers a free-form document (the statechart ops) carries it as JSON.
+        Some(ResultPayload::Json(value)) => Ok(serde_json::from_value(value).unwrap()),
         other => panic!("unexpected payload {other:?}"),
     }
 }

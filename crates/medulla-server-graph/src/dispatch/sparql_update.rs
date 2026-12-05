@@ -565,7 +565,8 @@ async fn build_sparql_update_plan(
     let graphs = resolve_sparql_update_graphs(coord, query, default_graph).await?;
     // A `LOAD` from a private address refuses through the shared outbound guard, with its own
     // code, before anything is planned (MEDULLA-FEDERATED-QUERY-R707.4).
-    medulla_server_blob::sparql_http::check_load_sources(query)
+    let allow = coord.state.read().await.federation_allow.clone();
+    medulla_server_blob::sparql_http::check_load_sources(query, &allow)
         .map_err(|error| Response::err(coord.req_id, error))?;
     let missing = check_sparql_update_graph_access(coord, &graphs).await?;
     if !missing.is_empty() && !coord.verified_context.allows_method("graph:admin", true) {
@@ -806,13 +807,14 @@ async fn try_sparql_forward_commit(
             finish_sparql_commit(coord, saga, plan).await,
         ));
     }
+    // The wire carries the code in `error` and the graph and versions in `error_detail`; the
+    // refusal text joins them, and `base_stale_graph` reads the stale graph out of it.
     if let Some(message) = forward
-        .error
-        .as_deref()
-        .filter(|error| error.starts_with("SPARQL_UPDATE_BASE_STALE"))
+        .refusal_text()
+        .filter(|text| text.starts_with("SPARQL_UPDATE_BASE_STALE"))
     {
         return SparqlForwardOutcome::Settled(Box::new(
-            settle_base_stale_update(coord, plan, saga, message).await,
+            settle_base_stale_update(coord, plan, saga, &message).await,
         ));
     }
     let marker_plan = SparqlRecoveryPlan {
@@ -844,7 +846,7 @@ async fn settle_base_stale_update(
     saga: medulla_server_ops::api::admin::saga::AdminSaga,
     message: &str,
 ) -> Response {
-    // The refusal text names the versions on both sides; the wire carries the code only.
+    // The refusal text names the graph and the versions on both sides.
     tracing::warn!(
         refusal = message,
         "guarded SPARQL update refused: its graph moved"
@@ -1678,7 +1680,7 @@ mod tests {
 
     const ACTOR: &str = "base-stale-actor";
     const GRAPH: &str = "release-pointer";
-    const GUARDED: &str = "DELETE { <http://ex/release> <http://ex/current> ?v } \
+    const GUARDED: &str = "DELETE { <http://ex/release> <http://ex/current> \"v1\" } \
          INSERT { <http://ex/release> <http://ex/current> \"{next}\" } \
          WHERE { <http://ex/release> <http://ex/current> \"v1\" }";
 
@@ -1783,7 +1785,10 @@ mod tests {
         // The second plan was made on the old snapshot: it refuses and the graph is untouched.
         match try_sparql_forward_commit(&second, &plan_b, saga_b).await {
             SparqlForwardOutcome::Settled(response) => {
-                let error = response.error.expect("the second commit must refuse");
+                // The wire carries the code in `error` and the versions in `error_detail`.
+                let error = response
+                    .refusal_text()
+                    .expect("the second commit must refuse");
                 assert!(error.starts_with("SPARQL_UPDATE_BASE_STALE"), "{error}");
                 assert!(error.contains(GRAPH), "{error}");
             }

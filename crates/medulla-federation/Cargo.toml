@@ -63,9 +63,10 @@ medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-query-types = { path = "../medulla-query-types", features = ["test-support"] }
 medulla-exec = { path = "../medulla-exec", features = ["test-support"] }
 # MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): federation_tests and
-# federation_registry_tests moved back to this crate and harness
-# medulla_federation_federation::test_guard, which the crate only exposes with
-# its test-support feature (the `test` cfg is not cross-crate).
+# federation_registry_tests moved back to this crate and import
+# medulla_federation_federation::{federation, federation_opt, federation_ssrf}.
+# Dev-only dep, so it carries test-support per the split dep rule. The former
+# test_guard harness was deleted with main's f112fc23f allow-list change.
 medulla-federation-federation = { path = "../medulla-federation-federation", features = ["test-support"] }
 
 [[bench]]

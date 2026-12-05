@@ -1,6 +1,6 @@
 //! Write-side mirror targets (MEDULLA-DURABLE-KERNEL-R024's mirror-target half).
 //!
-//! A read-side federation source ([`crate::federation::ForeignSource`]) pulls rows
+//! A read-side federation source ([`medulla_federation_federation::federation::ForeignSource`]) pulls rows
 //! IN; a mirror target pushes a committed row OUT to a downstream destination fanned
 //! out from the local mutation outbox. The seam is the same shape: one trait,
 //! [`MirrorTarget`], built from one wire spec, [`medulla_query_types::wire::MirrorTargetSpec`].

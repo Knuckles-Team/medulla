@@ -882,7 +882,10 @@ fn varied_text() -> String {
         "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india",
         "juliet", "kilo", "lima",
     ];
-    let mut text = String::from("# Varied page\n\n");
+    // The title opens a section of its own: with no body it is a unit too short to embed.
+    let mut text = String::from(
+        "# Varied page\n\nA page of varied words that names each letter of the radio alphabet.\n\n",
+    );
     for section in 0..6 {
         text.push_str(&format!("## Section {section}\n\n"));
         for n in 0..14 {
@@ -1061,7 +1064,8 @@ fn distinct_page(tag: &str, sections: usize) -> String {
         "amber", "birch", "cedar", "dune", "ember", "fjord", "glade", "heath", "inlet", "jetty",
         "knoll", "larch", "marsh", "nook", "oasis", "pine", "quarry", "ridge", "spruce", "tarn",
     ];
-    let mut text = format!("# Notes {tag}\n\n");
+    // The title opens a section of its own: with no body it is a unit too short to embed.
+    let mut text = format!("# Notes {tag}\n\nA page of numbered entries, each with distinct remarks about {tag}.\n\n");
     for section in 0..sections {
         text.push_str(&format!("## Entry {tag} {section}\n\n"));
         for n in 0..9 {
@@ -1289,7 +1293,13 @@ async fn demotion_run() {
     )
     .await;
     let second = enrich_wide(&state, 5, "doc:p2").await;
-    assert_eq!(second.demoted_classes, vec!["prose".to_string()]);
+    assert_eq!(
+        second.demoted_classes,
+        vec!["prose".to_string()],
+        "first embedded {}, second admissions {:?}",
+        first.embedded_units,
+        second.admissions
+    );
     assert!(!second.admissions.is_empty());
     assert!(
         outcomes(&second)

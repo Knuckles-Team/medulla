@@ -138,10 +138,10 @@ const REQUIRED_MARKERS: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "crates/medulla-h-query-read/src/query.rs",
+        "crates/medulla-h-query-read/src/query/explain_handlers.rs",
         &[
             r#""reasoning-recompute""#,
-            r#"status: "Queued".to_string()"#,
+            r#"status: medulla_protocol_types::protocol::RECOMPUTE_QUEUED_STATUS.to_string()"#,
             r#"projection_pending: true"#,
         ],
     ),
@@ -411,7 +411,7 @@ impl JobStore {
                 "Cargo.toml",
                 "crates/medulla-epistemic/src/incremental.rs",
                 "crates/medulla-h-jobs/src/jobs.rs",
-                "crates/medulla-h-query-read/src/query.rs",
+                "crates/medulla-h-query-read/src/query/explain_handlers.rs",
                 "crates/medulla-h-retrieve/src/reasoning_projection.rs",
                 "crates/medulla-jobs/src/model.rs",
                 "crates/medulla-jobs/src/store.rs",

@@ -81,7 +81,7 @@ fn request_context(request_id: &str, trace_id: &str) -> RequestContext {
 
 fn submit_method() -> Method {
     Method::SubmitWorkItem {
-        request: SubmitWorkItemRequest {
+        request: Box::new(SubmitWorkItemRequest {
             conversation: None,
             run_id: None,
             child_input: None,
@@ -103,7 +103,7 @@ fn submit_method() -> Method {
             metadata: BTreeMap::new(),
             provenance_refs: Vec::new(),
             max_tenant_in_flight: 64,
-        },
+        }),
     }
 }
 
@@ -1517,7 +1517,7 @@ async fn run_admission_owner_read_survives_native_changes_and_restart() {
             signed_run_request(
                 900,
                 Method::SubmitWorkItem {
-                    request: original.clone(),
+                    request: Box::new(original.clone()),
                 },
                 "recover-admission",
             ),
@@ -1702,14 +1702,14 @@ async fn run_admission_concurrent_retry_recovers_exact_winner() {
     let a = signed_run_request(
         920,
         Method::SubmitWorkItem {
-            request: original.clone(),
+            request: Box::new(original.clone()),
         },
         "racing-admission",
     );
     let b = signed_run_request(
         921,
         Method::SubmitWorkItem {
-            request: refreshed.clone(),
+            request: Box::new(refreshed.clone()),
         },
         "racing-admission",
     );

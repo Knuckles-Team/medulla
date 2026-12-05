@@ -54,6 +54,28 @@ pub(super) fn dispatch_state(
     Arc::new(RwLock::new(state))
 }
 
+/// [`dispatch_state`] over a policy that provisions the signing worker, for the served reads
+/// that refuse an unprovisioned policy before the handler runs.
+pub(super) fn provisioned_dispatch_state(
+    persist_dir: &std::path::Path,
+) -> Arc<RwLock<medulla_server_api::state::ServerState>> {
+    let mut state = medulla_server::seams_install::new_state_for_test(
+        SECRET,
+        medulla_server_api::state::ServerState::test_isolation(WORKER),
+    );
+    state.persist_dir = Some(persist_dir.to_string_lossy().into_owned());
+    // The request graph the signed methods name.
+    state
+        .registry
+        .create_graph(
+            TENANT,
+            medulla_protocol_types::protocol::GraphType::Global,
+            None,
+        )
+        .expect("the request graph");
+    Arc::new(RwLock::new(state))
+}
+
 /// A completion stamp comfortably after the engine's own ACL decision
 /// instant, which the handler samples inside the dispatch call and the test
 /// therefore cannot observe beforehand.
@@ -197,7 +219,7 @@ fn next_dispatch_id() -> u64 {
 
 pub(super) fn refused(label: &str, response: Response) -> String {
     response
-        .error_detail
+        .refusal_text()
         .unwrap_or_else(|| panic!("{label} was accepted but must be refused"))
 }
 

@@ -8,7 +8,35 @@ use medulla_query_types::wire::ForeignSourceSpec;
 use medulla_server::freshness_search_port::FederationSearchPort;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_api::state::ServerState;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
+
+/// The connector port that tells the federation which tool is a web metasearch tool.
+struct WebPort;
+
+impl medulla_federation::federation_opt::mcp::ConnectorRowSource for WebPort {
+    fn declared_arguments(&self, _server: &str, _tool: &str) -> Option<Vec<String>> {
+        Some(vec!["query".to_string()])
+    }
+    fn rows(
+        &self,
+        _request: &medulla_federation::federation_opt::mcp::ConnectorRowRequest,
+    ) -> Result<medulla_federation::federation_opt::mcp::ConnectorRows, String> {
+        Err("this port serves no rows".to_string())
+    }
+    fn web_capability(
+        &self,
+        _server: &str,
+        tool: &str,
+    ) -> Option<medulla_catalog_source_types::web_source::WebSearchCapability> {
+        (tool == "web_search").then(|| medulla_catalog_source_types::web_source::WebSearchCapability {
+            categories: vec!["general".into()],
+            engines: vec!["duckduckgo".into()],
+            languages: vec!["en".into()],
+            max_results: 3,
+        })
+    }
+}
 
 const TENANT: &str = "tenant-one";
 const OTHER_TENANT: &str = "tenant-two";
@@ -61,7 +89,15 @@ fn owner_scope(agent: &str, tenant: &str) -> String {
 // spec: MEDULLA-DECISION-ENGINE-R174.9.3.1
 #[tokio::test]
 async fn registered_search_source_binds_and_unregistered_does_not() {
-    let h = Harness::new().await;
+    // The three registering principals are provisioned identities: a request from an agent
+    // the policy does not know is refused before it reaches the handler.
+    medulla_federation::federation_opt::mcp::register_connector_row_source(std::sync::Arc::new(
+        WebPort,
+    ));
+    let h = Harness::with_isolation(ServerState::test_isolation_for(
+        ["agent-a", "agent-b", "agent-c"].map(String::from),
+    ))
+    .await;
     let catalog = h.state.read().await.foreign_sources();
     let port = FederationSearchPort::new(std::sync::Arc::clone(&catalog));
 

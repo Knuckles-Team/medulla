@@ -309,8 +309,9 @@ async fn refusal_of(h: &Harness, scope: &str, name: &str, request: Value) -> Str
     let before = node_count(h).await;
     let scopes = [scope];
     let response = dispatch(h, TENANT, &scopes, op(name, request)).await;
+    // The refusal as `"CODE: detail"`: the wire splits the code from its detail.
     let error = response
-        .error
+        .refusal_text()
         .unwrap_or_else(|| panic!("{name} was admitted: {:?}", response.result));
     assert_eq!(
         node_count(h).await,
@@ -472,7 +473,13 @@ async fn decider(h: &Harness, method: Method) -> Response {
             VerifiedRequestContext::verified_for_test_with_scopes(
                 "decider",
                 TENANT,
-                &["kg:read", "agent:decision-write", "agent:decision-read"],
+                &[
+                    "kg:read",
+                    "agent:decision-write",
+                    "agent:decision-read",
+                    // The promoted record moves the champion pointer.
+                    "admin:decision-head",
+                ],
             ),
         ),
     )
@@ -485,7 +492,7 @@ async fn decider(h: &Harness, method: Method) -> Response {
 // spec: MEDULLA-DECISION-ENGINE-R811.6
 #[tokio::test]
 async fn served_policy_evolution_journey() {
-    let h = Harness::with_isolation(ServerState::test_isolation(WRITER)).await;
+    let h = Harness::with_isolation(ServerState::test_isolation_for([WRITER, "decider"].map(String::from))).await;
     let capability = json!({
         "provider": "vllm", "endpoint_ref": "endpoint:gb10", "base_checkpoint_digest": hex(1),
         "tokenizer_digest": hex(2), "decode_params_digest": hex(3),
@@ -588,6 +595,8 @@ async fn served_policy_evolution_journey() {
         DecisionPolicyRef::Default,
         vec![
             text("mode", "promote".to_string()),
+            // The graph that holds the evaluation's receipt node (MEDULLA-DECISION-ENGINE-R805.9).
+            text("graph", GRAPH.to_string()),
             text("receipt_digest", evaluation_id.clone()),
             text("subject", serde_json::to_string(&subject).unwrap()),
         ],

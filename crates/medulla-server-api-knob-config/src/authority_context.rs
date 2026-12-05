@@ -430,6 +430,28 @@ impl VerifiedRequestContext {
         )
     }
 
+    /// As [`Self::verified_for_test_with_roles`] under an idempotency key of its own per context:
+    /// a fixture that issues several writes of one method tag under one identity gets a new
+    /// operation each time, not a conflicting replay of the first.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn verified_for_test_with_roles_unique(agent_id: &str, tenant: &str, roles: &[&str]) -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let attempt = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Self::from_verified_claims(
+            RequestContextClaims {
+                principal: format!("principal:{agent_id}"),
+                tenant: tenant.to_string(),
+                agent_id: agent_id.to_string(),
+                audience: "medulla".to_string(),
+                policy_version: "policy-test".to_string(),
+                scopes: vec!["*".to_string()],
+                roles: roles.iter().map(|r| r.to_string()).collect(),
+                ..RequestContextClaims::default()
+            },
+            format!("test:{agent_id}:{attempt}"),
+        )
+    }
+
     /// Same shape as [`Self::verified_for_test_in_tenant`] but with an explicit
     /// IDEMPOTENCY KEY, for fixtures that issue more than one request of the SAME
     /// method tag under one identity.
@@ -469,6 +491,25 @@ impl VerifiedRequestContext {
         Self::from_verified_claims(
             RequestContextClaims {
                 principal: format!("principal:{agent_id}"),
+                tenant: tenant.to_string(),
+                agent_id: agent_id.to_string(),
+                audience: "medulla".to_string(),
+                policy_version: "policy-test".to_string(),
+                scopes: scopes.iter().map(|s| s.to_string()).collect(),
+                ..RequestContextClaims::default()
+            },
+            format!("test:{agent_id}"),
+        )
+    }
+
+    /// As [`Self::verified_for_test_with_scopes`] for a caller whose verified principal IS its
+    /// agent id, the shape a signed served request carries. The shared helpers prefix the
+    /// principal, so their authority digests differ from a served caller's.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn verified_for_test_as_principal(agent_id: &str, tenant: &str, scopes: &[&str]) -> Self {
+        Self::from_verified_claims(
+            RequestContextClaims {
+                principal: agent_id.to_string(),
                 tenant: tenant.to_string(),
                 agent_id: agent_id.to_string(),
                 audience: "medulla".to_string(),

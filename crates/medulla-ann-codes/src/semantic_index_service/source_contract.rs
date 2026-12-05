@@ -33,21 +33,55 @@ pub(super) fn validate_source_dirty_record(
                 .to_string(),
         });
     }
-    // A graph commit's outbox identity carries the graph shard's reserved scope tenant, not the
-    // caller's: the graph name in the scope is what ties the wakeup to the binding's selector.
-    let tenant_matches = matches!(
-        record.identity.scope(),
-        medulla_mutation_types::mutation_scope::MutationScope::Graph { .. }
-    ) || record.identity.tenant().as_str() == binding.tenant_id;
-    if !tenant_matches || !dirty_scope_matches_selector(binding, record.identity.scope()) {
+    // A graph commit is stored under the graph shard's reserved scope tenant, never the caller's;
+    // the graph name in the scope ties the wakeup to the binding's selector. Every other scope
+    // is stored under the binding's own tenant.
+    let expected_tenant = match record.identity.scope() {
+        medulla_mutation_types::mutation_scope::MutationScope::Graph { .. } => {
+            medulla_storage::GRAPH_SHARD_TENANT
+        }
+        _ => binding.tenant_id.as_str(),
+    };
+    if record.identity.tenant().as_str() != expected_tenant
+        || !dirty_scope_matches_selector(binding, record.identity.scope())
+    {
         return Err(SemanticIndexError::SourceManifestMismatch);
     }
     let wakeup = SemanticSourceDirtyIntent::from_canonical_cbor(&record.intent.payload)?;
     wakeup.validate()?;
-    if wakeup.source_scope_digest != resolved_source_scope_digest {
+    if wakeup.source_scope_digest
+        != wakeup_scope_digest(binding, record, resolved_source_scope_digest)?
+    {
         return Err(SemanticIndexError::SourceManifestMismatch);
     }
     Ok(wakeup)
+}
+
+/// The scope digest a wakeup of `record` must carry. A SQL wakeup carries the digest of the
+/// committed scope identity. A graph commit is stored under the graph shard's reserved tenant,
+/// but its wakeup is minted for the caller's scope, so it carries the digest of the binding
+/// tenant's graph scope, the one the selector names.
+pub fn wakeup_scope_digest(
+    binding: &SemanticBinding,
+    record: &MutationOutboxRecord,
+    committed: SemanticDigest,
+) -> Result<SemanticDigest, SemanticIndexError> {
+    use medulla_mutation_types::mutation_scope::{
+        IncarnationId, MutationScope, MutationScopeIdentity, ScopeTenantId,
+        COMPILED_BATCH_INCARNATION,
+    };
+    let MutationScope::Graph { graph } = record.identity.scope() else {
+        return Ok(committed);
+    };
+    let refuse = |_| SemanticIndexError::SourceManifestMismatch;
+    let identity = MutationScopeIdentity::graph(
+        ScopeTenantId::new(binding.tenant_id.clone()).map_err(refuse)?,
+        graph.clone(),
+        IncarnationId::new(COMPILED_BATCH_INCARNATION).map_err(refuse)?,
+    );
+    Ok(SemanticDigest::from_bytes(
+        *identity.binding_digest().as_bytes(),
+    ))
 }
 
 /// A SQL binding is woken by a native SQL-catalog scope; a graph binding only by a commit to

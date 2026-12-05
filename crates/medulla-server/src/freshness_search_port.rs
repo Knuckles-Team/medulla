@@ -36,7 +36,7 @@ impl SearchSourcePort for FederationSearchPort {
     fn binding(&self, tenant: &str, _graph: &str) -> Option<SearchSourceBinding> {
         let spec = self.catalog.spec_for_tenant(tenant, SEARCH_SOURCE_NAME)?;
         // A source that is not a web metasearch source binds nothing.
-        web_entry_ttl_ms(&spec, 0)?;
+        web_entry_ttl_ms(&spec, 0, self.catalog.allow())?;
         Some(SearchSourceBinding {
             connection_iri: CONNECTION.to_string(),
             cost_units_per_request: 1,
@@ -56,7 +56,7 @@ impl SearchSourcePort for FederationSearchPort {
             .spec_for_tenant(&binding.tenant, SEARCH_SOURCE_NAME)
             .ok_or_else(|| unavailable("no search source is registered for the tenant"))?;
         let session = FederationSession::new(FederationBudget::default());
-        let set = web_read(&spec, None, query, &session, now_ms)?
+        let set = web_read(&spec, None, query, &session, now_ms, self.catalog.allow())?
             .ok_or_else(|| unavailable("the registered search source is not a web source"))?;
         Ok(SearchHits {
             query_digest: set.query_digest,

@@ -468,15 +468,17 @@ pub fn reindex_changeset(
         .chain(inputs.iter().map(|(path, _)| format!("file:{path}")))
         .collect();
     let alive = |id: &str| !removed.contains(id) || fresh_ids.contains(id);
-    // A similarity edge or an unresolved-reference edge that touches a changed node is
-    // recomputed, not carried over.
+    // A similarity edge, an unresolved-reference edge or a community membership that touches
+    // a changed node is recomputed, not carried over: the stale community nodes are removed
+    // and the membership of the affected subgraph is written again from the new assignment,
+    // so a carried membership would name a community node that no longer exists.
     let cross: Vec<&StoredEdge> = stored
         .edges
         .iter()
         .filter(|edge| {
             !matches!(
                 edge.edge_type.as_str(),
-                "similar_to" | UNRESOLVED_CALL_EDGE | UNRESOLVED_IMPORT_EDGE
+                "similar_to" | "memberOfFeature" | UNRESOLVED_CALL_EDGE | UNRESOLVED_IMPORT_EDGE
             )
         })
         .filter(|edge| removed.contains(&edge.source) != removed.contains(&edge.target))
@@ -1464,7 +1466,11 @@ mod tests {
         fn node(&self, id: &str) -> StoredNode {
             StoredNode {
                 id: id.to_string(),
-                properties: self.nodes[id].clone(),
+                properties: self
+                    .nodes
+                    .get(id)
+                    .unwrap_or_else(|| panic!("an edge names the node {id}, which the graph does not hold"))
+                    .clone(),
             }
         }
 

@@ -9,9 +9,17 @@ use medulla_types_contract::readiness_report::{
 };
 use medulla_types_contract::transition_refused::MachineState;
 
-use crate::machine::readiness::{ReadinessState, STATE_LOCK_BUSY};
+use crate::machine::readiness::{ReadinessEvent, ReadinessState, STATE_LOCK_BUSY};
 use crate::registry::readiness::GraphReadinessRow;
 use crate::watchdog::PAGE_IN_TASK_PREFIX;
+
+/// The state a process blocker names: the one the readiness machine reaches by `Degrade` from its
+/// initial state (edge D06), so the report takes it from the machine, not from a literal.
+fn process_blocker_state() -> &'static str {
+    ReadinessState::initial()
+        .apply(ReadinessEvent::Degrade)
+        .map_or("degraded", MachineState::stored)
+}
 
 /// The report of the readiness registry `rows`. `lock_busy` is `Some(holder)` when the server
 /// state lock did not answer in time: the report is then not ready and its first blocker is the
@@ -25,7 +33,7 @@ pub fn report_of(
     if let Some(holder) = lock_busy {
         blockers.push(Blocker {
             graph: String::new(),
-            state: ReadinessState::Degraded.stored().to_string(),
+            state: process_blocker_state().to_string(),
             reason_code: STATE_LOCK_BUSY.to_string(),
             since_unix_ms: 0,
             task: holder,

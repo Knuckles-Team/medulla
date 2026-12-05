@@ -114,19 +114,39 @@ use medulla_server_auth::{
 #[cfg(feature = "query")]
 use medulla_transaction::{OutboxClaimBudget, OutboxClaimOutcome};
 
-/// The declared refusal text for a semantic index storage error. It never carries backend text.
+/// The declared refusal text for a semantic index storage error.
+///
+/// A storage cause is classified, never collapsed: a declared code the store raised keeps
+/// that code, and an out-of-order acknowledgement or a service refusal is a `CONFLICT`, each
+/// with the store's own detail (a refusal reason, a batch id and ordinal; never source text). `ENGINE_UNAVAILABLE` stays
+/// for an error that names no cause, which is the only case where the store is unavailable.
 #[cfg(feature = "query")]
 pub(crate) fn semantic_failure_message(
     error: &medulla_ann_codes::semantic_ann_codes::SemanticCodeError,
-) -> &'static str {
+) -> String {
     use medulla_ann_codes::semantic_ann_codes::SemanticCodeError;
     match error {
-        SemanticCodeError::Refused(_) => "CONFLICT: semantic index operation refused",
-        SemanticCodeError::SourceRefused(reason) => source_refusal_message(*reason),
-        SemanticCodeError::Io(_) | SemanticCodeError::Kernel(_) => {
-            "ENGINE_UNAVAILABLE: semantic index storage is unavailable"
+        SemanticCodeError::Refused(reason) => {
+            format!("CONFLICT: semantic index operation refused: {reason}")
         }
-        SemanticCodeError::Corrupt(_) => "INTERNAL: semantic index state is invalid",
+        SemanticCodeError::SourceRefused(reason) => source_refusal_message(*reason).to_string(),
+        SemanticCodeError::Kernel(cause) => kernel_cause_message(cause),
+        SemanticCodeError::Io(_) => {
+            "ENGINE_UNAVAILABLE: semantic index storage is unavailable".to_string()
+        }
+        SemanticCodeError::Corrupt(_) => "INTERNAL: semantic index state is invalid".to_string(),
+    }
+}
+
+/// The refusal of a kernel-raised cause that names itself as `<CODE>: <detail>`.
+#[cfg(feature = "query")]
+fn kernel_cause_message(cause: &str) -> String {
+    match cause.split_once(": ") {
+        Some(("OUTBOX_ORDER_GAP", _)) => format!("CONFLICT: {cause}"),
+        Some((code, _)) if medulla_protocol_types::error_registry::declared_error_code(code) => {
+            cause.to_string()
+        }
+        _ => "ENGINE_UNAVAILABLE: semantic index storage is unavailable".to_string(),
     }
 }
 
@@ -598,8 +618,10 @@ impl SemanticSqlSourceReadPort for AuthorizedSqlSourceReadPort {
         record
             .validate()
             .map_err(|_| SemanticIndexError::SourceManifestMismatch)?;
-        let source_scope_digest =
-            SemanticDigest::from_bytes(*record.identity.binding_digest().as_bytes());
+        let committed = SemanticDigest::from_bytes(*record.identity.binding_digest().as_bytes());
+        let source_scope_digest = medulla_ann_codes::semantic_index_service::wakeup_scope_digest(
+            binding, record, committed,
+        )?;
         if wakeup.source_scope_digest != source_scope_digest {
             return Err(SemanticIndexError::SourceManifestMismatch);
         }
@@ -855,4 +877,36 @@ fn semantic_owner_registry_is_scoped_to_persistence_root() {
         Arc::ptr_eq(&first, &alias),
         "one physical root reuses its owner"
     );
+}
+
+#[cfg(all(test, feature = "query"))]
+mod failure_message_tests {
+    use medulla_ann_codes::semantic_ann_codes::SemanticCodeError;
+    use medulla_protocol_types::protocol::Response;
+
+    use super::semantic_failure_message;
+
+    fn response_of(error: SemanticCodeError) -> Response {
+        Response::err(1, semantic_failure_message(&error))
+    }
+
+    // spec: MEDULLA-MEDIA-VOCAB-R001.102.2
+    #[test]
+    fn a_storage_cause_keeps_its_own_code_and_detail() {
+        let gap = response_of(SemanticCodeError::Kernel(
+            "OUTBOX_ORDER_GAP: event 'b:0' is not yet delivered".into(),
+        ));
+        assert_eq!(gap.error.as_deref(), Some("CONFLICT"));
+        assert!(gap.error_detail.unwrap().contains("OUTBOX_ORDER_GAP"));
+        let stale = response_of(SemanticCodeError::Kernel(
+            "STALE_OUTBOX_LEASE: lease was superseded".into(),
+        ));
+        assert_eq!(stale.error.as_deref(), Some("STALE_OUTBOX_LEASE"));
+        assert!(stale.error_detail.unwrap().contains("superseded"));
+        let refused = response_of(SemanticCodeError::Refused("lease is ABSENT".into()));
+        assert_eq!(refused.error.as_deref(), Some("CONFLICT"));
+        assert!(refused.error_detail.unwrap().contains("lease is ABSENT"));
+        let unnamed = response_of(SemanticCodeError::Kernel("disk closed".into()));
+        assert_eq!(unnamed.error.as_deref(), Some("ENGINE_UNAVAILABLE"));
+    }
 }

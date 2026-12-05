@@ -37,6 +37,33 @@ pub async fn with_engine_clock_offset<F: std::future::Future>(
     ENGINE_CLOCK_OFFSET_MS.scope(offset_ms, future).await
 }
 
+/// Carry the engine clock of the task that calls this into `work`, which runs on a blocking
+/// thread where no task-local is visible: the work reads the same [`authoritative_now_ms`] the
+/// serving task reads, so a replicated apply and a test clock offset hold on the compute thread
+/// too.
+pub fn carry_engine_clock<T>(work: impl FnOnce() -> T + Send + 'static) -> impl FnOnce() -> T + Send
+where
+    T: Send + 'static,
+{
+    #[cfg(feature = "raft")]
+    let replicated = REPLICATED_APPLY.try_with(|scope| *scope).ok();
+    #[cfg(any(test, feature = "test-support"))]
+    let offset_ms = ENGINE_CLOCK_OFFSET_MS.try_with(|offset| *offset).ok();
+    move || {
+        #[cfg(any(test, feature = "test-support"))]
+        let work = move || match offset_ms {
+            Some(offset) => ENGINE_CLOCK_OFFSET_MS.sync_scope(offset, work),
+            None => work(),
+        };
+        #[cfg(feature = "raft")]
+        let work = move || match replicated {
+            Some(scope) => REPLICATED_APPLY.sync_scope(scope, work),
+            None => work(),
+        };
+        work()
+    }
+}
+
 /// One authoritative clock for a replicated native command. Followers must not
 /// sample their local wall clocks while applying the same committed entry.
 pub fn authoritative_now_ms() -> u64 {

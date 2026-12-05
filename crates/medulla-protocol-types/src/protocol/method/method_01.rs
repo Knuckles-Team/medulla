@@ -425,6 +425,10 @@ macro_rules! __eg_method_chunk_1 {
 
     NodeCount,
 
+    /// MEDULLA-FEDERATED-QUERY-R755: the readable node total grouped by producing connector
+    /// and by class. No parameters; the scope of `NodeCount`.
+    NodeCountBySource,
+
     NodeIds,
 
 

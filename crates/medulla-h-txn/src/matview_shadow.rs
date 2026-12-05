@@ -109,9 +109,18 @@ pub async fn run_tick(
 ) -> Vec<(String, ShadowOutcome)> {
     let mut outcomes = Vec::new();
     for def in matview::manager().take_due_checks(CHECKS_PER_TICK) {
-        let outcome = match tokio::time::timeout(deadline, check_view(state, &def)).await {
-            Ok(outcome) => outcome,
-            Err(_elapsed) => {
+        // A check given no time has overrun by definition. The runtime's timer rounds a
+        // deadline up to its tick, so a zero deadline would otherwise race the check.
+        let timed = if deadline.is_zero() {
+            None
+        } else {
+            tokio::time::timeout(deadline, check_view(state, &def))
+                .await
+                .ok()
+        };
+        let outcome = match timed {
+            Some(outcome) => outcome,
+            None => {
                 matview::manager().rearm_check(&def.name);
                 tracing::warn!(
                     target: "medulla::matview",

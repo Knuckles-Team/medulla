@@ -133,9 +133,7 @@ mod tests {
     use medulla_audio::asr::AsrError;
 
     fn required_fixture(name: &str) -> String {
-        std::env::var(name).unwrap_or_else(|_| {
-            panic!("{name} is not set: run `export $(scripts/fetch_whisper_test_fixture.sh)`")
-        })
+        crate::fixture_env::resolve(name)
     }
 
     /// A real native checkpoint drives this cancellation. No thread scheduling,

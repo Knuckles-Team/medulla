@@ -88,10 +88,7 @@ use {
     medulla_h_decide_base::decide::family::support::single_option,
     medulla_h_decide_base::decide::family::support::text_param,
 };
-use {
-    medulla_h_decide_base::decide::program_embedding::embed_texts,
-    medulla_h_decide_base::decide::program_embedding::SpacedEmbedder,
-};
+use medulla_h_decide_base::decide::program_embedding::embed_texts;
 
 /// The one option a program lookup question declares.
 pub const PROGRAM_OPTION: &str = "program";
@@ -525,16 +522,16 @@ pub async fn with_program_candidates(
         let resolved = resolve_policy(store, &request.tenant_id, &request.policy)?;
         let k = ProgramKnobs::from_policy(&resolved.policy).match_candidates;
         let view = graph_vectors(state, verified.agent_id(), &graph).await?;
-        let embedder = SpacedEmbedder::configured()?;
-        candidates.space_digest = Some(embedder.space.digest.clone());
-        if !view.admits_space(&embedder.space.digest) {
+        let embedder = view.embedder()?;
+        candidates.space_digest = Some(embedder.space().digest.clone());
+        if !view.admits_space(&embedder.space().digest) {
             candidates.unavailable =
                 Some("PROGRAM_EMBEDDING_SPACE_MISMATCH: the graph holds another space".to_string());
         } else {
             let tenant = request.tenant_id.clone();
             let policy_digest = resolved.digest.clone();
             let embedded = tokio::task::spawn_blocking(move || {
-                embed_texts(&embedder, &tenant, &policy_digest, &[request_text.as_str()])
+                embed_texts(&*embedder, &tenant, &policy_digest, &[request_text.as_str()])
             })
             .await
             .map_err(|error| invalid(format!("embedding task failed: {error}")))?;

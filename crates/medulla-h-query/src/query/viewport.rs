@@ -86,8 +86,10 @@ async fn read_source(
                 .ok_or_else(|| unavailable("x_axis is not a field of the source"))?,
         ),
     };
+    // The source revision is the version of the scope every append of the graph commits under
+    // (`ts-scope`), not of the series namespace the keys live in.
     let revision = store
-        .mutation_version(&tenant, &graph)
+        .mutation_version(&tenant, &carrier.namespace("ts-scope", ctx.graph_name))
         .map_err(|_| unavailable("the source revision could not be read"))?;
     if let Some(pinned) = request.source_revision {
         if pinned != revision {

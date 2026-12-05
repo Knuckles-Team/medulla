@@ -341,8 +341,8 @@ fn build_pack() -> (ConnectorPackIndex, Vec<u8>) {
     build_pack_with(&[("a", None), ("b", None)])
 }
 
-/// The same pack with the tools `(name, schema_tokens)`; the ontology still
-/// speaks only of `a` and `b`.
+/// The same pack with the tools `(name, schema_tokens)`; the ontology links
+/// only the tools `a` and `b` that are present.
 pub(super) fn build_pack_with(tools: &[(&str, Option<u32>)]) -> (ConnectorPackIndex, Vec<u8>) {
     let mut archive = Vec::new();
     let server_body =
@@ -357,6 +357,22 @@ pub(super) fn build_pack_with(tools: &[(&str, Option<u32>)]) -> (ConnectorPackIn
         None,
     );
     let schema = br#"{"properties":{"q":{"type":"string"}},"type":"object"}"#;
+    // A surface link names a component of the pack, so a withdrawn tool takes its link with it.
+    let surface = |name: &str, link: String| -> String {
+        if tools.iter().any(|(tool, _)| *tool == name) {
+            link
+        } else {
+            String::new()
+        }
+    };
+    let surface_a = surface(
+        "a",
+        format!("<tool://{CONNECTOR}/a> cp:operatesOn <{ORDER}> .\n"),
+    );
+    let surface_b = surface(
+        "b",
+        format!("<tool://{CONNECTOR}/b> cp:executes <{SHIP}> .\n"),
+    );
     let ontology = format!(
         "@prefix cp: <https://knuckles-team.github.io/ontology/connector-pack#> .\n\
          @prefix owl: <http://www.w3.org/2002/07/owl#> .\n\
@@ -365,8 +381,7 @@ pub(super) fn build_pack_with(tools: &[(&str, Option<u32>)]) -> (ConnectorPackIn
          rdfs:subClassOf <https://knuckles-team.github.io/ontology/core#Agreement> .\n\
          <{SHIP}> a owl:Class ;\n\
          rdfs:subClassOf <https://knuckles-team.github.io/ontology/core#Agreement> .\n\
-         <tool://{CONNECTOR}/a> cp:operatesOn <{ORDER}> .\n\
-         <tool://{CONNECTOR}/b> cp:executes <{SHIP}> .\n"
+         {surface_a}{surface_b}"
     );
     let mut entries = vec![entry(
         &mut archive,
@@ -498,6 +513,9 @@ async fn projection_commit_upserts_pack_records() {
     assert_eq!(live, 0, "another tenant sees none of the pack's records");
 }
 
+/// The next attempt nonce a `tool_ranking` harness starts from.
+static HARNESS_NONCE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
+
 /// The ranked tool ids, the index revision and the catalog digest a served
 /// `ToolRelevance` answer carries.
 async fn tool_ranking(served: &Served, task: &str) -> (Vec<String>, u64, String) {
@@ -522,7 +540,8 @@ async fn tool_ranking(served: &Served, task: &str) -> (Vec<String>, u64, String)
         _dir: tempfile::tempdir().unwrap(),
         state: served.state.clone(),
         store,
-        nonce: std::cell::Cell::new(1),
+        // Each call publishes the route schema into the same library: a nonce is consumed once.
+        nonce: std::cell::Cell::new(HARNESS_NONCE.fetch_add(2, Ordering::Relaxed)),
     };
     let schema = publish_route_schema_in(&h, TENANT);
     let mut asked: DecideRequest = request(
@@ -605,6 +624,7 @@ async fn withdrawn_pack_tool_leaves_the_tool_index() {
         ]))
         .await;
     let task = "alpha lookup dispatch shipment";
+    served.project().await;
     let (before, revision, digest) = tool_ranking(&served, task).await;
     assert!(
         before.contains(&format!("mcp:{CONNECTOR}/tool/a")),
@@ -625,6 +645,7 @@ async fn withdrawn_pack_tool_leaves_the_tool_index() {
             }),
         )
         .await;
+    served.project().await;
     let (after, next_revision, next_digest) = tool_ranking(&served, task).await;
     assert!(
         !after.contains(&format!("mcp:{CONNECTOR}/tool/a")),

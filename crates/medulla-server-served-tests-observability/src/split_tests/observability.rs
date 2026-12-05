@@ -1017,7 +1017,7 @@ async fn one_trace_id_follows_a_request_into_its_spawned_task() {
 
     // A read of the evicted graph opens it lazily in pages of four; the first page is applied
     // inline and a registered task pages the rest, spawned by this very request.
-    std::env::set_var("MEDULLA_LAZY_OPEN_PAGE_SIZE", "4");
+    served.state.write().await.lazy_open_page_size = Some(4);
     let read = served
         .call_traced(
             graph,
@@ -1027,7 +1027,6 @@ async fn one_trace_id_follows_a_request_into_its_spawned_task() {
             TRACEPARENT,
         )
         .await;
-    std::env::remove_var("MEDULLA_LAZY_OPEN_PAGE_SIZE");
     // A graph that is still paging refuses every read `PARTIAL_MATERIALIZATION`
     // (`check_materialization_valid`): the request that opened it spawned the task either way.
     assert!(
@@ -1726,9 +1725,8 @@ async fn frozen_paging_cursor_ends_typed_and_degrades_graph() {
 
     // The failed partial core was evicted; the next read opens the graph again in pages of five
     // and meets the partial image: it is refused PARTIAL_MATERIALIZATION, typed on the wire.
-    std::env::set_var("MEDULLA_LAZY_OPEN_PAGE_SIZE", "5");
+    served.state.write().await.lazy_open_page_size = Some(5);
     let read = served.call(graph, Method::NodeIds).await;
-    std::env::remove_var("MEDULLA_LAZY_OPEN_PAGE_SIZE");
     medulla_observe::chaos::thaw_cursor(graph);
     assert_eq!(
         read.error.as_deref(),

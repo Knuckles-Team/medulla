@@ -524,7 +524,7 @@ mod colocated_executor_tests {
     }
 
     fn state_name(job: &serde_json::Value) -> String {
-        match job.get("state").expect("job state") {
+        match job.get("state").unwrap_or_else(|| panic!("job state in {job}")) {
             serde_json::Value::String(name) => name.clone(),
             other => other
                 .as_object()
@@ -619,7 +619,17 @@ mod colocated_executor_tests {
             },
         )
         .await;
-        assert_eq!(state_name(&renewed), "Running");
+        // A renewal answers the typed lease, not the job: the same epoch with a later expiry,
+        // and the job read back is still running.
+        assert_eq!(renewed["epoch"].as_u64(), Some(epoch), "{renewed}");
+        let renewed_job = job_op(
+            &state,
+            JobOp::Status {
+                job_id: job_id.clone(),
+            },
+        )
+        .await;
+        assert_eq!(state_name(&renewed_job), "Running");
         let checkpointed = job_op(
             &state,
             JobOp::WorkerCheckpoint {

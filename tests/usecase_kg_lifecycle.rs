@@ -261,6 +261,31 @@ async fn ontology_inspection_dispatch_reads_inline_and_filtered_composed_sources
     }
 }
 
+/// The JSON a served call answered.
+fn json_of(response: &Response) -> serde_json::Value {
+    match response.result.as_ref() {
+        Some(ResultPayload::Json(value)) => value.clone(),
+        other => panic!(
+            "expected a Json result, got {other:?} ({:?})",
+            response.error
+        ),
+    }
+}
+
+/// Every `id` string an answer holds, in document order.
+fn ids_of(value: &serde_json::Value, out: &mut Vec<String>) {
+    match value {
+        serde_json::Value::Object(map) => {
+            if let Some(id) = map.get("id").and_then(serde_json::Value::as_str) {
+                out.push(id.to_string());
+            }
+            map.values().for_each(|inner| ids_of(inner, out));
+        }
+        serde_json::Value::Array(items) => items.iter().for_each(|inner| ids_of(inner, out)),
+        _ => {}
+    }
+}
+
 /// THE KG-lifecycle proof (CONCEPT:MEDULLA-KG.query.usecase-kg-lifecycle): validate → atomic cross-modal commit → inference
 /// closure → vector re-index → consistent concurrent reads.
 #[tokio::test]
@@ -363,7 +388,8 @@ async fn validate_commit_infer_reindex_under_concurrency_eg438() {
     );
 
     // ── 3. INFERENCE CLOSURE: the committed axiom makes s1 an inferred Device ──
-    // REASON with an EMPTY ontology reads the axiom from the committed TBox.
+    // REASON with an EMPTY ontology reads the axiom from the committed TBox. Live reasoning is an
+    // analytical read: an interactive query refuses it (MEDULLA-FEDERATED-QUERY-R731).
     let reason = medulla_query_types::wire::Plan::new(vec![
         medulla_query_types::wire::Op::Scan {
             label: "Sensor".into(),
@@ -373,30 +399,65 @@ async fn validate_commit_infer_reindex_under_concurrency_eg438() {
             ontology: String::new(),
         },
     ]);
-    let inferred = test_support::unified_ids(
-        &test_support::dispatch(
-            &state,
-            test_support::commons_request(
-                SECRET,
-                17,
-                Method::UnifiedQuery {
-                    plan: reason,
-                    foreign_execution: None,
+    let submitted = test_support::dispatch(
+        &state,
+        test_support::commons_request(
+            SECRET,
+            17,
+            Method::UnifiedQuery {
+                plan: reason,
+                foreign_execution: None,
 
-                    foreign_executions: Default::default(),
-                    code_map: None,
-                    retrieval: None,
-                    latency_class: Default::default(),
-                    spec_report: None,
-                },
-            ),
-        )
-        .await,
-    );
-    assert_eq!(
-        inferred,
-        vec!["s1".to_string()],
-        "OWL inference closure over the committed TBox infers s1 a Device: {inferred:?}"
+                foreign_executions: Default::default(),
+                code_map: None,
+                retrieval: None,
+                latency_class: medulla_query_types::wire::LatencyClass::Analytical,
+                spec_report: None,
+            },
+        ),
+    )
+    .await;
+    let job_id = json_of(&submitted)
+        .get("job_id")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_else(|| panic!("an analytical query answers its job record: {submitted:?}"))
+        .to_string();
+    let mut published = None;
+    for attempt in 0..400 {
+        let status = json_of(
+            &test_support::dispatch(
+                &state,
+                test_support::commons_request(
+                    SECRET,
+                    1_000 + attempt,
+                    Method::AnalyticsJob {
+                        op: medulla_work_types::jobs::JobOp::Status {
+                            job_id: job_id.clone(),
+                        },
+                    },
+                ),
+            )
+            .await,
+        );
+        let job_state = status.get("state").cloned().unwrap_or_default();
+        if job_state.get("Succeeded").is_some() {
+            published = Some(status);
+            break;
+        }
+        assert!(
+            job_state.get("Failed").is_none() && job_state.get("Cancelled").is_none(),
+            "the analytical query job terminated unsuccessfully: {status}"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let published = published.expect("the analytical query job published its result");
+    let mut inferred = Vec::new();
+    ids_of(&published, &mut inferred);
+    inferred.sort();
+    inferred.dedup();
+    assert!(
+        inferred.iter().any(|id| id == "s1"),
+        "OWL inference closure over the committed TBox infers s1 a Device: {published}"
     );
 
     // ── 4. VECTOR RE-INDEX: the new embedding is immediately kNN-retrievable ──

@@ -53,7 +53,8 @@ fn process_adapter_keys_and_digests_are_stable() {
 
     // Equal documents give equal digests, a different version changes the key only.
     let digest = adapter.record_digest(&bpmn_record("3"));
-    assert_eq!(digest.len(), 64, "{digest}");
+    assert_eq!(digest.len(), "sha256:".len() + 64, "{digest}");
+    assert!(digest.starts_with("sha256:"), "{digest}");
     assert_eq!(digest, adapter.record_digest(&bpmn_record("4")));
 
     // One process as BPMN and as its canonical EPC form compares equal.

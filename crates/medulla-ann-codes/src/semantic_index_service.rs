@@ -786,12 +786,39 @@ pub(super) fn semantic_binding_test_fixture(
     source_field_set_digest: &str,
     created_at: &str,
 ) -> SemanticBinding {
+    use medulla_index_types::semantic_index::{SemanticSourceSelector, SqlColumnRef};
+    semantic_binding_test_fixture_over(
+        tenant_id,
+        binding_id,
+        SemanticSourceSelector::SqlColumnRef(SqlColumnRef {
+            catalog_id: medulla_index_types::semantic_index::SEMANTIC_SQL_CATALOG_ID.into(),
+            schema_id: "public".into(),
+            table_id: table_id.into(),
+            column_id: "body".into(),
+        }),
+        source_revision,
+        source_schema_digest,
+        source_field_set_digest,
+        created_at,
+    )
+}
+
+/// The test binding over an explicit source selector.
+#[cfg(test)]
+pub(super) fn semantic_binding_test_fixture_over(
+    tenant_id: &str,
+    binding_id: &str,
+    source_selector: medulla_index_types::semantic_index::SemanticSourceSelector,
+    source_revision: &str,
+    source_schema_digest: &str,
+    source_field_set_digest: &str,
+    created_at: &str,
+) -> SemanticBinding {
     use medulla_index_types::{
         semantic_index::SemanticAnnIndexMethod, semantic_index::SemanticAnnIndexSpec,
         semantic_index::SemanticBindingDraft, semantic_index::SemanticLexicalIndexSpec,
         semantic_index::SemanticModelIdentity, semantic_index::SemanticPolicyComponents,
-        semantic_index::SemanticSourceSelector, semantic_index::SemanticVectorMetric,
-        semantic_index::SqlColumnRef, semantic_index::SEMANTIC_SQL_CATALOG_ID,
+        semantic_index::SemanticVectorMetric,
     };
 
     SemanticBinding::create(SemanticBindingDraft {
@@ -808,12 +835,7 @@ pub(super) fn semantic_binding_test_fixture(
             source_acl_revision: 7,
             source_acl_digest: "sha256:sql-acl-state".into(),
         },
-        source_selector: SemanticSourceSelector::SqlColumnRef(SqlColumnRef {
-            catalog_id: SEMANTIC_SQL_CATALOG_ID.into(),
-            schema_id: "public".into(),
-            table_id: table_id.into(),
-            column_id: "body".into(),
-        }),
+        source_selector,
         source_schema_digest: source_schema_digest.into(),
         source_revision: source_revision.into(),
         source_field_set_digest: source_field_set_digest.into(),
@@ -848,6 +870,7 @@ mod source_contract;
 use source_contract::*;
 pub use source_contract::{
     coalesce_sql_source_record_to_s1, sql_source_deletion_proof, sql_source_stage_artifact,
+    wakeup_scope_digest,
 };
 
 mod importance;

@@ -3,7 +3,7 @@
 //! (MEDULLA-SDLC-R023).
 #![cfg(feature = "security")]
 
-use medulla_server_api::authority_context::RequestContextPolicy;
+use medulla_server_api_knob_config::authority_context::RequestContextPolicy;
 use medulla_server_api::request_replay::PresentedNonce;
 use medulla_server_api::server_context::ServerContext;
 

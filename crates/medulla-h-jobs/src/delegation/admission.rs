@@ -37,7 +37,7 @@ pub(crate) enum AdmissionError {
 impl BoundDelegation {
     pub(crate) fn method(&self) -> Method {
         Method::SubmitWorkItem {
-            request: self.work_item.clone(),
+            request: Box::new(self.work_item.clone()),
         }
     }
 }
@@ -155,7 +155,9 @@ pub(crate) async fn replay_before_library(
         ctx.graph_name,
         ctx.verified_context.tenant(),
         ctx.req_id,
-        &Method::SubmitWorkItem { request: probe },
+        &Method::SubmitWorkItem {
+            request: Box::new(probe),
+        },
     )
     .map_err(AdmissionError::Message)?;
     let graph_fname = medulla_kernel::persist::sanitize(ctx.graph_name);
@@ -187,7 +189,7 @@ pub(crate) async fn replay_before_library(
         .operations
         .iter()
         .find_map(|operation| match &operation.method {
-            Method::SubmitWorkItem { request } => Some(request.clone()),
+            Method::SubmitWorkItem { request } => Some((**request).clone()),
             _ => None,
         })
         .ok_or_else(|| {

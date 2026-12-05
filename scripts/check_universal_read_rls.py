@@ -461,6 +461,7 @@ def main() -> None:
         "GetNodePropertiesBatch",
         "HasNodesBatch",
         "NodeCount",
+        "NodeCountBySource",
         "NodeIds",
         "SemanticSearch",
         "Discover",

@@ -5,3 +5,5 @@
 mod honest_failure_paths;
 #[path = "real_transcription.rs"]
 mod real_transcription;
+#[path = "fixture_env.rs"]
+mod fixture_env;

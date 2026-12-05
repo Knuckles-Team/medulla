@@ -182,7 +182,7 @@ async fn add_host(h: &Harness, iri: &str, capabilities: &[&str]) {
         medulla_types::ontology_iri!("placement#storageBytes"): 100 * GIB,
         medulla_types::ontology_iri!("placement#capabilities"): capabilities,
     });
-    core.add_node(iri.to_string(), rmp_serde::to_vec_named(&props).unwrap());
+    core.put_node(iri.to_string(), rmp_serde::to_vec_named(&props).unwrap());
 }
 
 // proves R700.6: Hot-path journey: capability gap abstains, feasible plan solves

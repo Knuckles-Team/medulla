@@ -350,7 +350,11 @@ async fn decider_role(
 
 /// The service identity the engine acts as when it carries a steward's approval onto a node the
 /// steward does not own (MEDULLA-TYPED-PACKS-R805.3).
-const STEWARD_DELEGATE_ACTOR: &str = "product-steward-delegate";
+///
+/// The engine registers the identity at boot, and again once the System bootstrap consumes an
+/// empty policy (`medulla_server_api_knob_config::service_grant::ensure_engine_service_identities`).
+const STEWARD_DELEGATE_ACTOR: &str =
+    medulla_server_api_knob_config::service_grant::PRODUCT_STEWARD_DELEGATE_SERVICE;
 
 /// Whether the stored assignments make the verified caller an owner or steward of `dataset`.
 async fn steward_governs(

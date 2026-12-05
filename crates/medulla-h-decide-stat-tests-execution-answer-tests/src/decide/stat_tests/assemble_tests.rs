@@ -654,7 +654,16 @@ async fn primitive_premises_and_inactive_proposals() {
         "expected a solved assembly, got {:?}",
         record.outcome
     );
-    assert_eq!(record.evidence_class, EvidenceClass::Proof);
+    // The record rests on its weakest premise: the chosen model and prompt carry facts their
+    // publisher only claims, so the assembly is `Claim`; the wired primitives and replacements
+    // it adds below are each `Proof` and do not lower it further.
+    assert_eq!(record.evidence_class, EvidenceClass::Claim);
+    assert!(record
+        .premises
+        .iter()
+        .filter(|premise| premise.subject.starts_with("primitive:")
+            || premise.subject.starts_with("replacement:"))
+        .all(|premise| premise.class == PremiseClass::Proof));
 
     // One premise per primitive the wiring names, with both schema digests.
     let primitives: Vec<_> = record
@@ -696,21 +705,17 @@ async fn primitive_premises_and_inactive_proposals() {
         replaced.fact
     );
 
-    // A proposal is not an activation: the same wiring without the replacement
-    // composes the same graph.
+    // A proposal is not an activation: the same wiring without the replacement composes the
+    // same components. The graph digest is not compared: the assembled graph is named by the
+    // decision's input set, and a replacement proposal is one of its inputs.
     let mut plain = request(Vec::new());
     plain.primitive_edges = BoundedVec::new(vec![edge("p-search", "p-sink")]).unwrap();
     let unproposed = assemble(&h, plain)
         .await
         .expect("the wiring alone is decided");
     let (
-        DecisionOutcome::Solved {
-            graph_digest: with, ..
-        },
-        DecisionOutcome::Solved {
-            graph_digest: without,
-            ..
-        },
+        DecisionOutcome::Solved { slots: with, .. },
+        DecisionOutcome::Solved { slots: without, .. },
     ) = (&record.outcome, &unproposed.record.outcome)
     else {
         panic!("both assemblies solve");

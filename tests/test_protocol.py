@@ -95,6 +95,7 @@ def test_all_method_names_are_strings():
         "HasNode",
         "GetNodes",
         "NodeCount",
+        "NodeCountBySource",
         "NodeIds",
         "AddEdge",
         "RemoveEdge",

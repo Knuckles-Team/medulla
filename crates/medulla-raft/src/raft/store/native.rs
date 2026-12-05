@@ -466,7 +466,9 @@ impl MedullaStore {
             };
             if miss {
                 let cap = medulla_persistence_object_store_backend::cold_offload::max_resident_graphs();
-                let page_size = medulla_persistence_object_store_backend::cold_offload::lazy_open_page_size();
+                let page_size = medulla_persistence_object_store_backend::cold_offload::lazy_open_page_size_of(
+                    &*self.ctx.state.read().await,
+                );
                 medulla_persistence_object_store_backend::cold_offload::lazy_open(
                     &self.ctx.state,
                     &req.graph_name,

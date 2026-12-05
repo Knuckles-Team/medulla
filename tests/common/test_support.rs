@@ -341,6 +341,37 @@ pub async fn durable_state_read_through(
     state
 }
 
+/// A read-through-only restart (MEDULLA-DURABLE-KERNEL-R086.8): the durable catalog is recovered and
+/// every miss reads through `backend`, but no materializer pages a graph's rows into RAM, so a
+/// reopened graph holds only what a read asked for.
+#[cfg(feature = "redb")]
+pub async fn durable_state_read_through_only(
+    auth_secret: &str,
+    isolation: IsolationLayer,
+    persist_dir: &str,
+) -> SharedState {
+    let backend = open_redb_backend(persist_dir.to_string()).expect("open durable backend");
+    let state = state_with(
+        auth_secret,
+        isolation,
+        Some(persist_dir.to_string()),
+        Some(backend.clone()),
+    );
+    backend
+        .load_catalog(&state)
+        .await
+        .expect("recover the durable catalog");
+    let factory = Arc::new(
+        medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(backend.clone()),
+    );
+    state
+        .write()
+        .await
+        .registry
+        .set_read_through_factory(factory);
+    state
+}
+
 /// Lazy startup for a reopened `state`: the registry reads a cold graph's durable material back
 /// through `backend`, as the engine installs it when lazy startup is on. Without the materializer
 /// a reopened graph is resident but empty of label-indexed rows.
