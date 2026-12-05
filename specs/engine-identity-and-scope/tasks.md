@@ -43,7 +43,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T036 [US6] MEDULLA-IDENTITY-R023.13.4 Refusal: share operations
 - [ ] T037 [US6] MEDULLA-IDENTITY-R023.13.5 Evidence: share audit event
 - [ ] T038 [US6] MEDULLA-IDENTITY-R023.13.6 Hot-path journey: org share revoke survives restart
-- [ ] T092 [US6] MEDULLA-IDENTITY-R023.13.7 Reconcile: a commons sweep removes an orphan `__commons__` copy
+- [ ] T092 [US6] MEDULLA-IDENTITY-R023.13.7 A commons share keeps no copy and needs no sweep (current train)
 - [ ] T039 [US5] MEDULLA-IDENTITY-R610.1 Model
 - [ ] T040 [US5] MEDULLA-IDENTITY-R610.2 Behavior
 - [ ] T041 [US5] MEDULLA-IDENTITY-R610.3 Wiring: tenant predicate in the UQL executor
@@ -82,7 +82,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T072 [US7] MEDULLA-IDENTITY-R722.2 Elevation refusals are typed
 - [x] T073 [US6] MEDULLA-IDENTITY-R723 Declare the Workstream record and the attachedTo session link
 - [ ] T075 [US6] MEDULLA-IDENTITY-R724 Remaining lifecycles are explicit state machines (rollup)
-- [ ] T076 [US6] MEDULLA-IDENTITY-R724.1 `ApplicationAdmissionMachine` (edges A01 to A05) in `crates/medulla-identity-types/src/application_admission_machine.rs`; `ApplicationAdmission::advance` routes through `AdmissionStage::apply`
+- [ ] T076 [US6] MEDULLA-IDENTITY-R724.1 ApplicationAdmissionMachine (edges A01 to A05) in crates/medulla-identity-types/src/application_admission_machine.rs; ApplicationAdmission::advance routes through AdmissionStage::apply
 - [ ] T077 [US6] MEDULLA-IDENTITY-R722.3 RETIRED: duplicates `RbacElevationMachine` (R722.1, R722.2)
 - [ ] T078 [US6] MEDULLA-IDENTITY-R724.2 RETIRED: `ReplayReceipt.status` is fixed at construction
 - [x] T079 [US6] MEDULLA-IDENTITY-R721.3 UserRecord/UserStatus state machine: route 12 census findings through UserStatus::apply
@@ -101,4 +101,9 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T091 MEDULLA-IDENTITY-R751 SAML assertion id register-if-new
 - [ ] T096 MEDULLA-IDENTITY-R752 Resolve an external identity link to its principal
 - [ ] T097 MEDULLA-IDENTITY-R753 Record one credential use receipt
+- [ ] T099 [US6] MEDULLA-IDENTITY-R760.1 Only the engine core and the anonymous local owner are System (current train)
+- [ ] T100 [US6] MEDULLA-IDENTITY-R760.2 A steward approves a dataset share by a row rule (current train, 2 of 3, after T092)
+- [ ] T102 [US6] MEDULLA-IDENTITY-R761.1 A job acts with its originator's authority, re-checked at execution (next train, after T101)
+- [ ] T103 [US6] MEDULLA-IDENTITY-R760.3 Engine housekeeping runs under one maintenance principal (next train, after T102)
+- [ ] T106 [US6] MEDULLA-IDENTITY-R762 No code mints a fixed service actor outside the job runner (next train, last, after T105)
 - [ ] T098 MEDULLA-IDENTITY-R023.16 Tenant observer event log

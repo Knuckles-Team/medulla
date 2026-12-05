@@ -105,7 +105,7 @@ Each leaf row binds the tests below. A test marked `(planned)` does not exist ye
 | Refusal: share operations | `MEDULLA-IDENTITY-R023.13.4` | `tests/identity/test_share_restart_served.py::test_share_refusals_change_nothing` (planned) |
 | Evidence: share audit event | `MEDULLA-IDENTITY-R023.13.5` | `tests/identity/test_share_restart_served.py::test_share_audit_event_readable` (planned); `crates/medulla-server-router/src/dispatch/dispatch_e2e_tests/identity/share_grant.rs::share_event_fields_validate` (planned) |
 | Hot-path journey: org share revoke survives restart | `MEDULLA-IDENTITY-R023.13.6` | `tests/identity/test_share_restart_served.py::test_org_share_revocation_persists_across_restart` (planned) |
-| Reconcile: commons sweep removes an orphan copy | `MEDULLA-IDENTITY-R023.13.7` | `crates/medulla-server-router/src/dispatch/dispatch_e2e_tests/identity/share_grant.rs::reconcile_removes_orphan_copy_and_keeps_live_copy` (planned) |
+| No commons copy and no sweep | `MEDULLA-IDENTITY-R023.13.7` | `crates/medulla-isolation/src/isolation/share.rs::tests::commons_promotion_is_the_nodes_own_scope_and_revoke_returns_it_private`; `crates/medulla-server-router/src/dispatch/dispatch_e2e_tests/identity/share_grant.rs::a_commons_share_writes_no_copy_graph_node` (planned) |
 | Model | `MEDULLA-IDENTITY-R610.1` | `crates/medulla-identity-core-types/src/tenancy.rs::tests::types_round_trip_and_reject_invalid_identifiers` |
 | Behavior | `MEDULLA-IDENTITY-R610.2` | `crates/medulla-identity-core-types/src/tenancy.rs::tests::graph_precedence_marking_filter_claims_and_scope` |
 | Wiring: tenant predicate in the UQL executor | `MEDULLA-IDENTITY-R610.3` | `tests/identity/test_tenant_scope_served.py::test_scope_predicate_injected_on_served_read` (planned) |
@@ -165,3 +165,8 @@ Each leaf row binds the tests below. A test marked `(planned)` does not exist ye
 | `MEDULLA-IDENTITY-R751` | `crates/medulla-identity-core-types/src/identity/tests/tokens.rs::an_assertion_id_registers_once_until_it_expires` | L1 | planned |
 | `MEDULLA-IDENTITY-R752` | `crates/medulla-identity-core-types/src/identity/tests/provision.rs::a_link_resolves_to_its_principal_and_an_absent_one_to_none` | L1 | planned |
 | `MEDULLA-IDENTITY-R753` | `crates/medulla-identity-core-types/src/credential_receipt.rs::tests::a_receipt_is_checked_and_its_node_id_follows_its_fields`; `tests/identity/test_credential_receipt_client.py::test_the_receipt_models_mirror_the_wire_shape` | L1 | planned |
+| `MEDULLA-IDENTITY-R760.1` | `crates/medulla-isolation/src/isolation/system_identities.rs::tests::only_engine_root_and_the_anonymous_owner_are_system` (planned) |
+| `MEDULLA-IDENTITY-R760.2` | `crates/medulla-isolation/src/isolation/steward_rows.rs::tests::a_steward_sees_only_the_assets_assigned_to_them`; `crates/medulla-server-router/src/dispatch/dispatch_e2e_tests/identity/data_product.rs::steward_approves_a_node_they_do_not_own` (planned) |
+| `MEDULLA-IDENTITY-R760.3` | `crates/medulla-isolation/src/isolation/maintenance.rs::tests::the_maintenance_principal_sees_no_user_row_and_is_not_system` (planned) |
+| `MEDULLA-IDENTITY-R761.1` | `crates/medulla-server-api/src/authority_context.rs::tests::a_job_context_is_the_originators_with_the_runner_recorded`; `crates/medulla-h-jobs/src/jobs/graph_tests.rs::a_revoked_originator_fails_the_job_with_a_typed_code` (planned) |
+| `MEDULLA-IDENTITY-R762` | `crates/medulla-server-api/tests/no_service_actor_minting.rs::service_identities_are_built_only_in_the_job_runner` (planned) |

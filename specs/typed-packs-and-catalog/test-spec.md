@@ -455,7 +455,7 @@ requires an error response with no result. Canonical artifact freshness passes. 
 | `MEDULLA-TYPED-PACKS-R805` | See each child. |
 | `MEDULLA-TYPED-PACKS-R805.1` | `crates/medulla-types/tests/data_product.rs::records_round_trip` |
 | `MEDULLA-TYPED-PACKS-R805.2` | `crates/medulla-core/tests/data_product.rs::breach_records_violation` |
-| `MEDULLA-TYPED-PACKS-R805.3` | `crates/medulla-server-router/src/dispatch/dispatch_e2e_tests/identity/data_product.rs::request_grants_access_after_steward_approval` |
+| `MEDULLA-TYPED-PACKS-R805.3` | `crates/medulla-server-router/src/dispatch/dispatch_e2e_tests/identity/data_product.rs::request_grants_access_after_steward_approval`; `crates/medulla-isolation/src/isolation/steward_rows.rs::tests::a_steward_sees_only_the_assets_assigned_to_them` (planned) |
 | `MEDULLA-TYPED-PACKS-R805.4` | `crates/medulla-server-router/src/dispatch/dispatch_e2e_tests/identity/data_product.rs::product_refusals` |
 | `MEDULLA-TYPED-PACKS-R805.5` | `tests/data_plane/test_quality_served.py::test_violation_evidence_reads_back` |
 | `MEDULLA-TYPED-PACKS-R805.6` | `crates/medulla-core/src/data_product.rs::tests::contract_check_is_linear_in_promises`, `crates/medulla-core/benches/data_contract_check.rs` |
