@@ -20,6 +20,7 @@ pub struct GraphVectors {
     core: Arc<GraphCore>,
     isolation: IsolationLayer,
     caller: String,
+    embedder: Option<Arc<dyn medulla_semantic_index::semantic::EmbeddingProvider>>,
 }
 
 impl GraphVectors {
@@ -29,6 +30,26 @@ impl GraphVectors {
             core,
             isolation,
             caller,
+            embedder: None,
+        }
+    }
+
+    /// The view with the program-text embedder its composition holds.
+    pub async fn with_embedder_of(
+        mut self,
+        state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
+    ) -> Result<Self, String> {
+        self.embedder = Some(super::program_embedding::embedder_of(state).await?);
+        Ok(self)
+    }
+
+    /// The program-text embedder: the composition's, else one built from the declared settings.
+    pub fn embedder(
+        &self,
+    ) -> Result<Arc<dyn medulla_semantic_index::semantic::EmbeddingProvider>, String> {
+        match &self.embedder {
+            Some(held) => Ok(held.clone()),
+            None => Ok(Arc::new(super::program_embedding::SpacedEmbedder::configured()?)),
         }
     }
 
@@ -232,9 +253,12 @@ pub async fn graph_vectors(
         StatisticalErrorCode::ParameterInvalid,
     )
     .await?;
-    Ok(GraphVectors {
+    GraphVectors {
         core,
         isolation,
         caller: agent_id.to_string(),
-    })
+        embedder: None,
+    }
+    .with_embedder_of(state)
+    .await
 }

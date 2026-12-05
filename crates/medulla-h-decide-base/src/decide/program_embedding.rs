@@ -49,6 +49,20 @@ impl SpacedEmbedder {
     }
 }
 
+/// The program-text embedder of `state`: the one its composition holds, built once from the
+/// declared settings when none was injected.
+pub async fn embedder_of(
+    state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
+) -> Result<std::sync::Arc<dyn EmbeddingProvider>, String> {
+    let guard = state.read().await;
+    if let Some(held) = guard.seams.program_embedder.get() {
+        return Ok(held.clone());
+    }
+    let built: std::sync::Arc<dyn EmbeddingProvider> =
+        std::sync::Arc::new(SpacedEmbedder::configured()?);
+    Ok(guard.seams.program_embedder.get_or_init(|| built).clone())
+}
+
 impl EmbeddingProvider for SpacedEmbedder {
     fn space(&self) -> &EmbeddingSpaceRef {
         &self.space

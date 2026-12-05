@@ -89,10 +89,7 @@ mod served {
     use medulla_h_decide_base::decide::planned_write::PlannedWrite;
     use medulla_h_decide_base::decide::stat_vectors::graph_vectors;
     use medulla_h_decide_base::decide::SharedState;
-    use {
-        medulla_h_decide_base::decide::program_embedding::embed_texts,
-        medulla_h_decide_base::decide::program_embedding::SpacedEmbedder,
-    };
+    use medulla_h_decide_base::decide::program_embedding::embed_texts;
     use {
         medulla_h_decide_base::decide::stat_support::filtered_view_versioned,
         medulla_h_decide_base::decide::stat_support::invalid_parameter,
@@ -230,19 +227,19 @@ mod served {
         // The vector is embedded, and the graph's space checked, before any
         // operation is planned, so a refusal plans nothing.
         let view = graph_vectors(state, verified.agent_id(), graph).await?;
-        let embedder = SpacedEmbedder::configured()?;
-        if !view.admits_space(&embedder.space.digest) {
+        let embedder = view.embedder()?;
+        if !view.admits_space(&embedder.space().digest) {
             return Err(invalid_parameter(
                 "CORRECTION_EMBEDDING_SPACE_MISMATCH: the graph declares another embedding space \
                  than the configured one",
             ));
         }
-        view.ensure_space(&embedder.space)?;
+        view.ensure_space(embedder.space())?;
         let text = correction_text(&correction.target, &correction.after);
         let tenant = verified.tenant().to_string();
         let digest = resolved.digest.clone();
         let (mut vectors, _calls) = tokio::task::spawn_blocking(move || {
-            embed_texts(&embedder, &tenant, &digest, &[text.as_str()])
+            embed_texts(&*embedder, &tenant, &digest, &[text.as_str()])
         })
         .await
         .map_err(|error| invalid_parameter(format!("embedding task failed: {error}")))??;
@@ -326,8 +323,8 @@ mod served {
             _ => 8,
         };
         let view = graph_vectors(state, verified.agent_id(), graph).await?;
-        let embedder = SpacedEmbedder::configured()?;
-        if !view.admits_space(&embedder.space.digest) {
+        let embedder = view.embedder()?;
+        if !view.admits_space(&embedder.space().digest) {
             return Err(invalid_parameter(
                 "CORRECTION_EMBEDDING_SPACE_MISMATCH: the graph holds another embedding space \
                  than the configured one",
@@ -337,7 +334,7 @@ mod served {
         let digest = resolved.digest.clone();
         let text = target.to_string();
         let (mut vectors, _calls) = tokio::task::spawn_blocking(move || {
-            embed_texts(&embedder, &tenant, &digest, &[text.as_str()])
+            embed_texts(&*embedder, &tenant, &digest, &[text.as_str()])
         })
         .await
         .map_err(|error| invalid_parameter(format!("embedding task failed: {error}")))??;

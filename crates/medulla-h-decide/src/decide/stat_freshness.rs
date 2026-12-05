@@ -310,16 +310,16 @@ fn node_writes(
     principal: &str,
     stored: &[(FreshResult, Option<String>, String, String)],
 ) -> Result<StagedLink, String> {
-    let embedder = medulla_h_decide_base::decide::program_embedding::SpacedEmbedder::configured()
+    let embedder = view.embedder()
         .map_err(|error| refusal(StatisticalErrorCode::ParameterInvalid, error))?;
-    if !view.admits_space(&embedder.space.digest) {
+    if !view.admits_space(&embedder.space().digest) {
         return Err(refusal(
             StatisticalErrorCode::ParameterInvalid,
             "PROGRAM_EMBEDDING_SPACE_MISMATCH: the graph declares another embedding space \
              than the configured one",
         ));
     }
-    view.ensure_space(&embedder.space)
+    view.ensure_space(embedder.space())
         .map_err(|error| refusal(StatisticalErrorCode::ParameterInvalid, error))?;
     let texts: Vec<String> = stored
         .iter()
@@ -327,7 +327,7 @@ fn node_writes(
         .collect();
     let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
     let (vectors, _calls) = medulla_h_decide_base::decide::program_embedding::embed_texts(
-        &embedder,
+        &*embedder,
         ctx.tenant_id,
         EMBED_POLICY_REVISION,
         &refs,
@@ -539,11 +539,11 @@ pub(super) async fn open_graph(
         medulla_isolation::isolation::AccessLevel::Write,
     )
     .await?;
-    Ok(Some(GraphVectors::from_parts(
-        core,
-        isolation,
-        verified.agent_id().to_string(),
-    )))
+    Ok(Some(
+        GraphVectors::from_parts(core, isolation, verified.agent_id().to_string())
+            .with_embedder_of(state)
+            .await?,
+    ))
 }
 
 /// Serve one refresh through the registered port.

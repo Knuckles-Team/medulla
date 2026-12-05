@@ -46,7 +46,7 @@ pub fn trace(run_id: &str, outcome: RunOutcome, steps: usize, title: &str) -> Ru
     let make = |index: usize| TraceStep {
         index: index as u32,
         kind: StepKind::ToolCall,
-        action_ref: format!("tool:t{index}"),
+        action_ref: format!("tools/t{index}"),
         outcome: StepOutcome::Ok,
         arguments: BoundedVec::new(vec![
             TraceArgument {
@@ -87,6 +87,57 @@ pub struct Fixture {
     backend: Arc<medulla_persistence::redb_backend::RedbBackend>,
 }
 
+/// A lexical stand-in for a semantic embedder: one hashed bag-of-words vector per text, so two
+/// phrasings that share words are near and unrelated ones are not. The production hash embedder
+/// is pure text-hash noise, which cannot rank phrasings; a composition that needs a semantic
+/// answer injects its own embedder, and this is the test composition's.
+pub struct LexicalEmbedder {
+    space: medulla_index_types::embedding::EmbeddingSpaceRef,
+}
+
+impl LexicalEmbedder {
+    const DIMS: usize = 128;
+
+    pub fn new() -> Self {
+        let space = medulla_index_types::embedding::EmbeddingSpaceRef::pinned(
+            "test-lexical",
+            "configured",
+            medulla_query_types::solve_scalar::digest_text("test/lexical-model/v1", &"bag"),
+            medulla_query_types::solve_scalar::digest_text("test/lexical-prep/v1", &"words"),
+            Self::DIMS,
+            true,
+        )
+        .expect("a pinned test space");
+        Self { space }
+    }
+}
+
+impl medulla_semantic_index::semantic::EmbeddingProvider for LexicalEmbedder {
+    fn space(&self) -> &medulla_index_types::embedding::EmbeddingSpaceRef {
+        &self.space
+    }
+
+    fn embed_batch(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>, String> {
+        Ok(texts
+            .iter()
+            .map(|text| {
+                let mut vector = vec![0.0_f32; Self::DIMS];
+                for word in text
+                    .split(|c: char| !c.is_alphanumeric())
+                    .filter(|word| !word.is_empty())
+                {
+                    let hash = word.to_lowercase().bytes().fold(0xcbf29ce484222325_u64, |h, b| {
+                        (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
+                    });
+                    vector[(hash % Self::DIMS as u64) as usize] += 1.0;
+                }
+                let norm = vector.iter().map(|v| v * v).sum::<f32>().sqrt().max(1.0);
+                vector.iter().map(|v| v / norm).collect()
+            })
+            .collect())
+    }
+}
+
 impl Fixture {
     pub async fn new() -> Self {
         let mut isolation = ServerState::test_isolation("recorder");
@@ -109,6 +160,11 @@ impl Fixture {
         let core = {
             let mut guard = h.state.write().await;
             guard.persistence = Some(backend.clone());
+            // The composition's embedder of program text is injected, not read from the process.
+            let _ = guard
+                .seams
+                .program_embedder
+                .set(Arc::new(LexicalEmbedder::new()));
             guard
                 .registry
                 .create_graph(
