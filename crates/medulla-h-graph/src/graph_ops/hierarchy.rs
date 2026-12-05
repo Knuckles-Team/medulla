@@ -41,13 +41,19 @@ async fn handle_cluster_hierarchy_refresh(
         let blob = match rmp_serde::to_vec_named(&computed) {
             Ok(b) => b,
             Err(e) => {
-                return Response::err(req_id, format!("failed to encode cluster hierarchy: {e}"))
+                return Response::err(
+                    req_id,
+                    format!("INTERNAL: failed to encode cluster hierarchy: {e}"),
+                )
             }
         };
         match p.save_cluster_hierarchy(graph_name, blob).await {
             Ok(()) => true,
             Err(e) => {
-                return Response::err(req_id, format!("failed to persist cluster hierarchy: {e}"))
+                return Response::err(
+                    req_id,
+                    format!("INTERNAL: failed to persist cluster hierarchy: {e}"),
+                )
             }
         }
     } else {
@@ -87,7 +93,7 @@ async fn handle_cluster_hierarchy_clusters(
         return Response::err(
             req_id,
             format!(
-                "level {level} out of range (cached hierarchy has {} level(s))",
+                "INVALID_ARGUMENT: level {level} out of range (cached hierarchy has {} level(s))",
                 hierarchy.levels.len()
             ),
         );
@@ -129,7 +135,7 @@ async fn load_cached_cluster_hierarchy(
     let Some(p) = persistence.as_ref() else {
         return Err(Response::err(
             req_id,
-            "cluster hierarchy cache unavailable on this backend".to_string(),
+            "INTERNAL: cluster hierarchy cache unavailable on this backend".to_string(),
         ));
     };
     let blob = match p.load_cluster_hierarchy(graph_name).await {
@@ -137,7 +143,7 @@ async fn load_cached_cluster_hierarchy(
         Ok(None) => {
             return Err(Response::err(
                 req_id,
-                "no cluster hierarchy cached for this graph -- call \
+                "INVALID_ARGUMENT: no cluster hierarchy cached for this graph -- call \
                  ClusterHierarchyRefresh first"
                     .to_string(),
             ))
@@ -145,12 +151,16 @@ async fn load_cached_cluster_hierarchy(
         Err(e) => {
             return Err(Response::err(
                 req_id,
-                format!("failed to load cluster hierarchy: {e}"),
+                format!("INTERNAL: failed to load cluster hierarchy: {e}"),
             ))
         }
     };
-    rmp_serde::from_slice(&blob)
-        .map_err(|e| Response::err(req_id, format!("cached cluster hierarchy is corrupt: {e}")))
+    rmp_serde::from_slice(&blob).map_err(|e| {
+        Response::err(
+            req_id,
+            format!("INTERNAL: cached cluster hierarchy is corrupt: {e}"),
+        )
+    })
 }
 
 /// Project one level's clusters to their wire summaries, optionally filtered to
@@ -200,7 +210,10 @@ async fn handle_cluster_hierarchy_expand(
 ) -> Response {
     let Some((level, local_idx)) = medulla_graph_algos::algorithms::parse_cluster_id(&cluster_id)
     else {
-        return Response::err(req_id, format!("malformed cluster_id: {cluster_id}"));
+        return Response::err(
+            req_id,
+            format!("INVALID_ARGUMENT: malformed cluster_id: {cluster_id}"),
+        );
     };
     let hierarchy = match load_cached_cluster_hierarchy(state, req_id, graph_name).await {
         Ok(h) => h,
@@ -233,7 +246,10 @@ fn expand_leaf_cluster_to_nodes(
         .map(|(id, _)| id.clone())
         .collect();
     if member_ids.is_empty() {
-        return Response::err(req_id, format!("unknown cluster_id: {cluster_id}"));
+        return Response::err(
+            req_id,
+            format!("INVALID_ARGUMENT: unknown cluster_id: {cluster_id}"),
+        );
     }
     let sub = core.get_subgraph(&member_ids);
     let nodes: Vec<ClusterMemberNode> = sub
@@ -291,7 +307,10 @@ fn expand_coarse_cluster_to_children(
     cluster_id: &str,
 ) -> Response {
     let Some(child_level) = hierarchy.levels.get(level - 2) else {
-        return Response::err(req_id, format!("malformed cluster_id: {cluster_id}"));
+        return Response::err(
+            req_id,
+            format!("INVALID_ARGUMENT: malformed cluster_id: {cluster_id}"),
+        );
     };
     let child_clusters: Vec<ClusterSummary> = child_level
         .clusters
@@ -300,7 +319,10 @@ fn expand_coarse_cluster_to_children(
         .map(cluster_summary)
         .collect();
     if child_clusters.is_empty() {
-        return Response::err(req_id, format!("unknown cluster_id: {cluster_id}"));
+        return Response::err(
+            req_id,
+            format!("INVALID_ARGUMENT: unknown cluster_id: {cluster_id}"),
+        );
     }
     Response::ok(
         req_id,

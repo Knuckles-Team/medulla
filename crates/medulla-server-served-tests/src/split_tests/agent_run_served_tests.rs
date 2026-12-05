@@ -897,7 +897,9 @@ async fn the_action_list_names_each_registered_action_with_its_parameter_schema(
         let registered = served
             .verified(
                 TENANT,
-                &["actions:write"],
+                // The registration commits its spec node by re-entering the chokepoint as the
+                // caller, so the caller holds the graph write scope as well.
+                &["actions:write", "node:write"],
                 Method::ActionRegister {
                     spec: ActionSpec {
                         name: name.to_string(),

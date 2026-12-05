@@ -210,6 +210,9 @@ const NUMERIC_KERNEL_ERRORS: &[&str] = &[
 ];
 
 const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
+    // MEDULLA-FEDERATED-QUERY-R706.3: a SPARQL read whose projection a mask policy covers is
+    // refused, because SPARQL 1.1 cannot mask a projected value inline.
+    ("Sparql", &["POLICY_SPARQL_MASK_UNSUPPORTED"]),
     // MEDULLA-DURABLE-KERNEL-R871: a Batch over the operation cap is refused whole.
     ("Batch", &["BATCH_TOO_LARGE", "INVALID_ARGUMENT"]),
     // MEDULLA-FINANCE-PRIMITIVES-R002.9/R002.10: a state-space definition, and the

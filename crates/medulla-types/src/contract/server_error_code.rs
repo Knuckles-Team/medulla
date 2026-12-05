@@ -1156,6 +1156,7 @@ closed_error_codes! {
         TriageInsufficientEvidence => "TRIAGE_INSUFFICIENT_EVIDENCE",
         EncodeTooManyCapabilities => "ENCODE_TOO_MANY_CAPABILITIES",
         PolicyInvalidRecord => "POLICY_INVALID_RECORD",
+        PolicySparqlMaskUnsupported => "POLICY_SPARQL_MASK_UNSUPPORTED",
         PolicyCapabilityMissing => "POLICY_CAPABILITY_MISSING",
         PolicyCaptureDisabled => "POLICY_CAPTURE_DISABLED",
         PolicyTrainDisabled => "POLICY_TRAIN_DISABLED",
