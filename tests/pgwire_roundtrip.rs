@@ -4390,6 +4390,9 @@ async fn compat_matrix_entries_replay_over_pgwire() {
             .unwrap_or_else(|| panic!("entry {entry} lacks `{key}`"))
             .to_string()
     };
+    // The data file states that `\t` and `\n` in `copy_data` and `expect_data` are the tab and
+    // newline bytes.
+    let copy_bytes = |data: &str| -> String { data.replace("\\t", "\t").replace("\\n", "\n") };
     let texts = |entry: &serde_json::Value, key: &str| -> Vec<String> {
         entry[key]
             .as_array()
@@ -4441,9 +4444,20 @@ async fn compat_matrix_entries_replay_over_pgwire() {
     }
 
     let persist_dir = sql_test_persist_dir();
+    // The recorded `create_trigger` statement fires AFTER INSERT, so the machine's alphabet
+    // names that event as well as the BEFORE INSERT one.
+    let mut trigger_machine = stamp_before_insert_machine();
+    trigger_machine.alphabet.push("after_insert".to_string());
+    trigger_machine
+        .transitions
+        .push(medulla_statechart::Transition::new(
+            "idle",
+            "after_insert",
+            "idle",
+        ));
     let machine_id = medulla_h_jobs::statechart::statechart_store(Some(&persist_dir))
         .expect("statechart store")
-        .define(&stamp_before_insert_machine())
+        .define(&trigger_machine)
         .expect("define the trigger machine");
     let state = test_support::seeded_wire_state_with_admin(
         "test",
@@ -4473,6 +4487,19 @@ async fn compat_matrix_entries_replay_over_pgwire() {
                 sql
             }
         };
+        // A setup or cleanup statement of catalog-wide DDL runs as the administrator, whatever
+        // form the entry replays.
+        let catalog_client_for = |statement: &str| {
+            let head = statement.trim_start().to_ascii_uppercase();
+            let catalog_wide = ["CREATE EXTENSION", "DROP EXTENSION", "CREATE VIEW", "DROP VIEW"]
+                .iter()
+                .any(|prefix| head.starts_with(prefix));
+            if catalog_wide {
+                &administrator
+            } else {
+                client
+            }
+        };
         let sql = bind(text(entry, "sql"));
 
         if entry["state"] == "refused" {
@@ -4495,7 +4522,7 @@ async fn compat_matrix_entries_replay_over_pgwire() {
         }
 
         for statement in texts(entry, "setup") {
-            client
+            catalog_client_for(&statement)
                 .simple_query(&bind(statement.clone()))
                 .await
                 .unwrap_or_else(|err| panic!("{form} setup `{statement}`: {}", error_chain(&err)));
@@ -4507,7 +4534,7 @@ async fn compat_matrix_entries_replay_over_pgwire() {
                     .await
                     .unwrap_or_else(|err| panic!("{form}: {}", error_chain(&err)));
                 futures_util::pin_mut!(sink);
-                sink.send(Bytes::from(text(entry, "copy_data")))
+                sink.send(Bytes::from(copy_bytes(&text(entry, "copy_data"))))
                     .await
                     .unwrap_or_else(|err| panic!("{form}: {}", error_chain(&err)));
                 let rows = sink
@@ -4532,7 +4559,7 @@ async fn compat_matrix_entries_replay_over_pgwire() {
                 let data: Vec<u8> = chunks.iter().flat_map(|c| c.iter().copied()).collect();
                 assert_eq!(
                     String::from_utf8(data).expect("utf-8 copy data"),
-                    text(entry, "expect_data"),
+                    copy_bytes(&text(entry, "expect_data")),
                     "{form}: data copied out"
                 );
             }
@@ -4545,7 +4572,7 @@ async fn compat_matrix_entries_replay_over_pgwire() {
             }
         }
         for statement in texts(entry, "cleanup") {
-            client
+            catalog_client_for(&statement)
                 .simple_query(&bind(statement.clone()))
                 .await
                 .unwrap_or_else(|err| {
