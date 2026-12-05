@@ -22,5 +22,5 @@ pub mod rbac_persist;
 #[doc(hidden)]
 #[allow(missing_docs)]
 pub mod test_scope_grant;
-#[cfg(test)]
+#[cfg(all(test, feature = "security"))]
 pub(crate) mod test_threads;

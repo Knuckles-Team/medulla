@@ -365,7 +365,9 @@ impl Sim {
         };
         let first = self.call(key, send(request.clone())).await;
         if let Some(error) = first.error {
-            return Outcome::Refused(error);
+            // The wire splits a refusal into its code and its detail; the detail names the paths.
+            let detail = first.error_detail.unwrap_or_default();
+            return Outcome::Refused(format!("{error}: {detail}"));
         }
         let landed: SubmitChangesetReceipt = decode("SubmitChangeset", first);
         assert!(!landed.replayed, "a first attempt is never a replay");
