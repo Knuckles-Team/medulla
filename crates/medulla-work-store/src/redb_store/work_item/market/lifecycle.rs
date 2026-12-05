@@ -7,8 +7,10 @@ use medulla_protocol_types_result_contract::result_contract::coordination::GapSe
 use medulla_protocol_types_result_contract::result_contract::coordination::GapTransition;
 use medulla_protocol_types_result_contract::result_contract::coordination::WorkOfferPut;
 use medulla_work_types_orchestration::work_market::lifecycle::SettledWorkItem;
-use medulla_work_types::{work_item_read::WorkItemView, work_item_read::WORK_ITEM_OUTCOME_REF};
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
+    work_item_read::WorkItemView, work_item_read::WORK_ITEM_OUTCOME_REF,
+};
+use medulla_work_types_orchestration::{
     work_market::gap_row_key, work_market::GapSettleOutcome, work_market::GapSettled,
     work_market::GapTransitionOutcome, work_market::GapTransitioned, work_market::GapView,
     work_market::WorkOfferPutOutcome, work_market::WorkOfferRecorded,
@@ -185,11 +187,13 @@ fn transitioned(
             false => GapTransitionOutcome::Conflict,
         },
     );
-    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<GapTransition>(GapTransitioned {
-        outcome,
-        gap,
-        changed_work_item_ids,
-    })
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<GapTransition>(
+        GapTransitioned {
+            outcome,
+            gap,
+            changed_work_item_ids,
+        },
+    )
 }
 
 fn settled(
@@ -215,9 +219,11 @@ fn recorded(
             false => WorkOfferPutOutcome::Conflict,
         },
     );
-    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<WorkOfferPut>(WorkOfferRecorded {
-        outcome,
-        gap,
-        changed_work_item_ids,
-    })
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<WorkOfferPut>(
+        WorkOfferRecorded {
+            outcome,
+            gap,
+            changed_work_item_ids,
+        },
+    )
 }

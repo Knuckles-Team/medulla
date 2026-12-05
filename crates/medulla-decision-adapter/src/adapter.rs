@@ -12,13 +12,9 @@
 //! correctly rounded IEEE arithmetic only, so a fit replays bit-identically.
 
 use medulla_decision_types::decision::statistical::feedback::{FeedbackEvent, FeedbackOutcome};
-use medulla_decision_types::{
-    decision::statistical::retrieval_adapter::AdapterDirection,
-    decision::statistical::retrieval_adapter::AdapterScope,
-    decision::statistical::retrieval_adapter::AdapterSide,
-    decision::statistical::retrieval_adapter::QueryAdapterBody,
-    decision::statistical::retrieval_adapter::QUERY_ADAPTER_SCHEMA_VERSION,
-    decision::statistical::retrieval_adapter::UNIT_SCALE_BITS,
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::{
+    AdapterDirection, AdapterScope, AdapterSide, QueryAdapterBody, QUERY_ADAPTER_SCHEMA_VERSION,
+    UNIT_SCALE_BITS,
 };
 use medulla_types_contract::contract::BoundedVec;
 use std::collections::BTreeMap;

@@ -115,7 +115,10 @@ pub fn work_item_lease_decision(
         // checks (e.g. `WrongFence` above covers two distinct mismatches).
         return Err(LaneDecision::Terminal);
     }
-    if !terminal && !medulla_work_types::work_item_machine::WorkItemStatus::holds_lease_text(status)
+    if !terminal
+        && !medulla_work_types_orchestration::work_item_machine::WorkItemStatus::holds_lease_text(
+            status,
+        )
     {
         // A future lease timestamp on a ready/pending row is not a claim.  A
         // lane lifecycle or cleanup action must be tied to the WorkItem's
@@ -144,8 +147,9 @@ pub fn work_item_owner_decision(
         return Ok(());
     };
     let current_owner = if terminal
-        || !medulla_work_types::work_item_machine::WorkItemStatus::holds_lease_text(status)
-    {
+        || !medulla_work_types_orchestration::work_item_machine::WorkItemStatus::holds_lease_text(
+            status,
+        ) {
         medulla_store::redb_store::property_string(props, "last_lease_owner")
     } else {
         medulla_store::redb_store::property_string(props, "lease_owner")
@@ -209,8 +213,8 @@ pub fn work_item_cleanup_projection(
 /// names no WorkItem state (such as the retired `completed`) is refused.
 pub fn lane_work_item_status(
     props: &serde_json::Map<String, serde_json::Value>,
-) -> Result<medulla_work_types::work_item_machine::WorkItemStatus, LaneDecision> {
-    medulla_work_types::work_item_machine::WorkItemStatus::decode_stored(
+) -> Result<medulla_work_types_orchestration::work_item_machine::WorkItemStatus, LaneDecision> {
+    medulla_work_types_orchestration::work_item_machine::WorkItemStatus::decode_stored(
         medulla_store::redb_store::property_string(props, "status"),
     )
     .map_err(|_| LaneDecision::Invalid)

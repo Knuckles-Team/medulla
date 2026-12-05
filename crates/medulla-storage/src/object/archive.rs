@@ -308,7 +308,7 @@ impl ObjectArchive {
                     })
                 }
             };
-            let segment: medulla_storage_recovery::recovery::archiver::ArchiveSegment = rmp_serde::from_slice(&bytes)
+            let segment: crate::recovery::archiver::ArchiveSegment = rmp_serde::from_slice(&bytes)
                 .map_err(|e| ArchiveRefusal::Remote {
                     detail: format!("archive segment decode: {e}"),
                 })?;

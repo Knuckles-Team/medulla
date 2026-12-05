@@ -6,7 +6,7 @@
 //! [`medulla_work_types_orchestration::work_item_read`]; this module only walks the stored rows.
 
 use medulla_types::keyset_page::{KeysetListing, KeysetPage, KeysetScan};
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     work_item_read::validate_work_item_get, work_item_read::validate_work_item_transitions,
     work_item_read::CommittedOutcomeRefs, work_item_read::WorkItemListRequest,
     work_item_read::WorkItemOutcomeView, work_item_read::WorkItemPage,
@@ -167,7 +167,9 @@ pub fn read_work_item_outcome(
         row.get(medulla_work_types_orchestration::work_item_read::WORK_ITEM_EVENT_BATCH),
         row.get(medulla_work_types_orchestration::work_item_read::WORK_ITEM_EVENT_DIGEST),
     ) {
-        (None, None) => medulla_work_types_orchestration::work_item_read::TerminalEventRead::default(),
+        (None, None) => {
+            medulla_work_types_orchestration::work_item_read::TerminalEventRead::default()
+        }
         (Some(batch), Some(digest)) => {
             let batch = batch
                 .as_str()

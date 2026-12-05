@@ -1,7 +1,7 @@
 //! The lane work item derives terminality from its WorkItem machine state
 //! (MEDULLA-ORCH-VOCAB-R813).
 
-use medulla_work_types::work_item_machine::WorkItemStatus;
+use medulla_work_types_orchestration::work_item_machine::WorkItemStatus;
 
 use super::types::{LaneDecision, LaneWorkItem};
 use super::work_item::lane_work_item_status;

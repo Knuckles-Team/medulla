@@ -21,7 +21,7 @@ pub use work_items::*;
 use medulla_agent_types_agent_graph::delegation::KgDelegateResult;
 use medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobRecord;
 use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningRecorded;
-use medulla_decision_types::{
+use medulla_decision_types_decision_fixtures::{
     decision::statistical::log::DecisionLogCommitted,
     decision::statistical::log::DecisionLogCompacted, decision::statistical::log::DecisionLogEntry,
     decision::statistical::log::DecisionLogVerification,
@@ -46,20 +46,20 @@ use medulla_result_types::{
     epistemic_operations_ext::CasWorkItemMetadataResult,
     epistemic_operations_ext::WorkItemClaimCapabilityResult,
 };
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     control_lease::ControlLeaseIssued, control_lease::ControlLeasePage,
     control_lease::ControlLeaseTransition, control_lease::ControlLeaseView,
 };
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     native_control::CapacityAcquireResult, native_control::CapacityCellUpdateResult,
     native_control::CapacityMutationResult, native_control::CapacityReclaimResult,
     native_control::CapacityStatusResult, native_control::SubmitWorkItemResult,
     native_control::SubmitWorkItemsResult,
 };
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     work_item_read::WorkItemOutcomeView, work_item_read::WorkItemPage, work_item_read::WorkItemView,
 };
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     work_market::GapPage, work_market::GapSettled, work_market::GapTransitioned,
     work_market::GapUpserted, work_market::GapView, work_market::WorkOfferRecorded,
 };

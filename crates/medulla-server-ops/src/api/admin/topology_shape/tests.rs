@@ -1,6 +1,6 @@
 use medulla_agent_types_agent_graph::agent_fixtures::topology::facts;
 use medulla_agent_types_agent_graph::agent_fixtures::topology::slot;
-use medulla_agent_types::{
+use medulla_agent_types_agent_graph::{
     agent_graph::AgentGraphEdge, agent_graph::AgentGraphNode, agent_graph::AgentGraphShape,
 };
 use medulla_types_contract::contract::BoundedVec;

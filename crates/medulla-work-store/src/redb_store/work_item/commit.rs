@@ -33,7 +33,7 @@ pub fn commit_work_item_result_precheck(
     medulla_protocol_types_result_contract::result_contract::coordination::WorkItemTransition<
         medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome,
     >,
-> {
+>{
     if property_string(props, "tenant") != tenant {
         return Some(unchanged_transition(
             medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome::Missing,
@@ -68,7 +68,9 @@ pub fn commit_work_item_apply_status(
     fencing_token: u64,
     now_s: f64,
 ) -> Result<&'static str, String> {
-    use medulla_work_types::work_item_machine::{CommitOutcome, WorkItemEvent, WorkItemFacts};
+    use medulla_work_types_orchestration::work_item_machine::{
+        CommitOutcome, WorkItemEvent, WorkItemFacts,
+    };
     let commit = CommitOutcome::from_commit(outcome, retryable).ok_or_else(|| {
         "CommitWorkItemResult outcome must be succeeded, failed, or cancelled".to_string()
     })?;
@@ -162,12 +164,12 @@ pub fn commit_work_item_release_downstream(
         // W01: the last open dependency cleared.
         if count == 0
             && super::machine::stored_status(&child_props)?
-                == medulla_work_types::work_item_machine::WorkItemStatus::Submitted
+                == medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Submitted
         {
             let facts = super::machine::row_facts(&child_props, now_s, false);
             super::machine::fire(
                 &mut child_props,
-                medulla_work_types::work_item_machine::WorkItemEvent::DepsSatisfied,
+                medulla_work_types_orchestration::work_item_machine::WorkItemEvent::DepsSatisfied,
                 &facts,
             )?;
         }
@@ -192,7 +194,8 @@ pub struct CommitWorkItemResultInput<'args, 'table, 'crypto> {
     pub now_ms: u64,
     pub outcome_extension:
         Option<&'args medulla_result_types::outcome_bundle::TerminalOutcomeExtension>,
-    pub run_completion: Option<&'args medulla_work_types_orchestration::run_completion::RunCompletionInput>,
+    pub run_completion:
+        Option<&'args medulla_work_types_orchestration::run_completion::RunCompletionInput>,
     pub batch_id: &'args str,
     pub nodes: &'args mut ScopedOwnerTableMut<'table, (&'static str, &'static str), &'static [u8]>,
     pub transitions:
@@ -540,14 +543,14 @@ fn record_outcome_refs(
     committed_status: &str,
     extension: Option<&medulla_result_types::outcome_bundle::TerminalOutcomeExtension>,
 ) -> Result<(), String> {
-    use medulla_work_types::{
+    use medulla_work_types_orchestration::{
         work_item_read::WORK_ITEM_OUTCOME_DIGEST, work_item_read::WORK_ITEM_OUTCOME_REF,
         work_item_read::WORK_ITEM_TOOL_CALL_REFS, work_item_read::WORK_ITEM_TRACE_REF,
     };
     let Some(extension) = extension.filter(|_| committed_status != "retry_scheduled") else {
         return Ok(());
     };
-    use medulla_work_types::{
+    use medulla_work_types_orchestration::{
         work_item_read::WORK_ITEM_EVENT_BATCH, work_item_read::WORK_ITEM_EVENT_DIGEST,
     };
     use sha2::{Digest, Sha256};
@@ -1136,7 +1139,9 @@ mod tests {
         }
     }
 
-    fn status_of(payload: medulla_protocol_types_result_contract::support_04::ResultPayload) -> String {
+    fn status_of(
+        payload: medulla_protocol_types_result_contract::support_04::ResultPayload,
+    ) -> String {
         let value: serde_json::Value = match payload {
             medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => value,
             medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) => {

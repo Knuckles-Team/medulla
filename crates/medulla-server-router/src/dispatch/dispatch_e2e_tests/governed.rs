@@ -7,7 +7,7 @@ use super::super::test_support::{refused_with, send, state, verified};
 use medulla_mutation_types_harness_metrics::governed_change::GovernedActor;
 #[cfg(feature = "security")]
 use medulla_mutation_types_harness_metrics::governed_change::GovernedChangeOp;
-use medulla_mutation_types::{
+use medulla_mutation_types_harness_metrics::{
     governed_change::GovernedApproval, governed_change::GovernedProposal,
     governed_change::GovernedStatus, governed_change::SCHEMA_REPAIR_KIND,
 };

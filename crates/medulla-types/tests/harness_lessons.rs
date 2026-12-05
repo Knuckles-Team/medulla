@@ -5,7 +5,7 @@
 
 use medulla_types_contract::contract::BoundedVec;
 use medulla_work_types_orchestration::orchestration::HarnessComponentKind;
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     orchestration::improvement::register_adoption, orchestration::improvement::register_lesson,
     orchestration::improvement::retrieve_lessons, orchestration::improvement::AdoptedHarness,
     orchestration::improvement::HarnessContrast, orchestration::improvement::HarnessLesson,

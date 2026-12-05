@@ -9,7 +9,7 @@
 
 use medulla_mutation_types::capacity_lease::CapacityCell;
 use medulla_mutation_types_harness_metrics::capacity_throttle::apply_error_budget;
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     native_control::CapacityThrottleRequest, native_control::CapacityThrottleResult,
     native_control::NativeControlSchemaVersion,
 };

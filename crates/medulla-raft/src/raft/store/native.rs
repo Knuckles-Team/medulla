@@ -278,7 +278,9 @@ impl MedullaStore {
         match outcome {
             Ok(value) => RaftResponse {
                 applied: true,
-                native_result: Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(value)),
+                native_result: Some(
+                    medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(value),
+                ),
                 ..Default::default()
             },
             Err(error) => RaftResponse {
@@ -465,10 +467,12 @@ impl MedullaStore {
                 s.registry.get(&req.graph_name).is_none()
             };
             if miss {
-                let cap = medulla_persistence_object_store_backend::cold_offload::max_resident_graphs();
-                let page_size = medulla_persistence_object_store_backend::cold_offload::lazy_open_page_size_of(
-                    &*self.ctx.state.read().await,
-                );
+                let cap =
+                    medulla_persistence_object_store_backend::cold_offload::max_resident_graphs();
+                let page_size =
+                    medulla_persistence_object_store_backend::cold_offload::lazy_open_page_size_of(
+                        &*self.ctx.state.read().await,
+                    );
                 medulla_persistence_object_store_backend::cold_offload::lazy_open(
                     &self.ctx.state,
                     &req.graph_name,

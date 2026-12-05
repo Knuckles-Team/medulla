@@ -33,9 +33,11 @@ use medulla_source_types_machine::source_document::{
     DocumentIngestError, NormalizedDocument, MAX_DOCUMENT_REFS,
 };
 use medulla_source_types_machine::source_ingestion::batch_kind::DerivedFragmentBatch;
-use medulla_source_types_machine::source_ingestion::{SourceEntityRef, SourceIngestionBatch, SourceRecord};
-use medulla_types_contract::contract::Digest256;
+use medulla_source_types_machine::source_ingestion::{
+    SourceEntityRef, SourceIngestionBatch, SourceRecord,
+};
 use medulla_types::ingest_machine::{DocumentTextEvent, DocumentTextMachine, DocumentTextState};
+use medulla_types_contract::contract::Digest256;
 use medulla_types_contract::transition_refused::MachineState;
 use {
     medulla_compute_assemble::sketch::shingles, medulla_compute_assemble::sketch::LshIndex,
@@ -287,7 +289,9 @@ pub fn read_quarantine(
             restricted_evidence_ref: format!("quarantine:{node_id}"),
             reason: serde_json::from_value(field("reason")?).map_err(corrupt)?,
             rule_id: text("rule_id")?,
-            source_digest: medulla_types_contract::contract::Digest256::parse(&text("source_digest")?)?,
+            source_digest: medulla_types_contract::contract::Digest256::parse(&text(
+                "source_digest",
+            )?)?,
             mapping_revision: text("mapping_revision")?,
             replay: serde_json::from_value(field("replay")?).map_err(corrupt)?,
             prior_accepted_checkpoint: prior,
@@ -617,7 +621,9 @@ pub(super) fn atom_counts(documents: &[DocumentOutput]) -> (u64, u64) {
 pub(super) fn visual_report(
     documents: &[DocumentOutput],
 ) -> Vec<medulla_source_types_machine::source_document::DocumentVisualUnits> {
-    use medulla_source_types_machine::source_document::{DocumentVisualUnits, MAX_RECEIPT_VISUAL_UNITS};
+    use medulla_source_types_machine::source_document::{
+        DocumentVisualUnits, MAX_RECEIPT_VISUAL_UNITS,
+    };
     let mut room = MAX_RECEIPT_VISUAL_UNITS;
     let mut listed = Vec::new();
     for output in documents {
@@ -1708,8 +1714,8 @@ mod tests {
     #[test]
     fn quarantine_finish_and_replay_preserve_outcome() {
         use medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit;
-        use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
         use medulla_protocol_types_result_contract::result_contract::transactions::ChangeEnvelopeApplied;
+        use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
         use medulla_source_types_machine::source_document::SourceIngestionOutcome;
         let (batch, digest, batch_id, prepared) = quarantine_fixture();
         let first_receipt = prepared.quarantine.clone().expect("a quarantine receipt");
@@ -1786,8 +1792,8 @@ mod tests {
             batch_id: &str,
         ) -> medulla_protocol_types_result_contract::support_04::Response {
             use medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit;
-            use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
             use medulla_protocol_types_result_contract::result_contract::transactions::ChangeEnvelopeApplied;
+            use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
             if self.fail.get() {
                 return Response::err(1, "STORAGE_FAILURE: injected quarantine commit failure");
             }

@@ -55,12 +55,9 @@ pub mod agent_turn;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod work_item_command_log;
 // MEDULLA-UNIFIED-DATA-PLANE-R766 — the closed registry of admitted work-item kinds.
-pub mod work_item_kind;
-// MEDULLA-ORCH-VOCAB-R812 — the WorkItem lifecycle as one explicit state machine:
-// the edge table W01-W26 and `WorkItemStatus::apply`, the only transition function.
-pub mod work_item_machine;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod run_usage;
+pub mod work_item_kind;
 // MEDULLA-DURABLE-KERNEL-R076.1 — authoritative scheduler policy data and validation.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod scheduler_config;

@@ -9,8 +9,6 @@ mod media_tag;
 pub mod proposals;
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub mod quality;
-#[cfg(all(feature = "redb", feature = "blob"))]
-pub mod transcript;
 #[cfg(all(
     feature = "redb",
     feature = "blob",
@@ -20,6 +18,8 @@ pub mod transcript;
 // The sweep lowers a Document delete through `crate::document_delete`, so it needs that
 // module's features as well.
 pub mod sweep;
+#[cfg(all(feature = "redb", feature = "blob"))]
+pub mod transcript;
 pub struct PrepareContext<'a> {
     pub state: &'a Arc<RwLock<ServerState>>,
     pub request_id: u64,
@@ -172,9 +172,9 @@ pub async fn status(
     };
     Response::ok(
         request_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::SourceIngestStatus>(
-            body,
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::ingestion::SourceIngestStatus,
+        >(body),
     )
 }
 #[cfg(not(all(feature = "redb", feature = "blob")))]
@@ -241,7 +241,8 @@ fn admit_kind(
             } else {
                 Err(format!(
                     "{}: batch kind {kind:?} has no admission path",
-                    medulla_types_contract::contract::ServerErrorCode::SourceBatchKindUnavailable.as_str()
+                    medulla_types_contract::contract::ServerErrorCode::SourceBatchKindUnavailable
+                        .as_str()
                 ))
             }
         }
@@ -593,12 +594,13 @@ fn permission_receipt_method(
             .map_err(|error| format!("facts receipt encoding failed: {error}"))?;
     }
     if atoms_derived > 0 {
-        properties["documents"] =
-            serde_json::to_value(medulla_source_types_machine::source_document::DocumentReport {
+        properties["documents"] = serde_json::to_value(
+            medulla_source_types_machine::source_document::DocumentReport {
                 atoms_derived,
                 ..Default::default()
-            })
-            .map_err(|error| format!("documents receipt encoding failed: {error}"))?;
+            },
+        )
+        .map_err(|error| format!("documents receipt encoding failed: {error}"))?;
     }
     if let Some(access) = access {
         properties["access"] = serde_json::to_value(access)
@@ -684,7 +686,8 @@ struct AdmittedRecords {
     blobs: BTreeMap<String, medulla_protocol_types_result_contract::change_envelope::BlobReference>,
     /// The raw blob each record node of the batch carries, keyed by node id: the real content
     /// digest the blob ledger holds (MEDULLA-MEDIA-VOCAB-R650.3).
-    record_blobs: BTreeMap<String, medulla_protocol_types_result_contract::change_envelope::BlobReference>,
+    record_blobs:
+        BTreeMap<String, medulla_protocol_types_result_contract::change_envelope::BlobReference>,
     methods: Vec<Method>,
     lineage: Vec<medulla_protocol_types_result_contract::change_envelope::LineageRecord>,
     policies: Vec<medulla_protocol_types_result_contract::change_envelope::PolicyRecord>,
@@ -1906,7 +1909,8 @@ fn raw_blob_reference(
 ) -> medulla_protocol_types_result_contract::change_envelope::BlobReference {
     medulla_protocol_types_result_contract::change_envelope::BlobReference {
         blob_id: format!("raw:{raw_digest}"),
-        operation: medulla_protocol_types_result_contract::change_envelope::MaterialOperation::Upsert,
+        operation:
+            medulla_protocol_types_result_contract::change_envelope::MaterialOperation::Upsert,
         digest_algorithm: "sha256".into(),
         digest: raw_digest.into(),
         media_type: media_type.into(),
@@ -2056,7 +2060,7 @@ fn assemble_envelope(
             digest: batch_digest.to_hex(),
             previous_digest: previous_stream_digest,
             source_version:
-                medulla_protocol_types::change_envelope::ContentVersionPosition::Opaque {
+                medulla_protocol_types_result_contract::change_envelope::ContentVersionPosition::Opaque {
                     version_type: "source-cursor-sha256".into(),
                     value: checkpoint_digest.to_hex(),
                 },
@@ -2187,9 +2191,9 @@ pub fn finish(prepared: PreparedSourceIngestion, response: Response) -> Response
     match outcome {
         Ok(outcome) => Response::ok(
             response_id,
-            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::SourceIngest>(
-                outcome,
-            ),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::ingestion::SourceIngest,
+            >(outcome),
         ),
         Err(error) => Response::err(response_id, error),
     }
@@ -2200,7 +2204,8 @@ fn build_terminal_receipt(
     disposition: SourceIngestionDisposition,
 ) -> Result<SourceIngestionReceipt, String> {
     let accepted_checkpoint_digest = prepared.accepted_checkpoint.digest()?;
-    let raw_admissions = medulla_types_contract::contract::BoundedVec::new(prepared.raw_admissions)?;
+    let raw_admissions =
+        medulla_types_contract::contract::BoundedVec::new(prepared.raw_admissions)?;
     let relationship_raw_admissions =
         medulla_types_contract::contract::BoundedVec::new(prepared.relationship_raw_admissions)?;
     let mappings = medulla_types_contract::contract::BoundedVec::new(prepared.mappings)?;
@@ -3683,7 +3688,8 @@ mod tests {
                 &["source:ingest", "blob:write", "kg:read", "kg:write"],
             );
         let authority =
-            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified).unwrap();
+            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified)
+                .unwrap();
         let state = Arc::new(RwLock::new(
             medulla_server_api::state::ServerState::new_for_test(
                 "source-ingest-r0092",
@@ -3773,7 +3779,9 @@ mod tests {
     /// A stub durable store that holds the one stream content version.
     #[cfg(all(feature = "redb", feature = "blob"))]
     struct StreamVersionStore {
-        stored: std::sync::Mutex<Option<medulla_protocol_types_result_contract::change_envelope::ContentVersion>>,
+        stored: std::sync::Mutex<
+            Option<medulla_protocol_types_result_contract::change_envelope::ContentVersion>,
+        >,
     }
 
     #[cfg(all(feature = "redb", feature = "blob"))]
@@ -3784,8 +3792,10 @@ mod tests {
             _graph_fname: &str,
             _tenant: &str,
             object_id: &str,
-        ) -> Result<Option<medulla_protocol_types_result_contract::change_envelope::ContentVersion>, String>
-        {
+        ) -> Result<
+            Option<medulla_protocol_types_result_contract::change_envelope::ContentVersion>,
+            String,
+        > {
             Ok(self
                 .stored
                 .lock()

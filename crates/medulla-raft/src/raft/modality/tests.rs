@@ -47,15 +47,24 @@ fn worst_case_stream_result(items: usize) -> Vec<u8> {
     rmp_serde::to_vec_named(&encode_sanitized_modality_payload(&outcomes).unwrap()).unwrap()
 }
 
-const DOCUMENT_INGEST: (medulla_types_contract::modality::ServedModalityKind, SanitizedModalityMutation) = (
+const DOCUMENT_INGEST: (
+    medulla_types_contract::modality::ServedModalityKind,
+    SanitizedModalityMutation,
+) = (
     medulla_types_contract::modality::ServedModalityKind::Document,
     SanitizedModalityMutation::Ingest,
 );
-const DOCUMENT_INGEST_STREAM: (medulla_types_contract::modality::ServedModalityKind, SanitizedModalityMutation) = (
+const DOCUMENT_INGEST_STREAM: (
+    medulla_types_contract::modality::ServedModalityKind,
+    SanitizedModalityMutation,
+) = (
     medulla_types_contract::modality::ServedModalityKind::Document,
     SanitizedModalityMutation::IngestStream,
 );
-const AUDIO_DELETE: (medulla_types_contract::modality::ServedModalityKind, SanitizedModalityMutation) = (
+const AUDIO_DELETE: (
+    medulla_types_contract::modality::ServedModalityKind,
+    SanitizedModalityMutation,
+) = (
     medulla_types_contract::modality::ServedModalityKind::Audio,
     SanitizedModalityMutation::Delete,
 );
@@ -68,7 +77,10 @@ fn sealed_state(state: &[u8]) -> Vec<u8> {
 /// A sanitized command for `kind` under the fixture secret and authority, the
 /// canonical partition node for its modality, and a fixture receipt.
 fn fixture_command(
-    kind: (medulla_types_contract::modality::ServedModalityKind, SanitizedModalityMutation),
+    kind: (
+        medulla_types_contract::modality::ServedModalityKind,
+        SanitizedModalityMutation,
+    ),
     sealed_runtime_state: Vec<u8>,
     result_msgpack: Vec<u8>,
 ) -> Result<SanitizedModalityRaftCommand, String> {
@@ -179,9 +191,10 @@ fn assert_tamper_rejected(tamper: fn(&mut SanitizedModalityRaftCommand)) {
 
 #[test]
 fn malformed_result_type_length_version_and_digest_fail_closed() {
-    let wrong_type =
-        rmp_serde::to_vec_named(&medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true))
-            .unwrap();
+    let wrong_type = rmp_serde::to_vec_named(
+        &medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true),
+    )
+    .unwrap();
     let oversized = vec![0u8; MAX_REPLICATED_MODALITY_RESULT_BYTES + 1];
     [wrong_type, oversized]
         .into_iter()

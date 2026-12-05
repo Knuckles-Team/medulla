@@ -11,15 +11,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use medulla_ingestion_types::source_governance::{AccessReport, GovernanceReport, ReconcileReport};
-use medulla_types::{
-    contract::BoundedVec,
-    contract::BoundedWriter,
-    contract::Digest256,
-    contract::RecordBytes,
-    contract::ResourceId,
-    contract::MAX_MUTATION_ENVELOPE_BYTES,
-    contract::MAX_RECORD_BYTES,
-    ingest_materialize::{ClassReport, IngestBatchReport, MAX_CLASS_REPORTS},
+use medulla_types::ingest_materialize::{ClassReport, IngestBatchReport, MAX_CLASS_REPORTS};
+use medulla_types_contract::{
+    contract::BoundedVec, contract::BoundedWriter, contract::Digest256, contract::RecordBytes,
+    contract::ResourceId, contract::MAX_MUTATION_ENVELOPE_BYTES, contract::MAX_RECORD_BYTES,
 };
 
 pub mod batch_kind;
@@ -744,7 +739,8 @@ fn validate_record(
         if payload.get(column).is_none() {
             return Err(format!(
                 "{}: column `{column}` has a profile but no payload value",
-                medulla_types_contract::contract::ServerErrorCode::SourceColumnProfileInvalid.as_str()
+                medulla_types_contract::contract::ServerErrorCode::SourceColumnProfileInvalid
+                    .as_str()
             ));
         }
     }

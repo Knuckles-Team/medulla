@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use medulla_ingestion_types::ingest_rules::plan_reconcile_digests;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 use medulla_source_types_machine::source_ingestion::batch_kind::EnumerationPage;
@@ -494,9 +494,10 @@ pub fn sweep_methods(
         return Ok((Vec::new(), 0));
     }
     let reader = CoreReader { core };
-    let max_nodes =
-        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().document_max_cascade_nodes)
-            .unwrap_or(usize::MAX);
+    let max_nodes = usize::try_from(
+        medulla_server_api_knob_config::knob_config::knobs().document_max_cascade_nodes,
+    )
+    .unwrap_or(usize::MAX);
     let checkpoint = format!("reconcile:{}", plan.run_id);
     let mut methods = Vec::new();
     for record in &due {
@@ -605,8 +606,8 @@ fn sweep_batch_id(plan: &StoredPlan, now_ms: u64) -> Result<String, String> {
 pub fn spawn_reconcile_sweep(state: Arc<RwLock<ServerState>>) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         loop {
-            let interval =
-                medulla_server_api_knob_config::knob_config::knobs().ingest_reconcile_sweep_interval_s;
+            let interval = medulla_server_api_knob_config::knob_config::knobs()
+                .ingest_reconcile_sweep_interval_s;
             tokio::time::sleep(std::time::Duration::from_secs(interval)).await;
             let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
             if let Err(error) = reconcile_sweep(&state, now_ms).await {

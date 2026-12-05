@@ -21,6 +21,11 @@ pub mod control_lease;
 // EH-219 — typed, tenant-bound WorkItem reads (`GetWorkItem`/`ListWorkItems`).
 #[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
 pub mod work_item_read;
+// MEDULLA-ORCH-VOCAB-R812 — the WorkItem lifecycle as one explicit state machine:
+// the edge table W01-W26 and `WorkItemStatus::apply`, the only transition function.
+// It lives here because `WorkItemStatus` (and its inherent impls) live here.
+#[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
+pub mod work_item_machine;
 // AU wire-first native control-plane operations: bounded capacity leases and WorkItem admission.
 #[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
 pub mod native_control;
@@ -34,7 +39,7 @@ pub mod host_start;
 #[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
 pub mod source_query_approval;
 // MEDULLA-DECISION-ENGINE-R816 — run-bound observation state.
-#[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
-pub mod observation_state;
 /// The reply of the served `DowntimeSelections` method (MEDULLA-DURABLE-KERNEL-R101.3).
 pub mod downtime;
+#[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
+pub mod observation_state;

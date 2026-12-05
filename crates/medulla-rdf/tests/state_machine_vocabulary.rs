@@ -10,7 +10,7 @@ use medulla_rdf::mapping::parse_turtle;
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 use medulla_shacl::validate_turtle;
 use medulla_types_contract::transition_refused::{MachineEvent, MachineState};
-use medulla_work_types::work_item_machine::{
+use medulla_work_types_orchestration::work_item_machine::{
     WorkItemEvent, WorkItemStatus, WORK_ITEM_EDGES, WORK_ITEM_MACHINE, WORK_ITEM_STATES,
 };
 
@@ -743,7 +743,9 @@ mod sm {
 // spec: MEDULLA-IDENTITY-R720.2
 #[test]
 fn governed_change_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_mutation_types_harness_metrics::governed_change::GOVERNED_CHANGE_MACHINE);
+    sm::assert_matches(
+        &medulla_mutation_types_harness_metrics::governed_change::GOVERNED_CHANGE_MACHINE,
+    );
 }
 // spec: MEDULLA-IDENTITY-R720.2
 #[test]
@@ -820,12 +822,16 @@ fn resource_reservation_machine_classes_extend_core() {
 // spec: MEDULLA-PLACEMENT-R783.1
 #[test]
 fn membership_shrink_machine_matches_transition_is_valid() {
-    sm::assert_matches(&medulla_raft_membership::raft::membership_shrink::MEMBERSHIP_SHRINK_MACHINE);
+    sm::assert_matches(
+        &medulla_raft_membership::raft::membership_shrink::MEMBERSHIP_SHRINK_MACHINE,
+    );
 }
 // spec: MEDULLA-PLACEMENT-R783.6
 #[test]
 fn membership_shrink_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_raft_membership::raft::membership_shrink::MEMBERSHIP_SHRINK_MACHINE);
+    sm::assert_matches(
+        &medulla_raft_membership::raft::membership_shrink::MEMBERSHIP_SHRINK_MACHINE,
+    );
 }
 // spec: MEDULLA-PLACEMENT-R783.1
 #[test]
@@ -980,7 +986,9 @@ fn agent_lifecycle_machine_classes_extend_core() {
 // spec: MEDULLA-ORCH-VOCAB-R815.4
 #[test]
 fn gap_view_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_work_types_orchestration::work_market::gap_machine::GAP_VIEW_MACHINE);
+    sm::assert_matches(
+        &medulla_work_types_orchestration::work_market::gap_machine::GAP_VIEW_MACHINE,
+    );
 }
 // spec: MEDULLA-ORCH-VOCAB-R815.4
 #[test]
@@ -1002,7 +1010,9 @@ fn incident_machine_classes_extend_core() {
 // spec: MEDULLA-ORCH-VOCAB-R815.9
 #[test]
 fn workflow_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_work_types_orchestration::orchestration::workflow_machine::WORKFLOW_MACHINE);
+    sm::assert_matches(
+        &medulla_work_types_orchestration::orchestration::workflow_machine::WORKFLOW_MACHINE,
+    );
 }
 // spec: MEDULLA-ORCH-VOCAB-R815.9
 #[test]
@@ -1105,7 +1115,9 @@ fn throughput_machine_classes_extend_core() {
 // spec: MEDULLA-INGEST-WORKER-R912.1
 #[test]
 fn enumeration_run_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_h_ingest_transcript::source_ingestion::sweep::ENUMERATION_RUN_MACHINE);
+    sm::assert_matches(
+        &medulla_h_ingest_transcript::source_ingestion::sweep::ENUMERATION_RUN_MACHINE,
+    );
 }
 // spec: MEDULLA-INGEST-WORKER-R912.1
 #[test]

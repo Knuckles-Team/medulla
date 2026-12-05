@@ -15,7 +15,7 @@ use medulla_decision_types::decision::statistical::retrieval_generation::Generat
 use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvalRequest;
 #[cfg(test)]
 use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvaluated;
-use medulla_decision_types::{
+use medulla_decision_types_decision_fixtures::{
     decision::statistical::retrieval::LearningRecorded,
     decision::statistical::retrieval::LearningWrite,
     decision::statistical::retrieval::PointerMovement,

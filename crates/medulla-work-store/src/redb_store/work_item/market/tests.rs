@@ -9,7 +9,7 @@ use medulla_result_types::{
     epistemic_operations::ClaimWorkItemRequestSchemaVersion,
     epistemic_operations::ClaimWorkItemResult,
 };
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     work_market::evidence_digest, work_market::gap_work_item_id, work_market::BlastRadius,
     work_market::GapEvidenceInput, work_market::GapListRequest, work_market::GapSettleOutcome,
     work_market::GapSettleRequest, work_market::GapSettled, work_market::GapStatus,
@@ -104,7 +104,10 @@ fn settle(shard: &Shard, tag: &str, tenant: &str, now_ms: u64) -> GapSettled {
     )
 }
 
-pub fn read(shard: &Shard, tenant: &str) -> Option<medulla_work_types_orchestration::work_market::GapView> {
+pub fn read(
+    shard: &Shard,
+    tenant: &str,
+) -> Option<medulla_work_types_orchestration::work_market::GapView> {
     read_gap(shard, GRAPH, tenant, GAP, DurableCrypto::none()).unwrap()
 }
 

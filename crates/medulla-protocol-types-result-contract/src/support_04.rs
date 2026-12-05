@@ -80,7 +80,7 @@ impl ResultPayload {
     /// algorithm results). The compact encoding is the ONE wire contract — clients
     /// decode a top-level `bytes` result with a second `unpackb`; there is no
     /// alternate encoding flag. (Phase C-D)
-    pub(crate) fn raw<T: Serialize + ?Sized>(value: &T) -> Result<Self, String> {
+    pub fn raw<T: Serialize + ?Sized>(value: &T) -> Result<Self, String> {
         rmp_serde::to_vec_named(value)
             .map(ResultPayload::Raw)
             .map_err(|error| format!("INTERNAL: result serialization failed: {error}"))
@@ -126,7 +126,8 @@ pub struct Response {
     /// The four fields of a refused state-machine transition
     /// (MEDULLA-ORCH-VOCAB-R811.9). Present only when `error` is `TRANSITION_REFUSED`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub transition_refused: Option<medulla_types_contract::transition_refused::TransitionRefusedWire>,
+    pub transition_refused:
+        Option<medulla_types_contract::transition_refused::TransitionRefusedWire>,
     /// The structured detail of a refusal, tagged by its code (MEDULLA-FEDERATED-QUERY-R040.2.4).
     /// Present only for a refusal that declares a variant of `ErrorDetail`. The
     /// human-readable text stays in `error_detail`.
@@ -324,7 +325,8 @@ impl Response {
                 }
             },
         };
-        let transition_refused = (error == medulla_types_contract::transition_refused::TRANSITION_REFUSED)
+        let transition_refused = (error
+            == medulla_types_contract::transition_refused::TRANSITION_REFUSED)
             .then_some(error_detail.as_deref())
             .flatten()
             .and_then(medulla_types_contract::transition_refused::TransitionRefused::from_detail)

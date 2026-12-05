@@ -13,7 +13,7 @@ use medulla_ingestion_types::ingestion_wire::{
     ExtractedEdge, IndexFileOutcome, IndexFileVerdict, NativeRungEvidence, ParseResult,
 };
 use medulla_result_types::epistemic_operations::RequestContext;
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     native_control::NativeControlSchemaVersion, native_control::SubmitWorkItemRequest,
     native_control::SubmitWorkItemsRequest, native_control::MAX_SUBMIT_BATCH,
 };

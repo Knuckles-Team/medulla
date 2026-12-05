@@ -146,7 +146,7 @@ mod tests {
     fn no_writer_sets_state_outside_apply() {
         for source in [
             include_str!("../../medulla-statechart/src/loops.rs"),
-            include_str!("../../medulla-h-decide/src/decide/loops.rs"),
+            include_str!("../../medulla-h-decide-commit/src/decide/loops.rs"),
             include_str!("../../medulla-decision-policy-types/src/loops.rs"),
         ] {
             let production = source.split("#[cfg(test)]").next().unwrap();

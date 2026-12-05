@@ -15,7 +15,7 @@
 use medulla_storage::{GraphShardOwner, PhysicalWriteCapability, ScopedOwnerTableMut};
 use redb::TableDefinition;
 
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     native_control::EnrichmentBudgetCheckpoint as BudgetCheckpoint,
     native_control::EnrichmentBudgetPark, native_control::EnrichmentBudgetReservation,
     native_control::NativeControlSchemaVersion, native_control::SubmitWorkItemsRequest,

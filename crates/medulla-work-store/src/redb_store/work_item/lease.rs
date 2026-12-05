@@ -69,13 +69,13 @@ pub fn apply_renew_work_item_lease_row(
     // W03 (Leased: the first heartbeat starts the work) or W04 (Running: heartbeat),
     // under the fence validated above.
     let event = if super::machine::stored_status(&props)?
-        == medulla_work_types::work_item_machine::WorkItemStatus::Leased
+        == medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Leased
     {
-        medulla_work_types::work_item_machine::WorkItemEvent::Start
+        medulla_work_types_orchestration::work_item_machine::WorkItemEvent::Start
     } else {
-        medulla_work_types::work_item_machine::WorkItemEvent::Heartbeat
+        medulla_work_types_orchestration::work_item_machine::WorkItemEvent::Heartbeat
     };
-    let facts = medulla_work_types::work_item_machine::WorkItemFacts {
+    let facts = medulla_work_types_orchestration::work_item_machine::WorkItemFacts {
         fence_matches: true,
         ..super::machine::row_facts(&props, now_s, true)
     };
@@ -145,7 +145,9 @@ fn lease_renewal_refused(
 pub fn unchanged_transition<Outcome>(
     outcome: Outcome,
     work_item_id: Option<&str>,
-) -> medulla_protocol_types_result_contract::result_contract::coordination::WorkItemTransition<Outcome> {
+) -> medulla_protocol_types_result_contract::result_contract::coordination::WorkItemTransition<
+    Outcome,
+> {
     medulla_protocol_types_result_contract::result_contract::coordination::WorkItemTransition {
         outcome,
         work_item_id: work_item_id.map(str::to_string),
@@ -178,7 +180,10 @@ pub fn cancel_transition_result(
 /// The declared status of an applied commit.
 pub fn declared_commit_status(
     status: &str,
-) -> Result<medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome, String> {
+) -> Result<
+    medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome,
+    String,
+> {
     match status {
         "succeeded" => {
             Ok(medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome::Succeeded)

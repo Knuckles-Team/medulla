@@ -9,7 +9,7 @@
 
 use medulla_decision_types_decision_fixtures::decision::jobs::RecordWindow;
 use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogEntry;
-use medulla_decision_types::{
+use medulla_decision_types_decision_fixtures::{
     decision::statistical::retrieval::RetrievalOutcome,
     decision::statistical::retrieval::StoredRetrievalOutcome,
 };

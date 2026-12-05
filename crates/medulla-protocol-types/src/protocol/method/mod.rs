@@ -12,6 +12,7 @@ use super::support_00::{
 };
 // MEDULLA-CONTRACT-R076.3 row 8: support_01 moved down with the result
 // contract; the method registry's serde defaults reach it through the edge.
+use super::*;
 #[cfg(feature = "graphlearn")]
 use medulla_protocol_types_result_contract::support_01::default_gl_top_k;
 #[cfg(feature = "mining")]
@@ -20,11 +21,20 @@ use medulla_protocol_types_result_contract::support_01::{
     default_reduce_epochs, default_svc_c, default_tsne_lr, default_tsne_perplexity,
     default_umap_min_dist, default_umap_neighbors,
 };
-use super::*;
 // MEDULLA-CONTRACT-R076.3 row 8: the Method variant field types below moved
 // with the support types; the chunk macros expand in this module, so the
 // names stay in scope here.
 use medulla_protocol_types_result_contract::support_04::{ChannelType, GraphType};
+// The support partitions moved down with the result contract; the chunk macros
+// reference their types, so the moved names stay in scope here through the
+// dependency edge (globs mirror the origin's former `pub use support_0X::*`
+// re-exports, feature gate for feature).
+use medulla_protocol_types_result_contract::support_01::*;
+#[cfg(feature = "query")]
+use medulla_protocol_types_result_contract::support_02::*;
+#[cfg(feature = "epistemic")]
+use medulla_protocol_types_result_contract::support_03::*;
+use medulla_protocol_types_result_contract::support_04::*;
 
 /// serde default page size of [`Method::ListWorkItemTransitions`]
 /// (MEDULLA-DURABLE-KERNEL-R028.2.1). It lives here, not in the feature-gated `support_00`,

@@ -776,7 +776,7 @@ pub(crate) fn predecessor_evidence(
             }
         }};
     }
-    medulla_storage_recovery::tables::visit_ledger_tables!(hash_predecessor);
+    medulla_storage_recovery::visit_ledger_tables!(hash_predecessor);
     let ledger_rows = rows;
     visit_owner_tables!(layout, hash_predecessor);
     // A predecessor may still carry a table the current layout retired.
@@ -1039,7 +1039,7 @@ pub(crate) fn validate_ledger_registry_types() -> Result<(), String> {
             validate_ledger_type($table)?;
         }};
     }
-    medulla_storage_recovery::tables::visit_ledger_tables!(check);
+    medulla_storage_recovery::visit_ledger_tables!(check);
     Ok(())
 }
 

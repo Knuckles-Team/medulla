@@ -10,7 +10,7 @@
 
 use medulla_decision_statistical_types::decision::StatisticalPolicy;
 use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
-use medulla_decision_types::{
+use medulla_decision_types_decision_fixtures::{
     decision::jobs::DecisionEvalReceipt, decision::jobs::FullLabelMetrics,
     decision::jobs::LabelExclusions, decision::jobs::OpeEstimatorKind,
     decision::jobs::PromotionMetrics,

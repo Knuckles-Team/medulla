@@ -391,7 +391,7 @@ fn commit_event(op: &DecisionLogOp) -> Option<medulla_protocol_types_result_cont
 
 /// Whether a commit answer is a replay of an earlier commit, which is not a new decision.
 fn is_replay(payload: &ResultPayload) -> bool {
-    use medulla_decision_types::decision::statistical::log::DecisionLogCommitted;
+    use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogCommitted;
     match payload {
         ResultPayload::Raw(bytes) => rmp_serde::from_slice::<DecisionLogCommitted>(bytes)
             .map(|committed| committed.replayed)

@@ -21,7 +21,7 @@ pub fn validate_submit_work_item_identity(
     graph: &str,
     request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
 ) -> Result<(), String> {
-    use medulla_work_types::{
+    use medulla_work_types_orchestration::{
         native_control::NativeControlSchemaVersion, native_control::MAX_SUBMIT_REF_BYTES,
     };
     if request.schema_version != NativeControlSchemaVersion::V1 {
@@ -51,7 +51,7 @@ pub fn validate_submit_work_item_identity(
 pub fn validate_submit_work_item_refs(
     request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
 ) -> Result<(), String> {
-    use medulla_work_types::{
+    use medulla_work_types_orchestration::{
         native_control::MAX_SUBMIT_DEPENDENCIES, native_control::MAX_SUBMIT_REF_BYTES,
     };
     if request.command_digest.len() != 64
@@ -109,7 +109,7 @@ pub fn resolve_submit_work_item_max_inflight(
 pub fn validate_submit_work_item_provenance_and_metadata(
     request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
 ) -> Result<(), String> {
-    use medulla_work_types::{
+    use medulla_work_types_orchestration::{
         native_control::MAX_SUBMIT_METADATA_BYTES, native_control::MAX_SUBMIT_PROVENANCE_REFS,
         native_control::MAX_SUBMIT_REF_BYTES,
     };
@@ -348,15 +348,17 @@ fn admit_and_identify_submit_work_item(
 /// dependency is open.
 pub fn submit_work_item_status(
     pending_dependencies: usize,
-) -> medulla_work_types::work_item_machine::WorkItemStatus {
-    medulla_work_types::work_item_machine::WorkItemStatus::initial(pending_dependencies as u64)
+) -> medulla_work_types_orchestration::work_item_machine::WorkItemStatus {
+    medulla_work_types_orchestration::work_item_machine::WorkItemStatus::initial(
+        pending_dependencies as u64,
+    )
 }
 
 fn insert_submit_work_item_identity_props(
     props: &mut serde_json::Map<String, serde_json::Value>,
     context_tenant: &str,
     request: &medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
-    status: medulla_work_types::work_item_machine::WorkItemStatus,
+    status: medulla_work_types_orchestration::work_item_machine::WorkItemStatus,
 ) {
     props.insert(
         "node_type".into(),
@@ -540,7 +542,7 @@ pub fn build_submit_work_item_props(
     pending_dependencies: usize,
     command_sequence: u64,
     now_s: f64,
-    status: medulla_work_types::work_item_machine::WorkItemStatus,
+    status: medulla_work_types_orchestration::work_item_machine::WorkItemStatus,
 ) -> Result<serde_json::Map<String, serde_json::Value>, String> {
     let mut props = serde_json::Map::new();
     insert_submit_work_item_identity_props(&mut props, context_tenant, request, status);
@@ -756,7 +758,8 @@ pub fn build_submit_work_item_result(
             .map(|(dependency, _)| dependency.clone()),
     );
     medulla_work_types_orchestration::native_control::SubmitWorkItemResult {
-        schema_version: medulla_work_types_orchestration::native_control::NativeControlSchemaVersion::V1,
+        schema_version:
+            medulla_work_types_orchestration::native_control::NativeControlSchemaVersion::V1,
         work_item_id,
         status: submit_work_item_status(pending_dependencies),
         created: true,
@@ -871,7 +874,7 @@ pub fn apply_submit_work_items_rows<'txn, 'crypto>(
         outbox_id,
         admitted_actor,
     } = scope;
-    use medulla_work_types::{
+    use medulla_work_types_orchestration::{
         native_control::NativeControlSchemaVersion, native_control::MAX_SUBMIT_BATCH,
         native_control::MAX_SUBMIT_BATCH_CHANGED_IDS,
     };
@@ -917,13 +920,15 @@ pub fn apply_submit_work_items_rows<'txn, 'crypto>(
         changed.extend(result.changed_work_item_ids.clone());
         results.push(result);
     }
-    Ok(medulla_work_types_orchestration::native_control::SubmitWorkItemsResult {
-        schema_version: NativeControlSchemaVersion::V1,
-        results,
-        replayed: false,
-        outbox_id: outbox_id.to_string(),
-        changed_work_item_ids: changed,
-    })
+    Ok(
+        medulla_work_types_orchestration::native_control::SubmitWorkItemsResult {
+            schema_version: NativeControlSchemaVersion::V1,
+            results,
+            replayed: false,
+            outbox_id: outbox_id.to_string(),
+            changed_work_item_ids: changed,
+        },
+    )
 }
 
 fn validate_batch_child(
@@ -969,13 +974,13 @@ mod tests {
     use crate::redb_store::work_item::test_shard::{
         apply, open, run_request, submit_run_rows, with_write, GRAPH,
     };
-    use medulla_protocol_types::protocol::{Method};
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_result_types::epistemic_operations::{
         ClaimWorkItemRequest, ClaimWorkItemRequestSchemaVersion, ClaimWorkItemResult,
     };
-    use medulla_work_types_orchestration::native_control::SubmitWorkItemResult;
     use medulla_work_types::work_item_kind::WorkItemKind;
+    use medulla_work_types_orchestration::native_control::SubmitWorkItemResult;
 
     fn request_of(
         kind: &str,

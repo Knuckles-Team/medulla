@@ -11,10 +11,10 @@ use std::collections::BTreeSet;
 
 use openraft::async_runtime::watch::WatchReceiver;
 
+use super::{GroupId, MedullaRaft, MultiRaft, NodeId};
 use medulla_raft_membership::raft::membership_shrink::{
     MembershipShrinkEvidence, MembershipShrinkJournal, MembershipShrinkPhase,
 };
-use super::{GroupId, MedullaRaft, MultiRaft, NodeId};
 
 impl MultiRaft {
     /// Remove one voter only through the durable drain/safety state machine.

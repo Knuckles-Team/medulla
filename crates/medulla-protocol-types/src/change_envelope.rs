@@ -14,8 +14,8 @@ use crate::mutation_batch::MutationBatch;
 // envelope aggregate, its validation, drafts and material class stay and reach
 // the leaves through the dependency edge.
 use medulla_protocol_types_result_contract::change_envelope::{
-    BlobReference, ChangeCursor, ContentVersion, CursorPosition, EvidenceRecord, FeatureRecord,
-    LineageRecord, MaterialOperation, PolicyRecord, PrivacyAttestation, compare_cursor_positions,
+    BlobReference, ChangeCursor, ContentVersion, ContentVersionPosition, CursorPosition,
+    EvidenceRecord, FeatureRecord, LineageRecord, PolicyRecord, PrivacyAttestation,
 };
 use medulla_protocol_types_result_contract::error_registry;
 
@@ -84,35 +84,6 @@ pub fn supersession_methods(
     ])
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub enum ContentVersionPosition {
-    Sequence(u64),
-    TimestampMillis(i64),
-    Opaque { version_type: String, value: String },
-}
-
-impl ContentVersionPosition {
-    pub fn advances(&self, previous: &Self) -> bool {
-        match (self, previous) {
-            (Self::Sequence(next), Self::Sequence(prior)) => next > prior,
-            (Self::TimestampMillis(next), Self::TimestampMillis(prior)) => next > prior,
-            (
-                Self::Opaque {
-                    version_type: next_type,
-                    value: next,
-                },
-                Self::Opaque {
-                    version_type: prior_type,
-                    value: prior,
-                },
-            ) => next_type == prior_type && !next.is_empty() && next != prior,
-            _ => false,
-        }
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct ChangeEnvelope {
@@ -160,9 +131,8 @@ impl ChangeEnvelope {
     /// the served path never reduces it to an unclassified `INTERNAL`
     /// (spec: MEDULLA-DURABLE-KERNEL-R043.8).
     pub fn validate(&self) -> Result<(), String> {
-        validation::validate_change_envelope(self).map_err(|refusal| {
-            error_registry::classify_refusal("INVALID_ARGUMENT", "", &refusal)
-        })
+        validation::validate_change_envelope(self)
+            .map_err(|refusal| error_registry::classify_refusal("INVALID_ARGUMENT", "", &refusal))
     }
 }
 
@@ -586,8 +556,9 @@ fn validate_harness_component_write(
     if !medulla_work_types_orchestration::orchestration::is_harness_component_write(&props) {
         return Ok(());
     }
-    let refuse = |refusal: medulla_work_types_orchestration::orchestration::HarnessComponentRefusal,
-                  detail: String| { format!("{}: {}", refusal.code(), detail) };
+    let refuse =
+        |refusal: medulla_work_types_orchestration::orchestration::HarnessComponentRefusal,
+         detail: String| { format!("{}: {}", refusal.code(), detail) };
     let record = medulla_work_types_orchestration::orchestration::decode_component_write(&props)
         .map_err(|refusal| refuse(refusal, "harness component version record".to_string()))?;
     if record.node_id() != node_id {
@@ -727,6 +698,10 @@ pub struct ChangeEnvelopeRecord {
 mod tests {
     use super::*;
     use crate::protocol_fixtures::change_envelope::minimal_envelope;
+    // Items moved to the result-contract child with the code; tests re-point there.
+    use medulla_protocol_types_result_contract::change_envelope::{
+        compare_cursor_positions, MaterialOperation,
+    };
 
     #[test]
     fn cursor_never_lexically_orders_opaque_values() {
@@ -765,7 +740,9 @@ mod tests {
     fn reseal(envelope: &mut ChangeEnvelope) {
         envelope
             .mutation
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("a fixture batch reseals its envelope over its final body");
     }
 

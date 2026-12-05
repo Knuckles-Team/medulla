@@ -588,7 +588,10 @@ impl PlacementCatalog {
     /// an absent recovery record.
     pub async fn membership_shrink_journals(
         &self,
-    ) -> Result<Vec<medulla_raft_membership::raft::membership_shrink::MembershipShrinkJournal>, String> {
+    ) -> Result<
+        Vec<medulla_raft_membership::raft::membership_shrink::MembershipShrinkJournal>,
+        String,
+    > {
         let core = {
             let state = self.state.read().await;
             state
@@ -622,7 +625,10 @@ impl PlacementCatalog {
     pub async fn membership_shrink_journal(
         &self,
         operation_id: &str,
-    ) -> Result<Option<medulla_raft_membership::raft::membership_shrink::MembershipShrinkJournal>, String> {
+    ) -> Result<
+        Option<medulla_raft_membership::raft::membership_shrink::MembershipShrinkJournal>,
+        String,
+    > {
         if operation_id.len() != 64 || !operation_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Ok(None);
         }

@@ -36,7 +36,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use medulla_agent_types::agent_component::{AgentComponentKind, ComponentDependency};
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
-use medulla_agent_types::agent_template::validate_definition_texts;
+use medulla_agent_types::validate_definition_texts;
 
 mod edges;
 mod nodes;

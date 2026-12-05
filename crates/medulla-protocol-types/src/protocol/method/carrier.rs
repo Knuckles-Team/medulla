@@ -161,7 +161,8 @@ pub(crate) mod tests {
 
     #[test]
     fn host_start_cannot_be_hidden_inside_a_generic_carrier() {
-        let request = medulla_work_types_orchestration::host_start::fixtures::host_start_request("t");
+        let request =
+            medulla_work_types_orchestration::host_start::fixtures::host_start_request("t");
         let host = from_json(serde_json::json!({
             "method": "IssueHostStartGrant", "params": {"request": request}
         }));
@@ -244,12 +245,16 @@ pub(crate) mod tests {
 
     #[test]
     fn carriers_refuse_internal_and_native_kernel_methods_and_pass_graph_writes() {
-        assert!(medulla_protocol_types_result_contract::error_registry::declared_error_code(
-            ENGINE_INTERNAL_CODE
-        ));
-        assert!(medulla_protocol_types_result_contract::error_registry::declared_error_code(
-            CARRIER_REFUSAL_CODE
-        ));
+        assert!(
+            medulla_protocol_types_result_contract::error_registry::declared_error_code(
+                ENGINE_INTERNAL_CODE
+            )
+        );
+        assert!(
+            medulla_protocol_types_result_contract::error_registry::declared_error_code(
+                CARRIER_REFUSAL_CODE
+            )
+        );
         assert!(!policy_store().is_wire_callable());
         assert_eq!(
             policy_store().carrier_refusal(),

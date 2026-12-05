@@ -41,8 +41,33 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::agent_component::{AgentComponentKind, ComponentDependency};
 use crate::agent_library::{AgentLibraryEntryDraft, AgentLibraryLifecycle};
-use medulla_types_contract::refusal_code::RefusalCode;
 use medulla_types::tenant_cursor::CursorFamily;
+use medulla_types_contract::refusal_code::RefusalCode;
+
+/// Validate the text header every agent-hierarchy definition carries -- its id,
+/// version, tenant, actor scope and purpose, in that order -- with the calling
+/// layer's own text validator, so each refuses in its own words. A macro so each
+/// field name is `stringify!`d from the field it reads and the two cannot drift.
+///
+/// `#[macro_export]`: the agent-graph crate validates its own drafts with this
+/// same macro, so the definition header cannot drift between layers. It is
+/// defined here, above every use, because a `macro_rules!` macro is only in
+/// textual scope from its definition onward.
+#[macro_export]
+macro_rules! validate_definition_texts {
+    ($draft:expr, $id:ident, $validate_text:path) => {{
+        let draft = $draft;
+        [
+            (stringify!($id), &draft.$id),
+            (stringify!(version), &draft.version),
+            (stringify!(tenant_id), &draft.tenant_id),
+            (stringify!(actor_scope), &draft.actor_scope),
+            (stringify!(purpose_id), &draft.purpose_id),
+        ]
+        .into_iter()
+        .try_for_each(|(field, value)| $validate_text(field, value))
+    }};
+}
 
 /// An instantiate binding would give the instance more than its template
 /// allows: a parameter the template does not declare, a component of another
@@ -623,26 +648,6 @@ fn validate_text(field: &str, value: &str) -> Result<(), String> {
     }
     Ok(())
 }
-
-/// Validate the text header every agent-hierarchy definition carries -- its id,
-/// version, tenant, actor scope and purpose, in that order -- with the calling
-/// layer's own text validator, so each refuses in its own words. A macro so each
-/// field name is `stringify!`d from the field it reads and the two cannot drift.
-macro_rules! validate_definition_texts {
-    ($draft:expr, $id:ident, $validate_text:path) => {{
-        let draft = $draft;
-        [
-            (stringify!($id), &draft.$id),
-            (stringify!(version), &draft.version),
-            (stringify!(tenant_id), &draft.tenant_id),
-            (stringify!(actor_scope), &draft.actor_scope),
-            (stringify!(purpose_id), &draft.purpose_id),
-        ]
-        .into_iter()
-        .try_for_each(|(field, value)| $validate_text(field, value))
-    }};
-}
-pub use validate_definition_texts;
 
 /// Which durable mutation a template operation performs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

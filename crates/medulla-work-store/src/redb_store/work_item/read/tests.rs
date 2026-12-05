@@ -193,7 +193,7 @@ fn an_outcome_read_returns_only_digest_verified_provenance_of_the_tenants_item()
 // spec: MEDULLA-DURABLE-KERNEL-R028.2
 #[test]
 fn event_bindings_cannot_be_forged_and_missing_bound_event_is_not_legacy() {
-    use medulla_work_types::{
+    use medulla_work_types_orchestration::{
         work_item_read::WORK_ITEM_EVENT_BATCH, work_item_read::WORK_ITEM_EVENT_DIGEST,
     };
     let temp = open("terminal-binding-refusal");
@@ -234,7 +234,7 @@ fn event_bindings_cannot_be_forged_and_missing_bound_event_is_not_legacy() {
 // spec: MEDULLA-DURABLE-KERNEL-R028.2
 #[test]
 fn a_bound_event_read_refuses_a_committed_batch_without_its_event() {
-    use medulla_work_types::{
+    use medulla_work_types_orchestration::{
         work_item_read::WORK_ITEM_EVENT_BATCH, work_item_read::WORK_ITEM_EVENT_DIGEST,
     };
     let temp = open("empty-terminal-event");
@@ -361,8 +361,8 @@ fn a_generic_write_cannot_forge_the_outcome_digest_of_a_bound_item() {
 /// One item driven through submit, claim, two renewals and a terminal commit.
 fn drive_one_item(shard: &Shard) -> String {
     use super::super::test_shard::{apply, run_request, submit_run_rows, with_write};
-    use medulla_protocol_types::protocol::{Method};
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_result_types::epistemic_operations::{
         ClaimWorkItemRequest, ClaimWorkItemRequestSchemaVersion, ClaimWorkItemResult,
     };

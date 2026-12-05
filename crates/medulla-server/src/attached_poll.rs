@@ -21,13 +21,18 @@ use std::time::Duration;
 use medulla_durable::change_envelope::ChangeEnvelope as CaptureEnvelope;
 use medulla_durable::idempotent_consumer::ConsumerCheckpoint;
 use medulla_plan_uql::sqlite_capture::poll_watermark;
-use medulla_protocol_types::change_envelope::{ChangeEnvelopeDraft, ChangeMutationDraft, ContentVersionPosition, MaterialClass, CHANGE_ENVELOPE_VERSION};
-use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, ContentVersion, CursorPosition, MaterialOperation, PolicyRecord, PrivacyAttestation};
+use medulla_protocol_types::change_envelope::{
+    ChangeEnvelopeDraft, ChangeMutationDraft, MaterialClass, CHANGE_ENVELOPE_VERSION,
+};
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::change_envelope::{
+    ChangeCursor, ContentVersion, ContentVersionPosition, CursorPosition, MaterialOperation,
+    PolicyRecord, PrivacyAttestation,
+};
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_ops::api::query_txn::foreign_catalog::SqliteCaptureSource;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
 use sha2::{Digest, Sha256};

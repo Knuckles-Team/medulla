@@ -7,7 +7,7 @@
 //! digest of the page before it, so no single decode is unbounded and a missing,
 //! duplicate, reordered or altered page is detected from the chain alone.
 
-use medulla_types::{contract::BoundedVec, contract::Digest256};
+use medulla_types_contract::{contract::BoundedVec, contract::Digest256};
 use serde::{Deserialize, Serialize};
 
 use super::index::PackEntry;

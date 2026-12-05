@@ -77,7 +77,8 @@ fn fenced_metadata_cas_uses_mutation_time_and_preserves_refused_rows() {
             )
         })
         .unwrap();
-        let medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) = payload else {
+        let medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) = payload
+        else {
             panic!("expected MessagePack metadata CAS result")
         };
         let result: CasWorkItemMetadataResult = rmp_serde::from_slice(&bytes).unwrap();

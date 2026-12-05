@@ -7,7 +7,7 @@ use medulla_mutation_types::{
     capacity_throttle::CapacityThrottle, capacity_throttle::CapacityThrottlePolicy,
     capacity_throttle::ErrorBudgetSample, capacity_throttle::ThrottleAction,
 };
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     native_control::CapacityCellUpdateRequest, native_control::CapacityStatusRequest,
     native_control::CapacityThrottleRequest, native_control::CapacityThrottleResult,
     native_control::NativeControlSchemaVersion,

@@ -9,7 +9,7 @@
 
 use medulla_protocol_types_result_contract::result_contract::coordination::IssueControlLease;
 use medulla_protocol_types_result_contract::result_contract::coordination::TransitionControlLease;
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     control_lease::is_tenant_control_lease, control_lease::validate_control_lease_get,
     control_lease::ControlLeaseIssueOutcome, control_lease::ControlLeaseIssued,
     control_lease::ControlLeasePage, control_lease::ControlLeaseTarget,
@@ -86,13 +86,13 @@ pub fn apply_issue_control_lease_row(
 ) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     request.validate()?;
     if load_row(nodes, graph, &request.lease_id, crypto)?.is_some() {
-        return medulla_protocol_types_result_contract::support_04::ResultPayload::of::<IssueControlLease>(
-            ControlLeaseIssued {
-                outcome: ControlLeaseIssueOutcome::Collision,
-                lease: None,
-                changed_work_item_ids: Vec::new(),
-            },
-        )
+        return medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
+            IssueControlLease,
+        >(ControlLeaseIssued {
+            outcome: ControlLeaseIssueOutcome::Collision,
+            lease: None,
+            changed_work_item_ids: Vec::new(),
+        })
         .map(Some);
     }
     let mut row = request.row();
@@ -110,11 +110,13 @@ pub fn apply_issue_control_lease_row(
     )?;
     let mut changed = pending_call::write_pair(graph, pair, nodes, transitions, crypto)?;
     changed.push(request.lease_id.clone());
-    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<IssueControlLease>(ControlLeaseIssued {
-        outcome: ControlLeaseIssueOutcome::Issued,
-        lease: Some(ControlLeaseView::from_row(&request.lease_id, &row)?),
-        changed_work_item_ids: changed,
-    })
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<IssueControlLease>(
+        ControlLeaseIssued {
+            outcome: ControlLeaseIssueOutcome::Issued,
+            lease: Some(ControlLeaseView::from_row(&request.lease_id, &row)?),
+            changed_work_item_ids: changed,
+        },
+    )
     .map(Some)
 }
 
@@ -161,7 +163,8 @@ pub fn apply_transition_control_lease_row(
     // Two-person approval is proven from the record: an approval is consumed only with the
     // verified decider the engine stamped, and the lease keeps it for every consumer.
     if request.to == ControlLeaseTarget::Consumed
-        && current.kind == medulla_work_types_orchestration::control_lease::ACTION_APPROVAL_LEASE_KIND
+        && current.kind
+            == medulla_work_types_orchestration::control_lease::ACTION_APPROVAL_LEASE_KIND
         && request.decided_by.is_empty()
     {
         return Err("ACCESS_DENIED: deciding an approval requires a verified decider".into());

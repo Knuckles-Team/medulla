@@ -63,6 +63,35 @@ pub struct ChangeCursor {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub enum ContentVersionPosition {
+    Sequence(u64),
+    TimestampMillis(i64),
+    Opaque { version_type: String, value: String },
+}
+
+impl ContentVersionPosition {
+    pub fn advances(&self, previous: &Self) -> bool {
+        match (self, previous) {
+            (Self::Sequence(next), Self::Sequence(prior)) => next > prior,
+            (Self::TimestampMillis(next), Self::TimestampMillis(prior)) => next > prior,
+            (
+                Self::Opaque {
+                    version_type: next_type,
+                    value: next,
+                },
+                Self::Opaque {
+                    version_type: prior_type,
+                    value: prior,
+                },
+            ) => next_type == prior_type && !next.is_empty() && next != prior,
+            _ => false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct ContentVersion {
     pub object_id: String,
@@ -175,4 +204,3 @@ pub fn compare_cursor_positions(left: &CursorPosition, right: &CursorPosition) -
         _ => None,
     }
 }
-

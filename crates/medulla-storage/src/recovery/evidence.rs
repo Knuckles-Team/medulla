@@ -12,9 +12,8 @@ use crate::physical::manifest::OwnerManifest;
 use medulla_storage_recovery::physical::read_only::ReadOnlyStore;
 use crate::physical::root::PhysicalStore;
 use crate::recovery::validate::validate_recovery_content;
-use medulla_storage_recovery::tables::{
-    visit_ledger_content_tables, visit_ledger_tables, OWNER_MANIFEST, SCOPE_BINDINGS,
-};
+use medulla_storage_recovery::tables::{OWNER_MANIFEST, SCOPE_BINDINGS};
+use medulla_storage_recovery::{visit_ledger_content_tables, visit_ledger_tables};
 use crate::StorageKernel;
 use redb::{
     Key, ReadTransaction, ReadableDatabase, ReadableTable, TableDefinition, TableHandle, Value,

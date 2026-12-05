@@ -1,7 +1,8 @@
 //! One valid, validating `ChangeEnvelope`, shared by the envelope's own
 //! strictness tests and the method-body vectors.
 
-use crate::change_envelope::{ChangeEnvelope, ContentVersionPosition, CHANGE_ENVELOPE_VERSION};
+use crate::change_envelope::{ChangeEnvelope, CHANGE_ENVELOPE_VERSION};
+use medulla_protocol_types_result_contract::change_envelope::ContentVersionPosition;
 // MEDULLA-CONTRACT-R076.3 row 8: the leaf items moved down with the result
 // contract; the fixtures stay and reach them through the dependency edge.
 use medulla_protocol_types_result_contract::change_envelope::{
@@ -11,14 +12,17 @@ use medulla_protocol_types_result_contract::change_envelope::{
 /// The compiled-batch operation every fixture envelope carries: the batch
 /// method with fixed schema and payload digests.
 pub fn compiled_batch_operation() -> crate::mutation_batch::CompiledOperation {
-    let method =
-        medulla_types_contract::contract::MethodId::new(crate::mutation_batch::BATCH_COMPILED_METHODS)
-            .unwrap();
+    let method = medulla_types_contract::contract::MethodId::new(
+        crate::mutation_batch::BATCH_COMPILED_METHODS,
+    )
+    .unwrap();
     crate::mutation_batch::CompiledOperation {
         method_schema_id: crate::mutation_batch::method_schema_id(&method).unwrap(),
         method,
         method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]),
-        canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes([2_u8; 32]),
+        canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
+            [2_u8; 32],
+        ),
     }
 }
 
@@ -77,7 +81,9 @@ pub fn minimal_envelope() -> ChangeEnvelope {
         created_at_ms: 0,
     };
     mutation
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("a fixture batch reseals");
     ChangeEnvelope {
         schema_version: CHANGE_ENVELOPE_VERSION,

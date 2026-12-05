@@ -30,7 +30,7 @@ use medulla_storage::{
 use medulla_types_contract::transition_refused::{
     MachineEvent, MachineState, TransitionRefusalReason, TransitionRefused,
 };
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     native_control::CapacityAcquireRequest, native_control::CapacityAcquireResult,
     native_control::CapacityAvailability, native_control::CapacityCellUpdateRequest,
     native_control::CapacityCellUpdateResult, native_control::CapacityDecision,

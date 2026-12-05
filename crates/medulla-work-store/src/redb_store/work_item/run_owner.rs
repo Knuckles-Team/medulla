@@ -76,7 +76,7 @@ pub fn read_admission(
     crypto: DurableCrypto<'_>,
 ) -> Result<Option<medulla_work_types_orchestration::work_item_read::RunWorkItemView>, String> {
     use medulla_work_types_orchestration::native_control::SubmitWorkItemRequest;
-    use medulla_work_types::{
+    use medulla_work_types_orchestration::{
         work_item_read::validate_work_item_get, work_item_read::RunWorkItemView,
         work_item_read::WorkItemView,
     };
@@ -262,7 +262,8 @@ pub fn completion_from_snapshot(
     tenant: &str,
     run_id: &str,
     id: &str,
-) -> Result<Option<medulla_work_types_orchestration::run_completion::CommittedRunCompletion>, String> {
+) -> Result<Option<medulla_work_types_orchestration::run_completion::CommittedRunCompletion>, String>
+{
     Ok(
         match (
             row.get(medulla_work_types_orchestration::run_completion::RUN_COMPLETION_BATCH),

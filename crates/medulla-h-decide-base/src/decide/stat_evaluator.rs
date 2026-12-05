@@ -17,10 +17,10 @@
 //! * every evaluation admitted through a grant is audited.
 
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_decision_types::{
+use medulla_decision_types_decision_fixtures::{
     decision::statistical::log::DecisionLogEntry, decision::statistical::log::NamedEvaluator,
 };
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     control_lease::ControlLeaseStatus, control_lease::ControlLeaseView,
     control_lease::IssueControlLeaseRequest, control_lease::DECISION_EVALUATION_LEASE_KIND,
 };

@@ -40,7 +40,9 @@ fn state(shard: &Shard, run: &str, status: &str) {
             row.insert("status".into(), status.into());
             // Deliberately reverse wall-clock order: it must not decide continuity.
             row.insert("updated_at".into(), 0.into());
-            if medulla_work_types_orchestration::work_item_read::WorkItemStatus::from_stored(status).is_none() {
+            if medulla_work_types_orchestration::work_item_read::WorkItemStatus::from_stored(status)
+                .is_none()
+            {
                 // The writer refuses a status no lifecycle state names, so a damaged row is
                 // stored raw: admission must still fail closed on it.
                 let bytes = rmp_serde::to_vec_named(&row).map_err(|e| e.to_string())?;

@@ -10,7 +10,7 @@ use medulla_store::redb_store::enrichment_budget::RepositoryEnrichmentPolicyRevi
 use medulla_store::redb_store::enrichment_top_up::EnrichmentTopUpTransition;
 use medulla_store::redb_store::enrichment_top_up::CONSUMER;
 use medulla_store::redb_store::enrichment_top_up::TOPIC;
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     native_control::EnrichmentBudgetCheckpoint, native_control::EnrichmentBudgetPark,
 };
 

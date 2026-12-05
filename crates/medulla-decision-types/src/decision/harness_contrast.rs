@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use medulla_types_contract::closed_error_codes;
 use medulla_types_contract::contract::BoundedVec;
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     orchestration::improvement::AdoptedHarness, orchestration::improvement::HarnessContrast,
 };
 use {
@@ -321,8 +321,10 @@ pub struct ContrastEvidence<'a> {
     /// The component versions the graph holds, by node id.
     pub held_versions: &'a BTreeSet<String>,
     /// The stored probe runs, by trace id.
-    pub probe_runs:
-        &'a BTreeMap<String, medulla_work_types_orchestration::orchestration::improvement::HarnessProbeRun>,
+    pub probe_runs: &'a BTreeMap<
+        String,
+        medulla_work_types_orchestration::orchestration::improvement::HarnessProbeRun,
+    >,
     /// The stored contrasts, by node id.
     pub stored_contrasts: &'a BTreeMap<String, HarnessContrast>,
 }

@@ -21,4 +21,5 @@ pub mod ontology;
 pub mod participant_memory;
 /// Decision-fixtures decision module: the two admin jobs, knob families,
 /// context bundles, replays and statistical outcome records.
+#[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
 pub mod decision;

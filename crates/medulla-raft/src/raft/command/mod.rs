@@ -217,7 +217,10 @@ impl ReplicatedMutation {
     pub fn open_enrichment_park(
         &self,
         server_secret: &str,
-    ) -> Result<Option<medulla_work_types_orchestration::native_control::EnrichmentBudgetPark>, String> {
+    ) -> Result<
+        Option<medulla_work_types_orchestration::native_control::EnrichmentBudgetPark>,
+        String,
+    > {
         match self {
             Self::Native {
                 command: NativeMutationCommand::EnrichmentPark { sealed_park },

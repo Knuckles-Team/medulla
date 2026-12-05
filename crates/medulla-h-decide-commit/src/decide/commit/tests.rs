@@ -18,7 +18,7 @@ use medulla_decision_types::decision::request::DecisionCommitRequest;
 use medulla_decision_types::decision::request::DecisionCommitResult;
 use medulla_mutation_types::{capacity_lease::CapacityCell, capacity_lease::CapacityResourceClass};
 use medulla_types_contract::contract::BoundedVec;
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     native_control::CapacityCellUpdateRequest, native_control::CapacityStatusRequest,
     native_control::NativeControlSchemaVersion,
 };
@@ -38,8 +38,8 @@ use medulla_persistence_records::decision_record::tests::TENANT;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 pub(in crate::decide) fn topology_assembly(
     store: &AgentLibraryStore,
@@ -80,17 +80,19 @@ pub(in crate::decide) fn topology_assembly(
     draft.synthesis_evidence = None;
     draft.topology = Some(topology);
     let entry = store
-        .publish_graph(medulla_agent_types_agent_graph::agent_graph::AgentGraphPublishRequest {
-            context: medulla_persistence_records::agent_fixtures::mutation_context(
-                store,
-                TENANT,
-                "topology-template",
-                200,
-                0,
-                "agent-graph:publish",
-            ),
-            graph: draft,
-        })
+        .publish_graph(
+            medulla_agent_types_agent_graph::agent_graph::AgentGraphPublishRequest {
+                context: medulla_persistence_records::agent_fixtures::mutation_context(
+                    store,
+                    TENANT,
+                    "topology-template",
+                    200,
+                    0,
+                    "agent-graph:publish",
+                ),
+                graph: draft,
+            },
+        )
         .expect("the topology template publishes")
         .result
         .graph;

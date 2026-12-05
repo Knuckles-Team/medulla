@@ -14,7 +14,7 @@ use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_result_types::epistemic_operations::RequestContext;
 #[cfg(feature = "blob")]
 use medulla_work_types_orchestration::native_control::EnrichmentBudgetPark;
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     native_control::EnrichmentBudgetCheckpoint as DurableBudgetCheckpoint,
     native_control::EnrichmentBudgetReservation, native_control::NativeControlSchemaVersion,
     native_control::SubmitWorkItemsRequest, native_control::MAX_SUBMIT_BATCH,
