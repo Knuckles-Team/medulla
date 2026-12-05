@@ -4,7 +4,7 @@
 
 use crate::common;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use medulla_rdf::mapping::parse_turtle;
 use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
@@ -52,12 +52,35 @@ fn subject(triple: &Triple) -> Option<String> {
     }
 }
 
-/// The triples of a set of documents.
-struct Doc(Vec<Triple>);
+/// The triples of a set of documents, indexed by subject and by IRI object so a lookup
+/// costs the matching triples, not the whole document.
+struct Doc {
+    triples: Vec<Triple>,
+    by_subject: HashMap<String, Vec<usize>>,
+    by_object: HashMap<String, Vec<usize>>,
+}
 
 impl Doc {
+    fn new(triples: Vec<Triple>) -> Self {
+        let mut by_subject: HashMap<String, Vec<usize>> = HashMap::new();
+        let mut by_object: HashMap<String, Vec<usize>> = HashMap::new();
+        for (at, triple) in triples.iter().enumerate() {
+            if let Some(s) = subject(triple) {
+                by_subject.entry(s).or_default().push(at);
+            }
+            if let Some(o) = iri(&triple.object) {
+                by_object.entry(o).or_default().push(at);
+            }
+        }
+        Self {
+            triples,
+            by_subject,
+            by_object,
+        }
+    }
+
     fn of(documents: &[&str]) -> Self {
-        Self(
+        Self::new(
             documents
                 .iter()
                 .flat_map(|document| parse_turtle(document).expect("the document parses"))
@@ -65,28 +88,34 @@ impl Doc {
         )
     }
 
+    /// The triples of subject `s` and predicate `p`, in document order.
+    fn about<'a>(&'a self, s: &str, p: &'a str) -> impl Iterator<Item = &'a Triple> {
+        self.by_subject
+            .get(s)
+            .into_iter()
+            .flatten()
+            .map(|&at| &self.triples[at])
+            .filter(move |t| t.predicate.as_str() == p)
+    }
+
     fn objects(&self, s: &str, p: &str) -> Vec<String> {
-        self.0
-            .iter()
-            .filter(|t| subject(t).as_deref() == Some(s) && t.predicate.as_str() == p)
-            .filter_map(|t| iri(&t.object))
-            .collect()
+        self.about(s, p).filter_map(|t| iri(&t.object)).collect()
     }
 
     fn literal(&self, s: &str, p: &str) -> Option<String> {
-        self.0
-            .iter()
-            .filter(|t| subject(t).as_deref() == Some(s) && t.predicate.as_str() == p)
-            .find_map(|t| match &t.object {
-                Term::Literal(literal) => Some(literal.value().to_string()),
-                _ => None,
-            })
+        self.about(s, p).find_map(|t| match &t.object {
+            Term::Literal(literal) => Some(literal.value().to_string()),
+            _ => None,
+        })
     }
 
     fn subjects(&self, p: &str, o: &str) -> Vec<String> {
-        self.0
-            .iter()
-            .filter(|t| t.predicate.as_str() == p && iri(&t.object).as_deref() == Some(o))
+        self.by_object
+            .get(o)
+            .into_iter()
+            .flatten()
+            .map(|&at| &self.triples[at])
+            .filter(|t| t.predicate.as_str() == p)
             .filter_map(subject)
             .collect()
     }
@@ -271,15 +300,16 @@ fn pack_machine_conformance(document: &str, with: &Doc) -> Result<usize, String>
     if machines.is_empty() {
         return Ok(0);
     }
-    if own.0.iter().any(|t| t.predicate.as_str() == OWL_IMPORTS) {
+    if own.triples.iter().any(|t| t.predicate.as_str() == OWL_IMPORTS) {
         return Err("a pack machine file uses owl:imports".into());
     }
-    let combined = Doc(with
-        .0
-        .iter()
-        .cloned()
-        .chain(own.0.iter().cloned())
-        .collect());
+    let combined = Doc::new(
+        with.triples
+            .iter()
+            .cloned()
+            .chain(own.triples.iter().cloned())
+            .collect(),
+    );
     for machine in &machines {
         let states = combined.objects(machine, &kg("hasState"));
         if states.is_empty() {

@@ -5,6 +5,7 @@
 //! stewardship row rule for the assets a principal owns or stewards. A steward who sees a node
 //! only by that widening may write only the approval fields.
 
+#[cfg(feature = "security")]
 use super::steward_rows::{stewarded_assets, writes_only_approval_fields};
 use super::IsolationLayer;
 
@@ -51,8 +52,6 @@ impl IsolationLayer {
                 stored,
                 shape,
                 assignments,
-                stewarded_assets,
-                writes_only_approval_fields,
             );
             true
         }

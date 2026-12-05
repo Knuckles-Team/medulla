@@ -11,6 +11,9 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T005 [P] [US1] MEDULLA-FEDERATED-QUERY-R007 Semantic-index reconciliation tombstones only on a complete proof
 - [ ] T006 [P] [US1] MEDULLA-FEDERATED-QUERY-R009 Durable user-managed graph-index lifecycle
 - [ ] T007 [P] [US1] MEDULLA-FEDERATED-QUERY-R010 Tableau reasoning stays bounded on the shipped core schema
+- [ ] T560 [P] [US1] MEDULLA-FEDERATED-QUERY-R010.1 An instance decision reasons over the locality module of its input
+- [ ] T561 [P] [US1] MEDULLA-FEDERATED-QUERY-R010.2 An interactive reasoning call over a small input answers in under one second
+- [ ] T562 [P] [US1] MEDULLA-FEDERATED-QUERY-R010.3 A piece decision of the ABox is computed once per process and reused by later calls
 - [ ] T008 [P] [US1] MEDULLA-FEDERATED-QUERY-R011 EL+/RL reasoning is sound against the shipped ontology corpus
 - [ ] T009 [P] [US1] MEDULLA-FEDERATED-QUERY-R012 Tableau honors AllDisjointClasses and core disjointness facts
 - [ ] T010 [P] [US1] MEDULLA-FEDERATED-QUERY-R013 Foreign-source resolution is scoped to the owning principal

@@ -52,10 +52,6 @@ env:
   # fetches only the crates a lockfile names (two runs in a row failed on 30 s timeouts).
   CARGO_HTTP_TIMEOUT: "120"
   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
-  # Run 47544332807 stalled 120 s with 0 bytes on the sparse index although plain curl from the
-  # same runner pods answers in 2 s: one HTTP/2 connection multiplexing every index request is
-  # what hangs, so cargo opens a connection per request instead.
-  CARGO_HTTP_MULTIPLEXING: "false"
   RUST_BACKTRACE: 1
   PYTHONDONTWRITEBYTECODE: "1"
   # Hosted runners have 4 vCPU / 16 GB. About 80% of a cold facade build is
@@ -2068,8 +2064,20 @@ jobs:
         run: |
           set -euo pipefail
           if command -v pg_dump >/dev/null 2>&1 && command -v pg_restore >/dev/null 2>&1; then exit 0; fi
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends postgresql-client
+          # The runners grant no root: fetch the pinned client packages and unpack them into
+          # the job's temp directory, then put thin launchers on PATH.
+          version=16
+          root="${RUNNER_TEMP}/pgclient"
+          mkdir -p "${root}/debs" "${root}/bin"
+          (cd "${root}/debs" && apt-get download "postgresql-client-${version}" libpq5)
+          for deb in "${root}"/debs/*.deb; do dpkg -x "${deb}" "${root}/root"; done
+          real="${root}/root/usr/lib/postgresql/${version}/bin"
+          for tool in pg_dump pg_restore; do
+            printf '#!/bin/sh\nLD_LIBRARY_PATH="%s${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" exec "%s/%s" "$@"\n' \
+              "${root}/root/usr/lib/x86_64-linux-gnu" "${real}" "${tool}" > "${root}/bin/${tool}"
+            chmod +x "${root}/bin/${tool}"
+          done
+          echo "${root}/bin" >> "${GITHUB_PATH}"
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         if: runner.environment != 'self-hosted'
         with:

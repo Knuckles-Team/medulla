@@ -28,13 +28,13 @@ pub mod enrichment_top_up;
 pub mod store_prelude;
 #[cfg(any(test, feature = "test-support"))]
 use medulla_mutation_types::mutation_scope::MUTATION_BATCH_VERSION;
-#[cfg(any(test, feature = "test-support", feature = "security"))]
+#[cfg(any(test, feature = "test-support"))]
 use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
-#[cfg(any(test, feature = "test-support", feature = "security"))]
+#[cfg(any(test, feature = "test-support"))]
 use medulla_protocol_types::mutation_batch::{
     MutationBatch, MutationOperation, VersionExpectation,
 };
-#[cfg(any(test, feature = "test-support", feature = "security"))]
+#[cfg(any(test, feature = "test-support"))]
 use medulla_protocol_types::protocol::Method;
 
 /// Durable rows are outside the native RPC frame validator and may be supplied

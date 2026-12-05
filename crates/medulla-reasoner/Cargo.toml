@@ -38,6 +38,11 @@ harness = false
 required-features = ["owl"]
 
 [[bench]]
+name = "tableau_latency"
+harness = false
+required-features = ["owl-dl"]
+
+[[bench]]
 name = "rule_fixpoint"
 harness = false
 required-features = ["owl"]
