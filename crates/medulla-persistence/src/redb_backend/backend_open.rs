@@ -28,6 +28,7 @@ fn prepare_one_shard(
     db_path: String,
     thread_name: String,
     options: StoreOpenOptions,
+    crypto: &medulla_kernel::crypto::AtRestConfig,
 ) -> Result<(PreparedShard, String), String> {
     let bytes_on_disk = std::fs::metadata(&db_path).map(|m| m.len()).ok();
     tracing::info!(
@@ -37,7 +38,7 @@ fn prepare_one_shard(
             .unwrap_or_else(|| "new".to_string())
     );
     let started = std::time::Instant::now();
-    let result = ShardWriter::prepare(db_path, options);
+    let result = ShardWriter::prepare(db_path, options, crypto);
     match &result {
         Ok(_) => tracing::info!(
             "redb: shard {i}/{k} open finished in {:?}",
@@ -55,12 +56,14 @@ fn prepare_shards(
     specs: Vec<ShardSpec>,
     k: usize,
     options: StoreOpenOptions,
+    crypto: &medulla_kernel::crypto::AtRestConfig,
 ) -> Vec<Result<(PreparedShard, String), String>> {
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(specs.len());
         for (i, db_path, thread_name) in specs {
-            handles
-                .push(scope.spawn(move || prepare_one_shard(i, k, db_path, thread_name, options)));
+            handles.push(
+                scope.spawn(move || prepare_one_shard(i, k, db_path, thread_name, options, crypto)),
+            );
         }
         let mut results = Vec::with_capacity(handles.len());
         for handle in handles {
@@ -109,9 +112,13 @@ impl Drop for SidecarOpenCleanup {
     }
 }
 
-fn open_sidecars(persist_dir: &str, admin_path: &std::path::Path) -> Result<Sidecars, String> {
+fn open_sidecars(
+    persist_dir: &str,
+    admin_path: &std::path::Path,
+    crypto: &medulla_kernel::crypto::AtRestConfig,
+) -> Result<Sidecars, String> {
     let started = std::time::Instant::now();
-    let admin = open_admin_mutations(admin_path)?;
+    let admin = open_admin_mutations(admin_path, crypto)?;
     let node_info = Arc::new(super::super::node_info_store::NodeInfoStore::open(
         persist_dir,
     )?);
@@ -148,16 +155,35 @@ impl RedbBackend {
     /// existing current on-disk layout. The exclusive per-file redb lock for every
     /// shard is acquired here at open.
     pub fn open(persist_dir: String, capacity: usize) -> Result<Self, String> {
-        Self::open_with_store_options(persist_dir, capacity, StoreOpenOptions::default())
+        let crypto = medulla_kernel::crypto::AtRestConfig::from_env()?;
+        Self::open_with_crypto(persist_dir, capacity, &crypto)
     }
 
-    /// [`Self::open`] with explicit store open options: the served engine passes the
-    /// page-cache bound of the knob `store.redb_cache_bytes` here
-    /// (MEDULLA-DURABLE-KERNEL-R879.6).
+    /// [`Self::open`] under an explicit at-rest encryption posture. The composition that
+    /// starts the engine resolves the key once, from declared config or the secret store, and
+    /// passes it here; the store reads no encryption variable of the process environment.
+    pub fn open_with_crypto(
+        persist_dir: String,
+        capacity: usize,
+        crypto: &medulla_kernel::crypto::AtRestConfig,
+    ) -> Result<Self, String> {
+        Self::open_with_store_options(
+            persist_dir,
+            capacity,
+            StoreOpenOptions::default(),
+            crypto,
+        )
+    }
+
+    /// [`Self::open`] with explicit store open options and an explicit at-rest encryption
+    /// posture: the served engine passes the page-cache bound of the knob
+    /// `store.redb_cache_bytes` (MEDULLA-DURABLE-KERNEL-R879.6) and the posture its composition
+    /// resolved once.
     pub fn open_with_store_options(
         persist_dir: String,
         capacity: usize,
         options: StoreOpenOptions,
+        crypto: &medulla_kernel::crypto::AtRestConfig,
     ) -> Result<Self, String> {
         let backend = Self::open_with_shards_and_config(
             persist_dir.clone(),
@@ -165,6 +191,7 @@ impl RedbBackend {
             resolve_shard_count(),
             RedbGroupCommitConfig::from_env(),
             options,
+            crypto,
         )?;
         Ok(backend.maybe_attach_catalog_from_env(&persist_dir))
     }
@@ -224,12 +251,14 @@ impl RedbBackend {
         capacity: usize,
         requested_k: usize,
     ) -> Result<Self, String> {
+        let crypto = medulla_kernel::crypto::AtRestConfig::from_env()?;
         Self::open_with_shards_and_config(
             persist_dir,
             capacity,
             requested_k,
             RedbGroupCommitConfig::from_env(),
             StoreOpenOptions::default(),
+            &crypto,
         )
     }
 
@@ -239,12 +268,14 @@ impl RedbBackend {
         capacity: usize,
         group_commit: RedbGroupCommitConfig,
     ) -> Result<Self, String> {
+        let crypto = medulla_kernel::crypto::AtRestConfig::from_env()?;
         Self::open_with_shards_and_config(
             persist_dir,
             capacity,
             1,
             group_commit,
             StoreOpenOptions::default(),
+            &crypto,
         )
     }
 
@@ -254,6 +285,7 @@ impl RedbBackend {
         requested_k: usize,
         group_commit: RedbGroupCommitConfig,
         options: StoreOpenOptions,
+        crypto: &medulla_kernel::crypto::AtRestConfig,
     ) -> Result<Self, String> {
         std::fs::create_dir_all(&persist_dir).map_err(|e| e.to_string())?;
         // Serialise startup and refused-open cleanup against competing backend
@@ -301,8 +333,8 @@ impl RedbBackend {
             std::path::Path::new(&persist_dir).join("cluster_hierarchy.redb"),
         ]);
         let (opened, sidecars) = std::thread::scope(|scope| {
-            let sidecar_handle = scope.spawn(|| open_sidecars(&persist_dir, &admin_path));
-            let opened = prepare_shards(shard_specs(&persist_dir, k), k, options);
+            let sidecar_handle = scope.spawn(|| open_sidecars(&persist_dir, &admin_path, crypto));
+            let opened = prepare_shards(shard_specs(&persist_dir, k), k, options, crypto);
             let sidecars = sidecar_handle
                 .join()
                 .unwrap_or_else(|_| Err("redb sidecar-open thread panicked".to_string()));

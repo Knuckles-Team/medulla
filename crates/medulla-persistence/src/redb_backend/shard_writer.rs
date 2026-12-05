@@ -204,6 +204,7 @@ impl ShardWriter {
     pub fn prepare(
         db_path: String,
         options: medulla_storage::StoreOpenOptions,
+        crypto: &medulla_kernel::crypto::AtRestConfig,
     ) -> Result<PreparedShard, String> {
         // ONE shared `Shard` per file (CONCEPT:MEDULLA-KG.storage.snapshot-read-off-writer): the writer thread and
         // the snapshot-read path both hold a clone of this `Arc`, and redb's exclusive
@@ -217,11 +218,13 @@ impl ShardWriter {
         // that used to run here is deleted: beside `create_owner` it would be a
         // second physical authority over the same file.
         let shard = Arc::new(Shard::open_with(std::path::Path::new(&db_path), options)?);
+        #[cfg(not(feature = "security"))]
+        let _ = crypto;
         // Encryption-at-rest (CONCEPT:MEDULLA-KG.sharding.row-level-security): resolve the value-blob cipher ONCE at
-        // open from MEDULLA_ENCRYPTION_KEY (the KMS seam). `None` ⇒ encryption
+        // open from the composed `AtRestConfig` (declared config or the secret store; the store reads no environment). `None` ⇒ encryption
         // OFF ⇒ the durable format + write/read paths are byte-for-byte unchanged.
         #[cfg(feature = "security")]
-        let cipher = medulla_kernel::crypto::ValueCipher::from_env_checked()?;
+        let cipher = crypto.data_cipher();
         // GOC-16: encryption-at-rest readiness posture (MEDULLA_ENCRYPTION_
         // REQUIRED). Previously the `None` branch here logged NOTHING at all — a
         // production deployment could run fully unencrypted with zero signal to the
@@ -262,7 +265,7 @@ impl ShardWriter {
                         medulla_kernel::crypto::ENCRYPTION_KEY_ENV,
                     ));
                 }
-                match medulla_kernel::crypto::encryption_required_mode() {
+                match crypto.required() {
                     medulla_kernel::crypto::EncryptionRequiredMode::Off => {}
                     medulla_kernel::crypto::EncryptionRequiredMode::Warn => {
                         tracing::warn!(
@@ -289,7 +292,7 @@ impl ShardWriter {
         // implies (and never requires) enabling at-rest encryption of existing plaintext
         // values. See `crypto::TXN_RECOVERY_KEY_ENV` for the full rationale.
         #[cfg(feature = "security")]
-        let txn_recovery_cipher = medulla_kernel::crypto::ValueCipher::from_env_for_txn_recovery();
+        let txn_recovery_cipher = crypto.txn_recovery_cipher();
         #[cfg(feature = "security")]
         if txn_recovery_cipher.is_some() && cipher.is_none() {
             tracing::info!(

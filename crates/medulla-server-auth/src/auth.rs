@@ -776,9 +776,14 @@ fn decode_envelope(req: &Request) -> Result<Envelope, String> {
 /// mistyped opt-out (e.g. `MEDULLA_REQUIRE_OIDC=fals`) can never
 /// silently disable a security gate by falling through to `false`; only a
 /// clearly-recognized falsy spelling opts out.
+#[cfg(not(test))]
 fn env_flag_explicit(name: &str) -> Option<bool> {
-    let raw = std::env::var(name).ok()?;
-    match raw.trim().to_ascii_lowercase().as_str() {
+    parse_explicit_flag(std::env::var(name).ok().as_deref())
+}
+
+/// The recognised spellings of a boolean flag value; `None` for an absent or unrecognised one.
+fn parse_explicit_flag(raw: Option<&str>) -> Option<bool> {
+    match raw?.trim().to_ascii_lowercase().as_str() {
         "1" | "true" | "yes" | "on" => Some(true),
         "0" | "false" | "no" | "off" => Some(false),
         _ => None,
@@ -870,7 +875,7 @@ fn require_oidc_production() -> bool {
 // `require_oidc_on()`. The REAL production default (secure-by-default,
 // unset ⇒ required) lives in the `#[cfg(not(test))]` `require_oidc()` below
 // and in `env_flag_explicit`'s `.unwrap_or(true)` fold, both exercised
-// directly by `env_flag_explicit_defaults_secure_when_unset_or_unrecognized`
+// directly by `explicit_flag_defaults_secure_when_unset_or_unrecognized`
 // and by the process-level integration tests in
 // `tests/test_auth_enforcement.py` (which spawn the real binary with a truly
 // unset environment).
@@ -2688,58 +2693,47 @@ mod tests {
     }
 
     #[test]
-    fn env_flag_explicit_defaults_secure_when_unset_or_unrecognized() {
-        // Direct unit coverage of the exact primitive `require_oidc()`'s real
-        // (`#[cfg(not(test))]`) implementation folds via `.unwrap_or(true)` —
-        // the thing that cannot be exercised through `TEST_REQUIRE_OIDC`
-        // (see its definition) because that thread-local is a *simulation*
-        // used by request-path tests, not the real env-reading code path.
-        // Uses a private probe name (never read by production code) so this
-        // can never race with another parallel test or a real deployment
-        // env var of the same name.
-        const PROBE: &str = "MEDULLA_REQUIRE_OIDC_TEST_PROBE_env_flag_explicit";
-
-        std::env::remove_var(PROBE);
+    fn explicit_flag_defaults_secure_when_unset_or_unrecognized() {
+        // Direct unit coverage of the parse `require_oidc()`'s real (`#[cfg(not(test))]`)
+        // implementation folds via `.unwrap_or(true)` -- the thing that cannot be exercised
+        // through `TEST_REQUIRE_OIDC` (see its definition) because that thread-local is a
+        // *simulation* used by request-path tests. The value is passed in, so no test reads or
+        // changes the process environment.
         assert_eq!(
-            env_flag_explicit(PROBE),
+            parse_explicit_flag(None),
             None,
             "unset must be None so callers can apply THEIR OWN default"
         );
-        // The exact fold `require_oidc()` performs: unset ⇒ secure (true).
+        // The exact fold `require_oidc()` performs: unset => secure (true).
         assert!(
-            env_flag_explicit(PROBE).unwrap_or(true),
+            parse_explicit_flag(None).unwrap_or(true),
             "production's require_oidc() must default to true (OIDC required) when unset"
         );
 
-        std::env::set_var(PROBE, "not-a-recognized-value");
         assert_eq!(
-            env_flag_explicit(PROBE),
+            parse_explicit_flag(Some("not-a-recognized-value")),
             None,
             "an unrecognized value must not silently opt out of the secure default"
         );
         assert!(
-            env_flag_explicit(PROBE).unwrap_or(true),
+            parse_explicit_flag(Some("not-a-recognized-value")).unwrap_or(true),
             "a typo'd opt-out must still resolve to the secure default"
         );
 
         for falsy in ["false", "0", "no", "off", "FALSE", " False "] {
-            std::env::set_var(PROBE, falsy);
             assert_eq!(
-                env_flag_explicit(PROBE),
+                parse_explicit_flag(Some(falsy)),
                 Some(false),
                 "{falsy:?} must be a recognized, deliberate opt-out"
             );
         }
         for truthy in ["true", "1", "yes", "on", "TRUE"] {
-            std::env::set_var(PROBE, truthy);
             assert_eq!(
-                env_flag_explicit(PROBE),
+                parse_explicit_flag(Some(truthy)),
                 Some(true),
                 "{truthy:?} must be truthy"
             );
         }
-
-        std::env::remove_var(PROBE);
     }
 
     fn detached_signature(signer: &str, key: &str, digest: &[u8]) -> String {
@@ -3579,7 +3573,7 @@ mod tests {
         // "ON" is ALSO production's real, unconfigured default (see
         // `require_oidc()`'s `#[cfg(not(test))]` implementation, exercised
         // directly — not via this thread-local — by
-        // `env_flag_explicit_defaults_secure_when_unset_or_unrecognized`
+        // `explicit_flag_defaults_secure_when_unset_or_unrecognized`
         // below and by `tests/test_auth_enforcement.py`'s process-level
         // spawn tests, both of which touch real environment variables rather
         // than this test-only override).

@@ -63,23 +63,35 @@ fn endpoint(base: &str) -> String {
     }
 }
 
-fn non_empty(name: &str) -> Option<String> {
-    std::env::var(name)
-        .ok()
+/// Where a configuration variable is read from: the process environment in production, a
+/// supplied map in a test, so no test changes the process environment.
+type Lookup<'a> = &'a dyn Fn(&str) -> Option<String>;
+
+fn process_env(name: &str) -> Option<String> {
+    std::env::var(name).ok()
+}
+
+fn non_empty(lookup: Lookup<'_>, name: &str) -> Option<String> {
+    lookup(name)
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
 }
 
 impl EmbedderConfig {
     pub fn from_env() -> Self {
+        Self::from_lookup(&process_env)
+    }
+
+    /// [`Self::from_env`] over any variable source.
+    pub fn from_lookup(lookup: Lookup<'_>) -> Self {
         Self {
-            endpoint: non_empty("MEDULLA_EMBEDDING_URL").map(|url| endpoint(&url)),
-            model: non_empty("MEDULLA_EMBEDDING_MODEL"),
-            dims: non_empty("MEDULLA_EMBEDDING_DIMS")
+            endpoint: non_empty(lookup, "MEDULLA_EMBEDDING_URL").map(|url| endpoint(&url)),
+            model: non_empty(lookup, "MEDULLA_EMBEDDING_MODEL"),
+            dims: non_empty(lookup, "MEDULLA_EMBEDDING_DIMS")
                 .and_then(|dims| dims.parse::<usize>().ok())
                 .filter(|dims| (1..=16_384).contains(dims))
                 .unwrap_or(DEFAULT_DIMS),
-            api_key: non_empty("MEDULLA_EMBEDDING_API_KEY"),
+            api_key: non_empty(lookup, "MEDULLA_EMBEDDING_API_KEY"),
         }
     }
 
@@ -89,21 +101,26 @@ impl EmbedderConfig {
     /// modality with no URL is unbound (`None`): there is no hash fallback, because a hash of
     /// the query text is not a vector in that modality's space.
     pub fn from_env_for_modality(modality: &str) -> Option<Self> {
+        Self::from_lookup_for_modality(&process_env, modality)
+    }
+
+    /// [`Self::from_env_for_modality`] over any variable source.
+    pub fn from_lookup_for_modality(lookup: Lookup<'_>, modality: &str) -> Option<Self> {
         let name = |suffix: &str| {
             format!(
                 "MEDULLA_EMBEDDING_{}_{suffix}",
                 modality.to_ascii_uppercase()
             )
         };
-        let endpoint = non_empty(&name("URL")).map(|url| endpoint(&url))?;
+        let endpoint = non_empty(lookup, &name("URL")).map(|url| endpoint(&url))?;
         Some(Self {
             endpoint: Some(endpoint),
-            model: non_empty(&name("MODEL")),
-            dims: non_empty(&name("DIMS"))
+            model: non_empty(lookup, &name("MODEL")),
+            dims: non_empty(lookup, &name("DIMS"))
                 .and_then(|dims| dims.parse::<usize>().ok())
                 .filter(|dims| (1..=16_384).contains(dims))
                 .unwrap_or(DEFAULT_DIMS),
-            api_key: non_empty(&name("API_KEY")),
+            api_key: non_empty(lookup, &name("API_KEY")),
         })
     }
 
@@ -280,18 +297,19 @@ mod modality_config_tests {
     // spec: MEDULLA-FEDERATED-QUERY-R039.1.3
     #[test]
     fn a_non_text_modality_binds_only_when_its_url_is_configured() {
-        // A name no other test or deployment sets, so the process environment is not shared.
-        let modality = "r0391three";
-        assert!(EmbedderConfig::from_env_for_modality(modality).is_none());
-        std::env::set_var("MEDULLA_EMBEDDING_R0391THREE_URL", "http://127.0.0.1:9");
-        std::env::set_var("MEDULLA_EMBEDDING_R0391THREE_MODEL", "image-model");
-        std::env::set_var("MEDULLA_EMBEDDING_R0391THREE_DIMS", "16");
-        let config = EmbedderConfig::from_env_for_modality(modality).expect("bound");
+        let modality = "image";
+        let none = |_: &str| None;
+        assert!(EmbedderConfig::from_lookup_for_modality(&none, modality).is_none());
+        let configured = |name: &str| match name {
+            "MEDULLA_EMBEDDING_IMAGE_URL" => Some("http://127.0.0.1:9".to_string()),
+            "MEDULLA_EMBEDDING_IMAGE_MODEL" => Some("image-model".to_string()),
+            "MEDULLA_EMBEDDING_IMAGE_DIMS" => Some("16".to_string()),
+            _ => None,
+        };
+        let config =
+            EmbedderConfig::from_lookup_for_modality(&configured, modality).expect("bound");
         assert_eq!(config.model.as_deref(), Some("image-model"));
         assert_eq!(config.dims, 16);
         assert_eq!(config.name(), REMOTE);
-        std::env::remove_var("MEDULLA_EMBEDDING_R0391THREE_URL");
-        std::env::remove_var("MEDULLA_EMBEDDING_R0391THREE_MODEL");
-        std::env::remove_var("MEDULLA_EMBEDDING_R0391THREE_DIMS");
     }
 }
