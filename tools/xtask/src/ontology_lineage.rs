@@ -324,7 +324,7 @@ mod tests {
         let tree = repo();
         let path = tree.path().join(ONTOLOGY_DIR).join("demo-v1.ttl");
         let edited = MODULE.replace(
-            "    owl:versionInfo \"1\" .",
+            "owl:versionInfo \"1\" .",
             "    owl:versionInfo \"1\" ;\n    dcterms:modified \"2020-01-01\" .",
         );
         fs::write(&path, edited).unwrap();

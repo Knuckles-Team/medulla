@@ -198,7 +198,7 @@ mod tests {
         assert_eq!(findings.len(), 1, "{findings:#?}");
         let no_deps = GOOD.replace(
             "[profile.test.package.\"*\"]\nopt-level = 1\ndebug = false\n",
-            "",
+            "[profile.test.package.\"*\"]\ndebug = false\n",
         );
         let t = Tree::new(&[("Cargo.toml", &no_deps), (CI_WORKFLOW, WORKFLOW)]);
         let findings = profiles_match_the_standard(t.path()).unwrap();
