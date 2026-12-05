@@ -50,7 +50,6 @@ fn current_request(id: u64, method: Method) -> medulla_protocol_types::protocol:
             agent_id: TEST_AGENT,
             nonce: "placement",
             idempotency: "placement-request",
-            security_state: "medulla-unit-auth",
         },
     )
 }

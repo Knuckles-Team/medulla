@@ -404,11 +404,6 @@ async fn cluster_members_reports_topology_and_tracks_leader_failover() {
     const SECRET: &str = "raft-test"; // matches make_state's ServerState.auth_secret
     static NONCE_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
-    let _auth_env = medulla_raft_xshard::harness::test_env::configure_auth_test_environment(
-        "tenant-shared",
-        "cluster-members-wire-auth",
-    );
-
     fn signed_request(id: u64, scopes: Vec<String>, method: Method) -> Request {
         let context = RequestContextClaims {
             principal: TEST_AGENT.to_string(),
@@ -1079,11 +1074,6 @@ mod placement_admin_wire_rpc {
     async fn placement_admin_wire_rpcs_move_data_across_a_real_three_node_cluster_body() {
         use medulla_direct_state::direct_state::DEFAULT_GROUP;
         const TARGET_GROUP: medulla_direct_state::direct_state::GroupId = 1;
-
-        let _auth_env = medulla_raft_xshard::harness::test_env::configure_auth_test_environment(
-            "tenant-shared",
-            "placement-wire-auth",
-        );
 
         let tmp = std::env::temp_dir().join(format!(
             "medulla-placement-wire-test-{}",
@@ -2716,7 +2706,6 @@ async fn wire_raft_add_learner_and_change_membership_resolve_through_dispatch() 
                 agent_id: TEST_AGENT,
                 nonce: "raft-admin",
                 idempotency: "raft-admin-request",
-                security_state: "medulla-raft-admin-wire-auth",
             },
         )
     }
