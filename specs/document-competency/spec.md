@@ -1,6 +1,6 @@
 # MEDULLA-CQ-DOC — Document competency questions
 
-Owner: medulla. Cross-repo IDs: SCION-SOURCE-INGEST-R921.6 (recorded worker batches), SCION-CONNECTOR-CONTROL-R936.7 (portable ontology codec), ARBORA-OPS-R987.6 (the same questions through the arbora door).
+Owner: medulla. Cross-repo IDs: SCION-SOURCE-INGEST-R921.6 (recorded worker batches), SCION-CONNECTOR-CONTROL-R936.7 (portable ontology codec), ARBORA-OPS-R988.6 (the same questions through the arbora door).
 
 ## Delivery mapping
 
@@ -87,7 +87,7 @@ Independent test: `tests/doc_competency/test_competency_served.py::test_q9_scale
 
 - A-1: the recorded worker batches stand in for a language model in this spec. Status: decided D-1. Decision: the engine calls no model, so its competency proof replays the SDK worker's recorded output; the live worker is proved in SCION-SOURCE-INGEST-R921.6.
 - A-2: *Pride and Prejudice* (1813) is in the public domain. Status: resolved-by-fact: its author died in 1817.
-- A-3: the full stack through arbora is proved outside this repository. Status: decided D-2. Decision: ARBORA-OPS-R987.6 runs the same corpus through the arbora door; this spec proves the engine wire.
+- A-3: the full stack through arbora is proved outside this repository. Status: decided D-2. Decision: ARBORA-OPS-R988.6 runs the same corpus through the arbora door; this spec proves the engine wire.
 
 ## Why a new spec
 

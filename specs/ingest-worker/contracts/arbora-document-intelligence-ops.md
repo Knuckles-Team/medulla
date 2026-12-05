@@ -4,9 +4,9 @@ Provider: medulla MEDULLA-INGEST-WORKER-R002.14
 Provider: medulla MEDULLA-INGEST-WORKER-R921.7
 Provider: medulla MEDULLA-INGEST-WORKER-R605.9
 Provider: medulla MEDULLA-UNIFIED-DATA-PLANE-R030.8
-Consumer: arbora ARBORA-OPS-R987.2
-Consumer: arbora ARBORA-OPS-R987.3
-Consumer: arbora ARBORA-OPS-R987.4
+Consumer: arbora ARBORA-OPS-R988.2
+Consumer: arbora ARBORA-OPS-R988.3
+Consumer: arbora ARBORA-OPS-R988.4
 
 ## Wire shape
 
@@ -22,4 +22,4 @@ Arbora serves each engine method as a generated `eg.*` operation: `OntologySampl
 
 ## Test vectors
 
-`tests/ingest/test_ontology_modelling_served.py::test_question_answered_only_after_revision` and `tests/ingest/test_ontology_admission_served.py::test_only_valid_facts_enter_and_entailments_explain` in medulla; the arbora operation tests of ARBORA-OPS-R987.6.
+`tests/ingest/test_ontology_modelling_served.py::test_question_answered_only_after_revision` and `tests/ingest/test_ontology_admission_served.py::test_only_valid_facts_enter_and_entailments_explain` in medulla; the arbora operation tests of ARBORA-OPS-R988.6.

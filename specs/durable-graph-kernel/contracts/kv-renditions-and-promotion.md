@@ -1,7 +1,7 @@
 # Seam: KV block renditions and attention-guided promotion
 
 Provider: medulla MEDULLA-DURABLE-KERNEL-R083.9
-Consumer: scion-sdk SCION-INFERENCE-KV-R001
+Consumer: scion-sdk SCION-CONNECTOR-CONTROL-R937
 
 ## Wire shape
 
@@ -30,7 +30,7 @@ The consumer treats a transport failure or a timeout as no plan and keeps its cu
 
 ## Authoritative types
 
-`KvPrecision` in `crates/medulla-kvcache/src/precision.rs`; `AttentionReport`, `BlockMass`, `PromotionPlan` and `PromoteKnobs` in `crates/medulla-kvcache/src/promote.rs`; the refusal variants of `KvTierError` in `crates/medulla-kvcache/src/contract.rs`. The client methods are `RemoteKVConnector.put_rendition`, `get_rendition`, `report_attention` and `end_session` in `medulla/kvcache/connector.py`. The consumer side is `scion_sdk/inference_kv/` (SCION-INFERENCE-KV-R001).
+`KvPrecision` in `crates/medulla-kvcache/src/precision.rs`; `AttentionReport`, `BlockMass`, `PromotionPlan` and `PromoteKnobs` in `crates/medulla-kvcache/src/promote.rs`; the refusal variants of `KvTierError` in `crates/medulla-kvcache/src/contract.rs`. The client methods are `RemoteKVConnector.put_rendition`, `get_rendition`, `report_attention` and `end_session` in `medulla/kvcache/connector.py`. The consumer side is `scion_sdk/inference_kv/` (SCION-CONNECTOR-CONTROL-R937).
 
 ## Test vectors
 

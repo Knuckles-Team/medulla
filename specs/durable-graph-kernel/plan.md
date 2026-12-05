@@ -840,13 +840,13 @@ The four wire listeners already start in `src/main.rs`. R860 binds them to one a
 
 ### Mixed-precision renditions and attention-guided promotion (R083.9, R042.8)
 
-A long-context inference session keeps a low-bit copy of every block in accelerator memory and a `q8` copy in host memory. The engine is the host-memory home of the `q8` copy and the owner of the promotion choice. The inference connector of the pending scion-sdk row holds the accelerator side and applies each plan it receives.
+A long-context inference session keeps a low-bit copy of every block in accelerator memory and a `q8` copy in host memory. The engine is the host-memory home of the `q8` copy and the owner of the promotion choice. The inference connector of SCION-CONNECTOR-CONTROL-R937 holds the accelerator side and applies each plan it receives.
 
 Call path. `PUT` and `GET /kv/<hash>` with `x-medulla-kv-precision` → `block` (`crates/medulla-wire-msg/src/kvcache_http/mod.rs:937`) → `rendition_key` → the unchanged block path. `POST /kv/attention/<session>` → `promote::route` (new, resolved in `handle_authorized` at `mod.rs:795`) → `KvCacheStore::plan_promotion` → `PromotionPredictor::observe` (`crates/medulla-kvcache/src/promote.rs`) → `SharedKvStoreBackend::page_in_ranked` (`crates/medulla-wire-msg/src/kvcache_http/shared_store.rs:624`).
 
 Design answers:
 
-1. **Owner.** medulla owns the renditions (stored facts) and the predictor (a choice). scion-sdk owns the inference connector, the low-bit accelerator cache and the mixed attention path (the pending scion-sdk row).
+1. **Owner.** medulla owns the renditions (stored facts) and the predictor (a choice). scion-sdk owns the inference connector, the low-bit accelerator cache and the mixed attention path (SCION-CONNECTOR-CONTROL-R937).
 2. **Cohesion.** Precision parsing and rendition keys change with the block routes and live in `precision.rs`. The predictor changes with its knobs and lives in `promote.rs`. The ladder, the cold rung and the policy tier do not change.
 3. **Dependency direction.** `medulla-wire-msg` calls `medulla-kvcache`; the leaf crate gains no dependency. The knobs flow from `medulla-server-api` through `resolve_store`, as `TierBudgets` already does.
 4. **Interface depth.** The public surface is two headers, two routes, one enum and three serde types. `PromotionPredictor` is one concrete type with one call site (`promote::serve`), so it has no trait.
@@ -1216,7 +1216,7 @@ dispatch tests in `crates/medulla-h-admin/src/admin/connector_pack/tests/concept
 - Committed graph change feed: `MEDULLA-DURABLE-KERNEL-R043.100` provides, `ARBORA-OPS-R062` consumes. Contract: [graph-change-feed.md](contracts/graph-change-feed.md).
 - Run checkpoint and memory references: `MEDULLA-DURABLE-KERNEL-R028.1` provides, `ARBORA-A2A-R001.2` consumes. Contract: [run-checkpoint.md](contracts/run-checkpoint.md).
 - Host-start grant: `MEDULLA-DURABLE-KERNEL-R030.1` provides, `ARBORA-HOST-R010.7.1` consumes. Contract: [host-start-grant.md](contracts/host-start-grant.md).
-- KV renditions and attention-guided promotion: `MEDULLA-DURABLE-KERNEL-R083.9` provides, the pending scion-sdk row consumes. Contract: [kv-renditions-and-promotion.md](contracts/kv-renditions-and-promotion.md).
+- KV renditions and attention-guided promotion: `MEDULLA-DURABLE-KERNEL-R083.9` provides, `SCION-CONNECTOR-CONTROL-R937` consumes. Contract: [kv-renditions-and-promotion.md](contracts/kv-renditions-and-promotion.md).
 
 ### Knowledge bundle (R877)
 
