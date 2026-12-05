@@ -80,7 +80,7 @@ pub trait QueryApi: Send + Sync {
         core: &Arc<medulla_graph_core::graph::GraphCore>,
         staged: &[(String, Vec<f32>)],
         #[cfg(feature = "federation")] foreign: Option<
-            &medulla_federation::federation::ForeignSourceRegistry,
+            &medulla_federation_federation::federation::ForeignSourceRegistry,
         >,
         #[cfg(feature = "tsdb")] tsdb_ctx: query_support::TsdbLegBind<'_>,
     ) -> Result<Vec<medulla_types::unified_row::UnifiedRow>, String> {

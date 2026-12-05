@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use super::capability::{FullFetch, SourceCapabilities};
+use medulla_federation_federation::federation_opt::capability::{FullFetch, SourceCapabilities};
 use super::stats::SourceStats;
 use super::trace::EstimateProvenance;
 
@@ -135,7 +135,7 @@ impl BatchSizer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::federation_opt::capability::{KeyLookup, LimitPushdown, Paging, SourceRate};
+    use medulla_federation_federation::federation_opt::capability::{KeyLookup, LimitPushdown, Paging, SourceRate};
 
     fn caps(full_fetch: FullFetch) -> SourceCapabilities {
         SourceCapabilities {

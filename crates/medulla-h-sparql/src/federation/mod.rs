@@ -240,7 +240,7 @@ impl PeerAllowlist {
     fn check_target(
         &self,
         peer_url: &str,
-    ) -> Result<medulla_federation::federation_ssrf::ValidatedHttpJsonTarget, String> {
+    ) -> Result<medulla_federation_federation::federation_ssrf::ValidatedHttpJsonTarget, String> {
         use medulla_federation::{
             federation_ssrf::validate_outbound_http_target, federation_ssrf::OutboundAllowPolicy,
         };
@@ -260,7 +260,7 @@ fn fetch_one_peer(
     query: &str,
     lang: &str,
 ) -> Result<Vec<FedRow>, String> {
-    use medulla_federation::federation_ssrf::pinned_agent;
+    use medulla_federation_federation::federation_ssrf::pinned_agent;
     use std::io::Read;
     let target = allow.check_target(peer)?;
     let endpoint = format!("{peer}/federated?local=1");
@@ -733,11 +733,11 @@ mod tests {
     // One disallowed target through each path's guard as deployed: the served
     // SPARQL `SERVICE` fetch (ExplicitOnly) and the peer fan-out (PublicHttps)
     // both call the SAME `validate_outbound_http_target` from
-    // `medulla_federation::federation_ssrf` — no second validator in either
+    // `medulla_federation_federation::federation_ssrf` — no second validator in either
     // path — and both refuse it fail-closed.
     #[test]
     fn service_and_peer_fanout_refuse_one_disallowed_target_through_the_one_guard() {
-        use medulla_federation::federation_ssrf::{
+        use medulla_federation_federation::federation_ssrf::{
             validate_outbound_http_target, OutboundAllowPolicy,
         };
         let target = "http://100.64.0.1:7900/sparql";

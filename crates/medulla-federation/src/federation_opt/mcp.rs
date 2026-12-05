@@ -14,7 +14,7 @@ use medulla_types_contract::contract::ServerErrorCode;
 use serde_json::{json, Value};
 
 use super::budget::RESULT_INCOMPLETE;
-use super::capability::{KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities, SourceRate};
+use medulla_federation_federation::federation_opt::capability::{KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities, SourceRate};
 use super::remote::{Identity, RemoteFetch};
 use super::search::{SearchHit, SearchRemote};
 use medulla_catalog_source_types::consolidation_isolation::SourceQuota;
@@ -320,8 +320,8 @@ impl RemoteFetch for McpRemote {
         }
     }
 
-    fn protocol(&self) -> Option<super::capability::ConnectionProtocol> {
-        Some(super::capability::ConnectionProtocol::Mcp)
+    fn protocol(&self) -> Option<medulla_federation_federation::federation_opt::capability::ConnectionProtocol> {
+        Some(medulla_federation_federation::federation_opt::capability::ConnectionProtocol::Mcp)
     }
 
     fn identity(&self) -> &Identity {

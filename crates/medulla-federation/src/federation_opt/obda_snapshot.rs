@@ -47,7 +47,7 @@ impl ObdaSnapshotReader {
             if let Some(conn) = handle.conn {
                 return conn.run_columns(sql);
             }
-            return crate::federation::fetch_sql_columns(dsn, sql);
+            return medulla_federation_federation::federation::fetch_sql_columns(dsn, sql);
         }
         if medulla_exec::sql_text::SqlDialect::from_dsn(dsn)
             == Some(medulla_exec::sql_text::SqlDialect::Postgres)
@@ -58,7 +58,7 @@ impl ObdaSnapshotReader {
                 medulla_catalog_source_types::metadata_acceleration::SnapshotSemantics,
             };
             let bound = self.session.snapshot_bound();
-            let (conn, token) = crate::federation::PgSnapshot::open(dsn, "id", None, &bound)?;
+            let (conn, token) = medulla_federation_federation::federation::PgSnapshot::open(dsn, "id", None, &bound)?;
             let conn: Arc<dyn SnapshotConn> = Arc::new(conn);
             self.session.hold_snapshot(
                 key,
@@ -73,6 +73,6 @@ impl ObdaSnapshotReader {
             );
             return conn.run_columns(sql);
         }
-        crate::federation::fetch_sql_columns(dsn, sql)
+        medulla_federation_federation::federation::fetch_sql_columns(dsn, sql)
     }
 }

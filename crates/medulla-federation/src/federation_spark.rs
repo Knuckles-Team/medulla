@@ -14,7 +14,7 @@
 
 use medulla_query_types::wire::ForeignSourceSpec;
 
-use crate::federation::ForeignSourceRegistry;
+use medulla_federation_federation::federation::ForeignSourceRegistry;
 
 const MAX_FIELD_BYTES: usize = 1024;
 /// `SparkBatch::artifact_ref` must reference a REGISTERED artifact, never a

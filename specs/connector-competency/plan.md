@@ -11,7 +11,7 @@ caller (arbora ask / Uql / NlQuery)
   -> Method::Uql / UnifiedQuery   crates/medulla-protocol-types/src/protocol/method/method_05.rs
   -> dispatch_sql_query           crates/medulla-h-query/src/query/dispatch.rs
   -> foreign_scan                 crates/medulla-federation/src/federation_opt/run.rs
-  -> ForeignSourceRegistry        crates/medulla-federation/src/federation.rs
+  -> ForeignSourceRegistry        crates/medulla-federation-federation/src/federation.rs
   -> connector contract (MCP, A2A, API, GraphQL, virtual graph) at query time
 ```
 

@@ -121,7 +121,7 @@ pub async fn admit_source_query(
         .query
         .validate()
         .map_err(|kind| approval_refusal(kind, &request.query))?;
-    medulla_federation::federation::validate_source_query_sql(
+    medulla_federation_federation::federation::validate_source_query_sql(
         request.query.dialect,
         &request.query.sql,
     )

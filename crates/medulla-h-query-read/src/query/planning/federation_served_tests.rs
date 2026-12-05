@@ -4,7 +4,7 @@
 //! any request, which the naive full-fetch path could not produce.
 
 use super::{run_unified_with, ServedIndexes};
-use medulla_federation::federation::ForeignSourceRegistry;
+use medulla_federation_federation::federation::ForeignSourceRegistry;
 use medulla_graph_core::graph::GraphCore;
 use medulla_query_types::wire::Op;
 use medulla_query_types::wire::{ForeignSourceSpec, HttpFieldMap};

@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use medulla_query_types::wire::{ForeignCypherBackend, ForeignSourceSpec};
 
-use crate::federation::{fetch_sql_columns, ForeignSource, ForeignSourceRegistry};
+use medulla_federation_federation::federation::{fetch_sql_columns, ForeignSource, ForeignSourceRegistry};
 use medulla_exec::rowset::RowSet;
 
 type Rows = Vec<HashMap<String, String>>;
@@ -286,7 +286,7 @@ mod tests {
         .unwrap_err();
         assert!(err.contains("does not match"));
         assert!(registry.is_empty());
-        assert!(crate::federation::source_for(&spec()).fetch().is_err());
+        assert!(medulla_federation_federation::federation::source_for(&spec()).fetch().is_err());
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R024.1

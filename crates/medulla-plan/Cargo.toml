@@ -444,6 +444,7 @@ medulla-sql = { path = "../medulla-sql" }
 duckdb = { version = "=1.10506.1", default-features = false, optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-federation-federation = { path = "../medulla-federation-federation" }
 [dev-dependencies]
 medulla-plan-uql = { path = "../medulla-plan-uql", features = ["query"] }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }

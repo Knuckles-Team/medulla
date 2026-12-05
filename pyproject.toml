@@ -408,6 +408,7 @@ units = [
   "medulla-epistemic",
   "medulla-exec",
   "medulla-federation",
+  "medulla-federation-federation",
   "medulla-finance-quant",
   "medulla-graph-algos",
   "medulla-graph-community",

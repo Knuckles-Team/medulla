@@ -25,7 +25,7 @@ use super::remote::Identity;
 use super::search::REMOTE_CHANNEL;
 use super::session::FederationSession;
 use super::trace::{FetchStrategy, FragmentTrace, RawScanReceipt};
-use crate::federation::ForeignSourceRegistry;
+use medulla_federation_federation::federation::ForeignSourceRegistry;
 use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
 
 /// The tool that finds candidate ids for a text query.

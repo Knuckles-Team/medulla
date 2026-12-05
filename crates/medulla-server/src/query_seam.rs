@@ -57,7 +57,7 @@ impl medulla_server_ops::api::query_txn::QueryApi for QuerySeam {
         core: &Arc<medulla_graph_core::graph::GraphCore>,
         staged: &[(String, Vec<f32>)],
         #[cfg(feature = "federation")] foreign: Option<
-            &medulla_federation::federation::ForeignSourceRegistry,
+            &medulla_federation_federation::federation::ForeignSourceRegistry,
         >,
         #[cfg(feature = "tsdb")]
         tsdb_ctx: medulla_server_ops::api::query_txn::query_support::TsdbLegBind<'_>,

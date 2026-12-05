@@ -193,7 +193,7 @@ async fn iceberg_and_duckdb_reads_match_native() {
     let root = allowed_root().clone();
     let table = write_fixture().await;
     let lake = Lake::serve(table.clone());
-    let origin_allow = medulla_federation::federation_ssrf::HTTP_JSON_FEDERATION_ALLOW_ENV;
+    let origin_allow = medulla_federation_federation::federation_ssrf::HTTP_JSON_FEDERATION_ALLOW_ENV;
     std::env::set_var(origin_allow, &lake.base);
     let state = test_support::durable_state(SECRET, common::current_isolation());
 

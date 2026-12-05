@@ -210,7 +210,7 @@ pub async fn try_handle(
                 Ok(owner) => owner,
                 Err(refusal) => return Ok(*refusal),
             };
-            if let Err(error) = medulla_federation::federation::validate_column_mapping(&source) {
+            if let Err(error) = medulla_federation_federation::federation::validate_column_mapping(&source) {
                 return Ok(Response::err(req_id, error));
             }
             // MEDULLA-UNIFIED-DATA-PLANE-R038.2.2: the policy is validated before anything is
@@ -1059,15 +1059,15 @@ async fn query_columns(
 /// The typed refusals of a warehouse source read and the fixed text each carries.
 const WAREHOUSE_REFUSALS: [(&str, &str); 4] = [
     (
-        medulla_federation::warehouse_foreign::CAPABILITY_UNSUPPORTED,
+        medulla_federation_federation::warehouse_foreign::CAPABILITY_UNSUPPORTED,
         "foreign source kind or transport is not served by the engine",
     ),
     (
-        medulla_federation::warehouse_foreign::SOURCE_UNAVAILABLE,
+        medulla_federation_federation::warehouse_foreign::SOURCE_UNAVAILABLE,
         "foreign source could not be read",
     ),
     (
-        medulla_federation::warehouse_foreign::SCHEMA_DRIFT,
+        medulla_federation_federation::warehouse_foreign::SCHEMA_DRIFT,
         "foreign source schema no longer matches the registered columns",
     ),
     (

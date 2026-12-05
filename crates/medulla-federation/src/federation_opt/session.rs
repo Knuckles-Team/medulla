@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use medulla_catalog_source_types::consolidation_isolation::SourceQuota;
 use medulla_query_types::wire::Op;
 
-use super::accel::CopyKnobs;
+use medulla_federation_federation::federation_opt::accel::CopyKnobs;
 use super::budget::BudgetMeter;
 use super::cache::FragmentCacheScope;
 use super::snapshot::{Consistency, SnapshotBound, SnapshotHandle};

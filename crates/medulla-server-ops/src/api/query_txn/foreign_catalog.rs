@@ -1087,7 +1087,7 @@ fn verify_outbound_before_register(spec: &ForeignSourceSpec) -> Result<(), Strin
         let kind = config.validate().map_err(|missing| {
             format!("INVALID_ARGUMENT: warehouse source config invalid: {missing}")
         })?;
-        medulla_federation::warehouse_foreign::check_outbound(config)?;
+        medulla_federation_federation::warehouse_foreign::check_outbound(config)?;
         if kind == medulla_query_types::warehouse_federation::WarehouseSourceKind::DuckDb {
             let path = config
                 .fields
@@ -1126,7 +1126,7 @@ fn verify_outbound_before_register(spec: &ForeignSourceSpec) -> Result<(), Strin
             );
         }
         if watermark.is_some() {
-            return Err(medulla_federation::clickhouse_foreign::capture_refusal());
+            return Err(medulla_federation_federation::clickhouse_foreign::capture_refusal());
         }
         if let Some(reference) = auth_ref {
             let is_reference = ["env://", "openbao://"].iter().any(|scheme| {
@@ -1141,11 +1141,11 @@ fn verify_outbound_before_register(spec: &ForeignSourceSpec) -> Result<(), Strin
                 );
             }
         }
-        return medulla_federation::clickhouse_foreign::check_outbound(host, *port, *tls);
+        return medulla_federation_federation::clickhouse_foreign::check_outbound(host, *port, *tls);
     }
     #[cfg(feature = "federation-sql")]
     if let ForeignSourceSpec::Sql { dsn, .. } = spec {
-        return medulla_federation::federation_ssrf::check_sql_dsn(dsn);
+        return medulla_federation_federation::federation_ssrf::check_sql_dsn(dsn);
     }
     if let ForeignSourceSpec::Metastore {
         endpoint,
@@ -1155,7 +1155,7 @@ fn verify_outbound_before_register(spec: &ForeignSourceSpec) -> Result<(), Strin
     {
         // The destination passes the outbound gate, and the auth reference must be a secret
         // reference, never an inline secret.
-        medulla_federation::federation_ssrf::check_metastore_endpoint(endpoint)?;
+        medulla_federation_federation::federation_ssrf::check_metastore_endpoint(endpoint)?;
         return medulla_lake::metastore::MetastoreCatalogSpec {
             endpoint: endpoint.clone(),
             database_filter: database_filter.clone(),

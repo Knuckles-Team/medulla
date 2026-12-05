@@ -392,7 +392,7 @@ impl SqlObdaSource {
         let dialect = obda_dialect(dsn)?;
         medulla_exec::sql_text::validate_identifier(table).map_err(|e| format!("obda: {e}"))?;
         #[cfg(feature = "federation-sql")]
-        medulla_federation::federation_ssrf::check_sql_dsn(dsn)?;
+        medulla_federation_federation::federation_ssrf::check_sql_dsn(dsn)?;
         let executor = federation_sql_executor(dsn, share)?;
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();

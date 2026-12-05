@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
 use medulla_exec::exec::{execute, PlanCtx};
-use medulla_federation::federation::{ForeignSource, ForeignSourceRegistry};
+use medulla_federation_federation::federation::{ForeignSource, ForeignSourceRegistry};
 use medulla_federation::federation_opt::FederatedExec;
 use medulla_query_types::wire::{ForeignOperationCapabilities, ForeignSourceSpec};
 use medulla_query_types::wire::{Op, Plan, Pred};
