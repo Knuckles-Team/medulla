@@ -109,6 +109,36 @@ fn outcome(key: &str, action: SyncAction, base: Option<&str>, source: Option<&st
 
 // spec: MEDULLA-SRC-AUTH-R012.4
 #[test]
+fn an_unchanged_record_records_its_base_once() {
+    let equal = |key: &str, base: Option<&str>| SyncOutcome {
+        graph_digest: Some("d".to_string()),
+        source_digest: Some("d".to_string()),
+        ..outcome(key, SyncAction::Unchanged, base, Some("d"))
+    };
+    let state = sync_state_mutations(
+        "conn:tickets",
+        "kg:Ticket",
+        &[
+            equal("first-seen", None),
+            equal("stale", Some("old")),
+            equal("based", Some("d")),
+        ],
+        5,
+    );
+    assert_eq!(
+        state.len(),
+        2,
+        "only a record not yet based on its digest writes"
+    );
+    assert!(state
+        .iter()
+        .all(|node| node.properties["baseDigest"] == json!("d")));
+    assert_eq!(state[0].properties["syncRecordKey"], json!("first-seen"));
+    assert_eq!(state[1].properties["syncRecordKey"], json!("stale"));
+}
+
+// spec: MEDULLA-SRC-AUTH-R012.4
+#[test]
 fn state_rides_the_inbound_batch() {
     let adapter = Tickets;
     let record = json!({"id": "T-1", "title": "new"});

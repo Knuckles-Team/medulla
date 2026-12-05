@@ -15,6 +15,7 @@ pub(super) async fn execute_program_claim(
     epoch: u64,
     payload: Vec<u8>,
     request_msgpack: Vec<u8>,
+    agent: String,
 ) -> Result<(), String> {
     let request: OptimizationRequest = medulla_types::msgpack::decode_bounded(
         &request_msgpack,
@@ -84,7 +85,8 @@ pub(super) async fn execute_program_claim(
         promotion_identity.as_ref(),
         &promotion_program.policy,
         skipped_without_run,
-    )?;
+    )?
+    .with_owner_agent(Some(agent));
     let staged = store
         .stage_result_fenced(&job.job_id, worker_ref, epoch, result, unix_ms())
         .map_err(|error| error.to_string())?;

@@ -11,210 +11,214 @@
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :AuthenticatedTool a owl:Class ;
-    rdfs:label "Authenticated Tool" ;
-    rdfs:comment "Any tool that provides at least one AuthenticationCapability. Defined class — membership is inferred." ;
+    rdfs:label "Authenticated Tool"@en ;
+    rdfs:comment "Any tool that provides at least one AuthenticationCapability. Defined class — membership is inferred."@en ;
     owl:equivalentClass [ a owl:Restriction ;
             owl:onProperty :providesCapability ;
             owl:someValuesFrom :AuthenticationCapability ] .
 
 :BootstrapCapability a owl:Class ;
-    rdfs:label "Bootstrap Capability" ;
-    rdfs:comment "A capability that must be available before any other to bootstrap the platform." ;
+    rdfs:label "Bootstrap Capability"@en ;
+    rdfs:comment "A capability that must be available before any other to bootstrap the platform."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:onProperty :providedBy ;
             owl:someValuesFrom :Tool ],
         :ServiceCapability .
 
 :CollaborationCapability a owl:Class ;
-    rdfs:label "Collaboration Capability" ;
-    rdfs:comment "Team messaging, file sync, calendar, and real-time collaboration." ;
+    rdfs:label "Collaboration Capability"@en ;
+    rdfs:comment "Team messaging, file sync, calendar, and real-time collaboration."@en ;
     rdfs:subClassOf :ServiceCapability .
 
 :ComputerUseCapability a owl:Class ;
-    rdfs:label "Computer-Use Capability" ;
-    rdfs:comment "GUI computer-use: driving a sandbox desktop (screenshot + mouse/keyboard) to operate applications (CONCEPT:KG-2.185)." ;
+    rdfs:label "Computer-Use Capability"@en ;
+    rdfs:comment "GUI computer-use: driving a sandbox desktop (screenshot + mouse/keyboard) to operate applications (CONCEPT:KG-2.185)."@en ;
     rdfs:subClassOf :ServiceCapability .
 
 :ContainerOrchestrationCapability a owl:Class ;
-    rdfs:label "Container Orchestration Capability" ;
-    rdfs:comment "Container lifecycle management, scheduling, and service deployment." ;
+    rdfs:label "Container Orchestration Capability"@en ;
+    rdfs:comment "Container lifecycle management, scheduling, and service deployment."@en ;
     rdfs:subClassOf :ServiceCapability .
 
 :CorporateVPN a :VPNPurpose ;
-    rdfs:label "Corporate VPN" ;
-    rdfs:comment "Enterprise-wide VPN for general employee access to internal services." .
+    rdfs:label "Corporate VPN"@en ;
+    rdfs:comment "Enterprise-wide VPN for general employee access to internal services."@en .
 
 :CriticalCapability a owl:Class ;
-    rdfs:label "Critical Capability" ;
-    rdfs:comment "A capability whose loss takes the platform down; must be backed by HA." ;
+    rdfs:label "Critical Capability"@en ;
+    rdfs:comment "A capability whose loss takes the platform down; must be backed by HA."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:minCardinality "1"^^xsd:nonNegativeInteger ;
             owl:onProperty :providedBy ],
         :ServiceCapability .
 
 :CustomerVPN a :VPNPurpose ;
-    rdfs:label "Customer VPN" ;
-    rdfs:comment "Multi-tenant VPN for customer-facing or partner service access." .
+    rdfs:label "Customer VPN"@en ;
+    rdfs:comment "Multi-tenant VPN for customer-facing or partner service access."@en .
 
 :DocumentManagementCapability a owl:Class ;
-    rdfs:label "Document Management Capability" ;
-    rdfs:comment "Document ingestion, OCR, metadata tagging, and searchable archival." ;
+    rdfs:label "Document Management Capability"@en ;
+    rdfs:comment "Document ingestion, OCR, metadata tagging, and searchable archival."@en ;
     rdfs:subClassOf :ServiceCapability .
 
 :ERPCapability a owl:Class ;
-    rdfs:label "ERP Capability" ;
-    rdfs:comment "Enterprise Resource Planning: financials, procurement, and asset management." ;
+    rdfs:label "ERP Capability"@en ;
+    rdfs:comment "Enterprise Resource Planning: financials, procurement, and asset management."@en ;
     rdfs:subClassOf :ServiceCapability .
 
 :EnterpriseArchitectureCapability a owl:Class ;
-    rdfs:label "Enterprise Architecture Capability" ;
-    rdfs:comment "EA management: fact sheets, landscape views, and ArchiMate element modeling." ;
+    rdfs:label "Enterprise Architecture Capability"@en ;
+    rdfs:comment "EA management: fact sheets, landscape views, and ArchiMate element modeling."@en ;
     rdfs:subClassOf :ServiceCapability .
 
 :FinancialExchangeCapability a owl:Class ;
-    rdfs:label "Financial Exchange Capability" ;
-    rdfs:comment "Trading, order execution, market data, and portfolio management." ;
+    rdfs:label "Financial Exchange Capability"@en ;
+    rdfs:comment "Trading, order execution, market data, and portfolio management."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:onProperty :requiresTransport ;
             owl:someValuesFrom :EncryptedTransport ],
         :ServiceCapability .
 
 :HighAvailabilityService a owl:Class ;
-    rdfs:label "High Availability Service" ;
-    rdfs:comment "A service backed by at least two replicas for fault tolerance." ;
+    rdfs:label "High Availability Service"@en ;
+    rdfs:comment "A service backed by at least two replicas for fault tolerance."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:minCardinality "2"^^xsd:nonNegativeInteger ;
             owl:onProperty :hasReplica ] .
 
 :ITSMCapability a owl:Class ;
-    rdfs:label "ITSM Capability" ;
-    rdfs:comment "IT Service Management: incident, change, problem, and request tracking." ;
+    rdfs:label "ITSM Capability"@en ;
+    rdfs:comment "IT Service Management: incident, change, problem, and request tracking."@en ;
     rdfs:subClassOf :ServiceCapability .
 
 :MailingCapability a owl:Class ;
-    rdfs:label "Mailing Capability" ;
-    rdfs:comment "Email campaign management, newsletters, and subscriber list handling." ;
+    rdfs:label "Mailing Capability"@en ;
+    rdfs:comment "Email campaign management, newsletters, and subscriber list handling."@en ;
     rdfs:subClassOf :ServiceCapability .
 
 :PartnerVPN a :VPNPurpose ;
-    rdfs:label "Partner VPN" ;
-    rdfs:comment "VPN connections for trusted third-party partner integrations." .
+    rdfs:label "Partner VPN"@en ;
+    rdfs:comment "VPN connections for trusted third-party partner integrations."@en .
 
 :RedundantCapability a owl:Class ;
-    rdfs:label "Redundant Capability" ;
-    rdfs:comment "A capability provided by two or more tools (no single point of failure). Membership is inferred." ;
+    rdfs:label "Redundant Capability"@en ;
+    rdfs:comment "A capability provided by two or more tools (no single point of failure). Membership is inferred."@en ;
     owl:equivalentClass [ a owl:Restriction ;
             owl:minCardinality "2"^^xsd:nonNegativeInteger ;
             owl:onProperty :providedBy ] .
 
 :RemoteAccessVPN a :VPNPurpose ;
-    rdfs:label "Remote Access VPN" ;
-    rdfs:comment "VPN for individual remote workers connecting to corporate networks." .
+    rdfs:label "Remote Access VPN"@en ;
+    rdfs:comment "VPN for individual remote workers connecting to corporate networks."@en .
 
 :ResearchCapability a owl:Class ;
-    rdfs:label "Research Capability" ;
-    rdfs:comment "Academic paper search, citation management, and research discovery." ;
+    rdfs:label "Research Capability"@en ;
+    rdfs:comment "Academic paper search, citation management, and research discovery."@en ;
     rdfs:subClassOf :ServiceCapability .
 
 :ReverseProxyCapability a owl:Class ;
-    rdfs:label "Reverse Proxy Capability" ;
-    rdfs:comment "Traffic routing, TLS termination, load balancing, and HTTP/S proxying." ;
+    rdfs:label "Reverse Proxy Capability"@en ;
+    rdfs:comment "Traffic routing, TLS termination, load balancing, and HTTP/S proxying."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:onProperty :requiresTransport ;
             owl:someValuesFrom :TransportCapability ],
         :ServiceCapability .
 
 :SecretManagementCapability a owl:Class ;
-    rdfs:label "Secret Management Capability" ;
-    rdfs:comment "Secrets vaulting, encryption-as-a-service, PKI, and credential rotation." ;
+    rdfs:label "Secret Management Capability"@en ;
+    rdfs:comment "Secrets vaulting, encryption-as-a-service, PKI, and credential rotation."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:allValuesFrom :EncryptedTransport ;
             owl:onProperty :requiresTransport ],
         :ServiceCapability .
 
 :SecureTask a owl:Class ;
-    rdfs:label "Secure Task" ;
-    rdfs:comment "A task all of whose required transports are EncryptedTransport. Defined class — membership is inferred." ;
+    rdfs:label "Secure Task"@en ;
+    rdfs:comment "A task all of whose required transports are EncryptedTransport. Defined class — membership is inferred."@en ;
     owl:equivalentClass [ a owl:Restriction ;
             owl:allValuesFrom :EncryptedTransport ;
             owl:onProperty :requiresTransport ] .
 
 :SecurityVPN a :VPNPurpose ;
-    rdfs:label "Security VPN" ;
-    rdfs:comment "VPN connections dedicated to security operations (SOC, SIEM, forensics)." .
+    rdfs:label "Security VPN"@en ;
+    rdfs:comment "VPN connections dedicated to security operations (SOC, SIEM, forensics)."@en .
 
 :SiteToSiteVPN a :VPNPurpose ;
-    rdfs:label "Site-to-Site VPN" ;
-    rdfs:comment "VPN tunnels connecting two or more physical sites or data centres." .
+    rdfs:label "Site-to-Site VPN"@en ;
+    rdfs:comment "VPN tunnels connecting two or more physical sites or data centres."@en .
 
 :SocialMediaCapability a owl:Class ;
-    rdfs:label "Social Media Capability" ;
-    rdfs:comment "Social media scheduling, publishing, and audience engagement." ;
+    rdfs:label "Social Media Capability"@en ;
+    rdfs:comment "Social media scheduling, publishing, and audience engagement."@en ;
     rdfs:subClassOf :ServiceCapability .
 
 :SourceControlCapability a owl:Class ;
-    rdfs:label "Source Control Capability" ;
-    rdfs:comment "Git hosting, code review, merge request workflows, and CI/CD pipelines." ;
+    rdfs:label "Source Control Capability"@en ;
+    rdfs:comment "Git hosting, code review, merge request workflows, and CI/CD pipelines."@en ;
     rdfs:subClassOf :ServiceCapability .
 
 :UptimeMonitoringCapability a owl:Class ;
-    rdfs:label "Uptime Monitoring Capability" ;
-    rdfs:comment "Service health checks, uptime tracking, and availability alerting." ;
+    rdfs:label "Uptime Monitoring Capability"@en ;
+    rdfs:comment "Service health checks, uptime tracking, and availability alerting."@en ;
     rdfs:subClassOf :ServiceCapability .
 
 :canServe a owl:ObjectProperty ;
-    rdfs:label "can serve" ;
+    rdfs:label "can serve"@en ;
     rdfs:comment """Inferred property: a tool can serve a service when the service hasRequirement
 some capability that the tool provides. Materialized via the property chain
 ( :hasRequirement :requiredBy )."""@en ;
     owl:propertyChainAxiom ( :hasRequirement :requiredBy ) .
 
 :capabilityCategory a owl:DatatypeProperty ;
-    rdfs:label "capability category" ;
+    rdfs:label "capability category"@en ;
     rdfs:comment """The abstract capability category identifier for a hydration source
 (e.g., 'source_control', 'itsm', 'authentication'). Used by the
-hydration pipeline's CAPABILITY_REGISTRY to classify connectors.""" ;
+hydration pipeline's CAPABILITY_REGISTRY to classify connectors."""@en ;
     rdfs:range xsd:string .
 
 :derivedFrom a owl:ObjectProperty,
         owl:TransitiveProperty ;
-    rdfs:label "derived from" ;
+    rdfs:label "derived from"@en ;
     rdfs:comment """Diff-snapshot-chain edge: a WarmSnapshot derived from a base WarmSnapshot
 (adds a layer on top of the base's resident state). Transitive, so a chain head's full ancestry
 is inferable; the registry walks it to find a reusable superset parent (CONCEPT:ORCH-1.86).
 The shared kg:derivedFrom's domain and range are owned by the core foundation; a capability-local
-rdfs:domain/rdfs:range here would retype every derivedFrom edge in the graph as a WarmSnapshot.""" .
+rdfs:domain/rdfs:range here would retype every derivedFrom edge in the graph as a WarmSnapshot."""@en .
 
 :hasPurpose a owl:ObjectProperty ;
-    rdfs:label "has purpose" ;
-    rdfs:comment "Links a VPN instance to its VPNPurpose classification." ;
+    rdfs:label "has purpose"@en ;
+    rdfs:comment "Links a VPN instance to its VPNPurpose classification."@en ;
     rdfs:range :VPNPurpose .
 
 :mustFollowChain a owl:ObjectProperty ;
-    rdfs:label "must follow (chain helper)" ;
+    rdfs:label "must follow (chain helper)"@en ;
     rdfs:comment """Property chain ( :worksOnDomain :appliedByDomainOf ) materializing mustFollow:
 Team worksOnDomain D and Standard appliesToDomain D  =>  Team mustFollow Standard."""@en ;
     rdfs:subPropertyOf :mustFollow ;
     owl:propertyChainAxiom ( :worksOnDomain :appliedByDomainOf ) .
 
 :requiresVPNForPurpose a owl:ObjectProperty ;
-    rdfs:label "requires VPN for purpose" ;
+    rdfs:label "requires VPN for purpose"@en ;
     rdfs:comment """Declares that a service requires VPN access for a specific purpose.
-The reasoner resolves this to a concrete VPN providing that purpose.""" ;
+The reasoner resolves this to a concrete VPN providing that purpose."""@en ;
     rdfs:range :VPNPurpose .
 
 :swappableWith a owl:ObjectProperty,
         owl:SymmetricProperty ;
-    rdfs:label "swappable with" ;
+    rdfs:label "swappable with"@en ;
     rdfs:comment """Links two tools that provide the same capability and can substitute
 for each other.  Symmetric — if A is swappable with B, then B is
 swappable with A.  Can be inferred by the reasoner from shared
-`providesCapability` targets.""" .
+`providesCapability` targets."""@en .
 
 <https://knuckles-team.github.io/ontology/capability> a owl:Ontology ;
-    rdfs:label "Service Capability Abstraction Ontology" ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/capability/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Service Capability Abstraction Ontology"@en ;
     rdfs:comment """Defines abstract service capability classes and the Capability/Tool
 separation pattern.  Business rules and dependency assertions are made against
 abstract capabilities — concrete tools are modeled as instances that
@@ -226,120 +230,120 @@ Also defines:
   - DevelopmentDomain — runtime-extensible domain classification
   - DevelopmentStandard — standards linked to domains via `appliesToDomain`
 
-CONCEPT:KG-2.7 — Capability Abstraction Layer""" .
+CONCEPT:KG-2.7 — Capability Abstraction Layer"""@en .
 
 :CICDCapability a owl:Class ;
-    rdfs:label "CI/CD Capability" ;
-    rdfs:comment "Continuous integration and deployment pipeline orchestration." ;
+    rdfs:label "CI/CD Capability"@en ;
+    rdfs:comment "Continuous integration and deployment pipeline orchestration."@en ;
     rdfs:subClassOf :ServiceCapability .
 
 :CRMCapability a owl:Class ;
-    rdfs:label "CRM Capability" ;
-    rdfs:comment "Customer Relationship Management: contacts, opportunities, and pipeline tracking." ;
+    rdfs:label "CRM Capability"@en ;
+    rdfs:comment "Customer Relationship Management: contacts, opportunities, and pipeline tracking."@en ;
     rdfs:subClassOf :ServiceCapability .
 
 :DNSCapability a owl:Class ;
-    rdfs:label "DNS Capability" ;
-    rdfs:comment "DNS resolution, authoritative name serving, and rewrite management." ;
+    rdfs:label "DNS Capability"@en ;
+    rdfs:comment "DNS resolution, authoritative name serving, and rewrite management."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:minCardinality "1"^^xsd:nonNegativeInteger ;
             owl:onProperty :providedBy ],
         :ServiceCapability .
 
 :MonitoringCapability a owl:Class ;
-    rdfs:label "Monitoring Capability" ;
-    rdfs:comment "Observability, metrics collection, distributed tracing, and log aggregation." ;
+    rdfs:label "Monitoring Capability"@en ;
+    rdfs:comment "Observability, metrics collection, distributed tracing, and log aggregation."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:minCardinality "1"^^xsd:nonNegativeInteger ;
             owl:onProperty :providedBy ],
         :ServiceCapability .
 
 :PlaintextTransport a owl:Class ;
-    rdfs:label "Plaintext Transport" ;
-    rdfs:comment "An unencrypted transport capability (e.g. plain HTTP, raw TCP)." ;
+    rdfs:label "Plaintext Transport"@en ;
+    rdfs:comment "An unencrypted transport capability (e.g. plain HTTP, raw TCP)."@en ;
     rdfs:subClassOf :TransportCapability .
 
 :SandboxExecutionCapability a owl:Class ;
-    rdfs:label "Sandbox Execution Capability" ;
+    rdfs:label "Sandbox Execution Capability"@en ;
     rdfs:comment """Isolated execution of agent-generated code in a bounded backend
 (in-process subset VM, WASI, container, or microVM). The RLM sandbox tier provides this
 via capability-routed backends (local/monty/wasm/docker).
 
-CONCEPT:ORCH-1.38 — RLM sandbox tier. Related: OS-5.33 developer-workspace runtime.""" ;
+CONCEPT:ORCH-1.38 — RLM sandbox tier. Related: OS-5.33 developer-workspace runtime."""@en ;
     rdfs:subClassOf :ServiceCapability .
 
 :VPNCapability a owl:Class ;
-    rdfs:label "VPN Capability" ;
-    rdfs:comment "Secure encrypted tunnel provisioning for private network connectivity." ;
+    rdfs:label "VPN Capability"@en ;
+    rdfs:comment "Secure encrypted tunnel provisioning for private network connectivity."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:allValuesFrom :EncryptedTransport ;
             owl:onProperty :requiresTransport ],
         :ServiceCapability .
 
 :appliedByDomainOf a owl:ObjectProperty ;
-    rdfs:label "applied by (domain inverse)" ;
-    rdfs:comment "Inverse of appliesToDomain: links a DevelopmentDomain to the DevelopmentStandard(s) governing it." ;
+    rdfs:label "applied by (domain inverse)"@en ;
+    rdfs:comment "Inverse of appliesToDomain: links a DevelopmentDomain to the DevelopmentStandard(s) governing it."@en ;
     rdfs:domain :DevelopmentDomain ;
     rdfs:range :DevelopmentStandard ;
     owl:inverseOf :appliesToDomain .
 
 :appliesToDomain a owl:ObjectProperty ;
-    rdfs:label "applies to domain" ;
-    rdfs:comment "Links a DevelopmentStandard to the DevelopmentDomain(s) it governs." ;
+    rdfs:label "applies to domain"@en ;
+    rdfs:comment "Links a DevelopmentStandard to the DevelopmentDomain(s) it governs."@en ;
     rdfs:domain :DevelopmentStandard ;
     rdfs:range :DevelopmentDomain .
 
 :hasReplica a owl:ObjectProperty ;
-    rdfs:label "has replica" ;
-    rdfs:comment "Links a service to a redundant replica instance backing it." .
+    rdfs:label "has replica"@en ;
+    rdfs:comment "Links a service to a redundant replica instance backing it."@en .
 
 :hasRequirement a owl:ObjectProperty ;
-    rdfs:label "has requirement" ;
-    rdfs:comment "Links a deployable service to a ServiceCapability it requires (chain antecedent for canServe)." ;
+    rdfs:label "has requirement"@en ;
+    rdfs:comment "Links a deployable service to a ServiceCapability it requires (chain antecedent for canServe)."@en ;
     rdfs:range :ServiceCapability .
 
 :mustFollow a owl:ObjectProperty ;
-    rdfs:label "must follow" ;
+    rdfs:label "must follow"@en ;
     rdfs:comment """Inferred property: links a Team to the DevelopmentStandard(s)
-it must comply with, derived from `worksOnDomain` → `appliesToDomain` chains.""" ;
+it must comply with, derived from `worksOnDomain` → `appliesToDomain` chains."""@en ;
     rdfs:domain :Team ;
     rdfs:range :DevelopmentStandard .
 
 :producedByCapability a owl:ObjectProperty ;
-    rdfs:label "produced by capability" ;
-    rdfs:comment "Links a WarmSnapshot to the WarmForkFanoutCapability rung that warmed it." ;
+    rdfs:label "produced by capability"@en ;
+    rdfs:comment "Links a WarmSnapshot to the WarmForkFanoutCapability rung that warmed it."@en ;
     rdfs:domain :WarmSnapshot ;
     rdfs:range :WarmForkFanoutCapability .
 
 :requiredBy a owl:ObjectProperty ;
-    rdfs:label "required by" ;
-    rdfs:comment "Inverse of requiresCapability: links a ServiceCapability to the service/function that requires it." ;
+    rdfs:label "required by"@en ;
+    rdfs:comment "Inverse of requiresCapability: links a ServiceCapability to the service/function that requires it."@en ;
     rdfs:domain :ServiceCapability ;
     owl:inverseOf :requiresCapability .
 
 :requiresCapability a owl:ObjectProperty ;
-    rdfs:label "requires capability" ;
+    rdfs:label "requires capability"@en ;
     rdfs:comment """Declares that a service, business function, or deployment requires
 a specific ServiceCapability.  The OWL reasoner can infer which concrete
-tools satisfy this requirement via `providesCapability` assertions.""" ;
+tools satisfy this requirement via `providesCapability` assertions."""@en ;
     rdfs:range :ServiceCapability .
 
 :worksOnDomain a owl:ObjectProperty ;
-    rdfs:label "works on domain" ;
-    rdfs:comment "Links a Team to the DevelopmentDomain(s) it operates within." ;
+    rdfs:label "works on domain"@en ;
+    rdfs:comment "Links a Team to the DevelopmentDomain(s) it operates within."@en ;
     rdfs:domain :Team ;
     rdfs:range :DevelopmentDomain .
 
 :AuthenticationCapability a owl:Class ;
-    rdfs:label "Authentication Capability" ;
-    rdfs:comment "SSO, identity federation, OIDC/SAML, and user/role management." ;
+    rdfs:label "Authentication Capability"@en ;
+    rdfs:comment "SSO, identity federation, OIDC/SAML, and user/role management."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:allValuesFrom :EncryptedTransport ;
             owl:onProperty :requiresTransport ],
         :ServiceCapability .
 
 :WarmForkFanoutCapability a owl:Class ;
-    rdfs:label "Warm-Fork Fan-out Capability" ;
+    rdfs:label "Warm-Fork Fan-out Capability"@en ;
     rdfs:comment """Spawns isolated children from a copy-on-write memory snapshot of a
 warmed parent, so the cohort reuses imports/dependencies/JIT/model-weights already
 resident in the parent instead of cold-booting each child. Makes warm-start (vs
@@ -348,90 +352,90 @@ accelerator that complements queue-driven cross-node dispatch (ORCH-1.45). forkd
 (Firecracker microVM, x86_64+KVM, single-host) is the candidate provider; assessed in
 reports/forkd-comparative-analysis-2026-06-22.md.
 
-CONCEPT:ORCH-1.83 — warm-fork / CoW-snapshot fan-out substrate.""" ;
+CONCEPT:ORCH-1.83 — warm-fork / CoW-snapshot fan-out substrate."""@en ;
     rdfs:subClassOf :SandboxExecutionCapability .
 
 :providesCapability a owl:ObjectProperty ;
-    rdfs:label "provides capability" ;
+    rdfs:label "provides capability"@en ;
     rdfs:comment """Links a concrete tool or platform service instance to the abstract
 ServiceCapability it fulfills.  Multiple tools can provide the same
-capability, enabling swappability.""" ;
+capability, enabling swappability."""@en ;
     rdfs:range :ServiceCapability .
 
 :DevelopmentDomain a owl:Class ;
-    rdfs:label "Development Domain" ;
+    rdfs:label "Development Domain"@en ;
     rdfs:comment """A named area of software development practice (e.g., cloud-native,
 microservices, data engineering).  Instances are runtime data — the class
 itself is intentionally empty to allow dynamic domain expansion without
-schema changes.  Teams link to domains via `worksOnDomain`.""" ;
+schema changes.  Teams link to domains via `worksOnDomain`."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :BestPractice a owl:Class ;
-    rdfs:label "Best Practice" ;
-    rdfs:comment "A recommended engineering practice governed as a development standard." ;
+    rdfs:label "Best Practice"@en ;
+    rdfs:comment "A recommended engineering practice governed as a development standard."@en ;
     rdfs:subClassOf :DevelopmentStandard .
 
 :appliesToTaskClass a owl:ObjectProperty ;
-    rdfs:label "applies to task class" ;
-    rdfs:comment "A development standard, best practice or guardrail rule governs a task class. Subclasses of the task class inherit the rule by entailment." ;
+    rdfs:label "applies to task class"@en ;
+    rdfs:comment "A development standard, best practice or guardrail rule governs a task class. Subclasses of the task class inherit the rule by entailment."@en ;
     rdfs:domain :DevelopmentStandard ;
     rdfs:range owl:Class .
 
 :DevelopmentStandard a owl:Class ;
-    rdfs:label "Development Standard" ;
+    rdfs:label "Development Standard"@en ;
     rdfs:comment """A codified engineering standard, coding guideline, or quality gate.
 Linked to one or more DevelopmentDomain instances via `appliesToDomain`.
 Teams working on those domains can be inferred to `mustFollow` these
-standards through OWL reasoning.""" ;
+standards through OWL reasoning."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :WarmSnapshot a owl:Class ;
-    rdfs:label "Warm Snapshot" ;
+    rdfs:label "Warm Snapshot"@en ;
     rdfs:comment """A content-addressed warmed parent (imports/deps/JIT/weights resident) that a
 WarmForkFanoutCapability forks children from. Snapshots stack into diff-chains via
 :derivedFrom (base -> +numpy -> +pandas), so the warm-parent registry can answer "is there an
 existing snapshot that is a superset of what I need?" as a graph query rather than re-warming —
 the native, KG-modelled replacement for forkd's flat snapshot hub index.
 
-CONCEPT:ORCH-1.86 — warm-fork lifecycle protocol + snapshot chain.""" ;
+CONCEPT:ORCH-1.86 — warm-fork lifecycle protocol + snapshot chain."""@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:onProperty :producedByCapability ;
             owl:someValuesFrom :WarmForkFanoutCapability ] .
 
 :TransportCapability a owl:Class ;
-    rdfs:label "Transport Capability" ;
-    rdfs:comment "A network/transport mechanism over which a service communicates." ;
+    rdfs:label "Transport Capability"@en ;
+    rdfs:comment "A network/transport mechanism over which a service communicates."@en ;
     rdfs:subClassOf :ServiceCapability .
 
 :providedBy a owl:ObjectProperty ;
-    rdfs:label "provided by" ;
-    rdfs:comment "Inverse of providesCapability: links a ServiceCapability back to the concrete tool that fulfills it." ;
+    rdfs:label "provided by"@en ;
+    rdfs:comment "Inverse of providesCapability: links a ServiceCapability back to the concrete tool that fulfills it."@en ;
     rdfs:domain :ServiceCapability ;
     owl:inverseOf :providesCapability .
 
 :EncryptedTransport a owl:Class ;
-    rdfs:label "Encrypted Transport" ;
-    rdfs:comment "A transport capability that guarantees end-to-end encryption (e.g. TLS, mTLS, WireGuard)." ;
+    rdfs:label "Encrypted Transport"@en ;
+    rdfs:comment "A transport capability that guarantees end-to-end encryption (e.g. TLS, mTLS, WireGuard)."@en ;
     rdfs:subClassOf :TransportCapability .
 
 :requiresTransport a owl:ObjectProperty ;
-    rdfs:label "requires transport" ;
-    rdfs:comment "Links a task or service to the TransportCapability it communicates over." ;
+    rdfs:label "requires transport"@en ;
+    rdfs:comment "Links a task or service to the TransportCapability it communicates over."@en ;
     rdfs:range :TransportCapability .
 
 :VPNPurpose a owl:Class ;
-    rdfs:label "VPN Purpose" ;
+    rdfs:label "VPN Purpose"@en ;
     rdfs:comment """Classification of the business purpose for a VPN connection.
 Each VPN instance links to one or more VPNPurpose individuals via `hasPurpose`.
-This enables reasoning about which services require which type of VPN.""" ;
+This enables reasoning about which services require which type of VPN."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :ServiceCapability a owl:Class ;
-    rdfs:label "Service Capability" ;
+    rdfs:label "Service Capability"@en ;
     rdfs:comment """Abstract root for all infrastructure and enterprise service
 capabilities.  Concrete tools or platforms declare `providesCapability` to one
 or more subclasses.  Business requirements reference capability classes via
-`requiresCapability`, enabling tool-agnostic dependency reasoning.""" ;
+`requiresCapability`, enabling tool-agnostic dependency reasoning."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 [] a owl:AllDisjointClasses ;

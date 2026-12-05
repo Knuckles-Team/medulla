@@ -458,6 +458,50 @@ pub async fn dispatch_agent_library_methods(
                 )
             }
         }
+        // MEDULLA-MEDIA-VOCAB-R001.103, R001.104: a read of stored records.
+        Method::CodeExplanationRead { request } => {
+            dispatch_boxed(super::record_reads::handle_code_explanation_read(
+                state,
+                &req.graph,
+                req.id,
+                verified_context,
+                *request,
+            ))
+            .await
+        }
+        // MEDULLA-MEDIA-VOCAB-R001.103, R001.104: a read of stored records.
+        Method::CodeExplanationNotes { request } => {
+            dispatch_boxed(super::record_reads::handle_code_explanation_notes(
+                state,
+                &req.graph,
+                req.id,
+                verified_context,
+                *request,
+            ))
+            .await
+        }
+        // MEDULLA-MEDIA-VOCAB-R001.103, R001.104: a read of stored records.
+        Method::DesignSkillSequenceRead { request } => {
+            dispatch_boxed(super::record_reads::handle_design_skill_sequence_read(
+                state,
+                &req.graph,
+                req.id,
+                verified_context,
+                *request,
+            ))
+            .await
+        }
+        // MEDULLA-MEDIA-VOCAB-R001.103, R001.104: a read of stored records.
+        Method::DesignArtifactRead { request } => {
+            dispatch_boxed(super::record_reads::handle_design_artifact_read(
+                state,
+                &req.graph,
+                req.id,
+                verified_context,
+                *request,
+            ))
+            .await
+        }
         Method::SemanticIndex { op } => {
             #[cfg(all(feature = "ann-redb", feature = "query"))]
             {

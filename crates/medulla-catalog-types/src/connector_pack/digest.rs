@@ -326,13 +326,34 @@ pub fn entry_digest(entry: &PackEntry) -> Result<Digest256, String> {
 /// pass `pack_digest` and `pack_content_digest` share.
 fn entry_digests(index: &ConnectorPackIndex) -> Result<(Digest256, Vec<Digest256>), String> {
     let server = entry_digest(&index.server)?;
-    let mut entries: Vec<&PackEntry> = index.entries.iter().collect();
+    let mut entries: Vec<&PackEntry> = index.all_entries().collect();
     entries.sort_by(|left, right| left.uri.cmp(&right.uri));
     let digests = entries
         .iter()
         .map(|entry| entry_digest(entry))
         .collect::<Result<Vec<Digest256>, String>>()?;
     Ok((server, digests))
+}
+
+/// Framing domain of a pack's declared target vocabularies.
+pub const TARGET_VOCABULARY_DIGEST_DOMAIN: &[u8] = b"eg/cp-target-vocabulary/v1";
+
+/// The sorted, de-duplicated target vocabulary list as one field, or nothing when the pack lists
+/// none, so a pack that declares no vocabulary keeps its digest (MEDULLA-TYPED-PACKS-R819.1).
+fn target_vocabulary_digest(index: &ConnectorPackIndex) -> Option<Vec<u8>> {
+    if index.target_vocabulary.is_empty() {
+        return None;
+    }
+    let mut sorted: Vec<&str> = index.target_vocabulary.iter().map(String::as_str).collect();
+    sorted.sort_unstable();
+    sorted.dedup();
+    let parts: Vec<&[u8]> = sorted.iter().map(|v| v.as_bytes()).collect();
+    Some(
+        Digest256::framed(TARGET_VOCABULARY_DIGEST_DOMAIN, &parts)
+            .expect("a bounded vocabulary list fits digest framing")
+            .as_bytes()
+            .to_vec(),
+    )
 }
 
 /// The digest of a whole pack: its connector, its catalog binding, its server
@@ -348,6 +369,10 @@ pub fn pack_digest(index: &ConnectorPackIndex) -> Result<Digest256, String> {
         &count,
     ];
     fields.extend(digests.iter().map(|digest| digest.as_bytes().as_slice()));
+    let vocabulary = target_vocabulary_digest(index);
+    if let Some(vocabulary) = &vocabulary {
+        fields.push(vocabulary.as_slice());
+    }
     Digest256::framed(PACK_DIGEST_DOMAIN, &fields)
 }
 
@@ -364,6 +389,10 @@ pub fn pack_content_digest(index: &ConnectorPackIndex) -> Result<Digest256, Stri
         &count,
     ];
     fields.extend(digests.iter().map(|digest| digest.as_bytes().as_slice()));
+    let vocabulary = target_vocabulary_digest(index);
+    if let Some(vocabulary) = &vocabulary {
+        fields.push(vocabulary.as_slice());
+    }
     Digest256::framed(PACK_CONTENT_DIGEST_DOMAIN, &fields)
 }
 
@@ -589,6 +618,10 @@ mod tests {
                      deserializes through the current Rust type: {e}"
                     )
                 });
+            // The page chain a sender in another language wrote verifies in Rust.
+            crate::connector_pack::verify_pages(&index.pages).unwrap_or_else(|e| {
+                panic!("sample {name}: the committed page chain does not verify: {e}")
+            });
             assert_eq!(
                 pack_digest(&index).unwrap().to_hex(),
                 sample["pack_digest"],
@@ -602,7 +635,7 @@ mod tests {
             let entries = sample["entries"]
                 .as_object()
                 .unwrap_or_else(|| panic!("sample {name}: the fixture lost its `entries` map"));
-            for entry in std::iter::once(&index.server).chain(index.entries.iter()) {
+            for entry in std::iter::once(&index.server).chain(index.all_entries()) {
                 let expected = &entries[&entry.uri];
                 assert_eq!(
                     entry_digest(entry).unwrap().to_hex(),
@@ -619,7 +652,7 @@ mod tests {
             }
             for uri in entries.keys() {
                 assert!(
-                    index.server.uri == *uri || index.entries.iter().any(|entry| &entry.uri == uri),
+                    index.server.uri == *uri || index.all_entries().any(|entry| &entry.uri == uri),
                     "sample {name}: the fixture names entry {uri} that the \
                      deserialized index does not carry"
                 );

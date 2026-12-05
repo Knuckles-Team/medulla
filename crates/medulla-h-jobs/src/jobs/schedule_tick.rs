@@ -1327,7 +1327,7 @@ mod schedule_lifecycle_tick_tests {
         );
     }
 
-    // spec: MEDULLA-PLACEMENT-R751.760
+    // spec: MEDULLA-PLACEMENT-R751.764
     #[tokio::test]
     async fn the_calendar_lists_enabled_windows_and_recorded_ticks_for_a_bounded_range() {
         use medulla_protocol_types::result_contract::coordination::ScheduleCalendar;

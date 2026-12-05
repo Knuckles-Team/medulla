@@ -823,6 +823,16 @@ send_transcript_read = contract_sender("TranscriptRead", "MethodTranscriptReadPa
 send_quarantine_read = contract_sender("QuarantineRead", "MethodQuarantineReadParams")
 send_ontology_slice = contract_sender("OntologySlice", "MethodOntologySliceParams")
 decode_ontology_slice = contract_decoder("OntologySlice", "OntologySlice")
+send_ontology_sample = contract_sender("OntologySample", "MethodOntologySampleParams")
+decode_ontology_sample = contract_decoder("OntologySample", "OntologySample")
+send_proposal_revise = contract_sender("ProposalRevise", "MethodProposalReviseParams")
+decode_proposal_revise = contract_decoder("ProposalRevise", "ProposalRevisionReceipt")
+send_competency_check = contract_sender(
+    "CompetencyCheck", "MethodCompetencyCheckParams"
+)
+decode_competency_check = contract_decoder("CompetencyCheck", "CompetencyCheckReport")
+send_explain_fact = contract_sender("ExplainFact", "MethodExplainFactParams")
+decode_explain_fact = contract_decoder("ExplainFact", "FactExplanation")
 
 
 def decode_transcript_read(result: OpaqueResult) -> TranscriptReadView:

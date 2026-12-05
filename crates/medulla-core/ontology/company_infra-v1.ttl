@@ -10,9 +10,10 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :apiEndpoint a owl:DatatypeProperty ;
-    rdfs:label "API endpoint" ;
+    rdfs:label "API endpoint"@en ;
     rdfs:domain :CompanySoftware ;
     rdfs:range xsd:anyURI .
 
@@ -25,37 +26,37 @@
     rdfs:range xsd:integer .
 
 :blueprintName a owl:DatatypeProperty ;
-    rdfs:label "blueprint name" ;
+    rdfs:label "blueprint name"@en ;
     rdfs:domain :DeploymentBlueprint ;
     rdfs:range xsd:string .
 
 :blueprintPath a owl:DatatypeProperty ;
-    rdfs:label "blueprint path" ;
-    rdfs:comment "Path to the YAML definition in infrastructure-blueprints." ;
+    rdfs:label "blueprint path"@en ;
+    rdfs:comment "Path to the YAML definition in infrastructure-blueprints."@en ;
     rdfs:domain :DeploymentBlueprint ;
     rdfs:range xsd:string .
 
 :deploySoftware a owl:ObjectProperty ;
-    rdfs:label "deploys software" ;
-    rdfs:comment "Which CompanySoftware this blueprint creates." ;
+    rdfs:label "deploys software"@en ;
+    rdfs:comment "Which CompanySoftware this blueprint creates."@en ;
     rdfs:domain :DeploymentBlueprint ;
     rdfs:range :CompanySoftware .
 
 :deploymentMode a owl:DatatypeProperty ;
-    rdfs:label "deployment mode" ;
-    rdfs:comment "docker_compose, docker_swarm, kubernetes, native." ;
+    rdfs:label "deployment mode"@en ;
+    rdfs:comment "docker_compose, docker_swarm, kubernetes, native."@en ;
     rdfs:domain :DeploymentBlueprint ;
     rdfs:range xsd:string .
 
 :dnsRewrite a owl:DatatypeProperty ;
-    rdfs:label "DNS rewrite" ;
-    rdfs:comment "DNS hostname configured via the active DNS management service." ;
+    rdfs:label "DNS rewrite"@en ;
+    rdfs:comment "DNS hostname configured via the active DNS management service."@en ;
     rdfs:domain :CompanySoftware ;
     rdfs:range xsd:string .
 
 :functionCategory a owl:DatatypeProperty ;
-    rdfs:label "function category" ;
-    rdfs:comment "accounting, hr, legal, crm, project_mgmt, monitoring, ci_cd, knowledge_base, communication." ;
+    rdfs:label "function category"@en ;
+    rdfs:comment "accounting, hr, legal, crm, project_mgmt, monitoring, ci_cd, knowledge_base, communication."@en ;
     rdfs:domain :CompanySoftware ;
     rdfs:range xsd:string .
 
@@ -72,58 +73,61 @@
     rdfs:range xsd:string .
 
 :hostsSoftware a owl:ObjectProperty ;
-    rdfs:label "hosts software" ;
-    rdfs:comment "Inverse of deployedOn." ;
+    rdfs:label "hosts software"@en ;
+    rdfs:comment "Inverse of deployedOn."@en ;
     rdfs:domain :Machine ;
     rdfs:range :CompanySoftware ;
     owl:inverseOf :deployedOn .
 
 :managedByAgent a owl:ObjectProperty ;
-    rdfs:label "managed by agent" ;
-    rdfs:comment "Which MCP server manages this software (portainer, container-manager)." ;
+    rdfs:label "managed by agent"@en ;
+    rdfs:comment "Which MCP server manages this software (portainer, container-manager)."@en ;
     rdfs:domain :CompanySoftware ;
     rdfs:range :Agent .
 
 :mcpServerId a owl:DatatypeProperty ;
-    rdfs:label "MCP server ID" ;
-    rdfs:comment "Identifier of the agent-packages MCP server, if available." ;
+    rdfs:label "MCP server ID"@en ;
+    rdfs:comment "Identifier of the agent-packages MCP server, if available."@en ;
     rdfs:domain :CompanySoftware ;
     rdfs:range xsd:string .
 
 :requiresCPU a owl:DatatypeProperty ;
-    rdfs:label "requires CPU cores" ;
+    rdfs:label "requires CPU cores"@en ;
     rdfs:domain :DeploymentBlueprint ;
     rdfs:range xsd:float .
 
 :requiresGPU a owl:DatatypeProperty ;
-    rdfs:label "requires GPU" ;
+    rdfs:label "requires GPU"@en ;
     rdfs:domain :DeploymentBlueprint ;
     rdfs:range xsd:boolean .
 
 :requiresMemoryMB a owl:DatatypeProperty ;
-    rdfs:label "requires memory MB" ;
+    rdfs:label "requires memory MB"@en ;
     rdfs:domain :DeploymentBlueprint ;
     rdfs:range xsd:integer .
 
 :servesFunction a owl:ObjectProperty ;
-    rdfs:label "serves function" ;
-    rdfs:comment "Links software to the department it serves." ;
+    rdfs:label "serves function"@en ;
+    rdfs:comment "Links software to the department it serves."@en ;
     rdfs:domain :CompanySoftware ;
     rdfs:range :AgentDepartment .
 
 :softwareName a owl:DatatypeProperty ;
-    rdfs:label "software name" ;
-    rdfs:comment "Display name: ERPNext, Akaunting, Twenty CRM, etc." ;
+    rdfs:label "software name"@en ;
+    rdfs:comment "Display name: ERPNext, Akaunting, Twenty CRM, etc."@en ;
     rdfs:domain :CompanySoftware ;
     rdfs:range xsd:string .
 
 :softwareVersion a owl:DatatypeProperty ;
-    rdfs:label "software version" ;
+    rdfs:label "software version"@en ;
     rdfs:domain :CompanySoftware ;
     rdfs:range xsd:string .
 
 <https://knuckles-team.github.io/ontology/company_infra> a owl:Ontology ;
-    rdfs:label "Company Infrastructure Ontology" ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/company_infra/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Company Infrastructure Ontology"@en ;
     rdfs:comment """Maps company software to infrastructure for autonomous
 deployment. Links software functions to deployment targets, MCP servers,
 and monitoring endpoints.
@@ -131,24 +135,24 @@ and monitoring endpoints.
 The trading classes (strategies, signals, debates, exchange backends,
 orders, positions and risk snapshots) live in the finance module.
 
-CONCEPT:ECO-4.13 — Company Infrastructure Orchestration""" ;
+CONCEPT:ECO-4.13 — Company Infrastructure Orchestration"""@en ;
     owl:imports <https://knuckles-team.github.io/ontology/company> .
 
 :deployedOn a owl:ObjectProperty ;
-    rdfs:label "deployed on" ;
-    rdfs:comment "Links software to the machine it runs on." ;
+    rdfs:label "deployed on"@en ;
+    rdfs:comment "Links software to the machine it runs on."@en ;
     rdfs:domain :CompanySoftware ;
     rdfs:range :Machine .
 
 :DeploymentBlueprint a owl:Class ;
-    rdfs:label "Deployment Blueprint" ;
+    rdfs:label "Deployment Blueprint"@en ;
     rdfs:comment """A reusable Docker Swarm / Compose blueprint for deploying
 company software. Part of the infrastructure-blueprints skill-graph.
-CONCEPT:ECO-4.14 — Infrastructure Blueprint Library""" ;
+CONCEPT:ECO-4.14 — Infrastructure Blueprint Library"""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :CompanySoftware a owl:Class ;
-    rdfs:label "Company Software" ;
+    rdfs:label "Company Software"@en ;
     rdfs:comment """A software system deployed for company operations.
-Maps to infrastructure hosts and is managed by agent MCP servers.""" ;
+Maps to infrastructure hosts and is managed by agent MCP servers."""@en ;
     rdfs:subClassOf bfo:0000004 .

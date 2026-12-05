@@ -16,7 +16,7 @@ from medulla.connector_pack import (
     pack_content_digest,
     pack_digest,
 )
-from medulla.generated.connector_pack import ConnectorPackIndex
+from medulla.generated.connector_pack import ConnectorPackIndex, PackEntry
 
 pytestmark = pytest.mark.no_engine
 
@@ -36,8 +36,12 @@ def _samples() -> list[dict[str, Any]]:
     return samples
 
 
+def _entries(index: ConnectorPackIndex) -> list[PackEntry]:
+    return [entry for page in index.pages for entry in page.entries]
+
+
 def _digest(index: ConnectorPackIndex) -> str:
-    return pack_digest(index.connector, index.catalog, index.server, index.entries)
+    return pack_digest(index.connector, index.catalog, index.server, _entries(index))
 
 
 @pytest.mark.spec("MEDULLA-TYPED-PACKS-R001.5")
@@ -50,10 +54,10 @@ def test_python_client_matches_pack_vectors() -> None:
         assert ConnectorPackIndex.model_validate(emitted) == index
         assert _digest(index) == sample["pack_digest"]
         assert (
-            pack_content_digest(index.connector, index.server, index.entries)
+            pack_content_digest(index.connector, index.server, _entries(index))
             == sample["pack_content_digest"]
         )
-        for entry in [index.server, *index.entries]:
+        for entry in [index.server, *_entries(index)]:
             expected = sample["entries"][entry.uri]
             assert _entry_digest(entry).hex() == expected["entry_digest"]
             annotations = entry.annotations
@@ -63,17 +67,17 @@ def test_python_client_matches_pack_vectors() -> None:
             )
 
         missing = copy.deepcopy(wire)
-        del missing["entries"][0]["name"]
+        del missing["pages"][0]["entries"][0]["name"]
         with pytest.raises(ValidationError):
             ConnectorPackIndex.model_validate(missing)
 
         extra = copy.deepcopy(wire)
-        extra["entries"][0]["unexpected"] = True
+        extra["pages"][0]["entries"][0]["unexpected"] = True
         with pytest.raises(ValidationError):
             ConnectorPackIndex.model_validate(extra)
 
         changed = copy.deepcopy(wire)
-        changed["entries"][0]["name"] = changed["entries"][0]["name"] + "-changed"
+        changed["pages"][0]["entries"][0]["name"] += "-changed"
         assert (
             _digest(ConnectorPackIndex.model_validate(changed)) != sample["pack_digest"]
         )

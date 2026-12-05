@@ -10,124 +10,128 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :LabResult a owl:Class ;
-    rdfs:label "Lab Result" ;
-    rdfs:comment "A laboratory test result. Subclass of Observation. Aligned to LOINC." ;
+    rdfs:label "Lab Result"@en ;
+    rdfs:comment "A laboratory test result. Subclass of Observation. Aligned to LOINC."@en ;
     rdfs:subClassOf :Observation .
 
 :codedAs a owl:ObjectProperty ;
-    rdfs:label "coded as" ;
+    rdfs:label "coded as"@en ;
     rdfs:domain :ClinicalCondition ;
     rdfs:range :DiagnosisCode .
 
 :consentScope a owl:DatatypeProperty ;
-    rdfs:label "consent scope" ;
-    rdfs:comment "Scope of consent: treatment, research, data_sharing." ;
+    rdfs:label "consent scope"@en ;
+    rdfs:comment "Scope of consent: treatment, research, data_sharing."@en ;
     rdfs:domain :ConsentRecord ;
     rdfs:range xsd:string .
 
 :consentValidUntil a owl:DatatypeProperty ;
-    rdfs:label "consent valid until" ;
+    rdfs:label "consent valid until"@en ;
     rdfs:domain :ConsentRecord ;
     rdfs:range xsd:date .
 
 :contraindicatedWith a owl:ObjectProperty,
         owl:SymmetricProperty ;
-    rdfs:label "contraindicated with" ;
-    rdfs:comment "Symmetric drug-drug contraindication." ;
+    rdfs:label "contraindicated with"@en ;
+    rdfs:comment "Symmetric drug-drug contraindication."@en ;
     rdfs:domain :Medication ;
     rdfs:range :Medication .
 
 :diagnosedWith a owl:ObjectProperty ;
-    rdfs:label "diagnosed with" ;
+    rdfs:label "diagnosed with"@en ;
     rdfs:domain :Patient ;
     rdfs:range :ClinicalCondition .
 
 :enrolledIn a owl:ObjectProperty ;
-    rdfs:label "enrolled in" .
+    rdfs:label "enrolled in"@en .
 
 :followsPathway a owl:ObjectProperty ;
-    rdfs:label "follows pathway" ;
+    rdfs:label "follows pathway"@en ;
     rdfs:domain :Patient ;
     rdfs:range :CarePathway .
 
 :hasConsent a owl:ObjectProperty ;
-    rdfs:label "has consent" ;
+    rdfs:label "has consent"@en ;
     rdfs:domain :Patient ;
     rdfs:range :ConsentRecord .
 
 :icdCode a owl:DatatypeProperty ;
-    rdfs:label "ICD code" ;
+    rdfs:label "ICD code"@en ;
     rdfs:domain :DiagnosisCode ;
     rdfs:range xsd:string .
 
 :prescribedMedication a owl:ObjectProperty ;
-    rdfs:label "prescribed medication" ;
+    rdfs:label "prescribed medication"@en ;
     rdfs:domain :Patient ;
     rdfs:range :Medication .
 
 :rxnormCui a owl:DatatypeProperty ;
-    rdfs:label "RxNorm CUI" ;
+    rdfs:label "RxNorm CUI"@en ;
     rdfs:domain :Medication ;
     rdfs:range xsd:string .
 
 :snomedId a owl:DatatypeProperty ;
-    rdfs:label "SNOMED CT id" ;
+    rdfs:label "SNOMED CT id"@en ;
     rdfs:domain :ClinicalCondition ;
     rdfs:range xsd:string .
 
 :trialPhase a owl:DatatypeProperty ;
-    rdfs:label "trial phase" ;
-    rdfs:comment "Phase I, II, III, or IV." ;
+    rdfs:label "trial phase"@en ;
+    rdfs:comment "Phase I, II, III, or IV."@en ;
     rdfs:domain :ClinicalTrial ;
     rdfs:range xsd:string .
 
 <https://knuckles-team.github.io/ontology/medical> a owl:Ontology ;
-    rdfs:label "Medical & Healthcare Ontology" ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/medical/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Medical & Healthcare Ontology"@en ;
     rdfs:comment """Healthcare domain ontology. Provides BFO-aligned classes for
 clinical concepts, patient management, and research trials.
-Aligned to SNOMED-CT, ICD-10/11, LOINC, RxNorm, HL7 FHIR, CDISC.""" .
+Aligned to SNOMED-CT, ICD-10/11, LOINC, RxNorm, HL7 FHIR, CDISC."""@en .
 
 :CarePathway a owl:Class ;
-    rdfs:label "Care Pathway" ;
-    rdfs:comment "A clinical guideline as an executable process flow. BFO:Process via Procedure." ;
+    rdfs:label "Care Pathway"@en ;
+    rdfs:comment "A clinical guideline as an executable process flow. BFO:Process via Procedure."@en ;
     rdfs:subClassOf :Procedure .
 
 :ClinicalTrial a owl:Class ;
-    rdfs:label "Clinical Trial" ;
-    rdfs:comment "A medical research trial. Extends Experiment. Aligned to CDISC/CDASH." ;
+    rdfs:label "Clinical Trial"@en ;
+    rdfs:comment "A medical research trial. Extends Experiment. Aligned to CDISC/CDASH."@en ;
     rdfs:subClassOf :Experiment .
 
 :DiagnosisCode a owl:Class ;
-    rdfs:label "Diagnosis Code" ;
-    rdfs:comment "An ICD-10/11 diagnosis classification code. BFO:GDC." ;
+    rdfs:label "Diagnosis Code"@en ;
+    rdfs:comment "An ICD-10/11 diagnosis classification code. BFO:GDC."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :ClinicalCondition a owl:Class ;
-    rdfs:label "Clinical Condition" ;
-    rdfs:comment "A diagnosed medical condition. BFO:SpecificallyDependentContinuant. Aligned to SNOMED-CT." ;
+    rdfs:label "Clinical Condition"@en ;
+    rdfs:comment "A diagnosed medical condition. BFO:SpecificallyDependentContinuant. Aligned to SNOMED-CT."@en ;
     rdfs:subClassOf bfo:0000020 .
 
 :ConsentRecord a owl:Class ;
-    rdfs:label "Consent Record" ;
-    rdfs:comment "Granular patient consent with temporal validity. Aligned to HL7 FHIR Consent." ;
+    rdfs:label "Consent Record"@en ;
+    rdfs:comment "Granular patient consent with temporal validity. Aligned to HL7 FHIR Consent."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Medication a owl:Class ;
-    rdfs:label "Medication" ;
-    rdfs:comment "A prescribed or administered drug. BFO:GDC. Aligned to RxNorm." ;
+    rdfs:label "Medication"@en ;
+    rdfs:comment "A prescribed or administered drug. BFO:GDC. Aligned to RxNorm."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Patient a owl:Class ;
-    rdfs:label "Patient" ;
+    rdfs:label "Patient"@en ;
     rdfs:comment """A person receiving medical care. Extends Person with PHI-protected
-attributes. HIPAA §164.312 technical safeguards apply.""" ;
+attributes. HIPAA §164.312 technical safeguards apply."""@en ;
     rdfs:subClassOf :Person .
 
 :medicalEnrolledIn a owl:ObjectProperty ;
-    rdfs:label "enrolledIn (medical)" ;
-    rdfs:comment "The medical module's meaning of the shared kg:enrolledIn: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)." ;
+    rdfs:label "enrolledIn (medical)"@en ;
+    rdfs:comment "The medical module's meaning of the shared kg:enrolledIn: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)."@en ;
     rdfs:subPropertyOf :enrolledIn ;
     rdfs:domain :Patient ;
     rdfs:range :ClinicalTrial .

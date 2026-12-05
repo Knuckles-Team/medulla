@@ -824,6 +824,29 @@ impl TableStore {
         self
     }
 
+    /// A handle on this store for ONE statement: it shares the physical store (and so every
+    /// row) with `self`, but carries its own maintained-ANN status and receipts and no
+    /// nearest ranking. A read projection built once and shared by many statements hands
+    /// each of them one of these, so what a statement adopts or ranks stays its own.
+    #[must_use]
+    pub fn per_call_view(&self) -> Self {
+        let mut view = self.clone();
+        view.ann = Arc::new(self.ann.fork());
+        view.nearest = None;
+        view
+    }
+
+    /// What a cached read projection of this store is keyed on: the catalog fingerprint
+    /// (the version of every mutation scope and schema catalog the store has bound) and the
+    /// SQL source epoch (advanced by every owner-row write, ACL grants included). Either
+    /// moving means a commit landed since the projection was built.
+    pub fn projection_version(&self) -> Result<(u64, u64), String> {
+        let fingerprint = self.catalog_fingerprint()?;
+        let rtx = self.authority.read()?;
+        let epoch = self.authority.source_snapshot(&rtx)?.epoch;
+        Ok((fingerprint, epoch))
+    }
+
     /// The nearest-neighbour ranking this projection carries, if it serves a `NEAREST` read.
     pub fn nearest(&self) -> Option<&Arc<super::nearest::NearestRanking>> {
         self.nearest.as_ref()
@@ -8569,16 +8592,17 @@ mod tests {
             IncarnationId::new(COMPILED_BATCH_INCARNATION).unwrap(),
         )
         .unwrap();
-        let mut batch = MutationBatch {
-            schema_version: MUTATION_BATCH_VERSION,
-            batch_id: batch_id.to_string(),
-            envelope: sql_test_envelope(&identity, batch_id),
-            identity,
-            placement_epoch: 0,
-            version_expectation: VersionExpectation::Native(0),
-            fencing_token: None,
-            authoritative_state: None,
-            operations: vec![MutationOperation {
+        let mut batch =
+            MutationBatch {
+                schema_version: MUTATION_BATCH_VERSION,
+                batch_id: batch_id.to_string(),
+                envelope: sql_test_envelope(&identity, batch_id),
+                identity,
+                placement_epoch: 0,
+                version_expectation: VersionExpectation::Native(0),
+                fencing_token: None,
+                authoritative_state: None,
+                operations: vec![MutationOperation {
                 ordinal: 0,
                 surface: MutationSurface::Query,
                 domain: DurabilityDomain::SqlCatalog,
@@ -8586,17 +8610,16 @@ mod tests {
                     event_type: "sql_catalog_operation".to_string(),
                     query:
                         "sha256:0000000000000000000000000000000000000000000000000000000000000000"
-                            .to_string(),
-                },
+                            .to_string(), idempotency_key: None },
             }],
-            outbox: vec![MutationOutboxIntent {
-                topic: "engine.projection.rebuild".to_string(),
-                key: batch_id.to_string(),
-                payload: vec![1],
-                headers: Default::default(),
-            }],
-            created_at_ms: 100,
-        };
+                outbox: vec![MutationOutboxIntent {
+                    topic: "engine.projection.rebuild".to_string(),
+                    key: batch_id.to_string(),
+                    payload: vec![1],
+                    headers: Default::default(),
+                }],
+                created_at_ms: 100,
+            };
         batch
             .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))
             .expect("a fixture SQL batch reseals its envelope");
@@ -8754,6 +8777,7 @@ mod tests {
                         medulla_protocol_types::protocol::Method::ApplyMutation {
                             event_type: "sql_catalog_operation".to_string(),
                             query: format!("sha256:{}", "1".repeat(64)),
+                            idempotency_key: None,
                         }
                 }),
             ),
@@ -9076,6 +9100,7 @@ mod tests {
             event_type: "sql_catalog_operation".to_string(),
             query: "sha256:1111111111111111111111111111111111111111111111111111111111111111"
                 .to_string(),
+            idempotency_key: None,
         };
         conflict
             .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))

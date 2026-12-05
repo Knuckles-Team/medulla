@@ -264,6 +264,7 @@ pub mod coordination;
 pub mod graph;
 pub mod ingestion;
 pub mod messaging;
+pub mod observer;
 pub mod query;
 pub mod reasoning;
 pub mod security;

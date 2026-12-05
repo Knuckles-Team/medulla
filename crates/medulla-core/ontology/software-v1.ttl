@@ -10,15 +10,16 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :ConfluencePage a owl:Class ;
-    rdfs:label "Confluence Page" ;
-    rdfs:comment "A Confluence wiki page mirrored as a full-text Document (CONCEPT:KG-2.123)." ;
+    rdfs:label "Confluence Page"@en ;
+    rdfs:comment "A Confluence wiki page mirrored as a full-text Document (CONCEPT:KG-2.123)."@en ;
     rdfs:subClassOf :Document .
 
 :JiraIssue a owl:Class ;
-    rdfs:label "Jira Issue" ;
-    rdfs:comment "A Jira issue ingested from an Atlassian site (CONCEPT:KG-2.124)." ;
+    rdfs:label "Jira Issue"@en ;
+    rdfs:comment "A Jira issue ingested from an Atlassian site (CONCEPT:KG-2.124)."@en ;
     rdfs:subClassOf :Issue .
 
 :assertCount a owl:DatatypeProperty ;
@@ -26,64 +27,64 @@
     rdfs:range xsd:integer .
 
 :authored a owl:ObjectProperty ;
-    rdfs:label "authored" ;
-    rdfs:comment "An Author authored a Commit (CONCEPT:KG-2.282)." ;
+    rdfs:label "authored"@en ;
+    rdfs:comment "An Author authored a Commit (CONCEPT:KG-2.282)."@en ;
     rdfs:domain :Author ;
     rdfs:range :Commit .
 
 :calls a owl:ObjectProperty,
         owl:TransitiveProperty ;
-    rdfs:label "calls" ;
-    rdfs:comment "Source symbol invokes target symbol; transitive call reachability." ;
+    rdfs:label "calls"@en ;
+    rdfs:comment "Source symbol invokes target symbol; transitive call reachability."@en ;
     rdfs:domain :Code ;
     rdfs:range :Code .
 
 :changesWith a owl:ObjectProperty,
         owl:SymmetricProperty ;
-    rdfs:label "changes with" ;
-    rdfs:comment "Two Files historically co-change in the same commits — hidden change-coupling the AST can't see; symmetric, weighted by support (CONCEPT:KG-2.104 / KG-2.282)." ;
+    rdfs:label "changes with"@en ;
+    rdfs:comment "Two Files historically co-change in the same commits — hidden change-coupling the AST can't see; symmetric, weighted by support (CONCEPT:KG-2.104 / KG-2.282)."@en ;
     rdfs:domain :File ;
     rdfs:range :File .
 
 :covers a owl:ObjectProperty ;
-    rdfs:label "covers" ;
-    rdfs:comment "A Test exercises a Code symbol (test → code-under-test)." ;
+    rdfs:label "covers"@en ;
+    rdfs:comment "A Test exercises a Code symbol (test → code-under-test)."@en ;
     rdfs:domain :Test ;
     rdfs:range :Code .
 
 :dependsOn a owl:ObjectProperty,
         owl:TransitiveProperty ;
-    rdfs:label "depends on" ;
-    rdfs:comment "Transitive dependency between symbols / modules. The shared kg:dependsOn's domain and range are owned by the core foundation (kg:partOf and kg:memberOf are sub-properties of it); a software-local rdfs:domain/rdfs:range here would make every part and every member a :Code." .
+    rdfs:label "depends on"@en ;
+    rdfs:comment "Transitive dependency between symbols / modules. The shared kg:dependsOn's domain and range are owned by the core foundation (kg:partOf and kg:memberOf are sub-properties of it); a software-local rdfs:domain/rdfs:range here would make every part and every member a :Code."@en .
 
 :groundsTo a owl:ObjectProperty ;
-    rdfs:label "grounds to" ;
-    rdfs:comment "A GuiAction was grounded to (targeted) a UIElement rather than raw coordinates." ;
+    rdfs:label "grounds to"@en ;
+    rdfs:comment "A GuiAction was grounded to (targeted) a UIElement rather than raw coordinates."@en ;
     rdfs:domain :GuiAction ;
     rdfs:range :UIElement .
 
 :hasElement a owl:ObjectProperty ;
-    rdfs:label "has element" ;
-    rdfs:comment "A ScreenObservation frame contains a grounded UIElement." ;
+    rdfs:label "has element"@en ;
+    rdfs:comment "A ScreenObservation frame contains a grounded UIElement."@en ;
     rdfs:domain :ScreenObservation ;
     rdfs:range :UIElement .
 
 :hasObservation a owl:ObjectProperty ;
-    rdfs:label "has observation" ;
-    rdfs:comment "A ComputerUseSession captured a ScreenObservation frame." ;
+    rdfs:label "has observation"@en ;
+    rdfs:comment "A ComputerUseSession captured a ScreenObservation frame."@en ;
     rdfs:domain :ComputerUseSession ;
     rdfs:range :ScreenObservation .
 
 :implementsPattern a owl:ObjectProperty ;
-    rdfs:label "implements pattern" ;
-    rdfs:comment "A Code symbol exhibits a design Pattern." ;
+    rdfs:label "implements pattern"@en ;
+    rdfs:comment "A Code symbol exhibits a design Pattern."@en ;
     rdfs:domain :Code ;
     rdfs:range :Pattern .
 
 :inherits a owl:ObjectProperty,
         owl:TransitiveProperty ;
-    rdfs:label "inherits" ;
-    rdfs:comment "A class symbol inherits from a base class; transitive over the inheritance chain (CONCEPT:KG-2.100)." ;
+    rdfs:label "inherits"@en ;
+    rdfs:comment "A class symbol inherits from a base class; transitive over the inheritance chain (CONCEPT:KG-2.100)."@en ;
     rdfs:domain :Code ;
     rdfs:range :Code .
 
@@ -92,174 +93,177 @@
     rdfs:range xsd:integer .
 
 :mutated a owl:ObjectProperty ;
-    rdfs:label "mutated" ;
-    rdfs:comment "A WorkspaceAction (file edit/write) changed a Code symbol — the grounding that makes failures attributable." ;
+    rdfs:label "mutated"@en ;
+    rdfs:comment "A WorkspaceAction (file edit/write) changed a Code symbol — the grounding that makes failures attributable."@en ;
     rdfs:domain :WorkspaceAction ;
     rdfs:range :Code .
 
 :needsWork a owl:DatatypeProperty ;
-    rdfs:label "needs work" ;
-    rdfs:comment "True when the test trips a quality rule (mock-heavy, assertion-free, dormant)." ;
+    rdfs:label "needs work"@en ;
+    rdfs:comment "True when the test trips a quality rule (mock-heavy, assertion-free, dormant)."@en ;
     rdfs:domain :Test ;
     rdfs:range xsd:boolean .
 
 :parentOf a owl:ObjectProperty,
         owl:TransitiveProperty ;
-    rdfs:label "parent of" ;
-    rdfs:comment "A Commit is the parent of another Commit — the commit DAG; transitive over ancestry (CONCEPT:KG-2.282)." ;
+    rdfs:label "parent of"@en ;
+    rdfs:comment "A Commit is the parent of another Commit — the commit DAG; transitive over ancestry (CONCEPT:KG-2.282)."@en ;
     rdfs:domain :Commit ;
     rdfs:range :Commit .
 
 :partOfFeature a owl:ObjectProperty ;
-    rdfs:label "part of feature" ;
-    rdfs:comment "A Code symbol belongs to a Feature cluster." ;
+    rdfs:label "part of feature"@en ;
+    rdfs:comment "A Code symbol belongs to a Feature cluster."@en ;
     rdfs:domain :Code ;
     rdfs:range :Feature .
 
 :produced a owl:ObjectProperty ;
-    rdfs:label "produced" ;
-    rdfs:comment "A WorkspaceAction produced a WorkspaceObservation." .
+    rdfs:label "produced"@en ;
+    rdfs:comment "A WorkspaceAction produced a WorkspaceObservation."@en .
 
 :provisions a owl:ObjectProperty ;
-    rdfs:label "provisions" ;
-    rdfs:comment "An IaC Resource provisions a deployed Service (CONCEPT:KG-2.103)." ;
+    rdfs:label "provisions"@en ;
+    rdfs:comment "An IaC Resource provisions a deployed Service (CONCEPT:KG-2.103)."@en ;
     rdfs:domain :Resource .
 
 :realizes a owl:ObjectProperty ;
-    rdfs:label "realizes" ;
-    rdfs:comment "A class symbol realizes (implements) an interface/trait (CONCEPT:KG-2.100)." ;
+    rdfs:label "realizes"@en ;
+    rdfs:comment "A class symbol realizes (implements) an interface/trait (CONCEPT:KG-2.100)."@en ;
     rdfs:domain :Code ;
     rdfs:range :Code .
 
 :resolvesFailure a owl:ObjectProperty ;
-    rdfs:label "resolves failure" ;
-    rdfs:comment "A WorkspaceAction sequence resolved a recorded failure/unresolved SWE-bench instance (AHE-3.23)." ;
+    rdfs:label "resolves failure"@en ;
+    rdfs:comment "A WorkspaceAction sequence resolved a recorded failure/unresolved SWE-bench instance (AHE-3.23)."@en ;
     rdfs:domain :WorkspaceAction .
 
 :servedBy a owl:ObjectProperty ;
-    rdfs:label "served by" ;
-    rdfs:comment "A Route is served by a deployed Service — the code↔ecosystem bridge OWL reasoning chains through (CONCEPT:KG-2.102)." ;
+    rdfs:label "served by"@en ;
+    rdfs:comment "A Route is served by a deployed Service — the code↔ecosystem bridge OWL reasoning chains through (CONCEPT:KG-2.102)."@en ;
     rdfs:domain :Route .
 
 :serves a owl:ObjectProperty ;
-    rdfs:label "serves" ;
-    rdfs:comment "A Code handler symbol serves an HTTP Route (CONCEPT:KG-2.102)." ;
+    rdfs:label "serves"@en ;
+    rdfs:comment "A Code handler symbol serves an HTTP Route (CONCEPT:KG-2.102)."@en ;
     rdfs:domain :Code ;
     rdfs:range :Route .
 
 :similarTo a owl:ObjectProperty,
         owl:SymmetricProperty ;
-    rdfs:label "similar to" ;
-    rdfs:comment "Two Code symbols are structurally similar (model-free MinHash/LSH near-clone); symmetric (CONCEPT:KG-2.101)." ;
+    rdfs:label "similar to"@en ;
+    rdfs:comment "Two Code symbols are structurally similar (model-free MinHash/LSH near-clone); symmetric (CONCEPT:KG-2.101)."@en ;
     rdfs:domain :Code ;
     rdfs:range :Code .
 
 :succeededBy a owl:ObjectProperty ;
-    rdfs:label "succeeded by" ;
-    rdfs:comment "A ScreenObservation is followed by the next frame in the session (the frame-diff chain)." ;
+    rdfs:label "succeeded by"@en ;
+    rdfs:comment "A ScreenObservation is followed by the next frame in the session (the frame-diff chain)."@en ;
     rdfs:domain :ScreenObservation ;
     rdfs:range :ScreenObservation .
 
 :summary a owl:DatatypeProperty ;
-    rdfs:comment "LLM capability-card summary: what it does and how." ;
+    rdfs:comment "LLM capability-card summary: what it does and how."@en ;
     rdfs:domain :Code ;
     rdfs:range xsd:string .
 
 :touched a owl:ObjectProperty ;
-    rdfs:label "touched" ;
-    rdfs:comment "A Commit touched a File (added/modified/renamed it), carrying per-file insertions/deletions (CONCEPT:KG-2.282)." ;
+    rdfs:label "touched"@en ;
+    rdfs:comment "A Commit touched a File (added/modified/renamed it), carrying per-file insertions/deletions (CONCEPT:KG-2.282)."@en ;
     rdfs:domain :Commit ;
     rdfs:range :File .
 
 <https://knuckles-team.github.io/ontology/software> a owl:Ontology ;
-    rdfs:label "Agent Intelligence Graph — Software Module" ;
-    rdfs:comment "Software domain extension (code, tests, assertions). Imported by the canonical <https://knuckles-team.github.io/ontology/core> ontology; resolved to ontology_software.ttl by the local loader convention." .
+    owl:versionIRI <https://knuckles-team.github.io/ontology/software/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Agent Intelligence Graph — Software Module"@en ;
+    rdfs:comment "Software domain extension (code, tests, assertions). Imported by the canonical <https://knuckles-team.github.io/ontology/core> ontology; resolved to ontology_software.ttl by the local loader convention."@en .
 
 :Author a owl:Class ;
-    rdfs:label "Author" ;
-    rdfs:comment "A git commit author (name + email); links to the commits they authored (CONCEPT:KG-2.282)." .
+    rdfs:label "Author"@en ;
+    rdfs:comment "A git commit author (name + email); links to the commits they authored (CONCEPT:KG-2.282)."@en .
 
 :ComputerUseSession a owl:Class ;
-    rdfs:label "Computer-Use Session" ;
-    rdfs:comment "A durable GUI computer-use session against a sandbox desktop; chains its screen observations (CONCEPT:KG-2.186)." .
+    rdfs:label "Computer-Use Session"@en ;
+    rdfs:comment "A durable GUI computer-use session against a sandbox desktop; chains its screen observations (CONCEPT:KG-2.186)."@en .
 
 :Feature a owl:Class ;
-    rdfs:label "Feature" ;
-    rdfs:comment "A cohesive cluster of code symbols implementing a capability." .
+    rdfs:label "Feature"@en ;
+    rdfs:comment "A cohesive cluster of code symbols implementing a capability."@en .
 
 :GuiAction a owl:Class ;
-    rdfs:label "GUI Action" ;
-    rdfs:comment "A GUI input action (click/type/key/scroll/drag) the agent executed on a sandbox desktop (CONCEPT:ORCH-1.84)." ;
+    rdfs:label "GUI Action"@en ;
+    rdfs:comment "A GUI input action (click/type/key/scroll/drag) the agent executed on a sandbox desktop (CONCEPT:ORCH-1.84)."@en ;
     rdfs:subClassOf :WorkspaceAction .
 
 :Pattern a owl:Class ;
-    rdfs:label "Design Pattern" ;
-    rdfs:comment "A design-pattern / implementation-style tag." .
+    rdfs:label "Design Pattern"@en ;
+    rdfs:comment "A design-pattern / implementation-style tag."@en .
 
 :Resource a owl:Class ;
-    rdfs:label "IaC Resource" ;
-    rdfs:comment "An infrastructure resource declared in IaC (container image, K8s manifest, Terraform resource) (CONCEPT:KG-2.103)." .
+    rdfs:label "IaC Resource"@en ;
+    rdfs:comment "An infrastructure resource declared in IaC (container image, K8s manifest, Terraform resource) (CONCEPT:KG-2.103)."@en .
 
 :Route a owl:Class ;
-    rdfs:label "HTTP Route" ;
-    rdfs:comment "An HTTP route (method + path) a Code handler serves (CONCEPT:KG-2.102)." .
+    rdfs:label "HTTP Route"@en ;
+    rdfs:comment "An HTTP route (method + path) a Code handler serves (CONCEPT:KG-2.102)."@en .
 
 :UIElement a owl:Class ;
-    rdfs:label "UI Element" ;
-    rdfs:comment "A grounded interactive UI element (role/name/bounding-box) from the accessibility tree; the agent clicks it by reference (CONCEPT:KG-2.185)." .
+    rdfs:label "UI Element"@en ;
+    rdfs:comment "A grounded interactive UI element (role/name/bounding-box) from the accessibility tree; the agent clicks it by reference (CONCEPT:KG-2.185)."@en .
 
 :WorkspaceObservation a owl:Class ;
-    rdfs:label "Workspace Observation" ;
-    rdfs:comment "The typed result a WorkspaceAction produced (command output, file content, test result)." .
+    rdfs:label "Workspace Observation"@en ;
+    rdfs:comment "The typed result a WorkspaceAction produced (command output, file content, test result)."@en .
 
 :File
-    rdfs:label "File" ;
-    rdfs:comment "A source file as a versioned artifact, carrying churn aggregates (commit_count, churn) for hotspot analysis; the change-coupling endpoint (CONCEPT:KG-2.282 / KG-2.104)." .
+    rdfs:label "File"@en ;
+    rdfs:comment "A source file as a versioned artifact, carrying churn aggregates (commit_count, churn) for hotspot analysis; the change-coupling endpoint (CONCEPT:KG-2.282 / KG-2.104)."@en .
 
 :Commit a owl:Class ;
-    rdfs:label "Commit" ;
-    rdfs:comment "A git commit — sha, message, timestamp, parents — ingested so a repo's evolution is first-class graph data (CONCEPT:KG-2.282)." .
+    rdfs:label "Commit"@en ;
+    rdfs:comment "A git commit — sha, message, timestamp, parents — ingested so a repo's evolution is first-class graph data (CONCEPT:KG-2.282)."@en .
 
 :ScreenObservation a owl:Class ;
-    rdfs:label "Screen Observation" ;
-    rdfs:comment "A captured desktop frame (screenshot + grounded UI elements) the agent sees (CONCEPT:KG-2.185)." ;
+    rdfs:label "Screen Observation"@en ;
+    rdfs:comment "A captured desktop frame (screenshot + grounded UI elements) the agent sees (CONCEPT:KG-2.185)."@en ;
     rdfs:subClassOf :WorkspaceObservation .
 
 :Test a owl:Class ;
-    rdfs:label "Test" ;
-    rdfs:comment "A test function with quality-signal metrics." ;
+    rdfs:label "Test"@en ;
+    rdfs:comment "A test function with quality-signal metrics."@en ;
     rdfs:subClassOf :Code .
 
 :WorkspaceAction a owl:Class ;
-    rdfs:label "Workspace Action" ;
-    rdfs:comment "A typed action the SWE agent executed in the developer-workspace runtime (shell/file/test)." .
+    rdfs:label "Workspace Action"@en ;
+    rdfs:comment "A typed action the SWE agent executed in the developer-workspace runtime (shell/file/test)."@en .
 
 :Code
-    rdfs:label "Code" ;
-    rdfs:comment "An application code symbol: function, class, or method." .
+    rdfs:label "Code"@en ;
+    rdfs:comment "An application code symbol: function, class, or method."@en .
 
 :softwareProduced a owl:ObjectProperty ;
-    rdfs:label "produced (software)" ;
-    rdfs:comment "The software module's meaning of the shared kg:produced: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)." ;
+    rdfs:label "produced (software)"@en ;
+    rdfs:comment "The software module's meaning of the shared kg:produced: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)."@en ;
     rdfs:subPropertyOf :produced ;
     rdfs:domain :WorkspaceAction ;
     rdfs:range :WorkspaceObservation .
 
 :Repository a owl:Class ;
-    rdfs:label "Repository" ;
-    rdfs:comment "A named, addressable store of versioned or catalogued content: a source-control repository, an image repository, an archival source holder. Not itself a software project; a project may live in one." ;
+    rdfs:label "Repository"@en ;
+    rdfs:comment "A named, addressable store of versioned or catalogued content: a source-control repository, an image repository, an archival source holder. Not itself a software project; a project may live in one."@en ;
     skos:altLabel "Code Repository", "Image Repository", "Source Repository" ;
     rdfs:subClassOf :Collection .
 
 :Branch a owl:Class ;
-    rdfs:label "Branch" ;
-    rdfs:comment "A named movable line of development inside a Repository, pointing at a head Commit." ;
+    rdfs:label "Branch"@en ;
+    rdfs:comment "A named movable line of development inside a Repository, pointing at a head Commit."@en ;
     skos:altLabel "Source Branch", "Code Branch" ;
     rdfs:subClassOf bfo:0000031 .
 
 :Release a owl:Class ;
-    rdfs:label "Release" ;
-    rdfs:comment "A published, versioned snapshot of a software project with a tag, notes and attached assets. Distinct from a Deployment, which places a build on infrastructure." ;
+    rdfs:label "Release"@en ;
+    rdfs:comment "A published, versioned snapshot of a software project with a tag, notes and attached assets. Distinct from a Deployment, which places a build on infrastructure."@en ;
     skos:altLabel "Software Release", "Version Release" ;
     rdfs:subClassOf bfo:0000031 .
 
@@ -277,3 +281,68 @@
 <https://knuckles-team.github.io/ontology/core#UIElement> rdfs:subClassOf <https://knuckles-team.github.io/ontology/core#DomainEntity> .
 <https://knuckles-team.github.io/ontology/core#WorkspaceAction> rdfs:subClassOf <https://knuckles-team.github.io/ontology/core#DomainEntity> .
 <https://knuckles-team.github.io/ontology/core#WorkspaceObservation> rdfs:subClassOf <https://knuckles-team.github.io/ontology/core#DomainEntity> .
+
+# MEDULLA-MEDIA-VOCAB-R001.103: a stored explanation of one code symbol at one revision,
+# committed through SourceIngest by an authorized writer. The engine generates nothing.
+:CodeExplanation a owl:Class ;
+    rdfs:label "Code Explanation"@en ;
+    rdfs:comment "A stored explanation of one code question at one repository revision, keyed by query digest and repository revision (MEDULLA-MEDIA-VOCAB-R001.103)."@en ;
+    rdfs:subClassOf bfo:0000031 .
+
+:CodeExplanationNote a owl:Class ;
+    rdfs:label "Code Explanation Note"@en ;
+    rdfs:comment "One execution note of a CodeExplanation, ordered by sequence; never model reasoning (MEDULLA-MEDIA-VOCAB-R001.103)."@en ;
+    rdfs:subClassOf bfo:0000031 .
+
+:explains a owl:ObjectProperty ;
+    rdfs:label "explains"@en ;
+    rdfs:comment "A CodeExplanation explains code of a Repository (MEDULLA-MEDIA-VOCAB-R001.103)."@en ;
+    rdfs:domain :CodeExplanation ;
+    rdfs:range :Repository .
+
+:noteOf a owl:ObjectProperty ;
+    rdfs:label "note of"@en ;
+    rdfs:comment "A CodeExplanationNote belongs to a CodeExplanation (MEDULLA-MEDIA-VOCAB-R001.103)."@en ;
+    rdfs:domain :CodeExplanationNote ;
+    rdfs:range :CodeExplanation .
+
+:explanationRepositoryRevision a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:noteQueryDigest a owl:DatatypeProperty ; rdfs:domain :CodeExplanationNote ; rdfs:range xsd:string .
+:explanationQueryDigest a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:explanationSteps a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:explanationArtifactRef a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:explanationArtifactDigest a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:explanationArtifactManifest a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:explanationText a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:explanationAuthor a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:explanationModel a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:explanationCreatedAt a owl:DatatypeProperty ; rdfs:domain :CodeExplanation ; rdfs:range xsd:string .
+:noteSequence a owl:DatatypeProperty ; rdfs:domain :CodeExplanationNote ; rdfs:range xsd:integer .
+:noteText a owl:DatatypeProperty ; rdfs:domain :CodeExplanationNote ; rdfs:range xsd:string .
+:noteCorrectionOf a owl:DatatypeProperty ; rdfs:domain :CodeExplanationNote ; rdfs:range xsd:integer .
+:noteProvenanceRef a owl:DatatypeProperty ; rdfs:domain :CodeExplanationNote ; rdfs:range xsd:string .
+
+# MEDULLA-MEDIA-VOCAB-R001.104: the ordered skill ids the engine's admission selected for one
+# executor at one revision, written through SourceIngest by the design agent.
+:SkillSequence a owl:Class ;
+    rdfs:label "Skill Sequence"@en ;
+    rdfs:comment "The ordered skill ids admitted for one executor at one revision, keyed by executor id and revision (MEDULLA-MEDIA-VOCAB-R001.104)."@en ;
+    rdfs:subClassOf bfo:0000031 .
+
+:DesignArtifact a owl:Class ;
+    rdfs:label "Design Artifact"@en ;
+    rdfs:comment "A self-contained design artifact held as a blob, with its manifest, digest, execution and revisions (MEDULLA-MEDIA-VOCAB-R001.104)."@en ;
+    rdfs:subClassOf bfo:0000031 .
+
+:sequenceExecutorId a owl:DatatypeProperty ; rdfs:domain :SkillSequence ; rdfs:range xsd:string .
+:sequenceRevision a owl:DatatypeProperty ; rdfs:domain :SkillSequence ; rdfs:range xsd:integer .
+:sequenceSkillIds a owl:DatatypeProperty ; rdfs:domain :SkillSequence ; rdfs:range xsd:string .
+:sequenceAdmissionRef a owl:DatatypeProperty ; rdfs:domain :SkillSequence ; rdfs:range xsd:string .
+# `:artifactRef` is one shared property: the process-intelligence module owns its domain and
+# range, so a DesignArtifact record carries it without a second constraint here.
+:artifactRef a owl:DatatypeProperty .
+:artifactManifest a owl:DatatypeProperty ; rdfs:domain :DesignArtifact ; rdfs:range xsd:string .
+:artifactDigest a owl:DatatypeProperty ; rdfs:domain :DesignArtifact ; rdfs:range xsd:string .
+:artifactExecutionRef a owl:DatatypeProperty ; rdfs:domain :DesignArtifact ; rdfs:range xsd:string .
+:artifactSkillRevision a owl:DatatypeProperty ; rdfs:domain :DesignArtifact ; rdfs:range xsd:string .
+:artifactSourceRevision a owl:DatatypeProperty ; rdfs:domain :DesignArtifact ; rdfs:range xsd:string .

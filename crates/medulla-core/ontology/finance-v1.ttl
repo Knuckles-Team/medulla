@@ -8,6 +8,7 @@
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 # Finance base ontology (EH-411, train 6), in the style of the world-model modules.
 #
@@ -18,263 +19,266 @@
 # signal-derived record is informational only and never authorises an order.
 
 <https://knuckles-team.github.io/ontology/finance> a owl:Ontology ;
-    rdfs:label "Finance — Markets and Trend Signals" ;
-    rdfs:comment "Financial instruments, trading venues and listings; OHLCV bar series held in the time-series store; versioned indicator specifications, the per-series signal state and the trend-flip records it emits; macro-policy events and backtest-run provenance records; trading strategies, signals, debates, exchange backends, order audit records, positions and risk snapshots. Informational only: no class here authorises an order." .
+    owl:versionIRI <https://knuckles-team.github.io/ontology/finance/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Finance — Markets and Trend Signals"@en ;
+    rdfs:comment "Financial instruments, trading venues and listings; OHLCV bar series held in the time-series store; versioned indicator specifications, the per-series signal state and the trend-flip records it emits; macro-policy events and backtest-run provenance records; trading strategies, signals, debates, exchange backends, order audit records, positions and risk snapshots. Informational only: no class here authorises an order."@en .
 
 # ── Instruments, venues and listings ──────────────────────────────────────────────
 
 :FinancialInstrument a owl:Class ;
-    rdfs:label "Financial Instrument" ;
-    rdfs:comment "A tradable financial contract or asset definition — a share, an ETF unit, a currency, a crypto asset, an index, a commodity contract. One instrument trades on many venues; each venue/quote/type combination is a :Listing. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Financial Instrument"@en ;
+    rdfs:comment "A tradable financial contract or asset definition — a share, an ETF unit, a currency, a crypto asset, an index, a commodity contract. One instrument trades on many venues; each venue/quote/type combination is a :Listing. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:exactMatch fibo-fi:FinancialInstrument,
         wd:Q247506 .
 
 :assetClass a owl:DatatypeProperty ;
-    rdfs:label "asset class" ;
-    rdfs:comment "The market an instrument belongs to (MEDULLA-FINANCE-PRIMITIVES-R004): equity, etf, fund, index, fx_pair, commodity_spot, commodity_future, crypto, real_estate or cash. A closed vocabulary checked by the finance shapes. Migration aliases stock, forex and commodity remain valid for one deprecation window and mean equity, fx_pair and commodity_spot respectively; new records use the canonical value." ;
+    rdfs:label "asset class"@en ;
+    rdfs:comment "The market an instrument belongs to (MEDULLA-FINANCE-PRIMITIVES-R004): equity, etf, fund, index, fx_pair, commodity_spot, commodity_future, crypto, real_estate or cash. A closed vocabulary checked by the finance shapes. Migration aliases stock, forex and commodity remain valid for one deprecation window and mean equity, fx_pair and commodity_spot respectively; new records use the canonical value."@en ;
     rdfs:domain :FinancialInstrument ;
     rdfs:range xsd:string .
 
 :Venue a owl:Class ;
-    rdfs:label "Trading Venue" ;
-    rdfs:comment "A place of trade: a regulated exchange, an alternative trading system, a centralised or decentralised crypto exchange, or an index publisher's calculation venue." ;
+    rdfs:label "Trading Venue"@en ;
+    rdfs:comment "A place of trade: a regulated exchange, an alternative trading system, a centralised or decentralised crypto exchange, or an index publisher's calculation venue."@en ;
     rdfs:subClassOf :System ;
     skos:exactMatch wd:Q179076 ;
     skos:broadMatch fibo-mkt:Exchange .
 
 :Listing a owl:Class ;
-    rdfs:label "Listing" ;
-    rdfs:comment "One instrument on one venue against one quote instrument as one listing type (spot, perpetual, future, option, index): the identity a ticker alone does not give. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Listing"@en ;
+    rdfs:comment "One instrument on one venue against one quote instrument as one listing type (spot, perpetual, future, option, index): the identity a ticker alone does not give. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:closeMatch fibo-lst:Listing .
 
 :listedInstrument a owl:ObjectProperty ;
-    rdfs:label "listed instrument" ;
-    rdfs:comment "The base instrument a listing trades." ;
+    rdfs:label "listed instrument"@en ;
+    rdfs:comment "The base instrument a listing trades."@en ;
     rdfs:domain :Listing ;
     rdfs:range :FinancialInstrument .
 
 :quoteInstrument a owl:ObjectProperty ;
-    rdfs:label "quote instrument" ;
-    rdfs:comment "The instrument a listing is priced in (USD, USDT, BTC)." ;
+    rdfs:label "quote instrument"@en ;
+    rdfs:comment "The instrument a listing is priced in (USD, USDT, BTC)."@en ;
     rdfs:domain :Listing ;
     rdfs:range :FinancialInstrument .
 
 :listedOn a owl:ObjectProperty ;
-    rdfs:label "listed on" ;
-    rdfs:comment "The venue a listing trades on." ;
+    rdfs:label "listed on"@en ;
+    rdfs:comment "The venue a listing trades on."@en ;
     rdfs:domain :Listing ;
     rdfs:range :Venue .
 
 :listingType a owl:DatatypeProperty ;
-    rdfs:label "listing type" ;
-    rdfs:comment "spot, perpetual, future, option or index." ;
+    rdfs:label "listing type"@en ;
+    rdfs:comment "spot, perpetual, future, option or index."@en ;
     rdfs:domain :Listing ;
     rdfs:range xsd:string .
 
 :venueSymbol a owl:DatatypeProperty ;
-    rdfs:label "venue symbol" ;
-    rdfs:comment "The symbol the venue itself uses for a listing (BTC/USDT, AAPL)." ;
+    rdfs:label "venue symbol"@en ;
+    rdfs:comment "The symbol the venue itself uses for a listing (BTC/USDT, AAPL)."@en ;
     rdfs:domain :Listing ;
     rdfs:range xsd:string .
 
 # ── Bar series and indicator specifications ──────────────────────────────────────
 
 :BarSeries a owl:Class ;
-    rdfs:label "Bar Series" ;
-    rdfs:comment "The OHLCV bars of one listing at one timeframe on one trading calendar and price basis. The bars themselves are time-series data (finalised and provisional bars, revisions appended, never rewritten); this node names the store series that holds them." ;
+    rdfs:label "Bar Series"@en ;
+    rdfs:comment "The OHLCV bars of one listing at one timeframe on one trading calendar and price basis. The bars themselves are time-series data (finalised and provisional bars, revisions appended, never rewritten); this node names the store series that holds them."@en ;
     rdfs:subClassOf :Dataset ;
     skos:broadMatch wd:Q186588 ;
     skos:relatedMatch wd:Q3503416 .
 
 :barSeriesOf a owl:ObjectProperty ;
-    rdfs:label "bar series of" ;
-    rdfs:comment "The listing whose trades a bar series aggregates." ;
+    rdfs:label "bar series of"@en ;
+    rdfs:comment "The listing whose trades a bar series aggregates."@en ;
     rdfs:domain :BarSeries ;
     rdfs:range :Listing .
 
 :barTimeframe a owl:DatatypeProperty ;
-    rdfs:label "bar timeframe" ;
-    rdfs:comment "The bar width: a number of minutes or hours (e.g. 1m, 4h), or a calendar day, week or month (1D, 1W, 1M)." ;
+    rdfs:label "bar timeframe"@en ;
+    rdfs:comment "The bar width: a number of minutes or hours (e.g. 1m, 4h), or a calendar day, week or month (1D, 1W, 1M)."@en ;
     rdfs:domain :BarSeries ;
     rdfs:range xsd:string .
 
 :tradingCalendar a owl:DatatypeProperty ;
-    rdfs:label "trading calendar" ;
-    rdfs:comment "The calendar bars align to: utc-24x7 for crypto, or an exchange session calendar id." ;
+    rdfs:label "trading calendar"@en ;
+    rdfs:comment "The calendar bars align to: utc-24x7 for crypto, or an exchange session calendar id."@en ;
     rdfs:domain :BarSeries ;
     rdfs:range xsd:string .
 
 :priceBasis a owl:DatatypeProperty ;
-    rdfs:label "price basis" ;
-    rdfs:comment "What a bar's prices are: trade, mid, adjusted or unadjusted." ;
+    rdfs:label "price basis"@en ;
+    rdfs:comment "What a bar's prices are: trade, mid, adjusted or unadjusted."@en ;
     rdfs:domain :BarSeries ;
     rdfs:range xsd:string .
 
 :tsdbSeriesId a owl:DatatypeProperty ;
-    rdfs:label "time-series id" ;
-    rdfs:comment "The series id of the bars in the engine's time-series store." ;
+    rdfs:label "time-series id"@en ;
+    rdfs:comment "The series id of the bars in the engine's time-series store."@en ;
     rdfs:domain :BarSeries ;
     rdfs:range xsd:string .
 
 :tickSize a owl:DatatypeProperty ;
-    rdfs:label "tick size" ;
-    rdfs:comment "The price of one tick: a bar's integer prices times the tick size are its prices in the quote instrument." ;
+    rdfs:label "tick size"@en ;
+    rdfs:comment "The price of one tick: a bar's integer prices times the tick size are its prices in the quote instrument."@en ;
     rdfs:domain :BarSeries ;
     rdfs:range xsd:decimal .
 
 :volumeStep a owl:DatatypeProperty ;
-    rdfs:label "volume step" ;
-    rdfs:comment "The quantity of one volume unit: a bar's integer volume times the volume step is its traded quantity (1 when absent)." ;
+    rdfs:label "volume step"@en ;
+    rdfs:comment "The quantity of one volume unit: a bar's integer volume times the volume step is its traded quantity (1 when absent)."@en ;
     rdfs:domain :BarSeries ;
     rdfs:range xsd:decimal .
 
 :IndicatorSpec a owl:Class ;
-    rdfs:label "Indicator Specification" ;
-    rdfs:comment "A versioned, documented formula with bound parameters — an ATR trailing-trend line, a moving average, a band. Its parameter hash identifies it; a changed formula is a new version, never an edit. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Indicator Specification"@en ;
+    rdfs:comment "A versioned, documented formula with bound parameters — an ATR trailing-trend line, a moving average, a band. Its parameter hash identifies it; a changed formula is a new version, never an edit. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:closeMatch wd:Q4456825 .
 
 :indicatorVersion a owl:DatatypeProperty ;
-    rdfs:label "indicator version" ;
-    rdfs:comment "The version of the indicator formula, e.g. atr-trail@1." ;
+    rdfs:label "indicator version"@en ;
+    rdfs:comment "The version of the indicator formula, e.g. atr-trail@1."@en ;
     rdfs:domain :IndicatorSpec ;
     rdfs:range xsd:string .
 
 :parameterHash a owl:DatatypeProperty ;
-    rdfs:label "parameter hash" ;
-    rdfs:comment "sha256 of the canonical encoding of the bound parameters." ;
+    rdfs:label "parameter hash"@en ;
+    rdfs:comment "sha256 of the canonical encoding of the bound parameters."@en ;
     rdfs:domain :IndicatorSpec ;
     rdfs:range xsd:string .
 
 # ── Signal state and trend flips ─────────────────────────────────────────────────
 
 :SignalState a owl:Class ;
-    rdfs:label "Signal State" ;
-    rdfs:comment "The latest state of one indicator over one bar series after its last finalised bar: a trend direction when computable, and a data status (warming, valid, stale, unavailable) reported separately. A projection of the bars, rebuilt by replay. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Signal State"@en ;
+    rdfs:comment "The latest state of one indicator over one bar series after its last finalised bar: a trend direction when computable, and a data status (warming, valid, stale, unavailable) reported separately. A projection of the bars, rebuilt by replay. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q1004322 .
 
 :signalOf a owl:ObjectProperty ;
-    rdfs:label "signal of" ;
-    rdfs:comment "The bar series a signal state is computed over." ;
+    rdfs:label "signal of"@en ;
+    rdfs:comment "The bar series a signal state is computed over."@en ;
     rdfs:domain :SignalState ;
     rdfs:range :BarSeries .
 
 :signalSpec a owl:ObjectProperty ;
-    rdfs:label "signal spec" ;
-    rdfs:comment "The indicator specification a signal state is computed by." ;
+    rdfs:label "signal spec"@en ;
+    rdfs:comment "The indicator specification a signal state is computed by."@en ;
     rdfs:domain :SignalState ;
     rdfs:range :IndicatorSpec .
 
 :trendDirection a owl:DatatypeProperty ;
-    rdfs:label "trend direction" ;
-    rdfs:comment "bullish or bearish; absent while the state is not computable." ;
+    rdfs:label "trend direction"@en ;
+    rdfs:comment "bullish or bearish; absent while the state is not computable."@en ;
     rdfs:domain :SignalState ;
     rdfs:range xsd:string .
 
 :dataStatus a owl:DatatypeProperty ;
-    rdfs:label "data status" ;
-    rdfs:comment "warming, valid, stale or unavailable." ;
+    rdfs:label "data status"@en ;
+    rdfs:comment "warming, valid, stale or unavailable."@en ;
     rdfs:domain :SignalState ;
     rdfs:range xsd:string .
 
 :TrendFlip a owl:Class ;
-    rdfs:label "Trend Flip" ;
-    rdfs:comment "The change of a signal's direction at the close of one finalised bar. Idempotent on its event id (signal key and bar close). Late data yields a revision that :revisesFlip the prior record; no flip record is ever rewritten. Informational only." ;
+    rdfs:label "Trend Flip"@en ;
+    rdfs:comment "The change of a signal's direction at the close of one finalised bar. Idempotent on its event id (signal key and bar close). Late data yields a revision that :revisesFlip the prior record; no flip record is ever rewritten. Informational only."@en ;
     rdfs:subClassOf :Event ;
     skos:relatedMatch wd:Q1004322 .
 
 :flipOf a owl:ObjectProperty ;
-    rdfs:label "flip of" ;
-    rdfs:comment "The signal state whose direction changed." ;
+    rdfs:label "flip of"@en ;
+    rdfs:comment "The signal state whose direction changed."@en ;
     rdfs:domain :TrendFlip ;
     rdfs:range :SignalState .
 
 :flipFrom a owl:DatatypeProperty ;
-    rdfs:label "flip from" ;
-    rdfs:comment "The direction before the flip." ;
+    rdfs:label "flip from"@en ;
+    rdfs:comment "The direction before the flip."@en ;
     rdfs:domain :TrendFlip ;
     rdfs:range xsd:string .
 
 :flipTo a owl:DatatypeProperty ;
-    rdfs:label "flip to" ;
-    rdfs:comment "The direction after the flip." ;
+    rdfs:label "flip to"@en ;
+    rdfs:comment "The direction after the flip."@en ;
     rdfs:domain :TrendFlip ;
     rdfs:range xsd:string .
 
 :flipEffectiveAt a owl:DatatypeProperty ;
-    rdfs:label "flip effective at" ;
-    rdfs:comment "The close time of the finalised bar the flip happened on." ;
+    rdfs:label "flip effective at"@en ;
+    rdfs:comment "The close time of the finalised bar the flip happened on."@en ;
     rdfs:domain :TrendFlip ;
     rdfs:range xsd:dateTime .
 
 :flipEventId a owl:DatatypeProperty ;
-    rdfs:label "flip event id" ;
-    rdfs:comment "sha256 over the signal key and the bar close; the idempotency key of the flip." ;
+    rdfs:label "flip event id"@en ;
+    rdfs:comment "sha256 over the signal key and the bar close; the idempotency key of the flip."@en ;
     rdfs:domain :TrendFlip ;
     rdfs:range xsd:string .
 
 :revisesFlip a owl:ObjectProperty ;
-    rdfs:label "revises flip" ;
-    rdfs:comment "A flip revision (late or corrected data) names the flip record it revises." ;
+    rdfs:label "revises flip"@en ;
+    rdfs:comment "A flip revision (late or corrected data) names the flip record it revises."@en ;
     rdfs:domain :TrendFlip ;
     rdfs:range :TrendFlip .
 
 # ── Macro events and backtest runs ───────────────────────────────────────────────
 
 :MacroEvent a owl:Class ;
-    rdfs:label "Macro Event" ;
-    rdfs:comment "A documented macro-policy event with a source link — a central-bank rate decision (hike, cut or hold), a balance-sheet announcement." ;
+    rdfs:label "Macro Event"@en ;
+    rdfs:comment "A documented macro-policy event with a source link — a central-bank rate decision (hike, cut or hold), a balance-sheet announcement."@en ;
     rdfs:subClassOf :Event ;
     skos:relatedMatch wd:Q178476 .
 
 :policyAction a owl:DatatypeProperty ;
-    rdfs:label "policy action" ;
-    rdfs:comment "hike, cut or hold (or another documented action)." ;
+    rdfs:label "policy action"@en ;
+    rdfs:comment "hike, cut or hold (or another documented action)."@en ;
     rdfs:domain :MacroEvent ;
     rdfs:range xsd:string .
 
 :announcedAt a owl:DatatypeProperty ;
-    rdfs:label "announced at" ;
-    rdfs:comment "When the event was announced (the time it became knowable)." ;
+    rdfs:label "announced at"@en ;
+    rdfs:comment "When the event was announced (the time it became knowable)."@en ;
     rdfs:domain :MacroEvent ;
     rdfs:range xsd:dateTime .
 
 :BacktestRun a owl:Class ;
-    rdfs:label "Backtest Run" ;
-    rdfs:comment "The provenance record of one backtest: the signal keys and data revisions it read, its cost and fill rules, its point-in-time universe and its mandatory validation outputs (purged CPCV, deflated Sharpe, probability of backtest overfitting). Immutable; content-addressed by its digest. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Backtest Run"@en ;
+    rdfs:comment "The provenance record of one backtest: the signal keys and data revisions it read, its cost and fill rules, its point-in-time universe and its mandatory validation outputs (purged CPCV, deflated Sharpe, probability of backtest overfitting). Immutable; content-addressed by its digest. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q798528 .
 
 :backtestOf a owl:ObjectProperty ;
-    rdfs:label "backtest of" ;
-    rdfs:comment "The indicator specification a backtest run evaluated." ;
+    rdfs:label "backtest of"@en ;
+    rdfs:comment "The indicator specification a backtest run evaluated."@en ;
     rdfs:domain :BacktestRun ;
     rdfs:range :IndicatorSpec .
 
 :backtestDigest a owl:DatatypeProperty ;
-    rdfs:label "backtest digest" ;
-    rdfs:comment "sha256 of the canonical backtest-run record." ;
+    rdfs:label "backtest digest"@en ;
+    rdfs:comment "sha256 of the canonical backtest-run record."@en ;
     rdfs:domain :BacktestRun ;
     rdfs:range xsd:string .
 
 :AnalysisSnapshot a owl:Class ;
-    rdfs:label "Analysis Snapshot" ;
-    rdfs:comment "An immutable, content-addressed record of one market analysis as it was shared: the listing, bar window, signal key and data revision, the flips and calibrated confidence it showed, and any explanation as source-linked claims. It carries the informational-only and hallucination notices and never includes positions. Informational only. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Analysis Snapshot"@en ;
+    rdfs:comment "An immutable, content-addressed record of one market analysis as it was shared: the listing, bar window, signal key and data revision, the flips and calibrated confidence it showed, and any explanation as source-linked claims. It carries the informational-only and hallucination notices and never includes positions. Informational only. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q10870555 .
 
 :analysisOf a owl:ObjectProperty ;
-    rdfs:label "analysis of" ;
-    rdfs:comment "The listing an analysis snapshot analyses." ;
+    rdfs:label "analysis of"@en ;
+    rdfs:comment "The listing an analysis snapshot analyses."@en ;
     rdfs:domain :AnalysisSnapshot ;
     rdfs:range :Listing .
 
 :analysisDigest a owl:DatatypeProperty ;
-    rdfs:label "analysis digest" ;
-    rdfs:comment "sha256 of the canonical analysis-snapshot record; re-deriving it verifies the record." ;
+    rdfs:label "analysis digest"@en ;
+    rdfs:comment "sha256 of the canonical analysis-snapshot record; re-deriving it verifies the record."@en ;
     rdfs:domain :AnalysisSnapshot ;
     rdfs:range xsd:string .
 
@@ -287,56 +291,56 @@
 # pack's :BacktestResult ⊑ :OutcomeEvaluation unsatisfiable.
 
 :TradingStrategy a owl:Class ;
-    rdfs:label "Trading Strategy" ;
-    rdfs:comment "A quantitative trading strategy progressing through the lifecycle stages draft, backtest, paper and live (CONCEPT:EE-013). Its backtests are :BacktestResult summaries and, when run by the engine, :BacktestRun records." ;
+    rdfs:label "Trading Strategy"@en ;
+    rdfs:comment "A quantitative trading strategy progressing through the lifecycle stages draft, backtest, paper and live (CONCEPT:EE-013). Its backtests are :BacktestResult summaries and, when run by the engine, :BacktestRun records."@en ;
     rdfs:subClassOf bfo:0000015 ;
     skos:closeMatch wd:Q1574928 .
 
 :strategyAlpha a owl:DatatypeProperty ;
-    rdfs:label "strategy alpha" ;
-    rdfs:comment "Annualized alpha (excess return) of the strategy." ;
+    rdfs:label "strategy alpha"@en ;
+    rdfs:comment "Annualized alpha (excess return) of the strategy."@en ;
     rdfs:domain :TradingStrategy ;
     rdfs:range xsd:float .
 
 :strategySharpe a owl:DatatypeProperty ;
-    rdfs:label "strategy sharpe" ;
-    rdfs:comment "Sharpe ratio of the strategy." ;
+    rdfs:label "strategy sharpe"@en ;
+    rdfs:comment "Sharpe ratio of the strategy."@en ;
     rdfs:domain :TradingStrategy ;
     rdfs:range xsd:float .
 
 :strategyStage a owl:DatatypeProperty ;
-    rdfs:label "strategy stage" ;
-    rdfs:comment "draft, backtest, paper, live." ;
+    rdfs:label "strategy stage"@en ;
+    rdfs:comment "draft, backtest, paper, live."@en ;
     rdfs:domain :TradingStrategy ;
     rdfs:range xsd:string .
 
 :usesExchange a owl:ObjectProperty ;
-    rdfs:label "uses exchange" ;
-    rdfs:comment "Links strategy to its exchange backend." ;
+    rdfs:label "uses exchange"@en ;
+    rdfs:comment "Links strategy to its exchange backend."@en ;
     rdfs:domain :TradingStrategy ;
     rdfs:range :ExchangeBackend .
 
 :TradingSignal a owl:Class ;
-    rdfs:label "Trading Signal" ;
-    rdfs:comment "A scored alpha signal produced by factor analysis or a model (CONCEPT:EE-008): a record, like :SignalState, not the process that produced it. BFO:GenericallyDependentContinuant. Informational only." ;
+    rdfs:label "Trading Signal"@en ;
+    rdfs:comment "A scored alpha signal produced by factor analysis or a model (CONCEPT:EE-008): a record, like :SignalState, not the process that produced it. BFO:GenericallyDependentContinuant. Informational only."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q4456825 .
 
 :signalStrength a owl:DatatypeProperty ;
-    rdfs:label "signal strength" ;
-    rdfs:comment "Normalized signal score [-1.0, 1.0]." ;
+    rdfs:label "signal strength"@en ;
+    rdfs:comment "Normalized signal score [-1.0, 1.0]."@en ;
     rdfs:domain :TradingSignal ;
     rdfs:range xsd:float .
 
 :signalType a owl:DatatypeProperty ;
-    rdfs:label "signal type" ;
-    rdfs:comment "momentum, mean_reversion, volatility, fundamental, ml_prediction." ;
+    rdfs:label "signal type"@en ;
+    rdfs:comment "momentum, mean_reversion, volatility, fundamental, ml_prediction."@en ;
     rdfs:domain :TradingSignal ;
     rdfs:range xsd:string .
 
 :BacktestResult a owl:Class ;
-    rdfs:label "Backtest Result" ;
-    rdfs:comment "The summary metrics an external backtester reports for a strategy (CONCEPT:EE-016). Unlike :BacktestRun it is neither content-addressed nor carries the mandatory validation outputs. BFO:GenericallyDependentContinuant, like the core :OutcomeEvaluation connector packs specialise it to." ;
+    rdfs:label "Backtest Result"@en ;
+    rdfs:comment "The summary metrics an external backtester reports for a strategy (CONCEPT:EE-016). Unlike :BacktestRun it is neither content-addressed nor carries the mandatory validation outputs. BFO:GenericallyDependentContinuant, like the core :OutcomeEvaluation connector packs specialise it to."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q798528 .
 
@@ -353,18 +357,18 @@
     rdfs:range xsd:float .
 
 :validatesStrategy a owl:ObjectProperty ;
-    rdfs:label "validates strategy" ;
+    rdfs:label "validates strategy"@en ;
     rdfs:domain :BacktestResult ;
     rdfs:range :TradingStrategy .
 
 :TradingDebate a owl:Class ;
-    rdfs:label "Trading Debate" ;
-    rdfs:comment "A multi-agent bull/bear debate on a trading hypothesis (CONCEPT:EE-014). Its consensus is advice, never an order." ;
+    rdfs:label "Trading Debate"@en ;
+    rdfs:comment "A multi-agent bull/bear debate on a trading hypothesis (CONCEPT:EE-014). Its consensus is advice, never an order."@en ;
     rdfs:subClassOf bfo:0000015 ;
     skos:broadMatch wd:Q179875 .
 
 :debateConsensus a owl:DatatypeProperty ;
-    rdfs:comment "approved, rejected, vetoed, pending." ;
+    rdfs:comment "approved, rejected, vetoed, pending."@en ;
     rdfs:domain :TradingDebate ;
     rdfs:range xsd:string .
 
@@ -373,37 +377,37 @@
     rdfs:range xsd:string .
 
 :ExchangeBackend a owl:Class ;
-    rdfs:label "Exchange Backend" ;
-    rdfs:comment "An abstracted connection to a trading venue or a paper simulator (Alpaca, CCXT, Freqtrade, Paper); every backend implements the ExchangeBackend protocol (CONCEPT:EE-002)." ;
+    rdfs:label "Exchange Backend"@en ;
+    rdfs:comment "An abstracted connection to a trading venue or a paper simulator (Alpaca, CCXT, Freqtrade, Paper); every backend implements the ExchangeBackend protocol (CONCEPT:EE-002)."@en ;
     rdfs:subClassOf bfo:0000004 ;
     skos:relatedMatch wd:Q179076 .
 
 :exchangeName a owl:DatatypeProperty ;
-    rdfs:label "exchange name" ;
-    rdfs:comment "paper, alpaca, ccxt:binance, ccxt:coinbase, freqtrade." ;
+    rdfs:label "exchange name"@en ;
+    rdfs:comment "paper, alpaca, ccxt:binance, ccxt:coinbase, freqtrade."@en ;
     rdfs:domain :ExchangeBackend ;
     rdfs:range xsd:string .
 
 :supportedAssets a owl:DatatypeProperty ;
-    rdfs:label "supported assets" ;
-    rdfs:comment "equity, crypto, forex — comma-separated." ;
+    rdfs:label "supported assets"@en ;
+    rdfs:comment "equity, crypto, forex — comma-separated."@en ;
     rdfs:domain :ExchangeBackend ;
     rdfs:range xsd:string .
 
 :tradingMode a owl:DatatypeProperty ;
-    rdfs:label "trading mode" ;
-    rdfs:comment "paper or live. Defaults to paper. Live requires human approval." ;
+    rdfs:label "trading mode"@en ;
+    rdfs:comment "paper or live. Defaults to paper. Live requires human approval."@en ;
     rdfs:domain :ExchangeBackend ;
     rdfs:range xsd:string .
 
 :VersionedOrder a owl:Class ;
-    rdfs:label "Versioned Order" ;
-    rdfs:comment "An immutable audit record of a trading order placed through an :ExchangeBackend (CONCEPT:EE-009). The record documents an order; it never authorises one. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Versioned Order"@en ;
+    rdfs:comment "An immutable audit record of a trading order placed through an :ExchangeBackend (CONCEPT:EE-009). The record documents an order; it never authorises one. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q566889 .
 
 :executedOn a owl:ObjectProperty ;
-    rdfs:label "executed on" ;
+    rdfs:label "executed on"@en ;
     rdfs:domain :VersionedOrder ;
     rdfs:range :ExchangeBackend .
 
@@ -416,30 +420,30 @@
     rdfs:range xsd:float .
 
 :orderQty a owl:DatatypeProperty ;
-    rdfs:label "order quantity" ;
-    rdfs:comment "The quantity the order asked for. The finance shapes refuse a :filledQty above it." ;
+    rdfs:label "order quantity"@en ;
+    rdfs:comment "The quantity the order asked for. The finance shapes refuse a :filledQty above it."@en ;
     rdfs:domain :VersionedOrder ;
     rdfs:range xsd:float .
 
 :orderSide a owl:DatatypeProperty ;
-    rdfs:comment "buy or sell." ;
+    rdfs:comment "buy or sell."@en ;
     rdfs:domain :VersionedOrder ;
     rdfs:range xsd:string .
 
 :orderStatus a owl:DatatypeProperty ;
-    rdfs:comment "pending, submitted, filled, cancelled, rejected." ;
+    rdfs:comment "pending, submitted, filled, cancelled, rejected."@en ;
     rdfs:domain :VersionedOrder ;
     rdfs:range xsd:string .
 
 :PortfolioPosition a owl:Class ;
-    rdfs:label "Portfolio Position" ;
-    rdfs:comment "An open position in a financial instrument, held on an :ExchangeBackend (CONCEPT:EE-010)." ;
+    rdfs:label "Portfolio Position"@en ;
+    rdfs:comment "An open position in a financial instrument, held on an :ExchangeBackend (CONCEPT:EE-010)."@en ;
     rdfs:subClassOf bfo:0000004 ;
     skos:relatedMatch wd:Q5340806,
         wd:Q1869502 .
 
 :heldOnExchange a owl:ObjectProperty ;
-    rdfs:label "held on exchange" ;
+    rdfs:label "held on exchange"@en ;
     rdfs:domain :PortfolioPosition ;
     rdfs:range :ExchangeBackend .
 
@@ -448,7 +452,7 @@
     rdfs:range xsd:float .
 
 :positionSide a owl:DatatypeProperty ;
-    rdfs:comment "long or short." ;
+    rdfs:comment "long or short."@en ;
     rdfs:domain :PortfolioPosition ;
     rdfs:range xsd:string .
 
@@ -457,8 +461,8 @@
     rdfs:range xsd:string .
 
 :RiskSnapshot a owl:Class ;
-    rdfs:label "Risk Snapshot" ;
-    rdfs:comment "A point-in-time portfolio risk measurement (CONCEPT:EE-011 / OS-5.1): a record, not the measuring process. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Risk Snapshot"@en ;
+    rdfs:comment "A point-in-time portfolio risk measurement (CONCEPT:EE-011 / OS-5.1): a record, not the measuring process. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q2154759 .
 
@@ -467,7 +471,7 @@
     rdfs:range xsd:float .
 
 :isHalted a owl:DatatypeProperty ;
-    rdfs:comment "Whether trading is halted by circuit breaker or kill switch." ;
+    rdfs:comment "Whether trading is halted by circuit breaker or kill switch."@en ;
     rdfs:domain :RiskSnapshot ;
     rdfs:range xsd:boolean .
 
@@ -476,7 +480,7 @@
     rdfs:range xsd:float .
 
 :regimeState a owl:DatatypeProperty ;
-    rdfs:comment "normal, warning, critical, regime_shift." ;
+    rdfs:comment "normal, warning, critical, regime_shift."@en ;
     rdfs:domain :RiskSnapshot ;
     rdfs:range xsd:string .
 
@@ -489,136 +493,136 @@
 # the trades that produced them.
 
 :Account a owl:Class ;
-    rdfs:label "Account" ;
-    rdfs:comment "A brokerage, exchange or custodial account holding positions and recording activity for one portfolio owner. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Account"@en ;
+    rdfs:comment "A brokerage, exchange or custodial account holding positions and recording activity for one portfolio owner. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q676459 .
 
 :accountId a owl:DatatypeProperty ;
-    rdfs:label "account id" ;
-    rdfs:comment "The account's stable external identifier (broker account number or wallet address)." ;
+    rdfs:label "account id"@en ;
+    rdfs:comment "The account's stable external identifier (broker account number or wallet address)."@en ;
     rdfs:domain :Account ;
     rdfs:range xsd:string .
 
 :baseCurrency a owl:DatatypeProperty ;
-    rdfs:label "base currency" ;
-    rdfs:comment "The ISO 4217 currency code (or asset symbol) the account's valuations are reported in." ;
+    rdfs:label "base currency"@en ;
+    rdfs:comment "The ISO 4217 currency code (or asset symbol) the account's valuations are reported in."@en ;
     rdfs:domain :Account ;
     rdfs:range xsd:string .
 
 :accountKind a owl:DatatypeProperty ;
-    rdfs:label "account kind" ;
-    rdfs:comment "taxable, ira, roth_ira, 401k, hsa or custodial." ;
+    rdfs:label "account kind"@en ;
+    rdfs:comment "taxable, ira, roth_ira, 401k, hsa or custodial."@en ;
     rdfs:domain :Account ;
     rdfs:range xsd:string .
 
 :Position a owl:Class ;
-    rdfs:label "Position" ;
-    rdfs:comment "An account's current holding of one financial instrument: a signed quantity and cost basis derived from its activity under one lot-accounting method. A portfolio-accounting record, not a live trading position. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Position"@en ;
+    rdfs:comment "An account's current holding of one financial instrument: a signed quantity and cost basis derived from its activity under one lot-accounting method. A portfolio-accounting record, not a live trading position. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:closeMatch wd:Q3399648 .
 
 :positionAccount a owl:ObjectProperty ;
-    rdfs:label "position account" ;
-    rdfs:comment "The account a position is held in." ;
+    rdfs:label "position account"@en ;
+    rdfs:comment "The account a position is held in."@en ;
     rdfs:domain :Position ;
     rdfs:range :Account .
 
 :positionInstrument a owl:ObjectProperty ;
-    rdfs:label "position instrument" ;
-    rdfs:comment "The financial instrument a position is a holding of." ;
+    rdfs:label "position instrument"@en ;
+    rdfs:comment "The financial instrument a position is a holding of."@en ;
     rdfs:domain :Position ;
     rdfs:range :FinancialInstrument .
 
 :positionQuantity a owl:DatatypeProperty ;
-    rdfs:label "position quantity" ;
-    rdfs:comment "Signed held quantity: positive long, negative short, in the instrument's native unit." ;
+    rdfs:label "position quantity"@en ;
+    rdfs:comment "Signed held quantity: positive long, negative short, in the instrument's native unit."@en ;
     rdfs:domain :Position ;
     rdfs:range xsd:decimal .
 
 :costBasisMethod a owl:DatatypeProperty ;
-    rdfs:label "cost basis method" ;
-    rdfs:comment "fifo, lifo, specific_lot or average_cost." ;
+    rdfs:label "cost basis method"@en ;
+    rdfs:comment "fifo, lifo, specific_lot or average_cost."@en ;
     rdfs:domain :Position ;
     rdfs:range xsd:string .
 
 # ── Portfolio accounting: activity and lot records (MEDULLA-FINANCE-PRIMITIVES-R004.2.2) ──
 
 :Activity a owl:Class ;
-    rdfs:label "Activity" ;
-    rdfs:comment "A point-in-time ledger event against a position: buy, sell, dividend, transfer or fee. Immutable once recorded; a correction is a new activity, never an edit. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Activity"@en ;
+    rdfs:comment "A point-in-time ledger event against a position: buy, sell, dividend, transfer or fee. Immutable once recorded; a correction is a new activity, never an edit. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q1166072 .
 
 :budgetLimit a owl:DatatypeProperty ;
-    rdfs:label "budget limit" ;
-    rdfs:comment "The most the budget allows for its category and period. A :Budget names one." ;
+    rdfs:label "budget limit"@en ;
+    rdfs:comment "The most the budget allows for its category and period. A :Budget names one."@en ;
     rdfs:domain :Budget ;
     rdfs:range xsd:decimal .
 
 :transactionAmount a owl:DatatypeProperty ;
-    rdfs:label "transaction amount" ;
-    rdfs:comment "The amount of one ledger transaction, in the currency of its source account." ;
+    rdfs:label "transaction amount"@en ;
+    rdfs:comment "The amount of one ledger transaction, in the currency of its source account."@en ;
     rdfs:domain :LedgerTransaction ;
     rdfs:range xsd:decimal .
 
 :chargedToBudget a owl:ObjectProperty ;
-    rdfs:label "charged to budget" ;
-    rdfs:comment "The budget a ledger transaction is charged against." ;
+    rdfs:label "charged to budget"@en ;
+    rdfs:comment "The budget a ledger transaction is charged against."@en ;
     rdfs:domain :LedgerTransaction ;
     rdfs:range :Budget .
 
 :activityPosition a owl:ObjectProperty ;
-    rdfs:label "activity position" ;
-    rdfs:comment "The position an activity is recorded against." ;
+    rdfs:label "activity position"@en ;
+    rdfs:comment "The position an activity is recorded against."@en ;
     rdfs:domain :Activity ;
     rdfs:range :Position .
 
 :activityKind a owl:DatatypeProperty ;
-    rdfs:label "activity kind" ;
-    rdfs:comment "buy, sell, dividend, transfer_in, transfer_out, split or fee." ;
+    rdfs:label "activity kind"@en ;
+    rdfs:comment "buy, sell, dividend, transfer_in, transfer_out, split or fee."@en ;
     rdfs:domain :Activity ;
     rdfs:range xsd:string .
 
 :activityQuantity a owl:DatatypeProperty ;
-    rdfs:label "activity quantity" ;
-    rdfs:comment "Signed quantity the activity changes its position by." ;
+    rdfs:label "activity quantity"@en ;
+    rdfs:comment "Signed quantity the activity changes its position by."@en ;
     rdfs:domain :Activity ;
     rdfs:range xsd:decimal .
 
 :activityTradeDate a owl:DatatypeProperty ;
-    rdfs:label "activity trade date" ;
-    rdfs:comment "When the activity was executed or became effective." ;
+    rdfs:label "activity trade date"@en ;
+    rdfs:comment "When the activity was executed or became effective."@en ;
     rdfs:domain :Activity ;
     rdfs:range xsd:dateTime .
 
 :Lot a owl:Class ;
-    rdfs:label "Lot" ;
-    rdfs:comment "One FIFO/LIFO/specific-lot cost-basis parcel of a position: the quantity and unit cost basis opened by one acquiring activity, open until closed (fully or partially) by a disposing activity. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Lot"@en ;
+    rdfs:comment "One FIFO/LIFO/specific-lot cost-basis parcel of a position: the quantity and unit cost basis opened by one acquiring activity, open until closed (fully or partially) by a disposing activity. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q5174756 .
 
 :lotPosition a owl:ObjectProperty ;
-    rdfs:label "lot position" ;
-    rdfs:comment "The position a lot is a cost-basis parcel of." ;
+    rdfs:label "lot position"@en ;
+    rdfs:comment "The position a lot is a cost-basis parcel of."@en ;
     rdfs:domain :Lot ;
     rdfs:range :Position .
 
 :lotOpenedBy a owl:ObjectProperty ;
-    rdfs:label "lot opened by" ;
-    rdfs:comment "The acquiring activity that opened the lot." ;
+    rdfs:label "lot opened by"@en ;
+    rdfs:comment "The acquiring activity that opened the lot."@en ;
     rdfs:domain :Lot ;
     rdfs:range :Activity .
 
 :lotQuantity a owl:DatatypeProperty ;
-    rdfs:label "lot quantity" ;
-    rdfs:comment "Remaining open quantity in the lot (zero when fully closed)." ;
+    rdfs:label "lot quantity"@en ;
+    rdfs:comment "Remaining open quantity in the lot (zero when fully closed)."@en ;
     rdfs:domain :Lot ;
     rdfs:range xsd:decimal .
 
 :lotUnitCostBasis a owl:DatatypeProperty ;
-    rdfs:label "lot unit cost basis" ;
-    rdfs:comment "Cost basis per unit, in the account's base currency." ;
+    rdfs:label "lot unit cost basis"@en ;
+    rdfs:comment "Cost basis per unit, in the account's base currency."@en ;
     rdfs:domain :Lot ;
     rdfs:range xsd:decimal .
 
@@ -630,170 +634,170 @@
 # no class here authorises an order.
 
 :recordSchemaVersion a owl:DatatypeProperty ;
-    rdfs:label "record schema version" ;
-    rdfs:comment "The finance record schema version a record declares; only finance-v1 is admitted." ;
+    rdfs:label "record schema version"@en ;
+    rdfs:comment "The finance record schema version a record declares; only finance-v1 is admitted."@en ;
     rdfs:range xsd:string .
 
 :recordTenant a owl:DatatypeProperty ;
-    rdfs:label "record tenant" ;
-    rdfs:comment "The tenant that owns the record." ;
+    rdfs:label "record tenant"@en ;
+    rdfs:comment "The tenant that owns the record."@en ;
     rdfs:range xsd:string .
 
 :recordSource a owl:DatatypeProperty ;
-    rdfs:label "record source" ;
-    rdfs:comment "The source identity the record was taken from." ;
+    rdfs:label "record source"@en ;
+    rdfs:comment "The source identity the record was taken from."@en ;
     rdfs:range xsd:string .
 
 :recordEffectiveAt a owl:DatatypeProperty ;
-    rdfs:label "record effective at" ;
-    rdfs:comment "When the record's content takes effect." ;
+    rdfs:label "record effective at"@en ;
+    rdfs:comment "When the record's content takes effect."@en ;
     rdfs:range xsd:dateTime .
 
 :recordKnownAt a owl:DatatypeProperty ;
-    rdfs:label "record known at" ;
-    rdfs:comment "When the engine learned the record; point-in-time queries exclude later records." ;
+    rdfs:label "record known at"@en ;
+    rdfs:comment "When the engine learned the record; point-in-time queries exclude later records."@en ;
     rdfs:range xsd:dateTime .
 
 :PortfolioGroup a owl:Class ;
-    rdfs:label "Portfolio Group" ;
-    rdfs:comment "A named user view that associates holdings or watchlist items, shown as a Basic or Holdings view. Membership never changes accounting. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Portfolio Group"@en ;
+    rdfs:comment "A named user view that associates holdings or watchlist items, shown as a Basic or Holdings view. Membership never changes accounting. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:closeMatch wd:Q5340806 .
 
 :portfolioGroupName a owl:DatatypeProperty ;
-    rdfs:label "portfolio group name" ;
-    rdfs:comment "The user-facing name of the group." ;
+    rdfs:label "portfolio group name"@en ;
+    rdfs:comment "The user-facing name of the group."@en ;
     rdfs:domain :PortfolioGroup ;
     rdfs:range xsd:string .
 
 :portfolioView a owl:DatatypeProperty ;
-    rdfs:label "portfolio view" ;
-    rdfs:comment "basic or holdings." ;
+    rdfs:label "portfolio view"@en ;
+    rdfs:comment "basic or holdings."@en ;
     rdfs:domain :PortfolioGroup ;
     rdfs:range xsd:string .
 
 :portfolioMember a owl:ObjectProperty ;
-    rdfs:label "portfolio member" ;
-    rdfs:comment "A position or watchlist instrument the group associates; any number." ;
+    rdfs:label "portfolio member"@en ;
+    rdfs:comment "A position or watchlist instrument the group associates; any number."@en ;
     rdfs:domain :PortfolioGroup .
 
 :StrategySpec a owl:Class ;
-    rdfs:label "Strategy Specification" ;
-    rdfs:comment "An immutable, versioned specification of a default strategy: its kind, universe, currency and canonical digest. Evaluating it proposes actions only and never places or authorizes an order. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Strategy Specification"@en ;
+    rdfs:comment "An immutable, versioned specification of a default strategy: its kind, universe, currency and canonical digest. Evaluating it proposes actions only and never places or authorizes an order. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q1574928 .
 
 :strategySpecId a owl:DatatypeProperty ;
-    rdfs:label "strategy spec id" ;
-    rdfs:comment "The strategy's stable identifier." ;
+    rdfs:label "strategy spec id"@en ;
+    rdfs:comment "The strategy's stable identifier."@en ;
     rdfs:domain :StrategySpec ;
     rdfs:range xsd:string .
 
 :strategySpecVersion a owl:DatatypeProperty ;
-    rdfs:label "strategy spec version" ;
-    rdfs:comment "The positive version of the specification." ;
+    rdfs:label "strategy spec version"@en ;
+    rdfs:comment "The positive version of the specification."@en ;
     rdfs:domain :StrategySpec ;
     rdfs:range xsd:integer .
 
 :strategySpecKind a owl:DatatypeProperty ;
-    rdfs:label "strategy spec kind" ;
-    rdfs:comment "dca_fixed_amount, dca_fixed_shares, value_averaging, trend_flip, trend_moving_average, rebalance_calendar or rebalance_threshold." ;
+    rdfs:label "strategy spec kind"@en ;
+    rdfs:comment "dca_fixed_amount, dca_fixed_shares, value_averaging, trend_flip, trend_moving_average, rebalance_calendar or rebalance_threshold."@en ;
     rdfs:domain :StrategySpec ;
     rdfs:range xsd:string .
 
 :strategySpecDigest a owl:DatatypeProperty ;
-    rdfs:label "strategy spec digest" ;
-    rdfs:comment "sha256 of the canonical specification; (id, version, digest) is immutable." ;
+    rdfs:label "strategy spec digest"@en ;
+    rdfs:comment "sha256 of the canonical specification; (id, version, digest) is immutable."@en ;
     rdfs:domain :StrategySpec ;
     rdfs:range xsd:string .
 
 :strategySpecUniverse a owl:ObjectProperty ;
-    rdfs:label "strategy spec universe" ;
-    rdfs:comment "The portfolio group whose items the strategy is evaluated over." ;
+    rdfs:label "strategy spec universe"@en ;
+    rdfs:comment "The portfolio group whose items the strategy is evaluated over."@en ;
     rdfs:domain :StrategySpec ;
     rdfs:range :PortfolioGroup .
 
 :strategySpecCurrency a owl:DatatypeProperty ;
-    rdfs:label "strategy spec currency" ;
-    rdfs:comment "The currency the strategy's amounts are stated in." ;
+    rdfs:label "strategy spec currency"@en ;
+    rdfs:comment "The currency the strategy's amounts are stated in."@en ;
     rdfs:domain :StrategySpec ;
     rdfs:range xsd:string .
 
 :StrategyRun a owl:Class ;
-    rdfs:label "Strategy Run" ;
-    rdfs:comment "One point-in-time evaluation of a strategy specification: its decision time, the digest of its inputs and its outcome. Informational only. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Strategy Run"@en ;
+    rdfs:comment "One point-in-time evaluation of a strategy specification: its decision time, the digest of its inputs and its outcome. Informational only. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q1574928 .
 
 :strategyRunSpec a owl:ObjectProperty ;
-    rdfs:label "strategy run spec" ;
-    rdfs:comment "The strategy specification this run evaluated." ;
+    rdfs:label "strategy run spec"@en ;
+    rdfs:comment "The strategy specification this run evaluated."@en ;
     rdfs:domain :StrategyRun ;
     rdfs:range :StrategySpec .
 
 :strategyRunStatus a owl:DatatypeProperty ;
-    rdfs:label "strategy run status" ;
-    rdfs:comment "proposed, missed or abstained." ;
+    rdfs:label "strategy run status"@en ;
+    rdfs:comment "proposed, missed or abstained."@en ;
     rdfs:domain :StrategyRun ;
     rdfs:range xsd:string .
 
 :strategyRunDecidedAt a owl:DatatypeProperty ;
-    rdfs:label "strategy run decided at" ;
-    rdfs:comment "The decision time the run evaluated." ;
+    rdfs:label "strategy run decided at"@en ;
+    rdfs:comment "The decision time the run evaluated."@en ;
     rdfs:domain :StrategyRun ;
     rdfs:range xsd:dateTime .
 
 :strategyRunInputDigest a owl:DatatypeProperty ;
-    rdfs:label "strategy run input digest" ;
-    rdfs:comment "sha256 over the point-in-time inputs the run consumed." ;
+    rdfs:label "strategy run input digest"@en ;
+    rdfs:comment "sha256 over the point-in-time inputs the run consumed."@en ;
     rdfs:domain :StrategyRun ;
     rdfs:range xsd:string .
 
 :LeverageTerms a owl:Class ;
-    rdfs:label "Leverage Terms" ;
-    rdfs:comment "The contractual terms of one leveraged instrument: product type, jurisdiction policy version, multiplier, currency and margin requirements. Unknown terms refuse any live-action eligibility. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Leverage Terms"@en ;
+    rdfs:comment "The contractual terms of one leveraged instrument: product type, jurisdiction policy version, multiplier, currency and margin requirements. Unknown terms refuse any live-action eligibility. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q625360 .
 
 :leverageInstrument a owl:ObjectProperty ;
-    rdfs:label "leverage instrument" ;
-    rdfs:comment "The financial instrument the terms apply to." ;
+    rdfs:label "leverage instrument"@en ;
+    rdfs:comment "The financial instrument the terms apply to."@en ;
     rdfs:domain :LeverageTerms ;
     rdfs:range :FinancialInstrument .
 
 :leverageProductType a owl:DatatypeProperty ;
-    rdfs:label "leverage product type" ;
-    rdfs:comment "margin, future, daily_reset_fund or fx." ;
+    rdfs:label "leverage product type"@en ;
+    rdfs:comment "margin, future, daily_reset_fund or fx."@en ;
     rdfs:domain :LeverageTerms ;
     rdfs:range xsd:string .
 
 :leveragePolicyVersion a owl:DatatypeProperty ;
-    rdfs:label "leverage policy version" ;
-    rdfs:comment "The jurisdiction and product policy version the terms were read under." ;
+    rdfs:label "leverage policy version"@en ;
+    rdfs:comment "The jurisdiction and product policy version the terms were read under."@en ;
     rdfs:domain :LeverageTerms ;
     rdfs:range xsd:string .
 
 :leverageMultiplier a owl:DatatypeProperty ;
-    rdfs:label "leverage multiplier" ;
-    rdfs:comment "The positive contract multiplier or leverage factor." ;
+    rdfs:label "leverage multiplier"@en ;
+    rdfs:comment "The positive contract multiplier or leverage factor."@en ;
     rdfs:domain :LeverageTerms ;
     rdfs:range xsd:decimal .
 
 :leverageCurrency a owl:DatatypeProperty ;
-    rdfs:label "leverage currency" ;
-    rdfs:comment "The currency the margin amounts are stated in." ;
+    rdfs:label "leverage currency"@en ;
+    rdfs:comment "The currency the margin amounts are stated in."@en ;
     rdfs:domain :LeverageTerms ;
     rdfs:range xsd:string .
 
 :leverageInitialMargin a owl:DatatypeProperty ;
-    rdfs:label "leverage initial margin" ;
-    rdfs:comment "The non-negative initial margin requirement." ;
+    rdfs:label "leverage initial margin"@en ;
+    rdfs:comment "The non-negative initial margin requirement."@en ;
     rdfs:domain :LeverageTerms ;
     rdfs:range xsd:decimal .
 
 :leverageMaintenanceMargin a owl:DatatypeProperty ;
-    rdfs:label "leverage maintenance margin" ;
-    rdfs:comment "The non-negative maintenance margin requirement." ;
+    rdfs:label "leverage maintenance margin"@en ;
+    rdfs:comment "The non-negative maintenance margin requirement."@en ;
     rdfs:domain :LeverageTerms ;
     rdfs:range xsd:decimal .
 
@@ -802,50 +806,50 @@
 # idempotencyKey, so a second write of the same receipt is a no-op. Its receiptState moves
 # only through FinanceReceiptMachine (MEDULLA-FINANCE-PRIMITIVES-R011.5).
 :FinanceReceipt a owl:Class ;
-    rdfs:label "Finance Receipt" ;
-    rdfs:comment "The idempotency and delivery record of one finance alert delivery, schedule run or DCA proposal: kind, delivery state, tenant key, idempotency key, event id, mode, channel, attempt and the time it was recorded. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Finance Receipt"@en ;
+    rdfs:comment "The idempotency and delivery record of one finance alert delivery, schedule run or DCA proposal: kind, delivery state, tenant key, idempotency key, event id, mode, channel, attempt and the time it was recorded. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q47005 .
 
 :receiptKind a owl:DatatypeProperty ;
-    rdfs:label "receipt kind" ;
-    rdfs:comment "alert_delivery, schedule_run or dca_proposal." ;
+    rdfs:label "receipt kind"@en ;
+    rdfs:comment "alert_delivery, schedule_run or dca_proposal."@en ;
     rdfs:domain :FinanceReceipt ;
     rdfs:range xsd:string .
 
 :receiptState a owl:DatatypeProperty ;
-    rdfs:label "receipt state" ;
-    rdfs:comment "The delivery state of FinanceReceiptMachine: due, claimed, delivered, completed, missed or failed." ;
+    rdfs:label "receipt state"@en ;
+    rdfs:comment "The delivery state of FinanceReceiptMachine: due, claimed, delivered, completed, missed or failed."@en ;
     rdfs:domain :FinanceReceipt ;
     rdfs:range xsd:string .
 
 :tenantKey a owl:DatatypeProperty ;
-    rdfs:label "tenant key" ;
-    rdfs:comment "The opaque tenant key the receipt belongs to." ;
+    rdfs:label "tenant key"@en ;
+    rdfs:comment "The opaque tenant key the receipt belongs to."@en ;
     rdfs:domain :FinanceReceipt ;
     rdfs:range xsd:string .
 
 :receiptEventId a owl:DatatypeProperty ;
-    rdfs:label "receipt event id" ;
-    rdfs:comment "The id of the event the delivery reports." ;
+    rdfs:label "receipt event id"@en ;
+    rdfs:comment "The id of the event the delivery reports."@en ;
     rdfs:domain :FinanceReceipt ;
     rdfs:range xsd:string .
 
 :receiptMode a owl:DatatypeProperty ;
-    rdfs:label "receipt mode" ;
-    rdfs:comment "The delivery mode, an opaque non-empty text owned by the caller." ;
+    rdfs:label "receipt mode"@en ;
+    rdfs:comment "The delivery mode, an opaque non-empty text owned by the caller."@en ;
     rdfs:domain :FinanceReceipt ;
     rdfs:range xsd:string .
 
 :receiptChannel a owl:DatatypeProperty ;
-    rdfs:label "receipt channel" ;
-    rdfs:comment "The delivery channel, an opaque non-empty text owned by the caller." ;
+    rdfs:label "receipt channel"@en ;
+    rdfs:comment "The delivery channel, an opaque non-empty text owned by the caller."@en ;
     rdfs:domain :FinanceReceipt ;
     rdfs:range xsd:string .
 
 :receiptAttempt a owl:DatatypeProperty ;
-    rdfs:label "receipt attempt" ;
-    rdfs:comment "The attempt the receipt is on, starting at 1; only the Retry transition raises it." ;
+    rdfs:label "receipt attempt"@en ;
+    rdfs:comment "The attempt the receipt is on, starting at 1; only the Retry transition raises it."@en ;
     rdfs:domain :FinanceReceipt ;
     rdfs:range xsd:integer .
 
@@ -863,33 +867,33 @@
 # of the module: a method declaration authorises nothing.
 
 :FinanceAlgorithm a owl:Class ;
-    rdfs:label "Finance Algorithm" ;
-    rdfs:comment "A first-class financial analysis method (a valuation, risk or signal algorithm) as a governed, queryable record: the analysis types it applies to, the instrument or position classes it operates over, and the record classes it requires as input. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Finance Algorithm"@en ;
+    rdfs:comment "A first-class financial analysis method (a valuation, risk or signal algorithm) as a governed, queryable record: the analysis types it applies to, the instrument or position classes it operates over, and the record classes it requires as input. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:closeMatch wd:Q8366 .
 
 :AnalysisType a owl:Class ;
-    rdfs:label "Analysis Type" ;
-    rdfs:comment "The kind of financial analysis a finance algorithm computes (e.g. a risk, valuation or trend-signal analysis): the analysis half of the algorithm applicability question. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Analysis Type"@en ;
+    rdfs:comment "The kind of financial analysis a finance algorithm computes (e.g. a risk, valuation or trend-signal analysis): the analysis half of the algorithm applicability question. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q217602 .
 
 :appliesToAnalysis a owl:ObjectProperty ;
-    rdfs:label "applies to analysis" ;
-    rdfs:comment "The analysis type a finance algorithm computes." ;
+    rdfs:label "applies to analysis"@en ;
+    rdfs:comment "The analysis type a finance algorithm computes."@en ;
     rdfs:domain :FinanceAlgorithm ;
     rdfs:range :AnalysisType .
 
 :appliesToInstrumentType a owl:ObjectProperty ;
-    rdfs:label "applies to instrument type" ;
-    rdfs:comment "The instrument or position class a finance algorithm operates over." ;
+    rdfs:label "applies to instrument type"@en ;
+    rdfs:comment "The instrument or position class a finance algorithm operates over."@en ;
     rdfs:domain :FinanceAlgorithm ;
     rdfs:range [ a owl:Class ;
             owl:unionOf ( :FinancialInstrument :Position ) ] .
 
 :requiresInput a owl:ObjectProperty ;
-    rdfs:label "requires input" ;
-    rdfs:comment "The instrument or position record class a finance algorithm requires as input before it can run." ;
+    rdfs:label "requires input"@en ;
+    rdfs:comment "The instrument or position record class a finance algorithm requires as input before it can run."@en ;
     rdfs:domain :FinanceAlgorithm ;
     rdfs:range [ a owl:Class ;
             owl:unionOf ( :FinancialInstrument :Position ) ] .
@@ -899,145 +903,145 @@
 # are never caller-supplied. Informational only: no record here authorises an order.
 
 :DebateRound a owl:Class ;
-    rdfs:label "Debate Round" ;
-    rdfs:comment "One bull or bear round of a trading debate, citing the evidence nodes its argument rests on (R751.750). Extends the trading debate it belongs to." ;
+    rdfs:label "Debate Round"@en ;
+    rdfs:comment "One bull or bear round of a trading debate, citing the evidence nodes its argument rests on (R751.750). Extends the trading debate it belongs to."@en ;
     rdfs:subClassOf :TradingDebate ;
     skos:broadMatch wd:Q179875 .
 
 :debateId a owl:DatatypeProperty ;
-    rdfs:label "debate id" ;
-    rdfs:comment "The debate a round belongs to." ;
+    rdfs:label "debate id"@en ;
+    rdfs:comment "The debate a round belongs to."@en ;
     rdfs:domain :DebateRound ;
     rdfs:range xsd:string .
 
 :roundIndex a owl:DatatypeProperty ;
-    rdfs:label "round index" ;
-    rdfs:comment "The one-based position of a round in its debate; each round is the prior index plus one." ;
+    rdfs:label "round index"@en ;
+    rdfs:comment "The one-based position of a round in its debate; each round is the prior index plus one."@en ;
     rdfs:domain :DebateRound ;
     rdfs:range xsd:integer .
 
 :debateSide a owl:DatatypeProperty ;
-    rdfs:label "debate side" ;
-    rdfs:comment "bull or bear." ;
+    rdfs:label "debate side"@en ;
+    rdfs:comment "bull or bear."@en ;
     rdfs:domain :DebateRound ;
     rdfs:range xsd:string .
 
 :debateArgument a owl:DatatypeProperty ;
-    rdfs:label "debate argument" ;
+    rdfs:label "debate argument"@en ;
     rdfs:domain :DebateRound ;
     rdfs:range xsd:string .
 
 :TradeJournalEntry a owl:Class ;
-    rdfs:label "Trade Journal Entry" ;
-    rdfs:comment "A trader's journal entry: the rationale for a trade, the strategy run it reviews and the bias audits its submitter claims (R751.750). BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Trade Journal Entry"@en ;
+    rdfs:comment "A trader's journal entry: the rationale for a trade, the strategy run it reviews and the bias audits its submitter claims (R751.750). BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q1574928 .
 
 :journalId a owl:DatatypeProperty ;
-    rdfs:label "journal id" ;
+    rdfs:label "journal id"@en ;
     rdfs:domain :TradeJournalEntry ;
     rdfs:range xsd:string .
 
 :entryAt a owl:DatatypeProperty ;
-    rdfs:label "entry at" ;
-    rdfs:comment "When the journal entry was written." ;
+    rdfs:label "entry at"@en ;
+    rdfs:comment "When the journal entry was written."@en ;
     rdfs:domain :TradeJournalEntry ;
     rdfs:range xsd:dateTime .
 
 :journalRationale a owl:DatatypeProperty ;
-    rdfs:label "journal rationale" ;
+    rdfs:label "journal rationale"@en ;
     rdfs:domain :TradeJournalEntry ;
     rdfs:range xsd:string .
 
 :strategyRunRef a owl:DatatypeProperty ;
-    rdfs:label "strategy run ref" ;
-    rdfs:comment "The strategy run a journal entry reviews." ;
+    rdfs:label "strategy run ref"@en ;
+    rdfs:comment "The strategy run a journal entry reviews."@en ;
     rdfs:domain :TradeJournalEntry ;
     rdfs:range xsd:string .
 
 :BiasAudit a owl:Class ;
-    rdfs:label "Bias Audit" ;
-    rdfs:comment "A bias finding stored as a claim by the submitter of a journal entry; the engine computes no bias finding (R751.751). BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Bias Audit"@en ;
+    rdfs:comment "A bias finding stored as a claim by the submitter of a journal entry; the engine computes no bias finding (R751.751). BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q1574928 .
 
 :biasKind a owl:DatatypeProperty ;
-    rdfs:label "bias kind" ;
-    rdfs:comment "recency, confirmation, loss_aversion, overconfidence." ;
+    rdfs:label "bias kind"@en ;
+    rdfs:comment "recency, confirmation, loss_aversion, overconfidence."@en ;
     rdfs:domain :BiasAudit ;
     rdfs:range xsd:string .
 
 :biasFinding a owl:DatatypeProperty ;
-    rdfs:label "bias finding" ;
+    rdfs:label "bias finding"@en ;
     rdfs:domain :BiasAudit ;
     rdfs:range xsd:string .
 
 :SentimentFusion a owl:Class ;
-    rdfs:label "Sentiment Fusion" ;
-    rdfs:comment "The weighted fusion of sentiment components about one listing, a score in [-1, 1] computed by the engine (R751.751). BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Sentiment Fusion"@en ;
+    rdfs:comment "The weighted fusion of sentiment components about one listing, a score in [-1, 1] computed by the engine (R751.751). BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q4456825 .
 
 :subjectListing a owl:DatatypeProperty ;
-    rdfs:label "subject listing" ;
-    rdfs:comment "The listing a sentiment fusion is about." ;
+    rdfs:label "subject listing"@en ;
+    rdfs:comment "The listing a sentiment fusion is about."@en ;
     rdfs:domain :SentimentFusion ;
     rdfs:range xsd:string .
 
 :sentimentScore a owl:DatatypeProperty ;
-    rdfs:label "sentiment score" ;
-    rdfs:comment "The fused sentiment, sum(weight * score) / sum(weight), in [-1, 1]." ;
+    rdfs:label "sentiment score"@en ;
+    rdfs:comment "The fused sentiment, sum(weight * score) / sum(weight), in [-1, 1]."@en ;
     rdfs:domain :SentimentFusion ;
     rdfs:range xsd:decimal .
 
 :GeopoliticalRisk a owl:Class ;
-    rdfs:label "Geopolitical Risk" ;
-    rdfs:comment "The weighted fusion of risk components about one region, a score in [0, 1] computed by the engine (R751.751). BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Geopolitical Risk"@en ;
+    rdfs:comment "The weighted fusion of risk components about one region, a score in [0, 1] computed by the engine (R751.751). BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q4456825 .
 
 :geoRegion a owl:DatatypeProperty ;
-    rdfs:label "geo region" ;
+    rdfs:label "geo region"@en ;
     rdfs:domain :GeopoliticalRisk ;
     rdfs:range xsd:string .
 
 :geoRiskScore a owl:DatatypeProperty ;
-    rdfs:label "geo risk score" ;
-    rdfs:comment "The fused risk, sum(weight * score) / sum(weight), in [0, 1]." ;
+    rdfs:label "geo risk score"@en ;
+    rdfs:comment "The fused risk, sum(weight * score) / sum(weight), in [0, 1]."@en ;
     rdfs:domain :GeopoliticalRisk ;
     rdfs:range xsd:decimal .
 
 :StrategyCard a owl:Class ;
-    rdfs:label "Strategy Card" ;
-    rdfs:comment "A shareable summary of one strategy specification with the licence class that governs its reuse (R751.750). BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Strategy Card"@en ;
+    rdfs:comment "A shareable summary of one strategy specification with the licence class that governs its reuse (R751.750). BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q1574928 .
 
 :cardId a owl:DatatypeProperty ;
-    rdfs:label "card id" ;
+    rdfs:label "card id"@en ;
     rdfs:domain :StrategyCard ;
     rdfs:range xsd:string .
 
 :strategySpecRef a owl:DatatypeProperty ;
-    rdfs:label "strategy spec ref" ;
-    rdfs:comment "The strategy specification a card describes." ;
+    rdfs:label "strategy spec ref"@en ;
+    rdfs:comment "The strategy specification a card describes."@en ;
     rdfs:domain :StrategyCard ;
     rdfs:range xsd:string .
 
 :licenceClass a owl:DatatypeProperty ;
-    rdfs:label "licence class" ;
-    rdfs:comment "open, restricted or proprietary." ;
+    rdfs:label "licence class"@en ;
+    rdfs:comment "open, restricted or proprietary."@en ;
     rdfs:domain :StrategyCard ;
     rdfs:range xsd:string .
 
 :cardSummary a owl:DatatypeProperty ;
-    rdfs:label "card summary" ;
+    rdfs:label "card summary"@en ;
     rdfs:domain :StrategyCard ;
     rdfs:range xsd:string .
 
 :researchKernelVersion a owl:DatatypeProperty ;
-    rdfs:label "research kernel version" ;
-    rdfs:comment "The research kernel version that computed a stored score (research-1)." ;
+    rdfs:label "research kernel version"@en ;
+    rdfs:comment "The research kernel version that computed a stored score (research-1)."@en ;
     rdfs:range xsd:string .
 
 # MEDULLA-FINANCE-PRIMITIVES-R018.5: a ranked factor recorded with the evidence it
@@ -1045,43 +1049,43 @@
 # computed from and the medulla-numeric kernel revision that computed its scores.
 
 :Factor a owl:Class ;
-    rdfs:label "Factor" ;
-    rdfs:comment "One ranked predictive factor with its information coefficient and information ratio, linked by derivedFrom to the inputs it was computed from (R018.5). BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Factor"@en ;
+    rdfs:comment "One ranked predictive factor with its information coefficient and information ratio, linked by derivedFrom to the inputs it was computed from (R018.5). BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:broadMatch bfo:0000031 .
 
 :factorId a owl:DatatypeProperty ;
-    rdfs:label "factor id" ;
+    rdfs:label "factor id"@en ;
     rdfs:domain :Factor ;
     rdfs:range xsd:string .
 
 :informationCoefficient a owl:DatatypeProperty ;
-    rdfs:label "information coefficient" ;
-    rdfs:comment "The rank correlation of the factor signal with forward returns." ;
+    rdfs:label "information coefficient"@en ;
+    rdfs:comment "The rank correlation of the factor signal with forward returns."@en ;
     rdfs:domain :Factor ;
     rdfs:range xsd:decimal .
 
 :informationRatio a owl:DatatypeProperty ;
-    rdfs:label "information ratio" ;
-    rdfs:comment "The information coefficient scaled by the square root of the factor breadth." ;
+    rdfs:label "information ratio"@en ;
+    rdfs:comment "The information coefficient scaled by the square root of the factor breadth."@en ;
     rdfs:domain :Factor ;
     rdfs:range xsd:decimal .
 
 :factorRank a owl:DatatypeProperty ;
-    rdfs:label "factor rank" ;
-    rdfs:comment "The one-based rank by absolute information ratio; 1 is strongest." ;
+    rdfs:label "factor rank"@en ;
+    rdfs:comment "The one-based rank by absolute information ratio; 1 is strongest."@en ;
     rdfs:domain :Factor ;
     rdfs:range xsd:integer .
 
 :irKernelVersion a owl:DatatypeProperty ;
-    rdfs:label "ir kernel version" ;
-    rdfs:comment "The medulla-numeric kernel revision that computed the information ratio." ;
+    rdfs:label "ir kernel version"@en ;
+    rdfs:comment "The medulla-numeric kernel revision that computed the information ratio."@en ;
     rdfs:domain :Factor ;
     rdfs:range xsd:string .
 
 :icKernelVersion a owl:DatatypeProperty ;
-    rdfs:label "ic kernel version" ;
-    rdfs:comment "The medulla-numeric kernel revision that computed the information coefficient." ;
+    rdfs:label "ic kernel version"@en ;
+    rdfs:comment "The medulla-numeric kernel revision that computed the information coefficient."@en ;
     rdfs:domain :Factor ;
     rdfs:range xsd:string .
 
@@ -1090,56 +1094,56 @@
 # the transition matrix T are read only from this node by `Method::RegimeForecast`.
 
 :RegimeModel a owl:Class ;
-    rdfs:label "Regime Model" ;
-    rdfs:comment "A fitted Markov regime model pinned at one revision: ordered states, posterior p0 and transition matrix T, with the series revision it was fitted on (R002.11.0). BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Regime Model"@en ;
+    rdfs:comment "A fitted Markov regime model pinned at one revision: ordered states, posterior p0 and transition matrix T, with the series revision it was fitted on (R002.11.0). BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:broadMatch bfo:0000031 .
 
 :regimeModelId a owl:DatatypeProperty ;
-    rdfs:label "regime model id" ;
-    rdfs:comment "The stable identifier of the pinned regime model." ;
+    rdfs:label "regime model id"@en ;
+    rdfs:comment "The stable identifier of the pinned regime model."@en ;
     rdfs:domain :RegimeModel ;
     rdfs:range xsd:string .
 
 :regimeModelRevision a owl:DatatypeProperty ;
-    rdfs:label "regime model revision" ;
-    rdfs:comment "The revision of the fitted model; a forecast pins it and a different stored revision is stale." ;
+    rdfs:label "regime model revision"@en ;
+    rdfs:comment "The revision of the fitted model; a forecast pins it and a different stored revision is stale."@en ;
     rdfs:domain :RegimeModel ;
     rdfs:range xsd:string .
 
 :regimeSourceSeriesId a owl:DatatypeProperty ;
-    rdfs:label "regime source series id" ;
-    rdfs:comment "The series the model was fitted on." ;
+    rdfs:label "regime source series id"@en ;
+    rdfs:comment "The series the model was fitted on."@en ;
     rdfs:domain :RegimeModel ;
     rdfs:range xsd:string .
 
 :regimeSourceRevision a owl:DatatypeProperty ;
-    rdfs:label "regime source revision" ;
-    rdfs:comment "The revision of the series the model was fitted on." ;
+    rdfs:label "regime source revision"@en ;
+    rdfs:comment "The revision of the series the model was fitted on."@en ;
     rdfs:domain :RegimeModel ;
     rdfs:range xsd:string .
 
 :regimeAsOf a owl:DatatypeProperty ;
-    rdfs:label "regime as-of" ;
-    rdfs:comment "The RFC 3339 instant the posterior state probabilities are valid at." ;
+    rdfs:label "regime as-of"@en ;
+    rdfs:comment "The RFC 3339 instant the posterior state probabilities are valid at."@en ;
     rdfs:domain :RegimeModel ;
     rdfs:range xsd:string .
 
 :regimeStateIds a owl:DatatypeProperty ;
-    rdfs:label "regime state ids" ;
-    rdfs:comment "JSON array of the ordered state ids; the order of the posterior and of the matrix rows and columns." ;
+    rdfs:label "regime state ids"@en ;
+    rdfs:comment "JSON array of the ordered state ids; the order of the posterior and of the matrix rows and columns."@en ;
     rdfs:domain :RegimeModel ;
     rdfs:range xsd:string .
 
 :regimePosterior a owl:DatatypeProperty ;
-    rdfs:label "regime posterior" ;
-    rdfs:comment "JSON array of the posterior state probabilities p0, in state order." ;
+    rdfs:label "regime posterior"@en ;
+    rdfs:comment "JSON array of the posterior state probabilities p0, in state order."@en ;
     rdfs:domain :RegimeModel ;
     rdfs:range xsd:string .
 
 :regimeTransitionMatrix a owl:DatatypeProperty ;
-    rdfs:label "regime transition matrix" ;
-    rdfs:comment "JSON array of row-stochastic rows T, in state order." ;
+    rdfs:label "regime transition matrix"@en ;
+    rdfs:comment "JSON array of row-stochastic rows T, in state order."@en ;
     rdfs:domain :RegimeModel ;
     rdfs:range xsd:string .
 
@@ -1147,32 +1151,32 @@
 # proposal stage reads its risk limits and the promotion reads its designated approvers.
 
 :TradingPolicy a owl:Class ;
-    rdfs:label "Trading Policy" ;
-    rdfs:comment "The tenant's leverage and risk policy with its designated approvers, at one revision (R015.1.2). BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Trading Policy"@en ;
+    rdfs:comment "The tenant's leverage and risk policy with its designated approvers, at one revision (R015.1.2). BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:broadMatch bfo:0000031 .
 
 :tradingPolicyRevision a owl:DatatypeProperty ;
-    rdfs:label "trading policy revision" ;
-    rdfs:comment "The revision of the policy as a decimal integer; a proposal pins it." ;
+    rdfs:label "trading policy revision"@en ;
+    rdfs:comment "The revision of the policy as a decimal integer; a proposal pins it."@en ;
     rdfs:domain :TradingPolicy ;
     rdfs:range xsd:string .
 
 :tradingPolicyLeverageLimits a owl:DatatypeProperty ;
-    rdfs:label "trading policy leverage limits" ;
-    rdfs:comment "JSON array of per-instrument leverage policies: instrument_id, approvers and cfd_unavailable_us_retail." ;
+    rdfs:label "trading policy leverage limits"@en ;
+    rdfs:comment "JSON array of per-instrument leverage policies: instrument_id, approvers and cfd_unavailable_us_retail."@en ;
     rdfs:domain :TradingPolicy ;
     rdfs:range xsd:string .
 
 :tradingPolicyRiskLimits a owl:DatatypeProperty ;
-    rdfs:label "trading policy risk limits" ;
-    rdfs:comment "JSON array of limit rules: id, metric, bound and scope." ;
+    rdfs:label "trading policy risk limits"@en ;
+    rdfs:comment "JSON array of limit rules: id, metric, bound and scope."@en ;
     rdfs:domain :TradingPolicy ;
     rdfs:range xsd:string .
 
 :tradingPolicyApprovers a owl:DatatypeProperty ;
-    rdfs:label "trading policy approvers" ;
-    rdfs:comment "JSON array of the designated approver identities." ;
+    rdfs:label "trading policy approvers"@en ;
+    rdfs:comment "JSON array of the designated approver identities."@en ;
     rdfs:domain :TradingPolicy ;
     rdfs:range xsd:string .
 
@@ -1180,14 +1184,14 @@
 # ── Personal ledger (firefly-iii; MEDULLA-CQ-CONN-R075) ──
 
 :Budget a owl:Class ;
-    rdfs:label "Budget" ;
-    rdfs:comment "A spending budget: a limit a person or household sets for a category and a period, against which ledger transactions are charged. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Budget"@en ;
+    rdfs:comment "A spending budget: a limit a person or household sets for a category and a period, against which ledger transactions are charged. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:broadMatch bfo:0000031 .
 
 :LedgerTransaction a owl:Class ;
-    rdfs:label "Ledger Transaction" ;
-    rdfs:comment "A personal-ledger transaction: one withdrawal, deposit or transfer between ledger accounts. Unlike :Activity it is not bound to a :Position. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Ledger Transaction"@en ;
+    rdfs:comment "A personal-ledger transaction: one withdrawal, deposit or transfer between ledger accounts. Unlike :Activity it is not bound to a :Position. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:relatedMatch wd:Q1166072 .
 
@@ -1196,55 +1200,55 @@
 # and backtest kernels refuse it as an input.
 
 :ForecastSample a owl:Class ;
-    rdfs:label "Forecast Sample" ;
-    rdfs:comment "One sampled path of a model forecast with the seed and sampling controls that produced it. Always probabilistic: it may enter a decision only as a claim with the premise forecast:seed=<n>, and sizing and backtest kernels refuse it (R902). BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Forecast Sample"@en ;
+    rdfs:comment "One sampled path of a model forecast with the seed and sampling controls that produced it. Always probabilistic: it may enter a decision only as a claim with the premise forecast:seed=<n>, and sizing and backtest kernels refuse it (R902). BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 ;
     skos:broadMatch bfo:0000031 .
 
 :forecastSeriesId a owl:DatatypeProperty ;
-    rdfs:label "forecast series id" ;
-    rdfs:comment "The series the forecast sample is about." ;
+    rdfs:label "forecast series id"@en ;
+    rdfs:comment "The series the forecast sample is about."@en ;
     rdfs:domain :ForecastSample ;
     rdfs:range xsd:string .
 
 :forecastModelRevision a owl:DatatypeProperty ;
-    rdfs:label "forecast model revision" ;
-    rdfs:comment "The revision of the model that drew the sample." ;
+    rdfs:label "forecast model revision"@en ;
+    rdfs:comment "The revision of the model that drew the sample."@en ;
     rdfs:domain :ForecastSample ;
     rdfs:range xsd:string .
 
 :forecastSeed a owl:DatatypeProperty ;
-    rdfs:label "forecast seed" ;
-    rdfs:comment "The sampler seed; it names the premise forecast:seed=<n> when the sample enters a decision." ;
+    rdfs:label "forecast seed"@en ;
+    rdfs:comment "The sampler seed; it names the premise forecast:seed=<n> when the sample enters a decision."@en ;
     rdfs:domain :ForecastSample ;
     rdfs:range xsd:integer .
 
 :forecastTemperature a owl:DatatypeProperty ;
-    rdfs:label "forecast temperature" ;
-    rdfs:comment "The sampling temperature." ;
+    rdfs:label "forecast temperature"@en ;
+    rdfs:comment "The sampling temperature."@en ;
     rdfs:domain :ForecastSample ;
     rdfs:range xsd:decimal .
 
 :forecastTopP a owl:DatatypeProperty ;
-    rdfs:label "forecast top p" ;
-    rdfs:comment "The nucleus-sampling probability mass, in (0, 1]." ;
+    rdfs:label "forecast top p"@en ;
+    rdfs:comment "The nucleus-sampling probability mass, in (0, 1]."@en ;
     rdfs:domain :ForecastSample ;
     rdfs:range xsd:decimal .
 
 :forecastSampleCount a owl:DatatypeProperty ;
-    rdfs:label "forecast sample count" ;
-    rdfs:comment "How many paths the draw sampled." ;
+    rdfs:label "forecast sample count"@en ;
+    rdfs:comment "How many paths the draw sampled."@en ;
     rdfs:domain :ForecastSample ;
     rdfs:range xsd:integer .
 
 :forecastValues a owl:DatatypeProperty ;
-    rdfs:label "forecast values" ;
-    rdfs:comment "JSON array of the drawn values." ;
+    rdfs:label "forecast values"@en ;
+    rdfs:comment "JSON array of the drawn values."@en ;
     rdfs:domain :ForecastSample ;
     rdfs:range xsd:string .
 
 :probabilistic a owl:DatatypeProperty ;
-    rdfs:label "probabilistic" ;
-    rdfs:comment "True when the record is a draw from a distribution rather than a measurement. Always true on a ForecastSample." ;
+    rdfs:label "probabilistic"@en ;
+    rdfs:comment "True when the record is a draw from a distribution rather than a measurement. Always true on a ForecastSample."@en ;
     rdfs:domain :ForecastSample ;
     rdfs:range xsd:boolean .

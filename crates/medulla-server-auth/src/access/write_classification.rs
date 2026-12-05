@@ -408,7 +408,10 @@ fn requires_write_learning_surface(method: &Method) -> Option<bool> {
 /// (finance, datascience, parse) never touch graph state and classify as Read.
 pub fn requires_write(method: &Method) -> bool {
     #[cfg(feature = "security")]
-    if matches!(method, Method::AuditAppend { .. }) {
+    if matches!(
+        method,
+        Method::AuditAppend { .. } | Method::ObserverAppend { .. }
+    ) {
         return true;
     }
     /// The runtime-conditional classifiers, in resolution order. A table rather
@@ -466,6 +469,10 @@ pub fn requires_write(method: &Method) -> bool {
                 | Method::ApplyChangeEnvelopeDrafts { .. }
                 | Method::SourceIngest { .. }
                 | Method::EnrichDocument { .. }
+                // MEDULLA-INGEST-WORKER-R002.11 to R002.13: each commits its own envelope.
+                | Method::OntologySample { .. }
+                | Method::ProposalRevise { .. }
+                | Method::CompetencyCheck { .. }
                 // MEDULLA-DURABLE-KERNEL-R877.4: an import writes graphs; an export reads.
                 | Method::BundleImport { .. }
                 | Method::SemanticEnrich { .. }
@@ -527,6 +534,9 @@ pub fn requires_write(method: &Method) -> bool {
                 | Method::ActionSubmit { .. }
                 | Method::Reconcile { .. }
                 | Method::ApplyMutation { .. }
+                // MEDULLA-FEDERATED-QUERY-R747.3: the staged bulk RDF write.
+                | Method::RdfStageChunk { .. }
+                | Method::RdfStageCommit { .. }
                 | Method::ApplyMultisigMutation { .. }
                 // X5-enforce (CONCEPT:MEDULLA-KG.ontology.rdf-update-guard): configuring the ICV
                 // shapes for a graph is a security-relevant operation. Its

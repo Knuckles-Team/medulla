@@ -6,6 +6,8 @@ The types below are the durable entities that rows of this spec define or extend
 
 - **MutationBatch** (`crates/medulla-types`): the sole persistent write envelope. Fields: members, idempotency key, expected versions, actor. One admission decision and one terminal outcome per batch.
 - **KvBlockKey** (`crates/medulla-kvcache/src/version.rs`): model id, model revision and token-prefix hash. Equal prefixes give equal keys; a different model revision gives a different key (`MEDULLA-DURABLE-KERNEL-R083.1`).
+- **KvPrecision** (`crates/medulla-kvcache/src/precision.rs`): the closed rendition precision `raw`, `q8` or `k2v1-g128`, and `rendition_key(hash, precision)` (`MEDULLA-DURABLE-KERNEL-R083.9.1`).
+- **AttentionReport, BlockMass, PromotionPlan, PromoteKnobs** (`crates/medulla-kvcache/src/promote.rs`): the per-session report of attention mass in token order, the plan of blocks to promote and demote, and the predictor knobs. Session state is in memory only and never a stored row (`MEDULLA-DURABLE-KERNEL-R083.9.3`).
 - **TaskEnqueue, TaskClaim, TaskAck** (`crates/medulla-work-types/src/task_queue.rs`): the typed durable task-queue model. Bounds: queue name 1 to 128 characters of `[a-z0-9._-]`, payload reference at most 512 bytes, priority 0 to 9, lease 1 000 to 300 000 ms (`MEDULLA-DURABLE-KERNEL-R071`).
 - **WorkerRegistration, WorkerRecord** (`crates/medulla-work-types/src/worker_registry.rs`): capacity-bearing worker facts with deterministic register, heartbeat and expiry transitions (`MEDULLA-DURABLE-KERNEL-R074.1`).
 - **SchedulerConfig** (`crates/medulla-work-types/src/scheduler_config.rs`): total workers, queue depth, per-lane floors and the worker time-to-live (`MEDULLA-DURABLE-KERNEL-R076.1`).

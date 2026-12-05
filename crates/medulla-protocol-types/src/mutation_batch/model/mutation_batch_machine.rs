@@ -141,11 +141,15 @@ mod tests {
             ),
         ] {
             let production = source.split("#[cfg(test)]").next().unwrap();
+            // `MutationBatchStatus::committed()` is the machine's own one-shot route
+            // (`initial.apply(Commit)`), the writer row R874.10 names for `finish_inner`;
+            // any other status written here would bypass the table.
             let writes: Vec<&str> = production
                 .lines()
                 .map(str::trim)
                 .filter(|line| {
                     !line.starts_with("//")
+                        && !line.starts_with("status: MutationBatchStatus::committed(),")
                         && (line.starts_with("status: MutationBatchStatus::")
                             || line.contains(".status = "))
                 })

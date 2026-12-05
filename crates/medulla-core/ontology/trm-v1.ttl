@@ -9,343 +9,347 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :ConfigurationItem rdfs:subClassOf :AssetInstance .
 
 :ITComponent rdfs:subClassOf :TechnologyProduct .
 
 :TotalCostOfOwnership a owl:Class ;
-    rdfs:label "Total Cost Of Ownership" ;
-    rdfs:comment "A full-lifecycle Cost record (acquisition + operating + retirement)." ;
+    rdfs:label "Total Cost Of Ownership"@en ;
+    rdfs:comment "A full-lifecycle Cost record (acquisition + operating + retirement)."@en ;
     rdfs:subClassOf :Cost .
 
 :annualCost a owl:DatatypeProperty ;
-    rdfs:label "annual cost" ;
-    rdfs:comment "Yearly cost of a :Cost/:TotalCostOfOwnership record." ;
+    rdfs:label "annual cost"@en ;
+    rdfs:comment "Yearly cost of a :Cost/:TotalCostOfOwnership record."@en ;
     rdfs:domain :Cost ;
     rdfs:range xsd:float .
 
 :appliesCriterion a owl:ObjectProperty ;
-    rdfs:label "applies criterion" ;
-    rdfs:comment "Links an Assessment to a weighted ComparisonCriterion it scored." ;
+    rdfs:label "applies criterion"@en ;
+    rdfs:comment "Links an Assessment to a weighted ComparisonCriterion it scored."@en ;
     rdfs:domain :Assessment ;
     rdfs:range :ComparisonCriterion .
 
 :assessedAgainst a owl:ObjectProperty ;
-    rdfs:label "assessed against" ;
-    rdfs:comment "Links an Assessment to each incumbent/peer TechnologyProduct it compared the candidate to." ;
+    rdfs:label "assessed against"@en ;
+    rdfs:comment "Links an Assessment to each incumbent/peer TechnologyProduct it compared the candidate to."@en ;
     rdfs:domain :Assessment ;
     rdfs:range :TechnologyProduct .
 
 :assesses a owl:ObjectProperty ;
-    rdfs:label "assesses" ;
-    rdfs:comment "Links an Assessment to the candidate TechnologyProduct it evaluated." ;
+    rdfs:label "assesses"@en ;
+    rdfs:comment "Links an Assessment to the candidate TechnologyProduct it evaluated."@en ;
     rdfs:domain :Assessment ;
     rdfs:range :TechnologyProduct .
 
 :assessmentScore a owl:DatatypeProperty ;
-    rdfs:label "assessment score" ;
-    rdfs:comment "The composed weighted-criteria score (0-1) an Assessment produced." ;
+    rdfs:label "assessment score"@en ;
+    rdfs:comment "The composed weighted-criteria score (0-1) an Assessment produced."@en ;
     rdfs:domain :Assessment ;
     rdfs:range xsd:float .
 
 :capex a owl:DatatypeProperty ;
-    rdfs:label "capital expenditure" ;
+    rdfs:label "capital expenditure"@en ;
     rdfs:domain :Cost ;
     rdfs:range xsd:float .
 
 :competesWith a owl:ObjectProperty,
         owl:SymmetricProperty ;
-    rdfs:label "competes with" ;
-    rdfs:comment "Market-peer relationship between two TechnologyProducts — a specialization of :swappableWith for competitive (not necessarily capability-identical) peers." ;
+    rdfs:label "competes with"@en ;
+    rdfs:comment "Market-peer relationship between two TechnologyProducts — a specialization of :swappableWith for competitive (not necessarily capability-identical) peers."@en ;
     rdfs:domain :TechnologyProduct ;
     rdfs:range :TechnologyProduct .
 
 :confidence a owl:DatatypeProperty ;
-    rdfs:label "confidence" ;
-    rdfs:comment "The Recommendation engine's confidence (0-1) in its verdict." ;
+    rdfs:label "confidence"@en ;
+    rdfs:comment "The Recommendation engine's confidence (0-1) in its verdict."@en ;
     rdfs:domain :Recommendation ;
     rdfs:range xsd:float .
 
 :conformsToStandard a owl:ObjectProperty ;
-    rdfs:label "conforms to standard" ;
-    rdfs:comment "A product/asset conforms to an approved technology standard." ;
+    rdfs:label "conforms to standard"@en ;
+    rdfs:comment "A product/asset conforms to an approved technology standard."@en ;
     rdfs:range :TechnologyStandard .
 
 :consolidates a owl:ObjectProperty ;
-    rdfs:label "consolidates" ;
-    rdfs:comment "Links a consolidate-verdict Recommendation to the redundant TechnologyProduct(s) it proposes retiring." ;
+    rdfs:label "consolidates"@en ;
+    rdfs:comment "Links a consolidate-verdict Recommendation to the redundant TechnologyProduct(s) it proposes retiring."@en ;
     rdfs:domain :Recommendation ;
     rdfs:range :TechnologyProduct .
 
 :costBasis a owl:DatatypeProperty ;
-    rdfs:label "cost basis" ;
-    rdfs:comment "list, negotiated, or effective." ;
+    rdfs:label "cost basis"@en ;
+    rdfs:comment "list, negotiated, or effective."@en ;
     rdfs:domain :Cost ;
     rdfs:range xsd:string .
 
 :criterionKind a owl:DatatypeProperty ;
-    rdfs:label "criterion kind" ;
-    rdfs:comment "functionality, unique-capability, cost, licensing, integration-fit, objective-alignment, consolidation-benefit, compliance-ato." ;
+    rdfs:label "criterion kind"@en ;
+    rdfs:comment "functionality, unique-capability, cost, licensing, integration-fit, objective-alignment, consolidation-benefit, compliance-ato."@en ;
     rdfs:domain :ComparisonCriterion ;
     rdfs:range xsd:string .
 
 :criterionWeight a owl:DatatypeProperty ;
-    rdfs:label "criterion weight" ;
-    rdfs:comment "The weight (0-1) a ComparisonCriterion carries in the weighted sum." ;
+    rdfs:label "criterion weight"@en ;
+    rdfs:comment "The weight (0-1) a ComparisonCriterion carries in the weighted sum."@en ;
     rdfs:domain :ComparisonCriterion ;
     rdfs:range xsd:float .
 
 :currencyCode a owl:DatatypeProperty ;
-    rdfs:label "currency code" ;
+    rdfs:label "currency code"@en ;
     rdfs:domain :Cost ;
     rdfs:range xsd:string .
 
 :currentValue a owl:DatatypeProperty ;
-    rdfs:label "current value" .
+    rdfs:label "current value"@en .
 
 :endOfLifeDate a owl:DatatypeProperty ;
-    rdfs:label "end of life date" ;
+    rdfs:label "end of life date"@en ;
     rdfs:range xsd:date .
 
 :financialDelta a owl:DatatypeProperty ;
-    rdfs:label "financial delta" ;
-    rdfs:comment "Sigma annualCost of everything :consolidates minus the candidate's annualCost, recorded on the Assessment." ;
+    rdfs:label "financial delta"@en ;
+    rdfs:comment "Sigma annualCost of everything :consolidates minus the candidate's annualCost, recorded on the Assessment."@en ;
     rdfs:domain :Assessment ;
     rdfs:range xsd:float .
 
 :hasAssessment a owl:ObjectProperty ;
-    rdfs:label "has assessment" ;
-    rdfs:comment "Links a TRMRequest to the Assessment(s) run against it." ;
+    rdfs:label "has assessment"@en ;
+    rdfs:comment "Links a TRMRequest to the Assessment(s) run against it."@en ;
     rdfs:domain :TRMRequest ;
     rdfs:range :Assessment .
 
 :hasRisk a owl:ObjectProperty ;
-    rdfs:label "has risk" ;
-    rdfs:comment "Attaches a TechnologyRisk finding to a product or asset." ;
+    rdfs:label "has risk"@en ;
+    rdfs:comment "Attaches a TechnologyRisk finding to a product or asset."@en ;
     rdfs:range :TechnologyRisk .
 
 :incursCost a owl:ObjectProperty ;
-    rdfs:label "incurs cost" ;
-    rdfs:comment "Links a TechnologyProduct or AssetInstance to its Cost/TotalCostOfOwnership record." ;
+    rdfs:label "incurs cost"@en ;
+    rdfs:comment "Links a TechnologyProduct or AssetInstance to its Cost/TotalCostOfOwnership record."@en ;
     rdfs:range :Cost .
 
 :instanceOf a owl:ObjectProperty ;
-    rdfs:label "instance of" ;
-    rdfs:comment "Links a deployed AssetInstance to the TechnologyProduct it realizes." ;
+    rdfs:label "instance of"@en ;
+    rdfs:comment "Links a deployed AssetInstance to the TechnologyProduct it realizes."@en ;
     rdfs:domain :AssetInstance ;
     rdfs:range :TechnologyProduct .
 
 :integratesWith a owl:ObjectProperty ;
-    rdfs:label "integrates with" ;
-    rdfs:comment "Ecosystem-fit edge between two TechnologyProducts — derivable from shared :dependsOn/:providesCapability topology, or asserted directly." ;
+    rdfs:label "integrates with"@en ;
+    rdfs:comment "Ecosystem-fit edge between two TechnologyProducts — derivable from shared :dependsOn/:providesCapability topology, or asserted directly."@en ;
     rdfs:domain :TechnologyProduct ;
     rdfs:range :TechnologyProduct .
 
 :licenseModel a owl:DatatypeProperty ;
-    rdfs:label "license model" ;
-    rdfs:comment "perpetual, subscription, usage, or opensource." ;
+    rdfs:label "license model"@en ;
+    rdfs:comment "perpetual, subscription, usage, or opensource."@en ;
     rdfs:domain :License ;
     rdfs:range xsd:string .
 
 :licenseTerm a owl:DatatypeProperty ;
-    rdfs:label "license term" ;
+    rdfs:label "license term"@en ;
     rdfs:domain :License ;
     rdfs:range xsd:string .
 
 :licensedUnder a owl:ObjectProperty ;
-    rdfs:label "licensed under" ;
-    rdfs:comment "Links a TechnologyProduct to the License entitlement it is deployed under." ;
+    rdfs:label "licensed under"@en ;
+    rdfs:comment "Links a TechnologyProduct to the License entitlement it is deployed under."@en ;
     rdfs:domain :TechnologyProduct ;
     rdfs:range :License .
 
 :lifecycleStage a owl:DatatypeProperty ;
-    rdfs:label "lifecycle stage" ;
-    rdfs:comment "Lifecycle phase (e.g. plan/active/eol/retired)." ;
+    rdfs:label "lifecycle stage"@en ;
+    rdfs:comment "Lifecycle phase (e.g. plan/active/eol/retired)."@en ;
     rdfs:range xsd:string .
 
 :memberOfPeerGroup a owl:ObjectProperty ;
-    rdfs:label "member of peer group" ;
-    rdfs:comment "Links a TechnologyProduct to the best-in-category PeerGroup it competes within." ;
+    rdfs:label "member of peer group"@en ;
+    rdfs:comment "Links a TechnologyProduct to the best-in-category PeerGroup it competes within."@en ;
     rdfs:domain :TechnologyProduct ;
     rdfs:range :PeerGroup .
 
 :migratesFrom a owl:ObjectProperty ;
-    rdfs:label "migrates from" ;
-    rdfs:comment "Links a migrate-verdict Recommendation to the incumbent TechnologyProduct being replaced." ;
+    rdfs:label "migrates from"@en ;
+    rdfs:comment "Links a migrate-verdict Recommendation to the incumbent TechnologyProduct being replaced."@en ;
     rdfs:domain :Recommendation ;
     rdfs:range :TechnologyProduct .
 
 :migratesTo a owl:ObjectProperty ;
-    rdfs:label "migrates to" ;
-    rdfs:comment "Links a migrate-verdict Recommendation to the replacement TechnologyProduct." ;
+    rdfs:label "migrates to"@en ;
+    rdfs:comment "Links a migrate-verdict Recommendation to the replacement TechnologyProduct."@en ;
     rdfs:domain :Recommendation ;
     rdfs:range :TechnologyProduct .
 
 :normalizedScore a owl:DatatypeProperty ;
-    rdfs:label "normalized score" ;
-    rdfs:comment "A ComparisonCriterion's normalized (0-1) score before weighting." ;
+    rdfs:label "normalized score"@en ;
+    rdfs:comment "A ComparisonCriterion's normalized (0-1) score before weighting."@en ;
     rdfs:domain :ComparisonCriterion ;
     rdfs:range xsd:float .
 
 :objectiveWeight a owl:DatatypeProperty ;
-    rdfs:label "objective weight" ;
-    rdfs:comment "The weight (0-1) an Objective carries as an MCDA optimization target." ;
+    rdfs:label "objective weight"@en ;
+    rdfs:comment "The weight (0-1) an Objective carries as an MCDA optimization target."@en ;
     rdfs:domain :Objective ;
     rdfs:range xsd:float .
 
 :opex a owl:DatatypeProperty ;
-    rdfs:label "operating expenditure" ;
+    rdfs:label "operating expenditure"@en ;
     rdfs:domain :Cost ;
     rdfs:range xsd:float .
 
 :rationale a owl:DatatypeProperty ;
-    rdfs:label "rationale" ;
-    rdfs:comment "The human-readable ranked-criterion explanation backing a Recommendation's verdict." ;
+    rdfs:label "rationale"@en ;
+    rdfs:comment "The human-readable ranked-criterion explanation backing a Recommendation's verdict."@en ;
     rdfs:domain :Recommendation ;
     rdfs:range xsd:string .
 
 :recommends a owl:ObjectProperty ;
-    rdfs:label "recommends" ;
-    rdfs:comment "Links a Recommendation to the TechnologyProduct it recommends adopting/keeping." ;
+    rdfs:label "recommends"@en ;
+    rdfs:comment "Links a Recommendation to the TechnologyProduct it recommends adopting/keeping."@en ;
     rdfs:domain :Recommendation ;
     rdfs:range :TechnologyProduct .
 
 :requestState a owl:DatatypeProperty ;
-    rdfs:label "request state" ;
+    rdfs:label "request state"@en ;
     rdfs:domain :TRMRequest ;
     rdfs:range xsd:string .
 
 :requestedProduct a owl:DatatypeProperty ;
-    rdfs:label "requested product" ;
-    rdfs:comment "The free-text candidate product name captured at TRMRequest intake, before it resolves to a TechnologyProduct node." ;
+    rdfs:label "requested product"@en ;
+    rdfs:comment "The free-text candidate product name captured at TRMRequest intake, before it resolves to a TechnologyProduct node."@en ;
     rdfs:domain :TRMRequest ;
     rdfs:range xsd:string .
 
 :riskRating a owl:DatatypeProperty ;
-    rdfs:label "risk rating" ;
-    rdfs:comment "Qualitative risk rating (e.g. low/medium/high/critical)." ;
+    rdfs:label "risk rating"@en ;
+    rdfs:comment "Qualitative risk rating (e.g. low/medium/high/critical)."@en ;
     rdfs:range xsd:string .
 
 :runTimestamp a owl:DatatypeProperty ;
-    rdfs:label "run timestamp" ;
+    rdfs:label "run timestamp"@en ;
     rdfs:domain :Assessment ;
     rdfs:range xsd:dateTime .
 
 :seatCount a owl:DatatypeProperty ;
-    rdfs:label "seat count" ;
+    rdfs:label "seat count"@en ;
     rdfs:domain :License ;
     rdfs:range xsd:integer .
 
 :servesObjective a owl:ObjectProperty ;
-    rdfs:label "serves objective" ;
-    rdfs:comment "Links a TechnologyProduct to the StrategicGoal/Objective it advances — the objective-alignment MCDA criterion input." ;
+    rdfs:label "serves objective"@en ;
+    rdfs:comment "Links a TechnologyProduct to the StrategicGoal/Objective it advances — the objective-alignment MCDA criterion input."@en ;
     rdfs:domain :TechnologyProduct ;
     rdfs:range :StrategicGoal .
 
 :suppliedBy a owl:ObjectProperty ;
-    rdfs:label "supplied by" ;
-    rdfs:comment "Links a TechnologyProduct to its Vendor." ;
+    rdfs:label "supplied by"@en ;
+    rdfs:comment "Links a TechnologyProduct to its Vendor."@en ;
     rdfs:domain :TechnologyProduct ;
     rdfs:range :Vendor .
 
 :targetValue a owl:DatatypeProperty ;
-    rdfs:label "target value" .
+    rdfs:label "target value"@en .
 
 :verdict a owl:DatatypeProperty ;
-    rdfs:label "verdict" ;
-    rdfs:comment "adopt, reject, consolidate, or migrate." ;
+    rdfs:label "verdict"@en ;
+    rdfs:comment "adopt, reject, consolidate, or migrate."@en ;
     rdfs:domain :Recommendation ;
     rdfs:range xsd:string .
 
 :vulnerabilityCount a owl:DatatypeProperty ;
-    rdfs:label "vulnerability count" ;
+    rdfs:label "vulnerability count"@en ;
     rdfs:range xsd:integer .
 
 :weightedBy a owl:ObjectProperty ;
-    rdfs:label "weighted by" ;
-    rdfs:comment "Links a ComparisonCriterion to the StrategicGoal/Objective that sourced its weight." ;
+    rdfs:label "weighted by"@en ;
+    rdfs:comment "Links a ComparisonCriterion to the StrategicGoal/Objective that sourced its weight."@en ;
     rdfs:domain :ComparisonCriterion ;
     rdfs:range :StrategicGoal .
 
 :yieldsRecommendation a owl:ObjectProperty ;
-    rdfs:label "yields recommendation" ;
-    rdfs:comment "Links an Assessment to the Recommendation verdict it produced." ;
+    rdfs:label "yields recommendation"@en ;
+    rdfs:comment "Links an Assessment to the Recommendation verdict it produced."@en ;
     rdfs:domain :Assessment ;
     rdfs:range :Recommendation .
 
 <https://knuckles-team.github.io/ontology/trm> a owl:Ontology ;
-    rdfs:label "Technology Reference Model + Risk Ontology" ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/trm/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Technology Reference Model + Risk Ontology"@en ;
     rdfs:comment """Vendor-neutral Technology Reference Model: a TechnologyProduct/
     Standard portfolio, deployed AssetInstances, and the TechnologyRisk findings
     (lifecycle/EOL/vulnerability) the KG reasons over across LeanIX, ServiceNow CMDB,
-    and ERPNext. CONCEPT:KG-2.9.""" .
+    and ERPNext. CONCEPT:KG-2.9."""@en .
 
 :PeerGroup a owl:Class ;
-    rdfs:label "Peer Group" ;
-    rdfs:comment "The best-in-category cohort a TechnologyProduct competes within — seeded from the inferred :RedundantCapability/:swappableWith cluster in the commercial profile, or :TRMCategory in the gov profile." .
+    rdfs:label "Peer Group"@en ;
+    rdfs:comment "The best-in-category cohort a TechnologyProduct competes within — seeded from the inferred :RedundantCapability/:swappableWith cluster in the commercial profile, or :TRMCategory in the gov profile."@en .
 
 :TechnologyRisk a owl:Class ;
-    rdfs:label "Technology Risk" ;
-    rdfs:comment "A risk/compliance finding attached to a product or asset (EOL, vulnerability, lifecycle/risk rating)." .
+    rdfs:label "Technology Risk"@en ;
+    rdfs:comment "A risk/compliance finding attached to a product or asset (EOL, vulnerability, lifecycle/risk rating)."@en .
 
 :TechnologyStandard a owl:Class ;
-    rdfs:label "Technology Standard" ;
-    rdfs:comment "A governed technology standard (an approved product baseline / reference)." ;
+    rdfs:label "Technology Standard"@en ;
+    rdfs:comment "A governed technology standard (an approved product baseline / reference)."@en ;
     rdfs:subClassOf :TechnologyProduct .
 
 :Vendor a owl:Class ;
-    rdfs:label "Vendor" ;
-    rdfs:comment "The commercial supplier of a TechnologyProduct. Aligns to LeanIX :Provider via the base :alignedWith." ;
+    rdfs:label "Vendor"@en ;
+    rdfs:comment "The commercial supplier of a TechnologyProduct. Aligns to LeanIX :Provider via the base :alignedWith."@en ;
     rdfs:subClassOf :Organization .
 
 :AssetInstance a owl:Class ;
-    rdfs:label "Asset Instance" ;
-    rdfs:comment "A deployed instance of a technology product — a CMDB CI, an ERPNext Asset, or an infra/topology node." .
+    rdfs:label "Asset Instance"@en ;
+    rdfs:comment "A deployed instance of a technology product — a CMDB CI, an ERPNext Asset, or an infra/topology node."@en .
 
 :Objective a owl:Class ;
-    rdfs:label "Objective" ;
-    rdfs:comment "A weighted optimization target — a thin StrategicGoal specialization adding objectiveWeight/targetValue/currentValue so a financial/strategic goal becomes a first-class MCDA criterion input." ;
+    rdfs:label "Objective"@en ;
+    rdfs:comment "A weighted optimization target — a thin StrategicGoal specialization adding objectiveWeight/targetValue/currentValue so a financial/strategic goal becomes a first-class MCDA criterion input."@en ;
     rdfs:subClassOf :StrategicGoal .
 
 :TRMRequest a owl:Class ;
-    rdfs:label "TRM Request" ;
-    rdfs:comment "A Technology Reference Model / new-software intake demand (ServiceNow u_trm_request/dmn_demand, or an ERPNext new-software request)." .
+    rdfs:label "TRM Request"@en ;
+    rdfs:comment "A Technology Reference Model / new-software intake demand (ServiceNow u_trm_request/dmn_demand, or an ERPNext new-software request)."@en .
 
 :License a owl:Class ;
-    rdfs:label "License" ;
-    rdfs:comment "A software/SaaS entitlement a TechnologyProduct is deployed under (licenseModel/licenseTerm/seatCount) — distinct from the regulatory :CompanyLicense." .
+    rdfs:label "License"@en ;
+    rdfs:comment "A software/SaaS entitlement a TechnologyProduct is deployed under (licenseModel/licenseTerm/seatCount) — distinct from the regulatory :CompanyLicense."@en .
 
 :ComparisonCriterion a owl:Class ;
-    rdfs:label "Comparison Criterion" ;
-    rdfs:comment "One weighted decision axis (criterionKind/criterionWeight/normalizedScore) an Assessment scores a candidate on." .
+    rdfs:label "Comparison Criterion"@en ;
+    rdfs:comment "One weighted decision axis (criterionKind/criterionWeight/normalizedScore) an Assessment scores a candidate on."@en .
 
 :Cost a owl:Class ;
-    rdfs:label "Cost" ;
-    rdfs:comment "A cost record (annualCost/capex/opex/currencyCode/costBasis) attached to a TechnologyProduct or AssetInstance via :incursCost." .
+    rdfs:label "Cost"@en ;
+    rdfs:comment "A cost record (annualCost/capex/opex/currencyCode/costBasis) attached to a TechnologyProduct or AssetInstance via :incursCost."@en .
 
 :Assessment a owl:Class ;
-    rdfs:label "Assessment" ;
-    rdfs:comment "One comparative-intelligence run: a candidate TechnologyProduct scored against its PeerGroup on a weighted ComparisonCriterion vector." .
+    rdfs:label "Assessment"@en ;
+    rdfs:comment "One comparative-intelligence run: a candidate TechnologyProduct scored against its PeerGroup on a weighted ComparisonCriterion vector."@en .
 
 :Recommendation a owl:Class ;
-    rdfs:label "Recommendation" ;
-    rdfs:comment "The verdict an Assessment yields — adopt, reject, consolidate, or migrate — with rationale and confidence." .
+    rdfs:label "Recommendation"@en ;
+    rdfs:comment "The verdict an Assessment yields — adopt, reject, consolidate, or migrate — with rationale and confidence."@en .
 
 :TechnologyProduct a owl:Class ;
-    rdfs:label "Technology Product" ;
-    rdfs:comment "An approved/standard technology product in the reference model (a software/hardware product or standard the estate is built from)." .
+    rdfs:label "Technology Product"@en ;
+    rdfs:comment "An approved/standard technology product in the reference model (a software/hardware product or standard the estate is built from)."@en .
 
 :trmCurrentValue a owl:DatatypeProperty ;
-    rdfs:label "currentValue (trm)" ;
-    rdfs:comment "The trm module's meaning of the shared kg:currentValue: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)." ;
+    rdfs:label "currentValue (trm)"@en ;
+    rdfs:comment "The trm module's meaning of the shared kg:currentValue: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)."@en ;
     rdfs:subPropertyOf :currentValue ;
     rdfs:domain :Objective ;
     rdfs:range xsd:float .
 
 :trmTargetValue a owl:DatatypeProperty ;
-    rdfs:label "targetValue (trm)" ;
-    rdfs:comment "The trm module's meaning of the shared kg:targetValue: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)." ;
+    rdfs:label "targetValue (trm)"@en ;
+    rdfs:comment "The trm module's meaning of the shared kg:targetValue: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)."@en ;
     rdfs:subPropertyOf :targetValue ;
     rdfs:domain :Objective ;
     rdfs:range xsd:float .

@@ -125,6 +125,13 @@ pub const HARNESS_QUERIES: &[HarnessQuery] = &[
         groups: &[],
         columns: &CAPABILITY_GAP_COLUMNS,
     },
+    // MEDULLA-ORCH-VOCAB-R818: the tenant's tool calls newest first; its rows are text, so it
+    // has its own pure function in `crate::tool_call_page`.
+    HarnessQuery {
+        name: crate::tool_call_page::TOOL_CALL_PAGE,
+        groups: &[],
+        columns: &crate::tool_call_page::TOOL_CALL_COLUMNS,
+    },
 ];
 
 /// The statement a request text names, if any (surrounding blanks and one

@@ -5,6 +5,8 @@
 //! one counter node per tenant. The connector side is `contracts/scion-harness-session-ingest.md`.
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
 
 use medulla_types_contract::refusal_code::RefusalCode;
 
@@ -19,6 +21,54 @@ pub const SESSION_CONTENT_CHANGED: &str = "SESSION_CONTENT_CHANGED";
 pub const SESSION_TRACE_UNKNOWN: &str = "SESSION_TRACE_UNKNOWN";
 /// A search cursor minted at another index revision, tenant or filter.
 pub const SESSION_CURSOR_STALE: &str = "SESSION_CURSOR_STALE";
+
+/// The properties a run trace digest leaves out: its class, tenant stamp and revision.
+const DIGEST_EXCLUDED: [&str; 3] = ["node_type", "tenant", "run_revision"];
+
+fn canonical_json(value: &Value, out: &mut String) {
+    match value {
+        Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            out.push('{');
+            for (index, key) in keys.into_iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                out.push_str(&Value::String(key.clone()).to_string());
+                out.push(':');
+                canonical_json(&map[key], out);
+            }
+            out.push('}');
+        }
+        Value::Array(items) => {
+            out.push('[');
+            for (index, item) in items.iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                canonical_json(item, out);
+            }
+            out.push(']');
+        }
+        other => out.push_str(&other.to_string()),
+    }
+}
+
+/// The digest of a stored run trace: the lowercase hex SHA-256 of the canonical JSON (object
+/// keys sorted at every depth, no whitespace) of the node's property map with `node_type`,
+/// `tenant` and `run_revision` removed. A connector computes the same function over the same
+/// node (`contracts/scion-harness-session-ingest.md`).
+pub fn run_trace_digest(properties: &Map<String, Value>) -> String {
+    let kept: Map<String, Value> = properties
+        .iter()
+        .filter(|(key, _)| !DIGEST_EXCLUDED.contains(&key.as_str()))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    let mut text = String::new();
+    canonical_json(&Value::Object(kept), &mut text);
+    hex::encode(Sha256::digest(text.as_bytes()))
+}
 
 /// The refusal codes of the harness session index. The decision plane collects this table
 /// with every other family table and refuses a code declared twice.

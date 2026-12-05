@@ -12,6 +12,7 @@ use super::request_boundary::screen::decode_screen_observation;
 #[cfg(feature = "redb")]
 use crate::dispatch::shared::timed_read;
 use crate::dispatch::*;
+use medulla_server_api::request_scope::hop;
 mod data_prep;
 mod dispatch_helpers;
 mod document_ops;
@@ -34,6 +35,9 @@ mod lineage_ingest;
 #[cfg(all(feature = "raft", feature = "modality-serving"))]
 mod modality;
 mod native_routes;
+// MEDULLA-INGEST-WORKER-R002.11 to R002.14, R921.7 — the ontology-modelling methods.
+#[cfg(all(feature = "blob", feature = "decide"))]
+mod ontology_modelling;
 mod pipeline;
 // EH-280 — the durable, graph-scoped route of a branch-aware IndexRepository.
 mod repository_index;
@@ -92,14 +96,7 @@ pub fn dispatch_graph_op<'a>(
     verified_context: &'a VerifiedRequestContext,
     method: Method,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Response> + Send + 'a>> {
-    Box::pin(dispatch_graph_op_boxed(
-        state,
-        graph_name,
-        req_id,
-        caller,
-        verified_context,
-        method,
-    ))
+    hop(|| dispatch_graph_op_boxed(state, graph_name, req_id, caller, verified_context, method))
 }
 
 async fn dispatch_graph_op_boxed(
@@ -116,20 +113,22 @@ async fn dispatch_graph_op_boxed(
     let remembered =
         memory_derive::fresh_memory_ids(state, graph_name, verified_context.tenant(), &method)
             .await;
-    let inner = dispatch_graph_op_inner(
-        state,
-        GraphOpContext {
-            graph_name,
-            req_id,
-            caller,
-            verified_context,
-        },
-        method,
-        #[cfg(feature = "modality-serving")]
-        None,
-        #[cfg(feature = "knowledge-batch")]
-        None,
-    );
+    let inner = hop(|| {
+        dispatch_graph_op_inner(
+            state,
+            GraphOpContext {
+                graph_name,
+                req_id,
+                caller,
+                verified_context,
+            },
+            method,
+            #[cfg(feature = "modality-serving")]
+            None,
+            #[cfg(feature = "knowledge-batch")]
+            None,
+        )
+    });
     // A counted write names its verified principal to the durable commit it makes
     // (MEDULLA-IDENTITY-R700.7): the write-day bump is recorded in that commit's own
     // transaction, never as a commit of its own.

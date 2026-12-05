@@ -125,7 +125,14 @@ proptest! {
                 Op::Limit { k },
             ]),
             &ctx,
-        ).unwrap();
+        );
+        if k == 0 {
+            // MEDULLA-FEDERATED-QUERY-R039: a ranked step asked for k = 0 rows is refused.
+            let refused = limited.expect_err("RANK then LIMIT 0 must be refused");
+            prop_assert!(refused.starts_with("RETRIEVAL_K_INVALID"), "{}", refused);
+            return Ok(());
+        }
+        let limited = limited.unwrap();
 
         let expected: Vec<String> = ranked.ids().into_iter().take(k).collect();
         prop_assert_eq!(limited.ids(), expected, "LIMIT k must be the first k ranked rows");
@@ -247,9 +254,26 @@ proptest! {
 
         // `plan_optimize` is identity in this tier, so routing the raw ops through each
         // driver isolates the DRIVER as the only variable.
-        let serial = SerialDriver.run(&plan.ops, &ctx).expect("serial driver");
+        let serial = SerialDriver.run(&plan.ops, &ctx);
         let cfg = RuntimeConfig { threads: 4, spill_bytes: Some(1) };
-        let parallel = ParallelDriver::new(cfg).run(&plan.ops, &ctx).expect("parallel driver");
+        let parallel = ParallelDriver::new(cfg).run(&plan.ops, &ctx);
+        let (serial, parallel) = match (serial, parallel) {
+            (Ok(serial), Ok(parallel)) => (serial, parallel),
+            (Err(serial), Err(parallel)) => {
+                // MEDULLA-FEDERATED-QUERY-R039: a ranked step asked for k = 0 rows is refused,
+                // and both drivers refuse it with the same code and text.
+                prop_assert!(
+                    serial.starts_with("RETRIEVAL_K_INVALID") && asks_zero_k(&q),
+                    "a valid pipeline may only be refused for k = 0: {}: {}", serial, q
+                );
+                prop_assert_eq!(serial, parallel, "both drivers must refuse alike\n  UQL: {}", q);
+                return Ok(());
+            }
+            (serial, parallel) => {
+                prop_assert!(false, "the drivers must agree on refusal: serial {:?}, parallel {:?}\n  UQL: {}", serial.map(|_| ()), parallel.map(|_| ()), q);
+                return Ok(());
+            }
+        };
 
         prop_assert_eq!(
             stable_rows(&serial),

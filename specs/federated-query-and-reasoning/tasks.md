@@ -485,6 +485,7 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T475 [US1] MEDULLA-FEDERATED-QUERY-R740.3 Wiring: one write path for the HTTP route and the served event.
 - [ ] T476 [US1] MEDULLA-FEDERATED-QUERY-R740.4 Hot-path proof: each media type round-trips through the served entry.
 - [ ] T544 [US1] MEDULLA-FEDERATED-QUERY-R740.5 Behavior: an optional `graph` names the target of a served graph write, graph delete and graph read.
+- [ ] T545 [US1] MEDULLA-FEDERATED-QUERY-R740.6 Behavior: graph-store HTTP GET and HEAD read the named graph for an authorised bearer and refuse otherwise.
 - [ ] T477 [US5] MEDULLA-FEDERATED-QUERY-R741 Discover accepts caller seeds and per-hop restrictions (rollup).
 - [ ] T478 [US1] MEDULLA-FEDERATED-QUERY-R741.1 Model and behavior: seeds and hop filter.
 - [ ] T479 [US1] MEDULLA-FEDERATED-QUERY-R741.2 Refusal: seed and filter errors.
@@ -539,4 +540,13 @@ Check boxes describe work remaining. They do not certify acceptance. Each line n
 - [ ] T541 MEDULLA-FEDERATED-QUERY-R753 ShaclValidate validates stored graphs by name (rollup).
 - [ ] T542 MEDULLA-FEDERATED-QUERY-R753.1 Behavior: stored graphs are exported and validated on the engine.
 - [ ] T543 MEDULLA-FEDERATED-QUERY-R753.2 Hot-path proof: validation by name equals inline validation.
+
+## Document intelligence rows
+
+Producer first: types and knobs, then behavior, wiring, refusals, evidence and the served proof of each rollup.
+
+- [ ] T544 MEDULLA-FEDERATED-QUERY-R653.11 Behavior: entity mode returns the source passages, joining the entity and lexical layers.
+- [ ] T545 MEDULLA-FEDERATED-QUERY-R653.12 Hot-path proof: one question returns entities and their passages through the wire.
 - [ ] T545 [US1] MEDULLA-FEDERATED-QUERY-R754 UQL finds the shortest path between two nodes and names every hop.
+- [ ] T546 [US1] MEDULLA-FEDERATED-QUERY-R737.1 UQL RETURN projects node properties as typed columns
+- [ ] T547 MEDULLA-FEDERATED-QUERY-R755 Node counts group by the connector that produced each node

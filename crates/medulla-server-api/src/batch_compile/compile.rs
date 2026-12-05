@@ -310,6 +310,7 @@ pub fn compile_opaque_method_in_scope(
         method: Method::ApplyMutation {
             event_type: event_type.to_string(),
             query: format!("sha256:{}", hex::encode(input_digest)),
+            idempotency_key: None,
         },
     };
     // Unlike `compile_methods`, this compiler's callers span both the
@@ -399,6 +400,7 @@ pub fn compile_opaque_digest(
         method: Method::ApplyMutation {
             event_type: event_type.to_string(),
             query: format!("sha256:{}", digest.to_ascii_lowercase()),
+            idempotency_key: None,
         },
     };
     // Same reasoning as `compile_opaque_method`: the caller-supplied `domain`
@@ -439,6 +441,7 @@ pub fn compile_crossmodal(
         method: Method::ApplyMutation {
             event_type: "crossmodal_operation".to_string(),
             query: format!("sha256:{digest}"),
+            idempotency_key: None,
         },
     };
     // Always graph-scoped: `compile_crossmodal` hardcodes `DurabilityDomain::
@@ -838,6 +841,7 @@ fn opaque_state_operation(method: &Method) -> Result<Method, String> {
     Ok(Method::ApplyMutation {
         event_type: "authoritative_state_operation".to_string(),
         query: format!("sha256:{}", hex::encode(Sha256::digest(encoded))),
+        idempotency_key: None,
     })
 }
 

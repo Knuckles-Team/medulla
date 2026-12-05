@@ -350,6 +350,19 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
+    // MEDULLA-ORCH-VOCAB-R820.3: the text of the usage limit; an unset one stays unset.
+    for key in medulla_server_api::knob_config::USAGE_TEXT_KEYS {
+        match medulla_server_api::knob_config::load_usage_text(key, &args.knob, |name| {
+            std::env::var(name).ok()
+        }) {
+            Ok(Some(value)) => medulla_server_api::knob_config::install_usage_text(key, value),
+            Ok(None) => {}
+            Err(refusal) => {
+                eprintln!("error: {refusal}");
+                std::process::exit(2);
+            }
+        }
+    }
     // MEDULLA-INGEST-WORKER-R605.2: the graph an ingest uses when no routing record names one.
     match medulla_server_api::knob_config::load_default_ingest_graph(&args.knob, |name| {
         std::env::var(name).ok()

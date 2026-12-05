@@ -366,8 +366,25 @@ impl medulla_nlq::nl::NlPlanner for ProbePlanner {
 }
 
 // spec: MEDULLA-FEDERATED-QUERY-R058.4.3
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn one_schema_read_per_request() {
+#[test]
+fn one_schema_read_per_request() {
+    // The planner blocks inside the request (`block_in_place`), which needs a multi-thread
+    // runtime, and a served request nests deeper than the default 2 MiB stack: the journey runs
+    // on the engine driver thread with the engine's worker stack, as the served engine does.
+    let driver = medulla_server::spawn_engine_driver(move || {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_stack_size(medulla_server::ENGINE_WORKER_STACK_BYTES)
+            .enable_all()
+            .build()
+            .expect("build runtime");
+        runtime.block_on(one_schema_read_per_request_body());
+    })
+    .expect("start engine driver");
+    medulla_server::join_engine_driver(driver).expect("engine driver failed");
+}
+
+async fn one_schema_read_per_request_body() {
     let state = state();
     add_doc(&state, 50, "d1", "Doc").await;
     let created = test_support::dispatch(

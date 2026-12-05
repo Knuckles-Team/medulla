@@ -687,10 +687,14 @@ fn test_method_apply_mutation_roundtrip() {
     let method = Method::ApplyMutation {
         event_type: "TRIPLE_INSERT".to_string(),
         query: "INSERT DATA { <A> <B> <C> }".to_string(),
+        idempotency_key: None,
     };
     let json = serde_json::to_string(&method).unwrap();
     let parsed: Method = serde_json::from_str(&json).unwrap();
-    if let Method::ApplyMutation { event_type, query } = parsed {
+    if let Method::ApplyMutation {
+        event_type, query, ..
+    } = parsed
+    {
         assert_eq!(event_type, "TRIPLE_INSERT");
         assert_eq!(query, "INSERT DATA { <A> <B> <C> }");
     } else {

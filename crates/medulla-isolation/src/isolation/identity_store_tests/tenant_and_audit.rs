@@ -443,3 +443,46 @@ fn assert_exact_saved_tenant_grants(store: &IdentityStore, slug: &str, role_id: 
             }));
     }
 }
+
+const STAGING_GRAPH: &str = "sample:0123456789abcdef:fedcba9876543210";
+
+fn staging_access(
+    layer: &IsolationLayer,
+    principal: &str,
+    graph: &str,
+    level: AccessLevel,
+) -> bool {
+    layer.check_access(principal, graph, GraphType::Global, None, level)
+}
+
+// spec: MEDULLA-INGEST-WORKER-R002.14
+#[test]
+fn a_managed_principal_gets_exactly_its_staging_graph() {
+    let mut layer = seeded();
+    layer
+        .provision_exact_graph_access(STAGING_GRAPH, "usr:alice")
+        .unwrap();
+    layer
+        .provision_exact_graph_access(STAGING_GRAPH, "usr:alice")
+        .unwrap();
+    refresh(&mut layer);
+    for level in [AccessLevel::Read, AccessLevel::Write] {
+        assert!(staging_access(&layer, "usr:alice", STAGING_GRAPH, level));
+        assert!(!staging_access(
+            &layer,
+            "usr:alice",
+            "sample:0123456789abcdef:0000000000000000",
+            level
+        ));
+    }
+    // The grant is a store role, so it survives the projection and names no other graph.
+    let (_, alice) = saved_principal(&layer, "usr:alice");
+    assert_eq!(
+        alice
+            .roles
+            .iter()
+            .filter(|role| role.starts_with("idm:graph-sha256:"))
+            .count(),
+        1
+    );
+}

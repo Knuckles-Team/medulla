@@ -21,7 +21,7 @@ use crate::owner::layout::{layout_digest_over, OwnerLayout};
 use crate::owner::manifest_io::{read_manifest_slot, write_new_manifest};
 use crate::owner::offline_upgrade::{registered_offline_upgrade, OFFLINE_UPGRADE_APPLY_COMMAND};
 use crate::owner::registry::{
-    owner_table_names, renamed_owner_table_names, retired_owner_table_names,
+    dropped_owner_table_names, owner_table_names, renamed_owner_table_names,
     ANALYTICS_JOBS_BEFORE_JOB_MACHINE, KV_COLD,
 };
 use crate::physical::manifest::{OwnerManifest, TableOwnership};
@@ -195,9 +195,8 @@ pub fn create_predecessor_owner_file(
     });
     // A predecessor may carry a table the current layout retired: it is not in the
     // current manifest, so its contract is added after the kept ones.
-    let retired_tables: Vec<&str> = retired_owner_table_names(predecessor.layout)
-        .iter()
-        .copied()
+    let retired_tables: Vec<&str> = dropped_owner_table_names(predecessor.layout)
+        .into_iter()
         .filter(|name| predecessor.owner_tables.contains(name))
         .collect();
     for name in &retired_tables {

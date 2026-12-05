@@ -279,6 +279,16 @@ TARGET_REF_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 HEARTBEAT_TTL = timedelta(seconds=60)
 
 
+def human_presence_id(subject: str) -> str:
+    """The id of a subject's one `human` presence node.
+
+    The id is `world:presence:human:<subject>`. Pure: no clock and no client.
+    An empty subject refuses `INVALID_ARGUMENT`."""
+    if not subject:
+        raise CityStateRefused("INVALID_ARGUMENT", "a presence subject is not empty")
+    return f"{PRESENCE_ID_PREFIX}human:{subject}"
+
+
 class CityStateRefused(ValueError):
     """A city-state call the engine contract refuses. `code` is the refusal code
     (`INVALID_ARGUMENT`, `REVISION_CONFLICT` or `SUBJECT_ACCESS_DENIED`); the message
@@ -458,7 +468,7 @@ class CityStateWriter:
             "expires_at": _instant(now + HEARTBEAT_TTL),
             "revision": revision,
         }
-        node_id = f"{PRESENCE_ID_PREFIX}human:{subject}"
+        node_id = human_presence_id(subject)
         if expected_revision == 0:
             created = await _graph.send_create_node_if_absent(
                 self._client,

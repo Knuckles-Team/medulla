@@ -1053,3 +1053,93 @@ fn the_graph_after_ingest_conforms_to_the_machine_shapes() {
         );
     }
 }
+
+fn observation(extra: &str) -> String {
+    format!(
+        "<urn:machine-observation:o1> a :MachineObservation ; :observesMachine {MACHINE} ;\n\
+         :observedAt \"2026-12-03T10:00:00Z\"^^xsd:dateTime {extra}.\n"
+    )
+}
+
+// spec: MEDULLA-MACHINE-R010
+#[test]
+fn machine_observation_is_declared_with_its_measures() {
+    let triples = machine_ontology();
+    let class = core("MachineObservation");
+    assert!(has_triple(&triples, &class, RDF_TYPE, OWL_CLASS));
+    assert!(has_triple(
+        &triples,
+        &class,
+        SUBCLASS_OF,
+        &core("Observation")
+    ));
+    for (name, kind) in [
+        (
+            "observesMachine",
+            "http://www.w3.org/2002/07/owl#ObjectProperty",
+        ),
+        (
+            "diskUsedFraction",
+            "http://www.w3.org/2002/07/owl#DatatypeProperty",
+        ),
+        ("fanRpm", "http://www.w3.org/2002/07/owl#DatatypeProperty"),
+        (
+            "temperatureC",
+            "http://www.w3.org/2002/07/owl#DatatypeProperty",
+        ),
+        ("load1m", "http://www.w3.org/2002/07/owl#DatatypeProperty"),
+    ] {
+        let iri = core(name);
+        assert!(has_triple(&triples, &iri, RDF_TYPE, kind), "{name}");
+        assert!(has_triple(&triples, &iri, RDFS_DOMAIN, &class), "{name}");
+        assert!(!objects(&triples, &iri, RDFS_LABEL).is_empty(), "{name}");
+    }
+    assert!(has_triple(
+        &triples,
+        &core("observesMachine"),
+        RDFS_RANGE,
+        &core("Machine")
+    ));
+    assert_eq!(
+        iri_of(objects(&triples, &core("diskUsedFraction"), RDFS_RANGE)[0]),
+        Some("http://www.w3.org/2001/XMLSchema#decimal")
+    );
+    assert_eq!(
+        iri_of(objects(&triples, &core("fanRpm"), RDFS_RANGE)[0]),
+        Some("http://www.w3.org/2001/XMLSchema#integer")
+    );
+
+    // A reading with each measure, one value per fan, conforms.
+    let base = machine_node("");
+    assert_conforms(&format!(
+        "{base}{}",
+        observation(
+            "; :diskUsedFraction 0.82 ; :fanRpm 5400, 5600 ; :temperatureC 41.5 ; :load1m 3.25 "
+        )
+    ));
+    assert_conforms(&format!("{base}{}", observation("; :load1m 0.5 ")));
+    // A disk fraction of 1.2 fails the shape; so does an observation with no measure.
+    assert_refused(
+        &format!("{base}{}", observation("; :diskUsedFraction 1.2 ")),
+        ":diskUsedFraction is a decimal from 0 to 1",
+    );
+    assert_refused(
+        &format!("{base}{}", observation("")),
+        "holds at least one measure",
+    );
+    // The machine and the time are each required exactly once.
+    assert_refused(
+        &format!(
+            "{base}{}",
+            observation("; :load1m 1.0 ").replace(&format!(":observesMachine {MACHINE} ;"), "")
+        ),
+        "exactly one :Machine",
+    );
+    assert_refused(
+        &format!(
+            "{base}{}",
+            observation("; :load1m 1.0 ").replace("^^xsd:dateTime", "")
+        ),
+        "xsd:dateTime",
+    );
+}

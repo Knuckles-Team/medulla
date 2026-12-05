@@ -62,6 +62,8 @@ pub mod discover_plan;
 #[cfg(feature = "query")]
 pub mod discover_quality;
 pub mod domain_pack;
+/// The candidate source of mention resolution (MEDULLA-UNIFIED-DATA-PLANE-R030.6).
+pub mod entity_resolution_source;
 #[cfg(feature = "finance")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod finance_accounting;

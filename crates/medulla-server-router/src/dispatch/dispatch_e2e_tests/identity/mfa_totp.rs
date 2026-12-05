@@ -112,7 +112,8 @@ async fn the_engine_holds_the_secret_refuses_replays_and_locks_after_failures() 
     }
     let before = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let locked = send(&state, broker(), disable(&wrong_code(&valid))).await;
-    let error = locked.error.expect("the sixth failure is locked");
+    // The wire answer splits the code from its detail; the refusal text folds them back.
+    let error = locked.refusal_text().expect("the sixth failure is locked");
     let retry_at: u64 = error
         .strip_prefix("MFA_LOCKED: retry_at_ms=")
         .unwrap_or_else(|| panic!("expected a lock with its retry time: {error}"))

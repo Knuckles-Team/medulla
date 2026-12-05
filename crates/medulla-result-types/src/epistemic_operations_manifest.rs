@@ -2,12 +2,11 @@
 
 pub const PROTOCOL_NAME: &str = "epistemic-operations";
 pub const PROTOCOL_VERSION: &str = "1";
-pub const CATALOG_SHA256: &str = "ddeadbecc613d0e9c05e0b9e496a5ec9c6a0b743444131babdea60e788cfffe9";
+pub const CATALOG_SHA256: &str = "e733dcc92a04e68bae01c76b3d0173f5dda9f1ee6b362cf6225148a62f97a605";
 pub const SCHEMA_VERSION: &[(&str, &str)] = &[
     ("request_context", "2"),
     ("mutation_batch", "1"),
     ("change_envelope", "1"),
-    ("work_item", "1"),
     ("artifact", "1"),
     ("knowledge_batch", "1"),
     ("analytics_job", "1"),
@@ -33,10 +32,6 @@ pub const SCHEMA_SHA256: &[(&str, &str)] = &[
     (
         "change_envelope",
         "7b12ee69be0d716499c5f5819af12f9f8db9565a0a820bf6d9fd45aa40fdb3fe",
-    ),
-    (
-        "work_item",
-        "1755feef2adba794137637aa1d122d4d92e3475f9f0bba2d20cdf718cab427e0",
     ),
     (
         "artifact",

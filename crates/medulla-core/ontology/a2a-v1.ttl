@@ -9,72 +9,76 @@
 @prefix bfo: <http://purl.obolibrary.org/obo/BFO_> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :ardMediaType a owl:DatatypeProperty ;
-    rdfs:label "ARD media type" ;
-    rdfs:comment "The ARD media type of a published/ingested resource (e.g. application/ai-skill, application/mcp-server+json)." ;
+    rdfs:label "ARD media type"@en ;
+    rdfs:comment "The ARD media type of a published/ingested resource (e.g. application/ai-skill, application/mcp-server+json)."@en ;
     rdfs:range rdfs:Literal .
 
 :delegatesTo a owl:ObjectProperty ;
-    rdfs:label "delegates to" ;
-    rdfs:comment "Links an A2AAgentCard to another A2AAgentCard it may delegate work to." .
+    rdfs:label "delegates to"@en ;
+    rdfs:comment "Links an A2AAgentCard to another A2AAgentCard it may delegate work to."@en .
 
 :exposesSkill a owl:ObjectProperty ;
-    rdfs:label "exposes skill" ;
-    rdfs:comment "Links an A2AAgentCard to a Skill it advertises." ;
+    rdfs:label "exposes skill"@en ;
+    rdfs:comment "Links an A2AAgentCard to a Skill it advertises."@en ;
     rdfs:domain :A2AAgentCard ;
     rdfs:range :Skill .
 
 :federatesWith a owl:ObjectProperty,
         owl:SymmetricProperty ;
-    rdfs:label "federates with" ;
-    rdfs:comment "Symmetric peer relationship between two ARD ResourceRegistries that surface each other's resources via federated search." ;
+    rdfs:label "federates with"@en ;
+    rdfs:comment "Symmetric peer relationship between two ARD ResourceRegistries that surface each other's resources via federated search."@en ;
     rdfs:domain :ResourceRegistry ;
     rdfs:range :ResourceRegistry .
 
 :publisherDomain a owl:DatatypeProperty ;
-    rdfs:label "publisher domain" ;
-    rdfs:comment "The domain-anchored ARD publisher identity a resource's signature is checked against." ;
+    rdfs:label "publisher domain"@en ;
+    rdfs:comment "The domain-anchored ARD publisher identity a resource's signature is checked against."@en ;
     rdfs:range rdfs:Literal .
 
 :registeredIn a owl:ObjectProperty ;
-    rdfs:label "registered in" ;
-    rdfs:comment "Links a discoverable resource (MCPServer/A2AAgentCard/Skill) to the ResourceRegistry it was discovered in." ;
+    rdfs:label "registered in"@en ;
+    rdfs:comment "Links a discoverable resource (MCPServer/A2AAgentCard/Skill) to the ResourceRegistry it was discovered in."@en ;
     rdfs:range :ResourceRegistry .
 
 <https://knuckles-team.github.io/ontology/a2a> a owl:Ontology ;
-    rdfs:label "A2A Agent-Card Ontology" ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/a2a/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "A2A Agent-Card Ontology"@en ;
     rdfs:comment """Extensions describing externally-defined Agent-to-Agent (A2A)
     agents and the skills they expose, so the Knowledge Graph can discover and
     reason over external agents.
 
-    CONCEPT:KG-2.10 — A2A Agent-Card Assimilation""" .
+    CONCEPT:KG-2.10 — A2A Agent-Card Assimilation"""@en .
 
 :Skill
-    rdfs:label "Skill" ;
+    rdfs:label "Skill"@en ;
     rdfs:comment """A discrete capability an A2A agent exposes (an AgentCard
     skill: id/name, description, tags). Invocable as part of agent delegation.
-    Its BFO category is owned by the core foundation's :Skill.""" .
+    Its BFO category is owned by the core foundation's :Skill."""@en .
 
 :A2AAgentCard a owl:Class ;
-    rdfs:label "A2A Agent Card" ;
+    rdfs:label "A2A Agent Card"@en ;
     rdfs:comment """An externally-defined Agent-to-Agent (A2A) agent, described by
     a standard A2A AgentCard (name, description, endpoint URL, version, provider,
     capabilities, and exposed skills).
-    BFO:GenericallyDependentContinuant — a published interface descriptor.""" ;
+    BFO:GenericallyDependentContinuant — a published interface descriptor."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :ResourceRegistry a owl:Class ;
-    rdfs:label "Resource Registry" ;
+    rdfs:label "Resource Registry"@en ;
     rdfs:comment """An external Agentic Resource Discovery (ARD) registry exposing an
     ai-catalog of discoverable resources (MCP servers, skills, agents) at a well-known
     URL plus a POST /search API. BFO:GenericallyDependentContinuant.
-    CONCEPT:KG-2.188""" ;
+    CONCEPT:KG-2.188"""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :a2aDelegatesTo a owl:ObjectProperty ;
-    rdfs:label "delegatesTo (a2a)" ;
-    rdfs:comment "The a2a module's meaning of the shared kg:delegatesTo: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)." ;
+    rdfs:label "delegatesTo (a2a)"@en ;
+    rdfs:comment "The a2a module's meaning of the shared kg:delegatesTo: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)."@en ;
     rdfs:subPropertyOf :delegatesTo ;
     rdfs:domain :A2AAgentCard ;
     rdfs:range :A2AAgentCard .
@@ -84,18 +88,18 @@
 # a team works on, bound to its team and carrying one status of the TeamTask machine.
 
 :TeamMember a owl:Class ;
-    rdfs:label "Team Member" ;
-    rdfs:comment "An agent that belongs to a Team and takes the team's tasks. BFO:IndependentContinuant." ;
+    rdfs:label "Team Member"@en ;
+    rdfs:comment "An agent that belongs to a Team and takes the team's tasks. BFO:IndependentContinuant."@en ;
     rdfs:subClassOf :Agent .
 
 :TeamTask a owl:Class ;
-    rdfs:label "Team Task" ;
-    rdfs:comment "A unit of work a Team works on, with one status of the TeamTask machine. BFO:Process." ;
+    rdfs:label "Team Task"@en ;
+    rdfs:comment "A unit of work a Team works on, with one status of the TeamTask machine. BFO:Process."@en ;
     rdfs:subClassOf :Task .
 
 :hasTask a owl:ObjectProperty ;
-    rdfs:label "has task" ;
-    rdfs:comment "Links a Team to a TeamTask it works on." ;
+    rdfs:label "has task"@en ;
+    rdfs:comment "Links a Team to a TeamTask it works on."@en ;
     rdfs:domain :Team ;
     rdfs:range :TeamTask .
 
@@ -104,14 +108,14 @@
 # union of the two classes, so a TeamMember is not inferred to be a TeamTask: the inverse of
 # hasTask is not claimed. The shapes companion a2a-v1.shapes.ttl requires the binding.
 :boundToTeam a owl:ObjectProperty ;
-    rdfs:label "bound to team" ;
-    rdfs:comment "Links a TeamTask or a TeamMember to the Team it is bound to." ;
+    rdfs:label "bound to team"@en ;
+    rdfs:comment "Links a TeamTask or a TeamMember to the Team it is bound to."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :TeamTask :TeamMember ) ] ;
     rdfs:range :Team .
 
 :taskStatus a owl:ObjectProperty ;
-    rdfs:label "task status" ;
-    rdfs:comment "The status of a TeamTask: one of submitted, working, input_required, completed, canceled, failed." ;
+    rdfs:label "task status"@en ;
+    rdfs:comment "The status of a TeamTask: one of submitted, working, input_required, completed, canceled, failed."@en ;
     rdfs:subPropertyOf :currentState ;
     rdfs:domain :TeamTask ;
     rdfs:range :TeamTaskState .
@@ -120,138 +124,138 @@
 # The TeamTask machine. The Rust edge table TEAM_TASK_EDGES in
 # crates/medulla-decision-types/src/decision/team_coordination.rs is the same table.
 :TeamTaskState a owl:Class ;
-    rdfs:label "TeamTask State" ;
-    rdfs:comment "A state of the TeamTask machine." ;
+    rdfs:label "TeamTask State"@en ;
+    rdfs:comment "A state of the TeamTask machine."@en ;
     rdfs:subClassOf :State .
 
 :TeamTaskTerminalState a owl:Class ;
-    rdfs:label "TeamTask Terminal State" ;
-    rdfs:comment "A terminal state of the TeamTask machine." ;
+    rdfs:label "TeamTask Terminal State"@en ;
+    rdfs:comment "A terminal state of the TeamTask machine."@en ;
     rdfs:subClassOf :TerminalState, :TeamTaskState .
 
 :TeamTaskTransition a owl:Class ;
-    rdfs:label "TeamTask Transition" ;
-    rdfs:comment "A transition of the TeamTask machine." ;
+    rdfs:label "TeamTask Transition"@en ;
+    rdfs:comment "A transition of the TeamTask machine."@en ;
     rdfs:subClassOf :Transition .
 
 :TeamTaskEvent a owl:Class ;
-    rdfs:label "TeamTask Event" ;
-    rdfs:comment "An event of the TeamTask machine." ;
+    rdfs:label "TeamTask Event"@en ;
+    rdfs:comment "An event of the TeamTask machine."@en ;
     rdfs:subClassOf :TransitionEvent .
 
 :TeamTaskMachine a :StateMachine ;
-    rdfs:label "TeamTask machine" ;
-    rdfs:comment "The TeamTask lifecycle: six states, three terminal, edges T01 to T10." ;
+    rdfs:label "TeamTask machine"@en ;
+    rdfs:comment "The TeamTask lifecycle: six states, three terminal, edges T01 to T10."@en ;
     :initialState :TeamTaskMachine_Submitted ;
     :hasState :TeamTaskMachine_Submitted, :TeamTaskMachine_Working, :TeamTaskMachine_InputRequired, :TeamTaskMachine_Completed, :TeamTaskMachine_Canceled, :TeamTaskMachine_Failed .
 
 :TeamTaskMachine_Submitted a :TeamTaskState ;
-    rdfs:label "TeamTask Submitted" ;
+    rdfs:label "TeamTask Submitted"@en ;
     :storedForm "submitted" .
 
 :TeamTaskMachine_Working a :TeamTaskState ;
-    rdfs:label "TeamTask Working" ;
+    rdfs:label "TeamTask Working"@en ;
     :storedForm "working" .
 
 :TeamTaskMachine_InputRequired a :TeamTaskState ;
-    rdfs:label "TeamTask InputRequired" ;
+    rdfs:label "TeamTask InputRequired"@en ;
     :storedForm "input_required" .
 
 :TeamTaskMachine_Completed a :TeamTaskTerminalState ;
-    rdfs:label "TeamTask Completed" ;
+    rdfs:label "TeamTask Completed"@en ;
     :storedForm "completed" .
 
 :TeamTaskMachine_Canceled a :TeamTaskTerminalState ;
-    rdfs:label "TeamTask Canceled" ;
+    rdfs:label "TeamTask Canceled"@en ;
     :storedForm "canceled" .
 
 :TeamTaskMachine_Failed a :TeamTaskTerminalState ;
-    rdfs:label "TeamTask Failed" ;
+    rdfs:label "TeamTask Failed"@en ;
     :storedForm "failed" .
 
 :TeamTaskMachine_Event_Accept a :TeamTaskEvent ;
-    rdfs:label "TeamTask event Accept" .
+    rdfs:label "TeamTask event Accept"@en .
 
 :TeamTaskMachine_Event_RequestInput a :TeamTaskEvent ;
-    rdfs:label "TeamTask event RequestInput" .
+    rdfs:label "TeamTask event RequestInput"@en .
 
 :TeamTaskMachine_Event_ProvideInput a :TeamTaskEvent ;
-    rdfs:label "TeamTask event ProvideInput" .
+    rdfs:label "TeamTask event ProvideInput"@en .
 
 :TeamTaskMachine_Event_Complete a :TeamTaskEvent ;
-    rdfs:label "TeamTask event Complete" .
+    rdfs:label "TeamTask event Complete"@en .
 
 :TeamTaskMachine_Event_Cancel a :TeamTaskEvent ;
-    rdfs:label "TeamTask event Cancel" .
+    rdfs:label "TeamTask event Cancel"@en .
 
 :TeamTaskMachine_Event_Fail a :TeamTaskEvent ;
-    rdfs:label "TeamTask event Fail" .
+    rdfs:label "TeamTask event Fail"@en .
 
 :TeamTaskMachine_T01 a :TeamTaskTransition ;
-    rdfs:label "TeamTask T01" ;
+    rdfs:label "TeamTask T01"@en ;
     :edgeId "T01" ;
     :fromState :TeamTaskMachine_Submitted ;
     :toState :TeamTaskMachine_Working ;
     :firedBy :TeamTaskMachine_Event_Accept .
 
 :TeamTaskMachine_T02 a :TeamTaskTransition ;
-    rdfs:label "TeamTask T02" ;
+    rdfs:label "TeamTask T02"@en ;
     :edgeId "T02" ;
     :fromState :TeamTaskMachine_Submitted ;
     :toState :TeamTaskMachine_Canceled ;
     :firedBy :TeamTaskMachine_Event_Cancel .
 
 :TeamTaskMachine_T03 a :TeamTaskTransition ;
-    rdfs:label "TeamTask T03" ;
+    rdfs:label "TeamTask T03"@en ;
     :edgeId "T03" ;
     :fromState :TeamTaskMachine_Submitted ;
     :toState :TeamTaskMachine_Failed ;
     :firedBy :TeamTaskMachine_Event_Fail .
 
 :TeamTaskMachine_T04 a :TeamTaskTransition ;
-    rdfs:label "TeamTask T04" ;
+    rdfs:label "TeamTask T04"@en ;
     :edgeId "T04" ;
     :fromState :TeamTaskMachine_Working ;
     :toState :TeamTaskMachine_InputRequired ;
     :firedBy :TeamTaskMachine_Event_RequestInput .
 
 :TeamTaskMachine_T05 a :TeamTaskTransition ;
-    rdfs:label "TeamTask T05" ;
+    rdfs:label "TeamTask T05"@en ;
     :edgeId "T05" ;
     :fromState :TeamTaskMachine_Working ;
     :toState :TeamTaskMachine_Completed ;
     :firedBy :TeamTaskMachine_Event_Complete .
 
 :TeamTaskMachine_T06 a :TeamTaskTransition ;
-    rdfs:label "TeamTask T06" ;
+    rdfs:label "TeamTask T06"@en ;
     :edgeId "T06" ;
     :fromState :TeamTaskMachine_Working ;
     :toState :TeamTaskMachine_Canceled ;
     :firedBy :TeamTaskMachine_Event_Cancel .
 
 :TeamTaskMachine_T07 a :TeamTaskTransition ;
-    rdfs:label "TeamTask T07" ;
+    rdfs:label "TeamTask T07"@en ;
     :edgeId "T07" ;
     :fromState :TeamTaskMachine_Working ;
     :toState :TeamTaskMachine_Failed ;
     :firedBy :TeamTaskMachine_Event_Fail .
 
 :TeamTaskMachine_T08 a :TeamTaskTransition ;
-    rdfs:label "TeamTask T08" ;
+    rdfs:label "TeamTask T08"@en ;
     :edgeId "T08" ;
     :fromState :TeamTaskMachine_InputRequired ;
     :toState :TeamTaskMachine_Working ;
     :firedBy :TeamTaskMachine_Event_ProvideInput .
 
 :TeamTaskMachine_T09 a :TeamTaskTransition ;
-    rdfs:label "TeamTask T09" ;
+    rdfs:label "TeamTask T09"@en ;
     :edgeId "T09" ;
     :fromState :TeamTaskMachine_InputRequired ;
     :toState :TeamTaskMachine_Canceled ;
     :firedBy :TeamTaskMachine_Event_Cancel .
 
 :TeamTaskMachine_T10 a :TeamTaskTransition ;
-    rdfs:label "TeamTask T10" ;
+    rdfs:label "TeamTask T10"@en ;
     :edgeId "T10" ;
     :fromState :TeamTaskMachine_InputRequired ;
     :toState :TeamTaskMachine_Failed ;

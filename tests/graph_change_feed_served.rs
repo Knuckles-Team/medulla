@@ -323,7 +323,9 @@ async fn live_limits_come_from_config_and_name_the_event_profile() {
         .all(|event| event.latency_profile_revision == limits.profile_revision));
 
     // The read needs the existing `graph:read` scope and nothing else.
-    let denied = call_scoped(&state, 5, &["kg:write"], Method::GraphLiveLimits).await;
+    // A scope of another domain is refused. (`kg:write` is the served API's aggregate scope and
+    // already covers every non-mutating read, so it is not the negative.)
+    let denied = call_scoped(&state, 5, &["usage:read"], Method::GraphLiveLimits).await;
     assert!(
         denied.error.is_some() && denied.result.is_none(),
         "{denied:?}"

@@ -54,6 +54,8 @@ async fn served() -> test_support::SharedState {
         Method::AddTriples {
             turtle: MACHINES.to_string(),
             ntriples: String::new(),
+            nquads: String::new(),
+            trig: String::new(),
         },
     )
     .await;
@@ -114,6 +116,8 @@ async fn sparql(
             explain: false,
             requires_packs: Vec::new(),
             graph_media_type: None,
+            default_graph_uris: Vec::new(),
+            named_graph_uris: Vec::new(),
             latency_class: Default::default(),
         },
     )

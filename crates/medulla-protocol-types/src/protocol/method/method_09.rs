@@ -1,7 +1,7 @@
 macro_rules! __eg_method_chunk_9 {
     (@acc [$($variants:tt)*]) => {
-        __eg_method_chunk_10!(@acc [
-$($variants)*
+        __eg_method_step! {
+        next = __eg_method_chunk_10, mirror = MethodSchemaChunk9, acc = [$($variants)*], own = [
 
 
     /// Sequential-pattern mining (CONCEPT:MEDULLA-KG.mining.prefixspan — Phase 4).
@@ -486,7 +486,7 @@ $($variants)*
         #[serde(default)]
         as_claim: bool,
     },
-        ]);
+        ] }
     };
 }
 

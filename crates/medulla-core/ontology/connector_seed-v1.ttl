@@ -8,52 +8,56 @@
 @prefix owl:  <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 <https://knuckles-team.github.io/ontology/connector-seed> a owl:Ontology ;
-    rdfs:label "Connector seed graph" ;
-    rdfs:comment "Identity, catalog and reference/index facts established when a connector pack is imported." .
+    owl:versionIRI <https://knuckles-team.github.io/ontology/connector-seed/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Connector seed graph"@en ;
+    rdfs:comment "Identity, catalog and reference/index facts established when a connector pack is imported."@en .
 
 seed:SeedSubject a owl:Class ;
-    rdfs:label "Seed subject" ;
-    rdfs:comment "A graph subject established by a connector seed part." .
+    rdfs:label "Seed subject"@en ;
+    rdfs:comment "A graph subject established by a connector seed part."@en .
 
 seed:SeedRevision a owl:Class ;
-    rdfs:label "Seed revision" ;
-    rdfs:comment "The immutable seed revision node that records which seed established a subject." .
+    rdfs:label "Seed revision"@en ;
+    rdfs:comment "The immutable seed revision node that records which seed established a subject."@en .
 
 seed:fromSeed a owl:ObjectProperty ;
-    rdfs:label "from seed" ;
+    rdfs:label "from seed"@en ;
     rdfs:domain seed:SeedSubject ;
     rdfs:range seed:SeedRevision ;
-    rdfs:comment "The seed revision that established a seed subject." .
+    rdfs:comment "The seed revision that established a seed subject."@en .
 
 seed:SeedImportReceipt a owl:Class ;
-    rdfs:label "Seed import receipt" ;
-    rdfs:comment "What one import did to one seed part (MEDULLA-TYPED-PACKS-R104.5): one node per part." .
+    rdfs:label "Seed import receipt"@en ;
+    rdfs:comment "What one import did to one seed part (MEDULLA-TYPED-PACKS-R104.5): one node per part."@en .
 
 seed:part a owl:DatatypeProperty ;
-    rdfs:label "part" ;
+    rdfs:label "part"@en ;
     rdfs:domain seed:SeedImportReceipt ;
     rdfs:range xsd:string ;
-    rdfs:comment "The seed part token: identity, catalog or references." .
+    rdfs:comment "The seed part token: identity, catalog or references."@en .
 
 seed:outcome a owl:DatatypeProperty ;
-    rdfs:label "outcome" ;
+    rdfs:label "outcome"@en ;
     rdfs:domain seed:SeedImportReceipt ;
     rdfs:range xsd:string ;
-    rdfs:comment "What the import did to the part: inserted, replaced or unchanged." .
+    rdfs:comment "What the import did to the part: inserted, replaced or unchanged."@en .
 
 seed:digest a owl:DatatypeProperty ;
-    rdfs:label "digest" ;
+    rdfs:label "digest"@en ;
     rdfs:domain seed:SeedImportReceipt ;
     rdfs:range xsd:string ;
-    rdfs:comment "The canonical digest of the part, as sha256:<hex>." .
+    rdfs:comment "The canonical digest of the part, as sha256:<hex>."@en .
 
 seed:graphRevision a owl:ObjectProperty ;
-    rdfs:label "graph revision" ;
+    rdfs:label "graph revision"@en ;
     rdfs:domain seed:SeedImportReceipt ;
     rdfs:range seed:SeedRevision ;
-    rdfs:comment "The seed revision node the import established." .
+    rdfs:comment "The seed revision node the import established."@en .
 
 # ── Core rooting (MEDULLA-TYPED-PACKS-R071.2) ───────────────────────────────────
 # Every class of this module above reaches the core class kg:DomainEntity through rdfs:subClassOf.

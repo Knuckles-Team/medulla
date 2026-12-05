@@ -34,6 +34,7 @@ from .generated.connector_pack import (
     PackArchiveRef,
     PackEntry,
     PackEntryKind,
+    PackEntryPage,
     PackHeadRef,
     PackImportResult,
     PackImportResultImported,
@@ -58,6 +59,9 @@ from .generated.storage import (
 )
 
 _PACK_DIGEST_DOMAIN = b"eg/connector-pack/v2"
+_PAGE_DIGEST_DOMAIN = b"eg/connector-pack-page/v1"
+# The per-page decode bound of every pack list (MEDULLA-TYPED-PACKS-R023.1).
+MAX_PACK_PAGE_ENTRIES = 1024
 _PACK_CONTENT_DIGEST_DOMAIN = b"eg/connector-pack-content/v1"
 _ENTRY_DIGEST_DOMAIN = b"eg/connector-pack-entry/v1"
 _ANNOTATIONS_DIGEST_DOMAIN = b"eg/connector-pack-annotations/v2"
@@ -280,10 +284,27 @@ def _catalog_digest(catalog: McpCatalogSnapshotBinding) -> bytes:
     )
 
 
+_TARGET_VOCABULARY_DIGEST_DOMAIN = b"eg/cp-target-vocabulary/v1"
+
+
+def _target_vocabulary_fields(target_vocabulary: Sequence[str] | None) -> list[bytes]:
+    """The sorted, de-duplicated list as one digest field; none when it lists none.
+
+    A pack that declares no target vocabulary keeps its digest
+    (MEDULLA-TYPED-PACKS-R819.1).
+    """
+
+    if not target_vocabulary:
+        return []
+    ordered = sorted({value.encode("utf-8") for value in target_vocabulary})
+    return [bytes.fromhex(framed_sha256(_TARGET_VOCABULARY_DIGEST_DOMAIN, ordered))]
+
+
 def pack_content_digest(
     connector: str,
     server: PackEntry,
     entries: Sequence[PackEntry],
+    target_vocabulary: Sequence[str] | None = None,
 ) -> str:
     """Return the digest computed by Rust ``connector_pack::pack_content_digest``.
 
@@ -300,6 +321,7 @@ def pack_content_digest(
             _entry_digest(server),
             _u64(len(ordered)),
             *(_entry_digest(entry) for entry in ordered),
+            *_target_vocabulary_fields(target_vocabulary),
         ],
     )
 
@@ -309,6 +331,7 @@ def pack_digest(
     catalog: McpCatalogSnapshotBinding,
     server: PackEntry,
     entries: Sequence[PackEntry],
+    target_vocabulary: Sequence[str] | None = None,
 ) -> str:
     """Return the exact digest computed by Rust ``connector_pack::pack_digest``.
 
@@ -326,8 +349,38 @@ def pack_digest(
             _entry_digest(server),
             _u64(len(ordered)),
             *(_entry_digest(entry) for entry in ordered),
+            *_target_vocabulary_fields(target_vocabulary),
         ],
     )
+
+
+def paginate_entries(entries: Sequence[PackEntry]) -> list[PackEntryPage]:
+    """Split entries into the ordered, digest-chained pages the engine imports.
+
+    Mirrors Rust ``connector_pack::paginate``: each page carries at most
+    ``MAX_PACK_PAGE_ENTRIES`` entries, its position and the digest of the page
+    before it (the zero digest for the first page).  A pack has no entry cap.
+    """
+
+    pages: list[PackEntryPage] = []
+    previous = "00" * 32
+    for position, start in enumerate(range(0, len(entries), MAX_PACK_PAGE_ENTRIES)):
+        chunk = list(entries[start : start + MAX_PACK_PAGE_ENTRIES])
+        pages.append(
+            PackEntryPage(
+                position=position, previous_page_digest=previous, entries=chunk
+            )
+        )
+        previous = framed_sha256(
+            _PAGE_DIGEST_DOMAIN,
+            [
+                struct.pack(">I", position),
+                bytes.fromhex(previous),
+                _u64(len(chunk)),
+                *(_entry_digest(entry) for entry in chunk),
+            ],
+        )
+    return pages
 
 
 @dataclass(frozen=True)
@@ -365,8 +418,11 @@ class ConnectorPackArchive:
         server_package_version: str,
         producer: PackProducer,
         catalog: McpCatalogSnapshotBinding,
+        target_vocabulary: Sequence[str] | None = None,
     ) -> ConnectorPackIndex:
-        digest = pack_digest(connector, catalog, self.server, self.entries)
+        digest = pack_digest(
+            connector, catalog, self.server, self.entries, target_vocabulary
+        )
         return ConnectorPackIndex(
             schema_version=CONNECTOR_PACK_SCHEMA_VERSION,
             connector=connector,
@@ -377,10 +433,11 @@ class ConnectorPackArchive:
                 length=len(self.data),
                 sha256=self.sha256,
             ),
-            entries=list(self.entries),
+            pages=paginate_entries(self.entries),
             producer=producer,
             catalog=catalog,
             pack_digest=digest,
+            target_vocabulary=list(target_vocabulary or []),
         )
 
 
@@ -580,10 +637,18 @@ class ConnectorPackClient:
         blob_digest: str | None = None,
         chunk_size: int = DEFAULT_CHUNK_SIZE,
         graph: str | None = None,
+        target_vocabulary: Sequence[str] | None = None,
     ) -> PackImportResult:
-        """Upload and import one pack, returning the engine's exact disposition."""
+        """Upload and import one pack, returning the engine's exact disposition.
 
-        digest = pack_digest(connector, catalog, archive.server, archive.entries)
+        ``target_vocabulary`` lists the ontology IRIs of the tenant's own imported
+        vocabularies the pack's mappings target (MEDULLA-TYPED-PACKS-R819.1); empty
+        means the core only.
+        """
+
+        digest = pack_digest(
+            connector, catalog, archive.server, archive.entries, target_vocabulary
+        )
         operation_key = connector_pack_import_key(connector, digest, expected_head)
         if blob_digest is None:
             blob_digest = await self.upload_archive(
@@ -598,6 +663,7 @@ class ConnectorPackClient:
             server_package_version=server_package_version,
             producer=producer,
             catalog=catalog,
+            target_vocabulary=target_vocabulary,
         )
         request = ConnectorPackImportRequest(
             context=context.model_copy(update={"idempotency_key": operation_key}),

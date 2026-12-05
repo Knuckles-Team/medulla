@@ -67,6 +67,7 @@ mod catalog_matviews;
 mod embed_udf;
 mod exec;
 pub(crate) mod filter_shape;
+mod half_even_avg;
 /// CA-19 (GOC-77 W01-W05, BUG-224) — the `iceberg('namespace.table'[, snapshot_id])`
 /// federated table function over the official apache/iceberg-rust REST-catalog client.
 /// Gated `iceberg-federation` (implied by `sql`, see that feature's Cargo.toml comment).

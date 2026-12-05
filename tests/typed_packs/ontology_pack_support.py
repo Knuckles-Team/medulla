@@ -189,10 +189,15 @@ async def import_entries(
     connector: str,
     entries: list[ConnectorPackEntryContent],
     expected_head: PackHeadRef | None = None,
+    target_vocabulary: list[str] | None = None,
+    refusal: bool = False,
 ) -> dict[str, Any]:
     """Import one pack and return the decoded ``ConnectorPack.Import`` result.
 
     ``expected_head`` is the head a reimport replaces; ``None`` is a first import.
+    ``target_vocabulary`` lists the tenant vocabularies the pack's mappings target
+    (MEDULLA-TYPED-PACKS-R819.1). With ``refusal`` the engine's error reply is returned
+    instead of a decoded result.
     """
     await _bind(client, connector, IMPORTER)
     server = ConnectorPackEntryContent(
@@ -214,6 +219,7 @@ async def import_entries(
         server_package_version="1.0.0",
         producer=PackProducer(name="ontology-pack-test", version="1"),
         catalog=_catalog(),
+        target_vocabulary=target_vocabulary,
     )
     key = connector_pack_import_key(connector, index.pack_digest, expected_head)
     request = client._build_send_request(
@@ -242,6 +248,9 @@ async def import_entries(
         req_id=request["id"],
         method="ConnectorPack",
     )
+    if refusal:
+        assert reply.get("error"), reply
+        return reply
     assert not reply.get("error"), reply
     return _decode_send_result("ConnectorPack", reply.get("result"))
 

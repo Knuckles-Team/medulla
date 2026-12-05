@@ -3,6 +3,8 @@ use std::sync::Arc;
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Response;
 use medulla_protocol_types::protocol::ResultPayload;
+#[cfg(feature = "shacl")]
+use tokio::sync::RwLock;
 
 /// The data half of a `ShaclValidate` request: an inline Turtle document, typed
 /// triples, or neither (the live graph).
@@ -10,6 +12,117 @@ use medulla_protocol_types::protocol::ResultPayload;
 pub(super) struct ShaclData<'a> {
     pub(super) turtle: &'a str,
     pub(super) triples: Option<&'a [medulla_catalog_source_types::ontology_inspection::RdfTriple]>,
+    /// A stored graph read as the data graph (MEDULLA-FEDERATED-QUERY-R753.1).
+    pub(super) stored: Option<&'a StoredGraph>,
+}
+
+/// A stored graph a `ShaclValidate` request names, resolved and read-checked.
+#[cfg(feature = "shacl")]
+pub(super) struct StoredGraph {
+    name: String,
+    core: Arc<GraphCore>,
+}
+
+/// The refusal of a stored graph the caller cannot read or that does not exist. It names
+/// no graph, so the call is no existence oracle (MEDULLA-FEDERATED-QUERY-R753.1).
+#[cfg(feature = "shacl")]
+const STORED_GRAPH_DENIED: &str = "ACCESS_DENIED: ShaclValidate: a named graph is not readable";
+
+/// Refuse a source combination outside the rule: at most one data source of `data_graph`,
+/// `data_triples` and `data_graph_name`, and at most one shapes source of `shapes` and
+/// `shapes_graph_name` (MEDULLA-FEDERATED-QUERY-R753.1).
+#[cfg(feature = "shacl")]
+pub(super) fn check_sources(
+    shapes: Option<&str>,
+    shapes_graph_name: Option<&str>,
+    data: &ShaclSourceFlags,
+) -> Result<(), String> {
+    let data_sources = [data.turtle, data.triples, data.stored]
+        .into_iter()
+        .filter(|set| *set)
+        .count();
+    if data_sources > 1 {
+        return Err(
+            "INVALID_ARGUMENT: ShaclValidate: give one of data_graph, data_triples or data_graph_name"
+                .to_string(),
+        );
+    }
+    let inline_shapes = shapes.is_some_and(|document| !document.trim().is_empty());
+    if inline_shapes && shapes_graph_name.is_some() {
+        return Err(
+            "INVALID_ARGUMENT: ShaclValidate: give shapes or shapes_graph_name, not both"
+                .to_string(),
+        );
+    }
+    Ok(())
+}
+
+/// Which data sources a request sets.
+#[cfg(feature = "shacl")]
+pub(super) struct ShaclSourceFlags {
+    pub(super) turtle: bool,
+    pub(super) triples: bool,
+    pub(super) stored: bool,
+}
+
+/// Resolve one named graph under the registry read lock and check read access with the
+/// caller's authority; the core is projected for the caller's row policy only after the
+/// lock is released.
+#[cfg(feature = "shacl")]
+pub(super) async fn resolve_stored_graph(
+    state: &Arc<RwLock<medulla_server_api::state::ServerState>>,
+    authority: &medulla_server_api::carrier::GraphReadAuthority,
+    name: &str,
+) -> Result<StoredGraph, String> {
+    let core = {
+        let s = state.read().await;
+        let entry = s
+            .registry
+            .get(name)
+            .ok_or_else(|| STORED_GRAPH_DENIED.to_string())?;
+        medulla_server_auth::access::check_graph_access(
+            &s.isolation,
+            authority.actor(),
+            name,
+            entry.graph_type,
+            entry.owner.as_deref(),
+            entry.importing.as_deref(),
+            medulla_isolation::isolation::AccessLevel::Read,
+        )
+        .map_err(|_| STORED_GRAPH_DENIED.to_string())?;
+        entry.core.clone()
+    };
+    Ok(StoredGraph {
+        name: name.to_string(),
+        core: authority.project_core(&core),
+    })
+}
+
+/// Export a stored graph into an RDF graph, refusing one above `max_triples`
+/// (`RDF_BODY_TOO_LARGE`).
+#[cfg(feature = "shacl")]
+fn stored_graph_to_rdf(
+    stored: &StoredGraph,
+    max_triples: usize,
+) -> Result<medulla_rdf::oxrdf::Graph, String> {
+    let triples = medulla_rdf::mapping::export_triples(&stored.core, &stored.name)
+        .map_err(|error| format!("ShaclValidate: export stored graph: {error}"))?;
+    if triples.len() > max_triples {
+        return Err(format!(
+            "{}: ShaclValidate: a stored graph holds more than {max_triples} triples",
+            medulla_types::contract::ServerErrorCode::RdfBodyTooLarge.as_str()
+        ));
+    }
+    let mut graph = medulla_rdf::oxrdf::Graph::new();
+    for triple in &triples {
+        graph.insert(triple);
+    }
+    Ok(graph)
+}
+
+#[cfg(feature = "shacl")]
+fn stored_graph_max_triples() -> usize {
+    medulla_server_api::knob_config::knobs().shacl_stored_graph_max_triples as usize
 }
 
 /// Validate the request graph (or an inline `data_graph` Turtle document, or typed
@@ -24,9 +137,20 @@ pub(super) async fn handle_shacl_validate(
     graph_name: &str,
     core: &Arc<GraphCore>,
     shapes: Option<String>,
+    shapes_stored: Option<&StoredGraph>,
     data: ShaclData<'_>,
 ) -> Response {
-    let shapes = match load_shacl_shapes(core, shapes.as_deref()) {
+    let shapes = match shapes_stored {
+        Some(stored) => {
+            stored_graph_to_rdf(stored, stored_graph_max_triples()).map(|graph| LoadedShaclShapes {
+                graph,
+                schema_digests: Vec::new(),
+                composed_digest: None,
+            })
+        }
+        None => load_shacl_shapes(core, shapes.as_deref()),
+    };
+    let shapes = match shapes {
         Ok(shapes) => shapes,
         Err(error) => return Response::err(req_id, error),
     };
@@ -116,6 +240,9 @@ fn load_shacl_data(
     data: &ShaclData<'_>,
 ) -> Result<medulla_rdf::oxrdf::Graph, String> {
     let has_turtle = !data.turtle.trim().is_empty();
+    if let Some(stored) = data.stored {
+        return stored_graph_to_rdf(stored, stored_graph_max_triples());
+    }
     if has_turtle && data.triples.is_some() {
         return Err("ShaclValidate: give data_graph or data_triples, not both".to_string());
     }
@@ -255,6 +382,105 @@ fn shex_report_wire(
     ShexValidationReport {
         conforms: report.conforms,
         results,
+    }
+}
+
+#[cfg(all(test, feature = "shacl"))]
+mod tests {
+    use super::*;
+
+    const SHAPES: &str = "@prefix sh: <http://www.w3.org/ns/shacl#> .\n\
+                          @prefix ex: <http://example/> .\n\
+                          ex:Named a sh:NodeShape ; sh:targetClass ex:Person ;\n\
+                          sh:property [ sh:path ex:name ; sh:minCount 1 ] .\n";
+    const DATA: &str = "@prefix ex: <http://example/> .\n\
+                        ex:alice a ex:Person ; ex:name \"Alice\" .\n\
+                        ex:bob a ex:Person ; ex:age \"3\" .\n";
+
+    fn stored(name: &str, turtle: &str) -> StoredGraph {
+        let core = Arc::new(GraphCore::new());
+        let mut iris = medulla_rdf::mapping::IriStore::default();
+        medulla_rdf::mapping::load_triples(
+            &core,
+            &mut iris,
+            name,
+            medulla_rdf::mapping::parse_turtle(turtle).unwrap(),
+        )
+        .unwrap();
+        StoredGraph {
+            name: name.to_string(),
+            core,
+        }
+    }
+
+    fn report_json(response: Response) -> serde_json::Value {
+        assert!(response.error.is_none(), "{:?}", response.error);
+        match response.result {
+            Some(ResultPayload::Json(report)) => report,
+            other => panic!("expected a validation report, got {other:?}"),
+        }
+    }
+
+    fn flags(turtle: bool, triples: bool, stored: bool) -> ShaclSourceFlags {
+        ShaclSourceFlags {
+            turtle,
+            triples,
+            stored,
+        }
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R753.1
+    #[tokio::test]
+    async fn stored_and_inline_sources_give_equal_reports_and_bad_combinations_refuse() {
+        let data = stored("data", DATA);
+        let shapes = stored("shapes", SHAPES);
+        let live = Arc::new(GraphCore::new());
+
+        let inline = handle_shacl_validate(
+            1,
+            "g",
+            &live,
+            Some(SHAPES.to_string()),
+            None,
+            ShaclData {
+                turtle: DATA,
+                triples: None,
+                stored: None,
+            },
+        )
+        .await;
+        let by_name = handle_shacl_validate(
+            1,
+            "g",
+            &live,
+            None,
+            Some(&shapes),
+            ShaclData {
+                turtle: "",
+                triples: None,
+                stored: Some(&data),
+            },
+        )
+        .await;
+        let inline = report_json(inline);
+        assert_eq!(inline["conforms"], false);
+        assert_eq!(inline["results"].as_array().unwrap().len(), 1);
+        assert_eq!(inline, report_json(by_name));
+
+        for refused in [
+            check_sources(None, None, &flags(true, false, true)),
+            check_sources(None, None, &flags(false, true, true)),
+            check_sources(None, None, &flags(true, true, false)),
+            check_sources(Some(SHAPES), Some("shapes"), &flags(false, false, false)),
+        ] {
+            assert!(refused.unwrap_err().starts_with("INVALID_ARGUMENT"));
+        }
+        assert!(check_sources(Some(" "), Some("shapes"), &flags(false, false, true)).is_ok());
+        assert!(check_sources(None, None, &flags(false, false, false)).is_ok());
+
+        let too_large = stored_graph_to_rdf(&data, 1).unwrap_err();
+        assert!(too_large.starts_with("RDF_BODY_TOO_LARGE"), "{too_large}");
+        assert!(stored_graph_to_rdf(&data, 10_000).is_ok());
     }
 }
 

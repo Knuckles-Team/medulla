@@ -176,6 +176,22 @@ pub(super) fn guard_catalog_write(
     Ok(())
 }
 
+/// The catalog guards of one graph write, in the one order every write path runs them: the
+/// asset and marking guard, the article-version guard, then the `cat:describedBest`
+/// materialization (MEDULLA-TYPED-PACKS-R108.4, R108.13, R108.16). An own-graph `AddTriples` and
+/// each graph a multi-graph write touches (MEDULLA-FEDERATED-QUERY-R752) call this one function,
+/// with the `core` of the graph the triples land in. A refusal leaves the batch unwritten.
+pub fn guard_graph_write(
+    triples: &mut Vec<oxrdf::Triple>,
+    core: &medulla_graph_core::graph::GraphCore,
+    authority: Option<&GraphReadAuthority>,
+) -> Result<(), String> {
+    guard_catalog_write(triples, authority).map_err(|refusal| refusal.to_string())?;
+    guard_article_versions(triples, core)?;
+    materialize_described_best(triples, core);
+    Ok(())
+}
+
 /// Refuse an article write that lowers the stored `cat:articleVersion`, or that creates an
 /// article in any status but `draft` (MEDULLA-TYPED-PACKS-R108.13). The refusal leads with
 /// `ARTICLE_VERSION_INVALID`; a refused batch commits nothing.

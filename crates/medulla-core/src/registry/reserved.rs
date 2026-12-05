@@ -24,6 +24,12 @@ pub fn validate_graph_name(name: &str) -> Result<(), String> {
             medulla_types_contract::contract::READ_AUDIT_CHAIN_PREFIX
         ));
     }
+    if name.starts_with(medulla_types::contract::OBSERVER_LOG_PREFIX) {
+        return Err(format!(
+            "RESERVED_GRAPH_NAME: graph names starting with '{}' are reserved for observer logs",
+            medulla_types::contract::OBSERVER_LOG_PREFIX
+        ));
+    }
     match RESERVED_RBAC_RESOURCE_PREFIXES
         .iter()
         .find(|prefix| name.starts_with(*prefix))
@@ -48,6 +54,9 @@ mod tests {
         assert!(validate_graph_name("__commons__").is_ok());
         // MEDULLA-IDENTITY-R023.5: a read-audit chain's name is never a graph's.
         let err = validate_graph_name("read-audit:tenant/__commons__").unwrap_err();
+        assert!(err.starts_with("RESERVED_GRAPH_NAME"), "{err}");
+        // MEDULLA-IDENTITY-R023.16: an observer log's name is never a graph's.
+        let err = validate_graph_name("observer-log:tenant").unwrap_err();
         assert!(err.starts_with("RESERVED_GRAPH_NAME"), "{err}");
     }
 }

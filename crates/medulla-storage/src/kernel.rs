@@ -202,12 +202,30 @@ impl StorageKernel {
         private_integrity: Option<Arc<dyn PrivatePayloadIntegrity>>,
         scopes: &[(MutationScopeIdentity, u64)],
     ) -> Result<Self, String> {
+        Self::create_owner_bound_with::<D>(
+            path,
+            physical_identity,
+            private_integrity,
+            scopes,
+            StoreOpenOptions::default(),
+        )
+    }
+
+    /// [`Self::create_owner_bound`] under explicit open options, so a caller can
+    /// bound the page cache of the file it creates (MEDULLA-DURABLE-KERNEL-R879.6).
+    pub fn create_owner_bound_with<D: OwnerDomain>(
+        path: &Path,
+        physical_identity: PhysicalStoreIdentity,
+        private_integrity: Option<Arc<dyn PrivatePayloadIntegrity>>,
+        scopes: &[(MutationScopeIdentity, u64)],
+        options: StoreOpenOptions,
+    ) -> Result<Self, String> {
         create_physical_prebound_with(
             path,
             physical_identity,
             private_integrity,
             D::LAYOUT,
-            StoreOpenOptions::default(),
+            options,
             scopes,
         )
         .map(Self::from_store)

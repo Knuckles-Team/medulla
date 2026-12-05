@@ -42,8 +42,25 @@ pub fn is_undecodable(error: &str) -> bool {
 /// names the row and the decode reason.
 pub(crate) fn decode_stored<T: DeserializeOwned>(bytes: &[u8], what: &str) -> Result<T, String> {
     crate::agent_row::decode_with_reason(bytes).map_err(|reason| {
-        format!("{PACK_RECORD_UNDECODABLE}: stored {what} does not decode: {reason}")
+        // A row written in an earlier format (a different schema version) is refused by name
+        // (hard cutover: MEDULLA-TYPED-PACKS-R023), never reported as a bare decode error.
+        match crate::agent_row::decode_with_reason::<StoredVersion>(bytes) {
+            Ok(StoredVersion { schema_version }) => format!(
+                "{PACK_RECORD_UNDECODABLE}: stored {what} has unsupported connector pack schema \
+                 version {schema_version} (current {}): re-import the pack: {reason}",
+                medulla_catalog_types::connector_pack::CONNECTOR_PACK_SCHEMA_VERSION
+            ),
+            Err(_) => {
+                format!("{PACK_RECORD_UNDECODABLE}: stored {what} does not decode: {reason}")
+            }
+        }
     })
+}
+
+/// The one field every stored pack row leads with, read without the rest of the row.
+#[derive(serde::Deserialize)]
+struct StoredVersion {
+    schema_version: u16,
 }
 
 /// Decode one stored row of `connector`, naming the connector in a refusal.
@@ -308,6 +325,23 @@ mod tests {
     fn foreign_shape() -> Vec<u8> {
         let row = std::collections::BTreeMap::from([("retired_shape_field", 1u8)]);
         rmp_serde::to_vec_named(&row).unwrap()
+    }
+
+    // spec: MEDULLA-TYPED-PACKS-R023.1
+    #[test]
+    fn a_row_in_the_earlier_format_is_refused_by_its_schema_version() {
+        let row = std::collections::BTreeMap::from([("schema_version", 2u8)]);
+        let bytes = rmp_serde::to_vec_named(&row).unwrap();
+        let error = decode_stored::<medulla_catalog_types::connector_pack::PackImportRecord>(
+            &bytes,
+            "import record",
+        )
+        .unwrap_err();
+        assert!(error.starts_with(PACK_RECORD_UNDECODABLE), "{error}");
+        assert!(
+            error.contains("unsupported connector pack schema version 2"),
+            "{error}"
+        );
     }
 
     // spec: MEDULLA-TYPED-PACKS-R041.1

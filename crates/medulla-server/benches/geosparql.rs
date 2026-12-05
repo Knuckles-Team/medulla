@@ -129,6 +129,7 @@ impl Served {
                     Method::ApplyMutation {
                         event_type: SPARQL_HTTP_UPDATE_EVENT.to_string(),
                         query: update,
+                        idempotency_key: None,
                     },
                 )
                 .await;
@@ -156,6 +157,8 @@ impl Served {
                     requires_packs: Vec::new(),
                     latency_class: Default::default(),
                     graph_media_type: None,
+                    default_graph_uris: Vec::new(),
+                    named_graph_uris: Vec::new(),
                 },
             )
             .await;

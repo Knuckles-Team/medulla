@@ -114,6 +114,14 @@ pub fn install_state_seams(state: &ServerState) {
         medulla_server_router::dispatch::seam::DispatchSeam,
     ));
 
+    // Mention resolution reads the held graph through a port the ingest crate declares; the
+    // gateway implements it (MEDULLA-UNIFIED-DATA-PLANE-R030.6).
+    let _ = medulla_h_ingest_repository::source_ingestion::entity_resolve::bind_candidate_source(
+        std::sync::Arc::new(
+            medulla_h_graph_gateway::graph_ops::entity_resolution_source::GatewayCandidateSourceFactory,
+        ),
+    );
+
     // L3 ingest, graph, jobs, compute.
     let _ = medulla_server_ops::api::ingest::install_ingest_seam(
         &state.seams,
@@ -144,6 +152,14 @@ pub fn install_state_seams(state: &ServerState) {
     let _ = medulla_server_api::api::conflict_decider::install_conflict_decider(
         &state.seams,
         std::sync::Arc::new(medulla_h_decide::decide::stat_decide::ConflictDeciderSeam),
+    );
+
+    // The entailment authority: the materialization status of a graph's entailments
+    // (MEDULLA-UNIFIED-DATA-PLANE-R796.1).
+    #[cfg(feature = "epistemic-tms")]
+    let _ = medulla_server_api::api::entailment_authority::install_entailment_authority(
+        &state.seams,
+        std::sync::Arc::new(EntailmentSeam),
     );
 
     // Drift monitors: the Discover signal source and the write observer.
@@ -250,4 +266,31 @@ pub fn new_state_for_test(
 #[cfg(any(test, feature = "test-support"))]
 pub async fn install_seams_on(state: &std::sync::Arc<tokio::sync::RwLock<ServerState>>) {
     install_seams(&*state.read().await, state);
+}
+
+/// Reads the materialization status from the reasoning projection.
+#[cfg(feature = "epistemic-tms")]
+struct EntailmentSeam;
+
+#[cfg(feature = "epistemic-tms")]
+impl medulla_server_api::api::entailment_authority::EntailmentAuthority for EntailmentSeam {
+    fn is_stale<'a>(
+        &'a self,
+        persist_dir: Option<&'a str>,
+        graph: &'a str,
+    ) -> medulla_server_api::api::reentry::SeamFuture<'a, Result<bool, String>> {
+        Box::pin(async move {
+            match medulla_h_retrieve::reasoning_projection::stale_materializations(
+                persist_dir,
+                graph,
+            )
+            .await
+            {
+                Ok((stale, _)) => Ok(!stale.is_empty()),
+                // A graph no reasoning pass has projected holds no materialization.
+                Err(error) if error == "reasoning projection is not initialized" => Ok(false),
+                Err(error) => Err(error),
+            }
+        })
+    }
 }

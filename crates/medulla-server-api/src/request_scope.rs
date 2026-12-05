@@ -14,6 +14,7 @@
 //!   result of an interrupted run.
 
 use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 /// Error prefix a cancelled request reports (nobody is normally left to read it).
@@ -77,6 +78,20 @@ tokio::task_local! {
 /// write-day bump rides that commit's own transaction.
 pub async fn with_writer<F: Future>(principal: String, dispatch: F) -> F::Output {
     WRITER.scope(principal, dispatch).await
+}
+
+/// Box one hop of a deep async dispatch chain. `make` builds the hop's future inside this
+/// function, so the future's full unresumed state lives in this frame, which is gone when it
+/// returns, and the caller keeps one pointer instead of the future. Awaiting a hop's future
+/// directly keeps that future in the caller's frame; at opt-level 0 a chain of such hops
+/// overflowed a 2 MiB test-thread stack.
+#[inline(never)]
+pub fn hop<'a, T, F, Fut>(make: F) -> Pin<Box<dyn Future<Output = T> + Send + 'a>>
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = T> + Send + 'a,
+{
+    Box::pin(make())
 }
 
 /// The verified principal of the counted write now committing; `None` outside one.

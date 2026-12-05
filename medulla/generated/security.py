@@ -23,6 +23,8 @@ if TYPE_CHECKING:
     AuditAppendRequest = _models.MethodAuditAppendParams
     AuditReadEventRequest = _models.MethodAuditReadEventParams
     AuditListRequest = _models.MethodAuditListParams
+    ObserverAppendRequest = _models.MethodObserverAppendParams
+    ObserverListRequest = _models.MethodObserverListParams
     AuditProveInclusionRequest = _models.MethodAuditProveInclusionParams
     RegisterIdentityRequest = _models.MethodRegisterIdentityParams
     RbacAdminRequest = _models.MethodRbacAdminParams
@@ -255,6 +257,8 @@ async def send_audit_list(
     models().MethodAuditListParams.model_validate(params or {})
     payload = await client._send(
         "AuditList",
+        "ObserverAppend",
+        "ObserverList",
         params,
         graph,
         idempotency_key=idempotency_key,
@@ -265,6 +269,79 @@ async def send_audit_list(
 def decode_audit_list(result: OpaqueResult) -> _models.AuditListPage:
     """Validate this method's result against its contract model."""
     return decode_result("AuditList", models().AuditListPage, result)
+
+
+async def send_observer_append(
+    client: Any,
+    params: dict[str, Any] | None = None,
+    graph: str | None = None,
+    *,
+    idempotency_key: str | None = None,
+) -> OpaqueResult:
+    """Send one engine-contract request.
+
+    Method:
+        ObserverAppend
+    Authorization:
+        events:write
+    Durability:
+        GraphRedb
+    Result:
+        ResultPayload::Raw
+    Errors:
+        - INVALID_ARGUMENT
+        - ACCESS_DENIED
+    """
+    models().MethodObserverAppendParams.model_validate(params or {})
+    payload = await client._send(
+        "ObserverAppend",
+        params,
+        graph,
+        idempotency_key=idempotency_key,
+    )
+    return OpaqueResult("ObserverAppend", payload)
+
+
+def decode_observer_append(result: OpaqueResult) -> _models.ObserverAppended:
+    """Validate this method's result against its contract model."""
+    return decode_result("ObserverAppend", models().ObserverAppended, result)
+
+
+async def send_observer_list(
+    client: Any,
+    params: dict[str, Any] | None = None,
+    graph: str | None = None,
+    *,
+    idempotency_key: str | None = None,
+) -> OpaqueResult:
+    """Send one engine-contract request.
+
+    Method:
+        ObserverList
+    Authorization:
+        events:read
+    Durability:
+        None
+    Result:
+        ResultPayload::Raw
+    Errors:
+        - INVALID_ARGUMENT
+        - CURSOR_EXPIRED
+        - ACCESS_DENIED
+    """
+    models().MethodObserverListParams.model_validate(params or {})
+    payload = await client._send(
+        "ObserverList",
+        params,
+        graph,
+        idempotency_key=idempotency_key,
+    )
+    return OpaqueResult("ObserverList", payload)
+
+
+def decode_observer_list(result: OpaqueResult) -> _models.ObserverPage:
+    """Validate this method's result against its contract model."""
+    return decode_result("ObserverList", models().ObserverPage, result)
 
 
 async def send_audit_prove_inclusion(

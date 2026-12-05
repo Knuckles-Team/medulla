@@ -160,7 +160,15 @@ closed_error_codes! {
         ChangeBatchTooLarge => "CHANGE_BATCH_TOO_LARGE",
         ChangeBatchUnavailableUnderPlacement => "CHANGE_BATCH_UNAVAILABLE_UNDER_PLACEMENT",
         ChunkConfigInvalid => "CHUNK_CONFIG_INVALID",
+        /// MEDULLA-INGEST-WORKER-R920.5: one list item, table row or code block over `ingest.chunk_hard_max_bytes`.
+        ChunkUnitTooLarge => "CHUNK_UNIT_TOO_LARGE",
         CommitQueueFull => "COMMIT_QUEUE_FULL",
+        /// MEDULLA-INGEST-WORKER-R922.4: a derived batch for an absent document, another tenant's document or a different file digest.
+        DerivedDocumentUnknown => "DERIVED_DOCUMENT_UNKNOWN",
+        /// MEDULLA-INGEST-WORKER-R922.4: a derived item whose unit the document did not list.
+        DerivedUnitUnknown => "DERIVED_UNIT_UNKNOWN",
+        /// MEDULLA-INGEST-WORKER-R922.4: a derived item with no named model.
+        DerivedProvenanceMissing => "DERIVED_PROVENANCE_MISSING",
         /// MEDULLA-OBJECT-STORAGE-BACKEND-R003: the local copy of a graph is ahead of the
         /// object-store root's `HEAD`; the open refuses and nothing is purged.
         ObjectLocalAhead => "OBJECT_LOCAL_AHEAD",
@@ -302,6 +310,8 @@ closed_error_codes! {
         ProjectionReadOnly => "PROJECTION_READ_ONLY",
         /// A SPARQL update by a caller without write access to a graph it names (MEDULLA-FEDERATED-QUERY-R707.4).
         SparqlUpdateForbidden => "SPARQL_UPDATE_FORBIDDEN",
+        /// A guarded SPARQL update whose planned graph moved before it committed; the caller retries and the retry replans (MEDULLA-FEDERATED-QUERY-R749.1).
+        SparqlUpdateBaseStale => "SPARQL_UPDATE_BASE_STALE",
         /// A graph write names a media type that is none of the six RDF media types (MEDULLA-FEDERATED-QUERY-R740.1).
         RdfMediaTypeUnsupported => "RDF_MEDIA_TYPE_UNSUPPORTED",
         /// A graph write body does not parse as its media type (MEDULLA-FEDERATED-QUERY-R740.1).
@@ -310,6 +320,28 @@ closed_error_codes! {
         RdfDatasetGraphMismatch => "RDF_DATASET_GRAPH_MISMATCH",
         /// A graph write body holds more than 1,000,000 triples (MEDULLA-FEDERATED-QUERY-R740.1).
         RdfBodyTooLarge => "RDF_BODY_TOO_LARGE",
+        /// An update key is blank, over 256 bytes or holds a control character (MEDULLA-CONTRACT-R072.1).
+        IdempotencyKeyInvalid => "IDEMPOTENCY_KEY_INVALID",
+        /// An update key was already used, inside its retention window, by a different update text (MEDULLA-CONTRACT-R072.1).
+        IdempotencyKeyReused => "IDEMPOTENCY_KEY_REUSED",
+        /// A staged graph commit holds more bytes than the knob `graph.staged_commit_max_bytes` allows (MEDULLA-DURABLE-KERNEL-R879.1).
+        StagedCommitTooLarge => "STAGED_COMMIT_TOO_LARGE",
+        /// A staged graph commit over the single-write budget was submitted to a clustered deployment (MEDULLA-DURABLE-KERNEL-R879.4).
+        RdfBulkCommitClusteredUnsupported => "RDF_BULK_COMMIT_CLUSTERED_UNSUPPORTED",
+        /// A staged graph commit over the single-write budget was submitted to a shard that publishes its commits (MEDULLA-DURABLE-KERNEL-R879.4).
+        RdfBulkCommitBackendUnsupported => "RDF_BULK_COMMIT_BACKEND_UNSUPPORTED",
+        /// A served SPARQL query names more distinct graphs than the dataset knob allows (MEDULLA-FEDERATED-QUERY-R746.1).
+        SparqlDatasetLimitExceeded => "SPARQL_DATASET_LIMIT_EXCEEDED",
+        /// The graphs of a served SPARQL dataset kept committing while they were read, so no single registry state could be read; the request is retryable (MEDULLA-FEDERATED-QUERY-R746.2).
+        SparqlDatasetSnapshotUnstable => "SPARQL_DATASET_SNAPSHOT_UNSTABLE",
+        /// A stage chunk or commit names a stage the caller does not hold (MEDULLA-FEDERATED-QUERY-R747.1).
+        RdfStageNotFound => "RDF_STAGE_NOT_FOUND",
+        /// A stage chunk's `seq` or a commit's `chunk_count` differs from the chunks held (MEDULLA-FEDERATED-QUERY-R747.1).
+        RdfStageSequenceGap => "RDF_STAGE_SEQUENCE_GAP",
+        /// A commit's SHA-256 differs from the digest of the chunks held (MEDULLA-FEDERATED-QUERY-R747.1).
+        RdfStageDigestMismatch => "RDF_STAGE_DIGEST_MISMATCH",
+        /// A stage event that is not legal in the stage's state (MEDULLA-FEDERATED-QUERY-R747.1).
+        RdfStageStateIllegal => "RDF_STAGE_STATE_ILLEGAL",
         // MEDULLA-DURABLE-KERNEL-R038.3: a namespace declaration refusal.
         DurabilityClassMismatch => "DURABILITY_CLASS_MISMATCH",
         DurabilityClassUnknown => "DURABILITY_CLASS_UNKNOWN",
@@ -649,6 +681,12 @@ closed_error_codes! {
         KvBlockDigestMismatch => "KV_BLOCK_DIGEST_MISMATCH",
         KvColdWriteFailed => "KV_COLD_WRITE_FAILED",
         KvModelVersionMismatch => "KV_MODEL_VERSION_MISMATCH",
+        KvPrecisionUnsupported => "KV_PRECISION_UNSUPPORTED",
+        KvPrecisionUnavailable => "KV_PRECISION_UNAVAILABLE",
+        KvPrecisionBaseMissing => "KV_PRECISION_BASE_MISSING",
+        KvAttentionReportInvalid => "KV_ATTENTION_REPORT_INVALID",
+        KvAttentionStepStale => "KV_ATTENTION_STEP_STALE",
+        KvSessionBudgetExceeded => "KV_SESSION_BUDGET_EXCEEDED",
         LiveArtifactDepthExceeded => "LIVE_ARTIFACT_DEPTH_EXCEEDED",
         LiveArtifactInvalid => "LIVE_ARTIFACT_INVALID",
         LiveArtifactNotFound => "LIVE_ARTIFACT_NOT_FOUND",
@@ -676,6 +714,20 @@ closed_error_codes! {
         OntologyDigestMismatch => "ONTOLOGY_DIGEST_MISMATCH",
         /// MEDULLA-INGEST-WORKER-R913.2: an ontology slice of a graph with no admitted ontology class.
         OntologyNotAdmitted => "ONTOLOGY_NOT_ADMITTED",
+        /// MEDULLA-INGEST-WORKER-R921.5: an `Ontology` facts batch without complete model provenance.
+        ExtractionProvenanceMissing => "EXTRACTION_PROVENANCE_MISSING",
+        /// MEDULLA-INGEST-WORKER-R002.15: a sample scope that resolves to no document.
+        SampleScopeEmpty => "SAMPLE_SCOPE_EMPTY",
+        /// MEDULLA-INGEST-WORKER-R002.15: a sample the tenant does not hold.
+        SampleUnknown => "SAMPLE_UNKNOWN",
+        /// MEDULLA-INGEST-WORKER-R002.15: a proposal the tenant does not hold.
+        ProposalUnknown => "PROPOSAL_UNKNOWN",
+        /// MEDULLA-INGEST-WORKER-R002.15: a proposal edit that does not apply.
+        ProposalEditInvalid => "PROPOSAL_EDIT_INVALID",
+        /// MEDULLA-INGEST-WORKER-R002.15: a competency query that is not a parsable `SELECT`.
+        CqQueryInvalid => "CQ_QUERY_INVALID",
+        /// MEDULLA-INGEST-WORKER-R921.7: a fact the graph neither asserts nor entails.
+        FactNotFound => "FACT_NOT_FOUND",
         OntologyPackImportsCore => "ONTOLOGY_PACK_IMPORTS_CORE",
         /// A pack ontology class has no subclass path to the parent catalog (MEDULLA-TYPED-PACKS-R105.1, R701.4).
         OntologyOrphan => "ONTOLOGY_ORPHAN",
@@ -703,6 +755,10 @@ closed_error_codes! {
         PackProjectionPreviouslyFailed => "PACK_PROJECTION_PREVIOUSLY_FAILED",
         /// A question named a connector pack the caller's tenant has not imported (MEDULLA-CQ-CONN-R084.7).
         PackNotImported => "PACK_NOT_IMPORTED",
+        /// A pack mapping targets a term of a vocabulary the pack does not list in `target_vocabulary` (MEDULLA-TYPED-PACKS-R819.1).
+        PackMappingTargetUnknown => "PACK_MAPPING_TARGET_UNKNOWN",
+        /// A vocabulary a pack lists in `target_vocabulary` is not imported for the tenant (MEDULLA-TYPED-PACKS-R819.1).
+        PackVocabularyNotImported => "PACK_VOCABULARY_NOT_IMPORTED",
         /// An interactive query touched more nodes than `query.interactive_node_budget` (MEDULLA-FEDERATED-QUERY-R731).
         QueryBudgetExceeded => "QUERY_BUDGET_EXCEEDED",
         PackRecordUndecodable => "PACK_RECORD_UNDECODABLE",
@@ -1299,6 +1355,10 @@ closed_error_codes! {
         ProfileNotVisible => "PROFILE_NOT_VISIBLE",
         ProfileRevisionConflict => "PROFILE_REVISION_CONFLICT",
         ProposalCursorInvalid => "PROPOSAL_CURSOR_INVALID",
+        /// MEDULLA-ORCH-VOCAB-R820.2: a `RunMetrics` cursor that is not a page cursor of that read.
+        CursorInvalid => "CURSOR_INVALID",
+        /// MEDULLA-ORCH-VOCAB-R820.3: a usage limit knob is unset or not positive.
+        UsageLimitsUnset => "USAGE_LIMITS_UNSET",
         QueryTextTooLong => "QUERY_TEXT_TOO_LONG",
         /// A `Discover` seed is absent or hidden from the caller; one code for both causes (MEDULLA-FEDERATED-QUERY-R741.2).
         SeedNotVisible => "SEED_NOT_VISIBLE",

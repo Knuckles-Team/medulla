@@ -106,6 +106,7 @@ impl<'a> MaintenanceBatch<'a> {
                 method: Method::ApplyMutation {
                     event_type: self.kind.to_string(),
                     query: batch_id,
+                    idempotency_key: None,
                 },
             }],
             outbox: Vec::new(),

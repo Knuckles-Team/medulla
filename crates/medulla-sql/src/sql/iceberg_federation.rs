@@ -229,6 +229,10 @@ struct FederationRuntime {
 
 impl FederationRuntime {
     fn start() -> DfResult<Arc<Self>> {
+        // The catalog's HTTP stack is built without a bundled crypto provider, so the process
+        // must have one before the first client is built (the ring provider the server's TLS
+        // uses). Another installer winning the race is fine: any installed provider serves.
+        let _ = rustls::crypto::ring::default_provider().install_default();
         let owned = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .worker_threads(2)

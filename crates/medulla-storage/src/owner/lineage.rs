@@ -614,6 +614,39 @@ pub const GRAPH_SHARD_BEFORE_WORK_ITEM_TRANSITIONS: LayoutPredecessor = LayoutPr
     file_name: "graph-*.redb",
 };
 
+// Frozen census of the last layout before the tenant observer event log
+// (MEDULLA-IDENTITY-R023.16).
+const GRAPH_SHARD_TABLES_BEFORE_OBSERVER_EVENTS: &[&str] = super::graph_shard::graph_shard_table_names!(
+    "repository_enrichment_budgets",
+    "repository_enrichment_policy_revisions",
+    "repository_enrichment_supersessions",
+    "repository_enrichment_parks",
+    "audit_requests",
+    "work_item_current_plans",
+    "work_item_run_checkpoints",
+    "work_item_effect_receipts",
+    "work_item_admitted_requests",
+    "xshard_decision_certificate",
+    "write_days",
+    "graph_creator",
+    "work_item_transitions",
+);
+/// The digest every graph shard carried before the observer event log: the pinned GraphShard
+/// digest of the parent commit.
+pub const GRAPH_SHARD_PRE_OBSERVER_EVENTS_DIGEST: [u8; 32] = [
+    0xfc, 0x65, 0x8e, 0x48, 0x14, 0x5d, 0x77, 0xe8, 0x3d, 0x31, 0xb5, 0xe0, 0x9b, 0xc1, 0x1a, 0xb8,
+    0x6f, 0x9f, 0x79, 0x1f, 0xbf, 0x71, 0x02, 0x3f, 0x31, 0xa3, 0xa3, 0x63, 0xfa, 0xd2, 0x71, 0x63,
+];
+/// A graph shard file from before the observer event log. The offline upgrade creates the table
+/// empty, so the log starts at the first event after the upgrade.
+pub const GRAPH_SHARD_BEFORE_OBSERVER_EVENTS: LayoutPredecessor = LayoutPredecessor {
+    layout: OwnerLayout::GraphShard,
+    label: "graph shard before the tenant observer event log",
+    owner_tables: GRAPH_SHARD_TABLES_BEFORE_OBSERVER_EVENTS,
+    data_lost: "none; run `store-upgrade` (the explicit offline layout upgrade). Normal open refuses this predecessor.",
+    file_name: "graph-*.redb",
+};
+
 /// Earlier graph-shard layout before the node-payload scrub cursor (EH-384).
 const GRAPH_SHARD_TABLES_BEFORE_STORAGE_SCRUB: &[&str] = GRAPH_SHARD_TABLES_BEFORE_ENRICHMENT
     .split_at(GRAPH_SHARD_TABLES_BEFORE_ENRICHMENT.len() - 1)
@@ -929,6 +962,7 @@ pub fn layout_predecessors(layout: OwnerLayout) -> &'static [LayoutPredecessor] 
             GRAPH_SHARD_BEFORE_RESERVATION_TOMBSTONE_REMOVAL,
             GRAPH_SHARD_BEFORE_WRITE_LEDGER,
             GRAPH_SHARD_BEFORE_WORK_ITEM_TRANSITIONS,
+            GRAPH_SHARD_BEFORE_OBSERVER_EVENTS,
         ],
     }
 }
@@ -1002,7 +1036,7 @@ pub fn pinned_layout_digest(layout: OwnerLayout) -> &'static str {
             "0561a2a2ae13f067bf01a4c94d6cbaeb280aaefa56c68036a1f01da92cba8431"
         }
         OwnerLayout::GraphShard => {
-            "fc658e48145d77e83d31b5e09bc11ab86f9f791fbf71023f31a3a363fad27163"
+            "8ac991c9243bc855f25cedcecc8e45ff3eba70a2efb158a1c7c81109995602cf"
         }
         OwnerLayout::AgentLibrary => {
             "2c6c76fd721bf9b0115dc2f2fc51245d6449027069238b63b66bb36d8bc8a569"

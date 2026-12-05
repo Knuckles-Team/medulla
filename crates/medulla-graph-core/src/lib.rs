@@ -16,6 +16,18 @@ mod contract;
 pub mod bloom;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod broker_keys;
+/// The node-property keys a reasoning pass writes its entailments under, and served SPARQL
+/// reads them back from (MEDULLA-FEDERATED-QUERY-R748).
+pub mod inference_keys {
+    /// Classes a reasoning pass entailed for the node (one string per class, from
+    /// `rdfs:domain` and `rdfs:range`); read as `rdf:type` triples.
+    pub const INFERRED_TYPES_KEY: &str = "inferred_types";
+
+    /// Links a reasoning pass entailed over a pair the graph already connects: one
+    /// `{predicate, object, inference_type}` per link, kept on the subject so the asserted
+    /// edge stays untouched.
+    pub const INFERRED_LINKS_KEY: &str = "inferred_links";
+}
 #[cfg(feature = "cold-tier")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod cold_tier;

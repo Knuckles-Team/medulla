@@ -174,9 +174,19 @@ pub fn sized_program_request(
         budget: OptimizationBudget {
             max_candidates: 8,
             max_demonstrations: ProgramModality::ALL.len(),
-            max_model_calls: 0,
+            // An optimizer that plans model calls (or training) must budget them: the budget
+            // has to match the optimizer's execution, and the native kernel makes none.
+            max_model_calls: u64::from(matches!(
+                optimizer.execution(),
+                medulla_program::OptimizerExecution::ModelTransportPlan
+                    | medulla_program::OptimizerExecution::CompositePlan
+            )),
             max_evaluator_calls: 0,
-            max_training_steps: 0,
+            max_training_steps: u64::from(matches!(
+                optimizer.execution(),
+                medulla_program::OptimizerExecution::TrainerPlan
+                    | medulla_program::OptimizerExecution::CompositePlan
+            )),
             seed: 42,
         },
         promotion: PromotionPolicy::default(),
@@ -221,7 +231,9 @@ pub fn reflective_request(label: &str, evaluations: Vec<EvaluationSummary>) -> O
                 artifact_ref: opaque("reflection", &format!("gepa-reflection-{index}")),
                 kind: medulla_program::OptimizerArtifactKind::Reflection,
                 source_ref: request.program.program_ref.clone(),
-                modalities: ProgramModality::ALL.into_iter().collect(),
+                // The fixture corpus's evidence is graph evidence only, and an artifact may name
+                // only modalities the corpus observes.
+                modalities: [ProgramModality::Graph].into_iter().collect(),
                 score: 0.5 + index as f64 / 200.0,
                 evidence_refs: vec![opaque("evidence", &format!("gepa-reflection-{index}"))],
                 access_policy_ref: request.program.policy.access_policy_ref.clone(),
@@ -303,15 +315,51 @@ pub fn evaluation_of(candidate_ref: &str, score: f64) -> EvaluationSummary {
 /// A server state over a private Redb persistence directory, the durable path
 /// every job store and graph write of the journey uses.
 pub fn redb_state(dir: &std::path::Path) -> super::test_support::SharedState {
+    redb_state_with(dir, super::common::current_isolation())
+}
+
+/// The agent whose rows and jobs are another owner's to the fixture caller. The engine serves one
+/// tenant, so a foreign party is another agent under the deployment binding; a request claiming
+/// another tenant is refused at the claims binding and never reaches a row.
+pub const FOREIGN_AGENT: &str = "foreign-owner";
+
+/// [`redb_state`] with the fixture caller and [`FOREIGN_AGENT`] both ordinary agents granted read
+/// and write on [`GRAPH`]: a `System` caller sees every row, so row ownership only separates the
+/// two agents when neither is one.
+pub fn redb_state_with_foreign_owner(dir: &std::path::Path) -> super::test_support::SharedState {
+    use medulla_identity_core_types::acl::{
+        AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+    };
+    const ROLE: &str = "program-agent";
+    let mut isolation = super::common::current_isolation();
+    isolation.add_role(Role::new(ROLE));
+    for action in [RbacAction::Read, RbacAction::Write] {
+        isolation.add_grant(Grant {
+            role: ROLE.to_string(),
+            resource: ResourceSelector::Graph(GRAPH.to_string()),
+            action,
+            effect: GrantEffect::Allow,
+        });
+    }
+    for agent in [super::common::TEST_AGENT, FOREIGN_AGENT] {
+        isolation.register_agent(AgentIdentity {
+            agent_id: agent.to_string(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles: vec![ROLE.to_string()],
+        });
+    }
+    redb_state_with(dir, isolation)
+}
+
+fn redb_state_with(
+    dir: &std::path::Path,
+    isolation: medulla_isolation::isolation::IsolationLayer,
+) -> super::test_support::SharedState {
     let dir = dir.to_string_lossy().into_owned();
     let persistence: Arc<dyn PersistenceBackend> =
         Arc::new(RedbBackend::open(dir.clone(), 64).expect("open persistence"));
-    super::test_support::state_with(
-        SECRET,
-        super::common::current_isolation(),
-        Some(dir),
-        Some(persistence),
-    )
+    super::test_support::state_with(SECRET, isolation, Some(dir), Some(persistence))
 }
 
 fn submit_request(id: u64, request: &OptimizationRequest) -> Request {
@@ -343,7 +391,10 @@ fn submit_request_bytes(id: u64, request_msgpack: Vec<u8>) -> Request {
                 required_capabilities: Vec::new(),
                 max_attempts: 1,
                 backoff_ms: 0,
-                kind: JobKind::ProgramOptimize { request_msgpack },
+                kind: JobKind::ProgramOptimize {
+                    request_msgpack,
+                    agent: String::new(),
+                },
             }),
         },
     )
@@ -387,7 +438,7 @@ fn json_of(response: Response) -> serde_json::Value {
     assert!(
         response.error.is_none(),
         "dispatch failed: {:?}",
-        response.error
+        response.refusal_text()
     );
     match response.result {
         Some(ResultPayload::Json(value)) => value,
@@ -482,12 +533,22 @@ pub async fn node_properties(
     id: u64,
     node_id: &str,
 ) -> Option<serde_json::Value> {
+    node_properties_as(state, id, None, node_id).await
+}
+
+/// [`node_properties`] read as the agent `reader` (`None` is the fixture caller).
+pub async fn node_properties_as(
+    state: &super::test_support::SharedState,
+    id: u64,
+    reader: Option<&str>,
+    node_id: &str,
+) -> Option<serde_json::Value> {
     let response = Box::pin(super::test_support::dispatch(
         state,
-        super::test_support::request(
+        scoped_request(
             SECRET,
             id,
-            GRAPH,
+            reader,
             Method::GetNodeProperties {
                 node_id: node_id.to_string(),
             },
@@ -499,6 +560,7 @@ pub async fn node_properties(
         Some(ResultPayload::Raw(bytes)) => {
             rmp_serde::from_slice::<Option<serde_json::Value>>(bytes).expect("decode node")
         }
+        Some(ResultPayload::Json(value)) if !value.is_null() => Some(value.clone()),
         _ => None,
     }
 }
@@ -546,21 +608,19 @@ pub async fn evaluated_journey(state: &super::test_support::SharedState) -> Jour
     }
 }
 
-/// Read `job_id`'s status as a caller of another tenant.
+/// Read `job_id`'s status as [`FOREIGN_AGENT`], another owner under the same deployment.
 pub async fn foreign_status(
     state: &super::test_support::SharedState,
     id: u64,
     job_id: &str,
 ) -> Response {
-    let mut context = super::common::context_for(super::common::TEST_AGENT);
-    context.tenant = "tenant-foreign".to_string();
     Box::pin(super::test_support::dispatch(
         state,
-        super::common::signed_request_with_context(
+        super::common::signed_request_as(
             SECRET,
             id,
             GRAPH,
-            context,
+            FOREIGN_AGENT,
             Method::AnalyticsJob {
                 op: JobOp::Status {
                     job_id: job_id.to_string(),
@@ -577,6 +637,10 @@ pub async fn foreign_status(
 pub fn score_source_request(label: &str) -> OptimizationRequest {
     let mut request = program_request(label, Vec::new());
     request.corpus.examples.clear();
+    // A score row carries an observed output and no expected output, so the corpus built from
+    // scores trains the bootstrap optimizer, whose eligible examples are the successes with an
+    // observed output (the labeled optimizer needs an expected output a score never holds).
+    request.optimizer = OptimizerKind::BootstrapFewShot;
     request.score_source = Some(medulla_program::ScoreSource {
         graph: GRAPH.to_string(),
         skipped_without_run: 0,
@@ -584,23 +648,18 @@ pub fn score_source_request(label: &str) -> OptimizationRequest {
     request
 }
 
-fn scoped_request(state_secret: &str, id: u64, tenant: Option<&str>, method: Method) -> Request {
-    match tenant {
+fn scoped_request(state_secret: &str, id: u64, owner: Option<&str>, method: Method) -> Request {
+    match owner {
         None => super::test_support::request(state_secret, id, GRAPH, method),
-        Some(tenant) => {
-            let mut context = super::common::context_for(super::common::TEST_AGENT);
-            context.tenant = tenant.to_string();
-            super::common::signed_request_with_context(state_secret, id, GRAPH, context, method)
-        }
+        Some(agent) => super::common::signed_request_as(state_secret, id, GRAPH, agent, method),
     }
 }
 
-/// Write one node as the fixture caller (`tenant` `None`) or as a caller of
-/// another tenant.
+/// Write one node as the fixture caller (`owner` `None`) or as the agent `owner`.
 pub async fn put_node_as(
     state: &super::test_support::SharedState,
     id: u64,
-    tenant: Option<&str>,
+    owner: Option<&str>,
     node: &str,
     props: serde_json::Value,
 ) {
@@ -609,7 +668,7 @@ pub async fn put_node_as(
         scoped_request(
             SECRET,
             id,
-            tenant,
+            owner,
             Method::AddNode {
                 node_id: node.to_string(),
                 properties_msgpack: rmp_serde::to_vec_named(&props).expect("encode node"),
@@ -628,7 +687,7 @@ pub async fn put_node_as(
 pub async fn link_score_run_as(
     state: &super::test_support::SharedState,
     id: u64,
-    tenant: Option<&str>,
+    owner: Option<&str>,
     score: &str,
     run: &str,
 ) {
@@ -637,7 +696,7 @@ pub async fn link_score_run_as(
         scoped_request(
             SECRET,
             id,
-            tenant,
+            owner,
             Method::AddEdge {
                 source_id: score.to_string(),
                 target_id: run.to_string(),
@@ -662,31 +721,40 @@ pub async fn link_score_run_as(
 pub async fn seed_score(
     state: &super::test_support::SharedState,
     id: u64,
-    tenant: Option<&str>,
+    owner: Option<&str>,
     name: &str,
     value: f64,
     grader: &str,
     split: &str,
 ) {
     let run = format!("run-{name}");
+    // Another owner's rows carry that owner and stay private to it (row-level security reads the
+    // owner from the row itself).
+    let own = |mut props: serde_json::Value| {
+        if let Some(agent) = owner {
+            props["_owner"] = serde_json::json!(agent);
+            props["_visibility"] = serde_json::json!("private");
+        }
+        props
+    };
     put_node_as(
         state,
         id,
-        tenant,
+        owner,
         &run,
-        serde_json::json!({"type": "ExperimentRun"}),
+        own(serde_json::json!({"type": "ExperimentRun"})),
     )
     .await;
     put_node_as(
         state,
         id + 1,
-        tenant,
+        owner,
         name,
-        serde_json::json!({
+        own(serde_json::json!({
             "type": "Score", "value": value, "range_min": 1.0, "range_max": 5.0,
             "grader_kind": grader, "split": split,
-        }),
+        })),
     )
     .await;
-    link_score_run_as(state, id + 2, tenant, name, &run).await;
+    link_score_run_as(state, id + 2, owner, name, &run).await;
 }

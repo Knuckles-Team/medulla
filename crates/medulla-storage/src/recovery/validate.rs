@@ -8,6 +8,7 @@ use crate::physical::binding::{ledger_scope_key, ScopeBinding};
 use crate::physical::incarnation::{
     require_persisted_root, StoreIncarnation, STORAGE_KERNEL_SCHEMA_VERSION,
 };
+use crate::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
 use crate::physical::read_only::ReadOnlyStore;
 use crate::physical::root::{reject_prototype_names, PhysicalStore};
 use crate::tables::{
@@ -20,7 +21,9 @@ use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use medulla_protocol_types::{
     mutation_batch::MutationBatchRecord, mutation_batch::MutationBatchStatus,
 };
-use redb::{ReadTransaction, ReadableDatabase, ReadableTable, TableHandle};
+use redb::{ReadOnlyDatabase, ReadTransaction, ReadableDatabase, ReadableTable, TableHandle};
+use std::path::Path;
+use std::sync::Arc;
 
 use medulla_protocol_types::storage_wire::RecoveryStoreCounts;
 
@@ -64,6 +67,33 @@ pub fn validate_recovery_store_read_only(
         .map_err(|error| error.to_string())?;
     let authenticate = |sealed: &[u8], digest: &str| store.authenticate_private(sealed, digest);
     validate_recovery_content(store.incarnation(), &rtx, &authenticate)
+}
+
+/// Validate a backup bundle file by content, under the root it carries.
+///
+/// A bundle file is a copy: it may live on a different inode than the one its persisted root
+/// was stamped with (a bundle copied between directories or hosts is the ordinary case), so
+/// [`validate_recovery_store_read_only`]'s physical-root check refuses it by design. What a
+/// bundle must prove is that its bytes are self-consistent under the root they carry, which is
+/// exactly [`validate_recovery_content`] with that recorded root, as adoption does before it
+/// re-anchors the file (MEDULLA-DURABLE-KERNEL-R862.1). The file is opened read-only and is
+/// never written, so its bytes still match the manifest's digests afterwards.
+pub fn validate_bundle_file_read_only(
+    path: &Path,
+    private_integrity: Option<Arc<dyn PrivatePayloadIntegrity>>,
+) -> Result<RecoveryStoreCounts, String> {
+    let database = ReadOnlyDatabase::open(path).map_err(|error| error.to_string())?;
+    let rtx = database.begin_read().map_err(|error| error.to_string())?;
+    let recorded_root = {
+        let table = rtx
+            .open_table(STORE_ROOT)
+            .map_err(|error| error.to_string())?;
+        require_persisted_root(&table)?
+    };
+    let authenticate = |sealed: &[u8], digest: &str| {
+        authenticate_with(private_integrity.as_deref(), sealed, digest)
+    };
+    validate_recovery_content(&recorded_root, &rtx, &authenticate)
 }
 
 /// The one recovery-invariant content check, shared by every caller that can

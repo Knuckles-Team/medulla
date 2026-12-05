@@ -10,6 +10,7 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :aclBeforeRetrieval a owl:DatatypeProperty ;
     rdfs:domain :DocumentationPage ;
@@ -86,61 +87,64 @@
 :validUntil a owl:DatatypeProperty .
 
 <https://knuckles-team.github.io/ontology/documentation> a owl:Ontology ;
-    rdfs:label "Governed documentation projection ontology" ;
-    rdfs:comment "Metadata-only Markdown projection with source revision, digest, provenance, lifecycle and temporal state." .
+    owl:versionIRI <https://knuckles-team.github.io/ontology/documentation/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Governed documentation projection ontology"@en ;
+    rdfs:comment "Metadata-only Markdown projection with source revision, digest, provenance, lifecycle and temporal state."@en .
 
 :DocumentationEvidence a owl:Class ;
-    rdfs:label "Documentation provenance evidence" ;
-    rdfs:comment "Privacy-safe provenance for a documentation revision. It carries references and digests, never the Markdown body." ;
+    rdfs:label "Documentation provenance evidence"@en ;
+    rdfs:comment "Privacy-safe provenance for a documentation revision. It carries references and digests, never the Markdown body."@en ;
     rdfs:subClassOf prov:Entity .
 
 :DocumentationRevision a owl:Class ;
-    rdfs:label "Documentation revision" ;
-    rdfs:comment "One exact source revision and digest of a DocumentationPage." ;
+    rdfs:label "Documentation revision"@en ;
+    rdfs:comment "One exact source revision and digest of a DocumentationPage."@en ;
     rdfs:subClassOf prov:Entity .
 
 :DocumentationPage a owl:Class ;
-    rdfs:label "Governed documentation page" ;
-    rdfs:comment "A metadata-only projection of a repository-relative Markdown page. The authoring source remains authoritative." ;
+    rdfs:label "Governed documentation page"@en ;
+    rdfs:comment "A metadata-only projection of a repository-relative Markdown page. The authoring source remains authoritative."@en ;
     rdfs:subClassOf :Document .
 
 :documentationValidFrom a owl:DatatypeProperty ;
-    rdfs:label "validFrom (documentation)" ;
-    rdfs:comment "The documentation module's meaning of the shared kg:validFrom: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)." ;
+    rdfs:label "validFrom (documentation)"@en ;
+    rdfs:comment "The documentation module's meaning of the shared kg:validFrom: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)."@en ;
     rdfs:subPropertyOf :validFrom ;
     rdfs:range xsd:dateTime .
 
 :documentationValidUntil a owl:DatatypeProperty ;
-    rdfs:label "validUntil (documentation)" ;
-    rdfs:comment "The documentation module's meaning of the shared kg:validUntil: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)." ;
+    rdfs:label "validUntil (documentation)"@en ;
+    rdfs:comment "The documentation module's meaning of the shared kg:validUntil: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)."@en ;
     rdfs:subPropertyOf :validUntil ;
     rdfs:range xsd:dateTime .
 
 :WebSnapshot a owl:Class ;
-    rdfs:label "Web Snapshot" ;
-    rdfs:comment "A captured snapshot of one URL (an ArchiveBox capture); :sourceRef carries the URL." ;
+    rdfs:label "Web Snapshot"@en ;
+    rdfs:comment "A captured snapshot of one URL (an ArchiveBox capture); :sourceRef carries the URL."@en ;
     rdfs:subClassOf :Document .
 
 :ArchiveResult a owl:Class ;
-    rdfs:label "Archive Result" ;
-    rdfs:comment "One extractor outcome for a :WebSnapshot, named by :extractorName with a :resultStatus." ;
+    rdfs:label "Archive Result"@en ;
+    rdfs:comment "One extractor outcome for a :WebSnapshot, named by :extractorName with a :resultStatus."@en ;
     rdfs:subClassOf prov:Entity .
 
 :hasArchiveResult a owl:ObjectProperty ;
-    rdfs:label "has archive result" ;
-    rdfs:comment "Links a :WebSnapshot to the :ArchiveResult of one of its extractors." ;
+    rdfs:label "has archive result"@en ;
+    rdfs:comment "Links a :WebSnapshot to the :ArchiveResult of one of its extractors."@en ;
     rdfs:domain :WebSnapshot ;
     rdfs:range :ArchiveResult .
 
 :extractorName a owl:DatatypeProperty ;
-    rdfs:label "extractor name" ;
-    rdfs:comment "The extractor an ArchiveBox :ArchiveResult is the outcome of (pdf, webpage, youtube-dl, ...)." ;
+    rdfs:label "extractor name"@en ;
+    rdfs:comment "The extractor an ArchiveBox :ArchiveResult is the outcome of (pdf, webpage, youtube-dl, ...)."@en ;
     rdfs:domain :ArchiveResult ;
     rdfs:range xsd:string .
 
 :resultStatus a owl:DatatypeProperty ;
-    rdfs:label "result status" ;
-    rdfs:comment "The status string of an ArchiveBox :ArchiveResult (succeeded, failed, skipped)." ;
+    rdfs:label "result status"@en ;
+    rdfs:comment "The status string of an ArchiveBox :ArchiveResult (succeeded, failed, skipped)."@en ;
     rdfs:domain :ArchiveResult ;
     rdfs:range xsd:string .
 

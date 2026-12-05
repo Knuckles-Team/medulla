@@ -73,6 +73,7 @@ mod backend_backup;
 mod backend_effect_audit;
 mod backend_load;
 mod backend_object_root;
+mod backend_observer;
 mod backend_open;
 mod backend_routing;
 mod backend_shard_routes;

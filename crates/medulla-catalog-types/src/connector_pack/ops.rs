@@ -19,7 +19,7 @@ use super::catalog_authority::{
 use super::index::ConnectorPackIndex;
 use super::self_served_catalog::McpSelfServedCatalogAttestRequest;
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
-use medulla_types_contract::{contract::BoundedVec, contract::Digest256, contract::ResourceId};
+use medulla_types_contract::contract::{Digest256, ResourceId};
 
 /// The head a caller believes is current, for a compare-and-set import.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -117,7 +117,8 @@ pub struct ConnectorPackUnbindRequest {
 pub struct ConnectorPackRetireRequest {
     pub context: AgentLibraryMutationContext,
     pub connector: ResourceId,
-    pub uris: BoundedVec<String, { super::MAX_PACK_ENTRIES }>,
+    /// The URIs to retire as ordered pages (MEDULLA-TYPED-PACKS-R023.1).
+    pub uri_pages: Vec<super::PackUriPage>,
 }
 
 /// Re-project the current head into the graph.

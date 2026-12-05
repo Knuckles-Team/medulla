@@ -87,6 +87,62 @@ impl IsolationLayer {
         self.provision_unmanaged_tenant_access(&tenant_slug, creator_agent_id)
     }
 
+    /// Let `principal` read and write exactly `graph`, an internal graph the engine created on its
+    /// behalf whose name carries no tenant (MEDULLA-INGEST-WORKER-R002.14). A principal owned by the
+    /// identity store gets an ordinary store role; any other gets an exact-graph role of the
+    /// projected policy. Idempotent; the grant never covers another graph.
+    #[cfg(feature = "security")]
+    pub fn provision_exact_graph_access(
+        &mut self,
+        graph: &str,
+        principal: &str,
+    ) -> Result<(), String> {
+        if self.rbac.identity_store().manages(principal) {
+            let previous = (self.rbac.clone(), self.agents.clone());
+            self.rbac
+                .identity_store_mut()
+                .provision_exact_graph_access(principal, graph)
+                .map_err(|error| error.to_string())?;
+            self.project_identity_store();
+            if let Err(error) = self.persist_state() {
+                (self.rbac, self.agents) = previous;
+                return Err(error);
+            }
+            return Ok(());
+        }
+        let role = format!("graph-access:{graph}");
+        for action in [
+            medulla_identity_core_types::acl::RbacAction::Read,
+            medulla_identity_core_types::acl::RbacAction::Write,
+        ] {
+            let grant = medulla_identity_core_types::acl::Grant {
+                role: role.clone(),
+                resource: medulla_identity_core_types::acl::ResourceSelector::Graph(
+                    graph.to_string(),
+                ),
+                action,
+                effect: medulla_identity_core_types::acl::GrantEffect::Allow,
+            };
+            if !self.rbac.grants().contains(&grant) {
+                self.try_add_role(medulla_identity_core_types::acl::Role::new(role.clone()))?;
+                self.try_add_grant(grant)?;
+            }
+        }
+        let mut identity = self.agents.get(principal).cloned().unwrap_or_else(|| {
+            medulla_identity_core_types::acl::AgentIdentity {
+                agent_id: principal.to_string(),
+                role: medulla_identity_core_types::acl::AgentRole::Agent,
+                teams: Vec::new(),
+                roles: Vec::new(),
+            }
+        });
+        if !identity.roles.contains(&role) {
+            identity.roles.push(role);
+            self.try_register_agent(identity)?;
+        }
+        Ok(())
+    }
+
     /// Update the owning store and its projection in one rollback boundary.
     #[cfg(feature = "security")]
     fn provision_managed_tenant_access(

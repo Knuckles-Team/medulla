@@ -97,6 +97,13 @@ def _claim_empty_result() -> dict[str, object]:
         "max_attempts": None,
         "tenant_in_flight": 0,
         "changed_work_item_ids": [],
+        "capability_digest": None,
+        "catalog_digest": None,
+        "model_digest": None,
+        "policy_digest": None,
+        "delegator_id": None,
+        "selected_agent_id": None,
+        "delegation_id": None,
     }
 
 

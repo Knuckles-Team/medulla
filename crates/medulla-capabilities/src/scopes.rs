@@ -151,6 +151,9 @@ pub const SCOPES: &[ScopeEntry] = &[
     entry("domain:pack", Domain, "engine"),
     entry("edge:read", User, "engine"),
     entry("edge:write", User, "engine"),
+    // MEDULLA-IDENTITY-R023.16: the tenant observer event log; append is service-only.
+    entry("events:read", User, "engine"),
+    entry("events:write", ServiceOnly, "engine"),
     entry("explain:read", User, "engine"),
     entry("federation:admin", Admin, "engine"),
     entry("federation:read", User, "engine"),
@@ -239,6 +242,8 @@ pub const SCOPES: &[ScopeEntry] = &[
     // MEDULLA-OBSERVE-R010.1: the on-demand stack profile.
     entry("observe:profile", Admin, "engine"),
     entry("observe:read", Admin, "engine"),
+    // MEDULLA-INGEST-WORKER-R002.14: revise a proposed ontology.
+    entry("ontology:propose", User, "engine"),
     entry("ops:admin", Admin, "graph-os"),
     entry("ops:read", Admin, "graph-os"),
     entry("owl:read", User, "engine"),

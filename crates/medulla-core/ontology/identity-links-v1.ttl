@@ -1,0 +1,21 @@
+@prefix : <https://knuckles-team.github.io/ontology/core#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+# Identity merging is optional (MEDULLA-TYPED-PACKS-R820). The core modules declare `:aliasOf` as a
+# plain link between a secondary identifier and its authoritative resource and never entail
+# `owl:sameAs`. A tenant that wants alias links to merge identity imports this module through
+# `GraphSchema` `ImportOntology`; the default catalog does not attach it.
+
+<https://knuckles-team.github.io/ontology/identity-links> a owl:Ontology ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/identity-links/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Identity Links Ontology"@en ;
+    rdfs:comment "Optional identity-merging axiom: an alias link is an owl:sameAs link. Imported by a tenant that wants alias links to merge identity; never attached by default."@en .
+
+:aliasOf a owl:ObjectProperty ;
+    rdfs:label "alias of"@en ;
+    rdfs:comment "A secondary resource identifier is an alias of its authoritative resource. In this module the link entails owl:sameAs, so reasoning merges the two identities."@en ;
+    rdfs:subPropertyOf owl:sameAs .

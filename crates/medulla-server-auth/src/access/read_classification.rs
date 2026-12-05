@@ -71,6 +71,10 @@ pub(super) const RLS_ROUTED: &[&str] = &[
     "BatchL2Normalize",
     "BestTrajectory",
     "BetweennessCentrality",
+    // MEDULLA-DURABLE-KERNEL-R877.2: `export_bundle` reads every part of each graph from one
+    // snapshot of the caller's row-projected view (`projected_snapshot`), so a hidden node
+    // never enters a bundle.
+    "BundleExport",
     // `graph_ops::bus::roster` reads the core `terminal::try_handle` projected
     // through `read_authority.project_core` (graph_ops/terminal.rs).
     "BusRoster",
@@ -129,6 +133,9 @@ pub(super) const RLS_ROUTED: &[&str] = &[
     // `read_authority.node_visible` (graph_pipeline/source_reads.rs).
     "TranscriptRead",
     "QuarantineRead",
+    // MEDULLA-INGEST-WORKER-R921.7: the handler reads claims, atoms and documents only through
+    // `read_authority.node_visible` (graph_pipeline/ontology_modelling.rs).
+    "ExplainFact",
     "DegreeCentrality",
     "DegreeCentralityAll",
     "DiffAgainst",
@@ -146,6 +153,12 @@ pub(super) const RLS_ROUTED: &[&str] = &[
     "CodeContext",
     "BookmarkSemanticSearch",
     "BookmarkRelations",
+    // MEDULLA-MEDIA-VOCAB-R001.103, R001.104: the handlers read the records of the core
+    // `read_authority.project_core` projected.
+    "CodeExplanationRead",
+    "CodeExplanationNotes",
+    "DesignSkillSequenceRead",
+    "DesignArtifactRead",
     "CodeHealthSweep",
     // MEDULLA-FEDERATED-QUERY-R654.8: `handle_code_navigation` reads the code index of the core
     // `read_authority.project_core` projected.
@@ -412,6 +425,7 @@ pub(super) const REASON_OWNERSHIP_PLAN_ADMIN_GATED: &str =
     "GraphOwnershipPlan answers from the durable write ledger and creator of one graph's shard file (crates/medulla-store/src/redb_store/write_ledger.rs) and the identity store's ownership records, never from node or edge rows: it reads per-principal write counts, not graph content, so there is no per-node RLS to filter on; authority is the exact identity:admin scope";
 pub(super) const REASON_DELEGATION_RECORD_TENANT_SCOPED: &str =
     "GetDelegationRecord answers from the engine identity store's delegation table (crates/medulla-identity-core-types/src/identity/store/delegation.rs), a point read keyed by WorkItem id under the verified request tenant: another tenant's record resolves as absent. It is control-plane identity metadata, not one resolved graph's rows, so there is no per-node RLS to filter on; authority is the exact identity:read scope";
+pub(super) const REASON_OBSERVER_LOG_TENANT_SCOPED: &str = "ObserverList answers from the verified tenant's own observer log (crates/medulla-store/src/redb_store/observer_log.rs), a redb table keyed by the tenant's log scope that no other tenant's verified context can name, never from node or edge rows: there is no per-node RLS to filter on; authority is the verified tenant plus the exact events:read scope";
 pub(super) const REASON_TELEMETRY_TENANT_SCOPED: &str =
     "GetTelemetrySnapshot reads the in-process observability series store (crates/medulla-server-obs/src/obs/telemetry_snapshot.rs), never a GraphView/GraphCore: it keeps only series whose `medulla_tenant` label equals the verified request tenant and refuses a tenant argument that differs, so authority is the verified tenant plus the exact telemetry:read scope rather than per-node _owner/_visibility/_grants";
 pub(super) const REASON_IDENTITY_ACCESS_CHECK: &str =
@@ -471,6 +485,12 @@ pub(super) const REASON_SOLVE_PURE_COMPUTE: &str =
 // neither constructs a GraphView or row. The writes stay `GraphSchema` behind `security:admin`.
 pub(super) const REASON_GRAPH_SCHEMA_CONTROL_STATE: &str =
     "GraphSchemaList and GraphSchemaGet read the request graph's own attached schema sources (keys, origins, digests and stored documents) through the one disclosed-source accessor behind owl:read, never a GraphView/core.analysis_snapshot() row read; the writes stay GraphSchema behind security:admin and the RBAC admin capability";
+// MEDULLA-UNIFIED-DATA-PLANE-R794.1: the ICV violation log is the graph's own policy audit trail
+// (focus node, shape and message of each violation a `record` graph accepted), written by the
+// integrity guard and read behind `graph:read`; it is never a GraphView/core.analysis_snapshot()
+// row read.
+pub(super) const REASON_ICV_VIOLATION_LOG: &str =
+    "IcvViolations reads the request graph's violation log, the policy audit trail the integrity guard wrote in record mode, behind graph:read, never a GraphView/core.analysis_snapshot() row read";
 // EH-389: the class/property vocabulary the composed schema declares -- the
 // ontology's own terms and the key of the source declaring each, never graph
 // rows and never the source documents. Gated like every ontology read
@@ -649,6 +669,8 @@ pub(super) const NON_ROW_SCOPED: &[(&str, &str)] = &[
     // REASON_GRAPH_SCHEMA_CONTROL_STATE
     ("GraphSchemaList", REASON_GRAPH_SCHEMA_CONTROL_STATE),
     ("GraphSchemaGet", REASON_GRAPH_SCHEMA_CONTROL_STATE),
+    // REASON_ICV_VIOLATION_LOG
+    ("IcvViolations", REASON_ICV_VIOLATION_LOG),
     // REASON_GRAPH_SCHEMA_VOCABULARY
     ("GraphSchemaClasses", REASON_GRAPH_SCHEMA_VOCABULARY),
     // REASON_ONTOLOGY_SCHEMA_DOCUMENTS
@@ -667,6 +689,8 @@ pub(super) const NON_ROW_SCOPED: &[(&str, &str)] = &[
     ("Ping", REASON_SERVER_LIFECYCLE),
     // MEDULLA-DURABLE-KERNEL-R043.100.5: answers engine config only, no tenant row.
     ("GraphLiveLimits", REASON_SERVER_LIFECYCLE),
+    // MEDULLA-ORCH-VOCAB-R820.3: answers engine config only, no tenant row.
+    ("UsageLiveLimits", REASON_SERVER_LIFECYCLE),
     ("ResourceStatsPage", REASON_SERVER_LIFECYCLE),
     // REASON_AUDIT_CHAIN_ADMIN_GATED
     ("AuditVerify", REASON_AUDIT_CHAIN_ADMIN_GATED),
@@ -697,6 +721,7 @@ pub(super) const NON_ROW_SCOPED: &[(&str, &str)] = &[
     ("CheckAccess", REASON_IDENTITY_ACCESS_CHECK),
     ("CheckResourceAccess", REASON_RESOURCE_ACCESS_CHECK),
     ("GetTelemetrySnapshot", REASON_TELEMETRY_TENANT_SCOPED),
+    ("ObserverList", REASON_OBSERVER_LOG_TENANT_SCOPED),
     (
         "GetDelegationRecord",
         REASON_DELEGATION_RECORD_TENANT_SCOPED,

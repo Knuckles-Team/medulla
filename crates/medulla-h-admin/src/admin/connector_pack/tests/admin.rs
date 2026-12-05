@@ -1,6 +1,7 @@
 //! PB3 (ruling D7): the admin binding decides who may import, retirement is
 //! permanent, and the reconciler releases only what nothing holds.
 
+use medulla_catalog_types::connector_pack::paginate;
 use medulla_catalog_types::connector_pack::{
     ConnectorPackOp, ConnectorPackReconcileRequest, ConnectorPackRetireRequest,
     ConnectorPackUnbindRequest, PackBodyReconcileReport, PackImportResult, PackRetireResult,
@@ -9,7 +10,7 @@ use medulla_catalog_types::connector_pack::{
 #[cfg(feature = "redb")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_server_blob::blob::BlobStateExt;
-use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
+use medulla_types_contract::contract::{Digest256, ResourceId};
 use sha2::{Digest, Sha256};
 
 use super::{
@@ -156,13 +157,13 @@ async fn a_retired_entry_can_never_return() {
                     request: ConnectorPackRetireRequest {
                         context: context(key),
                         connector: ResourceId::new(CONNECTOR).unwrap(),
-                        uris: BoundedVec::new(vec![tools[2].uri.clone()]).unwrap(),
+                        uri_pages: paginate(vec![tools[2].uri.clone()]).unwrap(),
                     },
                 },
             )
             .await,
     );
-    assert_eq!(retired.retired.len(), 1);
+    assert_eq!(retired.retired_pages[0].entries.len(), 1);
     // A new release that serves the retired entry again (plus a new tool, so
     // it is not simply the unchanged head).
     let mut returning = tools.clone();
@@ -401,13 +402,13 @@ async fn bind_unbind_and_retire_require_admin_connector_pack_and_the_head_surviv
                     request: ConnectorPackRetireRequest {
                         context: context(&retire_key),
                         connector: ResourceId::new(connector).unwrap(),
-                        uris: BoundedVec::new(vec![tools[1].uri.clone()]).unwrap(),
+                        uri_pages: paginate(vec![tools[1].uri.clone()]).unwrap(),
                     },
                 },
             )
             .await,
     );
-    assert_eq!(retired.retired.len(), 1);
+    assert_eq!(retired.retired_pages[0].entries.len(), 1);
     let before = catalog_status(&served, connector).await;
     let mut returning = tools.clone();
     returning.push(tool(connector, "d", "A new tool."));
@@ -778,9 +779,9 @@ async fn a_rejected_import_mutates_nothing_in_the_catalog() {
             tool(connector, "z", "Tool z."),
         ],
     );
-    let mut entries: Vec<_> = index.entries.iter().cloned().collect();
+    let mut entries: Vec<_> = index.all_entries().cloned().collect();
     entries.reverse();
-    index.entries = BoundedVec::new(entries).unwrap();
+    index.set_entries(entries).unwrap();
     index.archive.blob_digest = served.upload(&archive).await;
     let key = "import:pack-admin-zero-mutation:unsorted";
     let rejected = served

@@ -232,6 +232,24 @@ knobs! {
     kvcache_min_worth: f64 = "kvcache.min_worth", F64(0.001), [0.0, 1000.0], "ms per byte per hit", Tunable;
     /// KV-cache demotion score weight of graph importance: score = recency + weight * importance.
     kvcache_importance_weight: f64 = "kvcache.importance_weight", F64(1.0), [0.0, 10.0], "ratio", Tunable;
+    /// KV-cache promotion: weight of the newest attention mass in each block's moving average.
+    kvcache_promote_ema_alpha: f64 = "kvcache.promote_ema_alpha", F64(0.5), [0.05, 1.0], "ratio", Tunable;
+    /// KV-cache promotion: a resident block keeps its place against a newcomer at this share of its average.
+    kvcache_promote_hysteresis: f64 = "kvcache.promote_hysteresis", F64(0.1), [0.0, 1.0], "ratio", Tunable;
+    /// KV-cache promotion: neighbours promoted beside each ranked block.
+    kvcache_promote_neighbor_radius: u64 = "kvcache.promote_neighbor_radius", U64(1), [0, 8], "blocks", Tunable;
+    /// KV-cache promotion: leading blocks always promoted.
+    kvcache_promote_sink_blocks: u64 = "kvcache.promote_sink_blocks", U64(1), [0, 8], "blocks", Tunable;
+    /// KV-cache promotion: trailing blocks always promoted.
+    kvcache_promote_recent_blocks: u64 = "kvcache.promote_recent_blocks", U64(2), [0, 64], "blocks", Tunable;
+    /// KV-cache promotion: most blocks one attention report may list.
+    kvcache_attention_report_max_blocks: u64 = "kvcache.attention_report_max_blocks", U64(65_536), [1, 1_048_576], "blocks", Tunable;
+    /// KV-cache promotion: most live attention sessions.
+    kvcache_attention_sessions_max: u64 = "kvcache.attention_sessions_max", U64(64), [1, 4_096], "sessions", Tunable;
+    /// KV-cache promotion: an attention session idle this long is dropped.
+    kvcache_attention_session_idle_ms: u64 = "kvcache.attention_session_idle_ms", U64(600_000), [1_000, 86_400_000], "ms", Tunable;
+    /// KV-cache promotion: host-memory bytes of renditions one session may hold.
+    kvcache_session_max_bytes: u64 = "kvcache.session_max_bytes", U64(103_079_215_104), [67_108_864, 1_099_511_627_776], "bytes", Tunable;
     /// KV-cache served-answer tier capacity.
     kvcache_answer_max_bytes: u64 = "kvcache.answer_max_bytes", U64(268_435_456), [1_048_576, 68_719_476_736], "bytes", Tunable;
     /// Discover neighbour expansion: neighbours kept per hop.
@@ -288,6 +306,8 @@ knobs! {
     lifecycle_release_scan_limit: u64 = "lifecycle.release_scan_limit", U64(100_000), [1, 10_000_000], "releases", Tunable;
     /// User tables: times an auto-commit UPDATE or DELETE retries after `TXN_CONFLICT` before `TXN_RETRY_EXHAUSTED` (MEDULLA-ENGINE-PARITY-R004.2).
     tables_occ_max_retries: u64 = "tables.occ_max_retries", U64(3), [0, 10], "retries", Tunable;
+    /// Most shared read projections the served SQL read path keeps resident, least recently used evicted first (MEDULLA-ENGINE-PARITY-R008.2).
+    sql_projection_cache_entries: u64 = "sql.projection_cache_entries", U64(32), [1, 4_096], "projections", Tunable;
     /// User tables: most deferred foreign keys one transaction may touch; a larger transaction refuses `DEFERRED_FK_PENDING_EXCEEDED` (MEDULLA-ENGINE-PARITY-R011.1).
     tables_deferred_fk_pending_max: u64 = "tables.deferred_fk_pending_max", U64(medulla_tables::DEFERRED_FK_PENDING_MAX_DEFAULT), [1, 10_000_000], "keys", Tunable;
     /// User tables: deepest chain of triggers one write may nest; a deeper chain refuses `TRIGGER_DEPTH` (MEDULLA-ENGINE-PARITY-R012.2).
@@ -406,9 +426,9 @@ knobs! {
     /// Embedding provider: resident cache bytes.
     embed_cache_bytes: u64 = "embed.cache_bytes", U64(67_108_864), [0, 4_294_967_296], "bytes", Tunable;
     /// Share of a promoted rule's named resolutions that must be human (MEDULLA-DECISION-ENGINE-R129.5).
-    rule_promotion_min_agreement: f64 = "rule_promotion.min_agreement", F64(0.8), [0.5, 1.0], "fraction", Fixed;
+    rule_promotion_min_agreement: f64 = "rule_promotion.min_agreement", F64(0.8), [0.5, 1.0], "fraction", Tunable;
     /// Fewest human resolutions a rule promotion needs (MEDULLA-DECISION-ENGINE-R129.5).
-    rule_promotion_min_overrides: u64 = "rule_promotion.min_overrides", U64(5), [1, 1_000], "resolutions", Fixed;
+    rule_promotion_min_overrides: u64 = "rule_promotion.min_overrides", U64(5), [1, 1_000], "resolutions", Tunable;
     /// Council agreement quorum.
     council_quorum_fraction: f64 = "council.quorum_fraction", F64(0.5), [0.5, 1.0], "fraction", Tunable;
     /// Edit concentration: shipped edits on one dimension inside the window that revert a new edit (MEDULLA-DECISION-ENGINE-R173.3); the default when a policy names none.
@@ -439,6 +459,8 @@ knobs! {
     topology_analogy_min: f64 = "topology.analogy_min", F64(0.6), [0.1, 1.0], "ratio", Tunable;
     /// How long the capacity leases a committed topology plan acquires live (MEDULLA-DECISION-ENGINE-R113.2.5).
     topology_lease_ttl_ms: u64 = "topology.lease_ttl_ms", U64(900_000), [1_000, 86_400_000], "ms", Tunable;
+    /// How long a served update's idempotency key answers with the first report (MEDULLA-CONTRACT-R072.1).
+    sparql_update_idempotency_retention_ms: u64 = "sparql_update.idempotency_retention_ms", U64(86_400_000), [60_000, 2_592_000_000], "ms", Tunable;
     /// How long a build-slot lease lives without a heartbeat before the sweeper expires it (MEDULLA-PLACEMENT-R786.4).
     capacity_build_slot_ttl_ms: u64 = "capacity.build_slot.ttl_ms", U64(60_000), [10_000, 600_000], "ms", Tunable;
     /// How long a build-slot lease waits in its cell's queue before the sweeper expires it (MEDULLA-PLACEMENT-R786.4).
@@ -465,6 +487,9 @@ knobs! {
     catalog_contract_break_report_max: u64 = "catalog.contract_break_report_max", U64(100), [10, 1_000], "items", Tunable;
     /// Most triples one catalog onboarding batch admits (MEDULLA-TYPED-PACKS-R106.2).
     catalog_onboard_batch_max_triples: u64 = "catalog.onboard_batch_max_triples", U64(50_000), [1_000, 500_000], "triples", Tunable;
+    /// Most triples one stored graph may hold when a `ShaclValidate` request names it as its data or
+    /// shapes graph; a larger graph refuses `RDF_BODY_TOO_LARGE` (MEDULLA-FEDERATED-QUERY-R753.1).
+    shacl_stored_graph_max_triples: u64 = "shacl.stored_graph_max_triples", U64(5_000_000), [1_000, 100_000_000], "triples", Tunable;
     /// Reputation minimum independent labels.
     reputation_min_support: u64 = "reputation.min_support", U64(10), [5, 1_000], "labels", Tunable;
     /// Fewest backbones a transfer estimate may declare (MEDULLA-DECISION-ENGINE-R059.1.2).
@@ -486,6 +511,14 @@ knobs! {
     memory_sync_max_revisions_per_doc: u64 = "memory_sync.max_revisions_per_doc", U64(64), [1, 4_096], "revisions", Tunable;
     /// Most bytes of memory snapshot content one tenant holds; a write over it is refused (MEDULLA-DURABLE-KERNEL-R085.7).
     memory_sync_capacity_bytes: u64 = "memory_sync.capacity_bytes", U64(1_073_741_824), [1_048_576, 1_099_511_627_776], "bytes", Tunable;
+    /// Most bytes one staged RDF chunk may hold (MEDULLA-FEDERATED-QUERY-R747.1).
+    rdf_stage_chunk_max_bytes: u64 = "rdf_stage.chunk_max_bytes", U64(33_554_432), [1_024, 268_435_456], "bytes", Tunable;
+    /// Most bytes one RDF stage may hold across its chunks (MEDULLA-FEDERATED-QUERY-R747.1).
+    rdf_stage_total_max_bytes: u64 = "rdf_stage.total_max_bytes", U64(2_147_483_648), [1_048_576, 17_179_869_184], "bytes", Tunable;
+    /// Seconds an open RDF stage lives before it expires and its bytes are deleted (MEDULLA-FEDERATED-QUERY-R747.1).
+    rdf_stage_ttl_secs: u64 = "rdf_stage.ttl_secs", U64(3_600), [60, 604_800], "seconds", Tunable;
+    /// Most triples one staged RDF commit may hold (MEDULLA-FEDERATED-QUERY-R747.2).
+    rdf_commit_max_triples: u64 = "rdf_commit.max_triples", U64(20_000_000), [1_000, 200_000_000], "triples", Tunable;
     /// Busy ratio at or above which a tokio worker, across two windows, is flagged spinning (MEDULLA-OBSERVE-R006.3).
     observe_worker_spin_busy_ratio: f64 = "observe.worker_spin_busy_ratio", F64(0.9), [0.5, 1.0], "ratio", Tunable;
     /// A lock held this long logs at WARN with its holder (MEDULLA-OBSERVE-R006.4).
@@ -562,6 +595,10 @@ knobs! {
     graph_live_frame_p95_ms: f64 = "graph_live.frame_p95_ms", F64(16.7), [1.0, 1_000.0], "ms", Tunable;
     /// Bound on a live-graph layout settling after a change, in milliseconds (MEDULLA-DURABLE-KERNEL-R043.100.5).
     graph_live_layout_settle_ms: f64 = "graph_live.layout_settle_ms", F64(2_000.0), [1.0, 60_000.0], "ms", Tunable;
+    /// 95th-percentile bound of one `RunMetrics` query, in milliseconds; 0 is unset and `UsageLiveLimits` refuses it (MEDULLA-ORCH-VOCAB-R820.3).
+    usage_query_p95_ms: f64 = "usage.query_p95_ms", F64(0.0), [0.0, 3_600_000.0], "ms", Tunable;
+    /// Size of the run-trace set the usage limit was measured under; 0 is unset and `UsageLiveLimits` refuses it (MEDULLA-ORCH-VOCAB-R820.3).
+    usage_dataset_rows: u64 = "usage.dataset_rows", U64(0), [0, 1_000_000_000_000], "rows", Tunable;
     /// Lowest risk tier (0 low, 1 medium, 2 high) a write-back proposal queues for approval at.
     writeback_queue_min_tier: u64 = "writeback.queue_min_tier", U64(2), [2, 2], "tier", Fixed;
     /// Most proposals one approval queue may hold (MEDULLA-DECISION-ENGINE-R615.3).
@@ -692,6 +729,8 @@ knobs! {
     federated_raw_scan_cost_per_kib: f64 = "federated.raw_scan_cost_per_kib", F64(1.0), [1.0, 100.0], "cost units per KiB", Tunable;
     /// Interactive query node budget.
     query_interactive_node_budget: u64 = "query.interactive_node_budget", U64(100_000), [1_000, 10_000_000], "nodes", Tunable;
+    /// Most distinct graphs one served SPARQL query may name across its dataset parameters and clauses (MEDULLA-FEDERATED-QUERY-R746.1).
+    sparql_dataset_max_graphs: u64 = "sparql.dataset_max_graphs", U64(16), [1, 64], "graphs", Tunable;
     /// Plan records kept per tenant by the plan record store; the oldest is dropped first (MEDULLA-FEDERATED-QUERY-R732.1).
     query_plan_records: u64 = "query.plan_records", U64(4_096), [256, 65_536], "records", Tunable;
     /// Fraction of the digest space of interactive plans that also run under a challenger planner revision in shadow (MEDULLA-FEDERATED-QUERY-R732.3).
@@ -781,10 +820,26 @@ knobs! {
     ingest_context_token_budget: u64 = "ingest.context_token_budget", U64(2_000), [100, 32_000], "words", Tunable;
     /// Ingest link minimum shared mentions.
     ingest_link_min_shared_mentions: u64 = "ingest.link_min_shared_mentions", U64(2), [1, 20], "count", Tunable;
+    /// Enqueue one extraction job per new chunk after a document commit, when the tenant holds an admitted ontology (MEDULLA-INGEST-WORKER-R921.4).
+    ingest_extract_on_ingest: bool = "ingest.extract_on_ingest", Bool(false), [false, true], "flag", Tunable;
+    /// Most shape-check rounds an `Ontology` facts batch runs before every candidate on a violating node is rejected (MEDULLA-INGEST-WORKER-R921.3).
+    ingest_admission_max_rounds: u64 = "ingest.admission_max_rounds", U64(4), [1, 16], "rounds", Tunable;
+    /// Search steps the consistency check of an `Ontology` facts batch may spend (MEDULLA-INGEST-WORKER-R921.3).
+    ingest_admission_reasoning_steps: u64 = "ingest.admission_reasoning_steps", U64(200_000), [10_000, 5_000_000], "steps", Tunable;
     /// Largest source a document reader accepts, and the base of its memory bound (MEDULLA-INGEST-WORKER-R700.2).
     ingest_reader_max_bytes: u64 = "ingest.reader_max_bytes", U64(67_108_864), [1_048_576, 268_435_456], "bytes", Tunable;
     /// Threads a document reader uses for independent page and sheet units (MEDULLA-INGEST-WORKER-R700.2).
     ingest_reader_parallelism: u64 = "ingest.reader_parallelism", U64(4), [1, 32], "threads", Tunable;
+    /// Window a structure-aware chunk packs up to (MEDULLA-INGEST-WORKER-R920.1).
+    ingest_chunk_max_bytes: u64 = "ingest.chunk_max_bytes", U64(1_200), [256, 16_384], "bytes", Tunable;
+    /// A cut paragraph tail under this size merges into the next chunk (MEDULLA-INGEST-WORKER-R920.1).
+    ingest_chunk_min_bytes: u64 = "ingest.chunk_min_bytes", U64(200), [0, 4_096], "bytes", Tunable;
+    /// Overlap between the cuts of one overlong paragraph (MEDULLA-INGEST-WORKER-R920.1).
+    ingest_chunk_overlap_bytes: u64 = "ingest.chunk_overlap_bytes", U64(150), [0, 2_048], "bytes", Tunable;
+    /// Data rows of one table chunk (MEDULLA-INGEST-WORKER-R920.1).
+    ingest_chunk_table_rows_max: u64 = "ingest.chunk_table_rows_max", U64(40), [1, 1_000], "rows", Tunable;
+    /// Largest list item, table row or code block kept whole; a larger one refuses the document (MEDULLA-INGEST-WORKER-R920.1).
+    ingest_chunk_hard_max_bytes: u64 = "ingest.chunk_hard_max_bytes", U64(16_384), [1_024, 65_536], "bytes", Tunable;
     /// Media blob size cap.
     media_max_blob_bytes: u64 = "media.max_blob_bytes", U64(33_554_432), [1_048_576, 268_435_456], "bytes", Tunable;
     /// Synthesis context budget.
@@ -823,6 +878,8 @@ knobs! {
     claim_pacing_foreground_refill_per_s: u32 = "claim_pacing.foreground_refill_per_s", U64(32), [1, 100_000], "tokens per second", Tunable;
     /// Read-audit queue depth: a full queue refuses the read (MEDULLA-IDENTITY-R610.5).
     identity_read_audit_queue_depth: u64 = "identity.read_audit_queue_depth", U64(4_096), [64, 65_536], "entries", Tunable;
+    /// Most records a graph's ICV violation log keeps; the oldest are dropped (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
+    icv_violation_log_max: u64 = "icv.violation_log_max", U64(10_000), [1, 1_000_000], "records", Tunable;
     /// Metric look-back of the tenant telemetry snapshot read (MEDULLA-ORCH-VOCAB-R804).
     telemetry_snapshot_window: u64 = "telemetry.snapshot_window", U64(300), [10, 86_400], "seconds", Tunable;
     /// Usage ledger batch size cap.
@@ -865,6 +922,10 @@ knobs! {
     entity_link_match_min: f64 = "entity_link.match_min", F64(0.95), [0.5, 1.0], "ratio", Tunable;
     /// Calibrated probability at or below which an entity pair is a NonMatch (MEDULLA-UNIFIED-DATA-PLANE-R030).
     entity_link_nonmatch_max: f64 = "entity_link.nonmatch_max", F64(0.05), [0.0, 0.5], "ratio", Tunable;
+    /// Nodes each candidate generator returns for one mention (MEDULLA-UNIFIED-DATA-PLANE-R030.5).
+    entity_link_candidate_k: u64 = "entity_link.candidate_k", U64(20), [1, 200], "nodes", Tunable;
+    /// Calibrated probability at or above which a mention links to a held node without a person (MEDULLA-UNIFIED-DATA-PLANE-R030.5).
+    entity_link_auto_link_min: f64 = "entity_link.auto_link_min", F64(0.98), [0.9, 1.0], "ratio", Tunable;
     /// Embedding cosine at or above which a name match plus the embedding proposes a merge (MEDULLA-UNIFIED-DATA-PLANE-R030.701).
     entity_link_embedding_min: f64 = "entity_link.embedding_min", F64(0.9), [0.5, 1.0], "cosine", Tunable;
     /// Relevance below which a context source is omitted as irrelevant (MEDULLA-DECISION-ENGINE-R029.2.1).
@@ -922,6 +983,10 @@ knobs! {
     foreign_sqlite_busy_timeout_ms: u64 = "foreign.sqlite.busy_timeout_ms", U64(1_000), [0, 60_000], "ms", Tunable;
     /// Watermark poll interval of an attached SQLite file (MEDULLA-UNIFIED-DATA-PLANE-R015.2.2.2).
     foreign_sqlite_poll_interval_ms: u64 = "foreign.sqlite.poll_interval_ms", U64(5_000), [100, 3_600_000], "ms", Tunable;
+    /// Most bytes all segments of one staged graph commit may hold together; a commit over it refuses `STAGED_COMMIT_TOO_LARGE` (MEDULLA-DURABLE-KERNEL-R879.1).
+    graph_staged_commit_max_bytes: u64 = "graph.staged_commit_max_bytes", U64(1_073_741_824), [67_108_864, 4_294_967_296], "bytes", Tunable;
+    /// Page cache each graph shard file holds in memory; a staged bulk commit's peak memory follows it, not the payload (MEDULLA-DURABLE-KERNEL-R879.6).
+    store_redb_cache_bytes: u64 = "store.redb_cache_bytes", U64(268_435_456), [1_048_576, 68_719_476_736], "bytes", Tunable;
     /// Table names one metastore listing page asks for (MEDULLA-UNIFIED-DATA-PLANE-R038.4.2.1).
     metastore_list_page_size: u64 = "metastore.list_page_size", U64(500), [1, 100_000], "tables", Tunable;
     /// Most partitions one metastore scan may read after pruning (MEDULLA-UNIFIED-DATA-PLANE-R038.4.2.1).
@@ -1133,6 +1198,7 @@ pub fn load_knobs(
         };
         let name = name.trim();
         if !ROOT_LIST_KEYS.contains(&name)
+            && !USAGE_TEXT_KEYS.contains(&name)
             && name != DEFAULT_INGEST_GRAPH_KEY
             && !KNOB_TABLE.iter().any(|spec| spec.name == name)
         {
@@ -1155,7 +1221,28 @@ pub fn load_knobs(
             error.to_string(),
         )
     })?;
+    // An `auto_link_min` below `match_min` would link a pair that is not a match
+    // (MEDULLA-UNIFIED-DATA-PLANE-R030.5).
+    resolution_knobs_from(&config).validate().map_err(|error| {
+        refusal(
+            ServerErrorCode::KnobInvalid,
+            "entity_link.auto_link_min",
+            error.to_string(),
+        )
+    })?;
     Ok(config)
+}
+
+/// The mention-resolution knobs of one config (MEDULLA-UNIFIED-DATA-PLANE-R030.5).
+pub fn resolution_knobs_from(
+    config: &KnobConfig,
+) -> medulla_index_types::entity_resolution::ResolutionKnobs {
+    medulla_index_types::entity_resolution::ResolutionKnobs {
+        candidate_k: config.entity_link_candidate_k,
+        auto_link_min: config.entity_link_auto_link_min,
+        match_min: config.entity_link_match_min,
+        nonmatch_max: config.entity_link_nonmatch_max,
+    }
 }
 
 /// The list-valued server config key naming the directories an attached SQLite file may
@@ -1216,6 +1303,68 @@ pub fn default_ingest_graph() -> &'static str {
     DEFAULT_INGEST_GRAPH
         .get()
         .map_or(DEFAULT_INGEST_GRAPH_FALLBACK, String::as_str)
+}
+
+/// The text-valued key naming the workload the usage limit was measured under
+/// (MEDULLA-ORCH-VOCAB-R820.3). There is no default: unset means unset.
+pub const USAGE_WORKLOAD_KEY: &str = "usage.workload";
+/// The text-valued key naming where the usage measurement starts and stops.
+pub const USAGE_BOUNDARY_KEY: &str = "usage.measurement_boundary";
+/// Every text-valued usage key, read beside the scalar table.
+pub const USAGE_TEXT_KEYS: [&str; 2] = [USAGE_WORKLOAD_KEY, USAGE_BOUNDARY_KEY];
+
+static USAGE_WORKLOAD: OnceLock<String> = OnceLock::new();
+static USAGE_BOUNDARY: OnceLock<String> = OnceLock::new();
+
+fn usage_text_slot(key: &str) -> Option<&'static OnceLock<String>> {
+    match key {
+        USAGE_WORKLOAD_KEY => Some(&USAGE_WORKLOAD),
+        USAGE_BOUNDARY_KEY => Some(&USAGE_BOUNDARY),
+        _ => None,
+    }
+}
+
+/// Read the usage text `key` (one of [`USAGE_TEXT_KEYS`]): the last `--knob`, else its
+/// environment name, else `None`. A value over 256 bytes or holding a control character
+/// refuses startup with `KNOB_INVALID`.
+pub fn load_usage_text(
+    key: &str,
+    args: &[String],
+    env: impl Fn(&str) -> Option<String>,
+) -> Result<Option<String>, KnobRefusal> {
+    let from_cli = args.iter().rev().find_map(|arg| {
+        let (name, value) = arg.split_once('=')?;
+        (name.trim() == key).then(|| value.trim().to_string())
+    });
+    let Some(raw) = from_cli.or_else(|| env(&root_list_env_name(key))) else {
+        return Ok(None);
+    };
+    let raw = raw.trim().to_string();
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    if raw.len() > 256 || raw.chars().any(char::is_control) {
+        return Err(refusal(
+            ServerErrorCode::KnobInvalid,
+            key,
+            "value must be 1 to 256 bytes with no control character".to_string(),
+        ));
+    }
+    Ok(Some(raw))
+}
+
+/// Hand the startup-loaded usage text of `key` to the handler; the first install wins.
+pub fn install_usage_text(key: &str, value: String) {
+    if let Some(slot) = usage_text_slot(key) {
+        let _ = slot.set(value);
+    }
+}
+
+/// The configured usage text of `key`, or `None` while it is unset.
+pub fn usage_text(key: &str) -> Option<&'static str> {
+    usage_text_slot(key)
+        .and_then(OnceLock::get)
+        .map(String::as_str)
 }
 
 /// Every list-valued path key, read beside the scalar table.
@@ -1761,5 +1910,129 @@ mod root_list_tests {
     fn an_unknown_root_list_key_has_no_roots() {
         install_allowed_roots("foreign.other.allowed_roots", vec!["/x".into()]);
         assert!(allowed_roots("foreign.other.allowed_roots").is_empty());
+    }
+}
+
+#[cfg(test)]
+mod promotion_knob_tests {
+    use super::*;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R083.9.5
+    #[test]
+    fn promotion_knobs_have_defaults_and_bounds() {
+        // name, default, minimum, maximum, unit: the rows of contracts/knob-table.md.
+        let expect: [(&str, KnobValue, KnobValue, KnobValue, &str); 9] = [
+            (
+                "kvcache.promote_ema_alpha",
+                KnobValue::F64(0.5),
+                KnobValue::F64(0.05),
+                KnobValue::F64(1.0),
+                "ratio",
+            ),
+            (
+                "kvcache.promote_hysteresis",
+                KnobValue::F64(0.1),
+                KnobValue::F64(0.0),
+                KnobValue::F64(1.0),
+                "ratio",
+            ),
+            (
+                "kvcache.promote_neighbor_radius",
+                KnobValue::U64(1),
+                KnobValue::U64(0),
+                KnobValue::U64(8),
+                "blocks",
+            ),
+            (
+                "kvcache.promote_sink_blocks",
+                KnobValue::U64(1),
+                KnobValue::U64(0),
+                KnobValue::U64(8),
+                "blocks",
+            ),
+            (
+                "kvcache.promote_recent_blocks",
+                KnobValue::U64(2),
+                KnobValue::U64(0),
+                KnobValue::U64(64),
+                "blocks",
+            ),
+            (
+                "kvcache.attention_report_max_blocks",
+                KnobValue::U64(65_536),
+                KnobValue::U64(1),
+                KnobValue::U64(1_048_576),
+                "blocks",
+            ),
+            (
+                "kvcache.attention_sessions_max",
+                KnobValue::U64(64),
+                KnobValue::U64(1),
+                KnobValue::U64(4_096),
+                "sessions",
+            ),
+            (
+                "kvcache.attention_session_idle_ms",
+                KnobValue::U64(600_000),
+                KnobValue::U64(1_000),
+                KnobValue::U64(86_400_000),
+                "ms",
+            ),
+            (
+                "kvcache.session_max_bytes",
+                KnobValue::U64(103_079_215_104),
+                KnobValue::U64(67_108_864),
+                KnobValue::U64(1_099_511_627_776),
+                "bytes",
+            ),
+        ];
+        for (name, default, min, max, unit) in expect {
+            let spec = KNOB_TABLE
+                .iter()
+                .find(|spec| spec.name == name)
+                .unwrap_or_else(|| panic!("{name} is not a row of the knob table"));
+            assert_eq!(spec.default, default, "{name} default");
+            assert_eq!(spec.min, min, "{name} minimum");
+            assert_eq!(spec.max, max, "{name} maximum");
+            assert_eq!(spec.unit, unit, "{name} unit");
+            assert_eq!(spec.class, KnobClass::Tunable, "{name} class");
+        }
+        // An out-of-range value refuses startup, and the defaults load unchanged.
+        let refused = resolve_all(
+            &[("kvcache.promote_ema_alpha".to_string(), "0.01".to_string())],
+            &|_| None,
+        );
+        assert!(refused.is_err());
+        let loaded = resolve_all(&[], &|_| None).unwrap();
+        assert_eq!(loaded.kvcache_promote_sink_blocks, 1);
+        assert_eq!(loaded.kvcache_session_max_bytes, 103_079_215_104);
+    }
+}
+
+#[cfg(test)]
+mod entity_link_knob_tests {
+    use super::*;
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R030.5
+    #[test]
+    fn resolution_knobs_default_and_refuse_a_disordered_pair() {
+        let none = |_: &str| None;
+        let loaded = load_knobs(&[], none).unwrap();
+        assert_eq!(loaded.entity_link_candidate_k, 20);
+        assert_eq!(loaded.entity_link_auto_link_min, 0.98);
+        assert_eq!(resolution_knobs_from(&loaded).validate(), Ok(()));
+        for (name, bad) in [
+            ("entity_link.candidate_k", "201"),
+            ("entity_link.auto_link_min", "0.89"),
+        ] {
+            let refusal = load_knobs(&[format!("{name}={bad}")], none).unwrap_err();
+            assert_eq!(refusal.code, ServerErrorCode::KnobOutOfRange);
+            assert_eq!(refusal.knob, name);
+        }
+        // Valid alone, refused together: an auto-link below the match threshold.
+        let args = vec!["entity_link.auto_link_min=0.92".to_string()];
+        let refusal = load_knobs(&args, none).unwrap_err();
+        assert_eq!(refusal.code, ServerErrorCode::KnobInvalid);
+        assert_eq!(refusal.knob, "entity_link.auto_link_min");
     }
 }

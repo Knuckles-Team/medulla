@@ -567,6 +567,7 @@ class CapacityResourceClass(str, Enum):
     CPU = "cpu"
     BROKER = "broker"
     MEMORY = "memory"
+    BUILD_SLOT = "build_slot"
 
 
 class CapacityScope(BaseModel):
@@ -1074,6 +1075,9 @@ class LeasePriority(str, Enum):
     ORCHESTRATION = "orchestration"
     HYDRATION = "hydration"
     BACKGROUND_INGESTION = "background_ingestion"
+    LAND_GATE = "land_gate"
+    TRAIN = "train"
+    LANE = "lane"
 
 
 class LevelValue(BaseModel):

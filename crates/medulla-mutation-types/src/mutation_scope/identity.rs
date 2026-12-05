@@ -38,7 +38,9 @@ impl ScopeTenantId {
     }
 }
 
-/// Validated graph or native-resource name with no filesystem semantics.
+/// Validated graph or native-resource name with no filesystem semantics. An absolute IRI is a
+/// legal name (MEDULLA-FEDERATED-QUERY-R750): its `/` separates IRI path segments, not
+/// directories, and the engine compares the name as the exact string.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(transparent)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
@@ -47,7 +49,11 @@ pub struct LogicalName(String);
 impl LogicalName {
     pub fn new(value: impl Into<String>) -> Result<Self, String> {
         let value = value.into();
-        validate_identifier(&value, MAX_LOGICAL_NAME_BYTES, "mutation logical name")?;
+        if is_absolute_iri(&value) {
+            validate_iri_name(&value, MAX_LOGICAL_NAME_BYTES, "mutation logical name")?;
+        } else {
+            validate_identifier(&value, MAX_LOGICAL_NAME_BYTES, "mutation logical name")?;
+        }
         Ok(Self(value))
     }
 
@@ -318,6 +324,34 @@ impl<'de> Deserialize<'de> for MutationScopeIdentity {
     }
 }
 
+/// Whether `value` is an absolute IRI of a non-filesystem scheme: `scheme:` followed by a
+/// hierarchical part (`//authority/path`) or an opaque one (`urn:x:y`). The `file` scheme is
+/// a filesystem path in IRI clothing, so it stays a refused name.
+fn is_absolute_iri(value: &str) -> bool {
+    let Some((scheme, rest)) = value.split_once(':') else {
+        return false;
+    };
+    let mut chars = scheme.chars();
+    let scheme_ok = chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && scheme.len() >= 2
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+    scheme_ok && !rest.is_empty() && !scheme.eq_ignore_ascii_case("file")
+}
+
+/// An IRI name keeps `/`, `#` and percent-encoding exactly as written. It still refuses
+/// backslashes and dot segments, like every other logical name. `@` is legal IRI userinfo.
+fn validate_iri_name(value: &str, max_bytes: usize, label: &str) -> Result<(), String> {
+    validate_opaque(value, max_bytes, label)?;
+    if value.contains('\\')
+        || value
+            .split('/')
+            .any(|segment| matches!(segment, "." | ".."))
+    {
+        return Err(format!("{label} must not contain path semantics"));
+    }
+    Ok(())
+}
+
 fn validate_identifier(value: &str, max_bytes: usize, label: &str) -> Result<(), String> {
     validate_opaque(value, max_bytes, label)?;
     if matches!(value, "." | "..") || value.contains('/') || value.contains('\\') {
@@ -331,7 +365,8 @@ fn validate_identifier(value: &str, max_bytes: usize, label: &str) -> Result<(),
     // filesystem form the scan looked for (`/home/`, `/users/`, `/mnt/`, `file://`)
     // contains a `/` -- so an address-shaped value is the one case left to close here.
     // Enforcing it at the constructor covers every persisted identity, not just the
-    // ones that happen to travel inside a ChangeEnvelope.
+    // ones that happen to travel inside a ChangeEnvelope. An absolute-IRI graph name is
+    // checked by `validate_iri_name`, where `@` is legal userinfo (MEDULLA-FEDERATED-QUERY-R750).
     if value.contains('@') {
         return Err(format!(
             "{label} must not contain address-shaped text (persistence privacy policy)"
@@ -395,4 +430,37 @@ fn update_lp32(hasher: &mut Sha256, value: &[u8]) {
     let length = u32::try_from(value.len()).expect("validated mutation identity field fits LP32");
     hasher.update(length.to_be_bytes());
     hasher.update(value);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // spec: MEDULLA-FEDERATED-QUERY-R750
+    #[test]
+    fn an_absolute_iri_is_a_graph_name_and_a_path_is_not() {
+        for name in [
+            "https://example.test/g#frag%20one",
+            "https://example.test/h?x=1&y=%2F#part",
+            "https://user@example.test/g#a@b",
+            "urn:example:graph:one",
+            "__commons__",
+            "plain-graph",
+        ] {
+            let accepted = LogicalName::new(name).expect(name);
+            assert_eq!(accepted.as_str(), name, "a name is kept byte for byte");
+        }
+        for name in [
+            "/home/user/graph",
+            "relative/dir",
+            "file:///etc/passwd",
+            "https://example.test/../up",
+            "https://example.test/./here",
+            "https://example.test\\path",
+            "../etc/passwd",
+            "..",
+        ] {
+            assert!(LogicalName::new(name).is_err(), "{name} must refuse");
+        }
+    }
 }

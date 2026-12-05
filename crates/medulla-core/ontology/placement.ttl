@@ -10,55 +10,59 @@
 @prefix owl:       <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs:      <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd:       <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 <https://knuckles-team.github.io/ontology/placement> a owl:Ontology ;
-    rdfs:label "Placement" ;
-    rdfs:comment "Deployment targets and the placement facts each target declares." .
+    owl:versionIRI <https://knuckles-team.github.io/ontology/placement/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Placement"@en ;
+    rdfs:comment "Deployment targets and the placement facts each target declares."@en .
 
 # --- Facts ------------------------------------------------------------------
 
 placement:supportsHa a owl:DatatypeProperty ;
     rdfs:domain placement:Target ;
     rdfs:range xsd:boolean ;
-    rdfs:comment "Whether this target supports high-availability deployments; exactly one value per target." .
+    rdfs:comment "Whether this target supports high-availability deployments; exactly one value per target."@en .
 placement:supportsVolumes a owl:DatatypeProperty ;
     rdfs:domain placement:Target ;
     rdfs:range xsd:boolean ;
-    rdfs:comment "Whether this target supports persistent volumes; exactly one value per target." .
+    rdfs:comment "Whether this target supports persistent volumes; exactly one value per target."@en .
 placement:maxReplicas a owl:DatatypeProperty ;
     rdfs:domain placement:Target ;
     rdfs:range xsd:nonNegativeInteger ;
-    rdfs:comment "The most replicas this target accepts; exactly one value per target." .
+    rdfs:comment "The most replicas this target accepts; exactly one value per target."@en .
 placement:relativeCost a owl:DatatypeProperty ;
     rdfs:domain placement:Target ;
     rdfs:range xsd:nonNegativeInteger ;
-    rdfs:comment "The target's relative cost, compared across candidates; exactly one value per target." .
+    rdfs:comment "The target's relative cost, compared across candidates; exactly one value per target."@en .
 
 placement:cpuMillis a owl:DatatypeProperty ;
     rdfs:domain placement:Host ;
     rdfs:range xsd:nonNegativeInteger ;
-    rdfs:comment "The CPU budget of this host in millicores; exactly one value per host." .
+    rdfs:comment "The CPU budget of this host in millicores; exactly one value per host."@en .
 placement:memoryBytes a owl:DatatypeProperty ;
     rdfs:domain placement:Host ;
     rdfs:range xsd:nonNegativeInteger ;
-    rdfs:comment "The memory budget of this host in bytes; exactly one value per host." .
+    rdfs:comment "The memory budget of this host in bytes; exactly one value per host."@en .
 placement:storageBytes a owl:DatatypeProperty ;
     rdfs:domain placement:Host ;
     rdfs:range xsd:nonNegativeInteger ;
-    rdfs:comment "The storage budget of this host in bytes; exactly one value per host." .
+    rdfs:comment "The storage budget of this host in bytes; exactly one value per host."@en .
 placement:capabilities a owl:DatatypeProperty ;
     rdfs:domain placement:Host ;
     rdfs:range xsd:string ;
-    rdfs:comment "The heavy capabilities this host declares: gpu, quantum_simulation, large_memory, backtest, video_transcode; an array on the host node." .
+    rdfs:comment "The heavy capabilities this host declares: gpu, quantum_simulation, large_memory, backtest, video_transcode; an array on the host node."@en .
 
 # --- Targets ----------------------------------------------------------------
 
 placement:Target a owl:Class ;
     rdfs:subClassOf kg:DomainEntity ;
-    rdfs:comment "One deployment target with its declared placement facts." .
+    rdfs:comment "One deployment target with its declared placement facts."@en .
 
 # --- Hosts ------------------------------------------------------------------
 
 placement:Host a owl:Class ;
     rdfs:subClassOf kg:DomainEntity, kg:Machine ;
-    rdfs:comment "One host with its declared resource budget and heavy capabilities (MEDULLA-PLACEMENT-R700.3)." .
+    rdfs:comment "One host with its declared resource budget and heavy capabilities (MEDULLA-PLACEMENT-R700.3)."@en .

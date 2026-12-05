@@ -1,0 +1,10 @@
+# Hand-curated: the retired ontology document IRIs each bundled module replaced
+# (MEDULLA-TYPED-PACKS-R818). The lineage generator writes each as `dcterms:replaces` into the
+# built catalog output. A module that replaced no earlier IRI has no entry.
+
+[replaces]
+"https://knuckles-team.github.io/ontology/infrastructure" = [
+  "http://agent-utilities.dev/ontology",
+  "https://agent-utilities.dev/ontology",
+]
+"https://knuckles-team.github.io/ontology/core" = ["http://knuckles.team/kg"]

@@ -49,6 +49,7 @@ pub struct InternalGraphCommitRequest<'a> {
     pub(crate) result: &'a ResultPayload,
     attempt_nonce: Option<Nonce>,
     strict_promotion: bool,
+    expected_source_version: Option<u64>,
 }
 
 impl<'a> InternalGraphCommitRequest<'a> {
@@ -73,7 +74,16 @@ impl<'a> InternalGraphCommitRequest<'a> {
             attempt_nonce: None,
             strict_promotion: false,
             tenant: None,
+            expected_source_version: None,
         }
+    }
+
+    /// Commit only when the graph is still at `version`, the version the write-set was planned
+    /// on. Checked under the same per-graph lane as the commit, so a concurrent writer cannot
+    /// slip between the check and the write (MEDULLA-FEDERATED-QUERY-R749.1).
+    pub fn with_expected_source_version(mut self, version: Option<u64>) -> Self {
+        self.expected_source_version = version;
+        self
     }
 
     pub fn with_attempt_nonce(mut self, attempt_nonce: Option<Nonce>) -> Self {
@@ -107,6 +117,7 @@ struct InternalGraphCommit<'a> {
     result: &'a ResultPayload,
     attempt_nonce: Option<Nonce>,
     strict_promotion: bool,
+    expected_source_version: Option<u64>,
     graph_fname: String,
 }
 
@@ -163,6 +174,7 @@ pub(super) async fn commit_internal_graph_methods_with_nonce_mode(
         result: request.result,
         attempt_nonce: request.attempt_nonce,
         strict_promotion: request.strict_promotion,
+        expected_source_version: request.expected_source_version,
         graph_fname,
     };
     match record {
@@ -332,6 +344,7 @@ async fn commit_fresh_internal_graph(
         result,
         attempt_nonce,
         strict_promotion,
+        expected_source_version,
         graph_fname,
     } = input;
     let (base_snapshot, source_version) = match persistence
@@ -344,6 +357,16 @@ async fn commit_fresh_internal_graph(
             authoritative_graph_version(persistence, &graph_fname, core).await?,
         ),
     };
+    if let Some(expected) = expected_source_version {
+        // The planner records the scope's mutation version, so that is the version compared;
+        // the snapshot's own counter is a different sequence.
+        let current = authoritative_graph_version(persistence, &graph_fname, core).await?;
+        if expected != current {
+            return Err(format!(
+                "SPARQL_UPDATE_BASE_STALE: graph '{graph}' was planned at version {expected} and is now at {current}"
+            ));
+        }
+    }
     let (row_delta, descriptor, methods, state_msgpack) =
         stage_internal_graph(base_snapshot, source_version, methods, strict_promotion)?;
     commit_prepared_internal_graph(PreparedInternalGraphCommit {
@@ -619,6 +642,379 @@ pub(super) fn apply_projectable_method(core: &GraphCore, method: &Method) -> Res
     }
 }
 
+/// An ordered, re-openable set of staged segments, each one an encoded
+/// [`medulla_kernel::graph_delta::GraphRowDelta`] of at most `MAX_MUTATION_WRITE_BYTES`
+/// (MEDULLA-DURABLE-KERNEL-R879.3). Every [`Self::open`] yields a fresh reader over the same
+/// segments in the same order, so the digest pass and the commit pass each read them once.
+pub trait StagedSegmentSet: Send + Sync {
+    fn open(&self) -> Result<Box<dyn medulla_kernel::graph_delta::StagedDeltaSource>, String>;
+}
+
+/// One staged graph commit (MEDULLA-DURABLE-KERNEL-R879.3). The staged operations are the
+/// segments of `segments`; with `replace` the stored rows are removed first, in the same
+/// transaction, so the result is exactly the staged graph.
+pub struct StagedGraphCommitRequest<'a> {
+    pub persistence: Option<&'a Arc<dyn PersistenceBackend>>,
+    /// The serving state: the commit evicts the graph's resident core itself, so a read after
+    /// it materializes the committed rows and no caller can leave a stale core behind.
+    pub state: &'a Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
+    pub origin: super::CommitOrigin<'a>,
+    pub graph: &'a str,
+    pub tenant: Option<&'a str>,
+    pub batch_id: &'a str,
+    pub result: &'a ResultPayload,
+    pub segments: &'a dyn StagedSegmentSet,
+    pub replace: bool,
+    /// True in a deployment with a Raft group or a placement catalog.
+    pub clustered: bool,
+    /// The knob `graph.staged_commit_max_bytes`.
+    pub max_total_bytes: u64,
+}
+
+/// Stored nodes read per page of the base read, and so the most base rows resident at once.
+pub const STAGED_BASE_PAGE_ROWS: usize = 4096;
+
+fn staged_refusal(code: medulla_types::contract::ServerErrorCode, detail: &str) -> String {
+    format!("{}: {detail}", code.as_str())
+}
+
+/// Removal segments spilled to one temporary file, in order, each a length-prefixed frame.
+struct RemovalSpill {
+    path: std::path::PathBuf,
+}
+
+impl Drop for RemovalSpill {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+struct RemovalReader {
+    file: std::io::BufReader<std::fs::File>,
+}
+
+impl medulla_kernel::graph_delta::StagedDeltaSource for RemovalReader {
+    fn next_segment(&mut self) -> Result<Option<Vec<u8>>, String> {
+        use std::io::Read;
+        let mut length = [0_u8; 8];
+        match self.file.read_exact(&mut length) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(None),
+            Err(error) => return Err(error.to_string()),
+        }
+        let mut frame = vec![0_u8; u64::from_le_bytes(length) as usize];
+        self.file
+            .read_exact(&mut frame)
+            .map_err(|error| error.to_string())?;
+        Ok(Some(frame))
+    }
+
+    fn max_total_bytes(&self) -> u64 {
+        u64::MAX
+    }
+}
+
+/// The removal segments, then the staged segments, as the one source of the commit.
+struct ChainedSource {
+    removals: Option<RemovalReader>,
+    staged: Box<dyn medulla_kernel::graph_delta::StagedDeltaSource>,
+    max_total_bytes: u64,
+}
+
+impl medulla_kernel::graph_delta::StagedDeltaSource for ChainedSource {
+    fn next_segment(&mut self) -> Result<Option<Vec<u8>>, String> {
+        if let Some(removals) = self.removals.as_mut() {
+            if let Some(segment) = removals.next_segment()? {
+                return Ok(Some(segment));
+            }
+            self.removals = None;
+        }
+        self.staged.next_segment()
+    }
+
+    fn max_total_bytes(&self) -> u64 {
+        self.max_total_bytes
+    }
+}
+
+/// A source with no segments: a replay answers the stored commit without reading any.
+struct NoSegments;
+
+impl medulla_kernel::graph_delta::StagedDeltaSource for NoSegments {
+    fn next_segment(&mut self) -> Result<Option<Vec<u8>>, String> {
+        Ok(None)
+    }
+
+    fn max_total_bytes(&self) -> u64 {
+        0
+    }
+}
+
+fn removal_segment(node_ids: &[String]) -> Result<Vec<u8>, String> {
+    let before = {
+        let mut snapshot = GraphCore::new().snapshot();
+        for node_id in node_ids {
+            snapshot
+                .nodes
+                .push((node_id.clone(), std::sync::Arc::new(Vec::new())));
+        }
+        snapshot
+    };
+    medulla_kernel::graph_delta::GraphRowDelta::between(&before, &GraphCore::new().snapshot())?
+        .to_msgpack()
+}
+
+/// Read the stored graph one page at a time and write the removal of each page's nodes to the
+/// spill, adding every segment to the running digest. Removing a node removes its edges, so
+/// no edge is read into a removal. Never more than one page of ids is resident.
+async fn spill_base_removals(
+    persistence: &Arc<dyn PersistenceBackend>,
+    staging: &std::path::Path,
+    graph_fname: &str,
+    digest: &mut medulla_kernel::graph_delta::SegmentDigest,
+    batch_id: &str,
+    max_total_bytes: u64,
+) -> Result<Option<RemovalSpill>, String> {
+    use std::io::Write;
+    std::fs::create_dir_all(staging).map_err(|error| error.to_string())?;
+    let path = staging.join(format!(
+        "removal-{}.spill",
+        hex::encode(Sha256::digest(batch_id.as_bytes()))
+    ));
+    let spill = RemovalSpill { path };
+    let mut file = std::io::BufWriter::new(
+        std::fs::File::create(&spill.path).map_err(|error| error.to_string())?,
+    );
+    let mut cursor: Option<medulla_core::registry::MaterializeCursor> = None;
+    let mut wrote = false;
+    loop {
+        let backend = Arc::clone(persistence);
+        let name = graph_fname.to_string();
+        let resume = cursor.clone();
+        let page = tokio::task::spawn_blocking(move || {
+            backend.read_graph_material_page_blocking(&name, resume, STAGED_BASE_PAGE_ROWS)
+        })
+        .await
+        .map_err(|error| error.to_string())??;
+        let Some(page) = page else { break };
+        let ids: Vec<String> = page.nodes.into_iter().map(|(id, _)| id).collect();
+        if !ids.is_empty() {
+            let segment = removal_segment(&ids)?;
+            digest.push(&segment)?;
+            if digest.bytes() > max_total_bytes {
+                return Err(staged_refusal(
+                    medulla_types::contract::ServerErrorCode::StagedCommitTooLarge,
+                    "the stored graph removal alone passes the staged commit limit",
+                ));
+            }
+            file.write_all(&(segment.len() as u64).to_le_bytes())
+                .and_then(|()| file.write_all(&segment))
+                .map_err(|error| error.to_string())?;
+            wrote = true;
+        }
+        cursor = page.next_cursor;
+        if cursor.is_none() {
+            break;
+        }
+    }
+    file.flush().map_err(|error| error.to_string())?;
+    Ok(wrote.then_some(spill))
+}
+
+/// Commit a staged graph delta (MEDULLA-DURABLE-KERNEL-R879.3): the stored graph is read by
+/// page and never whole, the staged segments are read once to fix the digest and once by the
+/// commit, and the one owner transaction of
+/// `PersistenceBackend::commit_mutation_batch_state_segments` applies them. A commit over the
+/// single-write budget refuses in a clustered deployment before any write (R879.4). The
+/// resident core is evicted here, after the commit, so the next read materializes the new
+/// rows page by page; the spill lives under the store's `staging` directory and is removed
+/// on success, on failure and at the next open. A batch id already committed answers the stored commit (R879.5).
+pub async fn commit_staged_graph_delta(
+    request: StagedGraphCommitRequest<'_>,
+) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, String> {
+    use medulla_kernel::graph_delta::{SegmentDigest, ROW_DELTA_SEGMENTED_ALGORITHM};
+    let persistence = request
+        .persistence
+        .ok_or_else(|| "a staged graph commit requires an authoritative backend".to_string())?;
+    let principal = request
+        .origin
+        .principal
+        .ok_or_else(|| "a staged graph commit requires a verified principal".to_string())?;
+    let _graph_guard = lock_graph(request.graph).await;
+    let graph_fname = medulla_kernel::persist::sanitize(request.graph);
+    let tenant = request.tenant.unwrap_or(request.graph);
+    let created_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+    let result_msgpack =
+        rmp_serde::to_vec_named(request.result).map_err(|error| error.to_string())?;
+    let compile = |descriptor: MutationStateDescriptor,
+                   source: u64,
+                   basis: SourceDirtyBasis<'_>|
+     -> Result<_, String> {
+        let method = Method::ApplyMutation {
+            event_type: "authoritative_state_operation".to_string(),
+            query: format!("sha256:{}", descriptor.digest),
+            idempotency_key: None,
+        };
+        compile_methods_with_source_dirty(
+            CompileBatch {
+                status_writer: medulla_types::edit_machine::StatusWriter::Caller,
+                batch_id: request.batch_id,
+                request_id: request.origin.request_id,
+                attempt_nonce: None,
+                principal: Some(principal),
+                tenant,
+                graph: request.graph,
+                placement_epoch: 0,
+                idempotency_key: request.batch_id,
+                expected_graph_version: Some(source),
+                fencing_token: None,
+                created_at_ms,
+                default_surface: MutationSurface::Job,
+                authoritative_state: Some(descriptor),
+            },
+            vec![method],
+            Vec::new(),
+            basis,
+        )
+    };
+    let no_segments: medulla_kernel::graph_delta::StagedDeltaHandle =
+        Arc::new(std::sync::Mutex::new(Box::new(NoSegments)));
+
+    // R879.5: a batch id that already committed answers the stored commit and reads no segment.
+    if let Some(record) = persistence
+        .read_mutation_batch(&graph_fname, request.batch_id)
+        .await?
+    {
+        validate_internal_replay_tenant(&record, tenant)?;
+        let descriptor = record
+            .batch
+            .authoritative_state
+            .clone()
+            .ok_or_else(|| "a staged commit receipt has no state descriptor".to_string())?;
+        if descriptor.algorithm != ROW_DELTA_SEGMENTED_ALGORITHM {
+            return Err("batch id belongs to a commit that is not a staged commit".to_string());
+        }
+        let source = descriptor.source_graph_version;
+        let probe = compile(
+            descriptor,
+            source,
+            SourceDirtyBasis::Recorded(recorded_source_dirty_input(&record.batch)),
+        )?;
+        let committed = persistence
+            .commit_mutation_batch_state_segments(
+                &graph_fname,
+                &probe,
+                no_segments,
+                None,
+                created_at_ms,
+                true,
+            )
+            .await?;
+        if !committed.replayed {
+            return Err("a staged commit replay probe unexpectedly committed fresh work".into());
+        }
+        if committed.record.result_msgpack.as_deref() != Some(result_msgpack.as_slice()) {
+            return Err("a staged commit receipt has a conflicting terminal result".to_string());
+        }
+        return Ok(committed);
+    }
+
+    let mut digest = SegmentDigest::new();
+    let removals = if request.replace {
+        let staging = persistence.staging_dir().ok_or_else(|| {
+            "a staged replace needs the store's staging directory, which this backend lacks"
+                .to_string()
+        })?;
+        spill_base_removals(
+            persistence,
+            &staging,
+            &graph_fname,
+            &mut digest,
+            request.batch_id,
+            request.max_total_bytes,
+        )
+        .await?
+    } else {
+        None
+    };
+    let mut counted = request.segments.open()?;
+    while let Some(segment) = counted.next_segment()? {
+        digest.push(&segment)?;
+        if digest.bytes() > request.max_total_bytes {
+            return Err(staged_refusal(
+                medulla_types::contract::ServerErrorCode::StagedCommitTooLarge,
+                &format!(
+                    "a staged commit may hold {} bytes (knob graph.staged_commit_max_bytes)",
+                    request.max_total_bytes
+                ),
+            ));
+        }
+    }
+    drop(counted);
+    if request.clustered
+        && digest.bytes() > medulla_mutation_types::mutation_scope::MAX_MUTATION_WRITE_BYTES as u64
+    {
+        return Err(staged_refusal(
+            medulla_types::contract::ServerErrorCode::RdfBulkCommitClusteredUnsupported,
+            "a clustered deployment does not replicate a staged commit over the single-write budget",
+        ));
+    }
+    let source_version = persistence
+        .read_mutation_graph_version(&graph_fname)
+        .await?
+        .unwrap_or(0);
+    let descriptor = MutationStateDescriptor {
+        algorithm: ROW_DELTA_SEGMENTED_ALGORITHM.to_string(),
+        digest: digest.finish(),
+        source_graph_version: source_version,
+        target_graph_version: source_version
+            .checked_add(1)
+            .ok_or_else(|| "authoritative graph version overflow".to_string())?,
+    };
+    let batch = compile(
+        descriptor,
+        source_version,
+        SourceDirtyBasis::RowDelta {
+            operations: &[],
+            replaces_existing_node: request.replace,
+        },
+    )?;
+    let removal_reader = match &removals {
+        Some(spill) => Some(RemovalReader {
+            file: std::io::BufReader::new(
+                std::fs::File::open(&spill.path).map_err(|error| error.to_string())?,
+            ),
+        }),
+        None => None,
+    };
+    let source: medulla_kernel::graph_delta::StagedDeltaHandle =
+        Arc::new(std::sync::Mutex::new(Box::new(ChainedSource {
+            removals: removal_reader,
+            staged: request.segments.open()?,
+            max_total_bytes: request.max_total_bytes,
+        })));
+    let committed = persistence
+        .commit_mutation_batch_state_segments(
+            &graph_fname,
+            &batch,
+            source,
+            Some(&result_msgpack),
+            created_at_ms,
+            true,
+        )
+        .await?;
+    committed.validate()?;
+    // The commit wrote rows the resident core does not hold: evict it here, at the one
+    // chokepoint, so the next read materializes the committed rows page by page.
+    request
+        .state
+        .write()
+        .await
+        .registry
+        .evict_resident(request.graph);
+    Ok(committed)
+}
+
 #[cfg(test)]
 mod lane_tests {
     use super::lock_txn_coordinator;
@@ -646,5 +1042,410 @@ mod lane_tests {
             coordinator.is_ok(),
             "coordinator lane {colliding} waited on the {graph} graph lane"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use medulla_kernel::graph_delta::{
+        GraphRowDelta, SegmentDigest, StagedDeltaSource, ROW_DELTA_SEGMENTED_ALGORITHM,
+    };
+    use medulla_protocol_types::mutation_batch::{
+        MutationBatch, MutationBatchCommit, MutationBatchRecord, MutationBatchStatus,
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex as StdMutex;
+
+    /// A backend that serves the stored graph by page only: the whole-image read is the
+    /// trait default, which refuses, so a commit that loaded the graph whole would fail.
+    struct StagedProbe {
+        pages: Vec<Vec<String>>,
+        page_reads: AtomicUsize,
+        largest_page: AtomicUsize,
+        commits: AtomicUsize,
+        stored: StdMutex<Option<MutationBatchRecord>>,
+        drained: StdMutex<Vec<Vec<u8>>>,
+        staging: std::path::PathBuf,
+    }
+
+    impl StagedProbe {
+        fn new(pages: Vec<Vec<String>>) -> Arc<Self> {
+            static NEXT: AtomicUsize = AtomicUsize::new(0);
+            let staging = std::env::temp_dir().join(format!(
+                "medulla-staged-probe-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::SeqCst)
+            ));
+            Arc::new(Self {
+                staging,
+                pages,
+                page_reads: AtomicUsize::new(0),
+                largest_page: AtomicUsize::new(0),
+                commits: AtomicUsize::new(0),
+                stored: StdMutex::new(None),
+                drained: StdMutex::new(Vec::new()),
+            })
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl PersistenceBackend for StagedProbe {
+        async fn read_mutation_graph_version(&self, _: &str) -> Result<Option<u64>, String> {
+            Ok(Some(3))
+        }
+
+        async fn read_mutation_batch(
+            &self,
+            _: &str,
+            _: &str,
+        ) -> Result<Option<MutationBatchRecord>, String> {
+            Ok(self.stored.lock().unwrap().clone())
+        }
+
+        fn read_graph_material_page_blocking(
+            &self,
+            _: &str,
+            cursor: Option<medulla_core::registry::MaterializeCursor>,
+            _: usize,
+        ) -> Result<Option<medulla_core::registry::MaterialPage>, String> {
+            self.page_reads.fetch_add(1, Ordering::SeqCst);
+            let index = cursor.map_or(0, |cursor| cursor.node_offset);
+            let Some(ids) = self.pages.get(index) else {
+                return Ok(None);
+            };
+            self.largest_page.fetch_max(ids.len(), Ordering::SeqCst);
+            Ok(Some(medulla_core::registry::MaterialPage {
+                nodes: ids.iter().map(|id| (id.clone(), Vec::new())).collect(),
+                next_cursor: (index + 1 < self.pages.len()).then(|| {
+                    medulla_core::registry::MaterializeCursor {
+                        node_offset: index + 1,
+                        ..Default::default()
+                    }
+                }),
+                ..Default::default()
+            }))
+        }
+
+        async fn commit_mutation_batch_state_segments(
+            &self,
+            _: &str,
+            batch: &MutationBatch,
+            segments: medulla_kernel::graph_delta::StagedDeltaHandle,
+            result_msgpack: Option<&[u8]>,
+            committed_at_ms: u64,
+            _: bool,
+        ) -> Result<MutationBatchCommit, String> {
+            let identity = batch.identity.clone();
+            if let Some(record) = self.stored.lock().unwrap().clone() {
+                return Ok(MutationBatchCommit {
+                    record,
+                    identity,
+                    replayed: true,
+                });
+            }
+            self.commits.fetch_add(1, Ordering::SeqCst);
+            let mut digest = SegmentDigest::new();
+            let mut source = segments.lock().unwrap();
+            while let Some(segment) = source.next_segment()? {
+                digest.push(&segment)?;
+                self.drained.lock().unwrap().push(segment);
+            }
+            let descriptor = batch.authoritative_state.clone().unwrap();
+            assert_eq!(descriptor.algorithm, ROW_DELTA_SEGMENTED_ALGORITHM);
+            assert_eq!(
+                digest.finish(),
+                descriptor.digest,
+                "the digest covers every segment"
+            );
+            let record = MutationBatchRecord {
+                batch: batch.clone(),
+                identity: identity.clone(),
+                status: MutationBatchStatus::Committed,
+                committed_version:
+                    medulla_mutation_types::mutation_scope::CommittedVersion::Graph {
+                        source: descriptor.source_graph_version,
+                        target: descriptor.target_graph_version,
+                    },
+                result_msgpack: result_msgpack.map(<[u8]>::to_vec),
+                committed_at_ms,
+            };
+            *self.stored.lock().unwrap() = Some(record.clone());
+            Ok(MutationBatchCommit {
+                record,
+                identity,
+                replayed: false,
+            })
+        }
+
+        fn staging_dir(&self) -> Option<std::path::PathBuf> {
+            Some(self.staging.clone())
+        }
+
+        fn shutdown(&self) {}
+    }
+
+    fn spills(backend: &StagedProbe) -> usize {
+        std::fs::read_dir(&backend.staging).map_or(0, Iterator::count)
+    }
+
+    /// The serving state with `staged-graph` resident, as a served graph is before a commit.
+    fn serving_state() -> Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>> {
+        let mut state = medulla_server_api::state::ServerState::new_for_test(
+            "staged-test-secret",
+            medulla_server_api::state::ServerState::test_isolation("agent:staged-test"),
+        );
+        state
+            .registry
+            .create_graph(
+                "staged-graph",
+                medulla_protocol_types::protocol::GraphType::Global,
+                None,
+            )
+            .unwrap();
+        Arc::new(tokio::sync::RwLock::new(state))
+    }
+
+    /// Staged segments held in memory; `opens` counts how often they were read.
+    struct Segments {
+        bytes: Vec<Vec<u8>>,
+        opens: AtomicUsize,
+    }
+
+    struct SegmentReader(std::vec::IntoIter<Vec<u8>>);
+
+    impl StagedDeltaSource for SegmentReader {
+        fn next_segment(&mut self) -> Result<Option<Vec<u8>>, String> {
+            Ok(self.0.next())
+        }
+
+        fn max_total_bytes(&self) -> u64 {
+            u64::MAX
+        }
+    }
+
+    impl StagedSegmentSet for Segments {
+        fn open(&self) -> Result<Box<dyn StagedDeltaSource>, String> {
+            self.opens.fetch_add(1, Ordering::SeqCst);
+            Ok(Box::new(SegmentReader(self.bytes.clone().into_iter())))
+        }
+    }
+
+    fn staged_segment(index: usize) -> Vec<u8> {
+        let mut after = GraphCore::new().snapshot();
+        for node in 0..2 {
+            after.nodes.push((
+                format!("new-{index}-{node}"),
+                std::sync::Arc::new(
+                    rmp_serde::to_vec_named(&serde_json::json!({"n": node})).unwrap(),
+                ),
+            ));
+        }
+        GraphRowDelta::between(&GraphCore::new().snapshot(), &after)
+            .unwrap()
+            .to_msgpack()
+            .unwrap()
+    }
+
+    fn set(bytes: Vec<Vec<u8>>) -> Segments {
+        Segments {
+            bytes,
+            opens: AtomicUsize::new(0),
+        }
+    }
+
+    async fn run(
+        backend: &Arc<StagedProbe>,
+        state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
+        segments: &Segments,
+        replace: bool,
+        clustered: bool,
+        max_total_bytes: u64,
+    ) -> Result<MutationBatchCommit, String> {
+        let persistence: Arc<dyn PersistenceBackend> = backend.clone();
+        commit_staged_graph_delta(StagedGraphCommitRequest {
+            persistence: Some(&persistence),
+            state,
+            origin: super::super::CommitOrigin {
+                request_id: 1,
+                principal: Some("agent:staged-test"),
+            },
+            graph: "staged-graph",
+            tenant: Some("tenant-staged"),
+            batch_id: "staged-batch-1",
+            result: &ResultPayload::Bool(true),
+            segments,
+            replace,
+            clustered,
+            max_total_bytes,
+        })
+        .await
+    }
+
+    fn removed_ids(segment: &[u8]) -> Vec<String> {
+        GraphRowDelta::from_msgpack(segment)
+            .unwrap()
+            .operations()
+            .iter()
+            .map(|operation| match operation {
+                Method::RemoveNode { node_id } => node_id.clone(),
+                other => panic!("a removal segment holds only RemoveNode, not {other:?}"),
+            })
+            .collect()
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R879.3
+    #[tokio::test]
+    async fn a_staged_commit_reads_the_base_by_page_and_never_loads_it_whole() {
+        let pages: Vec<Vec<String>> = (0..4)
+            .map(|page| (0..3).map(|node| format!("old-{page}-{node}")).collect())
+            .collect();
+        let backend = StagedProbe::new(pages.clone());
+        let state = serving_state();
+        let staged = set(vec![staged_segment(0), staged_segment(1)]);
+
+        assert!(state.read().await.registry.is_resident("staged-graph"));
+        let commit = run(&backend, &state, &staged, true, false, u64::MAX)
+            .await
+            .unwrap();
+        assert!(!commit.replayed);
+        // The commit evicted the resident core itself, and its spill is gone.
+        assert!(!state.read().await.registry.is_resident("staged-graph"));
+        assert_eq!(spills(&backend), 0, "the spill file is removed on success");
+
+        // The stored rows are read page by page: no page holds more than three of the twelve.
+        assert_eq!(backend.page_reads.load(Ordering::SeqCst), 4);
+        assert_eq!(backend.largest_page.load(Ordering::SeqCst), 3);
+
+        // The commit received one removal segment per page, then the staged segments.
+        let drained = backend.drained.lock().unwrap().clone();
+        assert_eq!(drained.len(), 4 + 2);
+        let removed: Vec<String> = drained[..4].iter().flat_map(|s| removed_ids(s)).collect();
+        let expected: Vec<String> = pages.into_iter().flatten().collect();
+        assert_eq!(
+            removed, expected,
+            "every stored node is removed, in page order"
+        );
+        assert_eq!(drained[4], staged_segment(0));
+        assert_eq!(drained[5], staged_segment(1));
+
+        // Without `replace` the base is never read.
+        let append = StagedProbe::new(vec![vec!["untouched".to_string()]]);
+        run(
+            &append,
+            &state,
+            &set(vec![staged_segment(0)]),
+            false,
+            false,
+            u64::MAX,
+        )
+        .await
+        .unwrap();
+        assert_eq!(append.page_reads.load(Ordering::SeqCst), 0);
+        assert_eq!(append.drained.lock().unwrap().len(), 1);
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R879.1
+    #[tokio::test]
+    async fn a_staged_commit_over_the_knob_refuses_before_any_write() {
+        let backend = StagedProbe::new(Vec::new());
+        let state = serving_state();
+        let staged = set(vec![staged_segment(0), staged_segment(1)]);
+        let total: u64 = staged.bytes.iter().map(|s| s.len() as u64).sum();
+        let error = run(&backend, &state, &staged, false, false, total - 1)
+            .await
+            .unwrap_err();
+        assert!(error.starts_with("STAGED_COMMIT_TOO_LARGE"), "{error}");
+        assert_eq!(backend.commits.load(Ordering::SeqCst), 0);
+        assert!(backend.stored.lock().unwrap().is_none());
+        assert!(
+            state.read().await.registry.is_resident("staged-graph"),
+            "a refusal leaves the resident core in place"
+        );
+        run(&backend, &state, &staged, false, false, total)
+            .await
+            .unwrap();
+
+        // A refusal after the base was spilled removes the spill too.
+        let failing = StagedProbe::new(vec![vec!["old".to_string()]]);
+        let error = run(&failing, &state, &staged, true, false, total - 1)
+            .await
+            .unwrap_err();
+        assert!(error.starts_with("STAGED_COMMIT_TOO_LARGE"), "{error}");
+        assert_eq!(spills(&failing), 0, "the spill file is removed on failure");
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R879.4
+    #[tokio::test]
+    async fn a_clustered_bulk_commit_refuses_before_any_write() {
+        let budget = medulla_mutation_types::mutation_scope::MAX_MUTATION_WRITE_BYTES;
+        // Two segments of 33 MiB: 66 MiB passes the 64 MiB single-write budget.
+        let bulk = set(vec![
+            vec![0_u8; 33 * 1024 * 1024],
+            vec![0_u8; 33 * 1024 * 1024],
+        ]);
+        assert!(bulk.bytes.iter().map(Vec::len).sum::<usize>() > budget);
+        let backend = StagedProbe::new(Vec::new());
+        let state = serving_state();
+        let error = run(&backend, &state, &bulk, false, true, u64::MAX)
+            .await
+            .unwrap_err();
+        assert!(
+            error.starts_with("RDF_BULK_COMMIT_CLUSTERED_UNSUPPORTED"),
+            "{error}"
+        );
+        assert_eq!(backend.commits.load(Ordering::SeqCst), 0, "no write began");
+        assert!(
+            backend.stored.lock().unwrap().is_none(),
+            "the store is untouched"
+        );
+        assert!(backend.drained.lock().unwrap().is_empty());
+        assert!(state.read().await.registry.is_resident("staged-graph"));
+
+        // A delta at or under the budget keeps the existing path in a clustered deployment.
+        let small = set(vec![staged_segment(0)]);
+        run(&backend, &state, &small, false, true, u64::MAX)
+            .await
+            .unwrap();
+        assert_eq!(backend.commits.load(Ordering::SeqCst), 1);
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R879.5
+    #[tokio::test]
+    async fn a_replayed_segmented_commit_answers_the_stored_commit() {
+        let backend = StagedProbe::new(vec![vec!["old".to_string()]]);
+        let state = serving_state();
+        let staged = set(vec![staged_segment(0), staged_segment(1)]);
+        let first = run(&backend, &state, &staged, true, false, u64::MAX)
+            .await
+            .unwrap();
+        assert!(!first.replayed);
+        let opens = staged.opens.load(Ordering::SeqCst);
+        let pages = backend.page_reads.load(Ordering::SeqCst);
+        let drained = backend.drained.lock().unwrap().len();
+
+        let second = run(&backend, &state, &staged, true, false, u64::MAX)
+            .await
+            .unwrap();
+        assert!(
+            second.replayed,
+            "the second submission is the stored commit"
+        );
+        assert_eq!(
+            second.record.committed_version,
+            first.record.committed_version
+        );
+        assert_eq!(
+            staged.opens.load(Ordering::SeqCst),
+            opens,
+            "no segment is re-read"
+        );
+        assert_eq!(
+            backend.page_reads.load(Ordering::SeqCst),
+            pages,
+            "the base is not re-read"
+        );
+        assert_eq!(backend.drained.lock().unwrap().len(), drained);
+        assert_eq!(backend.commits.load(Ordering::SeqCst), 1);
     }
 }

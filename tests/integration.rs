@@ -8,6 +8,8 @@ mod bolt_client;
 mod common;
 #[path = "common/program_job_support.rs"]
 mod program_job_support;
+#[path = "common/sole_envelope.rs"]
+mod sole_envelope;
 #[path = "common/span_capture.rs"]
 mod span_capture;
 #[path = "common/test_support.rs"]

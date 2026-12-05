@@ -664,6 +664,15 @@ pub fn decide(head: Option<&MemorySnapshotHead>, request: &SyncRequest) -> Decis
                     }
                 }
             }
+            // A repeated request id answers the outcome it already produced
+            // (MEDULLA-DURABLE-KERNEL-R085.3): the save that made this head carried the same
+            // request id and content, so it is a replay, not a stale competing save.
+            (Some(head), _)
+                if head.provenance.request_id == request.request_id
+                    && head.content_digest == *content_digest =>
+            {
+                Decision::Reply(SyncOutcome::Accepted { head: head.clone() })
+            }
             (Some(head), _) => Decision::RetainCandidate {
                 content: content.clone(),
                 content_digest: *content_digest,

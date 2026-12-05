@@ -6,214 +6,217 @@
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 
 <https://knuckles-team.github.io/ontology/it4it_delivery> a owl:Ontology ;
-    rdfs:label "IT4IT Delivery Ontology" ;
-    rdfs:comment "IT4IT value-stream data objects not covered by the service-operations core: Strategy to Portfolio and Requirement to Deploy (portfolio backlog item, backlog, build, build package, deployment, environment), Request to Fulfil (service catalog entry, subscription, service request) and Detect to Correct (alert, known error, service-level target, monitor, heartbeat, status page, dashboard, panel, configuration item collection). Release, Job, Runner, Problem and Incident are reused, not redeclared (MEDULLA-TYPED-PACKS-R105.6)." ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/it4it_delivery/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "IT4IT Delivery Ontology"@en ;
+    rdfs:comment "IT4IT value-stream data objects not covered by the service-operations core: Strategy to Portfolio and Requirement to Deploy (portfolio backlog item, backlog, build, build package, deployment, environment), Request to Fulfil (service catalog entry, subscription, service request) and Detect to Correct (alert, known error, service-level target, monitor, heartbeat, status page, dashboard, panel, configuration item collection). Release, Job, Runner, Problem and Incident are reused, not redeclared (MEDULLA-TYPED-PACKS-R105.6)."@en ;
     dcterms:source "Open Group IT4IT Reference Architecture, value-stream data objects" ;
     owl:imports <https://knuckles-team.github.io/ontology/sdlc_lifecycle>, <https://knuckles-team.github.io/ontology/software>, <https://knuckles-team.github.io/ontology/service_operations>, <https://knuckles-team.github.io/ontology/orchestration>, <https://knuckles-team.github.io/ontology/sdd> .
 
 :PortfolioBacklogItem a owl:Class ;
-    rdfs:label "Portfolio Backlog Item" ;
-    rdfs:comment "IT4IT Strategy to Portfolio backlog item: a prioritised unit of demand (epic, initiative, enhancement) that is refined into requirements and delivered through releases." ;
+    rdfs:label "Portfolio Backlog Item"@en ;
+    rdfs:comment "IT4IT Strategy to Portfolio backlog item: a prioritised unit of demand (epic, initiative, enhancement) that is refined into requirements and delivered through releases."@en ;
     skos:altLabel "Epic", "Initiative", "Portfolio Item" ;
     rdfs:subClassOf :WorkItem .
 
 :Backlog a owl:Class ;
-    rdfs:label "Backlog" ;
-    rdfs:comment "IT4IT Requirement to Deploy backlog: the ordered collection of backlog items for a product or service." ;
+    rdfs:label "Backlog"@en ;
+    rdfs:comment "IT4IT Requirement to Deploy backlog: the ordered collection of backlog items for a product or service."@en ;
     skos:altLabel "Product Backlog" ;
     rdfs:subClassOf :Collection .
 
 :Build a owl:Class ;
-    rdfs:label "Build" ;
-    rdfs:comment "IT4IT Requirement to Deploy build: one execution that compiles, tests and packages a source revision. A kind of job." ;
+    rdfs:label "Build"@en ;
+    rdfs:comment "IT4IT Requirement to Deploy build: one execution that compiles, tests and packages a source revision. A kind of job."@en ;
     skos:altLabel "Build Run" ;
     rdfs:subClassOf :Job .
 
 :BuildPackage a owl:Class ;
-    rdfs:label "Build Package" ;
-    rdfs:comment "IT4IT build package: the versioned deployable artifact a build produces and a release includes." ;
+    rdfs:label "Build Package"@en ;
+    rdfs:comment "IT4IT build package: the versioned deployable artifact a build produces and a release includes."@en ;
     skos:altLabel "Deployable Package", "Build Artifact" ;
     rdfs:subClassOf :Artifact .
 
 :DeploymentRun a owl:Class ;
-    rdfs:label "Deployment Run" ;
-    rdfs:comment "IT4IT Requirement to Deploy deployment: the act of installing a release into an environment." ;
+    rdfs:label "Deployment Run"@en ;
+    rdfs:comment "IT4IT Requirement to Deploy deployment: the act of installing a release into an environment."@en ;
     skos:altLabel "Deployment", "Rollout" ;
     rdfs:subClassOf :RunEvent, bfo:0000015 .
 
 :Environment a owl:Class ;
-    rdfs:label "Environment" ;
-    rdfs:comment "IT4IT deployment environment: a named, bounded set of infrastructure that releases are deployed into (development, test, production)." ;
+    rdfs:label "Environment"@en ;
+    rdfs:comment "IT4IT deployment environment: a named, bounded set of infrastructure that releases are deployed into (development, test, production)."@en ;
     skos:altLabel "Deployment Environment" ;
     rdfs:subClassOf :ResourceGroup .
 
 :ServiceCatalogEntry a owl:Class ;
-    rdfs:label "Service Catalog Entry" ;
-    rdfs:comment "IT4IT Request to Fulfil service catalog entry: the published, requestable offer of a business service." ;
+    rdfs:label "Service Catalog Entry"@en ;
+    rdfs:comment "IT4IT Request to Fulfil service catalog entry: the published, requestable offer of a business service."@en ;
     skos:altLabel "Catalog Entry", "Service Catalog Item", "Service Offer", "Offer" ;
     rdfs:subClassOf bfo:0000031 .
 
 :Subscription a owl:Class ;
-    rdfs:label "Subscription" ;
-    rdfs:comment "IT4IT Request to Fulfil subscription: a consumer's standing entitlement to a service catalog entry." ;
+    rdfs:label "Subscription"@en ;
+    rdfs:comment "IT4IT Request to Fulfil subscription: a consumer's standing entitlement to a service catalog entry."@en ;
     skos:altLabel "Service Subscription", "Entitlement" ;
     rdfs:subClassOf bfo:0000031 .
 
 :ServiceRequest a owl:Class ;
-    rdfs:label "Service Request" ;
-    rdfs:comment "IT4IT Request to Fulfil request: a ticket asking for a catalog entry to be fulfilled." ;
+    rdfs:label "Service Request"@en ;
+    rdfs:comment "IT4IT Request to Fulfil request: a ticket asking for a catalog entry to be fulfilled."@en ;
     skos:altLabel "Fulfillment Request" ;
     rdfs:subClassOf :Ticket .
 
 :Alert a owl:Class ;
-    rdfs:label "Alert" ;
-    rdfs:comment "IT4IT Detect to Correct event raised by a monitor when a threshold is crossed; may open an incident." ;
+    rdfs:label "Alert"@en ;
+    rdfs:comment "IT4IT Detect to Correct event raised by a monitor when a threshold is crossed; may open an incident."@en ;
     skos:altLabel "Monitoring Alert", "Alarm" ;
     rdfs:subClassOf :Event .
 
 :KnownError a owl:Class ;
-    rdfs:label "Known Error" ;
-    rdfs:comment "IT4IT Detect to Correct known error: a problem with a documented root cause and workaround." ;
+    rdfs:label "Known Error"@en ;
+    rdfs:comment "IT4IT Detect to Correct known error: a problem with a documented root cause and workaround."@en ;
     skos:altLabel "Known Error Record" ;
     rdfs:subClassOf :Problem .
 
 :ServiceLevelTarget a owl:Class ;
-    rdfs:label "Service Level Target" ;
-    rdfs:comment "IT4IT service-level target: a measurable objective for a service (availability, response time)." ;
+    rdfs:label "Service Level Target"@en ;
+    rdfs:comment "IT4IT service-level target: a measurable objective for a service (availability, response time)."@en ;
     skos:altLabel "SLO", "Service Level Objective", "SLA Target" ;
     rdfs:subClassOf bfo:0000031 .
 
 :Monitor a owl:Class ;
-    rdfs:label "Monitor" ;
-    rdfs:comment "IT4IT Detect to Correct monitor: a configured check that observes a configuration item." ;
+    rdfs:label "Monitor"@en ;
+    rdfs:comment "IT4IT Detect to Correct monitor: a configured check that observes a configuration item."@en ;
     skos:altLabel "Uptime Monitor", "Health Check", "Probe" ;
     rdfs:subClassOf :ConfigurationItem .
 
 :Heartbeat a owl:Class ;
-    rdfs:label "Heartbeat" ;
-    rdfs:comment "One measurement a monitor takes: status and latency at a point in time." ;
+    rdfs:label "Heartbeat"@en ;
+    rdfs:comment "One measurement a monitor takes: status and latency at a point in time."@en ;
     skos:altLabel "Monitor Check", "Check Result" ;
     rdfs:subClassOf :Observation .
 
 :StatusPage a owl:Class ;
-    rdfs:label "Status Page" ;
-    rdfs:comment "A published page that shows the current status of services." ;
+    rdfs:label "Status Page"@en ;
+    rdfs:comment "A published page that shows the current status of services."@en ;
     skos:altLabel "Service Status Page" ;
     rdfs:subClassOf :Document .
 
 :Dashboard a owl:Class ;
-    rdfs:label "Dashboard" ;
-    rdfs:comment "A visualisation view that lays out panels of metrics, logs or traces." ;
+    rdfs:label "Dashboard"@en ;
+    rdfs:comment "A visualisation view that lays out panels of metrics, logs or traces."@en ;
     skos:altLabel "Monitoring Dashboard" ;
     rdfs:subClassOf :Document .
 
 :Panel a owl:Class ;
-    rdfs:label "Panel" ;
-    rdfs:comment "One visualisation within a dashboard." ;
+    rdfs:label "Panel"@en ;
+    rdfs:comment "One visualisation within a dashboard."@en ;
     skos:altLabel "Dashboard Panel" ;
     rdfs:subClassOf :Document .
 
 :ConfigurationItemCollection a owl:Class ;
-    rdfs:label "Configuration Item Collection" ;
-    rdfs:comment "A named collection of configuration items managed together: an inventory, an upstream pool, a cluster." ;
+    rdfs:label "Configuration Item Collection"@en ;
+    rdfs:comment "A named collection of configuration items managed together: an inventory, an upstream pool, a cluster."@en ;
     skos:altLabel "Inventory", "Upstream", "Upstream Pool", "Cluster" ;
     rdfs:subClassOf :ResourceGroup .
 
 :deploysRelease a owl:ObjectProperty ;
-    rdfs:label "deploys release" ;
-    rdfs:comment "Links a deployment to the release it installs." ;
+    rdfs:label "deploys release"@en ;
+    rdfs:comment "Links a deployment to the release it installs."@en ;
     rdfs:domain :DeploymentRun ;
     rdfs:range :Release .
 
 :deployedToEnvironment a owl:ObjectProperty ;
-    rdfs:label "deployed to environment" ;
-    rdfs:comment "Links a deployment to the environment it targets." ;
+    rdfs:label "deployed to environment"@en ;
+    rdfs:comment "Links a deployment to the environment it targets."@en ;
     rdfs:domain :DeploymentRun ;
     rdfs:range :Environment .
 
 :producesPackage a owl:ObjectProperty ;
-    rdfs:label "produces package" ;
-    rdfs:comment "Links a build to the build package it creates." ;
+    rdfs:label "produces package"@en ;
+    rdfs:comment "Links a build to the build package it creates."@en ;
     rdfs:domain :Build ;
     rdfs:range :BuildPackage .
 
 :includesPackage a owl:ObjectProperty ;
-    rdfs:label "includes package" ;
-    rdfs:comment "Links a release to the build packages it contains." ;
+    rdfs:label "includes package"@en ;
+    rdfs:comment "Links a release to the build packages it contains."@en ;
     rdfs:domain :Release ;
     rdfs:range :BuildPackage .
 
 :deliversItem a owl:ObjectProperty ;
-    rdfs:label "delivers item" ;
-    rdfs:comment "Links a release to the portfolio backlog items it delivers." ;
+    rdfs:label "delivers item"@en ;
+    rdfs:comment "Links a release to the portfolio backlog items it delivers."@en ;
     rdfs:domain :Release ;
     rdfs:range :PortfolioBacklogItem .
 
 :itemOfBacklog a owl:ObjectProperty ;
-    rdfs:label "item of backlog" ;
-    rdfs:comment "Links a portfolio backlog item to the backlog that orders it." ;
+    rdfs:label "item of backlog"@en ;
+    rdfs:comment "Links a portfolio backlog item to the backlog that orders it."@en ;
     rdfs:domain :PortfolioBacklogItem ;
     rdfs:range :Backlog ;
     rdfs:subPropertyOf :partOf .
 
 :offersService a owl:ObjectProperty ;
-    rdfs:label "offers service" ;
-    rdfs:comment "Links a service catalog entry to the business service it offers." ;
+    rdfs:label "offers service"@en ;
+    rdfs:comment "Links a service catalog entry to the business service it offers."@en ;
     rdfs:domain :ServiceCatalogEntry ;
     rdfs:range :BusinessService .
 
 :subscribesToEntry a owl:ObjectProperty ;
-    rdfs:label "subscribes to entry" ;
-    rdfs:comment "Links a subscription to the catalog entry it entitles." ;
+    rdfs:label "subscribes to entry"@en ;
+    rdfs:comment "Links a subscription to the catalog entry it entitles."@en ;
     rdfs:domain :Subscription ;
     rdfs:range :ServiceCatalogEntry .
 
 :fulfilsEntry a owl:ObjectProperty ;
-    rdfs:label "fulfils entry" ;
-    rdfs:comment "Links a service request to the catalog entry it asks for." ;
+    rdfs:label "fulfils entry"@en ;
+    rdfs:comment "Links a service request to the catalog entry it asks for."@en ;
     rdfs:domain :ServiceRequest ;
     rdfs:range :ServiceCatalogEntry .
 
 :alertsOn a owl:ObjectProperty ;
-    rdfs:label "alerts on" ;
-    rdfs:comment "Links an alert to the configuration item it concerns." ;
+    rdfs:label "alerts on"@en ;
+    rdfs:comment "Links an alert to the configuration item it concerns."@en ;
     rdfs:domain :Alert ;
     rdfs:range :ConfigurationItem .
 
 :monitorsItem a owl:ObjectProperty ;
-    rdfs:label "monitors item" ;
-    rdfs:comment "Links a monitor to the configuration item it observes." ;
+    rdfs:label "monitors item"@en ;
+    rdfs:comment "Links a monitor to the configuration item it observes."@en ;
     rdfs:domain :Monitor ;
     rdfs:range :ConfigurationItem .
 
 :checkOf a owl:ObjectProperty ;
-    rdfs:label "check of" ;
-    rdfs:comment "Links a heartbeat to the monitor that took it." ;
+    rdfs:label "check of"@en ;
+    rdfs:comment "Links a heartbeat to the monitor that took it."@en ;
     rdfs:domain :Heartbeat ;
     rdfs:range :Monitor ;
     rdfs:subPropertyOf :partOf .
 
 :statusOf a owl:ObjectProperty ;
-    rdfs:label "status of" ;
-    rdfs:comment "Links a status page to the service it reports on." ;
+    rdfs:label "status of"@en ;
+    rdfs:comment "Links a status page to the service it reports on."@en ;
     rdfs:domain :StatusPage ;
     rdfs:range :BusinessService .
 
 :panelOf a owl:ObjectProperty ;
-    rdfs:label "panel of" ;
-    rdfs:comment "Links a panel to the dashboard it belongs to." ;
+    rdfs:label "panel of"@en ;
+    rdfs:comment "Links a panel to the dashboard it belongs to."@en ;
     rdfs:domain :Panel ;
     rdfs:range :Dashboard ;
     rdfs:subPropertyOf :partOf .
 
 :documentsProblem a owl:ObjectProperty ;
-    rdfs:label "documents problem" ;
-    rdfs:comment "Links a known error to the problem it documents." ;
+    rdfs:label "documents problem"@en ;
+    rdfs:comment "Links a known error to the problem it documents."@en ;
     rdfs:domain :KnownError ;
     rdfs:range :Problem .
 
 :targetsService a owl:ObjectProperty ;
-    rdfs:label "targets service" ;
-    rdfs:comment "Links a service-level target to the service it applies to." ;
+    rdfs:label "targets service"@en ;
+    rdfs:comment "Links a service-level target to the service it applies to."@en ;
     rdfs:domain :ServiceLevelTarget ;
     rdfs:range :BusinessService .

@@ -982,9 +982,27 @@ impl EngineBackend {
             .column_types(graph)
             .await
             .map_err(wire_err_to_pg)?;
+        // A statement over a user table types its parameters from that table's own columns,
+        // `id` included; the node property map only covers the schema-on-read graph.
+        let table_columns = match medulla_sql_lang::sql::classify::param_statement_table(sql) {
+            Some(table) => self.session.user_table_column_types(&table).await,
+            None => None,
+        };
         let mut out = Vec::with_capacity(sites.len());
         for site in sites {
-            out.push(pg_type(param_site_pg_col_type(site, &cols)));
+            let column = match &site {
+                medulla_sql_lang::sql::classify::ParamSite::IdColumn => Some("id".to_string()),
+                medulla_sql_lang::sql::classify::ParamSite::Column(name) => Some(name.clone()),
+                medulla_sql_lang::sql::classify::ParamSite::Literal(_) => None,
+            };
+            let typed = column.and_then(|name| {
+                table_columns
+                    .as_ref()
+                    .and_then(|map| map.get(&name).copied())
+            });
+            out.push(pg_type(
+                typed.unwrap_or_else(|| param_site_pg_col_type(site, &cols)),
+            ));
         }
         Ok(out)
     }
@@ -1005,7 +1023,7 @@ impl EngineBackend {
         sql: &str,
     ) -> PgWireResult<Vec<FieldInfo>> {
         match medulla_sql_lang::sql::classify::classify(sql) {
-            Ok(StatementKind::Read) => {
+            Ok(StatementKind::Read | StatementKind::Explain) => {
                 // Derive the schema from a PROBE form (WHERE/LIMIT dropped) so the
                 // engine's schema-on-read path always sees rows — a filtered query
                 // matching ZERO rows can otherwise lose its column schema, which would
@@ -1906,7 +1924,9 @@ impl ExtendedQueryHandler for EngineBackend {
         // MEDULLA-DURABLE-KERNEL-R035.5: the statement's cancellation scope.
         let statement = cancel::StatementCancel::begin(&self.session);
         let outcome = match cached_kind {
-            Ok(StatementKind::Read) => self.session.execute_read(&sql).await,
+            Ok(StatementKind::Read | StatementKind::Explain) => {
+                self.session.execute_read(&sql).await
+            }
             _ => self.session.execute(&sql).await,
         };
         statement.finish();

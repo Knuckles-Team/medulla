@@ -1141,7 +1141,7 @@ fn materialize_candidate(
     if modalities.is_empty() {
         return Err(ProgramError::ModalityMismatch);
     }
-    let content_digest = candidate_digest(request, &spec);
+    let content_digest = candidate_digest(request, &spec, &modalities);
     let candidate_ref = OpaqueRef::new(format!("eg:program_candidate:{content_digest}"))
         .map_err(|_| ProgramError::InvalidProgram)?;
     let evaluation = evaluations
@@ -1609,7 +1609,11 @@ fn has_artifact(request: &OptimizationRequest, kind: OptimizerArtifactKind) -> b
         .any(|artifact| artifact.kind == kind)
 }
 
-fn candidate_digest(request: &OptimizationRequest, spec: &CandidateSpec) -> String {
+fn candidate_digest(
+    request: &OptimizationRequest,
+    spec: &CandidateSpec,
+    modalities: &BTreeSet<ProgramModality>,
+) -> String {
     let mut digest = Sha256::new();
     digest.update(b"eg-program.candidate.v3\0");
     digest.update(request.program.program_ref.as_str().as_bytes());
@@ -1628,7 +1632,6 @@ fn candidate_digest(request: &OptimizationRequest, spec: &CandidateSpec) -> Stri
     digest.update(request.program.policy.tenant_ref.as_str().as_bytes());
     digest.update(request.program.policy.access_policy_ref.as_str().as_bytes());
     digest.update(request.corpus.corpus_ref.as_str().as_bytes());
-    digest.update(request.corpus.snapshot_version.to_le_bytes());
     digest.update(request.optimizer.as_str().as_bytes());
     digest.update(request.budget.seed.to_le_bytes());
     digest.update(spec.role.as_str().as_bytes());
@@ -1642,6 +1645,9 @@ fn candidate_digest(request: &OptimizationRequest, spec: &CandidateSpec) -> Stri
         b"model_profile",
         spec.model_profile_ref.as_ref(),
     );
+    // The retained candidate record recomputes this digest over the same ordered payload, which
+    // ends with the candidate's modalities (MEDULLA-DECISION-ENGINE-R805.8).
+    crate::digest_modalities(&mut digest, modalities);
     hex::encode(digest.finalize())
 }
 

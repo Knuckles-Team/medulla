@@ -94,6 +94,37 @@ pub fn handle_run_metrics(ctx: &QueryHandlerCtx<'_>, request: RunMetricsRequest)
     Response::ok(ctx.req_id, ResultPayload::of::<RunMetrics>(answer))
 }
 
+/// Serve `UsageLiveLimits` (MEDULLA-ORCH-VOCAB-R820.3): the usage limit the engine's knobs
+/// publish. It names no tenant and reads no row, so it needs no read authority; an unset knob
+/// refuses `USAGE_LIMITS_UNSET`.
+pub fn handle_usage_live_limits(ctx: &QueryHandlerCtx<'_>) -> Response {
+    let knobs = medulla_server_api::knob_config::knobs();
+    let config = medulla_types::usage_limits::UsageLimitsConfig {
+        profile_revision: knobs.graph_live_profile_revision,
+        contract_revision: medulla_mutation_types::graph_change_feed::graph_live_contract_revision(
+        ),
+        workload: medulla_server_api::knob_config::usage_text(
+            medulla_server_api::knob_config::USAGE_WORKLOAD_KEY,
+        )
+        .map(str::to_string),
+        measurement_boundary: medulla_server_api::knob_config::usage_text(
+            medulla_server_api::knob_config::USAGE_BOUNDARY_KEY,
+        )
+        .map(str::to_string),
+        dataset_rows: knobs.usage_dataset_rows,
+        query_p95_ms: knobs.usage_query_p95_ms,
+    };
+    match medulla_types::usage_limits::answer_from(&config) {
+        Ok(answer) => Response::ok(
+            ctx.req_id,
+            ResultPayload::of::<
+                medulla_protocol_types::result_contract::coordination::UsageLiveLimits,
+            >(answer),
+        ),
+        Err(error) => Response::err(ctx.req_id, error),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

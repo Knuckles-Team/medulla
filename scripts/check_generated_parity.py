@@ -34,7 +34,6 @@ def strip_rust(src):
         if src.startswith("//", i):
             j = src.find("\n", i)
             j = n if j < 0 else j
-            out.append(" " * 0 + "\n" if False else "")
             i = j
             continue
         if src.startswith("/*", i):
@@ -160,13 +159,7 @@ def case(name, rule, is_variant):
         return name
     w = words(name)
     if rule == "lowercase":
-        return (
-            "".join(w)
-            if False
-            else name.lower().replace("_", "")
-            if is_variant
-            else name.lower()
-        )
+        return name.lower().replace("_", "") if is_variant else name.lower()
     if rule == "UPPERCASE":
         return name.upper()
     if rule == "PascalCase":
@@ -679,6 +672,20 @@ def cmp_enum(d, name):
             f"extra variant {w}" for w in sorted(have - want)
         ]
     u = py_union_variants(name)
+    if (
+        u is None
+        and not si["tag"]
+        and not si["content"]
+        and name in PY_CLASSES
+        and PY_CLASSES[name]["kind"] == "model"
+    ):
+        # An externally tagged enum serializes a payload variant as a single-key
+        # object `{variant: payload}`. Python mirrors that as a model whose fields
+        # are exactly those variant keys (one optional-free key per variant when the
+        # enum has one variant, a union of such models otherwise).
+        keys = set(PY_CLASSES[name]["fields"])
+        if len(vs) == 1 and not allunit and keys == want:
+            return []
     if u is None:
         return (
             ["no python definition"]

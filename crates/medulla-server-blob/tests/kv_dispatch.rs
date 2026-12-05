@@ -375,59 +375,23 @@ async fn kv_fresh_nonce_replays_stable_operation_without_duplicate_write() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-fn percentile(sorted: &[std::time::Duration], pct: usize) -> std::time::Duration {
-    sorted[(sorted.len() * pct / 100).min(sorted.len() - 1)]
-}
-
 /// Hot-path proof: served `KvPut`/`KvGet` through the real authenticated dispatch
-/// against a durable (commit-before-ack) `kv.redb`, with p50/p99 budgets.
+/// against a durable (commit-before-ack) `kv.redb`. The p50/p99 budgets of the row are timing
+/// claims, enforced in `benches/kv_hot_path.rs` in the release profile.
 // spec: MEDULLA-DURABLE-KERNEL-R102.5
 #[tokio::test]
-async fn kv_served_hot_path_meets_latency_budgets() {
+async fn kv_served_hot_path_answers_every_put_and_get() {
     const N: u64 = 400;
     let (dir, state) = temp_state("hot-path");
-    let mut puts = Vec::new();
-    let mut gets = Vec::new();
     for i in 0..N {
         let key = format!("hot/{i}");
-        let request = req(1_000 + i, put(&key, &[7u8; 256]));
-        let started = std::time::Instant::now();
-        let r = dispatch_on_heap(&state, request).await;
-        puts.push(started.elapsed());
+        let r = dispatch_on_heap(&state, req(1_000 + i, put(&key, &[7u8; 256]))).await;
         assert!(r.error.is_none(), "{:?}", r.error);
-        let request = req(10_000 + i, get(&key));
-        let started = std::time::Instant::now();
-        let r = dispatch_on_heap(&state, request).await;
-        gets.push(started.elapsed());
+        let r = dispatch_on_heap(&state, req(10_000 + i, get(&key))).await;
         assert!(matches!(r.result, Some(ResultPayload::Raw(_))));
+        let entry: Option<KvEntry> = decode(&r);
+        assert_eq!(entry.map(|e| e.value), Some(vec![7u8; 256]));
     }
-    puts.sort();
-    gets.sort();
-    let (put_p50, put_p99) = (percentile(&puts, 50), percentile(&puts, 99));
-    let (get_p50, get_p99) = (percentile(&gets, 50), percentile(&gets, 99));
-    println!(
-        "kv served hot path (n={N}, 256 B values, durable): \
-         KvPut p50={put_p50:?} p99={put_p99:?}; KvGet p50={get_p50:?} p99={get_p99:?}"
-    );
-    // Budgets (MEDULLA-DURABLE-KERNEL-R102.5), including envelope verification and the
-    // durable commit. A hosted runner's fsync tail reached 111 ms at p99 (p50 2 ms),
-    // so the KvPut p99 bound covers that disk class rather than the build host's 7 ms.
-    assert!(
-        get_p50 < std::time::Duration::from_millis(5),
-        "KvGet p50 {get_p50:?}"
-    );
-    assert!(
-        get_p99 < std::time::Duration::from_millis(20),
-        "KvGet p99 {get_p99:?}"
-    );
-    assert!(
-        put_p50 < std::time::Duration::from_millis(25),
-        "KvPut p50 {put_p50:?}"
-    );
-    assert!(
-        put_p99 < std::time::Duration::from_millis(500),
-        "KvPut p99 {put_p99:?}"
-    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

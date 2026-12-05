@@ -8,138 +8,142 @@
 @prefix owl:  <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 <https://knuckles-team.github.io/ontology/downtime-work> a owl:Ontology ;
-    rdfs:label "Downtime work" ;
-    rdfs:comment "Job types the engine runs while it is idle or inside a declared window." .
+    owl:versionIRI <https://knuckles-team.github.io/ontology/downtime-work/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Downtime work"@en ;
+    rdfs:comment "Job types the engine runs while it is idle or inside a declared window."@en .
 
 dw:JobType a owl:Class ;
-    rdfs:label "Downtime job type" ;
-    rdfs:comment "A background job type with a priority, a budget and preconditions." .
+    rdfs:label "Downtime job type"@en ;
+    rdfs:comment "A background job type with a priority, a budget and preconditions."@en .
 
 dw:Window a owl:Class ;
-    rdfs:label "Downtime window" ;
-    rdfs:comment "An idle or declared span of time during which downtime job types may run." .
+    rdfs:label "Downtime window"@en ;
+    rdfs:comment "An idle or declared span of time during which downtime job types may run."@en .
 
 dw:ResourceBudget a owl:Class ;
-    rdfs:label "Downtime budget" ;
-    rdfs:comment "The CPU and memory a downtime job type may use in one window." .
+    rdfs:label "Downtime budget"@en ;
+    rdfs:comment "The CPU and memory a downtime job type may use in one window."@en .
 
 dw:Precondition a owl:Class ;
-    rdfs:label "Downtime precondition" ;
-    rdfs:comment "A boolean query that must hold before a job type runs." .
+    rdfs:label "Downtime precondition"@en ;
+    rdfs:comment "A boolean query that must hold before a job type runs."@en .
 
 dw:priority a owl:DatatypeProperty ;
-    rdfs:label "priority" ;
+    rdfs:label "priority"@en ;
     rdfs:domain dw:JobType ;
     rdfs:range xsd:integer ;
-    rdfs:comment "A higher priority runs first." .
+    rdfs:comment "A higher priority runs first."@en .
 
 dw:intent a owl:DatatypeProperty ;
-    rdfs:label "intent" ;
+    rdfs:label "intent"@en ;
     rdfs:domain dw:JobType ;
     rdfs:range xsd:string ;
-    rdfs:comment "The name of the registered job intent a selected type submits a job for." .
+    rdfs:comment "The name of the registered job intent a selected type submits a job for."@en .
 
 dw:windowKind a owl:DatatypeProperty ;
-    rdfs:label "window kind" ;
+    rdfs:label "window kind"@en ;
     rdfs:domain dw:JobType ;
     rdfs:range xsd:string ;
-    rdfs:comment "The window the type runs in: idle or declared." .
+    rdfs:comment "The window the type runs in: idle or declared."@en .
 
 dw:windowStartMs a owl:DatatypeProperty ;
-    rdfs:label "window start" ;
+    rdfs:label "window start"@en ;
     rdfs:domain dw:JobType ;
     rdfs:range xsd:integer ;
-    rdfs:comment "Start of a declared window, in epoch milliseconds." .
+    rdfs:comment "Start of a declared window, in epoch milliseconds."@en .
 
 dw:windowEndMs a owl:DatatypeProperty ;
-    rdfs:label "window end" ;
+    rdfs:label "window end"@en ;
     rdfs:domain dw:JobType ;
     rdfs:range xsd:integer ;
-    rdfs:comment "End of a declared window, in epoch milliseconds." .
+    rdfs:comment "End of a declared window, in epoch milliseconds."@en .
 
 dw:cpuMs a owl:DatatypeProperty ;
-    rdfs:label "cpu budget" ;
+    rdfs:label "cpu budget"@en ;
     rdfs:domain dw:ResourceBudget ;
     rdfs:range xsd:integer ;
-    rdfs:comment "CPU milliseconds the type may use in one window." .
+    rdfs:comment "CPU milliseconds the type may use in one window."@en .
 
 dw:memoryBytes a owl:DatatypeProperty ;
-    rdfs:label "memory budget" ;
+    rdfs:label "memory budget"@en ;
     rdfs:domain dw:ResourceBudget ;
     rdfs:range xsd:integer ;
-    rdfs:comment "Bytes of memory the type may hold in one window." .
+    rdfs:comment "Bytes of memory the type may hold in one window."@en .
 
 dw:query a owl:DatatypeProperty ;
-    rdfs:label "precondition query" ;
+    rdfs:label "precondition query"@en ;
     rdfs:domain dw:Precondition ;
     rdfs:range xsd:string ;
-    rdfs:comment "An ASK query over the commons graph; the type runs only when it is true." .
+    rdfs:comment "An ASK query over the commons graph; the type runs only when it is true."@en .
 
 dw:hasBudget a owl:ObjectProperty ;
-    rdfs:label "has budget" ;
+    rdfs:label "has budget"@en ;
     rdfs:domain dw:JobType ;
     rdfs:range dw:ResourceBudget .
 
 dw:hasPrecondition a owl:ObjectProperty ;
-    rdfs:label "has precondition" ;
+    rdfs:label "has precondition"@en ;
     rdfs:domain dw:JobType ;
     rdfs:range dw:Precondition .
 
 dw:Selection a owl:Class ;
-    rdfs:label "Downtime selection" ;
-    rdfs:comment "What one deciding downtime tick chose and skipped (MEDULLA-DURABLE-KERNEL-R101.5)." .
+    rdfs:label "Downtime selection"@en ;
+    rdfs:comment "What one deciding downtime tick chose and skipped (MEDULLA-DURABLE-KERNEL-R101.5)."@en .
 
 dw:SelectionEntry a owl:Class ;
-    rdfs:label "Downtime selection entry" ;
-    rdfs:comment "One job type a tick chose or skipped, with the reason when skipped." .
+    rdfs:label "Downtime selection entry"@en ;
+    rdfs:comment "One job type a tick chose or skipped, with the reason when skipped."@en .
 
 dw:atMs a owl:DatatypeProperty ;
-    rdfs:label "tick time" ;
+    rdfs:label "tick time"@en ;
     rdfs:domain dw:Selection ;
     rdfs:range xsd:integer ;
-    rdfs:comment "Engine time of the tick, in milliseconds." .
+    rdfs:comment "Engine time of the tick, in milliseconds."@en .
 
 dw:entryCount a owl:DatatypeProperty ;
-    rdfs:label "entry count" ;
+    rdfs:label "entry count"@en ;
     rdfs:domain dw:Selection ;
     rdfs:range xsd:integer ;
-    rdfs:comment "How many entries the selection holds." .
+    rdfs:comment "How many entries the selection holds."@en .
 
 dw:chosen a owl:ObjectProperty ;
-    rdfs:label "chosen" ;
+    rdfs:label "chosen"@en ;
     rdfs:domain dw:Selection ;
     rdfs:range dw:SelectionEntry .
 
 dw:skipped a owl:ObjectProperty ;
-    rdfs:label "skipped" ;
+    rdfs:label "skipped"@en ;
     rdfs:domain dw:Selection ;
     rdfs:range dw:SelectionEntry .
 
 dw:skipReason a owl:DatatypeProperty ;
-    rdfs:label "skip reason" ;
+    rdfs:label "skip reason"@en ;
     rdfs:domain dw:SelectionEntry ;
     rdfs:range xsd:string ;
-    rdfs:comment "precondition_false, budget_does_not_fit, lease_not_granted or budget_required." .
+    rdfs:comment "precondition_false, budget_does_not_fit, lease_not_granted or budget_required."@en .
 
 dw:outcome a owl:DatatypeProperty ;
-    rdfs:label "outcome" ;
+    rdfs:label "outcome"@en ;
     rdfs:domain dw:SelectionEntry ;
     rdfs:range xsd:string ;
-    rdfs:comment "chosen or skipped." .
+    rdfs:comment "chosen or skipped."@en .
 
 dw:jobType a owl:DatatypeProperty ;
-    rdfs:label "job type" ;
+    rdfs:label "job type"@en ;
     rdfs:domain dw:SelectionEntry ;
     rdfs:range xsd:string ;
-    rdfs:comment "The IRI of the dw:JobType the entry is about." .
+    rdfs:comment "The IRI of the dw:JobType the entry is about."@en .
 
 dw:jobId a owl:DatatypeProperty ;
-    rdfs:label "job id" ;
+    rdfs:label "job id"@en ;
     rdfs:domain dw:SelectionEntry ;
     rdfs:range xsd:string ;
-    rdfs:comment "The id of the job submitted for a chosen type." .
+    rdfs:comment "The id of the job submitted for a chosen type."@en .
 
 # ── Core rooting (MEDULLA-TYPED-PACKS-R071.2) ───────────────────────────────────
 # Every class of this module above reaches the core class kg:DomainEntity through rdfs:subClassOf.

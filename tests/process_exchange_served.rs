@@ -403,7 +403,10 @@ async fn document_refusals_leave_state_unchanged() {
     }
     let malformed = send(&state, 10, import_method(cases[0].0, None)).await;
     assert!(
-        malformed.error.as_deref().is_some_and(|e| e.contains("2:")),
+        malformed
+            .error_detail
+            .as_deref()
+            .is_some_and(|detail| detail.contains("2:")),
         "the malformed refusal names the line and column"
     );
 

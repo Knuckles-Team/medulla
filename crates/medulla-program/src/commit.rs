@@ -170,7 +170,6 @@ impl ProgramCandidateRecord {
         digest.update(self.tenant_ref.as_str().as_bytes());
         digest.update(self.access_policy_ref.as_str().as_bytes());
         digest.update(self.corpus_ref.as_str().as_bytes());
-        digest.update(self.corpus_snapshot_version.to_le_bytes());
         digest.update(self.optimizer.as_str().as_bytes());
         digest.update(self.seed.to_le_bytes());
         digest.update(self.role.as_str().as_bytes());

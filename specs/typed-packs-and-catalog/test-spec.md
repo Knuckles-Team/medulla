@@ -47,7 +47,7 @@ Every cross-cutting pack-import-safety defect is a named rule (G1-G21) in `medul
 | Rule | Variants, each with its own regression case in `MUTATIONS` |
 |---|---|
 | G1 | connector_with_slash, invalid_connector, name_over_256_bytes, schema_version, scheme_mismatch, skill_file_traversal, two_servers, unknown_kind, unsorted_uris |
-| G2 | archive_over_16mib, body_over_2mib, entries_over_8192, index_over_16mib, iri_list_over_64, references_over_64, schema_over_1mib |
+| G2 | archive_over_16mib, body_over_2mib, entries_over_one_page, index_over_16mib, iri_list_over_64, references_over_64, schema_over_1mib |
 | G3 | archive_length, archive_not_uploaded, archive_sha256 |
 | G4 | offset_overflow, overlapping_sections, uncovered_bytes |
 | G5 | flipped_body_byte, forged_pack_digest |
@@ -862,8 +862,11 @@ Each line binds one row to its proving test. A test marked planned does not exis
 - `MEDULLA-TYPED-PACKS-R815`: `crates/medulla-core/tests/ontology_module_metadata.rs::every_module_declares_a_version_iri_and_version_info` (planned, L2): proves every bundled ontology module declares a version IRI and version info.
 - `MEDULLA-TYPED-PACKS-R816`: `crates/medulla-core/tests/ontology_module_metadata.rs::no_label_literal_is_untagged` (planned, L2); `tests/typed_packs/test_ontology_labels_served.py::test_a_label_query_filtered_by_english_returns_every_class_label` (planned, L3): proves every label literal of a bundled module carries a language tag.
 - `MEDULLA-TYPED-PACKS-R817`: `crates/medulla-core/tests/ontology_module_metadata.rs::every_module_declares_a_license` (planned, L2): proves every bundled module declares its license.
-- `MEDULLA-TYPED-PACKS-R818`: `crates/medulla-core/tests/ontology_module_metadata.rs::every_module_records_source_and_lineage` (planned, L2): proves every bundled module records its source and lineage.
+- `MEDULLA-TYPED-PACKS-R818`: `tools/xtask/src/ontology_lineage.rs::tests::every_module_records_source_and_lineage` (planned, L2): proves every bundled module records its source and lineage in the built catalog output.
 - `MEDULLA-TYPED-PACKS-R819`: Rollup closes when its children are verified. Root L4 journey `tests/typed_packs/test_pack_tenant_vocabulary_served.py::test_a_pack_maps_into_a_tenant_ontology_and_unknown_vocabularies_refuse` (planned, L4): proves connector-pack mappings target a tenant's own vocabulary (rollup).
 - `MEDULLA-TYPED-PACKS-R819.1`: `crates/medulla-h-admin-schema/src/admin/connector_pack/import.rs::tests::a_listed_tenant_vocabulary_validates_and_an_unlisted_one_refuses` (planned, L1): proves behavior: the pack manifest lists its target vocabularies and the import resolves them.
 - `MEDULLA-TYPED-PACKS-R819.2`: `tests/typed_packs/test_pack_tenant_vocabulary_served.py::test_a_pack_maps_into_a_tenant_ontology_and_unknown_vocabularies_refuse` (planned, L4): proves hot-path proof: a pack lands facts in the tenant's own classes.
 - `MEDULLA-TYPED-PACKS-R820`: `crates/medulla-core/tests/ontology_module_metadata.rs::the_default_core_entails_no_same_as_and_the_optional_module_does` (planned, L2); `tests/typed_packs/test_identity_links_served.py::test_importing_the_identity_module_enables_alias_merging` (planned, L4): proves identity merging lives in an optional module.
+- `MEDULLA-TYPED-PACKS-R023.1`: `tests/test_connector_pack_paged.py::test_a_pack_of_ten_thousand_entries_imports_as_pages_into_one_head` and `::test_a_missing_or_reordered_page_refuses_the_whole_import` (planned)
+- `MEDULLA-TYPED-PACKS-R023.2`: `tests/test_connector_pack_paged.py::test_a_section_over_one_chunk_imports_and_reads_back_whole` and `::test_one_chunk_over_its_bound_is_pack_too_large` (planned)
+- `MEDULLA-TYPED-PACKS-R023.3`: `crates/medulla-h-admin-schema/tests/shacl_slices.rs::a_large_ontology_validates_in_slices_with_the_whole_union_result` and `::one_oversized_slice_is_validation_budget_exceeded` (planned)

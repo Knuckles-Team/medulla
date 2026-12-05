@@ -166,6 +166,80 @@ pub fn lower_triples(
     })
 }
 
+/// The graph methods that write `additions` to `core`, in the encoding [`load_triples`] uses
+/// (MEDULLA-INGEST-WORKER-R921.4). A node an addition touches is written whole, with the held
+/// properties of the node kept and the lowered ones laid over them, so a write never drops a
+/// property the node already holds; an edge the graph already holds is not written again.
+pub fn triples_to_methods(
+    core: &GraphCore,
+    additions: &[Triple],
+) -> Result<Vec<medulla_protocol_types::protocol::Method>, String> {
+    use medulla_protocol_types::protocol::Method;
+    let touched: BTreeSet<String> = additions
+        .iter()
+        .flat_map(|triple| {
+            [
+                Some(subject_id(&triple.subject)),
+                term_node_id(&triple.object),
+            ]
+        })
+        .flatten()
+        .collect();
+    let focus: Vec<String> = touched.iter().cloned().collect();
+    let mut seen: std::collections::HashSet<Triple> = std::collections::HashSet::new();
+    let mut input: Vec<Triple> = Vec::new();
+    for triple in super::serialization::export_focus_triples(core, &focus)?
+        .into_iter()
+        .filter(|triple| touched.contains(&subject_id(&triple.subject)))
+        .chain(additions.iter().cloned())
+    {
+        if seen.insert(triple.clone()) {
+            input.push(triple);
+        }
+    }
+    let lowered = lower_triples(input)?;
+    let mut methods = Vec::new();
+    for (id, blob) in lowered.nodes {
+        if !touched.contains(&id) {
+            continue;
+        }
+        let mut merged = match core
+            .get_node_properties(&id)
+            .and_then(|held| medulla_types::msgpack::decode_property_value(&held).ok())
+        {
+            Some(serde_json::Value::Object(held)) => held,
+            _ => serde_json::Map::new(),
+        };
+        let serde_json::Value::Object(lowered_properties) =
+            medulla_types::msgpack::decode_property_value(&blob)
+                .map_err(|_| format!("decode lowered node {id}: malformed properties"))?
+        else {
+            return Err(format!("lowered node {id} is not an object"));
+        };
+        merged.extend(lowered_properties);
+        methods.push(Method::AddNode {
+            node_id: id,
+            properties_msgpack: rmp_serde::to_vec_named(&serde_json::Value::Object(merged))
+                .map_err(|error| format!("encode node: {error}"))?,
+        });
+    }
+    for (source, target, blob) in lowered.edges {
+        let relationship = medulla_types::msgpack::decode_edge_relationship(&blob);
+        let held = core
+            .get_edge_properties(&source, &target)
+            .iter()
+            .any(|held| medulla_types::msgpack::decode_edge_relationship(held) == relationship);
+        if !held {
+            methods.push(Method::AddEdge {
+                source_id: source,
+                target_id: target,
+                properties_msgpack: blob,
+            });
+        }
+    }
+    Ok(methods)
+}
+
 /// Register the `:NamedGraph` marker node-shape that links this RDF dataset to its
 /// registry graph (CONCEPT:MEDULLA-KG.ontology.kg-native-rdf-sparql). Idempotent — re-loading the same graph leaves
 /// one marker. `graph_name` is the registry key (the named-graph IRI/name).

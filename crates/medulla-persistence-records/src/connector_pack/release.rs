@@ -113,6 +113,7 @@ impl AgentLibraryStore {
                 method: Method::ApplyMutation {
                     event_type: "connector_pack_release_hold".to_string(),
                     query: format!("{}:{discriminator}", connector.as_str()),
+                    idempotency_key: None,
                 },
             }],
             outbox: Vec::new(),

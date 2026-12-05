@@ -39,6 +39,8 @@ use spargebra::{Query, SparqlParser};
 
 use crate::mapping::RDF_MULTI_VALUE_KEY;
 
+mod dataset_names;
+pub use dataset_names::{query_graph_names, QueryGraphNames};
 mod graph_result;
 mod term;
 use self::graph_result::*;
@@ -181,6 +183,47 @@ impl Projection {
         self.type_object_iri(ty)
     }
 
+    /// Every `rdf:type` object one node blob asserts or entails: its own `type`/`node_type`
+    /// first, then each class a reasoning pass recorded under `inferred_types`.
+    pub fn node_type_objects(
+        &self,
+        node_key: &str,
+        obj: &serde_json::Map<String, serde_json::Value>,
+    ) -> Vec<String> {
+        let own = obj
+            .get("type")
+            .or_else(|| obj.get("node_type"))
+            .and_then(|x| x.as_str());
+        let entailed = obj
+            .get(medulla_graph_core::inference_keys::INFERRED_TYPES_KEY)
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str);
+        own.into_iter()
+            .chain(entailed)
+            .filter_map(|ty| self.node_type_iri(node_key, ty))
+            .collect()
+    }
+
+    /// The `(predicate IRI, object node)` pairs one node blob entails over a pair the graph
+    /// already connects (see `medulla_graph_core::inference_keys::INFERRED_LINKS_KEY`).
+    pub fn node_entailed_links(
+        &self,
+        obj: &serde_json::Map<String, serde_json::Value>,
+    ) -> Vec<(String, String)> {
+        obj.get(medulla_graph_core::inference_keys::INFERRED_LINKS_KEY)
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|link| {
+                let predicate = link.get("predicate")?.as_str()?;
+                let object = link.get("object")?.as_str()?;
+                Some((self.pred_iri(predicate), self.node_iri(object)))
+            })
+            .collect()
+    }
+
     pub fn type_object_iri(&self, ty: &str) -> Option<String> {
         let base = self.base_iri.as_ref()?;
         let local = if self.camel_type {
@@ -270,13 +313,32 @@ pub struct Dataset<'a> {
     default: &'a GraphView,
     /// `(bare graph IRI, that graph's view)` — the named graphs of the dataset.
     named: Vec<(String, &'a GraphView)>,
+    /// True when the caller already resolved the query's own `FROM` / `FROM NAMED` clauses
+    /// into `default` and `named` (MEDULLA-FEDERATED-QUERY-R746.2), so evaluation does not
+    /// scope the dataset a second time.
+    resolved: bool,
 }
 
 impl<'a> Dataset<'a> {
     /// A multi-graph dataset. `default` is the default graph; `named` is the set of
     /// named graphs keyed by their BARE graph IRI (no angle brackets).
     pub fn new(default: &'a GraphView, named: Vec<(String, &'a GraphView)>) -> Self {
-        Self { default, named }
+        Self {
+            default,
+            named,
+            resolved: false,
+        }
+    }
+
+    /// A dataset whose `default` and `named` graphs are already the result of the query's
+    /// own dataset clauses and the request's dataset parameters: `FROM` and `FROM NAMED`
+    /// in the query text do not narrow it again (MEDULLA-FEDERATED-QUERY-R746.2).
+    pub fn resolved(default: &'a GraphView, named: Vec<(String, &'a GraphView)>) -> Self {
+        Self {
+            default,
+            named,
+            resolved: true,
+        }
     }
 
     fn named_view(&self, iri: &str) -> Option<&'a GraphView> {
@@ -493,7 +555,7 @@ fn evaluate_query(
     // `merged_default` owns the FROM-union view (if any) so it outlives the borrow.
     let merged_default;
     let scoped_ds;
-    let ds: &Dataset = match query.dataset() {
+    let ds: &Dataset = match query.dataset().filter(|_| !ds.resolved) {
         Some(qd) => {
             merged_default = if qd.default.is_empty() {
                 None
@@ -515,7 +577,11 @@ fn evaluate_query(
                     .collect(),
                 None => ds.named.clone(),
             };
-            scoped_ds = Dataset { default, named };
+            scoped_ds = Dataset {
+                default,
+                named,
+                resolved: false,
+            };
             &scoped_ds
         }
         None => ds,

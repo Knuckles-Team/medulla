@@ -88,10 +88,46 @@ pub struct RunMetricsRequest {
     /// Only runs under this configuration digest (`configDigest`) count.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config_digest: Option<String>,
+    /// Most groups in the page, 1 to [`MAX_PAGE_GROUPS`]; with none, [`DEFAULT_PAGE_GROUPS`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    /// The `next_cursor` of the previous page; malformed refuses `CURSOR_INVALID`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
 }
 
 /// The longest technique, arm or configuration digest a filter may name.
 pub const MAX_FILTER_BYTES: usize = 256;
+
+/// Most groups one page holds, and the page size when a request names none
+/// (MEDULLA-ORCH-VOCAB-R820.2).
+pub const MAX_PAGE_GROUPS: u32 = 500;
+pub const DEFAULT_PAGE_GROUPS: u32 = 100;
+/// Longest opaque cursor a request may carry.
+pub const MAX_CURSOR_BYTES: usize = 512;
+/// The version of the rule that prices and counts a run. It increases whenever that rule
+/// changes (MEDULLA-ORCH-VOCAB-R820.2).
+pub const RUN_ACCOUNTING_VERSION: u32 = 1;
+
+/// Marks a cursor this module wrote; the rest is the hex of the last group key of the page.
+const CURSOR_PREFIX: &str = "g1:";
+
+fn cursor_of(key: &str) -> String {
+    let hex: String = key.bytes().map(|byte| format!("{byte:02x}")).collect();
+    format!("{CURSOR_PREFIX}{hex}")
+}
+
+fn key_after_cursor(cursor: &str) -> Option<String> {
+    let hex = cursor.strip_prefix(CURSOR_PREFIX)?;
+    if hex.len() % 2 != 0 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let bytes: Option<Vec<u8>> = (0..hex.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).ok())
+        .collect();
+    String::from_utf8(bytes?).ok()
+}
 
 impl RunMetricsRequest {
     /// Refuse a request outside its bounds.
@@ -115,6 +151,21 @@ impl RunMetricsRequest {
                         "INVALID_ARGUMENT: run metrics {name} is 1 to {MAX_FILTER_BYTES} bytes"
                     ));
                 }
+            }
+        }
+        if let Some(limit) = self.limit {
+            if limit == 0 || limit > MAX_PAGE_GROUPS {
+                return Err(format!(
+                    "INVALID_ARGUMENT: run metrics limit is 1 to {MAX_PAGE_GROUPS}"
+                ));
+            }
+        }
+        if let Some(cursor) = &self.cursor {
+            if cursor.is_empty()
+                || cursor.len() > MAX_CURSOR_BYTES
+                || key_after_cursor(cursor).is_none()
+            {
+                return Err("CURSOR_INVALID: the cursor is not a run metrics page cursor".into());
             }
         }
         Ok(())
@@ -142,6 +193,27 @@ pub struct RunMetricsGroup {
     pub trace_count: u64,
 }
 
+/// The window an answer observed: the window asked, or the span of the recorded runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct ObservationInterval {
+    pub start_ms: u64,
+    pub end_ms: u64,
+}
+
+/// How many runs the filters expected and how many the read recorded
+/// (MEDULLA-ORCH-VOCAB-R820.2). `expected_runs` counts the caller's runs that match the
+/// technique, arm and configuration filters; `recorded_runs` counts those that also fall inside
+/// the window, which are the runs the groups were built from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct SourceCoverage {
+    pub expected_runs: u64,
+    pub recorded_runs: u64,
+}
+
 /// The served `RunMetrics` answer.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
@@ -152,6 +224,15 @@ pub struct RunMetricsAnswer {
     /// Present, with no groups, when the population cannot answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub abstained: Option<String>,
+    /// The version of the rule that prices and counts a run ([`RUN_ACCOUNTING_VERSION`]).
+    pub accounting_version: u32,
+    pub observation_interval: ObservationInterval,
+    /// The newest run end time the read absorbed, `None` when it holds no run with one.
+    pub index_watermark_ms: Option<u64>,
+    pub source_coverage: SourceCoverage,
+    /// Present when more groups follow; pass it as `cursor` for the next page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
 }
 
 /// The measurements of one `:RunTrace`, read from its node.
@@ -216,15 +297,24 @@ pub fn aggregate(
     samples: impl IntoIterator<Item = RunSample>,
 ) -> RunMetricsAnswer {
     let mut tallies: BTreeMap<String, Tally> = BTreeMap::new();
+    let mut watermark: Option<u64> = None;
+    let mut span: Option<(u64, u64)> = None;
+    let mut coverage = SourceCoverage::default();
     for sample in samples {
+        watermark = watermark.max(sample.completed_at_ms);
         if !request.admits(&sample) {
             continue;
         }
+        coverage.expected_runs += 1;
         if let Some(window) = request.window {
             match sample.completed_at_ms {
                 Some(at) if (window.start_ms..window.end_ms).contains(&at) => {}
                 _ => continue,
             }
+        }
+        coverage.recorded_runs += 1;
+        if let Some(at) = sample.completed_at_ms {
+            span = Some(span.map_or((at, at), |(first, last)| (first.min(at), last.max(at))));
         }
         let solved = sample.solved();
         let tally = tallies.entry(sample.key(request.group_by)).or_default();
@@ -249,10 +339,26 @@ pub fn aggregate(
             }
         }
     }
+    let observation_interval = match (request.window, span) {
+        (Some(window), _) => ObservationInterval {
+            start_ms: window.start_ms,
+            end_ms: window.end_ms,
+        },
+        (None, Some((first, last))) => ObservationInterval {
+            start_ms: first,
+            end_ms: last,
+        },
+        (None, None) => ObservationInterval::default(),
+    };
     let answer = |groups: Vec<RunMetricsGroup>, abstained: Option<&str>| RunMetricsAnswer {
         query: request.query,
         groups,
         abstained: abstained.map(str::to_string),
+        accounting_version: RUN_ACCOUNTING_VERSION,
+        observation_interval,
+        index_watermark_ms: watermark,
+        source_coverage: coverage,
+        next_cursor: None,
     };
     if tallies.values().all(|tally| tally.solved == 0) {
         return answer(Vec::new(), Some(ABSTAIN_NO_SOLVED_RUNS));
@@ -284,7 +390,25 @@ pub fn aggregate(
     if groups.is_empty() {
         return answer(groups, Some(ABSTAIN_NO_MEASUREMENTS));
     }
-    answer(groups, None)
+    // Groups are ordered by key; a page holds at most `limit` of those after the cursor.
+    let after = request.cursor.as_deref().and_then(key_after_cursor);
+    let limit = request.limit.unwrap_or(DEFAULT_PAGE_GROUPS) as usize;
+    let mut rest: Vec<RunMetricsGroup> = groups
+        .into_iter()
+        .filter(|group| {
+            after
+                .as_deref()
+                .is_none_or(|after| group.key.as_str() > after)
+        })
+        .collect();
+    let more = rest.len() > limit;
+    rest.truncate(limit);
+    let next_cursor = more
+        .then(|| rest.last().map(|group| cursor_of(&group.key)))
+        .flatten();
+    let mut page = answer(rest, None);
+    page.next_cursor = next_cursor;
+    page
 }
 
 #[cfg(test)]
@@ -318,6 +442,8 @@ mod tests {
             technique: None,
             arm: None,
             config_digest: None,
+            limit: None,
+            cursor: None,
         }
     }
 
@@ -461,6 +587,8 @@ mod tests {
             technique: Some("rerank".into()),
             arm: Some("a".into()),
             config_digest: Some("sha256:1".into()),
+            limit: None,
+            cursor: None,
         };
         let value = |query| {
             let answer = aggregate(&ask(query), runs());
@@ -494,5 +622,84 @@ mod tests {
             .validate()
             .unwrap_err()
             .starts_with("INVALID_ARGUMENT"));
+    }
+
+    // spec: MEDULLA-ORCH-VOCAB-R820.2
+    #[test]
+    fn the_answer_carries_accounting_evidence_and_groups_page_by_key() {
+        let mut ask = request(RunMetricsQuery::Solved);
+        let all = aggregate(&ask, population());
+        assert_eq!(all.accounting_version, RUN_ACCOUNTING_VERSION);
+        assert_eq!(all.index_watermark_ms, Some(50));
+        assert_eq!(
+            all.observation_interval,
+            ObservationInterval {
+                start_ms: 10,
+                end_ms: 50
+            }
+        );
+        assert_eq!(
+            all.source_coverage,
+            SourceCoverage {
+                expected_runs: 5,
+                recorded_runs: 5
+            }
+        );
+        assert_eq!(all.next_cursor, None);
+
+        // A page of one resumes after its cursor, in key order, and the last page has none.
+        ask.limit = Some(1);
+        let first = aggregate(&ask, population());
+        assert_eq!(first.groups.len(), 1);
+        assert_eq!(first.groups[0].key, "a");
+        ask.cursor = first.next_cursor.clone();
+        let second = aggregate(&ask, population());
+        assert_eq!(second.groups[0].key, "b");
+        assert_eq!(second.next_cursor, None);
+
+        // A window is reported as asked, and runs outside it are expected but not recorded.
+        ask.limit = None;
+        ask.cursor = None;
+        ask.window = Some(RunMetricsWindow {
+            start_ms: 15,
+            end_ms: 45,
+        });
+        let windowed = aggregate(&ask, population());
+        assert_eq!(
+            windowed.observation_interval,
+            ObservationInterval {
+                start_ms: 15,
+                end_ms: 45
+            }
+        );
+        assert_eq!(
+            windowed.source_coverage,
+            SourceCoverage {
+                expected_runs: 5,
+                recorded_runs: 3
+            }
+        );
+        assert_eq!(windowed.index_watermark_ms, Some(50));
+    }
+
+    // spec: MEDULLA-ORCH-VOCAB-R820.2
+    #[test]
+    fn a_limit_or_cursor_outside_its_bounds_is_refused() {
+        let mut ask = request(RunMetricsQuery::Solved);
+        for limit in [0, MAX_PAGE_GROUPS + 1] {
+            ask.limit = Some(limit);
+            assert!(ask.validate().unwrap_err().starts_with("INVALID_ARGUMENT"));
+        }
+        ask.limit = Some(MAX_PAGE_GROUPS);
+        assert!(ask.validate().is_ok());
+        for cursor in ["", "x", "g1:zz", "g1:abc", &"g1:61".repeat(200)] {
+            ask.cursor = Some(cursor.to_string());
+            assert!(
+                ask.validate().unwrap_err().starts_with("CURSOR_INVALID"),
+                "{cursor}"
+            );
+        }
+        ask.cursor = Some(cursor_of("a"));
+        assert!(ask.validate().is_ok());
     }
 }

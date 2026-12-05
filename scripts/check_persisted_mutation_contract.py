@@ -775,10 +775,10 @@ def _check_mutation_dispatch_order(sources: Mapping[str, str]) -> None:
     )
     surfaces = _function(pipeline, "route_query_and_rdf_surfaces")
     terminal = _function(pipeline, "run_dispatch_pipeline")
-    gateway_at = gateway.find("medulla_h_graph::graph_ops::try_handle_gateway(")
+    gateway_at = gateway.find("medulla_h_graph_gateway::graph_ops::try_handle_gateway(")
     query_at = surfaces.find("route_query_gateway(")
     rdf_at = surfaces.find("route_rdf_gateway(")
-    terminal_at = terminal.find("medulla_h_graph::graph_ops::try_handle(")
+    terminal_at = terminal.find("medulla_h_graph::graph_ops::terminal::try_handle(")
     require(
         gateway_at >= 0,
         "dispatch no longer routes graph/query/RDF gateways before the terminal "

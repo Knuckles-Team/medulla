@@ -10,38 +10,39 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :Contractor1099 a owl:Class ;
-    rdfs:label "1099 Contractor" ;
+    rdfs:label "1099 Contractor"@en ;
     rdfs:comment """Independent contractor receiving 1099-NEC.
-Not subject to employer withholding; responsible for self-employment tax.""" ;
+Not subject to employer withholding; responsible for self-employment tax."""@en ;
     rdfs:subClassOf :Person .
 
 :EEOCategory a owl:Class ;
-    rdfs:label "EEO Category" ;
+    rdfs:label "EEO Category"@en ;
     rdfs:comment """EEO-1 job categories for federal reporting.
-Officials/Managers, Professionals, Technicians, etc.""" ;
+Officials/Managers, Professionals, Technicians, etc."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :HiringPipeline a owl:Class ;
-    rdfs:label "Hiring Pipeline" ;
+    rdfs:label "Hiring Pipeline"@en ;
     rdfs:comment """Requisition → sourcing → screening → offer → onboarding lifecycle.
-BFO:Process via Procedure.""" ;
+BFO:Process via Procedure."""@en ;
     rdfs:subClassOf :Procedure .
 
 :W2Employee a owl:Class ;
-    rdfs:label "W-2 Employee" ;
+    rdfs:label "W-2 Employee"@en ;
     rdfs:comment """Full-time or part-time employee receiving W-2 wages.
-Subject to employer withholding for income tax, FICA, Medicare.""" ;
+Subject to employer withholding for income tax, FICA, Medicare."""@en ;
     rdfs:subClassOf :Employee .
 
 :accommodationStatus a owl:DatatypeProperty ;
-    rdfs:comment "requested, approved, denied, active, expired." ;
+    rdfs:comment "requested, approved, denied, active, expired."@en ;
     rdfs:domain :ADAAccommodation ;
     rdfs:range xsd:string .
 
 :accommodationType a owl:DatatypeProperty ;
-    rdfs:comment "ergonomic, schedule, remote_work, assistive_technology, modified_duties." ;
+    rdfs:comment "ergonomic, schedule, remote_work, assistive_technology, modified_duties."@en ;
     rdfs:domain :ADAAccommodation ;
     rdfs:range xsd:string .
 
@@ -54,31 +55,31 @@ Subject to employer withholding for income tax, FICA, Medicare.""" ;
     rdfs:range xsd:integer .
 
 :assignedToDepartment a owl:ObjectProperty ;
-    rdfs:label "assigned to department" ;
-    rdfs:comment "Maps an employee to their organizational unit." ;
+    rdfs:label "assigned to department"@en ;
+    rdfs:comment "Maps an employee to their organizational unit."@en ;
     rdfs:domain :Employee ;
     rdfs:range :Department .
 
 :bandMaxSalary a owl:DatatypeProperty ;
-    rdfs:label "band max salary" ;
+    rdfs:label "band max salary"@en ;
     rdfs:domain :CompensationBand ;
     rdfs:range xsd:float .
 
 :bandMinSalary a owl:DatatypeProperty ;
-    rdfs:label "band min salary" ;
+    rdfs:label "band min salary"@en ;
     rdfs:domain :CompensationBand ;
     rdfs:range xsd:float .
 
 :cascadesTo a owl:ObjectProperty,
         owl:TransitiveProperty ;
-    rdfs:label "cascades to" ;
-    rdfs:comment "OKR hierarchy: org OKR cascades to dept OKR cascades to individual OKR. Transitive." ;
+    rdfs:label "cascades to"@en ;
+    rdfs:comment "OKR hierarchy: org OKR cascades to dept OKR cascades to individual OKR. Transitive."@en ;
     rdfs:domain :OKR ;
     rdfs:range :OKR .
 
 :certifiedFor a owl:ObjectProperty ;
-    rdfs:label "certified for" ;
-    rdfs:comment "Maps certifications to the activities they authorize." ;
+    rdfs:label "certified for"@en ;
+    rdfs:comment "Maps certifications to the activities they authorize."@en ;
     rdfs:domain :Credential ;
     rdfs:range :Procedure .
 
@@ -91,25 +92,25 @@ Subject to employer withholding for income tax, FICA, Medicare.""" ;
     rdfs:range xsd:date .
 
 :cobraStatus a owl:DatatypeProperty ;
-    rdfs:comment "eligible, enrolled, declined, expired." ;
+    rdfs:comment "eligible, enrolled, declined, expired."@en ;
     rdfs:domain :COBRAEligibility ;
     rdfs:range xsd:string .
 
 :compensatedAt a owl:ObjectProperty ;
-    rdfs:label "compensated at" ;
-    rdfs:comment "Links a position to its compensation band." ;
+    rdfs:label "compensated at"@en ;
+    rdfs:comment "Links a position to its compensation band."@en ;
     rdfs:domain :PositionRole ;
     rdfs:range :CompensationBand .
 
 :credentialExpiry a owl:DatatypeProperty ;
-    rdfs:label "credential expiry" ;
+    rdfs:label "credential expiry"@en ;
     rdfs:domain :Credential ;
     rdfs:range xsd:date .
 
 :departmentPartOf a owl:ObjectProperty,
         owl:TransitiveProperty ;
-    rdfs:label "department part of" ;
-    rdfs:comment "Transitive department hierarchy for org chart traversal." ;
+    rdfs:label "department part of"@en ;
+    rdfs:comment "Transitive department hierarchy for org chart traversal."@en ;
     rdfs:domain :Department ;
     rdfs:range :Department .
 
@@ -118,35 +119,35 @@ Subject to employer withholding for income tax, FICA, Medicare.""" ;
     rdfs:range xsd:string .
 
 :employeeId a owl:DatatypeProperty ;
-    rdfs:label "employee id" ;
+    rdfs:label "employee id"@en ;
     rdfs:domain :Employee ;
     rdfs:range xsd:string .
 
 :employmentStatus a owl:DatatypeProperty ;
-    rdfs:label "employment status" ;
-    rdfs:comment "Active, On Leave, Terminated, Contractor." ;
+    rdfs:label "employment status"@en ;
+    rdfs:comment "Active, On Leave, Terminated, Contractor."@en ;
     rdfs:domain :Employee ;
     rdfs:range xsd:string .
 
 :filingStatus a owl:DatatypeProperty ;
-    rdfs:label "filing status" ;
-    rdfs:comment "single, married_jointly, married_separately, head_of_household." ;
+    rdfs:label "filing status"@en ;
+    rdfs:comment "single, married_jointly, married_separately, head_of_household."@en ;
     rdfs:domain :W4Form ;
     rdfs:range xsd:string .
 
 :flsaClassifiedAs a owl:ObjectProperty ;
-    rdfs:label "FLSA classified as" ;
+    rdfs:label "FLSA classified as"@en ;
     rdfs:domain :Employee ;
     rdfs:range :FLSAClassification .
 
 :flsaStatus a owl:DatatypeProperty ;
-    rdfs:label "FLSA status" ;
-    rdfs:comment "exempt, non_exempt." ;
+    rdfs:label "FLSA status"@en ;
+    rdfs:comment "exempt, non_exempt."@en ;
     rdfs:domain :FLSAClassification ;
     rdfs:range xsd:string .
 
 :fmlaReason a owl:DatatypeProperty ;
-    rdfs:comment "birth, adoption, serious_health, family_care, military." ;
+    rdfs:comment "birth, adoption, serious_health, family_care, military."@en ;
     rdfs:domain :FMLALeave ;
     rdfs:range xsd:string .
 
@@ -167,13 +168,13 @@ Subject to employer withholding for income tax, FICA, Medicare.""" ;
     rdfs:range :ADAAccommodation .
 
 :hasCompetency a owl:ObjectProperty ;
-    rdfs:label "has competency" ;
-    rdfs:comment "Links an employee to their skills and knowledge areas." ;
+    rdfs:label "has competency"@en ;
+    rdfs:comment "Links an employee to their skills and knowledge areas."@en ;
     rdfs:domain :Employee ;
     rdfs:range :Competency .
 
 :hasI9 a owl:ObjectProperty ;
-    rdfs:label "has I-9" ;
+    rdfs:label "has I-9"@en ;
     rdfs:domain :Employee ;
     rdfs:range :I9Verification .
 
@@ -186,19 +187,19 @@ Subject to employer withholding for income tax, FICA, Medicare.""" ;
     rdfs:range :W4Form .
 
 :hireDate a owl:DatatypeProperty ;
-    rdfs:label "hire date" ;
+    rdfs:label "hire date"@en ;
     rdfs:domain :Employee ;
     rdfs:range xsd:date .
 
 :holdsCredential a owl:ObjectProperty ;
-    rdfs:label "holds credential" ;
-    rdfs:comment "Links an employee to their certifications and licenses." ;
+    rdfs:label "holds credential"@en ;
+    rdfs:comment "Links an employee to their certifications and licenses."@en ;
     rdfs:domain :Employee ;
     rdfs:range :Credential .
 
 :i9Status a owl:DatatypeProperty ;
-    rdfs:label "I-9 status" ;
-    rdfs:comment "pending, verified, reverification_needed, expired." ;
+    rdfs:label "I-9 status"@en ;
+    rdfs:comment "pending, verified, reverification_needed, expired."@en ;
     rdfs:domain :I9Verification ;
     rdfs:range xsd:string .
 
@@ -207,33 +208,33 @@ Subject to employer withholding for income tax, FICA, Medicare.""" ;
     rdfs:range xsd:date .
 
 :okrProgress a owl:DatatypeProperty ;
-    rdfs:label "okr progress" ;
-    rdfs:comment "Completion percentage 0.0–1.0." ;
+    rdfs:label "okr progress"@en ;
+    rdfs:comment "Completion percentage 0.0–1.0."@en ;
     rdfs:domain :OKR ;
     rdfs:range xsd:float .
 
 :proficiencyLevel a owl:DatatypeProperty ;
-    rdfs:label "proficiency level" ;
-    rdfs:comment "SFIA-aligned proficiency level 1-5." ;
+    rdfs:label "proficiency level"@en ;
+    rdfs:comment "SFIA-aligned proficiency level 1-5."@en ;
     rdfs:domain :Competency ;
     rdfs:range xsd:integer .
 
 :reportsTo a owl:ObjectProperty,
         owl:TransitiveProperty ;
-    rdfs:label "reports to" ;
+    rdfs:label "reports to"@en ;
     rdfs:comment """Transitive organizational hierarchy. If A reportsTo B
 and B reportsTo C, then A transitively reportsTo C. Enables automatic
-escalation chain traversal.""" .
+escalation chain traversal."""@en .
 
 :reviewRating a owl:DatatypeProperty ;
-    rdfs:label "review rating" ;
-    rdfs:comment "Performance rating 0.0–5.0." ;
+    rdfs:label "review rating"@en ;
+    rdfs:comment "Performance rating 0.0–5.0."@en ;
     rdfs:domain :PerformanceReview ;
     rdfs:range xsd:float .
 
 :reviewedIn a owl:ObjectProperty ;
-    rdfs:label "reviewed in" ;
-    rdfs:comment "Links an employee to their performance evaluation history." ;
+    rdfs:label "reviewed in"@en ;
+    rdfs:comment "Links an employee to their performance evaluation history."@en ;
     rdfs:domain :Employee ;
     rdfs:range :PerformanceReview .
 
@@ -242,126 +243,129 @@ escalation chain traversal.""" .
     rdfs:range xsd:string .
 
 :sutaRate a owl:DatatypeProperty ;
-    rdfs:comment "State Unemployment Tax rate." ;
+    rdfs:comment "State Unemployment Tax rate."@en ;
     rdfs:domain :UnemploymentInsurance ;
     rdfs:range xsd:float .
 
 :wcClassCode a owl:DatatypeProperty ;
-    rdfs:comment "NCCI class code for workers comp rating." ;
+    rdfs:comment "NCCI class code for workers comp rating."@en ;
     rdfs:domain :WorkersCompensation ;
     rdfs:range xsd:string .
 
 <https://knuckles-team.github.io/ontology/hr> a owl:Ontology ;
-    rdfs:label "Human Capital & Workforce Ontology" ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/hr/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Human Capital & Workforce Ontology"@en ;
     rdfs:comment """HR/Workforce Management domain ontology.
 Provides BFO-aligned classes for employee lifecycle, organizational
 hierarchy, competency tracking, and performance management.
-Aligned to HR-XML, W3C ORG, and SFIA frameworks.""" .
+Aligned to HR-XML, W3C ORG, and SFIA frameworks."""@en .
 
 :PositionRole a owl:Class ;
-    rdfs:label "Position Role" ;
+    rdfs:label "Position Role"@en ;
     rdfs:comment """A time-bounded position a person occupies within a department.
 BFO:SpecificallyDependentContinuant via Role. Has start/end dates,
-level, and compensation band.""" ;
+level, and compensation band."""@en ;
     rdfs:subClassOf :Role .
 
 :WorkersCompensation a owl:Class ;
-    rdfs:label "Workers Compensation" ;
-    rdfs:comment "State-mandated workers' compensation insurance coverage." ;
+    rdfs:label "Workers Compensation"@en ;
+    rdfs:comment "State-mandated workers' compensation insurance coverage."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Competency a owl:Class ;
-    rdfs:label "Competency" ;
+    rdfs:label "Competency"@en ;
     rdfs:comment """A skill or knowledge area with proficiency levels (1-5).
-BFO:GenericallyDependentContinuant. Aligned to SFIA Framework.""" ;
+BFO:GenericallyDependentContinuant. Aligned to SFIA Framework."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :FLSAClassification a owl:Class ;
-    rdfs:label "FLSA Classification" ;
+    rdfs:label "FLSA Classification"@en ;
     rdfs:comment """Fair Labor Standards Act classification: exempt or non-exempt.
-Determines overtime eligibility. BFO:GenericallyDependentContinuant.""" ;
+Determines overtime eligibility. BFO:GenericallyDependentContinuant."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :PerformanceReview a owl:Class ;
-    rdfs:label "Performance Review" ;
+    rdfs:label "Performance Review"@en ;
     rdfs:comment """A periodic evaluation event linking Employee to Reviewer
-and Ratings. BFO:Process.""" ;
+and Ratings. BFO:Process."""@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :StateWithholding a owl:Class ;
-    rdfs:label "State Withholding" ;
-    rdfs:comment "State-level income tax withholding configuration." ;
+    rdfs:label "State Withholding"@en ;
+    rdfs:comment "State-level income tax withholding configuration."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :UnemploymentInsurance a owl:Class ;
-    rdfs:label "Unemployment Insurance" ;
-    rdfs:comment "State and federal unemployment tax (SUTA/FUTA) registration." ;
+    rdfs:label "Unemployment Insurance"@en ;
+    rdfs:comment "State and federal unemployment tax (SUTA/FUTA) registration."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :ADAAccommodation a owl:Class ;
-    rdfs:label "ADA Accommodation" ;
-    rdfs:comment "Reasonable accommodation under ADA." ;
+    rdfs:label "ADA Accommodation"@en ;
+    rdfs:comment "Reasonable accommodation under ADA."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :COBRAEligibility a owl:Class ;
-    rdfs:label "COBRA Eligibility" ;
+    rdfs:label "COBRA Eligibility"@en ;
     rdfs:comment """Post-employment health insurance continuation rights.
-18/36 months depending on qualifying event.""" ;
+18/36 months depending on qualifying event."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :CompensationBand a owl:Class ;
-    rdfs:label "Compensation Band" ;
+    rdfs:label "Compensation Band"@en ;
     rdfs:comment """A salary range tied to position levels and geographies.
-BFO:GenericallyDependentContinuant.""" ;
+BFO:GenericallyDependentContinuant."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Credential a owl:Class ;
-    rdfs:label "Credential" ;
+    rdfs:label "Credential"@en ;
     rdfs:comment """A certification, license, or qualification with expiry tracking.
-BFO:GenericallyDependentContinuant. Aligned to Open Badges.""" ;
+BFO:GenericallyDependentContinuant. Aligned to Open Badges."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Department a owl:Class ;
-    rdfs:label "Department" ;
+    rdfs:label "Department"@en ;
     rdfs:comment """An organizational unit within the enterprise hierarchy.
-BFO:IndependentContinuant. Aligned to W3C ORG org:OrganizationalUnit.""" ;
+BFO:IndependentContinuant. Aligned to W3C ORG org:OrganizationalUnit."""@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :FMLALeave a owl:Class ;
-    rdfs:label "FMLA Leave" ;
+    rdfs:label "FMLA Leave"@en ;
     rdfs:comment """Family and Medical Leave Act — up to 12 weeks unpaid,
-job-protected leave. Employers with 50+ employees.""" ;
+job-protected leave. Employers with 50+ employees."""@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :I9Verification a owl:Class ;
-    rdfs:label "I-9 Verification" ;
+    rdfs:label "I-9 Verification"@en ;
     rdfs:comment """Employment Eligibility Verification (Form I-9).
-Required within 3 days of hire. BFO:GenericallyDependentContinuant.""" ;
+Required within 3 days of hire. BFO:GenericallyDependentContinuant."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :OKR a owl:Class ;
-    rdfs:label "OKR" ;
+    rdfs:label "OKR"@en ;
     rdfs:comment """An Objective & Key Result, cascading from org to department
-to individual. BFO:SpecificallyDependentContinuant.""" ;
+to individual. BFO:SpecificallyDependentContinuant."""@en ;
     rdfs:subClassOf bfo:0000020 .
 
 :W4Form a owl:Class ;
-    rdfs:label "W-4 Form" ;
+    rdfs:label "W-4 Form"@en ;
     rdfs:comment """Employee's Withholding Certificate (Form W-4).
-Determines federal income tax withholding.""" ;
+Determines federal income tax withholding."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Employee a owl:Class ;
-    rdfs:label "Employee" ;
+    rdfs:label "Employee"@en ;
     rdfs:comment """A person employed by the organization. Extends Person
 with employment metadata (hire date, status, employee ID).
-BFO:IndependentContinuant via Person. Aligned to foaf:Person + HR-XML.""" ;
+BFO:IndependentContinuant via Person. Aligned to foaf:Person + HR-XML."""@en ;
     rdfs:seeAlso foaf:Person ;
     rdfs:subClassOf :Person .
 
 :hrReportsTo a owl:ObjectProperty ;
-    rdfs:label "reportsTo (hr)" ;
-    rdfs:comment "The hr module's meaning of the shared kg:reportsTo: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)." ;
+    rdfs:label "reportsTo (hr)"@en ;
+    rdfs:comment "The hr module's meaning of the shared kg:reportsTo: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)."@en ;
     rdfs:subPropertyOf :reportsTo ;
     rdfs:domain :Employee ;
     rdfs:range :Employee .

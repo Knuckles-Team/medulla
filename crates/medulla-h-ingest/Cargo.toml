@@ -28,7 +28,7 @@ medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
-medulla-document = { path = "../medulla-document", features = ["reader-pdf", "reader-ooxml", "reader-spreadsheet", "reader-email"] }
+medulla-document = { path = "../medulla-document", features = ["reader-pdf", "reader-ooxml", "reader-spreadsheet", "reader-email", "reader-epub"] }
 medulla-enrich = { path = "../medulla-enrich" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-stream = { path = "../medulla-stream" }

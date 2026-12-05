@@ -71,3 +71,49 @@ This file lists the entities that the ingest worker rows add. Each is a typed Ru
 
 - Fields: `written`, `unchanged`, `refused` counters, and one report per ontology class.
 - Owner: `crates/medulla-types/src/ingest_materialize.rs`.
+
+## Document intelligence entities
+
+- `StructuredChunk{ordinal, text, span, kind: ChunkKind, context: Vec<ChunkContext>}` and `BlockKind` on `Fragment`: `crates/medulla-document/src/structured.rs` and `fragment.rs` (MEDULLA-INGEST-WORKER-R920.1).
+- `AdmissionMode{Grounded, Ontology}`, `ExtractionProvenance`, `RejectReason` and the `RejectedCandidate` node: `crates/medulla-ingestion-types/src/extracted_fact.rs` (MEDULLA-INGEST-WORKER-R921.1).
+- `FactProvenance` node `fact_provenance:<digest>`: one per admitted triple, linked to each claim's atom (MEDULLA-INGEST-WORKER-R921.4).
+- `VisualUnit`, `DerivedFragmentBatch`, `DerivedFragment`, `ModelProvenance`: `crates/medulla-document/src/fragment.rs` and `crates/medulla-source-types/src/source_ingestion/batch_kind.rs` (MEDULLA-INGEST-WORKER-R922.1).
+- `DocumentSetScope`, `DocumentRef`, `DrainStage`, `FailedDocument`: `crates/medulla-ingestion-types/src/ingest_drain.rs` (MEDULLA-INGEST-WORKER-R605.7, R605.8).
+- `OntologySample`, `SampleScope`, `SampleStratum`, `SampleUnit`: `crates/medulla-ingestion-types/src/ontology_sample.rs` (MEDULLA-INGEST-WORKER-R002.11). `ProposalEdit` and `ProposalRevision`: `crates/medulla-ingestion-types/src/ontology_proposal.rs` (R002.12). `CompetencyQuestion`, `CqExpect` and `CqVerdict`: `crates/medulla-ingestion-types/src/competency_check.rs` (R002.13).
+
+## State machine: source_drain
+
+Owner: `DrainMachine::apply` in `crates/medulla-ingestion-types/src/ingest_drain.rs` (MEDULLA-INGEST-WORKER-R605.7). Stored field: the drain node's `state`.
+
+| From | Event | To |
+|---|---|---|
+| Running | PageAcked | Running |
+| Running | LastPageAcked | Complete |
+| Running | PageDeadLettered | Failed |
+| Running | PauseRequested | Paused |
+| Paused | ResumeRequested | Running |
+| Running | CancelRequested | Cancelled |
+| Paused | CancelRequested | Cancelled |
+| Paused | PageAcked | Paused |
+
+Initial: Running
+Terminal: Complete, Failed, Cancelled
+Refusal: TRANSITION_REFUSED
+Illegal pairs: Running+ResumeRequested, Paused+LastPageAcked, Paused+PageDeadLettered, Paused+PauseRequested, Complete+any event, Failed+any event, Cancelled+any event
+
+A page that is in flight when the drain pauses acks as `PageAcked` from `Paused`; it stores its cursor and enqueues nothing.
+
+## State machine: document_text
+
+Owner: `DocumentTextMachine::apply` in `crates/medulla-types/src/ingest_machine.rs` (MEDULLA-INGEST-WORKER-R922.8). Stored field: the `Document` node's `text_state`.
+
+| From | Event | To |
+|---|---|---|
+| Extracted | UnitsListed | AwaitingDerivation |
+| AwaitingDerivation | DerivedAdmitted | Derived |
+| Derived | DerivedAdmitted | Derived |
+
+Initial: Extracted (set when `normalize_record` commits the document)
+Terminal: none; `Derived` accepts later derived batches for further units
+Refusal: TRANSITION_REFUSED
+Illegal pairs: Extracted+DerivedAdmitted, AwaitingDerivation+UnitsListed, Derived+UnitsListed

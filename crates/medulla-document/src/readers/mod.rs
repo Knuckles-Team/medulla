@@ -17,21 +17,20 @@ use crate::processing::ChunkSpan;
 mod csv;
 #[cfg(feature = "reader-email")]
 mod email;
-#[cfg(any(
-    feature = "reader-pdf",
-    feature = "reader-ooxml",
-    feature = "reader-spreadsheet",
-    feature = "reader-email"
-))]
+#[cfg(feature = "reader-epub")]
+mod epub;
 mod extracted;
 mod html;
 #[cfg(feature = "reader-ooxml")]
 mod ooxml;
+#[cfg(any(feature = "reader-ooxml", feature = "reader-epub"))]
+mod package;
 #[cfg(feature = "reader-pdf")]
 mod pdf;
 #[cfg(feature = "reader-spreadsheet")]
 mod spreadsheet;
 mod subtitle;
+mod text;
 
 /// Stable code of a source over the byte limit.
 pub const READER_TOO_LARGE: &str = "READER_TOO_LARGE";
@@ -107,7 +106,7 @@ fn is_compound_file(bytes: &[u8]) -> bool {
     bytes.starts_with(&COMPOUND_FILE_SIGNATURE)
 }
 
-/// A registry holding the delimited-text, subtitle and HTML readers, and every
+/// A registry holding the delimited-text, subtitle, HTML, plain-text and Markdown readers, and every
 /// format reader whose Cargo feature is on, under `limits`.
 pub fn text_registry(limits: ReaderLimits) -> Result<ReaderRegistry, ReaderError> {
     let mut registry = ReaderRegistry::new();
@@ -115,6 +114,10 @@ pub fn text_registry(limits: ReaderLimits) -> Result<ReaderRegistry, ReaderError
     registry.register(Arc::new(csv::DelimitedReader::tsv(limits)))?;
     registry.register(Arc::new(subtitle::SubtitleReader::new(limits)))?;
     registry.register(Arc::new(html::HtmlReader::new(limits)))?;
+    registry.register(Arc::new(text::PlainTextReader::new(limits)))?;
+    registry.register(Arc::new(text::MarkdownReader::new(limits)))?;
+    #[cfg(feature = "reader-epub")]
+    registry.register(Arc::new(epub::EpubReader::new(limits)))?;
     #[cfg(feature = "reader-pdf")]
     registry.register(Arc::new(pdf::PdfReader::new(limits)))?;
     #[cfg(feature = "reader-ooxml")]
@@ -127,6 +130,39 @@ pub fn text_registry(limits: ReaderLimits) -> Result<ReaderRegistry, ReaderError
     #[cfg(feature = "reader-email")]
     registry.register(Arc::new(email::EmailReader::new(limits)))?;
     Ok(registry)
+}
+
+/// Run `work` over `items` on up to `limits.parallelism()` scoped threads and
+/// return the results in the order of `items`.
+pub(super) fn map_in_order<T: Sync, R: Send>(
+    items: &[T],
+    limits: &ReaderLimits,
+    work: impl Fn(&T) -> Result<R, ReaderError> + Sync,
+) -> Result<Vec<R>, ReaderError> {
+    let per_thread = items.len().div_ceil(limits.parallelism()).max(1);
+    let work = &work;
+    let groups: Vec<Result<Vec<R>, ReaderError>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = items
+            .chunks(per_thread)
+            .map(|group| scope.spawn(move || group.iter().map(work).collect()))
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| {
+                handle.join().unwrap_or_else(|_| {
+                    Err(ReaderError {
+                        code: READER_CORRUPT,
+                        detail: "a reader thread failed".into(),
+                    })
+                })
+            })
+            .collect()
+    });
+    let mut out = Vec::with_capacity(items.len());
+    for group in groups {
+        out.extend(group?);
+    }
+    Ok(out)
 }
 
 /// Read `text` as fragments cut at `cuts` (ascending end offsets, the last at

@@ -18,6 +18,7 @@ pub struct ProgramPromotionRequest<'a> {
     pub(crate) result: &'a ResultPayload,
     identity: Option<&'a medulla_program::ProgramRevisionIdentity>,
     attempt_nonce: Option<Nonce>,
+    owner: Option<&'a str>,
 }
 
 impl<'a> ProgramPromotionRequest<'a> {
@@ -41,11 +42,18 @@ impl<'a> ProgramPromotionRequest<'a> {
             result,
             identity: None,
             attempt_nonce: None,
+            owner: None,
         }
     }
 
     pub fn with_identity(mut self, identity: &'a medulla_program::ProgramRevisionIdentity) -> Self {
         self.identity = Some(identity);
+        self
+    }
+
+    /// The agent the revision and candidate nodes belong to.
+    pub fn with_owner(mut self, owner: Option<&'a str>) -> Self {
+        self.owner = owner;
         self
     }
 
@@ -73,6 +81,7 @@ pub async fn commit_program_promotion(
         result,
         identity,
         attempt_nonce,
+        owner,
     } = request;
     let identity =
         identity.ok_or_else(|| "program promotion request has no identity".to_string())?;
@@ -121,7 +130,7 @@ pub async fn commit_program_promotion(
         return Err("program promotion claim contains a non-claim graph method".to_string());
     }
     check_program_parent(core, identity)?;
-    let mut methods = program_promotion_methods(identity)?;
+    let mut methods = program_promotion_methods(identity, owner)?;
     methods.extend(claim_methods);
     super::internal::commit_internal_graph_methods_with_nonce_mode(
         super::internal::InternalGraphCommitRequest::new(
@@ -166,6 +175,7 @@ fn check_program_parent(
 
 fn program_promotion_methods(
     identity: &medulla_program::ProgramRevisionIdentity,
+    owner: Option<&str>,
 ) -> Result<Vec<Method>, String> {
     let record = identity
         .candidate_record
@@ -207,6 +217,17 @@ fn program_promotion_methods(
                 .into_iter()
                 .map(|(name, value)| (name.to_string(), value)),
         );
+    }
+    // Nodes written on a caller's behalf carry that caller's owner.
+    if let Some(owner) = owner {
+        for properties in [&mut candidate_properties, &mut revision_properties] {
+            if let Some(object) = properties.as_object_mut() {
+                object.insert(
+                    "_owner".to_string(),
+                    serde_json::Value::String(owner.to_string()),
+                );
+            }
+        }
     }
     let candidate_bytes =
         rmp_serde::to_vec_named(&candidate_properties).map_err(|error| error.to_string())?;

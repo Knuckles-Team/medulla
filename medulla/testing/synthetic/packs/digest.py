@@ -10,11 +10,13 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from .._digest import framed, u64_be
+from .._digest import framed, sha256_raw, u64_be
 from .model import (
     Annotations,
     BuiltPack,
     CatalogBinding,
+    Chunk,
+    EntryPage,
     ModelAnnotation,
     PackEntry,
     PackRef,
@@ -142,6 +144,52 @@ def pack_digest(
             *(entry_digest(entry) for entry in ordered),
         ],
     )
+
+
+MAX_PAGE_ENTRIES = 1024
+
+
+def paginate(entries: Iterable[PackEntry]) -> tuple[EntryPage, ...]:
+    """Split entries, in the order given, into the engine's digest-chained pages."""
+    items = list(entries)
+    pages: list[EntryPage] = []
+    previous = "00" * 32
+    for position, start in enumerate(range(0, len(items), MAX_PAGE_ENTRIES)):
+        chunk = tuple(items[start : start + MAX_PAGE_ENTRIES])
+        pages.append(
+            EntryPage(position=position, previous_page_digest=previous, entries=chunk)
+        )
+        previous = framed(
+            b"eg/connector-pack-page/v1",
+            [
+                position.to_bytes(4, "big"),
+                bytes.fromhex(previous),
+                u64_be(len(chunk)),
+                *(entry_digest(entry) for entry in chunk),
+            ],
+        ).hex()
+    return tuple(pages)
+
+
+def chunk_section(archive: bytes, section: Section, chunk_bytes: int) -> Section:
+    """Split a section into chunks of at most ``chunk_bytes`` (R023.2).
+
+    Each chunk carries its own digest; the section digest is the framed digest of the
+    chunk digests in order, as the engine recomputes it.
+    """
+    body = archive[section.offset : section.offset + section.length]
+    chunks = tuple(
+        Chunk(length=len(part), sha256=sha256_raw(part).hex())
+        for part in (
+            body[start : start + chunk_bytes]
+            for start in range(0, len(body), chunk_bytes)
+        )
+    )
+    digest = framed(
+        b"eg/connector-pack-section-chunks/v1",
+        [bytes.fromhex(chunk.sha256) for chunk in chunks],
+    ).hex()
+    return section.model_copy(update={"chunks": chunks, "sha256": digest})
 
 
 def recomputed_pack_digest(pack: BuiltPack) -> str:

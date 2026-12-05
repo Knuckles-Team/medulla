@@ -34,6 +34,7 @@ Proof levels follow the integration proof standard of `specs/decision-engine/tes
 | `MEDULLA-ENGINE-PARITY-R009.1` | `crates/medulla-sql-tests/tests/compat.rs::matrix_loads_and_is_closed`; `tests/test_sql_compat_conformance.py::test_supported_entries_pass` | planned |
 | `MEDULLA-ENGINE-PARITY-R009.2` | `crates/medulla-sql-tests/tests/compat.rs::every_supported_entry_has_a_test`; `tests/pgwire_roundtrip.rs::refused_form_returns_0a000` | bound |
 | `MEDULLA-ENGINE-PARITY-R009.3` | `tests/pgwire_roundtrip.rs::compat_matrix_entries_replay_over_pgwire` | bound |
+| `MEDULLA-ENGINE-PARITY-R009.4` | `tests/pgwire_roundtrip.rs::graph_table_read_by_a_non_owner_follows_the_graph_grant` | bound |
 | `MEDULLA-ENGINE-PARITY-R010.1` | `crates/medulla-sql-tests/tests/index.rs::partial_index_holds_only_matching_rows`; `tests/pgwire_roundtrip.rs::create_partial_index_over_wire_is_used` | planned |
 | `MEDULLA-ENGINE-PARITY-R010.2` | `crates/medulla-sql-tests/tests/index.rs::planner_uses_partial_index`; `crates/medulla-sql-tests/tests/index.rs::nondeterministic_expression_refuses` | bound |
 | `MEDULLA-ENGINE-PARITY-R010.3` | `tests/pgwire_roundtrip.rs::create_partial_index_over_wire_is_used`; bench group `engine_parity/index_probe` | existing |

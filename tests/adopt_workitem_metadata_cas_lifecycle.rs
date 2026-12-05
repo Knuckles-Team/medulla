@@ -443,7 +443,7 @@ async fn workitem_metadata_cas_full_lifecycle_survives_restart() {
         Some(ResultPayload::Json(v)) => v,
         other => panic!("CommitWorkItemResult did not return Json: {other:?}"),
     };
-    assert_eq!(commit_json["status"], "succeeded");
+    assert_eq!(commit_json["outcome"], "succeeded");
 
     // ── 7. Restart: shut down + drop EVERY owning handle, then reopen the
     // SAME persist dir and read the terminal state straight from the durable

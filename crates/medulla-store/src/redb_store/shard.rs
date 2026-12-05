@@ -55,7 +55,7 @@ use medulla_mutation_types::{
 use medulla_protocol_types::{mutation_batch::MutationBatch, mutation_batch::MutationBatchRecord};
 use medulla_storage::{
     GraphShardOwner, OwnedStoreHandle, OwnerDomain, PhysicalStoreIdentity, ScopedRead,
-    StorageKernel, GRAPH_SHARD_CONTROL_GRAPH, GRAPH_SHARD_TENANT,
+    StorageKernel, StoreOpenOptions, GRAPH_SHARD_CONTROL_GRAPH, GRAPH_SHARD_TENANT,
 };
 use medulla_transaction::{
     AdmittedGroup, AdmittedOwnerWrite, Begin, CurrentIntent, MutationKernel, OutboxClaimBudget,
@@ -232,13 +232,20 @@ impl Shard {
     /// census, so the hand-written `initialize_canonical_tables` bootstrap the
     /// raw path needed is not repeated here.
     pub fn open(path: &Path) -> Result<Self, String> {
+        Self::open_with(path, StoreOpenOptions::default())
+    }
+
+    /// [`Self::open`] with explicit open options: the page-cache bound the served
+    /// engine takes from the knob `store.redb_cache_bytes` (MEDULLA-DURABLE-KERNEL-R879.6).
+    pub fn open_with(path: &Path, options: StoreOpenOptions) -> Result<Self, String> {
         // MEDULLA-OBJECT-STORAGE-BACKEND-R001: the graph is opened from its declared
         // backend spec; an unbound or unsupported spec refuses before any effect.
         admit_backend_setting(std::env::var("MEDULLA_STORAGE_BACKEND").ok().as_deref())?;
-        let (kernel, mutations, control) = open_kernel_owned_store::<GraphShardOwner>(
+        let (kernel, mutations, control) = open_kernel_owned_store_with::<GraphShardOwner>(
             path,
             SHARD_PHYSICAL_STORE,
             &control_scope_identity()?,
+            options,
         )?;
         Ok(Self {
             kernel,
@@ -1259,15 +1266,36 @@ pub fn open_kernel_owned_store<D: OwnerDomain>(
     physical_name: &str,
     scope_identity: &MutationScopeIdentity,
 ) -> Result<(StorageKernel, MutationKernel, Arc<OwnedStoreHandle<D>>), String> {
+    open_kernel_owned_store_with::<D>(
+        path,
+        physical_name,
+        scope_identity,
+        StoreOpenOptions::default(),
+    )
+}
+
+/// [`open_kernel_owned_store`] under explicit open options.
+pub fn open_kernel_owned_store_with<D: OwnerDomain>(
+    path: &Path,
+    physical_name: &str,
+    scope_identity: &MutationScopeIdentity,
+    options: StoreOpenOptions,
+) -> Result<(StorageKernel, MutationKernel, Arc<OwnedStoreHandle<D>>), String> {
     let started = std::time::Instant::now();
     let physical = PhysicalStoreIdentity::new(physical_name)?;
     let existed = path.exists();
     // A fresh file binds its control scope inside the single create commit
     // (MEDULLA-DURABLE-KERNEL-R006.1); the bind below then finds it current.
     let kernel = if existed {
-        StorageKernel::open_owner::<D>(path, physical, None)
+        StorageKernel::open_owner_with::<D>(path, physical, None, options)
     } else {
-        StorageKernel::create_owner_bound::<D>(path, physical, None, &[(scope_identity.clone(), 0)])
+        StorageKernel::create_owner_bound_with::<D>(
+            path,
+            physical,
+            None,
+            &[(scope_identity.clone(), 0)],
+            options,
+        )
     }?;
     let kernel_elapsed = started.elapsed();
     let report = kernel.open_report();

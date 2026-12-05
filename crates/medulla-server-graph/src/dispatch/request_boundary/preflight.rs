@@ -273,6 +273,41 @@ pub fn preflight_request_msgpack(method: &Method) -> Result<(), &'static str> {
         .unwrap_or(Ok(()))
 }
 
+/// Refuse an inline RDF body over its bound before anything parses it
+/// (MEDULLA-FEDERATED-QUERY-R747.4): `AddTriples`, a `ShaclValidate` with inline data and an
+/// `ApplyMutation` graph write each name the limit in bytes and their alternative.
+pub fn preflight_rdf_body_bound(method: &Method) -> Result<(), String> {
+    use medulla_server_api::rdf_body_bound::{
+        check_inline_body, STAGE_ALTERNATIVE, STORED_ALTERNATIVE,
+    };
+    match method {
+        #[cfg(feature = "rdf")]
+        Method::AddTriples {
+            turtle,
+            ntriples,
+            nquads,
+            trig,
+        } => check_inline_body(
+            "AddTriples",
+            turtle.len() + ntriples.len() + nquads.len() + trig.len(),
+            STAGE_ALTERNATIVE,
+        ),
+        Method::ShaclValidate {
+            shapes, data_graph, ..
+        } => check_inline_body(
+            "ShaclValidate",
+            data_graph.len() + shapes.as_ref().map_or(0, String::len),
+            STORED_ALTERNATIVE,
+        ),
+        Method::ApplyMutation {
+            event_type, query, ..
+        } if event_type == medulla_server_api::api::dispatch_support::RDF_GRAPH_WRITE_EVENT => {
+            check_inline_body("ApplyMutation", query.len(), STAGE_ALTERNATIVE)
+        }
+        _ => Ok(()),
+    }
+}
+
 // AST ingestion is intentionally content-based: callers send bounded source bytes
 // identified by portable repository-relative names.  The engine never resolves a
 // caller-provided host path.  These limits also keep a small, well-formed request

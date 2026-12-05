@@ -201,7 +201,10 @@ impl ShardWriter {
     /// [`Self::spawn`], so a persist dir whose open is refused is byte-identical
     /// to what it was before the call — see [`CanaryPlan`] for the bricking this
     /// separation prevents.
-    pub fn prepare(db_path: String) -> Result<PreparedShard, String> {
+    pub fn prepare(
+        db_path: String,
+        options: medulla_storage::StoreOpenOptions,
+    ) -> Result<PreparedShard, String> {
         // ONE shared `Shard` per file (CONCEPT:MEDULLA-KG.storage.snapshot-read-off-writer): the writer thread and
         // the snapshot-read path both hold a clone of this `Arc`, and redb's exclusive
         // per-file lock is why reads share it rather than re-opening.
@@ -213,7 +216,7 @@ impl ShardWriter {
         // every open, so the hand-written `initialize_canonical_tables` bootstrap
         // that used to run here is deleted: beside `create_owner` it would be a
         // second physical authority over the same file.
-        let shard = Arc::new(Shard::open(std::path::Path::new(&db_path))?);
+        let shard = Arc::new(Shard::open_with(std::path::Path::new(&db_path), options)?);
         // Encryption-at-rest (CONCEPT:MEDULLA-KG.sharding.row-level-security): resolve the value-blob cipher ONCE at
         // open from MEDULLA_ENCRYPTION_KEY (the KMS seam). `None` ⇒ encryption
         // OFF ⇒ the durable format + write/read paths are byte-for-byte unchanged.

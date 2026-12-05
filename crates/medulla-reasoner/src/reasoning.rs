@@ -240,6 +240,39 @@ fn pair_already_connected(
             .is_some_and(|props| !props.is_empty())
 }
 
+/// Entailed links over a pair the graph already connects.
+///
+/// Connect-only materialization (see [`pair_already_connected`]) never adds a second edge row
+/// to an asserted pair, so an entailment such as `a q b` from the asserted `a p b` and
+/// `p rdfs:subPropertyOf q` cannot be an edge. It is kept on the SUBJECT node instead, under
+/// `medulla_graph_core::inference_keys::INFERRED_LINKS_KEY` beside `inferred_types`, as one
+/// `{predicate, object, inference_type}` entry. The asserted edge is untouched, and served
+/// SPARQL reads each entry back as the triple it entails (MEDULLA-FEDERATED-QUERY-R748).
+/// Record the entailed link `src -predicate-> tgt` on `src`, once.
+fn record_inferred_link(
+    core: &GraphCore,
+    src: &str,
+    tgt: &str,
+    predicate: &str,
+    inference_type: &str,
+) {
+    let entry = serde_json::json!({
+        "predicate": predicate,
+        "object": tgt,
+        "inference_type": inference_type,
+    });
+    update_node_properties(core, src, |properties| {
+        let links = properties
+            .entry(medulla_graph_core::inference_keys::INFERRED_LINKS_KEY.to_string())
+            .or_insert_with(|| serde_json::Value::Array(Vec::new()));
+        if let serde_json::Value::Array(links) = links {
+            if !links.contains(&entry) {
+                links.push(entry.clone());
+            }
+        }
+    });
+}
+
 /// Run forward-chaining Datalog reasoning until fixpoint.
 ///
 /// Returns a list of inferred triples as `HashMap<String, String>` with keys:
@@ -299,6 +332,9 @@ pub fn run_datalog_reasoning(
     // Topology edits run under one write txn (the inferred-edge additions are
     // atomic w.r.t. concurrent readers); the parallel edge_properties push goes
     // through the same DashMap (interior-mutable, ordered by the held topo guard).
+    // Entailed links over an already-connected pair; kept on the subject node once the
+    // topology write is released.
+    let mut connected_links: Vec<(String, String, String)> = Vec::new();
     {
         let mut txn = core.txn();
         for (src, tgt, new_prop) in &new_edges_to_add {
@@ -312,6 +348,7 @@ pub fn run_datalog_reasoning(
             // reported as a logical consequence but left untouched -- never relabeled.
             if pair_already_connected(&txn, core, src, tgt) {
                 fact.insert("materialized".to_string(), "false".to_string());
+                connected_links.push((src.clone(), tgt.clone(), new_prop.clone()));
                 inferred_triples.push(fact);
                 continue;
             }
@@ -340,6 +377,10 @@ pub fn run_datalog_reasoning(
                     .push(std::sync::Arc::new(props_msgpack));
             }
         }
+    }
+
+    for (src, tgt, predicate) in &connected_links {
+        record_inferred_link(core, src, tgt, predicate, "rust_datalog");
     }
 
     Ok(inferred_triples)
@@ -383,7 +424,7 @@ pub fn infer_domain_range(
     for (node_id, new_type) in &new_types {
         update_node_properties(core, node_id, |obj| {
             let arr = obj
-                .entry("inferred_types".to_string())
+                .entry(medulla_graph_core::inference_keys::INFERRED_TYPES_KEY.to_string())
                 .or_insert_with(|| serde_json::Value::Array(vec![]));
             if let serde_json::Value::Array(ref mut a) = arr {
                 let type_val = serde_json::Value::String(new_type.clone());
@@ -598,9 +639,19 @@ fn materialize_property_chain_edges(
 ) {
     // Apply inferred edges under one write txn. Existing pairs remain untouched, including
     // edges another chain materialized earlier in this batch.
-    let mut txn = core.txn();
-    for edge in new_edges {
-        materialize_property_chain_edge(core, &mut txn, inferred, edge);
+    let mut connected_links = Vec::new();
+    {
+        let mut txn = core.txn();
+        for edge in new_edges {
+            connected_links.extend(materialize_property_chain_edge(
+                core, &mut txn, inferred, edge,
+            ));
+        }
+    }
+    // The topology write is released: an entailment over an already-connected pair is kept
+    // on its subject node (see `INFERRED_LINKS_KEY`).
+    for (src, tgt, predicate) in &connected_links {
+        record_inferred_link(core, src, tgt, predicate, "property_chain");
     }
 }
 
@@ -609,10 +660,10 @@ fn materialize_property_chain_edge(
     txn: &mut medulla_graph_core::graph::GraphTxn<'_>,
     inferred: &mut [HashMap<String, String>],
     (src, tgt, prop, premises, fact_index): &PropertyChainEdge,
-) {
+) -> Option<(String, String, String)> {
     if pair_already_connected(txn, core, src, tgt) {
         inferred[*fact_index].insert("materialized".to_string(), "false".to_string());
-        return;
+        return Some((src.clone(), tgt.clone(), prop.clone()));
     }
     if let (Some(&src_idx), Some(&tgt_idx)) =
         (txn.topo.node_map.get(src), txn.topo.node_map.get(tgt))
@@ -622,6 +673,7 @@ fn materialize_property_chain_edge(
             .add_edge(src_idx, tgt_idx, format!("{}:{}", src, tgt));
     }
     store_property_chain_provenance(core, src, tgt, prop, premises);
+    None
 }
 
 fn store_property_chain_provenance(

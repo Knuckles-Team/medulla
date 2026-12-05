@@ -42,6 +42,7 @@ pub mod quality;
 pub mod read_blame;
 pub mod read_path_history;
 pub mod read_tree;
+pub mod record_reads;
 pub mod resource_cost;
 pub mod revert_changeset;
 pub mod schema_drift;

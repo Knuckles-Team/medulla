@@ -187,6 +187,12 @@ pub(crate) const GRAPH_CREATOR: TableDefinition<'static, &str, &str> =
 pub(crate) const WORK_ITEM_TRANSITIONS: TableDefinition<'static, (&str, &str, u64), &[u8]> =
     TableDefinition::new("work_item_transitions");
 
+/// The tenant observer event log, one sealed event per `(observer scope, seq)`
+/// (MEDULLA-IDENTITY-R023.16). The scope is `observer-log:<tenant>`; the table is not
+/// hash-chained.
+pub(crate) const OBSERVER_EVENTS: TableDefinition<'static, (&str, u64), &[u8]> =
+    TableDefinition::new("observer_events");
+
 // -- development lane -----------------------------------------------------
 pub(crate) const DEVELOPMENT_LANE_HOLDS: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("development_lane_holds");
@@ -289,6 +295,7 @@ macro_rules! visit_graph_shard_tables {
         $visit!(shard::WRITE_DAYS);
         $visit!(shard::GRAPH_CREATOR);
         $visit!(shard::WORK_ITEM_TRANSITIONS);
+        $visit!(shard::OBSERVER_EVENTS);
         $visit!(shard::WORK_ITEM_CLAIM_CAPABILITIES);
         $visit!(shard::WORK_ITEM_CLAIM_CAPABILITY_INVOCATIONS);
         $visit!(shard::NATIVE_WORK_ITEM_AUTHORITY);
@@ -396,6 +403,7 @@ pub(crate) const GRAPH_SHARD_TABLES: &[&str] = graph_shard_table_names!(
     "write_days",
     "graph_creator",
     "work_item_transitions",
+    "observer_events",
 );
 
 /// The eight tables of the shard's retired private mutation ledger.
@@ -445,9 +453,11 @@ fn key_type_scalar_or_narrow_tuple(name: &str) -> Option<&'static str> {
         | "graph_creator" => Some("&str"),
         "write_days" => Some("(&str,&str,u32)"),
         "edges" => Some("(&str,&str,&str,u32)"),
-        "ledger" | "audit_chain" | "provenance_anchor_members" | "xshard_prepare" => {
-            Some("(&str,u64)")
-        }
+        "ledger"
+        | "audit_chain"
+        | "provenance_anchor_members"
+        | "xshard_prepare"
+        | "observer_events" => Some("(&str,u64)"),
         "raft_log" => Some("(u64,u64)"),
         "raft_meta" => Some("(u64,&str)"),
         "change_cursors" => Some("(&str,&str,&str,&str)"),

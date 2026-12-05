@@ -7,9 +7,9 @@ use calamine::{Data, DataType as _, Reader as _, Xlsx};
 use medulla_modality::artifact::ModalityKind;
 use medulla_types_contract::contract::Digest256;
 
-use super::extracted::{extracted_fragments, map_in_order, ExtractedUnit};
-use super::{is_compound_file, ReaderLimits, READER_CORRUPT, READER_ENCRYPTED};
-use crate::fragment::{Fragment, Reader, ReaderError};
+use super::extracted::{extracted_fragments, ExtractedUnit};
+use super::{is_compound_file, map_in_order, ReaderLimits, READER_CORRUPT, READER_ENCRYPTED};
+use crate::fragment::{BlockKind, Fragment, Reader, ReaderError};
 
 const SHEET_TYPE: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -60,10 +60,12 @@ fn render(cell: &Data) -> String {
     }
 }
 
-/// The row fragments of one sheet.
+/// The row fragments of sheet `name`, the 1-based table `table` of the workbook: its first
+/// non-empty row is the header (MEDULLA-INGEST-WORKER-R920.3).
 fn sheet_units(
     workbook: &mut Xlsx<Cursor<&[u8]>>,
     name: &str,
+    table: u32,
 ) -> Result<Vec<ExtractedUnit>, ReaderError> {
     let range = workbook
         .worksheet_range(name)
@@ -71,7 +73,7 @@ fn sheet_units(
     let Some((first_row, first_col)) = range.start() else {
         return Ok(Vec::new());
     };
-    let mut units = Vec::new();
+    let mut units: Vec<ExtractedUnit> = Vec::new();
     for (offset, row) in range.rows().enumerate() {
         let Some(last) = row.iter().rposition(|cell| !cell.is_empty()) else {
             continue;
@@ -91,6 +93,11 @@ fn sheet_units(
             text,
             heading_path: vec![name.to_string(), span],
             page: None,
+            block: BlockKind::TableRow {
+                table,
+                row: units.len() as u32,
+                header: units.is_empty(),
+            },
         });
     }
     Ok(units)
@@ -129,16 +136,24 @@ impl Reader for SpreadsheetReader {
         let workbook = Xlsx::new(Cursor::new(bytes)).map_err(|error| corrupt(error.to_string()))?;
         let names = workbook.sheet_names();
         let per_thread = names.len().div_ceil(self.limits.parallelism()).max(1);
-        let groups: Vec<&[String]> = names.chunks(per_thread).collect();
+        let groups: Vec<(usize, &[String])> = names
+            .chunks(per_thread)
+            .enumerate()
+            .map(|(group, sheets)| (group * per_thread, sheets))
+            .collect();
         // One workbook per group (at most `parallelism` groups, one thread each): a
         // sheet read needs `&mut`, and the groups are independent. The first parse
         // above only supplies the sheet order.
-        let per_group = map_in_order(&groups, &self.limits, |group| {
+        let per_group = map_in_order(&groups, &self.limits, |&(first, group)| {
             let mut workbook: Xlsx<Cursor<&[u8]>> =
                 Xlsx::new(Cursor::new(bytes)).map_err(|error| corrupt(error.to_string()))?;
             let mut units = Vec::new();
-            for name in group.iter() {
-                units.extend(sheet_units(&mut workbook, name)?);
+            for (offset, name) in group.iter().enumerate() {
+                units.extend(sheet_units(
+                    &mut workbook,
+                    name,
+                    (first + offset) as u32 + 1,
+                )?);
             }
             Ok(units)
         })?;

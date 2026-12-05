@@ -57,7 +57,8 @@ async fn status(
         .governed()
         .get(
             "repair-1",
-            "tenant-a",
+            // The proposer's tenant is the verified tenant of `test_support::verified`.
+            "tenant-shared",
             medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
         )
         .expect("proposed")

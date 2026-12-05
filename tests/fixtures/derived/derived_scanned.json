@@ -1,0 +1,17 @@
+{
+  "document_id": "<document_id>",
+  "file_sha256": "828b9aed6702555ffb4fca4166e4a76904465a49383ffa84de59aafe7f7c4631",
+  "items": [
+    {
+      "unit_id": "828b9aed6702555f:1:0",
+      "text": "Annual report. Revenue grew twelve percent.",
+      "derivation": "ocr",
+      "model": {
+        "model_id": "recorded-ocr",
+        "model_revision": "2026-12",
+        "prompt_digest": null
+      },
+      "confidence": 0.93
+    }
+  ]
+}

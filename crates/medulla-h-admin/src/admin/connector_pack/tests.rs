@@ -75,6 +75,10 @@ pub(in crate::admin) const ADMIN: &str = "pack-served-admin";
 /// The second System-role agent the harness isolation registers: it approves what ADMIN queued.
 pub(in crate::admin) const SECOND_APPROVER: &str = "pack-served-second-approver";
 
+/// A third registered agent of the same tenant: a principal other than the one an approval
+/// was issued to, which the verification must refuse by its stored grant.
+pub(in crate::admin) const OTHER_PRINCIPAL: &str = "pack-served-other";
+
 /// One served engine over a private persist directory.
 pub(in crate::admin) struct Served {
     dir: tempfile::TempDir,
@@ -94,8 +98,11 @@ impl Served {
         let dir = tempfile::tempdir().unwrap();
         // The second write-back approver (MEDULLA-DECISION-ENGINE-R615.3) holds admin capability
         // like the admin: the approve op is gated on `admin:decision-head`.
-        let isolation =
-            ServerState::test_isolation_for([ADMIN.to_string(), SECOND_APPROVER.to_string()]);
+        let isolation = ServerState::test_isolation_for([
+            ADMIN.to_string(),
+            SECOND_APPROVER.to_string(),
+            OTHER_PRINCIPAL.to_string(),
+        ]);
         let mut state = medulla_server::seams_install::new_state_for_test(SECRET, isolation);
         state.persist_dir = Some(dir.path().to_string_lossy().into_owned());
         let blob_dir = dir.path().join("blob");
@@ -393,6 +400,7 @@ fn section(archive: &mut Vec<u8>, bytes: &[u8]) -> PackSection {
         offset: archive.len() as u64,
         length: bytes.len() as u64,
         sha256: Digest256::from_bytes(Sha256::digest(bytes).into()),
+        chunks: Vec::new(),
     };
     archive.extend_from_slice(bytes);
     section
@@ -452,11 +460,12 @@ pub(in crate::admin) fn build_pack_with_server(
             length: archive.len() as u64,
             sha256: Digest256::from_bytes(Sha256::digest(&archive).into()),
         },
-        entries: BoundedVec::new(entries).unwrap(),
+        pages: medulla_catalog_types::connector_pack::paginate(entries).unwrap(),
         producer: PackProducer {
             name: "pack-served-tests".to_string(),
             version: "1".to_string(),
         },
+        target_vocabulary: Vec::new(),
         catalog: McpCatalogSnapshotBinding {
             configuration_revision: 1,
             catalog_generation: 1,
@@ -708,8 +717,7 @@ pub(in crate::admin) async fn seed_server_only_import(
             member.body_length = stored.length;
         } else {
             let entry = index
-                .entries
-                .iter()
+                .all_entries()
                 .find(|entry| entry.uri == member.uri)
                 .unwrap();
             assert_eq!(
@@ -763,7 +771,7 @@ pub(in crate::admin) async fn seed_server_only_import(
         },
         importer: context.caller_principal.clone(),
         committed_at_ms: context.created_at_ms,
-        entries: BoundedVec::new(entries).unwrap(),
+        pages: medulla_catalog_types::connector_pack::paginate(entries).unwrap(),
         warnings: BoundedVec::new(Vec::new()).unwrap(),
         object_model_shape_digest: None,
         seed: None,

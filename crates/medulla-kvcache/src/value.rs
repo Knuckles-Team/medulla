@@ -11,9 +11,62 @@
 //! types can implement it to participate in tiering.
 
 use std::borrow::Cow;
+use std::ops::Deref;
+use std::sync::Arc;
 
 /// The canonical KV-cache byte block: a page of contiguous key/value bytes.
 pub type Block = Vec<u8>;
+
+/// A refcounted, immutable byte block. A clone shares the bytes, so a HOT read hands a
+/// reader the stored block with no copy (MEDULLA-DURABLE-KERNEL-R042.8, case
+/// `rendition_read`); the bytes are copied once, when the block enters the cache.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SharedBlock(Arc<[u8]>);
+
+impl SharedBlock {
+    /// The block as an owned byte vector (one copy).
+    pub fn to_vec(&self) -> Vec<u8> {
+        self.0.to_vec()
+    }
+}
+
+impl From<Vec<u8>> for SharedBlock {
+    fn from(bytes: Vec<u8>) -> Self {
+        Self(Arc::from(bytes))
+    }
+}
+
+impl Deref for SharedBlock {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl AsRef<[u8]> for SharedBlock {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl PartialEq<Vec<u8>> for SharedBlock {
+    fn eq(&self, other: &Vec<u8>) -> bool {
+        *self.0 == **other
+    }
+}
+
+impl CacheValue for SharedBlock {
+    fn as_bytes(&self) -> Cow<'_, [u8]> {
+        Cow::Borrowed(&self.0)
+    }
+    fn from_bytes(bytes: &[u8]) -> Self {
+        Self(Arc::from(bytes))
+    }
+    fn byte_len(&self) -> usize {
+        self.0.len()
+    }
+}
 
 /// A cache value that can be rendered to / rebuilt from bytes so the tiered cache can
 /// compress it (WARM) and offload it (COLD), per CONCEPT:MEDULLA-KG.memory.byte-bounded-tiers.

@@ -25,7 +25,7 @@ use medulla_sql_lang::{
 pub fn require_single_read(sql: &str) -> Result<(), String> {
     let sql = desugar_vector_ops(sql);
     match classify(&sql) {
-        Ok(StatementKind::Read) => match explained_statement(&sql) {
+        Ok(StatementKind::Read | StatementKind::Explain) => match explained_statement(&sql) {
             Some(inner) => require_single_read(&inner),
             None => Ok(()),
         },

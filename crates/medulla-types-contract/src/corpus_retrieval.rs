@@ -11,6 +11,10 @@ pub const DEFAULT_LIMIT: u32 = 50;
 pub const MAX_LIMIT: u32 = 500;
 /// Largest accepted grep pattern, in bytes.
 pub const MAX_PATTERN_BYTES: usize = 1_024;
+/// Default passage cap of an entity request (MEDULLA-FEDERATED-QUERY-R653.11).
+pub const DEFAULT_PASSAGE_LIMIT: u32 = 10;
+/// Largest accepted passage cap.
+pub const MAX_PASSAGE_LIMIT: u32 = 100;
 
 /// The retrieval mode of a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,6 +29,14 @@ pub enum CorpusMode {
 
 fn default_limit() -> u32 {
     DEFAULT_LIMIT
+}
+
+fn default_passage_limit() -> u32 {
+    DEFAULT_PASSAGE_LIMIT
+}
+
+fn is_default_passage_limit(limit: &u32) -> bool {
+    *limit == DEFAULT_PASSAGE_LIMIT
 }
 
 /// A served `CorpusRetrieve` request.
@@ -45,6 +57,13 @@ pub struct CorpusRequest {
     pub answer_ref: Option<String>,
     #[serde(default = "default_limit")]
     pub limit: u32,
+    /// Passages an entity answer returns, in `[0, 100]`; 0 returns none
+    /// (MEDULLA-FEDERATED-QUERY-R653.11).
+    #[serde(
+        default = "default_passage_limit",
+        skip_serializing_if = "is_default_passage_limit"
+    )]
+    pub passage_limit: u32,
 }
 
 /// Why a [`CorpusRequest`] is not well formed.
@@ -54,6 +73,8 @@ pub enum CorpusRequestError {
     LimitOutOfRange(u32),
     /// `pattern` is longer than [`MAX_PATTERN_BYTES`].
     PatternTooLong(usize),
+    /// `passage_limit` is above [`MAX_PASSAGE_LIMIT`].
+    PassageLimitOutOfRange(u32),
 }
 
 impl CorpusRequest {
@@ -61,6 +82,11 @@ impl CorpusRequest {
     pub fn validate(&self) -> Result<(), CorpusRequestError> {
         if !(1..=MAX_LIMIT).contains(&self.limit) {
             return Err(CorpusRequestError::LimitOutOfRange(self.limit));
+        }
+        if self.passage_limit > MAX_PASSAGE_LIMIT {
+            return Err(CorpusRequestError::PassageLimitOutOfRange(
+                self.passage_limit,
+            ));
         }
         match &self.pattern {
             Some(pattern) if pattern.len() > MAX_PATTERN_BYTES => {
@@ -94,13 +120,54 @@ pub struct Neighbour {
 }
 
 /// An entity with its neighbourhood.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct EntityContext {
     pub entity: String,
     pub hops: u32,
     pub neighbours: Vec<Neighbour>,
+    /// The source passages that state each returned fact
+    /// (MEDULLA-FEDERATED-QUERY-R653.11).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub passages: Vec<Passage>,
+}
+
+/// How a passage's text was derived from an image, and by which model
+/// (MEDULLA-INGEST-WORKER-R922.7). It has the shape of `AtomDerived` of
+/// `medulla-ingestion-types`, which sits above this crate.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct DerivedMark {
+    /// `ocr` or `vision_description`.
+    pub derivation: String,
+    pub model_id: String,
+}
+
+/// One source passage that states a returned fact (MEDULLA-FEDERATED-QUERY-R653.11).
+///
+/// `via` is the path of node ids from the seed entity to the fact the passage
+/// supports. A passage of an extracted atom holds `derived: None`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct Passage {
+    pub atom_id: String,
+    pub document_id: String,
+    pub provenance_key: String,
+    pub span_start: u64,
+    pub span_end: u64,
+    /// The source span's text, read from the document: the sentence the fact came from.
+    pub text: String,
+    /// The fact the passage states, as the atom of its claim reads.
+    pub fact: String,
+    pub heading_path: Vec<String>,
+    pub chunk_kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub derived: Option<DerivedMark>,
+    pub confidence: f64,
+    pub via: Vec<String>,
 }
 
 /// One turn of a session transcript.
@@ -134,7 +201,7 @@ pub struct LineagePath {
 
 /// The rows one served `CorpusRetrieve` returns; only the field of the request's
 /// mode is filled.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub struct CorpusResult {
@@ -170,4 +237,8 @@ pub struct CorpusEvidence {
     /// Longest lineage path returned, in hops (lineage mode, else 0).
     pub lineage_hops: u32,
     pub visibility_filter: String,
+    /// Candidate generators that could not run for an entity question, such as `vector`
+    /// (MEDULLA-FEDERATED-QUERY-R653.12). Empty when every generator ran.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unavailable_generators: Vec<String>,
 }

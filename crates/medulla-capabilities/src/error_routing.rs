@@ -269,6 +269,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "QUERY_BUDGET_EXCEEDED",
             // MEDULLA-FEDERATED-QUERY-R740.2: a `graph_media_type` outside the six.
             "RDF_MEDIA_TYPE_UNSUPPORTED",
+            // MEDULLA-FEDERATED-QUERY-R746.1: a dataset of more graphs than the knob allows.
+            "SPARQL_DATASET_LIMIT_EXCEEDED",
+            // MEDULLA-FEDERATED-QUERY-R746.2: the dataset graphs kept committing; retry.
+            "SPARQL_DATASET_SNAPSHOT_UNSTABLE",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R740.1: the graph write of one RDF body refuses by media type,
@@ -280,6 +284,46 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "RDF_PARSE_FAILED",
             "RDF_DATASET_GRAPH_MISMATCH",
             "RDF_BODY_TOO_LARGE",
+            // MEDULLA-CONTRACT-R072.1: the opt-in replay key of a served update.
+            "IDEMPOTENCY_KEY_INVALID",
+            "IDEMPOTENCY_KEY_REUSED",
+            // MEDULLA-DURABLE-KERNEL-R879.1, R879.4: a staged bulk commit over its knob, in a
+            // clustered deployment, or on a shard that publishes its commits.
+            "STAGED_COMMIT_TOO_LARGE",
+            "RDF_BULK_COMMIT_CLUSTERED_UNSUPPORTED",
+            "RDF_BULK_COMMIT_BACKEND_UNSUPPORTED",
+            // MEDULLA-FEDERATED-QUERY-R749.1: a guarded update whose graph moved after planning.
+            "SPARQL_UPDATE_BASE_STALE",
+        ],
+    ),
+    // MEDULLA-FEDERATED-QUERY-R753.1: a stored graph above the validation triple bound.
+    ("ShaclValidate", &["RDF_BODY_TOO_LARGE"]),
+    // MEDULLA-FEDERATED-QUERY-R747.2: the staged bulk write refuses by stage, order, size,
+    // parse, digest and the staged commit of R879.
+    (
+        "RdfStageChunk",
+        &[
+            "RDF_STAGE_NOT_FOUND",
+            "RDF_STAGE_SEQUENCE_GAP",
+            "RDF_STAGE_STATE_ILLEGAL",
+            "RDF_MEDIA_TYPE_UNSUPPORTED",
+            "RDF_PARSE_FAILED",
+            "RDF_BODY_TOO_LARGE",
+            "SPARQL_UPDATE_FORBIDDEN",
+        ],
+    ),
+    (
+        "RdfStageCommit",
+        &[
+            "RDF_STAGE_NOT_FOUND",
+            "RDF_STAGE_SEQUENCE_GAP",
+            "RDF_STAGE_DIGEST_MISMATCH",
+            "RDF_STAGE_STATE_ILLEGAL",
+            "RDF_BODY_TOO_LARGE",
+            "STAGED_COMMIT_TOO_LARGE",
+            "RDF_BULK_COMMIT_CLUSTERED_UNSUPPORTED",
+            "RDF_BULK_COMMIT_BACKEND_UNSUPPORTED",
+            "SPARQL_UPDATE_FORBIDDEN",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R705.4: feedback on an unreadable document, and the
@@ -385,6 +429,13 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // registration; a warehouse read refuses a kind the engine does not serve, an unreadable
     // source, a drifted schema and a denied file with these typed codes.
     ("RegisterForeignSource", &["DUCKDB_FILE_DENIED"]),
+    // MEDULLA-UNIFIED-DATA-PLANE-R031.2: a per-source quota outside its bounds is refused at
+    // registration; MEDULLA-UNIFIED-DATA-PLANE-R017.2.2: a source kind without change capture
+    // refuses a capture request with its capability code.
+    (
+        "RegisterForeignSource",
+        &["SOURCE_QUOTA_INVALID", "CAPABILITY_UNSUPPORTED"],
+    ),
     (
         "QueryForeignColumns",
         &[
@@ -915,10 +966,26 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "MEMORY_RECEIPT_STALE",
         ],
     ),
+    // MEDULLA-INGEST-WORKER-R002.15: the modelling refusals, all before any write.
+    ("OntologySample", &["SAMPLE_SCOPE_EMPTY"]),
+    (
+        "ProposalRevise",
+        &["PROPOSAL_EDIT_INVALID", "PROPOSAL_UNKNOWN"],
+    ),
+    (
+        "CompetencyCheck",
+        &["CQ_QUERY_INVALID", "PROPOSAL_UNKNOWN", "SAMPLE_UNKNOWN"],
+    ),
+    // MEDULLA-INGEST-WORKER-R921.7: a fact the graph neither asserts nor entails.
+    ("ExplainFact", &["FACT_NOT_FOUND"]),
     // MEDULLA-INGEST-WORKER-R913.2: a graph with no admitted ontology refuses the slice.
     (
         "OntologySlice",
-        &["ONTOLOGY_HIERARCHY_CYCLE", "ONTOLOGY_NOT_ADMITTED"],
+        &[
+            "ONTOLOGY_HIERARCHY_CYCLE",
+            "ONTOLOGY_NOT_ADMITTED",
+            "PROPOSAL_UNKNOWN",
+        ],
     ),
     (
         "SelectWebPages",
@@ -1103,6 +1170,8 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "BOOKMARK_INDEX_STALE",
             "BOOKMARK_REVISION_MISMATCH",
             "BOOKMARK_RESPONSE_TOO_LARGE",
+            "BOOKMARK_EMBEDDER_AMBIGUOUS",
+            "BOOKMARK_EMBEDDING_DIMENSION",
         ],
     ),
     (
@@ -1114,6 +1183,14 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "BOOKMARK_REVISION_MISMATCH",
             "BOOKMARK_RESPONSE_TOO_LARGE",
         ],
+    ),
+    // MEDULLA-MEDIA-VOCAB-R001.103, R001.104: reads of stored explanation and design records.
+    ("CodeExplanationRead", &["NOT_FOUND", "STALE_REVISION"]),
+    ("CodeExplanationNotes", &["NOT_FOUND", "STALE_REVISION"]),
+    ("DesignSkillSequenceRead", &["NOT_FOUND"]),
+    (
+        "DesignArtifactRead",
+        &["NOT_FOUND", "DESIGN_ARTIFACT_EXTERNAL_DEPENDENCY"],
     ),
     // MEDULLA-REPO-INGEST-R002.651.4: a conformance request for a model the graph does not hold.
     ("ProcessConformance", &["PROCESS_MODEL_UNKNOWN"]),
@@ -1249,6 +1326,14 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "ACTION_FACT_REVISION_UNKNOWN",
             "ACTION_IDEMPOTENCY_CONFLICT",
             "ACTION_RECORD_INVALID",
+            // MEDULLA-INGEST-WORKER-R920.5: the structure-aware splitter refusals, each the
+            // rule id of a quarantine with reason `NormalizationFailed`.
+            "CHUNK_CONFIG_INVALID",
+            "CHUNK_UNIT_TOO_LARGE",
+            // MEDULLA-INGEST-WORKER-R922.4: a derived batch that matches no listed unit.
+            "DERIVED_DOCUMENT_UNKNOWN",
+            "DERIVED_PROVENANCE_MISSING",
+            "DERIVED_UNIT_UNKNOWN",
             "FORECAST_SAMPLE_INVALID",
             // MEDULLA-MEDIA-VOCAB-R650.3: the media derivation feature refusals.
             "MEDIA_DERIVATION_EMPTY",
@@ -1258,6 +1343,11 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "PROFILE_TOO_LARGE",
             // MEDULLA-INGEST-WORKER-R002.7.
             "PROPOSAL_NOT_ADMITTED",
+            // MEDULLA-INGEST-WORKER-R921.5, R002.14: the Ontology batch and staging refusals.
+            "EXTRACTION_PROVENANCE_MISSING",
+            "ONTOLOGY_NOT_ADMITTED",
+            "PROPOSAL_UNKNOWN",
+            "SAMPLE_UNKNOWN",
             // MEDULLA-INGEST-WORKER-R700.4: the reader refusals, each the rule id of a
             // quarantine with reason `NormalizationFailed`.
             "READER_CORRUPT",
@@ -1715,6 +1805,10 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "STRATEGY_CARD_LICENCE_MISSING",
         ],
     ),
+    // MEDULLA-ORCH-VOCAB-R820.2: a malformed `RunMetrics` page cursor.
+    ("RunMetrics", &["CURSOR_INVALID"]),
+    // MEDULLA-ORCH-VOCAB-R820.3: a usage limit knob that is unset.
+    ("UsageLiveLimits", &["USAGE_LIMITS_UNSET"]),
     // MEDULLA-DECISION-ENGINE-R817: the revision proposal list's refusal.
     ("RevisionProposalList", &["PROPOSAL_CURSOR_INVALID"]),
     // MEDULLA-DECISION-ENGINE-R173.7: the harness edit lifecycle's refusals (the machine's
@@ -2589,6 +2683,11 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-FEDERATED-QUERY-R733: the GROUP stage refusals.
     ("Uql", &["UQL_GROUP_LIMIT", "UQL_UNKNOWN_FIELD"]),
     ("UnifiedQuery", &["UQL_GROUP_LIMIT", "UQL_UNKNOWN_FIELD"]),
+    // MEDULLA-UNIFIED-DATA-PLANE-R031.2: a source past its own quota or failing refuses for that source only.
+    (
+        "UnifiedQuery",
+        &["SOURCE_QUOTA_EXCEEDED", "SOURCE_UNAVAILABLE"],
+    ),
     // MEDULLA-FEDERATED-QUERY-R731: an interactive query past its node budget.
     ("UnifiedQuery", &["QUERY_BUDGET_EXCEEDED"]),
     // MEDULLA-FEDERATED-QUERY-R734: the ORDER and SKIP stage refusals.
@@ -2713,6 +2812,8 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
     // article version rule on the RDF write route.
     if id == "AddTriples" {
         codes.extend([
+            // MEDULLA-FEDERATED-QUERY-R740.1: an oversized body refuses before it is parsed.
+            "RDF_BODY_TOO_LARGE",
             "UNRESOLVED_REFERENCE",
             "RESOURCE_UNOWNED",
             "LINEAGE_EDGE_UNPAIRED",

@@ -6,6 +6,7 @@
 
 pub mod conflict_decider;
 pub mod dispatch_support;
+pub mod entailment_authority;
 pub mod persistence;
 pub mod reentry;
 pub mod registry;

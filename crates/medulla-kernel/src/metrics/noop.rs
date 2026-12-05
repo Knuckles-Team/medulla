@@ -75,6 +75,7 @@ impl KernelMetrics {
     ) {
     }
     pub fn admit_refused(&self, _lane: &str) {}
+    pub fn observer_dropped(&self, _kind: &str) {}
     pub fn render(&self) -> String {
         String::new()
     }

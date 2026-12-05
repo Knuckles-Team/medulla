@@ -225,35 +225,36 @@ pub async fn route_native_store_ops(
     let persistence = ctx.persistence;
     #[cfg(feature = "raft")]
     let routed_raft = ctx.routed_raft;
-    let method = match super::web_ingest::route_web_ingest(ctx, method).await {
+    let method = match hop(|| super::web_ingest::route_web_ingest(ctx, method)).await {
         Ok(response) => return Ok(response),
         Err(method) => method,
     };
-    let method = match super::meeting_transcript::route_meeting_transcript(ctx, method).await {
+    let method =
+        match hop(|| super::meeting_transcript::route_meeting_transcript(ctx, method)).await {
+            Ok(response) => return Ok(response),
+            Err(method) => method,
+        };
+    let method = match hop(|| super::document_ops::route_document_ops(ctx, method)).await {
         Ok(response) => return Ok(response),
         Err(method) => method,
     };
-    let method = match super::document_ops::route_document_ops(ctx, method).await {
+    let method = match hop(|| super::ingest_readback::route_ingest_readback(ctx, method)).await {
         Ok(response) => return Ok(response),
         Err(method) => method,
     };
-    let method = match super::ingest_readback::route_ingest_readback(ctx, method).await {
+    let method = match hop(|| super::data_prep::route_data_prep(ctx, method)).await {
         Ok(response) => return Ok(response),
         Err(method) => method,
     };
-    let method = match super::data_prep::route_data_prep(ctx, method).await {
+    let method = match hop(|| super::source_reads::route_source_reads(ctx, method)).await {
         Ok(response) => return Ok(response),
         Err(method) => method,
     };
-    let method = match super::source_reads::route_source_reads(ctx, method).await {
+    let method = match hop(|| route_source_ingestion_or_resources(ctx, method)).await {
         Ok(response) => return Ok(response),
         Err(method) => method,
     };
-    let method = match route_source_ingestion_or_resources(ctx, method).await {
-        Ok(response) => return Ok(response),
-        Err(method) => method,
-    };
-    let method = match route_native_lifecycle_ops(ctx, method).await {
+    let method = match hop(|| route_native_lifecycle_ops(ctx, method)).await {
         Ok(response) => return Ok(response),
         Err(method) => method,
     };
@@ -296,7 +297,7 @@ async fn route_native_typed_ops(
     if let Some(refusal) = refuse_foreign_native_writes(ctx, &method) {
         return Ok(refusal);
     }
-    route_native_resource_ops(ctx, method).await
+    hop(|| route_native_resource_ops(ctx, method)).await
 }
 
 /// EH-219 typed WorkItem reads. A native durable read, so under raft it runs
@@ -519,7 +520,7 @@ async fn route_source_ingestion_or_resources(
 ) -> Result<Response, Method> {
     let source_method = match method {
         Method::LineageIngest { events } => {
-            return Ok(super::lineage_ingest::route_lineage_ingest(ctx, events).await)
+            return Ok(super::lineage_ingest::route_lineage_ingest(ctx, events).await);
         }
         Method::SourceIngest { request } => {
             // MEDULLA-INGEST-WORKER-R605.3: routing runs before graph resolution.
@@ -534,6 +535,10 @@ async fn route_source_ingestion_or_resources(
                 ))
                 .await);
             }
+            // MEDULLA-INGEST-WORKER-R002.14: a sample extraction commits to its staging graph.
+            if let Some(target) = staging_target(request.as_batch()) {
+                return Ok(route_staging(ctx, *request, target).await);
+            }
             SourceIngestionRoute::Ingest(request)
         }
         Method::SourceIngestStatus { connector, stream } => SourceIngestionRoute::Status(
@@ -546,9 +551,161 @@ async fn route_source_ingestion_or_resources(
             files_msgpack,
             scope,
         },
-        method => return route_native_typed_ops(ctx, method).await,
+        method => return hop(|| route_native_typed_ops(ctx, method)).await,
     };
-    route_source_ingestion_dispatch(ctx, source_method).await
+    hop(|| route_source_ingestion_dispatch(ctx, source_method)).await
+}
+
+/// The shapes document of a staging graph: no shape of its own, so ICV `record` has a policy to
+/// log against while the proposal alone defines what the sample may state.
+#[cfg(feature = "shacl")]
+const STAGING_SHAPES: &str = "@prefix sh: <http://www.w3.org/ns/shacl#> .";
+
+/// The staging target the header of a `facts` batch names, if any.
+fn staging_target(
+    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+) -> Option<medulla_ingestion_types::extracted_fact::StagingTarget> {
+    use medulla_source_types::source_ingestion::batch_kind::SourceBatchExtension;
+    let Some(SourceBatchExtension::Facts(body)) = batch.extension.as_ref() else {
+        return None;
+    };
+    medulla_h_ingest_repository::source_ingestion::facts::decode_facts(body)
+        .ok()
+        .and_then(|decoded| decoded.batch.staging)
+}
+
+/// Route a staged sample extraction (MEDULLA-INGEST-WORKER-R002.14): the sample and the proposal
+/// must be this tenant's, the staging graph is created from the proposal, and the batch then
+/// commits there and never in the request graph.
+async fn route_staging(
+    ctx: GraphOpRouting<'_>,
+    request: medulla_source_types::source_ingestion::SourceIngestionRequest,
+    target: medulla_ingestion_types::extracted_fact::StagingTarget,
+) -> Response {
+    use medulla_types::contract::ServerErrorCode;
+    let refuse = |code: ServerErrorCode, detail: String| {
+        Response::err(ctx.req_id, format!("{}: {detail}", code.as_str()))
+    };
+    let held = |node_id: String| {
+        ctx.core
+            .get_node_properties(&node_id)
+            .and_then(|blob| medulla_types::msgpack::decode_property_value(&blob).ok())
+    };
+    let sample = held(medulla_ingestion_types::ontology_sample::sample_node_id(
+        &target.sample_id,
+    ));
+    if !sample.is_some_and(|sample| {
+        sample.get("tenant").and_then(serde_json::Value::as_str) == Some(ctx.tenant_scope)
+    }) {
+        return refuse(
+            ServerErrorCode::SampleUnknown,
+            format!("no sample {}", target.sample_id),
+        );
+    }
+    let Some(proposal) = held(
+        medulla_h_ingest::source_ingestion::proposals::proposal_node_id(&target.proposal_id),
+    )
+    .and_then(|node| node.get("proposal").cloned())
+    .and_then(|value| {
+        serde_json::from_value::<medulla_ingestion_types::ontology_proposal::OntologyProposal>(
+            value,
+        )
+        .ok()
+    }) else {
+        return refuse(
+            ServerErrorCode::ProposalUnknown,
+            format!("no proposal {}", target.proposal_id),
+        );
+    };
+    let staging = target.graph_name();
+    if let Err(error) = medulla_server_api::api::reentry::ensure_internal_global_graph(
+        ctx.state,
+        ctx.req_id,
+        ctx.verified_context,
+        &staging,
+        &staging,
+    )
+    .await
+    {
+        return Response::err(ctx.req_id, error);
+    }
+    // The staging graph's name carries no tenant, so graph creation grants the caller nothing on
+    // it. The caller (whose tenant owns the sample, checked above) gets read and write on exactly
+    // this graph, so every write below runs under its own context.
+    #[cfg(feature = "security")]
+    {
+        let mut guard = medulla_server_api::state::timed_write(ctx.state).await;
+        if let Err(error) = guard
+            .isolation
+            .provision_exact_graph_access(&staging, ctx.verified_context.agent_id())
+        {
+            return Response::err(ctx.req_id, format!("ACCESS_DENIED: staging graph: {error}"));
+        }
+    }
+    // The staging graph runs ICV mode `record` (MEDULLA-UNIFIED-DATA-PLANE-R794): a violation is
+    // logged and never refused, so admission keeps each rejected candidate.
+    #[cfg(feature = "shacl")]
+    {
+        let graph_target = super::super::graph_client::GraphTarget {
+            graph: &staging,
+            req_id: ctx.req_id,
+            caller: ctx.caller,
+            verified: ctx.verified_context,
+        };
+        if let Err(error) = boxed(super::super::graph_client::write(
+            ctx.state,
+            &graph_target,
+            Method::IcvConfigure {
+                graph: None,
+                mode: "record".to_string(),
+                inferences: false,
+                shapes: STAGING_SHAPES.to_string(),
+            },
+        ))
+        .await
+        {
+            return Response::err(ctx.req_id, error);
+        }
+    }
+    let node = serde_json::json!({
+        "type": "StagingOntology",
+        "proposal_id": target.proposal_id,
+        "triples": proposal.to_triples(),
+    });
+    let properties_msgpack = match rmp_serde::to_vec_named(&node) {
+        Ok(bytes) => bytes,
+        Err(error) => return Response::err(ctx.req_id, format!("INTERNAL: {error}")),
+    };
+    let graph_target = super::super::graph_client::GraphTarget {
+        graph: &staging,
+        req_id: ctx.req_id,
+        caller: ctx.caller,
+        verified: ctx.verified_context,
+    };
+    if let Err(error) = boxed(super::super::graph_client::write(
+        ctx.state,
+        &graph_target,
+        Method::AddNode {
+            node_id: medulla_h_ingest_repository::source_ingestion::facts::STAGING_ONTOLOGY_NODE
+                .to_string(),
+            properties_msgpack,
+        },
+    ))
+    .await
+    {
+        return Response::err(ctx.req_id, error);
+    }
+    boxed(dispatch_graph_op(
+        ctx.state,
+        &staging,
+        ctx.req_id,
+        ctx.caller,
+        ctx.verified_context,
+        Method::SourceIngest {
+            request: Box::new(request),
+        },
+    ))
+    .await
 }
 
 fn boxed<'a, T>(
@@ -629,7 +786,8 @@ async fn route_source_ingestion_dispatch(
     let response = match source_method {
         SourceIngestionRoute::Status(request) => route_source_ingestion_status(ctx, request).await,
         SourceIngestionRoute::Ingest(request) => {
-            route_source_ingestion_request(ctx, *request, placement_epoch, fencing_token).await
+            hop(|| route_source_ingestion_request(ctx, *request, placement_epoch, fencing_token))
+                .await
         }
         SourceIngestionRoute::IndexRepository {
             files_msgpack,
@@ -718,7 +876,7 @@ async fn route_source_ingestion_request(
     // `prepare` gives it.
     let conversation =
         medulla_h_ingest::source_ingestion::conversation_of(ctx.tenant_scope, &request);
-    let prepared = match medulla_h_ingest::source_ingestion::prepare(
+    let mut prepared = match medulla_h_ingest::source_ingestion::prepare(
         medulla_h_ingest::source_ingestion::PrepareContext {
             state: ctx.state,
             request_id: ctx.req_id,
@@ -756,10 +914,34 @@ async fn route_source_ingestion_request(
         ),
         _ => response,
     };
+    // The receipt of an `Ontology` batch counts the entailments of the nodes it wrote
+    // (MEDULLA-INGEST-WORKER-R921.8): the count after the commit, or `0` and pending while the
+    // graph's entailments are stale.
+    if response.refusal_text().is_none() && !prepared.entailment_focus().is_empty() {
+        let (entailed, pending) = match medulla_server_api::icv_guard::resolve_entailments(
+            ctx.state,
+            ctx.core,
+            ctx.graph_name,
+        )
+        .await
+        {
+            Ok(medulla_server_api::icv_guard::EntailmentFreshness::Fresh) => (
+                medulla_server_api::icv_guard::stored_entailment_count(
+                    ctx.core,
+                    prepared.entailment_focus(),
+                ),
+                false,
+            ),
+            _ => (0, true),
+        };
+        prepared.record_entailments(entailed, pending);
+    }
+    let new_chunks = prepared.new_chunks().to_vec();
     let response = medulla_h_ingest::source_ingestion::finish(prepared, response);
     if response.error.is_some() {
         return response;
     }
+    extract_on_ingest(&ctx, &new_chunks).await;
     let conversation = match conversation {
         Ok(Some(conversation)) => conversation,
         Ok(None) => return response,
@@ -769,6 +951,40 @@ async fn route_source_ingestion_request(
         Ok(()) => response,
         Err(error) => Response::err(ctx.req_id, error),
     }
+}
+
+/// Extraction on ingest (MEDULLA-INGEST-WORKER-R921.4): after a document-class commit, enqueue the
+/// existing per-chunk `Extraction` job for each new chunk, when the knob `ingest.extract_on_ingest`
+/// is on and the graph holds an admitted ontology. The enqueue never undoes the commit; a refusal
+/// is logged and the chunks are enqueued again by the next batch that carries them.
+async fn extract_on_ingest(ctx: &GraphOpRouting<'_>, new_chunks: &[String]) {
+    #[cfg(all(feature = "query", feature = "modality-serving"))]
+    {
+        if new_chunks.is_empty() {
+            return;
+        }
+        let enabled = medulla_server_api::knob_config::knobs().ingest_extract_on_ingest;
+        // One job per chunk, ids keyed on the document and the ordinal: a replay enqueues nothing new.
+        let by_document = medulla_h_ingest_repository::source_ingestion::facts::extraction_plan(
+            enabled,
+            enabled
+                && medulla_h_ingest_repository::source_ingestion::facts::ontology_inputs(
+                    &ctx.core.schema_sources(),
+                    None,
+                )
+                .is_ok(),
+            new_chunks,
+        );
+        for (document, chunks) in &by_document {
+            for warning in
+                super::web_ingest::enqueue_extraction(*ctx, document, "ingest", chunks).await
+            {
+                tracing::warn!(document, %warning, "extraction enqueue");
+            }
+        }
+    }
+    #[cfg(not(all(feature = "query", feature = "modality-serving")))]
+    let _ = (ctx, new_chunks);
 }
 
 /// Write the memory of a committed transcript thread through the memory surface
@@ -1051,6 +1267,40 @@ async fn route_graph_audit_and_modality(
             )
             .await);
         }
+        Method::ObserverAppend {
+            kind,
+            subject,
+            state,
+            refusal,
+            attrs,
+        } => {
+            return Ok(dispatch_op_observer_append(
+                ctx.req_id,
+                ctx.verified_context.tenant(),
+                ctx.persistence.clone(),
+                medulla_protocol_types::protocol::ObserverDraft {
+                    kind,
+                    subject,
+                    state,
+                    refusal,
+                    attrs,
+                },
+            )
+            .await);
+        }
+        Method::ObserverList {
+            kinds,
+            after_seq,
+            limit,
+        } => {
+            return Ok(dispatch_op_observer_list(
+                ctx.req_id,
+                ctx.verified_context.tenant(),
+                ctx.persistence.clone(),
+                (kinds, after_seq, limit),
+            )
+            .await);
+        }
         Method::AuditAppend {
             op,
             surface,
@@ -1130,7 +1380,7 @@ async fn route_graph_audit_and_modality(
                 node_id,
                 anchor_seq,
             )
-            .await)
+            .await);
         }
         method => method,
     };
@@ -1158,7 +1408,7 @@ async fn route_graph_audit_and_modality(
                 },
                 op,
             )
-            .await)
+            .await);
         }
         method => method,
     };
@@ -1172,13 +1422,13 @@ pub async fn route_graph_op_method(
     ctx: GraphOpRouting<'_>,
     method: Method,
 ) -> Result<Response, Method> {
-    let method = match route_change_envelope_ops(ctx, method).await {
+    let method = match hop(|| route_change_envelope_ops(ctx, method)).await {
         Ok(response) => return Ok(response),
         Err(method) => method,
     };
-    let method = match route_native_store_ops(ctx, method).await {
+    let method = match hop(|| route_native_store_ops(ctx, method)).await {
         Ok(response) => return Ok(response),
         Err(method) => method,
     };
-    route_graph_authority_surfaces(ctx, method).await
+    hop(|| route_graph_authority_surfaces(ctx, method)).await
 }

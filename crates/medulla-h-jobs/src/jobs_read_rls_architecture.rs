@@ -187,6 +187,7 @@ fn every_job_kind_is_classified_and_matches_the_live_guard() {
     assert!(
         !reads_graph_rows_server_side(&JobKind::ProgramOptimize {
             request_msgpack: Vec::new(),
+            agent: String::new(),
         }),
         "ProgramOptimize flipped to graph-row-reading -- see the MineAssociate \
          assertion above for what must happen before this test may change"

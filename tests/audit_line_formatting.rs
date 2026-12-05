@@ -42,6 +42,7 @@ fn t03_apply_mutation_authoritative_state_receipt_is_recognized() {
     let line = audit_line(&Method::ApplyMutation {
         event_type: "authoritative_state_operation".to_string(),
         query: digest.clone(),
+        idempotency_key: None,
     });
     assert_eq!(line, Some(format!("AUTHORITATIVE_STATE_MUTATION|{digest}")));
 }
@@ -56,6 +57,7 @@ fn t04_apply_mutation_guard_requires_every_condition() {
     let line = audit_line(&Method::ApplyMutation {
         event_type: "sparql_update".to_string(),
         query: format!("sha256:{}", "a".repeat(64)),
+        idempotency_key: None,
     });
     assert!(matches!(line, Some(ref s) if s.starts_with("APPLY_MUTATION|sparql_update|sha256:")));
 
@@ -63,6 +65,7 @@ fn t04_apply_mutation_guard_requires_every_condition() {
     let line = audit_line(&Method::ApplyMutation {
         event_type: "authoritative_state_operation".to_string(),
         query: format!("sha256:{}", "a".repeat(63)),
+        idempotency_key: None,
     });
     assert!(
         matches!(line, Some(ref s) if s.starts_with("APPLY_MUTATION|authoritative_state_operation|sha256:")),
@@ -73,6 +76,7 @@ fn t04_apply_mutation_guard_requires_every_condition() {
     let line = audit_line(&Method::ApplyMutation {
         event_type: "authoritative_state_operation".to_string(),
         query: format!("sha512:{}", "a".repeat(64)),
+        idempotency_key: None,
     });
     assert!(
         matches!(line, Some(ref s) if s.starts_with("APPLY_MUTATION|authoritative_state_operation|sha256:")),
@@ -83,6 +87,7 @@ fn t04_apply_mutation_guard_requires_every_condition() {
     let line = audit_line(&Method::ApplyMutation {
         event_type: "authoritative_state_operation".to_string(),
         query: format!("sha256:{}z", "a".repeat(63)),
+        idempotency_key: None,
     });
     assert!(
         matches!(line, Some(ref s) if s.starts_with("APPLY_MUTATION|authoritative_state_operation|sha256:")),

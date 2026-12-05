@@ -5,14 +5,14 @@
 
 use medulla_decision_outcome_types::decision::promotion::RevisionStage;
 use medulla_decision_outcome_types::decision::revision_list::{
-    RevisionProposalListRequest, RevisionProposalPage, RevisionRow,
+    ProgressState, RevisionKeys, RevisionProposalListRequest, RevisionProposalPage, RevisionRow,
 };
 use medulla_server_api::authority_context::VerifiedRequestContext;
 
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_h_decide_base::decide::stat_proposals::handle_revision_proposal_list,
-    medulla_h_decide_base::decide::stat_proposals::record_revision,
+    medulla_h_decide_base::decide::stat_proposals::{record_revision, record_revision_keys},
 };
 
 const OTHER: &str = "tenant-other";
@@ -41,6 +41,7 @@ async fn list(
         handle_revision_proposal_list(
             &h.state,
             7,
+            "default",
             &verified,
             RevisionProposalListRequest { cursor, limit },
         )
@@ -149,4 +150,139 @@ async fn limit_is_held_to_the_registry_ceiling() {
     assert!(page.next_cursor.is_some());
     let one = list(&h, TENANT, None, Some(0)).await.unwrap();
     assert_eq!(one.rows.len(), 1);
+}
+
+const EVIDENCE_GRAPH: &str = "evidence";
+
+fn run_trace(technique: &str, arm: &str, config: &str, start: u64, end: u64) -> serde_json::Value {
+    serde_json::json!({
+        "node_type": "RunTrace",
+        "techniqueId": technique,
+        "armId": arm,
+        "configDigest": config,
+        "startedAtMs": start,
+        "completedAtMs": end,
+    })
+}
+
+/// Verifies MEDULLA-DECISION-ENGINE-R817.1: a row names the readable runs measured under its
+/// keys, their trace digests in the same order, its progress, coverage and metric window.
+// spec: MEDULLA-DECISION-ENGINE-R817.1
+#[tokio::test]
+async fn rows_carry_runs_traces_progress_and_metric_keys() {
+    let h = Harness::with_isolation(medulla_server_api::state::ServerState::test_isolation(
+        "reader",
+    ))
+    .await;
+    let core = {
+        let mut guard = h.state.write().await;
+        guard
+            .registry
+            .create_graph(
+                EVIDENCE_GRAPH,
+                medulla_protocol_types::protocol::GraphType::Team,
+                None,
+            )
+            .unwrap();
+        guard.registry.get(EVIDENCE_GRAPH).unwrap().core.clone()
+    };
+    for (id, props) in [
+        ("run:b", run_trace("rerank", "a", "sha256:1", 200, 300)),
+        ("run:a", run_trace("rerank", "a", "sha256:2", 100, 150)),
+        ("run:other", run_trace("rerank", "b", "sha256:1", 1, 2)),
+        ("span:x", serde_json::json!({"node_type": "Span"})),
+    ] {
+        core.add_node(id.to_string(), rmp_serde::to_vec_named(&props).unwrap());
+    }
+    core.mark_dirty();
+
+    // `measured` names technique and arm (two runs match), `waiting` names a key no run holds,
+    // and `plain` names no measurement at all.
+    for (id, at, receipt) in [
+        ("measured", 10, Some("receipt:measured".to_string())),
+        ("waiting", 20, None),
+        ("plain", 30, None),
+    ] {
+        let mut revision = row(id, at, RevisionStage::Evaluated);
+        revision.evaluation_receipt_id = receipt;
+        record_revision(&h.store, TENANT, &revision).unwrap();
+    }
+    record_revision_keys(
+        &h.store,
+        TENANT,
+        "measured",
+        &RevisionKeys {
+            revision: 4,
+            technique: Some("rerank".into()),
+            arm: Some("a".into()),
+            config_digest: None,
+            expected_runs: 3,
+        },
+    )
+    .unwrap();
+    record_revision_keys(
+        &h.store,
+        TENANT,
+        "waiting",
+        &RevisionKeys {
+            revision: 1,
+            technique: Some("absent".into()),
+            arm: None,
+            config_digest: None,
+            expected_runs: 2,
+        },
+    )
+    .unwrap();
+
+    let verified = VerifiedRequestContext::verified_for_test_in_tenant("reader", TENANT);
+    let page: RevisionProposalPage = decode(
+        handle_revision_proposal_list(
+            &h.state,
+            7,
+            EVIDENCE_GRAPH,
+            &verified,
+            RevisionProposalListRequest::default(),
+        )
+        .await,
+    )
+    .unwrap();
+    let by_id = |id: &str| page.rows.iter().find(|r| r.id == id).unwrap();
+
+    let measured = by_id("measured");
+    assert_eq!(measured.revision, 4);
+    assert_eq!(measured.technique.as_deref(), Some("rerank"));
+    assert_eq!(measured.arm.as_deref(), Some("a"));
+    assert_eq!(measured.config_digest, None);
+    assert_eq!(measured.source_run_ids, ["run:a", "run:b"]);
+    assert_eq!(measured.trace_digests.len(), 2);
+    assert!(measured
+        .trace_digests
+        .iter()
+        .all(|d| d.len() == 64 && d.bytes().all(|b| b.is_ascii_hexdigit())));
+    assert_ne!(measured.trace_digests[0], measured.trace_digests[1]);
+    assert_eq!(measured.coverage.expected_runs, 3);
+    assert_eq!(measured.coverage.recorded_runs, 2);
+    assert_eq!(measured.coverage.missing_runs, 1);
+    let window = measured.metric_window.unwrap();
+    assert_eq!((window.start_ms, window.end_ms), (100, 300));
+    // The row carries an evaluation receipt id, so it reads as evaluated.
+    assert_eq!(measured.progress_state, ProgressState::Evaluated);
+    assert!(measured.schema_revision >= 1);
+
+    let waiting = by_id("waiting");
+    assert!(waiting.source_run_ids.is_empty() && waiting.trace_digests.is_empty());
+    assert_eq!(waiting.progress_state, ProgressState::AwaitingRuns);
+    assert_eq!(
+        (
+            waiting.coverage.recorded_runs,
+            waiting.coverage.missing_runs
+        ),
+        (0, 2)
+    );
+    assert_eq!(waiting.metric_window, None);
+
+    let plain = by_id("plain");
+    assert!(plain.source_run_ids.is_empty());
+    assert_eq!(plain.coverage.expected_runs, 0);
+    assert_eq!(plain.revision, 0);
 }

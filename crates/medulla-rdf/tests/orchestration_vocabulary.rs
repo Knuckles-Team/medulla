@@ -505,7 +505,7 @@ mod vocabulary {
             &view,
             ":hasAgentKind",
             "owl:ObjectProperty",
-            Some(":Agent"),
+            None,
             ":AgentKind",
         );
     }

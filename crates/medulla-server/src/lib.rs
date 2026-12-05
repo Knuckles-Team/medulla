@@ -26,6 +26,8 @@ pub mod memory_snapshot_consumer;
 pub mod commons_reconcile;
 /// The boot recovery of deliveries whose assignment lost its lease (MEDULLA-SDLC-R019.13).
 pub mod delivery_recovery;
+#[cfg(feature = "redb")]
+pub mod observer_drain;
 /// The boot registration of the six-hourly paper intake schedule
 /// (MEDULLA-REPO-INGEST-R006.6).
 #[cfg(feature = "jobs")]

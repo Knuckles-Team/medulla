@@ -31,6 +31,8 @@ pub struct PreparedJobPublication {
     claim_id: String,
     dataset_ref: String,
     methods: Vec<Method>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    owner: Option<String>,
     #[cfg(feature = "program-optimization")]
     promotion: Option<ProgramRevisionIdentity>,
 }
@@ -309,6 +311,10 @@ pub(super) async fn prepare_consensus_job_publication(
         claim_id: plan.claim_id,
         dataset_ref,
         methods: plan.methods,
+        owner: job
+            .output
+            .as_ref()
+            .and_then(|output| output.owner_agent.clone()),
         #[cfg(feature = "program-optimization")]
         promotion,
     };
@@ -472,6 +478,7 @@ pub async fn apply_consensus_job_publication_commit(
         methods: plan.prepared.methods,
         result: &result,
         attempt_nonce: authority.attempt_nonce,
+        owner: plan.prepared.owner.as_deref(),
         #[cfg(feature = "program-optimization")]
         promotion: promotion_identity,
     })
@@ -519,16 +526,42 @@ struct PublicationWrite<'a> {
     methods: Vec<Method>,
     result: &'a ResultPayload,
     attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
+    /// The agent the job runs for; every node the write adds is owned by it.
+    owner: Option<&'a str>,
     #[cfg(feature = "program-optimization")]
     promotion: Option<&'a ProgramRevisionIdentity>,
+}
+
+/// Mark every node `methods` adds as owned by `owner`, the agent the job ran for: a node
+/// written on a caller's behalf carries that caller's owner, so its row-level rules treat it as
+/// the caller's own row.
+fn stamp_owner(methods: &mut [Method], owner: &str) -> Result<(), String> {
+    for method in methods {
+        if let Method::AddNode {
+            properties_msgpack, ..
+        } = method
+        {
+            let mut properties = medulla_types::msgpack::decode_property_object(properties_msgpack)
+                .map_err(|error| format!("job node properties are not decodable: {error:?}"))?;
+            properties
+                .entry("_owner".to_string())
+                .or_insert_with(|| serde_json::Value::String(owner.to_string()));
+            *properties_msgpack =
+                rmp_serde::to_vec_named(&properties).map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
 }
 
 /// Commit a publication as a program promotion when it carries a revision
 /// identity, otherwise as an ordinary internal graph write. Both the routed
 /// consensus apply and the local staged publication commit through here.
 async fn commit_publication_write(
-    write: PublicationWrite<'_>,
+    mut write: PublicationWrite<'_>,
 ) -> Result<medulla_protocol_types::mutation_batch::MutationBatchCommit, String> {
+    if let Some(owner) = write.owner {
+        stamp_owner(&mut write.methods, owner)?;
+    }
     #[cfg(feature = "program-optimization")]
     if let Some(identity) = write.promotion {
         return medulla_server_mutation::mutation_batch::commit_program_promotion(
@@ -542,6 +575,7 @@ async fn commit_publication_write(
                 write.result,
             )
             .with_identity(identity)
+            .with_owner(write.owner)
             .with_attempt_nonce(write.attempt_nonce),
         )
         .await;
@@ -586,6 +620,10 @@ pub(super) async fn publish_staged_result(
         .as_ref()
         .map(|output| output.dataset_ref.clone())
         .unwrap_or_default();
+    let staged_owner = job
+        .output
+        .as_ref()
+        .and_then(|output| output.owner_agent.clone());
     #[cfg(feature = "program-optimization")]
     let promotion_identity = staged_program_promotion(&job)?;
     #[cfg(feature = "program-optimization")]
@@ -614,6 +652,7 @@ pub(super) async fn publish_staged_result(
         methods: plan.methods,
         result: &result,
         attempt_nonce: None,
+        owner: staged_owner.as_deref(),
         #[cfg(feature = "program-optimization")]
         promotion: promotion_identity.as_ref(),
     })
@@ -666,6 +705,7 @@ mod publication_receipt_tests {
                 }))
                 .unwrap(),
             }],
+            owner: None,
             #[cfg(feature = "program-optimization")]
             promotion: None,
         }

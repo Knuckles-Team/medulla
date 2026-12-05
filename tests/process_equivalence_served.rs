@@ -58,7 +58,7 @@ async fn send(state: &test_support::SharedState, id: u64, method: Method) -> Res
 }
 
 fn payload<T: serde::de::DeserializeOwned>(response: Response) -> T {
-    assert!(response.error.is_none(), "refused: {:?}", response.error);
+    assert!(response.error.is_none(), "refused: {response:?}");
     match response.result {
         Some(ResultPayload::Json(value)) => serde_json::from_value(value).expect("typed answer"),
         Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice(&bytes).expect("typed answer"),
@@ -183,6 +183,55 @@ fn bpmn_process_element_id() -> String {
     after.split('"').next().expect("a closed id").to_string()
 }
 
+/// Bind the three agent steps of the stored workflow `workflow_id` at `version` to catalog
+/// tools through `usesTool` links (MEDULLA-CQ-ORCH-R704.2): an agent step plans only once the
+/// graph binds it, and both workflows bind the same tools so the plans stay comparable.
+async fn bind_agent_steps(
+    state: &test_support::SharedState,
+    first_id: u64,
+    workflow_id: &str,
+    version: u32,
+) {
+    let workflow_node = medulla_types::process_import::workflow_node_id(workflow_id, version);
+    let mut id = first_id;
+    for (step, tool) in [
+        ("s7", "book_invoice"),
+        ("s9", "archive_invoice"),
+        ("s10", "notify_supplier"),
+    ] {
+        let tool_node = format!("tool:{tool}");
+        let node = send(
+            state,
+            id,
+            Method::AddNode {
+                node_id: tool_node.clone(),
+                properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({
+                    "type": "Tool", "name": tool, "ofConnector": "accounts-payable",
+                    "contractIri": format!("contract:{tool}"),
+                }))
+                .unwrap(),
+            },
+        )
+        .await;
+        assert!(node.error.is_none(), "tool node refused: {:?}", node.error);
+        let edge = send(
+            state,
+            id + 1,
+            Method::AddEdge {
+                source_id: format!("{workflow_node}:step:{step}"),
+                target_id: tool_node,
+                properties_msgpack: rmp_serde::to_vec_named(
+                    &serde_json::json!({"relationship": "usesTool"}),
+                )
+                .unwrap(),
+            },
+        )
+        .await;
+        assert!(edge.error.is_none(), "edge refused: {edge:?}");
+        id += 2;
+    }
+}
+
 async fn plan_digest(
     state: &test_support::SharedState,
     id: u64,
@@ -202,7 +251,7 @@ async fn plan_digest(
     );
     let plan = batch.records.as_slice()[0]
         .task_plan()
-        .expect("the sealed record holds the plan");
+        .unwrap_or_else(|| panic!("the sealed record holds the plan: {:?}", batch.records));
     (plan.plan_digest.clone(), shape(plan))
 }
 
@@ -236,7 +285,9 @@ async fn bpmn_and_epc_give_one_workflow_and_one_plan() {
     )
     .await;
     assert!(imported.error.is_none(), "refused: {:?}", imported.error);
-    let process_iri = format!("process:{MODEL_IRI}:{}", bpmn_process_element_id());
+    // Versions are immutable and scope their element ids: the first import writes version 1
+    // (MEDULLA-CQ-ORCH-R702.9).
+    let process_iri = format!("process:{MODEL_IRI}:v1:{}", bpmn_process_element_id());
     let bpmn: ProcessCompiled = payload(
         send(
             &state,
@@ -289,6 +340,8 @@ async fn bpmn_and_epc_give_one_workflow_and_one_plan() {
 
     // One plan digest for both workflows.
     let schema = feature_schema(&state).await;
+    bind_agent_steps(&state, 100, &process_iri, bpmn.version).await;
+    bind_agent_steps(&state, 300, EPC_WORKFLOW_ID, epc.version).await;
     let (bpmn_plan, bpmn_shape) = plan_digest(&state, 4, &schema, &process_iri, bpmn.version).await;
     let (epc_plan, epc_shape) = plan_digest(&state, 5, &schema, EPC_WORKFLOW_ID, epc.version).await;
     assert_eq!(bpmn_plan, epc_plan, "one process, one plan digest");

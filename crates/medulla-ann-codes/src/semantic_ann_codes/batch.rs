@@ -123,6 +123,7 @@ impl SemanticCodeStore {
             method: medulla_protocol_types::protocol::Method::ApplyMutation {
                 event_type: event_type.to_string(),
                 query: format!("sha256:{}", mutation_digest.to_hex()),
+                idempotency_key: None,
             },
         }];
         Ok(MutationBatch::native(
@@ -172,6 +173,7 @@ impl SemanticCodeStore {
             method: medulla_protocol_types::protocol::Method::ApplyMutation {
                 event_type: event_type.to_string(),
                 query: metadata_operation_query(subject, mutation_digest),
+                idempotency_key: None,
             },
         }];
         let operation = CompiledOperation::for_content(

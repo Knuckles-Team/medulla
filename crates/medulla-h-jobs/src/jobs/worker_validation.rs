@@ -38,6 +38,7 @@ pub(super) fn typed_result_from_wire(result: JobResult) -> TypedJobResult {
             cpu_ms: 0,
             peak_memory_bytes: 0,
         }),
+        owner_agent: None,
     }
 }
 

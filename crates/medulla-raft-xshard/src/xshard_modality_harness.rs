@@ -164,6 +164,8 @@ fn fenced_modality_txn(
         methods: vec![Method::AddTriples {
             turtle: MODAL_B_TURTLE.to_string(),
             ntriples: String::new(),
+            nquads: String::new(),
+            trig: String::new(),
         }],
         placement_epoch: 0,
         fencing_token: None,

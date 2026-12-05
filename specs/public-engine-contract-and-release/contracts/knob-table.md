@@ -2,6 +2,7 @@
 
 Provider: medulla MEDULLA-CONTRACT-R058
 Consumer: medulla MEDULLA-DURABLE-KERNEL-R083.5
+Consumer: medulla MEDULLA-DURABLE-KERNEL-R083.9.5
 Consumer: medulla MEDULLA-DURABLE-KERNEL-R800.3
 
 The initial `KNOB_TABLE` of `crates/medulla-server-api/src/knob_config.rs`: one entry per knob named by a spec row (`knob <name>`). Every knob is read from `--knob <name>=<value>`, then env `MEDULLA_<NAME>` (upper-case, dots to underscores), then the default. Ranges are inclusive. A `Fixed` knob has a one-value range; the evolution loop never changes it (MEDULLA-DECISION-ENGINE-R179).
@@ -14,9 +15,18 @@ The initial `KNOB_TABLE` of `crates/medulla-server-api/src/knob_config.rs`: one 
 | `kvcache.min_worth` | f64 | 0.001 | [0, 1000] | ms per byte per hit | Tunable | `MEDULLA_KVCACHE_MIN_WORTH` |
 | `resp.incr_retry_limit` | u64 | 8 | [1, 64] | attempts | Tunable | `MEDULLA_RESP_INCR_RETRY_LIMIT` |
 | `kvcache.importance_weight` | f64 | 1 | [0, 10] | ratio | Tunable | `MEDULLA_KVCACHE_IMPORTANCE_WEIGHT` |
+| `kvcache.promote_ema_alpha` | f64 | 0.5 | [0.05, 1] | ratio | Tunable | `MEDULLA_KVCACHE_PROMOTE_EMA_ALPHA` |
+| `kvcache.promote_hysteresis` | f64 | 0.1 | [0, 1] | ratio | Tunable | `MEDULLA_KVCACHE_PROMOTE_HYSTERESIS` |
+| `kvcache.promote_neighbor_radius` | u64 | 1 | [0, 8] | blocks | Tunable | `MEDULLA_KVCACHE_PROMOTE_NEIGHBOR_RADIUS` |
+| `kvcache.promote_sink_blocks` | u64 | 1 | [0, 8] | blocks | Tunable | `MEDULLA_KVCACHE_PROMOTE_SINK_BLOCKS` |
+| `kvcache.promote_recent_blocks` | u64 | 2 | [0, 64] | blocks | Tunable | `MEDULLA_KVCACHE_PROMOTE_RECENT_BLOCKS` |
+| `kvcache.attention_report_max_blocks` | u64 | 65536 | [1, 1048576] | blocks | Tunable | `MEDULLA_KVCACHE_ATTENTION_REPORT_MAX_BLOCKS` |
+| `kvcache.attention_sessions_max` | u64 | 64 | [1, 4096] | sessions | Tunable | `MEDULLA_KVCACHE_ATTENTION_SESSIONS_MAX` |
+| `kvcache.attention_session_idle_ms` | u64 | 600000 | [1000, 86400000] | ms | Tunable | `MEDULLA_KVCACHE_ATTENTION_SESSION_IDLE_MS` |
+| `kvcache.session_max_bytes` | u64 | 103079215104 | [67108864, 1099511627776] | bytes | Tunable | `MEDULLA_KVCACHE_SESSION_MAX_BYTES` |
 | `kvcache.answer_max_bytes` | u64 | 268435456 | [1048576, 68719476736] | bytes | Tunable | `MEDULLA_KVCACHE_ANSWER_MAX_BYTES` |
-| `rule_promotion.min_agreement` | f64 | 0.8 | [0.5, 1] | fraction | Fixed | none |
-| `rule_promotion.min_overrides` | u64 | 5 | [1, 1000] | resolutions | Fixed | none |
+| `rule_promotion.min_agreement` | f64 | 0.8 | [0.5, 1] | fraction | Tunable | `MEDULLA_RULE_PROMOTION_MIN_AGREEMENT` |
+| `rule_promotion.min_overrides` | u64 | 5 | [1, 1000] | resolutions | Tunable | `MEDULLA_RULE_PROMOTION_MIN_OVERRIDES` |
 | `council.quorum_fraction` | f64 | 0.5 | [0.5, 1] | fraction | Tunable | `MEDULLA_COUNCIL_QUORUM_FRACTION` |
 | `designation.reward_decay` | f64 | 0.99 | [0.5, 1] | factor | Tunable | `MEDULLA_DESIGNATION_REWARD_DECAY` |
 | `designation.max_required_capabilities` | u64 | 32 | [32, 32] | count | Fixed | `MEDULLA_DESIGNATION_MAX_REQUIRED_CAPABILITIES` |
@@ -42,6 +52,11 @@ The initial `KNOB_TABLE` of `crates/medulla-server-api/src/knob_config.rs`: one 
 | `ontology_diff.max_listed` | u64 | 100 | [10, 1000] | ids | Tunable | `MEDULLA_ONTOLOGY_DIFF_MAX_LISTED` |
 | `catalog.contract_break_report_max` | u64 | 100 | [10, 1000] | items | Tunable | `MEDULLA_CATALOG_CONTRACT_BREAK_REPORT_MAX` |
 | `catalog.onboard_batch_max_triples` | u64 | 50000 | [1000, 500000] | triples | Tunable | `MEDULLA_CATALOG_ONBOARD_BATCH_MAX_TRIPLES` |
+| `shacl.stored_graph_max_triples` | u64 | 5000000 | [1000, 100000000] | triples | Tunable | `MEDULLA_SHACL_STORED_GRAPH_MAX_TRIPLES` |
+| `rdf_stage.chunk_max_bytes` | u64 | 33554432 | [1024, 268435456] | bytes | Tunable | `MEDULLA_RDF_STAGE_CHUNK_MAX_BYTES` |
+| `rdf_stage.total_max_bytes` | u64 | 2147483648 | [1048576, 17179869184] | bytes | Tunable | `MEDULLA_RDF_STAGE_TOTAL_MAX_BYTES` |
+| `rdf_stage.ttl_secs` | u64 | 3600 | [60, 604800] | seconds | Tunable | `MEDULLA_RDF_STAGE_TTL_SECS` |
+| `rdf_commit.max_triples` | u64 | 20000000 | [1000, 200000000] | triples | Tunable | `MEDULLA_RDF_COMMIT_MAX_TRIPLES` |
 | `orchestration_limits.page_size_max` | u64 | 100 | [1, 1000] | rows | Tunable | `MEDULLA_ORCHESTRATION_LIMITS_PAGE_SIZE_MAX` |
 | `reputation.min_support` | u64 | 10 | [1, 1000] | observations | Tunable | `MEDULLA_REPUTATION_MIN_SUPPORT` |
 | `transfer.min_backbones` | u64 | 2 | [2, 16] | count | Tunable | `MEDULLA_TRANSFER_MIN_BACKBONES` |
@@ -72,6 +87,7 @@ The initial `KNOB_TABLE` of `crates/medulla-server-api/src/knob_config.rs`: one 
 | `feedback.rate_limit_per_hour` | u64 | 100 | [100, 100] | events per hour | Fixed | `MEDULLA_FEEDBACK_RATE_LIMIT_PER_HOUR` |
 | `federated.raw_scan_cost_per_kib` | f64 | 1 | [1, 100] | cost units per KiB | Tunable | `MEDULLA_FEDERATED_RAW_SCAN_COST_PER_KIB` |
 | `query.interactive_node_budget` | u64 | 100000 | [1000, 10000000] | nodes | Tunable | `MEDULLA_QUERY_INTERACTIVE_NODE_BUDGET` |
+| `sparql.dataset_max_graphs` | u64 | 16 | [1, 64] | graphs | Tunable | `MEDULLA_SPARQL_DATASET_MAX_GRAPHS` |
 | `query.plan_records` | u64 | 4096 | [256, 65536] | records | Tunable | `MEDULLA_QUERY_PLAN_RECORDS` |
 | `query.planner_shadow_fraction` | f64 | 0.05 | [0.0, 0.2] | fraction | Tunable | `MEDULLA_QUERY_PLANNER_SHADOW_FRACTION` |
 | `query.planner_min_records` | u64 | 64 | [16, 4096] | records | Tunable | `MEDULLA_QUERY_PLANNER_MIN_RECORDS` |
@@ -147,3 +163,11 @@ Input: repeatable `--knob <name>=<value>` command-line option and env `MEDULLA_<
 ## Owner rows
 
 `MEDULLA-CONTRACT-R058` owns the loader and this table.
+
+## Authoritative types
+
+`KnobConfig`, its `knobs!` declaration list and `KNOB_TABLE` in `crates/medulla-server-api/src/knob_config.rs`; the table above mirrors that list.
+
+## Test vectors
+
+`crates/medulla-server-api/src/knob_config.rs::tests` holds the loader vectors (parse, range and unknown-name refusals), and `promotion_knob_tests::promotion_knobs_have_defaults_and_bounds` holds the defaults and bounds of the nine promotion and session knobs.

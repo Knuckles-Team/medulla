@@ -4,112 +4,116 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 <https://knuckles-team.github.io/ontology/commercial> a owl:Ontology ;
-    rdfs:label "Commercial" ;
-    rdfs:comment "Customer, contract and opportunity vocabulary: the commercial side of the supply chain. Reuses the ERPNext IRIs in the shared kg namespace; source mappings supply the relationships." .
+    owl:versionIRI <https://knuckles-team.github.io/ontology/commercial/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Commercial"@en ;
+    rdfs:comment "Customer, contract and opportunity vocabulary: the commercial side of the supply chain. Reuses the ERPNext IRIs in the shared kg namespace; source mappings supply the relationships."@en .
 
 :Customer a owl:Class ;
-    rdfs:label "Customer" ;
-    rdfs:comment "An organization or person that buys: the same IRI as the ERPNext Customer doctype. Salesforce Account and Twenty Company records resolve to it." ;
+    rdfs:label "Customer"@en ;
+    rdfs:comment "An organization or person that buys: the same IRI as the ERPNext Customer doctype. Salesforce Account and Twenty Company records resolve to it."@en ;
     rdfs:subClassOf :Organization, :BusinessActor .
 
 :CustomerContract a owl:Class ;
-    rdfs:label "Customer Contract" ;
+    rdfs:label "Customer Contract"@en ;
     rdfs:comment """A commercial contract a customer holds. It names its customer and covers
 at least one service; the contract-to-service link is source-mapped, and until a
-source names it the report abstains Uncovered.""" ;
+source names it the report abstains Uncovered."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :contractCustomer a owl:ObjectProperty ;
-    rdfs:label "contract customer" ;
-    rdfs:comment "Links a CustomerContract to the Customer that holds it: exactly one." ;
+    rdfs:label "contract customer"@en ;
+    rdfs:comment "Links a CustomerContract to the Customer that holds it: exactly one."@en ;
     rdfs:domain :CustomerContract ;
     rdfs:range :Customer .
 
 :contractStatus a owl:DatatypeProperty ;
-    rdfs:label "contract status" ;
-    rdfs:comment "The lifecycle status of a CustomerContract (for example draft, active or closed)." ;
+    rdfs:label "contract status"@en ;
+    rdfs:comment "The lifecycle status of a CustomerContract (for example draft, active or closed)."@en ;
     rdfs:domain :CustomerContract ;
     rdfs:range xsd:string .
 
 :contractEnd a owl:DatatypeProperty ;
-    rdfs:label "contract end" ;
-    rdfs:comment "The date a CustomerContract ends or has ended." ;
+    rdfs:label "contract end"@en ;
+    rdfs:comment "The date a CustomerContract ends or has ended."@en ;
     rdfs:domain :CustomerContract ;
     rdfs:range xsd:dateTime .
 
 :coversService a owl:ObjectProperty ;
-    rdfs:label "covers service" ;
-    rdfs:comment "Links a CustomerContract to each Service the contract covers." ;
+    rdfs:label "covers service"@en ;
+    rdfs:comment "Links a CustomerContract to each Service the contract covers."@en ;
     rdfs:domain :CustomerContract ;
     rdfs:range infra:Service .
 
 :affectsService a owl:ObjectProperty ;
-    rdfs:label "affects service" ;
+    rdfs:label "affects service"@en ;
     rdfs:comment """Links an Incident or Change to each Service it affects, mapped
 from a ServiceNow change request and its CI relation. Reuses the shared
 :Incident and :Change classes; the distinct :Incident keeps
-infra:affectsEntity, and no commercial :ChangeRequest class is added.""" ;
+infra:affectsEntity, and no commercial :ChangeRequest class is added."""@en ;
     rdfs:domain [ a owl:Class ;
         owl:unionOf ( :Incident :Change ) ] ;
     rdfs:range infra:Service .
 
 :PurchaseInvoice a owl:Class ;
-    rdfs:label "Purchase Invoice" ;
-    rdfs:comment "An invoice a supplier issues against a purchase order." ;
+    rdfs:label "Purchase Invoice"@en ;
+    rdfs:comment "An invoice a supplier issues against a purchase order."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :invoiceSupplier a owl:ObjectProperty ;
-    rdfs:label "invoice supplier" ;
-    rdfs:comment "Links a PurchaseInvoice to the Supplier that issued it." ;
+    rdfs:label "invoice supplier"@en ;
+    rdfs:comment "Links a PurchaseInvoice to the Supplier that issued it."@en ;
     rdfs:domain :PurchaseInvoice ;
     rdfs:range :Supplier .
 
 :contactOf a owl:ObjectProperty ;
-    rdfs:label "contact of" ;
+    rdfs:label "contact of"@en ;
     rdfs:comment """Links a Person to the Customer the person contacts for.
 Reuses the shared :Person class for the contact representation; no :Contact
-class is added.""" ;
+class is added."""@en ;
     rdfs:domain :Person ;
     rdfs:range :Customer .
 
 :customerLastActivityAt a owl:DatatypeProperty ;
-    rdfs:label "customer last activity at" ;
-    rdfs:comment "The last time a Customer was active (a purchase, a contact, a contract event); the shapes companion keeps the value a dateTime. Module-local: the media module alone constrains the transfer property :lastActivityAt." ;
+    rdfs:label "customer last activity at"@en ;
+    rdfs:comment "The last time a Customer was active (a purchase, a contact, a contract event); the shapes companion keeps the value a dateTime. Module-local: the media module alone constrains the transfer property :lastActivityAt."@en ;
     rdfs:domain :Customer ;
     rdfs:range xsd:dateTime .
 
 :supportsCapability a owl:ObjectProperty ;
-    rdfs:label "supports capability" ;
-    rdfs:comment "Links a Service to the BusinessCapability it supports. Chosen as the service-to-capability relation: the epistemic :supports (core-foundation) links evidence to claims and no archimate relation carries service to capability, while the commercial shapes already target this IRI (plan.md decision D6, MEDULLA-CQ-XSRC-R008.2.3)." ;
+    rdfs:label "supports capability"@en ;
+    rdfs:comment "Links a Service to the BusinessCapability it supports. Chosen as the service-to-capability relation: the epistemic :supports (core-foundation) links evidence to claims and no archimate relation carries service to capability, while the commercial shapes already target this IRI (plan.md decision D6, MEDULLA-CQ-XSRC-R008.2.3)."@en ;
     rdfs:domain infra:Service ;
     rdfs:range :BusinessCapability .
 
 :Opportunity a owl:Class ;
-    rdfs:label "Opportunity" ;
-    rdfs:comment "An open commercial opportunity with one customer and an expected close date." ;
+    rdfs:label "Opportunity"@en ;
+    rdfs:comment "An open commercial opportunity with one customer and an expected close date."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :opportunityCustomer a owl:ObjectProperty ;
-    rdfs:label "opportunity customer" ;
-    rdfs:comment "Links an Opportunity to the Customer it is with." ;
+    rdfs:label "opportunity customer"@en ;
+    rdfs:comment "Links an Opportunity to the Customer it is with."@en ;
     rdfs:domain :Opportunity ;
     rdfs:range :Customer .
 
 :closeDate a owl:DatatypeProperty ;
-    rdfs:label "close date" ;
-    rdfs:comment "The date an Opportunity is expected to close, or has closed." ;
+    rdfs:label "close date"@en ;
+    rdfs:comment "The date an Opportunity is expected to close, or has closed."@en ;
     rdfs:domain :Opportunity ;
     rdfs:range xsd:dateTime .
 
 :supportsCapability a owl:ObjectProperty ;
-    rdfs:label "supports capability" ;
-    rdfs:comment "Links a Service to the BusinessCapability it supports (decision D1, recorded by MEDULLA-SUPPLY-VOCAB-R003.4). The shared kg:supports Evidence-to-claim property is deliberately not reused." ;
+    rdfs:label "supports capability"@en ;
+    rdfs:comment "Links a Service to the BusinessCapability it supports (decision D1, recorded by MEDULLA-SUPPLY-VOCAB-R003.4). The shared kg:supports Evidence-to-claim property is deliberately not reused."@en ;
     rdfs:domain infra:Service ;
     rdfs:range :BusinessCapability .
 
 :PurchaseOrder a owl:Class ;
-    rdfs:label "Purchase Order" ;
-    rdfs:comment "A purchase order a customer raises against a supplier; its line items are kg:suppliesItem edges from the order to each kg:SupplyChainItem. Reuses the ERPNext Purchase Order IRI." ;
+    rdfs:label "Purchase Order"@en ;
+    rdfs:comment "A purchase order a customer raises against a supplier; its line items are kg:suppliesItem edges from the order to each kg:SupplyChainItem. Reuses the ERPNext Purchase Order IRI."@en ;
     rdfs:subClassOf bfo:0000031 .

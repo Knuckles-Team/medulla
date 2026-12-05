@@ -6,6 +6,9 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+/// The one candidate gather and blended ranking of `Discover` and entity-passage seeding
+/// (MEDULLA-FEDERATED-QUERY-R653.11).
+pub mod candidate_rank;
 /// The port `Discover` reads drift and adapter evidence through (MEDULLA-FEDERATED-QUERY-R089.7).
 pub mod discover_signals;
 /// Document boosts from retrieval feedback (MEDULLA-FEDERATED-QUERY-R705).

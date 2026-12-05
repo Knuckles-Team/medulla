@@ -79,6 +79,7 @@ struct RunningServer {
     socket: std::path::PathBuf,
     pg_addr: String,
     backup_root: std::path::PathBuf,
+    log_path: std::path::PathBuf,
 }
 
 impl RunningServer {
@@ -112,6 +113,12 @@ impl RunningServer {
             .arg(&socket)
             .env_clear()
             .env("PATH", std::env::var("PATH").unwrap_or_default())
+            // The loader path is infrastructure, not configuration: a server linked against a
+            // prebuilt shared library finds it through the path cargo hands this test.
+            .envs(std::env::var_os("LD_LIBRARY_PATH").map(|path| ("LD_LIBRARY_PATH", path)))
+            // A server built with the object-store blob backend names its bucket at start. The
+            // pilot never stores a blob, so the bucket is named and never contacted.
+            .env("MEDULLA_BLOB_S3_BUCKET", "gramps-pilot-unused")
             .env("GRAPH_SERVICE_AUTH_SECRET", AUTH_SECRET)
             .env("GRAPH_SERVICE_PERSIST_DIR", persist)
             .env("MEDULLA_SIGNER_KEYS_JSON", signers.to_string())
@@ -139,6 +146,7 @@ impl RunningServer {
             socket,
             pg_addr: pg_addr.to_string(),
             backup_root,
+            log_path: dir.join("server.log"),
         };
         server.wait_ready(pg_addr).await;
         server
@@ -147,7 +155,8 @@ impl RunningServer {
     async fn wait_ready(&mut self, pg_addr: &str) {
         for _ in 0..1500 {
             if let Some(status) = self.child.try_wait().expect("poll server") {
-                panic!("medulla-server exited before it listened: {status}");
+                let log = std::fs::read_to_string(&self.log_path).unwrap_or_default();
+                panic!("medulla-server exited before it listened: {status}\n{log}");
             }
             let native = tokio::net::UnixStream::connect(&self.socket).await.is_ok();
             let wire = tokio::net::TcpStream::connect(pg_addr).await.is_ok();
@@ -353,6 +362,8 @@ async fn import_and_export(native: &mut Native, graph: &str) -> String {
                 Method::AddTriples {
                     turtle: String::new(),
                     ntriples: batch,
+                    nquads: String::new(),
+                    trig: String::new(),
                 },
             )
             .await;
@@ -664,7 +675,7 @@ async fn load_baseline(native: &mut Native, server: &RunningServer) {
         client
             .simple_query(sql)
             .await
-            .unwrap_or_else(|error| panic!("baseline statement: {error}"));
+            .unwrap_or_else(|error| panic!("baseline statement `{sql}`: {error:?}"));
     }
 }
 
@@ -1062,6 +1073,8 @@ async fn p4_restore_and_p5_schema() {
                 Method::AddTriples {
                     turtle: String::new(),
                     ntriples: batch,
+                    nquads: String::new(),
+                    trig: String::new(),
                 },
             )
             .await;
@@ -1074,6 +1087,8 @@ async fn p4_restore_and_p5_schema() {
             Method::AddTriples {
                 turtle: String::new(),
                 ntriples: last.clone(),
+                nquads: String::new(),
+                trig: String::new(),
             },
             None,
         )
@@ -1103,6 +1118,8 @@ async fn p4_restore_and_p5_schema() {
             Method::AddTriples {
                 turtle: String::new(),
                 ntriples: last,
+                nquads: String::new(),
+                trig: String::new(),
             },
         )
         .await;

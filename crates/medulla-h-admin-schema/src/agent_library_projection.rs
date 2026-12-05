@@ -205,6 +205,8 @@ pub fn draft_for_step(
         methods.push(Method::AddTriples {
             turtle: String::new(),
             ntriples: add.clone(),
+            nquads: String::new(),
+            trig: String::new(),
         });
     }
     let operations = methods

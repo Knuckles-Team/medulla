@@ -130,4 +130,33 @@ mod tests {
         assert!(!sanitize("a/b").contains('/'));
         assert!(sanitize(&"x".repeat(4_096)).len() <= 66);
     }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R750
+    #[test]
+    fn a_traversal_shaped_graph_iri_is_one_inert_storage_key() {
+        for name in [
+            "https://example.test/../../etc/passwd",
+            "https://example.test/%2e%2e/%2e%2e/etc/passwd",
+            "https://example.test/g#../x",
+            "https://user@example.test/..%2f..%2fetc",
+            "/etc/passwd",
+            "../escape",
+            "a\\..\\b",
+        ] {
+            let key = sanitize(name);
+            assert!(
+                key.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~')),
+                "{name} -> {key}: only inert key bytes"
+            );
+            assert!(!key.contains('/') && !key.contains('\\'), "{name} -> {key}");
+            assert!(!matches!(key.as_str(), "." | ".."), "{name} -> {key}");
+            assert_ne!(key, name, "{name} must be encoded, not used raw");
+        }
+        // Distinct names never share a key, so one graph cannot alias another's storage.
+        assert_ne!(
+            sanitize("https://example.test/%2e%2e/x"),
+            sanitize("https://example.test/../x")
+        );
+    }
 }

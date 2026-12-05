@@ -2099,6 +2099,20 @@ name = "fact_grounding"
 path = "benches/fact_grounding.rs"
 harness = false
 
+# Ontology admission at batch size (MEDULLA-INGEST-WORKER-R921.9): nightly budget.
+[[bench]]
+name = "ontology_admission"
+path = "benches/ontology_admission.rs"
+harness = false
+required-features = ["blob", "decide", "rdf"]
+
+# Competency checks over a staging graph (MEDULLA-INGEST-WORKER-R002.17): nightly budget.
+[[bench]]
+name = "competency_check"
+path = "benches/competency_check.rs"
+harness = false
+required-features = ["blob", "rdf"]
+
 # Source reconcile at one million identifiers (MEDULLA-INGEST-WORKER-R903.6): nightly budget.
 [[bench]]
 name = "ingest_source_reconcile"
@@ -2236,6 +2250,15 @@ name = "work_item_claim"
 path = "benches/work_item_claim.rs"
 harness = false
 required-features = ["full"]
+
+# HOT q8 rendition read of 16 MiB through `SharedKvStoreBackend::fetch_checked`
+# (MEDULLA-DURABLE-KERNEL-R042.8, case `rendition_read`; p99 at most 4 ms). Nightly only,
+# never gates a pull request. `--features kvcache-server,redb` only.
+[[bench]]
+name = "kvcache_rendition"
+path = "benches/kvcache_rendition.rs"
+harness = false
+required-features = ["kvcache-server", "redb"]
 
 # Hot-path capacity lease acquisition (MEDULLA-DURABLE-KERNEL-R867): 32 writers
 # acquire 10,000 leases through the real durable path; budget p50 < 80 us,
@@ -2393,6 +2416,13 @@ name = "document_cascade_delete"
 path = "benches/document_cascade_delete.rs"
 harness = false
 required-features = ["server", "security", "query"]
+
+# MEDULLA-DURABLE-KERNEL-R043.101: the replay latency budget of every store member's envelope.
+[[bench]]
+name = "mutation_batch_replay"
+path = "benches/mutation_batch_replay.rs"
+harness = false
+required-features = ["full"]
 
 # MEDULLA-DURABLE-KERNEL-R095.1005: served BusHeartbeat through the dispatch entry.
 [[bench]]

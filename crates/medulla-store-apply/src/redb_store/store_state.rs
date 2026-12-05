@@ -103,6 +103,7 @@ pub(crate) fn stage_rows_in(
                 change,
                 source_budget,
                 authoritative_state_msgpack,
+                staged_segments,
                 committed_at_ms,
                 audited,
                 crashpoint,
@@ -124,6 +125,7 @@ pub(crate) fn stage_rows_in(
         },
         change,
         authoritative_state_msgpack,
+        staged_segments,
         crossmodal,
     )?;
 
@@ -140,6 +142,7 @@ pub(crate) fn stage_rows_in(
         staged_audit_tail,
         audited,
         crossmodal_present: crossmodal.is_some(),
+        crashpoint,
     })?;
 
     apply_crossmodal_rows_phase(write, graph_fname, crossmodal, crypto)?;
@@ -149,7 +152,7 @@ pub(crate) fn stage_rows_in(
         graph_fname,
         batch,
         plan.lifecycle.as_ref(),
-        authoritative_state_msgpack.is_none(),
+        authoritative_state_msgpack.is_none() && staged_segments.is_none(),
     )?;
 
     run_mutation_batch_crashpoint(
@@ -209,7 +212,23 @@ pub(crate) fn stage_rows_in(
 pub(crate) fn resolve_mutation_authoritative_state(
     batch: &MutationBatch,
     authoritative_state_msgpack: Option<&[u8]>,
+    staged_segments: Option<&medulla_kernel::graph_delta::StagedDeltaHandle>,
 ) -> Result<Option<AuthoritativeGraphState>, String> {
+    if let Some(segments) = staged_segments {
+        return match (&batch.authoritative_state, authoritative_state_msgpack) {
+            (Some(descriptor), None)
+                if descriptor.algorithm
+                    == medulla_kernel::graph_delta::ROW_DELTA_SEGMENTED_ALGORITHM =>
+            {
+                Ok(Some(AuthoritativeGraphState::Segmented(
+                    std::sync::Arc::clone(segments),
+                )))
+            }
+            _ => Err(
+                "staged segments need a segmented state descriptor and no state bytes".to_string(),
+            ),
+        };
+    }
     Ok(
         match (&batch.authoritative_state, authoritative_state_msgpack) {
             (Some(descriptor), Some(bytes)) => {
@@ -281,7 +300,8 @@ pub(crate) fn resolve_schema_sources_update(
             Some(std::sync::Arc::clone(&snapshot.schema_sources))
         }
         Some(AuthoritativeGraphState::RowDelta(delta)) => delta.schema_sources_update().cloned(),
-        None => None,
+        // A segment carries operations only; a graph-control change is not segmentable.
+        Some(AuthoritativeGraphState::Segmented(_)) | None => None,
     }
 }
 
@@ -688,6 +708,94 @@ fn append_snapshot_audit(
             graph_fname,
             &operation.method,
         )?;
+    }
+    Ok(())
+}
+
+/// Apply a staged delta supplied as ordered segments inside the one open transaction
+/// (MEDULLA-DURABLE-KERNEL-R879.2). Each segment is decoded, applied and dropped before the
+/// next is read, so the resident set is one segment. The running SHA-256 is compared with
+/// the batch descriptor after the last segment; any error aborts the whole transaction.
+/// The audit flag and injected cut of one segmented apply.
+#[derive(Clone, Copy)]
+pub(crate) struct SegmentedApplyOptions {
+    pub(crate) audited: bool,
+    pub(crate) crashpoint: Option<MutationBatchCrashpoint>,
+}
+
+pub(crate) fn apply_segmented_delta_state(
+    write: &ShardWrite<'_>,
+    graph_fname: &str,
+    segments: &medulla_kernel::graph_delta::StagedDeltaHandle,
+    batch: &MutationBatch,
+    crypto: DurableCrypto<'_>,
+    #[cfg(feature = "security")] staged_audit_tail: &mut AuditTailCache,
+    options: SegmentedApplyOptions,
+) -> Result<(), String> {
+    let SegmentedApplyOptions {
+        audited,
+        crashpoint,
+    } = options;
+    #[cfg(not(feature = "security"))]
+    let _ = audited;
+    let descriptor = batch
+        .authoritative_state
+        .as_ref()
+        .ok_or_else(|| "a segmented commit has no state descriptor".to_string())?;
+    let mut digest = medulla_kernel::graph_delta::SegmentDigest::new();
+    let mut applied: u32 = 0;
+    {
+        let mut tables = GraphRowTables::open(write.graph(graph_fname)?)?;
+        loop {
+            let (segment, limit) = {
+                let mut source = segments
+                    .lock()
+                    .map_err(|_| "the staged delta source is poisoned".to_string())?;
+                let limit = source.max_total_bytes();
+                (source.next_segment()?, limit)
+            };
+            let Some(bytes) = segment else { break };
+            digest.push(&bytes)?;
+            if digest.bytes() > limit {
+                return Err(format!(
+                    "STAGED_COMMIT_TOO_LARGE: a staged commit may hold {limit} bytes (knob graph.staged_commit_max_bytes)"
+                ));
+            }
+            let delta = decode_authoritative_row_delta(
+                &bytes,
+                medulla_kernel::graph_delta::ROW_DELTA_ALGORITHM,
+            )?;
+            drop(bytes);
+            if delta.ledger_patch().is_some() || delta.schema_sources_update().is_some() {
+                return Err("a staged delta segment may carry operations only".to_string());
+            }
+            for method in delta.operations() {
+                apply_method_rows(graph_fname, method, &mut tables, crypto)?;
+            }
+            applied += 1;
+            if crashpoint == Some(MutationBatchCrashpoint::AfterSegment(applied)) {
+                return Err("injected crash after a staged delta segment".to_string());
+            }
+        }
+    }
+    if digest.finish() != descriptor.digest {
+        return Err("staged delta digest does not match MutationBatch".to_string());
+    }
+    development_lane::validate_current_lane_links_in_wtx(write, graph_fname, crypto)?;
+    #[cfg(feature = "security")]
+    if audited {
+        let mut audit = write
+            .graph(graph_fname)?
+            .open_scoped_table(AUDIT)
+            .map_err(|e| e.to_string())?;
+        for operation in &batch.operations {
+            append_audit_entry(
+                &mut audit,
+                staged_audit_tail,
+                graph_fname,
+                &operation.method,
+            )?;
+        }
     }
     Ok(())
 }

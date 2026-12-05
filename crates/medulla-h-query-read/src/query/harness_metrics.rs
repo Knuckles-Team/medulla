@@ -19,6 +19,9 @@ use medulla_mutation_types_harness_metrics::harness_metrics::{
 use medulla_mutation_types_harness_metrics::harness_session_search::{
     harness_session_search, SessionSearchQuery, HARNESS_SESSION_SEARCH,
 };
+use medulla_mutation_types::tool_call_page::{
+    tool_call_page, ToolCallPageQuery, ToolCallSource, TOOL_CALL_PAGE,
+};
 
 /// Answer one harness statement over the caller's visible `RunTrace` nodes.
 #[cfg(feature = "query")]
@@ -41,6 +44,9 @@ pub fn handle_harness_metric(
     }
     if query.name == HARNESS_SESSION_SEARCH {
         return handle_harness_session_search(ctx, query, params);
+    }
+    if query.name == TOOL_CALL_PAGE {
+        return handle_tool_call_page(ctx, query, params);
     }
     let (snap, version) = sql_read_snapshot(
         ctx.core,
@@ -517,6 +523,102 @@ fn handle_harness_session_search(
         columns: query.columns.iter().map(|c| (*c).to_string()).collect(),
         rows,
         warnings,
+        snapshot_revision: version,
+        knowledge_revision: 0,
+        source_coverage: Vec::new(),
+        historical_risk: Vec::new(),
+        cost: None,
+    };
+    served_response::<query_results::Uql>(
+        ctx.req_id,
+        Ok(Ok(result)),
+        "UQL",
+        #[cfg(feature = "result-cache")]
+        ctx.core,
+        #[cfg(feature = "result-cache")]
+        None,
+    )
+}
+
+/// MEDULLA-ORCH-VOCAB-R818: the `:ToolCall` nodes of the caller's RLS-filtered snapshot that a
+/// `:RunTrace` reaches by `:hasToolCall`, newest first. A call of another tenant is outside the
+/// snapshot, so it never appears. A row holds the named columns only, never a value. The
+/// statement writes nothing.
+#[cfg(feature = "query")]
+fn handle_tool_call_page(
+    ctx: &QueryHandlerCtx<'_>,
+    query: &HarnessQuery,
+    params: &UqlParams,
+) -> Response {
+    let request = match ToolCallPageQuery::from_params(
+        |name| text_param(params, name),
+        |name| number_param(params, name),
+    ) {
+        Ok(request) => request,
+        Err(refusal) => return Response::err(ctx.req_id, refusal),
+    };
+    let (snap, version) = sql_read_snapshot(
+        ctx.core,
+        #[cfg(feature = "security")]
+        ctx.caller,
+        #[cfg(feature = "security")]
+        ctx.rls,
+    );
+    let label_is = |id: &str, label: &str| {
+        snap.node_row_object(id)
+            .and_then(|props| {
+                props
+                    .get("node_type")
+                    .and_then(|v| v.as_str())
+                    .map(|v| v == label)
+            })
+            .unwrap_or(false)
+    };
+    let mut links: Vec<(String, String, serde_json::Map<String, serde_json::Value>)> = Vec::new();
+    for ((run, call), blobs) in &snap.edge_properties {
+        let linked = blobs.iter().any(|blob| {
+            medulla_types::msgpack::decode_property_object(blob)
+                .ok()
+                .and_then(|props| {
+                    props
+                        .get("relationship")
+                        .and_then(|value| value.as_str())
+                        .map(|name| name == "hasToolCall")
+                })
+                .unwrap_or(false)
+        });
+        if !linked || !label_is(run, "RunTrace") {
+            continue;
+        }
+        if let Some(props) = snap.node_row_object(call) {
+            if props.get("node_type").and_then(|v| v.as_str()) == Some("ToolCall") {
+                links.push((run.clone(), call.clone(), props));
+            }
+        }
+    }
+    let calls: Vec<ToolCallSource<'_>> = links
+        .iter()
+        .map(|(run, call, props)| ToolCallSource { run, call, props })
+        .collect();
+    let rows = tool_call_page(&request, &calls)
+        .into_iter()
+        .map(|row| medulla_query_types::wire::UqlRow {
+            id: row.id,
+            score: None,
+            channels: Vec::new(),
+            knowledge: None,
+            proof: None,
+            provenance: row
+                .columns
+                .into_iter()
+                .map(|(name, value)| (name.to_string(), value))
+                .collect(),
+        })
+        .collect();
+    let result = medulla_query_types::wire::UqlResult::Rows {
+        columns: query.columns.iter().map(|c| (*c).to_string()).collect(),
+        rows,
+        warnings: Vec::new(),
         snapshot_revision: version,
         knowledge_revision: 0,
         source_coverage: Vec::new(),

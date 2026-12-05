@@ -213,9 +213,44 @@ pub fn response_to_gateway_result(
     }
 }
 
+/// The refusal of an `IcvConfigure` whose target graph is not the request graph
+/// (MEDULLA-UNIFIED-DATA-PLANE-R795.1), or `None` when the target may be configured.
+///
+/// The caller must hold the `graph:admin` scope; its refusal names the scope. A target
+/// that does not exist is refused `ACCESS_DENIED` and names no graph. Write access to the
+/// target is then checked by the dispatch of the retargeted request, never against the
+/// request graph.
+pub fn icv_target_refusal(has_graph_admin: bool, target_exists: bool) -> Option<&'static str> {
+    if !has_graph_admin {
+        return Some("ACCESS_DENIED: IcvConfigure on another graph requires graph:admin");
+    }
+    if !target_exists {
+        return Some("ACCESS_DENIED: the target graph is not available to this principal");
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R795.1
+    #[test]
+    fn a_target_graph_is_configured_only_with_graph_admin_and_write_access() {
+        // No scope: refused, naming the scope, whether or not the graph exists.
+        for exists in [true, false] {
+            let refusal = icv_target_refusal(false, exists).expect("no scope refuses");
+            assert!(refusal.starts_with("ACCESS_DENIED"));
+            assert!(refusal.contains("graph:admin"));
+        }
+        // Scope but no such graph (or no write access, which the retargeted dispatch
+        // refuses with the same code): refused, naming nothing.
+        let missing = icv_target_refusal(true, false).expect("a missing target refuses");
+        assert!(missing.starts_with("ACCESS_DENIED"));
+        assert!(!missing.contains("graph:admin"));
+        // Scope and an existing target: accepted.
+        assert_eq!(icv_target_refusal(true, true), None);
+    }
 
     #[test]
     fn validated_public_batch_has_a_deterministic_prepublish_result() {
@@ -452,11 +487,13 @@ mod tests {
             Method::ApplyMutation {
                 event_type: "e".into(),
                 query: "q".into(),
+                idempotency_key: None,
             },
             #[cfg(feature = "shacl")]
             Method::IcvConfigure {
                 graph: None,
                 mode: "enforce".into(),
+                inferences: false,
                 shapes: "@prefix sh: <http://www.w3.org/ns/shacl#> .".into(),
             },
             #[cfg(feature = "reasoning")]
@@ -947,6 +984,7 @@ mod tests {
         ("RegisterServer", "validates + computes the lease fields then TRANSLATES into a Method::AddNode dispatched through the ordinary dispatch_graph_op path against __commons__ (which IS gateway-routed) -- see dispatch.rs; by the time a mutation happens the method value has already become AddNode, so this variant itself never reaches commit_mutation directly"),
         ("FleetCatalog", "EH-345: each write op TRANSLATES into exactly one Method::CreateNodeIfAbsent or Method::CompareAndSetNodeFields against __commons__ through the ordinary dispatch_graph_op path (which IS gateway-routed), exactly like RegisterServer above; list/lookup are reads"),
         ("PolicyEvolution", "EH-346/EH-347: each write op TRANSLATES into exactly one Method::CreateNodeIfAbsent of an immutable content-addressed record in the request graph through the ordinary dispatch_graph_op path (which IS gateway-routed), exactly like FleetCatalog above; get is a read"),
+        ("SyncMemorySnapshot", "MEDULLA-DURABLE-KERNEL-R085.4: the graph handler plans the sync, then the router TRANSLATES the plan into exactly one engine-internal Method::SyncMemorySnapshotStore (which IS gateway-routed) with the memory_snapshot_synced outbox intent in the same batch; SyncMemorySnapshot itself never reaches commit_mutation"),
         ("TelemetryDerive", "EH-408/EH-409: reads stored telemetry and the request graph's declared individuals, then TRANSLATES every derived fact into exactly one Method::BatchUpdate against the request graph through the ordinary dispatch_graph_op path (which IS gateway-routed), exactly like FleetCatalog above"),
         ("ActionRegister", "MEDULLA-UNIFIED-DATA-PLANE-R700.3: validates the spec, then TRANSLATES it into exactly one Method::BatchUpdate (the ActionSpec node) against the request graph through the ordinary dispatch_graph_op path (which IS gateway-routed), exactly like TelemetryDerive above"),
         ("ActionSubmit", "MEDULLA-UNIFIED-DATA-PLANE-R700.3: submits against the registered spec, then TRANSLATES the applied effects and the ActionRun node into exactly one Method::BatchUpdate against the request graph through the ordinary dispatch_graph_op path (which IS gateway-routed), exactly like TelemetryDerive above"),
@@ -1014,6 +1052,9 @@ mod tests {
         ("DataPrepDeclare", "MEDULLA-INGEST-WORKER-R001.1007 lowers one declaration node plus its declares_field edge replacement and delegates its sole graph commit to ApplyChangeEnvelope, exactly like DocumentDelete"),
         ("DocumentDelete", "MEDULLA-UNIFIED-DATA-PLANE-R651.3 lowers a planned Document cascade (RemoveEdge/RemoveNode) plus one content-free DocumentDeletion record and delegates its sole graph commit to ApplyChangeEnvelope, exactly like EnrichDocument"),
         ("EnrichDocument", "MEDULLA-UNIFIED-DATA-PLANE-R651.7 lowers chunk nodes, chunkOf edges, vectors and one enrichment record of a held Document and delegates its sole graph commit to ApplyChangeEnvelope, exactly like IndexRepository"),
+        ("OntologySample", "MEDULLA-INGEST-WORKER-R002.11 lowers one ontology_sample node and delegates its sole graph commit to ApplyChangeEnvelope, exactly like EnrichDocument"),
+        ("ProposalRevise", "MEDULLA-INGEST-WORKER-R002.12 lowers one revised ontology_proposal node with its revises and sampled_from edges and delegates its sole graph commit to ApplyChangeEnvelope, exactly like EnrichDocument"),
+        ("CompetencyCheck", "MEDULLA-INGEST-WORKER-R002.13 lowers the stored verdicts onto one ontology_proposal node and delegates its sole graph commit to ApplyChangeEnvelope, exactly like EnrichDocument"),
         ("SemanticEnrich", "MEDULLA-DECISION-ENGINE-R614.3 lowers a scheduled enrichment (card, proposal, topic assignment or projected edges) and delegates its sole graph commit to ApplyChangeEnvelope, exactly like EnrichDocument"),
         ("MeetingSummaryCommit", "MEDULLA-MEDIA-VOCAB-R001.101.3-.5 lowers meeting transcript, summary-context or summary rows and delegates its sole graph commit to ApplyChangeEnvelope, exactly like EnrichDocument"),
         ("MeetingSummaryContext", "MEDULLA-MEDIA-VOCAB-R001.101.3-.5 lowers meeting transcript, summary-context or summary rows and delegates its sole graph commit to ApplyChangeEnvelope, exactly like EnrichDocument"),
@@ -1060,6 +1101,12 @@ mod tests {
         ("FinishDevelopmentLane", "medulla_h_jobs::development_lane::try_handle routes this to PersistenceBackend::commit_development_lane -> redb_store::development_lane::commit_development_lane, a self-contained redb transaction against the native development_lane_* tables -- never enters MutationBatch/result/outbox/CDC projections, same posture as MintWorkItemClaimCapability above"),
         ("CleanupDevelopmentLane", "medulla_h_jobs::development_lane::try_handle routes this to PersistenceBackend::commit_development_lane -> redb_store::development_lane::commit_development_lane, a self-contained redb transaction against the native development_lane_* tables -- never enters MutationBatch/result/outbox/CDC projections, same posture as MintWorkItemClaimCapability above"),
         ("UpdateDevelopmentLaneQuota", "medulla_h_jobs::development_lane::try_handle routes this to PersistenceBackend::commit_development_lane -> redb_store::development_lane::commit_development_lane, a self-contained redb transaction against the native development_lane_* tables -- never enters MutationBatch/result/outbox/CDC projections, same posture as MintWorkItemClaimCapability above"),
+        // ── Tenant observer log: a per-tenant append-only redb table, not graph data. ──
+        ("ObserverAppend", "MEDULLA-IDENTITY-R023.16: dispatch_op_observer_append appends one event to the tenant's redb observer_events table through RedbBackend::observer_append, a self-contained redb transaction keyed (scope, seq) in the graph shard -- never enters MutationBatch/result/outbox/CDC projections, same posture as the DevelopmentLane writes above"),
+        // ── Staged bulk RDF write (MEDULLA-FEDERATED-QUERY-R747): the bytes of a stage are
+        // spilled under the store's staging directory and the commit is one owner transaction. ──
+        ("RdfStageChunk", "MEDULLA-FEDERATED-QUERY-R747.2: appends one parsed chunk to the stage file under the store's staging directory; it writes no graph row, so it has no MutationBatch to commit"),
+        ("RdfStageCommit", "MEDULLA-FEDERATED-QUERY-R747.2: commit_staged_graph_delta commits the stage as ordered segments in one owner transaction through PersistenceBackend::commit_mutation_batch_state_segments (MEDULLA-DURABLE-KERNEL-R879.2), which carries its own MutationBatch descriptor and digest chain, not commit_mutation's (ctx, plan, method, apply) shape"),
     ];
 
     /// Graph-scoped methods requiring a coordinator outside this gateway. The set is
@@ -1205,6 +1252,7 @@ mod tests {
             cluster_mutation_route(&Method::ApplyMutation {
                 event_type: "opaque-event".to_string(),
                 query: "opaque-operation".to_string(),
+                idempotency_key: None
             }),
             ClusterMutationRoute::ConsensusNative,
         );
@@ -1214,6 +1262,7 @@ mod tests {
                 event_type: medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT
                     .to_string(),
                 query: "CLEAR DEFAULT".to_string(),
+                idempotency_key: None
             }),
             ClusterMutationRoute::ConsensusFanout,
         );
@@ -1223,6 +1272,7 @@ mod tests {
                 event_type: medulla_server_api::api::dispatch_support::RDF_GRAPH_WRITE_EVENT
                     .to_string(),
                 query: String::new(),
+                idempotency_key: None
             }),
             ClusterMutationRoute::ConsensusFanout,
         );

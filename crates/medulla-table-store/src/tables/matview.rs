@@ -204,6 +204,35 @@ pub fn incremental_result_schema(
     TableSchema::new(visible.name.clone(), columns)
 }
 
+/// The visible columns of an incremental view under the names its program stores them by. The
+/// defining read names an unaliased expression its own way (`count(Int64(1))`, `min(t.amount)`);
+/// the delta arithmetic keys the stored row by the program's output names, so the result table
+/// carries those, position for position.
+fn named_by_program(visible: &TableSchema, program: &IncrementalViewProgram) -> TableSchema {
+    let names: Vec<&String> = match &program.output {
+        ViewOutput::Rows(columns) | ViewOutput::Distinct(columns) => {
+            columns.iter().map(|(name, _)| name).collect()
+        }
+        ViewOutput::Groups { keys, aggs } => keys
+            .iter()
+            .map(|(name, _)| name)
+            .chain(aggs.iter().map(|(name, _)| name))
+            .collect(),
+    };
+    if names.len() != visible.columns().len() {
+        return visible.clone();
+    }
+    let columns = visible
+        .columns()
+        .iter()
+        .zip(names)
+        .map(|(column, name)| {
+            Column::new(name.clone(), column.ty, column.nullable, column.primary_key)
+        })
+        .collect();
+    TableSchema::new(visible.name.clone(), columns)
+}
+
 /// `CREATE MATERIALIZED VIEW` of an incremental view: the result table with its hidden columns,
 /// the initial rows and the spec that carries `program`, in one transaction. The initial rows
 /// are the source rows folded through the same delta arithmetic as a commit (R009.5): the
@@ -243,7 +272,7 @@ pub fn create_incremental_matview_txn(
             program.initial_join_rows(&rows, &source_rows(&join.right, &right)?)?
         }
     };
-    let schema = incremental_result_schema(visible, &program);
+    let schema = incremental_result_schema(&named_by_program(visible, &program), &program);
     let col_order: Vec<String> = schema.columns().iter().map(|c| c.name.clone()).collect();
     let values = initial
         .iter()

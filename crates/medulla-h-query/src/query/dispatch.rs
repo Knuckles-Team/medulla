@@ -67,7 +67,16 @@ async fn try_handle_inner(
         rls,
     };
 
-    dispatch_query_family(&hctx, method).await
+    // MEDULLA-FEDERATED-QUERY-R745: one `query` observer event per answered query method.
+    let call = super::observer_feed::QueryCall::of(&method);
+    let answered = dispatch_query_family(&hctx, method).await;
+    if let (Some(call), Ok(response), Some(authority)) = (call, &answered, read_authority) {
+        if let Some(carrier) = authority.carrier() {
+            let feed = state.read().await.observer_feed.clone();
+            super::observer_feed::emit_query_event(&feed, carrier.log_owner().0, &call, response);
+        }
+    }
+    answered
 }
 
 /// Route one query-surface method to its family's dispatcher.
@@ -119,6 +128,10 @@ async fn dispatch_query_family(
         // MEDULLA-ORCH-VOCAB-R820.1: cost, tokens and solved count per run group.
         Method::RunMetrics { request } => {
             return Ok(medulla_h_query_read::query::run_metrics::handle_run_metrics(hctx, *request))
+        }
+        // MEDULLA-ORCH-VOCAB-R820.3: the engine's usage query limit, read from its knobs.
+        Method::UsageLiveLimits => {
+            return Ok(medulla_h_query_read::query::run_metrics::handle_usage_live_limits(hctx))
         }
         // MEDULLA-INGEST-WORKER-R003.21: the stored body text of one node at a revision.
         Method::NodeBody { request } => {

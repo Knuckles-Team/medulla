@@ -6,12 +6,19 @@ use medulla_decision_outcome_types::{
     policy_evolution::PolicyRecordReceipt, policy_evolution::PolicyRecordStored,
     policy_evolution::PolicyRecordView,
 };
-use medulla_query_types::rdf_report::LoadReport;
-use medulla_types::{types::CompactNodesResult, types::DecayStats, types::GraphDiff, types::GraphMetrics, types::NeighborhoodResult, types::PropertyBlob, types::PruneStats, types::ScenePose, types::SubgraphResult};
+use medulla_query_types::rdf_report::{LoadReport, RdfStageAck};
+use medulla_types::{
+    types::CompactNodesResult, types::DecayStats, types::GraphDiff, types::GraphMetrics,
+    types::NeighborhoodResult, types::PropertyBlob, types::PruneStats, types::ScenePose,
+    types::SubgraphResult,
+};
 
 method_results! {
     visit_graph;
     ApplyMutation(ApplyMutation) => Json<SparqlUpdateReport>;
+    // MEDULLA-FEDERATED-QUERY-R747.1: the staged bulk RDF write.
+    RdfStageChunk(RdfStageChunk) => Json<RdfStageAck>;
+    RdfStageCommit(RdfStageCommit) => Json<SparqlUpdateReport>;
     CreateNodeIfAbsent(CreateNodeIfAbsent) => Bool<bool>;
     HasNode(HasNode) => Bool<bool>;
     GetNodes(GetNodes) => NodeList<Vec<(String, serde_json::Value)>>;

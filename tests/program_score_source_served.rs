@@ -141,6 +141,7 @@ fn submit(id: u64, request: &OptimizationRequest) -> medulla_protocol_types::pro
                 backoff_ms: 0,
                 kind: JobKind::ProgramOptimize {
                     request_msgpack: rmp_serde::to_vec_named(request).expect("encode request"),
+                    agent: String::new(),
                 },
             }),
         },

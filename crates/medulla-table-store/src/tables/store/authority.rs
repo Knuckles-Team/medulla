@@ -128,6 +128,7 @@ fn maintenance_batch(
         method: Method::ApplyMutation {
             event_type: format!("sql_{kind}"),
             query: subject.to_string(),
+            idempotency_key: None,
         },
     };
     let batch = MutationBatch {

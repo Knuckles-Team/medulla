@@ -74,8 +74,36 @@ pub struct McpCatalogSnapshotBinding {
 pub struct PackSection {
     pub offset: u64,
     pub length: u64,
+    /// The digest of the section: of its bytes when `chunks` is empty, otherwise of the chunk
+    /// digests in order (MEDULLA-TYPED-PACKS-R023.2).
+    pub sha256: Digest256,
+    /// The ordered chunks of a large section. Each is at most the bound of its kind and carries
+    /// its own digest; together they cover `offset..offset + length` without a gap. Empty for
+    /// a section that is one chunk, which is its own digest.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chunks: Vec<PackChunk>,
+}
+
+/// One chunk of a large section.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct PackChunk {
+    pub length: u64,
     pub sha256: Digest256,
 }
+
+/// The digest of a chunked section: the framed digest of its chunk digests in order.
+pub fn chunked_section_digest(chunks: &[PackChunk]) -> Result<Digest256, String> {
+    let digests: Vec<&[u8]> = chunks
+        .iter()
+        .map(|chunk| chunk.sha256.as_bytes().as_slice())
+        .collect();
+    Digest256::framed(SECTION_CHUNKS_DIGEST_DOMAIN, &digests)
+}
+
+/// Framing domain of a chunked section's digest.
+pub const SECTION_CHUNKS_DIGEST_DOMAIN: &[u8] = b"eg/connector-pack-section-chunks/v1";
 
 /// A reference from one entry to another, by URI and kind.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,13 +165,38 @@ pub struct ConnectorPackIndex {
     pub server: PackEntry,
     pub server_package_version: String,
     pub archive: PackArchiveRef,
-    pub entries: BoundedVec<PackEntry, { super::MAX_PACK_ENTRIES }>,
+    /// The other entries as ordered pages (MEDULLA-TYPED-PACKS-R023.1): no entry cap, one
+    /// bound per page.
+    pub pages: Vec<super::PackEntryPage>,
     pub producer: PackProducer,
     /// The exact served generation/digest observed by the catalog lister.
     pub catalog: McpCatalogSnapshotBinding,
+    /// Ontology IRIs of a tenant's runtime-imported vocabularies the pack's mappings may target
+    /// (MEDULLA-TYPED-PACKS-R819.1). Empty means the core modules only; the sorted, de-duplicated
+    /// list is part of the pack digest when it is not empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub target_vocabulary: Vec<String>,
     /// The digest of everything above, recomputed by the engine before
     /// anything is committed.
     pub pack_digest: Digest256,
+}
+
+impl ConnectorPackIndex {
+    /// Every entry except the server, in page order.
+    pub fn all_entries(&self) -> impl Iterator<Item = &PackEntry> {
+        super::flatten_pages(&self.pages)
+    }
+
+    /// How many entries the pages carry, not counting the server.
+    pub fn entry_count(&self) -> usize {
+        super::count_pages(&self.pages)
+    }
+
+    /// Replace the pages with `entries` split into a chained page list.
+    pub fn set_entries(&mut self, entries: Vec<PackEntry>) -> Result<(), String> {
+        self.pages = super::paginate(entries)?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -185,17 +238,17 @@ mod tests {
             serde_json::from_value::<ConnectorPackIndex>(json.clone()).unwrap(),
             index
         );
-        for entry in std::iter::once(&index.server).chain(index.entries.iter()) {
+        for entry in std::iter::once(&index.server).chain(index.all_entries()) {
             assert_eq!(&msgpack_round_trip(entry), entry);
             assert_eq!(msgpack_round_trip(&entry.kind), entry.kind);
         }
         let kinds: std::collections::BTreeSet<PackEntryKind> = std::iter::once(index.server.kind)
-            .chain(index.entries.iter().map(|entry| entry.kind))
+            .chain(index.all_entries().map(|entry| entry.kind))
             .collect();
         assert_eq!(kinds.len(), 15, "the fixture carries every entry kind");
 
         let mut unknown_kind = json.clone();
-        unknown_kind["entries"][0]["kind"] = serde_json::json!("plugin");
+        unknown_kind["pages"][0]["entries"][0]["kind"] = serde_json::json!("plugin");
         assert!(serde_json::from_value::<ConnectorPackIndex>(unknown_kind).is_err());
         let mut entry_wire = serde_json::to_value(&index.server).unwrap();
         entry_wire["kind"] = serde_json::json!("manifest");
@@ -205,7 +258,7 @@ mod tests {
             ("schema_version", serde_json::json!("1")),
             ("server_package_version", serde_json::json!(7)),
             ("pack_digest", serde_json::json!("not-a-digest")),
-            ("entries", serde_json::json!({})),
+            ("pages", serde_json::json!({})),
             ("archive", serde_json::json!({ "length": 1 })),
         ] {
             let mut malformed = json.clone();

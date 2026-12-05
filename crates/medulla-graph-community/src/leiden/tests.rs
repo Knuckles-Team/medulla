@@ -81,21 +81,12 @@ pub(super) fn ring_of_triangles_edges() -> Vec<(&'static str, &'static str, f64)
     edges
 }
 
-/// A wall-clock budget over `n` nodes expired, was reported, and bounded the
-/// kernel's run time.
-pub(super) fn assert_budget_expired(
-    deadline_hit: bool,
-    elapsed: std::time::Duration,
-    budget: std::time::Duration,
-    n: usize,
-) {
+/// A wall-clock budget over `n` nodes expired and was reported. The bound on the kernel's run
+/// time is a timing claim, enforced in `benches/wall_clock_budget.rs`.
+pub(super) fn assert_budget_expired(deadline_hit: bool, budget: std::time::Duration, n: usize) {
     assert!(
         deadline_hit,
         "a {budget:?} budget over {n} nodes must expire"
-    );
-    assert!(
-        elapsed < std::time::Duration::from_secs(3),
-        "budget {budget:?} did not bound the kernel: elapsed={elapsed:?}"
     );
 }
 
@@ -210,7 +201,6 @@ fn leiden_wall_clock_budget_truncates_large_graph_and_flags_it() {
     let graph = budget_test_graph(N);
     let budget = std::time::Duration::from_millis(50);
 
-    let started = Instant::now();
     let truncated = leiden(
         &graph,
         &LeidenConfig {
@@ -218,9 +208,8 @@ fn leiden_wall_clock_budget_truncates_large_graph_and_flags_it() {
             ..Default::default()
         },
     );
-    let elapsed = started.elapsed();
 
-    assert_budget_expired(truncated.deadline_hit, elapsed, budget, N);
+    assert_budget_expired(truncated.deadline_hit, budget, N);
     assert_covers(&truncated.communities, N);
 }
 

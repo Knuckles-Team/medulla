@@ -39,6 +39,9 @@ mod indexless;
 #[cfg(feature = "query")]
 mod live_artifact;
 mod nl;
+mod observer_feed;
+#[cfg(test)]
+mod observer_feed_tests;
 #[cfg(feature = "query")]
 mod retrieval_round;
 #[cfg(feature = "query")]

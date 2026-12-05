@@ -15,6 +15,18 @@ pub(super) struct CommitSlice {
     #[cfg_attr(not(feature = "raft"), allow(dead_code))]
     graph_type: medulla_protocol_types::protocol::GraphType,
     methods: Vec<Method>,
+    /// The graph version the write-set was planned on; the commit refuses when the graph has
+    /// moved (MEDULLA-FEDERATED-QUERY-R749.1). `None` commits on whatever version is current.
+    expected_version: Option<u64>,
+}
+
+/// One graph's write-set of a coordinated commit, with the version it was planned on.
+pub struct CoordinatedGraphWrite {
+    pub graph_name: String,
+    pub graph_type: medulla_protocol_types::protocol::GraphType,
+    pub methods: Vec<Method>,
+    /// `Some(version)` refuses `SPARQL_UPDATE_BASE_STALE` when the graph is no longer at it.
+    pub expected_version: Option<u64>,
 }
 
 /// Commit a MULTI-GRAPH staged transaction (CONCEPT:MEDULLA-KG.txn.routes-cross-shard-txn — Lane N wire). Builds a
@@ -73,6 +85,7 @@ pub(super) async fn commit_multi_graph(
                 graph_type: entry.graph_type,
                 graph_name,
                 methods,
+                expected_version: None,
             });
         }
     }
@@ -85,17 +98,19 @@ pub async fn commit_coordinated_graph_methods_with_nonce(
     req_id: u64,
     caller: Option<&str>,
     coordinator_id: &str,
-    graph_methods: Vec<(
-        String,
-        medulla_protocol_types::protocol::GraphType,
-        Vec<Method>,
-    )>,
+    graph_methods: Vec<CoordinatedGraphWrite>,
     attempt_nonce: Option<Nonce>,
 ) -> Response {
     let mut slices = Vec::with_capacity(graph_methods.len());
     {
         let current = state.read().await;
-        for (graph_name, graph_type, methods) in graph_methods {
+        for write in graph_methods {
+            let CoordinatedGraphWrite {
+                graph_name,
+                graph_type,
+                methods,
+                expected_version,
+            } = write;
             let Some(entry) = current.registry.get(&graph_name) else {
                 return Response::err(req_id, format!("Graph '{graph_name}' not found"));
             };
@@ -123,7 +138,30 @@ pub async fn commit_coordinated_graph_methods_with_nonce(
                 graph_type,
                 graph_name,
                 methods,
+                expected_version,
             });
+        }
+    }
+    // Every graph is checked before the first one is written, so a plan whose graph moved
+    // aborts with nothing to restore. The per-graph check under the commit lane (below) closes
+    // the window between this read and the write.
+    for slice in &slices {
+        let Some(expected) = slice.expected_version else {
+            continue;
+        };
+        let current = state.read().await;
+        let Some(entry) = current.registry.get(&slice.graph_name) else {
+            continue;
+        };
+        let actual = entry.core.version();
+        if actual != expected {
+            return Response::err(
+                req_id,
+                format!(
+                    "SPARQL_UPDATE_BASE_STALE: graph '{}' was planned at version {expected} and is now at {actual}",
+                    slice.graph_name
+                ),
+            );
         }
     }
     slices.sort_by(|left, right| left.graph_name.cmp(&right.graph_name));
@@ -322,10 +360,14 @@ async fn apply_authorized_slices(
                     slice.methods.clone(),
                     &ResultPayload::Bool(true),
                 )
-                .with_attempt_nonce(attempt_nonce),
+                .with_attempt_nonce(attempt_nonce)
+                .with_expected_source_version(slice.expected_version),
             )
             .await
         {
+            if error.starts_with("SPARQL_UPDATE_BASE_STALE") {
+                return Response::err(req_id, error);
+            }
             return Response::err(req_id, format!("multi-graph child commit failed: {error}"));
         }
     }

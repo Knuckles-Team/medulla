@@ -1,7 +1,7 @@
 macro_rules! __eg_method_chunk_7 {
     (@acc [$($variants:tt)*]) => {
-        __eg_method_chunk_8!(@acc [
-$($variants)*
+        __eg_method_step! {
+        next = __eg_method_chunk_8, mirror = MethodSchemaChunk7, acc = [$($variants)*], own = [
 
     /// Atomic compare-and-swap on the row version: set `(namespace, key)` to `new`
     /// (`None` ⇒ delete) iff its current version equals `expected_version` (`0` ⇒ the
@@ -86,6 +86,13 @@ $($variants)*
         /// N-Triples document (empty ⇒ use `turtle`).
         #[serde(default)]
         ntriples: String,
+        /// N-Quads document; every quad names the default graph or the request graph
+        /// (MEDULLA-FEDERATED-QUERY-R752.1). Exactly one of the four text fields is non-empty.
+        #[serde(default)]
+        nquads: String,
+        /// TriG document, under the same rule as `nquads`.
+        #[serde(default)]
+        trig: String,
     },
 
     /// Serialize the request's graph back OUT to RDF as N-Triples (CONCEPT:MEDULLA-KG.ontology.kg-native-rdf-sparql).
@@ -166,6 +173,15 @@ $($variants)*
         /// the query runs. Unset leaves the result unchanged.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         graph_media_type: Option<String>,
+        /// MEDULLA-FEDERATED-QUERY-R746.1: absolute IRIs of the graphs merged into the
+        /// default graph of the query, as if each were a `FROM` clause. A graph name is
+        /// compared as the exact string. Empty (the default) names none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        default_graph_uris: Vec<String>,
+        /// MEDULLA-FEDERATED-QUERY-R746.1: absolute IRIs of the named graphs of the
+        /// query, as if each were a `FROM NAMED` clause. Empty (the default) names none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        named_graph_uris: Vec<String>,
     },
 
     /// OBDA / R2RML VIRTUAL GRAPH query (CONCEPT:MEDULLA-KG.query.r2rml-virtual-graph /
@@ -363,6 +379,48 @@ $($variants)*
         /// omitted/null permits the Turtle or live-graph fallback.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         data_triples: Option<Vec<medulla_catalog_source_types::ontology_inspection::RdfTriple>>,
+        /// A stored graph the engine reads itself as the data graph
+        /// (MEDULLA-FEDERATED-QUERY-R753.1). At most one of `data_graph`,
+        /// `data_triples` and `data_graph_name` is set; the caller needs read
+        /// access to the named graph.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        data_graph_name: Option<String>,
+        /// A stored graph the engine reads itself as the shapes graph
+        /// (MEDULLA-FEDERATED-QUERY-R753.1). Not combined with a non-empty `shapes`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shapes_graph_name: Option<String>,
+    },
+
+    /// Append one chunk to the durable stage `stage_id` of a bulk RDF write
+    /// (MEDULLA-FEDERATED-QUERY-R747.1). `seq` must equal the count of chunks held. The stage
+    /// belongs to the principal that opened it. Write scope of `ApplyMutation`.
+    RdfStageChunk {
+        /// The caller-chosen stage name.
+        stage_id: String,
+        /// The zero-based position of this chunk; it must equal the chunks already held.
+        seq: u32,
+        /// The RDF media type of the whole staged body.
+        media_type: String,
+        /// One chunk of the body, as a MessagePack `bin`.
+        #[cfg_attr(feature = "contract-schema", schemars(with = "Vec<u8>"))]
+        #[serde(with = "serde_bytes")]
+        body: Vec<u8>,
+    },
+
+    /// Seal the stage `stage_id`, verify its chunk count and SHA-256, then commit the
+    /// concatenated body to `graph` as one `MutationBatch` (MEDULLA-FEDERATED-QUERY-R747.1).
+    /// `mode` is `replace` or `merge`. Write scope of `ApplyMutation`.
+    RdfStageCommit {
+        /// The stage to commit.
+        stage_id: String,
+        /// The target graph.
+        graph: String,
+        /// `replace` or `merge`.
+        mode: String,
+        /// The count of chunks the caller sent.
+        chunk_count: u32,
+        /// The lower-case hex SHA-256 of the concatenated chunk bytes.
+        sha256: String,
     },
 
     /// Inspect ontology/shapes documents: the named classes, object and
@@ -406,8 +464,19 @@ $($variants)*
         graph: Option<String>,
         mode: String,
         shapes: String,
+        /// Run the commit-time check over the graph's entailments as well as its asserted
+        /// triples (MEDULLA-UNIFIED-DATA-PLANE-R796.1). Default `false`.
+        #[serde(default)]
+        inferences: bool,
     },
 
+
+    /// The newest `limit` records of the request graph's ICV violation log, newest first
+    /// (MEDULLA-UNIFIED-DATA-PLANE-R794.1). The log is written in `record` mode only. Read only,
+    /// scope `graph:read`.
+    IcvViolations {
+        limit: u64,
+    },
 
     // ── ShEx (Shape Expressions) Core validation (CONCEPT:MEDULLA-KG.compute.concept-2) ────────────
     // The complement to `ShaclValidate` (MEDULLA-132): validate that focus nodes of an RDF
@@ -619,8 +688,52 @@ $($variants)*
         #[serde(default)]
         node_budget: Option<u64>,
     },
-        ]);
+        ] }
     };
 }
 
 pub(crate) use __eg_method_chunk_7;
+
+#[cfg(all(test, feature = "sparql"))]
+mod tests {
+    use crate::protocol::Method;
+
+    // spec: MEDULLA-FEDERATED-QUERY-R746.1
+    #[test]
+    fn sparql_dataset_fields_default_empty_and_round_trip() {
+        let old: Method = serde_json::from_str(
+            r#"{"method":"Sparql","params":{"query":"SELECT * WHERE { ?s ?p ?o }"}}"#,
+        )
+        .expect("a request without the dataset fields still decodes");
+        let Method::Sparql {
+            default_graph_uris,
+            named_graph_uris,
+            ..
+        } = &old
+        else {
+            panic!("decoded a different method");
+        };
+        assert!(default_graph_uris.is_empty());
+        assert!(named_graph_uris.is_empty());
+        let encoded = serde_json::to_string(&old).expect("encodes");
+        assert!(!encoded.contains("default_graph_uris"), "{encoded}");
+        assert!(!encoded.contains("named_graph_uris"), "{encoded}");
+
+        let named: Method = serde_json::from_str(
+            r#"{"method":"Sparql","params":{"query":"ASK {}","default_graph_uris":["http://ex/a#frag%2F"],"named_graph_uris":["http://ex/b"]}}"#,
+        )
+        .expect("a request with the dataset fields decodes");
+        let again: Method = serde_json::from_str(&serde_json::to_string(&named).expect("encodes"))
+            .expect("decodes");
+        let Method::Sparql {
+            default_graph_uris,
+            named_graph_uris,
+            ..
+        } = again
+        else {
+            panic!("decoded a different method");
+        };
+        assert_eq!(default_graph_uris, vec!["http://ex/a#frag%2F".to_string()]);
+        assert_eq!(named_graph_uris, vec!["http://ex/b".to_string()]);
+    }
+}

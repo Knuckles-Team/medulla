@@ -12,249 +12,253 @@
 @prefix owl:  <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 <https://knuckles-team.github.io/ontology/virtual-graph> a owl:Ontology ;
-    rdfs:label "Virtual graph" ;
-    rdfs:comment "Attached-source connections, their discovered metadata contracts, and the approved mappings onto the core ontology." .
+    owl:versionIRI <https://knuckles-team.github.io/ontology/virtual-graph/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Virtual graph"@en ;
+    rdfs:comment "Attached-source connections, their discovered metadata contracts, and the approved mappings onto the core ontology."@en .
 
 # --- Properties --------------------------------------------------------------
 
 vg:sourceKind a owl:DatatypeProperty ;
-    rdfs:comment "api, mcp, a2a, graphql, sql, iceberg, warehouse, sparql or document. A closed vocabulary checked by the virtual-graph shapes." ;
+    rdfs:comment "api, mcp, a2a, graphql, sql, iceberg, warehouse, sparql or document. A closed vocabulary checked by the virtual-graph shapes."@en ;
     rdfs:domain vg:SourceConnection ;
     rdfs:range xsd:string .
 vg:endpointRef a owl:ObjectProperty ;
-    rdfs:comment "The connection's endpoint, as a node carrying no credential: secrets are referenced elsewhere, never placed in the graph." ;
+    rdfs:comment "The connection's endpoint, as a node carrying no credential: secrets are referenced elsewhere, never placed in the graph."@en ;
     rdfs:domain vg:SourceConnection ;
     rdfs:range vg:EndpointRef .
 vg:url a owl:DatatypeProperty ;
-    rdfs:comment "The endpoint reference's one address or DSN, with any credential stripped." ;
+    rdfs:comment "The endpoint reference's one address or DSN, with any credential stripped."@en ;
     rdfs:domain vg:EndpointRef ;
     rdfs:range xsd:string .
 vg:declaredCapability a owl:DatatypeProperty ;
-    rdfs:comment "One capability a connection declares (e.g. read, cdc, write-back)." ;
+    rdfs:comment "One capability a connection declares (e.g. read, cdc, write-back)."@en ;
     rdfs:domain vg:SourceConnection ;
     rdfs:range xsd:string .
 
 vg:contractSource a owl:ObjectProperty ;
-    rdfs:comment "The SourceConnection one MetadataContract was discovered from." ;
+    rdfs:comment "The SourceConnection one MetadataContract was discovered from."@en ;
     rdfs:domain vg:MetadataContract ;
     rdfs:range vg:SourceConnection .
 vg:schemaVersion a owl:DatatypeProperty ;
-    rdfs:comment "The source-reported schema version this contract was discovered at." ;
+    rdfs:comment "The source-reported schema version this contract was discovered at."@en ;
     rdfs:domain vg:MetadataContract ;
     rdfs:range xsd:string .
 vg:contentDigest a owl:DatatypeProperty ;
-    rdfs:comment "sha256:<64 hex> over the discovered contract content." ;
+    rdfs:comment "sha256:<64 hex> over the discovered contract content."@en ;
     rdfs:domain vg:MetadataContract ;
     rdfs:range xsd:string .
 vg:discoveredEntity a owl:DatatypeProperty ;
-    rdfs:comment "The name of one entity discovery found at this contract." ;
+    rdfs:comment "The name of one entity discovery found at this contract."@en ;
     rdfs:domain vg:MetadataContract ;
     rdfs:range xsd:string .
 vg:discoveredField a owl:DatatypeProperty ;
-    rdfs:comment "The name of one field discovery found at this contract." ;
+    rdfs:comment "The name of one field discovery found at this contract."@en ;
     rdfs:domain vg:MetadataContract ;
     rdfs:range xsd:string .
 vg:discoveredRelationship a owl:DatatypeProperty ;
-    rdfs:comment "The name of one relationship discovery found at this contract." ;
+    rdfs:comment "The name of one relationship discovery found at this contract."@en ;
     rdfs:domain vg:MetadataContract ;
     rdfs:range xsd:string .
 vg:discoveredOperation a owl:DatatypeProperty ;
-    rdfs:comment "The name of one callable operation discovery found at this contract (API/MCP/A2A sources)." ;
+    rdfs:comment "The name of one callable operation discovery found at this contract (API/MCP/A2A sources)."@en ;
     rdfs:domain vg:MetadataContract ;
     rdfs:range xsd:string .
 
 vg:mapsContract a owl:ObjectProperty ;
-    rdfs:comment "The MetadataContract a VirtualMapping was approved against." ;
+    rdfs:comment "The MetadataContract a VirtualMapping was approved against."@en ;
     rdfs:domain vg:VirtualMapping ;
     rdfs:range vg:MetadataContract .
 vg:mapsOntologyClass a owl:ObjectProperty ;
-    rdfs:comment "The one core ontology class this mapping projects a discovered entity onto." ;
+    rdfs:comment "The one core ontology class this mapping projects a discovered entity onto."@en ;
     rdfs:domain vg:VirtualMapping .
 vg:mapsEntity a owl:DatatypeProperty ;
-    rdfs:comment "The discovered entity name this mapping binds, which must be one of its contract's discoveredEntity values." ;
+    rdfs:comment "The discovered entity name this mapping binds, which must be one of its contract's discoveredEntity values."@en ;
     rdfs:domain vg:VirtualMapping ;
     rdfs:range xsd:string .
 vg:keyField a owl:DatatypeProperty ;
-    rdfs:comment "The discovered field name identifying one row/record/document of the mapped entity." ;
+    rdfs:comment "The discovered field name identifying one row/record/document of the mapped entity."@en ;
     rdfs:domain vg:VirtualMapping ;
     rdfs:range xsd:string .
 vg:hasPredicateFieldPair a owl:ObjectProperty ;
-    rdfs:comment "One ontology-predicate-to-discovered-field binding this mapping declares." ;
+    rdfs:comment "One ontology-predicate-to-discovered-field binding this mapping declares."@en ;
     rdfs:domain vg:VirtualMapping ;
     rdfs:range vg:PredicateFieldPair .
 vg:predicate a owl:ObjectProperty ;
-    rdfs:comment "The core ontology predicate one PredicateFieldPair projects a field onto." ;
+    rdfs:comment "The core ontology predicate one PredicateFieldPair projects a field onto."@en ;
     rdfs:domain vg:PredicateFieldPair .
 vg:field a owl:DatatypeProperty ;
-    rdfs:comment "The discovered field name one PredicateFieldPair reads, which must be one of its mapping's contract's discoveredField values." ;
+    rdfs:comment "The discovered field name one PredicateFieldPair reads, which must be one of its mapping's contract's discoveredField values."@en ;
     rdfs:domain vg:PredicateFieldPair ;
     rdfs:range xsd:string .
 vg:approved a owl:DatatypeProperty ;
-    rdfs:comment "True once an operator approved this mapping or authority row. Only an approved mapping may serve reads; the planner reads effectiveness from the schema source origin, not from this flag alone." ;
+    rdfs:comment "True once an operator approved this mapping or authority row. Only an approved mapping may serve reads; the planner reads effectiveness from the schema source origin, not from this flag alone."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( vg:VirtualMapping vg:SourceAuthority ) ] ;
     rdfs:range xsd:boolean .
 
 vg:authoritativeSource a owl:ObjectProperty ;
-    rdfs:comment "The connected source one SourceAuthority declares authoritative for its class." ;
+    rdfs:comment "The connected source one SourceAuthority declares authoritative for its class."@en ;
     rdfs:domain vg:SourceAuthority ;
     rdfs:range vg:SourceConnection .
 vg:authorityFor a owl:ObjectProperty ;
-    rdfs:comment "The one ontology class a SourceAuthority is declared for. A declaration on a superclass serves its subclasses unless the subclass declares its own (MEDULLA-CQ-XSRC-R001)." ;
+    rdfs:comment "The one ontology class a SourceAuthority is declared for. A declaration on a superclass serves its subclasses unless the subclass declares its own (MEDULLA-CQ-XSRC-R001)."@en ;
     rdfs:domain vg:SourceAuthority ;
     rdfs:range owl:Class .
 vg:authorityRank a owl:DatatypeProperty ;
-    rdfs:comment "The rank of one SourceAuthority for its class: an integer, lower wins. The planner serves the class from its lowest-ranked effective authority." ;
+    rdfs:comment "The rank of one SourceAuthority for its class: an integer, lower wins. The planner serves the class from its lowest-ranked effective authority."@en ;
     rdfs:domain vg:SourceAuthority ;
     rdfs:range xsd:integer .
 vg:allowFallback a owl:DatatypeProperty ;
-    rdfs:comment "Whether a lower-ranked authority row may serve the class when this row's source is not connected. Default false: an unconnected rank-1 source is reported as a typed abstention, never replaced silently (MEDULLA-CQ-XSRC-R005.4)." ;
+    rdfs:comment "Whether a lower-ranked authority row may serve the class when this row's source is not connected. Default false: an unconnected rank-1 source is reported as a typed abstention, never replaced silently (MEDULLA-CQ-XSRC-R005.4)."@en ;
     rdfs:domain vg:SourceAuthority ;
     rdfs:range xsd:boolean .
 
 # --- Source authority detail (MEDULLA-SRC-AUTH-R001) --------------------------------
 
 vg:authorityFacet a owl:ObjectProperty ;
-    rdfs:comment "The one ontology property a facet-scoped SourceAuthority covers. Absent: the row covers the whole class." ;
+    rdfs:comment "The one ontology property a facet-scoped SourceAuthority covers. Absent: the row covers the whole class."@en ;
     rdfs:domain vg:SourceAuthority .
 vg:authorityMapping a owl:ObjectProperty ;
-    rdfs:comment "The VirtualMapping through which one SourceAuthority's source serves its class." ;
+    rdfs:comment "The VirtualMapping through which one SourceAuthority's source serves its class."@en ;
     rdfs:domain vg:SourceAuthority ;
     rdfs:range vg:VirtualMapping .
 vg:scopeTenant a owl:DatatypeProperty ;
-    rdfs:comment "The tenant one SourceAuthority is scoped to. Absent: unscoped." ;
+    rdfs:comment "The tenant one SourceAuthority is scoped to. Absent: unscoped."@en ;
     rdfs:domain vg:SourceAuthority ;
     rdfs:range xsd:string .
 vg:scopePartition a owl:DatatypeProperty ;
-    rdfs:comment "The partition one SourceAuthority is scoped to. Absent: unscoped." ;
+    rdfs:comment "The partition one SourceAuthority is scoped to. Absent: unscoped."@en ;
     rdfs:domain vg:SourceAuthority ;
     rdfs:range xsd:string .
 vg:freshnessMaxAgeSeconds a owl:DatatypeProperty ;
-    rdfs:comment "The oldest watermark, in seconds, a copy served under this SourceAuthority may carry before it is stale." ;
+    rdfs:comment "The oldest watermark, in seconds, a copy served under this SourceAuthority may carry before it is stale."@en ;
     rdfs:domain vg:SourceAuthority ;
     rdfs:range xsd:nonNegativeInteger .
 vg:authorityContract a owl:DatatypeProperty ;
-    rdfs:comment "The contract kind through which the source answers: api, mcp, a2a, virtual-graph or document." ;
+    rdfs:comment "The contract kind through which the source answers: api, mcp, a2a, virtual-graph or document."@en ;
     rdfs:domain vg:SourceAuthority ;
     rdfs:range xsd:string .
 vg:allowFallback a owl:DatatypeProperty ;
-    rdfs:comment "Whether a lower-ranked authority row may serve the class when this row's source is not connected. Default false: an unconnected rank-1 source is a typed abstention, never replaced silently." ;
+    rdfs:comment "Whether a lower-ranked authority row may serve the class when this row's source is not connected. Default false: an unconnected rank-1 source is a typed abstention, never replaced silently."@en ;
     rdfs:domain vg:SourceAuthority ;
     rdfs:range xsd:boolean .
 vg:materialisation a owl:DatatypeProperty ;
-    rdfs:comment "virtual (the default: always read live) or accelerated (a governed copy may serve reads)." ;
+    rdfs:comment "virtual (the default: always read live) or accelerated (a governed copy may serve reads)."@en ;
     rdfs:domain vg:SourceAuthority ;
     rdfs:range xsd:string .
 vg:materialisationReason a owl:DatatypeProperty ;
-    rdfs:comment "Why an accelerated SourceAuthority keeps a copy. Required when materialisation is accelerated." ;
+    rdfs:comment "Why an accelerated SourceAuthority keeps a copy. Required when materialisation is accelerated."@en ;
     rdfs:domain vg:SourceAuthority ;
     rdfs:range xsd:string .
 vg:foreignSourceName a owl:DatatypeProperty ;
-    rdfs:comment "The name under which one SourceConnection is registered in the owner-scoped foreign source catalog." ;
+    rdfs:comment "The name under which one SourceConnection is registered in the owner-scoped foreign source catalog."@en ;
     rdfs:domain vg:SourceConnection ;
     rdfs:range xsd:string .
 vg:sourceRole a owl:DatatypeProperty ;
-    rdfs:comment "The trust role of one SourceConnection: live_truth, historical_context or inspiration. On a conflict the higher role wins before rank (MEDULLA-SRC-AUTH-R010)." ;
+    rdfs:comment "The trust role of one SourceConnection: live_truth, historical_context or inspiration. On a conflict the higher role wins before rank (MEDULLA-SRC-AUTH-R010)."@en ;
     rdfs:domain vg:SourceConnection ;
     rdfs:range xsd:string .
 vg:trustMark a owl:DatatypeProperty ;
-    rdfs:comment "The trust mark one content node carries: trusted or untrusted. Content entering a run is untrusted unless a rule marks it trusted (MEDULLA-SRC-AUTH-R011)." ;
+    rdfs:comment "The trust mark one content node carries: trusted or untrusted. Content entering a run is untrusted unless a rule marks it trusted (MEDULLA-SRC-AUTH-R011)."@en ;
     rdfs:range xsd:string .
 
 # --- Classes -------------------------------------------------------------------
 
 vg:SourceConnection a owl:Class ;
-    rdfs:comment "One attached source: its kind, its endpoint reference and its declared capabilities." .
+    rdfs:comment "One attached source: its kind, its endpoint reference and its declared capabilities."@en .
 vg:NativeGraph a vg:SourceConnection ;
-    rdfs:comment "The native graph as a source: the one authoritativeSource a system_of_record SourceAuthority row may name (MEDULLA-SRC-AUTH-R012.2)." .
+    rdfs:comment "The native graph as a source: the one authoritativeSource a system_of_record SourceAuthority row may name (MEDULLA-SRC-AUTH-R012.2)."@en .
 vg:EndpointRef a owl:Class ;
-    rdfs:comment "A connection's endpoint address, deliberately shaped to carry no credential." .
+    rdfs:comment "A connection's endpoint address, deliberately shaped to carry no credential."@en .
 vg:MetadataContract a owl:Class ;
-    rdfs:comment "One source's discovered entities, fields, relationships and operations at one schema version, under one content digest." .
+    rdfs:comment "One source's discovered entities, fields, relationships and operations at one schema version, under one content digest."@en .
 vg:VirtualMapping a owl:Class ;
-    rdfs:comment "One approved binding of a core ontology class to a discovered entity, keyed and projected field by field." .
+    rdfs:comment "One approved binding of a core ontology class to a discovered entity, keyed and projected field by field."@en .
 vg:PredicateFieldPair a owl:Class ;
-    rdfs:comment "One ontology-predicate-to-discovered-field binding inside a VirtualMapping." .
+    rdfs:comment "One ontology-predicate-to-discovered-field binding inside a VirtualMapping."@en .
 vg:SourceAuthority a owl:Class ;
-    rdfs:comment "One declared statement that a connected source is authoritative for one ontology class: its source (vg:authoritativeSource), its class (vg:authorityFor) and its rank (vg:authorityRank, lower wins). Source choice is data in the graph, not query text (MEDULLA-CQ-XSRC-R001)." .
+    rdfs:comment "One declared statement that a connected source is authoritative for one ontology class: its source (vg:authoritativeSource), its class (vg:authorityFor) and its rank (vg:authorityRank, lower wins). Source choice is data in the graph, not query text (MEDULLA-CQ-XSRC-R001)."@en .
 
 # --- Sync role vocabulary (MEDULLA-SRC-AUTH-R012.1) ---------------------------------
 
 vg:recordRole a owl:DatatypeProperty ;
-    rdfs:comment "The record role of one SourceAuthority: system_of_record (the native graph) or federated_secondary (a connected source kept in step with it). The set is closed." ;
+    rdfs:comment "The record role of one SourceAuthority: system_of_record (the native graph) or federated_secondary (a connected source kept in step with it). The set is closed."@en ;
     rdfs:domain vg:SourceAuthority ;
     rdfs:range xsd:string .
 vg:syncDirection a owl:DatatypeProperty ;
-    rdfs:comment "Which way one federated-secondary SourceAuthority syncs: inbound (source to graph), outbound (graph to source, as proposals) or both. The set is closed." ;
+    rdfs:comment "Which way one federated-secondary SourceAuthority syncs: inbound (source to graph), outbound (graph to source, as proposals) or both. The set is closed."@en ;
     rdfs:domain vg:SourceAuthority ;
     rdfs:range xsd:string .
 vg:conflictRule a owl:DatatypeProperty ;
-    rdfs:comment "What happens when both sides changed a record: system_of_record_wins (the graph value is proposed outbound) or hold_for_review (nothing is proposed). The set is closed." ;
+    rdfs:comment "What happens when both sides changed a record: system_of_record_wins (the graph value is proposed outbound) or hold_for_review (nothing is proposed). The set is closed."@en ;
     rdfs:domain vg:SourceAuthority ;
     rdfs:range xsd:string .
 vg:deployOperation a owl:DatatypeProperty ;
-    rdfs:comment "The connector operation a released outbound proposal of one federated-secondary SourceAuthority is deployed with. The engine names it on the proposal and never calls it." ;
+    rdfs:comment "The connector operation a released outbound proposal of one federated-secondary SourceAuthority is deployed with. The engine names it on the proposal and never calls it."@en ;
     rdfs:domain vg:SourceAuthority ;
     rdfs:range xsd:string .
 vg:syncConnection a owl:ObjectProperty ;
-    rdfs:comment "The SourceConnection one SyncState record was synced with." ;
+    rdfs:comment "The SourceConnection one SyncState record was synced with."@en ;
     rdfs:domain vg:SyncState ;
     rdfs:range vg:SourceConnection .
 vg:syncClass a owl:ObjectProperty ;
-    rdfs:comment "The ontology class one SyncState record belongs to." ;
+    rdfs:comment "The ontology class one SyncState record belongs to."@en ;
     rdfs:domain vg:SyncState ;
     rdfs:range owl:Class .
 vg:syncRecordKey a owl:DatatypeProperty ;
-    rdfs:comment "The source-side record key one SyncState tracks." ;
+    rdfs:comment "The source-side record key one SyncState tracks."@en ;
     rdfs:domain vg:SyncState ;
     rdfs:range xsd:string .
 vg:baseDigest a owl:DatatypeProperty ;
-    rdfs:comment "The digest of the record as of the last sync, the base of the three-way reconcile." ;
+    rdfs:comment "The digest of the record as of the last sync, the base of the three-way reconcile."@en ;
     rdfs:domain vg:SyncState ;
     rdfs:range xsd:string .
 vg:sourceRevision a owl:DatatypeProperty ;
-    rdfs:comment "The source's own revision marker for the record as of the last sync." ;
+    rdfs:comment "The source's own revision marker for the record as of the last sync."@en ;
     rdfs:domain vg:SyncState ;
     rdfs:range xsd:string .
 vg:syncedAtMs a owl:DatatypeProperty ;
-    rdfs:comment "When the record was last synced, in milliseconds since the epoch." ;
+    rdfs:comment "When the record was last synced, in milliseconds since the epoch."@en ;
     rdfs:domain vg:SyncState ;
     rdfs:range xsd:nonNegativeInteger .
 
 vg:graphDigest a owl:DatatypeProperty ;
-    rdfs:comment "The digest of the graph-side value of a record both sides changed." ;
+    rdfs:comment "The digest of the graph-side value of a record both sides changed."@en ;
     rdfs:domain vg:SyncConflict ;
     rdfs:range xsd:string .
 vg:sourceDigest a owl:DatatypeProperty ;
-    rdfs:comment "The digest of the source-side value of a record both sides changed." ;
+    rdfs:comment "The digest of the source-side value of a record both sides changed."@en ;
     rdfs:domain vg:SyncConflict ;
     rdfs:range xsd:string .
 vg:conflictRuleApplied a owl:DatatypeProperty ;
-    rdfs:comment "The vg:conflictRule literal that settled one SyncConflict." ;
+    rdfs:comment "The vg:conflictRule literal that settled one SyncConflict."@en ;
     rdfs:domain vg:SyncConflict ;
     rdfs:range xsd:string .
 vg:SyncConflict a owl:Class ;
     rdfs:subClassOf vg:SyncState ;
-    rdfs:comment "A record both sides changed since the last sync: the sync state of that record with both digests and the rule applied. Written inside the sync batch (MEDULLA-SRC-AUTH-R012.8)." .
+    rdfs:comment "A record both sides changed since the last sync: the sync state of that record with both digests and the rule applied. Written inside the sync batch (MEDULLA-SRC-AUTH-R012.8)."@en .
 
 vg:SyncState a owl:Class ;
-    rdfs:comment "The sync state of one record of one class synced with one connection: the base digest the next reconcile compares against. Sync state is graph data and rides the same mutation batch as the inbound changes (MEDULLA-SRC-AUTH-R012.4)." .
+    rdfs:comment "The sync state of one record of one class synced with one connection: the base digest the next reconcile compares against. Sync state is graph data and rides the same mutation batch as the inbound changes (MEDULLA-SRC-AUTH-R012.4)."@en .
 
 # --- Triple-store graphs (MEDULLA-CQ-CONN-R077) ------------------------------
 
 :NamedGraph a owl:Class ;
-    rdfs:label "Named Graph" ;
-    rdfs:comment "A graph in a triple store." ;
+    rdfs:label "Named Graph"@en ;
+    rdfs:comment "A graph in a triple store."@en ;
     rdfs:subClassOf :Dataset .
 :tripleCount a owl:DatatypeProperty ;
-    rdfs:label "triple count" ;
-    rdfs:comment "The number of triples a named graph holds." ;
+    rdfs:label "triple count"@en ;
+    rdfs:comment "The number of triples a named graph holds."@en ;
     rdfs:domain :NamedGraph ;
     rdfs:range xsd:integer .
 :lastModifiedAt a owl:DatatypeProperty ;
-    rdfs:label "last modified at" ;
-    rdfs:comment "When a named graph was last modified." ;
+    rdfs:label "last modified at"@en ;
+    rdfs:comment "When a named graph was last modified."@en ;
     rdfs:domain :NamedGraph ;
     rdfs:range xsd:dateTime .
 

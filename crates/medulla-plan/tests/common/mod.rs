@@ -132,6 +132,16 @@ pub fn stable_rows(rs: &RowSet) -> Vec<(String, Option<u32>)> {
         .collect()
 }
 
+/// True when the pipeline text asks a ranked step for `k = 0` rows: a `LIMIT 0` or a
+/// `RERANK MMR <lambda> 0`. MEDULLA-FEDERATED-QUERY-R039 refuses such a request with
+/// `RETRIEVAL_K_INVALID` (a `LIMIT 0` only when it follows a vector `RANK`).
+pub fn asks_zero_k(uql: &str) -> bool {
+    uql.split("|>").map(str::trim).any(|stage| {
+        stage == "LIMIT 0"
+            || (stage.starts_with("RERANK MMR ") && stage.rsplit(' ').next() == Some("0"))
+    })
+}
+
 // ── OWL fixture (reasoning source) — only when the `owl` feature is on ────────
 
 /// A TBox + individuals loaded INTO the graph so an `Op::Reason { ontology: "" }` (the

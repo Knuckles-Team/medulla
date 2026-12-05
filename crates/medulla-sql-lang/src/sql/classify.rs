@@ -100,6 +100,11 @@ pub enum StatementKind {
     /// A read (`SELECT`/`WITH`/`SHOW`/`EXPLAIN`). Reuse the DataFusion `exec_sql`
     /// path over an off-lock snapshot — identical to `Method::Sql`.
     Read,
+    /// `EXPLAIN [ANALYZE] <read>` (MEDULLA-DURABLE-KERNEL-R035.4). It runs and is authorized
+    /// exactly like [`StatementKind::Read`]; it is a form of its own so the compatibility matrix
+    /// can state that the engine serves it. The statement it wraps is judged by
+    /// `read_only::require_single_read`, so `EXPLAIN ANALYZE` of a write is refused.
+    Explain,
     /// `INSERT INTO nodes (...) VALUES (...)[, (...)…]` — one or more node
     /// creations, fully decoded into id + property objects so they can be applied
     /// through a `GraphTxn`. A single-row INSERT is just a one-element vector.
@@ -251,6 +256,7 @@ impl StatementKind {
     /// entries `PgCompatibilityMatrix` holds for statements.
     pub const FORM_NAMES: &'static [&'static str] = &[
         "read",
+        "explain",
         "insert_nodes",
         "insert_nodes_select",
         "update_nodes",
@@ -298,6 +304,7 @@ impl StatementKind {
     pub fn form_name(&self) -> &'static str {
         match self {
             Self::Read => "read",
+            Self::Explain => "explain",
             Self::InsertNodes(_) => "insert_nodes",
             Self::InsertNodesSelect(_) => "insert_nodes_select",
             Self::UpdateNodes(_) => "update_nodes",
@@ -1148,6 +1155,31 @@ pub fn infer_param_sites(sql: &str) -> Result<Vec<ParamSite>, String> {
         _ => {}
     }
     Ok(dense_param_sites(sites))
+}
+
+/// The one table a single-table `SELECT ... FROM t` or `UPDATE t ...` statement reads or writes;
+/// `None` for any other shape (a join, a subquery, a statement without a table). The wire uses it
+/// to type a parameter from the user table's own column rather than the node property map.
+pub fn param_statement_table(sql: &str) -> Option<String> {
+    let stmts = Parser::parse_sql(&PostgreSqlDialect {}, sql).ok()?;
+    let [stmt] = stmts.as_slice() else {
+        return None;
+    };
+    let from = match stmt {
+        Statement::Query(q) => match q.body.as_ref() {
+            SetExpr::Select(select) => match select.from.as_slice() {
+                [only] if only.joins.is_empty() => &only.relation,
+                _ => return None,
+            },
+            _ => return None,
+        },
+        Statement::Update(update) if update.table.joins.is_empty() => &update.table.relation,
+        _ => return None,
+    };
+    match from {
+        TableFactor::Table { name, .. } => Some(last_ident(name)),
+        _ => None,
+    }
 }
 
 /// Record the site of a `$N` whose VALUE is `expr` set/inserted into `column`.
