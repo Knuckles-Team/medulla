@@ -281,7 +281,7 @@ pub fn revise_proposal(
     revision.validate().map_err(|detail| {
         format!(
             "{}: {detail}",
-            medulla_types::contract::EngineErrorCode::InvalidArgument.as_str()
+            medulla_types_contract::contract::EngineErrorCode::InvalidArgument.as_str()
         )
     })?;
     let held: medulla_ingestion_types::ontology_proposal::OntologyProposal =

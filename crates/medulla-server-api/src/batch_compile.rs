@@ -40,6 +40,9 @@ pub use digest::{
     batch_actor, branch_batch_id, lifecycle_batch_id, opaque_coordinator_key,
     opaque_idempotency_key_for_context, principal_fingerprint,
 };
+/// The verified coordinates one governed graph-row write is compiled under:
+/// the request, the verified caller, the tenant/graph it targets and the
+/// placement fence (epoch, graph version, fencing token) it commits behind.
 pub struct GraphWriteScope<'a> {
     pub request_id: u64,
     pub graph_name: &'a str,
@@ -90,8 +93,4 @@ impl GraphWriteScope<'_> {
         )
     }
 }
-
-/// The verified coordinates one governed graph-row write is compiled under:
-/// the request, the verified caller, the tenant/graph it targets and the
-/// placement fence (epoch, graph version, fencing token) it commits behind.
 

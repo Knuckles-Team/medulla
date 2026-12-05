@@ -123,7 +123,7 @@ fn segmented_batch(name: &str, digest: &str, source_version: u64) -> MutationBat
         },
     }];
     staged
-        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .unwrap();
     staged
 }

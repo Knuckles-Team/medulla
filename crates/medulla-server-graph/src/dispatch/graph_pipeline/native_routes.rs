@@ -563,13 +563,13 @@ const STAGING_SHAPES: &str = "@prefix sh: <http://www.w3.org/ns/shacl#> .";
 
 /// The staging target the header of a `facts` batch names, if any.
 fn staging_target(
-    batch: &medulla_source_types::source_ingestion::SourceIngestionBatch,
+    batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
 ) -> Option<medulla_ingestion_types::extracted_fact::StagingTarget> {
-    use medulla_source_types::source_ingestion::batch_kind::SourceBatchExtension;
+    use medulla_source_types_machine::source_ingestion::batch_kind::SourceBatchExtension;
     let Some(SourceBatchExtension::Facts(body)) = batch.extension.as_ref() else {
         return None;
     };
-    medulla_h_ingest_repository::source_ingestion::facts::decode_facts(body)
+    medulla_h_ingest_source::source_ingestion::facts::decode_facts(body)
         .ok()
         .and_then(|decoded| decoded.batch.staging)
 }
@@ -579,10 +579,10 @@ fn staging_target(
 /// commits there and never in the request graph.
 async fn route_staging(
     ctx: GraphOpRouting<'_>,
-    request: medulla_source_types::source_ingestion::SourceIngestionRequest,
+    request: medulla_source_types_machine::source_ingestion::SourceIngestionRequest,
     target: medulla_ingestion_types::extracted_fact::StagingTarget,
 ) -> Response {
-    use medulla_types::contract::ServerErrorCode;
+    use medulla_types_contract::contract::ServerErrorCode;
     let refuse = |code: ServerErrorCode, detail: String| {
         Response::err(ctx.req_id, format!("{}: {detail}", code.as_str()))
     };
@@ -686,7 +686,7 @@ async fn route_staging(
         ctx.state,
         &graph_target,
         Method::AddNode {
-            node_id: medulla_h_ingest_repository::source_ingestion::facts::STAGING_ONTOLOGY_NODE
+            node_id: medulla_h_ingest_source::source_ingestion::facts::STAGING_ONTOLOGY_NODE
                 .to_string(),
             properties_msgpack,
         },
@@ -965,10 +965,10 @@ async fn extract_on_ingest(ctx: &GraphOpRouting<'_>, new_chunks: &[String]) {
         }
         let enabled = medulla_server_api_knob_config::knob_config::knobs().ingest_extract_on_ingest;
         // One job per chunk, ids keyed on the document and the ordinal: a replay enqueues nothing new.
-        let by_document = medulla_h_ingest_repository::source_ingestion::facts::extraction_plan(
+        let by_document = medulla_h_ingest_source::source_ingestion::facts::extraction_plan(
             enabled,
             enabled
-                && medulla_h_ingest_repository::source_ingestion::facts::ontology_inputs(
+                && medulla_h_ingest_source::source_ingestion::facts::ontology_inputs(
                     &ctx.core.schema_sources(),
                     None,
                 )

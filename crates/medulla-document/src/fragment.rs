@@ -330,7 +330,7 @@ impl ReaderRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_source_types::source_ingestion::batch_kind::{
+    use medulla_source_types_machine::source_ingestion::batch_kind::{
         Derivation, DerivedFragment, DerivedFragmentBatch, ModelProvenance,
     };
 

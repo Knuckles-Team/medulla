@@ -97,18 +97,3 @@ pub mod ops_context;
 pub mod policy_source;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod semantic;
-#[cfg(any(
-    feature = "query",
-    feature = "cypher",
-    feature = "graphql",
-    feature = "rdf"
-))]
-
-#[cfg(any(
-    feature = "query",
-    feature = "cypher",
-    feature = "graphql",
-    feature = "rdf",
-    feature = "graphlearn",
-    feature = "ml-pipeline"
-))]

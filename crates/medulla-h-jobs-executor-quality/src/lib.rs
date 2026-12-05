@@ -10,13 +10,13 @@
 #[cfg(feature = "jobs")]
 pub mod bundle_import_recovery;
 
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod development_lane;
 
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod mutation_outbox;
 
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod native_write_authority;
 
 pub mod quality_rule;
@@ -34,7 +34,7 @@ pub mod worker_admission;
 pub mod worker_registry;
 
 #[cfg(feature = "jobs")]
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod jobs;
 
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).

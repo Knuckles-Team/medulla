@@ -46,4 +46,3 @@ pub(super) mod stat_reputation_hi;
 // EH-066 — the decision record views (SQL catalog relations + the UQL `DECISIONS` source).
 #[cfg(all(feature = "decide", feature = "query"))]
 pub mod stat_view;
-#[allow(missing_docs)] // docs pending: reached across the crate split

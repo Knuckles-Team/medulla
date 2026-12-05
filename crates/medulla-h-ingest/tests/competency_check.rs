@@ -34,7 +34,7 @@ fn request(questions: Vec<CompetencyQuestion>) -> CompetencyCheckRequest {
 fn proposal() -> Vec<TripleWire> {
     let sources = ontology_support::sources();
     let inputs =
-        medulla_h_ingest_repository::source_ingestion::facts::ontology_inputs(&sources, None)
+        medulla_h_ingest_source::source_ingestion::facts::ontology_inputs(&sources, None)
             .unwrap();
     inputs
         .ontology

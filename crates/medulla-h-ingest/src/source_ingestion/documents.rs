@@ -616,8 +616,8 @@ pub(super) fn atom_counts(documents: &[DocumentOutput]) -> (u64, u64) {
 /// `MAX_RECEIPT_VISUAL_UNITS` in all (MEDULLA-INGEST-WORKER-R922.3).
 pub(super) fn visual_report(
     documents: &[DocumentOutput],
-) -> Vec<medulla_source_types::source_document::DocumentVisualUnits> {
-    use medulla_source_types::source_document::{DocumentVisualUnits, MAX_RECEIPT_VISUAL_UNITS};
+) -> Vec<medulla_source_types_machine::source_document::DocumentVisualUnits> {
+    use medulla_source_types_machine::source_document::{DocumentVisualUnits, MAX_RECEIPT_VISUAL_UNITS};
     let mut room = MAX_RECEIPT_VISUAL_UNITS;
     let mut listed = Vec::new();
     for output in documents {
@@ -642,8 +642,8 @@ pub(super) fn visual_report(
 /// the chunks of `Original` documents, which `atom_methods` stores atoms for.
 pub(super) fn chunk_report(
     documents: &[DocumentOutput],
-) -> medulla_source_types::source_document::DocumentReport {
-    let mut report = medulla_source_types::source_document::DocumentReport::default();
+) -> medulla_source_types_machine::source_document::DocumentReport {
+    let mut report = medulla_source_types_machine::source_document::DocumentReport::default();
     for output in documents {
         if output.dedup != DedupOutcome::Original {
             continue;
@@ -856,7 +856,7 @@ pub(super) struct DerivedAdmission {
 fn derived_unknown(detail: &str) -> String {
     format!(
         "{}: {detail}",
-        medulla_types::contract::ServerErrorCode::DerivedDocumentUnknown.as_str()
+        medulla_types_contract::contract::ServerErrorCode::DerivedDocumentUnknown.as_str()
     )
 }
 
@@ -882,7 +882,7 @@ pub(super) fn admit_derived_fragments(
         if !units.iter().any(|unit| unit.unit_id == item.unit_id) {
             return Err(format!(
                 "{}: unit {} is not listed",
-                medulla_types::contract::ServerErrorCode::DerivedUnitUnknown.as_str(),
+                medulla_types_contract::contract::ServerErrorCode::DerivedUnitUnknown.as_str(),
                 item.unit_id
             ));
         }
@@ -1854,7 +1854,7 @@ mod tests {
     }
 
     fn derived_fixture() -> (HeldDocument, DerivedFragmentBatch) {
-        use medulla_source_types::source_ingestion::batch_kind::{
+        use medulla_source_types_machine::source_ingestion::batch_kind::{
             Derivation, DerivedFragment, ModelProvenance,
         };
         let file = "ab".repeat(32);

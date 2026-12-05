@@ -439,7 +439,9 @@ fn visible_to(row: &serde_json::Map<String, serde_json::Value>, tenant: &str) ->
 }
 
 /// The pinned skill binding of a request, when it carries one.
-pub(super) fn skill_binding_of(
+// MEDULLA-CONTRACT-R076.3 (row-30 upward-ref resolution): widened for cross-crate
+// use from medulla-h-decide-runlog's family::planning_admission_hi.
+pub fn skill_binding_of(
     request: &DecideRequest,
 ) -> Option<&medulla_decision_policy_types::decision::task_plan::skill_binding::SkillBindingPin> {
     request.params.iter().find_map(|param| match &param.value {

@@ -29,5 +29,7 @@ pub mod stat_reputation;
 #[cfg(all(feature = "decide", feature = "query"))]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_view_lo;
+// MEDULLA-CONTRACT-R076.3 (row-30 upward-ref resolution): steps_read is pub because
+// the origin's decide::assemble (decide-gated) calls steps_read::read across crates.
 #[cfg(feature = "decide")]
-mod steps_read;
+pub mod steps_read;

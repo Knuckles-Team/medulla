@@ -40,6 +40,8 @@ pub struct PrepareContext<'a> {
     /// reasoning cascade; the grounding cache then reads the closure of its own ontology.
     pub subclass_closure: Option<Arc<BTreeMap<String, BTreeSet<String>>>>,
 }
+// The fields are read only by the durable terminal-receipt builder (redb + blob).
+#[cfg_attr(not(all(feature = "redb", feature = "blob")), allow(dead_code))]
 pub struct PreparedSourceIngestion {
     pub envelope: medulla_protocol_types::change_envelope::ChangeEnvelope,
     batch_digest: Digest256,
@@ -108,6 +110,7 @@ impl PreparedSourceIngestion {
         self.affected_count
     }
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 pub async fn status(
     request_id: u64,
     graph_name: &str,
@@ -174,6 +177,7 @@ pub async fn status(
         ),
     )
 }
+#[cfg(not(all(feature = "redb", feature = "blob")))]
 pub async fn status(
     request_id: u64,
     _graph_name: &str,
@@ -187,12 +191,16 @@ pub async fn status(
         "SOURCE_INGESTION_UNAVAILABLE: status requires redb and blob support",
     )
 }
+/// The conversation a transcripts batch carries: a build without redb and blob support
+/// ingests no batch, so it has none (MEDULLA-DECISION-ENGINE-R617.3).
+#[cfg(not(all(feature = "redb", feature = "blob")))]
 pub fn conversation_of(
     _tenant: &str,
     _request: &SourceIngestionRequest,
 ) -> Result<Option<medulla_work_types::memory::ConversationRecord>, String> {
     Ok(None)
 }
+#[cfg(not(all(feature = "redb", feature = "blob")))]
 pub async fn prepare(
     _ctx: PrepareContext<'_>,
     _request: SourceIngestionRequest,
@@ -202,6 +210,11 @@ pub async fn prepare(
             .into(),
     )
 }
+/// `prepare` dispatches on the batch kind: `Records` has the record admission path,
+/// `Access` and `Groups` the permission path (MEDULLA-INGEST-WORKER-R902.3), `Containers`
+/// the container path (MEDULLA-INGEST-WORKER-R904.3); the other kinds have no admission
+/// path until their owning rows add one.
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn admit_kind(
     kind: medulla_source_types_machine::source_ingestion::batch_kind::SourceBatchKind,
 ) -> Result<(), String> {
@@ -234,6 +247,9 @@ fn admit_kind(
         }
     }
 }
+/// The node label of a mapped ontology class: its local name (after the last `#`, `/` or `:`),
+/// NFC-normalized, with every character outside `[A-Za-z0-9_]` replaced by `_`
+/// (MEDULLA-INGEST-WORKER-R606.2).
 pub fn normalize_label(ontology_class: &str) -> String {
     use unicode_normalization::UnicodeNormalization;
     let local = ontology_class
@@ -252,6 +268,9 @@ pub fn normalize_label(ontology_class: &str) -> String {
         })
         .collect()
 }
+/// The three provenance stamps every materialized node and edge carries
+/// (MEDULLA-INGEST-WORKER-R606.2): `source_system` is the connector id, `source_id` the record
+/// or relation id, `ingest_time_ms` the engine clock at prepare.
 pub fn stamp_record(
     properties: &mut serde_json::Map<String, serde_json::Value>,
     stamp: &medulla_types::ingest_materialize::MaterializeStamp,
@@ -260,6 +279,11 @@ pub fn stamp_record(
     properties.insert("source_id".into(), stamp.source_id.clone().into());
     properties.insert("ingest_time_ms".into(), stamp.ingest_time_ms.into());
 }
+/// A batch names its source system: every record's `provenance.connector` is the batch's
+/// connector. A blank id cannot be built (`ResourceId` refuses it at decode), so the engine-side
+/// failure is a record that names no source system of this batch. The whole batch is refused,
+/// before any mapping is resolved and before anything is written (MEDULLA-INGEST-WORKER-R606.4).
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn require_provenance(
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
 ) -> Result<(), String> {
@@ -278,6 +302,7 @@ fn require_provenance(
         None => Ok(()),
     }
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn decode_permission_items<T: serde::de::DeserializeOwned>(
     items: &[medulla_source_types_machine::source_ingestion::SourceJson],
     validate: impl Fn(&T) -> Result<(), String>,
@@ -293,6 +318,9 @@ fn decode_permission_items<T: serde::de::DeserializeOwned>(
         })
         .collect()
 }
+/// The concept ids a `transcripts` batch names that the request graph holds: one node read per
+/// distinct id, before any write (MEDULLA-INGEST-WORKER-R003.15).
+#[cfg(all(feature = "redb", feature = "blob"))]
 async fn read_held_concepts(
     persistence: &dyn medulla_server_api::api::persistence::PersistenceBackend,
     graph_fname: &str,
@@ -306,6 +334,9 @@ async fn read_held_concepts(
     }
     Ok(held)
 }
+/// The held properties of each container node a `containers` batch names; an absent node
+/// has no entry.
+#[cfg(all(feature = "redb", feature = "blob"))]
 async fn read_held_containers(
     persistence: &dyn medulla_server_api::api::persistence::PersistenceBackend,
     graph_fname: &str,
@@ -326,6 +357,9 @@ async fn read_held_containers(
     }
     Ok(held)
 }
+/// The chunk a `facts` batch names and the claims an earlier extraction of it grounded.
+/// A chunk the graph does not hold refuses the batch (MEDULLA-UNIFIED-DATA-PLANE-R651.7.7).
+#[cfg(all(feature = "redb", feature = "blob"))]
 async fn read_held_chunk(
     persistence: &dyn medulla_server_api::api::persistence::PersistenceBackend,
     graph_fname: &str,
@@ -351,6 +385,9 @@ async fn read_held_chunk(
     };
     facts::held_chunk(chunk_id, &properties, prior)
 }
+/// The candidate claims `ids` name that the graph already holds, with the unit hash and
+/// confidence each stores (MEDULLA-INGEST-WORKER-R701.5). An absent claim has no entry.
+#[cfg(all(feature = "redb", feature = "blob"))]
 async fn read_held_claims(
     persistence: &dyn medulla_server_api::api::persistence::PersistenceBackend,
     graph_fname: &str,
@@ -369,6 +406,9 @@ async fn read_held_claims(
     }
     Ok(held)
 }
+/// The atom ids each entity-pair node `ids` names holds, so shared mentions count across
+/// batches (MEDULLA-INGEST-WORKER-R701.7). An absent pair has no entry.
+#[cfg(all(feature = "redb", feature = "blob"))]
 async fn read_held_pairs(
     persistence: &dyn medulla_server_api::api::persistence::PersistenceBackend,
     graph_fname: &str,
@@ -387,6 +427,9 @@ async fn read_held_pairs(
     }
     Ok(held)
 }
+/// The node ids of the records of `batch` whose payload carries `_row_version`
+/// (MEDULLA-INGEST-WORKER-R901.2).
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn row_version_node_ids(
     tenant: &str,
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
@@ -408,6 +451,10 @@ fn row_version_node_ids(
     }
     Ok(ids)
 }
+/// The row version each of `node_ids` already holds: one node read per record that carries
+/// `_row_version`. A node that is absent or holds no row version has no entry
+/// (MEDULLA-INGEST-WORKER-R901.2).
+#[cfg(all(feature = "redb", feature = "blob"))]
 async fn read_held_row_versions(
     persistence: &dyn medulla_server_api::api::persistence::PersistenceBackend,
     graph_fname: &str,
@@ -426,6 +473,8 @@ async fn read_held_row_versions(
     }
     Ok(held)
 }
+/// What the engine holds about each record an access batch names.
+#[cfg(all(feature = "redb", feature = "blob"))]
 async fn read_held_records(
     persistence: &dyn medulla_server_api::api::persistence::PersistenceBackend,
     graph_fname: &str,
@@ -466,6 +515,7 @@ async fn read_held_records(
     }
     Ok(held)
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn permission_clock_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -473,6 +523,8 @@ fn permission_clock_ms() -> u64 {
             u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
         })
 }
+/// The reports a permission batch receipt carries.
+#[cfg(all(feature = "redb", feature = "blob"))]
 struct PermissionReports<'a> {
     access: Option<medulla_ingestion_types::source_governance::AccessReport>,
     reconcile: Option<&'a medulla_ingestion_types::source_governance::ReconcileReport>,
@@ -482,6 +534,9 @@ struct PermissionReports<'a> {
     /// Atoms of derived text a `derived_fragments` batch wrote (MEDULLA-INGEST-WORKER-R922.5).
     atoms_derived: u64,
 }
+/// The receipt node of a permission batch; it carries the replay fields of a record
+/// receipt with empty record sections.
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn permission_receipt_method(
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     batch_id: &str,
@@ -539,7 +594,7 @@ fn permission_receipt_method(
     }
     if atoms_derived > 0 {
         properties["documents"] =
-            serde_json::to_value(medulla_source_types::source_document::DocumentReport {
+            serde_json::to_value(medulla_source_types_machine::source_document::DocumentReport {
                 atoms_derived,
                 ..Default::default()
             })
@@ -565,6 +620,9 @@ fn permission_receipt_method(
             .map_err(|error| format!("permission receipt encoding failed: {error}"))?,
     })
 }
+/// The embedding set of the records this batch admitted (R079.6): a record
+/// governance refused contributes no column value.
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn admitted_embedding_set(
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     raw_admissions: &[RawAdmissionReceipt],
@@ -584,6 +642,7 @@ fn admitted_embedding_set(
         &knobs,
     )
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn authorize_ingestion(ctx: &PrepareContext<'_>) -> Result<(), String> {
     if ctx.verified.allows_method("source:ingest", true) {
         Ok(())
@@ -591,6 +650,7 @@ fn authorize_ingestion(ctx: &PrepareContext<'_>) -> Result<(), String> {
         Err("ACCESS_DENIED: source ingestion requires source:ingest".into())
     }
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn authorize_empty_reconciliation(
     ctx: &PrepareContext<'_>,
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
@@ -612,10 +672,12 @@ fn authorize_empty_reconciliation(
         Ok(())
     }
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 struct IngestionResources {
     agent_library: Arc<medulla_persistence_records::agent_library::AgentLibraryStore>,
     blob: Arc<medulla_server_blob::blob::BlobCursors>,
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 struct AdmittedRecords {
     raw_admissions: Vec<RawAdmissionReceipt>,
     relationship_raw_admissions: Vec<RawRelationshipAdmissionReceipt>,
@@ -634,6 +696,7 @@ struct AdmittedRecords {
     /// What the batch did to each ontology class, keyed by class name (R606.5).
     class_reports: BTreeMap<String, medulla_types::ingest_materialize::IngestBatchReport>,
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 struct ResolvedIngestionMappings {
     entities: BTreeMap<
         String,
@@ -646,6 +709,7 @@ struct ResolvedIngestionMappings {
     receipts: Vec<SourceMappingReceipt>,
     entry_revision: Option<u64>,
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 struct ReconciliationPlan {
     tombstones: Vec<SourceWithdrawal>,
     relationship_tombstones: Vec<PlannedRelationshipTombstone>,
@@ -655,6 +719,7 @@ struct ReconciliationPlan {
     marker_id: String,
     entry_revision: u64,
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 async fn load_persistence(
     ctx: &PrepareContext<'_>,
 ) -> Result<Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>, String> {
@@ -663,6 +728,7 @@ async fn load_persistence(
         "SOURCE_INGESTION_UNAVAILABLE: graph persistence is not configured".to_string()
     })
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 async fn load_resources(ctx: &PrepareContext<'_>) -> Result<IngestionResources, String> {
     let state = ctx.state.read().await;
     Ok(IngestionResources {
@@ -675,6 +741,7 @@ async fn load_resources(ctx: &PrepareContext<'_>) -> Result<IngestionResources, 
             .ok_or_else(|| "SOURCE_INGESTION_UNAVAILABLE: raw CAS is not configured".to_string())?,
     })
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn resolve_mappings(
     ctx: &PrepareContext<'_>,
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
@@ -743,6 +810,7 @@ fn resolve_mappings(
         entry_revision,
     })
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn bind_mapping_revision(current: &mut Option<u64>, revision: u64) -> Result<(), String> {
     if current.is_some_and(|current| current != revision) {
         return Err("STALE_MAPPING_REFERENCE: mappings resolve to different pack revisions".into());
@@ -750,6 +818,9 @@ fn bind_mapping_revision(current: &mut Option<u64>, revision: u64) -> Result<(),
     *current = Some(revision);
     Ok(())
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SourceLiveSetMarker {
     #[serde(rename = "type")]
     node_type: String,
@@ -766,25 +837,34 @@ struct SourceLiveSetMarker {
     committed_graph_version: u64,
     mapping_revision: u64,
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SourceLiveRelationship {
     relationship_id: String,
     source: SourceEntityRef,
     target: SourceEntityRef,
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 struct PlannedRelationshipTombstone {
     relationship: SourceLiveRelationship,
     reason: String,
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 struct EntityReconciliation {
     live_ids: Vec<SourceEntityRef>,
     live_set_digest: Option<Digest256>,
     tombstones: Vec<SourceWithdrawal>,
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 struct RelationshipReconciliation {
     live_relationships: Vec<SourceLiveRelationship>,
     live_set_digest: Option<Digest256>,
     tombstones: Vec<PlannedRelationshipTombstone>,
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
+#[derive(serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 struct SourceRelationshipMarker {
     #[serde(rename = "type")]
     node_type: String,
@@ -794,6 +874,7 @@ struct SourceRelationshipMarker {
     relation_reference: String,
     raw_digest: Digest256,
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 async fn reconcile_batch(
     ctx: &PrepareContext<'_>,
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
@@ -872,6 +953,13 @@ async fn reconcile_batch(
         entry_revision,
     })
 }
+/// The stream's durable content-version digest, which the next batch must
+/// chain from. The content version is keyed by the stream's live-set marker
+/// identity (one object per tenant, connector and stream), not by the
+/// per-batch receipt id, so a second batch to the same stream finds the prior
+/// version the commit precondition checks. A stream with no stored version
+/// (its first batch, or batches committed before this keying) chains from none.
+#[cfg(all(feature = "redb", feature = "blob"))]
 async fn stream_content_digest(
     persistence: &dyn medulla_server_api::api::persistence::PersistenceBackend,
     graph_fname: &str,
@@ -887,6 +975,7 @@ async fn stream_content_digest(
         .await?
         .map(|version| version.digest))
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn reconcile_entities(
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     prior_live: &BTreeSet<SourceEntityRef>,
@@ -931,6 +1020,7 @@ fn reconcile_entities(
         tombstones: batch.withdrawals.as_slice().to_vec(),
     })
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn reconcile_authoritative_entities(
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     prior_live: &BTreeSet<SourceEntityRef>,
@@ -956,6 +1046,7 @@ fn reconcile_authoritative_entities(
             .collect(),
     })
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn reconcile_relationships(
     tenant: &str,
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
@@ -994,6 +1085,7 @@ fn reconcile_relationships(
         tombstones,
     })
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn relationship_state_by_id(
     relationships: &[SourceLiveRelationship],
 ) -> BTreeMap<String, SourceLiveRelationship> {
@@ -1003,6 +1095,7 @@ fn relationship_state_by_id(
         .map(|relationship| (relationship.relationship_id.clone(), relationship))
         .collect()
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn submitted_relationship_state(
     tenant: &str,
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
@@ -1021,6 +1114,7 @@ fn submitted_relationship_state(
         })
         .collect()
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn retained_relationship_state(
     prior: &BTreeMap<String, SourceLiveRelationship>,
     current: &BTreeMap<String, SourceLiveRelationship>,
@@ -1042,6 +1136,7 @@ fn retained_relationship_state(
     }
     Ok(retained)
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn planned_relationship_tombstones(
     prior: &BTreeMap<String, SourceLiveRelationship>,
     retained: &BTreeMap<String, SourceLiveRelationship>,
@@ -1062,6 +1157,7 @@ fn planned_relationship_tombstones(
         })
         .collect()
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn is_authoritative_empty_full(
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
 ) -> bool {
@@ -1070,6 +1166,7 @@ fn is_authoritative_empty_full(
         && batch.relationships.is_empty()
         && batch.empty_authoritative_approval.is_some()
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn validate_tombstone_targets(
     ctx: &PrepareContext<'_>,
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
@@ -1096,6 +1193,7 @@ fn validate_tombstone_targets(
     }
     Ok(())
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn validate_authoritative_live_targets(
     ctx: &PrepareContext<'_>,
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
@@ -1144,11 +1242,13 @@ fn validate_authoritative_live_targets(
     }
     Ok(())
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn digest_live_set(live_ids: &[SourceEntityRef]) -> Result<Digest256, String> {
     let bytes = rmp_serde::to_vec_named(live_ids)
         .map_err(|error| format!("source live set encoding failed: {error}"))?;
     Digest256::framed(b"eg/source-live-set/v1", &[&bytes])
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn digest_relationship_live_set(
     relationships: &[SourceLiveRelationship],
 ) -> Result<Digest256, String> {
@@ -1156,12 +1256,14 @@ fn digest_relationship_live_set(
         .map_err(|error| format!("source relationship live set encoding failed: {error}"))?;
     Digest256::framed(b"eg/source-relationship-live-set/v1", &[&bytes])
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn source_marker_id(
     tenant: &str,
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
 ) -> Result<String, String> {
     source_marker_id_for(tenant, &batch.connector, &batch.provider_checkpoint.stream)
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn source_marker_id_for(
     tenant: &str,
     connector: &medulla_types_contract::contract::ResourceId,
@@ -1180,6 +1282,7 @@ fn source_marker_id_for(
         .to_hex()
     ))
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn policy_subject(tenant: &str) -> Result<String, String> {
     Digest256::framed(
         b"eg/source-ingestion-policy-subject/v1",
@@ -1187,16 +1290,21 @@ fn policy_subject(tenant: &str) -> Result<String, String> {
     )
     .map(|digest| digest.to_hex())
 }
+/// What the paper checks read before any record is admitted (MEDULLA-MEDIA-VOCAB-R002.5).
+#[cfg(all(feature = "redb", feature = "blob"))]
 struct PaperLookups {
     classes: Arc<BTreeSet<String>>,
     /// Node ids of the papers the batch holds and of the cited papers the graph holds.
     known: BTreeSet<String>,
 }
+/// The reports one record admission adds to.
+#[cfg(all(feature = "redb", feature = "blob"))]
 struct AdmissionSinks<'a> {
     report: &'a mut medulla_ingestion_types::source_governance::GovernanceReport,
     row_versions: &'a mut medulla_ingestion_types::source_governance::RowVersionReport,
     papers: &'a mut medulla_types_contract::paper_ingest::PaperReport,
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 struct RelationshipAdmissionContext<'a, 'ctx> {
     ctx: &'a PrepareContext<'ctx>,
     batch: &'a medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
@@ -1207,6 +1315,7 @@ struct RelationshipAdmissionContext<'a, 'ctx> {
     persistence: &'a dyn medulla_server_api::api::persistence::PersistenceBackend,
     graph_fname: &'a str,
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn admit_relationships(
     context: RelationshipAdmissionContext<'_, '_>,
     admitted: &mut AdmittedRecords,
@@ -1376,6 +1485,12 @@ fn admit_relationships(
     }
     Ok(())
 }
+/// Project a resolved source relation onto the graph's typed-edge convention.
+/// `Method::AddEdge` carries the property blob; its canonical `relationship`
+/// field is the relation type used by `GraphCore::typed_edges_between`. Keeping
+/// this conversion at the ingestion boundary prevents callers from flattening
+/// two ontology relations over the same endpoints into one untyped edge.
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn source_relationship_edge_method(
     source_id: String,
     target_id: String,
@@ -1397,6 +1512,7 @@ fn source_relationship_edge_method(
         properties_msgpack,
     })
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn validate_relationship_endpoint(
     ctx: &PrepareContext<'_>,
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
@@ -1437,6 +1553,7 @@ fn validate_relationship_endpoint(
         })?;
     validate_relationship_endpoint_type(actual_type, expected_type, entity)
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn validate_relationship_endpoint_type(
     actual_type: &str,
     expected_type: &str,
@@ -1451,6 +1568,7 @@ fn validate_relationship_endpoint_type(
         ))
     }
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn relationship_properties(
     relationship: &medulla_source_types_machine::source_ingestion::SourceRelationship,
     relationship_id: &str,
@@ -1502,6 +1620,10 @@ fn relationship_properties(
     );
     Ok(mapped)
 }
+/// The one tombstone write of a source record. The reconcile sweep
+/// (MEDULLA-INGEST-WORKER-R903.2) reuses it, so a record deleted by a sweep and
+/// a record withdrawn by its provider carry the same fields.
+#[cfg(all(feature = "redb", feature = "blob"))]
 pub(crate) fn tombstone_method(
     node_id: &str,
     reason: &str,
@@ -1520,6 +1642,7 @@ pub(crate) fn tombstone_method(
             .map_err(|error| format!("source tombstone encoding failed: {error}"))?,
     })
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn admit_tombstones(
     ctx: &PrepareContext<'_>,
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
@@ -1551,6 +1674,7 @@ fn admit_tombstones(
     }
     Ok(())
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn admit_relationship_tombstones(
     ctx: &PrepareContext<'_>,
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
@@ -1603,6 +1727,7 @@ fn admit_relationship_tombstones(
     }
     Ok(())
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn tombstone_receipts(
     ctx: &PrepareContext<'_>,
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
@@ -1624,6 +1749,7 @@ fn tombstone_receipts(
         })
         .collect()
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn relationship_tombstone_receipts(
     tombstones: &[PlannedRelationshipTombstone],
 ) -> Vec<SourceRelationshipTombstoneReceipt> {
@@ -1637,6 +1763,7 @@ fn relationship_tombstone_receipts(
         })
         .collect()
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 struct AdmittedRecord {
     raw_digest_hex: String,
     raw_digest: Digest256,
@@ -1655,16 +1782,21 @@ struct AdmittedRecord {
     lineage: medulla_protocol_types::change_envelope::LineageRecord,
     policy: medulla_protocol_types::change_envelope::PolicyRecord,
 }
+/// Where a batch's raw blobs are admitted: the carrier authority and its blob cursors.
+#[cfg(all(feature = "redb", feature = "blob"))]
 struct BlobTarget<'a> {
     authority: &'a CarrierAuthority,
     blob: &'a Arc<medulla_server_blob::blob::BlobCursors>,
 }
+/// Content-addressed store for the text and table blobs of one text source.
+#[cfg(all(feature = "redb", feature = "blob"))]
 struct TocBlobSink<'a, 'ctx> {
     ctx: &'a PrepareContext<'ctx>,
     authority: &'a CarrierAuthority,
     blob: &'a Arc<medulla_server_blob::blob::BlobCursors>,
     refs: Vec<medulla_protocol_types::change_envelope::BlobReference>,
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 impl medulla_document::toc::TocSink for TocBlobSink<'_, '_> {
     fn put(&mut self, bytes: &[u8]) -> Result<String, String> {
         let digest = admit_raw(self.ctx, self.authority, self.blob, bytes)?;
@@ -1679,6 +1811,12 @@ impl medulla_document::toc::TocSink for TocBlobSink<'_, '_> {
         Ok(digest)
     }
 }
+/// MEDULLA-DECISION-ENGINE-R153.3: a record whose payload carries a string
+/// `source_text` is a text source. Its text and its line-numbered table of
+/// contents are admitted as content-addressed blobs, and the document node
+/// names them (`toc_digest`, `source_digest`) and the revision they belong to
+/// (the graph version this batch commits). Any other record is untouched.
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn stage_source_toc(
     ctx: &PrepareContext<'_>,
     authority: &CarrierAuthority,
@@ -1715,6 +1853,7 @@ fn stage_source_toc(
     }
     Ok(sink.refs)
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn admit_raw(
     ctx: &PrepareContext<'_>,
     authority: &CarrierAuthority,
@@ -1759,6 +1898,7 @@ fn admit_raw(
         }
     }
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn raw_blob_reference(
     raw_digest: &str,
     length: usize,
@@ -1773,6 +1913,8 @@ fn raw_blob_reference(
         length: length as u64,
     }
 }
+/// The raw admissions a batch's receipt reports: its records and its relationships.
+#[cfg(all(feature = "redb", feature = "blob"))]
 struct ReceiptReports<'a> {
     governance: medulla_ingestion_types::source_governance::GovernanceReport,
     row_versions: medulla_ingestion_types::source_governance::RowVersionReport,
@@ -1780,10 +1922,12 @@ struct ReceiptReports<'a> {
     documents: medulla_source_types_machine::source_document::DocumentReport,
     visual: Vec<medulla_source_types_machine::source_document::DocumentVisualUnits>,
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 struct RawAdmissions<'a> {
     records: &'a [RawAdmissionReceipt],
     relationships: &'a [RawRelationshipAdmissionReceipt],
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn receipt_method(
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     batch_id: &str,
@@ -1837,6 +1981,7 @@ fn receipt_method(
             .map_err(|error| format!("source ingestion receipt encoding failed: {error}"))?,
     })
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn compile_mutation(
     ctx: &PrepareContext<'_>,
     batch_id: &str,
@@ -1853,6 +1998,7 @@ fn compile_mutation(
     }
     .compile(batch_id, methods)
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 struct EnvelopeContents {
     batch_digest: Digest256,
     mutation: medulla_protocol_types::mutation_batch::MutationBatch,
@@ -1865,6 +2011,7 @@ struct EnvelopeContents {
     stream_object_id: String,
     previous_stream_digest: Option<String>,
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn build_envelope(
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     batch_id: &str,
@@ -1874,6 +2021,10 @@ fn build_envelope(
     envelope.validate()?;
     Ok(envelope)
 }
+/// The envelope of a batch before it is validated. A quarantine takes it to drop the
+/// batch's features first: they name records the quarantine never writes, so they carry no
+/// policy and would refuse validation (MEDULLA-INGEST-WORKER-R003.10.1).
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn assemble_envelope(
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     batch_id: &str,
@@ -1957,12 +2108,18 @@ fn assemble_envelope(
     };
     Ok(envelope)
 }
+/// Slim build (no `redb`+`blob`): `prepare` above refuses every request, so no
+/// `PreparedSourceIngestion` is ever produced and this is unreachable in practice.
+/// It still refuses by the same code rather than panicking, and it exists so the
+/// shared dispatch route compiles identically in every feature profile.
+#[cfg(not(all(feature = "redb", feature = "blob")))]
 pub fn finish(_prepared: PreparedSourceIngestion, response: Response) -> Response {
     Response::err(
         response.id,
         "SOURCE_INGESTION_UNAVAILABLE: native source ingestion requires redb and blob support",
     )
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 impl PreparedSourceIngestion {
     /// The nodes whose stored entailments the receipt counts (MEDULLA-INGEST-WORKER-R921.6).
     pub fn entailment_focus(&self) -> &[String] {
@@ -1982,6 +2139,7 @@ impl PreparedSourceIngestion {
         self.facts.admission.entailments_pending = pending;
     }
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 pub fn finish(prepared: PreparedSourceIngestion, response: Response) -> Response {
     let response_id = response.id;
     if let Some(refusal) = response.refusal_text() {
@@ -2036,6 +2194,7 @@ pub fn finish(prepared: PreparedSourceIngestion, response: Response) -> Response
         Err(error) => Response::err(response_id, error),
     }
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn build_terminal_receipt(
     prepared: PreparedSourceIngestion,
     disposition: SourceIngestionDisposition,
@@ -2165,10 +2324,13 @@ fn build_terminal_receipt(
         receipt_digest,
     })
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn receipt_bytes(value: &impl serde::Serialize) -> Result<Vec<u8>, String> {
     rmp_serde::to_vec_named(value)
         .map_err(|error| format!("source ingestion receipt encoding failed: {error}"))
 }
+/// The id of the quarantine node of one batch (MEDULLA-INGEST-WORKER-R003.10.1).
+#[cfg(all(feature = "redb", feature = "blob"))]
 pub(super) fn quarantine_node_id(
     tenant: &str,
     connector: &str,
@@ -2186,6 +2348,8 @@ pub(super) fn quarantine_node_id(
     )?
     .to_hex())
 }
+/// Everything the quarantine envelope of one batch is built from.
+#[cfg(all(feature = "redb", feature = "blob"))]
 struct QuarantineInputs<'a> {
     batch: &'a medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     batch_digest: Digest256,
@@ -2204,6 +2368,7 @@ struct QuarantineInputs<'a> {
     prior_accepted_checkpoint: Option<SourceCheckpoint>,
     committed_graph_version: u64,
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 impl PreparedSourceIngestion {
     /// A prepared batch that carries only its quarantine receipt: no records, no
     /// tombstones and no accepted checkpoint (MEDULLA-INGEST-WORKER-R003.10.1).
@@ -2249,6 +2414,12 @@ impl PreparedSourceIngestion {
         }
     }
 }
+/// The quarantine envelope of one batch (MEDULLA-INGEST-WORKER-R003.10.1): one
+/// `SourceQuarantine` node holding restricted evidence only (reason, rule id,
+/// source digest, mapping revision, replay disposition and the prior accepted
+/// checkpoint). It carries no cursor, no feature, no blob and no lineage, so no
+/// projection, source marker or checkpoint moves. Source text is never stored.
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn quarantine_prepared(
     scope: medulla_server_api::batch_compile::GraphWriteScope<'_>,
     inputs: QuarantineInputs<'_>,
@@ -2349,6 +2520,9 @@ fn quarantine_prepared(
         receipt,
     ))
 }
+/// Read the stream's marker and content version, then build the quarantine.
+#[cfg(all(feature = "redb", feature = "blob"))]
+#[allow(clippy::too_many_arguments)]
 async fn prepare_quarantine(
     ctx: &PrepareContext<'_>,
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
@@ -2400,6 +2574,11 @@ async fn prepare_quarantine(
         },
     )
 }
+/// The stored quarantine receipt of a replayed batch, or `None` when the stored
+/// envelope is an accepted batch (MEDULLA-INGEST-WORKER-R003.11). The replay
+/// reads the evidence node the first attempt committed and never resets the
+/// source checkpoint.
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn replay_quarantine(
     tenant: &str,
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
@@ -2444,6 +2623,7 @@ fn replay_quarantine(
         committed_graph_version: replay_graph_version(envelope)?,
     }))
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn prepared_replay(
     ctx: PrepareContext<'_>,
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
@@ -2603,6 +2783,8 @@ fn prepared_replay(
         },
     })
 }
+/// A receipt member older receipts do not carry replays as empty.
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn replay_optional_receipt_value<T: serde::de::DeserializeOwned>(
     receipt: &serde_json::Value,
     key: &str,
@@ -2615,6 +2797,8 @@ fn replay_optional_receipt_value<T: serde::de::DeserializeOwned>(
         .map(Option::unwrap_or_default)
         .map_err(|error| format!("SOURCE_INGESTION_REPLAY_INVALID: {key}: {error}"))
 }
+/// Receipts committed before governance counting carry no `governance` member.
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn replay_governance(
     receipt: &serde_json::Value,
 ) -> Result<medulla_ingestion_types::source_governance::GovernanceReport, String> {
@@ -2626,6 +2810,7 @@ fn replay_governance(
         .map(Option::unwrap_or_default)
         .map_err(|error| format!("SOURCE_INGESTION_REPLAY_INVALID: governance: {error}"))
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn validate_replay_authority(
     ctx: &PrepareContext<'_>,
     batch_digest: Digest256,
@@ -2647,6 +2832,7 @@ fn validate_replay_authority(
     }
     Ok(())
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn replay_receipt(
     envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
     batch_id: &str,
@@ -2666,6 +2852,7 @@ fn replay_receipt(
     rmp_serde::from_slice(properties)
         .map_err(|error| format!("SOURCE_INGESTION_REPLAY_INVALID: {error}"))
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn validate_replay_metadata(
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
     receipt: &serde_json::Value,
@@ -2680,6 +2867,7 @@ fn validate_replay_metadata(
     }
     Ok(())
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn replay_receipt_value<T: serde::de::DeserializeOwned>(
     receipt: &serde_json::Value,
     field: &str,
@@ -2692,6 +2880,7 @@ fn replay_receipt_value<T: serde::de::DeserializeOwned>(
     )
     .map_err(|error| format!("SOURCE_INGESTION_REPLAY_INVALID: {field}: {error}"))
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn replay_graph_version(
     envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
 ) -> Result<u64, String> {
@@ -2702,18 +2891,21 @@ fn replay_graph_version(
         _ => Err("SOURCE_INGESTION_REPLAY_INVALID: graph version expectation is missing".into()),
     }
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn replay_receipt_text<'a>(receipt: &'a serde_json::Value, field: &str) -> Result<&'a str, String> {
     receipt
         .get(field)
         .and_then(serde_json::Value::as_str)
         .ok_or_else(|| format!("SOURCE_INGESTION_REPLAY_INVALID: {field} is missing"))
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn replay_receipt_u64(receipt: &serde_json::Value, field: &str) -> Result<u64, String> {
     receipt
         .get(field)
         .and_then(serde_json::Value::as_u64)
         .ok_or_else(|| format!("SOURCE_INGESTION_REPLAY_INVALID: {field} is missing"))
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn mapping_digest(
     mapping: &medulla_catalog_types::connector_pack::ConnectorSchemaMapping,
 ) -> Result<Digest256, String> {
@@ -2721,6 +2913,7 @@ fn mapping_digest(
         .map_err(|error| format!("connector schema mapping encoding failed: {error}"))?;
     Digest256::framed(b"eg/connector-schema-mapping/v1", &[&bytes])
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn relationship_mapping_digest(
     mapping: &medulla_catalog_types::connector_pack::ConnectorRelationshipMapping,
 ) -> Result<Digest256, String> {
@@ -2728,6 +2921,7 @@ fn relationship_mapping_digest(
         .map_err(|error| format!("connector relationship encoding failed: {error}"))?;
     Digest256::framed(b"eg/connector-relationship-mapping/v1", &[&bytes])
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn mapped_properties(
     record: &medulla_source_types_machine::source_ingestion::SourceRecord,
     ontology_class: &str,
@@ -2790,6 +2984,7 @@ fn mapped_properties(
     insert_source_metadata(&mut mapped, record, mapping_reference, raw_digest)?;
     Ok(mapped)
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn insert_datatypes(
     source: &serde_json::Map<String, serde_json::Value>,
     fields: &BTreeMap<String, String>,
@@ -2814,6 +3009,7 @@ fn insert_datatypes(
     }
     Ok(())
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn validate_persisted_datatype(
     value: Option<&serde_json::Value>,
     datatype: &str,
@@ -2836,6 +3032,7 @@ fn validate_persisted_datatype(
         ))
     }
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn map_configured_fields(
     source: &serde_json::Map<String, serde_json::Value>,
     fields: &BTreeMap<String, String>,
@@ -2847,6 +3044,7 @@ fn map_configured_fields(
     }
     Ok(())
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn map_configured_field(
     source: &serde_json::Map<String, serde_json::Value>,
     source_field: &str,
@@ -2861,6 +3059,7 @@ fn map_configured_field(
     }
     Ok(())
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn validate_mapping_target(
     source_field: &str,
     target_field: &str,
@@ -2874,6 +3073,7 @@ fn validate_mapping_target(
     }
     Ok(())
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn map_external_tool_id(
     source: &serde_json::Map<String, serde_json::Value>,
     mapped: &mut serde_json::Map<String, serde_json::Value>,
@@ -2882,6 +3082,7 @@ fn map_external_tool_id(
         mapped.insert("externalToolId".into(), external_id.clone());
     }
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn validate_strict_source_fields(
     source: &serde_json::Map<String, serde_json::Value>,
     fields: &BTreeMap<String, String>,
@@ -2908,6 +3109,7 @@ fn validate_strict_source_fields(
         None => Ok(()),
     }
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn mapped_output_field(
     source: &serde_json::Map<String, serde_json::Value>,
     source_field: &str,
@@ -2919,6 +3121,7 @@ fn mapped_output_field(
     validate_xsd_value(source.get(source_field), target_field, source_field)?;
     Ok(source_field.to_owned())
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn validate_mapping_selector(
     source: &serde_json::Map<String, serde_json::Value>,
     mapping_reference: &str,
@@ -2935,6 +3138,7 @@ fn validate_mapping_selector(
     }
     Ok(())
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn validate_xsd_value(
     value: Option<&serde_json::Value>,
     datatype: &str,
@@ -2981,10 +3185,16 @@ fn validate_xsd_value(
         ))
     }
 }
+/// The core provenance predicates every ingested record carries
+/// (MEDULLA-INGEST-WORKER-R003.19): the record id, the as-of time and the mapping
+/// reference, under the one ontology IRI base.
 pub const SOURCE_RECORD_ID: &str = medulla_types::ontology_iri!("core#sourceRecordId");
+/// See [`SOURCE_RECORD_ID`].
 pub const SOURCE_UPDATED_AT: &str = medulla_types::ontology_iri!("core#sourceUpdatedAt");
+/// See [`SOURCE_RECORD_ID`].
 pub const SOURCE_MAPPING_REFERENCE: &str =
     medulla_types::ontology_iri!("core#sourceMappingReference");
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn insert_source_metadata(
     mapped: &mut serde_json::Map<String, serde_json::Value>,
     record: &medulla_source_types_machine::source_ingestion::SourceRecord,
@@ -3005,6 +3215,8 @@ fn insert_source_metadata(
     }
     Ok(())
 }
+/// The node id a source record of this tenant, connector and stream is stored under.
+#[cfg(all(feature = "redb", feature = "blob"))]
 pub fn source_record_node_id(
     tenant: &str,
     connector: &str,
@@ -3013,6 +3225,7 @@ pub fn source_record_node_id(
 ) -> Result<String, String> {
     source_node_id(tenant, connector, stream, record_id)
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 pub fn source_node_id(
     tenant: &str,
     connector: &str,
@@ -3025,6 +3238,7 @@ pub fn source_node_id(
         [tenant, connector, stream, record_id],
     )
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn canonical_relationship_id(
     tenant: &str,
     batch: &medulla_source_types_machine::source_ingestion::SourceIngestionBatch,
@@ -3048,6 +3262,7 @@ fn canonical_relationship_id(
         .to_hex()
     ))
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn source_relationship_marker_id(
     tenant: &str,
     connector: &str,
@@ -3060,6 +3275,7 @@ fn source_relationship_marker_id(
         [tenant, connector, stream, relationship_id],
     )
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn source_scoped_id(prefix: &str, domain: &[u8], parts: [&str; 4]) -> Result<String, String> {
     let framed = parts.map(str::as_bytes);
     Ok(format!(
@@ -3067,12 +3283,15 @@ fn source_scoped_id(prefix: &str, domain: &[u8], parts: [&str; 4]) -> Result<Str
         Digest256::framed(domain, &framed)?.to_hex()
     ))
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn short_digest(value: &str) -> Result<String, String> {
     Ok(Digest256::framed(b"eg/source-lineage-id/v1", &[value.as_bytes()])?.to_hex())
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn relationship_lineage_digest(value: &str) -> Result<String, String> {
     Ok(Digest256::framed(b"eg/source-relationship-lineage-id/v1", &[value.as_bytes()])?.to_hex())
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn policy(
     object_id: &str,
     tenant: &str,
@@ -3087,6 +3306,7 @@ fn policy(
         medulla_protocol_types::change_envelope::MaterialOperation::Upsert,
     )
 }
+#[cfg(all(feature = "redb", feature = "blob"))]
 fn policy_with_operation(
     object_id: &str,
     tenant: &str,
@@ -3106,6 +3326,7 @@ fn policy_with_operation(
         legal_hold: false,
     }
 }
+#[cfg(all(test, feature = "redb", feature = "blob"))]
 mod tests {
     use super::*;
     use medulla_catalog_types::connector_pack::McpCatalogSnapshotBinding;
@@ -3699,6 +3920,7 @@ mod tests {
         assert_eq!(again.envelope_id, first_envelope.envelope_id);
     }
 }
+#[cfg(all(test, feature = "redb", feature = "blob"))]
 mod admit_kind_tests {
     use super::admit_kind;
     use medulla_source_types_machine::source_ingestion::batch_kind::SourceBatchKind;
@@ -3712,380 +3934,3 @@ mod admit_kind_tests {
         assert!(admit_kind(SourceBatchKind::Facts).is_ok());
     }
 }
-
-/// The conversation a transcripts batch carries: a build without redb and blob support
-/// ingests no batch, so it has none (MEDULLA-DECISION-ENGINE-R617.3).
-#[cfg(not(all(feature = "redb", feature = "blob")))]
-
-#[cfg(not(all(feature = "redb", feature = "blob")))]
-
-/// `prepare` dispatches on the batch kind: `Records` has the record admission path,
-/// `Access` and `Groups` the permission path (MEDULLA-INGEST-WORKER-R902.3), `Containers`
-/// the container path (MEDULLA-INGEST-WORKER-R904.3); the other kinds have no admission
-/// path until their owning rows add one.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The node label of a mapped ontology class: its local name (after the last `#`, `/` or `:`),
-/// NFC-normalized, with every character outside `[A-Za-z0-9_]` replaced by `_`
-/// (MEDULLA-INGEST-WORKER-R606.2).
-
-/// The three provenance stamps every materialized node and edge carries
-/// (MEDULLA-INGEST-WORKER-R606.2): `source_system` is the connector id, `source_id` the record
-/// or relation id, `ingest_time_ms` the engine clock at prepare.
-
-/// A batch names its source system: every record's `provenance.connector` is the batch's
-/// connector. A blank id cannot be built (`ResourceId` refuses it at decode), so the engine-side
-/// failure is a record that names no source system of this batch. The whole batch is refused,
-/// before any mapping is resolved and before anything is written (MEDULLA-INGEST-WORKER-R606.4).
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The permission path of `prepare` for `access` and `groups` batches
-/// (MEDULLA-INGEST-WORKER-R902.3): the pure admission of
-/// [`permissions::admit_access`] and [`permissions::admit_groups`] run against the
-/// records and groups the engine holds, and the accepted methods commit in one change
-/// envelope. The envelope advances the stream's permission object, never the record
-/// stream's cursor, so a permission sync cannot reorder record ingestion.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The concept ids a `transcripts` batch names that the request graph holds: one node read per
-/// distinct id, before any write (MEDULLA-INGEST-WORKER-R003.15).
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The held properties of each container node a `containers` batch names; an absent node
-/// has no entry.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The chunk a `facts` batch names and the claims an earlier extraction of it grounded.
-/// A chunk the graph does not hold refuses the batch (MEDULLA-UNIFIED-DATA-PLANE-R651.7.7).
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The candidate claims `ids` name that the graph already holds, with the unit hash and
-/// confidence each stores (MEDULLA-INGEST-WORKER-R701.5). An absent claim has no entry.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The atom ids each entity-pair node `ids` names holds, so shared mentions count across
-/// batches (MEDULLA-INGEST-WORKER-R701.7). An absent pair has no entry.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The durable near-duplicate buckets `bucket_ids` name and the signature of each original they
-/// hold (MEDULLA-INGEST-WORKER-R702.3). An absent bucket or member has no entry; a member whose
-/// signature is not `signature_len` long is skipped.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The node ids of the records of `batch` whose payload carries `_row_version`
-/// (MEDULLA-INGEST-WORKER-R901.2).
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The row version each of `node_ids` already holds: one node read per record that carries
-/// `_row_version`. A node that is absent or holds no row version has no entry
-/// (MEDULLA-INGEST-WORKER-R901.2).
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// What the engine holds about each record an access batch names.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The stored document node `document_id` names, or `None` when it is absent or is not a
-/// document (MEDULLA-INGEST-WORKER-R922.3).
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The reports a permission batch receipt carries.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The receipt node of a permission batch; it carries the replay fields of a record
-/// receipt with empty record sections.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The embedding set of the records this batch admitted (R079.6): a record
-/// governance refused contributes no column value.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-#[derive(serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-#[derive(serde::Serialize, serde::Deserialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The stream's durable content-version digest, which the next batch must
-/// chain from. The content version is keyed by the stream's live-set marker
-/// identity (one object per tenant, connector and stream), not by the
-/// per-batch receipt id, so a second batch to the same stream finds the prior
-/// version the commit precondition checks. A stream with no stored version
-/// (its first batch, or batches committed before this keying) chains from none.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// What `prepare` read or decided before any record is admitted.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// What the paper checks read before any record is admitted (MEDULLA-MEDIA-VOCAB-R002.5).
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The reports one record admission adds to.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// [`RecordContext`] keyed for the per-record lookups of `admit_record`.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The node ids of the papers `batch` holds and of the cited papers the graph already holds, so a
-/// citation of either writes no stub (MEDULLA-MEDIA-VOCAB-R002.5.3).
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// Project a resolved source relation onto the graph's typed-edge convention.
-/// `Method::AddEdge` carries the property blob; its canonical `relationship`
-/// field is the relation type used by `GraphCore::typed_edges_between`. Keeping
-/// this conversion at the ingestion boundary prevents callers from flattening
-/// two ontology relations over the same endpoints into one untyped edge.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The one tombstone write of a source record. The reconcile sweep
-/// (MEDULLA-INGEST-WORKER-R903.2) reuses it, so a record deleted by a sweep and
-/// a record withdrawn by its provider carry the same fields.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// Where a batch's raw blobs are admitted: the carrier authority and its blob cursors.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// Content-addressed store for the text and table blobs of one text source.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// MEDULLA-DECISION-ENGINE-R153.3: a record whose payload carries a string
-/// `source_text` is a text source. Its text and its line-numbered table of
-/// contents are admitted as content-addressed blobs, and the document node
-/// names them (`toc_digest`, `source_digest`) and the revision they belong to
-/// (the graph version this batch commits). Any other record is untouched.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The raw admissions a batch's receipt reports: its records and its relationships.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The envelope of a batch before it is validated. A quarantine takes it to drop the
-/// batch's features first: they name records the quarantine never writes, so they carry no
-/// policy and would refuse validation (MEDULLA-INGEST-WORKER-R003.10.1).
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// Slim build (no `redb`+`blob`): `prepare` above refuses every request, so no
-/// `PreparedSourceIngestion` is ever produced and this is unreachable in practice.
-/// It still refuses by the same code rather than panicking, and it exists so the
-/// shared dispatch route compiles identically in every feature profile.
-#[cfg(not(all(feature = "redb", feature = "blob")))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The id of the quarantine node of one batch (MEDULLA-INGEST-WORKER-R003.10.1).
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// Everything the quarantine envelope of one batch is built from.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The quarantine envelope of one batch (MEDULLA-INGEST-WORKER-R003.10.1): one
-/// `SourceQuarantine` node holding restricted evidence only (reason, rule id,
-/// source digest, mapping revision, replay disposition and the prior accepted
-/// checkpoint). It carries no cursor, no feature, no blob and no lineage, so no
-/// projection, source marker or checkpoint moves. Source text is never stored.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// Read the stream's marker and content version, then build the quarantine.
-#[cfg(all(feature = "redb", feature = "blob"))]
-#[allow(clippy::too_many_arguments)]
-
-/// The stored quarantine receipt of a replayed batch, or `None` when the stored
-/// envelope is an accepted batch (MEDULLA-INGEST-WORKER-R003.11). The replay
-/// reads the evidence node the first attempt committed and never resets the
-/// source checkpoint.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// A receipt member older receipts do not carry replays as empty.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// Receipts committed before governance counting carry no `governance` member.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The core provenance predicates every ingested record carries
-/// (MEDULLA-INGEST-WORKER-R003.19): the record id, the as-of time and the mapping
-/// reference, under the one ontology IRI base.
-/// See [`SOURCE_RECORD_ID`].
-/// See [`SOURCE_RECORD_ID`].
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-/// The node id a source record of this tenant, connector and stream is stored under.
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(feature = "redb", feature = "blob"))]
-
-#[cfg(all(test, feature = "redb", feature = "blob"))]
-
-#[cfg(all(test, feature = "redb", feature = "blob"))]

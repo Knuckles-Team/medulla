@@ -24,10 +24,10 @@ pub fn validate_graph_name(name: &str) -> Result<(), String> {
             medulla_types_contract::contract::READ_AUDIT_CHAIN_PREFIX
         ));
     }
-    if name.starts_with(medulla_types::contract::OBSERVER_LOG_PREFIX) {
+    if name.starts_with(medulla_types_contract::contract::OBSERVER_LOG_PREFIX) {
         return Err(format!(
             "RESERVED_GRAPH_NAME: graph names starting with '{}' are reserved for observer logs",
-            medulla_types::contract::OBSERVER_LOG_PREFIX
+            medulla_types_contract::contract::OBSERVER_LOG_PREFIX
         ));
     }
     match RESERVED_RBAC_RESOURCE_PREFIXES

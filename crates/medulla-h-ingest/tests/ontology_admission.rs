@@ -6,7 +6,7 @@ mod ontology_support;
 use std::collections::BTreeMap;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_h_ingest_repository::source_ingestion::facts::FactAdmission;
+use medulla_h_ingest_source::source_ingestion::facts::FactAdmission;
 use medulla_protocol_types::protocol::Method;
 use ontology_support::{admit, apply, fact, NS};
 

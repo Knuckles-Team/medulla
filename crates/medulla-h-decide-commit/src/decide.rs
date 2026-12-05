@@ -53,4 +53,3 @@ pub mod stat_freshness;
 pub mod stat_tests;
 #[cfg(feature = "decide")]
 mod stat_trajectory;
-#[allow(missing_docs)] // docs pending: reached across the crate split

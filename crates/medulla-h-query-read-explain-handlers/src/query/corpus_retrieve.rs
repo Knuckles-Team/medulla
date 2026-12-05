@@ -12,7 +12,7 @@ use medulla_plan::corpus_retrieval::{dispatch, CorpusError};
 use medulla_protocol_types::result_contract::query::CorpusRetrieve;
 use medulla_server_blob::blob::BlobStateExt;
 use medulla_types_contract::corpus_retrieval::CorpusRequest;
-use medulla_types::corpus_retrieval::CorpusRequestError;
+use medulla_types_contract::corpus_retrieval::CorpusRequestError;
 
 fn refusal(error: CorpusError) -> String {
     match error {

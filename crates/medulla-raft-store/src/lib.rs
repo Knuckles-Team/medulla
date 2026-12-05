@@ -8,7 +8,7 @@
 #![deny(missing_docs)]
 
 #[cfg(feature = "raft")]
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod raft;
 
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).

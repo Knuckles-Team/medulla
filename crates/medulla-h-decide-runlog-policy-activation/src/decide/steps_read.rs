@@ -44,7 +44,9 @@ fn iri_objects(facts: &[Fact], subject: &str, name: &str) -> BTreeSet<String> {
 /// The steps of `tasks` in step order, with their capability IRIs. A task with
 /// no step adds none. The read is one triple export of the request graph,
 /// behind the ordinary read ACL; a request with no tasks reads nothing.
-pub(super) async fn read(
+// MEDULLA-CONTRACT-R076.3 (row-30 upward-ref resolution): widened for cross-crate
+// use from medulla-h-decide-runlog's decide::assemble.
+pub async fn read(
     state: &SharedState,
     graph: &str,
     verified: &VerifiedRequestContext,

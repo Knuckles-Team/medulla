@@ -110,7 +110,7 @@ fn stored_graph_to_rdf(
     if triples.len() > max_triples {
         return Err(format!(
             "{}: ShaclValidate: a stored graph holds more than {max_triples} triples",
-            medulla_types::contract::ServerErrorCode::RdfBodyTooLarge.as_str()
+            medulla_types_contract::contract::ServerErrorCode::RdfBodyTooLarge.as_str()
         ));
     }
     let mut graph = medulla_rdf::oxrdf::Graph::new();

@@ -215,7 +215,7 @@ fn dataset_triples(
             _ => {
                 return Err(format!(
                     "{}: a quad names a graph other than the default graph and the target graph",
-                    medulla_types::contract::ServerErrorCode::RdfDatasetGraphMismatch.as_str()
+                    medulla_types_contract::contract::ServerErrorCode::RdfDatasetGraphMismatch.as_str()
                 ))
             }
         }
@@ -240,7 +240,7 @@ fn parse_one_of(
     nquads: &str,
     trig: &str,
 ) -> Result<Vec<medulla_rdf::oxrdf::Triple>, String> {
-    use medulla_types::contract::ServerErrorCode as Code;
+    use medulla_types_contract::contract::ServerErrorCode as Code;
     let given: Vec<&str> = [
         ("turtle", turtle),
         ("ntriples", ntriples),

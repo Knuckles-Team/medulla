@@ -5,8 +5,9 @@
 //! caught up, leadership has moved, or that the post-change topology still
 //! satisfies the operator's quorum/failure-domain/headroom/PDB policy. This
 //! module owns that missing admission contract. It is a pure state machine; the
-//! [`super::multi::MultiRaft`] actuator persists each journal transition through
-//! the placement graph and invokes openraft only after `SafetyChecked`.
+//! `MultiRaft` actuator (in medulla-raft's `raft::multi`) persists each journal
+//! transition through the placement graph and invokes openraft only after
+//! `SafetyChecked`.
 
 use std::collections::BTreeSet;
 

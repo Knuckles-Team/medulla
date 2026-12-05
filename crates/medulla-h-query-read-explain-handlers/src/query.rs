@@ -21,6 +21,44 @@
 //! off, so a method whose feature is absent falls through to the graph_ops
 //! "not available in this build" catch-all (never a panic, never a mis-route).
 #![allow(clippy::result_large_err)]
+// MEDULLA-CONTRACT-R076.3 (row-24 missing-import merge): the routed root's use
+// block. GraphReadAuthority lives in medulla-server-api-knob-config::carrier
+// since the row-19 split.
+use std::sync::Arc;
+
+use tokio::sync::RwLock;
+
+use medulla_graph_core::graph::GraphCore;
+#[cfg(feature = "graphql")]
+use medulla_graphql::parser::{Field, GqlValue};
+use medulla_protocol_types::protocol::Method;
+#[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
+use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types::protocol::ResultPayload;
+#[cfg(feature = "result-cache")]
+use medulla_query_cache::result_cache::ResultCache;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
+use medulla_server_api::compute::compute_off_lock;
+use medulla_server_api::state::ServerState;
+#[cfg(feature = "federation")]
+use medulla_server_ops::api::query_txn::foreign_catalog::bound_registry;
+#[cfg(feature = "query")]
+use medulla_server_ops::api::query_txn::query_support::bind_sql_text_embedder;
+use medulla_server_ops::api::query_txn::query_support::overlay_write_set;
+#[cfg(all(feature = "query", feature = "tsdb"))]
+use medulla_server_ops::api::query_txn::query_support::plan_needs_tsdb;
+use medulla_server_ops::api::query_txn::query_support::uql_text_embedder;
+#[cfg(feature = "tsdb")]
+use medulla_server_ops::api::query_txn::query_support::TsdbLegBind;
+use medulla_server_ops::api::query_txn::query_support::{execute_ranked, execute_rows};
+
+#[cfg(feature = "query")]
+use medulla_protocol_types::result_contract::EncodeRef;
+#[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
+use medulla_protocol_types::{
+    result_contract::encoding, result_contract::query as query_results, result_contract::Dynamic,
+    result_contract::MethodResult,
+};
 pub type UqlParams = std::collections::BTreeMap<String, medulla_query_types::wire::UqlParam>;
 pub fn msgpack_bytes<T: serde::Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, String> {
     rmp_serde::to_vec_named(value)
@@ -105,10 +143,22 @@ pub mod schema_projections;
 pub mod source_coverage;
 #[cfg(feature = "query")]
 pub mod standards;
+#[cfg(all(feature = "query", feature = "federation-sql"))]
+pub use column_lineage::derive_lineage;
+#[cfg(feature = "query")]
+pub use column_lineage::handle_column_lineage;
 #[cfg(feature = "query")]
 pub mod document_encoding;
 #[cfg(feature = "query")]
 pub mod projection;
+#[cfg(feature = "query")]
+pub use corpus_retrieve::handle_corpus_retrieve;
+#[cfg(feature = "query")]
+pub use schema_projections::handle_schema_projections;
+#[cfg(all(feature = "query", feature = "federation", feature = "rdf"))]
+pub use source_coverage::handle_source_coverage;
+#[cfg(feature = "query")]
+pub use standards::handle_standards_drift;
 pub mod explain_handlers;
 pub use explain_handlers::*;
 

@@ -9,7 +9,7 @@
 use std::ops::Range;
 
 use medulla_modality::artifact::ModalityKind;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 use super::extracted::HeadingStack;
 use super::{cut_units, map_in_order, ReaderLimits, READER_CORRUPT};

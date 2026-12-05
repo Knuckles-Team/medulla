@@ -6,7 +6,38 @@
 //! fixtures that need the served path: exploration on a security question,
 //! a foreign tenant, an idempotency conflict, graph candidates.
 
+// MEDULLA-CONTRACT-R076.3 (row-35 missing-import merge): the routed root's
+// re-export block. VerifiedRequestContext lives in
+// medulla-server-api-knob-config::authority_context since the row-19 split; the
+// decision::jobs and decision::statistical::log modules live in
+// medulla-decision-types-decision-fixtures.
+pub use std::sync::Arc;
+
+pub use medulla_agent_types::agent_component::DecisionPolicyRef;
+pub use medulla_agent_types::{
+    agent_component::AgentComponentKind, agent_component::AgentComponentPublishRequest,
+    agent_component::ComponentDependency,
+};
+pub use medulla_decision_policy_types::decision::statistical::dataset::OutcomeFidelity;
+pub use medulla_decision_program_types::decision::statistical::body::encode_body;
+pub use medulla_decision_types::decision::statistical::FeatureMatrixRef;
+pub use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
+pub use medulla_decision_types_decision_fixtures::decision::jobs::{
+    DatasetSource, DecisionJobOutcome, DecisionJobOutput, EvalCandidate, LabelRegime,
+    OpeEstimatorKind, OptimiserSpec, RecordWindow,
+};
+pub use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+    DecisionLogCommitted, DecisionLogEntry, DecisionLogOp, DecisionOutcomeEvaluation, EntryInputs,
+    OutcomeAggregate, OutcomeAggregateRequest, StoredEvaluation,
+};
+pub use medulla_types_contract::contract::BoundedVec;
+pub use medulla_types::evidence_class::EvidenceClass;
+
 pub use medulla_h_decide::decide::stat_test_support::*;
+pub use medulla_persistence_records::agent_component::test_component_draft;
+pub use medulla_persistence_records::agent_fixtures::mutation_context;
+pub use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+pub use medulla_server_api::state::ServerState;
 pub fn verified() -> VerifiedRequestContext {
     VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT)
 }
@@ -957,6 +988,17 @@ pub mod assemble_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 
 pub mod log_tests;
+#[cfg(test)]
+pub use log_tests::decision_log_round_trip;
+#[cfg(test)]
+pub use log_tests::fit_from_the_engine_log;
+pub use log_tests::log_op;
+#[cfg(all(feature = "blob", feature = "query"))]
+#[cfg(test)]
+pub use log_tests::retention_compacts_and_verifies;
+#[cfg(all(feature = "blob", feature = "query"))]
+#[cfg(test)]
+pub use log_tests::retention_retires;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 
 pub mod resolve_entity_tests;
@@ -1007,4 +1049,3 @@ pub mod kernel_family_support;
 // MEDULLA-DECISION-ENGINE-R142.101: the served local-skill certification.
 #[cfg(test)]
 mod certification_tests;
-#[allow(missing_docs)] // docs pending: reached across the crate split

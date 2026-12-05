@@ -19,7 +19,9 @@ use medulla_protocol_types::protocol::Method;
 /// `batch_id` is the mutation kernel's native outbox identity. Requiring the
 /// bundle to carry it closes the gap between a caller-supplied receipt label and
 /// the durable row that the transaction actually publishes.
-pub(super) fn lower_terminal_outcome_extensions(
+// MEDULLA-CONTRACT-R076.3 (row-19 upward-ref resolution): widened for
+// cross-crate use from medulla-server-api's batch_compile::compile.
+pub fn lower_terminal_outcome_extensions(
     batch_id: &str,
     mut methods: Vec<Method>,
 ) -> Result<(Vec<Method>, Vec<MutationOutboxIntent>), String> {

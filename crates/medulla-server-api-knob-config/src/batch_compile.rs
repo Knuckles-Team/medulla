@@ -5,9 +5,9 @@
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 
 pub mod canonical;
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-mod terminal_outcome;
+// MEDULLA-CONTRACT-R076.3 (row-19 upward-ref resolution): terminal_outcome is pub
+// because the origin's batch_compile::compile calls lower_terminal_outcome_extensions.
+pub mod terminal_outcome;
 
 fn graph_identity_hasher(namespace: &str, graph: &str) -> sha2::Sha256 {
     use sha2::{Digest, Sha256};

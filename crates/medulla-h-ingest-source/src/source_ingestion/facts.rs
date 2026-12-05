@@ -1253,7 +1253,7 @@ mod tests {
     fn body_of(items: Vec<SourceJson>) -> FactsBody {
         FactsBody {
             header: Default::default(),
-            facts: medulla_types::contract::BoundedVec::new(items).unwrap(),
+            facts: medulla_types_contract::contract::BoundedVec::new(items).unwrap(),
         }
     }
 

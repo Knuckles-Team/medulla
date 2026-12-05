@@ -1169,7 +1169,7 @@ pub async fn coordinated_rdf_graph_write(
                 req_id,
                 format!(
                     "{}: no such graph",
-                    medulla_types::contract::ServerErrorCode::GraphNotFound.as_str()
+                    medulla_types_contract::contract::ServerErrorCode::GraphNotFound.as_str()
                 ),
             );
         }
@@ -1205,7 +1205,7 @@ pub async fn coordinated_dataset_add_triples(
     texts: [&str; 4],
 ) -> Option<Response> {
     use medulla_rdf::oxrdf::{GraphName, Triple};
-    use medulla_types::contract::ServerErrorCode as Code;
+    use medulla_types_contract::contract::ServerErrorCode as Code;
     let [_, _, nquads, trig] = texts;
     let given = texts.iter().filter(|text| !text.trim().is_empty()).count();
     if given != 1 || (nquads.trim().is_empty() && trig.trim().is_empty()) {
