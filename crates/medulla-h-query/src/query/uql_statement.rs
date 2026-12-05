@@ -404,8 +404,21 @@ fn inject_served_scope(
     Ok(())
 }
 
+/// Whether the statement's answer depends on the engine clock: a `DECAY` stage weighs a row by
+/// its age at the time of the read (MEDULLA-CQ-XSRC-R009.3), so one graph version answers
+/// differently at two times and a cached answer would be stale.
+#[cfg(all(feature = "query", feature = "result-cache"))]
+fn reads_the_engine_clock(stmt: &medulla_uql::Statement) -> bool {
+    use medulla_query_types::wire::Op;
+    use medulla_uql::Body;
+    match &stmt.body {
+        Body::Pipeline(plan) => plan.ops.iter().any(|op| matches!(op, Op::Decay { .. })),
+        Body::Dag(nodes) => nodes.iter().any(|node| matches!(node.op, Op::Decay { .. })),
+    }
+}
+
 /// The statement's cache key and dependency set; `None` when its answer is not
-/// cacheable (`PROFILE`, or legs outside the graph version).
+/// cacheable (`PROFILE`, a time-dependent stage, or legs outside the graph version).
 #[cfg(all(feature = "query", feature = "result-cache"))]
 fn uql_cache_key(
     ctx: &QueryHandlerCtx<'_>,
@@ -416,7 +429,7 @@ fn uql_cache_key(
     policy_digest: &str,
 ) -> Result<Option<(u128, Option<medulla_query_cache::dep_scope::DepSet>)>, String> {
     use medulla_uql::{Body, Mode};
-    if stmt.mode == Mode::Profile || !legs.cache_admissible() {
+    if stmt.mode == Mode::Profile || !legs.cache_admissible() || reads_the_engine_clock(stmt) {
         return Ok(None);
     }
     let payload = msgpack_bytes(&(text, params, policy_digest))?;
