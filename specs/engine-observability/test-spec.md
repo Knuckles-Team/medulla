@@ -40,7 +40,7 @@ Each row names its proving test. A test marked planned does not exist yet; its r
 | `MEDULLA-OBSERVE-R003.1` | Registry API | `crates/medulla-observe/tests/task_registry.rs::register_progress_finish_and_drop_record_states` (planned) |
 | `MEDULLA-OBSERVE-R003.2` | The helper `observe::spawn` registers a job and carries the trace context | `crates/medulla-observe/tests/task_registry.rs::spawn_registers_and_panic_is_recorded_with_location` (planned) |
 | `MEDULLA-OBSERVE-R003.3` | Lazy paging registers with a cursor | `crates/medulla-server-served-tests/src/split_tests/observability.rs::lazy_paging_task_shows_cursor_in_introspect` (planned) |
-| `MEDULLA-OBSERVE-R003.4` | Index builds register | `crates/medulla-server-served-tests/src/split_tests/observability.rs::index_build_task_shows_cursor_in_introspect` (planned) |
+| `MEDULLA-OBSERVE-R003.4` | Index builds register | `crates/medulla-server-served-tests/src/split_tests/observability.rs::index_build_task_shows_cursor_in_introspect` (planned); `crates/medulla-server-served-tests/src/split_tests/semantic_stage_worker_tests.rs::counts_and_lag_show_in_introspect_and_metrics` (planned) |
 | `MEDULLA-OBSERVE-R003.5` | Store and namespace migrations register | `crates/medulla-server-served-tests/src/split_tests/observability.rs::namespace_migration_task_and_steps_are_visible` (planned) |
 | `MEDULLA-OBSERVE-R003.6` | Boot maintenance and projection loops register | `crates/medulla-server-served-tests/src/split_tests/observability.rs::every_inventoried_background_task_is_registered_after_boot` (planned) |
 | `MEDULLA-OBSERVE-R003.7` | The consumer seam is a written contract | `tests/docs/test_engine_observability_doc.py::test_task_registry_contract_names_every_public_item` (planned) |

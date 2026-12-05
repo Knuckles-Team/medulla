@@ -56,3 +56,10 @@ Each entry states a decision, its rationale and the alternatives considered. All
 - Decision: keep the rule, add a cause reference.
 - Rationale: uncoded text may name request values. The reference lets an operator find the full text in the log without leaking it to the caller.
 - Alternative considered: send the text. Rejected for the data-leak risk.
+
+## Decision: the semantic stage worker is a background job (MEDULLA-OBSERVE-R003.4)
+
+- Question: does an index build register as a task?
+- Finding: R003.4 said the semantic stage work runs inside the request that completes a stage, so it is no background job. That held only for S6. The engine now also runs S1 to S5 in a started task (MEDULLA-FEDERATED-QUERY-R756).
+- Decision: the worker registers as `semantic-stage-worker`, reports a cursor per completed lease, and shows claimed, completed and refused counts and lag in `Introspect`. Only S6 activation still runs inside the request that completes S5.
+- Alternative refused: a second registry for index work. The task registry already carries the state machine, the cursor and the stall watchdog.

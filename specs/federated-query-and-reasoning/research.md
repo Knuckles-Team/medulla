@@ -549,3 +549,15 @@ Decisions and rejected options.
 - Reviewer: an independent read-only review agent in a separate session
 - R-1: the executor line citation was stale. Closed by: MEDULLA-FEDERATED-QUERY-R754
 - R-2: the new codes and knobs were unmarked. Closed by: MEDULLA-FEDERATED-QUERY-R754
+
+## Decision: the engine runs semantic index stages S1 to S5 (MEDULLA-FEDERATED-QUERY-R756, R039.2)
+
+- Question: who runs stages S1 to S5 of a graph-sourced semantic index?
+- Finding: only S6 ran in the engine (`run_s6_stage`). S1 to S5 ran only when an external worker called the wire ops. Nothing in production called them, so a deployed engine never advanced a bookmark, code explanation or design index past its wakeup. R039.2 named the server handlers as the worker, but they only answer calls.
+- Decision: the engine owns ingest and retrieval natively, so the engine runs S1 to S5 for graph-sourced bindings. One task started by the server composition subscribes as its own stage consumer, as the S6 worker does. It wakes on outbox wakeups. It claims in outbox order and completes in claim order. It hands off to S6 as today.
+- Decision: the wake is one coalescing permit, not a poll interval. A burst of commits is one wake, so the wake queue is bounded by construction. Caps on concurrency, batch size, lease time and stage time are declared settings with defaults.
+- Decision: the wire ops stay for external workers. Both kinds of worker use one lease and epoch fence, so a stage is never completed twice. A binding with a SQL source stays with external workers, because the engine does not own that source.
+- Decision: the stage builders are production code in the store crate. The test harness calls them and keeps no copy, so there is one implementation.
+- Alternative refused: run S1 to S5 inside the request that completes the previous stage. A request would then wait on embedding, which breaks the rule that every wait has a deadline.
+- Alternative refused: a fixed-interval poll of the outbox. It adds latency, wastes work when idle and has no bound on a burst.
+- Alternative refused: leave S1 to S5 to external workers. No deployment runs them, so the arbora bookmark, code explanation and design operations would never find indexed content.
