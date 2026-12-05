@@ -75,7 +75,7 @@ fn harness_isolation() -> medulla_isolation::isolation::IsolationLayer {
 /// from the process-global `MEDULLA_ENCRYPTION_KEY`. A concurrent key mutation
 /// between two of those opens fails the canary check, so the env has to hold still for
 /// the whole body, not just the first open. That is the READ guard
-/// `medulla_kernel::crypto::provisioned_test_env_read_lock` hands back, after taking (and
+/// `medulla_kernel::crypto::acquire_test_env_read_lock` hands back, after taking (and
 /// releasing) the WRITE guard for the one-time provisioning -- the only safe order,
 /// since `tokio::sync::RwLock` is not reentrant.
 ///
@@ -85,7 +85,7 @@ fn harness_isolation() -> medulla_isolation::isolation::IsolationLayer {
 /// while holding it, so whichever ran FIRST would have hung the binary on the
 /// provisioning's own write acquisition.
 async fn env_read_guard() -> medulla_kernel::crypto::TestEnvReadGuard {
-    medulla_kernel::crypto::provisioned_test_env_read_lock().await
+    medulla_kernel::crypto::acquire_test_env_read_lock().await
 }
 
 /// A unique, empty temporary directory for one scenario.

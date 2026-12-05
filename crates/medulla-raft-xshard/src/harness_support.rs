@@ -33,6 +33,38 @@ use medulla_server_api::state::ServerState;
 use medulla_server_auth::auth::compute_verified_envelope_token;
 use medulla_server_auth::auth::VerifiedEnvelopeParams;
 
+/// The request policy a harness state serves and its signed requests carry.
+///
+/// The request verifier reads its policy from the `ServerContext` of the state it serves, built
+/// once from a lookup the way the server's composition builds it. A harness state is built from
+/// the audience, tenant and policy version [`signed_request`] stamps; the process environment is
+/// never read or written, so concurrent harnesses cannot disagree about the policy.
+pub mod test_env {
+    use medulla_server_api::server_context::ServerContext;
+
+    /// The audience the harness's signed requests carry.
+    pub const AUDIENCE: &str = "medulla-test";
+    /// The tenant the harness's signed requests carry.
+    pub const TENANT: &str = "tenant-shared";
+    /// The policy version the harness's signed requests carry.
+    pub const POLICY_VERSION: &str = "policy-test";
+
+    /// A context whose request policy admits [`TENANT`] under [`AUDIENCE`] and
+    /// [`POLICY_VERSION`], with its replay state under `state_dir`.
+    pub fn auth_test_context(state_dir: &str) -> ServerContext {
+        let lookup = |name: &str| -> Option<String> {
+            match name {
+                "MEDULLA_AUDIENCE" => Some(AUDIENCE.to_string()),
+                "MEDULLA_TENANT" => Some(TENANT.to_string()),
+                "MEDULLA_POLICY_VERSION" => Some(POLICY_VERSION.to_string()),
+                "MEDULLA_SECURITY_STATE_DIR" => Some(state_dir.to_string()),
+                _ => None,
+            }
+        };
+        ServerContext::build(Some(state_dir), &lookup)
+    }
+}
+
 static NONCE_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 /// Build a harness `ServerState` over an already-open persistence backend.
@@ -49,9 +81,8 @@ pub async fn make_state(
     auth_secret: &str,
 ) -> Arc<RwLock<ServerState>> {
     // The harness composes its state the way `main` does, over its own directory.
-    let context = medulla_server_api::server_context::ServerContext::build(Some(dir), &|name| {
-        std::env::var(name).ok()
-    });
+    // Its request policy is the one `signed_request` stamps (see `harness::test_env`).
+    let context = test_env::auth_test_context(dir);
     let mut state = ServerState::new(auth_secret, isolation, Arc::new(context));
     state.persist_dir = Some(dir.to_string());
     state.persistence = Some(backend);
@@ -96,17 +127,16 @@ pub fn current_isolation(agent_id: &str) -> IsolationLayer {
     isolation
 }
 
-/// The four per-harness labels a signed test request is stamped with.
+/// The three per-harness labels a signed test request is stamped with.
 ///
 /// Bundled because they vary together -- every harness picks one agent and
-/// names its nonce, idempotency key and security-state directory after itself --
+/// names its nonce and idempotency key after itself --
 /// and because eight positional `&str`s at one call site is exactly the shape
 /// that silently swaps two of them.
 pub struct HarnessLabels<'a> {
     pub agent_id: &'a str,
     pub nonce: &'a str,
     pub idempotency: &'a str,
-    pub security_state: &'a str,
 }
 
 /// Mint a verified request envelope with the harness's test deployment claims.
@@ -121,27 +151,15 @@ pub fn signed_request(
         agent_id,
         nonce: nonce_label,
         idempotency: idempotency_label,
-        security_state: security_state_label,
     } = labels;
-    for (key, value) in [
-        ("MEDULLA_AUDIENCE", "medulla-test"),
-        ("MEDULLA_TENANT", "tenant-shared"),
-        ("MEDULLA_POLICY_VERSION", "policy-test"),
-    ] {
-        std::env::set_var(key, value);
-    }
-    let security_state_dir =
-        std::env::temp_dir().join(format!("{security_state_label}-{}", std::process::id()));
-    std::env::set_var("MEDULLA_SECURITY_STATE_DIR", security_state_dir);
-
     let principal = agent_id.to_owned();
     let context = RequestContextClaims {
         principal: principal.clone(),
-        tenant: "tenant-shared".to_string(),
-        audience: "medulla-test".to_string(),
+        tenant: test_env::TENANT.to_string(),
+        audience: test_env::AUDIENCE.to_string(),
         agent_id: principal.clone(),
         scopes: vec!["*".to_string()],
-        policy_version: "policy-test".to_string(),
+        policy_version: test_env::POLICY_VERSION.to_string(),
         ..Default::default()
     };
     let mut request = Request {
