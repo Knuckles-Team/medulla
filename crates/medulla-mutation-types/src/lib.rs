@@ -49,7 +49,6 @@ pub mod outbox;
 pub mod outbox_delivery_machine;
 /// The logical-replication slot row and its reserved namespace (MEDULLA-DURABLE-KERNEL-R035.7.1).
 pub mod pg_replication;
-pub mod sql_form_machine;
 // MEDULLA-DURABLE-KERNEL-R040 — pipelined RESP/pgwire-extended batch admission:
 // one admission maps to exactly one commit with order-preserving replies.
 // Pure serde, no dep.
@@ -73,8 +72,6 @@ pub mod workload_class;
 // MEDULLA-DURABLE-KERNEL-R043.100.1 — graph change-feed types and snapshot digest.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod graph_change_feed;
-// MEDULLA-ORCH-VOCAB-R818 — the tenant's tool calls as a newest-first page.
-pub mod tool_call_page;
 // MEDULLA-DURABLE-KERNEL-R852.1/.2/.4 — health anomalies and correlated incidents.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod health_incident;

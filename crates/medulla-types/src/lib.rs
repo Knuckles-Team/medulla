@@ -32,7 +32,6 @@ pub mod durable_unit_machine;
 pub mod glossary_term_machine;
 pub mod ontology_proposal_machine;
 pub mod tenant_identity;
-pub mod transition_refused;
 // MEDULLA-FEDERATED-QUERY-R005.700 — graph integrity shapes and their report.
 pub mod shape_report;
 // MEDULLA-INGEST-WORKER-R002.1/.2 — induced ontology proposals and admission scores.
@@ -41,14 +40,8 @@ pub mod ontology_base;
 pub mod ingest_lanes;
 pub mod ingest_materialize;
 pub mod participant;
-// MEDULLA-MEDIA-VOCAB-R650.3 — the media derivation feature value.
-pub mod media_derivation;
-// MEDULLA-MEDIA-VOCAB-R001.102.1 — bookmark semantic search and relations wire types.
-pub mod bookmark_query;
 pub mod code_explanation;
 pub mod design_read;
-// MEDULLA-MEDIA-VOCAB-R002.5.5 — paper ingest refusals and the per-batch paper report.
-pub mod paper_ingest;
 // MEDULLA-FEDERATED-QUERY-R039.2.7 — chunk-encoding receipt and the served encoded-document types.
 pub mod retrieval;
 // MEDULLA-FEDERATED-QUERY-R081.101.1 — the reusable compressed document state.
@@ -107,8 +100,6 @@ pub mod process_import;
 // MEDULLA-CQ-ORCH-R702.1: process document records (BPMN 2.0, DMN 1.3).
 pub mod process_exchange;
 pub mod run_trace_export;
-// MEDULLA-ORCH-VOCAB-R820.1: the run metrics read (cost, tokens and solved count per run trace group).
-pub mod run_metrics;
 pub mod usage_limits;
 // MEDULLA-INGEST-WORKER-R003.21: the node body read (the stored body text of one node at a revision).
 pub mod node_body;
