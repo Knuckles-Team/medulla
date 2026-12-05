@@ -481,7 +481,7 @@ async fn dispatch_decision_methods(
         }
         Method::CorrectionRecord { op } => {
             dispatch_boxed(async {
-                match medulla_h_decide_learning::decide::correction::handle_correction_record(
+                match medulla_h_decide_learning_stat_adapter::decide::correction::handle_correction_record(
                     state,
                     verified_context,
                     &req.graph,

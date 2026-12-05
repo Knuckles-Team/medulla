@@ -30,7 +30,7 @@ use {
     medulla_h_decide_base::decide::stat_log::evaluate,
     medulla_h_decide_base::decide::stat_log::ReadGraphs,
     medulla_h_decide_base::decide::stat_log::Served,
-    medulla_h_decide_learning::decide::stat_log_corrections::correction_labels_of,
+    medulla_h_decide_learning_stat_adapter::decide::stat_log_corrections::correction_labels_of,
 };
 use {
     medulla_h_decide_base::decide::stat_log_reader::visible_entry,
@@ -90,7 +90,7 @@ pub(super) fn dispatch(
         } => ResultPayload::of::<
             medulla_protocol_types::result_contract::coordination::DecisionLogPromoteRule,
         >(
-            medulla_h_decide_learning::decide::stat_rule_promotion::promote(
+            medulla_h_decide_learning_stat_adapter::decide::stat_rule_promotion::promote(
                 ctx,
                 reader,
                 rule,
@@ -106,7 +106,7 @@ pub(super) fn dispatch(
         } => ResultPayload::of::<
             medulla_protocol_types::result_contract::coordination::DecisionLogProposeRule,
         >(
-            medulla_h_decide_learning::decide::stat_rule_promotion::propose(
+            medulla_h_decide_learning_stat_adapter::decide::stat_rule_promotion::propose(
                 ctx,
                 rule,
                 scope,
@@ -122,7 +122,7 @@ pub(super) fn dispatch(
         } => ResultPayload::of::<
             medulla_protocol_types::result_contract::coordination::DecisionLogApproveRule,
         >(
-            medulla_h_decide_learning::decide::stat_rule_promotion::approve(
+            medulla_h_decide_learning_stat_adapter::decide::stat_rule_promotion::approve(
                 ctx,
                 reader,
                 &rule_id,
@@ -135,7 +135,7 @@ pub(super) fn dispatch(
         } => ResultPayload::of::<
             medulla_protocol_types::result_contract::coordination::DecisionLogRevokeRule,
         >(
-            medulla_h_decide_learning::decide::stat_rule_promotion::revoke(
+            medulla_h_decide_learning_stat_adapter::decide::stat_rule_promotion::revoke(
                 ctx, reader, &rule_id, version,
             )?,
         ),

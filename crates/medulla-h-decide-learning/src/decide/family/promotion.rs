@@ -75,7 +75,7 @@ use {
 use medulla_h_decide_base::decide::SharedState;
 use medulla_persistence_records::decision_jobs::read_pointer;
 use {
-    crate::decide::stat_promotion_hi::held_out_evidence,
+    medulla_h_decide_learning_stat_adapter::decide::stat_promotion_hi::held_out_evidence,
     medulla_h_decide_base::decide::stat_promotion::EvidenceError,
     medulla_h_decide_base::decide::stat_promotion::EvidenceSources,
     medulla_h_decide_base::decide::stat_promotion::PREMISE_PREFIX,

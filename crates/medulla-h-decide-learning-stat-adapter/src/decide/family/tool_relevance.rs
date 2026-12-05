@@ -91,7 +91,7 @@ fn claim(fact: String, field: &'static str) -> FamilyPremise {
 /// An empty catalog answers an empty ranking before the role is looked up. The one route to a
 /// tool ranking: the `tool_relevance` family and the process plan family (MEDULLA-CQ-ORCH-R704.3)
 /// both read it.
-pub(in crate::decide) fn fused_ranking(
+pub fn fused_ranking(
     ctx: &ExecutionContext,
     policy: &DecisionPolicy,
     asked: &ToolAssignmentRequest,

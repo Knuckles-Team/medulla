@@ -104,6 +104,7 @@ shacl = ["dep:medulla-shacl", "medulla-kernel/shacl", "medulla-persistence/shacl
 test-support = ["dep:tempfile", "redb", "medulla-isolation/test-support", "medulla-agent-types/test-support", "medulla-decision-policy-types/test-support", "medulla-decision-program-types/test-support", "medulla-decision-statistical-types/test-support", "medulla-decision-types/test-support", "medulla-kernel/test-support", "medulla-persistence/test-support", "medulla-protocol-types/test-support", "medulla-server-api/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-work-types/test-support", "medulla-decision-outcome-types/test-support", "medulla-persistence-records/test-support", "medulla-server-ops/test-support", "medulla-h-decide/test-support", "medulla-h-decide-base/test-support", "medulla-h-decide-learning/test-support", "medulla-h-decide-runlog/test-support", "medulla-h-decide-stat-tests/test-support"]
 
 medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
+medulla-h-decide-learning-stat-adapter = { path = "../medulla-h-decide-learning-stat-adapter" }
 [dev-dependencies]
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 medulla-h-decide = { path = "../medulla-h-decide", features = ["decide", "security", "nl-query", "test-support"] }

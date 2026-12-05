@@ -401,7 +401,7 @@ pub async fn replay_view(
     if matches!(record.outcome, StatisticalOutcome::Advisory { .. })
         && record.question.kind == QuestionKind::MergeArming
     {
-        return super::family::merge_arming::arming_view(
+        return medulla_h_decide_learning_stat_adapter::decide::family::merge_arming::arming_view(
             state,
             verified.agent_id(),
             &replay_request(record),

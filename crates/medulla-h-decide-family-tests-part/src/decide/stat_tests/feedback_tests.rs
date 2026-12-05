@@ -194,7 +194,7 @@ async fn feedback_labels_reach_the_adapter_fit() {
     // Two runs that train the fit (not held out): one `Ok`, one `Error` event.
     let training: Vec<usize> = (0..40)
         .filter(|i| {
-            !medulla_h_decide_learning::decide::stat_adapter::held_out(&format!("rec-{i:02}"), 300)
+            !medulla_h_decide_learning_stat_adapter::decide::stat_adapter::held_out(&format!("rec-{i:02}"), 300)
         })
         .take(2)
         .collect();

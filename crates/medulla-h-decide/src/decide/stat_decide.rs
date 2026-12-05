@@ -76,8 +76,8 @@ use {
     medulla_h_decide_base::decide::stat_support::ResolvedPolicy,
 };
 use {
-    medulla_h_decide_learning::decide::stat_belief::live_slices,
-    medulla_h_decide_learning::decide::stat_belief::Slices,
+    medulla_h_decide_learning_stat_adapter::decide::stat_belief::live_slices,
+    medulla_h_decide_learning_stat_adapter::decide::stat_belief::Slices,
 };
 
 /// Domain of a statistical record's input digest.
@@ -425,7 +425,7 @@ pub(super) async fn serve(
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::MergeArming {
-                medulla_h_decide_learning::decide::family::merge_arming::arming_view(state, verified.agent_id(), &request)
+                medulla_h_decide_learning_stat_adapter::decide::family::merge_arming::arming_view(state, verified.agent_id(), &request)
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::HeldItemAdmission {
@@ -433,7 +433,7 @@ pub(super) async fn serve(
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::CommandConfig {
-                medulla_h_decide_learning::decide::family::command_config::command_view(state, verified.agent_id(), &request)
+                medulla_h_decide_learning_stat_adapter::decide::family::command_config::command_view(state, verified.agent_id(), &request)
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::GraphIntake {
@@ -583,7 +583,7 @@ pub(super) async fn serve(
                     ));
                 }
             };
-            medulla_h_decide_learning::decide::windows_read::read_windows(state, graph, verified, run_id)
+            medulla_h_decide_learning_stat_adapter::decide::windows_read::read_windows(state, graph, verified, run_id)
                 .await
                 .map(Some)
         },

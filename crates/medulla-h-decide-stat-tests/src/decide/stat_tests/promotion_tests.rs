@@ -90,7 +90,7 @@ use medulla_h_decide_base::decide::stat_promotion::EvidenceError;
 #[cfg(test)]
 use medulla_h_decide_base::decide::stat_promotion::EvidenceSources;
 #[cfg(test)]
-use medulla_h_decide_learning::decide::stat_promotion_hi::held_out_evidence;
+use medulla_h_decide_learning_stat_adapter::decide::stat_promotion_hi::held_out_evidence;
 
 const PROGRAM: &str = "program-a";
 

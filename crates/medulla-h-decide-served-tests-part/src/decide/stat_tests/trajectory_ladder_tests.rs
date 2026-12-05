@@ -443,7 +443,7 @@ async fn fit_reads_stored_verdicts_as_the_ladder_dataset() {
     let (pin, schema_digest) = ladder_schema(&h);
 
     // With no stored verdict there is nothing to fit.
-    let none = medulla_h_decide_learning::decide::stat_verdict_dataset::verdict_dataset(
+    let none = medulla_h_decide_learning_stat_adapter::decide::stat_verdict_dataset::verdict_dataset(
         h.store.as_ref(),
         TENANT,
         &schema_digest,
@@ -472,7 +472,7 @@ async fn fit_reads_stored_verdicts_as_the_ladder_dataset() {
         .await
         .is_err());
 
-    let dataset = medulla_h_decide_learning::decide::stat_verdict_dataset::verdict_dataset(
+    let dataset = medulla_h_decide_learning_stat_adapter::decide::stat_verdict_dataset::verdict_dataset(
         h.store.as_ref(),
         TENANT,
         &schema_digest,
@@ -544,7 +544,7 @@ async fn fit_reads_stored_verdicts_as_the_ladder_dataset() {
     write_verdict(&h, verdict(&decision, "w2d1", Winner::Arm))
         .await
         .unwrap();
-    let grown = medulla_h_decide_learning::decide::stat_verdict_dataset::verdict_dataset(
+    let grown = medulla_h_decide_learning_stat_adapter::decide::stat_verdict_dataset::verdict_dataset(
         h.store.as_ref(),
         TENANT,
         &schema_digest,
