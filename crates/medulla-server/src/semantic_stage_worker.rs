@@ -19,6 +19,7 @@ pub use targets::{read_targets, Target, TargetBinding};
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
 use medulla_ann_codes::semantic_index_service::{
@@ -71,27 +72,28 @@ const LEASE_LOST: &str = "SEMANTIC_WORKER_LEASE_LOST";
 const STAGE_FAILED: &str = "SEMANTIC_WORKER_STAGE_FAILED";
 const STAGE_TIMEOUT: &str = "SEMANTIC_WORKER_STAGE_TIMEOUT";
 const BACKPRESSURE: &str = "SEMANTIC_WORKER_BACKPRESSURE";
+const GENERATION_SUPERSEDED: &str = "SEMANTIC_WORKER_GENERATION_SUPERSEDED";
 
 /// Start the worker as the registered task `semantic-stage-worker`, or start nothing when
 /// `semantic_worker.enabled` is false (MEDULLA-FEDERATED-QUERY-R756.3).
-pub fn spawn(state: SharedState) {
+pub fn spawn(state: SharedState) -> Option<tokio::task::JoinHandle<()>> {
     if !knobs().semantic_worker_enabled {
         tracing::info!("the semantic stage worker is disabled (semantic_worker.enabled=false)");
-        return;
+        return None;
     }
-    medulla_observe::spawn::spawn(
+    Some(medulla_observe::spawn::spawn(
         medulla_observe::registry::tasks::TaskSpec {
             name: "semantic-stage-worker".to_string(),
             owner: "server".to_string(),
             kind: medulla_observe::registry::tasks::TaskKind::Maintenance,
         },
         run_loop(state),
-    );
+    ))
 }
 
 /// One pass per wake. The wake holds one permit, so a burst of commits is one pass; there is no
 /// poll interval. The one timer is the deadline wake that reaches a lease a dead process held.
-async fn run_loop(state: SharedState) {
+pub async fn run_loop(state: SharedState) {
     let (wake, persist_dir) = {
         let current = state.read().await;
         (current.semantic_wake.clone(), current.persist_dir.clone())
@@ -109,7 +111,9 @@ async fn run_loop(state: SharedState) {
     let mut deadline: Option<tokio::time::Instant> = None;
     loop {
         wait_for_wake(&wake, deadline.take()).await;
+        begin_pass_budget();
         let pass = run_pass(&state, &wake).await;
+        medulla_kernel::metrics::semantic_worker::record_pass();
         match advance(phase, &pass.events) {
             Ok(settled) => phase = settled,
             Err(error) => {
@@ -123,6 +127,8 @@ async fn run_loop(state: SharedState) {
                     + Duration::from_millis(knobs().semantic_worker_lease_ms),
             );
         }
+        // The pass is over: a waiter sees its effects, S6 activation included.
+        wake.pass_finished();
         // Let other tasks run before the next pass.
         tokio::task::yield_now().await;
     }
@@ -184,38 +190,27 @@ async fn run_pass(state: &SharedState, wake: &SemanticWake) -> PassReport {
     for row in &foreign {
         refuse(STAGE_FAILED, &row.binding_id, "tenant_foreign");
     }
-    let permits = Arc::new(Semaphore::new(
+    let outcomes = fan_out(
+        targets,
         usize::try_from(config.semantic_worker_concurrency).unwrap_or(1),
-    ));
-    let mut running = tokio::task::JoinSet::new();
-    let mut report = PassReport::default();
-    for target in targets {
-        let Ok(permit) = Arc::clone(&permits).try_acquire_owned() else {
+        |target| {
             // No free permit: the target waits for the next pass; its work stays durable.
             refuse(BACKPRESSURE, &target.graph, "concurrency");
             wake.signal();
-            continue;
-        };
-        let state = state.clone();
-        let wake = wake.clone();
-        running.spawn(async move {
-            let outcome = run_engine_stages(&state, &wake, &target).await;
-            drop(permit);
-            outcome
-        });
-    }
+        },
+        |target| {
+            let state = state.clone();
+            let wake = wake.clone();
+            async move { run_engine_stages(&state, &wake, &target).await }
+        },
+    )
+    .await;
+    let mut report = PassReport::default();
     let mut handoffs = Vec::new();
-    while let Some(joined) = running.join_next().await {
-        match joined {
-            Ok(outcome) => {
-                report.events.extend(outcome.events);
-                report.inflight += outcome.inflight;
-                handoffs.extend(outcome.handoff);
-            }
-            Err(error) => {
-                tracing::error!(code = STAGE_FAILED, %error, "a semantic worker target panicked");
-            }
-        }
+    for outcome in outcomes {
+        report.events.extend(outcome.events);
+        report.inflight += outcome.inflight;
+        handoffs.extend(outcome.handoff);
     }
     // The handoff: the engine's S6 worker activates every generation whose S5 completed.
     if !handoffs.is_empty() {
@@ -231,6 +226,45 @@ async fn run_pass(state: &SharedState, wake: &SemanticWake) -> PassReport {
         }
     }
     report
+}
+
+/// Run `run` for each of `items`, at most `cap` at once, held by a `tokio::sync::Semaphore`
+/// (MEDULLA-FEDERATED-QUERY-R756.5). An item that finds no free permit is handed to `deferred`
+/// and is not run in this call; the caller re-arms the wake, so the item waits for the next pass
+/// and nothing queues in memory. Returns the outputs of the items that ran.
+async fn fan_out<T, O, D, F, Fut>(items: Vec<T>, cap: usize, mut deferred: D, run: F) -> Vec<O>
+where
+    O: Send + 'static,
+    D: FnMut(&T),
+    F: Fn(T) -> Fut,
+    Fut: std::future::Future<Output = O> + Send + 'static,
+{
+    let permits = Arc::new(Semaphore::new(cap.max(1)));
+    let mut running = tokio::task::JoinSet::new();
+    for item in items {
+        let Ok(permit) = Arc::clone(&permits).try_acquire_owned() else {
+            deferred(&item);
+            continue;
+        };
+        // The spawned task carries the engine clock of the pass, so a lease expires by the one
+        // clock the pass reads (a test's offset or frozen clock holds in every target).
+        let work = medulla_kernel::kernel::dispatch_support::carry_engine_clock_future(run(item));
+        running.spawn(async move {
+            let output = work.await;
+            drop(permit);
+            output
+        });
+    }
+    let mut outputs = Vec::new();
+    while let Some(joined) = running.join_next().await {
+        match joined {
+            Ok(output) => outputs.push(output),
+            Err(error) => {
+                tracing::error!(code = STAGE_FAILED, %error, "a semantic worker target panicked");
+            }
+        }
+    }
+    outputs
 }
 
 /// The tenant scope the deployment serves, when it names one.
@@ -391,7 +425,25 @@ async fn run_engine_stages(
     if let Err(reason) = admit_wakeups(&persistence, &target.graph, &runs).await {
         refuse(STAGE_FAILED, &target.graph, &reason);
     }
+    // An admission can move a live head to the next generation at the observed revision
+    // (MEDULLA-FEDERATED-QUERY-R756.2); the head the stages run under is the one now durable.
+    for run in &mut runs {
+        match refresh_head(run).await {
+            // A building generation the source moved past was abandoned; the next one, at the
+            // observed revision, is the head the stages run under.
+            Ok(true) => outcome
+                .events
+                .extend([WorkerEvent::Superseded, WorkerEvent::Advanced]),
+            Ok(false) => {}
+            Err(reason) => refuse(STAGE_FAILED, &run.binding.binding_id, &reason),
+        }
+    }
     for run in &runs {
+        // Stage leases are claimed only under a `Building` head; a live head with nothing new
+        // has no stage to run.
+        if run.binding.durable_state != SemanticBindingState::Building {
+            continue;
+        }
         let mut completed_s5 = false;
         loop {
             let round = serve_round(run, wake, &mut outcome.events).await;
@@ -417,6 +469,52 @@ async fn run_engine_stages(
         outcome.inflight += worker_inflight(&run.service);
     }
     outcome
+}
+
+/// Move a `Pending` head to `Building`, the state its stage leases are claimed under; any other
+/// head is returned unchanged.
+async fn begin_build(
+    service: &Arc<SemanticIndexService>,
+    binding: SemanticBinding,
+) -> Result<SemanticBinding, String> {
+    if binding.durable_state != SemanticBindingState::Pending {
+        return Ok(binding);
+    }
+    let owner = Arc::clone(service);
+    let generation = binding.generation;
+    let key = format!("engine-semantic-build:{}:{generation}", binding.binding_id);
+    blocking(move || {
+        owner
+            .transition_binding_operation(
+                generation,
+                SemanticBindingState::Building,
+                now_ms(),
+                SERVICE_ACTOR,
+                &key,
+                medulla_types::contract::Nonce::minted(),
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    })
+    .await?;
+    let reader = Arc::clone(service);
+    blocking(move || reader.binding().map_err(|e| e.to_string()))
+        .await?
+        .ok_or_else(|| "binding_vanished".to_string())
+}
+
+/// Re-read the durable head of `run` after admission and begin building it when it is a new
+/// pending generation.
+/// Returns whether the admission superseded the generation that was building.
+async fn refresh_head(run: &mut BindingRun) -> Result<bool, String> {
+    let reader = Arc::clone(&run.service);
+    let head = blocking(move || reader.binding().map_err(|e| e.to_string()))
+        .await?
+        .ok_or_else(|| "binding_vanished".to_string())?;
+    let superseded = run.binding.durable_state == SemanticBindingState::Building
+        && head.generation > run.binding.generation;
+    run.binding = begin_build(&run.service, head).await?;
+    Ok(superseded)
 }
 
 /// The binding's owner, its authority, the snapshot of its source and its embedder; `None` when
@@ -450,6 +548,16 @@ async fn prepare_binding(
         .await?;
     }
     let snapshot = read_snapshot(state, &entry.selector).await?;
+    // A commit is durable before its rows are published to the live graph, and it wakes the
+    // worker at the durable commit. A snapshot older than the durable version has not seen the
+    // commit that woke it, and admitting it would acknowledge the wakeup against the old rows
+    // and lose the edit: the wakeup stays unclaimed and the pass retries a bounded number of
+    // times (the budget the empty source uses).
+    if projection_behind(state, &entry.selector.graph_id, snapshot.graph_version).await?
+        && retry_empty_source(wake)
+    {
+        return Ok(None);
+    }
     // A generation is pinned to the source revision observed at S1 admission
     // (MEDULLA-FEDERATED-QUERY-R756.2): a pending head older than the source is replaced by the
     // next generation at the observed revision before anything is admitted.
@@ -457,8 +565,8 @@ async fn prepare_binding(
         // Nothing to index yet: the binding stays pending and keeps its authoring revision, so
         // the first source observed pins the generation (R756.2). A commit signals before its
         // rows are published to the graph, so a wake can find the source still empty; the
-        // pass retries a bounded number of times and then waits for the next wake.
-        retry_empty_source(wake);
+        // pass retries a bounded number of times per wake and then waits for the next wake.
+        let _ = retry_empty_source(wake);
         return Ok(None);
     }
     if binding.durable_state == SemanticBindingState::Pending {
@@ -477,27 +585,7 @@ async fn prepare_binding(
         {
             binding = head;
         }
-        let owner = Arc::clone(&service);
-        let generation = binding.generation;
-        let key = format!("engine-semantic-build:{}:{generation}", binding.binding_id);
-        blocking(move || {
-            owner
-                .transition_binding_operation(
-                    generation,
-                    SemanticBindingState::Building,
-                    now_ms(),
-                    SERVICE_ACTOR,
-                    &key,
-                    medulla_types::contract::Nonce::minted(),
-                )
-                .map(|_| ())
-                .map_err(|e| e.to_string())
-        })
-        .await?;
-        let reader = Arc::clone(&service);
-        binding = blocking(move || reader.binding().map_err(|e| e.to_string()))
-            .await?
-            .ok_or_else(|| "binding_vanished".to_string())?;
+        binding = begin_build(&service, binding).await?;
     }
     let authority = {
         let current = state.read().await;
@@ -526,6 +614,22 @@ async fn prepare_binding(
         texts,
         embedder,
     }))
+}
+
+/// Whether the live graph of `graph` is behind its durable version: a commit is durable but its
+/// rows are not yet published, so a read of the live graph does not hold them.
+async fn projection_behind(
+    state: &SharedState,
+    graph: &str,
+    projected_version: u64,
+) -> Result<bool, String> {
+    let Some(persistence) = state.read().await.persistence.clone() else {
+        return Ok(false);
+    };
+    let durable = persistence
+        .read_mutation_graph_version(&medulla_kernel::persist::sanitize(graph))
+        .await?;
+    Ok(durable.is_some_and(|durable| durable > projected_version))
 }
 
 /// The nodes of the binding's graph text property, read once at one graph version without the
@@ -646,39 +750,54 @@ async fn serve_round(
         let claimed = blocking(move || {
             let mut budget = OutboxClaimBudget::new(batch, lease_ms, now_ms())?;
             service
-                .claim_stage_class(WORKER, class, &mut budget)
+                .claim_stage_class_fenced(WORKER, class, &mut budget)
                 .map_err(|e| e.to_string())
         })
         .await;
         let claimed = match claimed {
-            Ok(claimed) => claimed,
+            Ok((claimed, dropped)) => {
+                // Leases of a superseded generation were dropped at the claim.
+                for _ in 0..dropped {
+                    refuse(
+                        GENERATION_SUPERSEDED,
+                        &run.binding.binding_id,
+                        "dropped at claim",
+                    );
+                }
+                claimed
+            }
             Err(reason) => {
                 refuse(STAGE_FAILED, &run.binding.binding_id, &reason);
                 continue;
             }
         };
-        round.backpressure |= claimed.more_available;
+        medulla_kernel::metrics::semantic_worker::record_claim(claimed.claims.len() as u64);
+        // The outbox gives one claim at most a quarter of its budget (never below one lease),
+        // so a claim that returned that many may have left more behind: the cap deferred work.
+        let per_claim_cap = (batch / 4).max(1) as usize;
+        round.backpressure |= claimed.more_available || claimed.claims.len() >= per_claim_cap;
         let mut leases = claimed.claims.into_iter();
         while let Some(lease) = leases.next() {
-            add_in_flight(1);
+            // The guard gives the lease back to the gauge on every exit, a cancelled task
+            // included, so a killed worker never leaves a lease counted as worked.
+            let working = InFlight::begin();
             match complete_lease(run, &lease).await {
                 LeaseOutcome::Completed { stage, successor } => {
-                    add_in_flight(-1);
+                    drop(working);
                     events.extend([WorkerEvent::Claimed, WorkerEvent::Completed]);
                     round.completed = true;
                     round.progressed |= successor;
                     round.completed_s5 |= stage == Some("S5");
                 }
-                LeaseOutcome::Skipped => add_in_flight(-1),
+                LeaseOutcome::Skipped => drop(working),
                 LeaseOutcome::Refused => {
-                    add_in_flight(-1);
+                    drop(working);
                     events.extend([WorkerEvent::Claimed, WorkerEvent::Refused]);
                     // A later acknowledgement past a released lease is refused as an outbox gap,
                     // so the rest of the batch is released unworked and the next pass reclaims it.
                     for rest in leases.by_ref() {
-                        add_in_flight(1);
+                        let _releasing = InFlight::begin();
                         release(&run.service, &rest).await;
-                        add_in_flight(-1);
                     }
                     break;
                 }
@@ -686,6 +805,22 @@ async fn serve_round(
         }
     }
     round
+}
+
+/// One lease counted as worked, until the guard drops.
+struct InFlight;
+
+impl InFlight {
+    fn begin() -> Self {
+        add_in_flight(1);
+        Self
+    }
+}
+
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        add_in_flight(-1);
+    }
 }
 
 enum LeaseOutcome {
@@ -724,6 +859,19 @@ async fn complete_lease(run: &BindingRun, lease: &MutationOutboxLease) -> LeaseO
     .await;
     let intent = match validated {
         Ok(intent) => intent,
+        Err(reason) if reason.contains(GENERATION_SUPERSEDED) => {
+            // The generation was superseded: no retry can finish it, so the lease is dropped.
+            refuse(GENERATION_SUPERSEDED, &run.binding.binding_id, &reason);
+            let service = Arc::clone(&run.service);
+            let owned = lease.clone();
+            let _ = blocking(move || {
+                service
+                    .discard_superseded_lease(&owned, now_ms())
+                    .map_err(|e| e.to_string())
+            })
+            .await;
+            return LeaseOutcome::Skipped;
+        }
         Err(reason) => {
             refuse(LEASE_LOST, &run.binding.binding_id, &reason);
             release(&run.service, lease).await;
@@ -780,7 +928,11 @@ async fn complete_lease(run: &BindingRun, lease: &MutationOutboxLease) -> LeaseO
 type StageRefusal = (&'static str, String);
 
 fn code_of(detail: &str) -> &'static str {
-    if detail.contains("STALE_OUTBOX_LEASE") {
+    if detail.contains(GENERATION_SUPERSEDED) {
+        GENERATION_SUPERSEDED
+    } else if detail.contains("STALE_OUTBOX_LEASE")
+        || detail.contains("semantic stage lease has EXPIRED")
+    {
         LEASE_LOST
     } else if detail.contains("SEMANTIC_SOURCE_REVISION_STALE") || detail.contains(SOURCE_STALE) {
         SOURCE_STALE
@@ -990,38 +1142,141 @@ where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,
 {
-    match tokio::task::spawn_blocking(work).await {
+    // The blocking thread reads the same engine clock the worker task reads.
+    match tokio::task::spawn_blocking(
+        medulla_kernel::kernel::dispatch_support::carry_engine_clock(work),
+    )
+    .await
+    {
         Ok(result) => result,
         Err(_) => Err("blocking task could not be scheduled".to_string()),
     }
 }
 
-/// The retries a wake that found an empty source may schedule: five in one second.
-fn retry_empty_source(wake: &SemanticWake) {
-    use std::sync::Mutex;
-    use std::time::Instant;
-    static WINDOW: Mutex<Option<(Instant, u32)>> = Mutex::new(None);
-    let allowed = {
-        let mut window = WINDOW
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let now = Instant::now();
-        match window.as_mut() {
-            Some((since, used)) if now.duration_since(*since) < Duration::from_secs(1) => {
-                *used += 1;
-                *used <= 5
-            }
-            _ => {
-                *window = Some((now, 1));
-                true
-            }
-        }
-    };
-    if allowed {
+/// Empty-source retries scheduled since the last wake that was not one of them.
+static EMPTY_RETRIES: AtomicU32 = AtomicU32::new(0);
+/// Set by a retry's wake, so the pass it starts can tell it from a commit's wake.
+static RETRY_WAKE: AtomicBool = AtomicBool::new(false);
+/// The retries one wake that found an empty source may schedule.
+const EMPTY_RETRY_BUDGET: u32 = 5;
+
+/// A pass starts: a wake that is not a retry's own (a commit, a lease deadline) opens a fresh
+/// retry budget, so retries spent on an empty graph at boot never leave a later commit, whose
+/// rows are not yet published when its wake arrives, without its retries.
+fn begin_pass_budget() {
+    if !RETRY_WAKE.swap(false, Ordering::AcqRel) {
+        EMPTY_RETRIES.store(0, Ordering::Release);
+    }
+}
+
+/// A wake that found the source empty retries at most [`EMPTY_RETRY_BUDGET`] times, 100 ms
+/// apart, then waits for the next wake.
+fn retry_empty_source(wake: &SemanticWake) -> bool {
+    let armed = EMPTY_RETRIES.fetch_add(1, Ordering::AcqRel) < EMPTY_RETRY_BUDGET;
+    if armed {
         let wake = wake.clone();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(100)).await;
+            RETRY_WAKE.store(true, Ordering::Release);
             wake.signal();
         });
+    }
+    armed
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::*;
+
+    /// Run `items` through `fan_out` at `cap`, recording the most that ran at once; returns the
+    /// outputs of the items that ran, the items deferred and that peak.
+    async fn run_within(items: Vec<u32>, cap: usize) -> (Vec<u32>, Vec<u32>, usize) {
+        let running = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let mut deferred = Vec::new();
+        let mut outputs = fan_out(
+            items,
+            cap,
+            |item| deferred.push(*item),
+            |item| {
+                let (running, peak) = (Arc::clone(&running), Arc::clone(&peak));
+                async move {
+                    let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+                    peak.fetch_max(now, Ordering::SeqCst);
+                    // Every running item stays in flight while the others start.
+                    for _ in 0..4 {
+                        tokio::task::yield_now().await;
+                    }
+                    running.fetch_sub(1, Ordering::SeqCst);
+                    item
+                }
+            },
+        )
+        .await;
+        outputs.sort_unstable();
+        (outputs, deferred, peak.load(Ordering::SeqCst))
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R756.5
+    #[tokio::test]
+    async fn concurrency_cap_is_never_exceeded() {
+        // Five targets over a cap of two: two run at once, the other three are handed back to the
+        // caller unrun, and no more than two are ever in flight.
+        let (ran, deferred, peak) = run_within((0..5).collect(), 2).await;
+        assert_eq!(peak, 2, "the cap is reached and never exceeded");
+        assert_eq!(ran, vec![0, 1]);
+        assert_eq!(
+            deferred,
+            vec![2, 3, 4],
+            "the targets over the cap are deferred"
+        );
+        // A zero cap is read as one: the worker never stops all work.
+        let (ran, _, peak) = run_within((0..3).collect(), 0).await;
+        assert_eq!((ran, peak), (vec![0], 1));
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R756.5
+    #[tokio::test]
+    async fn targets_over_the_cap_are_all_served_in_bounded_passes() {
+        // Each pass runs at most `cap` targets and hands the rest to the next pass: N targets
+        // over a cap of two take ceil(N / 2) passes and none is dropped.
+        let mut remaining: Vec<u32> = (0..7).collect();
+        let (mut served, mut passes) = (Vec::new(), 0);
+        while !remaining.is_empty() {
+            let (ran, deferred, peak) = run_within(remaining, 2).await;
+            assert!(peak <= 2 && ran.len() <= 2);
+            served.extend(ran);
+            remaining = deferred;
+            passes += 1;
+            assert!(passes <= 4, "ceil(7 / 2) passes at most");
+        }
+        served.sort_unstable();
+        assert_eq!(served, (0..7).collect::<Vec<u32>>(), "nothing is dropped");
+        assert_eq!(passes, 4);
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R756.6
+    #[test]
+    fn a_refusal_of_a_stale_epoch_is_counted_as_lease_lost() {
+        // The store fences a completion by the epoch of the lease it names; the worker counts
+        // that refusal under its own typed code and every other store refusal as a failure.
+        assert_eq!(
+            code_of("COMPLETE_STAGE_REFUSED: STALE_OUTBOX_LEASE: epoch 1 is not 2"),
+            LEASE_LOST
+        );
+        // A lease the store finds expired when the completion arrives is the same loss.
+        assert_eq!(
+            code_of("semantic stage lease has EXPIRED: lease_until_ms=10 <= now_ms=11"),
+            LEASE_LOST
+        );
+        // A lease of a generation the head has moved past is its own typed code, never a retry.
+        assert_eq!(
+            code_of("SEMANTIC_WORKER_GENERATION_SUPERSEDED: the lease names generation 1"),
+            GENERATION_SUPERSEDED
+        );
+        assert_eq!(code_of("SEMANTIC_SOURCE_REVISION_STALE"), SOURCE_STALE);
+        assert_eq!(code_of("the store is unavailable"), STAGE_FAILED);
     }
 }

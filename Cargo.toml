@@ -2247,6 +2247,15 @@ path = "benches/kvcache_rendition.rs"
 harness = false
 required-features = ["kvcache-server", "redb"]
 
+# Engine semantic stage worker (MEDULLA-FEDERATED-QUERY-R756): wake to first claim on an idle
+# engine, through the real served ingest path; budget p99 < 50 ms (the row's). Nightly only,
+# never gates a pull request.
+[[bench]]
+name = "semantic_stage_worker"
+path = "benches/semantic_stage_worker.rs"
+harness = false
+required-features = ["full"]
+
 # Hot-path capacity lease acquisition (MEDULLA-DURABLE-KERNEL-R867): 32 writers
 # acquire 10,000 leases through the real durable path; budget p50 < 80 us,
 # p99 < 400 us, memory < 8 MiB. Nightly only, never gates a pull request.
