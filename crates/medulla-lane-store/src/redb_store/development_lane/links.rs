@@ -67,7 +67,10 @@ pub fn checkpoint_lifecycle_fence_mismatch(
     hold: &DevelopmentLaneHold,
 ) -> bool {
     medulla_store::redb_store::property_string(props, "node_type") != "WorkItem"
-        || medulla_store::redb_store::property_string(props, "tenant") != hold.tenant_ref
+        || medulla_store::redb_store::property_string(
+            props,
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
+        ) != hold.tenant_ref
         || medulla_store::redb_store::property_string(props, "kind")
             != work_item_kind_name(DevelopmentLaneWorkItemKind::Lifecycle)
         || medulla_store::redb_store::property_u64(props, "attempt") != hold.attempt
@@ -92,7 +95,10 @@ pub fn checkpoint_cleanup_fence_mismatch(
     let status = medulla_store::redb_store::property_string(props, "status");
     let terminal = medulla_work_types::work_item_machine::WorkItemStatus::is_terminal_text(status);
     medulla_store::redb_store::property_string(props, "node_type") != "WorkItem"
-        || medulla_store::redb_store::property_string(props, "tenant") != hold.tenant_ref
+        || medulla_store::redb_store::property_string(
+            props,
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
+        ) != hold.tenant_ref
         || medulla_store::redb_store::property_string(props, "kind")
             != work_item_kind_name(DevelopmentLaneWorkItemKind::Cleanup)
         || medulla_store::redb_store::property_u64(props, "attempt") != attempt

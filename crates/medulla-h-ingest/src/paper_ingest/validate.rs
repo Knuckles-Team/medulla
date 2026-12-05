@@ -63,7 +63,7 @@ fn check_receipt(payload: &Value, receipt: &Value, tenant: &str) -> Result<(), R
         Some(Value::String(revision)) => Some(Some(revision.clone())),
         Some(_) => None,
     };
-    let matches = text("tenant") == Some(tenant)
+    let matches = text(medulla_types::tenant_identity::NODE_TENANT_PROPERTY) == Some(tenant)
         && text("paper_id") == payload.get("canonical_id").and_then(Value::as_str)
         && revision(receipt.get("revision")).is_some()
         && revision(receipt.get("revision")) == revision(payload.get("revision"))

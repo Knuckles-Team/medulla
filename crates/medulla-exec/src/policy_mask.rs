@@ -426,7 +426,7 @@ fn required_str<'v>(
 /// belongs to the graph it is stored in (the graph is the tenant's).
 fn belongs_to(object: &serde_json::Value, tenant: &str) -> bool {
     object
-        .get("tenant")
+        .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
         .and_then(serde_json::Value::as_str)
         .is_none_or(|owner| owner == tenant)
 }

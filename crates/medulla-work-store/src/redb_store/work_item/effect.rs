@@ -85,7 +85,8 @@ pub fn apply_mark_effect_started(
     now_s: f64,
 ) -> Result<u64, EffectRefusal> {
     let live = property_string(props, "node_type") == "WorkItem"
-        && property_string(props, "tenant") == fence.tenant
+        && property_string(props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+            == fence.tenant
         && property_string(props, "lease_owner") == fence.worker_id
         && medulla_work_types::work_item_machine::WorkItemStatus::holds_lease_text(
             property_string(props, "status"),
@@ -191,7 +192,8 @@ fn tenant_row(
         .map(|bytes| decode_durable(&crypto.unseal(bytes.value())?))
         .transpose()?;
     row.filter(|row| {
-        property_string(row, "node_type") == "WorkItem" && property_string(row, "tenant") == tenant
+        property_string(row, "node_type") == "WorkItem"
+            && property_string(row, medulla_types::tenant_identity::NODE_TENANT_PROPERTY) == tenant
     })
     .ok_or_else(|| {
         format!(

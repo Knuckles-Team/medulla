@@ -103,7 +103,7 @@ fn select(
             kind,
             text("text"),
             text("provenance_key"),
-            text("tenant"),
+            text(medulla_types::tenant_identity::NODE_TENANT_PROPERTY),
         ) {
             if owner == tenant {
                 visible.push(KnowledgeAtom {

@@ -174,7 +174,9 @@ pub fn resolve_submit_work_item_dependency_row(
             "SubmitWorkItem dependency '{dependency}' is not a WorkItem"
         ));
     }
-    if property_string(&props, "tenant") != context_tenant {
+    if property_string(&props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+        != context_tenant
+    {
         return Err("ACCESS_DENIED: WorkItem dependency tenant mismatch".to_string());
     }
     Ok(property_string(&props, "status") != "succeeded")
@@ -231,7 +233,8 @@ pub fn is_submit_work_item_inflight_row(
     context_tenant: &str,
 ) -> Result<bool, String> {
     if property_string(props, "node_type") != "WorkItem"
-        || property_string(props, "tenant") != context_tenant
+        || property_string(props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+            != context_tenant
     {
         return Ok(false);
     }
@@ -367,7 +370,7 @@ fn insert_submit_work_item_identity_props(
         serde_json::Value::String(format!("WorkItem: {}", request.kind)),
     );
     props.insert(
-        "tenant".into(),
+        medulla_types::tenant_identity::NODE_TENANT_PROPERTY.into(),
         serde_json::Value::String(context_tenant.to_string()),
     );
     props.insert(
@@ -563,7 +566,7 @@ pub fn write_submit_work_item_dependency_edges(
     for dependency in dependencies {
         let edge_props = rmp_serde::to_vec_named(&serde_json::json!({
             "relationship": "DEPENDS_ON",
-            "tenant": context_tenant,
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY: context_tenant,
         }))
         .map_err(|e| e.to_string())?;
         let sealed = crypto.seal(&edge_props);
