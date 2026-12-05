@@ -29,8 +29,6 @@ pub mod sql_analysis;
 // declared capability set, refusing an unknown operation name.
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod federation_capabilities;
-#[cfg(feature = "federation")]
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 /// AGE graph reads bound to the existing guarded PostgreSQL federation transport
 /// (MEDULLA-DURABLE-KERNEL-R024.1).
 #[cfg(feature = "federation-sql")]
@@ -63,17 +61,11 @@ pub mod federation_opt;
 #[cfg(feature = "federation")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod federation_spark;
-/// The one outbound-destination gate for federation (HTTP URLs, SQL DSN hosts).
-#[cfg(feature = "federation")]
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 /// Learned, provenanced join cardinality statistics for ordering joins across foreign
 /// sources (MEDULLA-FEDERATED-QUERY-R048.1 — typed-model slice of R048).
 #[cfg(feature = "federation")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod federation_stats;
-/// Explicitly bound, probed Trino client protocol source (EH-580).
-#[cfg(feature = "federation-sql")]
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 /// The write-side mirror-target seam (MEDULLA-DURABLE-KERNEL-R024.2) — the
 /// `MirrorTarget` trait binding a [`medulla_query_types::wire::MirrorTargetSpec`] to a
 /// driver. Mirrors `federation`'s read-side `ForeignSource` seam.
@@ -82,15 +74,14 @@ pub mod federation_stats;
 pub mod mirror_target;
 // The federation foreign-scan + compose-join-with-local proofs (CONCEPT:MEDULLA-KG.query.query-federation):
 // a mock HTTP/JSON source joined with the local graph in ONE plan == the manual join.
+// MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): moved back up from
+// medulla-federation-federation — the proofs harness the origin-side FederatedExec.
 #[cfg(all(test, feature = "federation"))]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
+mod federation_tests;
 // The federation NAME-REGISTRY proofs (CONCEPT:MEDULLA-KG.query.closure-backed-source): a registered source resolves by
 // name (`Named` `Op::ForeignScan` + `Op::Foreign`), composes with a local Join, an
 // unbound name errors cleanly, and an empty/absent registry keeps the prior behavior.
 #[cfg(all(test, feature = "federation"))]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-// The external-SQL federation proofs (CONCEPT:MEDULLA-KG.query.feature): an external relational-SQL
-// source (`ForeignSourceSpec::Sql`) joined with the local graph in ONE plan == the
-// manual join, plus the real sqlx DSN path errors cleanly when unreachable.
-#[cfg(all(test, feature = "federation-sql"))]
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
+mod federation_registry_tests;

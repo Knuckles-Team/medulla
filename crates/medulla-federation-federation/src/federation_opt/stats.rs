@@ -10,7 +10,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 
 /// A source's identity for statistics and traces.
-pub(crate) type Fingerprint = [u8; 32];
+// MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): widened for
+// cross-crate use from medulla-federation.
+pub type Fingerprint = [u8; 32];
 
 /// EWMA smoothing: recent observations dominate.
 const ALPHA: f64 = 0.3;
@@ -45,13 +47,13 @@ impl SourceStats {
 }
 
 /// The SHA-256 fingerprint of a label (a spec's canonical bytes, or `named:<name>`).
-pub(crate) fn fingerprint(bytes: &[u8]) -> Fingerprint {
+pub fn fingerprint(bytes: &[u8]) -> Fingerprint {
     use sha2::{Digest, Sha256};
     Sha256::digest(bytes).into()
 }
 
 /// The first 8 hex digits of a fingerprint — enough to tell sources apart in a trace.
-pub(crate) fn short(fp: &Fingerprint) -> String {
+pub fn short(fp: &Fingerprint) -> String {
     hex::encode(&fp[..4])
 }
 
@@ -69,7 +71,7 @@ fn now_ms() -> u64 {
 /// The learned statistics of `fp`, if any execution observed it.
 /// Statistics are advisory: a poisoned store (a panic mid-update) is simply not consulted
 /// or updated again, which degrades to the default estimates — never a wrong answer.
-pub(crate) fn lookup(fp: &Fingerprint) -> Option<SourceStats> {
+pub fn lookup(fp: &Fingerprint) -> Option<SourceStats> {
     store().read().ok()?.get(fp).copied()
 }
 
@@ -93,7 +95,7 @@ fn observe(fp: &Fingerprint, update: impl FnOnce(&mut SourceStats)) {
 }
 
 /// A full fetch of `fp` returned `rows` rows.
-pub(crate) fn observe_full_fetch(fp: &Fingerprint, rows: usize) {
+pub fn observe_full_fetch(fp: &Fingerprint, rows: usize) {
     observe(fp, |s| {
         s.ewma_full_rows = SourceStats::ewma(s.ewma_full_rows, s.full_samples, rows as f64);
         s.full_samples += 1;
@@ -101,7 +103,7 @@ pub(crate) fn observe_full_fetch(fp: &Fingerprint, rows: usize) {
 }
 
 /// One request to `fp` took `ms` milliseconds.
-pub(crate) fn observe_request(fp: &Fingerprint, ms: u64) {
+pub fn observe_request(fp: &Fingerprint, ms: u64) {
     observe(fp, |s| {
         s.ewma_request_ms = SourceStats::ewma(s.ewma_request_ms, s.request_samples, ms as f64);
         s.request_samples += 1;
@@ -109,7 +111,7 @@ pub(crate) fn observe_request(fp: &Fingerprint, ms: u64) {
 }
 
 /// A key-lookup fragment against `fp` failed and fell back.
-pub(crate) fn observe_key_failure(fp: &Fingerprint) {
+pub fn observe_key_failure(fp: &Fingerprint) {
     observe(fp, |s| {
         s.key_lookup_failures = s.key_lookup_failures.saturating_add(1)
     });

@@ -10,7 +10,7 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use medulla_federation_federation::federation_opt::capability::SourceRate;
-use super::stats::Fingerprint;
+use medulla_federation_federation::federation_opt::stats::Fingerprint;
 
 /// Limiters the registry keeps before it drops the idle ones — the bound the learned
 /// statistics use for distinct sources.
@@ -155,7 +155,7 @@ pub(super) fn acquire(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::federation_opt::stats::fingerprint;
+    use medulla_federation_federation::federation_opt::stats::fingerprint;
 
     fn later() -> Instant {
         Instant::now() + Duration::from_secs(30)

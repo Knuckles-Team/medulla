@@ -1130,8 +1130,8 @@ def test_medulla_raft_store_split_is_within_budget() -> None:
     assert "medulla-raft" not in joined_deps
     for source in new.rglob("*.rs"):
         assert "medulla_raft::" not in source.read_text(), source
-    assert (origin / "src" / "raft.rs").exists(), "raft"
-    assert (new / "src" / "raft.rs").exists(), "raft"
+    assert (origin / "src" / "raft" / "mod.rs").exists(), "raft"
+    assert (new / "src" / "raft" / "mod.rs").exists(), "raft"
     assert (new / "src" / "lib.rs").exists()
     origin_lib = (origin / "src" / "lib.rs").read_text()
     new_lib = (new / "src" / "lib.rs").read_text()
@@ -1261,12 +1261,12 @@ def test_medulla_persistence_object_store_backend_split_is_within_budget() -> No
     assert (new / "src" / "cluster_hierarchy_store.rs").exists(), "cluster_hierarchy_store"
     assert not (origin / "src" / "cold_offload.rs").exists(), "cold_offload"
     assert (new / "src" / "cold_offload.rs").exists(), "cold_offload"
-    assert not (origin / "src" / "cost.rs").exists(), "cost"
-    assert (new / "src" / "cost.rs").exists(), "cost"
+    assert not (origin / "src" / "cost" / "mod.rs").exists(), "cost"
+    assert (new / "src" / "cost" / "mod.rs").exists(), "cost"
     assert not (origin / "src" / "node_info_store.rs").exists(), "node_info_store"
     assert (new / "src" / "node_info_store.rs").exists(), "node_info_store"
-    assert not (origin / "src" / "object_store_backend.rs").exists(), "object_store_backend"
-    assert (new / "src" / "object_store_backend.rs").exists(), "object_store_backend"
+    assert not (origin / "src" / "object_store_backend" / "mod.rs").exists(), "object_store_backend"
+    assert (new / "src" / "object_store_backend" / "mod.rs").exists(), "object_store_backend"
     assert not (origin / "src" / "read_through.rs").exists(), "read_through"
     assert (new / "src" / "read_through.rs").exists(), "read_through"
     assert not (origin / "src" / "tenant_catalog.rs").exists(), "tenant_catalog"
@@ -1307,11 +1307,18 @@ def test_medulla_persistence_object_store_backend_split_is_within_budget() -> No
 
 
 def test_medulla_federation_federation_split_is_within_budget() -> None:
-    """The medulla-federation split: moved partition in medulla-federation-federation (6782 lines incl. its lib.rs, within the 15,000-line budget); origin keeps 13430 lines, honestly recorded and not asserted. Hard cutover, no re-exports."""
+    """The medulla-federation split: moved partition in medulla-federation-federation (7457 lines incl. its lib.rs, within the 15,000-line budget); origin keeps 12907 lines, honestly recorded and not asserted. Hard cutover, no re-exports.
+
+    MEDULLA-CONTRACT-R076.3 row-17 upward-ref resolution: budget, cache, session,
+    snapshot, stats and trace moved down into the new crate (the moved partition and
+    its inline tests reference them; the origin depends on the new crate, so the edge
+    only runs downward); federation_tests and federation_registry_tests moved back up
+    (they harness the origin-side FederatedExec, which cannot move down).
+    """
     new = REPO / "crates" / "medulla-federation-federation"
     origin = REPO / "crates" / "medulla-federation"
     new_lines = _rust_lines("medulla-federation-federation")
-    assert 0 < new_lines <= 15_000, f"medulla-federation-federation holds 6782 lines"
+    assert 0 < new_lines <= 15_000, f"medulla-federation-federation holds 7457 lines"
     manifest = (new / "Cargo.toml").read_text()
     assert 'name = "medulla-federation-federation"' in manifest
     joined_deps = set(tomllib.loads(manifest)["dependencies"])
@@ -1322,14 +1329,14 @@ def test_medulla_federation_federation_split_is_within_budget() -> None:
     assert (new / "src" / "clickhouse_foreign.rs").exists(), "clickhouse_foreign"
     assert not (origin / "src" / "federation.rs").exists(), "federation"
     assert (new / "src" / "federation.rs").exists(), "federation"
-    assert not (origin / "src" / "federation_registry_tests.rs").exists(), "federation_registry_tests"
-    assert (new / "src" / "federation_registry_tests.rs").exists(), "federation_registry_tests"
+    assert (origin / "src" / "federation_registry_tests.rs").exists(), "federation_registry_tests"
+    assert not (new / "src" / "federation_registry_tests.rs").exists(), "federation_registry_tests"
     assert not (origin / "src" / "federation_sql_tests.rs").exists(), "federation_sql_tests"
     assert (new / "src" / "federation_sql_tests.rs").exists(), "federation_sql_tests"
     assert not (origin / "src" / "federation_ssrf.rs").exists(), "federation_ssrf"
     assert (new / "src" / "federation_ssrf.rs").exists(), "federation_ssrf"
-    assert not (origin / "src" / "federation_tests.rs").exists(), "federation_tests"
-    assert (new / "src" / "federation_tests.rs").exists(), "federation_tests"
+    assert (origin / "src" / "federation_tests.rs").exists(), "federation_tests"
+    assert not (new / "src" / "federation_tests.rs").exists(), "federation_tests"
     assert not (origin / "src" / "federation_trino.rs").exists(), "federation_trino"
     assert (new / "src" / "federation_trino.rs").exists(), "federation_trino"
     assert not (origin / "src" / "sqlite_foreign.rs").exists(), "sqlite_foreign"
@@ -1338,8 +1345,8 @@ def test_medulla_federation_federation_split_is_within_budget() -> None:
     assert (new / "src" / "test_guard.rs").exists(), "test_guard"
     assert not (origin / "src" / "warehouse_foreign.rs").exists(), "warehouse_foreign"
     assert (new / "src" / "warehouse_foreign.rs").exists(), "warehouse_foreign"
-    assert (origin / "src" / "federation_opt.rs").exists(), "federation_opt"
-    assert (new / "src" / "federation_opt.rs").exists(), "federation_opt"
+    assert (origin / "src" / "federation_opt" / "mod.rs").exists(), "federation_opt"
+    assert (new / "src" / "federation_opt" / "mod.rs").exists(), "federation_opt"
     assert (new / "src" / "lib.rs").exists()
     origin_lib = (origin / "src" / "lib.rs").read_text()
     new_lib = (new / "src" / "lib.rs").read_text()
@@ -1347,14 +1354,14 @@ def test_medulla_federation_federation_split_is_within_budget() -> None:
     assert "mod clickhouse_foreign;" in new_lib, "clickhouse_foreign"
     assert "mod federation;" not in origin_lib, "federation"
     assert "mod federation;" in new_lib, "federation"
-    assert "mod federation_registry_tests;" not in origin_lib, "federation_registry_tests"
-    assert "mod federation_registry_tests;" in new_lib, "federation_registry_tests"
+    assert "mod federation_registry_tests;" in origin_lib, "federation_registry_tests"
+    assert "mod federation_registry_tests;" not in new_lib, "federation_registry_tests"
     assert "mod federation_sql_tests;" not in origin_lib, "federation_sql_tests"
     assert "mod federation_sql_tests;" in new_lib, "federation_sql_tests"
     assert "mod federation_ssrf;" not in origin_lib, "federation_ssrf"
     assert "mod federation_ssrf;" in new_lib, "federation_ssrf"
-    assert "mod federation_tests;" not in origin_lib, "federation_tests"
-    assert "mod federation_tests;" in new_lib, "federation_tests"
+    assert "mod federation_tests;" in origin_lib, "federation_tests"
+    assert "mod federation_tests;" not in new_lib, "federation_tests"
     assert "mod federation_trino;" not in origin_lib, "federation_trino"
     assert "mod federation_trino;" in new_lib, "federation_trino"
     assert "mod sqlite_foreign;" not in origin_lib, "sqlite_foreign"
@@ -1367,7 +1374,12 @@ def test_medulla_federation_federation_split_is_within_budget() -> None:
     assert "mod federation_opt;" in new_lib, "federation_opt"
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
     assert "medulla-federation-federation" in origin_manifest["dependencies"]
+    assert "medulla-federation-federation/federation" in origin_manifest["features"]["federation"]
     assert "medulla-federation-federation/federation-sql" in origin_manifest["features"]["federation-sql"]
+    # the moved-back proofs harness medulla_federation_federation::test_guard,
+    # which the new crate only exposes with test-support (the `test` cfg is
+    # not cross-crate), so the origin's dev-deps must request it.
+    assert origin_manifest["dev-dependencies"]["medulla-federation-federation"]["features"] == ["test-support"]
 
 
 def test_medulla_server_api_knob_config_split_is_within_budget() -> None:

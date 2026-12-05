@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use medulla_federation_federation::federation_opt::capability::{FullFetch, SourceCapabilities};
-use super::stats::SourceStats;
-use super::trace::EstimateProvenance;
+use medulla_federation_federation::federation_opt::stats::SourceStats;
+use medulla_federation_federation::federation_opt::trace::EstimateProvenance;
 
 /// One round trip is costed as this many rows moved.
 const REQUEST_COST_ROWS: f64 = 500.0;
@@ -55,11 +55,11 @@ pub(crate) fn choose_join(inputs: &JoinInputs<'_>) -> (JoinStrategy, EstimatePro
 
 fn refusal(inputs: &JoinInputs<'_>) -> String {
     if inputs.keys > inputs.max_bind_keys {
-        return super::budget::refusal("bind_keys", inputs.max_bind_keys);
+        return medulla_federation_federation::federation_opt::budget::refusal("bind_keys", inputs.max_bind_keys);
     }
     format!(
         "{}: some local ids cannot be expressed as keys of this source",
-        super::budget::REQUIRES_KEYS
+        medulla_federation_federation::federation_opt::budget::REQUIRES_KEYS
     )
 }
 

@@ -52,7 +52,7 @@ lake = ["dep:ureq", "server"]
 sparql-service = ["dep:ureq", "federation", "oidc", "server"]
 federation-search = ["dep:ureq", "federation", "server"]
 oidc = ["dep:ureq"]
-federation = ["medulla-exec/federation", "medulla-uql/federation", "medulla-types/federation", "medulla-query-types/federation", "medulla-protocol-types/federation", "dep:ureq", "server"]
+federation = ["medulla-exec/federation", "medulla-uql/federation", "medulla-types/federation", "medulla-query-types/federation", "medulla-protocol-types/federation", "dep:ureq", "server", "medulla-federation-federation/federation"]
 test-support = ["medulla-exec/test-support", "medulla-protocol-types/test-support", "medulla-types/test-support", "medulla-query-types/test-support"]
 federation-sql = ["federation", "dep:sqlx", "dep:futures-util", "dep:sqlparser", "dep:url", "server", "medulla-federation-federation/federation-sql"]
 text = ["medulla-exec/text", "medulla-types/text", "medulla-query-types/text", "medulla-uql/text"]
@@ -62,6 +62,11 @@ medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-query-types = { path = "../medulla-query-types", features = ["test-support"] }
 medulla-exec = { path = "../medulla-exec", features = ["test-support"] }
+# MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): federation_tests and
+# federation_registry_tests moved back to this crate and harness
+# medulla_federation_federation::test_guard, which the crate only exposes with
+# its test-support feature (the `test` cfg is not cross-crate).
+medulla-federation-federation = { path = "../medulla-federation-federation", features = ["test-support"] }
 
 [[bench]]
 name = "spark_submission_id"

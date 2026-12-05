@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use medulla_query_types::wire::ForeignSourceSpec;
 
-use super::budget::{
+use medulla_federation_federation::federation_opt::budget::{
     quota_refusal, unavailable, BUDGET_EXCEEDED, REPLICA_LAG_EXCEEDED, REQUIRES_KEYS,
     RESULT_INCOMPLETE, SNAPSHOT_UNAVAILABLE, SOURCE_QUOTA_EXCEEDED, SOURCE_WRITE_FORBIDDEN,
 };
@@ -18,11 +18,12 @@ use super::http::PAGE_SIZE;
 use super::limiter;
 use super::plan_evolution::{self, KeptPlan, ReplayInput, ReplayMeasure};
 use super::remote::RemoteFetch;
-use super::session::FederationSession;
-use super::snapshot::{Consistency, SnapshotHandle};
+use medulla_federation_federation::federation_opt::session::FederationSession;
+use medulla_federation_federation::federation_opt::snapshot::{Consistency, SnapshotHandle};
 use super::strategy::{choose_join, BatchSizer, JoinInputs, JoinStrategy};
-use super::trace::{FetchStrategy, FragmentTrace};
-use super::{fuse_foreign, stats};
+use medulla_federation_federation::federation_opt::trace::{FetchStrategy, FragmentTrace};
+use super::fuse_foreign;
+use medulla_federation_federation::federation_opt::stats;
 use medulla_federation_federation::federation::ForeignSourceRegistry;
 use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
 use medulla_catalog_source_types::metadata_acceleration::SnapshotSemantics;
@@ -330,7 +331,7 @@ impl<'r, 's> Fragment<'r, 's> {
             FragmentTrace::new(self.remote.label(), strategy, FragmentExecutionMode::Live);
         trace.snapshot = self.snapshot.clone();
         trace.consistency = self.consistency;
-        trace.read_at_ms = super::cache::now_ms();
+        trace.read_at_ms = medulla_federation_federation::federation_opt::cache::now_ms();
         trace
     }
 
@@ -698,7 +699,7 @@ fn fetch_one(
                     None => true,
                     Some(policy) => match medulla_federation_federation::federation_opt::accel::copy_route(
                         policy,
-                        super::cache::now_ms(),
+                        medulla_federation_federation::federation_opt::cache::now_ms(),
                         rows.len(),
                         session.copy_knobs(),
                     ) {
@@ -830,7 +831,7 @@ mod cache_tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::federation_opt::cache::{now_ms, FragmentCacheScope, SourceWatermark};
+    use medulla_federation_federation::federation_opt::cache::{now_ms, FragmentCacheScope, SourceWatermark};
     use crate::federation_opt::remote::Identity;
 
     struct Counted {

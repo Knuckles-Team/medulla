@@ -25,8 +25,8 @@ use sha2::{Digest, Sha256};
 
 use medulla_query_types::wire::ForeignSourceSpec;
 
-use super::cache::FragmentCacheScope;
-use super::trace::{FetchStrategy, FragmentTrace};
+use medulla_federation_federation::federation_opt::cache::FragmentCacheScope;
+use medulla_federation_federation::federation_opt::trace::{FetchStrategy, FragmentTrace};
 
 pub use super::run::replay_fragment;
 
@@ -1121,7 +1121,7 @@ mod tests {
                 .map(|name| {
                     (
                         name.to_string(),
-                        super::super::cache::SourceWatermark {
+                        medulla_federation_federation::federation_opt::cache::SourceWatermark {
                             watermark: "w1".into(),
                             valid_through_ms: u64::MAX,
                             entry_ttl_ms: None,

@@ -27,7 +27,9 @@ impl Default for CopyKnobs {
 
 /// Why a stored replica does not answer the fragment.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum LiveReason {
+// MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): widened for cross-crate
+// use from medulla-federation's run::dispatch.
+pub enum LiveReason {
     /// The policy resolved `Live` (no watermark, an unparsable one, an expired one, no predicate
     /// or no copy capability).
     Policy,
@@ -39,7 +41,9 @@ pub(super) enum LiveReason {
 /// Whether a replica of `replica_rows` rows may answer a fragment of a source registered under
 /// `policy` at `now_ms`. `valid_through_ms` is the policy's watermark plus the watermark ttl; a
 /// watermark that is not RFC 3339 gives `Live`.
-pub(super) fn copy_route(
+// MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): widened for cross-crate
+// use from medulla-federation's run::dispatch.
+pub fn copy_route(
     policy: &AccelerationPolicy,
     now_ms: u64,
     replica_rows: usize,

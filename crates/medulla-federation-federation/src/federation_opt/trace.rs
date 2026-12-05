@@ -156,7 +156,9 @@ impl FragmentTrace {
 
 /// Drop a registry name from the optimizer's trusted `<kind>[:name]#<8 hex>` label.
 /// Fail closed for malformed labels rather than echoing arbitrary caller text.
-pub(crate) fn redacted_label(label: &str) -> String {
+// MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): widened for
+// cross-crate use from medulla-federation.
+pub fn redacted_label(label: &str) -> String {
     let Some((prefix, digest)) = label.rsplit_once('#') else {
         return "source#unknown".into();
     };
@@ -183,7 +185,7 @@ pub(crate) fn redacted_label(label: &str) -> String {
 }
 
 /// `live` or `copy`, as printed per fragment.
-pub(crate) const fn mode_word(mode: FragmentExecutionMode) -> &'static str {
+pub const fn mode_word(mode: FragmentExecutionMode) -> &'static str {
     match mode {
         FragmentExecutionMode::Live => "live",
         FragmentExecutionMode::Copy => "copy",

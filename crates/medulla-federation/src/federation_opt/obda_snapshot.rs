@@ -7,8 +7,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use super::session::FederationSession;
-use super::stats::fingerprint;
+use medulla_federation_federation::federation_opt::session::FederationSession;
+use medulla_federation_federation::federation_opt::stats::fingerprint;
 
 /// The reader of one OBDA request: its session and the lock that serializes snapshot opening.
 pub struct ObdaSnapshotReader {
@@ -52,7 +52,7 @@ impl ObdaSnapshotReader {
         if medulla_exec::sql_text::SqlDialect::from_dsn(dsn)
             == Some(medulla_exec::sql_text::SqlDialect::Postgres)
         {
-            use super::snapshot::{SnapshotConn, SnapshotHandle};
+            use medulla_federation_federation::federation_opt::snapshot::{SnapshotConn, SnapshotHandle};
             use {
                 medulla_catalog_source_types::metadata_acceleration::SnapshotIsolation,
                 medulla_catalog_source_types::metadata_acceleration::SnapshotSemantics,
