@@ -46,10 +46,13 @@ impl IsolationLayer {
         }
         #[cfg(not(feature = "security"))]
         {
-            // The stewarded-read helpers exist only in the security build; naming them here
-            // would leave their generic bounds uninferred. The parameters are consumed so
-            // the signature's own names stay used.
-            let _ = (agent_id, node_id, stored, shape, assignments);
+            let _ = (
+                agent_id,
+                node_id,
+                stored,
+                shape,
+                assignments,
+            );
             true
         }
     }

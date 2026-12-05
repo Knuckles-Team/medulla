@@ -48,6 +48,10 @@ env:
   # Registry and git fetches retry dropped connections (curl [55] SSL_read
   # resets from crates.io failed a feature-build leg) instead of cargo's 3.
   CARGO_NET_RETRY: "10"
+  # A crates.io download that stalls gets two minutes, not cargo's 30 s, and the sparse index
+  # fetches only the crates a lockfile names (two runs in a row failed on 30 s timeouts).
+  CARGO_HTTP_TIMEOUT: "120"
+  CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
   RUST_BACKTRACE: 1
   PYTHONDONTWRITEBYTECODE: "1"
   # Hosted runners have 4 vCPU / 16 GB. About 80% of a cold facade build is
@@ -258,6 +262,19 @@ jobs:
           persist-credentials: false
           # The workspace PR selector must resolve the published base.
           fetch-depth: ${{ github.job != 'gates-crates' && 1 || 0 }}
+      # Every job that resolves crates restores the cargo registry and git caches first, keyed on
+      # the lockfile, so a download timeout on the runner network cannot fail the job.
+      - &ci-cargo-registry
+        name: Restore the cargo registry and git caches
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-registry-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            cargo-registry-${{ runner.os }}-
 
       # actions/setup-python downloads a prebuilt CPython that requires AVX2;
       # on the homelab self-hosted runners (no AVX2) it fails fast with
@@ -343,6 +360,7 @@ jobs:
     runs-on: *medulla-native-validation-runner
     steps:
       - *medulla-gates-checkout
+      - *ci-cargo-registry
       - &medulla-native-validation-setup
         uses: ./.github/actions/native-validation-setup
       - *medulla-gates-cache
@@ -362,6 +380,7 @@ jobs:
     runs-on: *medulla-native-validation-runner
     steps:
       - *medulla-gates-checkout
+      - *ci-cargo-registry
       - *medulla-native-validation-setup
       - *medulla-gates-cache
 
@@ -572,6 +591,7 @@ jobs:
     runs-on: *medulla-native-validation-runner
     steps:
       - *medulla-gates-checkout
+      - *ci-cargo-registry
 
       - *medulla-native-validation-setup
       # A cold target took 41m13s before tests in run 38486393509.
@@ -615,6 +635,7 @@ jobs:
     runs-on: *medulla-native-validation-runner
     steps:
       - *medulla-gates-checkout
+      - *ci-cargo-registry
       - *medulla-native-validation-setup
       - *medulla-gates-cache
 
@@ -639,6 +660,7 @@ jobs:
     runs-on: *medulla-native-validation-runner
     steps:
       - *medulla-gates-checkout
+      - *ci-cargo-registry
       - *medulla-native-validation-setup
       - *medulla-gates-cache-workspace
       - name: Test (ontology composition)
@@ -659,6 +681,7 @@ jobs:
     if: *medulla-main-only
     steps:
       - *medulla-gates-checkout
+      - *ci-cargo-registry
 
       # Unconditionally hosted (never self-hosted), so this keeps
       # actions/setup-python rather than the *medulla-gates-python uv alias.
@@ -715,6 +738,7 @@ jobs:
     runs-on: *medulla-native-validation-runner
     steps: &medulla-native-crate-steps
       - *medulla-gates-checkout
+      - *ci-cargo-registry
 
       # The main-only all-features sweep (~140 crates) fills the hosted
       # runner's 14 GB disk ("No space left on device" on 3.1.0's main run).
@@ -1182,6 +1206,7 @@ jobs:
         shell: bash
     steps:
       - *medulla-gates-checkout
+      - *ci-cargo-registry
       - *medulla-gates-toolchain
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
@@ -1337,6 +1362,7 @@ jobs:
           - { name: 'crate-medulla-h-jobs-jobs', flags: '-p medulla-h-jobs --no-default-features --features jobs' }
     steps:
       - *medulla-gates-checkout
+      - *ci-cargo-registry
       - *medulla-gates-toolchain
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
@@ -1356,6 +1382,7 @@ jobs:
     continue-on-error: true
     steps:
       - *medulla-gates-checkout
+      - *ci-cargo-registry
       - *medulla-gates-toolchain
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
@@ -1387,6 +1414,7 @@ jobs:
     continue-on-error: true
     steps:
       - *medulla-gates-checkout
+      - *ci-cargo-registry
       - *medulla-gates-toolchain
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
@@ -1414,6 +1442,7 @@ jobs:
       labels: [self-hosted, medulla-warm]
     steps:
       - *medulla-gates-checkout
+      - *ci-cargo-registry
       - *medulla-gates-toolchain
       - uses: ./.github/actions/cgroup-build-jobs
       - name: Predictor plan, recall and memory (R042.8)
@@ -1519,6 +1548,7 @@ jobs:
       MEDULLA_WHEEL_MANYLINUX: "2_28"
     steps:
       - *medulla-gates-checkout
+      - *ci-cargo-registry
       # Unconditionally hosted (never self-hosted), so this keeps
       # actions/setup-python rather than the *medulla-gates-python uv alias.
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -1732,6 +1762,7 @@ jobs:
           fi
           df -h "$root" | tail -1
       - *ci-xtask-cache
+      - *ci-cargo-registry
       - *medulla-gates-python
       - name: Scope the diff (changed files, docs-only, affected crates)
         id: scope
@@ -1816,6 +1847,7 @@ jobs:
         run: echo "STAGE_T0=$(date +%s)" >> "$GITHUB_ENV"
       - *ci-warm-root
       - *ci-xtask-cache
+      - *ci-cargo-registry
       - *medulla-gates-python
       - *ci-gates-scope
       # Spec-only means the shared classifier says spec and no workspace package
@@ -1960,6 +1992,7 @@ jobs:
       - *ci-stage-start
       - *ci-warm-root
       - *ci-xtask-cache
+      - *ci-cargo-registry
       - *medulla-gates-python
       - name: Rust toolchain
         if: runner.environment != 'self-hosted'
@@ -2009,6 +2042,7 @@ jobs:
       - *ci-stage-start
       - *ci-warm-root
       - *ci-xtask-cache
+      - *ci-cargo-registry
       - *medulla-gates-python
       - name: Rust toolchain
         if: runner.environment != 'self-hosted'
@@ -2030,8 +2064,20 @@ jobs:
         run: |
           set -euo pipefail
           if command -v pg_dump >/dev/null 2>&1 && command -v pg_restore >/dev/null 2>&1; then exit 0; fi
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends postgresql-client
+          # The runners grant no root: fetch the pinned client packages and unpack them into
+          # the job's temp directory, then put thin launchers on PATH.
+          version=16
+          root="${RUNNER_TEMP}/pgclient"
+          mkdir -p "${root}/debs" "${root}/bin"
+          (cd "${root}/debs" && apt-get download "postgresql-client-${version}" libpq5)
+          for deb in "${root}"/debs/*.deb; do dpkg -x "${deb}" "${root}/root"; done
+          real="${root}/root/usr/lib/postgresql/${version}/bin"
+          for tool in pg_dump pg_restore; do
+            printf '#!/bin/sh\nLD_LIBRARY_PATH="%s${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" exec "%s/%s" "$@"\n' \
+              "${root}/root/usr/lib/x86_64-linux-gnu" "${real}" "${tool}" > "${root}/bin/${tool}"
+            chmod +x "${root}/bin/${tool}"
+          done
+          echo "${root}/bin" >> "${GITHUB_PATH}"
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         if: runner.environment != 'self-hosted'
         with:

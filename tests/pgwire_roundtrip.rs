@@ -4361,8 +4361,9 @@ async fn compat_matrix_entries_replay_over_pgwire() {
 
     const STATEMENTS: &str = include_str!("fixtures/sql_compat/statements.json");
     /// The forms of catalog-wide DDL (`kg:admin`): the replay runs them as an administrator.
-    const ADMIN_FORMS: [&str; 11] = [
+    const ADMIN_FORMS: [&str; 12] = [
         "create_view",
+        "create_continuous_aggregate",
         "drop_view",
         "create_extension",
         "drop_extension",

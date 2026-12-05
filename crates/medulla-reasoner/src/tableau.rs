@@ -63,15 +63,18 @@ use crate::owl::{disjoint, iri, parse_rdf_list, parse_rdf_list_mapped, term_key,
 
 mod abox;
 mod absorption;
+mod decision_cache;
+mod module;
 mod search;
 mod store;
 mod terminology;
-use abox::classify_instances_for;
+use abox::{classify_instances_for, classify_with_consistency};
 pub use abox::{
     abox_consistency_within, check_pack_ontology, inconsistency_witness_within,
     is_consistent_within, BoundedCheckRefusal,
 };
 use absorption::{build_tbox, deterministic_consequences, Tbox};
+pub use decision_cache::set_decision_cache_capacity;
 pub use terminology::reason_dl_terminology;
 
 // ── OWL / RDF(S) vocabulary IRIs used by the DL parser ───────────────────────
@@ -1348,9 +1351,12 @@ pub fn is_consistent(ont: &DlOntology) -> bool {
 /// canonical `<iri>` form (`owl:Thing`/`owl:Nothing` fold to `⊤`/`⊥`, so
 /// `is_subsumed(_, A, owl:Nothing)` is the unsatisfiability test for `A`).
 pub fn is_subsumed(ont: &DlOntology, sub: &str, sup: &str) -> bool {
+    // Over the locality module of the two classes: it entails exactly what the whole
+    // TBox entails over them ([`module`]).
+    let module = module::ModuleIndex::build(ont).module([sub, sup]);
     let sub_c = named_concept(sub);
     let neg_sup = named_concept(sup).negate();
-    !concept_sat(ont, vec![sub_c, neg_sup])
+    !concept_sat(&module.tbox, vec![sub_c, neg_sup])
 }
 
 /// **Instance checking** (CONCEPT:MEDULLA-KG.ontology.concept-2): is individual `ind` a member of `class`?
@@ -1368,23 +1374,40 @@ pub fn is_instance(ont: &DlOntology, ind: &str, class: &str) -> bool {
 /// A ⊑ B }` for every named class `A` (reflexive, includes `owl:Thing`, and
 /// `owl:Nothing` for an unsatisfiable class). O(n²) subsumption tests over the signature.
 pub fn classify_dl(ont: &DlOntology) -> BTreeMap<String, BTreeSet<String>> {
-    let classes: Vec<String> = ont.classes.iter().cloned().collect();
+    classify_among(ont, &ont.classes)
+}
+
+/// The subsumers of each class in `classes` among `classes` (reflexive, with `owl:Thing`
+/// and, for an unsatisfiable class, `owl:Nothing` and every class).
+///
+/// Each class is classified over its own locality module, computed once: the module
+/// decides the class's satisfiability, and a satisfiable class has every subsumer inside
+/// the module's signature ([`module`]), so only those candidates are tested, on the
+/// module rather than on the whole TBox.
+fn classify_among(
+    ont: &DlOntology,
+    classes: &BTreeSet<String>,
+) -> BTreeMap<String, BTreeSet<String>> {
+    let index = module::ModuleIndex::build(ont);
     let thing = iri(OWL_THING);
     let nothing = iri(OWL_NOTHING);
-    let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for a in &classes {
-        let mut subs = BTreeSet::new();
-        subs.insert(a.clone());
-        subs.insert(thing.clone());
-        // Unsatisfiable class ⊑ everything (report ⊥ membership explicitly).
-        if is_subsumed(ont, a, &nothing) {
+    let mut out = BTreeMap::new();
+    for a in classes {
+        let module = index.module([a.as_str()]);
+        let a_concept = named_concept(a);
+        let mut subs = BTreeSet::from([a.clone(), thing.clone()]);
+        if !concept_sat(&module.tbox, vec![a_concept.clone()]) {
             subs.insert(nothing.clone());
-            for b in &classes {
-                subs.insert(b.clone());
-            }
+            subs.extend(classes.iter().cloned());
         } else {
-            for b in &classes {
-                if a != b && is_subsumed(ont, a, b) {
+            for b in classes {
+                if a != b
+                    && module.uses(b)
+                    && !concept_sat(
+                        &module.tbox,
+                        vec![a_concept.clone(), named_concept(b).negate()],
+                    )
+                {
                     subs.insert(b.clone());
                 }
             }
@@ -1449,27 +1472,7 @@ fn tableau_instance_targets(ont: &DlOntology) -> BTreeSet<String> {
 }
 
 fn classify_relevant_dl(ont: &DlOntology) -> BTreeMap<String, BTreeSet<String>> {
-    let relevant = tableau_relevant_classes(ont);
-    let thing = iri(OWL_THING);
-    let nothing = iri(OWL_NOTHING);
-    let mut out = BTreeMap::new();
-    for sub in &relevant {
-        let mut supers = BTreeSet::new();
-        for sup in &relevant {
-            if is_subsumed(ont, sub, sup) {
-                supers.insert(sup.clone());
-            }
-        }
-        supers.insert(sub.clone());
-        supers.insert(thing.clone());
-        if is_subsumed(ont, sub, &nothing) {
-            supers.insert(nothing.clone());
-        }
-        if !supers.is_empty() {
-            out.insert(sub.clone(), supers);
-        }
-    }
-    out
+    classify_among(ont, &tableau_relevant_classes(ont))
 }
 
 // ── The engine picker: EL⁺/RL fast path vs. tableau ──────────────────────────
@@ -1554,8 +1557,8 @@ fn reason_hybrid_ontology(triples: &[Triple], ontology: DlOntology) -> DlReasoni
     let mut subsumers = rl.subsumers;
     merge_relevant_dl_subsumers(&mut subsumers, classify_relevant_dl(&ontology));
     let targets = tableau_instance_targets(&ontology);
-    let instances = classify_instances_for(&ontology, &targets);
-    let consistent = rl.consistent && is_consistent(&ontology);
+    let (instances, tableau_consistent) = classify_with_consistency(&ontology, &targets);
+    let consistent = rl.consistent && tableau_consistent;
     DlReasoningResult {
         engine: DlEngine::Hybrid,
         subsumers,

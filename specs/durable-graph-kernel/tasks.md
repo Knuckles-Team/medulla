@@ -96,6 +96,7 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T089 MEDULLA-DURABLE-KERNEL-R063.1 Schema-version fields exist and mismatches are refused, not lifted
 - [ ] T090 MEDULLA-DURABLE-KERNEL-R063.2 A version-2 graph metadata row is lifted to the current representation on read
 - [x] T091 MEDULLA-DURABLE-KERNEL-R064 Compiled shape memoization is benchmarked against parsing per write
+- [ ] T338 [US1] MEDULLA-DURABLE-KERNEL-R064.1 A SHACL-SPARQL constraint costs the triples its pattern reaches
 - [ ] T092 [US1] MEDULLA-DURABLE-KERNEL-R065.1 The transaction coordinator lane is disjoint from graph lanes
 - [ ] T093 [US1] MEDULLA-DURABLE-KERNEL-R066 Published contract metadata matches BlobRef/BlobUnref idempotent behavior
 - [ ] T094 [US5] MEDULLA-DURABLE-KERNEL-R067 Trace capture isolates each test's events from concurrent noise

@@ -655,9 +655,19 @@ fn rls_schema() -> TableSchema {
 /// already-cached [`TableStore`] handle).
 fn open_acl(tenant_scope: &str, persist_dir: &Path) -> Result<TableStore, String> {
     let store = sql_tables::tenant_acl_table_store(tenant_scope, persist_dir)?;
-    store.create_table(&owners_schema(), true)?;
-    store.create_table(&grants_schema(), true)?;
-    store.create_table(&rls_schema(), true)?;
+    // Only a missing catalog table is created: a create, even an `IF NOT EXISTS` one that finds
+    // the table, is a committed write that advances the catalog's projection version, so
+    // creating on every open made each read move the key of the shared read projection and
+    // no two reads ever shared one (MEDULLA-ENGINE-PARITY-R008.2).
+    let present = store.list_tables()?;
+    for schema in [owners_schema(), grants_schema(), rls_schema()] {
+        if !present
+            .iter()
+            .any(|name| name.eq_ignore_ascii_case(&schema.name))
+        {
+            store.create_table(&schema, true)?;
+        }
+    }
     Ok(store)
 }
 
