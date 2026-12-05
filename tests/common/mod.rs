@@ -85,6 +85,10 @@ fn configure_authority_once() {
     std::env::set_var("MEDULLA_AUDIENCE", TEST_AUDIENCE);
     std::env::set_var("MEDULLA_TENANT", TEST_TENANT);
     std::env::set_var("MEDULLA_POLICY_VERSION", TEST_POLICY_VERSION);
+    // The one text embedder and reranker every module of this binary shares, bound here once so
+    // no module configures them for the others.
+    std::env::set_var("MEDULLA_UQL_TEXT_EMBEDDER", "hash");
+    std::env::set_var("MEDULLA_RETRIEVAL_RERANKER_MODEL", "builtin:lexical-overlap");
     std::env::set_var("MEDULLA_SECURITY_STATE_DIR", security_state_dir());
     // Scoped signer registry (NE-065). The legacy flat `{"signer":"key"}` shape
     // still parses, but grants NO roles and NO System -- deliberately fail-closed,

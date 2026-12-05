@@ -39,11 +39,7 @@ fn state() -> Arc<RwLock<ServerState>> {
     // process: the deterministic lexical-overlap reranker and the hash embedder.
     static CONFIG: std::sync::Once = std::sync::Once::new();
     CONFIG.call_once(|| {
-        std::env::set_var(
-            "MEDULLA_RETRIEVAL_RERANKER_MODEL",
-            "builtin:lexical-overlap",
-        );
-        std::env::set_var("MEDULLA_UQL_TEXT_EMBEDDER", "hash");
+        common::configure_authority();
     });
     let (persist_dir, persistence) = common::tempdir_persistence();
     test_support::state_with(

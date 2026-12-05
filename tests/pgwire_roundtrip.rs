@@ -160,7 +160,7 @@ async fn spawn_listener_mode(
 /// other test in this binary depends on the embedder being unbound.
 fn provision_text_embedder_once() {
     static TEXT_EMBEDDER_ENV: std::sync::Once = std::sync::Once::new();
-    TEXT_EMBEDDER_ENV.call_once(|| std::env::set_var("MEDULLA_UQL_TEXT_EMBEDDER", "hash"));
+    TEXT_EMBEDDER_ENV.call_once(common::configure_authority);
 }
 
 /// Like [`spawn_listener`], but hands back the listener task's `JoinHandle` too. A
