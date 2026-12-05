@@ -22,8 +22,9 @@ use medulla_server_graph::{
     dispatch::policy_evolution::handle_policy_evolution,
     dispatch::policy_evolution::PolicyEvolutionTarget,
 };
-use medulla_server_router_arms::dispatch::request_boundary::{dispatch_boxed, DispatchAuthority};
+use medulla_server_router_arms_request_boundary::dispatch::request_boundary::{dispatch_boxed, DispatchAuthority};
 use medulla_server_router_arms::dispatch::router::*;
+use medulla_server_router_arms_request_boundary::dispatch::router::{bookmark_binding, git_export_pack, graph_source, import_git_history, memory_change, read_tree, revert_changeset, set_path_grant, share, source_ingest, submit_changeset};
 use std::sync::OnceLock;
 
 mod control_plane;
@@ -54,11 +55,11 @@ use identity_access::dispatch_identity_and_access_methods;
 use medulla_server_router_arms::dispatch::router::channels::dispatch_channel_methods;
 use medulla_server_router_arms::dispatch::router::incident::dispatch_incident_methods;
 use medulla_server_router_arms::dispatch::router::quality::dispatch_quality_methods;
-use medulla_server_router_arms::dispatch::router::resource_cost::dispatch_resource_cost_methods;
+use medulla_server_router_arms_request_boundary::dispatch::router::resource_cost::dispatch_resource_cost_methods;
 use medulla_server_router_arms::dispatch::router::sdlc::dispatch_sdlc_methods;
 use medulla_server_router_arms::dispatch::router::service_control::dispatch_service_control_methods;
-use medulla_server_router_arms::dispatch::router::source_ingest::dispatch_source_ingest_methods;
-use medulla_server_router_arms::dispatch::router::telemetry::dispatch_telemetry_methods;
+use medulla_server_router_arms_request_boundary::dispatch::router::source_ingest::dispatch_source_ingest_methods;
+use medulla_server_router_arms_request_boundary::dispatch::router::telemetry::dispatch_telemetry_methods;
 
 /// The one guarded arm: a SPARQL-over-HTTP UPDATE arrives as an
 /// `ApplyMutation` whose event type is the SPARQL-HTTP update marker. Any

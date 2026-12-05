@@ -14,8 +14,8 @@ pub struct SubmitSymbolEditFields {
 
 #[cfg(all(feature = "redb", feature = "blob"))]
 mod served {
-    use super::super::read_tree::RegistryTree;
-    use super::super::submit_changeset::{submit_changeset_with, SubmitChangesetFields};
+    use medulla_server_router_arms_request_boundary::dispatch::router::read_tree::RegistryTree;
+    use medulla_server_router_arms_request_boundary::dispatch::router::submit_changeset::{submit_changeset_with, SubmitChangesetFields};
     use super::*;
     use medulla_h_graph::graph_ops::branch as ops;
     use medulla_h_ingest::source_changeset::ChunkStoreBlobs;

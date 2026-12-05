@@ -514,9 +514,9 @@ mod served {
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub use served::handle_submit_changeset;
 #[cfg(all(feature = "redb", feature = "blob"))]
-pub(in crate::dispatch::router) use served::submit_changeset_with;
+pub use served::submit_changeset_with;
 #[cfg(all(feature = "redb", feature = "blob"))]
-pub(in crate::dispatch::router) use served::{append_changeset, ChangesetAppend};
+pub use served::{append_changeset, ChangesetAppend};
 
 /// `SubmitChangeset` needs the `redb` registry owner file and the blob store.
 #[cfg(not(all(feature = "redb", feature = "blob")))]

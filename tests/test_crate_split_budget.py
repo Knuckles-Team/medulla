@@ -1034,3 +1034,44 @@ def test_medulla_h_decide_stat_tests_execution_answer_tests_split_is_within_budg
     assert "medulla-h-decide-stat-tests-execution-answer-tests/redb" in origin_manifest["features"]["redb"]
     assert "medulla-h-decide-stat-tests-execution-answer-tests/statechart" in origin_manifest["features"]["statechart"]
     assert "medulla-h-decide-stat-tests-execution-answer-tests/test-support" in origin_manifest["features"]["test-support"]
+
+
+def test_medulla_server_router_arms_request_boundary_split_is_within_budget() -> None:
+    """The medulla-server-router-arms split: moved partition in medulla-server-router-arms-request-boundary (7631 lines incl. its lib.rs, within the 15,000-line budget); origin keeps 8571 lines, honestly recorded and not asserted. Hard cutover, no re-exports."""
+    new = REPO / "crates" / "medulla-server-router-arms-request-boundary"
+    origin = REPO / "crates" / "medulla-server-router-arms"
+    new_lines = _rust_lines("medulla-server-router-arms-request-boundary")
+    assert 0 < new_lines <= 15_000, f"medulla-server-router-arms-request-boundary holds 7631 lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'name = "medulla-server-router-arms-request-boundary"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-server-router-arms" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_server_router_arms::" not in source.read_text(), source
+    assert (origin / "src" / "dispatch.rs").exists(), "dispatch"
+    assert (new / "src" / "dispatch.rs").exists(), "dispatch"
+    assert (new / "src" / "lib.rs").exists()
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    new_lib = (new / "src" / "lib.rs").read_text()
+    assert "mod dispatch;" in origin_lib, "dispatch"
+    assert "mod dispatch;" in new_lib, "dispatch"
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-server-router-arms-request-boundary" in origin_manifest["dependencies"]
+    assert "medulla-server-router-arms-request-boundary/ann-redb" in origin_manifest["features"]["ann-redb"]
+    assert "medulla-server-router-arms-request-boundary/ast" in origin_manifest["features"]["ast"]
+    assert "medulla-server-router-arms-request-boundary/blob" in origin_manifest["features"]["blob"]
+    assert "medulla-server-router-arms-request-boundary/cost" in origin_manifest["features"]["cost"]
+    assert "medulla-server-router-arms-request-boundary/federation" in origin_manifest["features"]["federation"]
+    assert "medulla-server-router-arms-request-boundary/jobs" in origin_manifest["features"]["jobs"]
+    assert "medulla-server-router-arms-request-boundary/obs" in origin_manifest["features"]["obs"]
+    assert "medulla-server-router-arms-request-boundary/promql" in origin_manifest["features"]["promql"]
+    assert "medulla-server-router-arms-request-boundary/query" in origin_manifest["features"]["query"]
+    assert "medulla-server-router-arms-request-boundary/raft" in origin_manifest["features"]["raft"]
+    assert "medulla-server-router-arms-request-boundary/redb" in origin_manifest["features"]["redb"]
+    assert "medulla-server-router-arms-request-boundary/security" in origin_manifest["features"]["security"]
+    assert "medulla-server-router-arms-request-boundary/shacl" in origin_manifest["features"]["shacl"]
+    assert "medulla-server-router-arms-request-boundary/sparql-http" in origin_manifest["features"]["sparql-http"]
+    assert "medulla-server-router-arms-request-boundary/stream" in origin_manifest["features"]["stream"]
+    assert "medulla-server-router-arms-request-boundary/streaming" in origin_manifest["features"]["streaming"]
+    assert "medulla-server-router-arms-request-boundary/traces" in origin_manifest["features"]["traces"]
+    assert "medulla-server-router-arms-request-boundary/wasm-udf" in origin_manifest["features"]["wasm-udf"]

@@ -25,9 +25,9 @@ mod served {
     use medulla_source_types_machine::source_path_grant::PathAccess;
 
     /// The branch chain as a tree read sees it.
-    pub(in crate::dispatch::router) struct RegistryTree<'a> {
-        pub(in crate::dispatch::router) registry: &'a BranchRegistry,
-        pub(in crate::dispatch::router) branch: &'a BranchRef,
+    pub struct RegistryTree<'a> {
+        pub registry: &'a BranchRegistry,
+        pub branch: &'a BranchRef,
     }
 
     impl TreeChain for RegistryTree<'_> {
@@ -106,7 +106,7 @@ mod served {
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub use served::handle_read_tree;
 #[cfg(all(feature = "redb", feature = "blob"))]
-pub(in crate::dispatch::router) use served::RegistryTree;
+pub use served::RegistryTree;
 
 /// `ReadTree` needs the `redb` branch registry and the `blob` ingest handlers.
 #[cfg(not(all(feature = "redb", feature = "blob")))]

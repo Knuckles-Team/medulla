@@ -1145,7 +1145,7 @@ async fn changeset_tree_digest(
             return Ok(None);
         };
         let tree = medulla_compute_assemble::source_tree::tree_at(
-            &super::read_tree::RegistryTree {
+            &medulla_server_router_arms_request_boundary::dispatch::router::read_tree::RegistryTree {
                 registry: &registry,
                 branch: &reference,
             },

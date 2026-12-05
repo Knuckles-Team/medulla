@@ -162,6 +162,7 @@ viz-static-export = ["medulla-server-obs/viz-static-export", "server", "medulla-
 wasm-udf = ["medulla-server-graph/wasm-udf", "dep:medulla-plan", "medulla-plan?/wasm-udf", "server", "medulla-h-admin/wasm-udf", "medulla-h-admin-schema/wasm-udf", "medulla-h-compute/wasm-udf", "medulla-h-decide/wasm-udf", "medulla-h-decide-base/wasm-udf", "medulla-h-decide-learning/wasm-udf", "medulla-h-decide-runlog/wasm-udf", "medulla-h-jobs/wasm-udf", "medulla-h-query/wasm-udf", "medulla-h-query-read/wasm-udf", "medulla-h-txn/wasm-udf", "medulla-protocol-types/wasm-udf", "medulla-raft/wasm-udf", "medulla-server-api/wasm-udf", "medulla-server-auth/wasm-udf", "medulla-server-ops/wasm-udf", "medulla-types/wasm-udf", "medulla-query-types/wasm-udf", "medulla-server-router-arms/wasm-udf"]
 medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
 medulla-h-decide-learning-stat-adapter = { path = "../medulla-h-decide-learning-stat-adapter" }
+medulla-server-router-arms-request-boundary = { path = "../medulla-server-router-arms-request-boundary" }
 [dev-dependencies]
 medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["test-support"] }
 medulla-h-admin = { path = "../medulla-h-admin", features = ["test-support"] }
