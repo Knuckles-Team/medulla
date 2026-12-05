@@ -83,7 +83,11 @@ fn reopen_redb_with_retry(
     use medulla_persistence::redb_backend::RedbBackend;
     let mut last_err = None;
     for attempt in 0..50 {
-        match RedbBackend::open(dir.to_string(), cache) {
+        match RedbBackend::open_with_crypto(
+            dir.to_string(),
+            cache,
+            &medulla_kernel::crypto::test_at_rest_config(),
+        ) {
             Ok(backend) => return backend,
             Err(e) => {
                 last_err = Some(e);
@@ -108,7 +112,14 @@ fn interval_backend(label: &str) -> (String, Arc<dyn PersistenceBackend>) {
     let _ = std::fs::remove_dir_all(&dir);
     let dir_s = dir.to_string_lossy().into_owned();
     let backend: Arc<dyn PersistenceBackend> =
-        Arc::new(RedbBackend::open(dir_s.clone(), 64).expect("open redb backend"));
+        Arc::new(
+            RedbBackend::open_with_crypto(
+                dir_s.clone(),
+                64,
+                &medulla_kernel::crypto::test_at_rest_config(),
+            )
+            .expect("open redb backend"),
+        );
     (dir_s, backend)
 }
 

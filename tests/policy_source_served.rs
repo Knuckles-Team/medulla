@@ -135,7 +135,6 @@ async fn node(state: &test_support::SharedState, id: u64) -> Option<Vec<u8>> {
 // spec: MEDULLA-SRC-AUTH-R801
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn stale_review_leaves_policy_unchanged() {
-    test_support::provision_encryption_key_once("policy-source-served-encryption-key");
     let dir = test_support::fresh_dir("medulla-policy-source");
     let dir_s = dir.to_string_lossy().to_string();
     let (backend, state) = test_support::redb_state_at(SECRET, common::current_isolation(), &dir_s);

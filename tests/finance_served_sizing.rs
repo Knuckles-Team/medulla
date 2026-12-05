@@ -373,7 +373,6 @@ mod forecast_served {
 
     /// A durable store with the tenant graph, blob cursors and the imported pack.
     pub async fn harness() -> State {
-        test_support::provision_encryption_key_once("finance-r902-served-encryption-key");
         let dir = test_support::fresh_dir("medulla-fin-r902");
         let dir_s = dir.to_string_lossy().to_string();
         let (_backend, state) =
