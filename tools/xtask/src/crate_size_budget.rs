@@ -160,6 +160,7 @@ mod tests {
         assert_eq!(check(&members[1..]).expect("25,000 lines passes"), 1);
     }
 
+    // spec: MEDULLA-CONTRACT-R067
     // spec: MEDULLA-CONTRACT-R067.14
     #[test]
     fn crate_size_budget_holds_for_this_repository() {

@@ -62,6 +62,7 @@ fn get(method: &str, authorization: Option<&str>, extra: &[(&str, &str)]) -> Htt
     }
 }
 
+// spec: MEDULLA-FEDERATED-QUERY-R740.6
 #[tokio::test]
 async fn an_authorised_get_returns_the_graph_and_an_unauthorised_one_refuses() {
     let state = state_with_graph().await;

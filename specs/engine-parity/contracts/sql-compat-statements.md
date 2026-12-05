@@ -1,5 +1,25 @@
 # SQL compatibility statement fixture (MEDULLA-ENGINE-PARITY-R009.3)
 
+Provider: medulla MEDULLA-ENGINE-PARITY-R009.3
+Consumer: medulla MEDULLA-ENGINE-PARITY-R009.3
+
+## Wire shape
+
+Each entry of the JSON array below is sent over the PostgreSQL wire as simple-query statements: the `setup` statements, then `sql`, then the `cleanup` statements.
+
+## Refusal codes
+
+An entry whose `state` is `refused` expects the statement to answer a refusal; every other entry expects success. The refusal code is the engine's own and is not restated here.
+
+## Authoritative types
+
+`PgCompatibilityMatrix::with_served_forms()` in `crates/medulla-sql-lang/src/sql/classify.rs` lists the forms; one entry exists per `Supported` or `Partial` form.
+
+## Test vectors
+
+`tests/fixtures/sql_compat/statements.json` is the fixture and `crates/medulla-sql-tests/tests/compat.rs` replays every entry.
+
+
 Contents of `tests/fixtures/sql_compat/statements.json`: one entry per `Supported` or `Partial` form of `PgCompatibilityMatrix::with_served_forms()` (42 statement forms and 13 functions, 55 entries) plus the five closed `refused` entries. The statement texts are the classifier samples of `crates/medulla-sql-tests/tests/compat.rs` (`STATEMENT_SAMPLES`, `FUNCTION_SAMPLES`), each given the `setup` and `cleanup` it needs to run end to end; `explain` is the one form the sample table lacks. Names are prefixed `cmp_` (the property-graph forms keep `customers`, `shop` and `reader` of their samples) so entries do not collide with other tests. `{machine_id}` is replaced by the id returned by `medulla_h_jobs::statechart::statechart_store(Some(&persist_dir)).define(&machine)` for the one-state machine `stamp_before_insert` built as in `wire_txn_create_and_drop_trigger_follow_the_transaction` of `tests/pgwire_roundtrip.rs`, defined before the listener starts on the same `persist_dir`. An entry with `client` is not run through `simple_query`: `copy_in` runs `client.copy_in::<_, bytes::Bytes>(sql)` (the extended protocol: Parse, Describe, Bind, Execute), sends `copy_data` with `futures::SinkExt::send(sink, Bytes::from(copy_data))`, then `sink.finish().await` and asserts it returns `expect_rows`; `copy_out` runs `client.copy_out(sql)`, collects the stream with `futures::TryStreamExt::try_collect::<Vec<Bytes>>()`, concatenates it and asserts it equals `expect_data`. `\t` and `\n` in `copy_data` and `expect_data` are the tab and newline bytes. The five `refused` forms are run through `simple_query` and must fail with SQLSTATE `0A000` and the form name in the message.
 
 ```json

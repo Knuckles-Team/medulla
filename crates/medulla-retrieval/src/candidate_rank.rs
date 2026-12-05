@@ -317,6 +317,7 @@ mod tests {
             .map_or(0.0, |(_, score)| *score)
     }
 
+    // spec: MEDULLA-FEDERATED-QUERY-R751.1
     #[test]
     fn label_and_description_literals_feed_the_lexical_score() {
         let core = core_with(&[

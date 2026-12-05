@@ -171,15 +171,6 @@ none
 - `Method::DataPrepDeclare` and `Method::DataPrepDeclarationRead` (`method_11.rs`) to `route_data_prep` (`crates/medulla-server-graph/src/dispatch/graph_pipeline/data_prep.rs`, reached from `route_native_store_ops`) to `declare_data_prep` and `read_data_prep_declaration` (`crates/medulla-h-ingest/src/data_prep_declaration.rs`), then `apply_one_change_envelope` for the write.
 - Background: `src/main.rs` starts `spawn_reconcile_sweep` (`crates/medulla-h-ingest/src/source_ingestion/sweep.rs`, new) and registers the metrics collector.
 
-## Cross-repo seams
-
-- Ingest worker runner: `MEDULLA-INGEST-WORKER-R001.14` provides, `SCION-SOURCE-INGEST-R010` consumes. Contract: [scion-ingest-runner.md](contracts/scion-ingest-runner.md).
-- Source batch kinds from connectors: `MEDULLA-INGEST-WORKER-R902.3.1` provides, `SCION-SOURCE-INGEST-R805.1` consumes. Contract: [scion-source-batch-kinds.md](contracts/scion-source-batch-kinds.md).
-- Data-prep declaration: `MEDULLA-INGEST-WORKER-R001.1008` provides, `ARBORA-FLEET-R058` consumes. Contract: [arbora-data-prep-declaration.md](contracts/arbora-data-prep-declaration.md).
-- Document and transcript batches: `MEDULLA-INGEST-WORKER-R003.8` provides, `SCION-SOURCE-INGEST-R010` consumes. Contract: [scion-document-transcript-ingest.md](contracts/scion-document-transcript-ingest.md).
-- Ontology-guided extraction and derived text: `MEDULLA-INGEST-WORKER-R913.5`, `MEDULLA-INGEST-WORKER-R921.1`, `MEDULLA-INGEST-WORKER-R922.3` and `MEDULLA-INGEST-WORKER-R002.11` provide, `SCION-SOURCE-INGEST-R921.1`, `SCION-SOURCE-INGEST-R921.3`, `SCION-SOURCE-INGEST-R922.2` and `SCION-SOURCE-INGEST-R923.1` consume. Contract: [scion-ontology-extraction.md](contracts/scion-ontology-extraction.md).
-- Document intelligence operations: `MEDULLA-INGEST-WORKER-R002.14`, `MEDULLA-INGEST-WORKER-R921.7`, `MEDULLA-INGEST-WORKER-R605.9` and `MEDULLA-UNIFIED-DATA-PLANE-R030.8` provide, `ARBORA-OPS-R987.2`, `ARBORA-OPS-R987.3` and `ARBORA-OPS-R987.4` consume. Contract: [arbora-document-intelligence-ops.md](contracts/arbora-document-intelligence-ops.md).
-
 ### Subclass grounding, ontology slice and induction from instance data (R701.8 to R701.10, R913, R002.8 to R002.10)
 
 - R701.8 and R701.9: `admit_facts` builds `GroundingCache` once per batch. The builder reads the `rdfs:subClassOf` closure from the warm reasoner of MEDULLA-INCREMENTAL-VIEWS-R011. `ground` (`crates/medulla-ingestion-types/src/ingest_rules.rs:221`) tests the superclass set instead of equality.
@@ -203,3 +194,12 @@ The boundary: the SDK worker calls the language model; the engine validates, rea
 - R605.7 to R605.10: `StartSourceDrain` with `documents` pages document refs through the existing page-task chain; `SourceDrainControl` applies `DrainMachine`.
 
 Reuse inventory. One splitter replaces `chunk_text` for documents; one SHACL engine and one reasoner judge facts; one `owl:sameAs` writer; one drain chain. No new crate and no second store.
+
+## Cross-repo seams
+
+- Ingest worker runner: `MEDULLA-INGEST-WORKER-R001.14` provides, `SCION-SOURCE-INGEST-R010` consumes. Contract: [scion-ingest-runner.md](contracts/scion-ingest-runner.md).
+- Source batch kinds from connectors: `MEDULLA-INGEST-WORKER-R902.3.1` provides, `SCION-SOURCE-INGEST-R805.1` consumes. Contract: [scion-source-batch-kinds.md](contracts/scion-source-batch-kinds.md).
+- Data-prep declaration: `MEDULLA-INGEST-WORKER-R001.1008` provides, `ARBORA-FLEET-R058` consumes. Contract: [arbora-data-prep-declaration.md](contracts/arbora-data-prep-declaration.md).
+- Document and transcript batches: `MEDULLA-INGEST-WORKER-R003.8` provides, `SCION-SOURCE-INGEST-R010` consumes. Contract: [scion-document-transcript-ingest.md](contracts/scion-document-transcript-ingest.md).
+- Ontology-guided extraction and derived text: `MEDULLA-INGEST-WORKER-R913.5`, `MEDULLA-INGEST-WORKER-R921.1`, `MEDULLA-INGEST-WORKER-R922.3` and `MEDULLA-INGEST-WORKER-R002.11` provide, `SCION-SOURCE-INGEST-R921.1`, `SCION-SOURCE-INGEST-R921.3`, `SCION-SOURCE-INGEST-R922.2` and `SCION-SOURCE-INGEST-R923.1` consume. Contract: [scion-ontology-extraction.md](contracts/scion-ontology-extraction.md).
+- Document intelligence operations: `MEDULLA-INGEST-WORKER-R002.14`, `MEDULLA-INGEST-WORKER-R921.7`, `MEDULLA-INGEST-WORKER-R605.9` and `MEDULLA-UNIFIED-DATA-PLANE-R030.8` provide, `ARBORA-OPS-R987.2`, `ARBORA-OPS-R987.3` and `ARBORA-OPS-R987.4` consume. Contract: [arbora-document-intelligence-ops.md](contracts/arbora-document-intelligence-ops.md).

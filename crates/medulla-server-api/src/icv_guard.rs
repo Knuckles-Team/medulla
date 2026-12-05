@@ -1036,6 +1036,7 @@ ex:PersonShape a sh:NodeShape ;
         ]
     }
 
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R794.1
     #[test]
     fn each_mode_gives_its_verdict_and_record_logs_the_violation() {
         let core = Arc::new(GraphCore::new());

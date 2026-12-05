@@ -71,7 +71,7 @@ Story map: US1 attach and understand a source, US2 dialect adapters and conforma
 - [ ] T061 [US5] MEDULLA-UNIFIED-DATA-PLANE-R030.1 Model: `EntityLinkProposal::assert_same_as` refuses an unapproved or non-Match candidate
 - [ ] T062 [US5] MEDULLA-UNIFIED-DATA-PLANE-R030.2 Blocking and field-similarity candidate generation across Gramps/Immich/Twenty/Firefly
 - [ ] T063 [US5] MEDULLA-UNIFIED-DATA-PLANE-R030.3 Real Fellegi-Sunter scoring and the approval workflow
-- [ ] T063a [US5] MEDULLA-UNIFIED-DATA-PLANE-R030.4 A generic graph write refuses an unapproved `owl:sameAs` edge
+- [ ] T232 [US5] MEDULLA-UNIFIED-DATA-PLANE-R030.4 A generic graph write refuses an unapproved `owl:sameAs` edge
 - [ ] T064 [US3] MEDULLA-UNIFIED-DATA-PLANE-R031.1 Model: `ApplicationAdmission`/`ConsolidationIsolationRegistry` are a typed admission model with identity and quota refusals
 - [x] T065 [US3] MEDULLA-UNIFIED-DATA-PLANE-R031.2 Per-source quota metering and fault isolation
 - [ ] T066 [US1] MEDULLA-UNIFIED-DATA-PLANE-R035 Share the compiled ontology cache with attached-schema graphs
@@ -163,10 +163,10 @@ Story map: US1 attach and understand a source, US2 dialect adapters and conforma
 - [ ] T158 [US5] MEDULLA-UNIFIED-DATA-PLANE-R030.701 Identity evidence kinds and merge decisions: refusal, evidence and hot path
 - [x] T159 [US1] MEDULLA-UNIFIED-DATA-PLANE-R038.2.1 Discovery writes one `MetadataContract` per registered source kind
 - [ ] T160 [US1] MEDULLA-UNIFIED-DATA-PLANE-R038.2.2 The copy route is bounded by rows and by watermark (rollup of .1 to .4)
-- [ ] T160.1 [US1] MEDULLA-UNIFIED-DATA-PLANE-R038.2.2.1 Model derives and the `acceleration` field on `RegisterForeignSource` (wire, Python mirror)
-- [x] T160.2 [US1] MEDULLA-UNIFIED-DATA-PLANE-R038.2.2.2 Register validates and stores the policy beside the quota
-- [ ] T160.3 [US1] MEDULLA-UNIFIED-DATA-PLANE-R038.2.2.3 `RemoteFetch::acceleration` and the `acceleration.watermark_ttl_ms` knob
-- [ ] T160.4 [US1] MEDULLA-UNIFIED-DATA-PLANE-R038.2.2.4 The route resolves live or copy per fragment in `foreign_scan`
+- [ ] T233 [US1] MEDULLA-UNIFIED-DATA-PLANE-R038.2.2.1 Model derives and the `acceleration` field on `RegisterForeignSource` (wire, Python mirror)
+- [x] T234 [US1] MEDULLA-UNIFIED-DATA-PLANE-R038.2.2.2 Register validates and stores the policy beside the quota
+- [ ] T235 [US1] MEDULLA-UNIFIED-DATA-PLANE-R038.2.2.3 The `RemoteFetch::acceleration` field and the `acceleration.watermark_ttl_ms` knob
+- [ ] T236 [US1] MEDULLA-UNIFIED-DATA-PLANE-R038.2.2.4 The route resolves live or copy per fragment in `foreign_scan`
 - [ ] T155 [US5] MEDULLA-UNIFIED-DATA-PLANE-R710 Message-stream records normalize into a `ChangeEnvelope`: model and behavior
 - [ ] T161 [US1] MEDULLA-UNIFIED-DATA-PLANE-R038.2.3 EXPLAIN states whether each fragment ran live or from a copy
 - [ ] T162 [US4] MEDULLA-UNIFIED-DATA-PLANE-R038.4.2.1 Listing pages at the knob size and partitions prune by pushed predicates
@@ -210,8 +210,8 @@ Story map: US1 attach and understand a source, US2 dialect adapters and conforma
 - [ ] T198 [US6] MEDULLA-UNIFIED-DATA-PLANE-R768 Remaining lifecycles are explicit state machines (rollup)
 - [ ] T199 [US6] MEDULLA-UNIFIED-DATA-PLANE-R768.1 Committed/DerivedState state machine: route 1 census findings through DerivedState::apply
 - [ ] T200 [US6] MEDULLA-UNIFIED-DATA-PLANE-R768.2 Wire status codes: closed enums for Iceberg, KV and S3 (built); rename the TDS flag byte and the two upstream HTTP codes
-- [ ] T200a [US6] MEDULLA-UNIFIED-DATA-PLANE-R768.2.1 Make `Span.status` the closed `SpanOutcome` enum with its text form unchanged
-- [ ] T200a [US6] MEDULLA-UNIFIED-DATA-PLANE-R768.2.1 Rename `HttpResponse.status` to `http_code`, TDS `Header.status` to `flags`, Python `_Response.status` to `http_code`; make `Span.status` the closed `SpanOutcome` enum with its text form kept; write `span_outcome_is_closed_and_keeps_its_text_form` and `test_response_carries_http_code`
+- [ ] T237 [US6] MEDULLA-UNIFIED-DATA-PLANE-R768.2.1 Make `Span.status` the closed `SpanOutcome` enum with its text form unchanged
+- [ ] T238 [US6] MEDULLA-UNIFIED-DATA-PLANE-R768.2.1 Rename `HttpResponse.status` to `http_code`, TDS `Header.status` to `flags`, Python `_Response.status` to `http_code`; make `Span.status` the closed `SpanOutcome` enum with its text form kept; write `span_outcome_is_closed_and_keeps_its_text_form` and `test_response_carries_http_code`
 - [x] T201 [US6] MEDULLA-UNIFIED-DATA-PLANE-R768.3 The Python served-modality record types `lifecycle` with the contract enum
 - [ ] T202 [US6] MEDULLA-UNIFIED-DATA-PLANE-R768.4 Add `SeriesProjectionMachine` (`crates/medulla-tsdb/src/projection_machine.rs`, edges SP01-SP12), move `ProjectionStatus` into it, add `projection_status_in_wtx`, route `append_scoped`, `stage_scoped_append`, `mark_projection_ready` and `mark_projection_degraded` through `apply`, add the Turtle block and the vocabulary tests
 - [x] T204 [US6] MEDULLA-UNIFIED-DATA-PLANE-R768.6 ServedRecord/LifecycleState state machine: route 3 census findings through LifecycleState::apply

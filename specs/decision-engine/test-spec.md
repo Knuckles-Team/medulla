@@ -1088,9 +1088,9 @@ Hot-path proof for `MEDULLA-DECISION-ENGINE-R803`: `tests/decide/test_harness_co
 | Refusal | `MEDULLA-DECISION-ENGINE-R812.4` | Retired; see `MEDULLA-DECISION-ENGINE-R805.4`. |
 | Evidence | `MEDULLA-DECISION-ENGINE-R812.5` | Retired; see `MEDULLA-DECISION-ENGINE-R805.5`. |
 | Hot-path proof | `MEDULLA-DECISION-ENGINE-R812.6` | Retired; see `MEDULLA-DECISION-ENGINE-R805.6`. |
-| Model | `MEDULLA-DECISION-ENGINE-R813.1` | `crates/medulla-program/tests/native_program.rs::example_round_trips_per_grader_kind`; `crates/medulla-h-decide/src/decide/stat_tests/score_corpus_tests.rs::scores_build_a_corpus_and_compile` |
-| Behavior | `MEDULLA-DECISION-ENGINE-R813.2` | `crates/medulla-program/src/corpus.rs::tests::each_grader_kind_and_the_skip`; `crates/medulla-h-decide/src/decide/stat_tests/score_corpus_tests.rs::scores_build_a_corpus_and_compile`; `tests/program_score_source_served.rs::optimize_submit_refuses_client_examples_with_a_score_source`; `tests/program_score_source_served.rs::optimize_submit_refuses_client_examples_with_a_score_source` |
-| Wiring | `MEDULLA-DECISION-ENGINE-R813.3` | `crates/medulla-h-decide/src/decide/stat_tests/score_corpus_tests.rs::scores_build_a_corpus_and_compile` |
+| Model | `MEDULLA-DECISION-ENGINE-R813.1` | `crates/medulla-program/tests/native_program.rs::example_round_trips_per_grader_kind`; `tests/program_scores_to_program_served.rs::scores_build_a_corpus_and_compile` |
+| Behavior | `MEDULLA-DECISION-ENGINE-R813.2` | `crates/medulla-program/src/corpus.rs::tests::each_grader_kind_and_the_skip`; `tests/program_scores_to_program_served.rs::scores_build_a_corpus_and_compile`; `tests/program_score_source_served.rs::optimize_submit_refuses_client_examples_with_a_score_source`; `tests/program_score_source_served.rs::optimize_submit_refuses_client_examples_with_a_score_source` |
+| Wiring | `MEDULLA-DECISION-ENGINE-R813.3` | `tests/program_scores_to_program_served.rs::scores_build_a_corpus_and_compile` |
 | Refusal | `MEDULLA-DECISION-ENGINE-R813.4` | `tests/program_score_source_served.rs::score_refusals` |
 | Evidence | `MEDULLA-DECISION-ENGINE-R813.5` | `tests/program_scores_to_program_served.rs::example_names_score_grader_author_and_run` |
 | Hot-path proof | `MEDULLA-DECISION-ENGINE-R813.6` | `tests/program_scores_to_program_served.rs::served_scores_to_program_journey` |
@@ -1101,7 +1101,7 @@ Hot-path proof for `MEDULLA-DECISION-ENGINE-R811`: `tests/test_policy_evolution_
 
 Hot-path proof for `MEDULLA-DECISION-ENGINE-R812`: `tests/test_program_champion_served.py::test_promote_then_rollback`.
 
-Hot-path proof for `MEDULLA-DECISION-ENGINE-R813`: `tests/test_trace_scores_to_corpus_served.py::test_scores_build_corpus_and_compile`.
+Hot-path proof for `MEDULLA-DECISION-ENGINE-R813`: `tests/program_scores_to_program_served.rs::served_scores_to_program_journey`.
 ## Bounded explicit task graphs (R134.111)
 
 `crates/medulla-decision-program-types/src/decision/task_plan/tests.rs` covers canonical ordering, round trips and unknown fields.
@@ -2088,7 +2088,7 @@ Every row below has a planned test at its exact post-split path; the row text na
 | `MEDULLA-DECISION-ENGINE-R811.5` | `crates/medulla-server-served-tests/src/split_tests/medulla_h_decide_policy_evolution_tests.rs::receipts_read_back_field_for_field` |
 | `MEDULLA-DECISION-ENGINE-R811.6` | `crates/medulla-server-served-tests/src/split_tests/medulla_h_decide_policy_evolution_tests.rs::served_policy_evolution_journey` |
 | `MEDULLA-DECISION-ENGINE-R812.2` | `crates/medulla-decision-stats/src/decision/promotion.rs::tests::challenger_win_loss_tie_and_judge_refusal` |
-| `MEDULLA-DECISION-ENGINE-R813` | `crates/medulla-h-decide/src/decide/stat_tests/score_corpus_tests.rs::scores_build_a_corpus_and_compile` |
+| `MEDULLA-DECISION-ENGINE-R813` | `tests/program_scores_to_program_served.rs::scores_build_a_corpus_and_compile` |
 | `MEDULLA-DECISION-ENGINE-R813.1` | `crates/medulla-program/tests/native_program.rs::example_round_trips_per_grader_kind` |
 | `MEDULLA-DECISION-ENGINE-R813.2` | `crates/medulla-program/src/corpus.rs::tests::each_grader_kind_and_the_skip` |
 | `MEDULLA-DECISION-ENGINE-R813.4` | `tests/program_score_source_served.rs::score_refusals` |

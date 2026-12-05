@@ -234,6 +234,7 @@ pub fn icv_target_refusal(has_graph_admin: bool, target_exists: bool) -> Option<
 mod tests {
     use super::*;
 
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R795.1
     #[test]
     fn a_target_graph_is_configured_only_with_graph_admin_and_write_access() {
         // No scope: refused, naming the scope, whether or not the graph exists.

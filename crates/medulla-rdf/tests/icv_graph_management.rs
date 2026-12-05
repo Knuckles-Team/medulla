@@ -135,6 +135,7 @@ fn assert_refused_and_unchanged(
     assert_eq!(before, after, "{label}: a refusal changes no graph");
 }
 
+// spec: MEDULLA-UNIFIED-DATA-PLANE-R793
 #[test]
 fn add_copy_move_and_clear_are_guarded_on_their_post_state() {
     for silent in ["", "SILENT"] {
