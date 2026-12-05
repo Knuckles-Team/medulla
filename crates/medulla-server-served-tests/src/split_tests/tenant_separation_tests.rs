@@ -131,27 +131,15 @@ impl Served {
         }
     }
 
-    /// One node with exactly `properties`, written as the admin.
-    async fn put(&self, id: &str, properties: serde_json::Value) {
-        let call_id = next_id();
-        let request = scoped_test_request_on(
-            SECRET,
-            call_id,
-            COMMONS,
-            Method::AddNode {
-                node_id: id.to_string(),
-                properties_msgpack: rmp_serde::to_vec_named(&properties).unwrap(),
-            },
-            ScopedTestCaller {
-                principal: ADMIN,
-                tenant: TENANT,
-                scopes: &["*"],
-                nonce: &format!("tenant-separation-put-nonce-{call_id}"),
-                idempotency_key: &format!("tenant-separation-put-{call_id}"),
-            },
+    /// One node with exactly `properties`, written by the ordinary writer of `tenant`: a
+    /// non-System identity, so the commit stamps it with that writer's owner and tenant.
+    async fn put(&self, tenant: &str, id: &str, properties: serde_json::Value) {
+        let response = self.write_as(tenant, add_node(id, properties)).await;
+        assert!(
+            response.error.is_none(),
+            "put failed: {:?}",
+            response.refusal_text()
         );
-        let response = dispatch_test_on_heap(&self.state, request).await;
-        assert!(response.error.is_none(), "put failed: {:?}", response.error);
     }
 
     /// `method` as `tenant`'s verified context, through the dispatch chokepoint.
@@ -490,6 +478,7 @@ async fn a_list_and_a_point_read_agree_across_the_tenant_tree() {
     let served = Served::new().await;
     served
         .put(
+            PARENT,
             "shared-parent-doc",
             serde_json::json!({
                 "type": "Doc", "node_type": "Doc", "text": "shared-parent-doc",
@@ -499,6 +488,7 @@ async fn a_list_and_a_point_read_agree_across_the_tenant_tree() {
         .await;
     served
         .put(
+            PARENT,
             "shared-parent-scope-doc",
             serde_json::json!({
                 "type": "Doc", "node_type": "Doc", "text": "shared-parent-scope-doc",
@@ -508,6 +498,7 @@ async fn a_list_and_a_point_read_agree_across_the_tenant_tree() {
         .await;
     served
         .put(
+            CHILD,
             "link-child-to-parent",
             serde_json::json!({
                 "type": "TenantParent", "node_type": "TenantParent",
@@ -561,6 +552,7 @@ async fn an_unstamped_write_is_read_only_by_its_writers_tenant() {
     let served = Served::new().await;
     served
         .put(
+            TENANT,
             "ingested-doc",
             serde_json::json!({
                 "type": "Doc", "node_type": "Doc", "text": "ingested-doc",

@@ -13,6 +13,20 @@ use medulla_query_types::wire::BatchOperation;
 use medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
 use serde_json::Value;
 
+/// When the stamp names the writer as the owner of a node it creates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnerStamp {
+    /// Whenever the node names no owner: a verified writer that is not `System`.
+    Always,
+    /// Only on a node that carries no tenant stamp yet: the batch compiler, which sees every
+    /// write set, including one the gateway already judged. A `System` write the gateway left
+    /// ownerless carries its tenant, so it stays ownerless here and System-only to read.
+    WithTenant,
+    /// Never: a `System` writer is not a per-agent owner (BUG-193), its nodes stay ownerless
+    /// and only the tenant is stamped.
+    Never,
+}
+
 /// The verified writer of one write set.
 #[derive(Debug, Clone, Copy)]
 pub struct NodeWriter<'a> {
@@ -21,6 +35,8 @@ pub struct NodeWriter<'a> {
     pub principal: Option<&'a str>,
     /// The verified tenant scope.
     pub tenant: &'a str,
+    /// Whether and when the writer becomes the owner.
+    pub owner: OwnerStamp,
 }
 
 /// The stamped blob, or `None` when it needs no stamp (both keys are already present) or does
@@ -32,14 +48,20 @@ fn stamped(blob: &[u8], writer: &NodeWriter<'_>, principal: &str) -> Option<Vec<
             .into_iter()
             .collect();
     let mut changed = false;
-    if !map.contains_key(NODE_TENANT_PROPERTY) {
+    let had_tenant = map.contains_key(NODE_TENANT_PROPERTY);
+    if !had_tenant {
         map.insert(
             NODE_TENANT_PROPERTY.to_owned(),
             Value::String(writer.tenant.to_owned()),
         );
         changed = true;
     }
-    if !map.contains_key(RLS_OWNER_KEY) && !map.contains_key(RLS_OWNER_ID_KEY) {
+    let owns = match writer.owner {
+        OwnerStamp::Always => true,
+        OwnerStamp::WithTenant => !had_tenant,
+        OwnerStamp::Never => false,
+    };
+    if owns && !map.contains_key(RLS_OWNER_KEY) && !map.contains_key(RLS_OWNER_ID_KEY) {
         map.insert(
             RLS_OWNER_ID_KEY.to_owned(),
             Value::String(principal.to_owned()),
@@ -125,6 +147,7 @@ mod tests {
     const WRITER: NodeWriter<'static> = NodeWriter {
         principal: Some("principal:sha256:abc"),
         tenant: "carrier-tenant:t1",
+        owner: OwnerStamp::Always,
     };
 
     /// Verifies MEDULLA-IDENTITY-R727.1: a new node of a verified writer carries the writer's
@@ -153,8 +176,32 @@ mod tests {
         let internal = NodeWriter {
             principal: None,
             tenant: "carrier-tenant:t1",
+            owner: OwnerStamp::Always,
         };
         let out = stamp_all(vec![add(json!({"type": "Doc"}))], &internal);
         assert!(!props_of(&out[0]).contains_key(NODE_TENANT_PROPERTY));
+    }
+
+    /// Verifies MEDULLA-IDENTITY-R727.1: a `System` write is stamped with its tenant and no
+    /// owner, and the compiler does not add one to a node the gateway already stamped.
+    // spec: MEDULLA-IDENTITY-R727.1
+    #[test]
+    fn a_system_write_gets_no_owner_and_the_compiler_leaves_it_so() {
+        let system = NodeWriter {
+            owner: OwnerStamp::Never,
+            ..WRITER
+        };
+        let out = stamp_all(vec![add(json!({"type": "Doc"}))], &system);
+        let props = props_of(&out[0]);
+        assert_eq!(props[NODE_TENANT_PROPERTY], "carrier-tenant:t1");
+        assert!(!props.contains_key(RLS_OWNER_ID_KEY));
+        let compiled = stamp_all(
+            out,
+            &NodeWriter {
+                owner: OwnerStamp::WithTenant,
+                ..WRITER
+            },
+        );
+        assert!(!props_of(&compiled[0]).contains_key(RLS_OWNER_ID_KEY));
     }
 }
