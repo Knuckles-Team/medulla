@@ -67,8 +67,7 @@ async fn scrub_cursor_survives_reopen_and_the_walk_skips_nothing() {
     backend.shutdown();
     drop(backend);
 
-    let reopened =
-        RedbBackend::open_with_shards_and_crypto(dir_s, 64, 1, &no_key).expect("reopen");
+    let reopened = RedbBackend::open_with_shards_and_crypto(dir_s, 64, 1, &no_key).expect("reopen");
     let (scanned, findings, cursor) = step(&reopened).await;
     assert_eq!(
         (scanned, findings.len()),

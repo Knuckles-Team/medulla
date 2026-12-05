@@ -1065,7 +1065,9 @@ fn distinct_page(tag: &str, sections: usize) -> String {
         "knoll", "larch", "marsh", "nook", "oasis", "pine", "quarry", "ridge", "spruce", "tarn",
     ];
     // The title opens a section of its own: with no body it is a unit too short to embed.
-    let mut text = format!("# Notes {tag}\n\nA page of numbered entries, each with distinct remarks about {tag}.\n\n");
+    let mut text = format!(
+        "# Notes {tag}\n\nA page of numbered entries, each with distinct remarks about {tag}.\n\n"
+    );
     for section in 0..sections {
         text.push_str(&format!("## Entry {tag} {section}\n\n"));
         for n in 0..9 {

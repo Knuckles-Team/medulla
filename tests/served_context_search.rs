@@ -339,7 +339,7 @@ async fn a_denied_document_answers_as_an_absent_one() {
     let denied = serde_json::json!({
         "type": "Document",
         "text": "secret caf\u{e9} caf\u{e9} caf\u{e9}",
-        "_tenant": "tenant-other",
+        "tenant": "tenant-other",
     });
     let absent = serde_json::json!({ "type": "Note", "text": "secret caf\u{e9}" });
     let (a, b) = (state(), state());

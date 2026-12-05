@@ -348,63 +348,6 @@ async fn decider_role(
     }
 }
 
-/// The service identity the engine acts as when it carries a steward's approval onto a node the
-/// steward does not own (MEDULLA-TYPED-PACKS-R805.3).
-///
-/// The engine registers the identity at boot, and again once the System bootstrap consumes an
-/// empty policy (`medulla_server_api::service_grant::ensure_engine_service_identities`).
-const STEWARD_DELEGATE_ACTOR: &str =
-    medulla_server_api::service_grant::PRODUCT_STEWARD_DELEGATE_SERVICE;
-
-/// Whether the stored assignments make the verified caller an owner or steward of `dataset`.
-async fn steward_governs(
-    state: &Arc<RwLock<ServerState>>,
-    req: &DispatchHeader,
-    verified: &VerifiedRequestContext,
-    dataset: &str,
-) -> Result<bool, String> {
-    let target = GraphTarget {
-        graph: &req.graph,
-        req_id: req.id,
-        caller: req.agent_id.as_deref(),
-        verified,
-    };
-    let assignments =
-        medulla_server_graph::dispatch::stewardship::load_assignments(state, &target).await?;
-    let scopes = TargetScopes {
-        asset: Some(dataset.to_string()),
-        concept_scheme: None,
-        domain: None,
-    };
-    Ok(reviewers(&assignments, &scopes)
-        .iter()
-        .any(|reviewer| reviewer == verified.agent_id()))
-}
-
-/// The engine's delegated authority for one dataset the stewardship store authorized the
-/// verified steward for: the read and the share write run under it, so row-level security never
-/// hides a node the steward governs. The audit entry names the steward and the delegation.
-async fn delegated_context(
-    state: &Arc<RwLock<ServerState>>,
-    verified: &VerifiedRequestContext,
-    key: String,
-) -> Result<VerifiedRequestContext, String> {
-    if !verified.is_authenticated() {
-        return Ok(VerifiedRequestContext::anonymous_local(Some(key)));
-    }
-    let server = state.read().await.context.clone();
-    let service = VerifiedRequestContext::authenticated_fixed_service_actor(
-        &server,
-        STEWARD_DELEGATE_ACTOR,
-        &[ADMIN_SCOPE],
-    )?;
-    Ok(VerifiedRequestContext::from_verified_claims_with_nonce(
-        service.claims().clone(),
-        key,
-        Some(medulla_types::contract::Nonce::minted()),
-    ))
-}
-
 /// One dataset's decided share: the node's committed keys and the state the grant leaves.
 struct DatasetShare {
     /// The request the grant answers, `<product>:<principal>`, recorded in the audit entry.
@@ -414,8 +357,6 @@ struct DatasetShare {
     current: ShareState,
     next: ShareState,
     reason: String,
-    /// The engine's delegated authority, when the steward governs this node but does not own it.
-    engine: Option<VerifiedRequestContext>,
 }
 
 /// Decide, without writing, the share that lets `principal` read `dataset`. `None` when the
@@ -430,22 +371,7 @@ async fn plan_dataset_share(
     principal: &str,
     delegation: &ShareDelegation,
 ) -> Result<Option<DatasetShare>, String> {
-    let engine = if matches!(delegation, ShareDelegation::ProductSteward { .. })
-        && steward_governs(state, req, verified, dataset).await?
-    {
-        Some(
-            delegated_context(
-                state,
-                verified,
-                format!("product-steward:{}:{dataset}:{principal}", req.id),
-            )
-            .await?,
-        )
-    } else {
-        None
-    };
-    let acting = engine.as_ref().unwrap_or(verified);
-    let properties = match read_node(state, req, acting, &req.graph, dataset).await {
+    let properties = match read_node(state, req, verified, &req.graph, dataset).await {
         Ok(Some(properties)) => properties,
         Ok(None) => return Err(node_absent(dataset)),
         Err(refusal) if refusal.starts_with("UNIT_OUT_OF_SCOPE") => {
@@ -475,12 +401,9 @@ async fn plan_dataset_share(
         .map_err(|refusal| invalid(format!("{refusal:?}")))?;
     let next = share_transition(&current, &ShareOp::Grant(grant), &actor)
         .map_err(|refusal| refusal.to_string())?;
-    let mut reason = share_authority(&current, &actor)
+    let reason = share_authority(&current, &actor)
         .map(|authority| authority.reason())
         .unwrap_or_default();
-    if engine.is_some() {
-        reason.push_str(";delegated=engine");
-    }
     Ok(Some(DatasetShare {
         request_id: format!("{product}:{principal}"),
         node_id: dataset.to_string(),
@@ -488,7 +411,6 @@ async fn plan_dataset_share(
         current,
         next,
         reason,
-        engine,
     }))
 }
 
@@ -512,10 +434,9 @@ async fn commit_dataset_share(
     match commit_share(
         state,
         req,
-        share.engine.as_ref().unwrap_or(verified),
+        verified,
         &share.node_id,
         &share.properties,
-        &share.current,
         &share.next,
     )
     .await

@@ -550,7 +550,11 @@ def main() -> None:
             (
                 rdf.count("must carry the universal served-read authority") >= 5,
                 rdf.count("let projected = authority.project_core") >= 5,
-                "rls.filter_view(caller, &mut snap);" in rdf,
+                # Every snapshot filter goes through the one chokepoint helper, which
+                # projects the verified authority and falls back to the isolation layer.
+                "rls_filter(rls, authority, caller, &mut snap);" in rdf,
+                "None => rls.filter_view(caller, view)," in rdf,
+                "Some(authority) => authority.filter_view(view)," in rdf,
             )
         ),
         "an RDF export/reasoning/validation read bypasses graph or row RLS",

@@ -95,6 +95,12 @@ pub struct LexicalEmbedder {
     space: medulla_index_types::embedding::EmbeddingSpaceRef,
 }
 
+impl Default for LexicalEmbedder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl LexicalEmbedder {
     const DIMS: usize = 128;
 
@@ -126,9 +132,12 @@ impl medulla_semantic_index::semantic::EmbeddingProvider for LexicalEmbedder {
                     .split(|c: char| !c.is_alphanumeric())
                     .filter(|word| !word.is_empty())
                 {
-                    let hash = word.to_lowercase().bytes().fold(0xcbf29ce484222325_u64, |h, b| {
-                        (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
-                    });
+                    let hash = word
+                        .to_lowercase()
+                        .bytes()
+                        .fold(0xcbf29ce484222325_u64, |h, b| {
+                            (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
+                        });
                     vector[(hash % Self::DIMS as u64) as usize] += 1.0;
                 }
                 let norm = vector.iter().map(|v| v * v).sum::<f32>().sqrt().max(1.0);

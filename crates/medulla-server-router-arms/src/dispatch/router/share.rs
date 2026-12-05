@@ -9,12 +9,8 @@
 use super::*;
 use medulla_identity_core_types::acl::RbacAdminOp;
 use medulla_isolation::isolation::share::{
-    commons_copy_change, share_transition, CommonsCopyChange, ShareActor, ShareOp, ShareState,
-    COMMONS_COPY_KEY, GRANTS_KEY, OWNER_ID_KEY, SHARED_SCOPE_KEY,
+    share_transition, ShareActor, ShareOp, ShareState, GRANTS_KEY, OWNER_ID_KEY, SHARED_SCOPE_KEY,
 };
-
-/// The graph that holds the copies a commons share promotes.
-pub(super) const COMMONS_GRAPH: &str = "__commons__";
 
 /// The scope that lets a caller change any node's share.
 pub const ADMIN_SCOPE: &str = "kg:admin";
@@ -52,14 +48,7 @@ pub fn state_of(node_id: &str, properties: &Properties) -> ShareState {
         shared_scope: text(SHARED_SCOPE_KEY)
             .unwrap_or_else(|| medulla_isolation::isolation::share::SCOPE_PRIVATE.to_string()),
         grants,
-        commons_copy: text(COMMONS_COPY_KEY),
     }
-}
-
-fn optional_text(value: &Option<String>) -> serde_json::Value {
-    value.as_ref().map_or(serde_json::Value::Null, |text| {
-        serde_json::Value::String(text.clone())
-    })
 }
 
 /// The answer for a node that does not exist, which is also the answer for a
@@ -123,11 +112,9 @@ pub async fn read_node(
     }
 }
 
-/// One durable write of a share. Every write of one share request is its own durable commit, and
-/// a commit's batch id is derived from the request's idempotency key, graph and caller; the
-/// writes share all three (a promotion's copy and its undo land in the commons graph, and a node
-/// that lives in the commons graph is committed there too). Each write therefore runs under its
-/// own derived attempt named by `purpose`, so no write replays another's committed batch.
+/// One durable write of a share. A commit's batch id is derived from the request's idempotency
+/// key, graph and caller, so the write runs under its own derived attempt named by `purpose`
+/// and never replays another committed batch of the same request.
 async fn write(
     state: &Arc<RwLock<ServerState>>,
     req: &DispatchHeader,
@@ -226,17 +213,7 @@ async fn share_op_outcome(
         &next.grants,
     );
     record_share_event(state, req, verified_context, &event, SharePhase::Reserved).await?;
-    match commit_share(
-        state,
-        req,
-        verified_context,
-        &node_id,
-        &properties,
-        &current,
-        &next,
-    )
-    .await
-    {
+    match commit_share(state, req, verified_context, &node_id, &properties, &next).await {
         Ok(()) => {
             record_share_event(state, req, verified_context, &event, SharePhase::Ok).await?;
             Ok(())
@@ -397,56 +374,18 @@ pub(super) async fn record_share_event(
     Err("AUDIT_WRITER_UNAVAILABLE: share requires the durable audit chain".to_string())
 }
 
-/// Commit an accepted share: the commons copy first on a promotion, then the
-/// node's keys, then the copy removal on a revoke.
+/// Commit an accepted share: the node's share keys in one compare-and-set commit. A commons
+/// share is the node's own `_shared_scope = commons`; no second copy of the node exists.
 pub async fn commit_share(
     state: &Arc<RwLock<ServerState>>,
     req: &DispatchHeader,
     verified_context: &VerifiedRequestContext,
     node_id: &str,
     properties: &Properties,
-    current: &ShareState,
     next: &ShareState,
 ) -> Result<(), String> {
     let node_id = node_id.to_string();
     let graph = req.graph.as_str();
-    // The commons copy goes first on a promotion, so a refused copy leaves the
-    // node untouched; a removal follows the node's own commit.
-    let copy_change = commons_copy_change(current, next);
-    if let CommonsCopyChange::Create(copy_id) = &copy_change {
-        let mut copy = properties.clone();
-        copy.insert(
-            SHARED_SCOPE_KEY.to_string(),
-            serde_json::Value::String(next.shared_scope.clone()),
-        );
-        copy.remove(GRANTS_KEY);
-        copy.remove(COMMONS_COPY_KEY);
-        // The copy names its source graph and instant, so the reconcile sweep
-        // (R023.13.7) can find the node that must vouch for it.
-        copy.insert(
-            "_commons_source_graph".to_string(),
-            serde_json::Value::String(graph.to_string()),
-        );
-        copy.insert(
-            "_created_at_ms".to_string(),
-            serde_json::Value::from(
-                medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
-            ),
-        );
-        write(
-            state,
-            req,
-            verified_context,
-            "share-commons-copy",
-            COMMONS_GRAPH,
-            Method::AddNode {
-                node_id: copy_id.clone(),
-                properties_msgpack: encode(&copy)?,
-            },
-        )
-        .await?;
-    }
-
     let mut conditions = Properties::new();
     conditions.insert(
         SHARED_SCOPE_KEY.to_string(),
@@ -454,10 +393,6 @@ pub async fn commit_share(
             .get(SHARED_SCOPE_KEY)
             .cloned()
             .unwrap_or(serde_json::Value::Null),
-    );
-    conditions.insert(
-        COMMONS_COPY_KEY.to_string(),
-        optional_text(&current.commons_copy),
     );
     let mut updates = Properties::new();
     updates.insert(
@@ -473,10 +408,6 @@ pub async fn commit_share(
                 .collect(),
         ),
     );
-    updates.insert(
-        COMMONS_COPY_KEY.to_string(),
-        optional_text(&next.commons_copy),
-    );
     let committed = write(
         state,
         req,
@@ -490,38 +421,9 @@ pub async fn commit_share(
         },
     )
     .await;
-    let stale = || "INVALID_ARGUMENT: the share changed since it was read".to_string();
-    let committed = match committed {
-        Ok(response) if took_effect(&response) => response,
-        other => {
-            // Undo the promotion copy: the node never became a commons node.
-            if let CommonsCopyChange::Create(copy_id) = &copy_change {
-                let _ = write(
-                    state,
-                    req,
-                    verified_context,
-                    "share-commons-copy-undo",
-                    COMMONS_GRAPH,
-                    Method::RemoveNode {
-                        node_id: copy_id.clone(),
-                    },
-                )
-                .await;
-            }
-            return Err(other.err().unwrap_or_else(stale));
-        }
-    };
-    drop(committed);
-    if let CommonsCopyChange::Remove(copy_id) = copy_change {
-        write(
-            state,
-            req,
-            verified_context,
-            "share-commons-copy-remove",
-            COMMONS_GRAPH,
-            Method::RemoveNode { node_id: copy_id },
-        )
-        .await?;
+    match committed {
+        Ok(response) if took_effect(&response) => Ok(()),
+        Ok(_) => Err("INVALID_ARGUMENT: the share changed since it was read".to_string()),
+        Err(refusal) => Err(refusal),
     }
-    Ok(())
 }

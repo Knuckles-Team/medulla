@@ -126,7 +126,14 @@ fn spawn_schedule_tick(state: Arc<RwLock<ServerState>>, clock: Arc<dyn Clock>) {
             let poll_s = medulla_server_api::knob_config::knobs().jobs_schedule_poll_s;
             tokio::time::sleep(Duration::from_secs(poll_s)).await;
             // A composition that drives the tick on its own clock owns it: this task stands down.
-            if state.read().await.seams.external_schedule_tick.get().is_some() {
+            if state
+                .read()
+                .await
+                .seams
+                .external_schedule_tick
+                .get()
+                .is_some()
+            {
                 continue;
             }
             tick_once(
@@ -266,8 +273,7 @@ async fn tick_pass(
                 let fields = LeaseRecord::default().to_fields();
                 commit(state, &graph, vec![upsert(LEASE_NODE_ID, fields)]).await?;
             }
-            let Some(fence) =
-                contend(&cell, host, now_ms, ttl_ms).map_err(|e| format!("{e:?}"))?
+            let Some(fence) = contend(&cell, host, now_ms, ttl_ms).map_err(|e| format!("{e:?}"))?
             else {
                 cache.followed.remove(&graph);
                 break;
@@ -1211,7 +1217,14 @@ mod schedule_lifecycle_tick_tests {
             .rev()
             .find_map(|tick| tick.work_item_id.clone())
             .expect("a fired tick links its work item");
-        let cancelled = job_op(state, clock, JobOp::Cancel { job_id: job_id.clone() }).await;
+        let cancelled = job_op(
+            state,
+            clock,
+            JobOp::Cancel {
+                job_id: job_id.clone(),
+            },
+        )
+        .await;
         assert!(
             cancelled.error.is_none(),
             "cancel {job_id} of {name}: {:?} among {:?}",
@@ -1274,7 +1287,12 @@ mod schedule_lifecycle_tick_tests {
         let mut policy: medulla_work_types::scheduler_config::SchedulerConfig =
             body(call(&state, &clock, Method::GetSchedulerConfig).await);
         policy.analytics_workers = 0;
-        let stored = call(&state, &clock, Method::SetSchedulerConfig { config: policy }).await;
+        let stored = call(
+            &state,
+            &clock,
+            Method::SetSchedulerConfig { config: policy },
+        )
+        .await;
         assert!(stored.error.is_none(), "{:?}", stored.refusal_text());
         create(&state, &clock, "runs", "association.refresh", None).await;
         create(

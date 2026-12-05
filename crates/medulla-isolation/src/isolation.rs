@@ -190,7 +190,10 @@ mod layer_store;
 /// MEDULLA-IDENTITY-R700.2: graph ownership plan, apply and rollback.
 pub mod ownership;
 // MEDULLA-IDENTITY-R023.13.2: the share transition of one node.
+pub mod row_write;
 pub mod share;
+pub mod steward_rows;
+pub mod system_identities;
 // MEDULLA-TYPED-PACKS-R652.2: marking propagation along lineage.
 pub mod marking_propagation;
 mod policy_admin;

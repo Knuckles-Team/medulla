@@ -15,7 +15,7 @@ mod phase;
 mod targets;
 
 pub use phase::{WorkerEvent, WorkerPhase, WorkerPhaseError};
-pub use targets::{Target, TargetBinding, read_targets};
+pub use targets::{read_targets, Target, TargetBinding};
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -25,16 +25,16 @@ use medulla_ann_codes::semantic_index_service::{
     EngineStageArtifact, EngineStageInput, SemanticIndexService,
 };
 use medulla_h_retrieve::semantic_index_runtime::graph_source::{
-    GraphSourceSnapshot, graph_source_entity_id,
+    graph_source_entity_id, GraphSourceSnapshot,
 };
 use medulla_h_retrieve::semantic_index_runtime::{
-    AuthorizedSqlSourceReadPort, SemanticIndexServerAdapter, SqlSourceStageCompletion,
-    existing_semantic_service, semantic_cursor_secret,
+    existing_semantic_service, semantic_cursor_secret, AuthorizedSqlSourceReadPort,
+    SemanticIndexServerAdapter, SqlSourceStageCompletion,
 };
 use medulla_index_types::semantic_index::{
-    SEMANTIC_SOURCE_DIRTY_TOPIC, SemanticBinding, SemanticBindingState, SemanticDigest,
-    SemanticQueueClass, SemanticStage, SemanticStageIntent, SemanticStageOutcome,
-    SemanticStageReceipt, SemanticStageTransition,
+    SemanticBinding, SemanticBindingState, SemanticDigest, SemanticQueueClass, SemanticStage,
+    SemanticStageIntent, SemanticStageOutcome, SemanticStageReceipt, SemanticStageTransition,
+    SEMANTIC_SOURCE_DIRTY_TOPIC,
 };
 use medulla_kernel::metrics::semantic_worker::add_in_flight;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;

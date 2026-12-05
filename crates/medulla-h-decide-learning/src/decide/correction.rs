@@ -87,9 +87,9 @@ mod served {
     };
 
     use medulla_h_decide_base::decide::planned_write::PlannedWrite;
+    use medulla_h_decide_base::decide::program_embedding::embed_texts;
     use medulla_h_decide_base::decide::stat_vectors::graph_vectors;
     use medulla_h_decide_base::decide::SharedState;
-    use medulla_h_decide_base::decide::program_embedding::embed_texts;
     use {
         medulla_h_decide_base::decide::stat_support::filtered_view_versioned,
         medulla_h_decide_base::decide::stat_support::invalid_parameter,

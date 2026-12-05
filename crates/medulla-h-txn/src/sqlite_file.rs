@@ -92,6 +92,32 @@ fn sqlite_limits() -> Result<(u64, u64), String> {
     ))
 }
 
+/// What one SQLite file transfer runs under: the persistence directory plus the cluster flag
+/// and the transfer root the server state resolved once. The transfer reads no process
+/// environment.
+#[derive(Clone, Debug)]
+struct TransferContext {
+    /// The tenant-shared persistence directory the user tables live under.
+    persist_dir: PathBuf,
+    /// A clustered build configured as a Raft node refuses source authority that has no
+    /// replicated ordering.
+    cluster_active: bool,
+    /// The directory file import and export are confined to; `None` disables transfer.
+    transfer_root: Option<PathBuf>,
+}
+
+impl TransferContext {
+    fn of(state: &medulla_server_api::state::ServerState, persist_dir: PathBuf) -> Self {
+        Self {
+            persist_dir,
+            cluster_active: medulla_server_auth::sql_catalog_acl::source_ordering_cluster_active(
+                state.raft_node_configured,
+            ),
+            transfer_root: state.sqlite_transfer_root.clone(),
+        }
+    }
+}
+
 /// The configured served-engine persistence directory, or the SAME error
 /// `sql_tables::user_table_store`/`tenant_table_store` themselves report when it
 /// is unset (CONCEPT:NE-046 — MEDULLA-WIRE-CATALOG).
@@ -173,13 +199,14 @@ async fn resolve_transfer_context(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
     req_id: u64,
     authority: &CarrierAuthority,
-) -> Result<(PathBuf, CarrierAuthority), Response> {
+) -> Result<(CarrierAuthority, TransferContext), Response> {
     let persist_dir = match tenant_persist_dir(state).await {
         Ok(dir) => dir,
         Err(e) => return Err(Response::err(req_id, e)),
     };
     let owner_authority = authority.clone();
-    Ok((persist_dir, owner_authority))
+    let context = TransferContext::of(&*state.read().await, persist_dir);
+    Ok((owner_authority, context))
 }
 
 async fn handle_import_sqlite_file(
@@ -190,11 +217,11 @@ async fn handle_import_sqlite_file(
     original_method: &Method,
     path: String,
 ) -> Response {
-    let (persist_dir, owner_authority) =
-        match resolve_transfer_context(state, req_id, authority).await {
-            Ok(pair) => pair,
-            Err(response) => return response,
-        };
+    let (owner_authority, context) = match resolve_transfer_context(state, req_id, authority).await
+    {
+        Ok(pair) => pair,
+        Err(response) => return response,
+    };
     let original_method = original_method.clone();
     // Sample replicated authoritative time on the reactor while its task-local
     // apply scope is available, then move the complete filesystem/catalog
@@ -207,8 +234,8 @@ async fn handle_import_sqlite_file(
             attempt_nonce,
             &original_method,
             &path,
-            &persist_dir,
             now,
+            &context,
         )
     })
     .await;
@@ -228,15 +255,15 @@ async fn handle_export_sqlite_file(
     path: &str,
     tables: &[String],
 ) -> Response {
-    let (persist_dir, owner_authority) =
-        match resolve_transfer_context(state, req_id, authority).await {
-            Ok(pair) => pair,
-            Err(response) => return response,
-        };
+    let (owner_authority, context) = match resolve_transfer_context(state, req_id, authority).await
+    {
+        Ok(pair) => pair,
+        Err(response) => return response,
+    };
     let path = path.to_string();
     let tables = tables.to_vec();
     let out = run_transfer_job("export", move || {
-        export_sqlite_lifecycle(&owner_authority, &path, &tables, &persist_dir)
+        export_sqlite_lifecycle(&owner_authority, &path, &tables, &context)
     })
     .await;
     match out {
@@ -266,11 +293,13 @@ fn import_sqlite_lifecycle_with_nonce(
     attempt_nonce: Option<Nonce>,
     method: &Method,
     logical_path: &str,
-    persist_dir: &Path,
     now: u64,
+    context: &TransferContext,
 ) -> Result<SqliteImportReport, String> {
-    medulla_server_auth::sql_catalog_acl::require_source_authority()?;
-    medulla_server_auth::sql_catalog_acl::with_source_authority_write(
+    let persist_dir = context.persist_dir.as_path();
+    medulla_server_auth::sql_catalog_acl::require_source_authority_under(context.cluster_active)?;
+    medulla_server_auth::sql_catalog_acl::with_source_authority_write_under(
+        context.cluster_active,
         persist_dir,
         authority,
         |source| {
@@ -292,7 +321,11 @@ fn import_sqlite_lifecycle_with_nonce(
                 register_import_owners(source, &batch.batch_id, &committed_report)?;
                 return Ok(committed_report);
             }
-            let reader = transfer_fs::open_import(logical_path, sqlite_limits()?.0)?;
+            let reader = transfer_fs::open_import(
+                context.transfer_root.as_deref(),
+                logical_path,
+                sqlite_limits()?.0,
+            )?;
             let (txn, report) = prepare_sqlite_import(&reader)?;
             let result = rmp_serde::to_vec_named(&report).map_err(|e| e.to_string())?;
             let committed = store.commit_txn_batch_result(&txn, &batch, result, now)?;
@@ -307,15 +340,16 @@ fn export_sqlite_lifecycle(
     authority: &CarrierAuthority,
     logical_path: &str,
     tables: &[String],
-    persist_dir: &Path,
+    context: &TransferContext,
 ) -> Result<SqliteExportReport, String> {
-    medulla_server_auth::sql_catalog_acl::require_source_authority()?;
+    let persist_dir = context.persist_dir.as_path();
+    medulla_server_auth::sql_catalog_acl::require_source_authority_under(context.cluster_active)?;
     export_sqlite_file(
         &medulla_server_auth::sql_tables::tenant_table_store(
             authority.tenant_scope(),
             persist_dir,
         )?,
-        &transfer_fs::export_destination(logical_path)?,
+        &transfer_fs::export_destination(context.transfer_root.as_deref(), logical_path)?,
         tables,
     )
 }
@@ -796,12 +830,6 @@ mod tests {
     use super::*;
     use medulla_kernel::test_rendezvous::meet;
 
-    // The env-var save/restore guard lives once, beside the backup tests that
-    // first needed it (`persistence::backup::EnvVarGuard`); this module had an
-    // identical private copy.
-    #[cfg(any(feature = "raft", target_os = "linux"))]
-    use medulla_persistence::backup::EnvVarGuard as EnvVarRestore;
-
     fn authority(agent: &str, tenant: &str) -> CarrierAuthority {
         CarrierAuthority::from_verified(
             &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
@@ -1077,16 +1105,19 @@ mod tests {
     }
 
     #[cfg(feature = "raft")]
+    // spec: MEDULLA-CONTRACT-R076.1
     #[test]
     fn export_fails_source_authority_before_opening_store_or_destination() {
-        let _env_lock = medulla_kernel::crypto::acquire_test_env_lock_blocking();
-        let key = "MEDULLA_RAFT_NODE_ID";
-        let _env_restore = EnvVarRestore::set(key, "sqlite-export-order-test");
+        let context = TransferContext {
+            persist_dir: PathBuf::from("/definitely-not-a-persist-directory"),
+            cluster_active: true,
+            transfer_root: None,
+        };
         let error = export_sqlite_lifecycle(
             &authority("sqlite-exporter", "sqlite-export-order"),
             "invalid/path.db",
             &[],
-            Path::new("/definitely-not-a-persist-directory"),
+            &context,
         )
         .unwrap_err();
         assert_eq!(error, "SQL source authority has no replicated ordering");
@@ -1099,15 +1130,15 @@ mod tests {
         use medulla_server_auth::sql_catalog_acl::SqlPrivilege;
         use std::os::unix::fs::PermissionsExt;
 
-        let _env_lock = medulla_kernel::crypto::acquire_test_env_lock_blocking();
         let transfer_root = tempfile::tempdir().unwrap();
         std::fs::set_permissions(transfer_root.path(), std::fs::Permissions::from_mode(0o700))
             .unwrap();
-        let _env_restore = EnvVarRestore::set(
-            "MEDULLA_SQLITE_TRANSFER_ROOT",
-            transfer_root.path().to_str().unwrap(),
-        );
         let persist_dir = medulla_server_auth::sql_tables::test_persist_dir();
+        let context = TransferContext {
+            persist_dir: persist_dir.clone(),
+            cluster_active: false,
+            transfer_root: Some(transfer_root.path().to_path_buf()),
+        };
         let authority = authority("sqlite-owner", "sqlite-owner-repair");
         let store = medulla_server_auth::sql_tables::tenant_table_store(
             authority.tenant_scope(),
@@ -1160,8 +1191,8 @@ mod tests {
                 Some(Nonce::from_bytes([2; 32])),
                 &method,
                 "missing-after-commit.db",
-                &persist_dir,
                 4,
+                &context,
             )
             .unwrap(),
             report
@@ -1189,8 +1220,8 @@ mod tests {
             Some(first_nonce),
             &method,
             "missing-after-commit.db",
-            &persist_dir,
             5,
+            &context,
         )
         .unwrap_err();
         assert!(consumed.contains("REPLAY_NONCE_CONSUMED"), "{consumed}");
@@ -1204,8 +1235,8 @@ mod tests {
             Some(Nonce::from_bytes([3; 32])),
             &changed,
             "different-missing-source.db",
-            &persist_dir,
             6,
+            &context,
         )
         .unwrap_err();
         assert!(conflict.contains("IDEMPOTENCY_CONFLICT"), "{conflict}");

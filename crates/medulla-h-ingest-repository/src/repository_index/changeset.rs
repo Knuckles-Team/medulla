@@ -1469,7 +1469,9 @@ mod tests {
                 properties: self
                     .nodes
                     .get(id)
-                    .unwrap_or_else(|| panic!("an edge names the node {id}, which the graph does not hold"))
+                    .unwrap_or_else(|| {
+                        panic!("an edge names the node {id}, which the graph does not hold")
+                    })
                     .clone(),
             }
         }

@@ -310,7 +310,8 @@ fn node_writes(
     principal: &str,
     stored: &[(FreshResult, Option<String>, String, String)],
 ) -> Result<StagedLink, String> {
-    let embedder = view.embedder()
+    let embedder = view
+        .embedder()
         .map_err(|error| refusal(StatisticalErrorCode::ParameterInvalid, error))?;
     if !view.admits_space(&embedder.space().digest) {
         return Err(refusal(

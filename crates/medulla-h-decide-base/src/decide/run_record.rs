@@ -441,7 +441,8 @@ fn commit(
             let mut index = build_match_index(&trace, &program, &trimmed, match_threshold_micros)
                 .map_err(program_refusal)?;
             if !trimmed.is_empty() {
-                let embedder = view.embedder()
+                let embedder = view
+                    .embedder()
                     .map_err(|error| refusal(StatisticalErrorCode::ParameterInvalid, error))?;
                 if !view.admits_space(&embedder.space().digest) {
                     return Err(refusal(

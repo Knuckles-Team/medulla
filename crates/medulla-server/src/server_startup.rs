@@ -857,13 +857,6 @@ pub fn open_isolation_layer(
         info!(
             "Identity policy is empty: only a signer-backed current-envelope System identity bootstrap is admitted"
         );
-    } else if let Err(error) =
-        medulla_server_api::service_grant::ensure_engine_service_identities(&mut isolation)
-    {
-        exit_with(
-            format_args!("could not register the engine service identities: {error}"),
-            1,
-        );
     }
     isolation
 }
@@ -892,7 +885,7 @@ pub fn spawn_shutdown_signal_handler(coordinator: Arc<crate::transport::Shutdown
 
 #[cfg(unix)]
 async fn wait_for_shutdown_signal() -> bool {
-    use tokio::signal::unix::{SignalKind, signal};
+    use tokio::signal::unix::{signal, SignalKind};
     // Installed one after the other: a failed SIGTERM handler must leave SIGINT
     // at its default disposition.
     let mut term = match signal(SignalKind::terminate()) {
@@ -1278,18 +1271,6 @@ pub async fn retention_cleanup_tick(state: SharedState) {
     }
 }
 
-/// One commons reconcile sweep (MEDULLA-IDENTITY-R023.13.7): removes every
-/// `__commons__` copy whose source node no longer holds the commons share.
-pub async fn commons_reconcile_tick(state: SharedState) {
-    let removed = crate::commons_reconcile::run_tick(&state).await;
-    if removed > 0 {
-        tracing::info!(
-            removed,
-            "Commons reconcile: removed orphan copy(ies) (R023.13.7)"
-        );
-    }
-}
-
 /// Register the paper intake schedule in the commons graph (MEDULLA-REPO-INGEST-R006.6). Writes
 /// only when the schedule is absent or its interval changed; a commons graph that is not
 /// resident yet registers on a later pass.
@@ -1323,8 +1304,8 @@ pub async fn downtime_tick(state: SharedState) {
 pub async fn capacity_sweep_tick(state: SharedState) {
     use medulla_kernel::kernel::persistence::ResidentProjectionHost;
     use medulla_work_types::native_control::{
-        CAPACITY_SWEEP_ALL_TENANTS, CapacityReclaimRequest, MAX_CAPACITY_RECLAIM_BATCH,
-        NativeControlSchemaVersion,
+        CapacityReclaimRequest, NativeControlSchemaVersion, CAPACITY_SWEEP_ALL_TENANTS,
+        MAX_CAPACITY_RECLAIM_BATCH,
     };
     let (backend, graphs) = {
         let guard = state.read().await;
@@ -1544,7 +1525,7 @@ pub fn prepare_auth_store(mode: &str, dir: &str) -> Result<(), BoxError> {
 
 #[cfg(test)]
 mod anonymous_store_tests {
-    use super::{ServerArgs, anonymous_env_conflicts, prepare_auth_store, validate_auth_mode};
+    use super::{anonymous_env_conflicts, prepare_auth_store, validate_auth_mode, ServerArgs};
     use clap::Parser;
 
     #[test]

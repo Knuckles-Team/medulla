@@ -11,21 +11,21 @@ use std::sync::Arc;
 use medulla_ann_codes::semantic_index_service::SemanticIndexService;
 #[cfg(feature = "query")]
 use medulla_ann_codes::semantic_index_service::{
-    SemanticSqlSourceReadPage, SemanticSqlSourceReadPort, SemanticSqlSourceValue,
-    sql_source_revision_for_epoch,
+    sql_source_revision_for_epoch, SemanticSqlSourceReadPage, SemanticSqlSourceReadPort,
+    SemanticSqlSourceValue,
 };
 use medulla_server_api::carrier::CarrierAuthority;
 #[cfg(feature = "query")]
 use medulla_server_auth::{
-    sql_catalog_acl::SemanticTextSnapshot, sql_catalog_acl::SqlPrivilege,
-    sql_catalog_acl::open_authorized_table,
+    sql_catalog_acl::open_authorized_table, sql_catalog_acl::SemanticTextSnapshot,
+    sql_catalog_acl::SqlPrivilege,
 };
 use medulla_transaction::OutboxClaimBudget;
 
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::batch_compile::CompileBatch;
 use medulla_server_api::batch_compile::compile_opaque_method;
+use medulla_server_api::batch_compile::CompileBatch;
 use medulla_server_auth::sql_catalog_acl::create_owned_table;
 use medulla_server_auth::sql_catalog_acl::grant;
 use medulla_server_auth::sql_catalog_acl::revoke;
@@ -39,16 +39,16 @@ use medulla_tables::{schema::Column, schema::ColumnType, schema::TableSchema};
 // one that belongs here; importing medulla_query's next to it is the mistake that
 // kept this module's tests from compiling.
 use medulla_index_types::{
+    semantic_index::SemanticAnnIndexMethod, semantic_index::SemanticAnnIndexSpec,
+    semantic_index::SemanticBindingDraft, semantic_index::SemanticDeadLetter,
+    semantic_index::SemanticDeadLetterDraft, semantic_index::SemanticLexicalIndexSpec,
+    semantic_index::SemanticModelIdentity, semantic_index::SemanticPolicyComponents,
+    semantic_index::SemanticSourceSelector, semantic_index::SemanticStage,
+    semantic_index::SemanticStageArtifact, semantic_index::SemanticStageOutcome,
+    semantic_index::SemanticStagePredecessor, semantic_index::SemanticStageReceipt,
+    semantic_index::SemanticVectorMetric, semantic_index::SqlColumnRef,
     semantic_index::SEMANTIC_SOURCE_DIRTY_TOPIC, semantic_index::SEMANTIC_SQL_CATALOG_ID,
-    semantic_index::SEMANTIC_SQL_SCHEMA_ID, semantic_index::SemanticAnnIndexMethod,
-    semantic_index::SemanticAnnIndexSpec, semantic_index::SemanticBindingDraft,
-    semantic_index::SemanticDeadLetter, semantic_index::SemanticDeadLetterDraft,
-    semantic_index::SemanticLexicalIndexSpec, semantic_index::SemanticModelIdentity,
-    semantic_index::SemanticPolicyComponents, semantic_index::SemanticSourceSelector,
-    semantic_index::SemanticStage, semantic_index::SemanticStageArtifact,
-    semantic_index::SemanticStageOutcome, semantic_index::SemanticStagePredecessor,
-    semantic_index::SemanticStageReceipt, semantic_index::SemanticVectorMetric,
-    semantic_index::SqlColumnRef,
+    semantic_index::SEMANTIC_SQL_SCHEMA_ID,
 };
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationSurface;

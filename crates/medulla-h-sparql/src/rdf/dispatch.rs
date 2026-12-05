@@ -569,13 +569,15 @@ async fn try_handle_obda(
     Some(
         super::obda::handle_sparql_virtual(
             req_id,
-            authority.clone(),
-            persist_dir,
-            query.clone(),
-            mapping.clone(),
-            tables.clone(),
-            external_sources.clone(),
-            federation_allow,
+            super::obda::SparqlVirtualRequest {
+                authority: authority.clone(),
+                persist_dir,
+                query: query.clone(),
+                mapping: mapping.clone(),
+                tables: tables.clone(),
+                external_sources: external_sources.clone(),
+                allow: federation_allow,
+            },
         )
         .await,
     )
@@ -617,7 +619,7 @@ async fn try_handle_rules(
             #[cfg(feature = "security")]
             rls,
             #[cfg(feature = "security")]
-            authority: authority,
+            authority,
         })
         .await,
     )

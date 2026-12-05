@@ -434,7 +434,11 @@ impl VerifiedRequestContext {
     /// a fixture that issues several writes of one method tag under one identity gets a new
     /// operation each time, not a conflicting replay of the first.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn verified_for_test_with_roles_unique(agent_id: &str, tenant: &str, roles: &[&str]) -> Self {
+    pub fn verified_for_test_with_roles_unique(
+        agent_id: &str,
+        tenant: &str,
+        roles: &[&str],
+    ) -> Self {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let attempt = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Self::from_verified_claims(

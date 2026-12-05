@@ -67,6 +67,7 @@ pub mod crypto;
 
 // EH-558: sealed record rows are create-only for every generic writer, in every mode.
 #[cfg(any(feature = "server", feature = "redb"))]
+pub mod authority_guard;
 pub mod sealed_guard;
 
 // MEDULLA-UNIFIED-DATA-PLANE-R030.4: only `ApproveEntityLink` writes an `owl:sameAs` edge.

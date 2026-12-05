@@ -70,6 +70,14 @@ pub(super) fn commit_prepare(
         return Err(Box::new(Response::err(ctx.req_id, refused)));
     }
 
+    // 1.55. Row rules (MEDULLA-IDENTITY-R760.4, R760.5): a generic node write may not forge a
+    // node that confers authority and must pass the row rule of a read of the node it changes.
+    if !consensus_apply_is_authorized() {
+        if let Err(refused) = super::row_write_guard::refuse_row_writes(ctx, method) {
+            return Err(Box::new(Response::err(ctx.req_id, refused)));
+        }
+    }
+
     // 1.6. owl:sameAs (MEDULLA-UNIFIED-DATA-PLANE-R030.4): only `ApproveEntityLink` writes
     // such an edge, so a generic edge writer carrying one is refused here, and again in the
     // durable row applier.

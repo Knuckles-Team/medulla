@@ -1,8 +1,7 @@
 //! The explanation and design vocabulary (MEDULLA-MEDIA-VOCAB-R001.103, R001.104): four classes
 //! that reach the core entity, with the keys and properties the served reads depend on.
 
-mod sdd_pack_support;
-
+use crate::sdd_pack_support;
 use medulla_graph_core::graph::GraphSchemaSources;
 use sdd_pack_support::{declared_and_parents, hierarchy, registered, KG};
 

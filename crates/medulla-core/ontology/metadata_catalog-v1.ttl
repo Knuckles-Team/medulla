@@ -20,7 +20,7 @@
     dcterms:license <https://opensource.org/licenses/MIT> ;
     rdfs:label "Metadata Catalog Ontology"@en ;
     rdfs:comment "The metadata catalog EG keeps for every connected source: catalogued assets (connector tools, prompts, skills, data resources and fields), owners and stewards, lineage, the business glossary and the Agent Library with system-prompt candidacy (MEDULLA-TYPED-PACKS-R106.1, MEDULLA-DECISION-ENGINE-R814.1.1). Aligned to W3C DCAT for the catalog, PROV-O for lineage and attribution, ORG for roles and units, SKOS for the glossary and schema.org Action for tool operations. Every class rolls up to an EG core class."@en ;
-    dcterms:source "W3C DCAT 3, PROV-O, ORG, SKOS; schema.org Action" ;
+    dcterms:references "W3C DCAT 3, PROV-O, ORG, SKOS; schema.org Action" ;
     owl:imports <https://knuckles-team.github.io/ontology/capability>, <https://knuckles-team.github.io/ontology/orchestration>, <https://knuckles-team.github.io/ontology/service_operations> .
 
 # -- Catalog and assets (DCAT) -----------------------------------------------------------

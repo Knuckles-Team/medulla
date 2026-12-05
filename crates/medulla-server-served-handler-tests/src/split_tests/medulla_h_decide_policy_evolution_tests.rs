@@ -492,7 +492,10 @@ async fn decider(h: &Harness, method: Method) -> Response {
 // spec: MEDULLA-DECISION-ENGINE-R811.6
 #[tokio::test]
 async fn served_policy_evolution_journey() {
-    let h = Harness::with_isolation(ServerState::test_isolation_for([WRITER, "decider"].map(String::from))).await;
+    let h = Harness::with_isolation(ServerState::test_isolation_for(
+        [WRITER, "decider"].map(String::from),
+    ))
+    .await;
     let capability = json!({
         "provider": "vllm", "endpoint_ref": "endpoint:gb10", "base_checkpoint_digest": hex(1),
         "tokenizer_digest": hex(2), "decode_params_digest": hex(3),

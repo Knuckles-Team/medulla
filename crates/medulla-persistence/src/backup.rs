@@ -649,7 +649,7 @@ fn validate_bundled_store_declarations(manifest: &BackupManifest) -> Result<(), 
             _ => {
                 return Err(
                     "backup manifest declares a store this build does not bundle".to_string(),
-                )
+                );
             }
         }
         if manifest.excluded_stores.contains_key(name) {
@@ -1023,40 +1023,4 @@ fn adopt_bundled_store(
         private_integrity,
     )?;
     medulla_storage::adopt_staged_mutation_store(staged).map(Some)
-}
-
-/// Set one environment variable for the duration of a test and restore its
-/// previous value on drop — including on panic, which a bare set/remove pair
-/// would leak into every later test in the same process. Parameterised on the
-/// var name so both the at-rest encryption key (`crypto::ENCRYPTION_KEY_ENV`,
-/// this module's own coverage) and the transaction-recovery key
-/// (`crypto::TXN_RECOVERY_KEY_ENV`, `handlers::txn`'s keyed-recovery coverage)
-/// share the one guard: `Some(previous) => restore it`, `None => remove the
-/// var entirely`.
-#[cfg(any(test, feature = "test-support"))]
-pub struct EnvVarGuard {
-    key: &'static str,
-    // `OsString`, not `String`: an environment value that is not valid UTF-8 must
-    // still be restored exactly. Reading it through `var()` would drop such a
-    // value on the floor and the guard would silently unset it instead.
-    previous: Option<std::ffi::OsString>,
-}
-
-#[cfg(any(test, feature = "test-support"))]
-impl EnvVarGuard {
-    pub fn set(key: &'static str, value: &str) -> Self {
-        let previous = std::env::var_os(key);
-        std::env::set_var(key, value);
-        Self { key, previous }
-    }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-impl Drop for EnvVarGuard {
-    fn drop(&mut self) {
-        match self.previous.take() {
-            Some(value) => std::env::set_var(self.key, value),
-            None => std::env::remove_var(self.key),
-        }
-    }
 }

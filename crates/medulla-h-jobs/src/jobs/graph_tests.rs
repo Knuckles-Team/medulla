@@ -524,7 +524,10 @@ mod colocated_executor_tests {
     }
 
     fn state_name(job: &serde_json::Value) -> String {
-        match job.get("state").unwrap_or_else(|| panic!("job state in {job}")) {
+        match job
+            .get("state")
+            .unwrap_or_else(|| panic!("job state in {job}"))
+        {
             serde_json::Value::String(name) => name.clone(),
             other => other
                 .as_object()

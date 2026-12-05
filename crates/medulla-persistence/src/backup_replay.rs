@@ -248,7 +248,9 @@ pub async fn replay_archive(
                 let offset = restored_end.map_or(0, |end| end.saturating_sub(last_present));
                 let mut batch = record.batch.clone();
                 batch.version_expectation = match batch.version_expectation {
-                    VersionExpectation::Graph(version) => VersionExpectation::Graph(version + offset),
+                    VersionExpectation::Graph(version) => {
+                        VersionExpectation::Graph(version + offset)
+                    }
                     VersionExpectation::Native(version) => {
                         VersionExpectation::Native(version + offset)
                     }

@@ -293,7 +293,19 @@ async fn seed_k1(dir: &str, graphs: &[&str]) {
 /// Seed `graphs.len()` graphs (2 nodes + 1 edge each) through a backend opened at
 /// an EXPLICIT shard count `k`.
 pub(crate) async fn seed_at_k(dir: &str, k: usize, graphs: &[&str]) {
-    let backend = RedbBackend::open_with_shards(dir.to_string(), 256, k)
+    let crypto = medulla_kernel::crypto::AtRestConfig::from_env().expect("resolve at-rest posture");
+    seed_at_k_under(dir, k, graphs, &crypto).await;
+}
+
+/// [`seed_at_k`] under an injected at-rest posture, for a test that pins a key without
+/// touching the process environment.
+pub(crate) async fn seed_at_k_under(
+    dir: &str,
+    k: usize,
+    graphs: &[&str],
+    crypto: &medulla_kernel::crypto::AtRestConfig,
+) {
+    let backend = RedbBackend::open_with_shards_and_crypto(dir.to_string(), 256, k, crypto)
         .expect("open backend at requested K");
     for g in graphs {
         backend

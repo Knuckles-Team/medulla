@@ -213,6 +213,7 @@ async fn cancelling_publication_waiter_does_not_cancel_owned_commit() {
             request,
             &directory,
             100,
+            false,
         );
         let _ = done_tx.send(result.clone());
         result
@@ -232,15 +233,14 @@ async fn cancelling_publication_waiter_does_not_cancel_owned_commit() {
 }
 
 #[cfg(feature = "raft")]
+// spec: MEDULLA-CONTRACT-R076.1
 #[test]
 fn active_raft_refuses_local_sql_source_authority_before_publication() {
     let fixture = Fixture::new();
     fixture.grant_insert("bob");
     let carrier = authority("bob", "tenant-a", "raft", true);
     let request = fixture.request("bob");
-    let _environment_lock = medulla_kernel::crypto::acquire_test_env_lock_blocking();
-    let _environment = medulla_persistence::backup::EnvVarGuard::set("MEDULLA_RAFT_NODE_ID", "1");
-    assert!(submit(&fixture, &carrier, request, 1)
+    assert!(submit_under(&fixture, &carrier, request, 1, true)
         .unwrap_err()
         .contains("no replicated ordering"));
     assert!(fixture.store().scan("issues").unwrap().is_empty());

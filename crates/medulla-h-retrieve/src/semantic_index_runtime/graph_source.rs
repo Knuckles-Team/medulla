@@ -11,7 +11,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 use medulla_index_types::semantic_index::GraphTextPropertyRef;
-use medulla_index_types::semantic_index::{SEMANTIC_GRAPH_SOURCE_ACL_REVISION, SemanticSourceKind};
+use medulla_index_types::semantic_index::{SemanticSourceKind, SEMANTIC_GRAPH_SOURCE_ACL_REVISION};
 use sha2::{Digest, Sha256};
 
 use super::*;
@@ -330,9 +330,7 @@ mod tests {
             graph_source_entity_id(&selector, "a", "bookmark:1"),
             graph_source_entity_id(&selector, "b", "bookmark:1")
         );
-        assert!(
-            graph_source_entity_id(&selector, "a", "bookmark:1")
-                .starts_with("semantic-graph-source:")
-        );
+        assert!(graph_source_entity_id(&selector, "a", "bookmark:1")
+            .starts_with("semantic-graph-source:"));
     }
 }
