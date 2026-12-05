@@ -503,7 +503,12 @@ impl Sim {
                             .expect("a landed modify names its blob");
                         assert_eq!(
                             landed_blob, expected.digest,
-                            "the landed bytes are the merge"
+                            "the landed bytes are the merge: path {path}, lines {first_line} and {second_line}, \
+                             drop_ack {drop_ack}, base {base_index}, landed {}, base text {:?}, ours {:?}, theirs {:?}",
+                            self.model.landed.len(),
+                            String::from_utf8_lossy(&base_bytes),
+                            String::from_utf8_lossy(&lines_to_bytes(&lines)),
+                            String::from_utf8_lossy(&lines_to_bytes(theirs)),
                         );
                         let text = String::from_utf8(merged).expect("merged text");
                         contents
