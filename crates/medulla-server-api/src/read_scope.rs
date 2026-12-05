@@ -21,7 +21,6 @@ use {
 };
 use {
     medulla_identity_core_types::tenancy::scope_predicate,
-    medulla_identity_core_types::tenancy::tenant_graph,
     medulla_identity_core_types::tenancy::TenancyError,
     medulla_identity_core_types::tenancy::TenantId,
     medulla_identity_core_types::tenancy::TenantParent,
@@ -325,9 +324,10 @@ pub fn tenant_reach(view: &GraphView, reader_tenant: &str) -> BTreeSet<String> {
 /// `reach`: the same tenant (either spelling) or a tenant whose graph is in the reach.
 pub fn tenant_admits(owner: &str, reader_tenant: &str, reach: &BTreeSet<String>) -> bool {
     medulla_types::tenant_identity::same_tenant(owner, reader_tenant)
-        || TenantId::new(owner)
-            .ok()
-            .is_some_and(|owner| reach.contains(&tenant_graph(&owner)))
+        || reach
+            .iter()
+            .filter_map(|graph| medulla_identity_core_types::tenancy::graph_tenant(graph))
+            .any(|tenant| medulla_types::tenant_identity::same_tenant(tenant, owner))
 }
 
 /// The node ids of `view` stamped with a `tenant` the reader may not read: the reader's own

@@ -420,9 +420,39 @@ impl GraphReadAuthority {
         let _ = self.source.set(Arc::clone(core));
     }
 
+    /// The tenants the reader may read besides its own, as canonical tenant scopes: its
+    /// sharing ancestors from the stored tenant tree. This is the reach the plan scope carries,
+    /// the same set `filter_view` and a point read resolve.
+    #[cfg(feature = "security")]
+    pub fn tenant_reach_scopes(&self) -> Vec<String> {
+        let Some(carrier) = self.carrier.as_ref() else {
+            return Vec::new();
+        };
+        let reach = match (self.reach.get(), self.source.get()) {
+            (Some(reach), _) => reach,
+            (None, Some(core)) => self.reach.get_or_init(|| {
+                crate::read_scope::tenant_reach(&core.analysis_snapshot(), carrier.log_owner().0)
+            }),
+            (None, None) => return Vec::new(),
+        };
+        let own = carrier.log_owner().0;
+        reach
+            .iter()
+            .filter_map(|graph| medulla_identity_core_types::tenancy::graph_tenant(graph))
+            .filter(|tenant| !medulla_types::tenant_identity::same_tenant(tenant, own))
+            .map(medulla_types::tenant_identity::tenant_scope_of)
+            .collect()
+    }
+
     /// Without row-level security there is no tenant tree to attach.
     #[cfg(not(feature = "security"))]
     pub fn attach_source(&self, _core: &Arc<GraphCore>) {}
+
+    /// Without row-level security there is no tenant tree to resolve.
+    #[cfg(not(feature = "security"))]
+    pub fn tenant_reach_scopes(&self) -> Vec<String> {
+        Vec::new()
+    }
 
     /// The verified request principal (MEDULLA-IDENTITY-R023.3).
     pub fn verified_principal(&self) -> &str {
@@ -504,18 +534,24 @@ impl GraphReadAuthority {
     pub fn filter_view(&self, view: &mut GraphView) {
         #[cfg(feature = "security")]
         {
+            // The tenant tree is policy, not user data: its rows are read from the view as it
+            // stands before the row rules narrow it, since an untagged `TenantParent` link is
+            // default-denied to a non-System reader and the tree would otherwise be empty.
+            let tenant_reach = (!self.isolation.is_system(&self.actor))
+                .then(|| self.carrier.as_ref())
+                .flatten()
+                .map(|carrier| {
+                    let tenant = carrier.log_owner().0;
+                    self.reach
+                        .get_or_init(|| crate::read_scope::tenant_reach(view, tenant))
+                });
             self.isolation.filter_view(&self.actor, view);
             // The engine's own System principal reads every tenant; any other reader sees
             // only its own tenant's rows and those its tenant tree reaches.
-            if !self.isolation.is_system(&self.actor) {
-                if let Some(carrier) = self.carrier.as_ref() {
-                    let tenant = carrier.log_owner().0;
-                    let reach = self
-                        .reach
-                        .get_or_init(|| crate::read_scope::tenant_reach(view, tenant));
-                    let hidden = crate::read_scope::foreign_tenant_nodes(view, tenant, reach);
-                    crate::read_scope::remove_nodes(view, &hidden);
-                }
+            if let (Some(reach), Some(carrier)) = (tenant_reach, self.carrier.as_ref()) {
+                let hidden =
+                    crate::read_scope::foreign_tenant_nodes(view, carrier.log_owner().0, reach);
+                crate::read_scope::remove_nodes(view, &hidden);
             }
         }
         #[cfg(not(feature = "security"))]

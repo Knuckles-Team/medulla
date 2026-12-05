@@ -381,7 +381,17 @@ fn served_plan_scope(
         || ctx.graph_name.to_owned(),
         |carrier| carrier.tenant_scope().to_owned(),
     );
+    // The graph is attached before the reach resolves, so the plan scope carries the same
+    // tenant-tree reach a list and a point read use.
+    if let Some(authority) = ctx.read_authority {
+        authority.attach_source(ctx.core);
+    }
+    let reach = ctx
+        .read_authority
+        .map(medulla_server_api::carrier::GraphReadAuthority::tenant_reach_scopes)
+        .unwrap_or_default();
     medulla_table_store::plan_scope::PlanScope::new(tenant, clearance_labels, carrier.is_some())
+        .map(|scope| scope.with_reach(reach))
         .map_err(|error| error.to_string())
 }
 
@@ -703,10 +713,14 @@ mod served_tests {
         let mut binding = medulla_plan::uql::serve::binding_plan(&statement);
         // MEDULLA-FEDERATED-QUERY-R078.3: the pin covers the plan the served
         // path executes — the caller scope injected after binding (the test
-        // request signs scopes ["*"] on the "__commons__" graph).
-        let scope =
-            medulla_table_store::plan_scope::PlanScope::new("__commons__", vec!["*".into()], true)
-                .expect("test scope");
+        // request signs scopes ["*"] for the tenant `tenant-shared`, whose carrier tenant scope
+        // is the plan scope's tenant).
+        let scope = medulla_table_store::plan_scope::PlanScope::new(
+            medulla_types::tenant_identity::tenant_scope_of("tenant-shared"),
+            vec!["*".into()],
+            true,
+        )
+        .expect("test scope");
         medulla_table_store::plan_scope::inject_scope(&mut binding, &scope).expect("scope injects");
         assert_eq!(
             query_digest,
@@ -752,10 +766,14 @@ mod served_tests {
         let mut binding = medulla_plan::uql::serve::binding_plan(&statement);
         // MEDULLA-FEDERATED-QUERY-R078.3: the pin covers the plan the served
         // path executes — the caller scope injected after binding (the test
-        // request signs scopes ["*"] on the "__commons__" graph).
-        let scope =
-            medulla_table_store::plan_scope::PlanScope::new("__commons__", vec!["*".into()], true)
-                .expect("test scope");
+        // request signs scopes ["*"] for the tenant `tenant-shared`, whose carrier tenant scope
+        // is the plan scope's tenant).
+        let scope = medulla_table_store::plan_scope::PlanScope::new(
+            medulla_types::tenant_identity::tenant_scope_of("tenant-shared"),
+            vec!["*".into()],
+            true,
+        )
+        .expect("test scope");
         medulla_table_store::plan_scope::inject_scope(&mut binding, &scope).expect("scope injects");
         assert_eq!(
             query_digest,

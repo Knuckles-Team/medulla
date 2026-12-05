@@ -1209,6 +1209,10 @@ pub struct PlanScope {
     /// `scan_all_leaves` names all three.
     #[serde(default)]
     pub leaves: Vec<PlanScopeLeaf>,
+    /// The canonical scopes of the other tenants the reader may read (its sharing ancestors),
+    /// resolved once per request from the stored tenant tree.
+    #[serde(default)]
+    pub tenant_reach: Vec<String>,
 }
 
 #[cfg(feature = "query")]
