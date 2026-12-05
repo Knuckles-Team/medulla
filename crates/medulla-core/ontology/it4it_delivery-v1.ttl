@@ -11,7 +11,7 @@
     dcterms:license <https://opensource.org/licenses/MIT> ;
     rdfs:label "IT4IT Delivery Ontology"@en ;
     rdfs:comment "IT4IT value-stream data objects not covered by the service-operations core: Strategy to Portfolio and Requirement to Deploy (portfolio backlog item, backlog, build, build package, deployment, environment), Request to Fulfil (service catalog entry, subscription, service request) and Detect to Correct (alert, known error, service-level target, monitor, heartbeat, status page, dashboard, panel, configuration item collection). Release, Job, Runner, Problem and Incident are reused, not redeclared (MEDULLA-TYPED-PACKS-R105.6)."@en ;
-    dcterms:source "Open Group IT4IT Reference Architecture, value-stream data objects" ;
+    dcterms:references "Open Group IT4IT Reference Architecture, value-stream data objects" ;
     owl:imports <https://knuckles-team.github.io/ontology/sdlc_lifecycle>, <https://knuckles-team.github.io/ontology/software>, <https://knuckles-team.github.io/ontology/service_operations>, <https://knuckles-team.github.io/ontology/orchestration>, <https://knuckles-team.github.io/ontology/sdd> .
 
 :PortfolioBacklogItem a owl:Class ;

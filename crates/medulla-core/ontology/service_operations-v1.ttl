@@ -14,7 +14,7 @@
     dcterms:license <https://opensource.org/licenses/MIT> ;
     rdfs:label "Service Operations Ontology"@en ;
     rdfs:comment "IT service operations core aligned to the Open Group IT4IT data objects (Detect to Correct, Request to Fulfil, Service Model): incident, problem, change, configuration item, business service, assignment group, ticket hierarchy, technology standard and phase, plus the edges the cross-source competency questions walk (MEDULLA-TYPED-PACKS-R105.4, R105.5). It also aligns the self-contained swarm-topology and virtual-graph modules to the core classes."@en ;
-    dcterms:source "Open Group IT4IT Reference Architecture, data objects" ;
+    dcterms:references "Open Group IT4IT Reference Architecture, data objects" ;
     owl:imports <https://knuckles-team.github.io/ontology/infrastructure>, <https://knuckles-team.github.io/ontology/sdlc_lifecycle>, <https://knuckles-team.github.io/ontology/trm>, <https://knuckles-team.github.io/ontology/orchestration> .
 
 # -- Ticket hierarchy (IT4IT D2C records and tracker issues) ---------------------------
