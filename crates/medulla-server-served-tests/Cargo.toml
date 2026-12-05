@@ -44,7 +44,6 @@ medulla-server-api = { path = "../medulla-server-api" }
 medulla-tsdb = { path = "../medulla-tsdb", optional = true }
 medulla-types = { path = "../medulla-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
-medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-query-types = { path = "../medulla-query-types" }
 redb = { workspace = true, optional = true }
 rmp-serde = "1.3"
@@ -88,7 +87,6 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 
 medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
-medulla-federation-federation = { path = "../medulla-federation-federation" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["epistemic", "owl", "sparql"] }
 

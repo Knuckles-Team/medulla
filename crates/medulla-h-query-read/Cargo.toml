@@ -81,7 +81,7 @@ medulla-sql-lang = { path = "../medulla-sql-lang" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-h-query-read-explain-handlers = { path = "../medulla-h-query-read-explain-handlers" }
-medulla-federation-federation = { path = "../medulla-federation-federation" }
+medulla-federation-engine = { path = "../medulla-federation-engine" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["epistemic", "query"] }
 

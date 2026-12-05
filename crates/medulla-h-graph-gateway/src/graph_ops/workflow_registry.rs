@@ -141,7 +141,7 @@ pub async fn handle_workflow_register(
     let plan = MutationPlan::for_method(&write);
     let owned = write.clone();
     Some(
-        medulla_h_graph_gateway_gateway_graph::graph_ops::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
+        medulla_h_graph_gateway_graph_ops::graph_ops::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
             medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
             ResultPayload::of::<WorkflowRegistryRegister>(entry)
         })

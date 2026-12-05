@@ -11,7 +11,7 @@
 //! built from the verdicts' premises only (R007.2). Nothing here writes.
 
 use super::*;
-use medulla_federation_federation::federation::ConnectedSources;
+use medulla_federation_engine::federation::ConnectedSources;
 use medulla_protocol_types::result_contract::query::SourceCoverage;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
 use medulla_virtual_graph::source_selection::{
@@ -237,7 +237,7 @@ mod tests {
         let fixture = CoverageFixture::new()
             .with_authority("C", "m-a", "a-mcp", 1, 1)
             .with_authority("C", "m-b", "b-mcp", 1, 2);
-        let registry = medulla_federation_federation::federation::ForeignSourceRegistry::new();
+        let registry = medulla_federation_engine::federation::ForeignSourceRegistry::new();
         let approved: BTreeSet<String> = ["a-mcp".to_string(), "b-mcp".to_string()].into();
         let connected = ConnectedSources::from_registry(&registry, &approved);
         assert_eq!(

@@ -300,7 +300,7 @@ async fn federated_reads_match_native_and_capture_is_refused() {
     medulla_plan::clickhouse_connection::register();
     let port = serve();
     std::env::set_var(
-        medulla_federation_federation::federation_ssrf::HTTP_JSON_FEDERATION_ALLOW_ENV,
+        medulla_federation_engine::federation_ssrf::HTTP_JSON_FEDERATION_ALLOW_ENV,
         format!("127.0.0.1:{port}"),
     );
     let state = test_support::durable_state(SECRET, common::current_isolation());
@@ -404,7 +404,7 @@ async fn federated_reads_match_native_and_capture_is_refused() {
     let dead_port = dead.local_addr().unwrap().port();
     drop(dead);
     std::env::set_var(
-        medulla_federation_federation::federation_ssrf::HTTP_JSON_FEDERATION_ALLOW_ENV,
+        medulla_federation_engine::federation_ssrf::HTTP_JSON_FEDERATION_ALLOW_ENV,
         format!("127.0.0.1:{port},127.0.0.1:{dead_port}"),
     );
     let registered = register(&state, 7, "ch_gone", clickhouse(dead_port, &["id"], None)).await;

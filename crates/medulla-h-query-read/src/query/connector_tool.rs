@@ -50,7 +50,7 @@ pub struct ConnectorToolFailure {
 #[cfg(feature = "federation")]
 pub fn call_connector_tool(request: &ConnectorToolRequest) -> Result<Value, ConnectorToolFailure> {
     use medulla_federation::federation_opt::mcp::{registered_port, ConnectorToolCall};
-    let allow = medulla_federation_federation::federation_ssrf::OutboundAllow::from_entries(
+    let allow = medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries(
         request.allow.iter().cloned(),
     );
     let Some(port) = registered_port(&allow) else {

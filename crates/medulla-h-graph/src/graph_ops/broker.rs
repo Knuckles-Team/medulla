@@ -17,7 +17,7 @@ macro_rules! route_broker_methods {
     }};
 }
 
-use medulla_h_graph_gateway_gateway_graph::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
 
 /// Route broker exchange, queue, and publish operations.
 pub(super) async fn try_handle_broker_exchange(

@@ -356,9 +356,9 @@ pub async fn read_catalog(
     dsn: &str,
     schemas: &[String],
     pool_size: u32,
-    allow: &medulla_federation_federation::federation_ssrf::OutboundAllow,
+    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
 ) -> Result<MysqlCatalogRead, CatalogRefusal> {
-    medulla_federation_federation::federation_ssrf::check_sql_dsn(dsn, allow)
+    medulla_federation_engine::federation_ssrf::check_sql_dsn(dsn, allow)
         .map_err(|e| refuse(SOURCE_UNAVAILABLE, e))?;
     let pool_size = pool_size.clamp(POOL_SIZE_BOUNDS.0, POOL_SIZE_BOUNDS.1);
     let schema = read_information_schema(dsn, schemas, pool_size)
@@ -540,9 +540,9 @@ mod tests {
     #[test]
     fn a_destination_the_outbound_gate_refuses_is_source_unavailable() {
         // `read_catalog` maps this refusal to `SOURCE_UNAVAILABLE` before any connection.
-        let refusal = medulla_federation_federation::federation_ssrf::check_sql_dsn(
+        let refusal = medulla_federation_engine::federation_ssrf::check_sql_dsn(
             "mysql://u:p@169.254.169.254:3306/db", // sanitizer:ignore - test placeholder DSN
-            &medulla_federation_federation::federation_ssrf::OutboundAllow::default(),
+            &medulla_federation_engine::federation_ssrf::OutboundAllow::default(),
         );
         assert!(refusal.is_err());
         assert_eq!(

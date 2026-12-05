@@ -57,7 +57,7 @@ pub trait SourceDiscoverer: Sync {
         &'a self,
         name: &'a str,
         spec: &'a ForeignSourceSpec,
-        allow: &'a medulla_federation_federation::federation_ssrf::OutboundAllow,
+        allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
     ) -> DiscoveryFuture<'a>;
 }
 
@@ -69,7 +69,7 @@ impl SourceDiscoverer for DeclaredShape {
         &'a self,
         _name: &'a str,
         spec: &'a ForeignSourceSpec,
-        _allow: &'a medulla_federation_federation::federation_ssrf::OutboundAllow,
+        _allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
     ) -> DiscoveryFuture<'a> {
         let hash = hash_lines(&declared_shape(spec));
         Box::pin(async move { Ok(hash) })
@@ -84,7 +84,7 @@ impl SourceDiscoverer for LiveSqlCatalog {
         &'a self,
         name: &'a str,
         spec: &'a ForeignSourceSpec,
-        allow: &'a medulla_federation_federation::federation_ssrf::OutboundAllow,
+        allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
     ) -> DiscoveryFuture<'a> {
         Box::pin(async move { live_catalog_hash(name, spec, allow).await })
     }
@@ -94,7 +94,7 @@ impl SourceDiscoverer for LiveSqlCatalog {
 async fn live_catalog_hash(
     name: &str,
     spec: &ForeignSourceSpec,
-    allow: &medulla_federation_federation::federation_ssrf::OutboundAllow,
+    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
 ) -> Result<String, DiscoveryRefusal> {
     let ForeignSourceSpec::Sql { dsn, .. } = spec else {
         return Ok(hash_lines(&declared_shape(spec)));
@@ -121,7 +121,7 @@ async fn live_catalog_hash(
 async fn live_catalog_hash(
     _name: &str,
     spec: &ForeignSourceSpec,
-    _allow: &medulla_federation_federation::federation_ssrf::OutboundAllow,
+    _allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
 ) -> Result<String, DiscoveryRefusal> {
     Ok(hash_lines(&declared_shape(spec)))
 }
@@ -139,7 +139,7 @@ impl SourceDiscoverer for MetastoreDiscoverer {
         &'a self,
         name: &'a str,
         spec: &'a ForeignSourceSpec,
-        _allow: &'a medulla_federation_federation::federation_ssrf::OutboundAllow,
+        _allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
     ) -> DiscoveryFuture<'a> {
         Box::pin(async move {
             let unreachable = |_| DiscoveryRefusal {
@@ -235,7 +235,7 @@ pub async fn discover_source(
     name: &str,
     spec: &ForeignSourceSpec,
     prior: Option<&MetadataContract>,
-    allow: &medulla_federation_federation::federation_ssrf::OutboundAllow,
+    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
 ) -> Result<MetadataContract, DiscoveryRefusal> {
     let category = category_of(spec);
     let content_hash = discoverer_for(category).discover(name, spec, allow).await?;

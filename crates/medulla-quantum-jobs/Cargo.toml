@@ -51,7 +51,7 @@ medulla-exec = { path = "../medulla-exec" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 # MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
-medulla-federation-federation = { path = "../medulla-federation-federation" }
+medulla-federation-engine = { path = "../medulla-federation-engine" }
 [[test]]
 name = "integration"
 path = "tests/integration.rs"

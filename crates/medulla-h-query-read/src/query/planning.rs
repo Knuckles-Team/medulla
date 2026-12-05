@@ -267,7 +267,7 @@ pub struct ServedIndexes<'a> {
     /// bound and a name-resolving op stays a clean typed error — never a silent empty
     /// set, never silently-local rows.
     #[cfg(feature = "federation")]
-    pub foreign: Option<&'a medulla_federation_federation::federation::ForeignSourceRegistry>,
+    pub foreign: Option<&'a medulla_federation_engine::federation::ForeignSourceRegistry>,
     /// EH-196 — the graph's composed GraphSchema SHACL shapes
     /// (`handlers::rdf::ServedShapes`), which a `VALIDATE SHAPE` stage without its own
     /// `USING` document validates against. `None` ⇒ such a stage is a typed error.
@@ -317,7 +317,7 @@ impl<'c> CoreIndexes<'c> {
     pub fn served<'a>(
         &'a self,
         #[cfg(feature = "federation")] foreign: Option<
-            &'a medulla_federation_federation::federation::ForeignSourceRegistry,
+            &'a medulla_federation_engine::federation::ForeignSourceRegistry,
         >,
     ) -> ServedIndexes<'a> {
         ServedIndexes {

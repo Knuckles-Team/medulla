@@ -404,7 +404,7 @@ Evidence must preserve that distinction without proposing a replacement public t
 | Presence guard | [store_read.rs:356](../../crates/medulla-store/src/redb_store/store_read.rs#L356) | One snapshot returns aligned presence entries. Presence alone does not prove successful decryption or content equality. |
 | Periodic node cap | [persist.rs:78](../../crates/medulla-kernel/src/persist.rs#L78) | Only confirmed candidates reach resident eviction. |
 | Tenant budget | [budget.rs:264](../../crates/medulla-persistence-object-store-backend/src/cost/budget.rs#L264) | The budget caller retains candidates when durability is unconfirmed. |
-| Served eviction | [gateway_graph.rs:111](../../crates/medulla-h-graph-gateway-gateway-graph/src/graph_ops/gateway_graph.rs#L111) | EvictLRU retains its admission/commit gateway before resident removal. The result reports actual removals. |
+| Served eviction | [gateway_graph.rs:111](../../crates/medulla-h-graph-gateway-graph-ops/src/graph_ops/gateway_graph.rs#L111) | EvictLRU retains its admission/commit gateway before resident removal. The result reports actual removals. |
 | Resident removal | [core_node_mutation.rs:60](../../crates/medulla-graph-core/src/graph/core_node_mutation.rs#L60) | The primitive produces no logical REMOVE_NODE record. Durable bytes remain readable. |
 | Served scoped read | [nodes.rs:85](../../crates/medulla-h-graph/src/graph_ops/nodes.rs#L85) | GetNodeProperties can reach raw-core read-through, then checks row visibility before returning it. |
 
@@ -1181,7 +1181,7 @@ none
 - Task queue: `Method::TaskQueueEnqueue`, `TaskQueueClaim` and `TaskQueueAck` to `crates/medulla-h-jobs-executor-quality/src/task_queue.rs` over `crates/medulla-jobs` (`MEDULLA-DURABLE-KERNEL-R072`).
 - Host-start grant: `Method::IssueHostStartGrant` to `crates/medulla-work-store/src/redb_store/work_item/control_lease/host_start.rs` (`MEDULLA-DURABLE-KERNEL-R030.1`).
 - KV renditions and promotion: `POST /kv/attention/<session>` → `handle_authorized` (`crates/medulla-wire-msg/src/kvcache_http/mod.rs:787`) → `promote::route` → `PromotionPredictor::observe` → `page_in_ranked` (`crates/medulla-wire-msg/src/kvcache_http/shared_store.rs:624`); rendition reads and writes enter `block` (`mod.rs:937`) (`MEDULLA-DURABLE-KERNEL-R083.9`).
-- Supersession: `Method::SupersedeEdge` to `crates/medulla-h-graph-gateway-gateway-graph/src/graph_ops/gateway_graph.rs::apply_supersede_edge` (`MEDULLA-DURABLE-KERNEL-R080`).
+- Supersession: `Method::SupersedeEdge` to `crates/medulla-h-graph-gateway-graph-ops/src/graph_ops/gateway_graph.rs::apply_supersede_edge` (`MEDULLA-DURABLE-KERNEL-R080`).
 
 ### Machine wiring
 

@@ -24,7 +24,7 @@
 
 use std::collections::BTreeSet;
 
-use medulla_h_graph_gateway_gateway_graph::graph_ops::assistant_profile::node_blob;
+use medulla_h_graph_gateway_graph_ops::graph_ops::assistant_profile::node_blob;
 use super::*;
 use medulla_decision_statistical_types::claims::ObserverRef;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
@@ -665,7 +665,7 @@ pub async fn handle(ctx: &MutationCtx<'_>, _tenant_id: &str, method: &Method) ->
         );
     }
     Some(
-        medulla_h_graph_gateway_gateway_graph::graph_ops::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
+        medulla_h_graph_gateway_graph_ops::graph_ops::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
             medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
             payload(out)
         })

@@ -289,6 +289,6 @@ sha2 = { version = "0.10", optional = true }
 tracing = { version = "0.1", optional = true }
 ureq = { version = "3.4.2", optional = true }
 
-medulla-federation-federation = { path = "../medulla-federation-federation" }
+medulla-federation-engine = { path = "../medulla-federation-engine" }
 [dev-dependencies]
 proptest = "1"

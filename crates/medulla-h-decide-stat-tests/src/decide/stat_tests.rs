@@ -1045,7 +1045,7 @@ mod assemble_size_tests;
 #[cfg(test)]
 mod assemble_vocabulary_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::log_tests::log_op;
+pub use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op;
 
 #[cfg(test)]
 mod classes_tests;

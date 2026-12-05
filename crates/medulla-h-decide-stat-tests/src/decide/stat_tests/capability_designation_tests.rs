@@ -319,7 +319,7 @@ fn decide_with_runtime(
         0,
         // The verified principal's persistence id, as the served path seals it,
         // so `DecisionLog.commit` by "decider" accepts the record.
-        medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::principal_of("decider"),
+        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::principal_of("decider"),
         std::time::Instant::now(),
     )
     .map(|batch| batch.records.as_slice()[0].clone())
@@ -478,7 +478,7 @@ fn outcome_op(
 }
 
 async fn send_outcome(h: &Harness, op: DecisionLogOp) -> Result<CapabilityOutcomeApplied, String> {
-    decode(medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::log_tests::log_op(h, "decider", op).await)
+    decode(medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(h, "decider", op).await)
 }
 
 /// `(1 - alpha) * old + alpha * observed` on Q32, computed independently of
@@ -913,7 +913,7 @@ async fn pack_target_refusals() {
 
 // --- the active adapter re-aims the task embedding before rank ------------
 
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::{
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::{
     activate, embedded_graph, fit_request, judged_runs, pointer_state, GRAPH,
 };
 use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{PointerMovement, PointerRef};
@@ -1225,10 +1225,10 @@ async fn committed_library_write_is_visible_to_next_question() {
             "m", "1", "sha256:w", "sha256:p", 3, false,
         )
         .unwrap();
-        assert_eq!(space.digest, medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::space_of("1", 3));
+        assert_eq!(space.digest, medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::space_of("1", 3));
         core.semantic_store.write().declare_space(space).unwrap();
     }
-    let version = medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::space_of("1", 3);
+    let version = medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::space_of("1", 3);
     assert!(designated(&h, &version).await.is_empty());
 
     publish_tool(&h, TENANT, "tool-alpha", "alpha search");
@@ -1320,7 +1320,7 @@ async fn designation_journey() {
     assert_eq!(ranked_ids(base), vec!["agent-n", "agent-p"]);
     assert!(adapter_premises(base).is_empty());
 
-    let fitted = match medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::learn(
+    let fitted = match medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn(
         &h,
         "decider",
         medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningWrite::FitAdapter {
@@ -1672,7 +1672,7 @@ async fn descriptor_evidence_reads_back_through_decision_log() {
     let entry = DecisionLogEntry {
         schema_version: 1,
         record: Box::new(sealed.clone()),
-        committed_by: medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::principal_of("decider"),
+        committed_by: medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::principal_of("decider"),
         committed_at_ms: 1_000,
         visibility: RecordVisibility::Tenant,
         inputs: Default::default(),
@@ -1682,7 +1682,7 @@ async fn descriptor_evidence_reads_back_through_decision_log() {
     let bytes = medulla_persistence_records::decision_jobs::encode_artifact(&entry).unwrap();
     h.store.put_decision_artifacts(TENANT, &[(key, bytes)]).unwrap();
     let got: Option<DecisionLogEntry> = decode(
-        medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::log_tests::log_op(
+        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(
             &h,
             "reader",
             DecisionLogOp::Get {

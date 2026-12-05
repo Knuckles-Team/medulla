@@ -75,7 +75,7 @@ pub mod mirror_target;
 // The federation foreign-scan + compose-join-with-local proofs (CONCEPT:MEDULLA-KG.query.query-federation):
 // a mock HTTP/JSON source joined with the local graph in ONE plan == the manual join.
 // MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): moved back up from
-// medulla-federation-federation — the proofs harness the origin-side FederatedExec.
+// medulla-federation-engine — the proofs harness the origin-side FederatedExec.
 #[cfg(all(test, feature = "federation"))]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 mod federation_tests;

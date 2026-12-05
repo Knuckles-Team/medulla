@@ -9,7 +9,7 @@ use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::
 };
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
 use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_policy_types::skill_eval::AblationArm,
@@ -29,9 +29,9 @@ use {
     medulla_decision_statistical_types::decision::codes::COMPILE_MODEL_UNKNOWN,
 };
 use {
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::activate,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::graph_with,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::pointer_state,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::activate,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::graph_with,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::pointer_state,
 };
 use {
     medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::commit,

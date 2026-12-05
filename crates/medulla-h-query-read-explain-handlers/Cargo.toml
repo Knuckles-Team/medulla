@@ -33,7 +33,6 @@ medulla-index-types = { path = "../medulla-index-types" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-modality = { path = "../medulla-modality", optional = true }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
-medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
 medulla-persistence = { path = "../medulla-persistence" }
 medulla-plan = { path = "../medulla-plan", optional = true }
 medulla-plan-uql = { path = "../medulla-plan-uql" }
@@ -81,7 +80,7 @@ medulla-sql-lang = { path = "../medulla-sql-lang" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
-medulla-federation-federation = { path = "../medulla-federation-federation" }
+medulla-federation-engine = { path = "../medulla-federation-engine" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["epistemic", "query"] }
 

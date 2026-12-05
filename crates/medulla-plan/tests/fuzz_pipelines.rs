@@ -30,7 +30,7 @@ use crate::common;
 
 use common::*;
 use medulla_exec::{exec::execute, exec::PlanCtx};
-use medulla_federation_federation::federation::ForeignSourceRegistry;
+use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphView;
 use medulla_semantic_index::semantic::SemanticStore;

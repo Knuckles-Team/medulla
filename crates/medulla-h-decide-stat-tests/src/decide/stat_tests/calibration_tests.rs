@@ -3,8 +3,8 @@
 //! curve is monotone with at most 64 knots, it serves only after a champion
 //! pointer move with its own passing receipt, and a thin fit is refused.
 
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::{activate, pointer_state};
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::{
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::{activate, pointer_state};
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::{
     attest, clone_executed, evaluate_by, executed_template, learn, outcome,
 };
 use super::*;

@@ -95,7 +95,6 @@ medulla-exec = { path = "../medulla-exec" }
 medulla-resource = { path = "../medulla-resource" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
-medulla-federation-federation = { path = "../medulla-federation-federation" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["compute-dist", "graphlearn", "security"] }
 

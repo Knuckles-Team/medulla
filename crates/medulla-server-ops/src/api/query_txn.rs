@@ -80,7 +80,7 @@ pub trait QueryApi: Send + Sync {
         core: &Arc<medulla_graph_core::graph::GraphCore>,
         staged: &[(String, Vec<f32>)],
         #[cfg(feature = "federation")] foreign: Option<
-            &medulla_federation_federation::federation::ForeignSourceRegistry,
+            &medulla_federation_engine::federation::ForeignSourceRegistry,
         >,
         #[cfg(feature = "tsdb")] tsdb_ctx: query_support::TsdbLegBind<'_>,
     ) -> Result<Vec<medulla_types::unified_row::UnifiedRow>, String> {
@@ -344,7 +344,7 @@ impl ForeignStateExt for ServerState {
     fn foreign_sources(&self) -> Arc<foreign_catalog::ForeignSourceCatalog> {
         Arc::clone(self.foreign_sources.get_or_init(|| {
             Arc::new(foreign_catalog::ForeignSourceCatalog::with_allow(
-                medulla_federation_federation::federation_ssrf::OutboundAllow::from_entries(
+                medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries(
                     self.federation_allow.iter().cloned(),
                 ),
             )) as medulla_server_api::state::ErasedHandle

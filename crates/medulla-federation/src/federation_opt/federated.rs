@@ -2,9 +2,9 @@
 
 use medulla_query_types::wire::{ForeignSourceSpec, KeptPlanReport};
 
-use medulla_federation_federation::federation_opt::session::FederationSession;
-use medulla_federation_federation::federation_opt::trace::{redacted_label, EstimateProvenance};
-use medulla_federation_federation::federation::ForeignSourceRegistry;
+use medulla_federation_engine::federation_opt::session::FederationSession;
+use medulla_federation_engine::federation_opt::trace::{redacted_label, EstimateProvenance};
+use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_exec::budget::FederationBudget;
 use medulla_exec::exec::foreign::{ForeignExecutor, ForeignFragmentReport};
 use medulla_exec::exec::PlanCtx;
@@ -21,7 +21,7 @@ pub struct FederatedExec<'a> {
     pub session: Option<&'a FederationSession>,
     /// The destinations an inline source may dial beyond public HTTPS, when the builder
     /// declares them; otherwise the registry's list, else none.
-    pub allow: Option<&'a medulla_federation_federation::federation_ssrf::OutboundAllow>,
+    pub allow: Option<&'a medulla_federation_engine::federation_ssrf::OutboundAllow>,
 }
 
 impl<'a> FederatedExec<'a> {
@@ -38,19 +38,19 @@ impl<'a> FederatedExec<'a> {
     }
 
     /// This executor, whose inline sources may dial the destinations `allow` names.
-    pub fn with_allow(mut self, allow: &'a medulla_federation_federation::federation_ssrf::OutboundAllow) -> Self {
+    pub fn with_allow(mut self, allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow) -> Self {
         self.allow = Some(allow);
         self
     }
 
     /// The destinations an inline source of this executor may dial beyond public HTTPS.
-    pub fn outbound_allow(&self) -> &'a medulla_federation_federation::federation_ssrf::OutboundAllow {
+    pub fn outbound_allow(&self) -> &'a medulla_federation_engine::federation_ssrf::OutboundAllow {
         if let Some(allow) = self.allow {
             return allow;
         }
         match self.registry {
             Some(registry) => registry.allow(),
-            None => medulla_federation_federation::federation_ssrf::deny_all(),
+            None => medulla_federation_engine::federation_ssrf::deny_all(),
         }
     }
 
@@ -190,7 +190,7 @@ impl ForeignExecutor for FederatedExec<'_> {
                         "REMOTE {source} strategy={:?} keys={} limit={:?} requests={} fetched={} kept={} estimate={estimate} mode={}{}",
                         fragment.strategy, fragment.keys_pushed, fragment.limit_pushed,
                         fragment.requests, fragment.rows_fetched, fragment.rows_kept,
-                        medulla_federation_federation::federation_opt::trace::mode_word(fragment.mode),
+                        medulla_federation_engine::federation_opt::trace::mode_word(fragment.mode),
                         // MEDULLA-FEDERATED-QUERY-R091.3: the digest of a kept plan that
                         // changed this fragment's choice.
                         fragment

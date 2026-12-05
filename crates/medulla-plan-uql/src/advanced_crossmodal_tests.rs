@@ -272,7 +272,7 @@ fn federation_sparql_local_vector_foreign_sql_one_plan_eg385() {
     let addr = spawn_mock_json(r#"[{"k":"d2"},{"k":"d4"}]"#);
     // Opt this test's own loopback mock server into the SSRF allowlist of its own executor —
     // see the `spawn_mock_json` doc comment above for why this is required now.
-    let allow = medulla_federation_federation::federation_ssrf::OutboundAllow::from_entries([addr
+    let allow = medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries([addr
         .trim_end_matches('/')
         .to_string()]);
     let foreign = ForeignSourceSpec::HttpJson {

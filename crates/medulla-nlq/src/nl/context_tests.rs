@@ -1124,7 +1124,7 @@ fn foreign_id_filters_rematerialize_local_properties_before_execution() {
     let view = servicenow_view();
     let mut context = SchemaContext::from_view(&view);
     context.declare_foreign_sources(BTreeSet::from(["remote".into()]));
-    let mut registry = medulla_federation_federation::federation::ForeignSourceRegistry::new();
+    let mut registry = medulla_federation_engine::federation::ForeignSourceRegistry::new();
     registry.register_table(
         "remote",
         vec![("inc_a".into(), None), ("foreign-only".into(), None)],

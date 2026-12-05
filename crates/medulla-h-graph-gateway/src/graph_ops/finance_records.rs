@@ -21,7 +21,7 @@
 
 use super::*;
 
-use medulla_h_graph_gateway_gateway_graph::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
 
 /// The node property naming the opaque verified tenant scope of the writer.
 const TENANT_SCOPE_KEY: &str = "finance_tenant_scope";
@@ -243,7 +243,7 @@ pub async fn handle_record(
     method: &Method,
 ) -> Option<Response> {
     if matches!(method, Method::FinanceAlertRaise { .. }) {
-        return medulla_h_graph_gateway_gateway_graph::graph_ops::finance_alerts::raise(ctx, tenant_id, method).await;
+        return medulla_h_graph_gateway_graph_ops::graph_ops::finance_alerts::raise(ctx, tenant_id, method).await;
     }
     if matches!(method, Method::FinanceFactorRecord { .. }) {
         return super::finance_factors::record(ctx, tenant_id, method).await;
@@ -316,7 +316,7 @@ async fn commit_put(ctx: &MutationCtx<'_>, method: &Method) -> Response {
         .await;
     }
     let owned = write.clone();
-    medulla_h_graph_gateway_gateway_graph::graph_ops::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
+    medulla_h_graph_gateway_graph_ops::graph_ops::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
         medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)
             .map(|_| ResultPayload::Count(head))
     })

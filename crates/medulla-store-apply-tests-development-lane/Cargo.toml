@@ -1,0 +1,28 @@
+[package]
+name = "medulla-store-apply-tests-development-lane"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: development-lane and restore round-trip store-apply test partitions, split from medulla-store-apply-tests"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_store_apply_tests_development_lane"
+path = "src/lib.rs"
+
+[dependencies]
+medulla-kernel = { path = "../medulla-kernel" }
+medulla-lane-store = { path = "../medulla-lane-store", features = ["server"] }
+medulla-mutation-types = { path = "../medulla-mutation-types" }
+medulla-protocol-types = { path = "../medulla-protocol-types" }
+medulla-resource-store = { path = "../medulla-resource-store", features = ["server"] }
+medulla-result-types = { path = "../medulla-result-types" }
+medulla-storage = { path = "../medulla-storage" }
+medulla-store = { path = "../medulla-store", features = ["redb"] }
+medulla-store-apply = { path = "../medulla-store-apply", features = ["test-support"] }
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+
+[dev-dependencies]
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

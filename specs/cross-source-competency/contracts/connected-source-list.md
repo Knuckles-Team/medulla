@@ -13,7 +13,7 @@ A source absent from the list is an abstention, not a refusal. A caller that can
 
 ## Authoritative types
 
-The connected view is `ConnectedSources` in `crates/medulla-federation-federation/src/federation.rs` (new in `MEDULLA-SRC-AUTH-R004.6`), built from the owner-scoped foreign catalog.
+The connected view is `ConnectedSources` in `crates/medulla-federation-engine/src/federation.rs` (new in `MEDULLA-SRC-AUTH-R004.6`), built from the owner-scoped foreign catalog.
 
 ## Test vectors
 
