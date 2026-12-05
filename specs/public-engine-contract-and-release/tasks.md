@@ -208,3 +208,4 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T201 MEDULLA-CONTRACT-R075.9 The shared validator builds without a second compiler cache and with temporary files on disk.
 - [ ] T203 MEDULLA-CONTRACT-R076.1 Tests inject engine configuration through the composition and never mutate the process environment.
 - [ ] T204 MEDULLA-CONTRACT-R076 Tests never mutate the process environment: engine configuration is injected at composition.
+- [ ] T205 MEDULLA-CONTRACT-R076.2 The current-only architecture gate fails on any process-environment mutation in crates, tests or benches.
