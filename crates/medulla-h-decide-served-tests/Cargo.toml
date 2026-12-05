@@ -68,6 +68,8 @@ medulla-h-decide-runlog = { path = "../medulla-h-decide-runlog" }
 medulla-h-decide-stat-tests = { path = "../medulla-h-decide-stat-tests", features = ["test-support"] }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
+medulla-h-decide-stat-tests-execution-answer-tests = { path = "../medulla-h-decide-stat-tests-execution-answer-tests" }
 [features]
 ann = ["medulla-core/ann", "medulla-graph-core/ann", "medulla-semantic-index/ann", "medulla-h-decide/ann", "medulla-h-decide-base/ann", "medulla-h-decide-learning/ann", "medulla-h-decide-runlog/ann", "medulla-h-decide-stat-tests/ann"]
 blob = ["redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-types/blob", "server", "medulla-h-decide/blob", "medulla-h-decide-base/blob", "medulla-h-decide-learning/blob", "medulla-h-decide-runlog/blob", "medulla-h-decide-stat-tests/blob"]
@@ -112,8 +114,6 @@ owl-dl = ["medulla-persistence/owl-dl", "medulla-server-api/owl-dl", "owl", "rdf
 shacl = ["medulla-kernel/shacl", "medulla-persistence/shacl", "medulla-server-api/shacl", "medulla-server-ops/shacl", "owl", "owl-dl", "rdf", "server", "sparql", "medulla-h-decide/shacl", "medulla-h-decide-base/shacl", "medulla-h-decide-learning/shacl", "medulla-h-decide-runlog/shacl", "medulla-h-decide-stat-tests/shacl"]
 test-support = ["dep:tempfile", "redb", "medulla-isolation/test-support", "medulla-agent-types/test-support", "medulla-compute-assemble/test-support", "medulla-decision-policy-types/test-support", "medulla-decision-program-types/test-support", "medulla-decision-statistical-types/test-support", "medulla-decision-types/test-support", "medulla-kernel/test-support", "medulla-persistence/test-support", "medulla-protocol-types/test-support", "medulla-server-api/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-work-types/test-support", "medulla-decision-outcome-types/test-support", "medulla-persistence-records/test-support", "medulla-server-ops/test-support", "medulla-exec/test-support", "medulla-h-decide/test-support", "medulla-h-decide-base/test-support", "medulla-h-decide-learning/test-support", "medulla-h-decide-runlog/test-support", "medulla-h-decide-stat-tests/test-support", "medulla-agent-types-agent-graph/test-support"]
 
-medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
-medulla-h-decide-stat-tests-execution-answer-tests = { path = "../medulla-h-decide-stat-tests-execution-answer-tests" }
 [dev-dependencies]
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 medulla-h-decide = { path = "../medulla-h-decide", features = ["decide", "security", "nl-query", "test-support"] }

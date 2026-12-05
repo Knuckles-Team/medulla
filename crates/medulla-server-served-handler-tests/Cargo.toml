@@ -80,6 +80,7 @@ medulla-server = { path = "../medulla-server", features = ["test-support"] }
 medulla-served-test-harness = { path = "../medulla-served-test-harness" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
 [features]
 numeric = ["query", "medulla-server/numeric", "medulla-h-query-read/numeric", "medulla-exec/numeric", "medulla-served-test-harness/numeric"]
 obs = ["medulla-server-router/obs", "tsdb", "medulla-served-test-harness/obs"]
@@ -121,7 +122,6 @@ test-support = ["medulla-wire-core/test-support", "medulla-agent-types/test-supp
 tsdb = ["medulla-server-router/tsdb", "medulla-server/tsdb", "redb", "dep:medulla-tsdb", "dep:medulla-plan", "medulla-tsdb/redb-store", "medulla-plan/timeseries", "server", "medulla-h-retrieve/tsdb", "medulla-wire-core/tsdb", "medulla-h-admin/tsdb", "medulla-h-decide/tsdb", "medulla-h-decide-base/tsdb", "medulla-h-jobs/tsdb", "medulla-h-query-read/tsdb", "medulla-persistence/tsdb", "medulla-server-api/tsdb", "medulla-store/tsdb", "medulla-server-ops/tsdb", "medulla-served-test-harness/tsdb"]
 wasm-udf = ["medulla-server-router/wasm-udf", "medulla-server/wasm-udf", "dep:medulla-plan", "medulla-plan?/wasm-udf", "server", "medulla-h-admin/wasm-udf", "medulla-h-decide/wasm-udf", "medulla-h-decide-base/wasm-udf", "medulla-h-jobs/wasm-udf", "medulla-h-query-read/wasm-udf", "medulla-protocol-types/wasm-udf", "medulla-server-api/wasm-udf", "medulla-types/wasm-udf", "medulla-query-types/wasm-udf", "medulla-server-ops/wasm-udf", "medulla-server-auth/wasm-udf", "medulla-exec/wasm-udf", "medulla-nlq/wasm-udf", "medulla-served-test-harness/wasm-udf"]
 
-medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
 [dev-dependencies]
 medulla-compute = { path = "../medulla-compute", features = ["ast"] }
 medulla-wire-core = { path = "../medulla-wire-core", features = ["test-support"] }

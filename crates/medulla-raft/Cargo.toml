@@ -67,6 +67,7 @@ medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-exec = { path = "../medulla-exec" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-raft-store = { path = "../medulla-raft-store" }
 [features]
 blob = ["redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-types/blob", "server"]
 calvin = ["nonblocking", "server"]
@@ -118,7 +119,6 @@ gpu = ["dep:medulla-plan", "medulla-plan/tensor-gpu", "medulla-compute-assemble/
 gpu-cuda = ["dep:medulla-plan", "medulla-plan/tensor-gpu-cuda", "medulla-compute-assemble/gpu-cuda", "medulla-server-api/gpu-cuda", "gpu", "query", "reasoning", "redb", "tensor"]
 owl-plan = ["dep:medulla-plan", "medulla-plan/owl", "medulla-exec/owl", "medulla-server-api/owl-plan", "medulla-types/owl-plan", "medulla-query-types/owl-plan", "owl", "query", "redb", "server", "sparql"]
 
-medulla-raft-store = { path = "../medulla-raft-store" }
 [dev-dependencies]
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-identity-core-types = { path = "../medulla-identity-core-types", features = ["test-support"] }
