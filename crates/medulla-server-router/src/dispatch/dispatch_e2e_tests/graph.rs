@@ -708,7 +708,7 @@ mod blob_dispatch_tests {
         // Held for the whole test. This test drives every Blob* method through the
         // real `dispatch()` entrypoint (auth → routing → handler), which resolves
         // process-global env-configured state on the request path; a concurrent
-        // `crypto::tests::EnvGuard`-protected test transiently mutating the shared
+        // environment-mutating test transiently mutating the shared
         // `MEDULLA_ENCRYPTION_KEY`/`_TXN_RECOVERY_KEY` env vars elsewhere in
         // the crate can otherwise land mid-flight of this test's dispatch calls. See
         // `medulla_kernel::crypto::acquire_test_env_lock`'s doc for the full mechanism.
