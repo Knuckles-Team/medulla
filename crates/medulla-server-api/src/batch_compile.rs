@@ -7,7 +7,7 @@
 pub mod compile;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod digest;
-pub use canonical::{
+pub use medulla_server_api_knob_config::batch_compile::canonical::{
     domain_for, is_capacity_method, is_resource_reservation_method,
     is_resource_reservation_query_method, is_work_item_mutation_method,
 };
