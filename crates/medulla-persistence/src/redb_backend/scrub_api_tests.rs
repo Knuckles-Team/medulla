@@ -14,44 +14,6 @@ use medulla_store_apply::redb_store::scrub::ScrubCursor;
 const GRAPH: &str = "scrub_backend_graph";
 const CORRUPT: &str = "n2";
 
-#[cfg(feature = "security")]
-struct NoEncryptionKeyEnv(Vec<(&'static str, Option<std::ffi::OsString>)>);
-
-#[cfg(feature = "security")]
-impl NoEncryptionKeyEnv {
-    // The caller holds the crate-wide environment WRITE lock until this guard
-    // drops. Other tests may already have provisioned the shared at-rest key.
-    fn set() -> Self {
-        let names = [
-            medulla_kernel::crypto::ENCRYPTION_KEY_ENV,
-            medulla_kernel::crypto::ENCRYPTION_KEY_ID_ENV,
-            medulla_kernel::crypto::ENCRYPTION_KEY_VERSION_ENV,
-            medulla_kernel::crypto::ENCRYPTION_REQUIRED_ENV,
-        ];
-        let previous = names
-            .into_iter()
-            .map(|name| (name, std::env::var_os(name)))
-            .collect();
-        for name in names {
-            std::env::remove_var(name);
-        }
-        std::env::set_var(medulla_kernel::crypto::ENCRYPTION_REQUIRED_ENV, "off");
-        Self(previous)
-    }
-}
-
-#[cfg(feature = "security")]
-impl Drop for NoEncryptionKeyEnv {
-    fn drop(&mut self) {
-        for (name, value) in self.0.drain(..) {
-            match value {
-                Some(value) => std::env::set_var(name, value),
-                None => std::env::remove_var(name),
-            }
-        }
-    }
-}
-
 fn node(id: &str) -> Method {
     let properties_msgpack = if id == CORRUPT {
         // Sealed framing with no configured key: unreadable, and nothing on
@@ -83,12 +45,13 @@ async fn step(backend: &RedbBackend) -> (u64, Vec<NodeUnreadable>, ScrubCursor) 
 // spec: MEDULLA-DURABLE-KERNEL-R069
 #[tokio::test(flavor = "multi_thread")]
 async fn scrub_cursor_survives_reopen_and_the_walk_skips_nothing() {
-    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    let _no_key = NoEncryptionKeyEnv::set();
+    // No key, injected: the test reads and writes no encryption variable of the process.
+    let no_key = medulla_kernel::crypto::AtRestConfig::unencrypted();
     let dir = std::env::temp_dir().join(format!("medulla-scrub-backend-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let dir_s = dir.to_string_lossy().to_string();
-    let backend = RedbBackend::open_with_shards(dir_s.clone(), 64, 1).expect("open");
+    let backend =
+        RedbBackend::open_with_shards_and_crypto(dir_s.clone(), 64, 1, &no_key).expect("open");
     for id in ["n0", "n1", "n2", "n3", "n4"] {
         backend
             .record_durable(GRAPH, &node(id))
@@ -104,7 +67,8 @@ async fn scrub_cursor_survives_reopen_and_the_walk_skips_nothing() {
     backend.shutdown();
     drop(backend);
 
-    let reopened = RedbBackend::open_with_shards(dir_s, 64, 1).expect("reopen");
+    let reopened =
+        RedbBackend::open_with_shards_and_crypto(dir_s, 64, 1, &no_key).expect("reopen");
     let (scanned, findings, cursor) = step(&reopened).await;
     assert_eq!(
         (scanned, findings.len()),
