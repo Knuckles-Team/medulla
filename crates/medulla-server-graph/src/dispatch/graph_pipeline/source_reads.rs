@@ -51,7 +51,7 @@ fn visible_rows<'a>(ctx: &'a GraphOpRouting<'_>) -> impl Fn(&str) -> bool + 'a {
 fn handle_transcript_read(ctx: GraphOpRouting<'_>, request: TranscriptReadRequest) -> Response {
     let req_id = ctx.req_id;
     let visible = visible_rows(&ctx);
-    match medulla_h_ingest::source_ingestion::transcript::read_transcript(
+    match medulla_h_ingest_transcript::source_ingestion::transcript::read_transcript(
         ctx.verified_context,
         ctx.core.as_ref(),
         &visible,

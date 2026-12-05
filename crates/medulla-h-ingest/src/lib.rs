@@ -53,11 +53,6 @@ pub mod source_ingestion;
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub(crate) mod paper_ingest;
 
-/// Lowering of a planned Document delete cascade (MEDULLA-UNIFIED-DATA-PLANE-R651.3).
-#[cfg(all(feature = "query", feature = "modality-serving"))]
-#[allow(missing_docs)]
-pub mod document_delete;
-
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[cfg(all(feature = "query", feature = "modality-serving"))]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)

@@ -94,7 +94,7 @@ fn slice_ontology(
     let sliced = match request.proposal_id.as_deref() {
         Some(proposal_id) => {
             let node_id =
-                medulla_h_ingest::source_ingestion::proposals::proposal_node_id(proposal_id);
+                medulla_h_ingest_transcript::source_ingestion::proposals::proposal_node_id(proposal_id);
             let proposal = ctx
                 .core
                 .get_node_properties(&node_id)

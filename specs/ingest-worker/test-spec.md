@@ -37,7 +37,7 @@ Each leaf row names its proof. A test marked `(planned)` in the row does not exi
 | `MEDULLA-INGEST-WORKER-R001.1011` | `benches/data_prep_declare.rs` | L5 | exists |
 | `MEDULLA-INGEST-WORKER-R002.1` | `crates/medulla-ingestion-types/src/ontology_proposal.rs::tests::proposal_round_trips_and_starts_as_draft` | L1 | exists |
 | `MEDULLA-INGEST-WORKER-R002.2` | `crates/medulla-ingestion-types/src/ontology_proposal.rs::tests::score_proposal_checks_coverage_and_redundancy` | L1 | exists |
-| `MEDULLA-INGEST-WORKER-R002.3` | `crates/medulla-h-ingest/src/source_ingestion/proposals.rs::tests::judge_runs_inside_prepare` | L3 | planned |
+| `MEDULLA-INGEST-WORKER-R002.3` | `crates/medulla-h-ingest-transcript/src/source_ingestion/proposals.rs::tests::judge_runs_inside_prepare` | L3 | planned |
 | `MEDULLA-INGEST-WORKER-R002.4` | `crates/medulla-types/tests/ingest_rules.rs::a_failing_proposal_is_refused_stays_draft_and_allows_no_instances` | L1 | exists |
 | `MEDULLA-INGEST-WORKER-R002.5` | `tests/ingest/test_ontology_induction_served.py::test_receipt_reports_scores_and_replays` | L4 | Reads `coverage` and `redundancy` per item in the receipt node's `proposals` property for one admitted and one draft proposal, then replays the batch and reads them unchanged. |
 | `MEDULLA-INGEST-WORKER-R002.6` | `tests/ingest/test_ontology_induction_served.py::test_passing_proposal_admitted_failing_stays_draft` | L4 | planned |
@@ -55,10 +55,10 @@ Each leaf row names its proof. A test marked `(planned)` in the row does not exi
 | `MEDULLA-INGEST-WORKER-R003.11` | `crates/medulla-h-ingest/src/source_ingestion/documents.rs::tests::quarantine_finish_and_replay_preserve_outcome` | L3 |
 | `MEDULLA-INGEST-WORKER-R003.12` | `tests/ingest/test_document_normalization_served.py::test_document_batch_is_atomic`; `crates/medulla-h-ingest/src/source_ingestion/documents.rs::tests::failed_quarantine_commit_is_not_reported_durable` | L4 | planned |
 | `MEDULLA-INGEST-WORKER-R003.13` | `crates/medulla-source-types-machine/src/source_transcript.rs::tests::transcript_round_trips` | L1 | exists |
-| `MEDULLA-INGEST-WORKER-R003.14` | `crates/medulla-h-ingest/src/source_ingestion/transcript.rs::tests::source_sequence_and_identity_are_preserved` | L2 | planned |
-| `MEDULLA-INGEST-WORKER-R003.15` | `crates/medulla-h-ingest/src/source_ingestion/transcript.rs::tests::prepare_routes_declared_transcript_format`; `tests/ingest/test_source_batch_kind_served.py::test_transcripts_batch_commits_thread_and_messages` | L3 | planned |
-| `MEDULLA-INGEST-WORKER-R003.16` | `crates/medulla-h-ingest/src/source_ingestion/transcript.rs::tests::unknown_format_and_foreign_concept_are_refused` | L3 | planned |
-| `MEDULLA-INGEST-WORKER-R003.17.1` | `crates/medulla-h-ingest/src/source_ingestion/transcript.rs::tests::transcript_read_enforces_the_stored_policy_action`; `tests/ingest/test_transcript_served.py::test_same_tenant_unauthorized_reads_are_denied`; `tests/ingest/test_restricted_source_reads_served.py::test_kg_read_cannot_see_quarantine_through_generic_reads`; `tests/ingest/test_restricted_source_reads_served.py::test_kg_read_cannot_see_transcripts_through_generic_reads` | L4 | planned |
+| `MEDULLA-INGEST-WORKER-R003.14` | `crates/medulla-h-ingest-transcript/src/source_ingestion/transcript.rs::tests::source_sequence_and_identity_are_preserved` | L2 | planned |
+| `MEDULLA-INGEST-WORKER-R003.15` | `crates/medulla-h-ingest-transcript/src/source_ingestion/transcript.rs::tests::prepare_routes_declared_transcript_format`; `tests/ingest/test_source_batch_kind_served.py::test_transcripts_batch_commits_thread_and_messages` | L3 | planned |
+| `MEDULLA-INGEST-WORKER-R003.16` | `crates/medulla-h-ingest-transcript/src/source_ingestion/transcript.rs::tests::unknown_format_and_foreign_concept_are_refused` | L3 | planned |
+| `MEDULLA-INGEST-WORKER-R003.17.1` | `crates/medulla-h-ingest-transcript/src/source_ingestion/transcript.rs::tests::transcript_read_enforces_the_stored_policy_action`; `tests/ingest/test_transcript_served.py::test_same_tenant_unauthorized_reads_are_denied`; `tests/ingest/test_restricted_source_reads_served.py::test_kg_read_cannot_see_quarantine_through_generic_reads`; `tests/ingest/test_restricted_source_reads_served.py::test_kg_read_cannot_see_transcripts_through_generic_reads` | L4 | planned |
 | `MEDULLA-INGEST-WORKER-R003.18` | `tests/ingest/test_transcript_served.py::test_thread_messages_are_shared_within_scope` | L4 | planned |
 | `MEDULLA-INGEST-WORKER-R003.19` | `tests/typed_packs/test_connector_vocabulary_served.py::test_pack_record_of_each_new_term_round_trips` | L4 | exists |
 | `MEDULLA-INGEST-WORKER-R003.20` | `tests/typed_packs/test_connector_vocabulary_served.py::test_pack_record_of_each_new_term_round_trips` | L4 | exists |
@@ -76,7 +76,7 @@ Each leaf row names its proof. A test marked `(planned)` in the row does not exi
 | `MEDULLA-INGEST-WORKER-R605.5` | `tests/ingest/test_source_drain_served.py::test_drain_chains_pages_and_reports` | L4 | planned |
 | `MEDULLA-INGEST-WORKER-R605.6` | `benches/ingest_drain.rs` | L5 | exists |
 | `MEDULLA-INGEST-WORKER-R606.1` | `crates/medulla-types/src/ingest_materialize.rs::tests::report_round_trips_and_sums` | L1 | planned |
-| `MEDULLA-INGEST-WORKER-R606.2` | `crates/medulla-h-ingest/src/source_ingestion.rs::tests::stamps_and_label_normalization` | L2 | planned |
+| `MEDULLA-INGEST-WORKER-R606.2` | `crates/medulla-h-ingest-transcript/src/source_ingestion.rs::tests::stamps_and_label_normalization` | L2 | planned |
 | `MEDULLA-INGEST-WORKER-R606.3` | `tests/ingest/test_materialize_served.py::test_canned_vendor_batch_is_admitted` | L4 | exists |
 | `MEDULLA-INGEST-WORKER-R606.4` | `tests/ingest/test_materialize_served.py::test_batch_without_source_system_is_refused_whole` | L4 | planned |
 | `MEDULLA-INGEST-WORKER-R606.5` | `tests/ingest/test_materialize_served.py::test_receipt_reports_per_class` | L4 | planned |
@@ -124,8 +124,8 @@ Each leaf row names its proof. A test marked `(planned)` in the row does not exi
 | `MEDULLA-INGEST-WORKER-R902.5` | `tests/ingest/test_source_permission_sync_served.py::test_stale_restricted_record_fails_closed` | L4 | exists |
 | `MEDULLA-INGEST-WORKER-R902.6` | `benches/ingest_permission_sync.rs` | L5 | exists |
 | `MEDULLA-INGEST-WORKER-R903.1` | `crates/medulla-types/tests/source_governance.rs::reconcile_plan_round_trips` | L4 | exists |
-| `MEDULLA-INGEST-WORKER-R903.2` | `crates/medulla-h-ingest/src/source_ingestion/sweep.rs::tests::missing_records_delete_after_grace` | L2 | exists |
-| `MEDULLA-INGEST-WORKER-R903.3` | `crates/medulla-h-ingest/src/source_ingestion/sweep.rs::tests::sweep_methods_tombstone_only_the_due_record` | L2 | `sweep_methods` with an injected time returns no write before the grace window ends and only the dropped record's tombstone after it. Served wire check: `tests/ingest/test_source_reconcile_served.py::test_enumeration_prunes_deleted_record` (L4) asserts `missing_count` 1 and `deleted_count` 0 in the receipt. |
+| `MEDULLA-INGEST-WORKER-R903.2` | `crates/medulla-h-ingest-transcript/src/source_ingestion/sweep.rs::tests::missing_records_delete_after_grace` | L2 | exists |
+| `MEDULLA-INGEST-WORKER-R903.3` | `crates/medulla-h-ingest-transcript/src/source_ingestion/sweep.rs::tests::sweep_methods_tombstone_only_the_due_record` | L2 | `sweep_methods` with an injected time returns no write before the grace window ends and only the dropped record's tombstone after it. Served wire check: `tests/ingest/test_source_reconcile_served.py::test_enumeration_prunes_deleted_record` (L4) asserts `missing_count` 1 and `deleted_count` 0 in the receipt. |
 | `MEDULLA-INGEST-WORKER-R903.4` | `crates/medulla-types/tests/ingest_rules.rs::incomplete_enumerations_never_delete_and_mass_deletes_are_guarded` | L1 | exists |
 | `MEDULLA-INGEST-WORKER-R903.5` | `tests/ingest/test_source_reconcile_served.py::test_reconcile_receipt_reads_back` | L4 | Asserts `ids_digest`, `missing_count` 1, `deleted_count` 0 and an empty `override_principal`; needs no clock control. |
 | `MEDULLA-INGEST-WORKER-R903.6` | `benches/ingest_source_reconcile.rs` | L5 | exists |
@@ -135,8 +135,8 @@ Each leaf row names its proof. A test marked `(planned)` in the row does not exi
 | `MEDULLA-INGEST-WORKER-R904.4` | `crates/medulla-types/tests/ingest_rules.rs::container_cycles_and_excess_depth_are_refused` | L1 | exists |
 | `MEDULLA-INGEST-WORKER-R904.5` | `tests/ingest/test_source_hierarchy_served.py::test_container_tree_reads_back`; `crates/medulla-core/tests/source_hierarchy.rs::source_path_joins_ids_from_the_root` | L3 | planned |
 | `MEDULLA-INGEST-WORKER-R904.6` | `tests/ingest/test_source_hierarchy_served.py::test_containers_ingest_and_scope` | L3 | planned |
-| `MEDULLA-INGEST-WORKER-R910.1` | `crates/medulla-h-ingest/src/source_ingestion.rs::tests::stream_object_id_ignores_batch_and_source_name` | L1 | planned |
-| `MEDULLA-INGEST-WORKER-R910.2` | `crates/medulla-h-ingest/src/source_ingestion.rs::tests::previous_digest_is_none_then_prior_batch_digest` | L2 | planned |
+| `MEDULLA-INGEST-WORKER-R910.1` | `crates/medulla-h-ingest-transcript/src/source_ingestion.rs::tests::stream_object_id_ignores_batch_and_source_name` | L1 | planned |
+| `MEDULLA-INGEST-WORKER-R910.2` | `crates/medulla-h-ingest-transcript/src/source_ingestion.rs::tests::previous_digest_is_none_then_prior_batch_digest` | L2 | planned |
 | `MEDULLA-INGEST-WORKER-R910.3` | `crates/medulla-h-admin/src/admin/connector_pack/tests/scale.rs::a_second_batch_to_the_same_stream_chains_its_content_version` | L3 | exists |
 | `MEDULLA-INGEST-WORKER-R910.4` | `tests/ingest/test_source_stream_versions_served.py::test_racing_writers_one_stale_refusal` | L3 | planned |
 | `MEDULLA-INGEST-WORKER-R910.5` | `tests/ingest/test_source_stream_versions_served.py::test_receipt_names_digest_chain` | L3 | planned |
@@ -158,7 +158,7 @@ Run `cargo test` for the touched crates, the served Python tests under `tests/in
 - `MEDULLA-INGEST-WORKER-R911.3`: `crates/medulla-types/src/ingest_machine.rs::tests::every_legal_transition_applies`, `crates/medulla-types/src/ingest_machine.rs::tests::every_illegal_pair_is_refused_with_transition_refused`, `crates/medulla-types/src/ingest_machine.rs::tests::no_writer_sets_stage_outside_apply`, `crates/medulla-rdf/tests/state_machine_vocabulary.rs::ingest_machine_matches_edge_table` (planned, L1): proves: StageReceipt/IngestStage state machine: route 2 census findings through IngestStage::apply.
 - `MEDULLA-INGEST-WORKER-R911.4`: `crates/medulla-types/src/throughput_machine.rs::tests::every_legal_transition_applies`, `crates/medulla-types/src/throughput_machine.rs::tests::every_illegal_pair_is_refused_with_transition_refused`, `crates/medulla-types/src/throughput_machine.rs::tests::no_writer_sets_state_outside_apply`, `crates/medulla-rdf/tests/state_machine_vocabulary.rs::throughput_machine_matches_edge_table` (planned, L1): proves: ThroughputWindow/ThroughputState state machine: route 1 census findings through ThroughputState::apply.
 - `MEDULLA-INGEST-WORKER-R912`: see each child (rollup).
-- `MEDULLA-INGEST-WORKER-R912.1`: `crates/medulla-h-ingest/src/source_ingestion/sweep.rs::tests::every_legal_transition_applies`, `crates/medulla-h-ingest/src/source_ingestion/sweep.rs::tests::every_illegal_pair_is_refused_with_transition_refused`, `crates/medulla-h-ingest/src/source_ingestion/sweep.rs::tests::no_writer_sets_state_outside_transition`, `crates/medulla-rdf/tests/state_machine_vocabulary.rs::enumeration_run_machine_matches_edge_table` (planned, L1): proves: StagedRun/EnumerationRunState state machine: holder-level transition delegating to EnumerationRunState::apply.
+- `MEDULLA-INGEST-WORKER-R912.1`: `crates/medulla-h-ingest-transcript/src/source_ingestion/sweep.rs::tests::every_legal_transition_applies`, `crates/medulla-h-ingest-transcript/src/source_ingestion/sweep.rs::tests::every_illegal_pair_is_refused_with_transition_refused`, `crates/medulla-h-ingest-transcript/src/source_ingestion/sweep.rs::tests::no_writer_sets_state_outside_transition`, `crates/medulla-rdf/tests/state_machine_vocabulary.rs::enumeration_run_machine_matches_edge_table` (planned, L1): proves: StagedRun/EnumerationRunState state machine: holder-level transition delegating to EnumerationRunState::apply.
 
 ## Subclass grounding, ontology slice and induction from instance data (R701.8 to R701.10, R913, R002.8 to R002.10)
 

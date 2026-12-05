@@ -129,6 +129,7 @@ name = "integration"
 path = "tests/integration.rs"
 
 medulla-raft-store = { path = "../medulla-raft-store" }
+medulla-h-ingest-transcript = { path = "../medulla-h-ingest-transcript" }
 [dev-dependencies]
 medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }

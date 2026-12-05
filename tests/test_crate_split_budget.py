@@ -1141,3 +1141,34 @@ def test_medulla_raft_store_split_is_within_budget() -> None:
     assert "medulla-raft-store" in origin_manifest["dependencies"]
     assert "medulla-raft-store/test-support" in origin_manifest["features"]["test-support"]
     assert "medulla-raft-store/modality-serving" in origin_manifest["features"]["modality-serving"]
+
+
+def test_medulla_h_ingest_transcript_split_is_within_budget() -> None:
+    """The medulla-h-ingest split: moved partition in medulla-h-ingest-transcript (8773 lines incl. its lib.rs, within the 15,000-line budget); origin keeps 14000 lines, honestly recorded and not asserted. Hard cutover, no re-exports."""
+    new = REPO / "crates" / "medulla-h-ingest-transcript"
+    origin = REPO / "crates" / "medulla-h-ingest"
+    new_lines = _rust_lines("medulla-h-ingest-transcript")
+    assert 0 < new_lines <= 15_000, f"medulla-h-ingest-transcript holds 8773 lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'name = "medulla-h-ingest-transcript"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-h-ingest" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_h_ingest::" not in source.read_text(), source
+    assert not (origin / "src" / "document_delete.rs").exists(), "document_delete"
+    assert (new / "src" / "document_delete.rs").exists(), "document_delete"
+    assert (origin / "src" / "source_ingestion.rs").exists(), "source_ingestion"
+    assert (new / "src" / "source_ingestion.rs").exists(), "source_ingestion"
+    assert (new / "src" / "lib.rs").exists()
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    new_lib = (new / "src" / "lib.rs").read_text()
+    assert "mod document_delete;" not in origin_lib, "document_delete"
+    assert "mod document_delete;" in new_lib, "document_delete"
+    assert "mod source_ingestion;" in origin_lib, "source_ingestion"
+    assert "mod source_ingestion;" in new_lib, "source_ingestion"
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-h-ingest-transcript" in origin_manifest["dependencies"]
+    assert "medulla-h-ingest-transcript/blob" in origin_manifest["features"]["blob"]
+    assert "medulla-h-ingest-transcript/modality-serving" in origin_manifest["features"]["modality-serving"]
+    assert "medulla-h-ingest-transcript/query" in origin_manifest["features"]["query"]
+    assert "medulla-h-ingest-transcript/redb" in origin_manifest["features"]["redb"]

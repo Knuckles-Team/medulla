@@ -4,7 +4,7 @@ Governing spec: [spec.md](spec.md). Rows: [requirements.md](requirements.md).
 
 ## Summary
 
-Medulla owns one media vocabulary (`crates/medulla-core/ontology/media-v1.ttl`), one content-channel vocabulary (`content-v1.ttl`), their shapes, the fifteen connector mapping fixtures and the ingest and query surfaces for meeting transcripts, bookmarks, media tags, paper facts and media memory. The live caller of the registered vocabulary is `GraphSchemaSources::default()` in `crates/medulla-graph-core/src/graph/schema_sources.rs`; the ingest surfaces enter at `Method::SourceIngest` in `crates/medulla-h-ingest/src/source_ingestion.rs`. Reuse candidates found by searching the code first: the semantic index service of `crates/medulla-h-retrieve`, the relationship admission of `source_ingestion.rs`, the `Derivation` type of `crates/medulla-modality`, and the refusal-table pattern of `MEDULLA-DECISION-ENGINE-R010.100`.
+Medulla owns one media vocabulary (`crates/medulla-core/ontology/media-v1.ttl`), one content-channel vocabulary (`content-v1.ttl`), their shapes, the fifteen connector mapping fixtures and the ingest and query surfaces for meeting transcripts, bookmarks, media tags, paper facts and media memory. The live caller of the registered vocabulary is `GraphSchemaSources::default()` in `crates/medulla-graph-core/src/graph/schema_sources.rs`; the ingest surfaces enter at `Method::SourceIngest` in `crates/medulla-h-ingest-transcript/src/source_ingestion.rs`. Reuse candidates found by searching the code first: the semantic index service of `crates/medulla-h-retrieve`, the relationship admission of `source_ingestion.rs`, the `Derivation` type of `crates/medulla-modality`, and the refusal-table pattern of `MEDULLA-DECISION-ENGINE-R010.100`.
 
 ## Technical Context
 
@@ -36,7 +36,7 @@ crates/medulla-core/ontology/media-v1.shapes.ttl, content-v1.shapes.ttl  existin
 crates/medulla-core/tests/media_vocab_a.rs, media_vocab_b.rs         existing
 crates/medulla-core/tests/fixtures/media_vocab/                      existing: 15 mapping and response pairs
 crates/medulla-rdf/tests/media_vocab_shapes.rs, media_vocab_cross_source.rs  existing
-crates/medulla-h-ingest/src/source_ingestion/media_tag.rs            new
+crates/medulla-h-ingest-transcript/src/source_ingestion/media_tag.rs            new
 crates/medulla-h-ingest/src/meeting_transcript/                      new
 crates/medulla-h-ingest/src/paper_ingest/                            new
 crates/medulla-h-retrieve/src/bookmark.rs                            new
@@ -399,7 +399,7 @@ Gates for any change under these rows: `cargo test -p medulla-core --test media_
 ## Production caller chain
 
 - Registered vocabulary: `GraphSchemaSources::default()` (`crates/medulla-graph-core/src/graph/schema_sources.rs:207`) → `current_core_catalog` (:656) → `core_specs` entries for `media`, `personal`, `retrieval` and `nutrition`. Not registered today: `content-v1.ttl` and the media and content shapes.
-- Ingest surfaces: `Method::SourceIngest` → `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs::route_source_ingestion_or_resources` (:399) → `crates/medulla-h-ingest/src/source_ingestion.rs::prepare` (:167) → `admit_records` (:978) → `build_envelope` (:1658). Media tags, paper facts and meeting transcripts add steps here.
+- Ingest surfaces: `Method::SourceIngest` → `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs::route_source_ingestion_or_resources` (:399) → `crates/medulla-h-ingest-transcript/src/source_ingestion.rs::prepare` (:167) → `admit_records` (:978) → `build_envelope` (:1658). Media tags, paper facts and meeting transcripts add steps here.
 - Reads: `Method::SemanticSearch` → `crates/medulla-h-graph-gateway/src/graph_ops/semantic.rs::try_handle_semantic_compute` (:281); bookmark search through `crates/medulla-server-router/src/dispatch/router/control_plane.rs` (:400) → `crates/medulla-h-retrieve/src/semantic_index.rs` (:59); relations through `crates/medulla-h-query/src/query/dispatch.rs` (:138).
 - Memory: `crates/medulla-h-graph/src/graph_ops/terminal.rs::try_handle_graph_domains` (:14) → the new `memory_surface` handler.
 - Obsolete paths to delete: none.
