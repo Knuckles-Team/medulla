@@ -550,3 +550,4 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T545 [US1] MEDULLA-FEDERATED-QUERY-R754 UQL finds the shortest path between two nodes and names every hop.
 - [ ] T546 [US1] MEDULLA-FEDERATED-QUERY-R737.1 UQL RETURN projects node properties as typed columns
 - [ ] T547 MEDULLA-FEDERATED-QUERY-R755 Node counts group by the connector that produced each node
+- [ ] T548 MEDULLA-FEDERATED-QUERY-R755.1 Behavior: the per-source count also answers the count by class
