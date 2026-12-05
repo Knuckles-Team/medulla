@@ -83,6 +83,7 @@ fn the_view_carries_no_lease_authority_and_projects_revision_and_time() {
         keys,
         [
             "effect_phase",
+            "effect_receipt",
             "input_ref",
             "kind",
             "metadata",
