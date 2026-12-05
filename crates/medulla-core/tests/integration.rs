@@ -78,6 +78,8 @@ mod nutrition_pack;
 mod object_model;
 #[path = "ontology_edits.rs"]
 mod ontology_edits;
+#[path = "ontology_explanation_design.rs"]
+mod ontology_explanation_design;
 #[path = "ontology_knowledge_factory.rs"]
 mod ontology_knowledge_factory;
 #[path = "ontology_modules_extend_core.rs"]
