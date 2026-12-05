@@ -80,7 +80,7 @@ pub mod worker {
     use medulla_transaction::{OutboxClaimBudget, OutboxClaimOutcome, OutboxRejectReason};
 
     use medulla_persistence_records::agent_library::AgentLibraryStore;
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_server_api::state::ServerState;
     use medulla_transaction::OutboxWrite;
 
@@ -552,7 +552,7 @@ pub mod worker {
 
     impl RetryAt {
         pub(crate) fn now() -> Self {
-            let knobs = medulla_server_api::knob_config::knobs();
+            let knobs = medulla_server_api_knob_config::knob_config::knobs();
             Self {
                 now_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
                 knobs: medulla_persistence_records::connector_pack::projection_retry::RetryKnobs {
@@ -643,7 +643,7 @@ pub mod worker {
     /// key is the record it projects, so a re-delivered row replays the
     /// projection commit rather than writing a second one.
     pub(super) fn service_context(
-        server: &medulla_server_api::server_context::ServerContext,
+        server: &medulla_server_api_knob_config::server_context::ServerContext,
         record_id: &str,
     ) -> Result<VerifiedRequestContext, String> {
         service_context_for(server, CONSUMER, record_id)
@@ -651,7 +651,7 @@ pub mod worker {
 
     /// The same service identity keyed for `consumer`'s own operations.
     pub(super) fn service_context_for(
-        server: &medulla_server_api::server_context::ServerContext,
+        server: &medulla_server_api_knob_config::server_context::ServerContext,
         consumer: &str,
         record_id: &str,
     ) -> Result<VerifiedRequestContext, String> {

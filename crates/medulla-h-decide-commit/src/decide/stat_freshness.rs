@@ -249,7 +249,7 @@ fn admit(
             "a refresh names the privacy policy its rows are held under",
         ));
     }
-    let window_ms = medulla_server_api::knob_config::knobs()
+    let window_ms = medulla_server_api_knob_config::knob_config::knobs()
         .freshness_window
         .saturating_mul(1_000);
     let key = (ctx.tenant_id.to_string(), request.logical_graph.clone());
@@ -524,7 +524,7 @@ pub fn refresh_with(
 /// name is registered): the rows are then held as decision artifacts alone.
 pub(super) async fn open_graph(
     state: &medulla_h_decide_base::decide::SharedState,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     request: &FreshnessRefresh,
 ) -> Result<Option<GraphVectors>, String> {
     let graph = request.logical_graph.as_str();

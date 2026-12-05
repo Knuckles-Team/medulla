@@ -343,7 +343,7 @@ pub fn handle_predict(
 
 /// The n-ary bounds from the registered knobs (`graphlearn.nary_*`).
 fn nary_bounds() -> NaryBounds {
-    let knobs = crate::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     NaryBounds {
         max_arity: knobs.graphlearn_nary_max_arity as usize,
         max_candidates: knobs.graphlearn_nary_max_candidates as usize,
@@ -364,7 +364,7 @@ fn nary_refusal(req_id: u64, refusal: &NaryRefusal) -> Response {
 pub fn handle_predict_nary(
     req_id: u64,
     core: &Arc<GraphCore>,
-    read_authority: Option<&crate::carrier::GraphReadAuthority>,
+    read_authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
     request: NaryRequest,
     source: GraphSource,
     expected_graph_revision: Option<u64>,
@@ -439,7 +439,7 @@ pub fn handle_predict_nary(
         &ctx,
         &candidates,
         &seen,
-        crate::knob_config::knobs().graphlearn_nary_min_score,
+        medulla_server_api_knob_config::knob_config::knobs().graphlearn_nary_min_score,
     );
     if request.top_k > 0 && scored.len() > request.top_k {
         scored.truncate(request.top_k);

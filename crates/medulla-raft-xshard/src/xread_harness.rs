@@ -84,7 +84,7 @@ async fn put_node(multi: &Arc<MultiRaft>, gid: GroupId, graph: &str, node_id: &s
         graph_name: graph.to_string(),
         graph_type: GraphType::Global,
         committed_at_ms: 0,
-        mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+        mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
             "raft-xread-harness",
             graph,
             node_id,

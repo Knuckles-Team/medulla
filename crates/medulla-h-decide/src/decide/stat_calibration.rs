@@ -170,7 +170,7 @@ pub(super) fn fit_calibration(
         return Err(invalid("a calibration fit names its scorer version"));
     }
     let pairs = judged_pairs(ctx.store, reader, request)?;
-    let floor = medulla_server_api::knob_config::knobs().retrieval_calibration_min_pairs;
+    let floor = medulla_server_api_knob_config::knob_config::knobs().retrieval_calibration_min_pairs;
     if (pairs.len() as u64) < floor {
         return Err(format!(
             "{}: {} judged pairs of scorer {} is fewer than the {floor} a fit needs",

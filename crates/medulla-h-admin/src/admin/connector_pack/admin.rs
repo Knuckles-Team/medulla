@@ -16,7 +16,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStore;
 #[cfg(feature = "redb")]
 use medulla_persistence_records::connector_pack::admin as binding;
 use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 
 /// One served admin entry point: the dispatch signature, the named refusal in

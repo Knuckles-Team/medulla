@@ -11,7 +11,7 @@ use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_a
 use medulla_decision_types::decision::statistical::{
     CandidateSource, DecideRequest, QuestionSafety, TypedValue,
 };
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::{ErasedHandle, ServerState};
 use {
     medulla_decision_policy_types::decision::capability_designation::DesignationAsk,
@@ -83,7 +83,7 @@ async fn adapter_of(
     // Adapter pointers are written under the verified carrier's tenant scope
     // (`stat_learning::prepare`), so they are read under the same scope; the
     // question's tenant id is the raw tenant and never names a pointer.
-    let served_tenant = medulla_server_api::carrier::CarrierAuthority::from_verified(verified)
+    let served_tenant = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)
         .ok()?
         .tenant_scope()
         .to_string();

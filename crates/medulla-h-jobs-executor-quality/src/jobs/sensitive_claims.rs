@@ -37,7 +37,7 @@ impl SensitiveRefusal {
 
 /// The scan limits, read from the knob registry.
 pub fn knob_limits() -> ScanLimits {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     ScanLimits {
         max_sample_values: knobs.sensitive_max_sample_values as usize,
         regex_size_limit: knobs.sensitive_regex_size_limit as usize,

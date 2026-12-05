@@ -51,7 +51,7 @@ use super::stat_nl::binding;
 use medulla_h_decide_base::decide::telemetry;
 use medulla_protocol_types::protocol::Response;
 use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use {
     medulla_h_decide_base::decide::candidates::read_candidates,

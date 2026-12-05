@@ -56,7 +56,7 @@ pub trait DecideApi: Send + Sync {
     async fn read_only_relations(
         &self,
         state: &Arc<RwLock<ServerState>>,
-        authority: &medulla_server_api::carrier::CarrierAuthority,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
         query: &str,
     ) -> Option<medulla_server_auth::sql_catalog_acl::SharedRelations> {
         let _ = (state, authority, query);
@@ -68,7 +68,7 @@ pub trait DecideApi: Send + Sync {
     async fn decision_source(
         &self,
         state: &Arc<RwLock<ServerState>>,
-        authority: &medulla_server_api::carrier::CarrierAuthority,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
     ) -> Option<Arc<dyn medulla_exec::exec::DecisionSource>> {
         let _ = (state, authority);
         None

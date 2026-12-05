@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::OnceLock;
 use tokio::sync::RwLock;
 
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 #[cfg(any(
     feature = "blob",
     feature = "knowledge-batch",
@@ -15,8 +15,8 @@ use medulla_server_api::authority_context::VerifiedRequestContext;
     feature = "security",
     feature = "tsdb"
 ))]
-use medulla_server_api::carrier::CarrierAuthority;
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_auth::access::check_caller_is_known;
 use medulla_server_auth::access::check_graph_access;
 use medulla_server_auth::access::requires_write;

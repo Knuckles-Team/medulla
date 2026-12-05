@@ -128,7 +128,7 @@ pub async fn revise(ctx: GraphOpRouting<'_>, request: ProposalRevision) -> Respo
             format!("no proposal {}", request.base_proposal_id),
         );
     };
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let revision = match medulla_h_ingest_transcript::source_ingestion::proposals::revise_proposal(
         &base,
         &request,

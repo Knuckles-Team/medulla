@@ -103,7 +103,7 @@ impl ReadyPlan {
             components: self.components,
             members: self.members,
             holders,
-            evidence_ttl_ms: medulla_server_api::knob_config::knobs().conformance_evidence_ttl_ms,
+            evidence_ttl_ms: medulla_server_api_knob_config::knob_config::knobs().conformance_evidence_ttl_ms,
             release: Some(applied.release),
             release_evidence: Some(applied.evidence),
             conformance: self.conformance,

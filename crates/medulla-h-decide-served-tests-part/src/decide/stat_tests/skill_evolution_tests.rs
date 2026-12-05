@@ -6,7 +6,7 @@
 //! tenant never sees another tenant's skills.
 
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_policy_types::decision::skill_evolution::RolloutSet,
     medulla_decision_policy_types::decision::skill_evolution::PARAM_CANDIDATE_TRACES,
@@ -520,7 +520,7 @@ async fn rollout_and_spec_refusals() {
 #[cfg(feature = "statechart")]
 #[tokio::test]
 async fn spec_proposal_start_before_approval_refuses() {
-    use medulla_server_api::carrier::CarrierAuthority;
+    use medulla_server_api_knob_config::carrier::CarrierAuthority;
     use medulla_work_types::statechart::StatechartOp;
 
     let h = Harness::new().await;

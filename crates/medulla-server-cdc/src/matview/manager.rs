@@ -11,7 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use medulla_core::view_status;
 use medulla_exec::incremental::{ApplyOutcome, Circuit};
-use medulla_server_api::knob_config;
+use medulla_server_api_knob_config::knob_config;
 use medulla_types_contract::contract::ServerErrorCode;
 use medulla_types::delta::Delta;
 use parking_lot::{Mutex, RwLock};

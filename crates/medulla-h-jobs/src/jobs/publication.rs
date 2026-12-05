@@ -417,7 +417,7 @@ pub(super) fn decode_finalize_job_publication(
 pub async fn apply_consensus_job_publication_commit(
     state: &Arc<RwLock<ServerState>>,
     request_id: u64,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     applying_group: medulla_direct_state::direct_state::GroupId,
     expected_coordinator_id: &str,
     plan_bytes: &[u8],

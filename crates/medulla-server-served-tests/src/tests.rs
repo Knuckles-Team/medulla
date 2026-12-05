@@ -358,19 +358,19 @@ pub(crate) fn request(id: u64, graph: &str, agent_id: Option<&str>, method: Meth
 
 /// The signed claims [`request`] issues for `agent` in the deployment's one tenant.
 fn test_claims(agent: &str) -> RequestContextClaims {
-    medulla_server_api::authority_context::signed_test_claims(agent)
+    medulla_server_api_knob_config::authority_context::signed_test_claims(agent)
 }
 
 /// The verified carrier the server derives for a [`request`] made as `agent`
 /// (EH-373/EH-374 owner-scoped catalogs key on its `owner_scope`).
 #[cfg(any(feature = "federation", feature = "wasm-udf"))]
-fn carrier_as(agent: &str) -> medulla_server_api::carrier::CarrierAuthority {
+fn carrier_as(agent: &str) -> medulla_server_api_knob_config::carrier::CarrierAuthority {
     let context =
-        medulla_server_api::authority_context::VerifiedRequestContext::from_verified_claims(
+        medulla_server_api_knob_config::authority_context::VerifiedRequestContext::from_verified_claims(
             test_claims(agent),
             "carrier-as".to_string(),
         );
-    medulla_server_api::carrier::CarrierAuthority::from_verified(&context)
+    medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&context)
         .expect("verified test carrier")
 }
 
@@ -2618,9 +2618,9 @@ async fn bug193_native_write_is_owner_stamped_and_visible_legacy_shape_stays_hid
     core.mark_dirty();
 
     let context =
-        medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test("worker1");
+        medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test("worker1");
     let authority =
-        medulla_server_api::carrier::GraphReadAuthority::from_verified(&context, &isolation)
+        medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(&context, &isolation)
             .expect("worker1 is a registered non-System identity");
     let projected = authority.project_core(&core);
     assert!(
@@ -3767,7 +3767,7 @@ async fn dispatch_coalesces_concurrent_writes_to_one_graph() {
     // Force genuine contention deterministically (see doc above): hold the
     // per-graph lock every landing path needs before any of the N writers
     // can be spawned.
-    let hold = medulla_server_api::routed_write_coalescer::lock_graph("__commons__").await;
+    let hold = medulla_server_api_knob_config::routed_write_coalescer::lock_graph("__commons__").await;
 
     let started = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
     let mut handles = Vec::with_capacity(N as usize);
@@ -3954,7 +3954,7 @@ async fn coalesced_write_and_transaction_commit_share_one_graph_lane() {
     );
 
     // Hold the SAME per-graph lane externally.
-    let held = medulla_server_api::routed_write_coalescer::lock_graph(GRAPH).await;
+    let held = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(GRAPH).await;
 
     let st1 = state.clone();
     let coalesced = tokio::spawn(async move {

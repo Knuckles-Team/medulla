@@ -25,7 +25,7 @@ pub(super) async fn handle_add_triples(
     req_id: u64,
     graph_name: &str,
     core: &Arc<GraphCore>,
-    read_authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+    read_authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
     bodies: &AddTriplesBodies<'_>,
     #[cfg(feature = "shacl")] entailments: medulla_server_api::icv_guard::EntailmentFreshness,
 ) -> Response {

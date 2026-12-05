@@ -291,7 +291,7 @@ pub async fn submit_events(
     state: &std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
     events: &[Value],
 ) -> Result<(), String> {
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     if events.is_empty() {
         return Ok(());
     }
@@ -306,7 +306,7 @@ pub async fn submit_events(
     };
     #[cfg(feature = "security")]
     if !anonymous {
-        medulla_server_api::service_grant::ServiceGraphGrant {
+        medulla_server_api_knob_config::service_grant::ServiceGraphGrant {
             actor: LINEAGE_ACTOR,
             role_prefix: LINEAGE_SERVICE,
             unbootstrapped: "LINEAGE_POLICY_UNBOOTSTRAPPED",

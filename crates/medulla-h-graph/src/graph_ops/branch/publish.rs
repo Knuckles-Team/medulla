@@ -24,7 +24,7 @@ use medulla_persistence_object_store_backend::branch_registry_store::{
     AppendedCommit, BranchCommitInput, HeadMoveError, MergeHeadMove, MergeWrite,
 };
 use medulla_server_api::api::conflict_decider::conflict_feature_schema;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;

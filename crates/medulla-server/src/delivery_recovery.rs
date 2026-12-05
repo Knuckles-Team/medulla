@@ -11,7 +11,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;
 
@@ -23,7 +23,7 @@ static CALLS: AtomicU64 = AtomicU64::new(0);
 /// The service context one graph's recovery runs under; its key names the call.
 fn service_context(
     anonymous: bool,
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
     key: String,
 ) -> Result<VerifiedRequestContext, String> {
     if anonymous {

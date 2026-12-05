@@ -28,7 +28,7 @@ use super::foreign_catalog::{ForeignSourceCatalog, OwnedForeignRegistry};
 use super::session_machine::{SessionEvent, SessionState};
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_server_api::api::persistence::SourceApprovalStore;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 /// Owner-controlled dependencies used to revalidate and bind completed reads.
 pub struct ForeignBindingContext<'a> {
@@ -906,7 +906,7 @@ mod tests {
         CONNECTOR_PACK_SCHEMA_VERSION,
     };
     use medulla_identity_core_types::acl::RequestContextClaims;
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_types_contract::contract::ResourceId;
 
     fn limits() -> ForeignReadLimits {

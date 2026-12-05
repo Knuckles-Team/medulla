@@ -43,7 +43,7 @@ pub fn expand_seeds(
             })
             .collect();
     }
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let fanout = usize::try_from(knobs.discover_hop_fanout).unwrap_or(usize::MAX);
     expand_hops(
         core,

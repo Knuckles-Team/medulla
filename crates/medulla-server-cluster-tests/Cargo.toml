@@ -66,6 +66,7 @@ jsonwebtoken = { version = "12", optional = true, default-features = false, feat
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 [features]
 ast = ["medulla-server-router/blob", "medulla-server-router/ast", "medulla-server/ast", "medulla-compute-assemble/ast", "medulla-h-ingest-repository/ast", "medulla-server-api/ast", "medulla-store/ast"]
 compute-dist = ["medulla-server/compute-dist", "raft", "medulla-persistence/compute-dist", "medulla-protocol-types/compute-dist", "medulla-raft/compute-dist", "medulla-raft-xshard/compute-dist", "medulla-result-types/compute-dist", "medulla-server-api/compute-dist", "medulla-store/compute-dist", "medulla-types/compute-dist", "medulla-server-ops/compute-dist"]

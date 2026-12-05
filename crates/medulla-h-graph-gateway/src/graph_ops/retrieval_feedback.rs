@@ -71,7 +71,7 @@ pub async fn handle_record(
             ),
         ));
     }
-    let limit = medulla_server_api::knob_config::knobs().feedback_rate_limit_per_hour;
+    let limit = medulla_server_api_knob_config::knob_config::knobs().feedback_rate_limit_per_hour;
     if recent_events(ctx.core, tenant_id, principal, now_s) >= limit {
         return Some(Response::err(
             ctx.req_id,
@@ -145,7 +145,7 @@ pub struct FeedbackKnobs {
 
 impl FeedbackKnobs {
     pub fn from_registry() -> Self {
-        let knobs = medulla_server_api::knob_config::knobs();
+        let knobs = medulla_server_api_knob_config::knob_config::knobs();
         Self {
             events_per_doc: usize::try_from(knobs.feedback_events_per_doc).unwrap_or(usize::MAX),
             implicit_outcomes: usize::try_from(knobs.feedback_implicit_outcomes)

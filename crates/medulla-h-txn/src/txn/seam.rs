@@ -17,7 +17,7 @@ impl medulla_server_ops::api::query_txn::TxnApi for TxnSeam {
         &self,
         state: &Arc<RwLock<ServerState>>,
         req_id: u64,
-        authority: &medulla_server_api::carrier::CarrierAuthority,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
         graph: &str,
         placement_epoch: u64,
         fencing_token: Option<u64>,
@@ -41,7 +41,7 @@ impl medulla_server_ops::api::query_txn::TxnApi for TxnSeam {
         state: &Arc<RwLock<ServerState>>,
         req_id: u64,
         caller: &str,
-        verified_context: &medulla_server_api::authority_context::VerifiedRequestContext,
+        verified_context: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
         method: medulla_protocol_types::protocol::Method,
     ) -> Result<medulla_protocol_types::protocol::Response, medulla_protocol_types::protocol::Method>
     {
@@ -82,7 +82,7 @@ impl medulla_server_ops::api::query_txn::TxnApi for TxnSeam {
         state: &Arc<RwLock<ServerState>>,
         req_id: u64,
         caller: &str,
-        authority: &medulla_server_api::carrier::CarrierAuthority,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
         method: &medulla_protocol_types::protocol::Method,
     ) -> Result<medulla_server_ops::api::query_txn::txn_support::GraphQlLifecycleAdmission, String>
     {

@@ -15,7 +15,7 @@ use medulla_mutation_types::retention_cleanup::{
     RetentionCleanupReport, RetentionCleanupRunRequest,
 };
 use medulla_protocol_types::protocol::{Method, Request, ResultPayload};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;
 use {
@@ -56,7 +56,7 @@ fn remember(graph: &str, next: Option<String>) {
 /// The service context one step runs under; its key names the graph and instant.
 fn service_context(
     anonymous: bool,
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
     key: String,
 ) -> Result<VerifiedRequestContext, String> {
     if anonymous {
@@ -78,7 +78,7 @@ fn service_context(
 async fn step(
     state: &Arc<RwLock<ServerState>>,
     anonymous: bool,
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
     graph: &str,
     now_ms: u64,
 ) -> Result<u64, String> {

@@ -28,7 +28,7 @@ use medulla_protocol_types::change_envelope::{
 };
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::{Method, Request, ResultPayload};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_server_ops::api::query_txn::foreign_catalog::SqliteCaptureSource;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
@@ -180,7 +180,7 @@ pub fn draft_for_poll(
 /// source and position, so a retried commit replays instead of writing twice.
 fn service_context(
     state_anonymous: bool,
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
     key: String,
 ) -> Result<VerifiedRequestContext, String> {
     if state_anonymous {
@@ -261,7 +261,7 @@ pub async fn poll_source(
     let context = service_context(anonymous, &server, session.clone())?;
     #[cfg(feature = "security")]
     if !anonymous {
-        medulla_server_api::service_grant::ServiceGraphGrant {
+        medulla_server_api_knob_config::service_grant::ServiceGraphGrant {
             actor: &format!("service:{POLL_SERVICE}"),
             role_prefix: POLL_SERVICE,
             unbootstrapped: "ATTACHED_POLL_POLICY_UNBOOTSTRAPPED",
@@ -340,7 +340,7 @@ pub async fn poll_source(
 pub async fn run(state: &Arc<RwLock<ServerState>>) -> Vec<Result<PollReport, (String, String)>> {
     let catalog = state.read().await.foreign_sources();
     let busy = Duration::from_millis(
-        medulla_server_api::knob_config::knobs().foreign_sqlite_busy_timeout_ms,
+        medulla_server_api_knob_config::knob_config::knobs().foreign_sqlite_busy_timeout_ms,
     );
     let mut reports = Vec::new();
     for source in catalog.capture_sources() {

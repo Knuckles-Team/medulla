@@ -26,7 +26,7 @@ use medulla_mutation_types::versioning::{
     SnapshotEdge, SnapshotNode,
 };
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_source_types::source_changeset::{Changeset, PathOp};
 use medulla_types_contract::contract::ServerErrorCode;
@@ -789,7 +789,7 @@ pub async fn handle_branch_diff(
         Ok(chain) => chain,
         Err(refused) => return refused,
     };
-    let page_size = medulla_server_api::knob_config::knobs().branch_diff_page_size;
+    let page_size = medulla_server_api_knob_config::knob_config::knobs().branch_diff_page_size;
     match diff(&request.branch, &chain, &request, page_size) {
         Ok(feed) => {
             match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::BranchDiff>(

@@ -293,7 +293,7 @@ impl AgentLibraryStore {
         // `concept_lineage.read_max_successors`); a concept with more reports
         // `truncated` so a caller never mistakes a page for the whole set.
         let max_successors = usize::try_from(
-            medulla_server_api::knob_config::knobs().concept_lineage_read_max_successors,
+            medulla_server_api_knob_config::knob_config::knobs().concept_lineage_read_max_successors,
         )
         .unwrap_or(usize::MAX);
         let mut successors = Vec::new();

@@ -20,7 +20,7 @@ use medulla_decision_types::decision::held_item::{
 use medulla_graph_core::graph::GraphView;
 use medulla_protocol_types::protocol::ResultPayload;
 use medulla_protocol_types::result_contract::coordination::DecisionEvalHeldItemCritique;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use serde_json::{json, Value};
 
 use medulla_h_decide_base::decide::planned_write::PlannedWrite;

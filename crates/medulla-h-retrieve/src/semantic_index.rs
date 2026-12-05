@@ -49,7 +49,7 @@ use crate::semantic_index_runtime::semantic_failure_message;
 use crate::semantic_index_runtime::SemanticIndexServerAdapter;
 use medulla_protocol_types::protocol::Response;
 use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
 
 pub(super) struct SemanticIndexContext<'a> {
@@ -71,7 +71,7 @@ pub(super) struct SemanticIndexContext<'a> {
 pub async fn handle_semantic_index(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     graph_sources: &dyn GraphSourceProvider,
     bound_space: &(dyn Fn() -> Option<EmbeddingSpaceRef> + Sync),
     op: Box<SemanticIndexOp>,
@@ -88,7 +88,7 @@ pub async fn handle_semantic_index(
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     #[cfg(feature = "query")]
     let doc_state = if matches!(op, SemanticIndexOp::CompleteSqlSourceStage { .. })
-        && medulla_server_api::knob_config::knobs().retrieval_state_builtin_encoder
+        && medulla_server_api_knob_config::knob_config::knobs().retrieval_state_builtin_encoder
     {
         let guard = state.read().await;
         medulla_persistence::doc_state_store::shared_doc_state_store(&guard).ok()
@@ -239,7 +239,7 @@ async fn graph_source_for(
 
 fn authorize(
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     op: &SemanticIndexOp,
 ) -> Result<CarrierAuthority, Box<Response>> {
     // Echo only the refused shape field and its static reason, never the

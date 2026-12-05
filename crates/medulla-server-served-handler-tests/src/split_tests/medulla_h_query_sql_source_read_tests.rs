@@ -14,7 +14,7 @@ use medulla_ann_codes::semantic_index_service::{
     sql_source_revision_for_epoch, SemanticSqlSourceReadPage, SemanticSqlSourceReadPort,
     SemanticSqlSourceValue,
 };
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 #[cfg(feature = "query")]
 use medulla_server_auth::{
     sql_catalog_acl::open_authorized_table, sql_catalog_acl::SemanticTextSnapshot,
@@ -23,7 +23,7 @@ use medulla_server_auth::{
 use medulla_transaction::OutboxClaimBudget;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::batch_compile::compile_opaque_method;
 use medulla_server_api::batch_compile::CompileBatch;
 use medulla_server_auth::sql_catalog_acl::create_owned_table;

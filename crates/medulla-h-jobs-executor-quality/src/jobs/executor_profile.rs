@@ -415,7 +415,7 @@ pub(super) struct ProfileTarget {
 
 /// The profiling knobs, read from the registry.
 fn profile_config(profiled_at: i64) -> ProfileConfig {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     ProfileConfig {
         sample_rows: knobs.profile_sample_rows,
         top_k: knobs.profile_top_k as usize,
@@ -653,7 +653,7 @@ async fn resolve_sql_source(
     let (source, table) = dataset.split_once('.')?;
     let catalog = state.read().await.foreign_sources();
     let dsn = catalog.sql_source_dsn(owner_scope, source)?;
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     Some(SqlSourceTable {
         dataset: dataset.to_string(),
         table: table.to_string(),

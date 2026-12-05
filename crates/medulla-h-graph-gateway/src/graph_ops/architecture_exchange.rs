@@ -19,7 +19,7 @@ use medulla_core::process_exchange::xml_tree::XmlLimits;
 use medulla_protocol_types::result_contract::graph::{
     ArchitectureModelExport, ArchitectureModelImport,
 };
-use medulla_server_api::knob_config::knobs;
+use medulla_server_api_knob_config::knob_config::knobs;
 use medulla_types::archimate_exchange::{
     sha256_hex, ArchimateExchange, ArchitectureModelExported, ArchitectureModelImported,
     ARCHIMATE_EXCHANGE_SCHEMA_VERSION,

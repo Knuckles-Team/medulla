@@ -38,7 +38,7 @@ use medulla_work_types::statechart::StatechartOp;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Response;
 use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
 
 /// Bounded decode limits for a submitted `StatechartDef` MessagePack blob — the same
@@ -336,7 +336,7 @@ mod tests {
     /// `sql_tables.rs`'s own test helper of the same shape.
     fn authority(actor: &str, tenant: &str) -> CarrierAuthority {
         CarrierAuthority::from_verified(
-            &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+            &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                 actor, tenant,
             ),
         )

@@ -41,8 +41,8 @@ use medulla_persistence_records::decision_jobs::read_pointer;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
 use medulla_protocol_types::protocol::Method;
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_work_types_orchestration::native_control::{
     CapacityAcquireRequest, CapacityDemand, NativeControlSchemaVersion,
 };
@@ -247,7 +247,7 @@ impl Serving<'_> {
             index: support.index.as_ref(),
             tenant: self.tenant(),
             lease_id: Some(&support.lease_id),
-            batch_nodes: medulla_server_api::knob_config::knobs().generation_batch_nodes as usize,
+            batch_nodes: medulla_server_api_knob_config::knob_config::knobs().generation_batch_nodes as usize,
         };
         run_cycle(&run, request)
     }
@@ -482,7 +482,7 @@ impl Serving<'_> {
             }
         }
         let batch =
-            (medulla_server_api::knob_config::knobs().generation_batch_nodes as usize).max(1);
+            (medulla_server_api_knob_config::knob_config::knobs().generation_batch_nodes as usize).max(1);
         for chunk in nodes.chunks(batch) {
             let texts: Vec<String> = chunk.iter().map(|(id, _)| graph.node_text(id)).collect();
             let vectors = embedder.embed(&texts)?;

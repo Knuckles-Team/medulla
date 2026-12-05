@@ -317,7 +317,7 @@ fn gather_slates(
 /// The pooling rules; the sample gate is the `reputation.min_support` knob
 /// (MEDULLA-DECISION-ENGINE-R118.1.2.1).
 fn rules(now_ms: u64) -> Result<ReputationRules, String> {
-    let min_support = medulla_server_api::knob_config::knobs().reputation_min_support;
+    let min_support = medulla_server_api_knob_config::knob_config::knobs().reputation_min_support;
     let render = |e: medulla_numeric::detkernel::StatError| e.to_string();
     Ok(ReputationRules {
         half_life_ms: Some(HALF_LIFE_MS),

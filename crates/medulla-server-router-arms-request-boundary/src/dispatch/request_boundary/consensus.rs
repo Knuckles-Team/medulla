@@ -193,7 +193,7 @@ async fn precheck_finance_record_put_on_leader(
     let Some(core) = core else {
         return Ok(());
     };
-    let authority = medulla_server_api::carrier::CarrierAuthority::from_verified(verified_context)
+    let authority = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified_context)
         .map_err(|error| Response::err(req.id, error))?;
     medulla_h_graph_gateway::graph_ops::precheck_replicated_put(
         &core,

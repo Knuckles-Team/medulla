@@ -25,7 +25,7 @@ use medulla_decision_types::decision::statistical::tool_subset::ToolSubsetRefusa
 use medulla_graph_core::graph::GraphView;
 use medulla_identity_types::assistant_profile::AssistantProfile;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::BoundedVec;
 use tokio::sync::RwLock;
@@ -269,7 +269,7 @@ pub async fn resolve_profile(
             StatisticalErrorCode::CandidatePlanRefused,
         )
         .await?;
-        let tenant_scope = medulla_server_api::carrier::tenant_scope_of(verified.tenant());
+        let tenant_scope = medulla_server_api_knob_config::carrier::tenant_scope_of(verified.tenant());
         medulla_isolation::profile_access::visible_profile(
             &core,
             &isolation,

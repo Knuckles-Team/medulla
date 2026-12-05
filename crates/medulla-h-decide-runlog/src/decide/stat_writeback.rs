@@ -376,7 +376,7 @@ pub fn serve(
     tenant: &str,
     op: WritebackOp,
 ) -> Result<WritebackOutcome, String> {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     match op {
         WritebackOp::Queue {
             queue_id,

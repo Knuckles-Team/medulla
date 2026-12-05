@@ -96,7 +96,7 @@ crates/medulla-persistence-object-store-backend/src/cold_offload.rs             
 crates/medulla-store-apply/src/redb_store/dump.rs           existing (MEDULLA-DURABLE-KERNEL-R873.2)
 crates/medulla-kernel/src/otel.rs                           existing (R002.1)
 crates/medulla-server-obs/src/obs/http/mod.rs               existing (R007.4)
-crates/medulla-server-api/src/knob_config.rs                existing (R011)
+crates/medulla-server-api-knob-config/src/knob_config.rs                existing (R011)
 crates/medulla-version/src/build_info.rs                    new (R009.1)
 crates/medulla-pyengine/src/errors.rs                       existing (R001.4)
 crates/medulla-core/ontology/state-machines-v1.ttl          existing (R004.5)
@@ -223,7 +223,7 @@ Code shapes: new logic goes into the new files listed above. No function takes m
 - Health: `Method::Health` → `health_response` (`crates/medulla-server-router/src/dispatch/router/service_control.rs:62`) → `ReadinessRegistry::report`.
 - Probe: `GET /readyz` → `control_response` (`crates/medulla-server-obs/src/obs/http/mod.rs:356`).
 - Introspect: transport → `dispatch` → admin arm (`crates/medulla-h-admin-schema/src/admin.rs:67`) → `introspect::handle`.
-- Locks: `lock_graph` (`crates/medulla-server-api/src/routed_write_coalescer.rs:352`) and `timed_read` (`crates/medulla-server-graph/src/dispatch/shared.rs:223`) → `LockSite::acquire`.
+- Locks: `lock_graph` (`crates/medulla-server-api-knob-config/src/routed_write_coalescer.rs:352`) and `timed_read` (`crates/medulla-server-graph/src/dispatch/shared.rs:223`) → `LockSite::acquire`.
 - Logs: `medulla_kernel::otel::init` (`crates/medulla-kernel/src/otel.rs:52`, `:107`).
 - Release: `.github/workflows/release.yml` job `server-binary` (line 149) → `scripts/split_release_symbols.sh` → release assets.
 

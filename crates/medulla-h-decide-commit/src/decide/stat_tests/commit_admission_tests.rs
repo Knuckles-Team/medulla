@@ -15,7 +15,7 @@ use medulla_persistence_records::decision_record::tests::{
 use medulla_protocol_types::protocol::ResultPayload;
 use medulla_raft_xshard::cross_shard_txn::certificate::{request_digest, OwnerDecision};
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_types::reservation_machine::ReservationState as AdmissionState;
 use medulla_types::reservation_machine::{ReservationEvent, ReservationState};

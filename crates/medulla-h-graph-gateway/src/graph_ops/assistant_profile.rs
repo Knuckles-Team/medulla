@@ -29,7 +29,7 @@ use medulla_protocol_types::result_contract::coordination::{
     AssistantProfileGetDocumentSet, AssistantProfileGetProfile, AssistantProfileListDocumentSets,
     AssistantProfileListProfiles, AssistantProfilePutDocumentSet, AssistantProfilePutProfile,
 };
-use medulla_server_api::knob_config::knobs;
+use medulla_server_api_knob_config::knob_config::knobs;
 
 const PROFILE_PREFIX: &str = "assistant_profile:";
 const SET_PREFIX: &str = "document_set:";
@@ -250,7 +250,7 @@ pub async fn lock_save_lane(
         _ => return None,
     };
     let key = format!("{graph}\u{0}{node_id}");
-    Some(medulla_server_api::routed_write_coalescer::striped_lock(&LANES, &key).await)
+    Some(medulla_server_api_knob_config::routed_write_coalescer::striped_lock(&LANES, &key).await)
 }
 
 /// The `Route::AssistantProfile` entry: admit the put, then commit the node

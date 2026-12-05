@@ -3,7 +3,7 @@
 use super::handle_usage;
 use crate::decide::stat_test_support::Harness;
 use medulla_protocol_types::protocol::{Response, ResultPayload};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_policy_types::usage::PriceCatalog,
     medulla_decision_policy_types::usage::PriceEntry,

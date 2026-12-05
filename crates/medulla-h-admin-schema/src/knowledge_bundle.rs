@@ -16,8 +16,8 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::{GraphCore, GraphView};
 use medulla_protocol_types::protocol::{Response, ResultPayload};
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
 use medulla_server_blob::blob::engine_bodies::read_owned_blob;
 use medulla_server_blob::blob::store::ChunkStore;

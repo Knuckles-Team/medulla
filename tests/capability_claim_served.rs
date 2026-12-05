@@ -15,8 +15,8 @@ use crate::common;
 use crate::test_support;
 
 use medulla_protocol_types::protocol::{GraphType, Method, ResultPayload};
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_work_types::jobs::{JobKind, JobOp, SubmitJobSpec};
 use medulla_work_types::worker_registry::WorkerRegistration;
 

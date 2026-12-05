@@ -17,9 +17,9 @@ use tokio::sync::RwLock;
 use medulla_protocol_types::protocol::Response;
 #[cfg(feature = "redb")]
 use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 #[cfg(all(feature = "redb", feature = "blob"))]
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
 
 use medulla_h_admin_schema::admin::connector_pack::catalog_authority;

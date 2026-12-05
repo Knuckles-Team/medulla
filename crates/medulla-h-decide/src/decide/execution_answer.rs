@@ -10,7 +10,7 @@
 use medulla_decision_outcome_types::decision::execution_answer::AgentExecutionAnswerRequest;
 use medulla_h_decide_base::decide::SharedState;
 use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types::evidence_class::EvidenceClass;
 
 /// The steps of the task, each with its successor and the source that states it.
@@ -469,7 +469,7 @@ async fn steps_and_workflow(
         )
         .await?;
     let max_rows = usize::try_from(
-        medulla_server_api::knob_config::knobs().execution_answer_max_rows_per_part,
+        medulla_server_api_knob_config::knob_config::knobs().execution_answer_max_rows_per_part,
     )
     .unwrap_or(usize::MAX);
     let read = |query: &str| query_part(&view, query, task_iri, (graph, graph_version), max_rows);
@@ -888,7 +888,7 @@ pub async fn read_contract_tools(
     )
     .await?;
     let max_rows = usize::try_from(
-        medulla_server_api::knob_config::knobs().execution_answer_max_rows_per_part,
+        medulla_server_api_knob_config::knob_config::knobs().execution_answer_max_rows_per_part,
     )
     .unwrap_or(usize::MAX);
     let mut tools: Vec<(String, String)> = contract_steps(&view, task_iri, max_rows)?

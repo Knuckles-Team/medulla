@@ -487,8 +487,8 @@ async fn withdraw_engine_body(served: &Served, manifest_digest: &str, body_sha25
             state.agent_library().clone().unwrap(),
         )
     };
-    let caller = medulla_server_api::carrier::CarrierAuthority::from_verified(
-        &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test(ADMIN),
+    let caller = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
+        &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test(ADMIN),
     )
     .unwrap();
     let method = medulla_protocol_types::protocol::Method::BlobUnref {
@@ -604,9 +604,9 @@ async fn pack_import_refusals_leave_state_unchanged() {
         drop(store);
         let before = refusal_snapshot(&served, connector).await;
         let base =
-            medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test(ADMIN);
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test(ADMIN);
         let verified =
-            medulla_server_api::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
                 base.claims().clone(),
                 "r041-stale-projection".to_string(),
                 Some(medulla_types_contract::contract::Nonce::minted()),

@@ -8,7 +8,7 @@ use medulla_persistence_object_store_backend::AsRedb;
 pub(super) fn validate_consensus_parent_authority(
     redb: &medulla_persistence::redb_backend::RedbBackend,
     coordinator_id: &str,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
 ) -> Result<medulla_server_ops::api::admin::saga::AdminSaga, String> {
     let parent = medulla_server_ops::api::admin::saga::resume_named_admin_saga(
         redb,
@@ -26,7 +26,7 @@ pub(super) fn validate_consensus_participant_authority(
     redb: &medulla_persistence::redb_backend::RedbBackend,
     coordinator_id: &str,
     txn: &GraphTxnState,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     phase: medulla_server_api::api::reentry::TransactionParticipantPhase,
 ) -> Result<ParticipantAdmission, String> {
     if txn.tenant_scope != authority.tenant_scope {
@@ -91,7 +91,7 @@ pub(super) async fn committed_participant_receipt(
     backend: &dyn medulla_server_api::api::persistence::PersistenceBackend,
     txn: &GraphTxnState,
     plan: &ConsensusParticipantPlan,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
 ) -> Result<bool, String> {
     let receipt_id = consensus_participant_receipt_id(
         txn,
@@ -112,7 +112,7 @@ fn validate_committed_participant_record(
     record: &medulla_protocol_types::mutation_batch::MutationBatchRecord,
     receipt_id: &str,
     fname: &str,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
 ) -> Result<(), String> {
     record.validate()?;
     if record.status != medulla_protocol_types::mutation_batch::MutationBatchStatus::Committed
@@ -161,7 +161,7 @@ pub(super) async fn finish_participant_cleanup(
 pub async fn apply_consensus_transaction_decision(
     state: &Arc<RwLock<ServerState>>,
     coordinator_id: &str,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     commit: bool,
 ) -> Result<bool, String> {
     let backend = state
@@ -200,7 +200,7 @@ pub async fn apply_consensus_transaction_decision(
 pub async fn apply_consensus_transaction_finalize(
     state: &Arc<RwLock<ServerState>>,
     coordinator_id: &str,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     commit: bool,
 ) -> Result<bool, String> {
     let backend = state

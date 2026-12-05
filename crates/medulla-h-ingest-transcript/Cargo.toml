@@ -65,6 +65,7 @@ medulla-h-ingest-repository = { path = "../medulla-h-ingest-repository" }
 medulla-h-ingest-source = { path = "../medulla-h-ingest-source" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 [features]
 test-support = ["medulla-catalog-source-types/test-support", "medulla-catalog-types/test-support", "medulla-compute/test-support", "medulla-compute-assemble/test-support", "medulla-kernel/test-support", "medulla-protocol-types/test-support", "medulla-server-api/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-work-types/test-support", "medulla-source-types/test-support", "medulla-source-types-machine/test-support", "medulla-persistence-records/test-support", "medulla-server-ops/test-support", "medulla-server-blob/test-support", "medulla-server-mutation/test-support", "medulla-h-ingest-repository/test-support"]
 asr-whisper = ["medulla-server-api/asr-whisper", "server", "medulla-h-ingest-repository/asr-whisper"]

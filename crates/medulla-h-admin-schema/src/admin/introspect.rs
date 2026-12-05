@@ -236,8 +236,8 @@ fn build_page(cursor: Option<&str>) -> IntrospectPage {
 /// bookmark index needs a bound text embedder; with none, its row says so
 /// (MEDULLA-MEDIA-VOCAB-R001.102.2), so authoring nothing is never silent.
 /// One knob value as JSON: an integer, a number or a flag.
-fn knob_value_json(value: medulla_server_api::knob_config::KnobValue) -> Value {
-    use medulla_server_api::knob_config::KnobValue;
+fn knob_value_json(value: medulla_server_api_knob_config::knob_config::KnobValue) -> Value {
+    use medulla_server_api_knob_config::knob_config::KnobValue;
     match value {
         KnobValue::U64(v) => json!(v),
         KnobValue::I64(v) => json!(v),
@@ -249,7 +249,7 @@ fn knob_value_json(value: medulla_server_api::knob_config::KnobValue) -> Value {
 /// The resolved knobs of the running engine (MEDULLA-OBSERVE-R006.12), ascending by name.
 /// A cursor is the last knob name of the previous page.
 fn knobs_page(limit: usize, cursor: Option<&str>) -> IntrospectPage {
-    use medulla_server_api::knob_config::{knobs, KNOB_TABLE};
+    use medulla_server_api_knob_config::knob_config::{knobs, KNOB_TABLE};
     let config = knobs();
     let mut specs: Vec<_> = KNOB_TABLE.iter().collect();
     specs.sort_by_key(|spec| spec.name);

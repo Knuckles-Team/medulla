@@ -177,7 +177,7 @@ impl Served {
             method,
             trace_id: None,
         };
-        let verified = medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+        let verified = medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
             ADMIN, tenant, scopes,
         );
         Box::pin(medulla_server_api::api::reentry::dispatch_verified_request(

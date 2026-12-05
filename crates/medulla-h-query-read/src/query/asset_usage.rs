@@ -173,7 +173,7 @@ pub async fn served_usage_leg(
     let Some(store) = state.read().await.tsdb_store.clone() else {
         return Err("USAGE: the usage log is unavailable on this server".to_string());
     };
-    let days = medulla_server_api::knob_config::knobs().catalog_top_queries_window_days;
+    let days = medulla_server_api_knob_config::knob_config::knobs().catalog_top_queries_window_days;
     let to_s = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())

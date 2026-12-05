@@ -131,7 +131,7 @@ fn policy_of(view: &GraphView, iri: &str, tenant: &str) -> Option<ConcentrationP
     let row = view
         .node_row_object(iri)
         .filter(|row| visible(row, tenant))?;
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let bounded = |value: Option<u64>, default: u64| {
         u32::try_from(value.unwrap_or(default).max(1)).unwrap_or(u32::MAX)
     };

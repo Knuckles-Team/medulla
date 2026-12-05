@@ -128,7 +128,7 @@ pub struct RdfStageLimits {
 impl RdfStageLimits {
     /// The limits the resolved knobs carry.
     pub fn from_knobs() -> Self {
-        let knobs = medulla_server_api::knob_config::knobs();
+        let knobs = medulla_server_api_knob_config::knob_config::knobs();
         Self {
             chunk_max_bytes: knobs.rdf_stage_chunk_max_bytes,
             total_max_bytes: knobs.rdf_stage_total_max_bytes,

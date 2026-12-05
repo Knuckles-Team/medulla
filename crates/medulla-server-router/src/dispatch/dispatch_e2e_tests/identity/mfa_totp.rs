@@ -6,7 +6,7 @@ use super::*;
 
 fn tenant() -> String {
     medulla_server_identity::dispatch::identity_store::resolution_context::record_tenant(
-        &medulla_server_api::server_context::ServerContext::fixture(),
+        &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
         &broker(),
     )
     .expect("configured test policy binds the session tenant")

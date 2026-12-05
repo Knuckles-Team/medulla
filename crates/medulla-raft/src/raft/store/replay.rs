@@ -389,7 +389,7 @@ mod tests {
             command: ReplicatedMutation::graph(method, "cluster-test-key")
                 .expect("replay fixture command must seal"),
             committed_at_ms: 11,
-            mutation: medulla_server_api::api::persistence::RaftMutationContext {
+            mutation: medulla_server_api_knob_config::RaftMutationContext {
                 batch_id: batch_id.to_string(),
                 request_id: 9,
                 attempt_nonce: None,

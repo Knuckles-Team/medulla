@@ -115,7 +115,7 @@ async fn isotonic_fit_is_monotone_and_promoted() {
     assert!(curve.calibrate(900_000) > curve.calibrate(300_000));
 
     // Nothing serves before the pointer moves, and only with its own receipt.
-    let tenant = medulla_server_api::carrier::CarrierAuthority::from_verified(&verified())
+    let tenant = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified())
         .unwrap()
         .tenant_scope()
         .to_string();

@@ -15,7 +15,7 @@ pub const STORED_ALTERNATIVE: &str = "use stored graph names";
 /// The most bytes one inline RDF body may hold: the bytes of one stage chunk
 /// (knob `rdf_stage_chunk_max_bytes`).
 pub fn inline_body_limit_bytes() -> u64 {
-    crate::knob_config::knobs().rdf_stage_chunk_max_bytes
+    medulla_server_api_knob_config::knob_config::knobs().rdf_stage_chunk_max_bytes
 }
 
 /// The refusal of `kind`'s body of `bytes` bytes: the one builder the four entries share.

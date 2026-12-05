@@ -11,7 +11,7 @@ use medulla_decision_statistical_types::context_facts::{
     select, validate_request, ContextFactsRefusal, ContextFactsRequest, ContextFactsResult, RawFact,
 };
 use medulla_h_graph_gateway::graph_ops::ops_context::GraphOpsContext;
-use medulla_server_api::knob_config::knobs;
+use medulla_server_api_knob_config::knob_config::knobs;
 use medulla_types::evidence_class::EvidenceClass;
 
 /// Property keys that carry provenance, not content.

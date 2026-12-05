@@ -168,7 +168,7 @@ async fn terminal_response_uses_raw_typed_result_and_verified_nonce() {
     let mut state = ServerState::new(
         "test",
         medulla_isolation::isolation::IsolationLayer::new(),
-        std::sync::Arc::new(medulla_server_api::server_context::ServerContext::fixture()),
+        std::sync::Arc::new(medulla_server_api_knob_config::server_context::ServerContext::fixture()),
     );
     state.persist_dir = Some(fixture.directory.to_str().unwrap().into());
     let state = Arc::new(RwLock::new(state));

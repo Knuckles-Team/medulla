@@ -39,8 +39,8 @@ use medulla_protocol_types::protocol::ResultPayload;
 #[cfg(feature = "security")]
 use medulla_isolation::rbac_persist::RbacPolicyStore;
 
-use medulla_server_api::carrier::CarrierAuthority;
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
 
 const SCORE_COLUMN: &str = "score";

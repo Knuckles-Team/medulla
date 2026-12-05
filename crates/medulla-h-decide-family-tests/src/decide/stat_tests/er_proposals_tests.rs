@@ -284,7 +284,7 @@ async fn review_drift_is_recorded_with_the_proposals() {
         &entity("near-1"),
     );
     // The window before: half accepted; the last window: all accepted.
-    let window = usize::try_from(medulla_server_api::knob_config::knobs().er_drift_window).unwrap();
+    let window = usize::try_from(medulla_server_api_knob_config::knob_config::knobs().er_drift_window).unwrap();
     let mut outcomes = run(window / 2, window / 2);
     outcomes.extend(run(window, 0));
     seed(&h, TENANT, &reviewers, &option, &outcomes).await;
@@ -441,7 +441,7 @@ async fn er_refusals_and_hypothesis_marking() {
 
     // While the accept rate has drifted the probabilistic proposal is held.
     let reviewers = pins(&h, TENANT);
-    let window = usize::try_from(medulla_server_api::knob_config::knobs().er_drift_window).unwrap();
+    let window = usize::try_from(medulla_server_api_knob_config::knob_config::knobs().er_drift_window).unwrap();
     let mut outcomes = run(window / 2, window / 2);
     outcomes.extend(run(window, 0));
     seed(&h, TENANT, &reviewers, &embedding, &outcomes).await;

@@ -14,7 +14,7 @@ use medulla_types_contract::contract::Digest256;
 use sha2::{Digest, Sha256};
 
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::request_scope::interruptible;
 use medulla_server_api::request_scope::RequestCancel;
 use medulla_server_blob::blob::engine_bodies::EngineBody;

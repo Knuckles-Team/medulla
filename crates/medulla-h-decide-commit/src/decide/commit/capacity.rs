@@ -13,7 +13,7 @@ use medulla_decision_types::decision::record::DecisionRecord;
 use medulla_protocol_types::protocol::Method;
 use medulla_raft_xshard::cross_shard_txn::certificate::OwnerDecision;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::EngineErrorCode;
 use medulla_work_types_orchestration::native_control::{
     CapacityAcquireRequest, CapacityAcquireResult, CapacityDecision, CapacityDemand,
@@ -98,7 +98,7 @@ impl LeaseHold {
             priority: plan_priority,
             demands: demands(record),
             lease_id: None,
-            ttl_ms: medulla_server_api::knob_config::knobs().topology_lease_ttl_ms,
+            ttl_ms: medulla_server_api_knob_config::knob_config::knobs().topology_lease_ttl_ms,
             now_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
             cost_budget_micros: None,
             token_budget: None,

@@ -19,12 +19,12 @@ use std::path::Path;
 use medulla_identity_core_types::identity::SqlType;
 use medulla_tables::{schema::Column, schema::ColumnType, schema::TableSchema};
 
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 /// The reserved relation-name prefix (`__identity__users`, …).
 pub(crate) const IDENTITY_RELATION_PREFIX: &str = "__identity__";
 
-use medulla_server_api::identity_view::published;
+use medulla_server_api_knob_config::identity_view::published;
 
 /// Refuse a tenant table name in the reserved identity namespace. Its one
 /// caller, `create_owned_table`, is a test-support entry point.

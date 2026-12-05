@@ -42,7 +42,7 @@ const RELATIONSHIPS: [&str; 5] = [
 /// The most edges one read window holds, before paging, from the knob
 /// `bookmark.relations_window` (5000 by default). A larger answer refuses.
 fn window() -> usize {
-    usize::try_from(medulla_server_api::knob_config::knobs().bookmark_relations_window)
+    usize::try_from(medulla_server_api_knob_config::knob_config::knobs().bookmark_relations_window)
         .unwrap_or(usize::MAX - 1)
 }
 
@@ -258,7 +258,7 @@ pub(crate) async fn handle_bookmark_relations(
     let authorization_revision = 0;
     let Some(tenant) = ctx
         .read_authority
-        .and_then(medulla_server_api::carrier::GraphReadAuthority::carrier)
+        .and_then(medulla_server_api_knob_config::carrier::GraphReadAuthority::carrier)
         .map(|carrier| carrier.tenant_scope().to_string())
     else {
         return Response::err(

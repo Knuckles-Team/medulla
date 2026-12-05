@@ -17,7 +17,7 @@ use medulla_raft_xshard::cross_shard_txn::certificate::{
     self, Begun, DecisionCertificateRequest, OwnerDecision,
 };
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
     medulla_decision_statistical_types::decision::DecisionErrorCode,
     medulla_decision_types::decision::record::DecisionRecord,
@@ -121,7 +121,7 @@ impl Coordinator {
             &record.record_digest,
         ]);
         let deadline_ms = request_now_ms()
-            .saturating_add(medulla_server_api::knob_config::knobs().xshard_decision_deadline_ms);
+            .saturating_add(medulla_server_api_knob_config::knob_config::knobs().xshard_decision_deadline_ms);
         let request = DecisionCertificateRequest {
             txn_id,
             coordinator_scope: format!("decision-commit:{tenant}"),

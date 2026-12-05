@@ -396,14 +396,14 @@ fn build_native_raft_request(
         proposal.authority.idempotency_key(),
     );
     let mutation =
-        match medulla_server_api::api::persistence::RaftMutationContext::from_verified_request(
+        match medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
             batch_id,
             proposal.request_id,
             proposal.attempt_nonce,
             proposal.authority.tenant_scope(),
             proposal.authority.actor_scope().to_string(),
             identity_bootstrap,
-            medulla_server_api::api::persistence::RaftMutationTiming {
+            medulla_server_api_knob_config::RaftMutationTiming {
                 placement_epoch: routed.epoch,
                 fencing_token: routed.placed.then_some(routed.group_id),
                 created_at_ms: committed_at_ms,

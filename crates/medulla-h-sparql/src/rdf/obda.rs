@@ -13,7 +13,7 @@ use medulla_protocol_types::protocol::ResultPayload;
 #[cfg(feature = "obda")]
 pub(super) async fn handle_sparql_virtual(
     req_id: u64,
-    authority: medulla_server_api::carrier::CarrierAuthority,
+    authority: medulla_server_api_knob_config::carrier::CarrierAuthority,
     persist_dir: std::path::PathBuf,
     query: String,
     mapping: String,
@@ -71,7 +71,7 @@ impl TableStoreSource {
     /// granted — no existence leak through the OBDA surface) and returns its
     /// RLS-filtered rows.
     fn load(
-        authority: &medulla_server_api::carrier::CarrierAuthority,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
         persist_dir: &std::path::Path,
         table: &str,
     ) -> Result<Self, String> {
@@ -173,7 +173,7 @@ impl medulla_virtual_graph::obda::ObdaSource for TableStoreSource {
 /// the table scan + SPARQL evaluation are both synchronous CPU/redb-read work.
 #[cfg(feature = "obda")]
 fn sparql_virtual(
-    authority: &medulla_server_api::carrier::CarrierAuthority,
+    authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
     persist_dir: &std::path::Path,
     query: &str,
     mapping: &str,
@@ -266,7 +266,7 @@ impl ObdaSqlExecutor for RecordingExecutor {
 /// applied before the plan's SPARQL runs through the virtual evaluator.
 #[cfg(all(feature = "obda", feature = "federation"))]
 pub fn view_virtual(
-    authority: &medulla_server_api::carrier::CarrierAuthority,
+    authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
     persist_dir: &std::path::Path,
     run: &ViewRun<'_>,
 ) -> Result<ViewAnswer, String> {
@@ -798,7 +798,7 @@ type SnapshotShare = ();
 #[cfg(all(feature = "obda", feature = "federation-sql"))]
 fn request_share() -> SnapshotShare {
     let session = medulla_federation::federation_opt::FederationSession::from_env();
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     session.set_snapshot_bound(medulla_federation::federation_opt::SnapshotBound {
         replica_lag_bound_ms: knobs.federation_replica_lag_bound_ms,
         statement_timeout_ms: knobs.federation_statement_timeout_ms,

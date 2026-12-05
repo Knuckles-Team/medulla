@@ -61,7 +61,7 @@ impl EmbeddingProvider for SpacedEmbedder {
 
 /// The six `embed.*` knob values as one run's limits.
 fn limits() -> EmbedLimits {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     EmbedLimits {
         embed_batch_items: knobs.embed_batch_items,
         embed_batch_bytes: knobs.embed_batch_bytes,

@@ -22,7 +22,7 @@
 use medulla_decision_statistical_types::belief_revision::BeliefReviseRequest;
 use medulla_h_decide_base::decide::SharedState;
 use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// Serve one belief pass.
 pub async fn handle_belief_revise(
@@ -107,7 +107,7 @@ pub(super) mod served {
         claim_knobs, field, invalid, refuse, request_key, ClaimStore,
     };
     use super::SharedState;
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
     /// Where a pass runs: the persistence directory and, when the named graph
     /// is resident, its core (for the `CONTRADICTS` edges).
@@ -149,7 +149,7 @@ pub(super) mod served {
     }
 
     fn belief_knobs() -> BeliefKnobs {
-        let knobs = medulla_server_api::knob_config::knobs();
+        let knobs = medulla_server_api_knob_config::knob_config::knobs();
         BeliefKnobs {
             claims: claim_knobs(),
             weight_cap_micro: u32::try_from(knobs.belief_weight_cap_micro).unwrap_or(u32::MAX),

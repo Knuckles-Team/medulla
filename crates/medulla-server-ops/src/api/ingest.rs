@@ -9,7 +9,7 @@ use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::Nonce;
 use std::sync::Arc;
@@ -52,7 +52,7 @@ pub trait GraphApi: Send + Sync {
         req_id: u64,
         caller: Option<&str>,
         graph_name: &str,
-        read_authority: &medulla_server_api::carrier::GraphReadAuthority,
+        read_authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
         core: std::sync::Arc<medulla_graph_core::graph::GraphCore>,
         method: Method,
     ) -> medulla_protocol_types::protocol::Response;

@@ -296,7 +296,7 @@ async fn serve_native(
             content_authorized,
         } => {
             let page_limit =
-                u32::try_from(medulla_server_api::knob_config::knobs().trace_critique_page_limit)
+                u32::try_from(medulla_server_api_knob_config::knob_config::knobs().trace_critique_page_limit)
                     .map_err(|error| error.to_string())?;
             ResultPayload::of::<medulla_protocol_types::result_contract::coordination::TraceCritique>(
                 backend

@@ -57,7 +57,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::sql_tables;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 // RF-019: the served projection's maintained-ANN narrowing, with this caller's
 // row-level security applied inside the probe.
@@ -2426,7 +2426,7 @@ mod tests {
     use super::*;
     use crate::sql_tables::test_persist_dir;
     use medulla_kernel::test_rendezvous::{join_bounded, recv_within};
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
     const SEMANTIC_CURSOR_SECRET: &[u8; 32] = b"semantic-cursor-test-secret-0001";
     const OTHER_SEMANTIC_CURSOR_SECRET: &[u8; 32] = &[7; 32];

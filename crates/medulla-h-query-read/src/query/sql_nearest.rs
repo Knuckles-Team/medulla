@@ -7,7 +7,7 @@
 
 #![cfg(feature = "query")]
 
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_table_store::tables::nearest::NearestProbe;
 
 /// Resolve the probe of a `NEAREST` statement, or `None` for any other statement.

@@ -101,9 +101,9 @@ use medulla_kvcache::{
     KvTierError, PromoteKnobs, PromotionPlan, PromotionPredictor, ReleaseOutcome, SharedKvBackend,
     SharedKvIndex, SnapshotId,
 };
-use medulla_server_api::http1;
-use medulla_server_api::http1::HttpMessage;
-use medulla_server_api::http1::RequestLimits;
+use medulla_server_api_knob_config::http1;
+use medulla_server_api_knob_config::http1::HttpMessage;
+use medulla_server_api_knob_config::http1::RequestLimits;
 use medulla_server_api::state::ServerState;
 
 #[cfg(feature = "kv")]
@@ -860,7 +860,7 @@ fn release_outcome_response(outcome: ReleaseOutcome) -> KvResponse {
 /// Route + execute one request → a [`KvResponse`]. Pure (sync) so it is fully
 /// unit-testable without a socket (CONCEPT:MEDULLA-KG.backend.is-configured-so-co).
 fn handle(
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
     store: &KvCacheStore,
     auth: &KvAuth,
     req: &HttpMessage,
@@ -885,7 +885,7 @@ fn handle(
         "kvcache-client",
         &["kg:read", "kg:write"],
     );
-    if medulla_server_api::carrier::unauthenticated_carrier_denied(carrier.as_ref()) {
+    if medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(carrier.as_ref()) {
         return KvResponse::error(
             ReplyStatus::Forbidden,
             "AccessDenied",
@@ -1339,7 +1339,7 @@ async fn resolve_store(state: &Arc<RwLock<ServerState>>) -> std::io::Result<KvCa
             "kvcache: using the durable, fleet-shared mutation-store-backed backend"
         );
         // The block tier follows the server's loaded knobs, like the served answer cache.
-        let knobs = medulla_server_api::knob_config::knobs();
+        let knobs = medulla_server_api_knob_config::knob_config::knobs();
         Ok(KvCacheStore::with_durable(SharedKvStoreBackend::with_tiers(
             kv,
             instance_id,
@@ -1369,7 +1369,7 @@ async fn resolve_store(state: &Arc<RwLock<ServerState>>) -> std::io::Result<KvCa
 /// The promotion knobs the server loaded (MEDULLA-DURABLE-KERNEL-R083.9.5). The leaf
 /// crate reads no environment variable, so the values cross here.
 fn promote_knobs() -> PromoteKnobs {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let narrow = |value: u64| u32::try_from(value).unwrap_or(u32::MAX);
     PromoteKnobs {
         ema_alpha: knobs.kvcache_promote_ema_alpha,
@@ -1388,7 +1388,7 @@ fn promote_knobs() -> PromoteKnobs {
 fn resolve_auth() -> std::io::Result<KvAuth> {
     // JWT first — paired with the platform's configured OIDC provider. An issuer
     // selects JWT mode and therefore makes its audience and JWKS URL mandatory.
-    match medulla_server_api::oidc::JwtValidator::from_env() {
+    match medulla_server_api_knob_config::oidc::JwtValidator::from_env() {
         Ok(Some(validator)) => return Ok(KvAuth::Jwt(std::sync::Arc::new(validator))),
         Ok(None) => {}
         Err(message) => {
@@ -1414,7 +1414,7 @@ async fn serve_with_store_inner(
     addr: &str,
     store: Arc<KvCacheStore>,
     auth: KvAuth,
-    server: Arc<medulla_server_api::server_context::ServerContext>,
+    server: Arc<medulla_server_api_knob_config::server_context::ServerContext>,
 ) -> std::io::Result<()> {
     let listener = TcpListener::bind(addr).await?;
     medulla_server_api::api::dispatch_support::require_loopback_listener(&listener)?;
@@ -1558,7 +1558,7 @@ mod tests {
         // No Authorization → 401.
         assert_eq!(
             handle(
-                &medulla_server_api::server_context::ServerContext::fixture(),
+                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
                 &s,
                 &auth,
                 &req("GET", "/kv/stats", b"", &[])
@@ -1568,7 +1568,7 @@ mod tests {
         );
         // Correct bearer → accepted.
         let ok = handle(
-            &medulla_server_api::server_context::ServerContext::fixture(),
+            &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
             &s,
             &auth,
             &req(
@@ -1582,7 +1582,7 @@ mod tests {
         // Wrong token → 401.
         assert_eq!(
             handle(
-                &medulla_server_api::server_context::ServerContext::fixture(),
+                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
                 &s,
                 &auth,
                 &req("GET", "/kv/stats", b"", &[("authorization", "Bearer nope")])
@@ -1604,7 +1604,7 @@ mod tests {
         // Unauthenticated: no bearer token at all → denied (401, from the bearer
         // guard itself — the carrier gate downstream is never even reached).
         let denied = handle(
-            &medulla_server_api::server_context::ServerContext::fixture(),
+            &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
             &s,
             &auth,
             &req("GET", "/kv/stats", b"", &[]),
@@ -1614,7 +1614,7 @@ mod tests {
         // Authenticated: a correct bearer token → the bearer guard AND the A18
         // carrier gate both pass, reaching the real stats response.
         let allowed = handle(
-            &medulla_server_api::server_context::ServerContext::fixture(),
+            &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
             &s,
             &auth,
             &req(
@@ -2027,7 +2027,7 @@ mod tests {
         let auth = KvAuth::Static("sekret".into());
         assert_eq!(
             handle(
-                &medulla_server_api::server_context::ServerContext::fixture(),
+                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
                 &s,
                 &auth,
                 &req("DELETE", "/kv/snapshot/1", b"", &[])
@@ -2037,7 +2037,7 @@ mod tests {
         );
         assert_eq!(
             handle(
-                &medulla_server_api::server_context::ServerContext::fixture(),
+                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
                 &s,
                 &auth,
                 &req("DELETE", "/kv/branch/1", b"", &[])

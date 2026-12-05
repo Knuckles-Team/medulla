@@ -62,7 +62,7 @@ use medulla_h_decide::decide::stat_test_support::{
 use medulla_mutation_types::capacity_lease::LeasePriority;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_protocol_types::protocol::{Method, Request, Response};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::BoundedVec;
 use medulla_types::edit_machine::EditStatus;
@@ -1532,7 +1532,7 @@ fn loop_blob(value: serde_json::Value) -> Vec<u8> {
 fn agent_loop_batch(round: u64) -> Method {
     use medulla_query_types::wire::BatchOperation;
     let mut operations = Vec::with_capacity(
-        usize::try_from(medulla_server_api::knob_config::knobs().batch_max_operations)
+        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().batch_max_operations)
             .expect("the batch cap fits usize"),
     );
     for slot in 0..32u64 {

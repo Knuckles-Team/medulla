@@ -142,7 +142,7 @@ pub async fn handle_source_coverage(
     needs_current_state: bool,
 ) -> Response {
     let req_id = ctx.req_id;
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let hops = match validate(
         &classes,
         hop_budget,

@@ -377,7 +377,7 @@ async fn try_replicate_change_envelope(
         .and_then(|operation| operation.nonce_replay_key().ok())
         .map(|key| key.nonce);
     let mutation =
-        match medulla_server_api::api::persistence::RaftMutationContext::from_verified_request(
+        match medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
             envelope.mutation.batch_id.clone(),
             // The dispatch request number the batch was compiled for, read back
             // through the one encoder rather than from a second field.
@@ -392,7 +392,7 @@ async fn try_replicate_change_envelope(
                 .unwrap_or_default()
                 .to_string(),
             false,
-            medulla_server_api::api::persistence::RaftMutationTiming {
+            medulla_server_api_knob_config::RaftMutationTiming {
                 placement_epoch: envelope.mutation.placement_epoch,
                 fencing_token: envelope.mutation.fencing_token,
                 created_at_ms: envelope.mutation.created_at_ms,
@@ -620,11 +620,11 @@ pub async fn apply_repository_change_envelope(
 /// advance the graph in between, and the envelope then meets a
 /// `WRITE_CONFLICT` the caller never chose and cannot correct. Its route takes
 /// this guard first, reads the version under it, and hands it to the apply.
-pub type GraphWriteGuard = medulla_server_api::routed_write_coalescer::GraphLockGuard;
+pub type GraphWriteGuard = medulla_server_api_knob_config::routed_write_coalescer::GraphLockGuard;
 
 /// Take the write lock of `graph_name` for an engine-lowered envelope.
 pub async fn lock_graph_for_lowering(graph_name: &str) -> GraphWriteGuard {
-    medulla_server_api::routed_write_coalescer::lock_graph(graph_name).await
+    medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await
 }
 
 /// Apply an engine-lowered envelope whose version was read under `held`.
@@ -691,7 +691,7 @@ async fn apply_one_change_envelope_inner(
 
     let _mutation_guard = match held {
         Some(guard) => guard,
-        None => medulla_server_api::routed_write_coalescer::lock_graph(graph_name).await,
+        None => medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await,
     };
     // MEDULLA-ORCH-VOCAB-R801.3: the harness-component writes of this envelope are
     // graph-relative (a supersession must name the CURRENT version, a
@@ -1079,7 +1079,7 @@ async fn apply_change_envelope_batch(
             "CHANGE_BATCH_UNAVAILABLE_UNDER_PLACEMENT: use per-envelope ApplyChangeEnvelope",
         );
     }
-    let _mutation_guard = medulla_server_api::routed_write_coalescer::lock_graph(graph_name).await;
+    let _mutation_guard = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
     for envelope in &envelopes {
         if envelope.mutation.placement_epoch != 0 || envelope.mutation.fencing_token.is_some() {
             return Response::err(

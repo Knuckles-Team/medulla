@@ -53,6 +53,7 @@ futures = { version = "0.3", optional = true }
 pgwire = { version = "0.40", optional = true, default-features = false, features = ["server-api", "_ring"] }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 [features]
 broker = ["medulla-core/broker", "medulla-server-api/broker"]
 amqp-wire = ["broker", "medulla-server-api/amqp-wire"]

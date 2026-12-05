@@ -41,7 +41,7 @@ use std::sync::Arc;
 
 use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::BoundedVec;
 
 use {

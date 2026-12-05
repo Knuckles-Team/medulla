@@ -489,7 +489,7 @@ mod forecast_served {
     pub fn node_id(stream: &str, record_id: &str) -> String {
         // The engine keys a record node on the tenant's carrier scope, not the raw tenant name.
         medulla_h_ingest::source_ingestion::source_record_node_id(
-            &medulla_server_api::carrier::tenant_scope_of(common::TEST_TENANT),
+            &medulla_server_api_knob_config::carrier::tenant_scope_of(common::TEST_TENANT),
             CONNECTOR,
             stream,
             record_id,

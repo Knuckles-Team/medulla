@@ -15,7 +15,7 @@ use medulla_h_decide::decide::stat_test_support::{
     decode, publish_route_schema, request, Harness, TENANT,
 };
 use medulla_protocol_types::protocol::{Method, Request, Response};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
@@ -1007,7 +1007,7 @@ fn effective_request(
 async fn allowlist_narrows_tool_subset() {
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let cfg = Cfg::default();
-    let scope = medulla_server_api::carrier::tenant_scope_of(TENANT);
+    let scope = medulla_server_api_knob_config::carrier::tenant_scope_of(TENANT);
     let (h, asked) = config_fixture(&cfg).await;
     // Without a profile the cheapest cover is tool-a + tool-b.
     let plain = decided(&h, asked.clone()).await;
@@ -1172,7 +1172,7 @@ async fn allowlist_narrows_tool_subset() {
 async fn profile_ref_without_access_is_refused() {
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let cfg = Cfg::default();
-    let scope = medulla_server_api::carrier::tenant_scope_of(TENANT);
+    let scope = medulla_server_api_knob_config::carrier::tenant_scope_of(TENANT);
     let (h, asked) = config_fixture(&cfg).await;
 
     let own = assistant_profile("prof-own", "decider", &["tool-b", "tool-c"], no_hints());

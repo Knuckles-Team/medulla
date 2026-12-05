@@ -14,7 +14,7 @@ use medulla_kernel::kernel::dispatch_support::EngineClock;
 use medulla_persistence::scheduler_config_store::shared_scheduler_config_store;
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
 use medulla_protocol_types::result_contract::coordination as contract;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_types::clock::Clock;
 use medulla_types_contract::contract::Digest256;
@@ -116,7 +116,7 @@ async fn worker_ttl_ms(state: &Arc<RwLock<ServerState>>) -> u64 {
             return config.worker_ttl_ms;
         }
     }
-    medulla_server_api::knob_config::knobs().scheduler_worker_ttl_ms
+    medulla_server_api_knob_config::knob_config::knobs().scheduler_worker_ttl_ms
 }
 
 /// Serve `AdmitWorkerTask` (MEDULLA-PLACEMENT-R002.4): the reserved-worker admission

@@ -48,7 +48,7 @@ pub struct ContractWriteTarget<'a> {
     /// The verified request context: its tenant keys the approval lease a source-query
     /// verification reads, and its authority is recomputed against the stored grant
     /// (MEDULLA-FEDERATED-QUERY-R085.3).
-    pub verified_context: &'a medulla_server_api::authority_context::VerifiedRequestContext,
+    pub verified_context: &'a medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     /// The engine clock a lease's liveness is judged on (MEDULLA-FEDERATED-QUERY-R085.3); a
     /// proof hands a manual clock, production hands the engine clock.
     pub clock: &'a dyn medulla_types::clock::Clock,
@@ -91,7 +91,7 @@ fn stored_contract(
 async fn write_contract(
     target: &ContractWriteTarget<'_>,
     req_id: u64,
-    owner: &medulla_server_api::carrier::CarrierAuthority,
+    owner: &medulla_server_api_knob_config::carrier::CarrierAuthority,
     node_id: String,
     contract: &medulla_catalog_source_types::metadata_acceleration::MetadataContract,
     stored: Option<&medulla_catalog_source_types::metadata_acceleration::MetadataContract>,
@@ -165,7 +165,7 @@ fn source_not_found(req_id: u64, name: &str) -> Response {
 fn check_share_request(
     catalog: &medulla_server_ops::api::query_txn::foreign_catalog::ForeignSourceCatalog,
     isolation: &medulla_isolation::isolation::IsolationLayer,
-    owner: &medulla_server_api::carrier::CarrierAuthority,
+    owner: &medulla_server_api_knob_config::carrier::CarrierAuthority,
     name: &str,
     grantees: &[String],
 ) -> Result<(), String> {
@@ -251,7 +251,7 @@ pub async fn try_handle(
             }
             // MEDULLA-UNIFIED-DATA-PLANE-R031.2: a registration without a quota takes the
             // resolved `foreign.default_quota.*` knobs.
-            let knobs = medulla_server_api::knob_config::knobs();
+            let knobs = medulla_server_api_knob_config::knob_config::knobs();
             let quota = quota.unwrap_or(
                 medulla_catalog_source_types::consolidation_isolation::SourceQuota {
                     max_concurrent: u32::try_from(knobs.foreign_default_quota_max_concurrent)

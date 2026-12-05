@@ -725,7 +725,7 @@ async fn ingest_reroute(
     use medulla_ingestion_types::ingest_drain::{
         route_ingest_graph, route_node_id, RouteInputs, RouteScope,
     };
-    let control = medulla_server_api::knob_config::default_ingest_graph();
+    let control = medulla_server_api_knob_config::knob_config::default_ingest_graph();
     let target = super::super::graph_client::GraphTarget {
         graph: control,
         req_id: ctx.req_id,
@@ -963,7 +963,7 @@ async fn extract_on_ingest(ctx: &GraphOpRouting<'_>, new_chunks: &[String]) {
         if new_chunks.is_empty() {
             return;
         }
-        let enabled = medulla_server_api::knob_config::knobs().ingest_extract_on_ingest;
+        let enabled = medulla_server_api_knob_config::knob_config::knobs().ingest_extract_on_ingest;
         // One job per chunk, ids keyed on the document and the ordinal: a replay enqueues nothing new.
         let by_document = medulla_h_ingest_repository::source_ingestion::facts::extraction_plan(
             enabled,
@@ -1312,7 +1312,7 @@ async fn route_graph_audit_and_modality(
             policy_iri,
             evidence,
         } => {
-            let authority = match medulla_server_api::carrier::CarrierAuthority::from_verified(
+            let authority = match medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
                 ctx.verified_context,
             ) {
                 Ok(authority) => authority,

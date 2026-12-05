@@ -80,6 +80,7 @@ medulla-transaction = { path = "../medulla-transaction" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 [features]
 security = ["medulla-isolation/security", "medulla-server-api/security"]
 default = []

@@ -4,7 +4,7 @@
 //! tenant's pinned policy.
 
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types::evidence_class::EvidenceClass;
 use {
     medulla_decision_statistical_types::decision::knobs::KnobName,

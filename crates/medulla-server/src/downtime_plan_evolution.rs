@@ -56,7 +56,7 @@ pub struct PlanEvolutionReceipt {
 
 /// The evolution policy the registered `federation.*` knobs resolve to.
 fn policy() -> EvolutionPolicy {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     EvolutionPolicy {
         top_shapes: usize::try_from(knobs.federation_evolution_top_shapes).unwrap_or(usize::MAX),
         min_gain_percent: knobs.federation_min_gain,
@@ -334,7 +334,7 @@ impl PlannerEvolutionBody {
 impl DowntimeBody for PlannerEvolutionBody {
     fn step(&self, input: DowntimeStepInput<'_>) -> Result<DowntimeStep, String> {
         let min =
-            usize::try_from(medulla_server_api::knob_config::knobs().query_planner_min_records)
+            usize::try_from(medulla_server_api_knob_config::knob_config::knobs().query_planner_min_records)
                 .unwrap_or(usize::MAX);
         let state = self
             .state

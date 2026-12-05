@@ -17,7 +17,7 @@ use medulla_catalog::guard::{
 };
 use medulla_identity_core_types_relations::tenancy::Marking;
 use medulla_rdf::oxrdf::{self, NamedOrBlankNode, Term};
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 
 const CATALOG_ONTOLOGY: &str =
     include_str!("../../../medulla-core/ontology/metadata_catalog-v1.ttl");
@@ -155,7 +155,7 @@ pub(super) fn guard_catalog_write(
     let rules = rules();
     let held = held_markings(authority);
     let catalog = catalog_triples(triples);
-    let max = medulla_server_api::knob_config::knobs().catalog_onboard_batch_max_triples as usize;
+    let max = medulla_server_api_knob_config::knob_config::knobs().catalog_onboard_batch_max_triples as usize;
     check_batch_size(&catalog, max)?;
     let is_asset_class = |class: &str| rules.asset_classes.contains(class);
     let field_marking = |predicate: &str| rules.field_markings.get(predicate).cloned();

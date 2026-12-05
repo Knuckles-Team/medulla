@@ -418,7 +418,7 @@ pub fn fit_adapter(
     let dim = vectors.dimensions();
     let max_gain = f64::from(request.max_gain_q16) / Q16;
     let (parent_digest, revision) = parent_of(ctx.store, tenant, &request.graph, &request.scope)?;
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let (ids, directions, held, sources) = if is_graph_retrieval_fit(request) {
         let (ids, train, held) = split_items(ctx.store, reader, request, vectors)?;
         let directions = fit_for(
@@ -582,7 +582,7 @@ pub fn ensure_room(
             active += 1;
         }
     }
-    let max = medulla_server_api::knob_config::knobs().adapter_max_per_tenant;
+    let max = medulla_server_api_knob_config::knob_config::knobs().adapter_max_per_tenant;
     if active >= max {
         return Err(refusal(
             StatisticalErrorCode::AdapterTooMany,
@@ -629,7 +629,7 @@ pub fn monitor(
         })
         .collect();
     let directions = directions_of(&fitted.body);
-    let min_outcomes = medulla_server_api::knob_config::knobs().adapter_monitor_min_outcomes;
+    let min_outcomes = medulla_server_api_knob_config::knob_config::knobs().adapter_monitor_min_outcomes;
     let side = fitted.body.side;
     let verdict = monitor_adapter_for(side, &items, &directions, min_outcomes);
     let evaluation = evaluate_for(side, &items, &directions);

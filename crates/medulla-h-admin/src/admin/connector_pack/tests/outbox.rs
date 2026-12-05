@@ -488,8 +488,8 @@ async fn failed_projection_records_durable_failed_status() {
             .iter()
             .find(|body| body.kind == PackEntryKind::Ontology)
             .unwrap();
-        let caller = medulla_server_api::carrier::CarrierAuthority::from_verified(
-            &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test(
+        let caller = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
+            &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test(
                 ADMIN,
             ),
         )

@@ -15,15 +15,15 @@ fn carrier(tenant: &str) -> CarrierAuthority {
 
 fn phase_authority(
     carrier: &CarrierAuthority,
-) -> medulla_server_api::api::persistence::RaftMutationContext {
-    medulla_server_api::api::persistence::RaftMutationContext::from_verified_request(
+) -> medulla_server_api_knob_config::RaftMutationContext {
+    medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
         "phase-authority".into(),
         1,
         None,
         carrier.tenant_scope(),
         carrier.actor_scope().to_string(),
         false,
-        medulla_server_api::api::persistence::RaftMutationTiming {
+        medulla_server_api_knob_config::RaftMutationTiming {
             placement_epoch: 0,
             fencing_token: None,
             created_at_ms: 1,
@@ -36,8 +36,8 @@ async fn check_parent_only_phases(
     state: &Arc<RwLock<ServerState>>,
     redb: &RedbBackend,
     parent_id: &str,
-    owner: &medulla_server_api::api::persistence::RaftMutationContext,
-    foreign: &medulla_server_api::api::persistence::RaftMutationContext,
+    owner: &medulla_server_api_knob_config::RaftMutationContext,
+    foreign: &medulla_server_api_knob_config::RaftMutationContext,
 ) {
     assert!(redb.xshard_prepare_get(parent_id, 7).unwrap().is_none());
     let denied = apply_consensus_participant_abort(state, foreign, parent_id, 7)
@@ -238,7 +238,7 @@ async fn delayed_phases(
     state: &Arc<RwLock<ServerState>>,
     parent: &str,
     txn: &GraphTxnState,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
 ) -> [Result<bool, String>; 2] {
     let (participant_id, bytes) = participant_plan(parent, txn);
     [
@@ -275,7 +275,7 @@ async fn check_delayed_abort_phases(
     backend: &RedbBackend,
     parent: &str,
     txn: &GraphTxnState,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
 ) {
     for result in delayed_phases(state, parent, txn, authority).await {
         assert!(result.unwrap_err().contains("terminal parent outcome"));

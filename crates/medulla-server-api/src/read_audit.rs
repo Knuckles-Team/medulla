@@ -42,7 +42,7 @@ impl ReadAuditSink {
     pub fn global() -> &'static Self {
         static SINK: OnceLock<ReadAuditSink> = OnceLock::new();
         SINK.get_or_init(|| {
-            let depth = crate::knob_config::knobs().identity_read_audit_queue_depth;
+            let depth = medulla_server_api_knob_config::knob_config::knobs().identity_read_audit_queue_depth;
             let depth = usize::try_from(depth).unwrap_or(4_096).max(1);
             let (queue, mut inbox) = mpsc::channel::<ReadAuditWrite>(depth);
             let drain = std::thread::Builder::new()

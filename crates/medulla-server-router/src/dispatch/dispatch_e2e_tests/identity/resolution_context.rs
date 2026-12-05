@@ -1,10 +1,10 @@
 //! Source regressions only: these fixtures do not qualify a deployed broker,
 //! credential authority, generated client or mounted serving surface.
 use medulla_identity_core_types::acl::RequestContextClaims;
-use medulla_server_api::authority_context::RequestContextPolicy;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::identity_view::identity_actor;
-use medulla_server_api::server_context::ServerContext;
+use medulla_server_api_knob_config::authority_context::RequestContextPolicy;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::identity_view::identity_actor;
+use medulla_server_api_knob_config::server_context::ServerContext;
 use medulla_server_api::state::ServerState;
 use medulla_server_identity::dispatch::elevation::ElevationStampAuthority;
 use medulla_server_identity::dispatch::identity_store::resolution_context::*;

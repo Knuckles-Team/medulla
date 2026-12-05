@@ -63,9 +63,9 @@ const VISIBILITY_FILTER: &str = "caller-row-projection";
 pub async fn handle_corpus_retrieve(ctx: &QueryHandlerCtx<'_>, request: CorpusRequest) -> Response {
     let req_id = ctx.req_id;
     let core = Arc::clone(ctx.core);
-    let depth = u32::try_from(medulla_server_api::knob_config::knobs().retrieval_lineage_depth)
+    let depth = u32::try_from(medulla_server_api_knob_config::knob_config::knobs().retrieval_lineage_depth)
         .unwrap_or(u32::MAX);
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let walk = WalkParams {
         fanout: usize::try_from(knobs.discover_hop_fanout).unwrap_or(usize::MAX),
         decay: knobs.discover_hop_decay,

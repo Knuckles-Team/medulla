@@ -40,14 +40,14 @@ pub async fn commit_carrier_native_command(
 ) -> Result<medulla_raft::raft::RaftResponse, String> {
     let committed_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let mutation =
-        medulla_server_api::api::persistence::RaftMutationContext::from_verified_request(
+        medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
             proposal.batch_id,
             proposal.request_id,
             proposal.attempt_nonce,
             proposal.authority.tenant_scope(),
             proposal.authority.actor_scope().to_string(),
             false,
-            medulla_server_api::api::persistence::RaftMutationTiming {
+            medulla_server_api_knob_config::RaftMutationTiming {
                 placement_epoch: proposal.placement_epoch,
                 fencing_token: proposal.fencing_token,
                 created_at_ms: committed_at_ms,

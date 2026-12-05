@@ -40,7 +40,7 @@ use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_persistence_records::agent_component::AGENT_COMPONENT_OUTBOX_TOPIC;
 use medulla_transaction::OutboxRejectReason;
 
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 
 /// The native projection's one durable consumer name on every tenant's outbox.

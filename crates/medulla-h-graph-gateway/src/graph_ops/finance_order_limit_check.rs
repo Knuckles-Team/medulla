@@ -219,7 +219,7 @@ pub fn verify_proposal(
     scope: &str,
     snapshot: &OrderProposalSnapshot,
 ) -> Result<(FinanceOrder, PinnedPolicy, Vec<LimitBreach>), Refusal> {
-    if medulla_server_api::carrier::tenant_scope_of(&snapshot.tenant_id) != scope {
+    if medulla_server_api_knob_config::carrier::tenant_scope_of(&snapshot.tenant_id) != scope {
         return Err((
             "ACCESS_DENIED",
             "a proposal for another tenant cannot be checked".to_owned(),

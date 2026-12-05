@@ -17,7 +17,7 @@ use medulla_server_api::state::ServerState;
 fn bind_status_context(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     context: medulla_agent_types::agent_library::AgentLibraryMutationContext,
     purpose_id: &str,
 ) -> Result<medulla_agent_types::agent_library::AgentLibraryMutationContext, Box<Response>> {
@@ -28,7 +28,7 @@ fn bind_status_context(
 #[cfg(feature = "redb")]
 pub fn bind_agent_library_draft(
     draft: medulla_agent_types::agent_library::AgentLibraryEntryDraft,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     _action_context: &medulla_agent_types::agent_library::AgentLibraryMutationContext,
 ) -> Result<medulla_agent_types::agent_library::AgentLibraryEntryDraft, String> {
     if draft.tenant_id != verified.tenant() {
@@ -59,7 +59,7 @@ async fn ensure_agent_library(
 #[cfg(feature = "redb")]
 fn validate_component_op(
     op: &medulla_agent_types::agent_component::AgentComponentOp,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
 ) -> Result<(), String> {
     op.validate()?;
     if op.tenant_id() != verified.tenant() {
@@ -73,7 +73,7 @@ fn validate_component_op(
 #[cfg(feature = "redb")]
 fn validate_template_op(
     op: &medulla_agent_types::agent_template::AgentTemplateOp,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
 ) -> Result<(), String> {
     op.validate()?;
     if op.tenant_id() != verified.tenant() {
@@ -97,7 +97,7 @@ fn validate_template_op(
 pub async fn handle_agent_component(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     op: medulla_agent_types::agent_component::AgentComponentOp,
 ) -> Response {
     use medulla_agent_types::agent_component::AgentComponentOp;
@@ -209,7 +209,7 @@ pub async fn component_publish(
     state: &Arc<RwLock<ServerState>>,
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     mut request: Box<medulla_agent_types::agent_component::AgentComponentPublishRequest>,
 ) -> Response {
     let context = match bind_agent_library_context(
@@ -433,7 +433,7 @@ async fn stage_engine_body(
 fn component_retire(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     mut request: medulla_agent_types::agent_component::AgentComponentRetireRequest,
 ) -> Response {
     let context = match bind_agent_library_context(
@@ -528,7 +528,7 @@ fn component_status_purpose(
 fn component_status(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     mut request: medulla_agent_types::agent_component::AgentComponentStatusRequest,
 ) -> Response {
     let purpose = component_status_purpose(request.kind);
@@ -576,7 +576,7 @@ fn component_search(
 pub async fn handle_agent_template(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     op: medulla_agent_types::agent_template::AgentTemplateOp,
 ) -> Response {
     use medulla_agent_types::agent_template::AgentTemplateOp;
@@ -609,7 +609,7 @@ pub async fn handle_agent_template(
 fn template_publish(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     mut request: Box<medulla_agent_types::agent_template::AgentTemplatePublishRequest>,
 ) -> Response {
     let context = match bind_agent_library_context(
@@ -648,7 +648,7 @@ fn template_publish(
 fn template_retire(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     mut request: medulla_agent_types::agent_template::AgentTemplateRetireRequest,
 ) -> Response {
     let context = match bind_agent_library_context(
@@ -714,7 +714,7 @@ fn template_history(
 fn template_status(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     mut request: medulla_agent_types::agent_template::AgentTemplateStatusRequest,
 ) -> Response {
     let purpose = match request.kind {
@@ -782,7 +782,7 @@ fn template_instantiate(
 pub async fn handle_agent_graph(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     op: medulla_agent_types_agent_graph::agent_graph::AgentGraphOp,
 ) -> Response {
     use medulla_agent_types_agent_graph::agent_graph::AgentGraphOp;
@@ -813,7 +813,7 @@ pub async fn handle_agent_graph(
 fn graph_publish(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     mut request: Box<medulla_agent_types_agent_graph::agent_graph::AgentGraphPublishRequest>,
 ) -> Response {
     let context = match bind_agent_library_context(
@@ -853,7 +853,7 @@ fn graph_publish(
 fn graph_retire(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     mut request: medulla_agent_types_agent_graph::agent_graph::AgentGraphRetireRequest,
 ) -> Response {
     let context = match bind_agent_library_context(
@@ -883,7 +883,7 @@ fn graph_retire(
 fn graph_current(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     tenant_id: String,
     graph_id: String,
 ) -> Response {
@@ -908,7 +908,7 @@ fn graph_current(
 fn graph_history(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     tenant_id: String,
     graph_id: String,
 ) -> Response {
@@ -933,7 +933,7 @@ fn graph_history(
 fn graph_status(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     mut request: medulla_agent_types_agent_graph::agent_graph::AgentGraphStatusRequest,
 ) -> Response {
     let purpose = match request.kind {
@@ -974,7 +974,7 @@ impl From<Response> for AgentLibraryOutcome {
 pub async fn handle_agent_library(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     op: medulla_agent_types::agent_library::AgentLibraryOp,
 ) -> AgentLibraryOutcome {
     let store = match ensure_agent_library(state, req_id).await {
@@ -1027,7 +1027,7 @@ pub async fn handle_agent_library(
 fn library_publish(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     mut request: Box<medulla_agent_types::agent_library::AgentLibraryPublishRequest>,
 ) -> AgentLibraryOutcome {
     let context = match bind_agent_library_context(
@@ -1064,7 +1064,7 @@ fn library_publish(
 fn library_retire(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     mut request: medulla_agent_types::agent_library::AgentLibraryRetireRequest,
 ) -> Response {
     let context = match bind_agent_library_context(
@@ -1094,7 +1094,7 @@ fn library_retire(
 fn library_current(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     tenant_id: String,
     agent_id: String,
 ) -> Response {
@@ -1119,7 +1119,7 @@ fn library_current(
 fn library_history(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     tenant_id: String,
     agent_id: String,
 ) -> Response {
@@ -1147,7 +1147,7 @@ fn library_history(
 fn library_list(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     tenant_id: &str,
     kind: medulla_agent_types::agent_library::AgentLibraryKind,
     lifecycle: Option<medulla_agent_types::agent_library::AgentLibraryLifecycle>,
@@ -1208,7 +1208,7 @@ fn library_list(
 fn library_get(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     tenant_id: &str,
     kind: medulla_agent_types::agent_library::AgentLibraryKind,
     id: &str,
@@ -1251,7 +1251,7 @@ fn library_get(
 fn library_status(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     mut request: medulla_agent_types::agent_library::AgentLibraryStatusRequest,
 ) -> Response {
     let kind = request.kind;

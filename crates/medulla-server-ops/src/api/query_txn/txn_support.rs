@@ -5,7 +5,7 @@ use medulla_protocol_types::protocol::Method;
 #[cfg(feature = "graphql")]
 use medulla_protocol_types::protocol::ResultPayload;
 #[cfg(feature = "graphql")]
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 #[cfg(feature = "graphql")]
 use medulla_server_api::state::ServerState;
 #[cfg(feature = "graphql")]

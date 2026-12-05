@@ -101,7 +101,7 @@ async fn read_graph(
 ) -> Result<
     (
         Arc<GraphCore>,
-        medulla_server_api::carrier::GraphReadAuthority,
+        medulla_server_api_knob_config::carrier::GraphReadAuthority,
     ),
     String,
 > {
@@ -118,7 +118,7 @@ async fn read_graph(
 /// The stored node `id` as a visible, tenant-owned object.
 fn visible_object(
     core: &GraphCore,
-    authority: &medulla_server_api::carrier::GraphReadAuthority,
+    authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
     tenant: &str,
     id: &str,
 ) -> Option<Map<String, Value>> {
@@ -142,7 +142,7 @@ fn visible_object(
 /// Every delivery of the tenant the caller can see, ordered by id.
 fn load_deliveries(
     core: &GraphCore,
-    authority: &medulla_server_api::carrier::GraphReadAuthority,
+    authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
     tenant: &str,
 ) -> Vec<Delivery> {
     let mut deliveries: Vec<Delivery> = core
@@ -163,7 +163,7 @@ fn load_deliveries(
 /// A visible node's decoded properties, by the blob the core holds for it.
 fn decode_visible(
     core: &GraphCore,
-    authority: &medulla_server_api::carrier::GraphReadAuthority,
+    authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
     id: &str,
     blob: &[u8],
     tenant: &str,
@@ -184,7 +184,7 @@ fn decode_visible(
 /// by its `name` and by its id with a `connector:` prefix or any path or fragment removed.
 fn registered_connectors(
     core: &GraphCore,
-    authority: &medulla_server_api::carrier::GraphReadAuthority,
+    authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
     tenant: &str,
 ) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
@@ -209,7 +209,7 @@ fn registered_connectors(
 /// is not evidence.
 fn sealed_gate_verdicts(
     core: &GraphCore,
-    authority: &medulla_server_api::carrier::GraphReadAuthority,
+    authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
     tenant: &str,
 ) -> Vec<(String, GateVerdictRecord)> {
     let mut sealed = Vec::new();
@@ -244,7 +244,7 @@ const EFFECT_NODE_TYPE: &str = "AssignmentEffect";
 /// Every visible node row of one type, ordered by id.
 fn rows_of_type(
     core: &GraphCore,
-    authority: &medulla_server_api::carrier::GraphReadAuthority,
+    authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
     tenant: &str,
     label: &str,
 ) -> Vec<(String, Map<String, Value>)> {
@@ -327,7 +327,7 @@ fn follows_proposal(delivery: &Delivery, proposal: &str) -> bool {
 /// read from the `AssignmentLease` and `AssignmentEffect` rows of the graph.
 fn lease_facts(
     core: &GraphCore,
-    authority: &medulla_server_api::carrier::GraphReadAuthority,
+    authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
     tenant: &str,
     now: i64,
 ) -> (BTreeSet<String>, Vec<RecordedEffect>) {
@@ -680,7 +680,7 @@ pub(super) async fn feedback(
                 })
                 .and_then(|(_, row)| review_record(&row));
             if let Some(current) = current {
-                let max_rounds = medulla_server_api::knob_config::knobs()
+                let max_rounds = medulla_server_api_knob_config::knob_config::knobs()
                     .sdlc_delivery_max_automated_review_rounds;
                 let verdict = review_round_verdict(&reviews, &current, max_rounds);
                 for delivery in routed.iter_mut() {

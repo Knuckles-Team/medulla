@@ -692,14 +692,14 @@ pub async fn dispatch_op_raft_write_routing_barrier(
         verified_context.idempotency_key(),
     );
     let mutation =
-        match medulla_server_api::api::persistence::RaftMutationContext::from_verified_request(
+        match medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
             batch_id,
             req_id,
             verified_context.attempt_nonce(),
             tenant_scope,
             principal_fingerprint,
             false,
-            medulla_server_api::api::persistence::RaftMutationTiming {
+            medulla_server_api_knob_config::RaftMutationTiming {
                 placement_epoch: routed.epoch,
                 fencing_token: Some(routed.group_id),
                 created_at_ms,
@@ -751,7 +751,7 @@ struct BoundGraphRequest<'a> {
     graph_fname: String,
     graph_type: medulla_protocol_types::protocol::GraphType,
     committed_at_ms: u64,
-    mutation: medulla_server_api::api::persistence::RaftMutationContext,
+    mutation: medulla_server_api_knob_config::RaftMutationContext,
     method: Method,
     server_secret: &'a str,
     group_id: medulla_direct_state::direct_state::GroupId,
@@ -1010,7 +1010,7 @@ mod write_principal_tests {
                 graph_fname: medulla_kernel::persist::sanitize("ledger_graph"),
                 graph_type: medulla_protocol_types::protocol::GraphType::Global,
                 committed_at_ms: 5,
-                mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+                mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                     "write-principal-test",
                     "ledger_graph",
                     "coordinator",
@@ -1038,7 +1038,7 @@ mod write_principal_tests {
         );
         // The apply on a replica reads it back from the log entry.
         let wire = serde_json::to_vec(&counted.mutation).expect("encode context");
-        let replica: medulla_server_api::api::persistence::RaftMutationContext =
+        let replica: medulla_server_api_knob_config::RaftMutationContext =
             serde_json::from_slice(&wire).expect("decode context");
         assert_eq!(replica.write_principal.as_deref(), Some("writer-a"));
         // A write outside a counted request carries no writer.

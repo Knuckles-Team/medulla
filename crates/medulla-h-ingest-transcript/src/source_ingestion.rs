@@ -1708,7 +1708,7 @@ fn stage_source_toc(
         document_id,
         ctx.graph_version.saturating_add(1),
         text.as_bytes(),
-        medulla_server_api::knob_config::knobs().toc_line_index_stride,
+        medulla_server_api_knob_config::knob_config::knobs().toc_line_index_stride,
     )?;
     for (key, value) in staged.node_properties() {
         properties.insert(key.into(), value);
@@ -3456,13 +3456,13 @@ mod tests {
         }
 
         let verified =
-            medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
                 "source-ingest-r0092",
                 "tenant-shared",
                 &["source:ingest", "blob:write", "kg:read", "kg:write"],
             );
         let authority =
-            medulla_server_api::carrier::CarrierAuthority::from_verified(&verified).unwrap();
+            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified).unwrap();
         let state = Arc::new(RwLock::new(
             medulla_server_api::state::ServerState::new_for_test(
                 "source-ingest-r0092",

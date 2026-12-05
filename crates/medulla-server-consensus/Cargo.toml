@@ -67,6 +67,7 @@ medulla-server-blob = { path = "../medulla-server-blob", optional = true }
 tracing = "0.1"
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 [features]
 ast = []
 blob = ["redb", "dep:medulla-server-blob", "medulla-server-blob/blob", "medulla-server-api/blob", "medulla-protocol-types/blob", "medulla-types/blob"]

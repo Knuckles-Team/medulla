@@ -9,7 +9,7 @@ use medulla_protocol_types::protocol::Method;
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
 use medulla_protocol_types::protocol::Response;
 use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::compute::compute_off_lock;
 use medulla_server_api::state::ServerState;
 #[cfg(feature = "query")]

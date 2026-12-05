@@ -7,7 +7,7 @@ use medulla_h_decide_base::decide::SharedState;
 #[cfg(feature = "decide")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 #[cfg(feature = "decide")]
 pub async fn handle_guardrail_entailment(

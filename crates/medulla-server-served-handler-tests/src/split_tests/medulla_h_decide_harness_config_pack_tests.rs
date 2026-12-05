@@ -14,7 +14,7 @@ use medulla_decision_types::decision::statistical::{
 use medulla_h_decide::decide::stat_test_support::{decode, Harness};
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredNumber,

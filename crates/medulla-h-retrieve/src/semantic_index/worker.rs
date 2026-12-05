@@ -314,7 +314,7 @@ pub(super) fn build_and_store_state(
     };
     let encoder = medulla_plan::doc_state::HashSegmentsEncoder;
     let segment_bytes =
-        usize::try_from(medulla_server_api::knob_config::knobs().retrieval_state_segment_bytes)
+        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().retrieval_state_segment_bytes)
             .unwrap_or(usize::MAX);
     if store
         .get(

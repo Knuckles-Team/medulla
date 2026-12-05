@@ -16,7 +16,7 @@ use medulla_index_types::semantic_index::{
     SemanticPolicyComponents, SemanticSourceKind, SemanticSourceSelector, SemanticVectorMetric,
     SEMANTIC_GRAPH_SOURCE_ACL_REVISION,
 };
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
 use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;

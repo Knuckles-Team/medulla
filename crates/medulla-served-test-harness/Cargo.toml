@@ -43,6 +43,7 @@ medulla-server = { path = "../medulla-server", features = ["test-support"] }
 tempfile = "3"
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 [features]
 numeric = ["query", "medulla-server/numeric"]
 obs = ["medulla-server-router/obs", "tsdb"]

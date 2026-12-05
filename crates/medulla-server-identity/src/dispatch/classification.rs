@@ -34,7 +34,7 @@ use medulla_identity_types::classification::{
 use medulla_isolation::isolation::marking_propagation::{legal_move, propagate, LineageEdges};
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
 use medulla_protocol_types::result_contract::ingestion::ClassificationClaim as ClassificationClaimResultContract;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_server_graph::dispatch::graph_client::GraphTarget;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;

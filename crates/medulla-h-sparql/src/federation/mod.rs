@@ -52,9 +52,9 @@ use tokio::io::AsyncWriteExt;
 use tokio::net::TcpListener;
 use tokio::sync::RwLock;
 
-use medulla_server_api::http1;
-use medulla_server_api::http1::HttpMessage;
-use medulla_server_api::http1::RequestLimits;
+use medulla_server_api_knob_config::http1;
+use medulla_server_api_knob_config::http1::HttpMessage;
+use medulla_server_api_knob_config::http1::RequestLimits;
 use medulla_server_api::state::ServerState;
 
 /// Comma-separated peer engine base-URLs, e.g.
@@ -607,7 +607,7 @@ async fn handle(
     // reports/issue-register.md, A18), so no `CarrierAuthority` can ever be
     // minted here today; this always denies, honestly (via the real check)
     // rather than via the old unconditional stub.
-    if medulla_server_api::carrier::unauthenticated_carrier_denied(None) {
+    if medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(None) {
         return (
             "403 Forbidden",
             "application/json",

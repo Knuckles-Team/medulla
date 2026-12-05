@@ -110,7 +110,7 @@ pub struct TickKnobs {
 impl TickKnobs {
     /// The knob values installed at startup.
     pub fn installed() -> Self {
-        let knobs = medulla_server_api::knob_config::knobs();
+        let knobs = medulla_server_api_knob_config::knob_config::knobs();
         Self {
             idle_max_rps: knobs.downtime_idle_max_rps,
             idle_quiet_secs: knobs.downtime_idle_quiet_secs,
@@ -334,10 +334,10 @@ pub fn lease_request(job_type: &DowntimeJobType, now_ms: i64) -> CapacityAcquire
     let key = idempotency_key(&job_type.iri, now_ms);
     CapacityAcquireRequest {
         schema_version: NativeControlSchemaVersion::V1,
-        tenant_ref: medulla_server_api::api::persistence::RaftMutationContext::internal_tenant_scope(),
+        tenant_ref: medulla_server_api_knob_config::RaftMutationContext::internal_tenant_scope(),
         work_item_id: job_type.iri.clone(),
         owner_digest:
-            medulla_server_api::api::persistence::RaftMutationContext::internal_principal_fingerprint(),
+            medulla_server_api_knob_config::RaftMutationContext::internal_principal_fingerprint(),
         idempotency_key: key,
         priority: LeasePriority::BackgroundIngestion,
         demands: vec![
@@ -568,7 +568,7 @@ async fn record_selection(
         &record.at_ms.to_string(),
     );
     let principal =
-        medulla_server_api::api::persistence::RaftMutationContext::internal_principal_fingerprint();
+        medulla_server_api_knob_config::RaftMutationContext::internal_principal_fingerprint();
     let committed = medulla_server_mutation::mutation_batch::commit_internal_graph_methods(
         medulla_server_mutation::mutation_batch::InternalGraphCommitRequest::new(
             Some(backend),

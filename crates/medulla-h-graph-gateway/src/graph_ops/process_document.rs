@@ -36,7 +36,7 @@ use medulla_core::process_exchange::xml_tree::XmlLimits;
 use medulla_protocol_types::result_contract::coordination::{
     ProcessDocumentExport, ProcessDocumentImport, ProcessModelDeploy,
 };
-use medulla_server_api::knob_config::knobs;
+use medulla_server_api_knob_config::knob_config::knobs;
 use medulla_types::archimate_exchange::sha256_hex;
 use medulla_types::process_exchange::ProcessExchangeError;
 use medulla_types::process_exchange::{

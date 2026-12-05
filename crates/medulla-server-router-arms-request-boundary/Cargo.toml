@@ -123,6 +123,7 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
 medulla-h-jobs-executor-quality = { path = "../medulla-h-jobs-executor-quality" }
 medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 [features]
 amqp-wire = ["server", "medulla-server-api/amqp-wire"]
 ann = ["medulla-server-graph/ann", "medulla-core/ann", "medulla-graph-core/ann", "medulla-h-decide/ann", "medulla-h-decide-learning/ann"]

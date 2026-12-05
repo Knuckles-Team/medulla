@@ -5,7 +5,7 @@
 
 use medulla_h_decide_base::decide::SharedState;
 use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// Commit, evaluate or read the decision log.
 pub async fn handle_decision_log(

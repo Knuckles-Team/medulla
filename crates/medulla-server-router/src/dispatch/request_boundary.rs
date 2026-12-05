@@ -120,7 +120,7 @@ pub async fn dispatch_with_context(
     // MEDULLA-DURABLE-KERNEL-R101.3: every served request is foreground activity.
     medulla_server_api::downtime::FOREGROUND_ACTIVITY.note_request(
         medulla_server_api::txn::now_ms(),
-        medulla_server_api::knob_config::knobs().downtime_idle_max_rps,
+        medulla_server_api_knob_config::knob_config::knobs().downtime_idle_max_rps,
     );
     let method: &'static str = (&req.method).into();
     let slow = medulla_kernel::slow_query::describe(&req.method);

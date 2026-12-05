@@ -947,7 +947,7 @@ impl EngineBackend {
         if let Some(record) = record {
             let authority = self.session.carrier_authority().map_err(wire_err_to_pg)?;
             if authority.tenant_scope()
-                != medulla_server_api::carrier::tenant_scope_of(&record.tenant)
+                != medulla_server_api_knob_config::carrier::tenant_scope_of(&record.tenant)
             {
                 return Err(wire_err_to_pg(WireError {
                     code: PLAN_SCOPE_UNVERIFIED_SQLSTATE.to_string(),
@@ -2208,7 +2208,7 @@ pub async fn serve_prepared(
         auth_mode.as_str()
     );
     let startup_timeout = Duration::from_millis(
-        medulla_server_api::knob_config::KnobConfig::default().pgwire_startup_timeout_ms,
+        medulla_server_api_knob_config::knob_config::KnobConfig::default().pgwire_startup_timeout_ms,
     );
     // MEDULLA-DURABLE-KERNEL-R035.5: one registry of live connections per listener.
     let connections = Arc::new(pgwire::api::ConnectionManager::new());
@@ -2219,7 +2219,7 @@ pub async fn serve_prepared(
     let logins: Arc<dyn medulla_wire_core::sql_wire_auth::WireLoginSource> =
         Arc::new(medulla_wire_core::sql_wire_auth::CachedWireLogins::new(
             Arc::new(auth::IdentityStoreWireLogins::new(state.clone())),
-            medulla_server_api::knob_config::knobs().wire_login_cache_ttl_s,
+            medulla_server_api_knob_config::knob_config::knobs().wire_login_cache_ttl_s,
         ));
     loop {
         let (socket, peer) = listener.accept().await?;

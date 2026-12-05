@@ -10,7 +10,7 @@ use std::sync::Arc;
 use medulla_protocol_types::protocol::{Method, Response};
 use tokio::sync::RwLock;
 
-use crate::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use crate::state::ServerState;
 
 /// The request fields every handler needs after `req.method` has been moved out

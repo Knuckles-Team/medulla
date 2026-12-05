@@ -4,7 +4,7 @@
 //! tenant.
 
 use super::*;
-use medulla_server_api::client_session::{client_session_node_id, CLIENT_SESSION_LABEL};
+use medulla_server_api_knob_config::client_session::{client_session_node_id, CLIENT_SESSION_LABEL};
 
 const TENANT: &str = "tenant-shared";
 const WRITE_SCOPE: &str = "kg:write";

@@ -144,7 +144,7 @@ pub fn admit_put(
     // (`VerifiedRequestContext::replicated_mutation`), so a raw comparison
     // refused every replicated put on apply. On the leader the two agree,
     // because `tenant_scope` is the scope of the verified tenant.
-    if medulla_server_api::carrier::tenant_scope_of(&record.tenant) != tenant_scope {
+    if medulla_server_api_knob_config::carrier::tenant_scope_of(&record.tenant) != tenant_scope {
         return Err(format!(
             "ACCESS_DENIED: a {} record for another tenant cannot be written",
             kind.class_name()

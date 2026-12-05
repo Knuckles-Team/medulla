@@ -102,7 +102,7 @@ One line per answer.
 - **Interface depth.** Registration enters at `Method::RegisterForeignSource`; reads enter at `Method::UnifiedQuery`, the SPARQL and openCypher methods and `Method::Sql`, and all reach the one `foreign_scan`. An adapter provides `connect`, `render`, `read_catalog`, `decode_types` and `capture` or an explicit no-capture result; rows add nothing beside them.
 - **Special cases.** None per dialect in the planner: capabilities are declared by the adapter, never inferred from a dialect name, and a fallback is named in EXPLAIN.
 - **State.** The source record and its held catalog live in the owner-scoped foreign catalog; probing follows `CatalogProbeMachine` in `crates/medulla-catalog-source-types/src/probe_machine.rs` (Registered, Probing, Baselined, Drifted, ProbeFailed); capture keeps a durable cursor per subscription. Entity rows stay at the source.
-- **Environment.** Engine knobs are typed fields of `crates/medulla-server-api/src/knob_config.rs` (for example `federation.web_cache_ttl_s` and `foreign.mysql.pool_size`), read once at startup and bounds-checked. The fleet gateway address is `MEDULLA_CONNECTOR_GATEWAY_URL`, used only when no host connector port is registered. Secrets are references to the deployment's secret provider.
+- **Environment.** Engine knobs are typed fields of `crates/medulla-server-api-knob-config/src/knob_config.rs` (for example `federation.web_cache_ttl_s` and `foreign.mysql.pool_size`), read once at startup and bounds-checked. The fleet gateway address is `MEDULLA_CONNECTOR_GATEWAY_URL`, used only when no host connector port is registered. Secrets are references to the deployment's secret provider.
 
 ### Authority and reuse
 

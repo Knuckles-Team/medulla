@@ -494,7 +494,7 @@ pub fn sweep_methods(
     }
     let reader = CoreReader { core };
     let max_nodes =
-        usize::try_from(medulla_server_api::knob_config::knobs().document_max_cascade_nodes)
+        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().document_max_cascade_nodes)
             .unwrap_or(usize::MAX);
     let checkpoint = format!("reconcile:{}", plan.run_id);
     let mut methods = Vec::new();
@@ -605,7 +605,7 @@ pub fn spawn_reconcile_sweep(state: Arc<RwLock<ServerState>>) -> tokio::task::Jo
     tokio::spawn(async move {
         loop {
             let interval =
-                medulla_server_api::knob_config::knobs().ingest_reconcile_sweep_interval_s;
+                medulla_server_api_knob_config::knob_config::knobs().ingest_reconcile_sweep_interval_s;
             tokio::time::sleep(std::time::Duration::from_secs(interval)).await;
             let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
             if let Err(error) = reconcile_sweep(&state, now_ms).await {

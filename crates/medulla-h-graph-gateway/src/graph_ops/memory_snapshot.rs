@@ -175,7 +175,7 @@ pub fn now_s() -> u64 {
 /// The caller and filter one `ListMemorySnapshots` page is bound to.
 pub struct ListScope<'a> {
     pub secret: &'a str,
-    pub authority: &'a medulla_server_api::carrier::GraphReadAuthority,
+    pub authority: &'a medulla_server_api_knob_config::carrier::GraphReadAuthority,
     pub graph_name: &'a str,
     pub now_s: u64,
 }
@@ -220,7 +220,7 @@ fn list_page(
         prefix,
         limit,
     };
-    let ttl_s = medulla_server_api::knob_config::knobs().memory_sync_cursor_ttl_s;
+    let ttl_s = medulla_server_api_knob_config::knob_config::knobs().memory_sync_cursor_ttl_s;
     let after = cursor
         .map(|token| memory_cursor::decode(scope.secret, &binding, token, scope.now_s, ttl_s))
         .transpose()?;

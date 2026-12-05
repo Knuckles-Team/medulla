@@ -28,7 +28,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api::knob_config::knobs;
+use medulla_server_api_knob_config::knob_config::knobs;
 use test_support::SharedState;
 use tokio::runtime::Builder;
 

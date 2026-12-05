@@ -15,7 +15,7 @@ use medulla_decision_types::decision::statistical::{DecideRequest, StatisticalDe
 
 use super::reentry::SeamFuture;
 use super::registry::SeamRegistry;
-use crate::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use crate::state::ServerState;
 
 /// Refusal when no conflict decider is installed in this server build.

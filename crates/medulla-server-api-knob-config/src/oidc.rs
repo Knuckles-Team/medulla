@@ -564,7 +564,7 @@ impl JwtValidator {
 
     /// Fetch the realm JWKS and rebuild the `kid -> DecodingKey` cache.
     fn refresh(&self) -> Result<(), String> {
-        let body = crate::api::dispatch_support::outbound_http_config()
+        let body = crate::oidc::outbound_http_config()
             .build()
             .new_agent()
             .get(&self.jwks_url)
@@ -1105,4 +1105,18 @@ pub mod tests {
         let token_unknown = sign("test-kid-never-seen", &claims);
         assert!(in_window.validate_claims_at(&token_unknown, now).is_none());
     }
+}
+
+/// Preserve the existing outbound HTTP defaults during the ureq migration.
+#[cfg(any(
+    feature = "federation-search",
+    feature = "otel-export",
+    feature = "lake",
+    feature = "oidc"
+))]
+pub fn outbound_http_config() -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
+    ureq::Agent::config_builder()
+        .proxy(None)
+        .max_redirects(5)
+        .timeout_connect(Some(std::time::Duration::from_secs(30)))
 }

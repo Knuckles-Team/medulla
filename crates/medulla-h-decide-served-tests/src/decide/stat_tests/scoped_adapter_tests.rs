@@ -50,7 +50,7 @@ async fn discover_applies_the_resolved_adapter() {
     };
     assert!(fitted.receipt.passed, "{:?}", fitted.receipt);
 
-    let tenant = medulla_server_api::carrier::CarrierAuthority::from_verified(&verified())
+    let tenant = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified())
         .unwrap()
         .tenant_scope()
         .to_string();
@@ -204,7 +204,7 @@ async fn fit_scoped_adapter(
 }
 
 fn served_tenant() -> String {
-    medulla_server_api::carrier::CarrierAuthority::from_verified(&verified())
+    medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified())
         .unwrap()
         .tenant_scope()
         .to_string()
@@ -755,7 +755,7 @@ async fn discovered_for(
 ) -> (String, Vec<String>) {
     let authority = {
         let state = h.state.read().await;
-        medulla_server_api::carrier::GraphReadAuthority::from_verified(
+        medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(
             &verified(),
             &state.isolation,
         )

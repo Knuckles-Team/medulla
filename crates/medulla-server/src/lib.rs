@@ -189,7 +189,7 @@ mod direct_wire_security_tests {
 /// Validate secure request-context configuration and initialize its durable
 /// replay adapter before listeners are opened.
 pub fn validate_verified_request_context_startup(
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
     secret: &str,
 ) -> Result<(), String> {
     medulla_server_auth::auth::validate_verified_context_startup(server, secret)

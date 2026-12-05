@@ -382,7 +382,7 @@ pub fn run_unified_with<T>(
     #[cfg(feature = "federation")]
     let federation = plan_touches_foreign(&ops).then(|| {
         let session = medulla_federation::federation_opt::FederationSession::from_env();
-        let knobs = medulla_server_api::knob_config::knobs();
+        let knobs = medulla_server_api_knob_config::knob_config::knobs();
         session.set_snapshot_bound(medulla_federation::federation_opt::SnapshotBound {
             replica_lag_bound_ms: knobs.federation_replica_lag_bound_ms,
             statement_timeout_ms: knobs.federation_statement_timeout_ms,
@@ -426,11 +426,11 @@ pub fn run_unified_with<T>(
     let ctx = PlanCtx::new(view, semantic)
         .with_budget(medulla_exec::budget::Budget {
             max_groups: usize::try_from(
-                medulla_server_api::knob_config::knobs().uql_group_max_groups,
+                medulla_server_api_knob_config::knob_config::knobs().uql_group_max_groups,
             )
             .unwrap_or(usize::MAX),
             max_shape_nodes: usize::try_from(
-                medulla_server_api::knob_config::knobs().validate_shape_node_budget,
+                medulla_server_api_knob_config::knob_config::knobs().validate_shape_node_budget,
             )
             .unwrap_or(usize::MAX),
             ..medulla_exec::budget::Budget::default()
@@ -439,11 +439,11 @@ pub fn run_unified_with<T>(
         // are the registry knobs `retrieval.replenish_max_rounds` / `retrieval.oversample_factor`.
         .with_replenish(medulla_exec::exec::vector_rank::ReplenishPolicy {
             max_rounds: usize::try_from(
-                medulla_server_api::knob_config::knobs().retrieval_replenish_max_rounds,
+                medulla_server_api_knob_config::knob_config::knobs().retrieval_replenish_max_rounds,
             )
             .unwrap_or(usize::MAX),
             oversample: usize::try_from(
-                medulla_server_api::knob_config::knobs().retrieval_oversample_factor,
+                medulla_server_api_knob_config::knob_config::knobs().retrieval_oversample_factor,
             )
             .unwrap_or(usize::MAX),
         })
@@ -705,7 +705,7 @@ pub fn run_unified_bind_retrieval<'a>(
         let policy =
             medulla_exec::exec::topic::TopicRankingPolicy::new(top_topics, topic.min_weight)?
                 .with_weight(
-                    medulla_server_api::knob_config::knobs().retrieval_topic_weight as f32,
+                    medulla_server_api_knob_config::knob_config::knobs().retrieval_topic_weight as f32,
                 )?;
         ctx = ctx.with_topic_policy(policy);
         // MEDULLA-FEDERATED-QUERY-R040.2.3: the one served backend reads the centroid nodes of
@@ -898,7 +898,7 @@ impl ServedPlanLegs {
         self.watermarks = ForeignWatermarks::for_ops(core, &plan.ops);
         #[cfg(feature = "federation")]
         if let Some(foreign) = self.foreign.as_mut() {
-            let ttl_s = medulla_server_api::knob_config::knobs().federation_web_cache_ttl_s;
+            let ttl_s = medulla_server_api_knob_config::knob_config::knobs().federation_web_cache_ttl_s;
             let web_ttl_ms = |name: &str| {
                 let spec = foreign.registry().spec(name)?;
                 medulla_federation::federation_opt::web_entry_ttl_ms(spec, ttl_s)
@@ -1784,7 +1784,7 @@ mod tests {
                 medulla_exec::exec::topic::TopicRankingPolicy::new(3, 0.25)
                     .unwrap()
                     .with_weight(
-                        medulla_server_api::knob_config::knobs().retrieval_topic_weight as f32
+                        medulla_server_api_knob_config::knob_config::knobs().retrieval_topic_weight as f32
                     )
                     .unwrap()
             )

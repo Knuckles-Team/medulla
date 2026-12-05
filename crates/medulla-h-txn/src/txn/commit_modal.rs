@@ -220,7 +220,7 @@ pub(crate) async fn commit_cross_modal_txn_with_nonce(
 ) -> Result<bool, String> {
     let (core, persistence) = resolve_cross_modal_target(state, caller, &txn).await?;
 
-    let _mutation_guard = medulla_server_api::routed_write_coalescer::lock_graph(&txn.graph).await;
+    let _mutation_guard = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&txn.graph).await;
     {
         let gtxn = core.txn();
         let valid = txn.validate(&core);
@@ -320,7 +320,7 @@ async fn compile_cross_modal_batch(
     let principal = txn_receipt_principal(args.caller)?;
     // MEDULLA-DECISION-ENGINE-R173.8: `compile_crossmodal` sees only the manifest digest, so
     // the caller's graph methods are checked for `editStatus` here, before it compiles.
-    medulla_server_api::mutation_batch::edit_status::refuse_direct_edit_status_all(
+    medulla_server_api_knob_config::mutation_batch::edit_status::refuse_direct_edit_status_all(
         args.methods,
         medulla_types::edit_machine::StatusWriter::Caller,
     )?;

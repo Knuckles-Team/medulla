@@ -26,7 +26,7 @@ use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_persistence_records::decision_jobs::evaluation_key;
 use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::BoundedVec;
 use std::collections::BTreeMap;
 use {
@@ -525,7 +525,7 @@ fn skill_candidate_rows(
     BoundedVec<medulla_decision_policy_types::decision::transfer::SkillCandidateRow, 1024>,
     String,
 > {
-    let resolved = medulla_server_api::knob_config::knobs();
+    let resolved = medulla_server_api_knob_config::knob_config::knobs();
     let knobs = SkillKnobs {
         after_successes: resolved.transfer_skill_after_successes,
         min_rollouts: resolved.transfer_min_rollouts,
@@ -569,7 +569,7 @@ fn transfer_estimate(
             "transfer skill_key must be 64 lowercase hex characters",
         ));
     }
-    let resolved = medulla_server_api::knob_config::knobs();
+    let resolved = medulla_server_api_knob_config::knob_config::knobs();
     let knobs = TransferKnobs {
         min_backbones: resolved.transfer_min_backbones,
         min_samples: resolved.transfer_min_samples,

@@ -5,7 +5,7 @@ Consumer: medulla MEDULLA-DURABLE-KERNEL-R083.5
 Consumer: medulla MEDULLA-DURABLE-KERNEL-R083.9.5
 Consumer: medulla MEDULLA-DURABLE-KERNEL-R800.3
 
-The initial `KNOB_TABLE` of `crates/medulla-server-api/src/knob_config.rs`: one entry per knob named by a spec row (`knob <name>`). Every knob is read from `--knob <name>=<value>`, then env `MEDULLA_<NAME>` (upper-case, dots to underscores), then the default. Ranges are inclusive. A `Fixed` knob has a one-value range; the evolution loop never changes it (MEDULLA-DECISION-ENGINE-R179).
+The initial `KNOB_TABLE` of `crates/medulla-server-api-knob-config/src/knob_config.rs`: one entry per knob named by a spec row (`knob <name>`). Every knob is read from `--knob <name>=<value>`, then env `MEDULLA_<NAME>` (upper-case, dots to underscores), then the default. Ranges are inclusive. A `Fixed` knob has a one-value range; the evolution loop never changes it (MEDULLA-DECISION-ENGINE-R179).
 
 | Knob | Type | Default | Range | Unit | Class | Env |
 |---|---|---|---|---|---|---|
@@ -166,8 +166,8 @@ Input: repeatable `--knob <name>=<value>` command-line option and env `MEDULLA_<
 
 ## Authoritative types
 
-`KnobConfig`, its `knobs!` declaration list and `KNOB_TABLE` in `crates/medulla-server-api/src/knob_config.rs`; the table above mirrors that list.
+`KnobConfig`, its `knobs!` declaration list and `KNOB_TABLE` in `crates/medulla-server-api-knob-config/src/knob_config.rs`; the table above mirrors that list.
 
 ## Test vectors
 
-`crates/medulla-server-api/src/knob_config.rs::tests` holds the loader vectors (parse, range and unknown-name refusals), and `promotion_knob_tests::promotion_knobs_have_defaults_and_bounds` holds the defaults and bounds of the nine promotion and session knobs.
+`crates/medulla-server-api-knob-config/src/knob_config.rs::tests` holds the loader vectors (parse, range and unknown-name refusals), and `promotion_knob_tests::promotion_knobs_have_defaults_and_bounds` holds the defaults and bounds of the nine promotion and session knobs.

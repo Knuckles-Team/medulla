@@ -296,7 +296,7 @@ async fn schema_reads_redact_provenance_below_security_admin() {
     use medulla_catalog_types::graph_schema::{
         GraphSchemaSourceDocumentsView, SchemaSourceOriginView,
     };
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
     let state = state_with_two_graphs().await;
     {

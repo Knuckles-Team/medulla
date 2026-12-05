@@ -135,7 +135,7 @@ fn discover_pass(
     use medulla_ingestion_types::ingestion_wire::{DiscoverArm, DiscoverPlan};
 
     let k = call.k;
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let (quality_knobs, policy_revision) = match super::discover_quality::resolve_policy(
         core,
         call.quality_policy_ref,
@@ -503,7 +503,7 @@ async fn handle_discover(
         seed_ids: seed_ids.clone(),
         hop_filter: hop_filter.clone(),
     };
-    let expansions = medulla_server_api::knob_config::knobs().discover_expansions as usize;
+    let expansions = medulla_server_api_knob_config::knob_config::knobs().discover_expansions as usize;
     let planned_core = Arc::clone(core);
     let planned = match compute_off_lock(req_id, move || {
         // Only a `deep` request reads the vocabulary; `standard` plans nothing.

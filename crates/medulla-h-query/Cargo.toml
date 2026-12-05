@@ -83,6 +83,7 @@ medulla-h-query-read = { path = "../medulla-h-query-read" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-h-query-read-explain-handlers = { path = "../medulla-h-query-read-explain-handlers" }
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 [features]
 test-support = ["medulla-server-auth/test-support", "medulla-catalog-source-types/test-support", "medulla-catalog-types/test-support", "medulla-kernel/test-support", "medulla-persistence/test-support", "medulla-protocol-types/test-support", "medulla-server-api/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-persistence-records/test-support", "medulla-server-ops/test-support", "medulla-exec/test-support", "medulla-federation/test-support", "medulla-h-query-read/test-support"]
 alignment = ["dep:medulla-modality", "medulla-server-api/alignment", "redb", "server", "medulla-h-query-read/alignment"]

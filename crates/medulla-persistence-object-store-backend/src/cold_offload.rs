@@ -336,7 +336,7 @@ async fn offload_one_cold_tenant(
     // Lifecycle work and ordinary writes share this lane.  This prevents
     // a delete/recreate or concurrent write from changing the durable
     // authority between the presence check and hibernation.
-    let _lifecycle_guard = medulla_server_api::routed_write_coalescer::lock_graph(name).await;
+    let _lifecycle_guard = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(name).await;
     let persistence = {
         let s = state.read().await;
         if !s.registry.is_current_handle(handle) {
@@ -490,7 +490,7 @@ pub async fn lazy_open(
     // The same striped per-graph lane used by Create/Delete/MutationBatch fences
     // lifecycle work without serializing unrelated graphs. Durable page reads run
     // outside the server-wide state lock.
-    let _lifecycle_guard = medulla_server_api::routed_write_coalescer::lock_graph(graph_name).await;
+    let _lifecycle_guard = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
     let ticket = {
         let s = state.read().await;
         if s.registry.is_resident(graph_name) {
@@ -569,7 +569,7 @@ async fn page_in_remaining(
     let mut guard = medulla_observe::progress::ProgressGuard::new("page_in_remaining");
     loop {
         let _lifecycle_guard =
-            medulla_server_api::routed_write_coalescer::lock_graph(ticket.name()).await;
+            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ticket.name()).await;
         if ticket.is_cancelled() {
             return Ok(());
         }

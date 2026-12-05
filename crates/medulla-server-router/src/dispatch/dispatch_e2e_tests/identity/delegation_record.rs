@@ -77,7 +77,7 @@ async fn write_read_revoke_and_foreign_tenant_read() {
         assert!(response.error.is_none(), "{:?}", response.error);
     }
     let tenant = record_tenant(
-        &medulla_server_api::server_context::ServerContext::fixture(),
+        &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
         &reader(),
     )
     .expect("verified tenant");

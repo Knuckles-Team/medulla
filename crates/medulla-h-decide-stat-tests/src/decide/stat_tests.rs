@@ -31,7 +31,7 @@ pub use medulla_types::evidence_class::EvidenceClass;
 pub use medulla_h_decide::decide::stat_test_support::*;
 pub use medulla_persistence_records::agent_component::test_component_draft;
 pub use medulla_persistence_records::agent_fixtures::mutation_context;
-pub use medulla_server_api::authority_context::VerifiedRequestContext;
+pub use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 pub use medulla_server_api::state::ServerState;
 pub fn verified() -> VerifiedRequestContext {
     VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT)

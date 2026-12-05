@@ -564,7 +564,7 @@ async fn try_handle_node_state(
         Method::Batch { operations } => {
             // MEDULLA-DURABLE-KERNEL-R871: refused whole before any operation runs.
             let max_operations =
-                usize::try_from(medulla_server_api::knob_config::knobs().batch_max_operations)
+                usize::try_from(medulla_server_api_knob_config::knob_config::knobs().batch_max_operations)
                     .unwrap_or(usize::MAX);
             if let Err(refusal) =
                 medulla_core::batch_apply::validate_batch(operations, max_operations)

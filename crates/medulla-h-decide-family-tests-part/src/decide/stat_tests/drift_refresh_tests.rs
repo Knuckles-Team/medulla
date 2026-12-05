@@ -259,7 +259,7 @@ fn grow_vocabulary(graph: &str, tenant: &str, shards: &[u32], drifting: &[u32]) 
 }
 
 fn served_tenant() -> String {
-    medulla_server_api::carrier::CarrierAuthority::from_verified(&verified())
+    medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified())
         .unwrap()
         .tenant_scope()
         .to_string()
@@ -297,7 +297,7 @@ async fn monitor_update_schedules_one_plan() {
     let h = Harness::new().await;
     let ledger = tempfile::tempdir().unwrap();
     with_ledger(&h, ledger.path()).await;
-    let tenant = medulla_server_api::carrier::CarrierAuthority::from_verified(&verified())
+    let tenant = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified())
         .unwrap()
         .tenant_scope()
         .to_string();

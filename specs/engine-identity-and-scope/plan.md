@@ -7,7 +7,7 @@ Governing spec: [spec.md](spec.md). Rows: [requirements.md](requirements.md).
 The engine verifies callers against an ordered multi-issuer trust list, mutates identity and RBAC state with the role recompute and the audit entry in one durable transaction, holds the identity mode as a compare-and-set singleton, classifies every capability scope in one generated registry, bounds a run's scope by a stored policy node, segments knowledge per principal with one sharing enum, and serves share, ownership, session-record and approval-key operations through the one identity method. This plan adds no second identity store, no second visibility store and no second policy path.
 
 ```text
-request -> admission (crates/medulla-server-api/src/oidc.rs, crates/medulla-server-auth/src/auth.rs)
+request -> admission (crates/medulla-server-api-knob-config/src/oidc.rs, crates/medulla-server-auth/src/auth.rs)
         -> Method::Identity / RbacAdmin   crates/medulla-server-router/src/dispatch/router/identity_access.rs
         -> IsolationLayer                 crates/medulla-isolation/src/isolation.rs
         -> durable policy store + audit   crates/medulla-kernel/src/audit.rs
@@ -38,7 +38,7 @@ request -> admission (crates/medulla-server-api/src/oidc.rs, crates/medulla-serv
 ## Project Structure
 
 ```text
-crates/medulla-server-api/src/oidc.rs, anonymous.rs         existing: verifier and anonymous authority
+crates/medulla-server-api-knob-config/src/oidc.rs, anonymous.rs         existing: verifier and anonymous authority
 crates/medulla-server-api/src/read_audit.rs                  new: read and claim audit sink
 crates/medulla-server-auth/src/auth.rs                       existing: admission, mode epoch, issuer material
 crates/medulla-isolation/src/isolation/                      existing: identity admin, scope_bound.rs; new: ownership.rs, share.rs
@@ -71,13 +71,13 @@ The rules below bind every row.
 
 One line per answer.
 
-- **Owner.** Medulla. Admission in `crates/medulla-server-api/src/oidc.rs` and `crates/medulla-server-auth/src/auth.rs`; the identity method in `crates/medulla-server-router/src/dispatch/router/identity_access.rs`; isolation in `crates/medulla-isolation/src/isolation.rs`; row visibility in `crates/medulla-graph-core/src/rls.rs`; audit in `crates/medulla-kernel/src/audit.rs`.
+- **Owner.** Medulla. Admission in `crates/medulla-server-api-knob-config/src/oidc.rs` and `crates/medulla-server-auth/src/auth.rs`; the identity method in `crates/medulla-server-router/src/dispatch/router/identity_access.rs`; isolation in `crates/medulla-isolation/src/isolation.rs`; row visibility in `crates/medulla-graph-core/src/rls.rs`; audit in `crates/medulla-kernel/src/audit.rs`.
 - **Cohesion.** Identity and RBAC mutations, the mode singleton and their audit entry commit in one control transaction, so they share one owner; visibility has one store, `row_visibility`.
 - **Dependency direction.** Admission and dispatch point down to `medulla-isolation`, `medulla-graph-core` and `medulla-kernel`; the tenancy model of `crates/medulla-identity-core-types-relations/src/tenancy.rs` sits below all of them. No lower crate reads a request field.
 - **Interface depth.** One served identity method (`Method::Identity`, with `RbacAdmin`) carries share, ownership, session-record and approval-key operations. Scopes come from one generated registry of capability declarations. Rows extend `ScopeBound`, `KnowledgeUnit`, `ShareScope` and `visible_units`.
 - **Special cases.** None per caller. Authority comes only from the verified context, and a missing policy node is the empty bound.
 - **State.** The identity mode is a compare-and-set singleton with an epoch, following the mode state machine below; role sets, the audit chain and unit ownership keyed by the (tenant, principal) pair are durable. User lifecycle follows the `UserStatus` machine of `crates/medulla-identity-core-types/src/identity/model.rs`.
-- **Environment.** Issuer, audience and JWKS URL are read at startup from `MEDULLA_OIDC_JWT_ISSUER`, `MEDULLA_OIDC_JWT_AUDIENCE` and `MEDULLA_OIDC_JWKS_URL` (with the platform `OIDC_ISSUER` and `OIDC_AUDIENCE` fallbacks) in `crates/medulla-server-api/src/oidc.rs`. Handlers read no environment variable.
+- **Environment.** Issuer, audience and JWKS URL are read at startup from `MEDULLA_OIDC_JWT_ISSUER`, `MEDULLA_OIDC_JWT_AUDIENCE` and `MEDULLA_OIDC_JWKS_URL` (with the platform `OIDC_ISSUER` and `OIDC_AUDIENCE` fallbacks) in `crates/medulla-server-api-knob-config/src/oidc.rs`. Handlers read no environment variable.
 
 ### Existing system and reuse
 
@@ -89,7 +89,7 @@ The identity store, the isolation layer, the scope registry and the policy store
 
 | Component | Reuse |
 |---|---|
-| `JwtValidator::from_env_primary`, `decode_with`, `validate_claims` in `crates/medulla-server-api/src/oidc.rs` | Evolve single primary issuer into an ordered validated issuer registry; retain network-free `from_parts` for tests. |
+| `JwtValidator::from_env_primary`, `decode_with`, `validate_claims` in `crates/medulla-server-api-knob-config/src/oidc.rs` | Evolve single primary issuer into an ordered validated issuer registry; retain network-free `from_parts` for tests. |
 | `primary_oidc_validator`, `bind_verified_identity` in `crates/medulla-server-auth/src/auth.rs` | Keep envelope subject/tenant binding after cryptographic verification. |
 | `identity_access.rs`, `IsolationLayer::try_register_agent` | Route typed identity mutations through one ControlRedb transaction. |
 | `rbac_persist.rs` | Store complete role set, mode singleton and epoch under one owner; migration is versioned and restart-safe. |
@@ -330,7 +330,7 @@ none
 
 ## Production caller chain
 
-- Request admission: `crates/medulla-server-api/src/oidc.rs` verifier to `crates/medulla-server-auth/src/auth.rs` to `dispatch_identity_and_access_methods` (`crates/medulla-server-router/src/dispatch/router/identity_access.rs:10`).
+- Request admission: `crates/medulla-server-api-knob-config/src/oidc.rs` verifier to `crates/medulla-server-auth/src/auth.rs` to `dispatch_identity_and_access_methods` (`crates/medulla-server-router/src/dispatch/router/identity_access.rs:10`).
 - `Method::Identity` to `dispatch_identity_store_method` (`identity_access.rs:90`) to `IdentityStore` (`crates/medulla-identity-core-types/src/identity/store.rs`).
 - `Method::RbacAdmin` to the arm at `identity_access.rs:305`, which gains the share and ownership apply calls.
 - `Method::Uql` and `Method::UnifiedQuery` to `handle_uql` (`crates/medulla-h-query/src/query/uql_statement.rs`) to `run_unified_off_lock_with` (`crates/medulla-h-query-read/src/query/planning.rs`), which gains the tenant predicate and the visible-unit filter.

@@ -98,7 +98,7 @@ pub trait QueryApi: Send + Sync {
         &self,
         state: &Arc<RwLock<ServerState>>,
         graph_name: &str,
-        read_authority: &medulla_server_api::carrier::GraphReadAuthority,
+        read_authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
         caller: &str,
         core: &Arc<medulla_graph_core::graph::GraphCore>,
         text: &str,
@@ -117,7 +117,7 @@ pub trait QueryApi: Send + Sync {
         plan: &medulla_server_mutation::mutation::MutationPlan,
         method: &medulla_protocol_types::protocol::Method,
         graph_name: &str,
-        read_authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+        read_authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
         #[cfg(all(feature = "query", feature = "tsdb"))] tsdb_store: Option<
             &Arc<medulla_tsdb::store::SeriesStore>,
         >,
@@ -135,7 +135,7 @@ pub trait TxnApi: Send + Sync {
         state: &Arc<RwLock<ServerState>>,
         req_id: u64,
         caller: &str,
-        verified_context: &medulla_server_api::authority_context::VerifiedRequestContext,
+        verified_context: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
         method: medulla_protocol_types::protocol::Method,
     ) -> Result<medulla_protocol_types::protocol::Response, medulla_protocol_types::protocol::Method>;
 
@@ -147,7 +147,7 @@ pub trait TxnApi: Send + Sync {
         &self,
         state: &Arc<RwLock<ServerState>>,
         req_id: u64,
-        authority: &medulla_server_api::carrier::CarrierAuthority,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
         graph: &str,
         placement_epoch: u64,
         fencing_token: Option<u64>,
@@ -186,7 +186,7 @@ pub trait TxnApi: Send + Sync {
         state: &Arc<RwLock<ServerState>>,
         req_id: u64,
         caller: &str,
-        authority: &medulla_server_api::carrier::CarrierAuthority,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
         method: &medulla_protocol_types::protocol::Method,
     ) -> Result<txn_support::GraphQlLifecycleAdmission, String> {
         Err("this seam method is not built into the installed implementation".to_string())
@@ -255,7 +255,7 @@ pub trait WireApi: Send + Sync {
     fn committed_sql_replay_receipt(
         &self,
         store: &medulla_table_store::tables::TableStore,
-        authority: &medulla_server_api::carrier::CarrierAuthority,
+        authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
         batch: &medulla_protocol_types::mutation_batch::MutationBatch,
     ) -> Result<Option<medulla_protocol_types::mutation_batch::MutationBatchRecord>, String> {
         Err("this seam method is not built into the installed implementation".to_string())
@@ -371,7 +371,7 @@ mod foreign_state_tests {
         let state = ServerState::new(
             "secret",
             IsolationLayer::new(),
-            std::sync::Arc::new(medulla_server_api::server_context::ServerContext::fixture()),
+            std::sync::Arc::new(medulla_server_api_knob_config::server_context::ServerContext::fixture()),
         );
         assert!(state.foreign_sources().is_empty());
     }

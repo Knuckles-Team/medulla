@@ -10,7 +10,7 @@ use medulla_h_retrieve::semantic_index_runtime::graph_source::{
     GraphSourceFuture, GraphSourceProvider, GraphSourceSnapshot, MAX_GRAPH_SOURCE_NODES,
 };
 use medulla_index_types::semantic_index::GraphTextPropertyRef;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_server_graph::dispatch::shared::{
     authorized_graph_read, ensure_graph_resident, timed_read,

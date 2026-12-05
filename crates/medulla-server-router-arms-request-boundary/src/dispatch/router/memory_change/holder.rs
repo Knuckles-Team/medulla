@@ -6,14 +6,14 @@
 //! idempotent, so a storage failure refuses `MEMSYNC_STORAGE_UNAVAILABLE` before
 //! anything commits. After the commit one blob-domain batch registers the holder
 //! `memory_snapshot:<doc_id>@<revision>` (`@c<n>` for a candidate) under the document owner's scope
-//! ([`medulla_server_api::carrier::memory_snapshot_owner_scope`]), the same row
+//! ([`medulla_server_api_knob_config::carrier::memory_snapshot_owner_scope`]), the same row
 //! the `memory_snapshot_synced` consumer registers. A holder failure after the
 //! commit is never a failure of the write: the sync answers success with a
 //! warning and the consumer repairs the holder. The holder is set-like, so a
 //! replayed sync takes nothing twice. A graph handler never calls the blob
 //! store: dependency direction keeps this in the router.
 
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
@@ -115,11 +115,11 @@ pub(super) async fn hold_staged(
             None => return Ok(()),
         }
     };
-    let authority = medulla_server_api::carrier::CarrierAuthority::from_verified(verified)?;
+    let authority = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
     let holder = HolderChange::acquire(
         &staged.digest,
         HolderId::new(&staged.slot.holder_id(&request.doc_id))?,
-        &medulla_server_api::carrier::memory_snapshot_owner_scope(
+        &medulla_server_api_knob_config::carrier::memory_snapshot_owner_scope(
             verified.tenant(),
             request.doc_id.as_str(),
         ),

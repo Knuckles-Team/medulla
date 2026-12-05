@@ -20,7 +20,7 @@ use medulla_protocol_types::result_contract::ingestion::{
     SchemaRepairApprove as SchemaRepairApproveResult,
     SchemaRepairPropose as SchemaRepairProposeResult,
 };
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_server_graph::dispatch::shared::{
     authorized_graph_read, ensure_graph_resident, timed_read, typed_response,
@@ -61,7 +61,7 @@ async fn read_graph(
 ) -> Result<
     (
         Arc<GraphCore>,
-        medulla_server_api::carrier::GraphReadAuthority,
+        medulla_server_api_knob_config::carrier::GraphReadAuthority,
     ),
     String,
 > {
@@ -78,7 +78,7 @@ async fn read_graph(
 /// Every quarantine row the caller can see, with its decoded properties.
 fn quarantine_rows(
     core: &GraphCore,
-    authority: &medulla_server_api::carrier::GraphReadAuthority,
+    authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
 ) -> Vec<QuarantineRow> {
     core.get_nodes_by_label(SOURCE_QUARANTINE_TYPE, MAX_QUARANTINES_READ)
         .into_iter()

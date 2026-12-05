@@ -21,7 +21,7 @@ pub struct SqlWriteScope<'a> {
     pub graph_name: &'a str,
     pub tenant_scope: &'a str,
     pub caller: Option<&'a str>,
-    pub authority: &'a medulla_server_api::carrier::CarrierAuthority,
+    pub authority: &'a medulla_server_api_knob_config::carrier::CarrierAuthority,
     pub persist_dir: &'a std::path::Path,
     /// The installed wire seam that authorizes and replays the SQL catalog batch.
     pub wire: Option<&'a Arc<dyn medulla_server_ops::api::query_txn::WireApi>>,

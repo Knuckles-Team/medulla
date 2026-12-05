@@ -20,7 +20,7 @@ use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
 #[cfg(feature = "security")]
 use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_identity::dispatch::elevation::*;
 use std::sync::Arc;
 use tokio::sync::RwLock;

@@ -22,8 +22,8 @@ use medulla_protocol_types::protocol::{
     GraphType, Method, Request, Response, ResultPayload, SparqlResult,
 };
 use medulla_query_types::nl_query::NlDialect;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::server_context::ServerContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::server_context::ServerContext;
 use medulla_server_api::state::ServerState;
 use medulla_server_blob::blob::BlobStateExt;
 use medulla_types_contract::contract::{BoundedVec, Digest256, Nonce, ResourceId};

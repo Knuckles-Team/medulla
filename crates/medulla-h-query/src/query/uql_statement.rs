@@ -373,7 +373,7 @@ fn served_plan_scope(
 ) -> Result<medulla_table_scope::plan_scope::PlanScope, String> {
     let carrier = ctx
         .read_authority
-        .and_then(medulla_server_api::carrier::GraphReadAuthority::carrier);
+        .and_then(medulla_server_api_knob_config::carrier::GraphReadAuthority::carrier);
     let clearance_labels = carrier
         .map(|carrier| carrier.scopes().to_vec())
         .unwrap_or_default();

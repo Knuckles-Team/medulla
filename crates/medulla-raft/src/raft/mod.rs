@@ -61,7 +61,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 
 use medulla_server_api::api::persistence::deserialize_required_option;
-use medulla_server_api::api::persistence::RaftMutationContext;
+use medulla_server_api_knob_config::RaftMutationContext;
 use medulla_server_api::state::ServerState;
 
 pub mod config;

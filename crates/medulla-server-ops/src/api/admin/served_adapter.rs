@@ -87,11 +87,11 @@ pub fn salt(adapter: Option<&ServedAdapter>, payload: &mut Vec<u8>) {
 /// The verified carrier tenant of a read, the partition adapter state is
 /// served from (the same scope `DecisionLog.retrieval` activates under).
 pub fn carrier_tenant(
-    authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+    authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
 ) -> Option<&str> {
     authority
-        .and_then(medulla_server_api::carrier::GraphReadAuthority::carrier)
-        .map(medulla_server_api::carrier::CarrierAuthority::tenant_scope)
+        .and_then(medulla_server_api_knob_config::carrier::GraphReadAuthority::carrier)
+        .map(medulla_server_api_knob_config::carrier::CarrierAuthority::tenant_scope)
 }
 
 /// The adapter a unified plan over `graph` runs with: only a plan that ranks
@@ -100,7 +100,7 @@ pub fn carrier_tenant(
 pub async fn served_plan_adapter(
     state: &Arc<tokio::sync::RwLock<ServerState>>,
     graph: &str,
-    authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+    authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
     plan: &medulla_query_types::wire::Plan,
 ) -> Option<Arc<ServedAdapter>> {
     if !plan_ranks_by_vector(&plan.ops) {

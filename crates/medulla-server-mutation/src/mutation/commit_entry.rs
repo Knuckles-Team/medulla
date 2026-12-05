@@ -302,7 +302,7 @@ where
     // [`commit_mutation_body`] once per queued op inside that one hold — see its
     // doc comment for the invariant this preserves and why it must.
     let _mutation_guard =
-        medulla_server_api::routed_write_coalescer::lock_graph(ctx.graph_name).await;
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ctx.graph_name).await;
     commit_mutation_body(ctx, plan, method, apply).await
 }
 

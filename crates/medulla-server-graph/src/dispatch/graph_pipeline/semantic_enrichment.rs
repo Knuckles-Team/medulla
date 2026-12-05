@@ -38,7 +38,7 @@ mod imp {
     use medulla_h_ingest_repository::semantic_enrichment as lower;
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
     use medulla_persistence_records::decision_jobs::{decode_artifact, record_key};
-    use medulla_server_api::knob_config::knobs;
+    use medulla_server_api_knob_config::knob_config::knobs;
     use medulla_types::semantic_enrichment::{
         FittedTopicWire, SemanticEnrichOp, SemanticEnrichReceipt, ENRICHMENT_NOT_SCHEDULED,
     };

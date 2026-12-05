@@ -4,7 +4,7 @@
 
 use medulla_h_decide::decide::stat_test_support::{decode, Harness, TENANT};
 use medulla_protocol_types::protocol::{Method, Request, Response};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use serde_json::{json, Value};
 use {

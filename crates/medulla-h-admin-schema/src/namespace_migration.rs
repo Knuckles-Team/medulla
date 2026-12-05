@@ -23,7 +23,7 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 
 /// The fixed service principal the migration writes as.
@@ -909,7 +909,7 @@ async fn submit(
 #[cfg(feature = "security")]
 mod grant {
     use medulla_isolation::isolation::IsolationLayer;
-    use medulla_server_api::service_grant::ServiceGraphGrant;
+    use medulla_server_api_knob_config::service_grant::ServiceGraphGrant;
 
     const GRANT: ServiceGraphGrant<'static> = ServiceGraphGrant {
         actor: super::MIGRATION_ACTOR,

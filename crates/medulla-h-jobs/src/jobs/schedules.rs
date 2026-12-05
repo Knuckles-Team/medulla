@@ -19,8 +19,8 @@ use medulla_protocol_types::result_contract::coordination::{
     ScheduleTickView, ScheduleView, ScheduleViewList,
 };
 use medulla_protocol_types::result_contract::MethodResult;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_types_contract::schedule_machine::{ScheduleEvent, ScheduleState};
 use serde_json::{json, Map, Value};
 
@@ -81,7 +81,7 @@ pub(super) struct PolicyInput {
 impl PolicyInput {
     /// The budget: a given limit, else the record's current one, else the knob default.
     fn budget(&self, current: Option<ScheduleBudget>) -> ScheduleBudget {
-        let knobs = medulla_server_api::knob_config::knobs();
+        let knobs = medulla_server_api_knob_config::knob_config::knobs();
         ScheduleBudget {
             max_run_s: self.max_run_s.unwrap_or_else(|| {
                 current.map_or(knobs.jobs_schedule_budget_run_s, |b| b.max_run_s)

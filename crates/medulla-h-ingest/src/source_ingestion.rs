@@ -33,7 +33,7 @@ use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Response;
 #[cfg(all(feature = "blob", feature = "redb"))]
 use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 #[cfg(all(feature = "redb", feature = "blob"))]
 use crate::paper_ingest;
@@ -348,7 +348,7 @@ pub async fn prepare(
     let detailed = drift_gate::check_detailed(
         &ctx.schema_sources,
         batch.records.as_slice(),
-        medulla_server_api::knob_config::knobs().drift_sample_max as usize,
+        medulla_server_api_knob_config::knob_config::knobs().drift_sample_max as usize,
     )?;
     let drift: Vec<medulla_source_types_machine::source_ingestion::StreamDrift> =
         detailed.iter().map(|(stream, _)| stream.clone()).collect();
@@ -435,7 +435,7 @@ pub async fn prepare(
     let classes = documents::document_classes(&ctx.schema_sources)?;
     // The readers run in the engine: the registry is built once per batch, over the knobs,
     // and a blob reads only for the verified owner (MEDULLA-INGEST-WORKER-R700.3).
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let reader_limits = medulla_document::readers::ReaderLimits::new(
         knobs.ingest_reader_max_bytes as usize,
         knobs.ingest_reader_parallelism as usize,
@@ -459,7 +459,7 @@ pub async fn prepare(
         &resolved,
         &classes,
         &documents::NormalizeEnv {
-            atom_max_tokens: medulla_server_api::knob_config::knobs().ingest_atom_max_tokens
+            atom_max_tokens: medulla_server_api_knob_config::knob_config::knobs().ingest_atom_max_tokens
                 as usize,
             layout: &layout,
             readers: &readers,
@@ -502,7 +502,7 @@ pub async fn prepare(
         &layout,
         normalized,
         &candidates,
-        medulla_server_api::knob_config::knobs().ingest_lsh_jaccard_threshold,
+        medulla_server_api_knob_config::knob_config::knobs().ingest_lsh_jaccard_threshold,
         ctx.graph_version.saturating_add(1),
     )?;
     let (atoms_emitted, atoms_refused) = documents::atom_counts(&dedup.documents);
@@ -823,7 +823,7 @@ async fn prepare_extension_batch(
                 &held,
                 node_id_of,
                 permission_clock_ms(),
-                medulla_server_api::knob_config::knobs().ingest_acl_stale_after_s,
+                medulla_server_api_knob_config::knob_config::knobs().ingest_acl_stale_after_s,
             )?;
             access = Some(medulla_ingestion_types::source_governance::AccessReport {
                 updated: admission.updates.len() as u64,
@@ -910,7 +910,7 @@ async fn prepare_extension_batch(
                 staged,
                 existing_plan,
                 now_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
-                grace_s: medulla_server_api::knob_config::knobs().ingest_reconcile_grace_s,
+                grace_s: medulla_server_api_knob_config::knob_config::knobs().ingest_reconcile_grace_s,
                 admin_override,
             })?;
             let lifted = admin_override && admission.missing_count * 100 > held.len() as u64 * 20;
@@ -933,7 +933,7 @@ async fn prepare_extension_batch(
             methods.extend(admission.methods);
         }
         Some(SourceBatchExtension::Proposals(items)) => {
-            let knobs = medulla_server_api::knob_config::knobs();
+            let knobs = medulla_server_api_knob_config::knob_config::knobs();
             let submissions = proposals::decode_proposals(items.as_slice())?;
             // A proposal names only a sample this graph holds; another tenant's sample is as
             // unknown as an absent one (MEDULLA-INGEST-WORKER-R002.15).
@@ -1022,7 +1022,7 @@ async fn prepare_extension_batch(
             )
             .await?;
             let min_shared =
-                medulla_server_api::knob_config::knobs().ingest_link_min_shared_mentions;
+                medulla_server_api_knob_config::knob_config::knobs().ingest_link_min_shared_mentions;
             let admission = if decoded.batch.admission
                 == medulla_ingestion_types::extracted_fact::AdmissionMode::Ontology
             {
@@ -1044,7 +1044,7 @@ async fn prepare_extension_batch(
                     "EXTRACTION_PROVENANCE_MISSING: an Ontology batch carries provenance"
                         .to_string()
                 })?;
-                let knobs = medulla_server_api::knob_config::knobs();
+                let knobs = medulla_server_api_knob_config::knob_config::knobs();
                 let focus = |iris: &[String]| facts::focus_reader(&ctx.core, iris);
                 // Identity resolves through the candidate-source port the server assembly binds;
                 // its default step is the label resolver (MEDULLA-UNIFIED-DATA-PLANE-R030.6).
@@ -1177,7 +1177,7 @@ async fn prepare_extension_batch(
             // Every check runs before any write; a refusal writes nothing (R922.4).
             let held = read_held_document(persistence.as_ref(), &graph_fname, &derived.document_id)
                 .await?;
-            let knobs = medulla_server_api::knob_config::knobs();
+            let knobs = medulla_server_api_knob_config::knob_config::knobs();
             let chunking = documents::chunking_from_knobs()
                 .map_err(|refusal| format!("{}: {}", refusal.code, refusal.detail))?;
             let admission = documents::admit_derived_fragments(
@@ -2956,7 +2956,7 @@ fn admit_record(
         let outcome = payload.as_object().map_or(Ok(None), |fields| {
             governance::admit_record_governance(
                 fields,
-                medulla_server_api::knob_config::knobs().ingest_retention_required,
+                medulla_server_api_knob_config::knob_config::knobs().ingest_retention_required,
             )
         });
         governance::count_governance(report, &outcome);
@@ -3259,7 +3259,7 @@ fn stage_source_toc(
         document_id,
         ctx.graph_version.saturating_add(1),
         text.as_bytes(),
-        medulla_server_api::knob_config::knobs().toc_line_index_stride,
+        medulla_server_api_knob_config::knob_config::knobs().toc_line_index_stride,
     )?;
     for (key, value) in staged.node_properties() {
         properties.insert(key.into(), value);
@@ -5007,13 +5007,13 @@ mod tests {
         }
 
         let verified =
-            medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
                 "source-ingest-r0092",
                 "tenant-shared",
                 &["source:ingest", "blob:write", "kg:read", "kg:write"],
             );
         let authority =
-            medulla_server_api::carrier::CarrierAuthority::from_verified(&verified).unwrap();
+            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified).unwrap();
         let state = Arc::new(RwLock::new(
             medulla_server_api::state::ServerState::new_for_test(
                 "source-ingest-r0092",

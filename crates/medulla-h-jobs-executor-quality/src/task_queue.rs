@@ -21,7 +21,7 @@ use medulla_jobs::{
 use medulla_kernel::metrics::IngestJobOutcome;
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
 use medulla_protocol_types::result_contract::coordination as contract;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_source_types_machine::ingest_job::{
     ingest_lane_of_queue, on_ingest_ack, on_ingest_claim, IngestAckDecision, IngestRetryPolicy,

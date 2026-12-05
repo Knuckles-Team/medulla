@@ -316,7 +316,7 @@ pub fn incident_methods(
     if readings.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let records = core
         .get_nodes_by_label(INCIDENT_TYPE, knobs.quality_max_incidents as usize)
         .into_iter()
@@ -394,7 +394,7 @@ pub(super) fn admit_outside_scores(
             slot.insert(stored);
         }
     }
-    let after = medulla_server_api::knob_config::knobs().quality_incident_after_failures as u32;
+    let after = medulla_server_api_knob_config::knob_config::knobs().quality_incident_after_failures as u32;
     let mut outcome = score_methods(tenant, agent, &mut rules, scores, after, now_ms)?;
     let (incidents, incident_ids) = incident_methods(core, tenant, agent, outcome.readings)?;
     outcome.methods.extend(incidents);

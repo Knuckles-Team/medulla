@@ -32,9 +32,9 @@ use tokio::sync::RwLock;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_rdf::sparql::{Binding, Dataset, Projection, QueryOutcome, SparqlResult};
-use medulla_server_api::http1;
-use medulla_server_api::http1::HttpMessage;
-use medulla_server_api::http1::RequestLimits;
+use medulla_server_api_knob_config::http1;
+use medulla_server_api_knob_config::http1::HttpMessage;
+use medulla_server_api_knob_config::http1::RequestLimits;
 use medulla_server_api::state::ServerState;
 
 mod graph_store;
@@ -94,7 +94,7 @@ const HTTP_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15
 /// crash the listener that also serves SPARQL UPDATE / Graph Store traffic.
 fn resolve_bearer_credential() -> Result<Option<medulla_server_auth::auth::BearerCredential>, String>
 {
-    match medulla_server_api::oidc::JwtValidator::from_env_sparql() {
+    match medulla_server_api_knob_config::oidc::JwtValidator::from_env_sparql() {
         Ok(Some(validator)) => {
             return Ok(Some(medulla_server_auth::auth::BearerCredential::Jwt(
                 std::sync::Arc::new(validator),
@@ -250,7 +250,7 @@ async fn handle_nl(
     // (real, not the old blanket stub) rather than silently widen this fixed,
     // read-only adapter to every local caller now that the stub is gone
     // elsewhere in this file.
-    if medulla_server_api::carrier::unauthenticated_carrier_denied(None) {
+    if medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(None) {
         medulla_kernel::metrics::process().access_denied();
         return (
             "403 Forbidden",
@@ -371,7 +371,7 @@ async fn run_query(
         "sparql-http-client",
         &["kg:read"],
     );
-    if medulla_server_api::carrier::unauthenticated_carrier_denied(carrier.as_ref()) {
+    if medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(carrier.as_ref()) {
         medulla_kernel::metrics::process().access_denied();
         return (
             "403 Forbidden",

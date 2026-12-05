@@ -18,7 +18,7 @@ use medulla_protocol_types::protocol::{Method, Request, Response, ResultPayload}
 use medulla_protocol_types::result_contract::coordination::{
     ActionList as ActionListResult, ActionRegister, ActionSubmit,
 };
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_work_types::action_spec::{
     ActionList, ActionRefusal, ActionRun, ActionSpec, ActionStatus, EffectDisposition, EffectKind,

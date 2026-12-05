@@ -676,7 +676,7 @@ mod worker {
     use medulla_protocol_types::change_envelope::MaterialClass;
     use medulla_protocol_types::protocol::{Method, Request};
     use medulla_server_api::api::persistence::PersistenceBackend;
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_server_api::state::ServerState;
     use medulla_server_cdc::cdc::CdcStateExt;
     use tokio::sync::RwLock;
@@ -869,7 +869,7 @@ mod worker {
             if state.isolation.identity_bootstrap_pending() {
                 return Err("REPOSITORY_ENRICH_POLICY_UNBOOTSTRAPPED".into());
             }
-            medulla_server_api::service_grant::ensure_exact_graph_grant(
+            medulla_server_api_knob_config::service_grant::ensure_exact_graph_grant(
                 &mut state.isolation,
                 &item.scope.graph,
                 &format!("service:{SERVICE}"),
@@ -909,7 +909,7 @@ mod worker {
         // scope; the envelope apply boundary binds an envelope to the verified
         // caller's own tenant. The work item must belong to that tenant, and
         // the envelope is compiled under it.
-        let carrier = medulla_server_api::carrier::CarrierAuthority::from_verified(&verified)?;
+        let carrier = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified)?;
         if carrier.tenant_scope() != item.scope.tenant {
             return Err(
                 "REPOSITORY_ENRICH_TENANT_MISMATCH: the follow-on work item belongs to another tenant"

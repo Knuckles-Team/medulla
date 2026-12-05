@@ -120,7 +120,7 @@ async fn view_read(ctx: &QueryHandlerCtx<'_>, query: String, name: String) -> Re
     let req_id = ctx.req_id;
     let Some(carrier) = ctx
         .read_authority
-        .and_then(medulla_server_api::carrier::GraphReadAuthority::carrier)
+        .and_then(medulla_server_api_knob_config::carrier::GraphReadAuthority::carrier)
     else {
         return Response::err(
             req_id,
@@ -142,7 +142,7 @@ async fn view_read(ctx: &QueryHandlerCtx<'_>, query: String, name: String) -> Re
     };
     let (explain, text) = medulla_cypher::cypher::split_explain(&query);
     let depth =
-        usize::try_from(medulla_server_api::knob_config::knobs().federation_cypher_max_path_depth)
+        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().federation_cypher_max_path_depth)
             .unwrap_or(usize::MAX);
     let resolver = OneView(
         name.clone(),

@@ -17,7 +17,7 @@ use medulla_protocol_types::protocol::{Response, ResultPayload};
 use medulla_protocol_types::result_contract::storage::{
     ConceptLineageAddEdge, ConceptLineageClaim, ConceptLineageRead,
 };
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 
 /// Serve one `ConceptLineage` operation.

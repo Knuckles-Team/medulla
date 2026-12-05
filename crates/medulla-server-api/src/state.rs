@@ -155,7 +155,7 @@ pub struct ServerState {
     pub auth_secret: String,
     /// The explicit process state of this server (MEDULLA-SDLC-R023): the
     /// request-context policy and the replay ledger.
-    pub context: Arc<crate::server_context::ServerContext>,
+    pub context: Arc<medulla_server_api_knob_config::server_context::ServerContext>,
     /// Explicit local anonymous store mode; never inferred from an empty secret.
     pub local_anonymous: bool,
     /// The decision policy this engine runs under, pinned by the operator, or `None`
@@ -265,7 +265,7 @@ pub struct ServerState {
     /// this is a SEPARATE registry from `write_coalescer`: its worker queues
     /// the WHOLE prepare→durable-commit→RAM-publish sequence, not just the RAM
     /// apply, and needs no `core` handle (each queued job carries its own).
-    pub routed_write_coalescer: Arc<crate::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
+    pub routed_write_coalescer: Arc<medulla_server_api_knob_config::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
     /// Open server-staged OCC transactions (CONCEPT:MEDULLA-KG.txn.multi-op-occ-acid), keyed by the
     /// server-issued `txn_id`. A staged txn holds its write-set + read-set off the
     /// graph lock; the lock is taken only at commit. Each entry is behind a `Mutex`
@@ -516,7 +516,7 @@ impl ServerState {
     /// Called after every write that can change the store.
     #[cfg(feature = "security")]
     pub fn publish_identity_view(&self) {
-        crate::identity_view::publish(
+        medulla_server_api_knob_config::identity_view::publish(
             self.persist_dir.as_deref(),
             self.isolation.rbac().identity_store(),
         );
@@ -525,7 +525,7 @@ impl ServerState {
     pub fn new(
         auth_secret: impl Into<String>,
         isolation: IsolationLayer,
-        context: Arc<crate::server_context::ServerContext>,
+        context: Arc<medulla_server_api_knob_config::server_context::ServerContext>,
     ) -> Self {
         Self {
             seams: Default::default(),
@@ -620,7 +620,7 @@ impl ServerState {
         let state = Self::new(
             auth_secret,
             isolation,
-            crate::server_context::ServerContext::shared_for_tests(),
+            medulla_server_api_knob_config::server_context::ServerContext::shared_for_tests(),
         );
         #[cfg(feature = "raft")]
         let state = {
@@ -712,7 +712,7 @@ mod construction_tests {
         let state = ServerState::new(
             "secret",
             IsolationLayer::new(),
-            std::sync::Arc::new(crate::server_context::ServerContext::fixture()),
+            std::sync::Arc::new(medulla_server_api_knob_config::server_context::ServerContext::fixture()),
         );
         assert_eq!(state.auth_secret, "secret");
         assert_eq!(state.max_in_flight.available_permits(), 16);

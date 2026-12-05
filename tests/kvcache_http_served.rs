@@ -7,7 +7,7 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_server_api::knob_config::{self, KnobConfig};
+use medulla_server_api_knob_config::knob_config::{self, KnobConfig};
 use medulla_server_blob::kv::{KvStateExt, KvStore};
 use medulla_wire_msg::kvcache_http::{
     serve_with_security, KVCACHE_BACKEND_ENV, KVCACHE_MODEL_ID_HEADER,

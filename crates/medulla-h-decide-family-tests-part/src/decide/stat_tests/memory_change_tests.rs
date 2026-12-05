@@ -311,7 +311,7 @@ async fn rewrite_admit_and_discard_through_decision_eval() {
     // Another tenant's caller is refused at the route, and nothing changed
     // the stored head.
     let foreign_caller =
-        medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "intruder",
             "tenant-foreign",
         );

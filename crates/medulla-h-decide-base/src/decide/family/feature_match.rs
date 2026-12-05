@@ -182,7 +182,7 @@ fn parse(request: &DecideRequest) -> Result<Parsed, String> {
 }
 
 fn match_params() -> Result<MatchParams, String> {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let params = MatchParams {
         w_token: u32::try_from(knobs.match_w_token).unwrap_or(u32::MAX),
         w_label: u32::try_from(knobs.match_w_label).unwrap_or(u32::MAX),

@@ -162,7 +162,7 @@ fn graph_request(
         )
         .unwrap(),
         committed_at_ms: 19,
-        mutation: medulla_server_api::api::persistence::RaftMutationContext {
+        mutation: medulla_server_api_knob_config::RaftMutationContext {
             batch_id: medulla_server_api::batch_compile::opaque_coordinator_key(
                 "raft-graph-test",
                 graph_name,
@@ -323,7 +323,7 @@ fn internal_graph_command_requires_the_typed_internal_authority() {
         .validate_graph_command("cluster-test-key", 0)
         .is_err());
 
-    request.mutation = medulla_server_api::api::persistence::RaftMutationContext::internal(
+    request.mutation = medulla_server_api_knob_config::RaftMutationContext::internal(
         "raft-placement",
         "__placement_catalog__",
         "internal-node",
@@ -334,14 +334,14 @@ fn internal_graph_command_requires_the_typed_internal_authority() {
         .validate_graph_command("cluster-test-key", 0)
         .expect("typed internal command accepts only engine-owned authority");
 
-    let claimed = medulla_server_api::api::persistence::RaftMutationContext::from_verified_request(
+    let claimed = medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
         "caller-batch".to_string(),
         1,
         Some(medulla_types_contract::contract::Nonce::from_bytes([8; 32])),
         &request.mutation.tenant_scope,
         request.mutation.principal_fingerprint.clone(),
         false,
-        medulla_server_api::api::persistence::RaftMutationTiming {
+        medulla_server_api_knob_config::RaftMutationTiming {
             placement_epoch: 0,
             fencing_token: None,
             created_at_ms: 1,

@@ -30,7 +30,7 @@ use super::classes::{bindable_types, BindableTypes};
 use serde_json::Value;
 use tokio::sync::RwLock;
 
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_server_graph::dispatch::shared::timed_read;
 

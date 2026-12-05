@@ -182,7 +182,7 @@ impl DecisionFamily for ContextBudgetFamily {
             });
         }
         let relevance_min =
-            q32(medulla_server_api::knob_config::knobs().context_budget_relevance_min)
+            q32(medulla_server_api_knob_config::knob_config::knobs().context_budget_relevance_min)
                 .map_err(|r| r.render())?
                 .value;
         let mut result = partition(&sources, budget, relevance_min);

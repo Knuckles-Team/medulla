@@ -349,7 +349,7 @@ fn tiered_skills(
         subject: "load_set".to_string(),
         fact: format!(
             "{PREMISE_ALWAYS_ON}{always_on}/{}",
-            medulla_server_api::knob_config::knobs().skills_always_on_max
+            medulla_server_api_knob_config::knob_config::knobs().skills_always_on_max
         ),
         class: PremiseClass::Observation,
         provenance: observation(),

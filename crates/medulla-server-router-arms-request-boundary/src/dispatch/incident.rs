@@ -22,8 +22,8 @@ use medulla_protocol_types::result_contract::ingestion::{
     IncidentRelatedClaims as IncidentRelatedClaimsResult,
     IncidentSetStatus as IncidentSetStatusResult,
 };
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
 use medulla_server_graph::dispatch::shared::{timed_read, typed_response};

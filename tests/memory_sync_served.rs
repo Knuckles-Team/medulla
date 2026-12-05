@@ -26,9 +26,9 @@ const DOC: &str = "notes/a.md";
 /// The first install wins, so every test installs before it dispatches.
 fn install_knobs() {
     let args = vec!["memory_sync.capacity_bytes=1048576".to_string()];
-    let loaded = medulla_server_api::knob_config::load_knobs(&args, |_: &str| None)
+    let loaded = medulla_server_api_knob_config::knob_config::load_knobs(&args, |_: &str| None)
         .expect("the capacity knob loads");
-    medulla_server_api::knob_config::install(loaded);
+    medulla_server_api_knob_config::knob_config::install(loaded);
 }
 
 async fn send(state: &test_support::SharedState, id: u64, method: Method) -> Response {

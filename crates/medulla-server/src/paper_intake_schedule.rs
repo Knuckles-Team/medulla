@@ -15,7 +15,7 @@ use medulla_jobs::schedule::{
 };
 use medulla_jobs::schedule_run::ScheduleBudget;
 use medulla_protocol_types::protocol::{Method, Request, ResultPayload};
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::schedule_machine::ScheduleState;
 use tokio::sync::RwLock;
@@ -29,7 +29,7 @@ static CALLS: AtomicU64 = AtomicU64::new(0);
 
 /// The record the schedule holds for `interval_s`, owned by `owner` in `tenant`.
 pub fn paper_intake_record(tenant: &str, owner: &str, interval_s: u64) -> ScheduleRecord {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     ScheduleRecord {
         name: PAPER_INTAKE_SCHEDULE.to_string(),
         owner: owner.to_string(),
@@ -75,7 +75,7 @@ pub async fn register(state: &Arc<RwLock<ServerState>>) -> Result<bool, String> 
         .actor_scope()
         .to_string();
     let tenant = context.tenant().to_string();
-    let interval_s = medulla_server_api::knob_config::knobs().paper_intake_interval;
+    let interval_s = medulla_server_api_knob_config::knob_config::knobs().paper_intake_interval;
     let record = paper_intake_record(&tenant, &owner, interval_s);
     let request = |method: Method| Request {
         id: 0,

@@ -27,7 +27,7 @@ use super::{
 /// The quota a registration without one of its own takes: the resolved
 /// `foreign.default_quota.*` knobs, as the register handler resolves them.
 fn default_quota() -> medulla_catalog_source_types::consolidation_isolation::SourceQuota {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     medulla_catalog_source_types::consolidation_isolation::SourceQuota {
         max_concurrent: u32::try_from(knobs.foreign_default_quota_max_concurrent)
             .unwrap_or(u32::MAX),
@@ -548,8 +548,8 @@ async fn bind_for_requires_owner_catalog_and_rechecks_approval() {
         .await,
     );
 
-    let caller = medulla_server_api::carrier::CarrierAuthority::from_verified(
-        &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test(ADMIN),
+    let caller = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
+        &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test(ADMIN),
     )
     .unwrap();
     let spec = medulla_query_types::wire::ForeignSourceSpec::Mcp {
@@ -737,8 +737,8 @@ async fn bind_for_requires_owner_catalog_and_rechecks_approval() {
         "{spec_refusal}"
     );
 
-    let other = medulla_server_api::carrier::CarrierAuthority::from_verified(
-        &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test(
+    let other = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
+        &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test(
             "other-agent",
         ),
     )
@@ -765,8 +765,8 @@ async fn bind_for_requires_owner_catalog_and_rechecks_approval() {
         "{refused}"
     );
 
-    let wrong_tenant = medulla_server_api::carrier::CarrierAuthority::from_verified(
-        &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+    let wrong_tenant = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
+        &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             ADMIN,
             "tenant-other",
         ),
@@ -1368,7 +1368,7 @@ async fn changed_or_revoked_approval_refuses() {
     let persistence = served.state.read().await.persistence.clone();
     let core = Arc::new(medulla_graph_core::graph::GraphCore::new());
     let verified =
-        medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+        medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
             ADMIN,
             TENANT,
             &["*"],
@@ -1383,7 +1383,7 @@ async fn changed_or_revoked_approval_refuses() {
         clock: &clock,
     };
     // The verification is the verified owner's read: it needs the tenant carrier.
-    let carrier = medulla_server_api::carrier::CarrierAuthority::from_verified(&verified)
+    let carrier = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified)
         .expect("the verified context carries a tenant carrier");
     let verify_at_clock = || async {
         let call = medulla_server_auth::access::OwnerScopedCall {
@@ -1459,7 +1459,7 @@ async fn real_dispatch_issues_and_verifies_approval() {
     // there: `try_handle` hands the method back untouched.
     let core = Arc::new(medulla_graph_core::graph::GraphCore::new());
     let verified =
-        medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+        medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
             ADMIN,
             TENANT,
             &["*"],

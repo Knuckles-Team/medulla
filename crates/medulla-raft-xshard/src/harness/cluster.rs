@@ -516,7 +516,7 @@ impl Cluster {
             graph_name: GRAPH.to_string(),
             graph_type: GraphType::Commons,
             committed_at_ms: 0,
-            mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                 "raft-cluster-harness",
                 GRAPH,
                 &format!("write-{seq}"),
@@ -569,7 +569,7 @@ impl Cluster {
             graph_name: graph_name.to_string(),
             graph_type,
             committed_at_ms: 0,
-            mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                 "raft-cluster-harness",
                 graph_name,
                 &format!("create-{seq}"),
@@ -588,7 +588,7 @@ impl Cluster {
             graph_name: graph_name.to_string(),
             graph_type,
             committed_at_ms: 0,
-            mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                 "raft-cluster-harness",
                 graph_name,
                 &format!("write-{seq}"),

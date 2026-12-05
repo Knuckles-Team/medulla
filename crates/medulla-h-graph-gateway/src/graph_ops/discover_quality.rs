@@ -46,7 +46,7 @@ pub struct QualityKnobs {
 impl QualityKnobs {
     /// The values in the running registry.
     pub fn from_registry() -> Self {
-        let k = medulla_server_api::knob_config::knobs();
+        let k = medulla_server_api_knob_config::knob_config::knobs();
         Self {
             min_composite_quality: k.discover_min_composite_quality,
             min_population_ratio: k.discover_min_population_ratio,

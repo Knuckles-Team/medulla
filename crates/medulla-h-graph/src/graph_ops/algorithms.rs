@@ -880,7 +880,7 @@ pub(super) async fn try_handle_community_algorithms(
             seed,
             candidates,
         } => {
-            let knobs = medulla_server_api::knob_config::knobs();
+            let knobs = medulla_server_api_knob_config::knob_config::knobs();
             let params = TopologyParams {
                 analytic,
                 label,

@@ -23,7 +23,7 @@ struct GraphDispatchCapture<'a> {
     #[cfg(feature = "streaming")]
     cdc: Option<Arc<medulla_server_cdc::cdc::CdcHub>>,
     routed_write_coalescer:
-        Arc<medulla_server_api::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
+        Arc<medulla_server_api_knob_config::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
     #[cfg(feature = "raft")]
     placement_authority: medulla_server_api::state::PlacementAuthorityKind,
     #[cfg(feature = "raft")]
@@ -130,7 +130,7 @@ async fn capture_graph_dispatch<'a>(
 
 /// MEDULLA-IDENTITY-R705: a `ClientSession` node write must name the verified caller.
 fn refuse_client_session(capture: &GraphDispatchCapture<'_>, method: &Method) -> Option<Response> {
-    medulla_server_api::client_session::admit_node_write(method, capture.verified_context)
+    medulla_server_api_knob_config::client_session::admit_node_write(method, capture.verified_context)
         .err()
         .map(|code| Response::err(capture.req_id, code.as_str()))
 }

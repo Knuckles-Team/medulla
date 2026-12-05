@@ -5,8 +5,8 @@
 //! the ingest to resolve.
 
 use medulla_h_ingest::source_ingestion::{prepare, PrepareContext};
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_source_types_machine::source_ingestion::column_profile::{
     ColumnExclusion, ColumnExclusionReason, EmbeddingSetEntry,
 };

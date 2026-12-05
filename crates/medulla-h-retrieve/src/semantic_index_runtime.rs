@@ -103,7 +103,7 @@ use medulla_ann_codes::semantic_index_service::{
 #[cfg(feature = "query")]
 use medulla_protocol_types::protocol::Response;
 #[cfg(feature = "query")]
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 #[cfg(feature = "query")]
 use medulla_server_api::compute::compute_off_lock;
 #[cfg(feature = "query")]

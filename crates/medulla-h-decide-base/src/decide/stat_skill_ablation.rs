@@ -112,7 +112,7 @@ pub fn record_ablation(
             record.skill_ref
         )));
     }
-    let min_runs = medulla_server_api::knob_config::knobs().eval_ablation_identical_runs;
+    let min_runs = medulla_server_api_knob_config::knob_config::knobs().eval_ablation_identical_runs;
     let noise = noise_band(&record.identical_scores_ppm, min_runs)
         .map_err(|refusal| refuse(refusal.code, refusal.reason))?;
 

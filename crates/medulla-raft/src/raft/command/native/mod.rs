@@ -6,7 +6,7 @@ use medulla_server_api::api::reentry::TransactionParticipantPhase;
 use super::super::deserialize_required_option;
 #[cfg(feature = "modality-serving")]
 use super::super::SanitizedModalityRaftCommand;
-use medulla_server_api::api::persistence::opaque_scope_is_valid;
+use medulla_server_api_knob_config::opaque_scope_is_valid;
 
 mod catalog;
 mod sealed;

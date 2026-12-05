@@ -520,7 +520,7 @@ pub fn shadow_ingest(core: &GraphCore, op: &GraphSchemaOp) -> Result<ShadowInges
         .strip_prefix(medulla_catalog_types::graph_schema::approval::APPROVED_SOURCE_PREFIX)
         .ok_or_else(|| "approved schema source id lacks its namespace".to_string())?;
     let class = medulla_catalog_types::graph_schema::repair::repair_record_class(name);
-    let cap = medulla_server_api::knob_config::knobs().schema_repair_shadow_sample_nodes;
+    let cap = medulla_server_api_knob_config::knob_config::knobs().schema_repair_shadow_sample_nodes;
     let mut ids = core.node_ids();
     ids.retain(|id| !id.starts_with(SHADOW_REPORT_PREFIX));
     ids.sort();

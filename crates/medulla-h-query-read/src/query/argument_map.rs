@@ -10,7 +10,7 @@
 
 use medulla_protocol_types::result_contract::query as results;
 use medulla_result_types::argument_map::{ArgumentMap, ExtensionResult};
-use medulla_server_api::knob_config::knobs;
+use medulla_server_api_knob_config::knob_config::knobs;
 use medulla_types::msgpack::decode_property_object;
 use serde_json::Value;
 

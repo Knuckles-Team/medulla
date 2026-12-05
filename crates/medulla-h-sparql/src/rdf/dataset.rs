@@ -120,7 +120,7 @@ async fn resolve_dataset_with(
         return Ok(None);
     }
     let all = names.distinct();
-    let limit = medulla_server_api::knob_config::knobs().sparql_dataset_max_graphs;
+    let limit = medulla_server_api_knob_config::knob_config::knobs().sparql_dataset_max_graphs;
     if u64::try_from(all.len()).unwrap_or(u64::MAX) > limit {
         return Err(format!(
             "{}: the dataset names {} graphs and the limit is {limit}",
@@ -292,7 +292,7 @@ mod tests {
     #[tokio::test]
     async fn a_dataset_past_the_knob_refuses_before_any_graph_is_read() {
         let state = served();
-        let limit = medulla_server_api::knob_config::knobs().sparql_dataset_max_graphs;
+        let limit = medulla_server_api_knob_config::knob_config::knobs().sparql_dataset_max_graphs;
         let many: Vec<String> = (0..=limit).map(|n| format!("http://ex/g{n}")).collect();
         let refused = resolve_dataset(
             &state,

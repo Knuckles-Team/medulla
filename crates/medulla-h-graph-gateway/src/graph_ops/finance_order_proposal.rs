@@ -504,7 +504,7 @@ fn admit_promote(
     let Method::FinanceOrderPromote { request } = method else {
         unreachable!("admit_promote is only called for FinanceOrderPromote");
     };
-    if medulla_server_api::carrier::tenant_scope_of(&request.tenant_id) != scope {
+    if medulla_server_api_knob_config::carrier::tenant_scope_of(&request.tenant_id) != scope {
         return Err(refused((
             "ACCESS_DENIED",
             "a proposal for another tenant cannot be promoted".to_owned(),

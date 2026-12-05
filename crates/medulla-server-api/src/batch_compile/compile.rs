@@ -17,9 +17,9 @@ use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::mutation_batch::MutationStateDescriptor;
 use medulla_protocol_types::protocol::Method;
 
-use super::canonical::{domain_for, lower_canonical_operation, surface_for};
+use medulla_server_api_knob_config::batch_compile::canonical::{domain_for, lower_canonical_operation, surface_for};
 use super::digest::principal_fingerprint;
-use super::terminal_outcome::lower_terminal_outcome_extensions;
+use medulla_server_api_knob_config::batch_compile::terminal_outcome::lower_terminal_outcome_extensions;
 use medulla_kernel::kernel::persistence::ENGINE_LEDGER_PRINCIPAL;
 
 mod finish_helpers;
@@ -165,12 +165,12 @@ pub fn compile_methods_with_source_dirty(
 ) -> Result<MutationBatch, String> {
     // MEDULLA-DECISION-ENGINE-R173.8: a caller's write of `editStatus` is refused before
     // any operation is compiled.
-    crate::mutation_batch::edit_status::refuse_direct_edit_status_all(&methods, ctx.status_writer)?;
+    medulla_server_api_knob_config::mutation_batch::edit_status::refuse_direct_edit_status_all(&methods, ctx.status_writer)?;
     // MEDULLA-IDENTITY-R023.9: typed principal metadata is admitted, owner-stamped and
     // refused here, before any operation is compiled or committed.
-    let methods = crate::mutation_batch::identity_metadata::admit_all(
+    let methods = medulla_server_api_knob_config::mutation_batch::identity_metadata::admit_all(
         methods,
-        &crate::mutation_batch::identity_metadata::MetadataCaller {
+        &medulla_server_api_knob_config::mutation_batch::identity_metadata::MetadataCaller {
             principal: ctx.principal,
             tenant: ctx.tenant,
         },

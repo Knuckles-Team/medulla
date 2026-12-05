@@ -6,7 +6,7 @@ This spec adds identity, scope and metadata types to the engine. Types marked ne
 
 ### Issuer trust entry
 
-- Fields: `issuer`, `jwks_source`, `audience`, `allowed_kind`, `overlap_until` (`MEDULLA-IDENTITY-R001`, `crates/medulla-server-api/src/oidc.rs`).
+- Fields: `issuer`, `jwks_source`, `audience`, `allowed_kind`, `overlap_until` (`MEDULLA-IDENTITY-R001`, `crates/medulla-server-api-knob-config/src/oidc.rs`).
 - Rule: an ordered list; an ambiguous or disallowed-kind match fails before dispatch.
 
 ### Identity mode record

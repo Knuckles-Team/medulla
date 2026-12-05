@@ -126,7 +126,7 @@ fn run_forecast(
             "p0 and the transition matrix come only from the pinned model".to_owned(),
         ));
     }
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let max_horizon = u32::try_from(knobs.finance_regime_forecast_max_horizon).unwrap_or(u32::MAX);
     let tolerance = knobs.finance_regime_forecast_sum_tolerance;
     medulla_numeric::evaluation::regime_forecast::validate_horizons(&request.horizons, max_horizon)
