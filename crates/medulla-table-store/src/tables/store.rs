@@ -4197,9 +4197,13 @@ fn put_hypertable_in(wtx: &SqlWrite<'_>, plan: &HypertablePlan) -> Result<(), St
             plan.time_column, plan.table
         )
     })?;
-    if !matches!(time_column.ty, ColumnType::Timestamp) {
+    // A hypertable partitions on a timestamp or on an integer time axis, as Timescale does.
+    if !matches!(
+        time_column.ty,
+        ColumnType::Timestamp | ColumnType::Int | ColumnType::BigInt
+    ) {
         return Err(format!(
-            "hypertable time column `{}.{}` must be a timestamp",
+            "hypertable time column `{}.{}` must be a timestamp or an integer",
             plan.table, plan.time_column
         ));
     }
@@ -7845,6 +7849,43 @@ mod tests {
                 col("value", ColumnType::Double, true),
             ],
         )
+    }
+
+    /// A hypertable's time axis is a timestamp or an integer, as in Timescale; any other
+    /// column type is refused.
+    // spec: MEDULLA-ENGINE-PARITY-R009.3
+    #[test]
+    fn hypertable_time_column_is_a_timestamp_or_an_integer() {
+        let (store, _p) = TableStore::open_temp().unwrap();
+        for (table, ty) in [
+            ("ht_ts", ColumnType::Timestamp),
+            ("ht_int", ColumnType::Int),
+            ("ht_big", ColumnType::BigInt),
+        ] {
+            let schema = TableSchema::new(
+                table,
+                vec![col("t", ty, false), col("v", ColumnType::Double, true)],
+            );
+            store.create_table(&schema, false).unwrap();
+            store
+                .put_hypertable(&HypertablePlan {
+                    table: table.to_string(),
+                    time_column: "t".to_string(),
+                })
+                .unwrap_or_else(|e| panic!("{table}: {e}"));
+        }
+        let text = TableSchema::new("ht_text", vec![col("t", ColumnType::Text, false)]);
+        store.create_table(&text, false).unwrap();
+        let refused = store
+            .put_hypertable(&HypertablePlan {
+                table: "ht_text".to_string(),
+                time_column: "t".to_string(),
+            })
+            .unwrap_err();
+        assert!(
+            refused.contains("must be a timestamp or an integer"),
+            "{refused}"
+        );
     }
 
     #[test]

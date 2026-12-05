@@ -4261,7 +4261,7 @@ async fn graph_table_read_by_a_non_owner_follows_the_graph_grant() {
     let graph = format!("{table}_g");
     for statement in [
         format!("CREATE TABLE {table} (customer_id BIGINT PRIMARY KEY, name TEXT)"),
-        format!("INSERT INTO {table} VALUES (1, 'Ada')"),
+        format!("INSERT INTO {table} (customer_id, name) VALUES (1, 'Ada')"),
         format!("CREATE PROPERTY GRAPH {graph} VERTEX TABLES ({table} KEY (customer_id))"),
     ] {
         administrator
