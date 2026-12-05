@@ -6,8 +6,8 @@ use std::sync::OnceLock;
 use medulla_catalog_types::connector_pack::result::PackWriteErrorCode;
 use medulla_catalog_types::graph_schema::GraphSchemaErrorCode;
 use medulla_decision_policy_types::solve::SolveErrorCode;
-use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_statistical_types::decision::DecisionErrorCode;
+use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_types::decision::harness_contrast::HarnessContrastErrorCode;
 use medulla_types::contract::{EngineErrorCode, ServerErrorCode, UqlCode};
 use medulla_work_types::orchestration::HarnessVocabularyErrorCode;
@@ -595,6 +595,14 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "SEMANTIC_SOURCE_REVISION_MALFORMED",
             "SEMANTIC_SOURCE_AUTHORITY_MISMATCH",
             "SEMANTIC_SOURCE_REVISION_STALE",
+            // MEDULLA-FEDERATED-QUERY-R756.1: the engine stage worker's refusals; it counts them
+            // and never returns them on the wire.
+            "SEMANTIC_WORKER_NO_EMBEDDER",
+            "SEMANTIC_WORKER_SOURCE_STALE",
+            "SEMANTIC_WORKER_LEASE_LOST",
+            "SEMANTIC_WORKER_STAGE_FAILED",
+            "SEMANTIC_WORKER_STAGE_TIMEOUT",
+            "SEMANTIC_WORKER_BACKPRESSURE",
         ],
     ),
     // MEDULLA-FEDERATED-QUERY-R039.2.5/R039.2.6: the served chunk encoding and

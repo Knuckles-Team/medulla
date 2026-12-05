@@ -1496,5 +1496,17 @@ closed_error_codes! {
         SemanticSourceAuthorityMismatch => "SEMANTIC_SOURCE_AUTHORITY_MISMATCH",
         /// An authoritative source page is older than the binding head.
         SemanticSourceRevisionStale => "SEMANTIC_SOURCE_REVISION_STALE",
+        /// MEDULLA-FEDERATED-QUERY-R756.1: the engine stage worker has no bound text embedder.
+        SemanticWorkerNoEmbedder => "SEMANTIC_WORKER_NO_EMBEDDER",
+        /// The source revision moved since the stage worker claimed its lease.
+        SemanticWorkerSourceStale => "SEMANTIC_WORKER_SOURCE_STALE",
+        /// The lease fence or epoch refused a stage worker completion.
+        SemanticWorkerLeaseLost => "SEMANTIC_WORKER_LEASE_LOST",
+        /// A stage builder or the embedder failed.
+        SemanticWorkerStageFailed => "SEMANTIC_WORKER_STAGE_FAILED",
+        /// A stage ran past `semantic_worker.stage_timeout_ms`.
+        SemanticWorkerStageTimeout => "SEMANTIC_WORKER_STAGE_TIMEOUT",
+        /// A cap deferred stage worker work.
+        SemanticWorkerBackpressure => "SEMANTIC_WORKER_BACKPRESSURE",
     }
 }

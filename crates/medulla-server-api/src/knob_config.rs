@@ -511,6 +511,16 @@ knobs! {
     memory_sync_max_revisions_per_doc: u64 = "memory_sync.max_revisions_per_doc", U64(64), [1, 4_096], "revisions", Tunable;
     /// Most bytes of memory snapshot content one tenant holds; a write over it is refused (MEDULLA-DURABLE-KERNEL-R085.7).
     memory_sync_capacity_bytes: u64 = "memory_sync.capacity_bytes", U64(1_073_741_824), [1_048_576, 1_099_511_627_776], "bytes", Tunable;
+    /// Whether the engine runs its own semantic index stage worker (MEDULLA-FEDERATED-QUERY-R756.1).
+    semantic_worker_enabled: bool = "semantic_worker.enabled", Bool(true), [false, true], "switch", Tunable;
+    /// Most bindings the semantic stage worker serves at once in one pass (MEDULLA-FEDERATED-QUERY-R756.1).
+    semantic_worker_concurrency: u64 = "semantic_worker.concurrency", U64(2), [1, 16], "bindings", Tunable;
+    /// Most stage leases one claim of the semantic stage worker asks for (MEDULLA-FEDERATED-QUERY-R756.1).
+    semantic_worker_batch_cap: u64 = "semantic_worker.batch_cap", U64(16), [1, 256], "leases", Tunable;
+    /// Milliseconds the semantic stage worker holds a claimed lease (MEDULLA-FEDERATED-QUERY-R756.1).
+    semantic_worker_lease_ms: u64 = "semantic_worker.lease_ms", U64(60_000), [1_000, 600_000], "ms", Tunable;
+    /// Milliseconds one semantic stage may run before the worker releases its lease (MEDULLA-FEDERATED-QUERY-R756.1).
+    semantic_worker_stage_timeout_ms: u64 = "semantic_worker.stage_timeout_ms", U64(120_000), [1_000, 3_600_000], "ms", Tunable;
     /// Most bytes one staged RDF chunk may hold (MEDULLA-FEDERATED-QUERY-R747.1).
     rdf_stage_chunk_max_bytes: u64 = "rdf_stage.chunk_max_bytes", U64(33_554_432), [1_024, 268_435_456], "bytes", Tunable;
     /// Most bytes one RDF stage may hold across its chunks (MEDULLA-FEDERATED-QUERY-R747.1).
@@ -1725,6 +1735,40 @@ mod tests {
         );
         let config = memory_sync_config();
         assert_eq!(config.validate(), Ok(()));
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R756.1
+    #[test]
+    fn semantic_worker_knobs_default_and_refuse_out_of_range() {
+        let none = |_: &str| None;
+        let loaded = load_knobs(&[], none).unwrap();
+        assert!(loaded.semantic_worker_enabled);
+        assert_eq!(loaded.semantic_worker_concurrency, 2);
+        assert_eq!(loaded.semantic_worker_batch_cap, 16);
+        assert_eq!(loaded.semantic_worker_lease_ms, 60_000);
+        assert_eq!(loaded.semantic_worker_stage_timeout_ms, 120_000);
+        for (name, unit, bad) in [
+            ("semantic_worker.concurrency", "bindings", "17"),
+            ("semantic_worker.batch_cap", "leases", "257"),
+            ("semantic_worker.lease_ms", "ms", "999"),
+            ("semantic_worker.stage_timeout_ms", "ms", "3600001"),
+        ] {
+            let spec = KNOB_TABLE
+                .iter()
+                .find(|spec| spec.name == name)
+                .unwrap_or_else(|| panic!("{name} is registered"));
+            assert_eq!(spec.unit, unit);
+            assert_eq!(spec.class, KnobClass::Tunable);
+            let refused = load_knobs(&[format!("{name}={bad}")], none)
+                .expect_err("an out-of-range value refuses boot");
+            assert_eq!(refused.knob, name);
+            assert!(
+                refused.to_string().contains("KNOB_OUT_OF_RANGE"),
+                "{name}: {refused}"
+            );
+        }
+        let off = load_knobs(&["semantic_worker.enabled=false".to_string()], none).unwrap();
+        assert!(!off.semantic_worker_enabled);
     }
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R038.2.2.3
