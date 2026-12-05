@@ -187,20 +187,31 @@ async fn foreign_column_read_is_owner_scoped_and_mapping_gated() {
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let state = multi_tenant_state().await;
     state.write().await.federation_allow = vec!["127.0.0.1:5432".to_string()];
-    register_in(
-        &state,
-        940,
-        OWNER_A,
-        medulla_query_types::wire::ForeignSourceSpec::Sql {
-            // Registration validates the destination; subsequent mapping refusals never dial it.
-            dsn: "postgres://127.0.0.1:5432/records".into(),
-            query: "SELECT id, name FROM records".into(),
-            id_field: "id".into(),
-            score_field: None,
-            columns: vec!["name".into()],
-        },
-    )
-    .await;
+    // Registration through the served method discovers the source's live catalog before it
+    // writes anything (MEDULLA-UNIFIED-DATA-PLANE-R038.2.1), and this destination has none, so
+    // the owner's entry is recorded in the catalog directly: the test judges the column read,
+    // which never dials the destination.
+    state
+        .read()
+        .await
+        .foreign_sources()
+        .register(
+            &carrier_as(OWNER_A),
+            "remote_docs".into(),
+            medulla_query_types::wire::ForeignSourceSpec::Sql {
+                dsn: "postgres://127.0.0.1:5432/records".into(),
+                query: "SELECT id, name FROM records".into(),
+                id_field: "id".into(),
+                score_field: None,
+                columns: vec!["name".into()],
+            },
+            serde_json::from_value(serde_json::json!({
+                "max_concurrent": 4, "max_rows": 1_000, "max_wall_ms": 10_000
+            }))
+            .expect("a source quota"),
+            None,
+        )
+        .expect("record the owner's source");
     let query = || Method::QueryForeignColumns {
         name: "remote_docs".into(),
         columns: vec!["hidden".into()],
@@ -436,7 +447,9 @@ async fn nl_query_foreign_leg_is_owner_scoped() {
             .as_deref()
             .expect("hidden-label refusal");
         assert!(detail.contains("NL_SCHEMA_UNKNOWN_LABEL"), "{detail}");
-        assert!(detail.contains("labels: none"), "{detail}");
+        // The one label the caller reads is the contract of its own registered source; the
+        // engine's local `Doc` schema is not among them.
+        assert!(detail.contains("(labels: MetadataContract)"), "{detail}");
     }
 }
 

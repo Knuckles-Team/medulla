@@ -394,6 +394,11 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
             "UNMAPPED_RELATIONSHIP",
         ],
     ),
+    // MEDULLA-UNIFIED-DATA-PLANE-R038.2.1: a registration whose source catalog cannot be read
+    // is refused before anything is recorded.
+    ("RegisterForeignSource", &["DISCOVERY_UNREACHABLE"]),
+    // MEDULLA-ENGINE-PARITY-R014.2: a feed key naming a plan view that is not defined.
+    ("CdcRead", &["MATVIEW_UNKNOWN"]),
     // MEDULLA-UNIFIED-DATA-PLANE-R038.5.1: an out-of-range search capability.
     ("RegisterForeignSource", &["SEARCH_CAPABILITY_INVALID"]),
     // MEDULLA-DURABLE-KERNEL-R876.4: the bounded neighborhood read's bound, cursor and visibility refusals.
