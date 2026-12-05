@@ -1462,3 +1462,45 @@ def test_medulla_server_api_knob_config_split_is_within_budget() -> None:
     assert "medulla-server-api-knob-config/tsdb" in origin_manifest["features"]["tsdb"]
     assert "medulla-server-api-knob-config/viz" in origin_manifest["features"]["viz"]
     assert "medulla-server-api-knob-config/wasm-udf" in origin_manifest["features"]["wasm-udf"]
+
+
+def test_medulla_h_graph_gateway_gateway_graph_split_is_within_budget() -> None:
+    """The medulla-h-graph-gateway split: moved partition in medulla-h-graph-gateway-gateway-graph (10673 lines incl. its lib.rs, within the 15,000-line budget); origin keeps 13619 lines, honestly recorded and not asserted. Hard cutover, no re-exports."""
+    new = REPO / "crates" / "medulla-h-graph-gateway-gateway-graph"
+    origin = REPO / "crates" / "medulla-h-graph-gateway"
+    new_lines = _rust_lines("medulla-h-graph-gateway-gateway-graph")
+    assert 0 < new_lines <= 15_000, f"medulla-h-graph-gateway-gateway-graph holds 10673 lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'name = "medulla-h-graph-gateway-gateway-graph"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-h-graph-gateway" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_h_graph_gateway::" not in source.read_text(), source
+    assert not (origin / "src" / "harness_admission.rs").exists(), "harness_admission"
+    assert (new / "src" / "harness_admission.rs").exists(), "harness_admission"
+    assert (origin / "src" / "graph_ops.rs").exists(), "graph_ops"
+    assert (new / "src" / "graph_ops.rs").exists(), "graph_ops"
+    assert (new / "src" / "lib.rs").exists()
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    new_lib = (new / "src" / "lib.rs").read_text()
+    assert "mod harness_admission;" not in origin_lib, "harness_admission"
+    assert "mod harness_admission;" in new_lib, "harness_admission"
+    assert "mod graph_ops;" in origin_lib, "graph_ops"
+    assert "mod graph_ops;" in new_lib, "graph_ops"
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-h-graph-gateway-gateway-graph" in origin_manifest["dependencies"]
+    assert "medulla-h-graph-gateway-gateway-graph/cypher" in origin_manifest["features"]["cypher"]
+    assert "medulla-h-graph-gateway-gateway-graph/decide" in origin_manifest["features"]["decide"]
+    assert "medulla-h-graph-gateway-gateway-graph/finance" in origin_manifest["features"]["finance"]
+    assert "medulla-h-graph-gateway-gateway-graph/graphlearn" in origin_manifest["features"]["graphlearn"]
+    assert "medulla-h-graph-gateway-gateway-graph/graphql" in origin_manifest["features"]["graphql"]
+    assert "medulla-h-graph-gateway-gateway-graph/ml-pipeline" in origin_manifest["features"]["ml-pipeline"]
+    assert "medulla-h-graph-gateway-gateway-graph/numeric" in origin_manifest["features"]["numeric"]
+    assert "medulla-h-graph-gateway-gateway-graph/owl" in origin_manifest["features"]["owl"]
+    assert "medulla-h-graph-gateway-gateway-graph/query" in origin_manifest["features"]["query"]
+    assert "medulla-h-graph-gateway-gateway-graph/rdf" in origin_manifest["features"]["rdf"]
+    assert "medulla-h-graph-gateway-gateway-graph/reasoning" in origin_manifest["features"]["reasoning"]
+    assert "medulla-h-graph-gateway-gateway-graph/redb" in origin_manifest["features"]["redb"]
+    assert "medulla-h-graph-gateway-gateway-graph/security" in origin_manifest["features"]["security"]
+    assert "medulla-h-graph-gateway-gateway-graph/shacl" in origin_manifest["features"]["shacl"]
+    assert "medulla-h-graph-gateway-gateway-graph/sparql" in origin_manifest["features"]["sparql"]

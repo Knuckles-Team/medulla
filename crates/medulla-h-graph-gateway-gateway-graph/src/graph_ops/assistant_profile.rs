@@ -289,7 +289,7 @@ pub async fn handle_put(
     let plan = MutationPlan::for_method(&write);
     let owned = write.clone();
     Some(
-        super::gateway::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
+        super::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
             medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
             match admitted {
                 Admitted::Profile(_, saved) => {

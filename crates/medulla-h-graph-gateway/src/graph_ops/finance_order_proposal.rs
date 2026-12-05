@@ -14,11 +14,11 @@
 use super::*;
 
 #[cfg(feature = "finance")]
-use super::finance_order_limit_check::{
+use medulla_h_graph_gateway_gateway_graph::graph_ops::finance_order_limit_check::{
     payload_sha256, reasons_of, verify_proposal, Refusal, TENANT_SCOPE_KEY,
 };
 #[cfg(feature = "finance")]
-use super::ops_context::GraphOpsContext;
+use medulla_h_graph_gateway_gateway_graph::graph_ops::ops_context::GraphOpsContext;
 #[cfg(feature = "finance")]
 use medulla_finance_market::market::digest;
 #[cfg(feature = "finance")]
@@ -394,7 +394,7 @@ fn check_gates(
 /// re-implemented here.
 #[cfg(feature = "finance")]
 fn check_approver(
-    pinned: &super::finance_order_limit_check::PinnedPolicy,
+    pinned: &medulla_h_graph_gateway_gateway_graph::graph_ops::finance_order_limit_check::PinnedPolicy,
     instrument_id: &str,
     approver: &str,
 ) -> Result<(), Refusal> {

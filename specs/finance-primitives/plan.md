@@ -49,8 +49,8 @@ crates/medulla-finance-market/src/market/                             existing: 
 crates/medulla-finance-quant/src/                                     existing: factor, leverage, execution kernels
 crates/medulla-h-compute/src/finance/, numeric.rs                     existing and new: stateless handlers
 crates/medulla-h-graph-gateway/src/graph_ops/finance_records.rs               new: record, factor and import handlers
-crates/medulla-h-graph-gateway/src/graph_ops/finance_accounting.rs            new: projection handler
-crates/medulla-h-graph-gateway/src/graph_ops/finance_alerts.rs                new: alert transaction handler
+crates/medulla-h-graph-gateway-gateway-graph/src/graph_ops/finance_accounting.rs            new: projection handler
+crates/medulla-h-graph-gateway-gateway-graph/src/graph_ops/finance_alerts.rs                new: alert transaction handler
 crates/medulla-h-graph-gateway/src/graph_ops/finance_order_proposal.rs        new: stage and promote
 crates/medulla-protocol-types/src/protocol/method/                    existing: Method variants
 crates/medulla-server-router/src/dispatch/router.rs                   existing: dispatch

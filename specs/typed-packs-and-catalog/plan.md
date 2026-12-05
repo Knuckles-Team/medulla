@@ -603,7 +603,7 @@ The plan source `Op::UsageScan { view }` (`crates/medulla-exec/src/exec/usage.rs
 
 ### Domain pack run (R097.700)
 
-Manifest, mapping and op types: `crates/medulla-catalog-types/src/domain_pack/manifest.rs`. Pure evaluator: `crates/medulla-core/src/domain_pack/mapping.rs`. Handler and gateway route: `crates/medulla-h-graph-gateway/src/graph_ops/domain_pack.rs`. Refusals `DOMAIN_PACK_INTEGRITY_MISMATCH`, `DOMAIN_PACK_INVALID`, `DOMAIN_PACK_CASE_FAILED`.
+Manifest, mapping and op types: `crates/medulla-catalog-types/src/domain_pack/manifest.rs`. Pure evaluator: `crates/medulla-core/src/domain_pack/mapping.rs`. Handler and gateway route: `crates/medulla-h-graph-gateway-gateway-graph/src/graph_ops/domain_pack.rs`. Refusals `DOMAIN_PACK_INTEGRITY_MISMATCH`, `DOMAIN_PACK_INVALID`, `DOMAIN_PACK_CASE_FAILED`.
 
 ## Phase 2: Task approach
 
