@@ -232,10 +232,16 @@ fn typed_analytical_result(
 ) -> Result<TypedJobResult, String> {
     let dataset = job.input_snapshot.dataset_ref.clone();
     let AnalyticalRows { columns, mut rows } = found;
+    // A result row cites its evidence and its source: the input snapshot the query read and
+    // the graph it read it from (MEDULLA-JOBS typed result rows).
+    let evidence = serde_json::json!([dataset.clone()]);
+    let source = serde_json::json!([job.input_snapshot.graph.clone()]);
     for row in &mut rows {
         for (name, _, _) in &columns {
             row.entry(name.clone()).or_insert(serde_json::Value::Null);
         }
+        row.insert("evidence_refs".to_string(), evidence.clone());
+        row.insert("source_refs".to_string(), source.clone());
     }
     let schema = [
         ("id", "string", false),

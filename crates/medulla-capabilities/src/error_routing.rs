@@ -2690,6 +2690,7 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     ),
     // MEDULLA-FEDERATED-QUERY-R731: an interactive query past its node budget.
     ("UnifiedQuery", &["QUERY_BUDGET_EXCEEDED"]),
+    ("TxnUnifiedQuery", &["QUERY_BUDGET_EXCEEDED"]),
     // MEDULLA-FEDERATED-QUERY-R734: the ORDER and SKIP stage refusals.
     ("Uql", &["UQL_SKIP_LIMIT"]),
     ("UnifiedQuery", &["UQL_SKIP_LIMIT"]),
