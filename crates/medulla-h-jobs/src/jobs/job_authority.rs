@@ -39,10 +39,15 @@ pub(super) enum JobAuthorityGate {
 }
 
 /// Re-check the claimed job's authority record (MEDULLA-IDENTITY-R761.1). A job that
-/// records no originator holds no authority to run under and ends failed; MEDULLA-PLACEMENT-
-/// R790.2 lands the `housekeeping` marker that exempts the engine's own housekeeping jobs.
+/// records no originator holds no authority to run under and ends failed — except a
+/// housekeeping job (MEDULLA-PLACEMENT-R790.2), which carries the marker instead of an
+/// originator and runs as the engine maintenance principal (MEDULLA-IDENTITY-R760.3): the
+/// dispatch executor mints that context.
 pub(super) async fn gate(state: &Arc<RwLock<ServerState>>, job: &AnalyticsJob) -> JobAuthorityGate {
     let Some(authority) = &job.policy.authority else {
+        if job.policy.housekeeping {
+            return JobAuthorityGate::Run;
+        }
         return JobAuthorityGate::Fail(ServerErrorCode::JobAuthorityRevoked.as_str());
     };
     let s = state.read().await;

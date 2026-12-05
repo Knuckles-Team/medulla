@@ -92,6 +92,7 @@ mod downtime_complete;
 mod downtime_worker;
 mod executor_analytical;
 mod executor_claim;
+mod executor_dispatch;
 mod executor_loop;
 mod executor_profile;
 #[cfg(feature = "program-optimization")]
@@ -316,6 +317,7 @@ use core::{
 use executor_analytical::*;
 #[cfg(feature = "jobs")]
 use executor_claim::*;
+use executor_dispatch::*;
 use executor_loop::*;
 use executor_profile::{check_profile_submit, execute_profile_claim, ProfileTarget};
 #[cfg(feature = "program-optimization")]
@@ -772,6 +774,10 @@ fn reads_graph_rows_server_side(kind: &JobKind) -> bool {
         // Submit reads no row. The worker reads rows only through the job actor's
         // row-level view (`executor_quality::ActorRows`).
         JobKind::AnalyticalQuery { .. } => false,
+        // The served Submit refuses this kind outright (MEDULLA-PLACEMENT-R790.2): only the
+        // engine's own actors enqueue it, and the runner dispatches the carried method under
+        // the job's own recorded authority. The submit handler reads no row.
+        JobKind::Dispatch { .. } => false,
     }
 }
 
@@ -981,6 +987,13 @@ pub fn govern_job_kind(
             submit_job_usage_cluster(authority, req_id, term_bindings)
         }
         JobKind::AnalyticalQuery { query, .. } => submit_job_analytical(authority, req_id, query),
+        // MEDULLA-PLACEMENT-R790.2: a dispatch job is engine-internal. The served Submit
+        // refuses it: only the engine's own actors enqueue one, under the originator record
+        // the enqueue path captures.
+        JobKind::Dispatch { .. } => Err(Box::new(Response::err(
+            req_id,
+            "INVALID_ARGUMENT: dispatch jobs are engine-internal and cannot be submitted",
+        ))),
         #[cfg(feature = "program-optimization")]
         JobKind::ProgramOptimize {
             request_msgpack, ..

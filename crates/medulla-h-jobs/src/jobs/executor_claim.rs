@@ -207,6 +207,26 @@ pub(super) async fn execute_claim(
                 )
                 .await;
             }
+            // MEDULLA-PLACEMENT-R790.2: the one job runner executes every background actor —
+            // a dispatch job's body is one engine-internal method, dispatched under the job's
+            // own recorded authority.
+            JobKind::Dispatch {
+                graph,
+                method_msgpack,
+            } => {
+                return execute_dispatch_claim(
+                    state,
+                    store,
+                    &claim.job,
+                    &worker_ref,
+                    epoch,
+                    DispatchTarget {
+                        graph,
+                        method_msgpack,
+                    },
+                )
+                .await;
+            }
             #[cfg(feature = "program-optimization")]
             JobKind::ProgramOptimize {
                 request_msgpack,

@@ -120,6 +120,11 @@ pub struct JobPolicy {
     /// (MEDULLA-PLACEMENT-R790.1). Absent only on a housekeeping job.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub authority: Option<JobAuthority>,
+    /// The housekeeping marker (MEDULLA-PLACEMENT-R790.2): a job that is the engine's own
+    /// housekeeping. It carries no originator record; the one job runner executes it as the
+    /// engine maintenance principal (MEDULLA-IDENTITY-R760.3).
+    #[serde(default)]
+    pub housekeeping: bool,
 }
 
 /// The authority a job runs under: its originator, tenant, the scope set the job needs and the

@@ -57,6 +57,9 @@ fn build_submit_policy(
             required_capabilities,
         },
         authority: job_authority,
+        // A served Submit is never housekeeping: housekeeping jobs are the engine's own,
+        // enqueued by their actor with the marker set (MEDULLA-PLACEMENT-R790.2/R790.3).
+        housekeeping: false,
     }
 }
 

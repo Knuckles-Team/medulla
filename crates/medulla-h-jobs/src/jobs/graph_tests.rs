@@ -243,6 +243,23 @@ mod mine_associate_submission_tests {
             _ => panic!("expected association job"),
         }
     }
+
+    // spec: MEDULLA-PLACEMENT-R790.2
+    #[test]
+    fn a_dispatch_kind_is_refused_by_the_served_submit_path() {
+        let response = govern(JobKind::Dispatch {
+            graph: "any-graph".into(),
+            method_msgpack: Vec::new(),
+        })
+        .expect_err("the served Submit refuses the engine-internal dispatch kind");
+        assert_eq!(response.id, 82);
+        assert_eq!(response.error.as_deref(), Some("INVALID_ARGUMENT"));
+        assert_eq!(
+            response.error_detail.as_deref(),
+            Some("dispatch jobs are engine-internal and cannot be submitted")
+        );
+        assert!(response.result.is_none());
+    }
 }
 
 // MEDULLA-DURABLE-KERNEL-R082.1: a submitted MineAssociate job completes on the
@@ -885,14 +902,15 @@ mod colocated_executor_tests {
         assert!(fail_attempt(&store, &job.job_id, "worker-ref", 1, secret_label, t2).is_err());
     }
 
-    /// A job submitted straight to the store with one authority record: the served Submit
-    /// path records exactly this shape (the submitter's opaque persistence id as the
-    /// originator). The job carries `max_attempts` attempts, so any retryable failure would
-    /// show.
+    /// A job submitted straight to the store with one authority record (or none, for a
+    /// housekeeping job): the served Submit path records exactly this shape (the submitter's
+    /// opaque persistence id as the originator). The job carries `max_attempts` attempts, so
+    /// any retryable failure would show.
     fn submitted_job(
         store: &medulla_jobs::store::JobStore,
         kind: JobKind,
         authority: Option<medulla_jobs::JobAuthority>,
+        housekeeping: bool,
         graph_ref: &str,
         max_attempts: u32,
     ) -> medulla_jobs::AnalyticsJob {
@@ -912,6 +930,7 @@ mod colocated_executor_tests {
                     actor,
                     purpose: "runner-authority".to_string(),
                     authority,
+                    housekeeping,
                     ..medulla_jobs::model::JobPolicy::default()
                 },
                 algo: medulla_jobs::model::AlgoVersion {
@@ -926,6 +945,22 @@ mod colocated_executor_tests {
                 backoff_ms: 1_000,
             })
             .unwrap()
+    }
+
+    /// One dispatch job's kind: a single engine-internal method writing `node_id`.
+    fn dispatch_kind(node_id: &str) -> JobKind {
+        let properties = rmp_serde::to_vec_named(&serde_json::json!({
+            "name": format!("dispatched:{node_id}")
+        }))
+        .unwrap();
+        JobKind::Dispatch {
+            graph: GRAPH.to_string(),
+            method_msgpack: rmp_serde::to_vec_named(&Method::AddNode {
+                node_id: node_id.to_string(),
+                properties_msgpack: properties,
+            })
+            .unwrap(),
+        }
     }
 
     /// The full colocated harness: a state with the graph resident and a persistence
@@ -987,6 +1022,7 @@ mod colocated_executor_tests {
                 scopes: vec!["work:submit".to_string()],
                 delegation: vec![],
             }),
+            false,
             &super::super::helpers::native_opaque_ref("graph", GRAPH),
             3,
         );
@@ -1052,6 +1088,7 @@ mod colocated_executor_tests {
                 scopes: vec!["work:submit".to_string()],
                 delegation: vec![],
             }),
+            false,
             "eg:graph:r761-1",
             3,
         );
@@ -1091,6 +1128,100 @@ mod colocated_executor_tests {
                 .unwrap()
                 .is_none(),
             "a revoked job is never claimed again"
+        );
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.2
+    #[tokio::test]
+    async fn a_job_runs_as_its_originator_and_a_housekeeping_job_as_the_maintenance_principal() {
+        use super::super::executor_claim::execute_claim;
+        use medulla_jobs::model::JobState;
+        use medulla_jobs::store::TenantJobQuota;
+
+        let (_dir, state, store) = harness_state_with_graph().await;
+        let graph_ref = super::super::helpers::native_opaque_ref("graph", GRAPH);
+
+        // The originator: a registered identity holding the one scope the method needs. The
+        // dispatch runs under the record and nothing else.
+        let dispatched_node = "dispatched-under-originator";
+        let originator_job = submitted_job(
+            &store,
+            dispatch_kind(dispatched_node),
+            Some(medulla_jobs::JobAuthority {
+                originator: ISSUER.to_string(),
+                tenant: TENANT.to_string(),
+                scopes: vec!["node:write".to_string()],
+                delegation: vec![],
+            }),
+            false,
+            &graph_ref,
+            3,
+        );
+        let claim = store
+            .claim_next(
+                "worker-ref",
+                &[],
+                super::super::helpers::unix_ms(),
+                60_000,
+                TenantJobQuota::default(),
+            )
+            .unwrap()
+            .expect("the originator job is claimed");
+        assert_eq!(claim.job.job_id, originator_job.job_id);
+        execute_claim(&state, &store, claim).await.unwrap();
+        let ended = store.get(&originator_job.job_id).unwrap();
+        assert!(
+            matches!(ended.state, JobState::Succeeded { .. }),
+            "the dispatch job succeeded under its recorded authority: {:?}",
+            ended.state
+        );
+        // The dispatched method ran under the originator's authority: its write landed.
+        let s = state.read().await;
+        let entry = s.registry.get(GRAPH).expect("the graph is resident");
+        assert!(
+            entry.core.get_node_properties(dispatched_node).is_some(),
+            "the dispatched method wrote the node under the originator's authority"
+        );
+        drop(s);
+
+        // The housekeeping job: no originator record, the marker instead. It runs as the
+        // engine maintenance principal (MEDULLA-IDENTITY-R760.3) — which holds no scopes
+        // until the R790.3 grant catalogue lands, so its dispatch refuses fail-closed and
+        // the attempt ends under the runner's execution code, never as an identity verdict.
+        let housekeeping_node = "housekeeping-node";
+        let housekeeping_job = submitted_job(
+            &store,
+            dispatch_kind(housekeeping_node),
+            None,
+            true,
+            &graph_ref,
+            1,
+        );
+        let claim = store
+            .claim_next(
+                "worker-ref",
+                &[],
+                super::super::helpers::unix_ms(),
+                60_000,
+                TenantJobQuota::default(),
+            )
+            .unwrap()
+            .expect("the housekeeping job is claimed");
+        assert_eq!(claim.job.job_id, housekeeping_job.job_id);
+        execute_claim(&state, &store, claim).await.unwrap();
+        let ended = store.get(&housekeeping_job.job_id).unwrap();
+        let JobState::Failed { reason, .. } = &ended.state else {
+            panic!(
+                "the housekeeping job ends failed under the runner's execution code: {:?}",
+                ended.state
+            );
+        };
+        assert_eq!(reason, "worker_execution_failed");
+        let s = state.read().await;
+        let entry = s.registry.get(GRAPH).expect("the graph is resident");
+        assert!(
+            entry.core.get_node_properties(housekeeping_node).is_none(),
+            "the maintenance principal's refused dispatch wrote nothing"
         );
     }
 }
