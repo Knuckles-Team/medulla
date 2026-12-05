@@ -731,3 +731,73 @@ def test_server_served_tests_observability_split_is_within_budget() -> None:
         "mod ingest_materialize_service_level_tests;",
     ]:
         assert mod in new_host, mod
+
+
+# spec: MEDULLA-CONTRACT-R076.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R076.3")
+def test_h_decide_served_tests_part_split_is_within_budget() -> None:
+    """The 32 served-decide test partitions moved out of medulla-h-decide-served-tests
+    into the new sibling crate medulla-h-decide-served-tests-part (same handlers layer;
+    no re-exports). The new crate is within the 15,000-line budget; the origin stays
+    over cap honestly (the 30 stay-side partitions plus the 100-line host): the plan's
+    absolute 11,511-line cut is not expressible as one clean cut (host split + fresh
+    lib.rs, 0 upward refs, no external dependents), so only the served-decide test
+    modules move."""
+    new = REPO / "crates" / "medulla-h-decide-served-tests-part"
+    upper = REPO / "crates" / "medulla-h-decide-served-tests"
+    new_lines = _rust_lines("medulla-h-decide-served-tests-part")
+    assert 0 < new_lines <= 15_000, f"medulla-h-decide-served-tests-part holds {new_lines} lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'medulla-h-decide-served-tests-part"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-h-decide-served-tests" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_h_decide_served_tests::" not in source.read_text(), source
+    moved = [
+        "placement_plan_tests.rs", "playbook_triage_tests.rs", "policy_activation_tests.rs",
+        "pretool_risk_tests.rs", "probe_selection_tests.rs", "probe_verdict_tests.rs",
+        "process_decision_tests.rs", "process_remediation_tests.rs", "reasoning_paradigm_tests.rs",
+        "recursion_mode_tests.rs", "reputation_tests.rs", "resolve_conflict_tests.rs",
+        "retention_tests.rs", "retrieval_adoption_tests.rs", "retrieval_eval_tests.rs",
+        "revert_family_tests.rs", "reward_decomposition_tests.rs", "route_tests.rs",
+        "run_adjustment_tests.rs", "run_observation_tests.rs", "scale_intent_tests.rs",
+        "serving_technique_tests.rs", "skill_evolution_tests.rs", "skill_telemetry_tests.rs",
+        "skill_workflow_tests.rs", "step_verification_tests.rs", "temporal_basis_tests.rs",
+        "tool_action_admission_tests.rs", "topology_tests.rs", "trajectory_ladder_tests.rs",
+        "usage_guidance_tests.rs", "writeback_queue_tests.rs",
+    ]
+    for source in moved:
+        assert not (upper / "src" / "decide" / "stat_tests" / source).exists(), source
+        assert (new / "src" / "decide" / "stat_tests" / source).exists(), source
+    assert (new / "src" / "decide" / "stat_tests.rs").exists()
+    assert (new / "src" / "lib.rs").exists()
+    host = (upper / "src" / "decide" / "stat_tests.rs").read_text()
+    for name in [
+        "mod placement_plan_tests;", "mod playbook_triage_tests;", "mod policy_activation_tests;",
+        "mod pretool_risk_tests;", "mod probe_selection_tests;", "mod probe_verdict_tests;",
+        "mod process_decision_tests;", "mod process_remediation_tests;", "mod reasoning_paradigm_tests;",
+        "mod recursion_mode_tests;", "mod reputation_tests;", "mod resolve_conflict_tests;",
+        "mod retention_tests;", "mod retrieval_adoption_tests;", "mod retrieval_eval_tests;",
+        "mod revert_family_tests;", "mod reward_decomposition_tests;", "mod route_tests;",
+        "mod run_adjustment_tests;", "mod run_observation_tests;", "mod scale_intent_tests;",
+        "mod serving_technique_tests;", "mod skill_evolution_tests;", "mod skill_telemetry_tests;",
+        "mod skill_workflow_tests;", "mod step_verification_tests;", "mod temporal_basis_tests;",
+        "mod tool_action_admission_tests;", "mod topology_tests;", "mod trajectory_ladder_tests;",
+        "mod usage_guidance_tests;", "mod writeback_queue_tests;",
+    ]:
+        assert name not in host, name
+    new_host = (new / "src" / "decide" / "stat_tests.rs").read_text()
+    for name in [
+        "mod placement_plan_tests;", "mod playbook_triage_tests;", "mod policy_activation_tests;",
+        "mod pretool_risk_tests;", "mod probe_selection_tests;", "mod probe_verdict_tests;",
+        "mod process_decision_tests;", "mod process_remediation_tests;", "mod reasoning_paradigm_tests;",
+        "mod recursion_mode_tests;", "mod reputation_tests;", "mod resolve_conflict_tests;",
+        "mod retention_tests;", "mod retrieval_adoption_tests;", "mod retrieval_eval_tests;",
+        "mod revert_family_tests;", "mod reward_decomposition_tests;", "mod route_tests;",
+        "mod run_adjustment_tests;", "mod run_observation_tests;", "mod scale_intent_tests;",
+        "mod serving_technique_tests;", "mod skill_evolution_tests;", "mod skill_telemetry_tests;",
+        "mod skill_workflow_tests;", "mod step_verification_tests;", "mod temporal_basis_tests;",
+        "mod tool_action_admission_tests;", "mod topology_tests;", "mod trajectory_ladder_tests;",
+        "mod usage_guidance_tests;", "mod writeback_queue_tests;",
+    ]:
+        assert name in new_host, name

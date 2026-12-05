@@ -473,6 +473,7 @@ units = [
   "medulla-h-decide-learning",
   "medulla-h-decide-runlog",
   "medulla-h-decide-served-tests",
+  "medulla-h-decide-served-tests-part",
   "medulla-h-decide-stat-tests",
   "medulla-h-graph",
   "medulla-h-graph-gateway",
