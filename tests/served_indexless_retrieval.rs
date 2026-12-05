@@ -104,7 +104,7 @@ fn foreign_document() -> serde_json::Value {
     serde_json::json!({
         "type": "Document",
         "text": "another tenant's text",
-        "_tenant": "tenant-other",
+        "tenant": "tenant-other",
     })
 }
 
