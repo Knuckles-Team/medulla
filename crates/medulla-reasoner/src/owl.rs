@@ -54,6 +54,7 @@
 //! native crate entering the tree.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
 use oxrdf::{BlankNode, NamedNode, NamedOrBlankNode, Term, Triple};
 
@@ -2360,19 +2361,51 @@ fn ontology_triples_from_view(view: &medulla_graph_core::graph::GraphView) -> Ve
     for (source_id, document) in view.schema_sources.ontologies() {
         let document_digest =
             medulla_types::contract::Digest256::sha256(document.as_bytes()).to_hex();
-        if !seen_documents.insert(document_digest) {
+        if !seen_documents.insert(document_digest.clone()) {
             continue;
         }
         let scope = medulla_types::contract::Digest256::sha256(source_id.as_bytes()).to_hex();
-        let triples = medulla_rdf::mapping::parse_turtle(document)
-            .expect("installed graph schema ontology was validated before publication");
-        out.extend(triples.into_iter().map(|triple| {
+        let triples = parsed_ontology_document(&document_digest, document);
+        out.extend(triples.iter().cloned().map(|triple| {
             scope_schema_blank_nodes(triple, &scope[..16])
                 .expect("validated schema blank nodes remain valid after deterministic scoping")
         }));
     }
     out
 }
+
+/// The triples of one installed ontology document, parsed once per process.
+///
+/// The core ontology is immutable for a build and every reasoning call over a graph
+/// merges all of it, so parsing it afresh made each call pay for the whole corpus. The
+/// cache is keyed by the document's digest, so an installed document that changes is a
+/// new entry; it is cleared when it outgrows [`PARSED_DOCUMENT_LIMIT`].
+fn parsed_ontology_document(digest: &str, document: &str) -> Arc<Vec<Triple>> {
+    use std::sync::{Mutex, OnceLock};
+    static PARSED: OnceLock<Mutex<HashMap<String, Arc<Vec<Triple>>>>> = OnceLock::new();
+    let cache = PARSED.get_or_init(Mutex::default);
+    // A poisoned lock leaves the cache alone: it only saves a parse.
+    let cache = cache.lock().ok();
+    if let Some(hit) = cache.as_ref().and_then(|cache| cache.get(digest)) {
+        return Arc::clone(hit);
+    }
+    // Parse outside the lock so a long parse never blocks another caller's lookup.
+    drop(cache);
+    let parsed = Arc::new(
+        medulla_rdf::mapping::parse_turtle(document)
+            .expect("installed graph schema ontology was validated before publication"),
+    );
+    if let Ok(mut cache) = PARSED.get_or_init(Mutex::default).lock() {
+        if cache.len() >= PARSED_DOCUMENT_LIMIT {
+            cache.clear();
+        }
+        cache.insert(digest.to_string(), Arc::clone(&parsed));
+    }
+    parsed
+}
+
+/// How many distinct parsed ontology documents the process keeps.
+const PARSED_DOCUMENT_LIMIT: usize = 256;
 
 fn scope_schema_blank_nodes(triple: Triple, scope: &str) -> Result<Triple, String> {
     let scoped = |node: BlankNode| {
