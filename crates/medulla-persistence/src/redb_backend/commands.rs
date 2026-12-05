@@ -49,6 +49,10 @@ pub struct MutationBatchPayload {
     /// preserving) method itself. See `redb_store::commit_mutation_batch_inner`'s
     /// doc comment.
     pub(crate) audited: bool,
+    /// The batch is already bound to this store (an archived record replayed on restore):
+    /// the writer proves the binding and skips the caller-binding step. Only the compact
+    /// commit reads it.
+    pub(crate) pre_bound: bool,
 }
 
 /// One writer command for a cross-modal universal batch. It carries the coordinator

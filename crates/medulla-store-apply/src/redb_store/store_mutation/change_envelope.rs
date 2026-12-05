@@ -71,6 +71,7 @@ pub fn commit_change_envelope_with_budget(
             },
             crossmodal: None,
             result_msgpack: None,
+            pre_bound: false,
         },
         crypto,
         #[cfg(feature = "security")]

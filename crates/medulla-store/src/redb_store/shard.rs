@@ -504,6 +504,33 @@ impl Shard {
         )
     }
 
+    /// Prove that `batch` is already bound to THIS store: its identity is the
+    /// shard scope identity of `graph` and its serving principal is the
+    /// store's own. This is the whole admission precondition of a pre-bound
+    /// batch (a Raft top-up parent, an archived record replayed on restore):
+    /// the caller-binding step is skipped because the batch crossed it once,
+    /// and a batch bound to any other store, tenant or principal is refused
+    /// here rather than rebound (MEDULLA-ENGINE-PARITY-R016.2).
+    pub fn ensure_batch_bound(
+        &self,
+        graph: &str,
+        handle: &ShardHandle,
+        batch: &MutationBatch,
+    ) -> Result<(), String> {
+        if batch.identity != graph_scope_identity(graph)? {
+            return Err(
+                "BATCH_NOT_BOUND_TO_STORE: the batch identity is not this store's shard scope identity"
+                    .to_string(),
+            );
+        }
+        if batch.serving_principal() != handle.principal() {
+            return Err(
+                "BATCH_NOT_BOUND_TO_STORE: the batch serving principal is not this store's".to_string(),
+            );
+        }
+        batch.validate()
+    }
+
     /// Admit the exact leader-sealed EH-557 replacement parent. Unlike a
     /// caller batch, this reserved maintenance parent is already bound to the
     /// graph shard scope; the private kernel gate refuses it from ordinary
@@ -517,8 +544,7 @@ impl Shard {
         op_id: &'a str,
     ) -> Result<(AdmittedGroup<'a, GraphShardOwner>, Vec<MutationBatch>), String> {
         if !batch.is_repository_enrichment_top_up()
-            || batch.identity != graph_scope_identity(graph)?
-            || batch.serving_principal() != handle.principal()
+            || self.ensure_batch_bound(graph, handle, batch).is_err()
         {
             return Err("CONFLICT: repository enrichment replacement parent is unbound".into());
         }

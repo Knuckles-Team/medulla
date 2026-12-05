@@ -3,9 +3,12 @@
 //! [`crate::backup::restore_bundle`] restores a bundle verbatim; when the
 //! archive is configured the offline restore then calls [`replay_archive`] to
 //! apply the archived batch records past the bundle, up to a [`ReplayTarget`].
-//! Every record goes through the live commit path
-//! ([`PersistenceBackend::commit_mutation_batch`]), so admission and
-//! idempotency run as they do for a served write. [`archive_bounds`] certifies
+//! Every record goes through the live commit chokepoint
+//! ([`RedbBackend::commit_bound_mutation_batch`]), so version expectations,
+//! fences, idempotency and publish run as they do for a served write. Only the
+//! caller-binding step is skipped: a stored record is already bound to the
+//! shard scope, and the store refuses a record whose bound identity is not its
+//! own. [`archive_bounds`] certifies
 //! what the archive can replay to, and the target is checked against it before
 //! any destination effect.
 
@@ -13,6 +16,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use medulla_mutation_types::mutation_scope::MutationScope;
+use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_storage::object::archive::{ArchiveRefusal as ObjectRefusal, ObjectArchive};
 use medulla_storage::{
@@ -155,8 +159,8 @@ pub async fn archive_bounds(
 }
 
 /// Apply the archived records of every scope, in order, to the restored
-/// directory `persist_dir` up to `target`. Records already inside the restored
-/// ledger are skipped, a scope stops at its first record past the target, and
+/// directory `persist_dir` up to `target`. Records the restored ledger already holds
+/// (by batch id) are skipped, a scope stops at its first record past the target, and
 /// each kept record is committed through the live commit path.
 pub async fn replay_archive(
     persist_dir: &Path,
@@ -184,6 +188,14 @@ pub async fn replay_archive(
             .map_err(|refusal| archive_failure(&refusal))?;
         entries.sort_by_key(|entry| entry.first);
         let restored_end = restored.get(&scope).copied();
+        // The restore's shard migration grafts each scope into its new file and the graft
+        // appends one marker record to the scope, so the restored scope's sequence and version
+        // run `offset` ahead of the archive's. The offset is the restored end minus the
+        // archive sequence of the last record the restored ledger already holds; every
+        // version expectation of a replayed record moves by it, so each expectation still
+        // proves "this record follows the one before it" and a gap or a duplicate still
+        // refuses `STALE_VERSION`.
+        let mut last_present = 0u64;
         let mut finished = false;
         for entry in entries {
             if finished {
@@ -204,7 +216,24 @@ pub async fn replay_archive(
                 let Some(seq) = record.committed_version.target() else {
                     continue;
                 };
-                if restored_end.is_some_and(|end| seq < end) {
+                let MutationScope::Graph { graph } = record.identity.scope() else {
+                    return Err(unavailable(format!(
+                        "{scope}/{seq}: the scope kind has no owner-store replay path"
+                    )));
+                };
+                // A record the restored ledger holds (by batch id) is inside the bundle. Only
+                // records at or below the restored end can be held, so the later ones are not
+                // looked up.
+                if restored_end.is_some_and(|end| seq <= end)
+                    && PersistenceBackend::read_mutation_batch(
+                        &backend,
+                        graph.as_str(),
+                        &record.batch.batch_id,
+                    )
+                    .await?
+                    .is_some()
+                {
+                    last_present = seq;
                     continue;
                 }
                 let past = match (target, target_ms) {
@@ -216,15 +245,19 @@ pub async fn replay_archive(
                     finished = true;
                     break;
                 }
-                let MutationScope::Graph { graph } = record.identity.scope() else {
-                    return Err(unavailable(format!(
-                        "{scope}/{seq}: the scope kind has no owner-store replay path"
-                    )));
+                let offset = restored_end.map_or(0, |end| end.saturating_sub(last_present));
+                let mut batch = record.batch.clone();
+                batch.version_expectation = match batch.version_expectation {
+                    VersionExpectation::Graph(version) => VersionExpectation::Graph(version + offset),
+                    VersionExpectation::Native(version) => {
+                        VersionExpectation::Native(version + offset)
+                    }
+                    VersionExpectation::Unversioned => VersionExpectation::Unversioned,
                 };
                 let commit = backend
-                    .commit_mutation_batch(
+                    .commit_bound_mutation_batch(
                         graph.as_str(),
-                        &record.batch,
+                        &batch,
                         record.result_msgpack.as_deref(),
                         record.committed_at_ms,
                     )

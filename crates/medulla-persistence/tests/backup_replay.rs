@@ -5,6 +5,7 @@
 use medulla_persistence::backup::restore_bundle;
 use medulla_persistence::backup_replay::{archive_bounds, replay_archive};
 use medulla_persistence::redb_backend::RedbBackend;
+use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_storage::{ledger_scope_key, replay_to, ArchivePolicy, ArchiveRefusal, ReplayTarget};
 
@@ -12,7 +13,17 @@ use medulla_storage::{ledger_scope_key, replay_to, ArchivePolicy, ArchiveRefusal
 mod replay_archive;
 use crate::replay_fixture;
 use replay_archive::{archive, bundle_of, TENANT};
-use replay_fixture::{commit_range, identity, GRAPH};
+use replay_fixture::{batch, commit_range, GRAPH};
+
+/// The scope key the store committed the fixture batches under: the store binds the identity a
+/// batch commits to, so the key is read from the stored record rather than rebuilt from the batch.
+async fn stored_scope(backend: &RedbBackend) -> String {
+    let record = PersistenceBackend::read_mutation_batch(backend, GRAPH, "b0")
+        .await
+        .unwrap()
+        .expect("the first batch is stored");
+    ledger_scope_key(&record.identity)
+}
 
 // spec: MEDULLA-ENGINE-PARITY-R016.2
 #[tokio::test(flavor = "multi_thread")]
@@ -22,13 +33,13 @@ async fn replay_applies_segments_to_the_target_and_refuses_past_the_end() {
     let source_dir = root.path().join("source");
     let bundle = root.path().join("bundle");
     let archive = archive();
-    let scope = ledger_scope_key(&identity());
 
     // 10 batches inside the bundle, 20 further batches only in the archive.
     let source = RedbBackend::open(source_dir.to_string_lossy().into_owned(), 64).unwrap();
     commit_range(&source, 0..10).await;
     bundle_of(&source, &bundle);
     commit_range(&source, 10..30).await;
+    let scope = stored_scope(&source).await;
     let policy = ArchivePolicy {
         segment_bytes: 4 * 1024,
         retain_s: 3_600,
@@ -38,6 +49,8 @@ async fn replay_applies_segments_to_the_target_and_refuses_past_the_end() {
         .archive_pass(&archive, TENANT, &policy)
         .await
         .unwrap();
+    // Every commit is drained with one record of the shard's control scope; the archive holds
+    // the data scope's records only.
     assert_eq!(pass.records_archived, 30);
     drop(source);
 
@@ -83,10 +96,63 @@ async fn replay_applies_segments_to_the_target_and_refuses_past_the_end() {
                 .unwrap();
         assert!(record.is_none(), "batch b{index} is past the target");
     }
+    // The restore's shard migration appends one graft marker to the scope, so the restored
+    // ledger runs one sequence ahead of the archive: the 15 replayed batches end at 16.
     assert_eq!(
         reopened.last_committed_sequences().unwrap().get(&scope),
-        Some(&15)
+        Some(&16)
     );
+
+    // The restored engine is a working one: it accepts the next commit of the scope, written
+    // against the restored scope's own version, whose control-scope drain record is written
+    // afresh by the shard itself.
+    let mut next_batch = batch(15);
+    next_batch.version_expectation = VersionExpectation::Graph(16);
+    PersistenceBackend::commit_mutation_batch(&reopened, GRAPH, &next_batch, None, 2_000)
+        .await
+        .expect("the restored store commits the next batch");
+    let next = PersistenceBackend::read_mutation_batch(&reopened, GRAPH, "b15")
+        .await
+        .unwrap();
+    assert!(next.is_some(), "the restored store holds the next batch");
+    assert_eq!(
+        reopened.last_committed_sequences().unwrap().get(&scope),
+        Some(&17)
+    );
+}
+
+// spec: MEDULLA-ENGINE-PARITY-R016.2
+#[tokio::test(flavor = "multi_thread")]
+async fn replay_refuses_a_batch_not_bound_to_the_store_being_restored() {
+    let _env = medulla_kernel::crypto::acquire_test_env_read_lock().await;
+    let root = tempfile::tempdir().unwrap();
+    let store =
+        RedbBackend::open(root.path().join("store").to_string_lossy().into_owned(), 64).unwrap();
+    commit_range(&store, 0..1).await;
+    let stored = PersistenceBackend::read_mutation_batch(&store, GRAPH, "b0")
+        .await
+        .unwrap()
+        .expect("the first batch is stored");
+
+    // A caller batch carries the caller's tenant, not the shard identity: replay never binds it.
+    let caller = store
+        .commit_bound_mutation_batch(GRAPH, &batch(1), None, 2_000)
+        .await
+        .unwrap_err();
+    assert!(caller.contains("BATCH_NOT_BOUND_TO_STORE"), "{caller}");
+
+    // A batch bound to another graph's shard scope is refused, never rebound to this one.
+    let other = store
+        .commit_bound_mutation_batch("another-graph", &stored.batch, None, 2_000)
+        .await
+        .unwrap_err();
+    assert!(other.contains("BATCH_NOT_BOUND_TO_STORE"), "{other}");
+
+    // The refusals wrote nothing: the scope is still at its first commit.
+    assert!(PersistenceBackend::read_mutation_batch(&store, GRAPH, "b1")
+        .await
+        .unwrap()
+        .is_none());
 }
 
 // spec: MEDULLA-ENGINE-PARITY-R016.3
@@ -98,11 +164,11 @@ async fn restore_drill_has_no_lost_sequences() {
     let source_dir = root.path().join("source");
     let bundle = root.path().join("bundle");
     let archive = archive();
-    let scope = ledger_scope_key(&identity());
 
     let source = RedbBackend::open(source_dir.to_string_lossy().into_owned(), 1024).unwrap();
     bundle_of(&source, &bundle);
     commit_range(&source, 0..100_000).await;
+    let scope = stored_scope(&source).await;
     let policy = ArchivePolicy {
         segment_bytes: 64 * 1024 * 1024,
         retain_s: 3_600,

@@ -65,6 +65,7 @@ macro_rules! persistence_mutations {
                     // No authoritative_state -> audit is gated per-operation from the
                     // (identity-preserving) method itself downstream; this flag is inert.
                     audited: true,
+                    pre_bound: false,
                 }),
                 done,
             };
@@ -99,6 +100,7 @@ macro_rules! persistence_mutations {
                     committed_at_ms,
                     write_count: current_write_count(graph_fname),
                     audited,
+                    pre_bound: false,
                 }),
                 done,
             };
@@ -133,6 +135,7 @@ macro_rules! persistence_mutations {
                     committed_at_ms,
                     write_count: current_write_count(graph_fname),
                     audited,
+                    pre_bound: false,
                 }),
                 done,
             };

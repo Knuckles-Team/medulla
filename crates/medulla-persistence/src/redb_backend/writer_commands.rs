@@ -379,6 +379,7 @@ macro_rules! writer_command_arms {
                 committed_at_ms,
                 write_count,
                 audited,
+                pre_bound,
             } = *payload;
             // Preserve command ordering and make the batch its own indivisible
             // commit point.  Pending best-effort/grouped writes land first; none
@@ -418,7 +419,7 @@ macro_rules! writer_command_arms {
                     &mut pending.audit_tail,
                 )
             } else {
-                commit_mutation_batch(shard, medulla_store_apply::redb_store::store_mutation::CompactCommitInput { graph_fname: &graph, batch: &batch, result_msgpack: result_msgpack.as_deref(), committed_at_ms, write_count: write_count.as_ref() }, crypto, #[cfg(feature = "security")]
+                commit_mutation_batch(shard, medulla_store_apply::redb_store::store_mutation::CompactCommitInput { graph_fname: &graph, batch: &batch, result_msgpack: result_msgpack.as_deref(), committed_at_ms, write_count: write_count.as_ref(), pre_bound }, crypto, #[cfg(feature = "security")]
                     &mut pending.audit_tail)
             };
             let _ = done.send(res);

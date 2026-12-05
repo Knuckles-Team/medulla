@@ -545,6 +545,7 @@ fn commit_with_result(
             result_msgpack: Some(result),
             committed_at_ms: 101,
             write_count: None,
+            pre_bound: false,
         },
         DurableCrypto::none(),
         #[cfg(feature = "security")]
@@ -3689,6 +3690,7 @@ fn failed_row_delta_commit_does_not_publish_schema_sources() {
             },
             crossmodal: None,
             result_msgpack: None,
+            pre_bound: false,
         },
         DurableCrypto::none(),
         #[cfg(feature = "security")]
