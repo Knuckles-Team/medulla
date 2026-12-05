@@ -340,7 +340,8 @@ async fn preflight_import(
         &request.index.connector,
         medulla_persistence_records::connector_pack::undecodable::UndecodableRows::Replace,
     )?;
-    authorize_importer(&store, verified, &request.index.connector)?;
+    let importers = state.read().await.connector_pack_importers.clone();
+    authorize_importer(&store, verified, &request.index.connector, &importers)?;
     if let Some(result) = replay_or_unchanged(request, &status)? {
         return Ok(Preflight::Unchanged(result));
     }
@@ -533,11 +534,12 @@ fn authorize_importer(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     verified: &VerifiedRequestContext,
     connector: &medulla_types::contract::ResourceId,
+    bootstrap_importers: &str,
 ) -> Result<(), String> {
     let principal = verified.principal_persistence_id();
     let configured = store
         .connector_pack_importer(verified.tenant(), connector)?
-        .or_else(|| bootstrap_importer(connector.as_str()));
+        .or_else(|| bootstrap_importer(connector.as_str(), bootstrap_importers));
     match configured {
         Some(importer) if importer == principal => Ok(()),
         _ => Err("IMPORTER_MISMATCH: connector is not bound to this principal".to_string()),
@@ -545,8 +547,7 @@ fn authorize_importer(
 }
 
 #[cfg(feature = "redb")]
-fn bootstrap_importer(connector: &str) -> Option<String> {
-    let configured = std::env::var("MEDULLA_CONNECTOR_PACK_IMPORTERS").ok()?;
+fn bootstrap_importer(connector: &str, configured: &str) -> Option<String> {
     let mut fallback = None;
     for entry in configured.split(',') {
         let (name, principal) = entry.trim().split_once('=')?;

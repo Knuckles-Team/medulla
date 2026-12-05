@@ -148,8 +148,23 @@ pub fn query_opensearch(
     query_dsl: &Value,
     bearer: Option<&str>,
 ) -> Result<Vec<FedRow>, String> {
-    let base = std::env::var(OPENSEARCH_URL_ENV)
-        .map_err(|_| format!("{OPENSEARCH_URL_ENV} is not set"))?;
+    query_opensearch_at(
+        std::env::var(OPENSEARCH_URL_ENV).ok().as_deref(),
+        index,
+        query_dsl,
+        bearer,
+    )
+}
+
+/// [`query_opensearch`] against an already-resolved base URL (`None` = not configured), so a
+/// test supplies the endpoint instead of mutating the process environment.
+pub fn query_opensearch_at(
+    base_url: Option<&str>,
+    index: &str,
+    query_dsl: &Value,
+    bearer: Option<&str>,
+) -> Result<Vec<FedRow>, String> {
+    let base = base_url.ok_or_else(|| format!("{OPENSEARCH_URL_ENV} is not set"))?;
     let base = base.trim().trim_end_matches('/');
     if base.is_empty() {
         return Err(format!("{OPENSEARCH_URL_ENV} is empty"));
@@ -288,26 +303,9 @@ pub async fn run_federated_with_opensearch(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_kernel::lock_recovery::LockRecovery;
     use medulla_kernel::test_rendezvous::join_bounded;
     use std::io::Write;
     use std::net::TcpListener;
-    use std::sync::Mutex;
-
-    /// GOC-70 rule 2 (`AGENTS.md`): every test below that reads or mutates the
-    /// process-global [`OPENSEARCH_URL_ENV`] holds this lock for its ENTIRE body, so
-    /// `cargo test`'s multi-threaded-in-one-process execution can never interleave two
-    /// tests' `set_var`/`remove_var` calls on the SAME var. No other module in this
-    /// crate touches `OPENSEARCH_URL_ENV` (verified: it is declared and read only in
-    /// this file), so a lock local to this test module — rather than the crate-wide
-    /// `crypto::TEST_ENV_LOCK` — is the correct, minimal scope.
-    static ENV_LOCK: Mutex<()> = Mutex::new(());
-
-    /// Acquire [`ENV_LOCK`], recovering from a poison (a prior test panicking while
-    /// holding it must not permanently wedge every later test).
-    fn lock_env() -> std::sync::MutexGuard<'static, ()> {
-        ENV_LOCK.lock_recovering("opensearch URL env lock")
-    }
 
     // ── DSL subset validation ───────────────────────────────────────────
 
@@ -407,12 +405,8 @@ mod tests {
 
     #[test]
     fn ca14_query_opensearch_errs_when_url_unset() {
-        let _guard = lock_env();
-        // SAFETY: single-threaded env mutation guarded by not running in parallel with
-        // another test that sets/reads the SAME var — this var is private to this test
-        // module (no other test file touches OPENSEARCH_URL_ENV).
-        std::env::remove_var(OPENSEARCH_URL_ENV);
-        let err = query_opensearch(
+        let err = query_opensearch_at(
+            None,
             "kg-acme-agent",
             &serde_json::json!({"match": {"a": "b"}}),
             None,
@@ -423,12 +417,14 @@ mod tests {
 
     #[test]
     fn ca14_query_opensearch_rejects_invalid_index_name() {
-        let _guard = lock_env();
-        std::env::set_var(OPENSEARCH_URL_ENV, "http://127.0.0.1:1");
-        let err = query_opensearch("bad/index", &serde_json::json!({"match": {"a": "b"}}), None)
-            .unwrap_err();
+        let err = query_opensearch_at(
+            Some("http://127.0.0.1:1"),
+            "bad/index",
+            &serde_json::json!({"match": {"a": "b"}}),
+            None,
+        )
+        .unwrap_err();
         assert!(err.contains("invalid OpenSearch index name"));
-        std::env::remove_var(OPENSEARCH_URL_ENV);
     }
 
     /// Known-bad: OpenSearch unreachable (connection refused on a closed local port)
@@ -438,18 +434,17 @@ mod tests {
     /// unexercised here to keep this test fast/deterministic).
     #[test]
     fn ca14_query_opensearch_degrades_on_unreachable_target() {
-        let _guard = lock_env();
         // Bind and immediately drop a listener to obtain a port nothing is listening on.
         let probe = TcpListener::bind("127.0.0.1:0").expect("bind probe");
         let port = probe.local_addr().unwrap().port();
         drop(probe);
-        std::env::set_var(OPENSEARCH_URL_ENV, format!("http://127.0.0.1:{port}"));
-        let result = query_opensearch(
+        let url = format!("http://127.0.0.1:{port}");
+        let result = query_opensearch_at(
+            Some(&url),
             "kg-acme-agent",
             &serde_json::json!({"match": {"a": "b"}}),
             None,
         );
-        std::env::remove_var(OPENSEARCH_URL_ENV);
         assert!(
             result.is_err(),
             "unreachable target must degrade, not panic or succeed"
@@ -462,7 +457,6 @@ mod tests {
     /// code.
     #[test]
     fn ca14_query_opensearch_forwards_bearer_unmodified() {
-        let _guard = lock_env();
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock opensearch");
         let addr = listener.local_addr().unwrap();
         let handle = std::thread::spawn(move || {
@@ -479,13 +473,13 @@ mod tests {
             stream.write_all(resp.as_bytes()).expect("write response");
             request_text
         });
-        std::env::set_var(OPENSEARCH_URL_ENV, format!("http://{addr}"));
-        let result = query_opensearch(
+        let url = format!("http://{addr}");
+        let result = query_opensearch_at(
+            Some(&url),
             "kg-acme-agent",
             &serde_json::json!({"match": {"content": "hello"}}),
             Some("caller-real-token-123"),
         );
-        std::env::remove_var(OPENSEARCH_URL_ENV);
         let request_text = join_bounded(handle, "mock opensearch server thread");
         assert!(
             result.is_ok(),
@@ -511,7 +505,6 @@ mod tests {
     /// Negative: no bearer supplied ⇒ no `Authorization` header is invented.
     #[test]
     fn ca14_query_opensearch_omits_auth_header_when_no_bearer() {
-        let _guard = lock_env();
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock opensearch");
         let addr = listener.local_addr().unwrap();
         let handle = std::thread::spawn(move || {
@@ -528,13 +521,13 @@ mod tests {
             stream.write_all(resp.as_bytes()).expect("write response");
             request_text
         });
-        std::env::set_var(OPENSEARCH_URL_ENV, format!("http://{addr}"));
-        let result = query_opensearch(
+        let url = format!("http://{addr}");
+        let result = query_opensearch_at(
+            Some(&url),
             "kg-acme-agent",
             &serde_json::json!({"match": {"a": "b"}}),
             None,
         );
-        std::env::remove_var(OPENSEARCH_URL_ENV);
         let request_text = join_bounded(handle, "mock opensearch server thread");
         assert!(result.is_ok());
         let lower = request_text.to_ascii_lowercase();
