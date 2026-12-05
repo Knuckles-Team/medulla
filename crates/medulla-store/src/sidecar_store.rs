@@ -78,7 +78,7 @@ impl<D: OwnerDomain> SidecarStore<D> {
         path: &Path,
         physical_name: &str,
         identity: MutationScopeIdentity,
-        private_integrity: Option<std::sync::Arc<dyn medulla_storage::PrivatePayloadIntegrity>>,
+        private_integrity: Option<std::sync::Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>>,
         authority: &EngineScopeAuthority,
     ) -> Result<Self, String> {
         let started = std::time::Instant::now();

@@ -292,7 +292,7 @@ pub mod worker {
     ) -> Vec<(Option<OutboxRejectReason>, bool)> {
         let mut groups: Vec<ConnectorClaims> = Vec::new();
         for (index, lease) in claims.iter().enumerate() {
-            let record = medulla_storage::decode_ledger_record::<PackImportRecord>(
+            let record = medulla_storage_recovery::codec::decode_ledger_record::<PackImportRecord>(
                 &lease.record.intent.payload,
             )
             .ok();

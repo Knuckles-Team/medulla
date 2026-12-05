@@ -13,7 +13,9 @@ use crate::read::{read_batches, read_class, read_fences};
 use crate::AdmittedMutation;
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_protocol_types::mutation_batch::MutationBatchRecord;
-use medulla_storage::{encode_bounded, ledger_scope_key, ScopeFence};
+use medulla_storage::ledger_scope_key;
+use medulla_storage_recovery::codec::encode_bounded;
+use medulla_storage_recovery::tables::ScopeFence;
 use std::collections::BTreeMap;
 
 const TOPIC: &str = "engine.projection.rebuild";

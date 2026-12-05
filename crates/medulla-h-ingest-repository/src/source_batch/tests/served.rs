@@ -73,7 +73,7 @@ fn committed(response: &Response) -> SqlSourceBatchResult {
     let Some(ResultPayload::Raw(bytes)) = &response.result else {
         panic!("SQL source result must be raw MessagePack")
     };
-    medulla_storage::decode_ledger_record(bytes).unwrap()
+    medulla_storage_recovery::codec::decode_ledger_record(bytes).unwrap()
 }
 
 fn refusal(response: &Response) -> &str {

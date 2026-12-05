@@ -4,7 +4,7 @@ pub trait PrivatePayloadIntegrity: Send + Sync {
     fn authenticate(&self, sealed: &[u8], expected_plaintext_digest: &str) -> Result<(), String>;
 }
 
-pub(crate) fn authenticate_with(
+pub fn authenticate_with(
     integrity: Option<&dyn PrivatePayloadIntegrity>,
     sealed: &[u8],
     digest: &str,

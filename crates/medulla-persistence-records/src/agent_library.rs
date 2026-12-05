@@ -33,9 +33,8 @@ use medulla_protocol_types::mutation_batch::CompiledScope;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::mutation_batch::MutationEnvelope;
 use medulla_protocol_types::mutation_batch::MutationOperation;
-use medulla_storage::{
-    OwnedStoreHandle, PhysicalStoreIdentity, RecordedOperation, ScopedRead, StorageKernel,
-};
+use medulla_storage::{OwnedStoreHandle, PhysicalStoreIdentity, ScopedRead, StorageKernel};
+use medulla_storage_recovery::tables::RecordedOperation;
 use medulla_transaction::{AdmittedOwnerWrite, MutationKernel};
 
 use medulla_server_api::api::persistence::BundledStoreSource;
@@ -334,7 +333,7 @@ fn validate_status_identity(
     context: &AgentLibraryMutationContext,
     batch_id: &str,
     record: &medulla_protocol_types::mutation_batch::MutationBatchRecord,
-    replay_row: &medulla_storage::OperationReplayRow,
+    replay_row: &medulla_storage_recovery::tables::OperationReplayRow,
     receipt: &MutationReceipt,
 ) -> Result<(), String> {
     let expected_scope =
@@ -647,12 +646,12 @@ fn apply_entry_rows(
 /// this exact `MutationResult` directly in the typed receipt.
 fn encode_domain_result(result: &AgentLibraryCommittedResult) -> Result<Vec<u8>, String> {
     let mutation_result = domain_result_for(result)?;
-    medulla_storage::encode_bounded(&mutation_result, "agent library domain result")
+    medulla_storage_recovery::codec::encode_bounded(&mutation_result, "agent library domain result")
 }
 
 fn domain_result_for(result: &AgentLibraryCommittedResult) -> Result<MutationResult, String> {
     result.validate()?;
-    let payload = medulla_storage::encode_bounded(result, "agent library domain result payload")?;
+    let payload = medulla_storage_recovery::codec::encode_bounded(result, "agent library domain result payload")?;
     let payload = medulla_types_contract::contract::RecordBytes::new(payload)?;
     Ok(MutationResult::DomainResult {
         schema_id: medulla_types_contract::contract::SchemaId::new(AGENT_LIBRARY_RESULT_SCHEMA_ID)?,
@@ -1189,12 +1188,12 @@ pub mod tests {
         );
         assert_eq!(
             first_outbox[0].intent.payload,
-            medulla_storage::encode_bounded(&first_event, "agent library test outbox event")
+            medulla_storage_recovery::codec::encode_bounded(&first_event, "agent library test outbox event")
                 .unwrap()
         );
         let mut legacy_record = first_record.clone();
         legacy_record.result_msgpack = Some(
-            medulla_storage::encode_bounded(&first_event, "legacy agent library test result")
+            medulla_storage_recovery::codec::encode_bounded(&first_event, "legacy agent library test result")
                 .unwrap(),
         );
         assert_eq!(record_result(&legacy_record).unwrap(), first_result);
@@ -1997,10 +1996,10 @@ pub mod tests {
             .expect("persisted Agent Library batch")
             .value()
             .to_vec();
-        let mut record = medulla_storage::decode_batch_record(&bytes).unwrap();
+        let mut record = medulla_storage_recovery::codec::decode_batch_record(&bytes).unwrap();
         record.result_msgpack = Some(vec![0]);
         let encoded =
-            medulla_storage::encode_bounded(&record, "tampered Agent Library batch").unwrap();
+            medulla_storage_recovery::codec::encode_bounded(&record, "tampered Agent Library batch").unwrap();
         batches
             .insert(
                 (scope_key.as_str(), persisted_batch_id.as_str()),
@@ -2062,10 +2061,10 @@ pub mod tests {
             .expect("persisted replay row")
             .value()
             .to_vec();
-        let mut row: medulla_storage::OperationReplayRow =
-            medulla_storage::decode_ledger_record(&row_bytes).unwrap();
+        let mut row: medulla_storage_recovery::tables::OperationReplayRow =
+            medulla_storage_recovery::codec::decode_ledger_record(&row_bytes).unwrap();
         row.batch_id = "redirected-status-batch".to_string();
-        let encoded = medulla_storage::encode_bounded(&row, "redirected replay row").unwrap();
+        let encoded = medulla_storage_recovery::codec::encode_bounded(&row, "redirected replay row").unwrap();
         operations
             .insert(
                 (scope_key.as_str(), "redirected-status-link"),

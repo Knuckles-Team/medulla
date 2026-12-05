@@ -1,17 +1,17 @@
 //! The one recovery-invariant content check for a physical owner file.
 
-use crate::codec::{
+use medulla_storage_recovery::codec::{
     decode_batch_record, decode_ledger_record, decode_outbox_record, encode_bounded,
 };
-use crate::payload::recovery_plan_digest;
+use medulla_storage_recovery::payload::recovery_plan_digest;
 use crate::physical::binding::{ledger_scope_key, ScopeBinding};
-use crate::physical::incarnation::{
+use medulla_storage_recovery::physical::incarnation::{
     require_persisted_root, StoreIncarnation, STORAGE_KERNEL_SCHEMA_VERSION,
 };
-use crate::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
-use crate::physical::read_only::ReadOnlyStore;
+use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
+use medulla_storage_recovery::physical::read_only::ReadOnlyStore;
 use crate::physical::root::{reject_prototype_names, PhysicalStore};
-use crate::tables::{
+use medulla_storage_recovery::tables::{
     visit_scoped_ledger_tables, LedgerRowScope, MutationClassRow, OperationReplayRow,
     RecordedOperation, ScopeFence, BATCHES, CLASSES, FENCES, MAINTENANCE, OUTBOX, PRIVATE_PAYLOADS,
     REPLAY_NONCES, REPLAY_OPERATIONS, SCOPE_BINDINGS, STORE_ROOT, VERSIONS,
@@ -50,7 +50,7 @@ pub(crate) fn validate_live_recovery_store(
 }
 
 /// Validate a bundle file opened READ-ONLY (via
-/// [`crate::open_read_only`]) without ever opening a write transaction
+/// [`medulla_storage_recovery::physical::read_only::open_read_only`]) without ever opening a write transaction
 /// against it -- so validating a backup can never change the bytes a
 /// manifest's digests were computed over. Same physical-root check and the
 /// same content checks as [`validate_recovery_store`]; the only difference
@@ -647,7 +647,7 @@ fn validate_classes(
             return Err("mutation class row is not bound to its exact batch".to_string());
         }
         let record = read_batch_in(&tables.batches, identity_key, batch_id)?;
-        if class.class == crate::tables::MutationClass::Maintenance {
+        if class.class == medulla_storage_recovery::tables::MutationClass::Maintenance {
             // A maintenance write carries no caller operation identity by
             // construction (`record_replay` refuses inside one), so a
             // maintenance batch whose idempotency key also names a recorded

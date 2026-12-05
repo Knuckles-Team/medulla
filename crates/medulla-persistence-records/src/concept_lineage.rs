@@ -191,7 +191,7 @@ impl AgentLibraryStore {
                     repository: repository.to_string(),
                     admitted_at_ms: context.created_at_ms,
                 };
-                let bytes = medulla_storage::encode_bounded(&stored, "concept id")?;
+                let bytes = medulla_storage_recovery::codec::encode_bounded(&stored, "concept id")?;
                 write
                     .open_table(medulla_storage::CONCEPT_IDS)?
                     .insert((tenant, id.as_str()), bytes.as_slice())
@@ -262,7 +262,7 @@ impl AgentLibraryStore {
                     repository: repository.to_string(),
                     admitted_at_ms: context.created_at_ms,
                 };
-                let bytes = medulla_storage::encode_bounded(&edge, "concept lineage edge")?;
+                let bytes = medulla_storage_recovery::codec::encode_bounded(&edge, "concept lineage edge")?;
                 write
                     .open_table(medulla_storage::CONCEPT_LINEAGE_EDGES)?
                     .insert((tenant, from.as_str(), to.as_str()), bytes.as_slice())

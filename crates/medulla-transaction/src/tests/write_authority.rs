@@ -3,7 +3,7 @@
 //! admission path, and the check still fails closed at the boundary.
 
 use super::scope_group::{graph_identity, shard};
-use medulla_storage::WriteValidationCounts;
+use medulla_storage_recovery::physical::write_authority::WriteValidationCounts;
 
 fn delta(before: WriteValidationCounts, after: WriteValidationCounts) -> (u64, u64) {
     (

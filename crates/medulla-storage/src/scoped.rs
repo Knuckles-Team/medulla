@@ -14,7 +14,7 @@
 //! for the tables whose keys carry no scope component at all.
 
 use crate::owner::row_key::{OwnerRowScope, OwnerRowScopeStart};
-use crate::tables::LedgerRowScope;
+use medulla_storage_recovery::tables::LedgerRowScope;
 use redb::{AccessGuard, Range, ReadOnlyTable, ReadableTable, ReadableTableMetadata, Table};
 
 /// A declared table restricted to one serving scope.

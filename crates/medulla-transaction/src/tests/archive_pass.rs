@@ -3,9 +3,8 @@
 
 use super::*;
 use medulla_storage::object::archive::ObjectArchive;
-use medulla_storage::{
-    archive_store_pass, decode_batch_record, ledger_scope_key, ArchivePolicy, ArchiveSegment,
-};
+use medulla_storage::{archive_store_pass, ledger_scope_key, ArchivePolicy, ArchiveSegment};
+use medulla_storage_recovery::codec::decode_batch_record;
 
 const TENANT: &str = "tenant-a";
 

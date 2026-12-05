@@ -25,8 +25,8 @@ use super::sql_checkpoint_upgrade::{
     validate_pinned_upgrade_file, validate_reopened_predecessor,
     SqlSourceCheckpointInspectionOptions, ValidatedUpgradeSource, UPGRADE_CACHE_BYTES,
 };
-use crate::physical::incarnation::{StoreIncarnation, STORAGE_KERNEL_SCHEMA_VERSION};
-use crate::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
+use medulla_storage_recovery::physical::incarnation::{StoreIncarnation, STORAGE_KERNEL_SCHEMA_VERSION};
+use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
 use crate::physical::manifest::{OwnerManifest, TableContract, TableOwnership};
 use crate::recovery::evidence::{HashSnapshot, StrictRecoveryEvidence};
 use crate::recovery::validate::validate_recovery_content;

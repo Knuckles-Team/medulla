@@ -12,6 +12,7 @@ name = "medulla_transaction"
 [dependencies]
 medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-storage = { path = "../medulla-storage" }
+medulla-storage-recovery = { path = "../medulla-storage-recovery" }
 medulla-types = { path = "../medulla-types" }
 hex = "0.4"
 redb = { workspace = true }
@@ -45,5 +46,6 @@ medulla-identity-core-types = { path = "../medulla-identity-core-types", feature
 medulla-work-types = { path = "../medulla-work-types", features = ["test-support"] }
 tempfile = "3"
 medulla-storage = { path = "../medulla-storage", features = ["object-archive"] }
+medulla-storage-recovery = { path = "../medulla-storage-recovery", features = ["object-archive"] }
 object_store = { workspace = true }
 tokio = { version = "1.53", features = ["macros", "rt"] }

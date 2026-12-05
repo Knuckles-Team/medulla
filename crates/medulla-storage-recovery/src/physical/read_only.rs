@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Read-only physical database plus its non-forgeable root and integrity
-/// authority. Unlike [`crate::StorageKernel`] this never opens a write transaction:
+/// authority. Unlike the storage kernel this never opens a write transaction:
 /// `redb::Database`'s `Drop` unconditionally commits its own allocator-state
 /// quick-repair transaction, which advances the file's transaction id and
 /// changes its on-disk bytes on every open -- fine for a live store, fatal
@@ -20,7 +20,7 @@ pub struct ReadOnlyStore {
 }
 
 impl ReadOnlyStore {
-    pub(crate) fn database(&self) -> &ReadOnlyDatabase {
+    pub fn database(&self) -> &ReadOnlyDatabase {
         &self.database
     }
 
@@ -28,7 +28,7 @@ impl ReadOnlyStore {
         &self.incarnation
     }
 
-    pub(crate) fn validate_physical_root(&self) -> Result<(), String> {
+    pub fn validate_physical_root(&self) -> Result<(), String> {
         let (derived, canonical) = StoreIncarnation::derive(&self.physical_path)?;
         if derived != self.incarnation || canonical != self.physical_path {
             return Err("mutation store physical root identity changed".to_string());
@@ -36,7 +36,7 @@ impl ReadOnlyStore {
         Ok(())
     }
 
-    pub(crate) fn authenticate_private(&self, sealed: &[u8], digest: &str) -> Result<(), String> {
+    pub fn authenticate_private(&self, sealed: &[u8], digest: &str) -> Result<(), String> {
         authenticate_with(self.private_integrity.as_deref(), sealed, digest)
     }
 }
@@ -44,7 +44,7 @@ impl ReadOnlyStore {
 /// Open the exact physical database READ-ONLY, deriving its expected
 /// incarnation from the file's current physical identity but never writing
 /// to it. Use this to validate a backup bundle (via
-/// [`crate::validate_recovery_store_read_only`]) without perturbing the
+/// `validate_recovery_store_read_only` in medulla-storage) without perturbing the
 /// bytes a manifest's digests were computed over. This does NOT bootstrap or
 /// bind anything -- the caller must already know the file holds an
 /// initialized store, or every read against it will fail closed with a

@@ -17,10 +17,19 @@ use medulla_mutation_types::{
 use medulla_protocol_types::mutation_batch::MutationCommitPhase;
 use medulla_protocol_types::{mutation_batch::MutationBatch, mutation_batch::MutationBatchRecord, mutation_batch::MutationBatchStatus, mutation_batch::VersionExpectation};
 use medulla_protocol_types::{mutation_batch::MutationEnvelope, mutation_batch::OperationEnvelope};
-use medulla_storage::{
-    decode_batch_record, decode_ledger_record, decode_outbox_record, encode_bounded,
-    ledger_scope_key, owner_table_names, CollectionBudget, MutationClass, MutationClassRow,
-    OwnerDomain, OwnerPayloadRetirement, RecordedOperation, ScopeFence,
+use medulla_storage::{ledger_scope_key, owner_table_names, OwnerDomain, OwnerPayloadRetirement};
+use medulla_storage_recovery::codec::{
+    decode_batch_record,
+    decode_ledger_record,
+    decode_outbox_record,
+    encode_bounded,
+    CollectionBudget,
+};
+use medulla_storage_recovery::tables::{
+    MutationClass,
+    MutationClassRow,
+    RecordedOperation,
+    ScopeFence,
 };
 
 /// The certification fault points, compiled only under `fault-injection`.

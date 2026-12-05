@@ -68,7 +68,7 @@ OWNER_MANIFEST = "crates/medulla-storage/src/owner/contract.rs"
 OWNER_CENSUS = "crates/medulla-storage/src/owner/registry.rs"
 OWNER_CENSUS_FUNCTION = "owner_table_names"
 RETIRED_CENSUS_FUNCTION = "retired_owner_table_names"
-LEDGER_CENSUS = "crates/medulla-storage/src/tables.rs"
+LEDGER_CENSUS = "crates/medulla-storage-recovery/src/tables.rs"
 SHARD_CENSUS = "crates/medulla-storage/src/owner/graph_shard.rs"
 SHARD_CENSUS_CONSTANT = "GRAPH_SHARD_TABLES"
 

@@ -1,8 +1,8 @@
-use crate::codec::{decode_ledger_record, encode_bounded};
+use medulla_storage_recovery::codec::{decode_ledger_record, encode_bounded};
 use crate::owner::identity::PhysicalStoreIdentity;
 use crate::owner::layout::OwnerLayout;
 use crate::physical::manifest::OwnerManifest;
-use crate::tables::OWNER_MANIFEST;
+use medulla_storage_recovery::tables::OWNER_MANIFEST;
 use redb::{ReadTransaction, ReadableTable, WriteTransaction};
 
 const MANIFEST_KEY: &str = "manifest";
@@ -40,7 +40,7 @@ pub(crate) fn validate_cached_manifest_read(
         .open_table(OWNER_MANIFEST)
         .map_err(|error| error.to_string())?;
     if let Some(bytes) = known.get() {
-        let matches = crate::physical::incarnation::read_single_slot(
+        let matches = medulla_storage_recovery::physical::incarnation::read_single_slot(
             &table,
             MANIFEST_KEY,
             "mutation store must contain exactly one owner manifest",
@@ -106,7 +106,7 @@ pub(crate) fn read_manifest_slot<T>(table: &T) -> Result<OwnerManifest, String>
 where
     T: redb::ReadableTable<&'static str, &'static [u8]>,
 {
-    crate::physical::incarnation::read_single_slot(
+    medulla_storage_recovery::physical::incarnation::read_single_slot(
         table,
         MANIFEST_KEY,
         "mutation store must contain exactly one owner manifest",

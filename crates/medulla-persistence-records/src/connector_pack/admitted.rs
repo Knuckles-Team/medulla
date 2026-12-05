@@ -164,7 +164,7 @@ impl AgentLibraryStore {
             applied.ok_or_else(|| format!("{} owner rows produced no result", identity.noun))?;
         let mutation_result =
             crate::agent_row::domain_result(&result, identity.result_schema, identity.noun)?;
-        let result_bytes = medulla_storage::encode_bounded(
+        let result_bytes = medulla_storage_recovery::codec::encode_bounded(
             &mutation_result,
             &format!("{} domain result", identity.noun),
         )?;

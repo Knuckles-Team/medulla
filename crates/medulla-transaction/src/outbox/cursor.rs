@@ -34,9 +34,13 @@ use medulla_mutation_types::{
     mutation_scope::MutationScopeIdentity, mutation_scope::MUTATION_BATCH_VERSION,
 };
 use medulla_storage::{
-    decode_outbox_record, ledger_scope_key, MutationOwnerAuthority, OwnedStoreHandle, OwnerDomain,
+    ledger_scope_key,
+    MutationOwnerAuthority,
+    OwnedStoreHandle,
+    OwnerDomain,
     ScopedRead,
 };
+use medulla_storage_recovery::codec::decode_outbox_record;
 
 /// Acknowledge one held lease and advance the consumer's watermark atomically.
 pub(crate) fn ack<D: OwnerDomain>(

@@ -8,7 +8,7 @@ use medulla_protocol_types::mutation_batch::MutationBatchRecord;
 use serde::Serialize;
 use std::io::Write;
 
-pub(crate) const MAX_MUTATION_RECORD_BYTES: usize = 64 * 1024 * 1024;
+pub const MAX_MUTATION_RECORD_BYTES: usize = 64 * 1024 * 1024;
 const MAX_MUTATION_RECORD_ITEMS: usize = 1_000_000;
 const MAX_MUTATION_COLLECTION_ROWS: usize = 100_000;
 const MAX_MUTATION_COLLECTION_BYTES: usize = 512 * 1024 * 1024;

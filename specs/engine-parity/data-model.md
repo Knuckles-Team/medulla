@@ -46,7 +46,7 @@ This file describes the entities that the rows add or extend.
 
 ### ArchivePolicy and ArchiveSegment
 
-- Fields: `ArchivePolicy{segment_bytes, retain_s, interval_s}`; `ArchiveSegment{scope_key, records}` (each record the stored ledger bytes); `ArchivePassReport{segments_written, records_archived}`. The restore target is the existing `ReplayTarget` (`Sequence(u64)` or `Time(String)`) of `crates/medulla-storage/src/recovery/archive.rs`. A scope's archived position is derived from the archive manifest (`ObjectArchive::archived_end`), never stored. Owner: new `crates/medulla-storage/src/recovery/archiver.rs` (R016.1).
+- Fields: `ArchivePolicy{segment_bytes, retain_s, interval_s}`; `ArchiveSegment{scope_key, records}` (each record the stored ledger bytes); `ArchivePassReport{segments_written, records_archived}`. The restore target is the existing `ReplayTarget` (`Sequence(u64)` or `Time(String)`) of `crates/medulla-storage-recovery/src/recovery/archive.rs`. A scope's archived position is derived from the archive manifest (`ObjectArchive::archived_end`), never stored. Owner: new `crates/medulla-storage/src/recovery/archiver.rs` (R016.1).
 
 ### EngineCapabilities
 

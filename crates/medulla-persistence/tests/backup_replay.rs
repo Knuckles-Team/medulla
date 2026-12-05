@@ -6,7 +6,8 @@ use medulla_persistence::backup::restore_bundle;
 use medulla_persistence::backup_replay::{archive_bounds, replay_archive};
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_storage::{ledger_scope_key, replay_to, ArchivePolicy, ArchiveRefusal, ReplayTarget};
+use medulla_storage::{ledger_scope_key, ArchivePolicy};
+use medulla_storage_recovery::recovery::archive::{replay_to, ArchiveRefusal, ReplayTarget};
 
 #[path = "common/replay_archive.rs"]
 mod replay_archive;

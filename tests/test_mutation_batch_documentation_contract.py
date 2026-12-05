@@ -35,9 +35,9 @@ def _store_source() -> str:
     return "\n".join(
         _read(path)
         for path in (
-            "crates/medulla-storage/src/tables.rs",
+            "crates/medulla-storage-recovery/src/tables.rs",
             "crates/medulla-transaction/src/tables.rs",
-            "crates/medulla-storage/src/physical/incarnation.rs",
+            "crates/medulla-storage-recovery/src/physical/incarnation.rs",
             "crates/medulla-storage/src/physical/root.rs",
         )
     )

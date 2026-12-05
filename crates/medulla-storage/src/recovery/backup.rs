@@ -1,12 +1,12 @@
-use crate::codec::{decode_ledger_record, encode_bounded};
+use medulla_storage_recovery::codec::{decode_ledger_record, encode_bounded};
 use crate::kernel::create_physical;
 use crate::owner::registry::copy_declared_owner_tables;
 use crate::physical::binding::ScopeBinding;
-use crate::physical::incarnation::StoreIncarnation;
+use medulla_storage_recovery::physical::incarnation::StoreIncarnation;
 use crate::physical::root::PhysicalStore;
 use crate::recovery::evidence::{copy_table, HashSnapshot};
 use crate::recovery::validate::validate_live_recovery_store;
-use crate::tables::{visit_ledger_content_tables, visit_ledger_tables, SCOPE_BINDINGS};
+use medulla_storage_recovery::tables::{visit_ledger_content_tables, visit_ledger_tables, SCOPE_BINDINGS};
 use crate::StorageKernel;
 use medulla_protocol_types::storage_wire::RecoveryStoreCounts;
 use redb::{ReadTransaction, ReadableDatabase, ReadableTable, WriteTransaction};

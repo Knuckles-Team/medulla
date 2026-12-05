@@ -9,7 +9,7 @@ use super::*;
 use crate::admitted::AdmittedMutation;
 use crate::tables::BATCHES;
 use crate::ReplayResolution;
-use medulla_storage::RecordedOperation;
+use medulla_storage_recovery::tables::RecordedOperation;
 use redb::ReadableTable;
 
 /// Reopen the same owner file and rebind its serving scope.
@@ -172,7 +172,7 @@ fn a_committed_typed_receipt_reopens_and_replays_by_fresh_nonce() {
             Begin::Replay(_) => panic!("unexpected replay"),
         };
         let result_msgpack =
-            medulla_storage::encode_bounded(&recorded.result, "typed replay result").unwrap();
+            medulla_storage_recovery::codec::encode_bounded(&recorded.result, "typed replay result").unwrap();
         fixture
             .mutations
             .finish_with_replay(
@@ -267,7 +267,7 @@ fn a_typed_replay_row_without_a_durable_result_refuses_reopen() {
             Begin::Replay(_) => panic!("unexpected replay"),
         };
         let result_msgpack =
-            medulla_storage::encode_bounded(&recorded.result, "typed replay result").unwrap();
+            medulla_storage_recovery::codec::encode_bounded(&recorded.result, "typed replay result").unwrap();
         fixture
             .mutations
             .finish_with_replay(
@@ -291,9 +291,9 @@ fn a_typed_replay_row_without_a_durable_result_refuses_reopen() {
         .expect("typed replay batch")
         .value()
         .to_vec();
-    let mut record = medulla_storage::decode_batch_record(&bytes).unwrap();
+    let mut record = medulla_storage_recovery::codec::decode_batch_record(&bytes).unwrap();
     record.result_msgpack = None;
-    let encoded = medulla_storage::encode_bounded(&record, "missing typed replay result").unwrap();
+    let encoded = medulla_storage_recovery::codec::encode_bounded(&record, "missing typed replay result").unwrap();
     batches
         .insert(
             (scope_key.as_str(), batch.batch_id.as_str()),
@@ -446,7 +446,7 @@ fn a_maintenance_write_is_ledgered_and_outside_operation_replay() {
     assert_eq!(version(&read).unwrap(), 1);
     assert_eq!(
         crate::read::read_class(&read, "compaction").unwrap(),
-        Some(medulla_storage::MutationClass::Maintenance)
+        Some(medulla_storage_recovery::tables::MutationClass::Maintenance)
     );
     // It consumed no nonce and recorded no operation identity.
     assert_eq!(
@@ -462,7 +462,7 @@ fn a_maintenance_write_is_ledgered_and_outside_operation_replay() {
     let read = fixture.kernel.read_scope(&owner).unwrap();
     assert_eq!(
         crate::read::read_class(&read, "caller-op").unwrap(),
-        Some(medulla_storage::MutationClass::Operation)
+        Some(medulla_storage_recovery::tables::MutationClass::Operation)
     );
 }
 
@@ -538,7 +538,7 @@ fn a_maintenance_batch_carrying_an_operation_identity_fails_to_reopen() {
         // label carrying an operation replay identity -- is what refuses the
         // reopen, rather than an incidental result mismatch masking it.
         let result_msgpack =
-            medulla_storage::encode_bounded(&recorded.result, "mutation receipt result").unwrap();
+            medulla_storage_recovery::codec::encode_bounded(&recorded.result, "mutation receipt result").unwrap();
         fixture
             .mutations
             .finish(
@@ -553,7 +553,7 @@ fn a_maintenance_batch_carrying_an_operation_identity_fails_to_reopen() {
 
         // Plant the contradiction the kernel's own write path refuses to make.
         let write = AdmittedMutation::open(fixture.mutations_authority(), &owner).unwrap();
-        let row = medulla_storage::OperationReplayRow {
+        let row = medulla_storage_recovery::tables::OperationReplayRow {
             identity: identity.clone(),
             idempotency_key: maintenance.idempotency_key().to_string(),
             operation_replay_digest: operation.digest().unwrap(),
@@ -561,7 +561,7 @@ fn a_maintenance_batch_carrying_an_operation_identity_fails_to_reopen() {
             batch_id: maintenance.batch_id.clone(),
             recorded: RecordedOperation::Receipt(Box::new(recorded)),
         };
-        let bytes = medulla_storage::encode_bounded(&row, "planted replay row").unwrap();
+        let bytes = medulla_storage_recovery::codec::encode_bounded(&row, "planted replay row").unwrap();
         let scope = medulla_storage::ledger_scope_key(&identity);
         write
             .scoped_table(crate::tables::REPLAY_OPERATIONS)

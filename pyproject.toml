@@ -382,6 +382,7 @@ units = [
   "medulla-statechart",
   "medulla-storage",
   "medulla-storage-owner",
+  "medulla-storage-recovery",
   "medulla-tables",
   "medulla-transaction",
   "medulla-transaction-occ",

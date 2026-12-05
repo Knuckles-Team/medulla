@@ -16,7 +16,7 @@ use super::super::registry::{
     SERIAL_SEQUENCE_START, SQL_BOOTSTRAP_RESOURCE, SQL_CATALOG, SQL_SEQ, SQL_SEQUENCES,
 };
 use crate::physical::binding::decode_binding;
-use crate::tables::SCOPE_BINDINGS;
+use medulla_storage_recovery::tables::SCOPE_BINDINGS;
 use medulla_mutation_types::mutation_scope::MutationScope;
 use redb::{ReadableTable, WriteTransaction};
 use serde::Deserialize;

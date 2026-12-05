@@ -521,7 +521,7 @@ impl MutationKernel {
     ) -> Result<
         Option<(
             MutationBatchRecord,
-            medulla_storage::MutationClass,
+            medulla_storage_recovery::tables::MutationClass,
             Vec<medulla_mutation_types::mutation_scope::MutationOutboxRecord>,
         )>,
         String,

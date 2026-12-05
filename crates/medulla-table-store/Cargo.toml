@@ -32,6 +32,7 @@ medulla-query-types = { path = "../medulla-query-types" }
 medulla-core = { path = "../medulla-core" }
 medulla-ann = { path = "../medulla-ann", optional = true }
 medulla-storage = { path = "../medulla-storage", optional = true }
+medulla-storage-recovery = { path = "../medulla-storage-recovery", optional = true }
 medulla-statechart = { path = "../medulla-statechart", optional = true }
 medulla-transaction = { path = "../medulla-transaction", optional = true }
 medulla-transaction-occ = { path = "../medulla-transaction-occ", optional = true }
@@ -56,7 +57,7 @@ medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-res
 contract = ["dep:medulla-modality"]
 query = ["medulla-types/query", "medulla-query-types/query"]
 dev-scope-grant = ["sql"]
-sql = ["dep:datafusion", "dep:arrow", "dep:arrow-schema", "dep:tokio", "dep:petgraph", "dep:tracing", "dep:async-trait", "dep:redb", "dep:medulla-storage", "dep:medulla-transaction", "dep:medulla-transaction-occ", "dep:medulla-text", "dep:medulla-ann", "dep:medulla-statechart", "dep:futures-util", "dep:md-5", "dep:sha1", "dep:sha2", "dep:hex", "dep:base64", "dep:ipnet", "medulla-tables/sql", "medulla-protocol-types/query"]
+sql = ["dep:datafusion", "dep:arrow", "dep:arrow-schema", "dep:tokio", "dep:petgraph", "dep:tracing", "dep:async-trait", "dep:redb", "dep:medulla-storage", "dep:medulla-storage-recovery", "dep:medulla-transaction", "dep:medulla-transaction-occ", "dep:medulla-text", "dep:medulla-ann", "dep:medulla-statechart", "dep:futures-util", "dep:md-5", "dep:sha1", "dep:sha2", "dep:hex", "dep:base64", "dep:ipnet", "medulla-tables/sql", "medulla-protocol-types/query"]
 [dev-dependencies]
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-query-types = { path = "../medulla-query-types", features = ["test-support"] }

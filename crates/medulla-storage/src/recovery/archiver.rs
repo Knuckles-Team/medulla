@@ -8,11 +8,12 @@
 //! the archive manifest ([`ObjectArchive::archived_end`]) and never stored, and
 //! the manifest append is the last step of `put_segment`, so a pass interrupted
 //! at any point resumes from `archived_end` with no gap and no duplicate. The
-//! point-in-time target type stays [`super::archive::ReplayTarget`].
+//! point-in-time target type stays
+//! [`medulla_storage_recovery::recovery::archive::ReplayTarget`].
 
-use crate::codec::decode_batch_record;
+use medulla_storage_recovery::codec::decode_batch_record;
 use crate::object::archive::{ArchiveRefusal, ObjectArchive};
-use crate::tables::BATCHES;
+use medulla_storage_recovery::tables::BATCHES;
 use crate::StorageKernel;
 use medulla_protocol_types::mutation_batch::MutationBatchStatus;
 use redb::ReadableTable;

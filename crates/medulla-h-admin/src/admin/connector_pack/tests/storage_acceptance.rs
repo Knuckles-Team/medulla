@@ -52,7 +52,7 @@ async fn multi_component_import_emits_one_durable_event_per_component() {
         assert_eq!(row.ordinal, ordinal as u32);
         assert_eq!(row.intent.topic, "medulla.agent-component.revision.v1");
         let event: AgentComponentOutboxEvent =
-            medulla_storage::decode_ledger_record(&row.intent.payload).unwrap();
+            medulla_storage_recovery::codec::decode_ledger_record(&row.intent.payload).unwrap();
         event.validate().unwrap();
         assert_eq!(event.component.tenant_id, TENANT);
         assert_eq!(event.component.entry_revision, 1);

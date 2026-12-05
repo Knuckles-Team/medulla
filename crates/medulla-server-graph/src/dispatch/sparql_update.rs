@@ -1385,7 +1385,7 @@ mod coordinator_restart_tests {
     const TEST_PRINCIPAL: &str = "principal:epistemic-graph:sparql-coordinator-test";
     const TEST_PROOF: &[u8] = b"sparql-coordinator-test-scope-grant";
 
-    /// Test-local [`medulla_storage::PrivatePayloadIntegrity`], mirroring
+    /// Test-local [`medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity`], mirroring
     /// `persistence::redb_backend::TxnRecoveryPrivateIntegrity` exactly (same
     /// unseal-then-compare-SHA-256 check) but keyed off the test's own in-memory
     /// cipher. These tests seal and read real private (encrypted) coordinator
@@ -1394,7 +1394,7 @@ mod coordinator_restart_tests {
     /// authentication these tests exist to exercise.
     struct TestPrivateIntegrity(medulla_kernel::crypto::ValueCipher);
 
-    impl medulla_storage::PrivatePayloadIntegrity for TestPrivateIntegrity {
+    impl medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity for TestPrivateIntegrity {
         fn authenticate(
             &self,
             sealed: &[u8],
@@ -1448,7 +1448,7 @@ mod coordinator_restart_tests {
         medulla_storage::OwnedStoreHandle<Owner>,
     ) {
         let physical = medulla_storage::PhysicalStoreIdentity::new(TEST_PHYSICAL_STORE).unwrap();
-        let integrity: Option<Arc<dyn medulla_storage::PrivatePayloadIntegrity>> =
+        let integrity: Option<Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>> =
             Some(Arc::new(TestPrivateIntegrity(cipher.clone())));
         let kernel = if path.exists() {
             medulla_storage::StorageKernel::open_owner::<Owner>(path, physical, integrity)

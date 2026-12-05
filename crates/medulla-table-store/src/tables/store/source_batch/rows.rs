@@ -36,7 +36,7 @@ pub(super) fn apply(
         schema,
         submitted.rows.as_slice(),
         |schema, row, alloc| build_source_cells(schema, &targets, row.as_slice(), alloc),
-        |cells| medulla_storage::encode_bounded(cells, "SQL source row"),
+        |cells| medulla_storage_recovery::codec::encode_bounded(cells, "SQL source row"),
     )?;
     Ok(inserted.len())
 }
@@ -181,7 +181,7 @@ impl Expansion {
 struct Materialization {
     bytes: usize,
     items: usize,
-    collection: medulla_storage::CollectionBudget,
+    collection: medulla_storage_recovery::codec::CollectionBudget,
 }
 
 impl Materialization {

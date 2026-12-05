@@ -44,7 +44,7 @@ use super::sql_checkpoint_upgrade::{
     upgrade_sql_named_sequences, upgrade_sql_source_checkpoints, upgrade_sql_trigger_reactions,
     SqlSourceCheckpointInspectionOptions, SqlSourceCheckpointUpgradeReport,
 };
-use crate::physical::integrity::PrivatePayloadIntegrity;
+use medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity;
 use crate::physical::manifest::OwnerManifest;
 use crate::StorageKernel;
 use std::path::Path;

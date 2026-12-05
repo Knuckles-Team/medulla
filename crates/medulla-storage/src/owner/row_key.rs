@@ -127,7 +127,7 @@ pub(crate) fn permit_reserved_name(
 
 /// A key whose leading component names the serving scope that owns the row.
 ///
-/// The owner-row counterpart of [`crate::LedgerRowScope`]. A ledger key leads
+/// The owner-row counterpart of [`medulla_storage_recovery::tables::LedgerRowScope`]. A ledger key leads
 /// with the scope's 64-hex binding digest; an owner key leads with the scope's
 /// logical name, because that is what the domain's own reads and writes carry.
 pub trait OwnerRowScope {

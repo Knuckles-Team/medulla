@@ -64,11 +64,19 @@ use medulla_protocol_types::mutation_batch::MutationEnvelope;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::{mutation_batch::MutationBatch, mutation_batch::MutationBatchStatus, mutation_batch::MutationOperation, mutation_batch::VersionExpectation};
 use medulla_storage::{
-    decode_batch_record, decode_ledger_record, encode_bounded, ledger_scope_key, owner_table_names,
-    LedgerRowScope, MutationClass, MutationClassRow, MutationOwnerAuthority, OwnedStoreHandle,
-    OwnerDomain, OwnerPayloadRetirement, PhysicalWriteCapability, ScopeFence, ScopedOwnerTableMut,
-    ScopedRead, StorageKernel,
+    ledger_scope_key,
+    owner_table_names,
+    MutationOwnerAuthority,
+    OwnedStoreHandle,
+    OwnerDomain,
+    OwnerPayloadRetirement,
+    PhysicalWriteCapability,
+    ScopedOwnerTableMut,
+    ScopedRead,
+    StorageKernel,
 };
+use medulla_storage_recovery::codec::{decode_batch_record, decode_ledger_record, encode_bounded};
+use medulla_storage_recovery::tables::{LedgerRowScope, MutationClass, MutationClassRow, ScopeFence};
 use redb::TableDefinition;
 
 /// The owner-row write granted while a destination reservation is in force.

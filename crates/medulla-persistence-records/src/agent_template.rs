@@ -123,7 +123,7 @@ impl RevisionLayer for TemplateLayer {
             action_actor_scope: context.actor_scope.clone(),
         };
         event.validate()?;
-        medulla_storage::encode_bounded(&event, "agent template outbox event")
+        medulla_storage_recovery::codec::encode_bounded(&event, "agent template outbox event")
     }
 
     fn retired_revision(

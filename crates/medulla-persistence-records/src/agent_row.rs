@@ -102,7 +102,7 @@ pub(super) fn try_decode<T: serde::de::DeserializeOwned>(
 ///
 /// Identical in every layer that stores one, because a domain result is the
 /// same thing at each: the committed result encoded under
-/// [`medulla_storage::encode_bounded`], carried by the layer's own schema id with
+/// [`medulla_storage_recovery::codec::encode_bounded`], carried by the layer's own schema id with
 /// its own payload digest beside it. Only `schema_id` and the label differ,
 /// and the label only so a refusal names the layer.
 pub(super) fn domain_result<T: serde::Serialize>(
@@ -111,7 +111,7 @@ pub(super) fn domain_result<T: serde::Serialize>(
     what: &str,
 ) -> Result<medulla_mutation_types::mutation::MutationResult, String> {
     let payload =
-        medulla_storage::encode_bounded(result, &format!("{what} domain result payload"))?;
+        medulla_storage_recovery::codec::encode_bounded(result, &format!("{what} domain result payload"))?;
     let payload = medulla_types_contract::contract::RecordBytes::new(payload)?;
     Ok(
         medulla_mutation_types::mutation::MutationResult::DomainResult {

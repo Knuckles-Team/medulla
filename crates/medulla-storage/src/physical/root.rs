@@ -1,14 +1,14 @@
-use crate::codec::encode_bounded;
+use medulla_storage_recovery::codec::encode_bounded;
 use crate::kernel::StoreOpenOptions;
 use crate::owner::{validate_declared_tables_write, validate_manifest_write};
 use crate::physical::clean_marker::CleanMarker;
-use crate::physical::incarnation::{
+use medulla_storage_recovery::physical::incarnation::{
     persisted_root, require_persisted_root, StoreIncarnation, STORE_ROOT_KEY,
 };
-use crate::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
+use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
 use crate::physical::manifest::OwnerManifest;
-use crate::physical::write_authority::WriteValidationCounters;
-use crate::tables::{open_declared_ledger_tables, STORE_ROOT};
+use medulla_storage_recovery::physical::write_authority::WriteValidationCounters;
+use medulla_storage_recovery::tables::{open_declared_ledger_tables, STORE_ROOT};
 use redb::{Database, ReadTransaction, ReadableDatabase, TableHandle, WriteTransaction};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -261,7 +261,7 @@ impl PhysicalStore {
     ///
     /// This is the transaction's ONE store-authority check (EH-390): a
     /// capability's later scope proofs rely on it rather than repeating it.
-    /// See [`crate::physical::write_authority`] for why nothing inside or
+    /// See [`medulla_storage_recovery::physical::write_authority`] for why nothing inside or
     /// outside the transaction can invalidate it before commit.
     fn validate_write_authority(&self, transaction: &WriteTransaction) -> Result<(), String> {
         self.validations.store_authority_checked();

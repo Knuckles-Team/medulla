@@ -25,7 +25,7 @@
 use medulla_mutation_types::{
     mutation_scope::MutationScopeIdentity, mutation_scope::MUTATION_BATCH_VERSION,
 };
-use medulla_storage::{decode_ledger_record, encode_bounded};
+use medulla_storage_recovery::codec::{decode_ledger_record, encode_bounded};
 use serde::{Deserialize, Serialize};
 
 /// Greatest `&str` key component in redb's byte order.

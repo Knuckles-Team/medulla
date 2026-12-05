@@ -13,12 +13,12 @@ use crate::physical::binding::{
     binding_for_read, binding_for_write, ledger_scope_key, retire_scope_in,
 };
 use crate::physical::root::{PhysicalStore, ValidatedWrite};
-use crate::physical::write_authority::{BindingProof, TxnAuthority};
+use medulla_storage_recovery::physical::write_authority::{BindingProof, TxnAuthority};
 use crate::recovery::evidence::{strict_snapshot_read, StrictRecoveryEvidence};
 use crate::scoped::{
     OwnerReadTable, ScopedOwnerTable, ScopedOwnerTableMut, ScopedTable, ScopedTableMut,
 };
-use crate::tables::LedgerRowScope;
+use medulla_storage_recovery::tables::LedgerRowScope;
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
 use redb::{ReadOnlyTable, ReadTransaction, Table, TableDefinition, TableHandle};
 use std::marker::PhantomData;
@@ -355,7 +355,7 @@ impl<'a, D: OwnerDomain> PhysicalWriteCapability<'a, D> {
         V: redb::Value + 'static,
     {
         permit_table(self.store, definition.name())?;
-        crate::tables::purge_scoped_rows(
+        medulla_storage_recovery::tables::purge_scoped_rows(
             self.transaction.get(),
             definition,
             &ledger_scope_key(&self.identity),

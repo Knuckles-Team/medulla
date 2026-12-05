@@ -3,8 +3,8 @@ use crate::owner::layout::OwnerLayout;
 use crate::owner::registry::is_mutation_authority_marker;
 use crate::owner::{read_current_manifest, validate_declared_owner_tables, validate_manifest_read};
 use crate::physical::binding::decode_binding;
-use crate::physical::incarnation::{require_persisted_root, StoreIncarnation};
-use crate::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
+use medulla_storage_recovery::physical::incarnation::{require_persisted_root, StoreIncarnation};
+use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
 use crate::physical::manifest::{OwnerManifest, OwnerManifestDigest};
 use crate::physical::root::{store_handle, PhysicalStore};
 use crate::recovery::authority::{reanchor_staged_store_authority, rewrite_store_authority};
@@ -12,7 +12,7 @@ use crate::recovery::evidence::{
     strict_evidence_of, strict_snapshot_read, strict_snapshot_write, StrictRecoveryEvidence,
 };
 use crate::recovery::validate::validate_recovery_content;
-use crate::tables::{SCOPE_BINDINGS, STORE_ROOT, VERSIONS};
+use medulla_storage_recovery::tables::{SCOPE_BINDINGS, STORE_ROOT, VERSIONS};
 use crate::StorageKernel;
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::{

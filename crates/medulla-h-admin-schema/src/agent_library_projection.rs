@@ -502,7 +502,7 @@ use medulla_protocol_types_result_contract::support_04::ResultPayload;
         // component stream. A row from another tenant is never read.
         let (event, component) = match stream {
             Stream::Entries => {
-                let Ok(event) = medulla_storage::decode_ledger_record::<AgentLibraryOutboxEvent>(
+                let Ok(event) = medulla_storage_recovery::codec::decode_ledger_record::<AgentLibraryOutboxEvent>(
                     &lease.record.intent.payload,
                 ) else {
                     return Ok(Some(OutboxRejectReason::InvalidEvent));
@@ -513,7 +513,7 @@ use medulla_protocol_types_result_contract::support_04::ResultPayload;
                 (Some(event), None)
             }
             Stream::Components => {
-                let Ok(event) = medulla_storage::decode_ledger_record::<AgentComponentOutboxEvent>(
+                let Ok(event) = medulla_storage_recovery::codec::decode_ledger_record::<AgentComponentOutboxEvent>(
                     &lease.record.intent.payload,
                 ) else {
                     return Ok(Some(OutboxRejectReason::InvalidEvent));

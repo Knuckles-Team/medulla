@@ -169,7 +169,7 @@ async fn project_row(
 ) -> Result<(), Settle> {
     let invalid = |error: String| Settle::Reject(OutboxRejectReason::InvalidEvent, error);
     let event: AgentComponentOutboxEvent =
-        medulla_storage::decode_ledger_record(&lease.record.intent.payload)
+        medulla_storage_recovery::codec::decode_ledger_record(&lease.record.intent.payload)
             .map_err(|error| invalid(error.to_string()))?;
     let component = &event.component;
     if component.tenant_id != tenant {
