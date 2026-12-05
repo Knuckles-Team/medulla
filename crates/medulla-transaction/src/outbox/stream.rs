@@ -13,9 +13,13 @@ use medulla_mutation_types::{
     mutation_scope::MutationOutboxRecord, mutation_scope::MutationScopeIdentity,
 };
 use medulla_storage::{
-    decode_outbox_record, ledger_scope_key, MutationOwnerAuthority, OwnedStoreHandle, OwnerDomain,
+    ledger_scope_key,
+    MutationOwnerAuthority,
+    OwnedStoreHandle,
+    OwnerDomain,
     ScopedRead,
 };
+use medulla_storage_recovery::codec::decode_outbox_record;
 
 /// Durably subscribe one consumer of this scope to one topic.
 ///

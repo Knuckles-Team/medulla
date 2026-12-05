@@ -3,7 +3,5 @@
 
 #[path = "object_archive.rs"]
 mod object_archive;
-#[path = "object_reads.rs"]
-mod object_reads;
 #[path = "provider.rs"]
 mod provider;

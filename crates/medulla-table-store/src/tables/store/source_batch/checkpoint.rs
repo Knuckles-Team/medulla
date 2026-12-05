@@ -47,7 +47,7 @@ pub(super) fn validate_previous(
         }
         return Ok(());
     };
-    let previous: Checkpoint = medulla_storage::decode_ledger_record(value.value())?;
+    let previous: Checkpoint = medulla_storage_recovery::codec::decode_ledger_record(value.value())?;
     validate_binding(&previous, invocation)?;
     validate_cursor_cas(
         &previous.result.accepted_position,
@@ -126,7 +126,7 @@ pub(super) fn finalize(
         batch_id: batch.batch_id.clone(),
         result: result.clone(),
     };
-    let encoded = medulla_storage::encode_bounded(&checkpoint, "SQL source checkpoint")?;
+    let encoded = medulla_storage_recovery::codec::encode_bounded(&checkpoint, "SQL source checkpoint")?;
     write
         .open_table(SQL_SOURCE_CHECKPOINTS)?
         .insert(
@@ -138,5 +138,5 @@ pub(super) fn finalize(
             encoded.as_slice(),
         )
         .map_err(|error| error.to_string())?;
-    medulla_storage::encode_bounded(&result, "SQL source terminal result")
+    medulla_storage_recovery::codec::encode_bounded(&result, "SQL source terminal result")
 }

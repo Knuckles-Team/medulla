@@ -21,7 +21,7 @@
 //! → `offline_upgrade` for the predecessor → `commit_upgrade` → `reservation_tombstone::convert`.
 
 use crate::owner::graph_shard::RESOURCE_RESERVATIONS;
-use crate::physical::integrity::StoredRowCipher;
+use medulla_storage_recovery::physical::integrity::StoredRowCipher;
 use redb::{ReadableTable, WriteTransaction};
 use serde::Deserialize;
 use serde_json::Value;

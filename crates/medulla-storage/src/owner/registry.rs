@@ -4,7 +4,7 @@ use crate::physical::root::is_retired_prototype_table;
 use crate::recovery::evidence::{
     copy_table, HashSnapshot, StrictRecoveryEvidence, StrictTableEvidence,
 };
-use crate::tables::open_declared_ledger_tables;
+use medulla_storage_recovery::tables::open_declared_ledger_tables;
 use redb::{
     Key, ReadTransaction, ReadableTable, TableDefinition, TableHandle, Value, WriteTransaction,
 };
@@ -563,7 +563,7 @@ macro_rules! visit_owner_tables {
                 $visit!(CAPABILITY_REWARD);
                 $visit!(DECISION_RETRY_ALLOWANCES);
             }
-            OwnerLayout::BranchRegistry => $visit!(crate::owner::branch_registry::BRANCH_REGISTRY),
+            OwnerLayout::BranchRegistry => $visit!(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY),
             OwnerLayout::RetrievalState => $visit!(crate::owner::retrieval_state::DOC_STATE),
             OwnerLayout::SchedulerConfig => {
                 $visit!(crate::owner::scheduler_config::SCHEDULER_CONFIG)
@@ -572,7 +572,7 @@ macro_rules! visit_owner_tables {
                 $visit!(crate::owner::graph_source_bindings::GRAPH_SOURCE_BINDINGS)
             }
             OwnerLayout::ObserveStartup => {
-                $visit!(crate::owner::observe_startup::OBSERVE_STARTUP_REPORT)
+                $visit!(medulla_storage_recovery::owner::observe_startup::OBSERVE_STARTUP_REPORT)
             }
         }
     }};
@@ -635,7 +635,7 @@ where
     M: IntoIterator,
     M::Item: redb::MultimapTableHandle,
 {
-    let expected = crate::tables::ledger_table_names()
+    let expected = medulla_storage_recovery::tables::ledger_table_names()
         .into_iter()
         .chain(owner_table_names(layout).iter().copied())
         .map(str::to_string)
@@ -763,7 +763,7 @@ pub(crate) fn predecessor_evidence(
     let mut rows = 0;
     macro_rules! hash_predecessor {
         ($table:expr) => {{
-            if crate::tables::ledger_table_names().contains(&$table.name())
+            if medulla_storage_recovery::tables::ledger_table_names().contains(&$table.name())
                 || owner_tables.contains(&$table.name())
             {
                 let (count, fingerprint) = source.hash_table(&mut hasher, $table)?;
@@ -776,7 +776,7 @@ pub(crate) fn predecessor_evidence(
             }
         }};
     }
-    crate::tables::visit_ledger_tables!(hash_predecessor);
+    medulla_storage_recovery::tables::visit_ledger_tables!(hash_predecessor);
     let ledger_rows = rows;
     visit_owner_tables!(layout, hash_predecessor);
     // A predecessor may still carry a table the current layout retired.
@@ -844,7 +844,7 @@ pub(crate) fn renamed_owner_table_names(
 /// Snapshot providers use this projection to bind their static section
 /// manifest without duplicating the mutation-store registry.
 pub fn declared_table_names(layout: OwnerLayout) -> Vec<&'static str> {
-    let mut names = crate::tables::ledger_table_names();
+    let mut names = medulla_storage_recovery::tables::ledger_table_names();
     names.extend_from_slice(owner_table_names(layout));
     names.sort_unstable();
     names
@@ -987,7 +987,7 @@ pub(crate) fn is_mutation_authority_marker(name: &str) -> bool {
 }
 
 pub(crate) fn is_known_mutation_table(name: &str) -> bool {
-    crate::tables::ledger_table_names().contains(&name)
+    medulla_storage_recovery::tables::ledger_table_names().contains(&name)
         || owner_layouts()
             .iter()
             .any(|layout| owner_table_names(*layout).contains(&name))
@@ -1039,7 +1039,7 @@ pub(crate) fn validate_ledger_registry_types() -> Result<(), String> {
             validate_ledger_type($table)?;
         }};
     }
-    crate::tables::visit_ledger_tables!(check);
+    medulla_storage_recovery::tables::visit_ledger_tables!(check);
     Ok(())
 }
 

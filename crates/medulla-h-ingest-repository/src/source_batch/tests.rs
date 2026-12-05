@@ -179,7 +179,7 @@ async fn terminal_response_uses_raw_typed_result_and_verified_nonce() {
     let Some(ResultPayload::Raw(bytes)) = response.result else {
         panic!("result must be raw MessagePack")
     };
-    let result: SqlSourceBatchResult = medulla_storage::decode_ledger_record(&bytes).unwrap();
+    let result: SqlSourceBatchResult = medulla_storage_recovery::codec::decode_ledger_record(&bytes).unwrap();
     assert_eq!(
         result.canonical_digests,
         request.canonical_digests().unwrap()

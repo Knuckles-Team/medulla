@@ -8,7 +8,7 @@ use super::*;
 use crate::tables::{OUTBOX, REPLAY_OPERATIONS};
 use crate::ReplayResolution;
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
-use medulla_storage::RecordedOperation;
+use medulla_storage_recovery::tables::RecordedOperation;
 
 /// Record one committed attempt: consume its nonce and store its receipt in the
 /// same admitted write as the batch, then commit.
@@ -39,7 +39,7 @@ fn record_attempt(
         .record_replay(&write, operation, nonce, receipt)
         .unwrap();
     let result_msgpack =
-        medulla_storage::encode_bounded(&receipt.result, "typed replay result").unwrap();
+        medulla_storage_recovery::codec::encode_bounded(&receipt.result, "typed replay result").unwrap();
     fixture
         .mutations
         .finish(&write, batch, Some(result_msgpack), 2, source_version)
@@ -480,15 +480,15 @@ fn finalize_replay_receipt_rejects_persisted_operation_row_tampering() {
             .expect("committed operation replay row")
             .value()
             .to_vec();
-        let mut row: medulla_storage::OperationReplayRow =
-            medulla_storage::decode_ledger_record(&row_bytes).unwrap();
+        let mut row: medulla_storage_recovery::tables::OperationReplayRow =
+            medulla_storage_recovery::codec::decode_ledger_record(&row_bytes).unwrap();
         match tamper {
             "idempotency" => row.idempotency_key = "tampered-key".to_string(),
             "nonce" => row.nonce_replay_digest = digest_of(99),
             _ => unreachable!(),
         }
         let encoded =
-            medulla_storage::encode_bounded(&row, "tampered operation replay row").unwrap();
+            medulla_storage_recovery::codec::encode_bounded(&row, "tampered operation replay row").unwrap();
         operations
             .insert(
                 (scope_key.as_str(), operation.idempotency_key.as_str()),

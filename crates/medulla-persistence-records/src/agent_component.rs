@@ -436,7 +436,7 @@ impl RevisionLayer for ComponentLayer {
             action_actor_scope: context.actor_scope.clone(),
         };
         event.validate()?;
-        medulla_storage::encode_bounded(&event, "agent component outbox event")
+        medulla_storage_recovery::codec::encode_bounded(&event, "agent component outbox event")
     }
 
     fn retired_revision(

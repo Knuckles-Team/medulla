@@ -596,7 +596,7 @@ impl<'a> PlanCollector<'a> {
             },
         )?;
         let record_bytes =
-            medulla_storage::encode_bounded(&record, "connector pack import record")?;
+            medulla_storage_recovery::codec::encode_bounded(&record, "connector pack import record")?;
         if record_bytes.len() > medulla_catalog_types::connector_pack::MAX_PACK_RECORD_BYTES {
             return rejected(
                 self.request,

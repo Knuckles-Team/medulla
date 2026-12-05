@@ -1071,7 +1071,7 @@ fn a_retried_member_of_a_current_group_replays_while_fresh_members_commit() {
         assert_eq!(outbox[0].intent.topic, "scope-group.replay");
         assert_eq!(outbox[0].intent.key, "graph-a-stable");
         (
-            medulla_storage::encode_bounded(&receipt, "replay receipt").unwrap(),
+            medulla_storage_recovery::codec::encode_bounded(&receipt, "replay receipt").unwrap(),
             outbox,
             version(&read).unwrap(),
         )
@@ -1127,7 +1127,7 @@ fn a_retried_member_of_a_current_group_replays_while_fresh_members_commit() {
     let read_a = shard.fixture.kernel.read_scope(&shard.graphs[0]).unwrap();
     let receipt_a = read_ledger(&read_a, "graph-a-1").unwrap().unwrap();
     assert_eq!(
-        medulla_storage::encode_bounded(&receipt_a, "replay receipt").unwrap(),
+        medulla_storage_recovery::codec::encode_bounded(&receipt_a, "replay receipt").unwrap(),
         before_a.0
     );
     assert_eq!(read_outbox(&read_a, "graph-a-1").unwrap(), before_a.1);

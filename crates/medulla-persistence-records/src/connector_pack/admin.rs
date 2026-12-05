@@ -367,7 +367,7 @@ fn apply_binding(
         bound_by: context.caller_principal.clone(),
         bound_at_ms: context.created_at_ms,
     };
-    let bytes = medulla_storage::encode_bounded(&row, "connector pack binding")?;
+    let bytes = medulla_storage_recovery::codec::encode_bounded(&row, "connector pack binding")?;
     bindings
         .insert(key, bytes.as_slice())
         .map_err(|error| error.to_string())?;

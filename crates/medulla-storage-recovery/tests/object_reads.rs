@@ -6,7 +6,7 @@
 
 #![cfg(feature = "object-archive")]
 
-use medulla_storage::object::fetch::{
+use medulla_storage_recovery::object::fetch::{
     ObjectFetcher, ObjectReadRefusal, SegmentHeader, VersionManifest,
 };
 use object_store::memory::InMemory;

@@ -25,8 +25,8 @@ use crate::owner::registry::{
     ANALYTICS_JOBS_BEFORE_JOB_MACHINE, KV_COLD,
 };
 use crate::physical::manifest::{OwnerManifest, TableOwnership};
-use crate::physical::read_only::open_read_only;
-use crate::tables::OWNER_MANIFEST;
+use medulla_storage_recovery::physical::read_only::open_read_only;
+use medulla_storage_recovery::tables::OWNER_MANIFEST;
 use redb::{ReadableDatabase, TableHandle};
 use std::path::Path;
 

@@ -194,7 +194,7 @@ impl AgentLibraryStore {
                     replay_context.created_at_ms,
                     replay_context.created_at_ms,
                 )?;
-                let bytes = medulla_storage::encode_bounded(&graph_entry, "agent graph revision")?;
+                let bytes = medulla_storage_recovery::codec::encode_bounded(&graph_entry, "agent graph revision")?;
                 *staged_graph.borrow_mut() = Some((graph_entry, bytes));
                 AgentComponentEntry::create(
                     draft,

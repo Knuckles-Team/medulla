@@ -41,7 +41,7 @@ No new store, no new consensus layer and no second writer authority.
 ```text
 crates/medulla-mutation-types/src/branch.rs                     new: Branch, BranchRef, BranchCommit, MergeOutcome, ConflictRecord
 crates/medulla-mutation-types/src/versioning.rs                 new: KgTransaction, KgCommit, KgDiff
-crates/medulla-storage/src/owner/branch_registry.rs    new: BranchRegistry owner layout
+crates/medulla-storage-recovery/src/owner/branch_registry.rs    new: BranchRegistry owner layout
 crates/medulla-storage/src/owner/lineage.rs            existing: ALL_LAYOUTS gains the layout
 crates/medulla-server-api/src/api/conflict_decider.rs  new: ConflictDecider trait
 crates/medulla-h-graph/src/graph_ops/branch.rs         new: handlers and merge_conflicts

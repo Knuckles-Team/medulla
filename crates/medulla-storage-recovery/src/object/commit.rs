@@ -25,7 +25,8 @@ use super::fetch::{ObjectHead, SegmentHeader, VersionManifest};
 
 /// What version zero of a graph is made of: the graph's identity, its
 /// authoritative version at bootstrap and the row pages of that one graph
-/// (`super::rows`) when it already holds data (empty otherwise).
+/// (the origin object module's `rows`) when it already holds data (empty
+/// otherwise).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GraphBootstrap {
     pub graph_name: String,

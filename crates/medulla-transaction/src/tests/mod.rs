@@ -30,9 +30,17 @@ use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::{mutation_batch::MutationBatch, mutation_batch::MutationOperation};
 use medulla_storage::{
-    strict_recovery_evidence, BlobOwner, LedgerOnlyOwner, OwnedStoreHandle, OwnerDomain,
-    OwnerLayout, PhysicalStoreIdentity, PrivatePayloadIntegrity, ScopeGrantVerifier, StorageKernel,
+    strict_recovery_evidence,
+    BlobOwner,
+    LedgerOnlyOwner,
+    OwnedStoreHandle,
+    OwnerDomain,
+    OwnerLayout,
+    PhysicalStoreIdentity,
+    ScopeGrantVerifier,
+    StorageKernel,
 };
+use medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity;
 use medulla_types_contract::contract::{
     ActorId, AudienceId, BoundedVec, Digest256, IdempotencyKey, IngressSurface, MethodId,
     MutationDisposition, Nonce, OpaqueId, Operation, PolicyRevision, ProtocolId, PurposeKind,

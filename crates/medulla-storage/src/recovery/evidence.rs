@@ -1,4 +1,4 @@
-use crate::codec::{decode_ledger_record, encode_bounded};
+use medulla_storage_recovery::codec::{decode_ledger_record, encode_bounded};
 use crate::kernel::{create_physical, open_physical};
 use crate::owner::identity::PhysicalStoreIdentity;
 use crate::owner::layout::OwnerLayout;
@@ -7,12 +7,12 @@ use crate::owner::{
     validate_declared_tables_write, validate_manifest_read,
 };
 use crate::physical::binding::ScopeBinding;
-use crate::physical::incarnation::{StoreIdentityDigest, StoreIncarnation};
+use medulla_storage_recovery::physical::incarnation::{StoreIdentityDigest, StoreIncarnation};
 use crate::physical::manifest::OwnerManifest;
-use crate::physical::read_only::ReadOnlyStore;
+use medulla_storage_recovery::physical::read_only::ReadOnlyStore;
 use crate::physical::root::PhysicalStore;
 use crate::recovery::validate::validate_recovery_content;
-use crate::tables::{
+use medulla_storage_recovery::tables::{
     visit_ledger_content_tables, visit_ledger_tables, OWNER_MANIFEST, SCOPE_BINDINGS,
 };
 use crate::StorageKernel;
@@ -129,7 +129,8 @@ fn same_reanchored_binding(
 #[cfg(test)]
 mod read_only_census_tests {
     use super::*;
-    use crate::{open_read_only, SemanticIndexOwner};
+    use crate::SemanticIndexOwner;
+    use medulla_storage_recovery::physical::read_only::open_read_only;
 
     #[test]
     fn semantic_read_only_census_matches_live_census_without_touching_source_bytes() {

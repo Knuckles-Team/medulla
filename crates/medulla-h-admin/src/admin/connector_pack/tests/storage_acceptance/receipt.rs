@@ -34,7 +34,7 @@ fn evidence(store: &AgentLibraryStore, batch_id: &str) -> (MutationBatchRecord, 
         .unwrap();
     assert_eq!(replay.batch_id, batch_id);
     assert_eq!(replay.identity, record.identity);
-    let medulla_storage::RecordedOperation::Receipt(receipt) = replay.recorded else {
+    let medulla_storage_recovery::tables::RecordedOperation::Receipt(receipt) = replay.recorded else {
         panic!("import must commit a typed receipt");
     };
     receipt.validate().unwrap();
@@ -45,7 +45,7 @@ fn evidence(store: &AgentLibraryStore, batch_id: &str) -> (MutationBatchRecord, 
     );
     assert_eq!(receipt.envelope_digest, envelope.authority.context_digest);
     let result: MutationResult =
-        medulla_storage::decode_ledger_record(record.result_msgpack.as_ref().unwrap()).unwrap();
+        medulla_storage_recovery::codec::decode_ledger_record(record.result_msgpack.as_ref().unwrap()).unwrap();
     assert_eq!(receipt.result, result);
     let rows = medulla_transaction::read_outbox(&read, batch_id).unwrap();
     assert_eq!(rows.len(), record.batch.outbox.len());
@@ -172,7 +172,7 @@ async fn committed_multi_intent_receipt_binds_all_effects_and_survives_replay() 
     for intent in &intents[..3] {
         assert_eq!(intent.topic, "medulla.agent-component.revision.v1");
         let event: medulla_agent_types::agent_component::AgentComponentOutboxEvent =
-            medulla_storage::decode_ledger_record(&intent.payload).unwrap();
+            medulla_storage_recovery::codec::decode_ledger_record(&intent.payload).unwrap();
         event.validate().unwrap();
         assert!(components.insert(event.component.component_id));
     }
@@ -180,7 +180,7 @@ async fn committed_multi_intent_receipt_binds_all_effects_and_survives_replay() 
     assert!(components.contains(&format!("mcp:{CONNECTOR}/tool/b")));
     assert_eq!(intents[3].topic, CONNECTOR_PACK_IMPORT_TOPIC);
     let pack_record: PackImportRecord =
-        medulla_storage::decode_ledger_record(&intents[3].payload).unwrap();
+        medulla_storage_recovery::codec::decode_ledger_record(&intents[3].payload).unwrap();
     assert!(components.contains(&pack_record.server.component.component_id));
     assert_eq!(pack_record.record_id, imported.record_id);
     assert_eq!(pack_record.pack_digest, imported.pack_digest);
@@ -193,7 +193,7 @@ async fn committed_multi_intent_receipt_binds_all_effects_and_survives_replay() 
     };
     assert_eq!(schema_id.as_str(), CONNECTOR_PACK_RESULT_SCHEMA_ID);
     let original: PackImportResult =
-        medulla_storage::decode_ledger_record(payload.as_slice()).unwrap();
+        medulla_storage_recovery::codec::decode_ledger_record(payload.as_slice()).unwrap();
     assert_eq!(
         original,
         PackImportResult::Imported {
@@ -205,7 +205,7 @@ async fn committed_multi_intent_receipt_binds_all_effects_and_survives_replay() 
     let envelope = record.batch.envelope.operation().unwrap();
     let authority = &envelope.authority;
     let event: medulla_agent_types::agent_component::AgentComponentOutboxEvent =
-        medulla_storage::decode_ledger_record(&intents[0].payload).unwrap();
+        medulla_storage_recovery::codec::decode_ledger_record(&intents[0].payload).unwrap();
     let context = AgentLibraryMutationContext {
         request_id: 9001,
         principal: store.owner_principal().into(),

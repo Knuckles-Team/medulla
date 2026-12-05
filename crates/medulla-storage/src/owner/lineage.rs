@@ -27,7 +27,7 @@ use std::path::Path;
 
 use crate::owner::layout::OwnerLayout;
 use crate::owner::persisted_layout::LayoutPredecessor;
-use crate::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
+use medulla_storage_recovery::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
 use crate::physical::manifest::OwnerManifest;
 
 /// `agent_library.redb` before connector packs and governed write-back.

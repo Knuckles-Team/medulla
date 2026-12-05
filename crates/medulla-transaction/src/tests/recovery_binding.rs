@@ -7,7 +7,9 @@
 use super::*;
 use crate::admitted::AdmittedMutation;
 use crate::tables::BATCHES;
-use medulla_storage::{encode_bounded, ledger_scope_key, ScopeFence};
+use medulla_storage::ledger_scope_key;
+use medulla_storage_recovery::codec::encode_bounded;
+use medulla_storage_recovery::tables::ScopeFence;
 use redb::TableDefinition;
 
 /// Reopening must run the recovery-content check, so a corrupted row is
@@ -82,7 +84,7 @@ fn a_batch_row_under_an_unbound_scope_key_fails_to_reopen() {
     // The kernel's own write path can no longer file a row under a key naming
     // no bound scope -- `ScopedTableMut` refuses it -- so the known-bad input
     // is planted underneath the kernel, which is what the validator is for.
-    let bytes = medulla_storage::encode_bounded(&record, "mutation batch record").unwrap();
+    let bytes = medulla_storage_recovery::codec::encode_bounded(&record, "mutation batch record").unwrap();
     let database = redb::Database::open(&path).unwrap();
     let write = database.begin_write().unwrap();
     write

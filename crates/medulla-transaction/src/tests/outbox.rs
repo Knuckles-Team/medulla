@@ -870,12 +870,12 @@ fn a_legacy_outbox_row_without_a_commit_sequence_fails_backfill_closed() {
         .unwrap()
         .get((scope.as_str(), "batch-0", 0))
         .unwrap()
-        .map(|value| medulla_storage::decode_outbox_record(value.value()))
+        .map(|value| medulla_storage_recovery::codec::decode_outbox_record(value.value()))
         .transpose()
         .unwrap()
         .unwrap();
     record.commit_sequence = None;
-    let bytes = medulla_storage::encode_bounded(&record, "legacy outbox record").unwrap();
+    let bytes = medulla_storage_recovery::codec::encode_bounded(&record, "legacy outbox record").unwrap();
     write
         .scoped_table(crate::tables::OUTBOX)
         .unwrap()
@@ -932,12 +932,12 @@ fn assert_backfill_rejects_corrupt_primary(
         .unwrap()
         .get((scope.as_str(), "batch-0", 0))
         .unwrap()
-        .map(|value| medulla_storage::decode_outbox_record(value.value()))
+        .map(|value| medulla_storage_recovery::codec::decode_outbox_record(value.value()))
         .transpose()
         .unwrap()
         .unwrap();
     mutate(&mut record);
-    let bytes = medulla_storage::encode_bounded(&record, "corrupt outbox record").unwrap();
+    let bytes = medulla_storage_recovery::codec::encode_bounded(&record, "corrupt outbox record").unwrap();
     write
         .scoped_table(crate::tables::OUTBOX)
         .unwrap()

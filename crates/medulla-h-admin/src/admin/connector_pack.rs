@@ -393,7 +393,7 @@ fn validate_import_identity(
     {
         return Err("PACK_TOO_LARGE: connector pack archive exceeds the served bound".to_string());
     }
-    let encoded = medulla_storage::encode_bounded(&request.index, "connector pack index")?;
+    let encoded = medulla_storage_recovery::codec::encode_bounded(&request.index, "connector pack index")?;
     if encoded.len() > medulla_catalog_types::connector_pack::MAX_PACK_INDEX_BYTES {
         return Err("PACK_TOO_LARGE: connector pack index exceeds the served bound".to_string());
     }

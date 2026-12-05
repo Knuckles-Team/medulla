@@ -478,7 +478,7 @@ fn component_row(
     generation: &(String, u16),
     embedder: &dyn Reembedder,
 ) -> Result<(), Settle> {
-    let event: AgentComponentOutboxEvent = medulla_storage::decode_ledger_record(payload)
+    let event: AgentComponentOutboxEvent = medulla_storage_recovery::codec::decode_ledger_record(payload)
         .map_err(|error| Settle::Reject(OutboxRejectReason::InvalidEvent, error.to_string()))?;
     let component = &event.component;
     if component.tenant_id != tenant {
@@ -527,7 +527,7 @@ fn surface_row(
     generation: &(String, u16),
     embedder: &dyn Reembedder,
 ) -> Result<(), Settle> {
-    let event: PackSurfaceEvent = medulla_storage::decode_ledger_record(payload)
+    let event: PackSurfaceEvent = medulla_storage_recovery::codec::decode_ledger_record(payload)
         .map_err(|error| Settle::Reject(OutboxRejectReason::InvalidEvent, error.to_string()))?;
     if event.tenant_id != tenant {
         return Err(Settle::Reject(

@@ -119,7 +119,7 @@ impl RevisionLayer for GraphLayer {
             action_actor_scope: context.actor_scope.clone(),
         };
         event.validate()?;
-        medulla_storage::encode_bounded(&event, "agent graph outbox event")
+        medulla_storage_recovery::codec::encode_bounded(&event, "agent graph outbox event")
     }
 
     fn extend_outbox_headers(graph: &AgentGraphEntry, headers: &mut BTreeMap<String, String>) {

@@ -340,8 +340,8 @@ fn build_entry_commit_plan(
     let admitted_context =
         policy_admitted_context(context, &agent_library_operations(kind, &entry))?;
     let event = AgentLibraryOutboxEvent::new(kind, entry.clone(), &admitted_context)?;
-    let event_bytes = medulla_storage::encode_bounded(&event, "agent library outbox event")?;
-    let entry_bytes = medulla_storage::encode_bounded(&entry, "agent library revision")?;
+    let event_bytes = medulla_storage_recovery::codec::encode_bounded(&event, "agent library outbox event")?;
+    let entry_bytes = medulla_storage_recovery::codec::encode_bounded(&entry, "agent library revision")?;
     let (batch_id, staged) = stage_batch(
         store,
         txn,

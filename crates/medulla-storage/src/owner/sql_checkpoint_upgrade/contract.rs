@@ -6,7 +6,7 @@ use super::super::lineage::{
     SQL_BEFORE_DURABLE_ANN, SQL_BEFORE_MATVIEWS, SQL_BEFORE_NAMED_SEQUENCES,
     SQL_BEFORE_SOURCE_CHECKPOINTS, SQL_BEFORE_TRIGGER_REACTIONS,
 };
-use crate::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
+use medulla_storage_recovery::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
 use crate::physical::manifest::{OwnerManifest, TableContract, TableOwnership};
 
 /// Frozen digests of the four real SQL predecessor layouts. They were recorded

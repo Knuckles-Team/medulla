@@ -1586,9 +1586,9 @@ def _check_m1_identity_contract(contract: str, row_delta_producer: str) -> None:
 _STORAGE_KERNEL_MODULE_ROOTS: tuple[str, ...] = (
     "crates/medulla-storage/src/kernel.rs",
     "crates/medulla-storage/src/capability.rs",
-    "crates/medulla-storage/src/codec.rs",
-    "crates/medulla-storage/src/payload.rs",
-    "crates/medulla-storage/src/tables.rs",
+    "crates/medulla-storage-recovery/src/codec.rs",
+    "crates/medulla-storage-recovery/src/payload.rs",
+    "crates/medulla-storage-recovery/src/tables.rs",
     "crates/medulla-storage/src/owner/mod.rs",
     "crates/medulla-storage/src/physical/mod.rs",
     "crates/medulla-storage/src/recovery/mod.rs",
@@ -1615,7 +1615,7 @@ def _write_path_source() -> str:
     non-mutation records and are outside the "one unbounded serialization site"
     invariant; counting them made the check measure a different universe."""
 
-    roots = ("crates/medulla-storage/src/codec.rs",) + _TRANSACTION_KERNEL_MODULE_ROOTS
+    roots = ("crates/medulla-storage-recovery/src/codec.rs",) + _TRANSACTION_KERNEL_MODULE_ROOTS
     return "\n".join(read_module_tree(root, include_tests=False) for root in roots)
 
 

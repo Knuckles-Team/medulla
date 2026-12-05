@@ -38,7 +38,7 @@ fn rows_provider_checkpoint_result_and_outbox_publish_at_the_exact_staged_epoch(
         &store.authority.source_authority_digest()
     );
     let checkpoint: checkpoint::Checkpoint =
-        medulla_storage::decode_ledger_record(&checkpoint_bytes(store, &request).unwrap()).unwrap();
+        medulla_storage_recovery::codec::decode_ledger_record(&checkpoint_bytes(store, &request).unwrap()).unwrap();
     assert_eq!(checkpoint.result, terminal);
     assert_eq!(checkpoint.batch_id, batch.batch_id);
     assert_eq!(store.scan("issues").unwrap().len(), 1);
@@ -54,8 +54,8 @@ fn rows_provider_checkpoint_result_and_outbox_publish_at_the_exact_staged_epoch(
         .unwrap()
         .unwrap();
     assert_eq!(
-        medulla_storage::encode_bounded(&persisted, "persisted batch record").unwrap(),
-        medulla_storage::encode_bounded(&commit.record, "committed batch record").unwrap()
+        medulla_storage_recovery::codec::encode_bounded(&persisted, "persisted batch record").unwrap(),
+        medulla_storage_recovery::codec::encode_bounded(&commit.record, "committed batch record").unwrap()
     );
 }
 
@@ -75,8 +75,8 @@ fn fresh_nonce_replay_after_later_batches_keeps_original_epoch_and_has_no_duplic
     let replayed = store.commit_source_batch(&retry, 103).unwrap();
     assert!(replayed.replayed);
     assert_eq!(
-        medulla_storage::encode_bounded(&replayed.record, "replayed batch record").unwrap(),
-        medulla_storage::encode_bounded(&original.record, "original batch record").unwrap()
+        medulla_storage_recovery::codec::encode_bounded(&replayed.record, "replayed batch record").unwrap(),
+        medulla_storage_recovery::codec::encode_bounded(&original.record, "original batch record").unwrap()
     );
     assert_eq!(epoch(store), before_epoch);
     assert_eq!(checkpoint_bytes(store, &request), before_checkpoint);
@@ -525,7 +525,7 @@ fn terminal_receipt_tampering_and_wrong_operation_shapes_fail_closed() {
         }
         if case != 3 {
             changed.record.result_msgpack =
-                Some(medulla_storage::encode_bounded(&report, "changed report").unwrap());
+                Some(medulla_storage_recovery::codec::encode_bounded(&report, "changed report").unwrap());
         }
         assert!(
             validate_terminal_result(changed, &invocation).is_err(),
@@ -569,7 +569,7 @@ fn missing_previous_and_corrupted_checkpoint_key_bindings_cannot_reset_a_stream(
             2 => image["partition"] = json!("other-partition"),
             _ => image["schema_version"] = json!(99),
         }
-        let encoded = medulla_storage::encode_bounded(&image, "corrupted checkpoint").unwrap();
+        let encoded = medulla_storage_recovery::codec::encode_bounded(&image, "corrupted checkpoint").unwrap();
         store
             .authority
             .maintain("checkpoint-fixture", "jira", |write| {

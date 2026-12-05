@@ -16,14 +16,14 @@ use std::os::unix::fs::MetadataExt;
 /// * v1 -- ledger rows were keyed by the scope *identity* digest while scope
 ///   bindings and versions were keyed by the *binding* digest, so no committed
 ///   row could ever resolve its own binding.
-/// * v2 -- one ledger scope key ([`crate::ledger_scope_key`], the binding
+/// * v2 -- one ledger scope key (`ledger_scope_key`, the binding
 ///   digest) keys every ledger table, and every ledger row carries the exact
 ///   [`medulla_types::MutationScopeIdentity`] it was written under. The census also
 ///   gained the two replay tables and `mutation_classes`; a census change on
 ///   its own already fails closed at `validate_table_census`, so it needs no
 ///   further version bump. Greenfield format, no migration.
 pub const STORAGE_KERNEL_SCHEMA_VERSION: u16 = 2;
-pub(crate) const STORE_ROOT_KEY: &str = "root";
+pub const STORE_ROOT_KEY: &str = "root";
 const STORE_DIGEST_DOMAIN: &[u8] = b"eg/mutation-store-root/v1\0";
 const PHYSICAL_ROOT_DOMAIN: &[u8] = b"eg/mutation-store-physical-root/v1\0";
 
@@ -32,7 +32,7 @@ const PHYSICAL_ROOT_DOMAIN: &[u8] = b"eg/mutation-store-physical-root/v1\0";
 pub struct StoreIdentityDigest([u8; 32]);
 
 impl StoreIdentityDigest {
-    pub(crate) fn as_bytes(&self) -> &[u8; 32] {
+    pub fn as_bytes(&self) -> &[u8; 32] {
         &self.0
     }
 }
@@ -55,7 +55,7 @@ struct StoreIncarnationWire {
 }
 
 impl StoreIncarnation {
-    pub(crate) fn derive(path: &Path) -> Result<(Self, PathBuf), String> {
+    pub fn derive(path: &Path) -> Result<(Self, PathBuf), String> {
         let canonical = std::fs::canonicalize(path).map_err(|error| error.to_string())?;
         let root_id = physical_root_id(&canonical)?;
         let identity_digest = store_digest(STORAGE_KERNEL_SCHEMA_VERSION, &root_id);
@@ -112,7 +112,7 @@ fn decode_incarnation(bytes: &[u8]) -> Result<StoreIncarnation, String> {
     StoreIncarnation::from_wire(wire)
 }
 
-pub(crate) fn persisted_root<T>(table: &T) -> Result<Option<StoreIncarnation>, String>
+pub fn persisted_root<T>(table: &T) -> Result<Option<StoreIncarnation>, String>
 where
     T: redb::ReadableTable<&'static str, &'static [u8]>,
 {
@@ -126,7 +126,7 @@ where
 
 /// Decode the only row of a single-slot table, or `None` when it is empty. Any
 /// other key or a second row is refused with `ambiguous`.
-pub(crate) fn read_single_slot<T, R>(
+pub fn read_single_slot<T, R>(
     table: &T,
     slot: &str,
     ambiguous: &str,
@@ -151,7 +151,7 @@ where
     decode(value.value()).map(Some)
 }
 
-pub(crate) fn require_persisted_root<T>(table: &T) -> Result<StoreIncarnation, String>
+pub fn require_persisted_root<T>(table: &T) -> Result<StoreIncarnation, String>
 where
     T: redb::ReadableTable<&'static str, &'static [u8]>,
 {

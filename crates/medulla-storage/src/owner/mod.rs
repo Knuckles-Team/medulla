@@ -3,7 +3,6 @@
 
 pub(crate) mod agent_library_upgrade;
 pub(crate) mod blob_shared;
-pub(crate) mod branch_registry;
 pub(crate) mod contract;
 pub(crate) mod domain;
 pub(crate) mod grant;
@@ -16,7 +15,6 @@ pub(crate) mod jobs_upgrade;
 pub(crate) mod layout;
 pub(crate) mod lineage;
 pub(crate) mod manifest_io;
-pub(crate) mod observe_startup;
 pub(crate) mod offline_upgrade;
 pub(crate) mod persisted_layout;
 pub(crate) mod registry;

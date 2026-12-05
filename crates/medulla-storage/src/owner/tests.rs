@@ -10,7 +10,7 @@ use crate::owner::table_api::{owner_table_access, OwnerTableAccess};
 use crate::physical::manifest::{OwnerManifest, TableContract, TableOwnership, TableScope};
 use crate::physical::root::{is_retired_prototype_table, retired_prototype_table_names};
 use crate::recovery::adopt::{classify_recovery_store, RecoveryExpectation};
-use crate::tables::ledger_table_names;
+use medulla_storage_recovery::tables::ledger_table_names;
 use redb::{MultimapTableDefinition, ReadableDatabase, TableDefinition};
 
 mod graph_shard;

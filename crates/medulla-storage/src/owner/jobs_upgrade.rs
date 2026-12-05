@@ -16,7 +16,7 @@ use super::agent_library_upgrade::{
 use super::identity::PhysicalStoreIdentity;
 use super::registry::{ANALYTICS_JOBS_BEFORE_JOB_MACHINE, ANALYTICS_JOB_RECORDS};
 use super::sql_checkpoint_upgrade::SqlSourceCheckpointInspectionOptions;
-use crate::physical::integrity::PrivatePayloadIntegrity;
+use medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity;
 use redb::{ReadableTable, WriteTransaction};
 use serde_json::{json, Map, Value};
 use std::path::Path;

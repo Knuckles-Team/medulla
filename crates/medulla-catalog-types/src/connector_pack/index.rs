@@ -222,7 +222,7 @@ mod tests {
     where
         T: serde::Serialize + serde::de::DeserializeOwned,
     {
-        // The named MessagePack encoding `medulla_storage::encode_bounded`
+        // The named MessagePack encoding `medulla_storage_recovery::codec::encode_bounded`
         // writes for the import index size bound.
         let bytes = rmp_serde::to_vec_named(value).expect("encode");
         rmp_serde::from_slice(&bytes).expect("decode")

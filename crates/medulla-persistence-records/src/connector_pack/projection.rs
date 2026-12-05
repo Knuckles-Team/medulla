@@ -290,7 +290,7 @@ fn surface_intent(
                 "{}:{}:{}",
                 event.tenant_id, event.connector, event.binding_revision
             ),
-            payload: medulla_storage::encode_bounded(&event, "connector pack surface event")?,
+            payload: medulla_storage_recovery::codec::encode_bounded(&event, "connector pack surface event")?,
             headers: std::collections::BTreeMap::from([
                 ("tenant_id".to_string(), event.tenant_id.clone()),
                 ("connector".to_string(), event.connector.clone()),
@@ -399,7 +399,7 @@ impl AgentLibraryStore {
                 return Err("PACK_PLAN_STALE: connector pack head changed".into());
             }
             head.projection_retry = Some(retry);
-            let bytes = medulla_storage::encode_bounded(&head, "connector pack head")?;
+            let bytes = medulla_storage_recovery::codec::encode_bounded(&head, "connector pack head")?;
             heads
                 .insert((tenant, connector), bytes.as_slice())
                 .map_err(|error| error.to_string())?;
@@ -584,14 +584,14 @@ fn apply_projection_rows(
         head.head.visible_record_id = Some(plan.record_id.clone());
         head.projection_retry = None;
     }
-    let record_bytes = medulla_storage::encode_bounded(&record, "connector pack import record")?;
+    let record_bytes = medulla_storage_recovery::codec::encode_bounded(&record, "connector pack import record")?;
     imports
         .insert(
             (tenant, connector, plan.head.binding_revision),
             record_bytes.as_slice(),
         )
         .map_err(|error| error.to_string())?;
-    let head_bytes = medulla_storage::encode_bounded(&head, "connector pack head")?;
+    let head_bytes = medulla_storage_recovery::codec::encode_bounded(&head, "connector pack head")?;
     heads
         .insert((tenant, connector), head_bytes.as_slice())
         .map_err(|error| error.to_string())?;

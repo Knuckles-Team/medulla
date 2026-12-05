@@ -11,7 +11,7 @@ use super::*;
 use crate::admitted::AdmittedMutation;
 use crate::tables::REPLAY_NONCES;
 use crate::ReplayResolution;
-use medulla_storage::RecordedOperation;
+use medulla_storage_recovery::tables::RecordedOperation;
 use medulla_storage::{
     backup_recovery_store, backup_strict_recovery_store, recovery_store_fingerprint, BlobOwner,
 };
@@ -64,7 +64,7 @@ fn commit_with_replay(
     // commit time and recovery validation re-checks on reopen. Passing `None`
     // here would record a receipt that disagrees with its own batch.
     let result_msgpack =
-        medulla_storage::encode_bounded(&attempt.receipt.result, "mutation receipt result")
+        medulla_storage_recovery::codec::encode_bounded(&attempt.receipt.result, "mutation receipt result")
             .unwrap();
     fixture
         .mutations

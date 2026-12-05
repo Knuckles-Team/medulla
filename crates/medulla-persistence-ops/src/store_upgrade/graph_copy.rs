@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use futures_util::TryStreamExt;
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_storage::object::fetch::{ObjectHead, SegmentHeader, VersionManifest};
+use medulla_storage_recovery::object::fetch::{ObjectHead, SegmentHeader, VersionManifest};
 use medulla_storage::object::rows::{table_row_pages, RowBatch, BATCH_ROWS};
 use object_store::path::Path as ObjPath;
 use object_store::{ObjectStore, ObjectStoreExt, PutMode, PutOptions};
@@ -408,7 +408,7 @@ mod tests {
     use futures_util::stream::BoxStream;
     use medulla_protocol_types::protocol::Method;
     use medulla_server_api::api::persistence::PersistenceBackend;
-    use medulla_storage::object::fetch::ObjectFetcher;
+    use medulla_storage_recovery::object::fetch::ObjectFetcher;
     use object_store::memory::InMemory;
 
     const GRAPH: &str = "g";

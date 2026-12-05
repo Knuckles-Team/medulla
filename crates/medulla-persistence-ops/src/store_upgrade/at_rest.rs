@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use medulla_storage::StoredRowCipher;
+use medulla_storage_recovery::physical::integrity::StoredRowCipher;
 
 /// The configured at-rest cipher as a storage-kernel row cipher, or `None` when the deployment
 /// has no at-rest key. Malformed key metadata fails the command.

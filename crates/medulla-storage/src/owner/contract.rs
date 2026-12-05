@@ -18,7 +18,7 @@ pub(crate) const CAP_DELETE: u16 = 1 << 3;
 pub(crate) const CAP_CAS: u16 = 1 << 4;
 
 pub(crate) fn expected_table_contracts(layout: OwnerLayout) -> Vec<TableContract> {
-    crate::tables::ledger_table_names()
+    medulla_storage_recovery::tables::ledger_table_names()
         .into_iter()
         .map(|name| table_contract(name, None))
         .chain(
@@ -218,7 +218,7 @@ pub(crate) fn table_contract(name: &str, owner: Option<OwnerLayout>) -> TableCon
 /// Every `unreachable!` below dispatches over the **statically closed** table
 /// census: the only callers are `expected_table_contracts` and
 /// `validate_owner_registry_equality`, both of which iterate
-/// `crate::tables::ledger_table_names()` and `owner_table_names(layout)`, and
+/// `medulla_storage_recovery::tables::ledger_table_names()` and `owner_table_names(layout)`, and
 /// `validate_owner_registry_equality` fails a test the moment a declared table
 /// has no contract entry. A name reaching one of these arms would mean the
 /// registry and the contract table had already diverged, which is a build-time

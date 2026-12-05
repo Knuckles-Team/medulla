@@ -36,7 +36,7 @@ pub fn private_payload_digest(record: &MutationBatchRecord) -> Option<&str> {
 /// Used only by the recovery/backup scan, which legitimately asserts that every
 /// sealed row it walks belongs to a known plan family. The hot path must use
 /// [`private_payload_digest`] instead.
-pub(crate) fn recovery_plan_digest(record: &MutationBatchRecord) -> Option<&str> {
+pub fn recovery_plan_digest(record: &MutationBatchRecord) -> Option<&str> {
     let operation = record.batch.operations.first()?;
     let medulla_protocol_types::protocol::Method::ApplyMutation { event_type, .. } =
         &operation.method

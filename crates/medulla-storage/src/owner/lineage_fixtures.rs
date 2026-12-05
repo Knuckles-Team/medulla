@@ -8,10 +8,10 @@
 //! [`crate::owner::lineage`] is the layout existing files really have, rather
 //! than whatever the current table list happens to reduce to.
 
-use crate::codec::decode_ledger_record;
+use medulla_storage_recovery::codec::decode_ledger_record;
 use crate::owner::identity::PhysicalStoreIdentity;
 use crate::physical::manifest::OwnerManifest;
-use crate::tables::OWNER_MANIFEST;
+use medulla_storage_recovery::tables::OWNER_MANIFEST;
 use redb::{ReadableDatabase, TableHandle};
 use std::path::Path;
 

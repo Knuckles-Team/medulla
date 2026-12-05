@@ -16,24 +16,17 @@ pub mod object;
 
 mod backend_spec;
 mod capability;
-mod codec;
 mod kernel;
 mod owner;
-mod payload;
 mod physical;
 mod recovery;
 mod scoped;
-mod tables;
 
 pub use backend_spec::{
     BackendSpecRefusal, DurabilityClass, SecretRef, StorageBackendSpec, EXTERNAL_DATABASE_SCHEMES,
     EXTERNAL_PLACEMENT_FORBIDDEN,
 };
 pub use capability::{OwnerPayloadRetirement, PhysicalWriteCapability, ScopedRead, ScopedSnapshot};
-pub use codec::{
-    decode_batch_record, decode_ledger_record, decode_outbox_record, encode_bounded,
-    CollectionBudget,
-};
 pub use kernel::{MutationOwnerAuthority, StorageKernel, StoreOpenOptions};
 pub use owner::agent_library_upgrade::OwnerLayoutUpgradeReport;
 pub use owner::agent_library_upgrade::{
@@ -47,7 +40,6 @@ pub use owner::blob_shared::{
     BlobSharedRead, BlobSharedServiceHandle, BlobSharedServiceVerifier, BlobSharedTable,
     BlobSharedWrite, CasChunkRows, CasRefcountRows,
 };
-pub use owner::branch_registry::BRANCH_REGISTRY;
 pub use owner::domain::{
     AgentLibraryOwner, BlobOwner, BranchRegistryOwner, ClusterHierarchyOwner, ColdTierOwner,
     GraphShardOwner, GraphSourceBindingsOwner, JobsOwner, KvOwner, LedgerOnlyOwner, NodeInfoOwner,
@@ -75,7 +67,6 @@ pub use owner::lineage::{
     SQL_BEFORE_MATVIEWS, SQL_BEFORE_NAMED_SEQUENCES, SQL_BEFORE_SOURCE_CHECKPOINTS,
     SQL_BEFORE_TRIGGER_REACTIONS,
 };
-pub use owner::observe_startup::OBSERVE_STARTUP_REPORT;
 pub use owner::offline_upgrade::{
     classify_owner_store_format, offline_upgrades_for, registered_offline_upgrade,
     InspectedStoreUpgrade, OfflineStoreUpgrade, OfflineUpgradeInspectionOptions, OwnerStoreFormat,
@@ -118,23 +109,13 @@ pub use owner::sql_checkpoint_upgrade::{
     SqlSourceCheckpointUpgradeReport, ValidatedSqlSourceCheckpointUpgrade,
 };
 pub use owner::table_api::*;
-pub use payload::private_payload_digest;
 pub use physical::binding::ledger_scope_key;
-pub use physical::incarnation::{
-    StoreIdentityDigest, StoreIncarnation, STORAGE_KERNEL_SCHEMA_VERSION,
-};
-pub use physical::integrity::{PrivatePayloadIntegrity, StoredRowCipher};
 pub use physical::manifest::OwnerManifestDigest;
-pub use physical::read_only::{open_read_only, ReadOnlyStore};
 pub use physical::root::OpenReport;
-pub use physical::write_authority::WriteValidationCounts;
 pub use recovery::adopt::{
     adopt_recovery, adopt_staged_mutation_store, classify_recovery_store,
     inspect_staged_mutation_store, open_recovery, ClassifiedRecoveryStore, RecoveryExpectation,
     ValidatedPlainRecoveryStore, ValidatedRecoveryStore, ValidatedStagedMutationStore,
-};
-pub use recovery::archive::{
-    parse_replay_target, replay_to, ArchiveBounds, ArchiveRefusal, ReplayTarget,
 };
 #[cfg(feature = "object-archive")]
 pub use recovery::archiver::{
@@ -158,8 +139,4 @@ pub use recovery::validate::{
 };
 pub use scoped::{
     OwnerReadTable, ScopeRow, ScopedOwnerTable, ScopedOwnerTableMut, ScopedTable, ScopedTableMut,
-};
-pub use tables::{
-    LedgerRowScope, MutationClass, MutationClassRow, OperationReplayRow, RecordedOperation,
-    ScopeFence,
 };

@@ -124,7 +124,7 @@ fn publish(
                 .result_msgpack
                 .as_deref()
                 .ok_or_else(|| "committed SQL source publication has no result".to_string())?;
-            medulla_storage::decode_ledger_record(bytes)
+            medulla_storage_recovery::codec::decode_ledger_record(bytes)
         },
     )
 }

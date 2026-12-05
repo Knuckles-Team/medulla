@@ -1558,3 +1558,60 @@ def test_medulla_protocol_types_result_contract_split_is_within_budget() -> None
     assert "medulla-protocol-types-result-contract" in origin_manifest["dependencies"]
     for feature in ("query", "epistemic", "security", "streaming", "contract"):
         assert f"medulla-protocol-types-result-contract/{feature}" in origin_manifest["features"][feature]
+
+
+def test_medulla_storage_recovery_split_is_within_budget() -> None:
+    """The medulla-storage split: moved partition in medulla-storage-recovery (2223 lines incl. its lib.rs and module facades, within the 15,000-line budget); origin keeps 21927 lines, honestly recorded and not asserted. Hard cutover, no re-exports.
+
+    MEDULLA-CONTRACT-R076.3 row 9: the plan's full cut (10,940 lines) is not
+    mechanically expressible -- the greatest-fixpoint self-contained closure of
+    the moved set is 17,852 lines, above the budget -- so the split moves the
+    greatest-fixpoint self-contained subset instead: the durable-record codec,
+    the private payload digest, the closed table definitions (with their
+    visit-ledger macros), the branch registry and observe-startup table
+    declarations, the physical incarnation, integrity, read-only and
+    write-authority seams, the archive-replay recovery seam, and the
+    object-store commit, counting and fetch seams (behind `object-archive`).
+    The origin depends on the new crate and the edge only runs downward. The
+    blocked pairs stayed with the storage authority: the kernel and the
+    physical root/manifest (welded through lineage -> persisted_layout ->
+    offline_upgrade -> agent_library_upgrade), the registry/contract/
+    graph_shard cluster (cyclic), object/archive (cyclic with
+    recovery/archiver), object/rows (its sole blocker is the registry's
+    TableRows), and the recovery adopt/archiver/authority/backup/evidence/
+    semantic_merge/validate family.
+    """
+    new = REPO / "crates" / "medulla-storage-recovery"
+    origin = REPO / "crates" / "medulla-storage"
+    new_lines = _rust_lines("medulla-storage-recovery")
+    assert 0 < new_lines <= 15_000, "medulla-storage-recovery holds 2223 lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'name = "medulla-storage-recovery"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-storage" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_storage::" not in source.read_text(), source
+    for rel in ("codec.rs", "payload.rs", "tables.rs",
+                "owner/branch_registry.rs", "owner/observe_startup.rs",
+                "physical/incarnation.rs", "physical/integrity.rs",
+                "physical/read_only.rs", "physical/write_authority.rs",
+                "recovery/archive.rs",
+                "object/commit.rs", "object/counting.rs", "object/fetch.rs"):
+        assert (new / "src" / rel).exists(), rel
+        assert not (origin / "src" / rel).exists(), rel
+    for rel in ("kernel.rs", "capability.rs", "scoped.rs", "backend_spec.rs",
+                "object/archive.rs", "object/rows.rs",
+                "recovery/adopt.rs", "recovery/archiver.rs", "recovery/authority.rs",
+                "recovery/backup.rs", "recovery/evidence.rs",
+                "recovery/semantic_merge.rs", "recovery/validate.rs",
+                "physical/binding.rs", "physical/clean_marker.rs",
+                "physical/manifest.rs", "physical/root.rs",
+                "owner/registry.rs", "owner/lineage.rs"):
+        assert (origin / "src" / rel).exists(), rel
+        assert not (new / "src" / rel).exists(), rel
+    assert (new / "tests" / "object_reads.rs").exists()
+    assert not (origin / "tests" / "object_reads.rs").exists()
+    assert (origin / "tests" / "object_archive.rs").exists()
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-storage-recovery" in origin_manifest["dependencies"]
+    assert "medulla-storage-recovery/object-archive" in origin_manifest["features"]["object-archive"]

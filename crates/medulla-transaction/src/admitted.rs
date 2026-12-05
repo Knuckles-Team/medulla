@@ -10,10 +10,21 @@ use crate::admission::AdmissionState;
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_storage::{
-    decode_ledger_record, BlobOwner, BlobSharedServiceHandle, BlobSharedWrite, LedgerRowScope,
-    MutationOwnerAuthority, OwnedStoreHandle, OwnerDomain, OwnerLayout, OwnerReadTable,
-    OwnerRowScope, PhysicalWriteCapability, ScopedOwnerTableMut, ScopedTableMut,
+    BlobOwner,
+    BlobSharedServiceHandle,
+    BlobSharedWrite,
+    MutationOwnerAuthority,
+    OwnedStoreHandle,
+    OwnerDomain,
+    OwnerLayout,
+    OwnerReadTable,
+    OwnerRowScope,
+    PhysicalWriteCapability,
+    ScopedOwnerTableMut,
+    ScopedTableMut,
 };
+use medulla_storage_recovery::codec::decode_ledger_record;
+use medulla_storage_recovery::tables::LedgerRowScope;
 use redb::{Table, TableDefinition};
 use std::cell::RefCell;
 use std::marker::PhantomData;

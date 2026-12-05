@@ -4,13 +4,13 @@
 //! fifteen are the durable mutation ledger. The kernel opens, censuses,
 //! hashes, copies and validates all eighteen. Row-level ledger reads and
 //! writes belong to the mutation owner, which declares its own typed handles
-//! for the same names and is cross-checked against
-//! [`crate::declared_table_names`].
+//! for the same names and is cross-checked against the owner registry's
+//! `declared_table_names`.
 //!
 //! # Ledger row schema (format v2)
 //!
 //! Every ledger table is keyed, in its first key position, by the one
-//! [`crate::ledger_scope_key`] -- the scope *binding* digest, the same key
+//! `ledger_scope_key` -- the scope *binding* digest, the same key
 //! `mutation_scope_bindings` and `ledger_versions` use. Every ledger
 //! row additionally *carries* the exact
 //! [`medulla_types::MutationScopeIdentity`] it was written under, either directly
@@ -31,44 +31,44 @@ use medulla_types_contract::contract::Digest256;
 use redb::{TableDefinition, TableHandle};
 use serde::{Deserialize, Serialize};
 
-pub(crate) const STORE_ROOT: TableDefinition<'static, &str, &[u8]> =
+pub const STORE_ROOT: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("mutation_store_root");
-pub(crate) const SCOPE_BINDINGS: TableDefinition<'static, &str, &[u8]> =
+pub const SCOPE_BINDINGS: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("mutation_scope_bindings");
-pub(crate) const OWNER_MANIFEST: TableDefinition<'static, &str, &[u8]> =
+pub const OWNER_MANIFEST: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("mutation_owner_manifest");
-pub(crate) const BATCHES: TableDefinition<'static, (&str, &str), &[u8]> =
+pub const BATCHES: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("ledger_batches");
-pub(crate) const MAINTENANCE: TableDefinition<'static, (&str, &str), &str> =
+pub const MAINTENANCE: TableDefinition<'static, (&str, &str), &str> =
     TableDefinition::new("ledger_maintenance");
-pub(crate) const VERSIONS: TableDefinition<'static, &str, u64> =
+pub const VERSIONS: TableDefinition<'static, &str, u64> =
     TableDefinition::new("ledger_versions");
-pub(crate) const FENCES: TableDefinition<'static, &str, &[u8]> =
+pub const FENCES: TableDefinition<'static, &str, &[u8]> =
     TableDefinition::new("ledger_fences");
-pub(crate) const OUTBOX: TableDefinition<'static, (&str, &str, u32), &[u8]> =
+pub const OUTBOX: TableDefinition<'static, (&str, &str, u32), &[u8]> =
     TableDefinition::new("ledger_outbox");
-pub(crate) const OUTBOX_TOPIC_INDEX: TableDefinition<
+pub const OUTBOX_TOPIC_INDEX: TableDefinition<
     'static,
     (&str, &str, u64, u64, &str, u32),
     (),
 > = TableDefinition::new("mutation_outbox_topic_index");
-pub(crate) const PRIVATE_PAYLOADS: TableDefinition<'static, (&str, &str), &[u8]> =
+pub const PRIVATE_PAYLOADS: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("ledger_private_payloads");
-pub(crate) const OUTBOX_CONSUMERS: TableDefinition<'static, (&str, &str), &str> =
+pub const OUTBOX_CONSUMERS: TableDefinition<'static, (&str, &str), &str> =
     TableDefinition::new("mutation_outbox_consumers");
-pub(crate) const OUTBOX_DELIVERIES: TableDefinition<'static, (&str, &str, &str, u32), &[u8]> =
+pub const OUTBOX_DELIVERIES: TableDefinition<'static, (&str, &str, &str, u32), &[u8]> =
     TableDefinition::new("mutation_outbox_deliveries");
-pub(crate) const OUTBOX_CURSORS: TableDefinition<'static, (&str, &str), &[u8]> =
+pub const OUTBOX_CURSORS: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("mutation_outbox_cursors");
-pub(crate) const OUTBOX_CLAIM_CURSORS: TableDefinition<'static, (&str, &str), &[u8]> =
+pub const OUTBOX_CLAIM_CURSORS: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("mutation_outbox_claim_cursors");
-pub(crate) const OUTBOX_FAIRNESS: TableDefinition<'static, (&str, &str), &[u8]> =
+pub const OUTBOX_FAIRNESS: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("mutation_outbox_fairness");
-pub(crate) const REPLAY_NONCES: TableDefinition<'static, (&str, &str), &str> =
+pub const REPLAY_NONCES: TableDefinition<'static, (&str, &str), &str> =
     TableDefinition::new("mutation_replay_nonces");
-pub(crate) const REPLAY_OPERATIONS: TableDefinition<'static, (&str, &str), &[u8]> =
+pub const REPLAY_OPERATIONS: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("mutation_replay_operations");
-pub(crate) const CLASSES: TableDefinition<'static, (&str, &str), &[u8]> =
+pub const CLASSES: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("mutation_classes");
 
 /// Durable route fence for one serving scope, stamped with the exact scope
@@ -235,7 +235,7 @@ macro_rules! visit_ledger_content_tables {
 }
 
 /// Every ledger table whose first key component is the
-/// [`crate::ledger_scope_key`]. Only `mutation_store_root` and
+/// `ledger_scope_key`. Only `mutation_store_root` and
 /// `mutation_owner_manifest` are outside it, because they are the file's
 /// identity rather than one scope's rows.
 macro_rules! visit_scoped_ledger_tables {
@@ -259,10 +259,10 @@ macro_rules! visit_scoped_ledger_tables {
     }};
 }
 
-pub(crate) use {visit_ledger_content_tables, visit_ledger_tables, visit_scoped_ledger_tables};
+pub use {visit_ledger_content_tables, visit_ledger_tables, visit_scoped_ledger_tables};
 
 /// Exact declared names of the ledger tables, in manifest order.
-pub(crate) fn ledger_table_names() -> Vec<&'static str> {
+pub fn ledger_table_names() -> Vec<&'static str> {
     let mut names = Vec::new();
     macro_rules! push {
         ($table:expr) => {{
@@ -315,7 +315,7 @@ impl LedgerRowScope for (&str, &str, u64, u64, &str, u32) {
 ///
 /// Generic over the key shape so scope retirement is driven by the
 /// authoritative table list rather than by a per-table deletion routine.
-pub(crate) fn purge_scoped_rows<K, V>(
+pub fn purge_scoped_rows<K, V>(
     wtx: &redb::WriteTransaction,
     definition: TableDefinition<'static, K, V>,
     scope_key: &str,
@@ -332,7 +332,7 @@ where
 }
 
 /// Open every declared physical and ledger table of one owner file.
-pub(crate) fn open_declared_ledger_tables(wtx: &redb::WriteTransaction) -> Result<(), String> {
+pub fn open_declared_ledger_tables(wtx: &redb::WriteTransaction) -> Result<(), String> {
     macro_rules! open {
         ($table:expr) => {{
             ensure_table(wtx, $table)?;
