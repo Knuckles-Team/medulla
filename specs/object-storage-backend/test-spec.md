@@ -4,7 +4,7 @@ Proof levels follow the integration proof standard of `specs/decision-engine/tes
 
 ## Positive
 
-- `tests/test_object_storage_backend_spec.py::test_backend_spec_roundtrip_and_refusals`. Both backend
+- `crates/medulla-storage/src/backend_spec.rs::tests::both_variants_round_trip_over_the_wire`. Both backend
   variants round-trip. A missing secret reference refuses. An unknown variant refuses. An
   unknown layout refuses. Each refusal is typed. *(MEDULLA-OBJECT-STORAGE-BACKEND-R001)*
 - `crates/medulla-storage/tests/object_reads.rs::versioned_reads_and_corruption_refusal`. Reads at three
