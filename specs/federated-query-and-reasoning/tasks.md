@@ -549,3 +549,4 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T545 MEDULLA-FEDERATED-QUERY-R653.12 Hot-path proof: one question returns entities and their passages through the wire.
 - [ ] T545 [US1] MEDULLA-FEDERATED-QUERY-R754 UQL finds the shortest path between two nodes and names every hop.
 - [ ] T546 [US1] MEDULLA-FEDERATED-QUERY-R737.1 UQL RETURN projects node properties as typed columns
+- [ ] T547 MEDULLA-FEDERATED-QUERY-R755 Node counts group by the connector that produced each node
