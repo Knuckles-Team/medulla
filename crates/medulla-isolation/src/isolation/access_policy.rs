@@ -237,7 +237,10 @@ impl IsolationLayer {
         ids
     }
 
-    #[cfg(feature = "security")]
+    /// Whether `agent_id` is registered with the `System` role. Ungated like
+    /// [`IsolationLayer::system_agent_ids`]: the write guards of the commit chokepoint
+    /// (MEDULLA-IDENTITY-R760.4, R760.5) consult it in every feature configuration, and
+    /// the lookup is the same registry query either way.
     pub fn is_system(&self, agent_id: &str) -> bool {
         self.agents
             .get(agent_id)

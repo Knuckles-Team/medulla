@@ -5,6 +5,7 @@
 //! stewardship row rule for the assets a principal owns or stewards. A steward who sees a node
 //! only by that widening may write only the approval fields.
 
+#[cfg(feature = "security")]
 use super::steward_rows::{stewarded_assets, writes_only_approval_fields};
 use super::IsolationLayer;
 
@@ -45,15 +46,10 @@ impl IsolationLayer {
         }
         #[cfg(not(feature = "security"))]
         {
-            let _ = (
-                agent_id,
-                node_id,
-                stored,
-                shape,
-                assignments,
-                stewarded_assets,
-                writes_only_approval_fields,
-            );
+            // The stewarded-read helpers exist only in the security build; naming them here
+            // would leave their generic bounds uninferred. The parameters are consumed so
+            // the signature's own names stay used.
+            let _ = (agent_id, node_id, stored, shape, assignments);
             true
         }
     }
