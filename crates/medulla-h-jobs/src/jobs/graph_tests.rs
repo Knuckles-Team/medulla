@@ -1185,9 +1185,11 @@ mod colocated_executor_tests {
         drop(s);
 
         // The housekeeping job: no originator record, the marker instead. It runs as the
-        // engine maintenance principal (MEDULLA-IDENTITY-R760.3) — which holds no scopes
-        // until the R790.3 grant catalogue lands, so its dispatch refuses fail-closed and
-        // the attempt ends under the runner's execution code, never as an identity verdict.
+        // engine maintenance principal (MEDULLA-IDENTITY-R760.3) carrying the maintenance
+        // grant catalogue (MEDULLA-PLACEMENT-R790.3) — the coarse KG pair and nothing else.
+        // The principal holds no RBAC grant on the user graph and the row rule refuses its
+        // writes outside its own rows, so the dispatch still refuses fail-closed and the
+        // attempt ends under the runner's execution code, never as an identity verdict.
         let housekeeping_node = "housekeeping-node";
         let housekeeping_job = submitted_job(
             &store,

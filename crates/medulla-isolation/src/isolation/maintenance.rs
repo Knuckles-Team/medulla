@@ -25,6 +25,28 @@ pub const MAINTENANCE_AGENT: &str = "engine:maintenance";
 /// (MEDULLA-PLACEMENT-R790.3), the name resolves to no grant, which is fail-closed.
 pub const MAINTENANCE_ROLE: &str = "engine-maintenance";
 
+/// The grant catalogue of the engine's own housekeeping role
+/// (MEDULLA-IDENTITY-R760.3, MEDULLA-PLACEMENT-R790.3): the coarse KG pair, and
+/// nothing else.
+///
+/// The catalogue is deliberately coarse and deliberately narrow. The real
+/// boundary is the row rule, not this list:
+///
+/// * It holds no admin-tier scope: admin-tier methods stay refused by
+///   `coarse_kg_admin_only`, and user rows stay refused by
+///   `IsolationLayer::can_see_row` plus the commit chokepoint's row write
+///   guard, so the catalogue cannot widen the maintenance role past its row
+///   boundary (schema rows, and rows it owns).
+/// * The store boundary is the row rule above plus the non-graph stores: the
+///   indexes, projections and caches, the trace store, the RUM store, the lake
+///   tables, the capacity ledger and the expired-transaction records are not
+///   graphs, so a `ResourceSelector::Graph` grant does not reach them and no
+///   maintenance scope can reach them either. Per-actor housekeeping scopes
+///   (R790.3's narrowing) stay on the actors themselves; a per-store scope has
+///   nothing in the scope registry to attach to, and inventing one would be
+///   sprawl — the row rule and the store boundaries are the enforcement.
+pub const MAINTENANCE_SCOPES: &[&str] = &["kg:read", "kg:write"];
+
 /// Whether `agent_id` is the engine maintenance principal.
 pub fn is_maintenance(agent_id: &str) -> bool {
     agent_id == MAINTENANCE_AGENT

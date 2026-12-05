@@ -10,9 +10,9 @@
 //!
 //! A housekeeping job carries the `housekeeping` marker instead of an originator record
 //! (MEDULLA-PLACEMENT-R790.2): it runs as the engine maintenance principal
-//! (MEDULLA-IDENTITY-R760.3). Until the maintenance role's grant catalogue lands with the
-//! housekeeping migration (MEDULLA-PLACEMENT-R790.3) the principal holds no scopes, so its
-//! dispatches refuse fail-closed.
+//! (MEDULLA-IDENTITY-R760.3) carrying the maintenance grant catalogue
+//! ([`MAINTENANCE_SCOPES`], MEDULLA-PLACEMENT-R790.3) — the coarse KG pair and
+//! nothing else, with the row rule and the store boundaries as the real boundary.
 
 use super::prelude_jobs::*;
 use super::prelude_std::*;
@@ -57,8 +57,9 @@ pub(super) async fn execute_dispatch_claim(
     let method: Method = rmp_serde::from_slice(&target.method_msgpack)
         .map_err(|_| "dispatch method decoding failed".to_string())?;
     // The authority the method is dispatched under: the job's own record, or — for a
-    // housekeeping job — the engine maintenance principal, which holds no scopes until the
-    // R790.3 grant catalogue lands.
+    // housekeeping job — the engine maintenance principal carrying the maintenance grant
+    // catalogue (MEDULLA-PLACEMENT-R790.3): the coarse KG pair, with the row rule and the
+    // store boundaries as the real boundary.
     let authority = job
         .policy
         .authority
@@ -66,7 +67,10 @@ pub(super) async fn execute_dispatch_claim(
         .unwrap_or_else(|| medulla_jobs::JobAuthority {
             originator: medulla_isolation::isolation::maintenance::MAINTENANCE_AGENT.to_string(),
             tenant: job.policy.tenant.clone(),
-            scopes: Vec::new(),
+            scopes: medulla_isolation::isolation::maintenance::MAINTENANCE_SCOPES
+                .iter()
+                .map(|scope| (*scope).to_string())
+                .collect(),
             delegation: Vec::new(),
         });
     let context = VerifiedRequestContext::acting_for_job(&authority, JOB_RUNNER);
