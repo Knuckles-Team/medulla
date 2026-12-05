@@ -37,6 +37,10 @@ third-party = [
 # every dependency of ureq with a feature set `cargo hakari verify` could not prove (base64 0.23.1
 # first, then 24 more).
 [traversal-excludes]
+# The xtask crate is the first thing every CI job builds (MEDULLA-CONTRACT-R075.5). Depending on the
+# generated crate made it compile arrow, datafusion and the rest of the unified set before it could
+# classify a diff, so it stays out of the unification and depends on nothing generated.
+workspace-members = ["medulla-xtask"]
 third-party = [
     { name = "libduckdb-sys" },
     { name = "ort", version = "=2.0.0-rc.12" },

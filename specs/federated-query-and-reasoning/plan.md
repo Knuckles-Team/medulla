@@ -1247,6 +1247,8 @@ Chunk encoding served (R039.2.5 to R039.2.7): `crates/medulla-h-query-read/src/q
 
 ## Phase 2: Task approach
 
+The row `MEDULLA-FEDERATED-QUERY-R754` belongs to the release train after the current medulla release.
+
 [tasks.md](tasks.md) holds one line per leaf row, grouped by user story. Producer rows (model, then behavior) come before consumer rows (wiring, refusal, evidence, hot-path proof). Rows with no `Depends on` row carry `[P]` and run in parallel. Rollup rows get no task line; their children carry the work. Foreign-owner rows are tracked in the seams below, not in this list.
 
 ## Complexity Tracking

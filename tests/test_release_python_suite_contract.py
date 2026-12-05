@@ -219,73 +219,9 @@ def _cache_step(steps: list[dict], name: str) -> dict:
     return next(step for step in steps if step.get("name") == name)
 
 
-def _assert_cache_installation(setup: dict) -> None:
-    """Install the reviewed binary before any compiler wrapper is enabled."""
-    assert setup["uses"] == (
-        "mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba"
-    )
-    assert setup["with"] == {"version": "v0.16.0"}
-    assert "if" not in setup
-
-
-def _assert_cache_statistics(stats: dict) -> None:
-    """Report daemon-local counters even when the preceding build fails."""
-    assert stats["if"] == "always()"
-    assert stats["run"].splitlines() == [
-        "echo 'Cache statistics cover the current daemon only; "
-        "a restart resets its counters.'",
-        "sccache --show-stats",
-    ]
-
-
-def _assert_cache_backend(workflow: dict, job: dict, step: dict) -> None:
-    """Compilation and reporting must use the same trusted backend.
-    Step overrides must not change its trust policy or daemon lifetime.
-    """
-    effective_env = {
-        **workflow["env"],
-        **job["env"],
-        **step.get("env", {}),
-    }
-    assert {key: effective_env[key] for key in CACHE_BACKEND} == CACHE_BACKEND
-
-
-def _cache_job_steps(job: dict) -> tuple[list[dict], dict, dict]:
-    """Locate and validate the shared installation and statistics steps."""
-    steps = job["steps"]
-    setup = _cache_step(steps, "Install validation compiler cache")
-    stats = next(s for s in steps if "sccache --show-stats" in s.get("run", ""))
-    _assert_cache_installation(setup)
-    _assert_cache_statistics(stats)
-    return steps, setup, stats
-
-
-def _assert_step_cache_scope(job_name: str, step: dict) -> None:
-    """Require wrappers on precisely the reviewed command allowlist."""
-    allowed = set(COMPILER_CACHE_COMMANDS.get(job_name, {}))
-    expected = step.get("name") in allowed
-    assert ("RUSTC_WRAPPER" in step.get("env", {})) == expected
-
-
-def _assert_job_cache_scope(job_name: str, job: dict, reference: dict) -> None:
-    """Keep the backend shared and unrelated jobs free of cache settings."""
-    assert "RUSTC_WRAPPER" not in job.get("env", {})
-    if job_name in COMPILER_CACHE_COMMANDS:
-        assert job["env"] is reference["env"]
-        setup = _cache_step(job["steps"], "Install validation compiler cache")
-        assert setup is _cache_step(
-            reference["steps"], "Install validation compiler cache"
-        )
-    else:
-        assert not CACHE_BACKEND.keys() & job.get("env", {}).keys()
-    for step in job.get("steps", []):
-        _assert_step_cache_scope(job_name, step)
-
-
 def _assert_cache_job_settings(job_name: str, job: dict) -> None:
-    """Preserve the main-only writer policy and the existing time budget."""
-    assert job["env"] == CACHE_BACKEND
-    assert int(CACHE_BACKEND["SCCACHE_IDLE_TIMEOUT"]) > 60 * 60
+    """Keep the existing time budget; no job configures a compiler cache."""
+    assert "RUSTC_WRAPPER" not in job.get("env", {})
     budget = (
         15
         if job_name == "gates-crates"
@@ -374,7 +310,7 @@ def test_facade_timings_are_current_run_evidence_without_replacing_tests() -> No
     config = tomllib.loads((REPO / ".cargo/config.toml").read_text())
     assert config["build"]["target-dir"] == "target-isolated"
     assert "CARGO_TARGET_DIR" not in workflow["env"]
-    assert "CARGO_TARGET_DIR" not in job["env"]
+    assert "CARGO_TARGET_DIR" not in job.get("env", {})
     assert all("CARGO_TARGET_DIR" not in s.get("env", {}) for s in steps)
     clear, build, upload = _assert_facade_timing_step_order(steps)
     assert clear["run"] == "rm -rf target-isolated/cargo-timings"
@@ -674,16 +610,6 @@ COMPILER_CACHE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 
-CACHE_BACKEND = {
-    "SCCACHE_IDLE_TIMEOUT": "7200",
-    "SCCACHE_GHA_ENABLED": "true",
-    "SCCACHE_GHA_VERSION": "medulla-ci-ubuntu-24.04-v1",
-    "SCCACHE_GHA_RW_MODE": (
-        "${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}"
-    ),
-}
-
-
 # Shared steps retain exact routing conditions for each native job below.
 NATIVE_JOB_COMMANDS = {
     **COMPILER_CACHE_COMMANDS["gates-crates"],
@@ -711,9 +637,7 @@ def test_compiler_cache_job_policy_and_reporting(job_name: str) -> None:
     workflow = _workflow()
     job = workflow["jobs"][job_name]
     _assert_cache_job_settings(job_name, job)
-    _, setup, stats = _cache_job_steps(job)
-    for step in (setup, stats):
-        _assert_cache_backend(workflow, job, step)
+    assert "sccache" not in str(job)
 
 
 @pytest.mark.parametrize(
@@ -729,19 +653,16 @@ def test_compiler_cache_covers_only_explicit_step_local_commands(
 ) -> None:
     workflow = _workflow()
     job = workflow["jobs"][job_name]
-    steps, setup, stats = _cache_job_steps(job)
-    build = _cache_step(steps, step_name)
-    assert steps.index(setup) < steps.index(build) < steps.index(stats)
+    build = _cache_step(job["steps"], step_name)
     assert build.get("if") == CACHE_STEP_CONDITIONS.get(step_name)
-    expected_env = {"RUSTC_WRAPPER": "sccache"}
+    expected_env = {}
     if step_name == "Test (every other workspace crate -- pull request fast subset)":
         expected_env["SCOPE"] = "${{ steps.pr-test-scope.outputs.scope }}"
-    assert build["env"] == expected_env
+    assert build.get("env", {}) == expected_env
     assert _cargo_commands(build["run"]) == commands
     # The fast-subset step is a scope script around its one cargo command.
     if len(commands) == 1 and step_name != PR_FAST_SUBSET_STEP:
         assert build["run"] == commands[0]
-    _assert_cache_backend(workflow, job, build)
 
 
 def _step_by_name(steps: list[dict], name: str) -> dict:
@@ -785,9 +706,11 @@ def test_sqlite_and_whisper_differential_commands_are_pinned_in_ci() -> None:
 
 
 @pytest.mark.parametrize("job_name", tuple(_workflow()["jobs"]))
-def test_compiler_cache_trust_and_wrapper_scope_remain_isolated(job_name: str) -> None:
-    jobs = _workflow()["jobs"]
-    _assert_job_cache_scope(job_name, jobs[job_name], jobs["gates"])
+def test_no_job_configures_a_compiler_cache_or_wrapper(job_name: str) -> None:
+    """MEDULLA-CONTRACT-R056.14: the compiler cache is removed everywhere."""
+    job = _workflow()["jobs"][job_name]
+    assert "sccache" not in str(job).lower()
+    assert "RUSTC_WRAPPER" not in str(job)
 
 
 def test_compiler_cache_keeps_global_settings_and_server_artifact_boundary() -> None:
@@ -795,12 +718,12 @@ def test_compiler_cache_keeps_global_settings_and_server_artifact_boundary() -> 
     jobs = workflow["jobs"]
     assert workflow["env"]["CARGO_INCREMENTAL"] == "0"
     assert "RUSTC_WRAPPER" not in workflow["env"]
-    assert not CACHE_BACKEND.keys() & workflow["env"].keys()
+    assert "sccache" not in str(workflow).lower()
     server = jobs["python-server"]["steps"]
     build = _cache_step(server, "Build the full-featured engine binary once")
     pack = _cache_step(server, "Package exact-revision server binary")
     facade = _cache_step(jobs["gates-facade"]["steps"], "Test (facade full)")
-    assert build["env"] is facade["env"]
+    assert build.get("env") == facade.get("env")
     assert server.index(build) < server.index(pack)
     assert "if" not in pack
 

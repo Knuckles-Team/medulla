@@ -323,12 +323,8 @@ def test_pyo3_gate_is_independent_required_and_keeps_trusted_cache_policy(
         == "${{ github.event_name == 'pull_request' && 90 || 90 }}"
     )
     assert job["runs-on"] == "ubuntu-24.04"
-    assert job["env"] == jobs["gates-crates"]["env"]
-    assert job["env"]["SCCACHE_GHA_VERSION"] == "medulla-ci-ubuntu-24.04-v1"
-    assert (
-        job["env"]["SCCACHE_GHA_RW_MODE"]
-        == "${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}"
-    )
+    assert job.get("env") == jobs["gates-crates"].get("env")
+    assert "sccache" not in str(job).lower()
     caches = [
         step
         for step in job["steps"]

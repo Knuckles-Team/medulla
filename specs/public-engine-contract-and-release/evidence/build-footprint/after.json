@@ -1,0 +1,12 @@
+{
+  "layout": "one integration binary per package (R074.1 to R074.3)",
+  "command": "cargo nextest run --workspace --all-features --no-run, cold target, 8 jobs, CARGO_INCREMENTAL=0, no compiler cache",
+  "wall_time": "46m02s",
+  "cpu_time": "5h36m",
+  "target_debug_size_gib": 62,
+  "test_executables": 244,
+  "test_executables_total_gib": 49.0,
+  "nextest_list": {"test_ids": 15444},
+  "cgroup_memory_peak": "48G, equal to the cap (MemoryMax=48G); not a true peak",
+  "ratios": {"wall_time": "3.0x faster", "target_debug": "59% smaller", "executables": "63% fewer", "executable_bytes": "65% smaller"}
+}

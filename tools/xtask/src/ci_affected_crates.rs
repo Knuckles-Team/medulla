@@ -163,10 +163,10 @@ pub fn scoped_lines(
     })
 }
 
-type Packages = BTreeMap<String, Vec<String>>;
+pub(crate) type Packages = BTreeMap<String, Vec<String>>;
 
 /// Workspace package name to its directory components relative to the workspace root.
-fn packages(metadata: &Value) -> Packages {
+pub(crate) fn packages(metadata: &Value) -> Packages {
     let root = metadata["workspace_root"].as_str().unwrap_or("");
     let members: BTreeSet<&str> = metadata["workspace_members"]
         .as_array()
@@ -192,7 +192,7 @@ fn packages(metadata: &Value) -> Packages {
     out
 }
 
-fn reverse_edges(
+pub(crate) fn reverse_edges(
     metadata: &Value,
     names: &BTreeSet<&String>,
 ) -> BTreeMap<String, BTreeSet<String>> {
@@ -219,7 +219,7 @@ fn reverse_edges(
 }
 
 /// The package whose directory is the longest prefix of `path`.
-fn owner(path: &str, packages: &Packages) -> Option<String> {
+pub(crate) fn owner(path: &str, packages: &Packages) -> Option<String> {
     let parts: Vec<&str> = path
         .split('/')
         .filter(|p| !p.is_empty() && *p != ".")

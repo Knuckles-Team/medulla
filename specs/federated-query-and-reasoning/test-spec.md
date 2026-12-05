@@ -1229,6 +1229,7 @@ Each row names a planned test at an exact path; the owning change adds it there.
 
 - `MEDULLA-FEDERATED-QUERY-R653.11`: `crates/medulla-plan/src/corpus_retrieval.rs::tests::entity_passages_follow_same_as_and_rank_by_pattern` (planned, L1): proves behavior: entity mode returns the source passages, joining the entity and lexical layers.
 - `MEDULLA-FEDERATED-QUERY-R653.12`: `tests/retrieval/test_corpus_retrieve_served.py::test_entity_question_returns_passages` (planned, L4): proves hot-path proof: one question returns entities and their passages through the wire.
+- `MEDULLA-FEDERATED-QUERY-R754`: `crates/medulla-exec/src/exec/path.rs::tests::shortest_path_is_deterministic_and_bounded` and `tests/query/test_path_served.py::test_path_names_each_hop_and_refuses_over_bound` (planned, L3).
 
 ## Failure modes
 
@@ -1238,3 +1239,4 @@ The matrix covers the document intelligence rows. A cell names the covering row 
 |---|---|---|---|---|---|---|---|---|
 | `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` | n/a: a read writes nothing | n/a: a read writes nothing | n/a: a read writes nothing | `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` |
 | `MEDULLA-FEDERATED-QUERY-R653.12` | `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` | n/a: a read writes nothing | n/a: a read writes nothing | n/a: a read writes nothing | `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` |
+| `MEDULLA-FEDERATED-QUERY-R754` | MEDULLA-FEDERATED-QUERY-R754 | n/a: no-prerequisite | n/a: one-snapshot | n/a: all-or-nothing | n/a: read-only | MEDULLA-FEDERATED-QUERY-R754 | n/a: scope-bound | n/a: additive |

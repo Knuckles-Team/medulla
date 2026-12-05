@@ -501,3 +501,51 @@ Decisions and rejected options.
 
 - Decision: the entity mode of `CorpusRetrieve` adds the passages that state each returned fact, found through the fact's `FactProvenance` node (MEDULLA-INGEST-WORKER-R921.4) and `atom_of`. A text-only question seeds the walk from `Discover` hybrid ranking. The walk follows `owl:sameAs` at no hop cost.
 - Alternative: a separate hybrid retrieval method. Rejected: entity mode and `Discover` already exist; a second retriever would duplicate both.
+## UQL path stage: where a shortest path between two nodes lives (MEDULLA-FEDERATED-QUERY-R754)
+
+- Question: where does a shortest path between two nodes live?
+- Decision: a `PATH` stage in UQL beside `TRAVERSE`. It serves every relation, so a code path, a lineage path and a dependency path use one walker.
+- Alternative refused: a code-only path read beside the code context read. It adds a per-question read and a second walker.
+
+## Grounding
+
+- Entry point: `crates/medulla-h-query/src/query/uql_statement.rs:28` (`handle_uql`).
+- Executor: `crates/medulla-exec/src/exec.rs:941` (`execute`).
+- Grammar: `crates/medulla-uql/src/grammar.rs:212` (`traverse` production).
+- Existing walker: `crates/medulla-uql/src/parser/traverse.rs:235` and row `MEDULLA-FEDERATED-QUERY-R032.100`.
+- Consumer row: `MEDULLA-REPO-INGEST-R806.4`.
+
+## Assumptions
+
+- A-1: The adjacency view of `Traverse` serves a breadth-first walk without a copy. Status: decided D-1. Decision: `path_op` reuses it and the row bounds the visited count.
+
+## Gap sweep
+
+- crud: n/a: the stage is a read and writes nothing
+- consumers: MEDULLA-FEDERATED-QUERY-R754
+- config: MEDULLA-FEDERATED-QUERY-R754
+- docs: n/a: the grammar table in `grammar.rs` documents the production
+- observability: n/a: the stage reports the visited count in its refusal and adds no new metric
+- security-privacy: MEDULLA-FEDERATED-QUERY-R754
+- performance: MEDULLA-FEDERATED-QUERY-R754
+- deploy: n/a: the row adds no service and no setting beyond two knobs
+- non-goals: n/a: weighted shortest paths and all-paths enumeration are out of scope
+
+## Contradictions
+
+- same-repo: none found against the `TRAVERSE` rows of this repository
+- cross-repo-index: none found with `pipelines-hook spec-id-index`
+- constitution: none found
+- ecosystem-boundaries: none found; medulla owns query
+
+## Alternatives
+
+- A code-only path method. Rejected: it is a per-question read and a second walker.
+- A depth-first walk. Rejected: it does not give the shortest path.
+
+## Review
+
+- Author: the authoring agent of the medulla spec lane
+- Reviewer: an independent read-only review agent in a separate session
+- R-1: the executor line citation was stale. Closed by: MEDULLA-FEDERATED-QUERY-R754
+- R-2: the new codes and knobs were unmarked. Closed by: MEDULLA-FEDERATED-QUERY-R754
