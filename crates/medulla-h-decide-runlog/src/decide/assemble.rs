@@ -566,7 +566,7 @@ async fn audit_scope_refusal(
     );
     #[cfg(feature = "security")]
     {
-        use medulla_persistence::AsRedb;
+        use medulla_persistence_object_store_backend::AsRedb;
         use sha2::Digest;
         let persistence = state.read().await.persistence.clone();
         if let Some(redb) = persistence.as_ref().and_then(|p| p.as_redb()) {

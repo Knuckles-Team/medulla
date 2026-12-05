@@ -41,11 +41,11 @@ pub const IDENTITY_GRAPH_SCOPE_ERROR: &str =
 pub async fn ensure_graph_resident(state: &Arc<RwLock<ServerState>>, graph: &str) {
     #[cfg(feature = "redb")]
     if timed_read(state).await.registry.get(graph).is_none() {
-        medulla_persistence::cold_offload::lazy_open(
+        medulla_persistence_object_store_backend::cold_offload::lazy_open(
             state,
             graph,
-            medulla_persistence::cold_offload::max_resident_graphs(),
-            medulla_persistence::cold_offload::lazy_open_page_size(),
+            medulla_persistence_object_store_backend::cold_offload::max_resident_graphs(),
+            medulla_persistence_object_store_backend::cold_offload::lazy_open_page_size(),
         )
         .await;
     }
@@ -480,7 +480,7 @@ mod internal_global_graph_residency_tests {
         let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let dir = tempfile::tempdir().expect("tempdir");
         let dir_s = dir.path().to_string_lossy().to_string();
-        let state = medulla_persistence::cold_offload::test_redb_state(
+        let state = medulla_persistence_object_store_backend::cold_offload::test_redb_state(
             SECRET,
             &dir_s,
             ServerState::test_isolation(AGENT),

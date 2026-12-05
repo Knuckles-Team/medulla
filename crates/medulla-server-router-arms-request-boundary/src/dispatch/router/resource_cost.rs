@@ -40,7 +40,7 @@ pub async fn dispatch_resource_cost_methods(
                             state,
                             req_id,
                             verified_context,
-                            medulla_persistence::cost::ResourceStatsRequest {
+                            medulla_persistence_object_store_backend::cost::ResourceStatsRequest {
                                 cursor,
                                 limit,
                                 summary,

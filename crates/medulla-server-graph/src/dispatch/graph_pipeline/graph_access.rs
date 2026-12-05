@@ -49,9 +49,9 @@ pub fn stamp_resource_and_capacity_timestamps(method: &mut Method) {
 /// unchanged for that case.
 #[cfg(feature = "redb")]
 pub async fn lazy_open_graph(state: &Arc<RwLock<ServerState>>, graph_name: &str) {
-    let cap = medulla_persistence::cold_offload::max_resident_graphs();
-    let page_size = medulla_persistence::cold_offload::lazy_open_page_size();
-    medulla_persistence::cold_offload::lazy_open(state, graph_name, cap, page_size).await;
+    let cap = medulla_persistence_object_store_backend::cold_offload::max_resident_graphs();
+    let page_size = medulla_persistence_object_store_backend::cold_offload::lazy_open_page_size();
+    medulla_persistence_object_store_backend::cold_offload::lazy_open(state, graph_name, cap, page_size).await;
 }
 
 /// Universal served-data authority (CONCEPT:MEDULLA-P0-4): derive the row actor from

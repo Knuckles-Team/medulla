@@ -1,6 +1,6 @@
 use super::*;
 #[cfg(feature = "redb")]
-use medulla_persistence::cold_offload::ColdTrackerStateExt;
+use medulla_persistence_object_store_backend::cold_offload::ColdTrackerStateExt;
 
 impl MedullaStore {
     /// Dump THIS group's graphs for a snapshot (CONCEPT:AU-KG.ingest.staged). When the store runs

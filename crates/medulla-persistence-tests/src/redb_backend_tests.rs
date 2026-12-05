@@ -17,7 +17,7 @@ use medulla_persistence::redb_backend::shard_writer::{
 use medulla_persistence::redb_backend::shard_writer::{PreparedShard, ShardWriter};
 #[cfg(feature = "tsdb")]
 #[allow(unused_imports)]
-use medulla_persistence::redb_backend::timeseries::TsReconcileReport;
+use medulla_persistence_object_store_backend::redb_backend::timeseries::TsReconcileReport;
 #[cfg(feature = "security")]
 #[allow(unused_imports)]
 use medulla_persistence::redb_backend::writer_thread::in_control_write;
@@ -1202,7 +1202,7 @@ async fn delete_then_recreate_same_name_keeps_new_writes() {
     // `medulla_kernel::crypto::acquire_test_env_lock`'s doc.
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    use medulla_persistence::read_through::BackendReadThroughFactory;
+    use medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory;
     use medulla_protocol_types::protocol::ResultPayload;
 
     const SECRET: &str = "redb-recreate";
@@ -1402,7 +1402,7 @@ async fn many_recreate_cycles_keep_inmemory_writes_visible() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence::read_through::BackendReadThroughFactory;
+    use medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory;
     use medulla_protocol_types::protocol::ResultPayload;
 
     const SECRET: &str = "redb-churn";
@@ -2145,7 +2145,7 @@ async fn seed_authoritative(
         let _ = s.registry.create_graph("g1", GraphType::Global, None);
         // Wire read-through exactly like startup (attaches to g1 + __commons__).
         let factory = Arc::new(
-            medulla_persistence::read_through::BackendReadThroughFactory::new(backend.clone()),
+            medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(backend.clone()),
         );
         s.registry.set_read_through_factory(factory);
     }
@@ -2261,7 +2261,7 @@ async fn authoritative_eviction_never_drops_undurable_node() {
         s.persistence = Some(backend.clone());
         let _ = s.registry.create_graph("g1", GraphType::Global, None);
         let factory = Arc::new(
-            medulla_persistence::read_through::BackendReadThroughFactory::new(backend.clone()),
+            medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(backend.clone()),
         );
         s.registry.set_read_through_factory(factory);
         s.registry.get("g1").map(|e| e.core.clone()).unwrap()
@@ -3109,7 +3109,7 @@ async fn catalog_auto_attach_gate_and_empty_is_fnv1a() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence::tenant_catalog::TenantCatalog;
+    use medulla_persistence_object_store_backend::tenant_catalog::TenantCatalog;
     let root = std::env::temp_dir().join(format!("medulla-r5-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
 
@@ -3163,7 +3163,7 @@ async fn online_reshard_moves_graph_live_no_loss() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence::tenant_catalog::TenantCatalog;
+    use medulla_persistence_object_store_backend::tenant_catalog::TenantCatalog;
     const K: usize = 4;
     let dir = std::env::temp_dir().join(format!("medulla-r1-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -3321,8 +3321,8 @@ async fn cold_offload_evicts_then_serves_on_access() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence::cold_offload::offload_cold_tenants;
-    use medulla_persistence::cold_offload::ColdTenantTracker;
+    use medulla_persistence_object_store_backend::cold_offload::offload_cold_tenants;
+    use medulla_persistence_object_store_backend::cold_offload::ColdTenantTracker;
     let dir = std::env::temp_dir().join(format!("medulla-r6-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let dir_s = dir.to_string_lossy().to_string();
@@ -3506,7 +3506,7 @@ async fn rebalance_execute_balances_and_preserves_data() {
     use medulla_persistence::rebalance::plan_rebalance;
     use medulla_persistence::rebalance::shard_loads_from_catalog;
     use medulla_persistence::rebalance::RebalanceOptions;
-    use medulla_persistence::tenant_catalog::TenantCatalog;
+    use medulla_persistence_object_store_backend::tenant_catalog::TenantCatalog;
     const K: usize = 4;
     let dir = std::env::temp_dir().join(format!("medulla-r3-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -3573,7 +3573,7 @@ async fn online_reshard_delta_is_small_for_idle_graph() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence::tenant_catalog::TenantCatalog;
+    use medulla_persistence_object_store_backend::tenant_catalog::TenantCatalog;
     const K: usize = 4;
     let dir = std::env::temp_dir().join(format!("medulla-r1-delta-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -3668,7 +3668,7 @@ async fn online_reshard_preserves_resource_lane_capacity_and_provenance_tables()
     #[cfg(feature = "security")]
     let _enc_guard = EncryptionRequiredEnvGuard::set(None, "off");
     use medulla_lane_store::redb_store::development_lane;
-    use medulla_persistence::tenant_catalog::TenantCatalog;
+    use medulla_persistence_object_store_backend::tenant_catalog::TenantCatalog;
     use medulla_resource_store::redb_store::capacity_lease;
     #[cfg(feature = "security")]
     use medulla_store::redb_store::PROVENANCE_ANCHOR_MEMBERS;
@@ -3809,7 +3809,7 @@ async fn admin_rpc_dispatch_roundtrip() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence::tenant_catalog::TenantCatalog;
+    use medulla_persistence_object_store_backend::tenant_catalog::TenantCatalog;
     use medulla_protocol_types::protocol::ResultPayload;
     const SECRET: &str = "admin-rpc";
     const K: usize = 4;
@@ -3898,7 +3898,7 @@ async fn admin_rpc_dispatch_roundtrip() {
 /// the dispatch read/write path relies on.
 #[test]
 fn touch_keeps_accessed_graph_resident_idle_is_cold() {
-    use medulla_persistence::cold_offload::ColdTenantTracker;
+    use medulla_persistence_object_store_backend::cold_offload::ColdTenantTracker;
     let tracker = ColdTenantTracker::new();
     let window = Duration::from_millis(40);
     tracker.touch("hot");

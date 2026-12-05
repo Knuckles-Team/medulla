@@ -708,14 +708,14 @@ macro_rules! writer_command_arms {
             done,
         } => {
             flush(pending);
-            let _ = done.send(super::xshard_certificate::write_decision(
+            let _ = done.send(medulla_persistence_object_store_backend::redb_backend::xshard_certificate::write_decision(
                 shard,
                 crypto,
                 &txn_id,
                 commit,
                 retain_for_parent,
                 certificate.as_ref(),
-                super::xshard_certificate::writer_now_ms(),
+                medulla_persistence_object_store_backend::redb_backend::xshard_certificate::writer_now_ms(),
             ));
             false
         }
@@ -725,7 +725,7 @@ macro_rules! writer_command_arms {
             done,
         } => {
             flush(pending);
-            let _ = done.send(super::xshard_certificate::write_pending(
+            let _ = done.send(medulla_persistence_object_store_backend::redb_backend::xshard_certificate::write_pending(
                 shard,
                 crypto,
                 &txn_id,
@@ -739,7 +739,7 @@ macro_rules! writer_command_arms {
             reply,
         } => {
             flush(pending);
-            let _ = reply.send(super::xshard_certificate::certified_decision(
+            let _ = reply.send(medulla_persistence_object_store_backend::redb_backend::xshard_certificate::certified_decision(
                 shard, &txn_id, &tenant, crypto,
             ));
             false

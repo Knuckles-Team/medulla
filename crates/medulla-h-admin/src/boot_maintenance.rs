@@ -16,7 +16,7 @@
 //! again be invisible in the log.
 
 #[cfg(all(feature = "redb", feature = "tsdb"))]
-use medulla_persistence::AsRedb;
+use medulla_persistence_object_store_backend::AsRedb;
 use std::sync::Arc;
 #[cfg(any(
     feature = "compute-dist",

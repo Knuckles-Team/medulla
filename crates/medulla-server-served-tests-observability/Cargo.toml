@@ -82,6 +82,7 @@ medulla-numeric-business = { path = "../medulla-numeric-business", optional = tr
 medulla-graphql = { path = "../medulla-graphql", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
 [features]
 numeric = ["query", "dep:medulla-numeric", "dep:medulla-numeric-business", "medulla-server/numeric", "medulla-h-query-read/numeric", "medulla-exec/numeric", "medulla-uql/numeric", "medulla-served-test-harness/numeric"]
 obs = ["medulla-server-router/obs", "dep:medulla-server-obs", "medulla-server-obs/obs", "tsdb", "medulla-served-test-harness/obs"]

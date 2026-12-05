@@ -60,6 +60,7 @@ medulla-server-blob = { path = "../medulla-server-blob" }
 medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
 [features]
 cold-tier = ["medulla-persistence/cold-tier", "medulla-core/cold-tier", "medulla-graph-core/cold-tier"]
 cold-tier-s3 = ["medulla-persistence/cold-tier-s3", "cold-tier", "redb", "server"]

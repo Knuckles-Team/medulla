@@ -99,7 +99,7 @@ async fn branch_changesets(
     use medulla_source_types::source_changeset::decode_changeset;
     let registry = {
         let guard = ctx.state.read().await;
-        medulla_persistence::branch_registry_store::shared_branch_registry(&guard)?
+        medulla_persistence_object_store_backend::branch_registry_store::shared_branch_registry(&guard)?
     };
     let reference = medulla_mutation_types::branch::BranchRef {
         tenant: ctx.tenant_scope.to_string(),

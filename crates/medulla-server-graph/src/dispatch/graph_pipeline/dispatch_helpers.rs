@@ -2,7 +2,7 @@ use super::*;
 #[cfg(feature = "raft")]
 use crate::dispatch::shared::timed_read;
 #[cfg(feature = "redb")]
-use medulla_persistence::AsRedb;
+use medulla_persistence_object_store_backend::AsRedb;
 /// The caller/isolation-scoping fields shared by every `dispatch_graph_op_inner`
 /// entry point, bundled so the function stays under the clippy argument-count
 /// ceiling once the feature-gated authority parameters are unified in.

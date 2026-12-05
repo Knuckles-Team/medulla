@@ -1613,7 +1613,7 @@ async fn recover_durable_catalog(
         .map_err(|error| format!("failed to register the mandatory commons graph: {error}"))?;
 
         let factory = std::sync::Arc::new(
-            medulla_persistence::read_through::BackendReadThroughFactory::new(p.clone()),
+            medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(p.clone()),
         );
         state
             .write()
@@ -1621,7 +1621,7 @@ async fn recover_durable_catalog(
             .registry
             .set_read_through_factory(factory);
         let materializer = std::sync::Arc::new(
-            medulla_persistence::read_through::BackendGraphMaterializer::new(p.clone()),
+            medulla_persistence_object_store_backend::read_through::BackendGraphMaterializer::new(p.clone()),
         );
         state.write().await.registry.set_materializer(materializer);
         info!("durable read-through and bounded lazy materialization enabled");
@@ -1915,7 +1915,7 @@ async fn spawn_memory_sweeps(
     #[cfg(feature = "cost")]
     {
         let cost_config =
-            medulla_persistence::cost::CostConfig::from_env().unwrap_or_else(|error| {
+            medulla_persistence_object_store_backend::cost::CostConfig::from_env().unwrap_or_else(|error| {
                 eprintln!("error: {error}");
                 std::process::exit(2);
             });
@@ -1946,7 +1946,7 @@ async fn spawn_memory_sweeps(
         if window_secs > 0 {
             let cold_state = state.clone();
             let tracker = {
-                use medulla_persistence::cold_offload::ColdTrackerStateExt;
+                use medulla_persistence_object_store_backend::cold_offload::ColdTrackerStateExt;
                 cold_state.write().await.ensure_cold_tracker()
             };
             let window = std::time::Duration::from_secs(window_secs);
@@ -1965,10 +1965,10 @@ async fn spawn_memory_sweeps(
 #[cfg(feature = "redb")]
 async fn cold_offload_tick(
     state: std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    tracker: std::sync::Arc<medulla_persistence::cold_offload::ColdTenantTracker>,
+    tracker: std::sync::Arc<medulla_persistence_object_store_backend::cold_offload::ColdTenantTracker>,
     window: std::time::Duration,
 ) {
-    let n = medulla_persistence::cold_offload::offload_cold_tenants(&state, &tracker, window).await;
+    let n = medulla_persistence_object_store_backend::cold_offload::offload_cold_tenants(&state, &tracker, window).await;
     if n > 0 {
         tracing::info!("Cold-tenant offload: hibernated {} idle graph(s)", n);
     }

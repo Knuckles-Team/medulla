@@ -3,7 +3,7 @@
 #[cfg(feature = "redb")]
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 #[cfg(feature = "redb")]
-use medulla_persistence::AsRedb;
+use medulla_persistence_object_store_backend::AsRedb;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 #[cfg(feature = "kv")]
 use medulla_server_blob::kv::KvStateExt;
@@ -347,7 +347,7 @@ async fn handle_backup(
     #[cfg(feature = "redb")]
     let branch_registry = {
         let guard = state.read().await;
-        match medulla_persistence::branch_registry_store::shared_branch_registry(&guard) {
+        match medulla_persistence_object_store_backend::branch_registry_store::shared_branch_registry(&guard) {
             Ok(registry) => Some(registry),
             Err(error) => return Ok(Response::err(req_id, error)),
         }

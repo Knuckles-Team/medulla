@@ -509,14 +509,14 @@ pub enum Cmd {
         txn_id: String,
         commit: bool,
         retain_for_parent: bool,
-        certificate: Option<super::xshard_certificate::DecisionCertificate>,
+        certificate: Option<medulla_persistence_object_store_backend::redb_backend::xshard_certificate::DecisionCertificate>,
         done: oneshot::Sender<Result<bool, String>>,
     },
     /// Durably mark the start of a parent-recoverable protocol before phase 1, with the
     /// certificate request (`decided_ms = 0`) in the same control write.
     XshardRecoverablePendingPut {
         txn_id: String,
-        certificate: Option<super::xshard_certificate::DecisionCertificate>,
+        certificate: Option<medulla_persistence_object_store_backend::redb_backend::xshard_certificate::DecisionCertificate>,
         done: oneshot::Sender<Result<(), String>>,
     },
     /// Read one transaction's verified decision certificate for `tenant`.
@@ -524,7 +524,7 @@ pub enum Cmd {
         txn_id: String,
         tenant: String,
         reply: std::sync::mpsc::SyncSender<
-            Result<Option<super::xshard_certificate::DecisionCertificate>, String>,
+            Result<Option<medulla_persistence_object_store_backend::redb_backend::xshard_certificate::DecisionCertificate>, String>,
         >,
     },
     /// Clear ONE participant's prepare record after the txn is resolved.

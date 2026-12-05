@@ -28,7 +28,7 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_h_ingest::source_changeset::{BlobIo, ChunkStoreBlobs};
 use medulla_h_ingest::source_ingestion::spec_projection::{parse_test_bindings, test_file_node_id};
 use medulla_mutation_types::branch::{BranchRef, RESERVED_BRANCH_NAME};
-use medulla_persistence::branch_registry_store::BranchRegistry;
+use medulla_persistence_object_store_backend::branch_registry_store::BranchRegistry;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::carrier::GraphReadAuthority;

@@ -61,7 +61,7 @@
 #![cfg(feature = "compute-dist")]
 
 #[cfg(feature = "redb")]
-use medulla_persistence::AsRedb;
+use medulla_persistence_object_store_backend::AsRedb;
 use std::sync::Arc;
 #[cfg(test)]
 use std::time::Duration;

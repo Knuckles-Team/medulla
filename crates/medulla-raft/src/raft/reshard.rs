@@ -45,7 +45,7 @@
 //! the next access. Proof: a hibernated graph rehydrates with every node intact.
 
 #[cfg(feature = "redb")]
-use medulla_persistence::AsRedb;
+use medulla_persistence_object_store_backend::AsRedb;
 use std::sync::Arc;
 
 use super::multi::MultiRaft;
@@ -478,7 +478,7 @@ impl TenantManager {
         };
         let core = core.ok_or_else(|| format!("graph '{graph_name}' not found"))?;
         let freed =
-            medulla_persistence::cold_offload::offload_graph_core(&core, &self.backend, graph_name)
+            medulla_persistence_object_store_backend::cold_offload::offload_graph_core(&core, &self.backend, graph_name)
                 .ok_or_else(|| {
                     format!("graph '{graph_name}' is not fully present in durable authority")
                 })?;

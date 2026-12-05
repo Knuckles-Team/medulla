@@ -5,7 +5,7 @@ use medulla_core::registry::GraphHandle;
 #[allow(unused_imports)]
 use medulla_graph_core::graph::GraphCore;
 #[allow(unused_imports)]
-use medulla_persistence::cold_offload::*;
+use medulla_persistence_object_store_backend::cold_offload::*;
 #[allow(unused_imports)]
 use medulla_server_api::api::persistence::PersistenceBackend;
 #[allow(unused_imports)]
@@ -141,8 +141,8 @@ mod admission_tests {
     use medulla_identity_core_types::acl::AgentIdentity;
     use medulla_identity_core_types::acl::AgentRole;
     use medulla_isolation::isolation::IsolationLayer;
-    use medulla_persistence::read_through::BackendGraphMaterializer;
-    use medulla_persistence::read_through::BackendReadThroughFactory;
+    use medulla_persistence_object_store_backend::read_through::BackendGraphMaterializer;
+    use medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory;
     use medulla_persistence::redb_backend::RedbBackend;
     use medulla_protocol_types::protocol::GraphType;
     use medulla_protocol_types::protocol::Method;

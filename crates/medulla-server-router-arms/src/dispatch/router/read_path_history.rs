@@ -19,7 +19,7 @@ mod served {
     use medulla_h_graph::graph_ops::branch as ops;
     use medulla_h_ingest::source_history::read_path_history;
     use medulla_mutation_types::branch::BranchRef;
-    use medulla_persistence::branch_registry_store::BranchRegistry;
+    use medulla_persistence_object_store_backend::branch_registry_store::BranchRegistry;
     use medulla_server_auth::access::path_grant;
     use medulla_source_types::source_changeset::{Changeset, ReadPathHistoryReceipt};
     use medulla_source_types_machine::source_path_grant::PathAccess;

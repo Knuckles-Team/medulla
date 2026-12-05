@@ -27,7 +27,7 @@
 //! transaction. See `benches/provenance_anchor_bench.rs` for the measured delta.
 
 #[cfg(feature = "redb")]
-use crate::AsRedb;
+use medulla_persistence_object_store_backend::AsRedb;
 use std::sync::Arc;
 
 use tokio::sync::RwLock;

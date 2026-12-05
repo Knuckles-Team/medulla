@@ -60,7 +60,7 @@ pub fn append_policy_evaluation(
         &medulla_kernel::persist::sanitize(graph_name),
     );
     medulla_server_api::read_audit::ReadAuditSink::global().enqueue(Box::pin(async move {
-        use medulla_persistence::AsRedb;
+        use medulla_persistence_object_store_backend::AsRedb;
         match persistence.as_redb() {
             Some(redb) => redb.audit_append(&chain, event).await.map(|_| ()),
             None => Ok(()),

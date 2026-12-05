@@ -96,7 +96,7 @@ PINNED_TAGS: tuple[tuple[str, str, str], ...] = (
         "medulla-decision:",
     ),
     (
-        "crates/medulla-persistence/src/node_info_store.rs",
+        "crates/medulla-persistence-object-store-backend/src/node_info_store.rs",
         "epistemic-graph/member-identity/v1\\0",
         "medulla/member-identity/v1\\0",
     ),

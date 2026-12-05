@@ -81,6 +81,7 @@ medulla-served-test-harness = { path = "../medulla-served-test-harness" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
+medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
 [features]
 numeric = ["query", "medulla-server/numeric", "medulla-h-query-read/numeric", "medulla-exec/numeric", "medulla-served-test-harness/numeric"]
 obs = ["medulla-server-router/obs", "tsdb", "medulla-served-test-harness/obs"]

@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use medulla_identity_core_types::acl::RequestContextClaims;
-use medulla_persistence::cold_offload::{lazy_open, DEFAULT_PRODUCTION_MAX_RESIDENT_GRAPHS};
+use medulla_persistence_object_store_backend::cold_offload::{lazy_open, DEFAULT_PRODUCTION_MAX_RESIDENT_GRAPHS};
 use medulla_protocol_types::protocol::{GraphType, Method, Request, Response, ResultPayload};
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
@@ -59,10 +59,10 @@ impl Served {
         // Lazy startup: the registry reads a cold graph's durable material back through the
         // backend, as the engine installs it when lazy startup is on.
         state.registry.set_materializer(Arc::new(
-            medulla_persistence::read_through::BackendGraphMaterializer::new(backend.clone()),
+            medulla_persistence_object_store_backend::read_through::BackendGraphMaterializer::new(backend.clone()),
         ));
         state.registry.set_read_through_factory(Arc::new(
-            medulla_persistence::read_through::BackendReadThroughFactory::new(backend),
+            medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(backend),
         ));
         let state = Arc::new(RwLock::new(state));
         medulla_server::seams_install::install_seams_on(&state).await;

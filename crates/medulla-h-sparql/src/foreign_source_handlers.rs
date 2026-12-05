@@ -587,7 +587,7 @@ async fn verify_source_query_approval(
     source_approval: Box<medulla_catalog_types::connector_pack::ConnectorPackSourceApprovalResult>,
     target: &ContractWriteTarget<'_>,
 ) -> Response {
-    use medulla_persistence::AsRedb;
+    use medulla_persistence_object_store_backend::AsRedb;
     let req_id = call.req_id;
     // (1) The verified owner reads.
     let owner = match call.owner("VerifySourceQueryApproval") {
