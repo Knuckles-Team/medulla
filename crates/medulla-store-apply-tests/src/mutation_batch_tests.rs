@@ -5688,7 +5688,9 @@ fn every_commit_path_publishes_at_the_chokepoint_and_a_lost_fence_rolls_back() {
     commit_with_result(&db, &compact, &[0x81, 0xa2, b'o', b'k']).unwrap();
 
     // Cross-modal.
-    let cross = batch("batch-pub-cross", "idem-pub-cross");
+    let mut cross = batch("batch-pub-cross", "idem-pub-cross");
+    cross.version_expectation =
+        VersionExpectation::Graph(read_mutation_graph_version(&db, "graph-a").unwrap());
     commit_crossmodal_at(&db, &cross, &[], &[], None).unwrap();
 
     // Staged: the commit whose rows are out of line is published too.
@@ -5700,6 +5702,7 @@ fn every_commit_path_publishes_at_the_chokepoint_and_a_lost_fence_rolls_back() {
     let state = staged_rows.snapshot().to_msgpack().unwrap();
     let staged_batch = |id: &str, idem: &str, source: u64| {
         let mut mutation = batch(id, idem);
+        mutation.version_expectation = VersionExpectation::Graph(source);
         mutation.operations = vec![MutationOperation {
             ordinal: 0,
             surface: MutationSurface::Query,
@@ -5756,8 +5759,19 @@ fn every_commit_path_publishes_at_the_chokepoint_and_a_lost_fence_rolls_back() {
         assert_eq!(staged_seen.3, version_before);
     }
 
-    // A replay is an answer, not a commit: it publishes nothing.
-    assert!(commit_staged(&staged).unwrap().replayed);
+    // A replay is an answer, not a commit: it publishes nothing. The retry is a new attempt, so
+    // it carries a fresh attempt nonce; the same nonce again is refused as consumed.
+    let mut retry = staged.clone();
+    retry.envelope = fixture_operation_envelope(
+        &retry.identity,
+        "principal:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        42,
+        "idem-pub-staged",
+    );
+    retry
+        .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+        .unwrap();
+    assert!(commit_staged(&retry).unwrap().replayed);
     assert_eq!(publisher.seen.lock().unwrap().len(), 3);
 
     // A lost fence fails the commit and rolls the local write back.
@@ -6028,5 +6042,6 @@ fn a_segmented_commit_on_a_publishing_shard_refuses_before_any_write() {
         read_mutation_graph_version(&db, "graph-a").unwrap(),
         version_before
     );
+    drop(db);
     assert_absent_after_reopen(&path, "batch-segmented-refused");
 }
