@@ -482,7 +482,7 @@ impl ServiceClient {
     /// the exact same guarded client production code uses WITHOUT mutating the shared,
     /// process-global `SERVICE_ALLOW_ENV` var — several of those tests run concurrently in
     /// the same test binary, and env-var mutation is not per-test-thread isolated in Rust,
-    /// so racing `std::env::set_var` calls would make the suite flaky. Not used by
+    /// so racing an environment change calls would make the suite flaky. Not used by
     /// production code (which always goes through `from_env`, so a live deploy's
     /// fail-closed default is untouched by this constructor's existence).
     #[cfg(any(test, feature = "test-support"))]
@@ -493,7 +493,13 @@ impl ServiceClient {
     /// Build from `SERVICE_ALLOW_ENV`. Empty / unset ⇒ `None` (SERVICE disabled, fail-closed).
     /// `pub(crate)`: see the CA-12 note on the struct above.
     pub fn from_env() -> Option<Self> {
-        let raw = std::env::var(SERVICE_ALLOW_ENV).ok()?;
+        Self::from_allow_text(std::env::var(SERVICE_ALLOW_ENV).ok().as_deref())
+    }
+
+    /// Build from the text of `SERVICE_ALLOW_ENV` (`None` = unset), so a caller or test
+    /// supplies the allowlist instead of the process environment.
+    pub fn from_allow_text(raw: Option<&str>) -> Option<Self> {
+        let raw = raw?;
         let allow: Vec<String> = raw
             .split(',')
             .map(|s| s.trim().to_ascii_lowercase())

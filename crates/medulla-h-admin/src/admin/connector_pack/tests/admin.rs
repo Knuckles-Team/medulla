@@ -51,27 +51,12 @@ fn rejected_codes(result: PackImportResult) -> Vec<PackViolationCode> {
 // spec: MEDULLA-TYPED-PACKS-R015
 #[tokio::test]
 async fn an_environment_importer_is_a_bootstrap_default_superseded_by_an_admin_bind() {
-    const ENV_VAR: &str = "MEDULLA_CONNECTOR_PACK_IMPORTERS";
     const ENV_CONNECTOR: &str = "pack-admin-env-bootstrap";
 
-    struct RestoreEnv(Option<std::ffi::OsString>);
-    impl Drop for RestoreEnv {
-        fn drop(&mut self) {
-            match self.0.take() {
-                Some(previous) => std::env::set_var(ENV_VAR, previous),
-                None => std::env::remove_var(ENV_VAR),
-            }
-        }
-    }
-
-    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    let _restore = RestoreEnv(std::env::var_os(ENV_VAR));
-    std::env::set_var(
-        ENV_VAR,
-        format!("{ENV_CONNECTOR}={}", super::persistence_id(ADMIN)),
-    );
-
-    let served = Served::new();
+    let served = Served::with_bootstrap_importers(&format!(
+        "{ENV_CONNECTOR}={}",
+        super::persistence_id(ADMIN)
+    ));
     let pack = build_pack(ENV_CONNECTOR, &[tool(ENV_CONNECTOR, "a", "Tool a.")]);
 
     // No admin Bind yet for this connector: the environment-configured

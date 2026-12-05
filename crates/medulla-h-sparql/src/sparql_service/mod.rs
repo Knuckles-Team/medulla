@@ -129,7 +129,7 @@ impl HealthCheckOutcome {
 /// clear reason, per the fallback below, rather than failing to build.
 #[cfg(feature = "sparql-service")]
 mod probe {
-    use super::{HealthCheckOutcome, FUSEKI_HEALTH_CHECK_ENDPOINT_ENV};
+    use super::HealthCheckOutcome;
     use medulla_rdf::sparql::RemoteSparql;
     use medulla_server_blob::sparql_http::ServiceClient;
 
@@ -137,11 +137,11 @@ mod probe {
     /// of what data (if any) it holds, so the health-check never depends on fixture content.
     const PROBE_QUERY: &str = "SELECT (COUNT(*) AS ?c) WHERE { ?s ?p ?o }";
 
-    pub(super) fn run() -> HealthCheckOutcome {
-        let Ok(endpoint) = std::env::var(FUSEKI_HEALTH_CHECK_ENDPOINT_ENV) else {
+    pub(super) fn run(endpoint: Option<String>, allow_text: Option<&str>) -> HealthCheckOutcome {
+        let Some(endpoint) = endpoint else {
             return HealthCheckOutcome::NotConfigured;
         };
-        let Some(client) = ServiceClient::from_env() else {
+        let Some(client) = ServiceClient::from_allow_text(allow_text) else {
             return HealthCheckOutcome::AllowlistEmpty { endpoint };
         };
         match client.select(&endpoint, PROBE_QUERY) {
@@ -158,7 +158,22 @@ mod probe {
 /// never panics.
 #[cfg(feature = "sparql-service")]
 pub fn startup_health_check() -> HealthCheckOutcome {
-    probe::run()
+    startup_health_check_with(
+        std::env::var(FUSEKI_HEALTH_CHECK_ENDPOINT_ENV).ok(),
+        std::env::var(medulla_server_blob::sparql_http::SERVICE_ALLOW_ENV)
+            .ok()
+            .as_deref(),
+    )
+}
+
+/// [`startup_health_check`] over an already-resolved endpoint and `SERVICE` allowlist text,
+/// so a test supplies the configuration instead of mutating the process environment.
+#[cfg(feature = "sparql-service")]
+pub fn startup_health_check_with(
+    endpoint: Option<String>,
+    allow_text: Option<&str>,
+) -> HealthCheckOutcome {
+    probe::run(endpoint, allow_text)
 }
 
 /// Without `sparql-service` there is no `RemoteSparql` client to probe with at all, so
@@ -166,14 +181,24 @@ pub fn startup_health_check() -> HealthCheckOutcome {
 /// `sparql-fuseki` is configured -- report that plainly instead of silently doing nothing.
 #[cfg(not(feature = "sparql-service"))]
 pub fn startup_health_check() -> HealthCheckOutcome {
-    match std::env::var(FUSEKI_HEALTH_CHECK_ENDPOINT_ENV) {
-        Ok(endpoint) => HealthCheckOutcome::Unreachable {
+    startup_health_check_with(std::env::var(FUSEKI_HEALTH_CHECK_ENDPOINT_ENV).ok(), None)
+}
+
+/// [`startup_health_check`] over an already-resolved endpoint (no `SERVICE` client is
+/// compiled in, so the allowlist text is unused).
+#[cfg(not(feature = "sparql-service"))]
+pub fn startup_health_check_with(
+    endpoint: Option<String>,
+    _allow_text: Option<&str>,
+) -> HealthCheckOutcome {
+    match endpoint {
+        Some(endpoint) => HealthCheckOutcome::Unreachable {
             endpoint,
             error: "eg built without feature `sparql-service`; no SERVICE client is compiled \
                     in regardless of `sparql-fuseki`"
                 .to_string(),
         },
-        Err(_) => HealthCheckOutcome::NotConfigured,
+        None => HealthCheckOutcome::NotConfigured,
     }
 }
 
@@ -185,38 +210,25 @@ mod qualification;
 mod tests {
     use super::*;
 
-    /// Both configuration outcomes in ONE test (rather than two separate `#[test]` fns)
-    /// deliberately: `FUSEKI_HEALTH_CHECK_ENDPOINT_ENV` and `SERVICE_ALLOW_ENV` are
-    /// process-global, and `cargo test` runs test functions concurrently on multiple
-    /// threads by default, so two functions each mutating the SAME env vars would race.
-    /// `medulla_server::sparql_service::qualification`'s tests deliberately avoid touching either
-    /// var (they build `ServiceClient` via the test-only `with_allow` constructor instead),
-    /// so this remains the ONLY test in the crate touching these two names.
+    /// Both configuration outcomes, with the configuration injected rather than read from
+    /// the process environment.
     #[test]
     fn health_check_outcomes_by_configuration() {
-        std::env::remove_var(FUSEKI_HEALTH_CHECK_ENDPOINT_ENV);
         assert_eq!(
-            startup_health_check(),
+            startup_health_check_with(None, None),
             HealthCheckOutcome::NotConfigured,
             "unset endpoint env ⇒ NotConfigured"
         );
 
         #[cfg(feature = "sparql-service")]
         {
-            std::env::set_var(
-                FUSEKI_HEALTH_CHECK_ENDPOINT_ENV,
-                "http://example.invalid/sparql",
-            );
-            std::env::remove_var(medulla_server_blob::sparql_http::SERVICE_ALLOW_ENV);
             assert_eq!(
-                startup_health_check(),
+                startup_health_check_with(Some("http://example.invalid/sparql".to_string()), None),
                 HealthCheckOutcome::AllowlistEmpty {
                     endpoint: "http://example.invalid/sparql".to_string()
                 },
                 "endpoint set but allowlist empty ⇒ AllowlistEmpty, not a network attempt"
             );
         }
-
-        std::env::remove_var(FUSEKI_HEALTH_CHECK_ENDPOINT_ENV);
     }
 }
