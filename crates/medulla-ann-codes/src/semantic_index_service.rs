@@ -804,6 +804,7 @@ pub(super) fn semantic_binding_test_fixture(
 }
 
 /// The test binding over an explicit source selector.
+#[cfg(test)]
 pub(super) fn semantic_binding_test_fixture_over(
     tenant_id: &str,
     binding_id: &str,
