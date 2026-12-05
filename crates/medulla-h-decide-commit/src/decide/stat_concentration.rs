@@ -127,8 +127,8 @@ fn visible(row: &serde_json::Map<String, serde_json::Value>, tenant: &str) -> bo
     row.get("tenant_id")
         .and_then(serde_json::Value::as_str)
         .is_none_or(|owner| {
-            medulla_server_api::carrier::tenant_scope_of(owner)
-                == medulla_server_api::carrier::tenant_scope_of(tenant)
+            medulla_server_api_knob_config::carrier::tenant_scope_of(owner)
+                == medulla_server_api_knob_config::carrier::tenant_scope_of(tenant)
         })
 }
 

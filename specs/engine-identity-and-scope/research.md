@@ -21,7 +21,7 @@ Today there are fifteen fixed service actors, two of them registered as `System`
 | Attached poll (`attached-poll`) | Originator-caused | The principal that attached the source; foreign sources are keyed by owner and name (`crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs:13`) | `ingest:write`, `ingest:read` | `crates/medulla-server/src/attached_poll.rs:189`, grant `:264`; sweep `src/main.rs:2005` |
 | Impact watch (`impact-watch`) | Originator-caused | The writer of the `ImpactWatch` node, its `_owner_id` | `mining:write` | `crates/medulla-server-cdc/src/impact_watch.rs:285`, grant `impact_watch/grant.rs:11` |
 | Memory snapshot consumer (`engine:memory-snapshot`) | Originator-caused | The owner of the synced document, named in the `memory_snapshot_synced` intent | `memory:write` | `crates/medulla-server/src/memory_snapshot_consumer.rs:156` |
-| Bundle import recovery | Originator-caused | The principal recorded on the `BundleImport` record | `kg:write` on the import's graphs | `crates/medulla-h-jobs/src/bundle_import_recovery.rs:55`, grant `:42`; it carries `graph:admin` today |
+| Bundle import recovery | Originator-caused | The principal recorded on the `BundleImport` record | `kg:write` on the import's graphs | `crates/medulla-h-jobs-executor-quality/src/bundle_import_recovery.rs:55`, grant `:42`; it carries `graph:admin` today |
 | Delivery recovery (`engine:delivery-recovery`) | Originator-caused | The principal that sent the delivery whose assignment lost its lease | `delivery:write` (the scope its recovery path checks, today `kg:admin`) | `crates/medulla-server/src/delivery_recovery.rs:32` |
 | Lineage drain (`lineage-drain`) | Originator-caused | The principal that requested the lake materialize, compact or delete run | `ingest:write` on the lineage graph | `crates/medulla-server-lake/src/lake/lineage.rs:325`, grant `:309` |
 | Semantic stage worker (R756 stages S1 to S5) | Originator-caused | The principal whose write made the source dirty, captured on the outbox intent | The stage scopes of the S1 to S5 wire methods | `crates/medulla-ann-codes/src/semantic_index_service/s6_worker.rs` (only S6 runs in the engine today); wakeup identity tenant is `__shard__` |
@@ -68,7 +68,7 @@ These are not background actors. A shared credential (a SigV4 key pair, a bearer
 ## Existing parts the design reuses
 
 - The scheduler already submits a fired window on behalf of the schedule owner (`crates/medulla-h-jobs/src/jobs/submit.rs:62-80`). The job record already stores the owning tenant and actor (`JobPolicy` in `crates/medulla-jobs/src/model.rs`). The design widens this from the scheduler alone to every job.
-- A verified agent-run delegation already makes a context act as the delegation's principal with the signing host recorded (`VerifiedRequestContext::acting_under_delegation`, `crates/medulla-server-api/src/authority_context.rs`). The execution context of a job uses the same shape: the originator's scopes, with the runner recorded as the acting host.
+- A verified agent-run delegation already makes a context act as the delegation's principal with the signing host recorded (`VerifiedRequestContext::acting_under_delegation`, `crates/medulla-server-api-knob-config/src/authority_context.rs`). The execution context of a job uses the same shape: the originator's scopes, with the runner recorded as the acting host.
 - `RbacAdmin` already refuses to change a share except as owner or `kg:admin`; the job runner re-check uses the same current-grant reads.
 
 ## Decisions

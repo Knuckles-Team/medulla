@@ -95,7 +95,7 @@ pub fn pin_pending_binding(
             now_ms,
             "engine:semantic-index",
             &key,
-            medulla_types::contract::Nonce::minted(),
+            medulla_types_contract::contract::Nonce::minted(),
         )
         .map_err(|error| error.to_string())?;
     service

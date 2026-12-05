@@ -39,7 +39,7 @@ pub(super) struct RunRulesRequest<'a> {
     #[cfg(feature = "security")]
     pub(super) rls: &'a Arc<medulla_isolation::isolation::IsolationLayer>,
     #[cfg(feature = "security")]
-    pub(super) authority: Option<&'a medulla_server_api::carrier::GraphReadAuthority>,
+    pub(super) authority: Option<&'a medulla_server_api_knob_config::carrier::GraphReadAuthority>,
 }
 
 #[cfg(feature = "rdf")]

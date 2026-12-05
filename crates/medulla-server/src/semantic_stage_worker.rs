@@ -38,9 +38,9 @@ use medulla_index_types::semantic_index::{
 };
 use medulla_kernel::metrics::semantic_worker::add_in_flight;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
-use medulla_server_api::knob_config::knobs;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::knob_config::knobs;
 use medulla_server_api::state::{SemanticWake, ServerState};
 use medulla_transaction::OutboxClaimBudget;
 use sha2::{Digest, Sha256};
@@ -237,7 +237,7 @@ async fn run_pass(state: &SharedState, wake: &SemanticWake) -> PassReport {
 async fn served_tenant_scope(state: &SharedState) -> Option<String> {
     let current = state.read().await;
     let policy = current.context.request_policy().ok()?;
-    Some(medulla_server_api::carrier::tenant_scope_of(
+    Some(medulla_server_api_knob_config::carrier::tenant_scope_of(
         &policy.expected_tenant,
     ))
 }
@@ -344,7 +344,7 @@ fn binding_authority(
     let context = VerifiedRequestContext::from_verified_claims_with_nonce(
         claims,
         format!("{SERVICE_ACTOR}-session"),
-        Some(medulla_types::contract::Nonce::minted()),
+        Some(medulla_types_contract::contract::Nonce::minted()),
     );
     CarrierAuthority::from_verified(&context)
 }
@@ -488,7 +488,7 @@ async fn prepare_binding(
                     now_ms(),
                     SERVICE_ACTOR,
                     &key,
-                    medulla_types::contract::Nonce::minted(),
+                    medulla_types_contract::contract::Nonce::minted(),
                 )
                 .map(|_| ())
                 .map_err(|e| e.to_string())

@@ -213,8 +213,8 @@ impl ClassUsage for GraphClassUsage {
         tenant: &str,
         principal: &str,
     ) -> Result<super::target_vocabulary::TenantVocabularies, String> {
-        let owned = medulla_identity_core_types::tenancy::TenantId::new(tenant)
-            .map(|id| medulla_identity_core_types::tenancy::tenant_graph(&id))
+        let owned = medulla_identity_core_types_relations::tenancy::TenantId::new(tenant)
+            .map(|id| medulla_identity_core_types_relations::tenancy::tenant_graph(&id))
             .map_err(|error| format!("tenant id is invalid: {error:?}"))?;
         let (candidates, persistence) = self.candidates();
         let mut found = super::target_vocabulary::TenantVocabularies::new();
