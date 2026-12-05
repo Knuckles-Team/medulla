@@ -885,7 +885,7 @@ pub fn spawn_shutdown_signal_handler(coordinator: Arc<crate::transport::Shutdown
 
 #[cfg(unix)]
 async fn wait_for_shutdown_signal() -> bool {
-    use tokio::signal::unix::{SignalKind, signal};
+    use tokio::signal::unix::{signal, SignalKind};
     // Installed one after the other: a failed SIGTERM handler must leave SIGINT
     // at its default disposition.
     let mut term = match signal(SignalKind::terminate()) {
@@ -1304,8 +1304,8 @@ pub async fn downtime_tick(state: SharedState) {
 pub async fn capacity_sweep_tick(state: SharedState) {
     use medulla_kernel::kernel::persistence::ResidentProjectionHost;
     use medulla_work_types::native_control::{
-        CAPACITY_SWEEP_ALL_TENANTS, CapacityReclaimRequest, MAX_CAPACITY_RECLAIM_BATCH,
-        NativeControlSchemaVersion,
+        CapacityReclaimRequest, NativeControlSchemaVersion, CAPACITY_SWEEP_ALL_TENANTS,
+        MAX_CAPACITY_RECLAIM_BATCH,
     };
     let (backend, graphs) = {
         let guard = state.read().await;
@@ -1525,7 +1525,7 @@ pub fn prepare_auth_store(mode: &str, dir: &str) -> Result<(), BoxError> {
 
 #[cfg(test)]
 mod anonymous_store_tests {
-    use super::{ServerArgs, anonymous_env_conflicts, prepare_auth_store, validate_auth_mode};
+    use super::{anonymous_env_conflicts, prepare_auth_store, validate_auth_mode, ServerArgs};
     use clap::Parser;
 
     #[test]

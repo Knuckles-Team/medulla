@@ -14,7 +14,7 @@
 //!
 //! It is shared by the bookmark proofs and every served proof that needs a live semantic index.
 
-use crate::connector_pack_harness::{Served, TENANT, next_id, ok};
+use crate::connector_pack_harness::{next_id, ok, Served, TENANT};
 use medulla_ann_codes::semantic_index_service::{
     EngineStageArtifact, EngineStageBuild, EngineStageInput, SemanticIndexService,
 };
@@ -26,7 +26,7 @@ use medulla_index_types::semantic_index::{
 };
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_server_auth::auth::{VerifiedEnvelopeParams, compute_verified_envelope_token};
+use medulla_server_auth::auth::{compute_verified_envelope_token, VerifiedEnvelopeParams};
 
 /// The consumer the helper claims its leases as.
 pub const DRIVER: &str = "live-generation-driver";

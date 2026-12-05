@@ -167,12 +167,7 @@ impl RedbBackend {
         capacity: usize,
         crypto: &medulla_kernel::crypto::AtRestConfig,
     ) -> Result<Self, String> {
-        Self::open_with_store_options(
-            persist_dir,
-            capacity,
-            StoreOpenOptions::default(),
-            crypto,
-        )
+        Self::open_with_store_options(persist_dir, capacity, StoreOpenOptions::default(), crypto)
     }
 
     /// [`Self::open`] with explicit store open options and an explicit at-rest encryption

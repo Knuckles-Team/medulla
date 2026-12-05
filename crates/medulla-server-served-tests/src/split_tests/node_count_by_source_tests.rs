@@ -8,14 +8,14 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
+use medulla_identity_core_types::acl::{
+    AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+};
 use medulla_protocol_types::protocol::{GraphType, Method, Request, ResultPayload};
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::auth::{dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller};
 use medulla_types::types::{ClassNodeCount, NodeCountBySourceResult, SourceNodeCount};
-use medulla_identity_core_types::acl::{
-    AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
-};
 use tokio::sync::RwLock;
 
 const SECRET: &str = "node-count-by-source-secret"; // sanitizer:ignore
@@ -141,12 +141,11 @@ impl Served {
             method: Method::NodeIds,
             trace_id: None,
         };
-        let verified =
-            VerifiedRequestContext::verified_for_test_with_scopes(
-                reader_of(tenant),
-                tenant,
-                &["kg:read"],
-            );
+        let verified = VerifiedRequestContext::verified_for_test_with_scopes(
+            reader_of(tenant),
+            tenant,
+            &["kg:read"],
+        );
         let response = Box::pin(
             medulla_server_router::dispatch::request_boundary::dispatch_verified_request(
                 &self.state,
@@ -171,12 +170,11 @@ impl Served {
             method: Method::NodeCountBySource,
             trace_id: None,
         };
-        let verified =
-            VerifiedRequestContext::verified_for_test_with_scopes(
-                reader_of(tenant),
-                tenant,
-                &["kg:read"],
-            );
+        let verified = VerifiedRequestContext::verified_for_test_with_scopes(
+            reader_of(tenant),
+            tenant,
+            &["kg:read"],
+        );
         let response = Box::pin(
             medulla_server_router::dispatch::request_boundary::dispatch_verified_request(
                 &self.state,

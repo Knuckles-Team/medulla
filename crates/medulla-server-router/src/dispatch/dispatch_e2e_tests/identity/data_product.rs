@@ -25,7 +25,13 @@ const STEWARD: &str = "usr:steward";
 /// A principal that owns datasets the other principals do not.
 const OTHER: &str = "usr:other";
 /// An ordinary member: the scopes of the data product and node operations, never `kg:admin`.
-const MEMBER: &[&str] = &["kg:read", "kg:write", "node:*", "catalog:*", "stewardship:*"];
+const MEMBER: &[&str] = &[
+    "kg:read",
+    "kg:write",
+    "node:*",
+    "catalog:*",
+    "stewardship:*",
+];
 
 async fn durable_state() -> Arc<RwLock<ServerState>> {
     let state = durable_provisioned_state(&[OWNER, CONSUMER, STEWARD, OTHER]);

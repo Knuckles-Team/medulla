@@ -167,7 +167,7 @@ fn raw_result(response: &medulla_protocol_types::protocol::Response) -> &[u8] {
 
 #[cfg(test)]
 mod direct_wire_security_tests {
-    use super::{ENGINE_WORKER_STACK_BYTES, join_engine_driver, spawn_engine_driver};
+    use super::{join_engine_driver, spawn_engine_driver, ENGINE_WORKER_STACK_BYTES};
 
     #[test]
     fn engine_driver_uses_the_verified_stack_contract_and_joins_exactly() {

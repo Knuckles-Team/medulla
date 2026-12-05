@@ -7,9 +7,9 @@ use super::config::{
     SemanticModelIdentity, SemanticVectorMetric,
 };
 use super::digest::{
-    SEMANTIC_ANN_INDEX_DIGEST_DOMAIN, SEMANTIC_BINDING_DIGEST_DOMAIN,
-    SEMANTIC_LEXICAL_INDEX_DIGEST_DOMAIN, SEMANTIC_VECTOR_DIGEST_DOMAIN, SemanticDigest, cbor,
-    domain_digest,
+    cbor, domain_digest, SemanticDigest, SEMANTIC_ANN_INDEX_DIGEST_DOMAIN,
+    SEMANTIC_BINDING_DIGEST_DOMAIN, SEMANTIC_LEXICAL_INDEX_DIGEST_DOMAIN,
+    SEMANTIC_VECTOR_DIGEST_DOMAIN,
 };
 use super::policy::{SemanticPolicyComponents, SemanticPolicyIdentity};
 use super::selector::SemanticSourceSelector;
@@ -753,7 +753,7 @@ impl SemanticVector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::semantic_index::{SEMANTIC_SQL_CATALOG_ID, SemanticIndexMutation, SqlColumnRef};
+    use crate::semantic_index::{SemanticIndexMutation, SqlColumnRef, SEMANTIC_SQL_CATALOG_ID};
 
     fn draft() -> SemanticBindingDraft {
         SemanticBindingDraft {
@@ -1074,11 +1074,9 @@ mod tests {
         );
         identity.validate().unwrap();
         identity.validate_against_binding(&binding).unwrap();
-        assert!(
-            identity
-                .source_entity_id()
-                .starts_with("semantic-graph-source:sha256:")
-        );
+        assert!(identity
+            .source_entity_id()
+            .starts_with("semantic-graph-source:sha256:"));
     }
 
     #[test]

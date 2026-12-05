@@ -4491,9 +4491,14 @@ async fn compat_matrix_entries_replay_over_pgwire() {
         // form the entry replays.
         let catalog_client_for = |statement: &str| {
             let head = statement.trim_start().to_ascii_uppercase();
-            let catalog_wide = ["CREATE EXTENSION", "DROP EXTENSION", "CREATE VIEW", "DROP VIEW"]
-                .iter()
-                .any(|prefix| head.starts_with(prefix));
+            let catalog_wide = [
+                "CREATE EXTENSION",
+                "DROP EXTENSION",
+                "CREATE VIEW",
+                "DROP VIEW",
+            ]
+            .iter()
+            .any(|prefix| head.starts_with(prefix));
             if catalog_wide {
                 &administrator
             } else {

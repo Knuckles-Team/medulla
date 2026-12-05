@@ -18,9 +18,9 @@ use medulla_types::bookmark_query::{
     BookmarkEdge, BookmarkQueryLimitPolicy, BookmarkRelationsRequest, BookmarkRelationsResult,
     BookmarkSearchResult, BookmarkSemanticSearchRequest,
 };
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
-use medulla_served_test_harness::connector_pack_harness::{OTHER_TENANT, Served, TENANT, ok};
+use medulla_served_test_harness::connector_pack_harness::{ok, Served, OTHER_TENANT, TENANT};
 use medulla_served_test_harness::semantic_live_generation::{
     binding_of, complete_graph_source_s1, drive_generation_to_live, entity_vector,
 };
@@ -460,11 +460,10 @@ async fn relations_hide_denied_edges_and_counts() {
         expected_edges().len(),
         "no edge is repeated"
     );
-    assert!(
-        all.edges
-            .iter()
-            .all(|edge| edge.provenance.is_none() && edge.cursor.is_none())
-    );
+    assert!(all
+        .edges
+        .iter()
+        .all(|edge| edge.provenance.is_none() && edge.cursor.is_none()));
     assert_eq!(all.binding.index_revision, journey.live_generation);
 
     // A page of three holds exactly three edges, and the cursors walk the same set.

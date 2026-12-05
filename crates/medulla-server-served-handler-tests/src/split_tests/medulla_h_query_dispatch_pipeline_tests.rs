@@ -15,7 +15,7 @@
 //! method is reachable at all, which is the only thing that has ever gone wrong
 //! here.
 pub(super) use medulla_served_test_harness::semantic_live_generation::{
-    SECRET, WORKER, claims, signed, signed_method,
+    claims, signed, signed_method, SECRET, WORKER,
 };
 use std::sync::Arc;
 
@@ -111,7 +111,7 @@ pub(super) async fn drive_binding_to_live_generation(
     fixture: &super::medulla_h_query_sql_source_read_tests::DispatchTableFixture,
 ) -> LiveBinding {
     use medulla_served_test_harness::semantic_live_generation::{
-        DRIVER, drive_signed_generation_to_live,
+        drive_signed_generation_to_live, DRIVER,
     };
     let binding_id = draft.binding_id.clone();
     let dispatch = |op: SemanticIndexOp| {
@@ -354,10 +354,8 @@ async fn dispatch_drives_a_source_through_s1_and_publishes_s2() {
         ),
     )
     .await;
-    assert!(
-        refused("unsupported public semantic command", denied)
-            .contains("only semantic_binding_get")
-    );
+    assert!(refused("unsupported public semantic command", denied)
+        .contains("only semantic_binding_get"));
 
     // ---- S1 admission from the authoritative SQL wakeup ---------------
     let _: serde_json::Value = ok(
@@ -655,10 +653,8 @@ async fn dispatch_refuses_a_cross_tenant_semantic_operation() {
         ),
     )
     .await;
-    assert!(
-        refused("cross-tenant public semantic read", denied)
-            .contains("does not match verified carrier")
-    );
+    assert!(refused("cross-tenant public semantic read", denied)
+        .contains("does not match verified carrier"));
     let _ = selector();
 }
 

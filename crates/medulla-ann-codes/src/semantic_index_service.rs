@@ -38,8 +38,8 @@ use super::semantic_ann_codes::reconciliation::{
 };
 use super::semantic_ann_codes::semantic_source_reconciliation_machine::SemanticSourceReconciliationEvent;
 use super::semantic_ann_codes::{
-    ExistingTenantOwnerOpen, OperationAttribution, SemanticCodeError, SemanticCodeStore,
-    SemanticMutationReceipt, SourceRefusal, semantic_contract_error,
+    semantic_contract_error, ExistingTenantOwnerOpen, OperationAttribution, SemanticCodeError,
+    SemanticCodeStore, SemanticMutationReceipt, SourceRefusal,
 };
 use medulla_semantic_index::semantic::SemanticGenerationImage;
 
@@ -897,7 +897,7 @@ pub use source_contract::{
 };
 
 mod importance;
-pub use importance::{RegularizeError, regularize};
+pub use importance::{regularize, RegularizeError};
 
 mod engine_stages;
 pub use engine_stages::{

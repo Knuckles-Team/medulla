@@ -525,7 +525,8 @@ impl Shard {
         }
         if batch.serving_principal() != handle.principal() {
             return Err(
-                "BATCH_NOT_BOUND_TO_STORE: the batch serving principal is not this store's".to_string(),
+                "BATCH_NOT_BOUND_TO_STORE: the batch serving principal is not this store's"
+                    .to_string(),
             );
         }
         batch.validate()

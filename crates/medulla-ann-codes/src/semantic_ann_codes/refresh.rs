@@ -9,7 +9,7 @@
 //! progress and the moved head.
 
 use super::batch::{
-    MetadataMutation, binding_subject, mutation_row, operation_batch_id, require_attribution,
+    binding_subject, mutation_row, operation_batch_id, require_attribution, MetadataMutation,
 };
 use super::persist::{put_bytes_once, replace_bytes};
 use super::reconciliation::{compare_source_revision, validate_sql_source_revision};
@@ -19,9 +19,9 @@ use super::stage::{
     stage_receipt_index_key,
 };
 use super::{
-    OperationAttribution, SEMANTIC_BINDING_CREATED_TOPIC, SemanticCodeError, SemanticCodeStore,
-    SemanticMutationReceipt, corrupt, ensure, is_stage_intent_topic, kernel_error, refused,
-    semantic_contract_error,
+    corrupt, ensure, is_stage_intent_topic, kernel_error, refused, semantic_contract_error,
+    OperationAttribution, SemanticCodeError, SemanticCodeStore, SemanticMutationReceipt,
+    SEMANTIC_BINDING_CREATED_TOPIC,
 };
 use medulla_index_types::semantic_index::{SemanticSourceKind, SemanticSourceRevision};
 use medulla_index_types::{
@@ -34,8 +34,8 @@ use medulla_index_types::{
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_storage::{
-    SEMANTIC_BINDINGS, SEMANTIC_HEADS, SEMANTIC_SOURCE_PROGRESS, SEMANTIC_STAGES,
-    SemanticIndexOwner,
+    SemanticIndexOwner, SEMANTIC_BINDINGS, SEMANTIC_HEADS, SEMANTIC_SOURCE_PROGRESS,
+    SEMANTIC_STAGES,
 };
 use medulla_transaction::{AdmittedMutation, AdmittedOwnerWrite};
 use std::cmp::Ordering;

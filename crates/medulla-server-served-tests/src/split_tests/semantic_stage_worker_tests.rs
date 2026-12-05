@@ -15,7 +15,7 @@ use medulla_types::bookmark_query::{
 use medulla_types::introspect::{IntrospectPage, IntrospectSection};
 use serde_json::json;
 
-use medulla_served_test_harness::connector_pack_harness::{Served, TENANT, next_id, ok};
+use medulla_served_test_harness::connector_pack_harness::{next_id, ok, Served, TENANT};
 
 const CONNECTOR: &str = "bookmark-source";
 const STREAM: &str = "bookmarks";

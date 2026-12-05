@@ -186,11 +186,7 @@ fn multiset(store: &TableStore, sql: &str) -> Vec<(String, i64)> {
     let rows = exec_sql_typed_with_tables(&view, store, sql).unwrap().rows;
     let mut counts: BTreeMap<String, i64> = BTreeMap::new();
     for row in rows {
-        let text = row
-            .iter()
-            .map(cell_text)
-            .collect::<Vec<_>>()
-            .join("|");
+        let text = row.iter().map(cell_text).collect::<Vec<_>>().join("|");
         *counts.entry(text).or_default() += 1;
     }
     counts.into_iter().collect()

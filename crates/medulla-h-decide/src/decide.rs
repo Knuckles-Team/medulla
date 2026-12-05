@@ -91,7 +91,11 @@ pub mod stat_run_credit;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_session_note;
-#[cfg(all(any(test, feature = "test-support"), feature = "redb", feature = "decide"))]
+#[cfg(all(
+    any(test, feature = "test-support"),
+    feature = "redb",
+    feature = "decide"
+))]
 #[allow(missing_docs)]
 pub mod stat_test_support;
 #[cfg(all(test, feature = "decide"))]

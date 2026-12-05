@@ -11,7 +11,7 @@
 use std::sync::Arc;
 
 use medulla_h_retrieve::bookmark_binding::{
-    BOOKMARK_NODE_TYPE, BookmarkBindingInputs, author_bookmark_binding,
+    author_bookmark_binding, BookmarkBindingInputs, BOOKMARK_NODE_TYPE,
 };
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::carrier::CarrierAuthority;

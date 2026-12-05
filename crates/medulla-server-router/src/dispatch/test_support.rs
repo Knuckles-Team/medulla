@@ -119,10 +119,9 @@ pub fn durable_provisioned_state(principals: &[&str]) -> Arc<RwLock<ServerState>
     let dir = medulla_server_api::api::dispatch_support::unique_temp_dir("medulla-rbac-dispatch");
     let store = medulla_isolation::test_scope_grant::open_rbac_store(&dir)
         .expect("open the durable RBAC policy store");
-    let layer = medulla_isolation::isolation::IsolationLayer::with_policy_store(
-        std::sync::Arc::new(store),
-    )
-    .expect("a fresh durable store loads");
+    let layer =
+        medulla_isolation::isolation::IsolationLayer::with_policy_store(std::sync::Arc::new(store))
+            .expect("a fresh durable store loads");
     Arc::new(RwLock::new(new_state_for_test(
         "dispatch-test-secret",
         provisioned_layer(layer, principals),

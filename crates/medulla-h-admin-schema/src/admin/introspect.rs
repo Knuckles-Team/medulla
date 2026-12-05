@@ -9,10 +9,10 @@
 //! event ring (key: the event's sequence number). Pure over
 //! `medulla_observe`: no durable substrate is read, so the method serves in every build.
 
-use medulla_observe::registry::tasks::{ProgressCursor, TaskRow, file_line};
+use medulla_observe::registry::tasks::{file_line, ProgressCursor, TaskRow};
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
 use medulla_types::introspect::{IntrospectPage, IntrospectSection};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 /// The default page size.
 const DEFAULT_PAGE_LIMIT: usize = 100;
@@ -249,7 +249,7 @@ fn knob_value_json(value: medulla_server_api::knob_config::KnobValue) -> Value {
 /// The resolved knobs of the running engine (MEDULLA-OBSERVE-R006.12), ascending by name.
 /// A cursor is the last knob name of the previous page.
 fn knobs_page(limit: usize, cursor: Option<&str>) -> IntrospectPage {
-    use medulla_server_api::knob_config::{KNOB_TABLE, knobs};
+    use medulla_server_api::knob_config::{knobs, KNOB_TABLE};
     let config = knobs();
     let mut specs: Vec<_> = KNOB_TABLE.iter().collect();
     specs.sort_by_key(|spec| spec.name);

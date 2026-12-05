@@ -79,6 +79,7 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_h_decide_base::decide::family::DecisionFamily;
+use medulla_h_decide_base::decide::program_embedding::embed_texts;
 use medulla_h_decide_base::decide::stat_support::resolve_policy;
 use medulla_h_decide_base::decide::stat_vectors::graph_vectors;
 use {
@@ -88,7 +89,6 @@ use {
     medulla_h_decide_base::decide::family::support::single_option,
     medulla_h_decide_base::decide::family::support::text_param,
 };
-use medulla_h_decide_base::decide::program_embedding::embed_texts;
 
 /// The one option a program lookup question declares.
 pub const PROGRAM_OPTION: &str = "program";
@@ -531,7 +531,12 @@ pub async fn with_program_candidates(
             let tenant = request.tenant_id.clone();
             let policy_digest = resolved.digest.clone();
             let embedded = tokio::task::spawn_blocking(move || {
-                embed_texts(&*embedder, &tenant, &policy_digest, &[request_text.as_str()])
+                embed_texts(
+                    &*embedder,
+                    &tenant,
+                    &policy_digest,
+                    &[request_text.as_str()],
+                )
             })
             .await
             .map_err(|error| invalid(format!("embedding task failed: {error}")))?;

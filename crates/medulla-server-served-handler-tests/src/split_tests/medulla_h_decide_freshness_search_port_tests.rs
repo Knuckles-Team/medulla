@@ -29,11 +29,13 @@ impl medulla_federation::federation_opt::mcp::ConnectorRowSource for WebPort {
         _server: &str,
         tool: &str,
     ) -> Option<medulla_catalog_source_types::web_source::WebSearchCapability> {
-        (tool == "web_search").then(|| medulla_catalog_source_types::web_source::WebSearchCapability {
-            categories: vec!["general".into()],
-            engines: vec!["duckduckgo".into()],
-            languages: vec!["en".into()],
-            max_results: 3,
+        (tool == "web_search").then(|| {
+            medulla_catalog_source_types::web_source::WebSearchCapability {
+                categories: vec!["general".into()],
+                engines: vec!["duckduckgo".into()],
+                languages: vec!["en".into()],
+                max_results: 3,
+            }
         })
     }
 }

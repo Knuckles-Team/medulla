@@ -13,8 +13,8 @@ use crate::semantic_index_runtime::SqlSourceStageCompletion;
 use medulla_protocol_types::protocol::Response;
 
 use super::{
-    SemanticIndexContext, blocking, consumer_ack, contracts, current_binding, decode_cursor,
-    own_lease, read_port, reply, typed_payload,
+    blocking, consumer_ack, contracts, current_binding, decode_cursor, own_lease, read_port, reply,
+    typed_payload, SemanticIndexContext,
 };
 
 pub(super) async fn handle(ctx: &SemanticIndexContext<'_>, op: SemanticIndexOp) -> Response {
@@ -310,7 +310,7 @@ pub(super) fn build_and_store_state(
     text: &str,
 ) -> Result<(), String> {
     use medulla_plan::doc_state::{
-        StateEncoder, build_document_state, content_digest, segment_policy,
+        build_document_state, content_digest, segment_policy, StateEncoder,
     };
     let encoder = medulla_plan::doc_state::HashSegmentsEncoder;
     let segment_bytes =
