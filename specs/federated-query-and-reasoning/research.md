@@ -595,3 +595,6 @@ Decisions and rejected options.
   `relations_hide_denied_edges_and_counts`) still fail after the semantic index is live. Both fail
   in the relations read, which does not use the semantic index: a re-ingest repeats the edge rows
   past the read window, and a registered reader with a graph read grant sees no node row.
+## R078.3: one tenant identity
+
+The plan scope tenant was the served graph name while ingest stamped documents with the carrier's tenant scope and the read projection compared a third key, so three tenant identities coexisted and filters disagreed (a media-evidence traverse lost its documents). The carrier's verified tenant scope is the only authorization identity; a graph name is a storage address. One property, `tenant`, places a node in a tenant, defined once in `medulla-types` where both the writers (ingest) and the readers (exec scope predicate, read projection, record projection) depend on it, and both sides normalize through `tenant_scope_of`. `_tenant` is deleted. An unstamped node stays fail-closed to the row rules, and with no carrier the scope is the unverified one R078.4 refuses.

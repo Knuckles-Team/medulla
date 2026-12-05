@@ -63,7 +63,8 @@ impl Served {
             id.to_string(),
             rmp_serde::to_vec_named(&serde_json::json!({
                 "type": "Doc", "node_type": "Doc", "text": id,
-                "owner_tenant": tenant, "_tenant": tenant,
+                "owner_tenant": tenant, "tenant": tenant,
+                "_shared_scope": "org",
             }))
             .unwrap(),
         );
@@ -106,15 +107,21 @@ impl Served {
         method: serde_json::Value,
     ) -> Response {
         let method: Method = serde_json::from_value(method).expect("a wire method");
+        let reader = medulla_served_test_harness::register_tenant_reader(
+            &mut *self.state.write().await,
+            COMMONS,
+            tenant,
+        );
         let request = Request {
             id: next_id(),
             graph: COMMONS.into(),
             auth_token: String::new(),
-            agent_id: Some(ADMIN.into()),
+            agent_id: Some(reader.clone()),
             method,
             trace_id: None,
         };
-        let verified = VerifiedRequestContext::verified_for_test_with_scopes(ADMIN, tenant, scopes);
+        let verified =
+            VerifiedRequestContext::verified_for_test_with_scopes(&reader, tenant, scopes);
         Box::pin(
             medulla_server_router::dispatch::request_boundary::dispatch_verified_request(
                 &self.state,

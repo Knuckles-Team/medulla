@@ -236,7 +236,7 @@ fn typed_body(label: &str, props: &Map<String, Value>) -> Result<TypedMetadata, 
     for key in [
         "type",
         "node_type",
-        "_tenant",
+        medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
         "supersedes",
         "source_digest",
         "mapping_version",

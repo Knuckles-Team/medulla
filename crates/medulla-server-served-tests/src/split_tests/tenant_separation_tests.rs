@@ -44,6 +44,15 @@ struct Served {
 
 impl Served {
     async fn new() -> Self {
+        Self::stamped_with(|tenant| tenant.to_string()).await
+    }
+
+    /// Nodes stamped the way ingest stamps documents: the carrier's opaque tenant scope.
+    async fn scope_stamped() -> Self {
+        Self::stamped_with(medulla_types::tenant_identity::tenant_scope_of).await
+    }
+
+    async fn stamped_with(stamp: fn(&str) -> String) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let mut state = medulla_server::seams_install::new_state_for_test(
             SECRET,
@@ -75,19 +84,20 @@ impl Served {
         for tenant in [TENANT, OTHER_TENANT] {
             for index in 0..3u32 {
                 let id = format!("{}{index}", prefix(tenant));
-                served.seed(&id, tenant, index).await;
+                served.seed(&id, tenant, &stamp(tenant), index).await;
             }
         }
         served
     }
 
-    /// One node of `tenant` with `owner_tenant` and `_tenant` set, and one embedding.
-    async fn seed(&self, id: &str, tenant: &str, index: u32) {
+    /// One node of `tenant` with `owner_tenant` and `tenant` set, and one embedding.
+    async fn seed(&self, id: &str, tenant: &str, stamp: &str, index: u32) {
         let node = Method::AddNode {
             node_id: id.to_string(),
             properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({
                 "type": "Doc", "node_type": "Doc", "text": id,
-                "owner_tenant": tenant, "_tenant": tenant,
+                "owner_tenant": tenant, "tenant": stamp,
+                "_shared_scope": "org",
             }))
             .unwrap(),
         };
@@ -123,16 +133,21 @@ impl Served {
 
     /// `method` as `tenant`'s verified context, through the dispatch chokepoint.
     async fn read_as(&self, tenant: &str, method: Method) -> Response {
+        let reader = medulla_served_test_harness::register_tenant_reader(
+            &mut *self.state.write().await,
+            COMMONS,
+            tenant,
+        );
         let request = Request {
             id: next_id(),
             graph: COMMONS.into(),
             auth_token: String::new(),
-            agent_id: Some(ADMIN.into()),
+            agent_id: Some(reader.clone()),
             method,
             trace_id: None,
         };
         let verified =
-            VerifiedRequestContext::verified_for_test_with_scopes(ADMIN, tenant, &["kg:read"]);
+            VerifiedRequestContext::verified_for_test_with_scopes(&reader, tenant, &["kg:read"]);
         Box::pin(
             medulla_server_router::dispatch::request_boundary::dispatch_verified_request(
                 &self.state,
@@ -280,4 +295,123 @@ async fn foreign_tenant_context_is_refused_at_the_door() {
         .unwrap_or_default()
         .contains("AUTH_TENANT_MISMATCH"));
     assert!(refused.result.is_none(), "no row leaks past the door");
+}
+
+/// Every read path of `tenant` names only its own nodes and all three of them.
+async fn assert_every_path_reads_only_own(served: &Served, tenant: &str) {
+    let own = prefix(tenant);
+    let foreign = if tenant == TENANT {
+        prefix(OTHER_TENANT)
+    } else {
+        prefix(TENANT)
+    };
+
+    let rows = answer_text("Uql", served.read_as(tenant, uql("MATCH (:Doc)")).await);
+    assert_only_own("UQL rows", tenant, &rows);
+    for index in 0..3 {
+        assert!(rows.contains(&format!("{own}{index}")), "{rows}");
+    }
+
+    let triples = answer_text(
+        "Sparql",
+        served
+            .read_as(
+                tenant,
+                wire(
+                    "Sparql",
+                    serde_json::json!({"query": "SELECT ?s ?p ?o WHERE { ?s ?p ?o }"}),
+                ),
+            )
+            .await,
+    );
+    assert_only_own("SPARQL triples", tenant, &triples);
+    assert!(triples.contains(&format!("{own}0")), "{triples}");
+
+    let rules = answer_text(
+        "RunRules",
+        served
+            .read_as(tenant, wire("RunRules", serde_json::json!({})))
+            .await,
+    );
+    assert_only_own("RunRules facts", tenant, &rules);
+
+    let neighborhood = answer_text(
+        "GetNeighborhood",
+        served
+            .read_as(
+                tenant,
+                wire(
+                    "GetNeighborhood",
+                    serde_json::json!({"node_id": format!("{own}0"), "depth": 1, "per_node_limit": 10, "total_limit": 50}),
+                ),
+            )
+            .await,
+    );
+    assert_only_own("neighborhood", tenant, &neighborhood);
+    let hidden = served
+        .read_as(
+            tenant,
+            wire(
+                "GetNeighborhood",
+                serde_json::json!({"node_id": format!("{foreign}0"), "depth": 1, "per_node_limit": 10, "total_limit": 50}),
+            ),
+        )
+        .await;
+    assert!(
+        hidden.error.is_some(),
+        "a foreign node anchors a neighborhood"
+    );
+
+    let record = served
+        .read_as(
+            tenant,
+            wire(
+                "GetNodeProperties",
+                serde_json::json!({"node_id": format!("{own}1")}),
+            ),
+        )
+        .await;
+    assert!(record.error.is_none(), "{:?}", record.refusal_text());
+    let foreign_record = served
+        .read_as(
+            tenant,
+            wire(
+                "GetNodeProperties",
+                serde_json::json!({"node_id": format!("{foreign}1")}),
+            ),
+        )
+        .await;
+    // A hidden row answers exactly like an absent one: no node, never its properties.
+    let foreign_answer = if foreign_record.error.is_some() {
+        String::new()
+    } else {
+        answer_text("GetNodeProperties", foreign_record)
+    };
+    assert!(
+        !foreign_answer.contains(foreign),
+        "a record read returned another tenant's node: {foreign_answer}"
+    );
+}
+
+/// Verifies MEDULLA-IDENTITY-R727.1: a node stamped with the carrier tenant scope, the form
+/// ingest writes, is read by its own tenant and by no other tenant, through UQL, SPARQL, rule
+/// reasoning, neighborhood and record read alike.
+// spec: MEDULLA-IDENTITY-R727.1
+#[tokio::test(flavor = "multi_thread")]
+async fn scope_stamped_nodes_are_read_only_by_their_own_tenant() {
+    let served = Served::scope_stamped().await;
+    for tenant in [TENANT, OTHER_TENANT] {
+        assert_every_path_reads_only_own(&served, tenant).await;
+    }
+}
+
+/// Verifies MEDULLA-IDENTITY-R727.1: the same holds for nodes stamped with the raw tenant id,
+/// so the two spellings of one tenant are one identity at every read path.
+// spec: MEDULLA-IDENTITY-R727.1
+#[tokio::test(flavor = "multi_thread")]
+async fn raw_stamped_nodes_are_read_only_by_their_own_tenant() {
+    let served = Served::new().await;
+    for tenant in [TENANT, OTHER_TENANT] {
+        assert_every_path_reads_only_own(&served, tenant).await;
+    }
 }

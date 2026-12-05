@@ -84,6 +84,8 @@ pub async fn try_handle(
         caller,
         #[cfg(feature = "security")]
         rls,
+        #[cfg(feature = "security")]
+        read_authority,
     )
     .await
     {
@@ -364,6 +366,8 @@ async fn try_handle_sparql(
                             caller,
                             #[cfg(feature = "security")]
                             rls,
+                            #[cfg(feature = "security")]
+                            read_authority,
                         )
                         .await;
                         // MEDULLA-FEDERATED-QUERY-R706.11: one record per evaluation,
@@ -583,6 +587,7 @@ async fn try_handle_rules(
     method: &Method,
     #[cfg(feature = "security")] caller: &str,
     #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
+    #[cfg(feature = "security")] authority: Option<&GraphReadAuthority>,
 ) -> Option<Response> {
     let Method::RunRules {
         ontology_ttl,
@@ -611,6 +616,8 @@ async fn try_handle_rules(
             caller,
             #[cfg(feature = "security")]
             rls,
+            #[cfg(feature = "security")]
+            authority: authority,
         })
         .await,
     )

@@ -45,7 +45,7 @@ pub const KNOWLEDGE_UNIT_LABEL: &str = "KnowledgeUnit";
 /// The label of a stored tenant parent link node (keys `tenant`, `parent`, `shared`).
 pub const TENANT_PARENT_LABEL: &str = "TenantParent";
 /// The node key that places a node in a tenant's graph.
-pub const TENANT_KEY: &str = "_tenant";
+pub const TENANT_KEY: &str = medulla_types::tenant_identity::NODE_TENANT_PROPERTY;
 /// The node key naming the tenant of a unit's owner.
 pub const OWNER_TENANT_KEY: &str = "owner_tenant";
 
@@ -305,6 +305,61 @@ fn stored_tenant_tree(view: &GraphView) -> TenantTree {
     tree
 }
 
+/// The graphs `reader_tenant` may read: its own, those of its sharing ancestors and the
+/// commons, resolved from the tenant-tree rows stored in `view`. This is the one reach every
+/// tenant check consults (bulk filter, point read and `scope_view`).
+pub fn tenant_reach(view: &GraphView, reader_tenant: &str) -> BTreeSet<String> {
+    TenantId::new(reader_tenant)
+        .ok()
+        .map(|tenant| {
+            stored_tenant_tree(view)
+                .accessible_graphs(&tenant)
+                .graphs
+                .into_iter()
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Whether a row stamped with tenant `owner` may be read by `reader_tenant`, whose reach is
+/// `reach`: the same tenant (either spelling) or a tenant whose graph is in the reach.
+pub fn tenant_admits(owner: &str, reader_tenant: &str, reach: &BTreeSet<String>) -> bool {
+    medulla_types::tenant_identity::same_tenant(owner, reader_tenant)
+        || TenantId::new(owner)
+            .ok()
+            .is_some_and(|owner| reach.contains(&tenant_graph(&owner)))
+}
+
+/// The node ids of `view` stamped with a `tenant` the reader may not read: the reader's own
+/// tenant and the tenants its tenant tree reaches are visible, every other tenant's node is not.
+/// A node with no `tenant` stamp is not decided here. This is the tenant leg of the one read
+/// projection, so every read of a projected graph (neighborhood, graph algorithms, record reads,
+/// SPARQL, SQL) narrows by tenant, not one path at a time.
+pub fn foreign_tenant_nodes(
+    view: &GraphView,
+    reader_tenant: &str,
+    reach: &BTreeSet<String>,
+) -> BTreeSet<String> {
+    nodes_with(view, TENANT_KEY.as_bytes())
+        .filter_map(|(id, map)| {
+            let owner = text(&map, TENANT_KEY)?;
+            (!tenant_admits(owner, reader_tenant, reach)).then(|| id.clone())
+        })
+        .collect()
+}
+
+/// Remove `hidden` nodes, and every edge touching one, from `view`.
+pub fn remove_nodes(view: &mut GraphView, hidden: &BTreeSet<String>) {
+    for id in hidden {
+        if let Some(index) = view.node_map.remove(id) {
+            view.graph.remove_node(index);
+        }
+        view.node_properties.remove(id);
+    }
+    view.edge_properties
+        .retain(|(s, t), _| !hidden.contains(s) && !hidden.contains(t));
+}
+
 /// The outcome of narrowing a view to what the caller may read.
 pub struct ScopedView {
     /// The narrowed view (the input view when nothing was hidden).
@@ -327,15 +382,8 @@ pub fn scope_view(
         // The predicate binds to the first node variable of the plan; the view is
         // narrowed so it holds for every variable and every entry point alike.
         scope_predicate(plan_variables, tenant)?;
-        let tree = stored_tenant_tree(&view);
-        let accessible = tree.accessible_graphs(tenant);
-        for (id, map) in nodes_with(&view, TENANT_KEY.as_bytes()) {
-            if let Some(owner_tenant) = text(&map, TENANT_KEY).and_then(|t| TenantId::new(t).ok()) {
-                if !accessible.graphs.contains(&tenant_graph(&owner_tenant)) {
-                    hidden.insert(id.clone());
-                }
-            }
-        }
+        let reach = tenant_reach(&view, tenant.as_str());
+        hidden.extend(foreign_tenant_nodes(&view, tenant.as_str(), &reach));
     }
     let scan = scan_units(&view, caller);
     let hidden_units = scan.hidden.len();
@@ -453,6 +501,26 @@ mod tests {
         assert!(!b.view.has_node("private"));
         let c = scope_view(view, &caller("c", "other"), &vars).unwrap();
         assert!(!c.view.has_node("shared") && !c.view.has_node("private"));
+    }
+
+    /// Verifies MEDULLA-IDENTITY-R727.1: the projection hides another tenant's node, whichever
+    /// form of the tenant the node is stamped with, and leaves an unstamped node alone.
+    // spec: MEDULLA-IDENTITY-R727.1
+    #[test]
+    fn foreign_tenant_nodes_are_hidden_from_a_reader_of_another_tenant() {
+        let core = GraphCore::new();
+        put(&core, "mine", serde_json::json!({"tenant": "acme"}));
+        let scope = crate::carrier::tenant_scope_of("acme");
+        put(&core, "mine-scoped", serde_json::json!({"tenant": scope}));
+        put(&core, "theirs", serde_json::json!({"tenant": "other"}));
+        put(&core, "unstamped", serde_json::json!({"node_type": "Doc"}));
+        let mut view = core.analysis_snapshot();
+        let reach = tenant_reach(&view, "acme");
+        let hidden = foreign_tenant_nodes(&view, "acme", &reach);
+        assert_eq!(hidden, BTreeSet::from(["theirs".to_owned()]));
+        remove_nodes(&mut view, &hidden);
+        assert!(view.has_node("mine") && view.has_node("mine-scoped"));
+        assert!(view.has_node("unstamped") && !view.has_node("theirs"));
     }
 
     /// Verifies MEDULLA-IDENTITY-R610.4: Refusal: unscopable read query

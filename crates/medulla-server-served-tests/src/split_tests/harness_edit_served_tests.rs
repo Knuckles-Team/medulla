@@ -170,7 +170,11 @@ async fn harness_edit_create_is_served() {
     assert_eq!(properties["editStatus"], "proposed");
     assert_eq!(properties["editRound"], 4);
     assert_eq!(properties["policyRevision"], 2);
-    assert_eq!(properties["tenant_id"], TENANT);
+    // The served create stamps the verified tenant's scope (`MEDULLA-DECISION-ENGINE-R173.8`).
+    assert_eq!(
+        properties["tenant_id"],
+        medulla_server_api::carrier::tenant_scope_of(TENANT)
+    );
 
     // The status then moves only by the machine: ship answers `shipped`.
     let shipped = answer_text(

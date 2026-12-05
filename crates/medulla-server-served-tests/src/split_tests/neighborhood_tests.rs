@@ -62,7 +62,9 @@ impl Served {
             id.to_string(),
             rmp_serde::to_vec_named(&serde_json::json!({
                 "type": "Doc", "node_type": "Doc", "text": id,
-                "owner_tenant": tenant, "_tenant": tenant,
+                "owner_tenant": tenant, "tenant": tenant,
+                // Readable by any reader the tenant leg lets through.
+                "_shared_scope": "org",
             }))
             .unwrap(),
         );
@@ -81,6 +83,11 @@ impl Served {
     }
 
     async fn read_as(&self, tenant: &str, params: serde_json::Value) -> Response {
+        let reader = medulla_served_test_harness::register_tenant_reader(
+            &mut *self.state.write().await,
+            COMMONS,
+            tenant,
+        );
         let method: Method = serde_json::from_value(
             serde_json::json!({"method": "GetNeighborhood", "params": params}),
         )
@@ -89,12 +96,12 @@ impl Served {
             id: next_id(),
             graph: COMMONS.into(),
             auth_token: String::new(),
-            agent_id: Some(ADMIN.into()),
+            agent_id: Some(reader.clone()),
             method,
             trace_id: None,
         };
         let verified =
-            VerifiedRequestContext::verified_for_test_with_scopes(ADMIN, tenant, &["kg:read"]);
+            VerifiedRequestContext::verified_for_test_with_scopes(&reader, tenant, &["kg:read"]);
         Box::pin(
             medulla_server_router::dispatch::request_boundary::dispatch_verified_request(
                 &self.state,

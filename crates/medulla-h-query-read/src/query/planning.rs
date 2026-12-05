@@ -1488,10 +1488,10 @@ mod tenant_scope_served_tests {
                 "shared": true,
             })),
         );
-        core.add_node("own".into(), blob(serde_json::json!({ "_tenant": "team" })));
+        core.add_node("own".into(), blob(serde_json::json!({ "tenant": "team" })));
         core.add_node(
             "shared_ancestor".into(),
-            blob(serde_json::json!({ "_tenant": "corp" })),
+            blob(serde_json::json!({ "tenant": "corp" })),
         );
         core.add_node(
             "common".into(),
@@ -1499,7 +1499,7 @@ mod tenant_scope_served_tests {
         );
         core.add_node(
             "foreign".into(),
-            blob(serde_json::json!({ "_tenant": "other" })),
+            blob(serde_json::json!({ "tenant": "other" })),
         );
         let view = core.analysis_snapshot();
         (Arc::new(core), Arc::new(view))
@@ -1579,7 +1579,7 @@ mod tenant_scope_served_tests {
         for tenant in ["root", "mid", "leaf", "other"] {
             core.add_node(
                 format!("note-{tenant}"),
-                blob(serde_json::json!({ "node_type": "Note", "_tenant": tenant })),
+                blob(serde_json::json!({ "node_type": "Note", "tenant": tenant })),
             );
         }
         core.add_node(

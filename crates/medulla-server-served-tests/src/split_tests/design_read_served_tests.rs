@@ -95,7 +95,7 @@ async fn sequence_and_artifact_reads_are_tenant_scoped() {
         };
         async move {
             served
-                .verified(
+                .verified_for_tenant(
                     tenant,
                     &["kg:read"],
                     Method::DesignSkillSequenceRead {
@@ -112,7 +112,7 @@ async fn sequence_and_artifact_reads_are_tenant_scoped() {
         };
         async move {
             served
-                .verified(
+                .verified_for_tenant(
                     tenant,
                     &["kg:read"],
                     Method::DesignArtifactRead {

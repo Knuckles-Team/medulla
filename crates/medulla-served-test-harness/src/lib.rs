@@ -28,6 +28,36 @@ pub mod connector_pack_harness;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod semantic_live_generation;
 
+/// The ordinary reader of one tenant. The engine's own System principal reads every tenant by
+/// design, so a fixture that checks tenant separation reads as this principal instead: a
+/// non-System identity holding only the read grant of `graph`.
+pub fn register_tenant_reader(
+    state: &mut medulla_server_api::state::ServerState,
+    graph: &str,
+    tenant: &str,
+) -> String {
+    use medulla_identity_core_types::acl::{
+        AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+    };
+    let reader = format!("reader-{tenant}");
+    let role = format!("graph-reader-{tenant}");
+    let isolation = &mut state.isolation;
+    isolation.add_role(Role::new(&role));
+    isolation.add_grant(Grant {
+        role: role.clone(),
+        resource: ResourceSelector::Graph(graph.to_string()),
+        action: RbacAction::Read,
+        effect: GrantEffect::Allow,
+    });
+    isolation.register_agent(AgentIdentity {
+        agent_id: reader.clone(),
+        role: AgentRole::Agent,
+        teams: Vec::new(),
+        roles: vec![role],
+    });
+    reader
+}
+
 /// The refusal tap of the served-test harness (MEDULLA-OBSERVE-R001.3).
 ///
 /// A handler that returns an error text without a declared code collapses to `INTERNAL` on the

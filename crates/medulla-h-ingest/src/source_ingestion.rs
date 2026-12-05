@@ -3381,7 +3381,10 @@ fn admit_record(
         }
         // The text state, the owner and the chunk count are what a later `derived_fragments`
         // batch checks and extends (MEDULLA-INGEST-WORKER-R922.3).
-        properties.insert("tenant".into(), ctx.tenant_scope.into());
+        properties.insert(
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY.into(),
+            ctx.tenant_scope.into(),
+        );
         properties.insert(
             "text_state".into(),
             medulla_types::transition_refused::MachineState::stored(document.text_state).into(),

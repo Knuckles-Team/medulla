@@ -120,11 +120,16 @@ fn status_of(row: &serde_json::Map<String, serde_json::Value>) -> Option<EditSta
 }
 
 /// Whether a node belongs to the asking tenant. A node that carries no tenant
-/// belongs to the graph and counts.
+/// belongs to the graph and counts. The served `HarnessEdit` create stamps the verified
+/// tenant's scope while the question carries the verified tenant itself, so both sides are
+/// compared as scopes (a scope maps to itself).
 fn visible(row: &serde_json::Map<String, serde_json::Value>, tenant: &str) -> bool {
     row.get("tenant_id")
         .and_then(serde_json::Value::as_str)
-        .is_none_or(|owner| owner == tenant)
+        .is_none_or(|owner| {
+            medulla_server_api::carrier::tenant_scope_of(owner)
+                == medulla_server_api::carrier::tenant_scope_of(tenant)
+        })
 }
 
 fn policy_of(view: &GraphView, iri: &str, tenant: &str) -> Option<ConcentrationPolicy> {

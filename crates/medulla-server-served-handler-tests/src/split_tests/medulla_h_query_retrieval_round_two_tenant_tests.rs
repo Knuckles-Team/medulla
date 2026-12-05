@@ -54,7 +54,7 @@ struct Served {
 
 impl Served {
     /// One store holding `tenant-shared`'s documents `doc-a-*` and `tenant-other`'s
-    /// documents `doc-b-*`, each placed in its tenant's graph by `_tenant`.
+    /// documents `doc-b-*`, each placed in its tenant's graph by `tenant`.
     async fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let mut state = medulla_server::seams_install::new_state_for_test(
@@ -107,7 +107,7 @@ impl Served {
             Method::AddNode {
                 node_id: id.to_string(),
                 properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({
-                    "type": "Doc", "text": text, "_tenant": tenant,
+                    "type": "Doc", "text": text, "tenant": tenant,
                 }))
                 .unwrap(),
             },
