@@ -180,16 +180,16 @@ pub fn query(
     let scheme = if handle.tls { "https" } else { "http" };
     let url = format!("{scheme}://{}:{}/", handle.host, handle.port);
     let allow: Vec<String> =
-        std::env::var(medulla_federation::federation_ssrf::HTTP_JSON_FEDERATION_ALLOW_ENV)
+        std::env::var(medulla_federation_federation::federation_ssrf::HTTP_JSON_FEDERATION_ALLOW_ENV)
             .unwrap_or_default()
             .split(',')
             .take(1024)
             .map(str::to_string)
             .collect();
-    let target = medulla_federation::federation_ssrf::validate_outbound_http_target(
+    let target = medulla_federation_federation::federation_ssrf::validate_outbound_http_target(
         &url,
         &allow,
-        medulla_federation::federation_ssrf::OutboundAllowPolicy::PublicHttps,
+        medulla_federation_federation::federation_ssrf::OutboundAllowPolicy::PublicHttps,
     )
     .map_err(|error| format!("{SOURCE_UNAVAILABLE}: {error}"))?;
     let credentials = credentials(handle)?;
@@ -201,7 +201,7 @@ pub fn query(
         .timeout_send_request(Some(timeout))
         .timeout_send_body(Some(timeout))
         .timeout_global(Some(std::time::Duration::from_secs(60)));
-    let agent = medulla_federation::federation_ssrf::pinned_agent(&target, builder);
+    let agent = medulla_federation_federation::federation_ssrf::pinned_agent(&target, builder);
     let mut request = agent
         .post(&url)
         .query("default_format", "JSONCompact")
@@ -392,7 +392,7 @@ pub fn read_catalog(
     Ok(catalog)
 }
 
-/// The engine-backed [`medulla_federation::clickhouse_foreign::ClickHouseReader`]: it reads the
+/// The engine-backed [`medulla_federation_federation::clickhouse_foreign::ClickHouseReader`]: it reads the
 /// catalog, refuses a requested column the table lacks as `SCHEMA_DRIFT`, renders the shared
 /// ClickHouse `SELECT` with the pushed filters bound as parameters, and decodes the rows.
 #[cfg(feature = "federation")]
@@ -400,10 +400,10 @@ pub fn read_catalog(
 pub struct EngineClickHouseReader;
 
 #[cfg(feature = "federation")]
-impl medulla_federation::clickhouse_foreign::ClickHouseReader for EngineClickHouseReader {
+impl medulla_federation_federation::clickhouse_foreign::ClickHouseReader for EngineClickHouseReader {
     fn read(
         &self,
-        request: &medulla_federation::clickhouse_foreign::ClickHouseRead<'_>,
+        request: &medulla_federation_federation::clickhouse_foreign::ClickHouseRead<'_>,
     ) -> Result<medulla_federation::federation_opt::ForeignRows, String> {
         use medulla_exec::sql_text::{
             render_columnar_select, ClickHouseFilter, ClickHouseParamKind,
@@ -496,7 +496,7 @@ impl medulla_federation::clickhouse_foreign::ClickHouseReader for EngineClickHou
 /// Install the engine reader as the host's ClickHouse reader.
 #[cfg(feature = "federation")]
 pub fn register() {
-    medulla_federation::clickhouse_foreign::register_clickhouse_reader(std::sync::Arc::new(
+    medulla_federation_federation::clickhouse_foreign::register_clickhouse_reader(std::sync::Arc::new(
         EngineClickHouseReader,
     ));
 }

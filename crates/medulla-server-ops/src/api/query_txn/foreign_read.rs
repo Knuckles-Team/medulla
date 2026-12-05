@@ -254,7 +254,7 @@ impl ForeignReadSessions {
     pub fn page_source(
         &self,
         execution_id: u64,
-    ) -> Result<medulla_federation::federation::SharedForeignSource, String> {
+    ) -> Result<medulla_federation_federation::federation::SharedForeignSource, String> {
         let record = self
             .sessions
             .get(&execution_id)
@@ -573,7 +573,7 @@ impl ForeignReadSessions {
             if !plan_names.contains(&record.source_name) {
                 return Err("FOREIGN_READ_UNUSED: execution source is absent from plan".into());
             }
-            let driver: medulla_federation::federation::SharedForeignSource =
+            let driver: medulla_federation_federation::federation::SharedForeignSource =
                 Arc::new(PageBackedSource {
                     record: Arc::downgrade(handle),
                 });
@@ -724,7 +724,7 @@ struct PageBackedSource {
     record: Weak<Mutex<SessionRecord>>,
 }
 
-impl medulla_federation::federation::ForeignSource for PageBackedSource {
+impl medulla_federation_federation::federation::ForeignSource for PageBackedSource {
     fn fetch(&self) -> Result<medulla_exec::rowset::RowSet, String> {
         let record = self
             .record

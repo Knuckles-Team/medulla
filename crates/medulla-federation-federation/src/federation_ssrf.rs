@@ -40,7 +40,7 @@ pub enum OutboundAllowPolicy {
 /// when the exact host, authority, or origin is present in the established federation
 /// allowlist. Explicitly allowlisted internal endpoints may use HTTP for a local trusted
 /// tunnel/test service; HTTP to a public destination remains forbidden.
-pub(crate) fn validate_http_json_target(url: &str) -> Result<ValidatedHttpJsonTarget, String> {
+pub fn validate_http_json_target(url: &str) -> Result<ValidatedHttpJsonTarget, String> {
     let allow = std::env::var(HTTP_JSON_FEDERATION_ALLOW_ENV).unwrap_or_default();
     if allow.len() > MAX_HTTP_JSON_ALLOWLIST_BYTES {
         return Err("federation: destination allowlist is too large".to_string());
@@ -374,7 +374,7 @@ fn sql_default_port(dsn: &str) -> Option<u16> {
 /// an HTTP destination: a public address, or an exact allow-list entry for an internal one.
 /// A DSN with no host (a local socket default) or a `host=`/`hostaddr=` override is refused.
 ///
-/// `pub` (not `pub(crate)`): also the registration-time gate for
+/// `pub` (not `pub`): also the registration-time gate for
 /// `MEDULLA-UNIFIED-DATA-PLANE-R002.1` — `medulla_server::foreign_catalog::ForeignSourceCatalog::register`
 /// calls this before a `ForeignSourceSpec::Sql` entry is persisted, so a disallowed
 /// destination is refused at `RegisterForeignSource` time, not only when the query later runs.

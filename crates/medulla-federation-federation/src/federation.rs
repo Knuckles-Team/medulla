@@ -574,7 +574,7 @@ fn read_remote_response(stream: &mut std::net::TcpStream) -> Result<Vec<u8>, Str
 }
 
 impl RemoteEngineSource<'_> {
-    pub(crate) fn from_spec(spec: &ForeignSourceSpec) -> Option<RemoteEngineSource<'_>> {
+    pub fn from_spec(spec: &ForeignSourceSpec) -> Option<RemoteEngineSource<'_>> {
         let ForeignSourceSpec::RemoteEngine {
             endpoint,
             graph,
@@ -696,7 +696,7 @@ impl RemoteEngineSource<'_> {
     /// query-text surface, EH-434) and returns its rows; each row's `(id, score)` is the
     /// SAME currency this engine's plans speak, so the projection is the identity. A
     /// statement that answers no rows (`EXPLAIN`) is refused — a foreign source is rows.
-    pub(crate) fn fetch_uql_text(&self, text: &str) -> Result<RowSet, String> {
+    pub fn fetch_uql_text(&self, text: &str) -> Result<RowSet, String> {
         let request = self.signed_request(medulla_protocol_types::protocol::Method::Uql {
             text: text.to_string(),
             params: std::collections::BTreeMap::new(),
@@ -1051,7 +1051,7 @@ mod json_preflight_tests {
 
 #[cfg(feature = "federation-sql")]
 #[derive(Clone, Copy)]
-pub(crate) enum SqlDialect {
+pub enum SqlDialect {
     Postgres,
     MySql,
 }
@@ -1059,7 +1059,7 @@ pub(crate) enum SqlDialect {
 /// Why a statement failed the read-only audit. Closed.
 #[cfg(feature = "federation-sql")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SqlRefusal {
+pub enum SqlRefusal {
     /// Empty, oversized or NUL-bearing text.
     Encoding,
     /// The statement did not parse.
@@ -1075,7 +1075,7 @@ pub(crate) enum SqlRefusal {
 /// Which functions a statement may call.
 #[cfg(feature = "federation-sql")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FunctionPolicy {
+pub enum FunctionPolicy {
     /// No function check; the database read-only transaction is the second layer.
     Any,
     /// Only the closed [`READ_ONLY_SQL_FUNCTIONS`] set (approved source queries).
@@ -1086,7 +1086,7 @@ pub(crate) enum FunctionPolicy {
 /// and conditional helpers that read no file, network, sequence or session state.
 /// Sorted; looked up by binary search on the lower-case unqualified name.
 #[cfg(feature = "federation-sql")]
-pub(crate) const READ_ONLY_SQL_FUNCTIONS: &[&str] = &[
+pub const READ_ONLY_SQL_FUNCTIONS: &[&str] = &[
     "abs",
     "avg",
     "bool_and",
@@ -1156,7 +1156,7 @@ pub(crate) const READ_ONLY_SQL_FUNCTIONS: &[&str] = &[
 /// [`READ_ONLY_SQL_FUNCTIONS`] and no table-valued function may appear.
 /// The database read-only transaction below remains the authoritative second layer.
 #[cfg(feature = "federation-sql")]
-pub(crate) fn audit_read_only_sql(
+pub fn audit_read_only_sql(
     query: &str,
     dialect: SqlDialect,
     functions: FunctionPolicy,
@@ -1266,7 +1266,7 @@ pub(crate) fn audit_read_only_sql(
 /// Audit a federated SQL source statement (no function allowlist). The messages are
 /// matched by `column_query_error` in the SPARQL handlers.
 #[cfg(feature = "federation-sql")]
-pub(crate) fn validate_federated_sql(query: &str, dialect: SqlDialect) -> Result<(), String> {
+pub fn validate_federated_sql(query: &str, dialect: SqlDialect) -> Result<(), String> {
     audit_read_only_sql(query, dialect, FunctionPolicy::Any).map_err(|refusal| match refusal {
         SqlRefusal::Encoding => "federation: invalid SQL query size or encoding".to_string(),
         SqlRefusal::Parse => "federation: SQL query did not parse".to_string(),
@@ -1404,7 +1404,7 @@ impl ForeignSource for SqlSource<'_> {
 /// same transaction through [`crate::federation_opt::SnapshotConn::run`]. Dropping the last
 /// handle ends the thread, which rolls the transaction back.
 #[cfg(feature = "federation-sql")]
-pub(crate) struct PgSnapshot {
+pub struct PgSnapshot {
     jobs: std::sync::Mutex<std::sync::mpsc::SyncSender<PgSnapshotJob>>,
     /// How long a caller waits for one statement's reply: the statement timeout plus
     /// connect-sized slack for the transfer.
@@ -1431,7 +1431,7 @@ enum PgSnapshotJob {
 impl PgSnapshot {
     /// Open the snapshot. Refuses a standby over `bound.replica_lag_bound_ms` with
     /// `REPLICA_LAG_EXCEEDED` before the transaction starts.
-    pub(crate) fn open(
+    pub fn open(
         dsn: &str,
         id_field: &str,
         score_field: Option<&str>,
@@ -2160,11 +2160,11 @@ impl ForeignSourceRegistry {
 
     /// Internal binding seam: retain a source spec beside a request-scoped callback.
     ///
-    /// This is deliberately `pub(crate)`, not an authenticated or approval API. The future
+    /// This is deliberately `pub`, not an authenticated or approval API. The future
     /// owner-scoped serving adapter must perform carrier, tenant, registration, approval and
     /// digest checks before entering this seam. It only retains the spec for provenance/identity
     /// and marks the supplied callback as the source both resolvers must use.
-    pub(crate) fn register_bound(
+    pub fn register_bound(
         &mut self,
         name: impl Into<String>,
         spec: ForeignSourceSpec,
@@ -2199,7 +2199,7 @@ impl ForeignSourceRegistry {
     /// Exercise a mapped spec against a deterministic source in unit tests. A
     /// production registration always binds its real spec-derived transport.
     #[cfg(test)]
-    pub(crate) fn register_mock_spec(
+    pub fn register_mock_spec(
         &mut self,
         name: impl Into<String>,
         spec: ForeignSourceSpec,
@@ -2212,7 +2212,7 @@ impl ForeignSourceRegistry {
     ///
     /// Keeping this distinction separate from `spec()` preserves normal optimizer pushdown for
     /// `register_spec` while allowing a verified request-scoped callback to take precedence.
-    pub(crate) fn bound_entry(
+    pub fn bound_entry(
         &self,
         name: &str,
     ) -> Option<(&ForeignSourceSpec, &SharedForeignSource)> {

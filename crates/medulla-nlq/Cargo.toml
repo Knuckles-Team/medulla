@@ -35,6 +35,7 @@ medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-semantic-index = { path = "../medulla-semantic-index" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-federation-federation = { path = "../medulla-federation-federation" }
 [features]
 nl-query = ["medulla-exec/query", "dep:medulla-rdf", "medulla-rdf/sparql", "dep:medulla-sql-lang", "medulla-sql-lang/sql", "dep:ureq", "dep:rustls", "dep:webpki-root-certs", "dep:base64"]
 epistemic = ["medulla-exec/epistemic", "medulla-uql/epistemic", "medulla-types/epistemic", "medulla-query-types/epistemic"]

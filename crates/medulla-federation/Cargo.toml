@@ -44,6 +44,7 @@ sqlparser = { version = "0.62", features = ["visitor"], optional = true }
 url = { version = "2", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-federation-federation = { path = "../medulla-federation-federation" }
 [features]
 server = []
 otel-export = ["dep:ureq", "server", "text"]
@@ -53,7 +54,7 @@ federation-search = ["dep:ureq", "federation", "server"]
 oidc = ["dep:ureq"]
 federation = ["medulla-exec/federation", "medulla-uql/federation", "medulla-types/federation", "medulla-query-types/federation", "medulla-protocol-types/federation", "dep:ureq", "server"]
 test-support = ["medulla-exec/test-support", "medulla-protocol-types/test-support", "medulla-types/test-support", "medulla-query-types/test-support"]
-federation-sql = ["federation", "dep:sqlx", "dep:futures-util", "dep:sqlparser", "dep:url", "server"]
+federation-sql = ["federation", "dep:sqlx", "dep:futures-util", "dep:sqlparser", "dep:url", "server", "medulla-federation-federation/federation-sql"]
 text = ["medulla-exec/text", "medulla-types/text", "medulla-query-types/text", "medulla-uql/text"]
 [dev-dependencies]
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }

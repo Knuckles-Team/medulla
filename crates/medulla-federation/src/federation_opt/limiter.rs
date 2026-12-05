@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use super::capability::SourceRate;
+use medulla_federation_federation::federation_opt::capability::SourceRate;
 use super::stats::Fingerprint;
 
 /// Limiters the registry keeps before it drops the idle ones — the bound the learned

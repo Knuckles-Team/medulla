@@ -67,7 +67,7 @@ pub fn target_capabilities(spec: &ForeignSourceSpec) -> Option<Oq2TargetCapabili
 }
 
 /// Stable, credential-free kind label for traces and unsupported-driver errors.
-pub(crate) fn kind(spec: &ForeignSourceSpec) -> Option<&'static str> {
+pub fn kind(spec: &ForeignSourceSpec) -> Option<&'static str> {
     match spec {
         ForeignSourceSpec::Trino { .. } => Some("trino"),
         ForeignSourceSpec::Cypher {

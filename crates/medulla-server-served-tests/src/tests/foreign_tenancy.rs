@@ -273,7 +273,7 @@ async fn foreign_column_http_read_returns_projected_filtered_rows() {
     struct RestoreAllow(Option<std::ffi::OsString>);
     impl Drop for RestoreAllow {
         fn drop(&mut self) {
-            let key = medulla_federation::federation::HTTP_JSON_FEDERATION_ALLOW_ENV;
+            let key = medulla_federation_federation::federation::HTTP_JSON_FEDERATION_ALLOW_ENV;
             if let Some(previous) = self.0.take() {
                 std::env::set_var(key, previous);
             } else {
@@ -296,7 +296,7 @@ async fn foreign_column_http_read_returns_projected_filtered_rows() {
         );
         socket.write_all(response.as_bytes()).await.unwrap();
     });
-    let key = medulla_federation::federation::HTTP_JSON_FEDERATION_ALLOW_ENV;
+    let key = medulla_federation_federation::federation::HTTP_JSON_FEDERATION_ALLOW_ENV;
     let _restore = RestoreAllow(std::env::var_os(key));
     std::env::set_var(key, &origin);
 

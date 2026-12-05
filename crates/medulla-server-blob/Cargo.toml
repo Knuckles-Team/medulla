@@ -53,6 +53,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-federation-federation = { path = "../medulla-federation-federation" }
 [features]
 alignment = ["blob", "dep:medulla-modality", "dep:medulla-alignment", "medulla-server-api/alignment"]
 blob = ["redb", "medulla-server-api/blob", "medulla-protocol-types/blob", "medulla-types/blob"]

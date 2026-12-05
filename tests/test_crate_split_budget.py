@@ -1304,3 +1304,67 @@ def test_medulla_persistence_object_store_backend_split_is_within_budget() -> No
     assert "medulla-persistence-object-store-backend/security" in origin_manifest["features"]["security"]
     assert "medulla-persistence-object-store-backend/shacl" in origin_manifest["features"]["shacl"]
     assert "medulla-persistence-object-store-backend/tsdb" in origin_manifest["features"]["tsdb"]
+
+
+def test_medulla_federation_federation_split_is_within_budget() -> None:
+    """The medulla-federation split: moved partition in medulla-federation-federation (6782 lines incl. its lib.rs, within the 15,000-line budget); origin keeps 13430 lines, honestly recorded and not asserted. Hard cutover, no re-exports."""
+    new = REPO / "crates" / "medulla-federation-federation"
+    origin = REPO / "crates" / "medulla-federation"
+    new_lines = _rust_lines("medulla-federation-federation")
+    assert 0 < new_lines <= 15_000, f"medulla-federation-federation holds 6782 lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'name = "medulla-federation-federation"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-federation" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_federation::" not in source.read_text(), source
+    assert not (origin / "src" / "clickhouse_foreign.rs").exists(), "clickhouse_foreign"
+    assert (new / "src" / "clickhouse_foreign.rs").exists(), "clickhouse_foreign"
+    assert not (origin / "src" / "federation.rs").exists(), "federation"
+    assert (new / "src" / "federation.rs").exists(), "federation"
+    assert not (origin / "src" / "federation_registry_tests.rs").exists(), "federation_registry_tests"
+    assert (new / "src" / "federation_registry_tests.rs").exists(), "federation_registry_tests"
+    assert not (origin / "src" / "federation_sql_tests.rs").exists(), "federation_sql_tests"
+    assert (new / "src" / "federation_sql_tests.rs").exists(), "federation_sql_tests"
+    assert not (origin / "src" / "federation_ssrf.rs").exists(), "federation_ssrf"
+    assert (new / "src" / "federation_ssrf.rs").exists(), "federation_ssrf"
+    assert not (origin / "src" / "federation_tests.rs").exists(), "federation_tests"
+    assert (new / "src" / "federation_tests.rs").exists(), "federation_tests"
+    assert not (origin / "src" / "federation_trino.rs").exists(), "federation_trino"
+    assert (new / "src" / "federation_trino.rs").exists(), "federation_trino"
+    assert not (origin / "src" / "sqlite_foreign.rs").exists(), "sqlite_foreign"
+    assert (new / "src" / "sqlite_foreign.rs").exists(), "sqlite_foreign"
+    assert not (origin / "src" / "test_guard.rs").exists(), "test_guard"
+    assert (new / "src" / "test_guard.rs").exists(), "test_guard"
+    assert not (origin / "src" / "warehouse_foreign.rs").exists(), "warehouse_foreign"
+    assert (new / "src" / "warehouse_foreign.rs").exists(), "warehouse_foreign"
+    assert (origin / "src" / "federation_opt.rs").exists(), "federation_opt"
+    assert (new / "src" / "federation_opt.rs").exists(), "federation_opt"
+    assert (new / "src" / "lib.rs").exists()
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    new_lib = (new / "src" / "lib.rs").read_text()
+    assert "mod clickhouse_foreign;" not in origin_lib, "clickhouse_foreign"
+    assert "mod clickhouse_foreign;" in new_lib, "clickhouse_foreign"
+    assert "mod federation;" not in origin_lib, "federation"
+    assert "mod federation;" in new_lib, "federation"
+    assert "mod federation_registry_tests;" not in origin_lib, "federation_registry_tests"
+    assert "mod federation_registry_tests;" in new_lib, "federation_registry_tests"
+    assert "mod federation_sql_tests;" not in origin_lib, "federation_sql_tests"
+    assert "mod federation_sql_tests;" in new_lib, "federation_sql_tests"
+    assert "mod federation_ssrf;" not in origin_lib, "federation_ssrf"
+    assert "mod federation_ssrf;" in new_lib, "federation_ssrf"
+    assert "mod federation_tests;" not in origin_lib, "federation_tests"
+    assert "mod federation_tests;" in new_lib, "federation_tests"
+    assert "mod federation_trino;" not in origin_lib, "federation_trino"
+    assert "mod federation_trino;" in new_lib, "federation_trino"
+    assert "mod sqlite_foreign;" not in origin_lib, "sqlite_foreign"
+    assert "mod sqlite_foreign;" in new_lib, "sqlite_foreign"
+    assert "mod test_guard;" not in origin_lib, "test_guard"
+    assert "mod test_guard;" in new_lib, "test_guard"
+    assert "mod warehouse_foreign;" not in origin_lib, "warehouse_foreign"
+    assert "mod warehouse_foreign;" in new_lib, "warehouse_foreign"
+    assert "mod federation_opt;" in origin_lib, "federation_opt"
+    assert "mod federation_opt;" in new_lib, "federation_opt"
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-federation-federation" in origin_manifest["dependencies"]
+    assert "medulla-federation-federation/federation-sql" in origin_manifest["features"]["federation-sql"]

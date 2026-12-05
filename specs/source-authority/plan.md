@@ -38,7 +38,7 @@ crates/medulla-identity-core-types-relations/src/authority_audit.rs        exist
 crates/medulla-graph-core/src/graph/schema_sources.rs       existing: attach check for approval claims
 crates/medulla-mutation-types-harness-metrics/src/governed_change.rs        existing: source-authority kind
 crates/medulla-h-admin-schema/src/graph_schema/approved.rs         existing: AttachApproved
-crates/medulla-federation/src/federation.rs                 existing: ConnectedSources added here
+crates/medulla-federation-federation/src/federation.rs                 existing: ConnectedSources added here
 crates/medulla-h-query-read-explain-handlers/src/query/source_coverage.rs              new: SourceCoverage handler
 crates/medulla-types/src/source_coverage.rs                 new: request and reply types
 crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph.rs       existing: trust mark stamp added here

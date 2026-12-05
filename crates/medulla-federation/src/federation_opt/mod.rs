@@ -19,12 +19,8 @@
 //! ever NARROW what is fetched from sources the caller's own registry resolved.
 //! `MEDULLA_FEDERATION_OPT=0` restores the naive full-fetch path (the equivalence
 //! oracle).
-
-mod accel;
 mod budget;
 mod cache;
-pub mod capability;
-mod columns;
 pub mod engine;
 pub mod gateway;
 mod http;
@@ -32,7 +28,6 @@ mod limiter;
 pub mod mcp;
 #[cfg(feature = "federation-sql")]
 mod obda_snapshot;
-pub(crate) mod oq2;
 pub mod plan_evolution;
 mod raw;
 pub mod remote;
@@ -52,7 +47,7 @@ mod bounds_tests;
 #[cfg(test)]
 mod tests;
 
-pub use accel::CopyKnobs;
+pub use medulla_federation_federation::federation_opt::accel::CopyKnobs;
 pub use budget::{
     BUDGET_EXCEEDED, EMBEDDING_SPACE_MISMATCH, REMOTE_SCORE_MISSING, REPLICA_LAG_EXCEEDED,
     REQUIRES_KEYS, RESULT_INCOMPLETE, SNAPSHOT_UNAVAILABLE, SOURCE_QUOTA_EXCEEDED,
@@ -67,14 +62,7 @@ pub use capability::{
     PUSHDOWN_NOT_IN_MATRIX,
 };
 #[cfg(feature = "federation-sql")]
-pub(crate) use columns::render_sql_columns;
-pub use columns::{
-    sql_filter_support, ColumnPlan, ColumnPredicate, Comparison, ForeignRow, ForeignRows,
-    PushdownSupport,
-};
-#[cfg(feature = "federation-sql")]
 pub use obda_snapshot::ObdaSnapshotReader;
-pub use oq2::{target_capabilities as oq2_target_capabilities, Oq2ReadMode, Oq2TargetCapabilities};
 pub use search::{
     fetch_top_k, pushed_k, query_digest, SearchHit, SearchOutcome, SearchRemote, Shortfall,
 };
@@ -89,20 +77,15 @@ pub use web::{web_candidates, web_entry_ttl_ms, web_read, WebQuery};
 mod federated;
 pub use federated::FederatedExec;
 
-use crate::federation::ForeignSourceRegistry;
+use medulla_federation_federation::federation::ForeignSourceRegistry;
 use medulla_exec::rowset::RowSet;
 use medulla_query_types::wire::ForeignSourceSpec;
-
-/// Is the federation optimizer active? True unless `MEDULLA_FEDERATION_OPT=0`.
 pub fn enabled() -> bool {
     !matches!(
         std::env::var("MEDULLA_FEDERATION_OPT").ok().as_deref(),
         Some("0")
     )
 }
-
-/// The plan-only source identity for EXPLAIN. This uses the same fingerprint as
-/// execution while omitting registered names, URLs, DSNs and credentials.
 pub fn explain_source(op: &medulla_query_types::wire::Op) -> Option<String> {
     let identity = match op {
         medulla_query_types::wire::Op::Foreign { name } => {
@@ -115,11 +98,6 @@ pub fn explain_source(op: &medulla_query_types::wire::Op) -> Option<String> {
     };
     Some(trace::redacted_label(&identity.label))
 }
-
-/// Resolve a foreign [`ForeignSourceSpec`] to ALL of its rows through the single leaf-source
-/// seam (CONCEPT:MEDULLA-KG.query.symmetric-foreign-scan) — the naive full fetch. A `Named` spec
-/// resolves through the `registry` on the `PlanCtx` (a clean typed error if none is
-/// attached); every self-describing spec resolves via [`crate::federation::source_for`].
 pub fn foreign_source_rows(
     spec: &ForeignSourceSpec,
     registry: Option<&ForeignSourceRegistry>,
@@ -135,15 +113,9 @@ pub fn foreign_source_rows(
             })?;
             registry.resolve(name)
         }
-        other => crate::federation::source_for(other).fetch(),
+        other => medulla_federation_federation::federation::source_for(other).fetch(),
     }
 }
-
-/// Fuse a foreign RowSet with the local candidate set the SAME way for EVERY foreign kind:
-/// `join=false` ⇒ the foreign rows REPLACE the input (a pure source); `join=true` ⇒
-/// intersect keyed on id, preserving the input's order (a foreign∩local JOIN). An empty
-/// input under `join=true` keeps the source behaviour (MEDULLA-405: an empty intermediate
-/// re-seeds).
 pub(crate) fn fuse_foreign(input: RowSet, foreign: RowSet, join: bool) -> RowSet {
     if join && !input.is_empty() {
         let keep = foreign.id_set();
@@ -152,3 +124,19 @@ pub(crate) fn fuse_foreign(input: RowSet, foreign: RowSet, join: bool) -> RowSet
         foreign
     }
 }
+
+/// Is the federation optimizer active? True unless `MEDULLA_FEDERATION_OPT=0`.
+
+/// The plan-only source identity for EXPLAIN. This uses the same fingerprint as
+/// execution while omitting registered names, URLs, DSNs and credentials.
+
+/// Resolve a foreign [`ForeignSourceSpec`] to ALL of its rows through the single leaf-source
+/// seam (CONCEPT:MEDULLA-KG.query.symmetric-foreign-scan) — the naive full fetch. A `Named` spec
+/// resolves through the `registry` on the `PlanCtx` (a clean typed error if none is
+/// attached); every self-describing spec resolves via [`crate::federation::source_for`].
+
+/// Fuse a foreign RowSet with the local candidate set the SAME way for EVERY foreign kind:
+/// `join=false` ⇒ the foreign rows REPLACE the input (a pure source); `join=true` ⇒
+/// intersect keyed on id, preserving the input's order (a foreign∩local JOIN). An empty
+/// input under `join=true` keeps the source behaviour (MEDULLA-405: an empty intermediate
+/// re-seeds).

@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use medulla_query_types::wire::{ForeignSourceSpec, HttpFieldMap};
 
-use super::capability::{
+use medulla_federation_federation::federation_opt::capability::{
     connection_protocol_row, in_matrix, require_in_matrix, ConnectionProtocol,
     ForeignSourceCapability, KeyLookup, LimitPushdown, PushdownKind, RemoteRequest,
     SourceCapabilities, SourceCostModel, SourceRate, CONNECTION_PROTOCOL_MATRIX,
@@ -20,7 +20,7 @@ use super::remote::{Identity, RemoteFetch};
 use super::run::Fragment;
 use super::stats::fingerprint;
 use super::{FederationSession, FetchStrategy, BUDGET_EXCEEDED, REQUIRES_KEYS};
-use crate::test_guard::MockHttpAllowGuard;
+use medulla_federation_federation::test_guard::MockHttpAllowGuard;
 use medulla_exec::budget::FederationBudget;
 use medulla_exec::exec::{execute, PlanCtx};
 use medulla_exec::rowset::RowSet;
@@ -682,7 +682,7 @@ mod snapshot_reads {
     use medulla_query_types::wire::ForeignSourceSpec;
     use medulla_query_types::wire::Op;
 
-    use super::super::capability::{RemoteRequest, SourceCapabilities};
+    use super::medulla_federation_federation::federation_opt::capability::{RemoteRequest, SourceCapabilities};
     use super::super::remote::{Identity, RemoteFetch};
     use super::super::run::Fragment;
     use super::super::snapshot::{Consistency, SnapshotBound, SnapshotConn};
@@ -839,8 +839,8 @@ mod snapshot_reads {
         assert!(!SourceCapabilities::fetch_only().snapshot_reads);
         assert!(
             !SourceCapabilities::single_full_fetch(
-                super::super::capability::KeyLookup::Unsupported,
-                super::super::capability::LimitPushdown::Unsupported
+                super::medulla_federation_federation::federation_opt::capability::KeyLookup::Unsupported,
+                super::medulla_federation_federation::federation_opt::capability::LimitPushdown::Unsupported
             )
             .snapshot_reads
         );
@@ -1449,7 +1449,7 @@ pub(super) static PORT_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(()
 
 mod web_metasearch {
     use super::*;
-    use crate::federation::ForeignSourceRegistry;
+    use medulla_federation_federation::federation::ForeignSourceRegistry;
     use crate::federation_opt::web::{resolve_web, resolve_web_with, web_scan_at, WebQuery};
     use crate::federation_opt::{web_candidates, FragmentCacheScope, SourceWatermark};
     use medulla_catalog_source_types::web_source::WebSearchCapability;
@@ -1843,7 +1843,7 @@ mod web_metasearch {
 // spec: MEDULLA-UNIFIED-DATA-PLANE-R038.2.2.3
 #[test]
 fn registered_policy_reaches_the_resolved_remote() {
-    use crate::federation::ForeignSourceRegistry;
+    use medulla_federation_federation::federation::ForeignSourceRegistry;
     use medulla_catalog_source_types::metadata_acceleration::AccelerationPolicy;
 
     let spec = ForeignSourceSpec::Api {

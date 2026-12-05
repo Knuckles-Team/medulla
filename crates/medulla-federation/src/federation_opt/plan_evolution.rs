@@ -31,7 +31,7 @@ use super::trace::{FetchStrategy, FragmentTrace};
 pub use super::run::replay_fragment;
 
 use super::remote::RemoteFetch;
-use crate::federation::ForeignSourceRegistry;
+use medulla_federation_federation::federation::ForeignSourceRegistry;
 
 /// A query with its literals removed, identified by the digest of its template.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

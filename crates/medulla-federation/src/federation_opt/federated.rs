@@ -4,7 +4,7 @@ use medulla_query_types::wire::{ForeignSourceSpec, KeptPlanReport};
 
 use super::session::FederationSession;
 use super::trace::{redacted_label, EstimateProvenance};
-use crate::federation::ForeignSourceRegistry;
+use medulla_federation_federation::federation::ForeignSourceRegistry;
 use medulla_exec::budget::FederationBudget;
 use medulla_exec::exec::foreign::{ForeignExecutor, ForeignFragmentReport};
 use medulla_exec::exec::PlanCtx;

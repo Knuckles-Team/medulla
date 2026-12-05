@@ -321,7 +321,7 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
     match medulla_server_api::knob_config::load_knobs(&args.knob, |name| std::env::var(name).ok()) {
         Ok(knobs) => {
             #[cfg(feature = "federation")]
-            medulla_federation::sqlite_foreign::set_busy_timeout_ms(
+            medulla_federation_federation::sqlite_foreign::set_busy_timeout_ms(
                 knobs.foreign_sqlite_busy_timeout_ms,
             );
             // MEDULLA-DURABLE-KERNEL-R800.3: the served answer cache admits answers by the

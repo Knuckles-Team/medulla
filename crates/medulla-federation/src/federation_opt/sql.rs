@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use medulla_query_types::wire::ForeignSourceSpec;
 
 use super::budget::SOURCE_WRITE_FORBIDDEN;
-use super::capability::{KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities};
+use medulla_federation_federation::federation_opt::capability::{KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities};
 use super::remote::{Identity, RemoteFetch};
 use super::snapshot::{SnapshotBound, SnapshotConn};
 use medulla_catalog_source_types::metadata_acceleration::SnapshotSemantics;
@@ -73,7 +73,7 @@ impl<'a> SqlRemote<'a> {
             score_field: self.spec.score_field.map(str::to_string),
             columns: Vec::new(),
         };
-        let source = crate::federation::source_for(&spec);
+        let source = medulla_federation_federation::federation::source_for(&spec);
         source.fetch()
     }
 
@@ -124,7 +124,7 @@ impl RemoteFetch for SqlRemote<'_> {
         #[cfg(feature = "federation-sql")]
         if self.dialect == Some(SqlDialect::Postgres) {
             use medulla_catalog_source_types::metadata_acceleration::SnapshotIsolation;
-            let (conn, token) = crate::federation::PgSnapshot::open(
+            let (conn, token) = medulla_federation_federation::federation::PgSnapshot::open(
                 self.spec.dsn,
                 self.spec.id_field,
                 self.spec.score_field,
@@ -153,8 +153,8 @@ impl RemoteFetch for SqlRemote<'_> {
         }
     }
 
-    fn protocol(&self) -> Option<super::capability::ConnectionProtocol> {
-        Some(super::capability::ConnectionProtocol::Sql)
+    fn protocol(&self) -> Option<medulla_federation_federation::federation_opt::capability::ConnectionProtocol> {
+        Some(medulla_federation_federation::federation_opt::capability::ConnectionProtocol::Sql)
     }
 
     fn identity(&self) -> &Identity {

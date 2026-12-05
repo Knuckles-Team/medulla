@@ -17,7 +17,7 @@ use super::budget::{EMBEDDING_SPACE_MISMATCH, REMOTE_SCORE_MISSING, RESULT_INCOM
 /// The score channel the remote relevance score lands in.
 pub const REMOTE_CHANNEL: &str = "remote";
 
-use super::capability::{PageRequest, RemoteRequest, SearchPush};
+use medulla_federation_federation::federation_opt::capability::{PageRequest, RemoteRequest, SearchPush};
 use super::remote::Identity;
 use super::session::FederationSession;
 use super::trace::{FetchStrategy, FragmentTrace, SearchReceipt};

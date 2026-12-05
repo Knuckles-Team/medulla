@@ -46,9 +46,9 @@ pub(crate) struct HttpConnectorGateway {
 
 impl HttpConnectorGateway {
     fn post(&self, body: &Value) -> Result<Value, String> {
-        let target = crate::federation_ssrf::validate_http_json_target(&self.url)?;
+        let target = medulla_federation_federation::federation_ssrf::validate_http_json_target(&self.url)?;
         let builder = ureq::Agent::config_builder().timeout_global(Some(IO_TIMEOUT));
-        let agent = crate::federation_ssrf::pinned_agent(&target, builder);
+        let agent = medulla_federation_federation::federation_ssrf::pinned_agent(&target, builder);
         let response = agent
             .post(&self.url)
             .header("Content-Type", "application/json")

@@ -110,7 +110,7 @@ pub async fn read_catalog(
     schemas: &[String],
     pool_size: u32,
 ) -> Result<AttachedCatalogGraph, CatalogRefusal> {
-    medulla_federation::federation_ssrf::check_sql_dsn(dsn)
+    medulla_federation_federation::federation_ssrf::check_sql_dsn(dsn)
         .map_err(|e| refuse(SOURCE_UNAVAILABLE, e))?;
     let rows = read_pg_catalog(dsn, schemas, pool_size.clamp(1, 64))
         .await

@@ -258,7 +258,7 @@ pub fn run_unified_with_staged_finish<T>(
     view: &medulla_graph_core::graph::GraphView,
     (core, staged): (&Arc<GraphCore>, &[(String, Vec<f32>)]),
     #[cfg(feature = "federation")] foreign: Option<
-        &medulla_federation::federation::ForeignSourceRegistry,
+        &medulla_federation_federation::federation::ForeignSourceRegistry,
     >,
     #[cfg(feature = "tsdb")] tsdb_ctx: TsdbLegBind<'_>,
     retrieval: Option<&medulla_index_types::retrieval_request::RetrievalRequest>,

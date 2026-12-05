@@ -453,7 +453,7 @@ mod engine_remote_tests {
 
     use super::verified_claims;
     use medulla_exec::exec::{execute, PlanCtx};
-    use medulla_federation::federation_opt::capability::RemoteRequest;
+    use medulla_federation_federation::federation_opt::capability::RemoteRequest;
     use medulla_federation::federation_opt::engine::EngineRemote;
     use medulla_federation::federation_opt::remote::Identity;
     use medulla_federation::federation_opt::remote::RemoteFetch;

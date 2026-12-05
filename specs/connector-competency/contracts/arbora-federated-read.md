@@ -13,7 +13,7 @@ A query with a write stage refuses before any source is called. A source the cal
 
 ## Authoritative types
 
-The `UnifiedQuery` request and result types in `crates/medulla-protocol-types/src/protocol/`. The registry is `ForeignSourceRegistry` in `crates/medulla-federation/src/federation.rs`.
+The `UnifiedQuery` request and result types in `crates/medulla-protocol-types/src/protocol/`. The registry is `ForeignSourceRegistry` in `crates/medulla-federation-federation/src/federation.rs`.
 
 ## Test vectors
 
