@@ -205,7 +205,7 @@ pub async fn dispatch_graph_op_inner(
         #[cfg(feature = "knowledge-batch")]
         knowledge_stream_authority: &knowledge_stream_authority,
     };
-    let method = match route_graph_op_method(routing, method).await {
+    let method = match hop(|| route_graph_op_method(routing, method)).await {
         Ok(response) => return response,
         Err(method) => method,
     };

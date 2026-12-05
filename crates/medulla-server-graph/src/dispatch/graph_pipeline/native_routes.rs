@@ -225,35 +225,36 @@ pub async fn route_native_store_ops(
     let persistence = ctx.persistence;
     #[cfg(feature = "raft")]
     let routed_raft = ctx.routed_raft;
-    let method = match super::web_ingest::route_web_ingest(ctx, method).await {
+    let method = match hop(|| super::web_ingest::route_web_ingest(ctx, method)).await {
         Ok(response) => return Ok(response),
         Err(method) => method,
     };
-    let method = match super::meeting_transcript::route_meeting_transcript(ctx, method).await {
+    let method =
+        match hop(|| super::meeting_transcript::route_meeting_transcript(ctx, method)).await {
+            Ok(response) => return Ok(response),
+            Err(method) => method,
+        };
+    let method = match hop(|| super::document_ops::route_document_ops(ctx, method)).await {
         Ok(response) => return Ok(response),
         Err(method) => method,
     };
-    let method = match super::document_ops::route_document_ops(ctx, method).await {
+    let method = match hop(|| super::ingest_readback::route_ingest_readback(ctx, method)).await {
         Ok(response) => return Ok(response),
         Err(method) => method,
     };
-    let method = match super::ingest_readback::route_ingest_readback(ctx, method).await {
+    let method = match hop(|| super::data_prep::route_data_prep(ctx, method)).await {
         Ok(response) => return Ok(response),
         Err(method) => method,
     };
-    let method = match super::data_prep::route_data_prep(ctx, method).await {
+    let method = match hop(|| super::source_reads::route_source_reads(ctx, method)).await {
         Ok(response) => return Ok(response),
         Err(method) => method,
     };
-    let method = match super::source_reads::route_source_reads(ctx, method).await {
+    let method = match hop(|| route_source_ingestion_or_resources(ctx, method)).await {
         Ok(response) => return Ok(response),
         Err(method) => method,
     };
-    let method = match route_source_ingestion_or_resources(ctx, method).await {
-        Ok(response) => return Ok(response),
-        Err(method) => method,
-    };
-    let method = match route_native_lifecycle_ops(ctx, method).await {
+    let method = match hop(|| route_native_lifecycle_ops(ctx, method)).await {
         Ok(response) => return Ok(response),
         Err(method) => method,
     };
@@ -296,7 +297,7 @@ async fn route_native_typed_ops(
     if let Some(refusal) = refuse_foreign_native_writes(ctx, &method) {
         return Ok(refusal);
     }
-    route_native_resource_ops(ctx, method).await
+    hop(|| route_native_resource_ops(ctx, method)).await
 }
 
 /// EH-219 typed WorkItem reads. A native durable read, so under raft it runs
@@ -550,9 +551,9 @@ async fn route_source_ingestion_or_resources(
             files_msgpack,
             scope,
         },
-        method => return route_native_typed_ops(ctx, method).await,
+        method => return hop(|| route_native_typed_ops(ctx, method)).await,
     };
-    route_source_ingestion_dispatch(ctx, source_method).await
+    hop(|| route_source_ingestion_dispatch(ctx, source_method)).await
 }
 
 /// The shapes document of a staging graph: no shape of its own, so ICV `record` has a policy to
@@ -785,7 +786,8 @@ async fn route_source_ingestion_dispatch(
     let response = match source_method {
         SourceIngestionRoute::Status(request) => route_source_ingestion_status(ctx, request).await,
         SourceIngestionRoute::Ingest(request) => {
-            route_source_ingestion_request(ctx, *request, placement_epoch, fencing_token).await
+            hop(|| route_source_ingestion_request(ctx, *request, placement_epoch, fencing_token))
+                .await
         }
         SourceIngestionRoute::IndexRepository {
             files_msgpack,
@@ -1420,13 +1422,13 @@ pub async fn route_graph_op_method(
     ctx: GraphOpRouting<'_>,
     method: Method,
 ) -> Result<Response, Method> {
-    let method = match route_change_envelope_ops(ctx, method).await {
+    let method = match hop(|| route_change_envelope_ops(ctx, method)).await {
         Ok(response) => return Ok(response),
         Err(method) => method,
     };
-    let method = match route_native_store_ops(ctx, method).await {
+    let method = match hop(|| route_native_store_ops(ctx, method)).await {
         Ok(response) => return Ok(response),
         Err(method) => method,
     };
-    route_graph_authority_surfaces(ctx, method).await
+    hop(|| route_graph_authority_surfaces(ctx, method)).await
 }
