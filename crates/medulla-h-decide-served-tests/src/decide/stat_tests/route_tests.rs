@@ -706,14 +706,10 @@ fn journey_options() -> Vec<DeclaredOption> {
 
 fn journey_request(
     schema: &ComponentDependency,
-    head: Option<ComponentDependency>,
+    (head, policy): (Option<ComponentDependency>, DecisionPolicyRef),
     turn: Option<i64>,
 ) -> DecideRequest {
-    let mut asked = route_request(
-        schema,
-        DecisionPolicyRef::Default,
-        turn.map(TypedValue::Int),
-    );
+    let mut asked = route_request(schema, policy, turn.map(TypedValue::Int));
     asked.candidates = CandidateSource::Declared {
         options: BoundedVec::new(journey_options()).unwrap(),
     };
@@ -736,9 +732,12 @@ async fn route_journey_covers_every_stage() {
 
     // Stage 1, the fast path: a short turn takes the lowest-id fast-path
     // specialist of the 64.
-    let fast = decide(&h, journey_request(&route_schema, None, Some(100)))
-        .await
-        .unwrap();
+    let fast = decide(
+        &h,
+        journey_request(&route_schema, (None, DecisionPolicyRef::Default), Some(100)),
+    )
+    .await
+    .unwrap();
     let record = &fast.records.as_slice()[0];
     assert_eq!(chosen_ids(record), ["spec-10"]);
     assert_eq!(record.resolution_kind, ResolutionKind::Constraint);
@@ -748,7 +747,7 @@ async fn route_journey_covers_every_stage() {
     );
 
     // Stage 2, team reuse: this caller judged `spec-42` well in this context.
-    let asked = journey_request(&route_schema, None, None);
+    let asked = journey_request(&route_schema, (None, DecisionPolicyRef::Default), None);
     let digest = medulla_h_decide_base::decide::stat_log::context_digest_of(
         &asked.question.question_id,
         asked.params.as_slice(),
@@ -771,15 +770,36 @@ async fn route_journey_covers_every_stage() {
 
     // Stage 3, the learned policy: a long turn in a context with no history
     // reaches the shared ladder, which scores the 64 specialists with the
-    // pinned head and records no rule stage.
-    let learned = decide(&h, journey_request(&head_schema, Some(head), Some(300)))
-        .await
-        .unwrap();
+    // pinned head and records no rule stage. The head is fitted on inline
+    // synthetic labels, which no server can vouch for, so it may not act
+    // (`acting_head_eligible`); it answers as the advisory score the policy's
+    // cold-start mode allows, ranked over all 64 options.
+    let advisory = medulla_h_decide_stat_tests::decide::stat_tests::rank_tests::advisory_policy(&h);
+    let learned = decide(
+        &h,
+        journey_request(&head_schema, (Some(head), advisory), Some(300)),
+    )
+    .await
+    .unwrap();
     let record = &learned.records.as_slice()[0];
-    assert!(
-        !matches!(record.outcome, StatisticalOutcome::Abstained { .. }),
-        "the pinned head answers: {:?}",
-        record.outcome
+    let StatisticalOutcome::Advisory {
+        scores,
+        calibrated,
+        ranked_total,
+    } = &record.outcome
+    else {
+        panic!("the pinned head answers: {:?}", record.outcome)
+    };
+    assert_eq!(scores.as_slice().len(), 64, "every specialist is scored");
+    assert_eq!(*ranked_total, 64);
+    assert!(!calibrated, "a synthetic head's score is uncalibrated");
+    let favoured = scores
+        .iter()
+        .max_by_key(|scored| scored.score.value)
+        .expect("sixty-four scores");
+    assert_eq!(
+        favoured.option_id, "spec-07",
+        "the head scores highest the specialist its `signal` favours"
     );
     assert!(route_stage_premises(record).is_empty());
 }
