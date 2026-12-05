@@ -126,6 +126,7 @@ pub async fn try_handle_gateway(
         &medulla_server_api::mutation_batch::node_stamp::NodeWriter {
             principal: caller,
             tenant: tenant_scope,
+            owner: gateway_owner_stamp(caller, isolation),
         },
     );
 
@@ -364,4 +365,19 @@ fn admit_metadata_write(
     // The first method is the node write itself; the interaction edges an
     // `InteractionNetwork` adds are compiled from it again at commit.
     Ok(admitted.swap_remove(0))
+}
+
+/// Whether a gateway write names its writer as owner: not a `System` writer (BUG-193).
+fn gateway_owner_stamp(
+    caller: Option<&str>,
+    isolation: &medulla_isolation::isolation::IsolationLayer,
+) -> medulla_server_api::mutation_batch::node_stamp::OwnerStamp {
+    use medulla_server_api::mutation_batch::node_stamp::OwnerStamp;
+    #[cfg(feature = "security")]
+    if caller.is_some_and(|agent| isolation.is_system(agent)) {
+        return OwnerStamp::Never;
+    }
+    #[cfg(not(feature = "security"))]
+    let _ = (caller, isolation);
+    OwnerStamp::Always
 }

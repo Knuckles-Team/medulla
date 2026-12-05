@@ -183,6 +183,7 @@ pub fn compile_methods_with_source_dirty(
         &crate::mutation_batch::node_stamp::NodeWriter {
             principal: ctx.principal,
             tenant: ctx.tenant,
+            owner: crate::mutation_batch::node_stamp::OwnerStamp::WithTenant,
         },
     );
     let (methods, mut terminal_outbox) = lower_terminal_outcome_extensions(ctx.batch_id, methods)?;
