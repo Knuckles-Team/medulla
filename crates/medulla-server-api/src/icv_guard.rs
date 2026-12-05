@@ -26,7 +26,102 @@ use medulla_graph_core::graph::GraphSchemaSource;
 use medulla_graph_core::graph::SchemaSourceOrigin;
 use medulla_graph_core::graph::OPERATOR_SOURCE_ID;
 
-/// Stage a current enforcing policy on the request graph. The optional wire
+pub use medulla_graph_core::graph::IcvMode;
+
+/// The node type of one record of a graph's violation log (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
+pub const ICV_VIOLATION_LABEL: &str = "IcvViolation";
+/// Id prefix of a violation-log node: engine bookkeeping, never exported as RDF.
+pub const ICV_VIOLATION_ID_PREFIX: &str = "__icv_violation__:";
+
+/// The mode of the graph's operator policy; `Enforce` when none is configured.
+pub fn icv_mode(core: &GraphCore) -> IcvMode {
+    core.schema_sources()
+        .dynamic
+        .get(OPERATOR_SOURCE_ID)
+        .map(|source| source.icv_mode)
+        .unwrap_or_default()
+}
+
+fn violation_seq(id: &str) -> Option<u64> {
+    id.strip_prefix(ICV_VIOLATION_ID_PREFIX)?.parse().ok()
+}
+
+/// Append the introduced violations to the graph's bounded violation log, dropping the
+/// oldest records beyond `max` (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
+fn record_violations(
+    core: &GraphCore,
+    introduced: &[medulla_shacl::icv::IcvViolation],
+    max: usize,
+) {
+    let mut seqs: Vec<u64> = core
+        .get_nodes_by_label(ICV_VIOLATION_LABEL, 0)
+        .iter()
+        .filter_map(|(id, _)| violation_seq(id))
+        .collect();
+    seqs.sort_unstable();
+    let mut next = seqs.last().map_or(0, |last| last + 1);
+    for violation in introduced {
+        let result = &violation.result;
+        let message = result
+            .message
+            .clone()
+            .unwrap_or_else(|| result.constraint_component.clone());
+        let record = serde_json::json!({
+            "type": ICV_VIOLATION_LABEL,
+            "seq": next,
+            "focus_node": result.focus_node,
+            "shape": result.source_shape,
+            "message": message,
+            "batch_id": "",
+        });
+        if let Ok(blob) = rmp_serde::to_vec_named(&record) {
+            core.add_node(format!("{ICV_VIOLATION_ID_PREFIX}{next:020}"), blob);
+            seqs.push(next);
+            next += 1;
+        }
+    }
+    let excess = seqs.len().saturating_sub(max.max(1));
+    for seq in seqs.into_iter().take(excess) {
+        core.remove_node(format!("{ICV_VIOLATION_ID_PREFIX}{seq:020}"));
+    }
+}
+
+/// The newest `limit` records of the graph's violation log, newest first
+/// (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
+pub fn icv_violations(
+    core: &GraphCore,
+    limit: usize,
+) -> Vec<medulla_query_types::rdf_report::IcvViolationRecord> {
+    use medulla_query_types::rdf_report::IcvViolationRecord;
+    let mut records: Vec<IcvViolationRecord> = core
+        .get_nodes_by_label(ICV_VIOLATION_LABEL, 0)
+        .into_iter()
+        .filter_map(|(id, blob)| {
+            let seq = violation_seq(&id)?;
+            let value = medulla_types::msgpack::decode_property_value(&blob).ok()?;
+            let text = |key: &str| {
+                value
+                    .get(key)
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default()
+                    .to_string()
+            };
+            Some(IcvViolationRecord {
+                seq,
+                focus_node: text("focus_node"),
+                shape: text("shape"),
+                message: text("message"),
+                batch_id: text("batch_id"),
+            })
+        })
+        .collect();
+    records.sort_by_key(|r| std::cmp::Reverse(r.seq));
+    records.truncate(limit);
+    records
+}
+
+/// Stage the policy, in one of the modes `enforce`, `record` or `none`
+/// (MEDULLA-UNIFIED-DATA-PLANE-R794.1), on the request graph. The optional wire
 /// target is an assertion, not an alternate route: cross-graph configuration
 /// must be dispatched and authorized against that graph explicitly.
 pub fn configure(
@@ -34,6 +129,19 @@ pub fn configure(
     request_graph: &str,
     graph: Option<&str>,
     mode: &str,
+    shapes_ttl: &str,
+) -> Result<(), String> {
+    configure_policy(core, request_graph, graph, mode, false, shapes_ttl)
+}
+
+/// [`configure`] with the `inferences` flag of the policy (MEDULLA-UNIFIED-DATA-PLANE-R796.1):
+/// when set, the commit-time check runs over the graph's entailments.
+pub fn configure_policy(
+    core: &GraphCore,
+    request_graph: &str,
+    graph: Option<&str>,
+    mode: &str,
+    inferences: bool,
     shapes_ttl: &str,
 ) -> Result<(), String> {
     if request_graph.trim().is_empty() {
@@ -44,9 +152,7 @@ pub fn configure(
             "IcvConfigure: target graph must match the authorized request graph".to_string(),
         );
     }
-    if !mode.eq_ignore_ascii_case("enforce") {
-        return Err("IcvConfigure: current policy mode must be 'enforce'".to_string());
-    }
+    let mode = IcvMode::parse(mode)?;
     if shapes_ttl.trim().is_empty() {
         return Err("IcvConfigure: a non-empty `shapes_ttl` is required".to_string());
     }
@@ -60,6 +166,11 @@ pub fn configure(
             0,
         )?,
     )?;
+    // The mode is policy state even when the shapes document is unchanged.
+    if let Some(operator) = sources.dynamic.get_mut(OPERATOR_SOURCE_ID) {
+        operator.icv_mode = mode;
+        operator.icv_inferences = inferences;
+    }
     crate::schema_compose::validate_and_compose(&sources)
         .map_err(|error| format!("IcvConfigure: {error}"))?;
     core.install_schema_sources(Arc::new(sources));
@@ -76,18 +187,47 @@ enum PolicyAuthority<'a> {
 /// SPARQL endpoint store's `"" = default graph` convention.
 pub struct CoreIcvGuard<'a> {
     authority: PolicyAuthority<'a>,
+    /// The resolved freshness of each graph's entailments, keyed by graph name (`""` is the
+    /// default graph). A graph whose policy asks for inferences and that has no entry here is
+    /// refused: the freshness is read by the caller, never assumed.
+    entailments: HashMap<String, EntailmentFreshness>,
+}
+
+/// Whether the graph's materialized entailments may be read by a commit-time check
+/// (MEDULLA-UNIFIED-DATA-PLANE-R796.1). `Stale` entailments are never used: the write is
+/// evaluated over the asserted triples and a refusal says `entailments stale`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntailmentFreshness {
+    /// The entailments match the graph (the materialization status is `Fresh`).
+    Fresh,
+    /// The materialization status is `Stale`.
+    Stale,
 }
 
 impl<'a> CoreIcvGuard<'a> {
     pub fn single(core: &'a GraphCore) -> Self {
         Self {
             authority: PolicyAuthority::Single(core),
+            entailments: HashMap::new(),
         }
+    }
+
+    /// The same guard with the resolved freshness of `graph`'s entailments
+    /// (MEDULLA-UNIFIED-DATA-PLANE-R796.1); `None` names the default graph.
+    pub fn with_entailments(
+        mut self,
+        graph: Option<&str>,
+        entailments: EntailmentFreshness,
+    ) -> Self {
+        self.entailments
+            .insert(graph.unwrap_or("").to_string(), entailments);
+        self
     }
 
     pub fn routed(graphs: &'a HashMap<String, Arc<GraphCore>>) -> Self {
         Self {
             authority: PolicyAuthority::Routed(graphs),
+            entailments: HashMap::new(),
         }
     }
 
@@ -115,6 +255,10 @@ impl WriteGuard for CoreIcvGuard<'_> {
                 details: serde_json::json!({"reason": "graph_authority_required"}),
             });
         };
+        let mode = icv_mode(core);
+        if mode == IcvMode::None {
+            return Ok(());
+        }
         let policy = compiled_policy(core).map_err(|_| GuardRejection {
             graph: graph.map(str::to_string),
             message:
@@ -130,11 +274,222 @@ impl WriteGuard for CoreIcvGuard<'_> {
         } else {
             std::borrow::Cow::Owned(additions.iter().cloned().chain(typings).collect())
         };
+        // A policy that asks for inferences is checked over the entailed post-state unless the
+        // materialization is stale (MEDULLA-UNIFIED-DATA-PLANE-R796.1).
+        let wants_inferences = icv_inferences(core);
+        let freshness = if wants_inferences {
+            Some(
+                self.entailments
+                    .get(graph.unwrap_or(""))
+                    .copied()
+                    .ok_or_else(|| GuardRejection {
+                        graph: graph.map(str::to_string),
+                        message: "MEDULLA-KG.ontology.rdf-update-guard: the freshness of the graph's entailments was not resolved"
+                            .to_string(),
+                        details: serde_json::json!({"reason": "entailment_freshness_unresolved"}),
+                    })?,
+            )
+        } else {
+            None
+        };
+        let stale = freshness == Some(EntailmentFreshness::Stale);
+        let entailed = if wants_inferences && !stale {
+            entailed_triples(core, base, &checked, removals)
+        } else {
+            Vec::new()
+        };
+        if mode == IcvMode::Record {
+            let check = policy
+                .check_with_inferences(base, &checked, removals, &entailed)
+                .map_err(|error| GuardRejection {
+                    graph: graph.map(str::to_string),
+                    message: format!(
+                        "MEDULLA-KG.ontology.rdf-update-guard: integrity policy could not be evaluated: {error}"
+                    ),
+                    details: serde_json::json!({"reason": "integrity_policy_unevaluable"}),
+                })?;
+            let max = usize::try_from(crate::knob_config::knobs().icv_violation_log_max)
+                .unwrap_or(usize::MAX);
+            record_violations(core, &check.introduced, max);
+            return Ok(());
+        }
         IcvPolicyRegistry::new()
             .with(graph, policy)
-            .check_graph(graph, base, &checked, removals)
+            .check_graph_inferred(graph, base, &checked, removals, &entailed)
             .map_err(object_model_refusal)
+            .map_err(|mut rejection| {
+                if stale {
+                    rejection.message.push_str(" (entailments stale)");
+                }
+                rejection
+            })
     }
+}
+
+/// The freshness of `graph`'s entailments for one guarded write (MEDULLA-UNIFIED-DATA-PLANE-R796.1).
+///
+/// A policy that does not ask for inferences never reads them, so no status is read. A policy
+/// that does reads the materialization status through the installed entailment authority,
+/// and a build with none installed, or a failed read, refuses the write.
+pub async fn resolve_entailments(
+    state: &Arc<tokio::sync::RwLock<crate::state::ServerState>>,
+    core: &GraphCore,
+    graph: &str,
+) -> Result<EntailmentFreshness, String> {
+    if !icv_inferences(core) {
+        return Ok(EntailmentFreshness::Fresh);
+    }
+    let (authority, persist_dir) = {
+        let current = state.read().await;
+        (
+            current.seams.entailments.get().cloned(),
+            current.persist_dir.clone(),
+        )
+    };
+    let Some(authority) = authority else {
+        return Err(crate::api::entailment_authority::ENTAILMENT_AUTHORITY_MISSING.to_string());
+    };
+    let stale = authority.is_stale(persist_dir.as_deref(), graph).await?;
+    Ok(if stale {
+        EntailmentFreshness::Stale
+    } else {
+        EntailmentFreshness::Fresh
+    })
+}
+
+/// Whether the operator policy of the graph asks for the commit-time check to run over the
+/// graph's entailments (MEDULLA-UNIFIED-DATA-PLANE-R796.1).
+pub fn icv_inferences(core: &GraphCore) -> bool {
+    core.schema_sources()
+        .dynamic
+        .get(OPERATOR_SOURCE_ID)
+        .is_some_and(|source| source.icv_inferences)
+}
+
+const RDFS_SUBCLASS_OF: &str = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
+
+/// The entailments of the post-state (`base` minus `removals` plus `additions`)
+/// (MEDULLA-UNIFIED-DATA-PLANE-R796.1): the `rdf:type` closure over `rdfs:subClassOf`, and the
+/// classes and links a reasoning pass stored on the graph's nodes under
+/// `inference_keys::INFERRED_TYPES_KEY` and `INFERRED_LINKS_KEY`, the set served SPARQL reads.
+fn entailed_triples(
+    core: &GraphCore,
+    base: &Graph,
+    additions: &[Triple],
+    removals: &[Triple],
+) -> Vec<Triple> {
+    entailed_over(core.get_nodes().into_iter(), base, additions, removals)
+}
+
+/// [`entailed_triples`] restricted to the stored entailments of the `focus` nodes (each a node id,
+/// `<iri>`): the entailed view a batch admission reads without scanning the graph
+/// (MEDULLA-INGEST-WORKER-R921.3). It is the same function, so admission adds no second
+/// entailment path.
+pub fn entailed_triples_for(
+    core: &GraphCore,
+    focus: &[String],
+    base: &Graph,
+    additions: &[Triple],
+) -> Vec<Triple> {
+    let nodes = focus
+        .iter()
+        .filter_map(|id| core.get_node_properties(id).map(|blob| (id.clone(), blob)))
+        .collect::<Vec<_>>();
+    entailed_over(nodes.into_iter(), base, additions, &[])
+}
+
+/// How many entailed triples the graph stores on the `focus` nodes (each `<iri>`): the classes and
+/// links a reasoning pass attached to them (MEDULLA-INGEST-WORKER-R921.8).
+pub fn stored_entailment_count(core: &GraphCore, focus: &[String]) -> u64 {
+    entailed_triples_for(core, focus, &Graph::new(), &[]).len() as u64
+}
+
+fn entailed_over(
+    nodes: impl Iterator<Item = (String, Vec<u8>)>,
+    base: &Graph,
+    additions: &[Triple],
+    removals: &[Triple],
+) -> Vec<Triple> {
+    use medulla_graph_core::inference_keys::{INFERRED_LINKS_KEY, INFERRED_TYPES_KEY};
+    use medulla_rdf::oxrdf::NamedNode;
+
+    let removed: HashSet<&Triple> = removals.iter().collect();
+    let post: Vec<Triple> = base
+        .iter()
+        .map(|triple| triple.into_owned())
+        .filter(|triple| !removed.contains(triple))
+        .chain(additions.iter().cloned())
+        .collect();
+    let mut supers: HashMap<&str, Vec<&str>> = HashMap::new();
+    for triple in &post {
+        if triple.predicate.as_str() != RDFS_SUBCLASS_OF {
+            continue;
+        }
+        if let (NamedOrBlankNode::NamedNode(sub), Term::NamedNode(sup)) =
+            (&triple.subject, &triple.object)
+        {
+            supers.entry(sub.as_str()).or_default().push(sup.as_str());
+        }
+    }
+    let mut out = Vec::new();
+    let rdf_type = NamedNode::new_unchecked(RDF_TYPE);
+    for triple in &post {
+        if triple.predicate.as_str() != RDF_TYPE {
+            continue;
+        }
+        let Term::NamedNode(class) = &triple.object else {
+            continue;
+        };
+        let mut seen: HashSet<&str> = HashSet::new();
+        let mut pending = vec![class.as_str()];
+        while let Some(current) = pending.pop() {
+            for &sup in supers.get(current).into_iter().flatten() {
+                if seen.insert(sup) {
+                    pending.push(sup);
+                    out.push(Triple::new(
+                        triple.subject.clone(),
+                        rdf_type.clone(),
+                        NamedNode::new_unchecked(sup),
+                    ));
+                }
+            }
+        }
+    }
+    let iri = |text: &str| NamedNode::new(text.trim_matches(['<', '>'])).ok();
+    for (id, blob) in nodes {
+        let Some(subject) = iri(&id) else { continue };
+        let Ok(serde_json::Value::Object(props)) =
+            medulla_types::msgpack::decode_property_value(&blob)
+        else {
+            continue;
+        };
+        for class in props
+            .get(INFERRED_TYPES_KEY)
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+        {
+            if let Some(class) = iri(class) {
+                out.push(Triple::new(subject.clone(), rdf_type.clone(), class));
+            }
+        }
+        for link in props
+            .get(INFERRED_LINKS_KEY)
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let field = |key: &str| link.get(key).and_then(serde_json::Value::as_str);
+            if let (Some(predicate), Some(object)) = (
+                field("predicate").and_then(iri),
+                field("object").and_then(iri),
+            ) {
+                out.push(Triple::new(subject.clone(), predicate, object));
+            }
+        }
+    }
+    out
 }
 
 /// The predicate naming the class a catalog resource serves.
@@ -398,11 +753,14 @@ fn guard_metric_terms(
 
 /// Enforce the policy on a direct property-graph RDF write. Export failure and
 /// absent/invalid policy are hard rejections before any live mutation occurs.
+/// `entailments` is the freshness of the graph's entailments, read from the materialization
+/// status by the caller through [`resolve_entailments`] (MEDULLA-UNIFIED-DATA-PLANE-R796.1).
 pub fn check_before_write(
     core: &Arc<GraphCore>,
     graph_name: &str,
     additions: &[Triple],
     removals: &[Triple],
+    entailments: EntailmentFreshness,
 ) -> Result<(), GuardRejection> {
     let exported =
         medulla_rdf::mapping::export_triples(core, graph_name).map_err(|error| GuardRejection {
@@ -418,7 +776,9 @@ pub fn check_before_write(
     for triple in &exported {
         base.insert(triple);
     }
-    CoreIcvGuard::single(core.as_ref()).check_graph(Some(graph_name), &base, additions, removals)
+    CoreIcvGuard::single(core.as_ref())
+        .with_entailments(Some(graph_name), entailments)
+        .check_graph(Some(graph_name), &base, additions, removals)
 }
 
 /// Process-wide native-write gate (CONCEPT:W4.13), cached for the life of the
@@ -486,12 +846,31 @@ fn check_native_write_gated(
     for triple in &before_set {
         base.insert(triple);
     }
+    let mode = icv_mode(before);
+    if mode == IcvMode::None {
+        return Ok(());
+    }
     let icv_policy = compiled_policy(before).map_err(|_| GuardRejection {
         graph: Some(graph_name.to_string()),
         message: "MEDULLA-KG.ontology.rdf-update-guard: authoritative integrity policy is invalid"
             .to_string(),
         details: serde_json::json!({"reason": "integrity_policy_invalid"}),
     })?;
+    if mode == IcvMode::Record {
+        let check = icv_policy
+            .check(&base, &additions, &removals)
+            .map_err(|error| GuardRejection {
+                graph: Some(graph_name.to_string()),
+                message: format!(
+                    "MEDULLA-KG.ontology.rdf-update-guard: integrity policy could not be evaluated: {error}"
+                ),
+                details: serde_json::json!({"reason": "integrity_policy_unevaluable"}),
+            })?;
+        let max = usize::try_from(crate::knob_config::knobs().icv_violation_log_max)
+            .unwrap_or(usize::MAX);
+        record_violations(before, &check.introduced, max);
+        return Ok(());
+    }
     IcvPolicyRegistry::new()
         .with(Some(graph_name), icv_policy)
         .check_graph(Some(graph_name), &base, &additions, &removals)
@@ -536,7 +915,7 @@ ex:PersonShape a sh:NodeShape ;
         graph_name: &str,
         additions: &[Triple],
     ) -> Result<(), GuardRejection> {
-        check_before_write(core, graph_name, additions, &[])
+        check_before_write(core, graph_name, additions, &[], EntailmentFreshness::Fresh)
     }
 
     #[test]
@@ -635,6 +1014,107 @@ ex:PersonShape a sh:NodeShape ;
             .schema_sources()
             .dynamic
             .contains_key(OPERATOR_SOURCE_ID));
+    }
+
+    fn two_managers() -> Vec<Triple> {
+        vec![
+            triple(
+                "http://example.org/a",
+                "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+                "http://example.org/Person",
+            ),
+            triple(
+                "http://example.org/a",
+                "http://example.org/manager",
+                "http://example.org/m1",
+            ),
+            triple(
+                "http://example.org/a",
+                "http://example.org/manager",
+                "http://example.org/m2",
+            ),
+        ]
+    }
+
+    // spec: MEDULLA-UNIFIED-DATA-PLANE-R794.1
+    #[test]
+    fn each_mode_gives_its_verdict_and_record_logs_the_violation() {
+        let core = Arc::new(GraphCore::new());
+        let shapes = format!("{PREFIXES}{SHAPES}");
+        let set = |mode: &str| configure(core.as_ref(), "graph", None, mode, &shapes).unwrap();
+
+        set("enforce");
+        assert!(check(&core, "graph", &two_managers()).is_err());
+        assert!(icv_violations(core.as_ref(), 10).is_empty());
+
+        set("record");
+        assert_eq!(icv_mode(core.as_ref()), IcvMode::Record);
+        assert!(check(&core, "graph", &two_managers()).is_ok());
+        let log = icv_violations(core.as_ref(), 10);
+        assert_eq!(log.len(), 1);
+        assert_eq!(log[0].focus_node, "<http://example.org/a>");
+        assert!(log[0].shape.contains("PersonShape"));
+
+        set("none");
+        assert!(check(&core, "graph", &two_managers()).is_ok());
+        assert_eq!(
+            icv_violations(core.as_ref(), 10).len(),
+            1,
+            "none logs nothing"
+        );
+
+        // Switching back to enforce does not retro-validate, and refuses again.
+        set("enforce");
+        assert!(check(&core, "graph", &two_managers()).is_err());
+        assert!(configure(core.as_ref(), "graph", None, "audit", &shapes)
+            .unwrap_err()
+            .starts_with("INVALID_ARGUMENT"));
+    }
+
+    const CLASS_SHAPES: &str = r#"
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix ex:   <http://example.org/> .
+ex:OwnerShape a sh:NodeShape ;
+    sh:targetClass ex:Owner ;
+    sh:property [ sh:path ex:owns ; sh:class ex:Animal ] .
+"#;
+
+    fn owner_of_a_dog() -> Vec<Triple> {
+        let (a, rex) = ("http://example.org/a", "http://example.org/rex");
+        vec![
+            triple(a, RDF_TYPE, "http://example.org/Owner"),
+            triple(a, "http://example.org/owns", rex),
+            triple(rex, RDF_TYPE, "http://example.org/Dog"),
+            triple(
+                "http://example.org/Dog",
+                RDFS_SUBCLASS_OF,
+                "http://example.org/Animal",
+            ),
+        ]
+    }
+
+    #[test]
+    fn an_inferred_type_satisfies_a_class_shape_only_when_the_flag_is_set() {
+        let write = |inferences: bool, freshness: EntailmentFreshness| {
+            let core = Arc::new(GraphCore::new());
+            configure_policy(
+                core.as_ref(),
+                "graph",
+                None,
+                "enforce",
+                inferences,
+                CLASS_SHAPES,
+            )
+            .unwrap();
+            check_before_write(&core, "graph", &owner_of_a_dog(), &[], freshness)
+        };
+        // Without the flag the asserted triples alone fail the class shape.
+        assert!(write(false, EntailmentFreshness::Fresh).is_err());
+        // With the flag the subclass entailment satisfies it and the write commits.
+        assert!(write(true, EntailmentFreshness::Fresh).is_ok());
+        // Stale entailments are not used: the write refuses and says so.
+        let refused = write(true, EntailmentFreshness::Stale).unwrap_err();
+        assert!(refused.message.contains("entailments stale"), "{refused}");
     }
 
     #[test]

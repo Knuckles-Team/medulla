@@ -1,7 +1,7 @@
 macro_rules! __eg_method_chunk_2 {
     (@acc [$($variants:tt)*]) => {
-        __eg_method_chunk_3!(@acc [
-$($variants)*
+        __eg_method_step! {
+        next = __eg_method_chunk_3, mirror = MethodSchemaChunk2, acc = [$($variants)*], own = [
 
 
     // ── Neighbor Queries ─────────────────────────────────────────────
@@ -389,6 +389,39 @@ $($variants)*
         limit: Option<u32>,
     },
 
+    /// Append one observer event to the verified caller tenant's observer log
+    /// (MEDULLA-IDENTITY-R023.16). `kind` is the closed `ObserverKind`; `subject` is an IRI of at
+    /// most 512 bytes; `state` and `refusal` are tokens matching `^[a-z][a-z0-9_]{0,31}$`; `attrs`
+    /// holds at most 16 entries, with token keys (none naming a secret, token, password or
+    /// credential) and values of at most 256 bytes. Any other shape refuses `INVALID_ARGUMENT`.
+    /// Scope `events:write`, a service-only scope.
+    #[cfg(feature = "security")]
+    ObserverAppend {
+        kind: crate::result_contract::observer::ObserverKind,
+        #[serde(default)]
+        subject: Option<String>,
+        #[serde(default)]
+        state: Option<String>,
+        #[serde(default)]
+        refusal: Option<String>,
+        #[serde(default)]
+        attrs: std::collections::BTreeMap<String, String>,
+    },
+
+    /// List the verified caller tenant's observer events ascending by sequence
+    /// (MEDULLA-IDENTITY-R023.16). `kinds` keeps only those kinds, `after_seq` resumes after a
+    /// sequence, and `limit` is 1 to 500 (default 200). An `after_seq` older than the retained log
+    /// refuses `CURSOR_EXPIRED`. Scope `events:read`. Reads only.
+    #[cfg(feature = "security")]
+    ObserverList {
+        #[serde(default)]
+        kinds: Option<Vec<crate::result_contract::observer::ObserverKind>>,
+        #[serde(default)]
+        after_seq: Option<u64>,
+        #[serde(default)]
+        limit: Option<u32>,
+    },
+
     /// Produce + server-side-verify a Merkle inclusion proof for one node against
     /// a prior provenance anchor (CONCEPT:MEDULLA-KG.sharding.row-level-security, feature `security`) — the
     /// extension that lets [`AuditVerify`](Method::AuditVerify)'s tamper-evidence
@@ -657,7 +690,7 @@ $($variants)*
         group: Option<u64>,
         voters: Vec<u64>,
     },
-        ]);
+        ] }
     };
 }
 

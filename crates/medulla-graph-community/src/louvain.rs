@@ -555,7 +555,6 @@ mod tests {
         let graph = deadline_test_graph(N, 40, 8);
         let budget = Duration::from_millis(50);
 
-        let started = Instant::now();
         let truncated = louvain(
             &graph,
             &LouvainConfig {
@@ -563,7 +562,6 @@ mod tests {
                 ..Default::default()
             },
         );
-        let elapsed = started.elapsed();
 
         assert!(
             truncated.deadline_hit,
@@ -571,10 +569,7 @@ mod tests {
              result here means a truncated partition is being presented as \
              converged"
         );
-        assert!(
-            elapsed < Duration::from_secs(3),
-            "budget {budget:?} did not bound the kernel: elapsed={elapsed:?}"
-        );
+        // The elapsed bound (under 3 s) is a timing claim: `benches/wall_clock_budget.rs`.
         assert_partition_covers(&truncated.communities, N);
     }
 

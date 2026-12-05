@@ -19,29 +19,27 @@ pub const DIGEST_OVERDUE: &str = "digest.overdue";
 pub const DIGEST_CHANGED_SINCE: &str = "digest.changed_since";
 
 /// `digest.pending_approvals`: the `:ApprovalRequest` nodes awaiting a role the person holds
-/// through a `:RoleAssignment`, largest amount first.
+/// through a `:RoleAssignment`, largest amount first. UQL `RETURN` names score channels, so the
+/// answer is the ordered row ids; the consumer reads each node by id.
 const PENDING_APPROVALS_TEXT: &str = "MATCH (:Person) WHERE id = $person \
 |> TRAVERSE <-[:assigneePerson]- \
 |> TRAVERSE -[:assignedRole]-> \
 |> TRAVERSE <-[:requestRequiredRole]- \
 |> WHERE requestStatus = 'pending' \
-|> ORDER BY requestAmountMinor DESC \
-|> RETURN requestActionKind, requestAmountMinor, valid_from";
+|> ORDER BY requestAmountMinor DESC";
 
 /// `digest.overdue`: the `:ObligationInstance` nodes (tax returns included) still open or
 /// overdue and due before `$as_of_date`.
 const OVERDUE_TEXT: &str = "MATCH (:ObligationInstance) \
 WHERE obligationStatus IN ('open', 'overdue') AND instanceDueDate < $as_of_date \
-|> ORDER BY instanceDueDate \
-|> RETURN instanceDueDate, obligationStatus";
+|> ORDER BY instanceDueDate";
 
 /// `digest.changed_since`: the business nodes recorded by transaction time in `[from, to)`.
 const CHANGED_SINCE_TEXT: &str = "MATCH () WHERE label IN ('ApprovalRequest', 'GateDecision', \
 'ObligationInstance', 'TaxReturn', 'Order', 'OrderLine', 'Payment', 'Refund', 'Payout', 'Fee', \
 'PurchaseOrder', 'PurchaseOrderLine', 'GoodsReceipt', 'StockLevel', 'DeployRecord', 'Incident') \
 AND tx_from >= $from AND tx_from < $to \
-|> ORDER BY label, tx_from \
-|> RETURN label, tx_from, valid_from";
+|> ORDER BY label, tx_from";
 
 fn digest_query(name: &str, text: &str, params: &[(&str, StoredParamType)]) -> StoredQuery {
     StoredQuery {

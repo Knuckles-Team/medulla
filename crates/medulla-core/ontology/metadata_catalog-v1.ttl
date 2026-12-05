@@ -15,8 +15,11 @@
 @prefix catn: <https://knuckles-team.github.io/ontology/catalog#> .
 
 <https://knuckles-team.github.io/ontology/metadata_catalog> a owl:Ontology ;
-    rdfs:label "Metadata Catalog Ontology" ;
-    rdfs:comment "The metadata catalog EG keeps for every connected source: catalogued assets (connector tools, prompts, skills, data resources and fields), owners and stewards, lineage, the business glossary and the Agent Library with system-prompt candidacy (MEDULLA-TYPED-PACKS-R106.1, MEDULLA-DECISION-ENGINE-R814.1.1). Aligned to W3C DCAT for the catalog, PROV-O for lineage and attribution, ORG for roles and units, SKOS for the glossary and schema.org Action for tool operations. Every class rolls up to an EG core class." ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/metadata_catalog/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Metadata Catalog Ontology"@en ;
+    rdfs:comment "The metadata catalog EG keeps for every connected source: catalogued assets (connector tools, prompts, skills, data resources and fields), owners and stewards, lineage, the business glossary and the Agent Library with system-prompt candidacy (MEDULLA-TYPED-PACKS-R106.1, MEDULLA-DECISION-ENGINE-R814.1.1). Aligned to W3C DCAT for the catalog, PROV-O for lineage and attribution, ORG for roles and units, SKOS for the glossary and schema.org Action for tool operations. Every class rolls up to an EG core class."@en ;
     dcterms:source "W3C DCAT 3, PROV-O, ORG, SKOS; schema.org Action" ;
     owl:imports <https://knuckles-team.github.io/ontology/capability>, <https://knuckles-team.github.io/ontology/orchestration>, <https://knuckles-team.github.io/ontology/service_operations> .
 
@@ -24,306 +27,306 @@
 
 cat:Catalog a owl:Class ;
     catn:openMetadataType "Glossary" ;
-    rdfs:label "Metadata Catalog" ;
-    rdfs:comment "The catalog of one graph: every catalogued asset is cat:inCatalog of it." ;
+    rdfs:label "Metadata Catalog"@en ;
+    rdfs:comment "The catalog of one graph: every catalogued asset is cat:inCatalog of it."@en ;
     rdfs:subClassOf cat:Asset, dcat:Catalog .
 
 cat:Asset a owl:Class ;
-    rdfs:label "Catalog Asset" ;
-    rdfs:comment "Anything the metadata catalog describes: a connector tool, prompt, skill, data resource, field or agent card. BFO:GenericallyDependentContinuant, a dcat:Resource." ;
+    rdfs:label "Catalog Asset"@en ;
+    rdfs:comment "Anything the metadata catalog describes: a connector tool, prompt, skill, data resource, field or agent card. BFO:GenericallyDependentContinuant, a dcat:Resource."@en ;
     rdfs:subClassOf bfo:0000031, dcat:Resource .
 
 cat:DataResource a owl:Class ;
     catn:openMetadataType "DataSet" ;
-    rdfs:label "Data Resource" ;
-    rdfs:comment "A connector data resource or ingest source (for example servicenow-mcp/incidents) that records of one ontology class come from." ;
+    rdfs:label "Data Resource"@en ;
+    rdfs:comment "A connector data resource or ingest source (for example servicenow-mcp/incidents) that records of one ontology class come from."@en ;
     rdfs:subClassOf cat:Asset, :Dataset, dcat:Dataset .
 
 cat:Field a owl:Class ;
-    rdfs:label "Field" ;
-    rdfs:comment "One field of a data resource, bound to the ontology property it carries." ;
+    rdfs:label "Field"@en ;
+    rdfs:comment "One field of a data resource, bound to the ontology property it carries."@en ;
     rdfs:subClassOf cat:Asset .
 
 cat:ToolAsset a owl:Class ;
-    rdfs:label "Tool Asset" ;
-    rdfs:comment "One connector tool (one API operation). cat:actionType names the schema.org Action subtype it performs." ;
+    rdfs:label "Tool Asset"@en ;
+    rdfs:comment "One connector tool (one API operation). cat:actionType names the schema.org Action subtype it performs."@en ;
     rdfs:subClassOf cat:Asset .
 
 cat:PromptAsset a owl:Class ;
-    rdfs:label "Prompt Asset" ;
-    rdfs:comment "One connector or Agent Library prompt." ;
+    rdfs:label "Prompt Asset"@en ;
+    rdfs:comment "One connector or Agent Library prompt."@en ;
     rdfs:subClassOf cat:Asset, :Prompt .
 
 :PromptCandidate a owl:Class ;
-    rdfs:label "Prompt Candidate" ;
-    rdfs:comment "A prompt that can act as the system prompt of an agent for the tasks it is :systemPromptFor (MEDULLA-DECISION-ENGINE-R814.1.1). Candidacy is declared by the prompt (role system, systemPromptFor or useCase metadata), never inferred from text." ;
+    rdfs:label "Prompt Candidate"@en ;
+    rdfs:comment "A prompt that can act as the system prompt of an agent for the tasks it is :systemPromptFor (MEDULLA-DECISION-ENGINE-R814.1.1). Candidacy is declared by the prompt (role system, systemPromptFor or useCase metadata), never inferred from text."@en ;
     rdfs:subClassOf cat:PromptAsset .
 
 cat:SkillAsset a owl:Class ;
-    rdfs:label "Skill Asset" ;
-    rdfs:comment "One skill document (SKILL.md). It is about a :Skill (cat:describesSkill), it is not the skill." ;
+    rdfs:label "Skill Asset"@en ;
+    rdfs:comment "One skill document (SKILL.md). It is about a :Skill (cat:describesSkill), it is not the skill."@en ;
     rdfs:subClassOf cat:Asset, :Document .
 
 cat:AgentAsset a owl:Class ;
-    rdfs:label "Agent Asset" ;
-    rdfs:comment "An Agent Library entry: an agent card or template describing a :Agent (cat:describesAgent)." ;
+    rdfs:label "Agent Asset"@en ;
+    rdfs:comment "An Agent Library entry: an agent card or template describing a :Agent (cat:describesAgent)."@en ;
     rdfs:subClassOf cat:Asset, :Document .
 
 cp:Connector
-    rdfs:label "Connector" ;
-    rdfs:comment "A connected connector (an MCP server) that serves tools, prompts, skills and data resources. A dcat:DataService." ;
+    rdfs:label "Connector"@en ;
+    rdfs:comment "A connected connector (an MCP server) that serves tools, prompts, skills and data resources. A dcat:DataService."@en ;
     rdfs:subClassOf :Tool, dcat:DataService .
 
 cat:inCatalog a owl:ObjectProperty ;
-    rdfs:label "in catalog" ;
+    rdfs:label "in catalog"@en ;
     rdfs:domain cat:Asset ;
     rdfs:range cat:Catalog .
 
 cp:ofConnector a owl:ObjectProperty ;
-    rdfs:label "of connector" ;
-    rdfs:comment "Links a catalogued asset to the connector that serves it." ;
+    rdfs:label "of connector"@en ;
+    rdfs:comment "Links a catalogued asset to the connector that serves it."@en ;
     rdfs:domain cat:Asset ;
     rdfs:range cp:Connector .
 
 cp:servesClass a owl:ObjectProperty ;
-    rdfs:label "serves class" ;
-    rdfs:comment "Links an asset to the ontology class whose records it reads, writes or frames." ;
+    rdfs:label "serves class"@en ;
+    rdfs:comment "Links an asset to the ontology class whose records it reads, writes or frames."@en ;
     rdfs:domain cat:Asset ;
     rdfs:range owl:Class .
 
 cp:servesProperty a owl:ObjectProperty ;
-    rdfs:label "serves property" ;
+    rdfs:label "serves property"@en ;
     rdfs:domain cat:Field ;
     rdfs:range rdf:Property .
 
 cat:SchemaAsset a owl:Class ;
-    rdfs:label "Schema Asset" ;
-    rdfs:comment "A database schema harvested from a pack contract or an attached source (MEDULLA-TYPED-PACKS-R108.7). It names the tables and views it holds with cat:schemaTable; metadata only, never rows." ;
+    rdfs:label "Schema Asset"@en ;
+    rdfs:comment "A database schema harvested from a pack contract or an attached source (MEDULLA-TYPED-PACKS-R108.7). It names the tables and views it holds with cat:schemaTable; metadata only, never rows."@en ;
     rdfs:subClassOf cat:Asset .
 
 cat:ViewAsset a owl:Class ;
-    rdfs:label "View Asset" ;
-    rdfs:comment "A view harvested from a contract: a data resource defined over other resources." ;
+    rdfs:label "View Asset"@en ;
+    rdfs:comment "A view harvested from a contract: a data resource defined over other resources."@en ;
     rdfs:subClassOf cat:DataResource .
 
 cat:KeyAsset a owl:Class ;
-    rdfs:label "Key Asset" ;
-    rdfs:comment "A primary, foreign or unique key of a data resource, naming the fields it covers." ;
+    rdfs:label "Key Asset"@en ;
+    rdfs:comment "A primary, foreign or unique key of a data resource, naming the fields it covers."@en ;
     rdfs:subClassOf cat:Asset .
 
 cat:IndexAsset a owl:Class ;
-    rdfs:label "Index Asset" ;
-    rdfs:comment "An index of a data resource, naming the fields it covers." ;
+    rdfs:label "Index Asset"@en ;
+    rdfs:comment "An index of a data resource, naming the fields it covers."@en ;
     rdfs:subClassOf cat:Asset .
 
 cat:schemaTable a owl:ObjectProperty ;
-    rdfs:label "schema table" ;
+    rdfs:label "schema table"@en ;
     rdfs:domain cat:SchemaAsset ;
     rdfs:range cat:DataResource .
 
 cat:keyKind a owl:DatatypeProperty ;
-    rdfs:label "key kind" ;
-    rdfs:comment "primary, foreign or unique." ;
+    rdfs:label "key kind"@en ;
+    rdfs:comment "primary, foreign or unique."@en ;
     rdfs:domain cat:KeyAsset ;
     rdfs:range xsd:string .
 
 cat:keyOf a owl:ObjectProperty ;
-    rdfs:label "key of" ;
+    rdfs:label "key of"@en ;
     rdfs:domain cat:KeyAsset ;
     rdfs:range cat:DataResource .
 
 cat:keyField a owl:ObjectProperty ;
-    rdfs:label "key field" ;
+    rdfs:label "key field"@en ;
     rdfs:domain cat:KeyAsset ;
     rdfs:range cat:Field .
 
 cat:indexOf a owl:ObjectProperty ;
-    rdfs:label "index of" ;
+    rdfs:label "index of"@en ;
     rdfs:domain cat:IndexAsset ;
     rdfs:range cat:DataResource .
 
 cat:indexField a owl:ObjectProperty ;
-    rdfs:label "index field" ;
+    rdfs:label "index field"@en ;
     rdfs:domain cat:IndexAsset ;
     rdfs:range cat:Field .
 
 cat:hasField a owl:ObjectProperty ;
-    rdfs:label "has field" ;
+    rdfs:label "has field"@en ;
     rdfs:domain cat:DataResource ;
     rdfs:range cat:Field .
 
 cat:columnName a owl:DatatypeProperty ;
-    rdfs:label "column name" ;
-    rdfs:comment "The column name of a field of a tabular data resource." ;
+    rdfs:label "column name"@en ;
+    rdfs:comment "The column name of a field of a tabular data resource."@en ;
     rdfs:domain cat:Field ;
     rdfs:range xsd:string .
 
 cat:columnType a owl:DatatypeProperty ;
-    rdfs:label "column type" ;
-    rdfs:comment "The declared type name of a field of a tabular data resource." ;
+    rdfs:label "column type"@en ;
+    rdfs:comment "The declared type name of a field of a tabular data resource."@en ;
     rdfs:domain cat:Field ;
     rdfs:range xsd:string .
 
 cat:columnNullable a owl:DatatypeProperty ;
-    rdfs:label "column nullable" ;
-    rdfs:comment "Whether a field of a tabular data resource admits null (true or false)." ;
+    rdfs:label "column nullable"@en ;
+    rdfs:comment "Whether a field of a tabular data resource admits null (true or false)."@en ;
     rdfs:domain cat:Field ;
     rdfs:range xsd:string .
 
 cat:schemaDigest a owl:DatatypeProperty ;
-    rdfs:label "schema digest" ;
-    rdfs:comment "The engine-computed schema digest of a data resource: sha256:<64 hex> over its fields in sorted order (name, type, nullability). Written at catalog ingest, never by the writer (MEDULLA-TYPED-PACKS-R805.3)." ;
+    rdfs:label "schema digest"@en ;
+    rdfs:comment "The engine-computed schema digest of a data resource: sha256:<64 hex> over its fields in sorted order (name, type, nullability). Written at catalog ingest, never by the writer (MEDULLA-TYPED-PACKS-R805.3)."@en ;
     rdfs:domain cat:DataResource ;
     rdfs:range xsd:string .
 
 cat:actionType a owl:ObjectProperty ;
-    rdfs:label "action type" ;
-    rdfs:comment "The schema.org Action subtype a tool performs: schema:SearchAction for a read, schema:CreateAction, schema:UpdateAction or schema:DeleteAction for a write." ;
+    rdfs:label "action type"@en ;
+    rdfs:comment "The schema.org Action subtype a tool performs: schema:SearchAction for a read, schema:CreateAction, schema:UpdateAction or schema:DeleteAction for a write."@en ;
     rdfs:domain cat:ToolAsset ;
     rdfs:range rdfs:Class .
 
 cat:describes a owl:ObjectProperty ;
-    rdfs:label "describes" ;
-    rdfs:comment "The entity a catalog asset is about. The asset is a record of its subject, never the subject itself." ;
+    rdfs:label "describes"@en ;
+    rdfs:comment "The entity a catalog asset is about. The asset is a record of its subject, never the subject itself."@en ;
     rdfs:domain cat:Asset .
 
 cat:describesSkill a owl:ObjectProperty ;
-    rdfs:label "describes skill" ;
+    rdfs:label "describes skill"@en ;
     rdfs:subPropertyOf cat:describes ;
     rdfs:domain cat:SkillAsset ;
     rdfs:range :Skill .
 
 cat:describesAgent a owl:ObjectProperty ;
-    rdfs:label "describes agent" ;
+    rdfs:label "describes agent"@en ;
     rdfs:subPropertyOf cat:describes ;
     rdfs:domain cat:AgentAsset ;
     rdfs:range :Agent .
 
 cp:packVersion a owl:DatatypeProperty ;
-    rdfs:label "pack version" ;
-    rdfs:comment "The connector pack contract version (record id) the asset was catalogued from." ;
+    rdfs:label "pack version"@en ;
+    rdfs:comment "The connector pack contract version (record id) the asset was catalogued from."@en ;
     rdfs:domain cat:Asset ;
     rdfs:range xsd:string .
 
 cp:digest a owl:DatatypeProperty ;
-    rdfs:label "digest" ;
-    rdfs:comment "The sha256 content digest of the asset's served definition." ;
+    rdfs:label "digest"@en ;
+    rdfs:comment "The sha256 content digest of the asset's served definition."@en ;
     rdfs:domain cat:Asset ;
     rdfs:range xsd:string .
 
 cp:declaredOwner a owl:ObjectProperty ;
-    rdfs:label "declared owner" ;
-    rdfs:comment "The owner a connector pack declares for itself and its assets." ;
+    rdfs:label "declared owner"@en ;
+    rdfs:comment "The owner a connector pack declares for itself and its assets."@en ;
     rdfs:subPropertyOf :ownedBy ;
     rdfs:domain cp:Connector .
 
 # -- Owners and stewards (PROV qualified attribution, ORG roles) ----------------------------
 
 cat:hasOwner a owl:ObjectProperty ;
-    rdfs:label "has owner" ;
-    rdfs:comment "The accountable owner of an asset or a record (a person, group or organization)." ;
+    rdfs:label "has owner"@en ;
+    rdfs:comment "The accountable owner of an asset or a record (a person, group or organization)."@en ;
     rdfs:subPropertyOf :ownedBy, prov:wasAttributedTo .
 
 cat:hasSteward a owl:ObjectProperty ;
-    rdfs:label "has steward" ;
-    rdfs:comment "The steward that manages or supports an asset or a record day to day (for example a ServiceNow managed-by or assignment group)." ;
+    rdfs:label "has steward"@en ;
+    rdfs:comment "The steward that manages or supports an asset or a record day to day (for example a ServiceNow managed-by or assignment group)."@en ;
     rdfs:subPropertyOf prov:wasAttributedTo ;
     rdfs:range bfo:0000004 .
 
 cat:StewardshipAssignment a owl:Class ;
-    rdfs:label "Stewardship Assignment" ;
-    rdfs:comment "A role-qualified attribution: principal cat:principal holds role cat:role for the asset cat:assignedTo. A prov:Attribution." ;
+    rdfs:label "Stewardship Assignment"@en ;
+    rdfs:comment "A role-qualified attribution: principal cat:principal holds role cat:role for the asset cat:assignedTo. A prov:Attribution."@en ;
     rdfs:subClassOf bfo:0000031, prov:Attribution .
 
 cat:ChangeRequest a owl:Class ;
-    rdfs:label "Change Request" ;
-    rdfs:comment "A proposed change to a governed asset, moving open to approved or rejected and then applied. It records the target, the proposed digest, the reviewers, each verdict and the before and after digests." ;
+    rdfs:label "Change Request"@en ;
+    rdfs:comment "A proposed change to a governed asset, moving open to approved or rejected and then applied. It records the target, the proposed digest, the reviewers, each verdict and the before and after digests."@en ;
     rdfs:subClassOf bfo:0000031, prov:Activity .
 
 cat:Certification a owl:Class ;
-    rdfs:label "Certification" ;
-    rdfs:comment "A steward's statement that an asset is trusted at a level, until it expires." ;
+    rdfs:label "Certification"@en ;
+    rdfs:comment "A steward's statement that an asset is trusted at a level, until it expires."@en ;
     rdfs:subClassOf bfo:0000031, prov:Attribution .
 
 cat:target a owl:ObjectProperty ;
-    rdfs:label "target" ;
-    rdfs:comment "The asset a change request proposes to change." ;
+    rdfs:label "target"@en ;
+    rdfs:comment "The asset a change request proposes to change."@en ;
     rdfs:domain cat:ChangeRequest .
 
 cat:proposedDigest a owl:DatatypeProperty ;
-    rdfs:label "proposedDigest" ;
-    rdfs:comment "The sha256 digest of the proposed asset content." ;
+    rdfs:label "proposedDigest"@en ;
+    rdfs:comment "The sha256 digest of the proposed asset content."@en ;
     rdfs:domain cat:ChangeRequest ;
     rdfs:range xsd:string .
 
 cat:state a owl:DatatypeProperty ;
-    rdfs:label "state" ;
-    rdfs:comment "The change request state: open, approved, rejected or applied." ;
+    rdfs:label "state"@en ;
+    rdfs:comment "The change request state: open, approved, rejected or applied."@en ;
     rdfs:domain cat:ChangeRequest ;
     rdfs:range xsd:string .
 
 cat:certifiedAsset a owl:ObjectProperty ;
-    rdfs:label "certifiedAsset" ;
-    rdfs:comment "The asset a certification covers." ;
+    rdfs:label "certifiedAsset"@en ;
+    rdfs:comment "The asset a certification covers."@en ;
     rdfs:domain cat:Certification .
 
 cat:level a owl:DatatypeProperty ;
-    rdfs:label "level" ;
-    rdfs:comment "The level at which the asset is certified." ;
+    rdfs:label "level"@en ;
+    rdfs:comment "The level at which the asset is certified."@en ;
     rdfs:domain cat:Certification ;
     rdfs:range xsd:string .
 
 cat:certifiedBy a owl:ObjectProperty ;
-    rdfs:label "certifiedBy" ;
-    rdfs:comment "The principal that certified the asset." ;
+    rdfs:label "certifiedBy"@en ;
+    rdfs:comment "The principal that certified the asset."@en ;
     rdfs:domain cat:Certification .
 
 cat:expiresAt a owl:DatatypeProperty ;
-    rdfs:label "expiresAt" ;
-    rdfs:comment "Unix seconds after which the certification no longer holds." ;
+    rdfs:label "expiresAt"@en ;
+    rdfs:comment "Unix seconds after which the certification no longer holds."@en ;
     rdfs:domain cat:Certification ;
     rdfs:range xsd:nonNegativeInteger .
 
 cat:assignedTo a owl:ObjectProperty ;
-    rdfs:label "assigned to" ;
+    rdfs:label "assigned to"@en ;
     rdfs:domain cat:StewardshipAssignment ;
     rdfs:range bfo:0000001 .
 
 cat:principal a owl:ObjectProperty ;
-    rdfs:label "principal" ;
+    rdfs:label "principal"@en ;
     rdfs:subPropertyOf prov:agent ;
     rdfs:domain cat:StewardshipAssignment ;
     rdfs:range bfo:0000004 .
 
 cat:role a owl:ObjectProperty ;
-    rdfs:label "role" ;
+    rdfs:label "role"@en ;
     rdfs:subPropertyOf prov:hadRole ;
     rdfs:domain cat:StewardshipAssignment ;
     rdfs:range cat:StewardshipRole .
 
 cat:StewardshipRole a owl:Class ;
-    rdfs:label "Stewardship Role" ;
-    rdfs:comment "A catalog role: owner, steward or custodian. An org:Role." ;
+    rdfs:label "Stewardship Role"@en ;
+    rdfs:comment "A catalog role: owner, steward or custodian. An org:Role."@en ;
     rdfs:subClassOf :Role, org:Role .
 
 cat:owner a cat:StewardshipRole ;
-    rdfs:label "owner" .
+    rdfs:label "owner"@en .
 
 cat:steward a cat:StewardshipRole ;
-    rdfs:label "steward" .
+    rdfs:label "steward"@en .
 
 cat:custodian a cat:StewardshipRole ;
-    rdfs:label "custodian" .
+    rdfs:label "custodian"@en .
 
 cat:sourceRecord a owl:DatatypeProperty ;
-    rdfs:label "source record" ;
-    rdfs:comment "The id of the engine-held record a catalog node describes. The catalog links to the record and copies none of its content (MEDULLA-TYPED-PACKS-R108.2)." ;
+    rdfs:label "source record"@en ;
+    rdfs:comment "The id of the engine-held record a catalog node describes. The catalog links to the record and copies none of its content (MEDULLA-TYPED-PACKS-R108.2)."@en ;
     rdfs:domain cat:Asset ;
     rdfs:range xsd:string .
 
 cat:flag a owl:DatatypeProperty ;
-    rdfs:label "flag" ;
-    rdfs:comment "A catalog quality flag on an asset: owner_missing, deprecated or field_unmapped (a harvested field with no ontology mapping, MEDULLA-TYPED-PACKS-R108.7)." ;
+    rdfs:label "flag"@en ;
+    rdfs:comment "A catalog quality flag on an asset: owner_missing, deprecated or field_unmapped (a harvested field with no ontology mapping, MEDULLA-TYPED-PACKS-R108.7)."@en ;
     rdfs:domain cat:Asset ;
     rdfs:range xsd:string .
 
@@ -336,91 +339,91 @@ cat:flag a owl:DatatypeProperty ;
 :derivedFrom rdfs:subPropertyOf prov:wasDerivedFrom .
 
 cat:lineageTo a owl:ObjectProperty ;
-    rdfs:label "lineage to" ;
-    rdfs:comment "Upstream to downstream lineage: the inverse of :derivedFrom (prov:wasDerivedFrom). A property path cat:lineageTo+ walks lineage." ;
+    rdfs:label "lineage to"@en ;
+    rdfs:comment "Upstream to downstream lineage: the inverse of :derivedFrom (prov:wasDerivedFrom). A property path cat:lineageTo+ walks lineage."@en ;
     owl:inverseOf :derivedFrom .
 
 cat:LineageEdge a owl:Class ;
     catn:openMetadataType "DataFlow" ;
-    rdfs:label "Lineage Edge" ;
-    rdfs:comment "A qualified lineage hop from cat:from to cat:to with its hop type. A prov:Derivation." ;
+    rdfs:label "Lineage Edge"@en ;
+    rdfs:comment "A qualified lineage hop from cat:from to cat:to with its hop type. A prov:Derivation."@en ;
     rdfs:subClassOf bfo:0000031, prov:Derivation .
 
 cat:from a owl:ObjectProperty ;
-    rdfs:label "from" ;
+    rdfs:label "from"@en ;
     rdfs:domain cat:LineageEdge ;
     rdfs:range bfo:0000001 .
 
 cat:to a owl:ObjectProperty ;
-    rdfs:label "to" ;
+    rdfs:label "to"@en ;
     rdfs:domain cat:LineageEdge ;
     rdfs:range bfo:0000001 .
 
 cat:hop a owl:DatatypeProperty ;
-    rdfs:label "hop" ;
-    rdfs:comment "The lineage hop type: connector, operation, resource, field, ingest or transform." ;
+    rdfs:label "hop"@en ;
+    rdfs:comment "The lineage hop type: connector, operation, resource, field, ingest or transform."@en ;
     rdfs:domain cat:LineageEdge ;
     rdfs:range xsd:string .
 
 cat:fromSource a owl:ObjectProperty ;
-    rdfs:label "from source" ;
-    rdfs:comment "Links an ingested record to the data resource it was read from." ;
+    rdfs:label "from source"@en ;
+    rdfs:comment "Links an ingested record to the data resource it was read from."@en ;
     rdfs:subPropertyOf :derivedFrom ;
     rdfs:range cat:DataResource .
 
 cat:IngestRun a owl:Class ;
-    rdfs:label "Ingest Run" ;
-    rdfs:comment "One source synchronisation that generated records (prov:wasGeneratedBy), associated with its connector and the tool it used. A prov:Activity." ;
+    rdfs:label "Ingest Run"@en ;
+    rdfs:comment "One source synchronisation that generated records (prov:wasGeneratedBy), associated with its connector and the tool it used. A prov:Activity."@en ;
     rdfs:subClassOf bfo:0000015, prov:Activity .
 
 # -- Glossary (SKOS) ----------------------------------------------------------------------
 
 cat:Glossary a owl:Class ;
-    rdfs:label "Business Glossary" ;
+    rdfs:label "Business Glossary"@en ;
     rdfs:subClassOf bfo:0000031, skos:ConceptScheme .
 
 cat:CatalogGlossaryTerm a owl:Class ;
     catn:openMetadataType "GlossaryTerm" ;
-    rdfs:label "Catalog Glossary Term" ;
-    rdfs:comment "A glossary term the catalog publishes: a core glossary term (skos:prefLabel, skos:altLabel, skos:definition) that names an ontology class and the assets that serve it." ;
+    rdfs:label "Catalog Glossary Term"@en ;
+    rdfs:comment "A glossary term the catalog publishes: a core glossary term (skos:prefLabel, skos:altLabel, skos:definition) that names an ontology class and the assets that serve it."@en ;
     rdfs:subClassOf :GlossaryTerm, skos:Concept .
 
 cat:definesClass a owl:ObjectProperty ;
-    rdfs:label "defines class" ;
+    rdfs:label "defines class"@en ;
     rdfs:domain cat:CatalogGlossaryTerm ;
     rdfs:range owl:Class .
 
 :definesAsset a owl:ObjectProperty ;
-    rdfs:label "defines asset" ;
-    rdfs:comment "Links a glossary term to an asset that serves the class the term names (MEDULLA-TYPED-PACKS-R801.2)." ;
+    rdfs:label "defines asset"@en ;
+    rdfs:comment "Links a glossary term to an asset that serves the class the term names (MEDULLA-TYPED-PACKS-R801.2)."@en ;
     rdfs:domain cat:CatalogGlossaryTerm ;
     rdfs:range cat:Asset .
 
 # -- Open metadata type mapping (MEDULLA-TYPED-PACKS-R110.1) -------------------------------
 
 catn:openMetadataType a owl:AnnotationProperty ;
-    rdfs:label "open metadata type" ;
-    rdfs:comment "Names the open metadata type a catalog class stands for, so the ontology drives the type mapping of the open-metadata sync. An open metadata type name with no class carrying this annotation is unmapped." .
+    rdfs:label "open metadata type"@en ;
+    rdfs:comment "Names the open metadata type a catalog class stands for, so the ontology drives the type mapping of the open-metadata sync. An open metadata type name with no class carrying this annotation is unmapped."@en .
 
 cat:externalGuid a owl:DatatypeProperty ;
-    rdfs:label "external GUID" ;
-    rdfs:comment "The GUID of the open metadata instance a catalog node was synced from (MEDULLA-TYPED-PACKS-R110.3)." ;
+    rdfs:label "external GUID"@en ;
+    rdfs:comment "The GUID of the open metadata instance a catalog node was synced from (MEDULLA-TYPED-PACKS-R110.3)."@en ;
     rdfs:range xsd:string .
 
 cat:externalVersion a owl:DatatypeProperty ;
-    rdfs:label "external version" ;
-    rdfs:comment "The store version of the open metadata instance at the last sync; an outbound write carries it as the expected version." ;
+    rdfs:label "external version"@en ;
+    rdfs:comment "The store version of the open metadata instance at the last sync; an outbound write carries it as the expected version."@en ;
     rdfs:range xsd:nonNegativeInteger .
 
 cat:ConfidentialityClassification a owl:Class ;
-    rdfs:label "Confidentiality Classification" ;
-    rdfs:comment "A confidentiality marking attached to a catalogued asset." ;
+    rdfs:label "Confidentiality Classification"@en ;
+    rdfs:comment "A confidentiality marking attached to a catalogued asset."@en ;
     rdfs:subClassOf :DataClassification ;
     catn:openMetadataType "Confidentiality" .
 
 cat:CriticalityClassification a owl:Class ;
-    rdfs:label "Criticality Classification" ;
-    rdfs:comment "A business criticality marking attached to a catalogued asset." ;
+    rdfs:label "Criticality Classification"@en ;
+    rdfs:comment "A business criticality marking attached to a catalogued asset."@en ;
     rdfs:subClassOf :DataClassification ;
     catn:openMetadataType "Criticality" .
 
@@ -431,361 +434,361 @@ cat:CriticalityClassification a owl:Class ;
 # (cat:Asset is a BFO generically dependent continuant, disjoint from the subjects it describes).
 
 cat:AgentTemplateAsset a owl:Class ;
-    rdfs:label "Agent Template Asset" ;
-    rdfs:comment "An Agent Library template catalogued as an asset; it describes a :AgentTemplate." ;
+    rdfs:label "Agent Template Asset"@en ;
+    rdfs:comment "An Agent Library template catalogued as an asset; it describes a :AgentTemplate."@en ;
     rdfs:subClassOf cat:Asset ,
         [ a owl:Restriction ; owl:onProperty cat:describes ; owl:someValuesFrom :AgentTemplate ] .
 
 cat:A2AAgentAsset a owl:Class ;
-    rdfs:label "A2A Agent Asset" ;
-    rdfs:comment "An A2A agent card catalogued as an asset; it describes a :Agent." ;
+    rdfs:label "A2A Agent Asset"@en ;
+    rdfs:comment "An A2A agent card catalogued as an asset; it describes a :Agent."@en ;
     rdfs:subClassOf cat:Asset ,
         [ a owl:Restriction ; owl:onProperty cat:describes ; owl:someValuesFrom :Agent ] .
 
 cat:AgentVersion a owl:Class ;
-    rdfs:label "Agent Version" ;
-    rdfs:comment "One immutable published version of an agent asset." ;
+    rdfs:label "Agent Version"@en ;
+    rdfs:comment "One immutable published version of an agent asset."@en ;
     rdfs:subClassOf cat:Asset ,
         [ a owl:Restriction ; owl:onProperty cat:describes ; owl:someValuesFrom :Agent ] .
 
 cat:OrgUnit a owl:Class ;
-    rdfs:label "Organizational Unit" ;
-    rdfs:comment "A business unit catalogued as an asset." ;
+    rdfs:label "Organizational Unit"@en ;
+    rdfs:comment "A business unit catalogued as an asset."@en ;
     rdfs:subClassOf cat:Asset ,
         [ a owl:Restriction ; owl:onProperty cat:describes ; owl:someValuesFrom :Organization ] .
 
 cat:TeamAsset a owl:Class ;
-    rdfs:label "Team Asset" ;
-    rdfs:comment "A team catalogued as an asset." ;
+    rdfs:label "Team Asset"@en ;
+    rdfs:comment "A team catalogued as an asset."@en ;
     rdfs:subClassOf cat:Asset ,
         [ a owl:Restriction ; owl:onProperty cat:describes ; owl:someValuesFrom :Team ] .
 
 cat:PersonAsset a owl:Class ;
-    rdfs:label "Person Asset" ;
-    rdfs:comment "A person catalogued as an asset (an owner or a steward)." ;
+    rdfs:label "Person Asset"@en ;
+    rdfs:comment "A person catalogued as an asset (an owner or a steward)."@en ;
     rdfs:subClassOf cat:Asset ,
         [ a owl:Restriction ; owl:onProperty cat:describes ; owl:someValuesFrom :Person ] .
 
 catn:fieldMarking a owl:AnnotationProperty ;
-    rdfs:label "field marking" ;
-    rdfs:comment "Names the marking a writer must hold to write this field of a catalog person node (MEDULLA-TYPED-PACKS-R108.4). A field with no marking is open." .
+    rdfs:label "field marking"@en ;
+    rdfs:comment "Names the marking a writer must hold to write this field of a catalog person node (MEDULLA-TYPED-PACKS-R108.4). A field with no marking is open."@en .
 
 cat:email a owl:DatatypeProperty ;
-    rdfs:label "email" ;
-    rdfs:comment "The email address of a person asset." ;
+    rdfs:label "email"@en ;
+    rdfs:comment "The email address of a person asset."@en ;
     rdfs:domain cat:PersonAsset ;
     rdfs:range xsd:string ;
     catn:fieldMarking "pii" .
 
 cat:phone a owl:DatatypeProperty ;
-    rdfs:label "phone" ;
-    rdfs:comment "The phone number of a person asset." ;
+    rdfs:label "phone"@en ;
+    rdfs:comment "The phone number of a person asset."@en ;
     rdfs:domain cat:PersonAsset ;
     rdfs:range xsd:string ;
     catn:fieldMarking "pii" .
 
 cat:RoleAsset a owl:Class ;
-    rdfs:label "Role Asset" ;
-    rdfs:comment "A business role catalogued as an asset." ;
+    rdfs:label "Role Asset"@en ;
+    rdfs:comment "A business role catalogued as an asset."@en ;
     rdfs:subClassOf cat:Asset ,
         [ a owl:Restriction ; owl:onProperty cat:describes ; owl:someValuesFrom :Role ] .
 
 cat:BusinessDomain a owl:Class ;
-    rdfs:label "Business Domain" ;
-    rdfs:comment "A business domain that groups assets and owners." ;
+    rdfs:label "Business Domain"@en ;
+    rdfs:comment "A business domain that groups assets and owners."@en ;
     rdfs:subClassOf cat:Asset .
 
 cat:Product a owl:Class ;
-    rdfs:label "Product Asset" ;
-    rdfs:comment "A business product catalogued as an asset." ;
+    rdfs:label "Product Asset"@en ;
+    rdfs:comment "A business product catalogued as an asset."@en ;
     rdfs:subClassOf cat:Asset .
 
 cat:ServiceAsset a owl:Class ;
-    rdfs:label "Service Asset" ;
-    rdfs:comment "A business service catalogued as an asset." ;
+    rdfs:label "Service Asset"@en ;
+    rdfs:comment "A business service catalogued as an asset."@en ;
     rdfs:subClassOf cat:Asset ,
         [ a owl:Restriction ; owl:onProperty cat:describes ; owl:someValuesFrom :Service ] .
 
 cat:DashboardAsset a owl:Class ;
-    rdfs:label "Dashboard Asset" ;
-    rdfs:comment "A saved dashboard catalogued as an asset (MEDULLA-TYPED-PACKS-R109.1): its panels, queries, layout and parameters are stored; the data it shows is not. Panels link their data source, query, terms and concepts." ;
+    rdfs:label "Dashboard Asset"@en ;
+    rdfs:comment "A saved dashboard catalogued as an asset (MEDULLA-TYPED-PACKS-R109.1): its panels, queries, layout and parameters are stored; the data it shows is not. Panels link their data source, query, terms and concepts."@en ;
     rdfs:subClassOf cat:Asset .
 
 cat:ModelAsset a owl:Class ;
-    rdfs:label "Model Asset" ;
-    rdfs:comment "An AI or ML model catalogued as an asset (MEDULLA-TYPED-PACKS-R108.15). The engine stores the registry reference and metadata and never weights. The training lineage of a model is the cat:lineageTo of its training datasets, so no second lineage property exists." ;
+    rdfs:label "Model Asset"@en ;
+    rdfs:comment "An AI or ML model catalogued as an asset (MEDULLA-TYPED-PACKS-R108.15). The engine stores the registry reference and metadata and never weights. The training lineage of a model is the cat:lineageTo of its training datasets, so no second lineage property exists."@en ;
     rdfs:subClassOf cat:Asset .
 
 cat:modelRegistryRef a owl:DatatypeProperty ;
-    rdfs:label "model registry reference" ;
-    rdfs:comment "The registry reference of a model asset, an IRI. Weights are never stored." ;
+    rdfs:label "model registry reference"@en ;
+    rdfs:comment "The registry reference of a model asset, an IRI. Weights are never stored."@en ;
     rdfs:domain cat:ModelAsset ;
     rdfs:range xsd:anyURI .
 
 cat:modelInputSchema a owl:DatatypeProperty ;
-    rdfs:label "model input schema" ;
-    rdfs:comment "JSON Schema text of the model input, at most 65536 bytes." ;
+    rdfs:label "model input schema"@en ;
+    rdfs:comment "JSON Schema text of the model input, at most 65536 bytes."@en ;
     rdfs:domain cat:ModelAsset ;
     rdfs:range xsd:string .
 
 cat:modelOutputSchema a owl:DatatypeProperty ;
-    rdfs:label "model output schema" ;
-    rdfs:comment "JSON Schema text of the model output, at most 65536 bytes." ;
+    rdfs:label "model output schema"@en ;
+    rdfs:comment "JSON Schema text of the model output, at most 65536 bytes."@en ;
     rdfs:domain cat:ModelAsset ;
     rdfs:range xsd:string .
 
 cat:trainedOn a owl:ObjectProperty ;
-    rdfs:label "trained on" ;
-    rdfs:comment "A training dataset of a model asset. Its lineage is the existing cat:lineageTo of that dataset." ;
+    rdfs:label "trained on"@en ;
+    rdfs:comment "A training dataset of a model asset. Its lineage is the existing cat:lineageTo of that dataset."@en ;
     rdfs:domain cat:ModelAsset ;
     rdfs:range cat:DataResource .
 
 cat:evaluationResult a owl:DatatypeProperty ;
-    rdfs:label "evaluation result" ;
-    rdfs:comment "One JSON object {metric, value, dataset, evaluated_at} per evaluation, at most 4096 bytes." ;
+    rdfs:label "evaluation result"@en ;
+    rdfs:comment "One JSON object {metric, value, dataset, evaluated_at} per evaluation, at most 4096 bytes."@en ;
     rdfs:domain cat:ModelAsset ;
     rdfs:range xsd:string .
 
 cat:hasModelProfile a owl:ObjectProperty ;
-    rdfs:label "has model profile" ;
-    rdfs:comment "The :ModelProfile that describes the serving profile of a model asset." ;
+    rdfs:label "has model profile"@en ;
+    rdfs:comment "The :ModelProfile that describes the serving profile of a model asset."@en ;
     rdfs:domain cat:ModelAsset ;
     rdfs:range :ModelProfile .
 
 cat:governedBy a owl:ObjectProperty ;
-    rdfs:label "governed by" ;
-    rdfs:comment "Names, by IRI, the access policy that governs an asset (MEDULLA-TYPED-PACKS-R108.9). The catalog stores the link and never the policy body; masking rules are read from the federated query policy and the admission policy name from the arbora admission policy." ;
+    rdfs:label "governed by"@en ;
+    rdfs:comment "Names, by IRI, the access policy that governs an asset (MEDULLA-TYPED-PACKS-R108.9). The catalog stores the link and never the policy body; masking rules are read from the federated query policy and the admission policy name from the arbora admission policy."@en ;
     rdfs:domain cat:Asset .
 
 cat:ReportAsset a owl:Class ;
-    rdfs:label "Report Asset" ;
-    rdfs:comment "A published report catalogued as an asset (MEDULLA-TYPED-PACKS-R108.14). It lists the assets it reads (cat:readsAsset), its owner and its usage; the catalog stores the descriptor and the query text, never the data shown." ;
+    rdfs:label "Report Asset"@en ;
+    rdfs:comment "A published report catalogued as an asset (MEDULLA-TYPED-PACKS-R108.14). It lists the assets it reads (cat:readsAsset), its owner and its usage; the catalog stores the descriptor and the query text, never the data shown."@en ;
     rdfs:subClassOf cat:Asset .
 
 cat:ReportTemplate a owl:Class ;
-    rdfs:label "Report Template" ;
-    rdfs:comment "A report whose stored query takes named parameters (cat:usesStoredQuery)." ;
+    rdfs:label "Report Template"@en ;
+    rdfs:comment "A report whose stored query takes named parameters (cat:usesStoredQuery)."@en ;
     rdfs:subClassOf cat:ReportAsset .
 
 cat:readsAsset a owl:ObjectProperty ;
-    rdfs:label "reads asset" ;
-    rdfs:comment "An asset a report or dashboard reads." ;
+    rdfs:label "reads asset"@en ;
+    rdfs:comment "An asset a report or dashboard reads."@en ;
     rdfs:domain cat:Asset ;
     rdfs:range cat:Asset .
 
 cat:SavedQueryAsset a owl:Class ;
-    rdfs:label "Saved Query Asset" ;
-    rdfs:comment "A stored, versioned query catalogued as an asset (MEDULLA-TYPED-PACKS-R108.14). The catalog holds the descriptor and a link back to its stored_query node; the query text is never copied." ;
+    rdfs:label "Saved Query Asset"@en ;
+    rdfs:comment "A stored, versioned query catalogued as an asset (MEDULLA-TYPED-PACKS-R108.14). The catalog holds the descriptor and a link back to its stored_query node; the query text is never copied."@en ;
     rdfs:subClassOf cat:Asset .
 
 cat:queryLanguage a owl:DatatypeProperty ;
-    rdfs:label "query language" ;
-    rdfs:comment "The language of a saved query: uql, sql or sparql." ;
+    rdfs:label "query language"@en ;
+    rdfs:comment "The language of a saved query: uql, sql or sparql."@en ;
     rdfs:domain cat:SavedQueryAsset ;
     rdfs:range xsd:string .
 
 cat:usesStoredQuery a owl:ObjectProperty ;
-    rdfs:label "uses stored query" ;
-    rdfs:comment "The exact stored-query version a report, template or dashboard runs." ;
+    rdfs:label "uses stored query"@en ;
+    rdfs:comment "The exact stored-query version a report, template or dashboard runs."@en ;
     rdfs:domain cat:Asset ;
     rdfs:range cat:SavedQueryAsset .
 
 cat:parameterName a owl:DatatypeProperty ;
-    rdfs:label "parameter name" ;
-    rdfs:comment "One named parameter of a saved query; a template's parameters are those of its stored query." ;
+    rdfs:label "parameter name"@en ;
+    rdfs:comment "One named parameter of a saved query; a template's parameters are those of its stored query."@en ;
     rdfs:domain cat:SavedQueryAsset ;
     rdfs:range xsd:string .
 
 cat:revision a owl:DatatypeProperty ;
-    rdfs:label "revision" ;
-    rdfs:comment "The revision of a stored asset body; it only increases." ;
+    rdfs:label "revision"@en ;
+    rdfs:comment "The revision of a stored asset body; it only increases."@en ;
     rdfs:range xsd:nonNegativeInteger .
 
 cat:graphRevision a owl:DatatypeProperty ;
-    rdfs:label "graph revision" ;
-    rdfs:comment "The revision of the graph an asset node was catalogued from (MEDULLA-TYPED-PACKS-R108.5)." ;
+    rdfs:label "graph revision"@en ;
+    rdfs:comment "The revision of the graph an asset node was catalogued from (MEDULLA-TYPED-PACKS-R108.5)."@en ;
     rdfs:domain cat:Asset ;
     rdfs:range xsd:nonNegativeInteger .
 
 cat:lastChangedMs a owl:DatatypeProperty ;
-    rdfs:label "last changed" ;
-    rdfs:comment "When the source record of an asset node last changed, in milliseconds since the epoch (MEDULLA-TYPED-PACKS-R108.5)." ;
+    rdfs:label "last changed"@en ;
+    rdfs:comment "When the source record of an asset node last changed, in milliseconds since the epoch (MEDULLA-TYPED-PACKS-R108.5)."@en ;
     rdfs:domain cat:Asset ;
     rdfs:range xsd:nonNegativeInteger .
 
 cat:Article a owl:Class ;
-    rdfs:label "Article" ;
-    rdfs:comment "A curated, versioned article or guide catalogued as an asset (MEDULLA-TYPED-PACKS-R108.13). It has an author, a version and a status on the review lifecycle of a glossary term, attaches to the assets it explains (cat:aboutAsset) and to the business domains it belongs to (cat:inBusinessDomain), and is found by its text and by the asset it describes." ;
+    rdfs:label "Article"@en ;
+    rdfs:comment "A curated, versioned article or guide catalogued as an asset (MEDULLA-TYPED-PACKS-R108.13). It has an author, a version and a status on the review lifecycle of a glossary term, attaches to the assets it explains (cat:aboutAsset) and to the business domains it belongs to (cat:inBusinessDomain), and is found by its text and by the asset it describes."@en ;
     rdfs:subClassOf cat:Asset .
 
 cat:author a owl:DatatypeProperty ;
-    rdfs:label "author" ;
-    rdfs:comment "The principal that wrote an article." ;
+    rdfs:label "author"@en ;
+    rdfs:comment "The principal that wrote an article."@en ;
     rdfs:domain cat:Article ;
     rdfs:range xsd:string .
 
 cat:articleVersion a owl:DatatypeProperty ;
-    rdfs:label "article version" ;
-    rdfs:comment "The version of an article; it only increases." ;
+    rdfs:label "article version"@en ;
+    rdfs:comment "The version of an article; it only increases."@en ;
     rdfs:domain cat:Article ;
     rdfs:range xsd:nonNegativeInteger .
 
 cat:articleStatus a owl:DatatypeProperty ;
-    rdfs:label "article status" ;
-    rdfs:comment "Where the article is on the review lifecycle: draft, in_review, approved or deprecated (MEDULLA-TYPED-PACKS-R801.1)." ;
+    rdfs:label "article status"@en ;
+    rdfs:comment "Where the article is on the review lifecycle: draft, in_review, approved or deprecated (MEDULLA-TYPED-PACKS-R801.1)."@en ;
     rdfs:domain cat:Article ;
     rdfs:range xsd:string .
 
 cat:describedBest a owl:DatatypeProperty ;
-    rdfs:label "described best" ;
-    rdfs:comment "The ranking text of the assets an article describes (a JSON list of their names, descriptions, flags and defining term labels), written by the engine when the article or one of those assets is written and never by the writer. Search scores the article by the best of these for the query text, so the SQL and SPARQL ranking functions read one stored value (MEDULLA-TYPED-PACKS-R108.16)." ;
+    rdfs:label "described best"@en ;
+    rdfs:comment "The ranking text of the assets an article describes (a JSON list of their names, descriptions, flags and defining term labels), written by the engine when the article or one of those assets is written and never by the writer. Search scores the article by the best of these for the query text, so the SQL and SPARQL ranking functions read one stored value (MEDULLA-TYPED-PACKS-R108.16)."@en ;
     rdfs:domain cat:Article ;
     rdfs:range xsd:string .
 
 cat:aboutAsset a owl:ObjectProperty ;
-    rdfs:label "about asset" ;
-    rdfs:comment "An asset an article explains." ;
+    rdfs:label "about asset"@en ;
+    rdfs:comment "An asset an article explains."@en ;
     rdfs:domain cat:Article ;
     rdfs:range cat:Asset .
 
 cat:inBusinessDomain a owl:ObjectProperty ;
-    rdfs:label "in business domain" ;
-    rdfs:comment "A business domain an article belongs to." ;
+    rdfs:label "in business domain"@en ;
+    rdfs:comment "A business domain an article belongs to."@en ;
     rdfs:domain cat:Article ;
     rdfs:range cat:BusinessDomain .
 
 cat:Annotation a owl:Class ;
-    rdfs:label "Annotation" ;
-    rdfs:comment "A comment, tag, rating or thread reply attached to any asset (MEDULLA-TYPED-PACKS-R108.12). It has an author, a time and a revision, and it outlives the asset it annotates: the thread of a deleted asset stays readable by revision." ;
+    rdfs:label "Annotation"@en ;
+    rdfs:comment "A comment, tag, rating or thread reply attached to any asset (MEDULLA-TYPED-PACKS-R108.12). It has an author, a time and a revision, and it outlives the asset it annotates: the thread of a deleted asset stays readable by revision."@en ;
     rdfs:subClassOf :DomainEntity .
 
 cat:annotates a owl:ObjectProperty ;
-    rdfs:label "annotates" ;
-    rdfs:comment "The asset an annotation is attached to." ;
+    rdfs:label "annotates"@en ;
+    rdfs:comment "The asset an annotation is attached to."@en ;
     rdfs:domain cat:Annotation ;
     rdfs:range cat:Asset .
 
 cat:annotationKind a owl:DatatypeProperty ;
-    rdfs:label "annotation kind" ;
-    rdfs:comment "comment, tag or rating." ;
+    rdfs:label "annotation kind"@en ;
+    rdfs:comment "comment, tag or rating."@en ;
     rdfs:domain cat:Annotation ;
     rdfs:range xsd:string .
 
 cat:annotationText a owl:DatatypeProperty ;
-    rdfs:label "annotation text" ;
-    rdfs:comment "The comment text or the tag." ;
+    rdfs:label "annotation text"@en ;
+    rdfs:comment "The comment text or the tag."@en ;
     rdfs:domain cat:Annotation ;
     rdfs:range xsd:string .
 
 cat:rating a owl:DatatypeProperty ;
-    rdfs:label "rating" ;
-    rdfs:comment "An integer from 1 to 5; only a rating annotation carries it." ;
+    rdfs:label "rating"@en ;
+    rdfs:comment "An integer from 1 to 5; only a rating annotation carries it."@en ;
     rdfs:domain cat:Annotation ;
     rdfs:range xsd:integer .
 
 cat:inReplyTo a owl:ObjectProperty ;
-    rdfs:label "in reply to" ;
-    rdfs:comment "The annotation a reply continues; a thread is the replies chained from one root." ;
+    rdfs:label "in reply to"@en ;
+    rdfs:comment "The annotation a reply continues; a thread is the replies chained from one root."@en ;
     rdfs:domain cat:Annotation ;
     rdfs:range cat:Annotation .
 
 cat:annotationAuthor a owl:DatatypeProperty ;
-    rdfs:label "annotation author" ;
-    rdfs:comment "The verified agent id that wrote the annotation." ;
+    rdfs:label "annotation author"@en ;
+    rdfs:comment "The verified agent id that wrote the annotation."@en ;
     rdfs:domain cat:Annotation ;
     rdfs:range xsd:string .
 
 cat:annotatedAtMs a owl:DatatypeProperty ;
-    rdfs:label "annotated at" ;
-    rdfs:comment "When the annotation was written, in milliseconds since the epoch." ;
+    rdfs:label "annotated at"@en ;
+    rdfs:comment "When the annotation was written, in milliseconds since the epoch."@en ;
     rdfs:domain cat:Annotation ;
     rdfs:range xsd:nonNegativeInteger .
 
 cat:annotationRevision a owl:DatatypeProperty ;
-    rdfs:label "annotation revision" ;
-    rdfs:comment "The revision of the annotation; it starts at 1 and only increases." ;
+    rdfs:label "annotation revision"@en ;
+    rdfs:comment "The revision of the annotation; it starts at 1 and only increases."@en ;
     rdfs:domain cat:Annotation ;
     rdfs:range xsd:nonNegativeInteger .
 
 cat:WorkflowDefinitionAsset a owl:Class ;
-    rdfs:label "Workflow Definition" ;
-    rdfs:comment "A workflow definition catalogued as an asset; it describes a :Workflow." ;
+    rdfs:label "Workflow Definition"@en ;
+    rdfs:comment "A workflow definition catalogued as an asset; it describes a :Workflow."@en ;
     rdfs:subClassOf cat:Asset ,
         [ a owl:Restriction ; owl:onProperty cat:describes ; owl:someValuesFrom :Workflow ] .
 
 cat:WorkflowRun a owl:Class ;
-    rdfs:label "Workflow Run" ;
-    rdfs:comment "One run of a workflow definition." ;
+    rdfs:label "Workflow Run"@en ;
+    rdfs:comment "One run of a workflow definition."@en ;
     rdfs:subClassOf cat:Asset ,
         [ a owl:Restriction ; owl:onProperty cat:describes ; owl:someValuesFrom :DurableExecutionUnit ] .
 
 cat:WorkflowStepAsset a owl:Class ;
-    rdfs:label "Workflow Step" ;
-    rdfs:comment "One step of a workflow definition." ;
+    rdfs:label "Workflow Step"@en ;
+    rdfs:comment "One step of a workflow definition."@en ;
     rdfs:subClassOf cat:Asset ,
         [ a owl:Restriction ; owl:onProperty cat:describes ; owl:someValuesFrom :WorkflowStep ] .
 
 cat:KnowledgeGraph a owl:Class ;
-    rdfs:label "Knowledge Graph Asset" ;
-    rdfs:comment "A graph catalogued as an asset, linked to its ontology, contract, source, freshness and steward." ;
+    rdfs:label "Knowledge Graph Asset"@en ;
+    rdfs:comment "A graph catalogued as an asset, linked to its ontology, contract, source, freshness and steward."@en ;
     rdfs:subClassOf cat:Asset ,
         [ a owl:Restriction ; owl:onProperty cat:describes ; owl:someValuesFrom :Dataset ] .
 
 cat:SpecialistPackage a owl:Class ;
-    rdfs:label "Specialist Package" ;
-    rdfs:comment "A specialist package (a distributable bundle of skills and tools) catalogued as an asset. It carries cp:digest." ;
+    rdfs:label "Specialist Package"@en ;
+    rdfs:comment "A specialist package (a distributable bundle of skills and tools) catalogued as an asset. It carries cp:digest."@en ;
     rdfs:subClassOf cat:Asset .
 
 cat:ProviderAsset a owl:Class ;
-    rdfs:label "Provider Asset" ;
-    rdfs:comment "A model or service provider catalogued as an asset. It carries cp:digest." ;
+    rdfs:label "Provider Asset"@en ;
+    rdfs:comment "A model or service provider catalogued as an asset. It carries cp:digest."@en ;
     rdfs:subClassOf cat:Asset .
 
 cat:hasOntology a owl:ObjectProperty ;
-    rdfs:label "has ontology" ;
-    rdfs:comment "The ontology a graph asset is described by." ;
+    rdfs:label "has ontology"@en ;
+    rdfs:comment "The ontology a graph asset is described by."@en ;
     rdfs:domain cat:KnowledgeGraph .
 
 cat:hasContract a owl:ObjectProperty ;
-    rdfs:label "has contract" ;
-    rdfs:comment "The contract (pack release) a graph asset serves." ;
+    rdfs:label "has contract"@en ;
+    rdfs:comment "The contract (pack release) a graph asset serves."@en ;
     rdfs:domain cat:KnowledgeGraph .
 
 cat:hasSource a owl:ObjectProperty ;
-    rdfs:label "has source" ;
-    rdfs:comment "A source a graph asset is built from." ;
+    rdfs:label "has source"@en ;
+    rdfs:comment "A source a graph asset is built from."@en ;
     rdfs:domain cat:KnowledgeGraph .
 
 cat:hasFreshness a owl:ObjectProperty ;
-    rdfs:label "has freshness" ;
-    rdfs:comment "The freshness record of a graph asset." ;
+    rdfs:label "has freshness"@en ;
+    rdfs:comment "The freshness record of a graph asset."@en ;
     rdfs:domain cat:KnowledgeGraph .
 
 cat:Metric a owl:Class ;
-    rdfs:label "Metric" ;
-    rdfs:comment "A business metric or KPI catalogued as an asset (MEDULLA-TYPED-PACKS-R108.11): its name, business domain, unit and a formula written as UQL expression text. The formula references glossary terms as {term:<prefLabel>} and ontology properties as {prop:<IRI>}; the engine evaluates it at query time through UQL over virtual sources." ;
+    rdfs:label "Metric"@en ;
+    rdfs:comment "A business metric or KPI catalogued as an asset (MEDULLA-TYPED-PACKS-R108.11): its name, business domain, unit and a formula written as UQL expression text. The formula references glossary terms as {term:<prefLabel>} and ontology properties as {prop:<IRI>}; the engine evaluates it at query time through UQL over virtual sources."@en ;
     rdfs:subClassOf cat:Asset .
 
 cat:metricName a owl:DatatypeProperty ;
-    rdfs:label "metric name" ;
-    rdfs:comment "The non-blank name of a metric." ;
+    rdfs:label "metric name"@en ;
+    rdfs:comment "The non-blank name of a metric."@en ;
     rdfs:domain cat:Metric ;
     rdfs:range xsd:string .
 
 cat:metricDomain a owl:ObjectProperty ;
-    rdfs:label "metric domain" ;
-    rdfs:comment "The business domain a metric belongs to." ;
+    rdfs:label "metric domain"@en ;
+    rdfs:comment "The business domain a metric belongs to."@en ;
     rdfs:domain cat:Metric ;
     rdfs:range cat:BusinessDomain .
 
 cat:metricFormula a owl:DatatypeProperty ;
-    rdfs:label "metric formula" ;
-    rdfs:comment "UQL expression text of at most 4096 bytes; references are {term:<prefLabel>} and {prop:<IRI>}." ;
+    rdfs:label "metric formula"@en ;
+    rdfs:comment "UQL expression text of at most 4096 bytes; references are {term:<prefLabel>} and {prop:<IRI>}."@en ;
     rdfs:domain cat:Metric ;
     rdfs:range xsd:string .
 
 cat:metricUnit a owl:DatatypeProperty ;
-    rdfs:label "metric unit" ;
-    rdfs:comment "The non-blank unit a metric is measured in." ;
+    rdfs:label "metric unit"@en ;
+    rdfs:comment "The non-blank unit a metric is measured in."@en ;
     rdfs:domain cat:Metric ;
     rdfs:range xsd:string .

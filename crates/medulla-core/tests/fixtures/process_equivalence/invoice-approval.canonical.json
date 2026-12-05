@@ -12,34 +12,62 @@
       "id": "s2",
       "kind": "human",
       "label": "Check invoice",
-      "role": "Accounts payable"
+      "role": "accounts_payable"
     },
     {
       "id": "s3",
+      "kind": "decision",
+      "label": "Determine approval route",
+      "ref": "approval_policy"
+    },
+    {
+      "id": "s4",
       "kind": "branch",
       "gate": "xor",
       "label": "Amount above limit?"
     },
     {
-      "id": "s4",
+      "id": "s5",
       "kind": "human",
       "label": "Approve invoice",
-      "role": "Finance manager"
+      "role": "finance_manager"
     },
     {
-      "id": "s5",
+      "id": "s6",
       "kind": "join",
       "gate": "xor",
       "label": "Merge"
     },
     {
-      "id": "s6",
+      "id": "s7",
       "kind": "agent",
       "label": "Book invoice",
-      "role": "Accounts payable"
+      "role": "accounts_payable"
     },
     {
-      "id": "s7",
+      "id": "s8",
+      "kind": "fork",
+      "gate": "and",
+      "label": "Notify and archive"
+    },
+    {
+      "id": "s9",
+      "kind": "agent",
+      "label": "Archive invoice"
+    },
+    {
+      "id": "s10",
+      "kind": "agent",
+      "label": "Notify supplier"
+    },
+    {
+      "id": "s11",
+      "kind": "join",
+      "gate": "and",
+      "label": "Notified and archived"
+    },
+    {
+      "id": "s12",
       "kind": "end",
       "label": "Invoice booked"
     }
@@ -58,18 +86,18 @@
     {
       "source": "s3",
       "target": "s4",
-      "condition": "amount > limit",
-      "default": false
-    },
-    {
-      "source": "s3",
-      "target": "s5",
-      "condition": "amount <= limit",
       "default": false
     },
     {
       "source": "s4",
       "target": "s5",
+      "condition": "amount > limit",
+      "default": false
+    },
+    {
+      "source": "s4",
+      "target": "s6",
+      "condition": "amount <= limit",
       "default": false
     },
     {
@@ -81,9 +109,39 @@
       "source": "s6",
       "target": "s7",
       "default": false
+    },
+    {
+      "source": "s7",
+      "target": "s8",
+      "default": false
+    },
+    {
+      "source": "s8",
+      "target": "s9",
+      "default": false
+    },
+    {
+      "source": "s8",
+      "target": "s10",
+      "default": false
+    },
+    {
+      "source": "s9",
+      "target": "s11",
+      "default": false
+    },
+    {
+      "source": "s10",
+      "target": "s11",
+      "default": false
+    },
+    {
+      "source": "s11",
+      "target": "s12",
+      "default": false
     }
   ],
-  "digest": "sha256:3502ae3e78c741a8bbfb0c4527868a4829626adaf9a883242427dc3d93555af6",
+  "digest": "sha256:d14a70e011477a5ebe3652d4a860b11b11daf66d0666b70f5bffcf15c192de61",
   "source": {
     "schema_version": 1,
     "system": "bpmn20",
@@ -91,11 +149,16 @@
     "elements": {
       "s1": "received",
       "s2": "check",
-      "s3": "amount",
-      "s4": "approve",
-      "s5": "merge",
-      "s6": "book",
-      "s7": "booked"
+      "s3": "route",
+      "s4": "amount",
+      "s5": "approve",
+      "s6": "merge",
+      "s7": "book",
+      "s8": "fork",
+      "s9": "archive",
+      "s10": "notify",
+      "s11": "done",
+      "s12": "booked"
     }
   }
 }

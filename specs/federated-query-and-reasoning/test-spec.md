@@ -1130,6 +1130,7 @@ Each entry names the test the row binds once its code lands; the path is the pos
 | Behavior | `MEDULLA-FEDERATED-QUERY-R736.5` | `tests/query/test_evidence_forest_served.py::test_forest_fits_budget_and_keeps_supported_evidence` (planned) (L4). |
 
 - **MEDULLA-FEDERATED-QUERY-R737:** `crates/medulla-exec/tests/rowset_columns.rs::group_and_projection_share_one_typed_row_shape`. Proves the row at its entry point; no receipt is asserted.
+- **MEDULLA-FEDERATED-QUERY-R737.1:** `crates/medulla-exec/tests/rowset_columns.rs::return_projects_node_properties_through_read_authority` (planned) (L2): a property name in `RETURN` becomes a typed column, an unreadable property is a null cell, an unknown name refuses with `UQL_UNKNOWN_CHANNEL`.
 - **MEDULLA-FEDERATED-QUERY-R720.8:** `crates/medulla-h-query/tests/explain_plan_dag.rs::explain_reports_nodes_and_root_count`. Proves the row at its entry point; no receipt is asserted.
 - **MEDULLA-FEDERATED-QUERY-R720.9:** `crates/medulla-uql/tests/union_and_window.rs::union_and_valid_as_of_window_compile_into_one_plan`. Proves the row at its entry point; no receipt is asserted.
 
@@ -1163,6 +1164,7 @@ Each entry names the test the row binds once its code lands; the path is the pos
 - `MEDULLA-FEDERATED-QUERY-R740.3`: `tests/federated/test_graph_media_types_served.py::test_write_event_and_http_route_share_one_parser` (planned, L4): proves wiring: one write path for the http route and the served event. The owning change adds it at this exact path.
 - `MEDULLA-FEDERATED-QUERY-R740.4`: `tests/federated/test_graph_media_types_served.py::test_each_media_type_round_trips` (planned, L4): proves hot-path proof: each media type round-trips through the served entry. The owning change adds it at this exact path.
 - `MEDULLA-FEDERATED-QUERY-R740.5`: `crates/medulla-server-graph/tests/rdf_graph_write_graph_field.rs::graph_field_targets_one_graph_and_delete_clears_it` (planned, L3); `tests/federated/test_graph_media_types_served.py::test_graph_field_addresses_one_named_graph` (planned, L4): proves behavior: an optional graph names the target of a served graph write, graph delete and graph read. The owning change adds them at these exact paths.
+- `MEDULLA-FEDERATED-QUERY-R740.6`: `crates/medulla-server-blob/tests/graph_store_read_auth.rs::an_authorised_get_returns_the_graph_and_an_unauthorised_one_refuses` (planned, L3): proves behavior: graph-store http get and head read the named graph for an authorised bearer and refuse otherwise. The `+`, `@` and `#` path decode is asserted by `crates/medulla-server-blob/src/sparql_http.rs::tests::gsp_target_resolves_indirect_and_direct` (L1). The owning change adds it at this exact path.
 - `MEDULLA-FEDERATED-QUERY-R741`: `tests/retrieval/test_guided_discover_served.py::test_seeded_walk_respects_hop_filter_and_rls` (planned, L4): proves discover accepts caller seeds and per-hop restrictions (rollup). The owning change adds it at this exact path.
 - `MEDULLA-FEDERATED-QUERY-R741.1`: `crates/medulla-graph-core/tests/hop_filter.rs::each_axis_filters_one_hop` (planned, L2): proves model and behavior: seeds and hop filter. The owning change adds it at this exact path.
 - `MEDULLA-FEDERATED-QUERY-R741.2`: `crates/medulla-h-graph-gateway/src/graph_ops/discover_seed_tests.rs::each_refusal_names_its_code_and_hides_the_cause` (planned, L2): proves refusal: seed and filter errors. The owning change adds it at this exact path.
@@ -1212,7 +1214,7 @@ Each entry names the test the row binds once its code lands; the path is the pos
 - `MEDULLA-FEDERATED-QUERY-R749.2`: `tests/federated/test_sparql_update_served.py::test_two_guarded_updates_on_one_prior_state_cannot_both_commit` (planned, L4): proves hot-path proof: two concurrent guarded updates, exactly one commits.
 - `MEDULLA-FEDERATED-QUERY-R750`: `tests/federated/test_graph_names_and_tls_served.py::test_fragment_and_percent_encoded_graph_names_and_mutual_tls_hold` (planned, L4): proves verify: any absolute IRI names a graph, one connection addresses several, and the native transport secures them.
 - `MEDULLA-FEDERATED-QUERY-R751`: Rollup closes when its children are verified. Root L4 journey `tests/federated/test_discover_rdf_literals_served.py::test_a_node_loaded_from_rdf_is_found_by_its_label` (planned, L4): proves hybrid discovery ranks RDF nodes by their label and description literals (rollup).
-- `MEDULLA-FEDERATED-QUERY-R751.1`: `crates/medulla-h-graph-gateway/src/graph_ops/semantic.rs::tests::label_and_description_literals_feed_the_lexical_score` (planned, L1): proves behavior: the lexical text falls back to the RDF literals.
+- `MEDULLA-FEDERATED-QUERY-R751.1`: `crates/medulla-retrieval/src/candidate_rank.rs::tests::label_and_description_literals_feed_the_lexical_score` (planned, L1): proves behavior: the lexical text falls back to the RDF literals.
 - `MEDULLA-FEDERATED-QUERY-R751.2`: `tests/federated/test_discover_rdf_literals_served.py::test_a_node_loaded_from_rdf_is_found_by_its_label` (planned, L4): proves hot-path proof: an RDF-only node is found by keyword.
 - `MEDULLA-FEDERATED-QUERY-R752`: Rollup closes when its children are verified. Root L4 journey `tests/federated/test_add_triples_datasets_served.py::test_nquads_and_trig_split_into_their_graphs` (planned, L4): proves addTriples accepts N-Quads and TriG (rollup).
 - `MEDULLA-FEDERATED-QUERY-R752.1`: `crates/medulla-h-sparql/src/rdf/triples.rs::tests::quads_group_by_graph_and_one_refusal_writes_nothing` (planned, L1); `tests/test_client_add_triples_formats.py::test_exactly_one_of_four_formats_is_required` (planned, L1): proves behavior: the two new formats parse through the existing parsers.
@@ -1220,10 +1222,22 @@ Each entry names the test the row binds once its code lands; the path is the pos
 - `MEDULLA-FEDERATED-QUERY-R753`: Rollup closes when its children are verified. Root L4 journey `tests/federated/test_shacl_stored_graphs_served.py::test_validation_by_stored_graph_names_matches_inline_validation` (planned, L4): proves shaclValidate validates stored graphs by name (rollup).
 - `MEDULLA-FEDERATED-QUERY-R753.1`: `crates/medulla-h-sparql/src/rdf/validation.rs::tests::stored_and_inline_sources_give_equal_reports_and_bad_combinations_refuse` (planned, L1): proves behavior: stored graphs are exported and validated on the engine.
 - `MEDULLA-FEDERATED-QUERY-R753.2`: `tests/federated/test_shacl_stored_graphs_served.py::test_validation_by_stored_graph_names_matches_inline_validation` (planned, L4): proves hot-path proof: validation by name equals inline validation.
+
+## Document intelligence row proofs
+
+Each row names a planned test at an exact path; the owning change adds it there.
+
+- `MEDULLA-FEDERATED-QUERY-R653.11`: `crates/medulla-plan/src/corpus_retrieval.rs::tests::entity_passages_follow_same_as_and_rank_by_pattern` (planned, L1): proves behavior: entity mode returns the source passages, joining the entity and lexical layers.
+- `MEDULLA-FEDERATED-QUERY-R653.12`: `tests/retrieval/test_corpus_retrieve_served.py::test_entity_question_returns_passages` (planned, L4): proves hot-path proof: one question returns entities and their passages through the wire.
 - `MEDULLA-FEDERATED-QUERY-R754`: `crates/medulla-exec/src/exec/path.rs::tests::shortest_path_is_deterministic_and_bounded` and `tests/query/test_path_served.py::test_path_names_each_hop_and_refuses_over_bound` (planned, L3).
 
 ## Failure modes
 
+The matrix covers the document intelligence rows. A cell names the covering row or gives the reason it does not apply.
+
 | Row | Invalid input | Missing dependency | Concurrency or race | Partial failure | Retry and idempotency | Timeout or limit | Authz boundary | Upgrade, migration, rollback |
 |---|---|---|---|---|---|---|---|---|
+| `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` | n/a: a read writes nothing | n/a: a read writes nothing | n/a: a read writes nothing | `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` |
+| `MEDULLA-FEDERATED-QUERY-R653.12` | `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` | n/a: a read writes nothing | n/a: a read writes nothing | n/a: a read writes nothing | `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` | `MEDULLA-FEDERATED-QUERY-R653.11` |
 | `MEDULLA-FEDERATED-QUERY-R754` | MEDULLA-FEDERATED-QUERY-R754 | n/a: no-prerequisite | n/a: one-snapshot | n/a: all-or-nothing | n/a: read-only | MEDULLA-FEDERATED-QUERY-R754 | n/a: scope-bound | n/a: additive |
+- `MEDULLA-FEDERATED-QUERY-R755`: `crates/medulla-server-served-tests/src/split_tests/node_count_by_source_tests.rs::node_count_by_source_groups_readable_nodes_by_provenance_source` (planned, L3): proves behavior: node counts group by the connector that produced each node. The owning change adds it at this exact path.

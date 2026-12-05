@@ -14,32 +14,36 @@
 @prefix owl:   <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 <https://knuckles-team.github.io/ontology/swarm> a owl:Ontology ;
-    rdfs:label "Swarm topology" ;
-    rdfs:comment "Topology classes, slot roles, stop rules and task-shape admissibility for swarm decisions." ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/swarm/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Swarm topology"@en ;
+    rdfs:comment "Topology classes, slot roles, stop rules and task-shape admissibility for swarm decisions."@en ;
     owl:imports <https://knuckles-team.github.io/ontology/orchestration> .
 
 # --- Properties -------------------------------------------------------------
 
 swarm:admits a owl:ObjectProperty ;
     rdfs:subPropertyOf egowl:admitsTopology ;
-    rdfs:comment "A task shape admits a topology class (and, through subsumption, its subclasses)." .
+    rdfs:comment "A task shape admits a topology class (and, through subsumption, its subclasses)."@en .
 swarm:class a owl:ObjectProperty ;
-    rdfs:comment "The one topology class a template is." .
+    rdfs:comment "The one topology class a template is."@en .
 swarm:hasSlot a owl:ObjectProperty .
 swarm:requiresAgentKind a owl:ObjectProperty ;
     rdfs:domain swarm:Slot ;
     rdfs:range kg:AgentKind ;
-    rdfs:comment "The agent kind a slot accepts." .
+    rdfs:comment "The agent kind a slot accepts."@en .
 swarm:feeds a owl:ObjectProperty ;
     rdfs:domain swarm:Slot ;
     rdfs:range swarm:Slot ;
-    rdfs:comment "The forward data-flow edge between slots. The feeds graph of a template is acyclic." .
+    rdfs:comment "The forward data-flow edge between slots. The feeds graph of a template is acyclic."@en .
 swarm:loopsBackTo a owl:ObjectProperty ;
     rdfs:domain swarm:Slot ;
     rdfs:range swarm:Slot ;
-    rdfs:comment "The only legal back-edge between slots, used by CritiqueLoop, Debate and Council. It is not part of the acyclicity path." .
+    rdfs:comment "The only legal back-edge between slots, used by CritiqueLoop, Debate and Council. It is not part of the acyclicity path."@en .
 swarm:role a owl:ObjectProperty .
 swarm:hasStopRule a owl:ObjectProperty .
 swarm:lease a owl:ObjectProperty .
@@ -55,24 +59,24 @@ swarm:amount a owl:DatatypeProperty ; rdfs:range xsd:nonNegativeInteger .
 swarm:shellCentric a owl:DatatypeProperty ;
     rdfs:domain swarm:TaskShape ;
     rdfs:range xsd:boolean ;
-    rdfs:comment "Whether this task shape primarily requires shell interaction; absence is an unknown fact." .
+    rdfs:comment "Whether this task shape primarily requires shell interaction; absence is an unknown fact."@en .
 swarm:taskTokenUpperBound a owl:DatatypeProperty ;
     rdfs:range xsd:nonNegativeInteger ;
-    rdfs:comment "An enforced upper bound on the complete context tokens of a task class; absence is an unknown fact." .
+    rdfs:comment "An enforced upper bound on the complete context tokens of a task class; absence is an unknown fact."@en .
 swarm:planScaffoldNoGainAblation a owl:DatatypeProperty ;
     rdfs:range xsd:boolean ;
-    rdfs:comment "Whether a cited ablation observed no gain from the plan scaffold for a model profile; absence is an unknown fact." .
+    rdfs:comment "Whether a cited ablation observed no gain from the plan scaffold for a model profile; absence is an unknown fact."@en .
 swarm:planScaffoldNoGainAblationRun a owl:DatatypeProperty ;
     rdfs:range xsd:string ;
-    rdfs:comment "The evaluation id of the run that measured planScaffoldNoGainAblation." .
+    rdfs:comment "The evaluation id of the run that measured planScaffoldNoGainAblation."@en .
 swarm:planScaffoldNoGainAblationRunDigest a owl:DatatypeProperty ;
     rdfs:range xsd:string ;
-    rdfs:comment "The digest of the run record named by planScaffoldNoGainAblationRun." .
+    rdfs:comment "The digest of the run record named by planScaffoldNoGainAblationRun."@en .
 
 # --- Topology classes -------------------------------------------------------
 
 swarm:TopologyTemplate a owl:Class ;
-    rdfs:comment "A published agent-graph template carrying topology facts." .
+    rdfs:comment "A published agent-graph template carrying topology facts."@en .
 swarm:Topology a owl:Class .
 swarm:Single a owl:Class ; rdfs:subClassOf swarm:Topology .
 swarm:Pipeline a owl:Class ; rdfs:subClassOf swarm:Topology .
@@ -120,7 +124,7 @@ swarm:IndependentSubtasks a owl:Class ;
         [ a owl:Restriction ; owl:onProperty swarm:admits ; owl:someValuesFrom swarm:FanOutJoin ] .
 
 swarm:SequentialDependency a owl:Class ;
-    rdfs:comment "A dependent span: admits a pipeline, never a fan-out." ;
+    rdfs:comment "A dependent span: admits a pipeline, never a fan-out."@en ;
     rdfs:subClassOf swarm:TaskShape ,
         [ a owl:Restriction ; owl:onProperty swarm:admits ; owl:someValuesFrom swarm:Pipeline ] .
 
@@ -129,7 +133,7 @@ swarm:NeedsNegotiation a owl:Class ;
         [ a owl:Restriction ; owl:onProperty swarm:admits ; owl:someValuesFrom swarm:PeerTeam ] .
 
 swarm:NeedsIndependentCheck a owl:Class ;
-    rdfs:comment "Every admitted topology must carry a verifier slot (enforced as the `verify` row)." ;
+    rdfs:comment "Every admitted topology must carry a verifier slot (enforced as the `verify` row)."@en ;
     rdfs:subClassOf swarm:TaskShape , egowl:NeedsIndependentCheck ,
         [ a owl:Restriction ; owl:onProperty swarm:admits ; owl:someValuesFrom swarm:CritiqueLoop ] .
 

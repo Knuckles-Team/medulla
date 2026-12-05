@@ -1,7 +1,7 @@
 macro_rules! __eg_method_chunk_11 {
     (@acc [$($variants:tt)*]) => {
-        __eg_method_finish!(@acc [
-$($variants)*
+        __eg_method_step! {
+        next = __eg_method_finish, mirror = MethodSchemaChunk11, acc = [$($variants)*], own = [
 
     /// Assistant profiles and document sets: save with a compare-and-set on
     /// the stored revision, share by role, read back what the caller may read
@@ -284,7 +284,7 @@ $($variants)*
     /// is absent. Reads only, through the caller's graph view; a foreign tenant reads as
     /// absent.
     RunTraceExport {
-        request: Box<medulla_types::run_trace_export::RunTraceExportV1>,
+        request: Box<medulla_types::run_trace_export::RunTraceExportRequest>,
     },
 
     // ── Run metrics (MEDULLA-ORCH-VOCAB-R820.1) ────────────────────────────
@@ -295,6 +295,11 @@ $($variants)*
     RunMetrics {
         request: Box<medulla_types_contract::run_metrics::RunMetricsRequest>,
     },
+
+    /// The engine's own usage query limit: the p95 of one `RunMetrics` query, the run-trace
+    /// set it was measured under, and the workload and boundary of the measurement
+    /// (MEDULLA-ORCH-VOCAB-R820.3). Takes nothing, names no tenant, reads engine configuration.
+    UsageLiveLimits,
 
     // ── Node body (MEDULLA-INGEST-WORKER-R003.21) ───────────────────────────
     /// The stored body text of one node of the request graph at the revision the caller read,
@@ -857,6 +862,31 @@ $($variants)*
     OntologySlice {
         request: Box<medulla_ingestion_types::ingestion_wire::OntologySliceRequest>,
     },
+    /// MEDULLA-INGEST-WORKER-R002.11: a deterministic stratified sample of the text units of a
+    /// document scope, stored as one `ontology_sample:<id>` node. Scope `source:read`. Refusals:
+    /// `INVALID_ARGUMENT`, `SAMPLE_SCOPE_EMPTY`.
+    OntologySample {
+        request: Box<medulla_ingestion_types::ontology_sample::OntologySampleRequest>,
+    },
+    /// MEDULLA-INGEST-WORKER-R002.12: a typed revision of a held proposal, stored as a new
+    /// proposal that revises the base and is judged like an induced one. Scope
+    /// `ontology:propose`. Refusals: `INVALID_ARGUMENT`, `PROPOSAL_UNKNOWN`,
+    /// `PROPOSAL_EDIT_INVALID`.
+    ProposalRevise {
+        request: Box<medulla_ingestion_types::ontology_proposal::ProposalRevision>,
+    },
+    /// MEDULLA-INGEST-WORKER-R002.13: competency questions run over the sample extraction of a
+    /// proposal in its staging graph. Scope `source:read`. Refusals: `INVALID_ARGUMENT`,
+    /// `PROPOSAL_UNKNOWN`, `SAMPLE_UNKNOWN`, `CQ_QUERY_INVALID`.
+    CompetencyCheck {
+        request: Box<medulla_ingestion_types::competency_check::CompetencyCheckRequest>,
+    },
+    /// MEDULLA-INGEST-WORKER-R921.7: why one fact holds: asserted, entailed or a same-as link,
+    /// its confidence, its proof and the source spans at its leaves. Scope `kg:read`. Refusals:
+    /// `INVALID_ARGUMENT`, `FACT_NOT_FOUND`.
+    ExplainFact {
+        request: Box<medulla_query_types::fact_explanation::ExplainFactRequest>,
+    },
     /// MEDULLA-INGEST-WORKER-R003.17.1: read the stored evidence of one quarantined batch. Needs
     /// the stored policy action `source:quarantine:read`, held exactly, whatever the caller's
     /// tenant membership.
@@ -1138,12 +1168,30 @@ $($variants)*
     BookmarkSemanticSearch {
         request: Box<medulla_types_contract::bookmark_query::BookmarkSemanticSearchRequest>,
     },
+    /// The stored explanation of one code symbol at one repository revision
+    /// (MEDULLA-MEDIA-VOCAB-R001.103). A read of `CodeExplanation` records; nothing is committed.
+    CodeExplanationRead {
+        request: Box<medulla_types::code_explanation::CodeExplanationReadRequest>,
+    },
+    /// One page of the execution notes of a stored explanation, ascending by sequence
+    /// (MEDULLA-MEDIA-VOCAB-R001.103).
+    CodeExplanationNotes {
+        request: Box<medulla_types::code_explanation::CodeExplanationNotesRequest>,
+    },
+    /// The latest stored skill sequence of each named executor (MEDULLA-MEDIA-VOCAB-R001.104).
+    DesignSkillSequenceRead {
+        request: Box<medulla_types::design_read::DesignSkillSequenceReadRequest>,
+    },
+    /// One stored design artifact by reference (MEDULLA-MEDIA-VOCAB-R001.104).
+    DesignArtifactRead {
+        request: Box<medulla_types::design_read::DesignArtifactReadRequest>,
+    },
     /// The authorized relations among bookmark nodes, read at one pinned graph snapshot
     /// (MEDULLA-MEDIA-VOCAB-R001.102.3). A read; nothing is committed.
     BookmarkRelations {
         request: Box<medulla_types_contract::bookmark_query::BookmarkRelationsRequest>,
     },
-        ]);
+        ] }
     };
 }
 

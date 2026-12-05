@@ -1,7 +1,7 @@
 macro_rules! __eg_method_chunk_3 {
     (@acc [$($variants:tt)*]) => {
-        __eg_method_chunk_4!(@acc [
-$($variants)*
+        __eg_method_step! {
+        next = __eg_method_chunk_4, mirror = MethodSchemaChunk3, acc = [$($variants)*], own = [
 
 
     // ── Cluster topology discovery (CONCEPT:MEDULLA-KG.sharding.cluster-topology, ADR-1 / W1.1) ──────
@@ -292,6 +292,11 @@ $($variants)*
     ApplyMutation {
         event_type: String,
         query: String,
+        /// Opt-in replay key of a served SPARQL update (MEDULLA-CONTRACT-R072.1). Scoped to the
+        /// verified tenant and principal; absent, the request has no replay identity and the
+        /// envelope idempotency key is not used.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        idempotency_key: Option<String>,
     },
 
     /// VF2 subgraph isomorphism match of `pattern_graph_name` against this graph
@@ -651,7 +656,7 @@ $($variants)*
         n_simulations: usize,
         confidence: f64,
     },
-        ]);
+        ] }
     };
 }
 

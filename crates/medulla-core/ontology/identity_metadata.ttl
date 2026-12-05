@@ -14,89 +14,93 @@
 @prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 <https://knuckles-team.github.io/ontology/identity-metadata> a owl:Ontology ;
-    rdfs:label "Identity metadata" ;
-    rdfs:comment "Typed principal metadata: preferences, client metadata and interaction networks." .
+    owl:versionIRI <https://knuckles-team.github.io/ontology/identity-metadata/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Identity metadata"@en ;
+    rdfs:comment "Typed principal metadata: preferences, client metadata and interaction networks."@en .
 
 # --- Classes ----------------------------------------------------------------
 
 idm:ScopedPreference a owl:Class ;
     rdfs:subClassOf kg:DomainEntity ;
-    rdfs:comment "One principal-owned preference (key, value) shared at an explicit scope." .
+    rdfs:comment "One principal-owned preference (key, value) shared at an explicit scope."@en .
 idm:ClientMetadata a owl:Class ;
     rdfs:subClassOf kg:DomainEntity ;
-    rdfs:comment "One client of a principal: its id, kind, version and capabilities." .
+    rdfs:comment "One client of a principal: its id, kind, version and capabilities."@en .
 idm:InteractionNetwork a owl:Class ;
     rdfs:subClassOf kg:DomainEntity ;
-    rdfs:comment "One weighted relation from a subject principal to a peer principal." .
+    rdfs:comment "One weighted relation from a subject principal to a peer principal."@en .
 
 # --- Record facts -----------------------------------------------------------
 
 idm:key a owl:DatatypeProperty ;
     rdfs:domain idm:ScopedPreference ; rdfs:range xsd:string ;
-    rdfs:comment "Preference key, at most 64 characters." .
+    rdfs:comment "Preference key, at most 64 characters."@en .
 idm:value a owl:DatatypeProperty ;
     rdfs:domain idm:ScopedPreference ; rdfs:range xsd:string ;
-    rdfs:comment "Preference value, at most 1,024 characters." .
+    rdfs:comment "Preference value, at most 1,024 characters."@en .
 idm:share a owl:DatatypeProperty ;
     rdfs:domain idm:ScopedPreference ; rdfs:range xsd:string ;
-    rdfs:comment "Share scope: private, placement or tenant." .
+    rdfs:comment "Share scope: private, placement or tenant."@en .
 idm:client_id a owl:DatatypeProperty ;
     rdfs:domain idm:ClientMetadata ; rdfs:range xsd:string ;
-    rdfs:comment "Client id, at most 128 characters." .
+    rdfs:comment "Client id, at most 128 characters."@en .
 idm:kind a owl:DatatypeProperty ;
     rdfs:domain idm:ClientMetadata ; rdfs:range xsd:string ;
-    rdfs:comment "Client kind: cli, web, mobile or service." .
+    rdfs:comment "Client kind: cli, web, mobile or service."@en .
 idm:version a owl:DatatypeProperty ;
     rdfs:domain idm:ClientMetadata ; rdfs:range xsd:string ;
-    rdfs:comment "Client version, at most 64 characters." .
+    rdfs:comment "Client version, at most 64 characters."@en .
 idm:capabilities a owl:DatatypeProperty ;
     rdfs:domain idm:ClientMetadata ; rdfs:range xsd:string ;
-    rdfs:comment "Client capabilities, at most 32 entries." .
+    rdfs:comment "Client capabilities, at most 32 entries."@en .
 idm:subject a owl:DatatypeProperty ;
     rdfs:domain idm:InteractionNetwork ; rdfs:range xsd:string ;
-    rdfs:comment "Canonical principal id the relation starts from." .
+    rdfs:comment "Canonical principal id the relation starts from."@en .
 idm:peer a owl:DatatypeProperty ;
     rdfs:domain idm:InteractionNetwork ; rdfs:range xsd:string ;
-    rdfs:comment "Canonical principal id the relation points to." .
+    rdfs:comment "Canonical principal id the relation points to."@en .
 idm:relation a owl:DatatypeProperty ;
     rdfs:domain idm:InteractionNetwork ; rdfs:range xsd:string ;
-    rdfs:comment "Relation: collaborates, delegates or follows." .
+    rdfs:comment "Relation: collaborates, delegates or follows."@en .
 idm:weight_milli a owl:DatatypeProperty ;
     rdfs:domain idm:InteractionNetwork ; rdfs:range xsd:nonNegativeInteger ;
-    rdfs:comment "Relation weight in thousandths, 0 to 1,000." .
+    rdfs:comment "Relation weight in thousandths, 0 to 1,000."@en .
 
 # --- Versioning and provenance (every record) -------------------------------
 
 idm:schema_version a owl:DatatypeProperty ; rdfs:range xsd:nonNegativeInteger ;
-    rdfs:comment "Schema version of the record body." .
+    rdfs:comment "Schema version of the record body."@en .
 idm:revision a owl:DatatypeProperty ; rdfs:range xsd:nonNegativeInteger ;
-    rdfs:comment "Revision number of this node; a change writes a new revision." .
+    rdfs:comment "Revision number of this node; a change writes a new revision."@en .
 idm:supersedes a owl:ObjectProperty ;
-    rdfs:comment "Links a revision to the revision it replaces." .
+    rdfs:comment "Links a revision to the revision it replaces."@en .
 idm:source_digest a owl:DatatypeProperty ; rdfs:range xsd:string ;
-    rdfs:comment "SHA-256 of the imported source, 64 lowercase hex characters." .
+    rdfs:comment "SHA-256 of the imported source, 64 lowercase hex characters."@en .
 idm:mapping_version a owl:DatatypeProperty ; rdfs:range xsd:string ;
-    rdfs:comment "Version of the client mapping that produced the record." .
+    rdfs:comment "Version of the client mapping that produced the record."@en .
 idm:actor a owl:DatatypeProperty ; rdfs:range xsd:string ;
-    rdfs:comment "Verified principal that wrote the record." .
+    rdfs:comment "Verified principal that wrote the record."@en .
 idm:schema_digest a owl:DatatypeProperty ; rdfs:range xsd:string ;
-    rdfs:comment "Digest of the identity_metadata schema the record was admitted under." .
+    rdfs:comment "Digest of the identity_metadata schema the record was admitted under."@en .
 idm:parent_revision a owl:DatatypeProperty ; rdfs:range xsd:nonNegativeInteger ;
-    rdfs:comment "Revision this one was derived from; zero for a first revision." .
+    rdfs:comment "Revision this one was derived from; zero for a first revision."@en .
 
 # --- Interaction edges ------------------------------------------------------
 
 idm:collaborates a owl:ObjectProperty ;
     skos:closeMatch foaf:knows ;
     rdfs:domain idm:InteractionNetwork ;
-    rdfs:comment "Typed edge subject -[collaborates]-> peer." .
+    rdfs:comment "Typed edge subject -[collaborates]-> peer."@en .
 idm:delegates a owl:ObjectProperty ;
     skos:closeMatch foaf:knows ;
     rdfs:domain idm:InteractionNetwork ;
-    rdfs:comment "Typed edge subject -[delegates]-> peer." .
+    rdfs:comment "Typed edge subject -[delegates]-> peer."@en .
 idm:follows a owl:ObjectProperty ;
     skos:closeMatch foaf:knows ;
     rdfs:domain idm:InteractionNetwork ;
-    rdfs:comment "Typed edge subject -[follows]-> peer." .
+    rdfs:comment "Typed edge subject -[follows]-> peer."@en .

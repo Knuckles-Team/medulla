@@ -116,9 +116,12 @@ pub async fn route_consensus_before_gateway(
                 .await
             }
             #[cfg(feature = "sparql-http")]
-            Method::ApplyMutation { event_type, query }
-                if event_type
-                    == medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT =>
+            Method::ApplyMutation {
+                event_type,
+                query,
+                idempotency_key,
+            } if event_type
+                == medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT =>
             {
                 coordinated_sparql_http_update(
                     state,
@@ -127,14 +130,16 @@ pub async fn route_consensus_before_gateway(
                     verified_context,
                     &req.graph,
                     query,
+                    idempotency_key.as_deref(),
                 )
                 .await
             }
             #[cfg(feature = "sparql-http")]
-            Method::ApplyMutation { event_type, query }
-                if event_type
-                    == medulla_server_api::api::dispatch_support::RDF_GRAPH_WRITE_EVENT =>
-            {
+            Method::ApplyMutation {
+                event_type,
+                query,
+                idempotency_key,
+            } if event_type == medulla_server_api::api::dispatch_support::RDF_GRAPH_WRITE_EVENT => {
                 coordinated_rdf_graph_write(
                     state,
                     req.id,
@@ -142,6 +147,7 @@ pub async fn route_consensus_before_gateway(
                     verified_context,
                     &req.graph,
                     query,
+                    idempotency_key.as_deref(),
                 )
                 .await
             }

@@ -275,13 +275,21 @@ async fn sync_applies_inbound_and_writes_state_once() {
     let node = &nodes["archimate:id-model:id-new"];
     assert_eq!(node["name"], json!("Ledger"));
     assert_eq!(node["archimateElementType"], json!("ApplicationComponent"));
+    // The three records seen equal on both sides record their base once, beside the applied one.
     let states = h.nodes_of(SYNC_STATE_CLASS).await;
-    assert_eq!(states.len(), 1);
-    assert_eq!(states[0]["syncRecordKey"], json!("id-new"));
-    assert_eq!(states[0]["syncConnection"], json!(CONNECTION));
-    assert_eq!(states[0]["syncClass"], json!(APP));
+    assert_eq!(states.len(), 4);
+    let state_of = |states: &[serde_json::Map<String, Value>], key: &str| {
+        states
+            .iter()
+            .find(|state| state["syncRecordKey"] == json!(key))
+            .cloned()
+            .unwrap_or_else(|| panic!("no sync state for {key}"))
+    };
+    let applied = state_of(&states, "id-new");
+    assert_eq!(applied["syncConnection"], json!(CONNECTION));
+    assert_eq!(applied["syncClass"], json!(APP));
     assert_eq!(
-        states[0]["baseDigest"],
+        applied["baseDigest"],
         json!(adapter().record_digest(&new_record)),
         "an applied record's base is the source digest it took"
     );
@@ -298,7 +306,7 @@ async fn sync_applies_inbound_and_writes_state_once() {
         version,
         "an unchanged sync commits nothing"
     );
-    assert_eq!(h.nodes_of(SYNC_STATE_CLASS).await.len(), 1);
+    assert_eq!(h.nodes_of(SYNC_STATE_CLASS).await.len(), 4);
 
     // The source renames the record: it is applied, and the state is updated in
     // place by the same batch.
@@ -317,10 +325,13 @@ async fn sync_applies_inbound_and_writes_state_once() {
     let states = h.nodes_of(SYNC_STATE_CLASS).await;
     assert_eq!(
         states.len(),
-        1,
+        4,
         "the state node is keyed by connection, class and key"
     );
-    assert_eq!(states[0]["baseDigest"], json!(edited_digest));
+    assert_eq!(
+        state_of(&states, "id-new")["baseDigest"],
+        json!(edited_digest)
+    );
 }
 
 // spec: MEDULLA-SRC-AUTH-R012.7
@@ -464,7 +475,7 @@ async fn two_way_sync_applies_proposes_and_records_conflicts() {
 
     // Sync 1 writes the base of the three records.
     let first = h.sync(APP, &base).await;
-    assert_eq!(first.unchanged, 3);
+    assert_eq!(first.unchanged, 3, "{first:?}");
     assert_eq!(h.nodes_of(SYNC_STATE_CLASS).await.len(), 3);
 
     // The source renames `id-proc`; the graph renames `id-app`; both sides rename `id-cap`.

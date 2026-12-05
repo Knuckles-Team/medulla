@@ -91,7 +91,7 @@ async fn read_rows(
         .call(
             &format!("r722-pack-source:{tag}:open"),
             Method::ForeignReadOpen {
-                request: ForeignReadOpenRequest {
+                request: Box::new(ForeignReadOpenRequest {
                     schema_version: FOREIGN_READ_SCHEMA_VERSION,
                     submission: None,
                     source_name: source_name.to_string(),
@@ -105,7 +105,7 @@ async fn read_rows(
                         chunk_bytes: 512,
                         deadline_ms: 10_000,
                     },
-                },
+                }),
             },
         )
         .await;

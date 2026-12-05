@@ -26,6 +26,7 @@ pub mod digest;
 pub mod ids;
 pub mod index;
 pub mod ops;
+pub mod page;
 pub mod rapid_r075;
 pub mod record;
 pub mod result;
@@ -36,14 +37,10 @@ pub mod source;
 pub use source::{PackSourceApproval, PackSourceKind, PackSourceRegistration};
 
 /// Format identity (RF-ADR-006) of [`index::ConnectorPackIndex`].
-pub const CONNECTOR_PACK_SCHEMA_VERSION: u16 = 2;
+pub const CONNECTOR_PACK_SCHEMA_VERSION: u16 = 3;
 /// Format identity of [`record::PackImportRecord`].
-pub const PACK_IMPORT_RECORD_SCHEMA_VERSION: u16 = 2;
+pub const PACK_IMPORT_RECORD_SCHEMA_VERSION: u16 = 3;
 
-/// Most entries one pack may carry. One MCP tool per API operation puts the
-/// largest fleet packs at about 1.6k entries (arr 1125, ciso-assistant 1569,
-/// atlassian 1614); 8192 leaves room for growth.
-pub const MAX_PACK_ENTRIES: usize = 8192;
 /// Most outgoing references one entry may declare.
 pub const MAX_PACK_REFERENCES: usize = 64;
 /// Most IRIs one annotation list may carry.
@@ -131,6 +128,7 @@ pub use ids::{
     connector_instance_iri, escape_pack_name, pack_component_id, seed_receipt_iri,
     seed_revision_iri, validate_connector, PACK_COMPONENT_ID_PREFIX,
 };
+pub use index::{chunked_section_digest, PackChunk, SECTION_CHUNKS_DIGEST_DOMAIN};
 pub use index::{
     ConnectorPackIndex, McpCatalogSnapshotBinding, PackArchiveRef, PackEntry, PackEntryKind,
     PackProducer, PackRef, PackSection,
@@ -141,6 +139,10 @@ pub use ops::{
     ConnectorPackRetireRequest, ConnectorPackRevokeEvidenceRequest,
     ConnectorPackSourceApprovalRequest, ConnectorPackStatusRequest, ConnectorPackUnbindRequest,
     PackHeadRef,
+};
+pub use page::{
+    count_pages, first_page_predecessor, flatten_pages, paginate, verify_pages, PackEntryPage,
+    PackEntryRecordPage, PackPage, PackRetiredPage, PackUriPage, MAX_PACK_PAGE_ENTRIES,
 };
 pub use record::{
     PackArchiveFacts, PackDisposition, PackEntryRecord, PackImportRecord, PackServerRecord,

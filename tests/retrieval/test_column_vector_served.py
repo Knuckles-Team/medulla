@@ -95,12 +95,24 @@ def test_bind_text_refuse_integer(clean_graph):
             verified_context=request_context(),
         )
         try:
+            bound = await _admit(client, table, "body")
+            assert bound is not None
             with pytest.raises(EngineResponseError) as integer:
                 await _admit(client, table, "qty")
             assert "COLUMN_TYPE_UNSUPPORTED" in str(integer.value)
             with pytest.raises(EngineResponseError) as absent:
                 await _admit(client, table, "missing")
             assert "COLUMN_UNKNOWN" in str(absent.value)
+            await client._send(
+                "SemanticIndex",
+                {
+                    "op": "drop_binding",
+                    "tenant_id": "placeholder",
+                    "binding_id": f"binding:{table}.body",
+                    "expected_generation": 1,
+                    "idempotency_key": uuid.uuid4().hex,
+                },
+            )
         finally:
             await client.close()
 

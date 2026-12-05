@@ -495,13 +495,23 @@ pub fn open_persistence(
     open_configured_object_store();
     info!("Persistence: authoritative redb (queue {})", queue);
     #[cfg_attr(not(feature = "object-store"), allow(unused_mut))]
-    let mut backend = medulla_persistence::redb_backend::RedbBackend::open(dir.to_string(), queue)
-        .unwrap_or_else(|error| {
-            exit_with(
-                format_args!("failed to open durable graph store: {error}"),
-                1,
-            )
-        });
+    let cache_bytes =
+        usize::try_from(medulla_server_api::knob_config::knobs().store_redb_cache_bytes)
+            .unwrap_or(usize::MAX);
+    let store_options = medulla_storage::StoreOpenOptions::default()
+        .with_cache_bytes(cache_bytes)
+        .unwrap_or_else(|error| exit_with(format_args!("store.redb_cache_bytes: {error}"), 1));
+    let mut backend = medulla_persistence::redb_backend::RedbBackend::open_with_store_options(
+        dir.to_string(),
+        queue,
+        store_options,
+    )
+    .unwrap_or_else(|error| {
+        exit_with(
+            format_args!("failed to open durable graph store: {error}"),
+            1,
+        )
+    });
     #[cfg(feature = "object-store")]
     attach_configured_object_store(&mut backend);
     Some(Arc::new(backend))
@@ -825,7 +835,9 @@ pub fn open_isolation_layer(
                 roles: Vec::new(),
             })
             .unwrap_or_else(|error| exit_with(error, 1));
-        info!("Explicit anonymous local-owner authority ACTIVE; no authentication credentials accepted");
+        info!(
+            "Explicit anonymous local-owner authority ACTIVE; no authentication credentials accepted"
+        );
         return isolation;
     }
     if let Err(error) = crate::validate_verified_request_context_startup(server, auth_secret) {
@@ -943,6 +955,9 @@ async fn spawn_post_bind_workers(state: SharedState) {
     crate::delivery_recovery::spawn(state.clone());
     #[cfg(all(feature = "redb", feature = "object-store"))]
     spawn_archiver(state.clone());
+    // MEDULLA-IDENTITY-R023.16: the drain of the observer feed into the tenant observer log.
+    #[cfg(feature = "redb")]
+    crate::observer_drain::spawn(state.clone());
     #[cfg(all(feature = "decide", feature = "redb"))]
     medulla_h_decide::decide::capability_feed::spawn(state);
     #[cfg(not(all(feature = "decide", feature = "redb")))]

@@ -196,6 +196,7 @@ fn pack_effects(
         method: Method::ApplyMutation {
             event_type: "connector_pack_import".to_string(),
             query: plan.record.pack_digest.to_hex(),
+            idempotency_key: None,
         },
     });
     renumber(&mut operations)?;
@@ -265,7 +266,7 @@ fn import_receipt(
     staged: &PackWriteStaged,
 ) -> Result<PackImportReceipt, String> {
     let mut counts = PackDispositionCounts::default();
-    for entry in plan.record.entries.iter() {
+    for entry in plan.record.all_entries() {
         match entry.disposition {
             PackDisposition::Published => counts.published += 1,
             PackDisposition::Revised => counts.revised += 1,
@@ -469,8 +470,7 @@ fn issue_conformance_evidence(
 ) -> medulla_catalog_types::connector_pack::conformance_evidence::ConformanceEvidence {
     let tool_fingerprints = plan
         .record
-        .entries
-        .iter()
+        .all_entries()
         .filter(|entry| {
             entry.kind == medulla_catalog_types::connector_pack::PackEntryKind::Tool
                 && entry.disposition

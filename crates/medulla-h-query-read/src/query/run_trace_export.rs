@@ -15,10 +15,10 @@ use super::*;
 use medulla_protocol_types::result_contract::coordination::RunTraceExport;
 use medulla_types_contract::contract::Digest256;
 use medulla_types::run_trace_export::{
-    RedactionProfile, RunTraceExportPageV1, RunTraceExportV1, RunTraceRecord, RunTraceRecordKind,
-    CHILD_EDGES, EDGE_HAS_CHILD_RUN, EDGE_HAS_SPAN, EDGE_HAS_TOOL_CALL, EXPORT_CHILD_MISSING,
-    EXPORT_CURSOR_STALE, EXPORT_SPAN_DUPLICATE, RUN_TRACE_EXPORT_SCHEMA_VERSION,
-    RUN_TRACE_NOT_FOUND,
+    RedactionProfile, RunTraceExportPage, RunTraceExportRequest, RunTraceRecord,
+    RunTraceRecordKind, CHILD_EDGES, EDGE_HAS_CHILD_RUN, EDGE_HAS_SPAN, EDGE_HAS_TOOL_CALL,
+    EXPORT_CHILD_MISSING, EXPORT_CURSOR_STALE, EXPORT_SPAN_DUPLICATE,
+    RUN_TRACE_EXPORT_SCHEMA_VERSION, RUN_TRACE_NOT_FOUND,
 };
 
 type Props = serde_json::Map<String, serde_json::Value>;
@@ -230,9 +230,9 @@ fn snapshot_digest(refs: &[&str]) -> String {
 pub fn export_page(
     core: &GraphCore,
     caller: &str,
-    request: &RunTraceExportV1,
+    request: &RunTraceExportRequest,
     page_size_max: u64,
-) -> Result<RunTraceExportPageV1, String> {
+) -> Result<RunTraceExportPage, String> {
     if request.schema_version != RUN_TRACE_EXPORT_SCHEMA_VERSION {
         return Err(invalid(format!(
             "schema_version {} is not {RUN_TRACE_EXPORT_SCHEMA_VERSION}",
@@ -331,7 +331,7 @@ pub fn export_page(
         .cloned()
         .collect();
     let complete = missing_children.is_empty();
-    Ok(RunTraceExportPageV1 {
+    Ok(RunTraceExportPage {
         schema_version: RUN_TRACE_EXPORT_SCHEMA_VERSION,
         root_run_id: request.root_run_id.clone(),
         source_revision: revision,
@@ -346,7 +346,10 @@ pub fn export_page(
 }
 
 /// Serve one `RunTraceExport` request over the caller's projection of the request graph.
-pub fn handle_run_trace_export(ctx: &QueryHandlerCtx<'_>, request: RunTraceExportV1) -> Response {
+pub fn handle_run_trace_export(
+    ctx: &QueryHandlerCtx<'_>,
+    request: RunTraceExportRequest,
+) -> Response {
     let Some(authority) = ctx
         .read_authority
         .filter(|authority| authority.carrier().is_some())
@@ -432,7 +435,7 @@ mod tests {
         core
     }
 
-    fn ask() -> RunTraceExportV1 {
+    fn ask() -> RunTraceExportRequest {
         serde_json::from_str(r#"{"root_run_id":"run:parent"}"#).unwrap()
     }
 

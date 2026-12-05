@@ -40,6 +40,10 @@ pub struct SparqlUpdateReport {
     /// commits through its graph's own batch.
     #[serde(default)]
     pub batch_id: String,
+    /// `true` when this answer is the first report of an earlier request that carried the same
+    /// idempotency key (MEDULLA-CONTRACT-R072.1). Omitted when `false`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub replayed: bool,
 }
 
 /// The per-kind operation counts of one applied `BatchUpdate`.

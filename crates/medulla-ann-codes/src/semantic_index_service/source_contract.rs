@@ -33,9 +33,13 @@ pub(super) fn validate_source_dirty_record(
                 .to_string(),
         });
     }
-    if record.identity.tenant().as_str() != binding.tenant_id
-        || !dirty_scope_matches_selector(binding, record.identity.scope())
-    {
+    // A graph commit's outbox identity carries the graph shard's reserved scope tenant, not the
+    // caller's: the graph name in the scope is what ties the wakeup to the binding's selector.
+    let tenant_matches = matches!(
+        record.identity.scope(),
+        medulla_mutation_types::mutation_scope::MutationScope::Graph { .. }
+    ) || record.identity.tenant().as_str() == binding.tenant_id;
+    if !tenant_matches || !dirty_scope_matches_selector(binding, record.identity.scope()) {
         return Err(SemanticIndexError::SourceManifestMismatch);
     }
     let wakeup = SemanticSourceDirtyIntent::from_canonical_cbor(&record.intent.payload)?;

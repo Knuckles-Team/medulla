@@ -3,121 +3,125 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 # Business operations pack (MEDULLA-BUSINESS-OPS-R001). It adds only the terms that no
 # existing pack owns. Every class rolls up to a core-foundation class. Amounts are
 # integers in minor units with a currency code; no term here names a product.
 
 <https://knuckles-team.github.io/ontology/business_ops> a owl:Ontology ;
-    rdfs:label "Business Operations" ;
-    rdfs:comment "Business profile, governance, order, payment, procurement, stock, compliance, tax, approval and deploy vocabulary for running a small business. Reuses the core, commercial and supply-chain classes; redeclares none." ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/business_ops/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Business Operations"@en ;
+    rdfs:comment "Business profile, governance, order, payment, procurement, stock, compliance, tax, approval and deploy vocabulary for running a small business. Reuses the core, commercial and supply-chain classes; redeclares none."@en ;
     owl:imports <https://knuckles-team.github.io/ontology/commercial>, <https://knuckles-team.github.io/ontology/supply_chain> .
 
 # spec: MEDULLA-BUSINESS-OPS-R001.1
 :BusinessProfile a owl:Class ;
-    rdfs:label "Business Profile" ;
-    rdfs:comment "The legal entity an operating business runs as, with its brands, role assignments and approval matrix." ;
+    rdfs:label "Business Profile"@en ;
+    rdfs:comment "The legal entity an operating business runs as, with its brands, role assignments and approval matrix."@en ;
     rdfs:subClassOf :LegalEntity .
 
 :Brand a owl:Class ;
-    rdfs:label "Brand" ;
-    rdfs:comment "A trading name a business profile sells under." ;
+    rdfs:label "Brand"@en ;
+    rdfs:comment "A trading name a business profile sells under."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :RoleAssignment a owl:Class ;
-    rdfs:label "Role Assignment" ;
-    rdfs:comment "One person holding one role within a scope for a valid interval." ;
+    rdfs:label "Role Assignment"@en ;
+    rdfs:comment "One person holding one role within a scope for a valid interval."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :ApprovalRule a owl:Class ;
-    rdfs:label "Approval Rule" ;
-    rdfs:comment "Who must approve one action kind up to an amount ceiling, and how many approvers are required. The set of approval rules of one profile is its approval matrix." ;
+    rdfs:label "Approval Rule"@en ;
+    rdfs:comment "Who must approve one action kind up to an amount ceiling, and how many approvers are required. The set of approval rules of one profile is its approval matrix."@en ;
     rdfs:subClassOf :GovernanceRule .
 
 :ClaimPolicy a owl:Class ;
-    rdfs:label "Claim Policy" ;
-    rdfs:comment "The approved and forbidden phrases that govern public claim text." ;
+    rdfs:label "Claim Policy"@en ;
+    rdfs:comment "The approved and forbidden phrases that govern public claim text."@en ;
     rdfs:subClassOf :Policy .
 
 :ApprovedPhrase a owl:Class ;
-    rdfs:label "Approved Phrase" ;
-    rdfs:comment "A phrase a claim policy permits." ;
+    rdfs:label "Approved Phrase"@en ;
+    rdfs:comment "A phrase a claim policy permits."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :ForbiddenPhrase a owl:Class ;
-    rdfs:label "Forbidden Phrase" ;
-    rdfs:comment "A phrase a claim policy forbids." ;
+    rdfs:label "Forbidden Phrase"@en ;
+    rdfs:comment "A phrase a claim policy forbids."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :brandOfProfile a owl:ObjectProperty ;
-    rdfs:label "brand of profile" ;
-    rdfs:comment "Links a brand to the business profile that owns it." ;
+    rdfs:label "brand of profile"@en ;
+    rdfs:comment "Links a brand to the business profile that owns it."@en ;
     rdfs:domain :Brand ;
     rdfs:range :BusinessProfile .
 
 :assigneePerson a owl:ObjectProperty ;
-    rdfs:label "assignee person" ;
-    rdfs:comment "The person a role assignment gives the role to." ;
+    rdfs:label "assignee person"@en ;
+    rdfs:comment "The person a role assignment gives the role to."@en ;
     rdfs:domain :RoleAssignment ;
     rdfs:range :Person .
 
 :assignedRole a owl:ObjectProperty ;
-    rdfs:label "assigned role" ;
-    rdfs:comment "The role a role assignment grants." ;
+    rdfs:label "assigned role"@en ;
+    rdfs:comment "The role a role assignment grants."@en ;
     rdfs:domain :RoleAssignment ;
     rdfs:range :Role .
 
 :roleScope a owl:DatatypeProperty ;
-    rdfs:label "role scope" ;
-    rdfs:comment "The scope (a brand, a profile or a system) in which the assigned role holds." ;
+    rdfs:label "role scope"@en ;
+    rdfs:comment "The scope (a brand, a profile or a system) in which the assigned role holds."@en ;
     rdfs:domain :RoleAssignment ;
     rdfs:range xsd:string .
 
 :assignmentValidFrom a owl:DatatypeProperty ;
-    rdfs:label "assignment valid from" ;
-    rdfs:comment "The first day a role assignment holds." ;
+    rdfs:label "assignment valid from"@en ;
+    rdfs:comment "The first day a role assignment holds."@en ;
     rdfs:domain :RoleAssignment ;
     rdfs:range xsd:date .
 
 :assignmentValidUntil a owl:DatatypeProperty ;
-    rdfs:label "assignment valid until" ;
-    rdfs:comment "The last day a role assignment holds; absent means still current." ;
+    rdfs:label "assignment valid until"@en ;
+    rdfs:comment "The last day a role assignment holds; absent means still current."@en ;
     rdfs:domain :RoleAssignment ;
     rdfs:range xsd:date .
 
 :approvalRuleOfProfile a owl:ObjectProperty ;
-    rdfs:label "approval rule of profile" ;
-    rdfs:comment "Links an approval rule to the business profile whose approval matrix it belongs to." ;
+    rdfs:label "approval rule of profile"@en ;
+    rdfs:comment "Links an approval rule to the business profile whose approval matrix it belongs to."@en ;
     rdfs:domain :ApprovalRule ;
     rdfs:range :BusinessProfile .
 
 :approvalActionKind a owl:DatatypeProperty ;
-    rdfs:label "approval action kind" ;
-    rdfs:comment "The kind of action the approval rule governs, such as refund or purchase." ;
+    rdfs:label "approval action kind"@en ;
+    rdfs:comment "The kind of action the approval rule governs, such as refund or purchase."@en ;
     rdfs:domain :ApprovalRule ;
     rdfs:range xsd:string .
 
 :approvalCeilingMinor a owl:DatatypeProperty ;
-    rdfs:label "approval ceiling" ;
-    rdfs:comment "The largest amount the rule covers, an integer in minor units." ;
+    rdfs:label "approval ceiling"@en ;
+    rdfs:comment "The largest amount the rule covers, an integer in minor units."@en ;
     rdfs:domain :ApprovalRule ;
     rdfs:range xsd:integer .
 
 :approvalCurrency a owl:DatatypeProperty ;
-    rdfs:label "approval currency" ;
-    rdfs:comment "The currency code of the ceiling." ;
+    rdfs:label "approval currency"@en ;
+    rdfs:comment "The currency code of the ceiling."@en ;
     rdfs:domain :ApprovalRule ;
     rdfs:range xsd:string .
 
 :approvalRequiredRole a owl:ObjectProperty ;
-    rdfs:label "approval required role" ;
-    rdfs:comment "The role whose holder may approve under this rule." ;
+    rdfs:label "approval required role"@en ;
+    rdfs:comment "The role whose holder may approve under this rule."@en ;
     rdfs:domain :ApprovalRule ;
     rdfs:range :Role .
 
 :approvalQuorum a owl:DatatypeProperty ;
-    rdfs:label "approval quorum" ;
-    rdfs:comment "How many distinct approvers the rule requires." ;
+    rdfs:label "approval quorum"@en ;
+    rdfs:comment "How many distinct approvers the rule requires."@en ;
     rdfs:domain :ApprovalRule ;
     rdfs:range xsd:integer .
 
@@ -125,234 +129,234 @@
 # The two properties the approval gate question reads beside the quorum, the role and the
 # ceiling: the class of the gate and how long an approval of the rule stays open.
 :approvalGateClass a owl:DatatypeProperty ;
-    rdfs:label "approval gate class" ;
-    rdfs:comment "The class of the gate the rule sets: legal_filing, money_movement, publishing or production_qa." ;
+    rdfs:label "approval gate class"@en ;
+    rdfs:comment "The class of the gate the rule sets: legal_filing, money_movement, publishing or production_qa."@en ;
     rdfs:domain :ApprovalRule ;
     rdfs:range xsd:string .
 
 :approvalExpiryMs a owl:DatatypeProperty ;
-    rdfs:label "approval expiry" ;
-    rdfs:comment "How long an approval under the rule stays open, in milliseconds." ;
+    rdfs:label "approval expiry"@en ;
+    rdfs:comment "How long an approval under the rule stays open, in milliseconds."@en ;
     rdfs:domain :ApprovalRule ;
     rdfs:range xsd:integer .
 
 :claimApprovedPhrase a owl:ObjectProperty ;
-    rdfs:label "claim approved phrase" ;
-    rdfs:comment "Links a claim policy to a phrase it approves." ;
+    rdfs:label "claim approved phrase"@en ;
+    rdfs:comment "Links a claim policy to a phrase it approves."@en ;
     rdfs:domain :ClaimPolicy ;
     rdfs:range :ApprovedPhrase .
 
 :claimForbiddenPhrase a owl:ObjectProperty ;
-    rdfs:label "claim forbidden phrase" ;
-    rdfs:comment "Links a claim policy to a phrase it forbids." ;
+    rdfs:label "claim forbidden phrase"@en ;
+    rdfs:comment "Links a claim policy to a phrase it forbids."@en ;
     rdfs:domain :ClaimPolicy ;
     rdfs:range :ForbiddenPhrase .
 
 :phraseText a owl:DatatypeProperty ;
-    rdfs:label "phrase text" ;
-    rdfs:comment "The text of an approved or forbidden phrase." ;
+    rdfs:label "phrase text"@en ;
+    rdfs:comment "The text of an approved or forbidden phrase."@en ;
     rdfs:range xsd:string .
 
 :phraseLocale a owl:DatatypeProperty ;
-    rdfs:label "phrase locale" ;
-    rdfs:comment "The locale (BCP 47 tag) the phrase applies to." ;
+    rdfs:label "phrase locale"@en ;
+    rdfs:comment "The locale (BCP 47 tag) the phrase applies to."@en ;
     rdfs:range xsd:string .
 
 :phraseMatchMode a owl:DatatypeProperty ;
-    rdfs:label "phrase match mode" ;
-    rdfs:comment "How the phrase matches: exact, word (word-bounded) or stem." ;
+    rdfs:label "phrase match mode"@en ;
+    rdfs:comment "How the phrase matches: exact, word (word-bounded) or stem."@en ;
     rdfs:range xsd:string .
 
 # spec: MEDULLA-BUSINESS-OPS-R001.3
 # Money is an integer in minor units with a currency code; `MoneyShape` refuses any
 # other literal on an amount property.
 :OrderLine a owl:Class ;
-    rdfs:label "Order Line" ;
-    rdfs:comment "One line of an order: a variant, optionally the lot it was drawn from, a quantity, a unit price and a tax amount." ;
+    rdfs:label "Order Line"@en ;
+    rdfs:comment "One line of an order: a variant, optionally the lot it was drawn from, a quantity, a unit price and a tax amount."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :Payment a owl:Class ;
-    rdfs:label "Payment" ;
-    rdfs:comment "Money received against an order, in minor units." ;
+    rdfs:label "Payment"@en ;
+    rdfs:comment "Money received against an order, in minor units."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :Refund a owl:Class ;
-    rdfs:label "Refund" ;
-    rdfs:comment "Money returned against one payment; never more than that payment." ;
+    rdfs:label "Refund"@en ;
+    rdfs:comment "Money returned against one payment; never more than that payment."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :Payout a owl:Class ;
-    rdfs:label "Payout" ;
-    rdfs:comment "A batch transfer that settles payments, less fees." ;
+    rdfs:label "Payout"@en ;
+    rdfs:comment "A batch transfer that settles payments, less fees."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :Fee a owl:Class ;
-    rdfs:label "Fee" ;
-    rdfs:comment "A charge netted against a payout." ;
+    rdfs:label "Fee"@en ;
+    rdfs:comment "A charge netted against a payout."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :lineOfOrder a owl:ObjectProperty ;
-    rdfs:label "line of order" ;
-    rdfs:comment "Links an order line to the order it belongs to." ;
+    rdfs:label "line of order"@en ;
+    rdfs:comment "Links an order line to the order it belongs to."@en ;
     rdfs:domain :OrderLine ;
     rdfs:range :Order .
 
 :lineVariant a owl:ObjectProperty ;
-    rdfs:label "line variant" ;
-    rdfs:comment "The product variant an order line sells." ;
+    rdfs:label "line variant"@en ;
+    rdfs:comment "The product variant an order line sells."@en ;
     rdfs:domain :OrderLine ;
     rdfs:range :ProductVariant .
 
 :lineLot a owl:ObjectProperty ;
-    rdfs:label "line lot" ;
-    rdfs:comment "The lot an order line was drawn from." ;
+    rdfs:label "line lot"@en ;
+    rdfs:comment "The lot an order line was drawn from."@en ;
     rdfs:domain :OrderLine ;
     rdfs:range :InventoryLot .
 
 :lineQuantity a owl:DatatypeProperty ;
-    rdfs:label "line quantity" ;
-    rdfs:comment "The quantity an order line sells, an integer count of units." ;
+    rdfs:label "line quantity"@en ;
+    rdfs:comment "The quantity an order line sells, an integer count of units."@en ;
     rdfs:domain :OrderLine ;
     rdfs:range xsd:integer .
 
 :unitPriceMinor a owl:DatatypeProperty ;
-    rdfs:label "unit price" ;
-    rdfs:comment "The price of one unit, an integer in minor units." ;
+    rdfs:label "unit price"@en ;
+    rdfs:comment "The price of one unit, an integer in minor units."@en ;
     rdfs:domain :OrderLine ;
     rdfs:range xsd:integer .
 
 :taxMinor a owl:DatatypeProperty ;
-    rdfs:label "tax amount" ;
-    rdfs:comment "The tax on an order line, an integer in minor units." ;
+    rdfs:label "tax amount"@en ;
+    rdfs:comment "The tax on an order line, an integer in minor units."@en ;
     rdfs:domain :OrderLine ;
     rdfs:range xsd:integer .
 
 :paymentOfOrder a owl:ObjectProperty ;
-    rdfs:label "payment of order" ;
-    rdfs:comment "Links a payment to the order it pays." ;
+    rdfs:label "payment of order"@en ;
+    rdfs:comment "Links a payment to the order it pays."@en ;
     rdfs:domain :Payment ;
     rdfs:range :Order .
 
 :refundOf a owl:ObjectProperty ;
-    rdfs:label "refund of" ;
-    rdfs:comment "Links a refund to the one payment it returns." ;
+    rdfs:label "refund of"@en ;
+    rdfs:comment "Links a refund to the one payment it returns."@en ;
     rdfs:domain :Refund ;
     rdfs:range :Payment .
 
 :settlesPayment a owl:ObjectProperty ;
-    rdfs:label "settles payment" ;
-    rdfs:comment "Links a payout to each payment it settles." ;
+    rdfs:label "settles payment"@en ;
+    rdfs:comment "Links a payout to each payment it settles."@en ;
     rdfs:domain :Payout ;
     rdfs:range :Payment .
 
 :feeOfPayout a owl:ObjectProperty ;
-    rdfs:label "fee of payout" ;
-    rdfs:comment "Links a fee to the payout it is netted against." ;
+    rdfs:label "fee of payout"@en ;
+    rdfs:comment "Links a fee to the payout it is netted against."@en ;
     rdfs:domain :Fee ;
     rdfs:range :Payout .
 
 :amountMinor a owl:DatatypeProperty ;
-    rdfs:label "amount" ;
-    rdfs:comment "The amount of a payment, refund, payout or fee, an integer in minor units." ;
+    rdfs:label "amount"@en ;
+    rdfs:comment "The amount of a payment, refund, payout or fee, an integer in minor units."@en ;
     rdfs:range xsd:integer .
 
 :amountCurrency a owl:DatatypeProperty ;
-    rdfs:label "amount currency" ;
-    rdfs:comment "The currency code of an amount." ;
+    rdfs:label "amount currency"@en ;
+    rdfs:comment "The currency code of an amount."@en ;
     rdfs:range xsd:string .
 
 # spec: MEDULLA-BUSINESS-OPS-R001.4
 # Procurement and stock. :PurchaseOrder and :PurchaseInvoice are declared by the
 # commercial module and :Supplier by the supply-chain module; none is redeclared here.
 :PurchaseOrderLine a owl:Class ;
-    rdfs:label "Purchase Order Line" ;
-    rdfs:comment "One line of a purchase order: a variant, a quantity and a unit cost." ;
+    rdfs:label "Purchase Order Line"@en ;
+    rdfs:comment "One line of a purchase order: a variant, a quantity and a unit cost."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :GoodsReceipt a owl:Class ;
-    rdfs:label "Goods Receipt" ;
-    rdfs:comment "The receipt of goods against a purchase order." ;
+    rdfs:label "Goods Receipt"@en ;
+    rdfs:comment "The receipt of goods against a purchase order."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :StockLevel a owl:Class ;
-    rdfs:label "Stock Level" ;
-    rdfs:comment "The on-hand and reserved quantity of one variant at one location as of a time." ;
+    rdfs:label "Stock Level"@en ;
+    rdfs:comment "The on-hand and reserved quantity of one variant at one location as of a time."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :ReorderPolicy a owl:Class ;
-    rdfs:label "Reorder Policy" ;
-    rdfs:comment "When and how much to reorder one variant from one supplier." ;
+    rdfs:label "Reorder Policy"@en ;
+    rdfs:comment "When and how much to reorder one variant from one supplier."@en ;
     rdfs:subClassOf :RuleSpec .
 
 :purchaseLineOfOrder a owl:ObjectProperty ;
-    rdfs:label "purchase line of order" ;
-    rdfs:comment "Links a purchase order line to its purchase order." ;
+    rdfs:label "purchase line of order"@en ;
+    rdfs:comment "Links a purchase order line to its purchase order."@en ;
     rdfs:domain :PurchaseOrderLine ;
     rdfs:range :PurchaseOrder .
 
 :purchaseLineVariant a owl:ObjectProperty ;
-    rdfs:label "purchase line variant" ;
-    rdfs:comment "The product variant a purchase order line buys." ;
+    rdfs:label "purchase line variant"@en ;
+    rdfs:comment "The product variant a purchase order line buys."@en ;
     rdfs:domain :PurchaseOrderLine ;
     rdfs:range :ProductVariant .
 
 :purchaseLineQuantity a owl:DatatypeProperty ;
-    rdfs:label "purchase line quantity" ;
-    rdfs:comment "The quantity ordered, an integer count of units." ;
+    rdfs:label "purchase line quantity"@en ;
+    rdfs:comment "The quantity ordered, an integer count of units."@en ;
     rdfs:domain :PurchaseOrderLine ;
     rdfs:range xsd:integer .
 
 :receiptOfOrder a owl:ObjectProperty ;
-    rdfs:label "receipt of order" ;
-    rdfs:comment "Links a goods receipt to the purchase order it fulfils." ;
+    rdfs:label "receipt of order"@en ;
+    rdfs:comment "Links a goods receipt to the purchase order it fulfils."@en ;
     rdfs:domain :GoodsReceipt ;
     rdfs:range :PurchaseOrder .
 
 :stockVariant a owl:ObjectProperty ;
-    rdfs:label "stock variant" ;
-    rdfs:comment "The product variant a stock level counts." ;
+    rdfs:label "stock variant"@en ;
+    rdfs:comment "The product variant a stock level counts."@en ;
     rdfs:domain :StockLevel ;
     rdfs:range :ProductVariant .
 
 :stockLocation a owl:DatatypeProperty ;
-    rdfs:label "stock location" ;
-    rdfs:comment "The location a stock level counts." ;
+    rdfs:label "stock location"@en ;
+    rdfs:comment "The location a stock level counts."@en ;
     rdfs:domain :StockLevel ;
     rdfs:range xsd:string .
 
 :onHand a owl:DatatypeProperty ;
-    rdfs:label "on hand" ;
-    rdfs:comment "The quantity physically held, an integer count of units." ;
+    rdfs:label "on hand"@en ;
+    rdfs:comment "The quantity physically held, an integer count of units."@en ;
     rdfs:domain :StockLevel ;
     rdfs:range xsd:integer .
 
 :reservedQuantity a owl:DatatypeProperty ;
-    rdfs:label "reserved quantity" ;
-    rdfs:comment "The quantity held back for open orders, an integer count of units." ;
+    rdfs:label "reserved quantity"@en ;
+    rdfs:comment "The quantity held back for open orders, an integer count of units."@en ;
     rdfs:domain :StockLevel ;
     rdfs:range xsd:integer .
 
 :stockAsOf a owl:DatatypeProperty ;
-    rdfs:label "stock as of" ;
-    rdfs:comment "The time the stock level was counted." ;
+    rdfs:label "stock as of"@en ;
+    rdfs:comment "The time the stock level was counted."@en ;
     rdfs:domain :StockLevel ;
     rdfs:range xsd:dateTime .
 
 :reorderVariant a owl:ObjectProperty ;
-    rdfs:label "reorder variant" ;
-    rdfs:comment "The product variant a reorder policy governs." ;
+    rdfs:label "reorder variant"@en ;
+    rdfs:comment "The product variant a reorder policy governs."@en ;
     rdfs:domain :ReorderPolicy ;
     rdfs:range :ProductVariant .
 
 :reorderSupplier a owl:ObjectProperty ;
-    rdfs:label "reorder supplier" ;
-    rdfs:comment "The supplier a reorder policy buys from." ;
+    rdfs:label "reorder supplier"@en ;
+    rdfs:comment "The supplier a reorder policy buys from."@en ;
     rdfs:domain :ReorderPolicy ;
     rdfs:range :Supplier .
 
 :leadTimeDays a owl:DatatypeProperty ;
-    rdfs:label "lead time days" ;
-    rdfs:comment "Days from order to receipt: the lead time of a supplier, and the lead time a reorder policy plans with. It has no domain so both uses hold." ;
+    rdfs:label "lead time days"@en ;
+    rdfs:comment "Days from order to receipt: the lead time of a supplier, and the lead time a reorder policy plans with. It has no domain so both uses hold."@en ;
     rdfs:range xsd:integer .
 
 # spec: MEDULLA-BUSINESS-OPS-R001.5
@@ -360,99 +364,99 @@
 # state machine :ObligationInstanceMachine of state-machines-v1.ttl; its only writer is
 # the transition function of `medulla_core::obligation_machine`.
 :Jurisdiction a owl:Class ;
-    rdfs:label "Jurisdiction" ;
-    rdfs:comment "A legal territory whose authority imposes obligations, taxes and registrations." ;
+    rdfs:label "Jurisdiction"@en ;
+    rdfs:comment "A legal territory whose authority imposes obligations, taxes and registrations."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :ComplianceObligation a owl:Class ;
-    rdfs:label "Compliance Obligation" ;
-    rdfs:comment "A recurring duty an authority imposes on a business, with the rule that says when it applies and the evidence that satisfies it." ;
+    rdfs:label "Compliance Obligation"@en ;
+    rdfs:comment "A recurring duty an authority imposes on a business, with the rule that says when it applies and the evidence that satisfies it."@en ;
     rdfs:subClassOf :GovernanceRule .
 
 :RecurrenceRule a owl:Class ;
-    rdfs:label "Recurrence Rule" ;
-    rdfs:comment "When an obligation falls due: a rule spec of kind recurrence whose parameters hold the frequency, interval, day selector, business-day adjustment, zone and anchor, evaluated against a holiday calendar." ;
+    rdfs:label "Recurrence Rule"@en ;
+    rdfs:comment "When an obligation falls due: a rule spec of kind recurrence whose parameters hold the frequency, interval, day selector, business-day adjustment, zone and anchor, evaluated against a holiday calendar."@en ;
     rdfs:subClassOf :RuleSpec .
 
 :HolidayCalendar a owl:Class ;
-    rdfs:label "Holiday Calendar" ;
-    rdfs:comment "The non-business days of one jurisdiction, revisioned." ;
+    rdfs:label "Holiday Calendar"@en ;
+    rdfs:comment "The non-business days of one jurisdiction, revisioned."@en ;
     rdfs:subClassOf :DomainEntity .
 
 # spec: MEDULLA-BUSINESS-OPS-R002.7
 :holidayDate a owl:DatatypeProperty ;
-    rdfs:label "holiday date" ;
-    rdfs:comment "One non-business day of a holiday calendar; a calendar holds a list of them." ;
+    rdfs:label "holiday date"@en ;
+    rdfs:comment "One non-business day of a holiday calendar; a calendar holds a list of them."@en ;
     rdfs:domain :HolidayCalendar ;
     rdfs:range xsd:date .
 
 :ObligationInstance a owl:Class ;
-    rdfs:label "Obligation Instance" ;
-    rdfs:comment "One due occurrence of a compliance obligation, with a due date, a status and its evidence items." ;
+    rdfs:label "Obligation Instance"@en ;
+    rdfs:comment "One due occurrence of a compliance obligation, with a due date, a status and its evidence items."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :EvidenceItem a owl:Class ;
-    rdfs:label "Evidence Item" ;
-    rdfs:comment "One piece of evidence that an obligation instance was met." ;
+    rdfs:label "Evidence Item"@en ;
+    rdfs:comment "One piece of evidence that an obligation instance was met."@en ;
     rdfs:subClassOf :Evidence .
 
 :obligationJurisdiction a owl:ObjectProperty ;
-    rdfs:label "obligation jurisdiction" ;
-    rdfs:comment "The jurisdiction that imposes the obligation." ;
+    rdfs:label "obligation jurisdiction"@en ;
+    rdfs:comment "The jurisdiction that imposes the obligation."@en ;
     rdfs:domain :ComplianceObligation ;
     rdfs:range :Jurisdiction .
 
 :obligationAuthority a owl:DatatypeProperty ;
-    rdfs:label "obligation authority" ;
-    rdfs:comment "The name of the authority the obligation is owed to." ;
+    rdfs:label "obligation authority"@en ;
+    rdfs:comment "The name of the authority the obligation is owed to."@en ;
     rdfs:domain :ComplianceObligation ;
     rdfs:range xsd:string .
 
 :obligationRecurrence a owl:ObjectProperty ;
-    rdfs:label "obligation recurrence" ;
-    rdfs:comment "The recurrence rule that says when the obligation falls due." ;
+    rdfs:label "obligation recurrence"@en ;
+    rdfs:comment "The recurrence rule that says when the obligation falls due."@en ;
     rdfs:domain :ComplianceObligation ;
     rdfs:range :RecurrenceRule .
 
 :applicabilityRule a owl:DatatypeProperty ;
-    rdfs:label "applicability rule" ;
-    rdfs:comment "The expression that decides whether the obligation applies, evaluated by the threshold rule kind." ;
+    rdfs:label "applicability rule"@en ;
+    rdfs:comment "The expression that decides whether the obligation applies, evaluated by the threshold rule kind."@en ;
     rdfs:domain :ComplianceObligation ;
     rdfs:range xsd:string .
 
 :evidenceRequirement a owl:DatatypeProperty ;
-    rdfs:label "evidence requirement" ;
-    rdfs:comment "What evidence satisfies one instance of the obligation." ;
+    rdfs:label "evidence requirement"@en ;
+    rdfs:comment "What evidence satisfies one instance of the obligation."@en ;
     rdfs:domain :ComplianceObligation ;
     rdfs:range xsd:string .
 
 :recurrenceCalendar a owl:ObjectProperty ;
-    rdfs:label "recurrence calendar" ;
-    rdfs:comment "The holiday calendar the business-day adjustment reads." ;
+    rdfs:label "recurrence calendar"@en ;
+    rdfs:comment "The holiday calendar the business-day adjustment reads."@en ;
     rdfs:domain :RecurrenceRule ;
     rdfs:range :HolidayCalendar .
 
 :instanceOfObligation a owl:ObjectProperty ;
-    rdfs:label "instance of obligation" ;
-    rdfs:comment "Links an obligation instance to its compliance obligation." ;
+    rdfs:label "instance of obligation"@en ;
+    rdfs:comment "Links an obligation instance to its compliance obligation."@en ;
     rdfs:domain :ObligationInstance ;
     rdfs:range :ComplianceObligation .
 
 :instanceDueDate a owl:DatatypeProperty ;
-    rdfs:label "instance due date" ;
-    rdfs:comment "The date the instance falls due." ;
+    rdfs:label "instance due date"@en ;
+    rdfs:comment "The date the instance falls due."@en ;
     rdfs:domain :ObligationInstance ;
     rdfs:range xsd:date .
 
 :obligationStatus a owl:DatatypeProperty ;
-    rdfs:label "obligation status" ;
-    rdfs:comment "open, satisfied, waived or overdue; written only by the ObligationInstanceMachine transition function." ;
+    rdfs:label "obligation status"@en ;
+    rdfs:comment "open, satisfied, waived or overdue; written only by the ObligationInstanceMachine transition function."@en ;
     rdfs:domain :ObligationInstance ;
     rdfs:range xsd:string .
 
 :instanceEvidence a owl:ObjectProperty ;
-    rdfs:label "instance evidence" ;
-    rdfs:comment "Links an obligation instance to an evidence item that shows it was met." ;
+    rdfs:label "instance evidence"@en ;
+    rdfs:comment "Links an obligation instance to an evidence item that shows it was met."@en ;
     rdfs:domain :ObligationInstance ;
     rdfs:range :EvidenceItem .
 
@@ -460,92 +464,92 @@
 # Tax. A tax identifier is stored only as its keyed hash; a raw identifier property is
 # refused by `TaxRegistrationShape`.
 :TaxRegistration a owl:Class ;
-    rdfs:label "Tax Registration" ;
-    rdfs:comment "A business registered with a tax authority of one jurisdiction under a scheme, for a valid interval. The identifier is held only as a keyed hash." ;
+    rdfs:label "Tax Registration"@en ;
+    rdfs:comment "A business registered with a tax authority of one jurisdiction under a scheme, for a valid interval. The identifier is held only as a keyed hash."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :TaxRate a owl:Class ;
-    rdfs:label "Tax Rate" ;
-    rdfs:comment "The rate of one tax category in one jurisdiction for a valid interval, in basis points." ;
+    rdfs:label "Tax Rate"@en ;
+    rdfs:comment "The rate of one tax category in one jurisdiction for a valid interval, in basis points."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :TaxReturn a owl:Class ;
-    rdfs:label "Tax Return" ;
-    rdfs:comment "A filing of tax due for one period under one registration. It is an obligation instance, so its status follows the obligation instance machine." ;
+    rdfs:label "Tax Return"@en ;
+    rdfs:comment "A filing of tax due for one period under one registration. It is an obligation instance, so its status follows the obligation instance machine."@en ;
     rdfs:subClassOf :ObligationInstance .
 
 :taxJurisdiction a owl:ObjectProperty ;
-    rdfs:label "tax jurisdiction" ;
-    rdfs:comment "The jurisdiction a tax registration or tax rate belongs to." ;
+    rdfs:label "tax jurisdiction"@en ;
+    rdfs:comment "The jurisdiction a tax registration or tax rate belongs to."@en ;
     rdfs:range :Jurisdiction .
 
 :taxIdentifierHash a owl:DatatypeProperty ;
-    rdfs:label "tax identifier hash" ;
-    rdfs:comment "The keyed SHA-256 of the tax identifier, 64 lowercase hex characters. The raw identifier is never stored." ;
+    rdfs:label "tax identifier hash"@en ;
+    rdfs:comment "The keyed SHA-256 of the tax identifier, 64 lowercase hex characters. The raw identifier is never stored."@en ;
     rdfs:domain :TaxRegistration ;
     rdfs:range xsd:string .
 
 :taxScheme a owl:DatatypeProperty ;
-    rdfs:label "tax scheme" ;
-    rdfs:comment "The tax scheme the registration is under, such as sales tax or value added tax." ;
+    rdfs:label "tax scheme"@en ;
+    rdfs:comment "The tax scheme the registration is under, such as sales tax or value added tax."@en ;
     rdfs:domain :TaxRegistration ;
     rdfs:range xsd:string .
 
 :taxValidFrom a owl:DatatypeProperty ;
-    rdfs:label "tax valid from" ;
-    rdfs:comment "The first day a tax registration or rate holds." ;
+    rdfs:label "tax valid from"@en ;
+    rdfs:comment "The first day a tax registration or rate holds."@en ;
     rdfs:range xsd:date .
 
 :taxValidUntil a owl:DatatypeProperty ;
-    rdfs:label "tax valid until" ;
-    rdfs:comment "The last day a tax registration or rate holds; absent means still current." ;
+    rdfs:label "tax valid until"@en ;
+    rdfs:comment "The last day a tax registration or rate holds; absent means still current."@en ;
     rdfs:range xsd:date .
 
 :taxCategory a owl:DatatypeProperty ;
-    rdfs:label "tax category" ;
-    rdfs:comment "The category of goods or services a tax rate applies to." ;
+    rdfs:label "tax category"@en ;
+    rdfs:comment "The category of goods or services a tax rate applies to."@en ;
     rdfs:domain :TaxRate ;
     rdfs:range xsd:string .
 
 :rateBasisPoints a owl:DatatypeProperty ;
-    rdfs:label "rate in basis points" ;
-    rdfs:comment "A tax rate as an integer number of basis points (one hundredth of a percent)." ;
+    rdfs:label "rate in basis points"@en ;
+    rdfs:comment "A tax rate as an integer number of basis points (one hundredth of a percent)."@en ;
     rdfs:domain :TaxRate ;
     rdfs:range xsd:integer .
 
 :returnRegistration a owl:ObjectProperty ;
-    rdfs:label "return registration" ;
-    rdfs:comment "The tax registration a tax return is filed under." ;
+    rdfs:label "return registration"@en ;
+    rdfs:comment "The tax registration a tax return is filed under."@en ;
     rdfs:domain :TaxReturn ;
     rdfs:range :TaxRegistration .
 
 :returnPeriod a owl:DatatypeProperty ;
-    rdfs:label "return period" ;
-    rdfs:comment "The period a tax return covers, such as 2027-Q1." ;
+    rdfs:label "return period"@en ;
+    rdfs:comment "The period a tax return covers, such as 2027-Q1."@en ;
     rdfs:domain :TaxReturn ;
     rdfs:range xsd:string .
 
 :returnTaxableMinor a owl:DatatypeProperty ;
-    rdfs:label "return taxable amount" ;
-    rdfs:comment "The taxable amount of a tax return, an integer in minor units." ;
+    rdfs:label "return taxable amount"@en ;
+    rdfs:comment "The taxable amount of a tax return, an integer in minor units."@en ;
     rdfs:domain :TaxReturn ;
     rdfs:range xsd:integer .
 
 :returnTaxDueMinor a owl:DatatypeProperty ;
-    rdfs:label "return tax due" ;
-    rdfs:comment "The tax due on a tax return, an integer in minor units." ;
+    rdfs:label "return tax due"@en ;
+    rdfs:comment "The tax due on a tax return, an integer in minor units."@en ;
     rdfs:domain :TaxReturn ;
     rdfs:range xsd:integer .
 
 :returnFiledAt a owl:DatatypeProperty ;
-    rdfs:label "return filed at" ;
-    rdfs:comment "When the tax return was filed." ;
+    rdfs:label "return filed at"@en ;
+    rdfs:comment "When the tax return was filed."@en ;
     rdfs:domain :TaxReturn ;
     rdfs:range xsd:dateTime .
 
 :filingReference a owl:DatatypeProperty ;
-    rdfs:label "filing reference" ;
-    rdfs:comment "The reference the authority gave the filing." ;
+    rdfs:label "filing reference"@en ;
+    rdfs:comment "The reference the authority gave the filing."@en ;
     rdfs:domain :TaxReturn ;
     rdfs:range xsd:string .
 
@@ -555,222 +559,229 @@
 # state-machines-v1.ttl. The core :Incident and the :affects property of the
 # service-operations module are reused.
 :ApprovalRequest a owl:Class ;
-    rdfs:label "Approval Request" ;
-    rdfs:comment "A request that a person holding the required role approve one action on one subject node." ;
+    rdfs:label "Approval Request"@en ;
+    rdfs:comment "A request that a person holding the required role approve one action on one subject node."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :GateDecision a owl:Class ;
-    rdfs:label "Gate Decision" ;
-    rdfs:comment "The signed decision of an approver on an approval request: approve, reject or defer." ;
+    rdfs:label "Gate Decision"@en ;
+    rdfs:comment "The signed decision of an approver on an approval request: approve, reject or defer."@en ;
     rdfs:subClassOf :Decision .
 
 :DeployRecord a owl:Class ;
-    rdfs:label "Deploy Record" ;
-    rdfs:comment "One deployment of an artifact version to an environment under a gate decision, with its outcome." ;
+    rdfs:label "Deploy Record"@en ;
+    rdfs:comment "One deployment of an artifact version to an environment under a gate decision, with its outcome."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :requestSubject a owl:ObjectProperty ;
-    rdfs:label "request subject" ;
-    rdfs:comment "The node the approval request is about." ;
+    rdfs:label "request subject"@en ;
+    rdfs:comment "The node the approval request is about."@en ;
     rdfs:domain :ApprovalRequest .
 
 :requestActionKind a owl:DatatypeProperty ;
-    rdfs:label "request action kind" ;
-    rdfs:comment "The kind of action the request asks to approve, matched against the approval rules of the profile." ;
+    rdfs:label "request action kind"@en ;
+    rdfs:comment "The kind of action the request asks to approve, matched against the approval rules of the profile."@en ;
     rdfs:domain :ApprovalRequest ;
     rdfs:range xsd:string .
 
 :requestAmountMinor a owl:DatatypeProperty ;
-    rdfs:label "request amount" ;
-    rdfs:comment "The amount the request concerns, an integer in minor units." ;
+    rdfs:label "request amount"@en ;
+    rdfs:comment "The amount the request concerns, an integer in minor units."@en ;
     rdfs:domain :ApprovalRequest ;
     rdfs:range xsd:integer .
 
 :requestPrincipal a owl:ObjectProperty ;
-    rdfs:label "request principal" ;
-    rdfs:comment "The person or agent that made the approval request." ;
+    rdfs:label "request principal"@en ;
+    rdfs:comment "The person or agent that made the approval request."@en ;
     rdfs:domain :ApprovalRequest .
 
 :requestRequiredRole a owl:ObjectProperty ;
-    rdfs:label "request required role" ;
-    rdfs:comment "The role whose holder may decide the request." ;
+    rdfs:label "request required role"@en ;
+    rdfs:comment "The role whose holder may decide the request."@en ;
     rdfs:domain :ApprovalRequest ;
     rdfs:range :Role .
 
 :requestStatus a owl:DatatypeProperty ;
-    rdfs:label "request status" ;
-    rdfs:comment "pending, approved, rejected or deferred; written only by the ApprovalRequestMachine transition function." ;
+    rdfs:label "request status"@en ;
+    rdfs:comment "pending, approved, rejected or deferred; written only by the ApprovalRequestMachine transition function."@en ;
     rdfs:domain :ApprovalRequest ;
     rdfs:range xsd:string .
 
 :decisionRequest a owl:ObjectProperty ;
-    rdfs:label "decision request" ;
-    rdfs:comment "The approval request a gate decision decides." ;
+    rdfs:label "decision request"@en ;
+    rdfs:comment "The approval request a gate decision decides."@en ;
     rdfs:domain :GateDecision ;
     rdfs:range :ApprovalRequest .
 
 :gateOutcome a owl:DatatypeProperty ;
-    rdfs:label "gate outcome" ;
-    rdfs:comment "approve, reject or defer." ;
+    rdfs:label "gate outcome"@en ;
+    rdfs:comment "approve, reject or defer."@en ;
     rdfs:domain :GateDecision ;
     rdfs:range xsd:string .
 
 :gateApprover a owl:ObjectProperty ;
-    rdfs:label "gate approver" ;
-    rdfs:comment "The person who signed the gate decision." ;
+    rdfs:label "gate approver"@en ;
+    rdfs:comment "The person who signed the gate decision."@en ;
     rdfs:domain :GateDecision ;
     rdfs:range :Person .
 
 :gateSignedAt a owl:DatatypeProperty ;
-    rdfs:label "gate signed at" ;
-    rdfs:comment "When the approver signed the gate decision." ;
+    rdfs:label "gate signed at"@en ;
+    rdfs:comment "When the approver signed the gate decision."@en ;
     rdfs:domain :GateDecision ;
     rdfs:range xsd:dateTime .
 
 :gateReason a owl:DatatypeProperty ;
-    rdfs:label "gate reason" ;
-    rdfs:comment "The approver's stated reason." ;
+    rdfs:label "gate reason"@en ;
+    rdfs:comment "The approver's stated reason."@en ;
     rdfs:domain :GateDecision ;
     rdfs:range xsd:string .
 
 :deployArtifact a owl:DatatypeProperty ;
-    rdfs:label "deploy artifact" ;
-    rdfs:comment "The name of the artifact that was deployed." ;
+    rdfs:label "deploy artifact"@en ;
+    rdfs:comment "The name of the artifact that was deployed."@en ;
     rdfs:domain :DeployRecord ;
     rdfs:range xsd:string .
 
 :deployEnvironment a owl:DatatypeProperty ;
-    rdfs:label "deploy environment" ;
-    rdfs:comment "The environment the artifact was deployed to." ;
+    rdfs:label "deploy environment"@en ;
+    rdfs:comment "The environment the artifact was deployed to."@en ;
     rdfs:domain :DeployRecord ;
     rdfs:range xsd:string .
 
 :deployVersion a owl:DatatypeProperty ;
-    rdfs:label "deploy version" ;
-    rdfs:comment "The artifact version that was deployed." ;
+    rdfs:label "deploy version"@en ;
+    rdfs:comment "The artifact version that was deployed."@en ;
     rdfs:domain :DeployRecord ;
     rdfs:range xsd:string .
 
 :deployDecision a owl:ObjectProperty ;
-    rdfs:label "deploy decision" ;
-    rdfs:comment "The gate decision that allowed the deployment." ;
+    rdfs:label "deploy decision"@en ;
+    rdfs:comment "The gate decision that allowed the deployment."@en ;
     rdfs:domain :DeployRecord ;
     rdfs:range :GateDecision .
 
 :deployOutcome a owl:DatatypeProperty ;
-    rdfs:label "deploy outcome" ;
-    rdfs:comment "succeeded, failed or rolled_back." ;
+    rdfs:label "deploy outcome"@en ;
+    rdfs:comment "succeeded, failed or rolled_back."@en ;
     rdfs:domain :DeployRecord ;
     rdfs:range xsd:string .
 
 :rollbackOf a owl:ObjectProperty ;
-    rdfs:label "rollback of" ;
-    rdfs:comment "Links a deploy record that rolled back to the deploy record it reversed." ;
+    rdfs:label "rollback of"@en ;
+    rdfs:comment "Links a deploy record that rolled back to the deploy record it reversed."@en ;
     rdfs:domain :DeployRecord ;
     rdfs:range :DeployRecord .
 
 :incidentSeverity a owl:DatatypeProperty ;
-    rdfs:label "incident severity" ;
-    rdfs:comment "low, medium, high or critical." ;
+    rdfs:label "incident severity"@en ;
+    rdfs:comment "low, medium, high or critical."@en ;
     rdfs:domain :Incident ;
     rdfs:range xsd:string .
 
+# spec: MEDULLA-BUSINESS-OPS-R001.10
+:incidentOpenedAtMs a owl:DatatypeProperty ;
+    rdfs:label "incident opened at (ms)"@en ;
+    rdfs:comment "Milliseconds since the Unix epoch at which the source system opened the incident; copied by ingest, never computed by the engine."@en ;
+    rdfs:domain :Incident ;
+    rdfs:range xsd:long .
+
 :resolvedBy a owl:ObjectProperty ;
-    rdfs:label "resolved by" ;
-    rdfs:comment "Links an incident to the change, deploy or person that resolved it." ;
+    rdfs:label "resolved by"@en ;
+    rdfs:comment "Links an incident to the change, deploy or person that resolved it."@en ;
     rdfs:domain :Incident .
 
 # spec: MEDULLA-BUSINESS-OPS-R002.1
 :RuleSpec a owl:Class ;
-    rdfs:label "Rule Spec" ;
-    rdfs:comment "A deterministic business rule: its kind, version, parameters and the canonical digest of those. Immutable by id and version; every evaluation result names the digest of the rule that produced it." ;
+    rdfs:label "Rule Spec"@en ;
+    rdfs:comment "A deterministic business rule: its kind, version, parameters and the canonical digest of those. Immutable by id and version; every evaluation result names the digest of the rule that produced it."@en ;
     rdfs:subClassOf :GovernanceRule .
 
 :ruleKind a owl:DatatypeProperty ;
-    rdfs:label "rule kind" ;
-    rdfs:comment "recurrence, threshold, reconcile, reorder or phrase_policy." ;
+    rdfs:label "rule kind"@en ;
+    rdfs:comment "recurrence, threshold, reconcile, reorder or phrase_policy."@en ;
     rdfs:domain :RuleSpec ;
     rdfs:range xsd:string .
 
 :ruleVersion a owl:DatatypeProperty ;
-    rdfs:label "rule version" ;
-    rdfs:comment "The version of the rule kind the parameters are written for; an unknown version refuses with RULE_VERSION_UNKNOWN. A RuleUse (action module) names the version of the rule the action applied." ;
+    rdfs:label "rule version"@en ;
+    rdfs:comment "The version of the rule kind the parameters are written for; an unknown version refuses with RULE_VERSION_UNKNOWN. A RuleUse (action module) names the version of the rule the action applied."@en ;
     rdfs:domain [ a owl:Class ;
             owl:unionOf ( :RuleSpec :RuleUse ) ] ;
     rdfs:range xsd:integer .
 
 :ruleParameters a owl:DatatypeProperty ;
-    rdfs:label "rule parameters" ;
-    rdfs:comment "The rule parameters as one canonical text." ;
+    rdfs:label "rule parameters"@en ;
+    rdfs:comment "The rule parameters as one canonical text."@en ;
     rdfs:domain :RuleSpec ;
     rdfs:range xsd:string .
 
 :ruleDigest a owl:DatatypeProperty ;
-    rdfs:label "rule digest" ;
-    rdfs:comment "The canonical digest of kind, version and parameters: 64 lowercase hex characters. A RuleUse (action module) names the digest of the rule the action applied." ;
+    rdfs:label "rule digest"@en ;
+    rdfs:comment "The canonical digest of kind, version and parameters: 64 lowercase hex characters. A RuleUse (action module) names the digest of the rule the action applied."@en ;
     rdfs:domain [ a owl:Class ;
             owl:unionOf ( :RuleSpec :RuleUse ) ] ;
     rdfs:range xsd:string .
 
 # spec: MEDULLA-BUSINESS-OPS-R001.2
 :Product a owl:Class ;
-    rdfs:label "Product" ;
-    rdfs:comment "A sellable item definition." ;
+    rdfs:label "Product"@en ;
+    rdfs:comment "A sellable item definition."@en ;
     rdfs:subClassOf :SupplyChainItem .
 
 :ProductVariant a owl:Class ;
-    rdfs:label "Product Variant" ;
-    rdfs:comment "One sellable form of a product." ;
+    rdfs:label "Product Variant"@en ;
+    rdfs:comment "One sellable form of a product."@en ;
     rdfs:subClassOf :Product .
 
 :ProductionBatch a owl:Class ;
-    rdfs:label "Production Batch" ;
-    rdfs:comment "One production run of a product variant." ;
+    rdfs:label "Production Batch"@en ;
+    rdfs:comment "One production run of a product variant."@en ;
     rdfs:subClassOf :SupplyChainItem .
 
 :InventoryLot a owl:Class ;
-    rdfs:label "Inventory Lot" ;
-    rdfs:comment "One traceable quantity of a production batch or of a received input." ;
+    rdfs:label "Inventory Lot"@en ;
+    rdfs:comment "One traceable quantity of a production batch or of a received input."@en ;
     rdfs:subClassOf :SupplyChainItem .
 
 :variantOfProduct a owl:ObjectProperty ;
-    rdfs:label "variant of product" ;
-    rdfs:comment "Links a product variant to the product it is a form of." ;
+    rdfs:label "variant of product"@en ;
+    rdfs:comment "Links a product variant to the product it is a form of."@en ;
     rdfs:domain :ProductVariant ;
     rdfs:range :Product .
 
 :batchOfVariant a owl:ObjectProperty ;
-    rdfs:label "batch of variant" ;
-    rdfs:comment "Links a production batch to the product variant it produced." ;
+    rdfs:label "batch of variant"@en ;
+    rdfs:comment "Links a production batch to the product variant it produced."@en ;
     rdfs:domain :ProductionBatch ;
     rdfs:range :ProductVariant .
 
 :lotOfBatch a owl:ObjectProperty ;
-    rdfs:label "lot of batch" ;
-    rdfs:comment "Links an inventory lot to the production batch it holds a quantity of." ;
+    rdfs:label "lot of batch"@en ;
+    rdfs:comment "Links an inventory lot to the production batch it holds a quantity of."@en ;
     rdfs:domain :InventoryLot ;
     rdfs:range :ProductionBatch .
 
 :madeFromLot a owl:ObjectProperty ;
-    rdfs:label "made from lot" ;
-    rdfs:comment "Links a production batch to an input lot the batch consumed." ;
+    rdfs:label "made from lot"@en ;
+    rdfs:comment "Links a production batch to an input lot the batch consumed."@en ;
     rdfs:domain :ProductionBatch ;
     rdfs:range :InventoryLot .
 
 :lotSupplier a owl:ObjectProperty ;
-    rdfs:label "lot supplier" ;
-    rdfs:comment "Links an inventory lot to the supplier that delivered it." ;
+    rdfs:label "lot supplier"@en ;
+    rdfs:comment "Links an inventory lot to the supplier that delivered it."@en ;
     rdfs:domain :InventoryLot ;
     rdfs:range :Supplier .
 
 :lotQuantityUnit a owl:DatatypeProperty ;
-    rdfs:label "lot quantity unit" ;
-    rdfs:comment "The unit code of an inventory lot quantity." ;
+    rdfs:label "lot quantity unit"@en ;
+    rdfs:comment "The unit code of an inventory lot quantity."@en ;
     rdfs:domain :InventoryLot ;
     rdfs:range xsd:string .
 
 :lotStatus a owl:DatatypeProperty ;
-    rdfs:label "lot status" ;
-    rdfs:comment "The status the source system reports for an inventory lot: open, released, quarantined, recalled or exhausted. Copied by ingest; the engine has no writer that moves it." ;
+    rdfs:label "lot status"@en ;
+    rdfs:comment "The status the source system reports for an inventory lot: open, released, quarantined, recalled or exhausted. Copied by ingest; the engine has no writer that moves it."@en ;
     rdfs:domain :InventoryLot ;
     rdfs:range xsd:string .

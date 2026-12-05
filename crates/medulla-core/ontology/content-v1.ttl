@@ -4,10 +4,14 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 <https://knuckles-team.github.io/ontology/content> a owl:Ontology ;
-    rdfs:label "Content Channel Ontology" ;
-    rdfs:comment "Content-channel concepts: feeds and articles, research papers, search queries and results, social posts and channels, email campaigns and mailing lists, and message channels with chat. Reuses CreativeWork, Document, Message, Person, Team and the search terms from the core and retrieval modules (MEDULLA-MEDIA-VOCAB-R002)." ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/content/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Content Channel Ontology"@en ;
+    rdfs:comment "Content-channel concepts: feeds and articles, research papers, search queries and results, social posts and channels, email campaigns and mailing lists, and message channels with chat. Reuses CreativeWork, Document, Message, Person, Team and the search terms from the core and retrieval modules (MEDULLA-MEDIA-VOCAB-R002)."@en ;
     owl:imports <https://knuckles-team.github.io/ontology/retrieval> .
 
 # --- content vocab lane A ---
@@ -19,28 +23,28 @@
 # R002.1: feeds, articles and research papers.
 
 :Feed a owl:Class ;
-    rdfs:label "Feed" ;
-    rdfs:comment "A feed of articles, for example an RSS feed (FreshRSS feed)." ;
+    rdfs:label "Feed"@en ;
+    rdfs:comment "A feed of articles, for example an RSS feed (FreshRSS feed)."@en ;
     rdfs:subClassOf :CreativeWork .
 
 :FeedSubscription a owl:Class ;
-    rdfs:label "Feed Subscription" ;
-    rdfs:comment "One reader's subscription to a feed (FreshRSS subscription)." .
+    rdfs:label "Feed Subscription"@en ;
+    rdfs:comment "One reader's subscription to a feed (FreshRSS subscription)."@en .
 
 :ofFeed a owl:ObjectProperty ;
-    rdfs:label "of feed" ;
-    rdfs:comment "Links a feed subscription to the feed it subscribes to." ;
+    rdfs:label "of feed"@en ;
+    rdfs:comment "Links a feed subscription to the feed it subscribes to."@en ;
     rdfs:domain :FeedSubscription ;
     rdfs:range :Feed .
 
 :Article a owl:Class ;
-    rdfs:label "Article" ;
-    rdfs:comment "A feed article or web article; the content document a feed delivers." ;
+    rdfs:label "Article"@en ;
+    rdfs:comment "A feed article or web article; the content document a feed delivers."@en ;
     rdfs:subClassOf :Document .
 
 :ResearchPaper a owl:Class ;
-    rdfs:label "Research Paper" ;
-    rdfs:comment "A research paper with its identifiers and citation count (ScholarX paper)." ;
+    rdfs:label "Research Paper"@en ;
+    rdfs:comment "A research paper with its identifiers and citation count (ScholarX paper)."@en ;
     rdfs:seeAlso bibo:AcademicArticle ;
     rdfs:subClassOf :Document .
 
@@ -51,40 +55,40 @@
 # this module adds only the links between them.
 
 :metricOf a owl:ObjectProperty ;
-    rdfs:label "metric of" ;
-    rdfs:comment "Links an engagement metric to the social post it measures." ;
+    rdfs:label "metric of"@en ;
+    rdfs:comment "Links an engagement metric to the social post it measures."@en ;
     rdfs:domain :EngagementMetric ;
     rdfs:range :SocialPost .
 
 :channelOf a owl:ObjectProperty ;
-    rdfs:label "channel of" ;
-    rdfs:comment "Links a social post to the publishing channel it was posted on." ;
+    rdfs:label "channel of"@en ;
+    rdfs:comment "Links a social post to the publishing channel it was posted on."@en ;
     rdfs:domain :SocialPost ;
     rdfs:range :PublishingChannel .
 
 :sentToList a owl:ObjectProperty ;
-    rdfs:label "sent to list" ;
-    rdfs:comment "Links an email campaign to a mailing list it was sent to." ;
+    rdfs:label "sent to list"@en ;
+    rdfs:comment "Links an email campaign to a mailing list it was sent to."@en ;
     rdfs:domain :EmailCampaign ;
     rdfs:range :MailingList .
 
 # R002.4: shared content properties.
 
 :feedUrl a owl:DatatypeProperty ;
-    rdfs:label "feed URL" ;
-    rdfs:comment "The URL a feed or feed subscription is read from." ;
+    rdfs:label "feed URL"@en ;
+    rdfs:comment "The URL a feed or feed subscription is read from."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :Feed :FeedSubscription ) ] ;
     rdfs:range xsd:string .
 
 :isRead a owl:DatatypeProperty ;
-    rdfs:label "is read" ;
-    rdfs:comment "True once the reader has read the article (FreshRSS read state)." ;
+    rdfs:label "is read"@en ;
+    rdfs:comment "True once the reader has read the article (FreshRSS read state)."@en ;
     rdfs:domain :Article ;
     rdfs:range xsd:boolean .
 
 :resultUrl a owl:DatatypeProperty ;
-    rdfs:label "result URL" ;
-    rdfs:comment "The source URL of one search result as returned by the engine." ;
+    rdfs:label "result URL"@en ;
+    rdfs:comment "The source URL of one search result as returned by the engine."@en ;
     rdfs:domain :SearchResult ;
     rdfs:range xsd:string .
 
@@ -94,16 +98,16 @@
 # inverse-functionality is declared.
 
 :canonicalUrl a owl:DatatypeProperty ;
-    rdfs:label "canonical URL" ;
-    rdfs:comment "The normalised document URL of an article or search result, and the shared target URL a post or campaign links to. Normalisation: scheme and host lower-cased, tracking parameters and fragment stripped. Shared target URLs support joins without identifying the result, post, campaign and document as one entity." ;
+    rdfs:label "canonical URL"@en ;
+    rdfs:comment "The normalised document URL of an article or search result, and the shared target URL a post or campaign links to. Normalisation: scheme and host lower-cased, tracking parameters and fragment stripped. Shared target URLs support joins without identifying the result, post, campaign and document as one entity."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :Article :SearchResult :SocialPost :EmailCampaign ) ] ;
     rdfs:range xsd:string .
 
 # R013.1: the per-feed unread count (FreshRSS unread-count).
 
 :unreadCount a owl:DatatypeProperty ;
-    rdfs:label "unread count" ;
-    rdfs:comment "The number of unread articles a feed currently has (FreshRSS per-stream unread count)." ;
+    rdfs:label "unread count"@en ;
+    rdfs:comment "The number of unread articles a feed currently has (FreshRSS per-stream unread count)."@en ;
     rdfs:domain :Feed ;
     rdfs:range xsd:nonNegativeInteger .
 

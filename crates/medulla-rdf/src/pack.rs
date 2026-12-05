@@ -13,7 +13,7 @@ mod sources;
 mod union;
 pub use object_model::{extract_object_model, ObjectModelError};
 pub use sources::declared_sources;
-pub use union::{scoped_union, RdfUnion};
+pub use union::{scoped_union, subject_slices, RdfUnion};
 
 /// Check the existing pack per-document triple and term limits after parsing.
 /// Callers choose the existing ontology/shapes syntax refusal code.

@@ -374,10 +374,8 @@ pub struct PackRetireResult {
     pub schema_version: u16,
     pub tenant_id: String,
     pub connector: ResourceId,
-    pub retired: BoundedVec<
-        medulla_agent_types::agent_component::ComponentDependency,
-        { super::MAX_PACK_ENTRIES },
-    >,
+    /// The retired components as ordered pages (MEDULLA-TYPED-PACKS-R023.1).
+    pub retired_pages: Vec<super::PackRetiredPage>,
     pub batch_id: String,
     pub committed_version: u64,
 }

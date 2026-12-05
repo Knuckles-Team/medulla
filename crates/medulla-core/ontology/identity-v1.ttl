@@ -10,177 +10,181 @@
 @prefix : <https://knuckles-team.github.io/ontology/core#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :assignedApp a owl:ObjectProperty ;
-    rdfs:label "assigned app" ;
-    rdfs:comment "Links a user/group to an Application they can access (access governance)." ;
+    rdfs:label "assigned app"@en ;
+    rdfs:comment "Links a user/group to an Application they can access (access governance)."@en ;
     rdfs:range :Application .
 
 :hasRole a owl:ObjectProperty ;
-    rdfs:label "has role" ;
+    rdfs:label "has role"@en ;
     rdfs:range :IdentityRole .
 
 :memberOfGroup a owl:ObjectProperty ;
-    rdfs:label "member of group" ;
+    rdfs:label "member of group"@en ;
     rdfs:domain :IdentityUser ;
     rdfs:range :IdentityGroup .
 
 <https://knuckles-team.github.io/ontology/identity> a owl:Ontology ;
-    rdfs:label "Identity & Access Ontology" ;
-    rdfs:comment "Users/groups/roles/app-assignments for cross-tool access governance (CONCEPT:KG-2.9)." .
+    owl:versionIRI <https://knuckles-team.github.io/ontology/identity/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Identity & Access Ontology"@en ;
+    rdfs:comment "Users/groups/roles/app-assignments for cross-tool access governance (CONCEPT:KG-2.9)."@en .
 
 :IdentityGroup a owl:Class ;
-    rdfs:label "Identity Group" ;
-    rdfs:comment "A group/team of users in an identity provider." .
+    rdfs:label "Identity Group"@en ;
+    rdfs:comment "A group/team of users in an identity provider."@en .
 
 :IdentityRole a owl:Class ;
-    rdfs:label "Identity Role" ;
-    rdfs:comment "A role/entitlement granted to users or groups." .
+    rdfs:label "Identity Role"@en ;
+    rdfs:comment "A role/entitlement granted to users or groups."@en .
 
 :IdentityUser a owl:Class ;
-    rdfs:label "Identity User" ;
-    rdfs:comment "A user account in an identity provider." ;
+    rdfs:label "Identity User"@en ;
+    rdfs:comment "A user account in an identity provider."@en ;
     rdfs:subClassOf :Person .
 
 :SecurityAuditEvent a owl:Class ;
-    rdfs:label "Security Audit Event" ;
-    rdfs:comment "One pseudonymized security-audit record from an identity, secret or edge-security system (EH-410). Identities and secret paths are keyed HMAC references, source IPs are truncated to /24 (IPv4) or /48 (IPv6), and no secret value or request/response body is ever carried (operator ruling 2026-09-24)." ;
+    rdfs:label "Security Audit Event"@en ;
+    rdfs:comment "One pseudonymized security-audit record from an identity, secret or edge-security system (EH-410). Identities and secret paths are keyed HMAC references, source IPs are truncated to /24 (IPv4) or /48 (IPv6), and no secret value or request/response body is ever carried (operator ruling 2026-09-24)."@en ;
     rdfs:subClassOf :Event .
 
 :AuthenticationEvent a owl:Class ;
-    rdfs:label "Authentication Event" ;
-    rdfs:comment "An identity-provider user event: a login, logout, token refresh or failed attempt (Keycloak user events; producer: keycloak-agent)." ;
+    rdfs:label "Authentication Event"@en ;
+    rdfs:comment "An identity-provider user event: a login, logout, token refresh or failed attempt (Keycloak user events; producer: keycloak-agent)."@en ;
     rdfs:subClassOf :SecurityAuditEvent .
 
 :AdminAuditEvent a owl:Class ;
-    rdfs:label "Admin Audit Event" ;
-    rdfs:comment "An administrative change recorded by an identity provider: a create/update/delete on a realm resource (Keycloak admin events; producer: keycloak-agent)." ;
+    rdfs:label "Admin Audit Event"@en ;
+    rdfs:comment "An administrative change recorded by an identity provider: a create/update/delete on a realm resource (Keycloak admin events; producer: keycloak-agent)."@en ;
     rdfs:subClassOf :SecurityAuditEvent .
 
 :SecretAccessEvent a owl:Class ;
-    rdfs:label "Secret Access Event" ;
-    rdfs:comment "One secret-store audit entry: an operation on a (pseudonymized) secret path by a (pseudonymized) entity (OpenBao audit device; producer: openbao-mcp)." ;
+    rdfs:label "Secret Access Event"@en ;
+    rdfs:comment "One secret-store audit entry: an operation on a (pseudonymized) secret path by a (pseudonymized) entity (OpenBao audit device; producer: openbao-mcp)."@en ;
     rdfs:subClassOf :SecurityAuditEvent .
 
 :IntrusionDecision a owl:Class ;
-    rdfs:label "Intrusion Decision" ;
-    rdfs:comment "An edge-security remediation decision (CrowdSec ban/captcha) against a scope value; the ban target is kept whole because the decision is about exactly that address (producer: caddy-mcp)." ;
+    rdfs:label "Intrusion Decision"@en ;
+    rdfs:comment "An edge-security remediation decision (CrowdSec ban/captcha) against a scope value; the ban target is kept whole because the decision is about exactly that address (producer: caddy-mcp)."@en ;
     rdfs:subClassOf :SecurityAuditEvent .
 
 :OidcClient a owl:Class ;
-    rdfs:label "OIDC Client" ;
-    rdfs:comment "An OpenID Connect client registered with an identity provider." ;
+    rdfs:label "OIDC Client"@en ;
+    rdfs:comment "An OpenID Connect client registered with an identity provider."@en ;
     rdfs:subClassOf :Application .
 
 :roleGrantsAccessTo a owl:ObjectProperty ;
-    rdfs:label "role grants access to" ;
-    rdfs:comment "Links an :IdentityRole to an :Application it grants access to." ;
+    rdfs:label "role grants access to"@en ;
+    rdfs:comment "Links an :IdentityRole to an :Application it grants access to."@en ;
     rdfs:domain :IdentityRole ;
     rdfs:range :Application .
 
 :accountStatus a owl:DatatypeProperty ;
-    rdfs:label "account status" ;
-    rdfs:comment "The status of an identity user account: ACTIVE, SUSPENDED or DEACTIVATED." ;
+    rdfs:label "account status"@en ;
+    rdfs:comment "The status of an identity user account: ACTIVE, SUSPENDED or DEACTIVATED."@en ;
     rdfs:domain :IdentityUser ;
     rdfs:range xsd:string .
 
 # ── Client session record (MEDULLA-IDENTITY-R705) ───────────────────────────────
 :ClientSession a owl:Class ;
-    rdfs:label "Client Session" ;
-    rdfs:comment "One client session opened against the engine (MCP session open); the node id is client_session:<tenant>:<session_id>. Mapped to PROV as a close match of prov:Activity." ;
+    rdfs:label "Client Session"@en ;
+    rdfs:comment "One client session opened against the engine (MCP session open); the node id is client_session:<tenant>:<session_id>. Mapped to PROV as a close match of prov:Activity."@en ;
     skos:closeMatch prov:Activity ;
     rdfs:subClassOf :Session .
 
 :principal a owl:DatatypeProperty ;
-    rdfs:label "principal" ;
-    rdfs:comment "The verified caller that opened the session; a write naming another principal is refused unless the caller holds identity:admin." ;
+    rdfs:label "principal"@en ;
+    rdfs:comment "The verified caller that opened the session; a write naming another principal is refused unless the caller holds identity:admin."@en ;
     skos:closeMatch prov:wasAssociatedWith ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :ClientSession :Workstream ) ] ;
     rdfs:range xsd:string .
 
 :tenant a owl:DatatypeProperty ;
-    rdfs:label "tenant" ;
-    rdfs:comment "The tenant the session belongs to; reads filter by it." ;
+    rdfs:label "tenant"@en ;
+    rdfs:comment "The tenant the session belongs to; reads filter by it."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :ClientSession :Workstream ) ] ;
     rdfs:range xsd:string .
 
 :session_id a owl:DatatypeProperty ;
-    rdfs:label "session id" ;
-    rdfs:comment "The client-chosen session identifier; the node id is client_session:<tenant>:<session_id>." ;
+    rdfs:label "session id"@en ;
+    rdfs:comment "The client-chosen session identifier; the node id is client_session:<tenant>:<session_id>."@en ;
     rdfs:domain :ClientSession ;
     rdfs:range xsd:string .
 
 :client a owl:DatatypeProperty ;
-    rdfs:label "client" ;
-    rdfs:comment "The MCP client that opened the session." ;
+    rdfs:label "client"@en ;
+    rdfs:comment "The MCP client that opened the session."@en ;
     rdfs:domain :ClientSession ;
     rdfs:range xsd:string .
 
 :started_at_ms a owl:DatatypeProperty ;
-    rdfs:label "started at (ms)" ;
-    rdfs:comment "Session start, milliseconds since the Unix epoch." ;
+    rdfs:label "started at (ms)"@en ;
+    rdfs:comment "Session start, milliseconds since the Unix epoch."@en ;
     skos:closeMatch prov:startedAtTime ;
     rdfs:domain :ClientSession ;
     rdfs:range xsd:long .
 
 :ended_at_ms a owl:DatatypeProperty ;
-    rdfs:label "ended at (ms)" ;
-    rdfs:comment "Session end, milliseconds since the Unix epoch; unbound while the session is open." ;
+    rdfs:label "ended at (ms)"@en ;
+    rdfs:comment "Session end, milliseconds since the Unix epoch; unbound while the session is open."@en ;
     skos:closeMatch prov:endedAtTime ;
     rdfs:domain :ClientSession ;
     rdfs:range xsd:long .
 
 # ── Workstream record (MEDULLA-IDENTITY-R723) ───────────────────────────────────
 :Workstream a owl:Class ;
-    rdfs:label "Workstream" ;
-    rdfs:comment "Joins the client sessions of one principal on one workspace digest; the node id is workstream:<tenant>:<workspace_digest>. The workspace root path is never stored. Mapped to PROV as a close match of prov:Collection." ;
+    rdfs:label "Workstream"@en ;
+    rdfs:comment "Joins the client sessions of one principal on one workspace digest; the node id is workstream:<tenant>:<workspace_digest>. The workspace root path is never stored. Mapped to PROV as a close match of prov:Collection."@en ;
     skos:closeMatch prov:Collection ;
     rdfs:subClassOf :Session .
 
 :workspace_digest a owl:DatatypeProperty ;
-    rdfs:label "workspace digest" ;
-    rdfs:comment "The digest of the workspace root path; the path itself is never stored." ;
+    rdfs:label "workspace digest"@en ;
+    rdfs:comment "The digest of the workspace root path; the path itself is never stored."@en ;
     rdfs:domain :Workstream ;
     rdfs:range xsd:string .
 
 :opened_at_ms a owl:DatatypeProperty ;
-    rdfs:label "opened at (ms)" ;
-    rdfs:comment "First attach to the workstream, milliseconds since the Unix epoch." ;
+    rdfs:label "opened at (ms)"@en ;
+    rdfs:comment "First attach to the workstream, milliseconds since the Unix epoch."@en ;
     skos:closeMatch prov:generatedAtTime ;
     rdfs:domain :Workstream ;
     rdfs:range xsd:long .
 
 :last_active_ms a owl:DatatypeProperty ;
-    rdfs:label "last active (ms)" ;
-    rdfs:comment "The latest attach or checkpoint, milliseconds since the Unix epoch." ;
+    rdfs:label "last active (ms)"@en ;
+    rdfs:comment "The latest attach or checkpoint, milliseconds since the Unix epoch."@en ;
     rdfs:domain :Workstream ;
     rdfs:range xsd:long .
 
 :attachedTo a owl:ObjectProperty ;
-    rdfs:label "attached to" ;
-    rdfs:comment "Links a client session to the workstream it joined; the edge carries harness, attached_at_ms and detached_at_ms." ;
+    rdfs:label "attached to"@en ;
+    rdfs:comment "Links a client session to the workstream it joined; the edge carries harness, attached_at_ms and detached_at_ms."@en ;
     skos:closeMatch prov:hadMember ;
     rdfs:domain :ClientSession ;
     rdfs:range :Workstream .
 
 :harness a owl:DatatypeProperty ;
-    rdfs:label "harness" ;
-    rdfs:comment "The coding harness profile of the attached session (an attachedTo edge property)." ;
+    rdfs:label "harness"@en ;
+    rdfs:comment "The coding harness profile of the attached session (an attachedTo edge property)."@en ;
     rdfs:range xsd:string .
 
 :attached_at_ms a owl:DatatypeProperty ;
-    rdfs:label "attached at (ms)" ;
-    rdfs:comment "Attach time of the session, milliseconds since the Unix epoch (an attachedTo edge property)." ;
+    rdfs:label "attached at (ms)"@en ;
+    rdfs:comment "Attach time of the session, milliseconds since the Unix epoch (an attachedTo edge property)."@en ;
     rdfs:range xsd:long .
 
 :detached_at_ms a owl:DatatypeProperty ;
-    rdfs:label "detached at (ms)" ;
-    rdfs:comment "Detach time of the session; unbound while attached (an attachedTo edge property)." ;
+    rdfs:label "detached at (ms)"@en ;
+    rdfs:comment "Detach time of the session; unbound while attached (an attachedTo edge property)."@en ;
     rdfs:range xsd:long .
 
 :last_checkpoint_turn a owl:DatatypeProperty ;
-    rdfs:label "last checkpoint turn" ;
-    rdfs:comment "The conversation turn of the latest checkpoint the session wrote for the next session to resume from; unbound before the first checkpoint (MEDULLA-CQ-ORCH-R820.1)." ;
+    rdfs:label "last checkpoint turn"@en ;
+    rdfs:comment "The conversation turn of the latest checkpoint the session wrote for the next session to resume from; unbound before the first checkpoint (MEDULLA-CQ-ORCH-R820.1)."@en ;
     rdfs:domain :ClientSession ;
     rdfs:range xsd:long .
 

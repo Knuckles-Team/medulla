@@ -9,40 +9,44 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :BusinessActor a owl:Class ;
-    rdfs:label "Business Actor" ;
+    rdfs:label "Business Actor"@en ;
     rdfs:comment """Canonical anchor for a business-layer actor (e.g. an ERPNext
 :Employee or :Customer). ArchiMate: Business Layer -> Business Actor.
-CONCEPT:KG-2.9.""" ;
+CONCEPT:KG-2.9."""@en ;
     rdfs:subClassOf :BusinessLayer .
 
 :BusinessCapability a owl:Class ;
-    rdfs:label "Business Capability" ;
+    rdfs:label "Business Capability"@en ;
     rdfs:comment """Canonical anchor for an enterprise capability, regardless of the EA
 tool that catalogues it (LeanIX BusinessCapability fact sheets, ArchiMate
-Capability elements). ArchiMate: Strategy Layer -> Capability. CONCEPT:KG-2.9.""" ;
+Capability elements). ArchiMate: Strategy Layer -> Capability. CONCEPT:KG-2.9."""@en ;
     rdfs:subClassOf :StrategyLayer .
 
 :BusinessTask a owl:Class ;
-    rdfs:label "Business Task" ;
+    rdfs:label "Business Task"@en ;
     rdfs:comment """A concrete unit of work within a Business Process (e.g. a Camunda
 user/service task). ArchiMate: Business Layer -> Business Process -> Business
-Task. CONCEPT:KG-2.9.""" ;
+Task. CONCEPT:KG-2.9."""@en ;
     rdfs:subClassOf :BusinessProcess .
 
 :Change a owl:Class ;
-    rdfs:label "Change" ;
+    rdfs:label "Change"@en ;
     rdfs:comment """A ServiceNow change request, emitted by
 enrichment/extractors/servicenow.py. Resolves to the canonical :BusinessProcess
-anchor alongside Camunda business processes. CONCEPT:KG-2.9.""" ;
+anchor alongside Camunda business processes. CONCEPT:KG-2.9."""@en ;
     rdfs:subClassOf :BusinessProcess .
 
 :Incident rdfs:subClassOf :ApplicationEvent ;
     owl:equivalentClass :ErpNextIssue .
 
 <https://knuckles-team.github.io/ontology/archimate> a owl:Ontology ;
-    rdfs:label "Vendor-Neutral ArchiMate Crosswalk" ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/archimate/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Vendor-Neutral ArchiMate Crosswalk"@en ;
     rdfs:comment """The canonical crosswalk keystone: one ArchiMate-aligned anchor per
 business idea, with each vendor's native class related to it via rdfs:subClassOf /
 owl:equivalentClass. Reasoning (owlready2 / HermiT, core/owl_bridge.py) then
@@ -54,86 +58,86 @@ This file never redefines a vendor class — those live in their own source's
 context (:Incident/:Change from ServiceNow, :ErpNextIssue from ERPNext); it only
 relates them to the canonical anchors declared here.
 CONCEPT:KG-2.9 (Enterprise OS — vendor-neutral crosswalk). See
-docs/architecture/vendor_neutral_enterprise_ontology.md §1.""" ;
+docs/architecture/vendor_neutral_enterprise_ontology.md §1."""@en ;
     owl:imports <https://knuckles-team.github.io/ontology/enterprise> .
 
 :ErpNextIssue a owl:Class ;
-    rdfs:label "ERPNext Issue" ;
+    rdfs:label "ERPNext Issue"@en ;
     rdfs:comment """The Frappe/ERPNext HelpDesk Issue doctype — ERPNext's ITSM-equivalent
 ticket, emitted by enrichment/extractors/erpnext.py. Vendor-neutral with
-ServiceNow's :Incident (owl:equivalentClass below). CONCEPT:KG-2.9.""" ;
+ServiceNow's :Incident (owl:equivalentClass below). CONCEPT:KG-2.9."""@en ;
     rdfs:subClassOf :ApplicationEvent .
 
 :ApplicationEvent a owl:Class ;
-    rdfs:label "Application Event" ;
+    rdfs:label "Application Event"@en ;
     rdfs:comment """Canonical anchor for any application-layer occurrence raised by an
 IT service/ITSM system, regardless of vendor (ServiceNow :Incident, ERPNext
 :ErpNextIssue, Camunda process incidents). ArchiMate: Application Layer ->
-Application Event. CONCEPT:KG-2.9.""" ;
+Application Event. CONCEPT:KG-2.9."""@en ;
     rdfs:subClassOf :ApplicationLayer .
 
 :ConfigurationItem
-    rdfs:label "Configuration Item" ;
+    rdfs:label "Configuration Item"@en ;
     rdfs:comment """Crosswalk anchor for a ServiceNow configuration item (CI): the
 canonical application-layer node an :Incident or :Change affects.
-CONCEPT:KG-2.9.""" ;
+CONCEPT:KG-2.9."""@en ;
     rdfs:subClassOf :ApplicationLayer .
 
 :BusinessProcess a owl:Class ;
-    rdfs:label "Business Process" ;
+    rdfs:label "Business Process"@en ;
     rdfs:comment """Canonical anchor for a business process, regardless of the BPM/ITSM
 tool that models or raises it (Camunda process definitions, ServiceNow :Change).
-ArchiMate: Business Layer -> Business Process. CONCEPT:KG-2.9.""" ;
+ArchiMate: Business Layer -> Business Process. CONCEPT:KG-2.9."""@en ;
     rdfs:subClassOf :BusinessLayer .
 
 :affectsConfigurationItem a owl:ObjectProperty ;
-    rdfs:label "affects configuration item" ;
+    rdfs:label "affects configuration item"@en ;
     rdfs:comment """Links a ServiceNow :Incident or :Change to the :ConfigurationItem
-it affects (crosswalk anchor).""" ;
+it affects (crosswalk anchor)."""@en ;
     rdfs:domain [ a owl:Class ;
         owl:unionOf ( :Incident :Change ) ] ;
     rdfs:range :ConfigurationItem .
 
 :incidentState a owl:DatatypeProperty ;
-    rdfs:label "incident state" ;
-    rdfs:comment "The state of a ServiceNow :Incident (new, in_progress, resolved, closed)." ;
+    rdfs:label "incident state"@en ;
+    rdfs:comment "The state of a ServiceNow :Incident (new, in_progress, resolved, closed)."@en ;
     rdfs:domain :Incident ;
     rdfs:range xsd:string .
 
 :incidentAssignee a owl:ObjectProperty ;
-    rdfs:label "incident assignee" ;
-    rdfs:comment "Links a ServiceNow :Incident to the :Person it is assigned to." ;
+    rdfs:label "incident assignee"@en ;
+    rdfs:comment "Links a ServiceNow :Incident to the :Person it is assigned to."@en ;
     rdfs:domain :Incident ;
     rdfs:range :Person .
 
 :ApplicationComponent a owl:Class ;
-    rdfs:label "Application Component" ;
+    rdfs:label "Application Component"@en ;
     rdfs:comment """Canonical anchor for an application-layer component, regardless of
 the tool that catalogues it (ArchiMate application components, LeanIX
 application fact sheets). ArchiMate: Application Layer -> Application
-Component. CONCEPT:KG-2.9.""" ;
+Component. CONCEPT:KG-2.9."""@en ;
     rdfs:subClassOf :ApplicationLayer .
 
 :ArchimateRelationship a owl:Class ;
-    rdfs:label "ArchiMate Relationship" ;
+    rdfs:label "ArchiMate Relationship"@en ;
     rdfs:comment """A reified ArchiMate relationship between two elements, named by
 :relationshipType and bound by :relSource / :relTarget (Serving,
-Realization, Assignment, ...).""" .
+Realization, Assignment, ...)."""@en .
 
 :relationshipType a owl:DatatypeProperty ;
-    rdfs:label "relationship type" ;
-    rdfs:comment "The ArchiMate relationship kind a reified :ArchimateRelationship carries (Serving, Realization, Assignment, ...)." ;
+    rdfs:label "relationship type"@en ;
+    rdfs:comment "The ArchiMate relationship kind a reified :ArchimateRelationship carries (Serving, Realization, Assignment, ...)."@en ;
     rdfs:domain :ArchimateRelationship ;
     rdfs:range xsd:string .
 
 :relSource a owl:ObjectProperty ;
-    rdfs:label "relationship source" ;
-    rdfs:comment "The element a reified :ArchimateRelationship starts from." ;
+    rdfs:label "relationship source"@en ;
+    rdfs:comment "The element a reified :ArchimateRelationship starts from."@en ;
     rdfs:domain :ArchimateRelationship .
 
 :relTarget a owl:ObjectProperty ;
-    rdfs:label "relationship target" ;
-    rdfs:comment "The element a reified :ArchimateRelationship points to." ;
+    rdfs:label "relationship target"@en ;
+    rdfs:comment "The element a reified :ArchimateRelationship points to."@en ;
     rdfs:domain :ArchimateRelationship .
 
 # ── ArchiMate exchange mapping (MEDULLA-CQ-ORCH-R705.1) ────────────────────────
@@ -143,21 +147,21 @@ Realization, Assignment, ...).""" .
 # are refused by archimate-v1.shapes.ttl.
 
 :archimateType a owl:AnnotationProperty ;
-    rdfs:label "ArchiMate element type" ;
-    rdfs:comment "The ArchiMate 3.x element type a class maps to in the Open Exchange Format." .
+    rdfs:label "ArchiMate element type"@en ;
+    rdfs:comment "The ArchiMate 3.x element type a class maps to in the Open Exchange Format."@en .
 
 :archimateRelationshipType a owl:AnnotationProperty ;
-    rdfs:label "ArchiMate relationship type" ;
-    rdfs:comment "The ArchiMate 3.x relationship type an object property maps to in the Open Exchange Format." .
+    rdfs:label "ArchiMate relationship type"@en ;
+    rdfs:comment "The ArchiMate 3.x relationship type an object property maps to in the Open Exchange Format."@en .
 
 :archimateIdentifier a owl:DatatypeProperty ;
-    rdfs:label "ArchiMate identifier" ;
-    rdfs:comment "The identifier an element, relationship or view carries in an imported Open Exchange document." ;
+    rdfs:label "ArchiMate identifier"@en ;
+    rdfs:comment "The identifier an element, relationship or view carries in an imported Open Exchange document."@en ;
     rdfs:range xsd:string .
 
 :ArchimateView a owl:Class ;
-    rdfs:label "ArchiMate View" ;
-    rdfs:comment "A stored ArchiMate diagram imported from an Open Exchange document." .
+    rdfs:label "ArchiMate View"@en ;
+    rdfs:comment "A stored ArchiMate diagram imported from an Open Exchange document."@en .
 
 :BusinessProcess :archimateType "BusinessProcess" .
 :BusinessActor :archimateType "BusinessActor" .

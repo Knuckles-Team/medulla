@@ -359,7 +359,7 @@ async fn foreign_read_four_phase_uses_authenticated_dispatch() {
             .call(
                 "r722-four-phase:open",
                 medulla_protocol_types::protocol::Method::ForeignReadOpen {
-                    request: ForeignReadOpenRequest {
+                    request: Box::new(ForeignReadOpenRequest {
                         schema_version: FOREIGN_READ_SCHEMA_VERSION,
                         source_name: source_name.clone(),
                         approval: approved.clone(),
@@ -367,7 +367,7 @@ async fn foreign_read_four_phase_uses_authenticated_dispatch() {
                         query_digest,
                         limits,
                         submission: None,
-                    },
+                    }),
                 },
             )
             .await,
@@ -468,7 +468,7 @@ async fn foreign_read_four_phase_uses_authenticated_dispatch() {
             .call(
                 "r722-four-phase:abort-open",
                 medulla_protocol_types::protocol::Method::ForeignReadOpen {
-                    request: ForeignReadOpenRequest {
+                    request: Box::new(ForeignReadOpenRequest {
                         schema_version: FOREIGN_READ_SCHEMA_VERSION,
                         source_name,
                         approval: approved,
@@ -476,7 +476,7 @@ async fn foreign_read_four_phase_uses_authenticated_dispatch() {
                         query_digest: abort_query_digest,
                         limits,
                         submission: None,
-                    },
+                    }),
                 },
             )
             .await,
@@ -881,7 +881,7 @@ async fn two_approved_sources_join_once_and_duplicate_refuses_atomically() {
                 .call(
                     &format!("r722-two-sources:open:{}", registration.source_id),
                     medulla_protocol_types::protocol::Method::ForeignReadOpen {
-                        request: ForeignReadOpenRequest {
+                        request: Box::new(ForeignReadOpenRequest {
                             schema_version: FOREIGN_READ_SCHEMA_VERSION,
                             source_name: registration.source_id.clone(),
                             approval: approved,
@@ -895,7 +895,7 @@ async fn two_approved_sources_join_once_and_duplicate_refuses_atomically() {
                                 deadline_ms: 10_000,
                             },
                             submission: None,
-                        },
+                        }),
                     },
                 )
                 .await,
@@ -1274,7 +1274,9 @@ async fn changed_or_revoked_approval_refuses() {
 
     // Changing any request field or expiry refuses SOURCE_QUERY_UNAUTHORIZED.
     let mut sql = approved.clone();
-    sql.request.sql = "SELECT id FROM suppliers".into();
+    // Still a valid query (one placeholder, one parameter), so the refusal is step 3's
+    // digest recompute and not step 2's validation.
+    sql.request.sql = "SELECT id FROM suppliers WHERE name <> $1".into();
     let mut expiry = approved.clone();
     expiry.expires_at_ms += 1;
     for (label, changed) in [("sql", sql), ("expiry", expiry)] {
@@ -1317,7 +1319,7 @@ async fn changed_or_revoked_approval_refuses() {
     // Another principal of the tenant refuses SOURCE_QUERY_UNAUTHORIZED.
     let other = served
         .call_as(
-            "pack-served-other",
+            super::OTHER_PRINCIPAL,
             &["*"],
             "r085-verify:other",
             medulla_protocol_types::protocol::Method::VerifySourceQueryApproval {
@@ -1326,7 +1328,8 @@ async fn changed_or_revoked_approval_refuses() {
             },
         )
         .await;
-    assert!(refused("other principal", other).contains("SOURCE_QUERY_UNAUTHORIZED"));
+    let error = refused("other principal", other);
+    assert!(error.contains("SOURCE_QUERY_UNAUTHORIZED"), "{error}");
 
     // A changed observed source revision refuses SOURCE_QUERY_STALE_SOURCE.
     let mut stale = source_query_check(&approved);
@@ -1379,11 +1382,14 @@ async fn changed_or_revoked_approval_refuses() {
         verified_context: &verified,
         clock: &clock,
     };
+    // The verification is the verified owner's read: it needs the tenant carrier.
+    let carrier = medulla_server_api::carrier::CarrierAuthority::from_verified(&verified)
+        .expect("the verified context carries a tenant carrier");
     let verify_at_clock = || async {
         let call = medulla_server_auth::access::OwnerScopedCall {
             state: &served.state,
             req_id: 1,
-            carrier: None,
+            carrier: Some(&carrier),
         };
         let method = medulla_protocol_types::protocol::Method::VerifySourceQueryApproval {
             request: Box::new(source_query_check(&short)),
@@ -1670,7 +1676,7 @@ async fn uql_joins_two_approved_sources_in_one_query() {
                 .call(
                     &format!("r722-uql-two:open:{}", registration.source_id),
                     medulla_protocol_types::protocol::Method::ForeignReadOpen {
-                        request: ForeignReadOpenRequest {
+                        request: Box::new(ForeignReadOpenRequest {
                             schema_version: FOREIGN_READ_SCHEMA_VERSION,
                             source_name: registration.source_id.clone(),
                             approval: approved,
@@ -1684,7 +1690,7 @@ async fn uql_joins_two_approved_sources_in_one_query() {
                                 deadline_ms: 10_000,
                             },
                             submission: None,
-                        },
+                        }),
                     },
                 )
                 .await,

@@ -203,7 +203,7 @@ fn sections(text: &str) -> Vec<Section> {
     out
 }
 
-fn floor_boundary(text: &str, mut index: usize) -> usize {
+pub(crate) fn floor_boundary(text: &str, mut index: usize) -> usize {
     while !text.is_char_boundary(index) {
         index -= 1;
     }
@@ -213,7 +213,7 @@ fn floor_boundary(text: &str, mut index: usize) -> usize {
 /// The best cut in `text[from..limit]`: after the last paragraph break, else
 /// after the last sentence end, else at the last whitespace, else `limit`.
 /// The cut lies in the window's second half, so every window makes progress.
-fn cut_point(text: &str, from: usize, limit: usize) -> usize {
+pub(crate) fn cut_point(text: &str, from: usize, limit: usize) -> usize {
     let floor = from + (limit - from) / 2;
     let window = &text.as_bytes()[floor..limit];
     if let Some(i) = window.windows(2).rposition(|w| w == b"\n\n") {
@@ -233,14 +233,14 @@ fn cut_point(text: &str, from: usize, limit: usize) -> usize {
 
 /// Counts characters up to a byte offset. Offsets move forward, and back by
 /// at most one overlap, so the total work stays linear in the text.
-struct CharCursor<'a> {
-    text: &'a str,
-    byte: usize,
-    chars: usize,
+pub(crate) struct CharCursor<'a> {
+    pub(crate) text: &'a str,
+    pub(crate) byte: usize,
+    pub(crate) chars: usize,
 }
 
 impl CharCursor<'_> {
-    fn at(&mut self, byte: usize) -> usize {
+    pub(crate) fn at(&mut self, byte: usize) -> usize {
         if byte >= self.byte {
             self.chars += self.text[self.byte..byte].chars().count();
         } else {
@@ -302,7 +302,7 @@ pub fn chunk_text(text: &str, config: &ChunkingConfig) -> Result<Vec<ChunkSpan>,
 
 /// Where the next window starts: `overlap` bytes before `cut`, moved forward
 /// to a word start, and always after `from`.
-fn next_start(text: &str, from: usize, cut: usize, overlap: usize) -> usize {
+pub(crate) fn next_start(text: &str, from: usize, cut: usize, overlap: usize) -> usize {
     if overlap == 0 {
         return cut;
     }

@@ -17,6 +17,7 @@ from medulla.world_view import (
     CityStateRefused,
     CityStateWriter,
     Override,
+    human_presence_id,
     layout_revision_of,
 )
 
@@ -180,3 +181,24 @@ def test_heartbeat_stores_activity_and_target_and_refuses_unknown_values() -> No
     ok = "a" * 128
     assert _heartbeat(writer, revision, target_ref=ok) == revision + 1
     assert _snapshot(transport).entities[0].target_ref == ok
+
+
+# spec: MEDULLA-WORLD-VIEW-R004.1
+@pytest.mark.spec("MEDULLA-WORLD-VIEW-R004.1")
+def test_human_presence_id_is_the_one_name_the_writer_and_reader_use() -> None:
+    import medulla
+
+    assert medulla.human_presence_id is human_presence_id
+    assert human_presence_id(SUBJECT) == f"world:presence:human:{SUBJECT}"
+    with pytest.raises(CityStateRefused, match="INVALID_ARGUMENT") as empty:
+        human_presence_id("")
+    assert empty.value.code == "INVALID_ARGUMENT"
+
+    transport = _Graph()
+    writer = CityStateWriter(transport, SUBJECT, _clock(NOW))
+    assert _heartbeat(writer, 0) == 1
+    assert list(transport.nodes) == [human_presence_id(SUBJECT)]
+    snapshot = _snapshot(transport)
+    assert [entity.node_id for entity in snapshot.entities] == [
+        human_presence_id(SUBJECT)
+    ]

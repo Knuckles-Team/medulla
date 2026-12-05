@@ -5,6 +5,9 @@
 /// final unconditional `matches!(...)` tail). For every one of these, `requires_write`
 /// returns `true` no matter what the request's fields are.
 pub(crate) const ACCESS_RS_MUTATES_UNCONDITIONAL: &[&str] = &[
+    // MEDULLA-FEDERATED-QUERY-R747.3: the staged bulk RDF write is classified a graph write.
+    "RdfStageChunk",
+    "RdfStageCommit",
     // `requires_write_decision_surface` returns `Some(true)` for both: a belief
     // revision commits its revised set, and Usage append / put_price both write
     // (MEDULLA-DECISION-ENGINE-R801.8).
@@ -31,6 +34,7 @@ pub(crate) const ACCESS_RS_MUTATES_UNCONDITIONAL: &[&str] = &[
     "ApplyMultisigMutation",
     "ApplyMutation",
     "AuditAppend",
+    "ObserverAppend",
     "BatchUpdate",
     "BeginTxn",
     "BindQueue",
@@ -124,6 +128,9 @@ pub(crate) const ACCESS_RS_MUTATES_UNCONDITIONAL: &[&str] = &[
     "SqlSourceBatch",
     "SourceIngest",
     "EnrichDocument",
+    "OntologySample",
+    "ProposalRevise",
+    "CompetencyCheck",
     "BundleImport",
     "SemanticEnrich",
     "MeetingSummaryCommit",
@@ -458,7 +465,6 @@ pub(crate) const MUTATION_APPLY_DURABLE_GRAPHREDB: &[&str] = &[
     "SetPose",
     "StartTrajectory",
     "SupersedeEdge",
-    "SyncMemorySnapshot",
     "SyncMemorySnapshotStore",
     #[cfg(feature = "modality-serving")]
     "ServedModality",
@@ -470,6 +476,10 @@ pub(crate) const MUTATION_APPLY_DURABLE_GRAPHREDB: &[&str] = &[
 /// GraphRedb operations that own a native transaction/status/outbox commit point
 /// outside the per-method graph mutation-applier classifier.
 pub(crate) const NATIVE_GRAPHREDB_DURABLE: &[&str] = &[
+    // MEDULLA-FEDERATED-QUERY-R747.3: the stage holds the chunks and the commit is one staged
+    // graph commit, a native commit point outside the per-method applier.
+    "RdfStageChunk",
+    "RdfStageCommit",
     "ApplyChangeEnvelope",
     // A draft becomes ApplyChangeEnvelope(s) at the request boundary, so it
     // carries their mutation, durability, audit and CDC effects.
@@ -483,6 +493,10 @@ pub(crate) const NATIVE_GRAPHREDB_DURABLE: &[&str] = &[
     // directly against the graph's audit-chain and idempotency tables; it owns
     // no parallel entry in the generic graph mutation-applier classifier.
     "AuditAppend",
+    // The tenant observer-log append commits its own row in the shard's observer-event table
+    // (MEDULLA-IDENTITY-R023.16); it owns no entry in the generic graph mutation-applier
+    // classifier.
+    "ObserverAppend",
     "ClearLedger",
     "CompactNodesByType",
     "CreateGraph",
@@ -554,6 +568,10 @@ pub(crate) const NATIVE_GRAPHREDB_DURABLE: &[&str] = &[
     // EH-346/EH-347: each write self-translates into ONE `CreateNodeIfAbsent`
     // against the request graph, the same lowering shape as `FleetCatalog`.
     "PolicyEvolution",
+    // MEDULLA-DURABLE-KERNEL-R085.4: the front door plans the sync and the router
+    // commits the plan through the engine-internal `SyncMemorySnapshotStore`, which
+    // carries the durable classification above.
+    "SyncMemorySnapshot",
     "RunDatalogReasoning",
     "RunTemporalRules",
     // RF-ADR-009: SourceIngest prepares one governed ChangeEnvelope and calls
@@ -561,6 +579,9 @@ pub(crate) const NATIVE_GRAPHREDB_DURABLE: &[&str] = &[
     // applier or native command; this inventory records that adapter lowering.
     "SourceIngest",
     "EnrichDocument",
+    "OntologySample",
+    "ProposalRevise",
+    "CompetencyCheck",
     "BundleImport",
     "SemanticEnrich",
     "MeetingSummaryCommit",
@@ -694,6 +715,9 @@ pub(crate) const MUTATION_APPLY_DURABLE_OUTBOX: &[&str] = &[
 /// `commit_ops`/`commit_crossmodal`, gateway-routed or not), so this mirror grows
 /// with the durable surface and is compared exactly below.
 pub(crate) const AUDIT_RS_AUDITED: &[&str] = &[
+    // MEDULLA-FEDERATED-QUERY-R747.3: the staged bulk RDF write names its audit lines.
+    "RdfStageChunk",
+    "RdfStageCommit",
     "AddEdge",
     "AddEmbedding",
     "AddNode",
@@ -916,6 +940,9 @@ pub(crate) const AUDIT_RS_AUDITED: &[&str] = &[
     "RunTemporalRules",
     "SourceIngest",
     "EnrichDocument",
+    "OntologySample",
+    "ProposalRevise",
+    "CompetencyCheck",
     "BundleImport",
     "SemanticEnrich",
     "MeetingSummaryCommit",
@@ -1013,6 +1040,8 @@ pub(crate) const AUDIT_RS_AUDITED: &[&str] = &[
 /// GraphCore node/edge state; their typed results/status and audit lines are the
 /// reconciliation surfaces, so `emits_cdc: false` is deliberate.
 pub(crate) const CDC_RS_EMITS_CDC: &[&str] = &[
+    // MEDULLA-FEDERATED-QUERY-R747.3: the staged commit emits the whole-graph marker event.
+    "RdfStageCommit",
     "AddEdge",
     "AddNode",
     "ApplyChangeEnvelope",
@@ -1112,6 +1141,9 @@ pub(crate) const CDC_RS_EMITS_CDC: &[&str] = &[
     "RunTemporalRules",
     "SourceIngest",
     "EnrichDocument",
+    "OntologySample",
+    "ProposalRevise",
+    "CompetencyCheck",
     "BundleImport",
     "SemanticEnrich",
     "MeetingSummaryCommit",

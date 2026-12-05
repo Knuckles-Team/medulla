@@ -7,244 +7,247 @@
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
 <https://knuckles-team.github.io/ontology/retrieval> a owl:Ontology ;
-    rdfs:label "Search, Retrieval and Information Sources Ontology" ;
-    rdfs:comment "Search, retrieval and information-source concepts aligned to OpenSearch (query, result item, description document), DCMI Terms (source, bibliographic resource, references), DataCite-style citation and PROV-O (entity origin). InformationSource is the single shared source class that a genealogy source specialises later. Reuses Document, Dataset, Rendition and RunEvent from the core (MEDULLA-TYPED-PACKS-R105.9)." ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/retrieval/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Search, Retrieval and Information Sources Ontology"@en ;
+    rdfs:comment "Search, retrieval and information-source concepts aligned to OpenSearch (query, result item, description document), DCMI Terms (source, bibliographic resource, references), DataCite-style citation and PROV-O (entity origin). InformationSource is the single shared source class that a genealogy source specialises later. Reuses Document, Dataset, Rendition and RunEvent from the core (MEDULLA-TYPED-PACKS-R105.9)."@en ;
     dcterms:source "OpenSearch; DCMI Terms; W3C PROV-O" ;
     owl:imports <https://knuckles-team.github.io/ontology/orchestration>, <https://knuckles-team.github.io/ontology/service_operations>, <https://knuckles-team.github.io/ontology/dataplatform> .
 
 :InformationSource a owl:Class ;
-    rdfs:label "Information Source" ;
-    rdfs:comment "The origin of information: a feed, publication, website or record collection (dcterms:source, PROV entity origin)." ;
+    rdfs:label "Information Source"@en ;
+    rdfs:comment "The origin of information: a feed, publication, website or record collection (dcterms:source, PROV entity origin)."@en ;
     skos:altLabel "Source", "Provenance Source" ;
     rdfs:subClassOf bfo:0000031 .
 
 :FeedSource a owl:Class ;
-    rdfs:label "Feed Source" ;
-    rdfs:comment "A syndication feed that publishes items (RSS, Atom)." ;
+    rdfs:label "Feed Source"@en ;
+    rdfs:comment "A syndication feed that publishes items (RSS, Atom)."@en ;
     skos:altLabel "Feed", "RSS Feed", "Atom Feed", "Syndication Feed" ;
     rdfs:subClassOf :InformationSource .
 
 :FeedItem a owl:Class ;
-    rdfs:label "Feed Item" ;
-    rdfs:comment "One entry published on a feed." ;
+    rdfs:label "Feed Item"@en ;
+    rdfs:comment "One entry published on a feed."@en ;
     skos:altLabel "Feed Entry", "News Item" ;
     rdfs:subClassOf :Document .
 
 :PublicationSource a owl:Class ;
-    rdfs:label "Publication Source" ;
-    rdfs:comment "A scholarly or news publication that papers or articles come from." ;
+    rdfs:label "Publication Source"@en ;
+    rdfs:comment "A scholarly or news publication that papers or articles come from."@en ;
     skos:altLabel "Paper Source", "Scholarly Source" ;
     rdfs:subClassOf :InformationSource .
 
 :SourceBackend a owl:Class ;
-    rdfs:label "Source Backend" ;
-    rdfs:comment "The system an information source is read through." ;
+    rdfs:label "Source Backend"@en ;
+    rdfs:comment "The system an information source is read through."@en ;
     skos:altLabel "Source Connector", "Origin Connector" ;
     rdfs:subClassOf :InformationSource .
 
 :SearchEngine a owl:Class ;
-    rdfs:label "Search Engine" ;
-    rdfs:comment "A service that answers search queries (OpenSearch description document)." ;
+    rdfs:label "Search Engine"@en ;
+    rdfs:comment "A service that answers search queries (OpenSearch description document)."@en ;
     skos:altLabel "Search Provider", "Search Service", "Metasearch Engine" ;
     rdfs:subClassOf :ConfigurationItem .
 
 :SearchQuery a owl:Class ;
-    rdfs:label "Search Query" ;
-    rdfs:comment "A request for items matching terms (OpenSearch query)." ;
+    rdfs:label "Search Query"@en ;
+    rdfs:comment "A request for items matching terms (OpenSearch query)."@en ;
     skos:altLabel "Search Request", "Search Term" ;
     rdfs:subClassOf bfo:0000031 .
 
 :SearchResult a owl:Class ;
-    rdfs:label "Search Result" ;
-    rdfs:comment "One item returned for a search query (OpenSearch item)." ;
+    rdfs:label "Search Result"@en ;
+    rdfs:comment "One item returned for a search query (OpenSearch item)."@en ;
     skos:altLabel "Result Item" ;
     rdfs:subClassOf :Document .
 
 :SearchHit a owl:Class ;
-    rdfs:label "Search Hit" ;
-    rdfs:comment "A search result with a relevance score and the provenance of its match." ;
+    rdfs:label "Search Hit"@en ;
+    rdfs:comment "A search result with a relevance score and the provenance of its match."@en ;
     skos:altLabel "Hit", "Scored Result" ;
     rdfs:subClassOf :SearchResult .
 
 :SearchIndex a owl:Class ;
-    rdfs:label "Search Index" ;
-    rdfs:comment "An index of documents that a search engine queries." ;
+    rdfs:label "Search Index"@en ;
+    rdfs:comment "An index of documents that a search engine queries."@en ;
     skos:altLabel "Document Index" ;
     rdfs:subClassOf :Dataset .
 
 :IndexAlias a owl:Class ;
-    rdfs:label "Index Alias" ;
-    rdfs:comment "A named view over one or more search indexes." ;
+    rdfs:label "Index Alias"@en ;
+    rdfs:comment "A named view over one or more search indexes."@en ;
     skos:altLabel "Search Alias" ;
     rdfs:subClassOf bfo:0000031 .
 
 :IndexingRun a owl:Class ;
-    rdfs:label "Indexing Run" ;
-    rdfs:comment "One execution that builds or updates a search index." ;
+    rdfs:label "Indexing Run"@en ;
+    rdfs:comment "One execution that builds or updates a search index."@en ;
     skos:altLabel "Index Build", "Indexing Job" ;
     rdfs:subClassOf :RunEvent, bfo:0000015 .
 
 :Indexer a owl:Class ;
-    rdfs:label "Indexer" ;
-    rdfs:comment "A crawler that catalogs releases or documents for search." ;
+    rdfs:label "Indexer"@en ;
+    rdfs:comment "A crawler that catalogs releases or documents for search."@en ;
     skos:altLabel "Content Indexer" ;
     rdfs:subClassOf :SearchEngine .
 
 :WebResource a owl:Class ;
-    rdfs:label "Web Resource" ;
-    rdfs:comment "A resource identified by a URL (DCMI web resource)." ;
+    rdfs:label "Web Resource"@en ;
+    rdfs:comment "A resource identified by a URL (DCMI web resource)."@en ;
     skos:altLabel "Web Page", "Webpage" ;
     rdfs:subClassOf :Document .
 
 :WebCapture a owl:Class ;
-    rdfs:label "Web Capture" ;
-    rdfs:comment "An archived rendition of a web resource taken at a time." ;
+    rdfs:label "Web Capture"@en ;
+    rdfs:comment "An archived rendition of a web resource taken at a time."@en ;
     skos:altLabel "Web Archive Snapshot", "Archived Page" ;
     rdfs:subClassOf :Rendition .
 
 :Citation a owl:Class ;
-    rdfs:label "Citation" ;
-    rdfs:comment "A reference from a document to the source it relies on." ;
+    rdfs:label "Citation"@en ;
+    rdfs:comment "A reference from a document to the source it relies on."@en ;
     skos:altLabel "Source Citation", "Bibliographic Reference" ;
     rdfs:subClassOf bfo:0000031 .
 
 :itemOfFeed a owl:ObjectProperty ;
-    rdfs:label "item of feed" ;
-    rdfs:comment "Links a feed item to the feed that published it." ;
+    rdfs:label "item of feed"@en ;
+    rdfs:comment "Links a feed item to the feed that published it."@en ;
     rdfs:domain :FeedItem ;
     rdfs:range :FeedSource ;
     rdfs:subPropertyOf :partOf .
 
 :publishedBySource a owl:ObjectProperty ;
-    rdfs:label "published by source" ;
-    rdfs:comment "Links a document or feed item to the information source it came from." ;
+    rdfs:label "published by source"@en ;
+    rdfs:comment "Links a document or feed item to the information source it came from."@en ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( :Document :FeedItem ) ] ;
     rdfs:range :InformationSource .
 
 :readThrough a owl:ObjectProperty ;
-    rdfs:label "read through" ;
-    rdfs:comment "Links an information source to the backend it is read through." ;
+    rdfs:label "read through"@en ;
+    rdfs:comment "Links an information source to the backend it is read through."@en ;
     rdfs:domain :InformationSource ;
     rdfs:range :SourceBackend .
 
 :answersQuery a owl:ObjectProperty ;
-    rdfs:label "answers query" ;
-    rdfs:comment "Links a search result to the query it answers." ;
+    rdfs:label "answers query"@en ;
+    rdfs:comment "Links a search result to the query it answers."@en ;
     rdfs:domain :SearchResult ;
     rdfs:range :SearchQuery .
 
 :hitFor a owl:ObjectProperty ;
-    rdfs:label "hit for" ;
-    rdfs:comment "Links a search hit to the document it matched." ;
+    rdfs:label "hit for"@en ;
+    rdfs:comment "Links a search hit to the document it matched."@en ;
     rdfs:domain :SearchHit ;
     rdfs:range :Document .
 
 :queriesIndex a owl:ObjectProperty ;
-    rdfs:label "queries index" ;
-    rdfs:comment "Links a search query to the index it ran against." ;
+    rdfs:label "queries index"@en ;
+    rdfs:comment "Links a search query to the index it ran against."@en ;
     rdfs:domain :SearchQuery ;
     rdfs:range :SearchIndex .
 
 :runsOnEngine a owl:ObjectProperty ;
-    rdfs:label "runs on engine" ;
-    rdfs:comment "Links a search query to the engine that executed it." ;
+    rdfs:label "runs on engine"@en ;
+    rdfs:comment "Links a search query to the engine that executed it."@en ;
     rdfs:domain :SearchQuery ;
     rdfs:range :SearchEngine .
 
 :servesIndex a owl:ObjectProperty ;
-    rdfs:label "serves index" ;
-    rdfs:comment "Links a search engine to an index it serves." ;
+    rdfs:label "serves index"@en ;
+    rdfs:comment "Links a search engine to an index it serves."@en ;
     rdfs:domain :SearchEngine ;
     rdfs:range :SearchIndex .
 
 :aliasesIndex a owl:ObjectProperty ;
-    rdfs:label "aliases index" ;
-    rdfs:comment "Links an index alias to the index it points at." ;
+    rdfs:label "aliases index"@en ;
+    rdfs:comment "Links an index alias to the index it points at."@en ;
     rdfs:domain :IndexAlias ;
     rdfs:range :SearchIndex .
 
 :builtByRun a owl:ObjectProperty ;
-    rdfs:label "built by run" ;
-    rdfs:comment "Links a search index to the run that built it." ;
+    rdfs:label "built by run"@en ;
+    rdfs:comment "Links a search index to the run that built it."@en ;
     rdfs:domain :SearchIndex ;
     rdfs:range :IndexingRun .
 
 :captureOf a owl:ObjectProperty ;
-    rdfs:label "capture of" ;
-    rdfs:comment "Links a web capture to the web resource it archived." ;
+    rdfs:label "capture of"@en ;
+    rdfs:comment "Links a web capture to the web resource it archived."@en ;
     rdfs:domain :WebCapture ;
     rdfs:range :WebResource .
 
 :hasCitation a owl:ObjectProperty ;
-    rdfs:label "has citation" ;
-    rdfs:comment "Links a document to a citation it carries." ;
+    rdfs:label "has citation"@en ;
+    rdfs:comment "Links a document to a citation it carries."@en ;
     rdfs:domain :Document ;
     rdfs:range :Citation .
 
 :citesSource a owl:ObjectProperty ;
-    rdfs:label "cites source" ;
-    rdfs:comment "Links a citation to the information source it points at." ;
+    rdfs:label "cites source"@en ;
+    rdfs:comment "Links a citation to the information source it points at."@en ;
     rdfs:domain :Citation ;
     rdfs:range :InformationSource .
 
 # Connector competency vocabulary: retrieval (MEDULLA-CQ-CONN-vocab: connector competency terms)
 
 :ScholarlyPaper a owl:Class ;
-    rdfs:label "Scholarly Paper" ;
-    rdfs:comment "A scholarly paper with its citations and publication year (ScholarX paper)." ;
+    rdfs:label "Scholarly Paper"@en ;
+    rdfs:comment "A scholarly paper with its citations and publication year (ScholarX paper)."@en ;
     rdfs:subClassOf :Document  ;
     rdfs:subClassOf :ResearchPaper .
 
 :resourceUrl a owl:DatatypeProperty ;
-    rdfs:label "resource URL" ;
-    rdfs:comment "The URL a document, feed item, search hit or web resource is identified by." ;
+    rdfs:label "resource URL"@en ;
+    rdfs:comment "The URL a document, feed item, search hit or web resource is identified by."@en ;
     rdfs:domain :Document ;
     rdfs:range xsd:string .
 
 :firstSeenAt a owl:DatatypeProperty ;
-    rdfs:label "first seen at" ;
-    rdfs:comment "Time a source first delivered the document." ;
+    rdfs:label "first seen at"@en ;
+    rdfs:comment "Time a source first delivered the document."@en ;
     rdfs:domain :Document ;
     rdfs:range xsd:dateTime .
 
 :mentionsTopic a owl:ObjectProperty ;
-    rdfs:label "mentions topic" ;
-    rdfs:comment "Links a document, transcript or search hit to a topic it mentions." ;
+    rdfs:label "mentions topic"@en ;
+    rdfs:comment "Links a document, transcript or search hit to a topic it mentions."@en ;
     rdfs:domain :Document ;
     rdfs:range :Topic .
 
 :aboutTopic a owl:ObjectProperty ;
-    rdfs:label "about topic" ;
-    rdfs:comment "Links a scholarly paper to the topic it is about." ;
+    rdfs:label "about topic"@en ;
+    rdfs:comment "Links a scholarly paper to the topic it is about."@en ;
     rdfs:domain :ScholarlyPaper ;
     rdfs:range :Topic .
 
 :cites a owl:ObjectProperty ;
-    rdfs:label "cites" ;
-    rdfs:comment "Links a research paper to a paper it cites." ;
+    rdfs:label "cites"@en ;
+    rdfs:comment "Links a research paper to a paper it cites."@en ;
     rdfs:domain :ResearchPaper ;
     rdfs:range :ResearchPaper .
 
 :publicationYear a owl:DatatypeProperty ;
-    rdfs:label "publication year" ;
-    rdfs:comment "Calendar year a scholarly paper was published." ;
+    rdfs:label "publication year"@en ;
+    rdfs:comment "Calendar year a scholarly paper was published."@en ;
     rdfs:domain :ScholarlyPaper ;
     rdfs:range xsd:integer .
 
 :rageClickRate a owl:DatatypeProperty ;
-    rdfs:label "rage click rate" ;
-    rdfs:comment "Share of sessions with rage clicks on the web resource in the measured window." ;
+    rdfs:label "rage click rate"@en ;
+    rdfs:comment "Share of sessions with rage clicks on the web resource in the measured window."@en ;
     rdfs:domain :WebResource ;
     rdfs:range xsd:decimal .
 
 :deadClickRate a owl:DatatypeProperty ;
-    rdfs:label "dead click rate" ;
-    rdfs:comment "Share of sessions with dead clicks on the web resource in the measured window." ;
+    rdfs:label "dead click rate"@en ;
+    rdfs:comment "Share of sessions with dead clicks on the web resource in the measured window."@en ;
     rdfs:domain :WebResource ;
     rdfs:range xsd:decimal .
 
 :changesResource a owl:ObjectProperty ;
-    rdfs:label "changes resource" ;
-    rdfs:comment "Links a merged :Change to the :WebResource page it altered." ;
+    rdfs:label "changes resource"@en ;
+    rdfs:comment "Links a merged :Change to the :WebResource page it altered."@en ;
     rdfs:domain :Change ;
     rdfs:range :WebResource .

@@ -76,10 +76,11 @@ async fn dispatch_sparql_http_update(
         ..
     } = ctx;
     ControlFlow::Break(match method {
-        Method::ApplyMutation { event_type, query }
-            if event_type
-                == medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT =>
-        {
+        Method::ApplyMutation {
+            event_type,
+            query,
+            idempotency_key,
+        } if event_type == medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT => {
             coordinated_sparql_http_update(
                 state,
                 req.id,
@@ -87,15 +88,18 @@ async fn dispatch_sparql_http_update(
                 verified_context,
                 &req.graph,
                 query,
+                idempotency_key.as_deref(),
             )
             .await
         }
         // MEDULLA-FEDERATED-QUERY-R740.3: one RDF body written to one graph arrives as an
         // `ApplyMutation` whose event type is the RDF graph write marker; it parses with the
         // function the graph-store route uses and commits through the same coordinator.
-        Method::ApplyMutation { event_type, query }
-            if event_type == medulla_server_api::api::dispatch_support::RDF_GRAPH_WRITE_EVENT =>
-        {
+        Method::ApplyMutation {
+            event_type,
+            query,
+            idempotency_key,
+        } if event_type == medulla_server_api::api::dispatch_support::RDF_GRAPH_WRITE_EVENT => {
             coordinated_rdf_graph_write(
                 state,
                 req.id,
@@ -103,6 +107,52 @@ async fn dispatch_sparql_http_update(
                 verified_context,
                 &req.graph,
                 query,
+                idempotency_key.as_deref(),
+            )
+            .await
+        }
+        // MEDULLA-FEDERATED-QUERY-R747.3: one chunk of a staged bulk RDF write, parsed when
+        // it arrives.
+        Method::RdfStageChunk {
+            stage_id,
+            seq,
+            media_type,
+            body,
+        } => {
+            medulla_server_graph::dispatch::rdf_stage::handle_rdf_stage_chunk(
+                state,
+                req.id,
+                verified_context,
+                &req.graph,
+                medulla_server_graph::dispatch::rdf_stage::StageChunkCall {
+                    stage_id,
+                    seq,
+                    media_type,
+                    body,
+                },
+            )
+            .await
+        }
+        // The commit of a staged bulk RDF write: verified, checked, then persisted as one
+        // staged graph commit.
+        Method::RdfStageCommit {
+            stage_id,
+            graph,
+            mode,
+            chunk_count,
+            sha256,
+        } => {
+            medulla_server_graph::dispatch::rdf_stage::handle_rdf_stage_commit(
+                state,
+                req.id,
+                verified_context,
+                medulla_server_graph::dispatch::rdf_stage::StageCommitCall {
+                    stage_id,
+                    graph,
+                    mode,
+                    chunk_count,
+                    sha256,
+                },
             )
             .await
         }
@@ -325,13 +375,66 @@ async fn dispatch_request_method_inner(
     authority: DispatchAuthority,
 ) -> Response {
     let method = analytical_query_job(req.method, &req.graph, verified_context);
+    // MEDULLA-UNIFIED-DATA-PLANE-R795.1: an `IcvConfigure` that names another graph is
+    // dispatched against that graph, so its write access is checked for the target and
+    // the configure equality rule holds by construction.
+    let mut retargeted: Option<String> = None;
+    if let Method::IcvConfigure {
+        graph: Some(target),
+        ..
+    } = &method
+    {
+        if *target != req.graph {
+            let admin = verified_context.allows_method("graph:admin", true);
+            let exists = if admin {
+                medulla_server_api::api::reentry::ensure_graph_resident(state, target).await;
+                state.read().await.registry.exists(target)
+            } else {
+                false
+            };
+            if let Some(refusal) =
+                medulla_server_mutation::mutation::icv_target_refusal(admin, exists)
+            {
+                return Response::err(req.id, refusal);
+            }
+            retargeted = Some(target.clone());
+        }
+    }
+    // MEDULLA-FEDERATED-QUERY-R752.1: an N-Quads or TriG body that names other graphs commits as
+    // one atomic write across those graphs, through the SPARQL update coordinator.
+    #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
+    if let Method::AddTriples {
+        turtle,
+        ntriples,
+        nquads,
+        trig,
+    } = &method
+    {
+        if let Some(response) =
+            medulla_server_graph::dispatch::sparql_update::coordinated_dataset_add_triples(
+                state,
+                req.id,
+                verified_context,
+                &req.graph,
+                [
+                    turtle.as_str(),
+                    ntriples.as_str(),
+                    nquads.as_str(),
+                    trig.as_str(),
+                ],
+            )
+            .await
+        {
+            return response;
+        }
+    }
     // Every counted write names its verified principal to the durable commit it makes
     // (MEDULLA-IDENTITY-R700.7), whichever plane handles it: graph, change-envelope and
     // cross-modal commits all read the scope where they commit.
     let counts_as_write = medulla_server_auth::access::requires_write(&method);
     let req = DispatchHeader {
         id: req.id,
-        graph: req.graph,
+        graph: retargeted.unwrap_or(req.graph),
         agent_id: req.agent_id,
     };
     let dispatch = async {

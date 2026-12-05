@@ -190,10 +190,19 @@ mod forecast_served {
     pub type State = test_support::SharedState;
 
     pub async fn call(state: &State, key: &str, graph: &str, method: Method) -> Response {
-        let _ = key;
+        // The pack import is bound to its deterministic operation key, so the envelope
+        // carries the key the caller names.
+        let id = next_id();
         test_support::dispatch(
             state,
-            test_support::request(SECRET, next_id(), graph, method),
+            common::signed_request_with_key(
+                SECRET,
+                id,
+                graph,
+                method,
+                &format!("fin-r902-nonce-{id}"),
+                key,
+            ),
         )
         .await
     }
@@ -215,6 +224,10 @@ mod forecast_served {
                     .unwrap_or_else(|error| panic!("{label} does not decode: {error}"));
             }
             Some(ResultPayload::Json(value)) => value,
+            // `BlobBegin` answers its upload cursor as a count (`result_contract::storage`).
+            Some(ResultPayload::Count(count)) => serde_json::json!(count),
+            // `BlobCommit` answers the committed digest as a string.
+            Some(ResultPayload::String(text)) => serde_json::json!(text),
             other => panic!("{label} answered an unexpected payload: {other:?}"),
         };
         serde_json::from_value(value)
@@ -245,6 +258,7 @@ mod forecast_served {
             offset: archive.len() as u64,
             length: bytes.len() as u64,
             sha256: Digest256::from_bytes(Sha256::digest(bytes).into()),
+            chunks: Vec::new(),
         };
         archive.extend_from_slice(bytes);
         section
@@ -285,12 +299,14 @@ mod forecast_served {
             "sources": [],
         })
         .to_string();
-        let resource = entry(
+        let mut resource = entry(
             PackEntryKind::Resource,
             "connector://resources".to_string(),
             "connector-resources",
             section(&mut archive, mapping.as_bytes()),
         );
+        // A resource declares the schema of its content (a generic MCP catalog entry).
+        resource.output_schema = Some(section(&mut archive, br#"{"type":"object"}"#));
         let mut index = ConnectorPackIndex {
             schema_version: CONNECTOR_PACK_SCHEMA_VERSION,
             connector: ResourceId::new(CONNECTOR).unwrap(),
@@ -301,11 +317,12 @@ mod forecast_served {
                 length: archive.len() as u64,
                 sha256: Digest256::from_bytes(Sha256::digest(&archive).into()),
             },
-            entries: BoundedVec::new(vec![resource]).unwrap(),
+            pages: Vec::new(),
             producer: PackProducer {
                 name: "finance-r902-test".to_string(),
                 version: "1".to_string(),
             },
+            target_vocabulary: Vec::new(),
             catalog: McpCatalogSnapshotBinding {
                 configuration_revision: 1,
                 catalog_generation: 1,
@@ -315,6 +332,7 @@ mod forecast_served {
             },
             pack_digest: Digest256::from_bytes([0; 32]),
         };
+        index.set_entries(vec![resource]).unwrap();
         index.pack_digest =
             medulla_catalog_types::connector_pack::digest::pack_digest(&index).unwrap();
         (index, archive)
@@ -469,8 +487,9 @@ mod forecast_served {
     }
 
     pub fn node_id(stream: &str, record_id: &str) -> String {
+        // The engine keys a record node on the tenant's carrier scope, not the raw tenant name.
         medulla_h_ingest::source_ingestion::source_record_node_id(
-            common::TEST_TENANT,
+            &medulla_server_api::carrier::tenant_scope_of(common::TEST_TENANT),
             CONNECTOR,
             stream,
             record_id,

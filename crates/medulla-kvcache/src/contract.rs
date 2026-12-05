@@ -26,6 +26,21 @@ pub enum KvTierError {
     /// A paged-in block's content digest differs from its digest at first write;
     /// the block was dropped.
     BlockDigestMismatch,
+    /// The precision token is not `raw`, `q8` or `k2v1-g128`
+    /// (MEDULLA-DURABLE-KERNEL-R083.9.1).
+    PrecisionUnsupported,
+    /// The store holds no rendition of that precision for the hash.
+    PrecisionUnavailable,
+    /// A low-bit put arrived before the `q8` rendition of the same hash.
+    PrecisionBaseMissing,
+    /// An attention report does not parse or breaks a bound.
+    AttentionReportInvalid,
+    /// An attention report step is lower than the last step of its session.
+    AttentionStepStale,
+    /// A put would pass the per-session host-memory budget.
+    SessionBudgetExceeded,
+    /// A session or block was stored under another model revision.
+    ModelVersionMismatch,
 }
 
 impl KvTierError {
@@ -34,6 +49,13 @@ impl KvTierError {
         match self {
             Self::ColdWriteFailed => "KV_COLD_WRITE_FAILED",
             Self::BlockDigestMismatch => "KV_BLOCK_DIGEST_MISMATCH",
+            Self::PrecisionUnsupported => "KV_PRECISION_UNSUPPORTED",
+            Self::PrecisionUnavailable => "KV_PRECISION_UNAVAILABLE",
+            Self::PrecisionBaseMissing => "KV_PRECISION_BASE_MISSING",
+            Self::AttentionReportInvalid => "KV_ATTENTION_REPORT_INVALID",
+            Self::AttentionStepStale => "KV_ATTENTION_STEP_STALE",
+            Self::SessionBudgetExceeded => "KV_SESSION_BUDGET_EXCEEDED",
+            Self::ModelVersionMismatch => "KV_MODEL_VERSION_MISMATCH",
         }
     }
 
@@ -42,6 +64,12 @@ impl KvTierError {
         match self {
             Self::ColdWriteFailed => 507,
             Self::BlockDigestMismatch => 422,
+            Self::PrecisionUnsupported | Self::AttentionReportInvalid => 400,
+            Self::PrecisionUnavailable => 404,
+            Self::PrecisionBaseMissing | Self::AttentionStepStale | Self::ModelVersionMismatch => {
+                409
+            }
+            Self::SessionBudgetExceeded => 507,
         }
     }
 }

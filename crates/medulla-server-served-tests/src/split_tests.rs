@@ -16,6 +16,24 @@ mod clustering_kernel;
 #[cfg(all(
     test,
     unix,
+    feature = "redb",
+    feature = "blob",
+    feature = "shacl",
+    feature = "security"
+))]
+mod code_explanation_served_tests;
+#[cfg(all(
+    test,
+    unix,
+    feature = "redb",
+    feature = "blob",
+    feature = "shacl",
+    feature = "security"
+))]
+mod design_read_served_tests;
+#[cfg(all(
+    test,
+    unix,
     feature = "finance",
     feature = "redb",
     feature = "blob",
@@ -28,6 +46,16 @@ mod incremental_views;
 #[cfg(all(test, feature = "query"))]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 mod medulla_wire_wire_tests;
+#[cfg(all(
+    test,
+    unix,
+    feature = "redb",
+    feature = "security",
+    feature = "sparql-http"
+))]
+mod rdf_stage_served_tests;
+#[cfg(all(test, feature = "sparql", feature = "security", feature = "shacl"))]
+mod sparql_dataset_served_tests;
 #[cfg(test)]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 #[cfg(feature = "query")]

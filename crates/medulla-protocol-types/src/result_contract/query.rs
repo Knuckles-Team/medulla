@@ -103,6 +103,10 @@ method_results! {
     // MEDULLA-MEDIA-VOCAB-R001.102.2, R001.102.3: bookmark search and relations.
     BookmarkSemanticSearch(BookmarkSemanticSearch) => Raw<medulla_types_contract::bookmark_query::BookmarkSearchResult>;
     BookmarkRelations(BookmarkRelations) => Raw<medulla_types_contract::bookmark_query::BookmarkRelationsResult>;
+    CodeExplanationRead(CodeExplanationRead) => Raw<medulla_types::code_explanation::CodeExplanationAnswer>;
+    CodeExplanationNotes(CodeExplanationNotes) => Raw<medulla_types::code_explanation::CodeExplanationNotesAnswer>;
+    DesignSkillSequenceRead(DesignSkillSequenceRead) => Raw<medulla_types::design_read::DesignSkillSequenceAnswer>;
+    DesignArtifactRead(DesignArtifactRead) => Raw<medulla_types::design_read::DesignArtifactAnswer>;
     ContextCompile(ContextCompile) => Raw<medulla_decision_types_decision_fixtures::decision::context_bundle::ContextBundle>;
     ColumnLineage(ColumnLineage) => Raw<medulla_catalog_source_types::lineage::LineageResult>;
     // MEDULLA-CQ-XSRC-R008.4: the report of one cross-source question.

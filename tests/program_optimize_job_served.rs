@@ -19,7 +19,7 @@ use program_job_support::{
 };
 
 /// The journey reads the evaluated `ProgramRevision` back from the graph, and
-/// another tenant's read of the job is refused.
+/// another owner's read of the job is refused.
 // spec: MEDULLA-DECISION-ENGINE-R810.3
 #[test]
 fn program_optimize_job_end_to_end() {
@@ -32,7 +32,7 @@ fn program_optimize_job_end_to_end() {
             .expect("build runtime");
         runtime.block_on(async {
             let directory = tempfile::tempdir().expect("private persistence");
-            let state = program_job_support::redb_state(directory.path());
+            let state = program_job_support::redb_state_with_foreign_owner(directory.path());
             let journey = evaluated_journey(&state).await;
             assert_eq!(journey.revision["type"], "ProgramRevision");
             assert_eq!(
@@ -40,15 +40,27 @@ fn program_optimize_job_end_to_end() {
                 journey.revision_ref.as_str()
             );
 
+            // The job wrote the revision for its caller, an ordinary agent: the revision node
+            // carries that caller as owner, so the caller reads its own revision back.
+            assert_eq!(
+                journey.revision["_owner"],
+                medulla_test_agent(),
+                "the revision node is owned by the agent the job ran for"
+            );
+
             let foreign = foreign_status(&state, 3_000, &journey.job_id).await;
             assert!(
                 foreign.error.is_some(),
-                "another tenant must not read the job: {foreign:?}"
+                "another owner must not read the job: {foreign:?}"
             );
         });
     })
     .expect("start engine driver");
     medulla_server::join_engine_driver(driver).expect("engine driver failed");
+}
+
+fn medulla_test_agent() -> &'static str {
+    crate::common::TEST_AGENT
 }
 
 /// Runs `body` on the engine driver over a private Redb state.

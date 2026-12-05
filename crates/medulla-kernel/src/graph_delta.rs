@@ -19,6 +19,65 @@ use medulla_semantic_index::semantic::SemanticStore;
 
 /// The algorithm tag for row deltas that carry schema-source updates.
 pub const ROW_DELTA_ALGORITHM: &str = "sha256-row-delta-schema-sources";
+/// The algorithm tag of a delta committed as ordered, bounded segments in one owner
+/// transaction (MEDULLA-DURABLE-KERNEL-R879.1). Its descriptor digest is the SHA-256 of the
+/// segment bytes concatenated in order, computed while streaming.
+pub const ROW_DELTA_SEGMENTED_ALGORITHM: &str = "row-delta-segmented-v1";
+
+/// An ordered source of encoded [`GraphRowDelta`] segments. Each segment is at most
+/// `MAX_MUTATION_WRITE_BYTES`; the source yields `None` after the last one. The source owns
+/// whatever it reads from, so the writer thread can hold it for the length of one commit.
+pub trait StagedDeltaSource: Send {
+    /// The next encoded segment, or `None` when the delta is complete.
+    fn next_segment(&mut self) -> Result<Option<Vec<u8>>, String>;
+
+    /// The most bytes all segments together may hold (the knob `graph.staged_commit_max_bytes`);
+    /// the commit refuses `STAGED_COMMIT_TOO_LARGE` once the running total passes it.
+    fn max_total_bytes(&self) -> u64;
+}
+
+/// A segment source shared with the writer thread for exactly one commit.
+pub type StagedDeltaHandle = std::sync::Arc<std::sync::Mutex<Box<dyn StagedDeltaSource>>>;
+
+/// The running digest and byte total of a segmented delta.
+#[derive(Default)]
+pub struct SegmentDigest {
+    hasher: sha2::Sha256,
+    bytes: u64,
+}
+
+impl SegmentDigest {
+    /// A digest of no segments yet.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Add one segment, refusing one above the single-write budget.
+    pub fn push(&mut self, segment: &[u8]) -> Result<(), String> {
+        use sha2::Digest;
+        if segment.len() > medulla_mutation_types::mutation_scope::MAX_MUTATION_WRITE_BYTES {
+            return Err("a staged delta segment exceeds the single-write budget".to_string());
+        }
+        self.hasher.update(segment);
+        self.bytes = self
+            .bytes
+            .checked_add(segment.len() as u64)
+            .ok_or_else(|| "staged delta byte total overflow".to_string())?;
+        Ok(())
+    }
+
+    /// Bytes pushed so far.
+    pub fn bytes(&self) -> u64 {
+        self.bytes
+    }
+
+    /// The lower-case hex digest of the segments pushed.
+    pub fn finish(self) -> String {
+        use sha2::Digest;
+        hex::encode(self.hasher.finalize())
+    }
+}
+
 /// Persisted legacy rows accepted only by the one-time state decoder.
 pub const LEGACY_ROW_DELTA_ALGORITHM: &str = "sha256-row-delta-v2";
 const ROW_DELTA_VERSION: u16 = 3;
@@ -871,5 +930,26 @@ mod tests {
             .iter()
             .map(|(id, properties)| (id.clone(), properties.as_ref().clone()))
             .collect()
+    }
+
+    fn digest_of(parts: &[&[u8]]) -> String {
+        let mut digest = SegmentDigest::new();
+        for part in parts {
+            digest.push(part).unwrap();
+        }
+        digest.finish()
+    }
+
+    // spec: MEDULLA-DURABLE-KERNEL-R879.1
+    #[test]
+    fn the_segmented_digest_is_the_sha256_of_the_segments_in_order() {
+        use sha2::Digest;
+        let ordered = digest_of(&[b"alpha", b"beta"]);
+        assert_eq!(ordered, hex::encode(sha2::Sha256::digest(b"alphabeta")));
+        assert_ne!(ordered, digest_of(&[b"beta", b"alpha"]));
+
+        let too_big =
+            vec![0u8; medulla_mutation_types::mutation_scope::MAX_MUTATION_WRITE_BYTES + 1];
+        assert!(SegmentDigest::new().push(&too_big).is_err());
     }
 }

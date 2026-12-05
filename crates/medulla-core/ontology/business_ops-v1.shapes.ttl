@@ -225,6 +225,19 @@ kg:IncidentSeverityShape a sh:NodeShape ;
     ] ;
     sh:message "An incident severity is from the closed set." .
 
+# spec: MEDULLA-BUSINESS-OPS-R001.10
+kg:IncidentOpeningShape a sh:NodeShape ;
+    sh:targetClass kg:Incident ;
+    sh:property [
+        sh:path kg:incidentOpenedAtMs ; sh:maxCount 1 ; sh:nodeKind sh:Literal ;
+        sh:message "An incident has at most one opening time, a single literal."
+    ] ;
+    sh:property [
+        sh:path kg:priority ; sh:maxCount 1 ; sh:nodeKind sh:Literal ;
+        sh:message "An incident has at most one priority, a single literal."
+    ] ;
+    sh:message "An incident carries at most one opening time and one priority." .
+
 # spec: MEDULLA-BUSINESS-OPS-R002.1
 kg:RuleSpecShape a sh:NodeShape ;
     sh:targetClass kg:RuleSpec ;

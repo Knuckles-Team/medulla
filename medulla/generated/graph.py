@@ -88,6 +88,8 @@ if TYPE_CHECKING:
     DiffAgainstRequest = _models.MethodDiffAgainstParams
     ReconcileRequest = _models.MethodReconcileParams
     ApplyMutationRequest = _models.MethodApplyMutationParams
+    RdfStageChunkRequest = _models.MethodRdfStageChunkParams
+    RdfStageCommitRequest = _models.MethodRdfStageCommitParams
     AddTriplesRequest = _models.MethodAddTriplesParams
     RemoveTriplesRequest = _models.MethodRemoveTriplesParams
 
@@ -2649,6 +2651,112 @@ def decode_apply_mutation(result: OpaqueResult) -> _models.SparqlUpdateReport:
     return decode_result("ApplyMutation", models().SparqlUpdateReport, result)
 
 
+async def send_rdf_stage_chunk(
+    client: Any,
+    params: dict[str, Any] | None = None,
+    graph: str | None = None,
+    *,
+    idempotency_key: str | None = None,
+) -> OpaqueResult:
+    """Send one engine-contract request.
+
+    Method:
+        RdfStageChunk
+    Authorization:
+        graph:write
+    Durability:
+        GraphRedb
+    Replay:
+        OperationIdentity
+    Result:
+        ResultPayload::Json
+    Result schema:
+        contract/schemas/result.graph.json
+        #/methods/RdfStageChunk
+    Errors:
+        - INVALID_ARGUMENT
+        - ACCESS_DENIED
+        - CONFLICT
+        - IDEMPOTENCY_CONFLICT
+        - REDIRECTED
+        - READ_ONLY
+        - RDF_STAGE_NOT_FOUND
+        - RDF_STAGE_SEQUENCE_GAP
+        - RDF_STAGE_STATE_ILLEGAL
+        - RDF_MEDIA_TYPE_UNSUPPORTED
+        - RDF_PARSE_FAILED
+        - RDF_BODY_TOO_LARGE
+        - SPARQL_UPDATE_FORBIDDEN
+    """
+    models().MethodRdfStageChunkParams.model_validate(params or {})
+    payload = await client._send(
+        "RdfStageChunk",
+        params,
+        graph,
+        idempotency_key=idempotency_key,
+    )
+    return OpaqueResult("RdfStageChunk", payload)
+
+
+def decode_rdf_stage_chunk(result: OpaqueResult) -> _models.RdfStageAck:
+    """Validate this method's result against its contract model."""
+    return decode_result("RdfStageChunk", models().RdfStageAck, result)
+
+
+async def send_rdf_stage_commit(
+    client: Any,
+    params: dict[str, Any] | None = None,
+    graph: str | None = None,
+    *,
+    idempotency_key: str | None = None,
+) -> OpaqueResult:
+    """Send one engine-contract request.
+
+    Method:
+        RdfStageCommit
+    Authorization:
+        graph:write
+    Durability:
+        GraphRedb
+    Replay:
+        OperationIdentity
+    Result:
+        ResultPayload::Json
+    Result schema:
+        contract/schemas/result.graph.json
+        #/methods/RdfStageCommit
+    Errors:
+        - INVALID_ARGUMENT
+        - ACCESS_DENIED
+        - CONFLICT
+        - IDEMPOTENCY_CONFLICT
+        - REDIRECTED
+        - READ_ONLY
+        - RDF_STAGE_NOT_FOUND
+        - RDF_STAGE_SEQUENCE_GAP
+        - RDF_STAGE_DIGEST_MISMATCH
+        - RDF_STAGE_STATE_ILLEGAL
+        - RDF_BODY_TOO_LARGE
+        - STAGED_COMMIT_TOO_LARGE
+        - RDF_BULK_COMMIT_CLUSTERED_UNSUPPORTED
+        - RDF_BULK_COMMIT_BACKEND_UNSUPPORTED
+        - SPARQL_UPDATE_FORBIDDEN
+    """
+    models().MethodRdfStageCommitParams.model_validate(params or {})
+    payload = await client._send(
+        "RdfStageCommit",
+        params,
+        graph,
+        idempotency_key=idempotency_key,
+    )
+    return OpaqueResult("RdfStageCommit", payload)
+
+
+def decode_rdf_stage_commit(result: OpaqueResult) -> _models.SparqlUpdateReport:
+    """Validate this method's result against its contract model."""
+    return decode_result("RdfStageCommit", models().SparqlUpdateReport, result)
+
+
 async def send_add_triples(
     client: Any,
     params: dict[str, Any] | None = None,
@@ -2843,6 +2951,8 @@ _REQUEST_METHODS = frozenset(
         "DiffAgainst",
         "Reconcile",
         "ApplyMutation",
+        "RdfStageChunk",
+        "RdfStageCommit",
         "AddTriples",
         "RemoveTriples",
     }

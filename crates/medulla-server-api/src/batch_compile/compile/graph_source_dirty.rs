@@ -315,6 +315,8 @@ mod tests {
             staged_rows(&[Method::AddTriples {
                 turtle: turtle.to_string(),
                 ntriples: String::new(),
+                nquads: String::new(),
+                trig: String::new(),
             }])
         };
         let bookmark = load(

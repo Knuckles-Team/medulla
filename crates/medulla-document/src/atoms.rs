@@ -1,14 +1,19 @@
 //! Atom decomposition (MEDULLA-INGEST-WORKER-R003.2).
 //!
-//! Each chunk of `chunk_text` becomes one or more typed [`KnowledgeAtom`]s. A
-//! chunk longer than the word limit splits at sentence ends. The kind comes from
-//! the first matching rule: procedure, event, preference, otherwise fact.
+//! Each structured chunk becomes one or more typed [`KnowledgeAtom`]s
+//! (MEDULLA-INGEST-WORKER-R920.4). A prose or code chunk longer than the word limit
+//! splits at sentence ends; a table or list chunk splits only at row and item
+//! boundaries, and each table atom starts with the header row of its table. The
+//! kind comes from the first matching rule: procedure, event, preference,
+//! otherwise fact.
 //! Context selection over the atoms is `medulla_ingestion_types::ingest_rules::select_atoms`.
 
-use medulla_ingestion_types::knowledge_atom::{AtomKind, KnowledgeAtom};
+use medulla_ingestion_types::knowledge_atom::{
+    AtomChunk, AtomChunkKind, AtomContextSpan, AtomKind, KnowledgeAtom,
+};
 use medulla_types_contract::contract::Digest256;
 
-use crate::processing::ChunkSpan;
+use crate::structured::{ChunkKind, ContextRole, StructuredChunk};
 
 /// The digest domain every atom id is framed under.
 pub const ATOM_ID_DOMAIN: &[u8] = b"eg/knowledge-atom";
@@ -212,47 +217,143 @@ fn parts(text: &str, max_tokens: usize) -> Vec<(usize, usize)> {
     out
 }
 
-/// Decompose the `chunks` of `text` (as cut by `chunk_text`) into atoms for `tenant`.
+/// Whether at least two lines of a list chunk open with a step verb. A list chunk
+/// of a format with no list markers in its text still counts its items.
+fn is_procedure_list(text: &str) -> bool {
+    text.lines()
+        .filter(|line| {
+            let line = list_item(line).unwrap_or(line);
+            line.split_whitespace()
+                .next()
+                .map(|w| {
+                    let w = w.trim_matches(|c: char| !c.is_alphabetic()).to_lowercase();
+                    STEP_VERBS.contains(&w.as_str())
+                })
+                .unwrap_or(false)
+        })
+        .count()
+        >= 2
+}
+
+/// Pack the lines of `text` into parts of at most `max_tokens` words, never cutting
+/// inside a line. A line alone over the limit stays one part. Parts are byte ranges.
+fn line_parts(text: &str, max_tokens: usize) -> Vec<(usize, usize)> {
+    if text.split_whitespace().count() <= max_tokens {
+        return vec![(0, text.len())];
+    }
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    let mut words = 0usize;
+    let mut offset = 0usize;
+    for line in text.split_inclusive('\n') {
+        let (s, e) = (offset, offset + line.trim_end_matches(['\n', '\r']).len());
+        offset += line.len();
+        let n = line.split_whitespace().count();
+        match out.last_mut() {
+            Some(last) if words + n <= max_tokens => {
+                last.1 = e;
+                words += n;
+            }
+            _ => {
+                out.push((s, e));
+                words = n;
+            }
+        }
+    }
+    out
+}
+
+fn chunk_kind(kind: ChunkKind) -> AtomChunkKind {
+    match kind {
+        ChunkKind::Prose => AtomChunkKind::Prose,
+        ChunkKind::List => AtomChunkKind::List,
+        ChunkKind::Table { .. } => AtomChunkKind::Table,
+        ChunkKind::Figure { .. } => AtomChunkKind::Figure,
+        ChunkKind::Code => AtomChunkKind::Code,
+    }
+}
+
+/// Decompose the `chunks` of `text` (as cut by `split_structured`) into atoms for `tenant`.
 ///
 /// `max_tokens` is `knob ingest.atom_max_tokens`. The `atom_id` is SHA-256 framed under
 /// [`ATOM_ID_DOMAIN`] over tenant, document id, chunk ordinal and part index; the
-/// `provenance_key` is `<document_id>#<start_char>-<end_char>` of the part.
+/// `provenance_key` is `<document_id>#<start_char>-<end_char>` of the part. A table atom's
+/// text is its header row, a newline and the rows of the part; the key addresses the rows.
 pub fn decompose(
     tenant: &str,
     document_id: &str,
-    chunks: &[ChunkSpan],
+    chunks: &[StructuredChunk],
     text: &str,
     max_tokens: usize,
 ) -> Result<Vec<KnowledgeAtom>, String> {
     let mut atoms = Vec::new();
     for chunk in chunks {
         let body = text
-            .get(chunk.start_byte..chunk.end_byte)
-            .ok_or_else(|| format!("chunk {} lies outside the text", chunk.ordinal))?;
-        let kind = classify(body);
-        for (index, (s, e)) in parts(body, max_tokens.max(1)).into_iter().enumerate() {
+            .get(chunk.span.start_byte..chunk.span.end_byte)
+            .ok_or_else(|| format!("chunk {} lies outside the text", chunk.span.ordinal))?;
+        let kind = match chunk.kind {
+            ChunkKind::List if is_procedure_list(body) => AtomKind::Procedure,
+            _ => classify(body),
+        };
+        let rows_only = matches!(chunk.kind, ChunkKind::Table { .. } | ChunkKind::List);
+        let pieces = if rows_only {
+            line_parts(body, max_tokens.max(1))
+        } else {
+            parts(body, max_tokens.max(1))
+        };
+        let header: Vec<&str> = chunk
+            .context
+            .iter()
+            .filter(|c| c.role == ContextRole::TableHeader)
+            .map(|c| c.text.as_str())
+            .collect();
+        let meta = AtomChunk {
+            ordinal: chunk.span.ordinal,
+            kind: chunk_kind(chunk.kind),
+            heading_path: chunk.span.heading_path.clone(),
+            context_spans: chunk
+                .context
+                .iter()
+                .map(|c| AtomContextSpan {
+                    role: match c.role {
+                        ContextRole::TableHeader => "table_header",
+                        ContextRole::Caption => "caption",
+                    }
+                    .to_string(),
+                    start_char: c.span.start_char,
+                    end_char: c.span.end_char,
+                })
+                .collect(),
+        };
+        for (index, (s, e)) in pieces.into_iter().enumerate() {
             let part = body[s..e].trim();
             if part.is_empty() {
                 continue;
             }
-            let start_char = chunk.start_char + body[..s].chars().count();
+            let start_char = chunk.span.start_char + body[..s].chars().count();
             let end_char = start_char + body[s..e].chars().count();
             let atom_id = Digest256::framed(
                 ATOM_ID_DOMAIN,
                 &[
                     tenant.as_bytes(),
                     document_id.as_bytes(),
-                    &chunk.ordinal.to_be_bytes(),
+                    &chunk.span.ordinal.to_be_bytes(),
                     &(index as u32).to_be_bytes(),
                 ],
             )?
             .to_hex();
+            let atom_text = if matches!(chunk.kind, ChunkKind::Table { .. }) && !header.is_empty() {
+                format!("{}\n{part}", header.join("\n"))
+            } else {
+                part.to_string()
+            };
             atoms.push(KnowledgeAtom {
                 atom_id,
                 kind,
-                text: part.to_string(),
+                text: atom_text,
                 provenance_key: format!("{document_id}#{start_char}-{end_char}"),
                 tenant: tenant.to_string(),
+                chunk: Some(meta.clone()),
+                derived: None,
             });
         }
     }
@@ -262,11 +363,28 @@ pub fn decompose(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::processing::{chunk_text, ChunkingConfig};
+    use crate::processing::ChunkSpan;
+
+    /// One prose chunk that holds all of `text`.
+    fn whole(text: &str) -> Vec<StructuredChunk> {
+        vec![StructuredChunk {
+            span: ChunkSpan {
+                ordinal: 0,
+                heading_path: Vec::new(),
+                start_byte: 0,
+                end_byte: text.len(),
+                start_char: 0,
+                end_char: text.chars().count(),
+            },
+            kind: ChunkKind::Prose,
+            fragments: vec![0],
+            context: Vec::new(),
+            oversize: false,
+        }]
+    }
 
     fn atoms_of(text: &str, max: usize) -> Vec<KnowledgeAtom> {
-        let chunks = chunk_text(text, &ChunkingConfig::default()).unwrap();
-        decompose("t1", "doc-1", &chunks, text, max).unwrap()
+        decompose("t1", "doc-1", &whole(text), text, max).unwrap()
     }
 
     // spec: MEDULLA-INGEST-WORKER-R003.2
@@ -310,7 +428,7 @@ mod tests {
         let again = atoms_of(long, 7);
         assert_eq!(atoms, again);
         assert_ne!(atoms[0].atom_id, atoms[1].atom_id);
-        let chunks = chunk_text(long, &ChunkingConfig::default()).unwrap();
+        let chunks = whole(long);
         let other_tenant = decompose("t2", "doc-1", &chunks, long, 7).unwrap();
         let other_doc = decompose("t1", "doc-2", &chunks, long, 7).unwrap();
         assert_ne!(atoms[0].atom_id, other_tenant[0].atom_id);

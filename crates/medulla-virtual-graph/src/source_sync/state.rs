@@ -92,8 +92,10 @@ pub fn sync_conflict_mutations(
 /// One `vg:SyncState` upsert per applied or proposed record, keyed by
 /// connection, class and record key. An applied record's base becomes the
 /// source digest it took; a proposed record keeps its earlier base, so the next
-/// sync still sees the graph change until the source reflects it. Unchanged
-/// records and held conflicts write nothing.
+/// sync still sees the graph change until the source reflects it. An unchanged
+/// record writes its digest as its base the first time it is seen (so a later
+/// one-sided edit is a proposal or an inbound change, not a conflict) and nothing
+/// once the base equals it. Held conflicts write nothing.
 pub fn sync_state_mutations(
     connection: &str,
     class: &str,
@@ -105,6 +107,13 @@ pub fn sync_state_mutations(
         .filter_map(|outcome| {
             let base = match &outcome.action {
                 SyncAction::ApplyInbound => outcome.source_digest.clone(),
+                // A record seen equal on both sides for the first time (or whose base is
+                // stale) records that digest as its base; one already based on it writes
+                // nothing, so a repeat sync commits nothing.
+                SyncAction::Unchanged => match (&outcome.graph_digest, &outcome.base_digest) {
+                    (Some(graph), base) if base.as_ref() != Some(graph) => Some(graph.clone()),
+                    _ => return None,
+                },
                 action if action.proposes_outbound() => outcome.base_digest.clone(),
                 _ => return None,
             };

@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
 from .._digest import sha256_raw
-from .digest import pack_digest
+from .digest import pack_digest, paginate
 from .model import (
     SCHEMA_VERSION,
     Annotations,
@@ -109,7 +109,7 @@ def assemble(spec: PackSpec) -> BuiltPack:
         server=server,
         server_package_version=spec.server_package_version,
         archive=Archive(length=len(archive), sha256=sha256_raw(archive).hex()),
-        entries=entries,
+        pages=paginate(entries),
         producer=spec.producer,
         catalog=spec.catalog,
         pack_digest=pack_digest(spec.connector, spec.catalog, server, entries).hex(),

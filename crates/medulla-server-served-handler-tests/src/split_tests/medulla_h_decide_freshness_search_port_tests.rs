@@ -38,7 +38,7 @@ async fn register(h: &Harness, tenant: &str, agent: &str, name: &str, source: Fo
                 },
                 trace_id: None,
             },
-            VerifiedRequestContext::verified_for_test_with_scopes(agent, tenant, &["*"]),
+            VerifiedRequestContext::verified_for_test_with_scopes_unique(agent, tenant, &["*"]),
         ),
     )
     .await;

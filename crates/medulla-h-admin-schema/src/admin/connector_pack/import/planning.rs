@@ -218,9 +218,9 @@ fn validate_vocabulary_entries(
 }
 
 fn pack_entries(request: &ConnectorPackImportRequest) -> Vec<&PackEntry> {
-    let mut entries = Vec::with_capacity(request.index.entries.len() + 1);
+    let mut entries = Vec::with_capacity(request.index.entry_count() + 1);
     entries.push(&request.index.server);
-    entries.extend(request.index.entries.iter());
+    entries.extend(request.index.all_entries());
     entries
 }
 
@@ -770,7 +770,7 @@ fn import_record(
         importer: request.context.caller_principal.clone(),
         committed_at_ms: request.context.created_at_ms,
         projection: projection_for(&entries),
-        entries: BoundedVec::new(entries)?,
+        pages: medulla_catalog_types::connector_pack::paginate(entries)?,
         warnings: BoundedVec::new(warnings)?,
         object_model_shape_digest,
         seed,

@@ -2,45 +2,10 @@ use super::*;
 
 use super::ops_context::GraphOpsContext;
 
-const DISCOVER_FANOUT: usize = 4;
-const DISCOVER_LEX_SCAN_CAP: usize = 4096;
-const DISCOVER_SEM_WEIGHT: f32 = 0.6;
-const DISCOVER_KW_WEIGHT: f32 = 0.4;
-
-/// Read a node's human-readable `(name, description, type)` triple from its
-/// MessagePack property blob (CONCEPT:MEDULLA-KG.retrieval.one-round-trip-discovery), used to hydrate `Discover` hits.
-/// `name` falls back to the node id, `type` falls back to a `node_type` field, and
-/// a missing/undecodable blob yields `(id, "", "")` — so the op never fails on a
-/// text-less node, it just returns what it can.
-pub fn node_text(core: &GraphCore, node_id: &str) -> (String, String, String) {
-    let Some(blob) = core.get_node_properties(node_id) else {
-        return (node_id.to_string(), String::new(), String::new());
-    };
-    let obj = super::gateway_graph::decode_json_object(&blob);
-    let get = |k: &str| {
-        obj.get(k)
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("")
-            .to_string()
-    };
-    let name = {
-        let n = get("name");
-        if n.is_empty() {
-            node_id.to_string()
-        } else {
-            n
-        }
-    };
-    let ntype = {
-        let t = get("type");
-        if t.is_empty() {
-            get("node_type")
-        } else {
-            t
-        }
-    };
-    (name, get("description"), ntype)
-}
+pub use medulla_retrieval::candidate_rank::node_text;
+use medulla_retrieval::candidate_rank::{
+    blend_score, gather_candidates as gather, normalized_keywords, FANOUT as DISCOVER_FANOUT,
+};
 
 /// The web provenance of a node (MEDULLA-FEDERATED-QUERY-R653.7); empty unless the node has a URL.
 fn web_provenance(
@@ -54,31 +19,6 @@ fn web_provenance(
             )
         })
         .unwrap_or_default()
-}
-
-/// Fraction of the distinct query keywords that appear (as a substring, case-insensitively)
-/// anywhere in a candidate's `name`/`description`/`type` — a `[0.0, 1.0]` lexical score.
-fn keyword_overlap(kws: &[String], name: &str, description: &str, ntype: &str) -> f32 {
-    if kws.is_empty() {
-        return 0.0;
-    }
-    let haystack = format!(
-        "{} {} {}",
-        name.to_lowercase(),
-        description.to_lowercase(),
-        ntype.to_lowercase()
-    );
-    let matched = kws.iter().filter(|kw| haystack.contains(*kw)).count();
-    matched as f32 / kws.len() as f32
-}
-
-fn normalized_keywords(keywords: &[String]) -> Vec<String> {
-    let mut seen = std::collections::BTreeSet::new();
-    keywords
-        .iter()
-        .map(|word| word.to_lowercase())
-        .filter(|word| !word.is_empty() && seen.insert(word.clone()))
-        .collect()
 }
 
 /// A node's timestamp in unix seconds: `updated_at`, else `created_at`
@@ -115,71 +55,6 @@ fn half_life_days(core: &GraphCore, node_type: &str, default_days: f64) -> f64 {
         })
         .filter(|days| *days > 0.0)
         .unwrap_or(default_days)
-}
-
-/// The candidates of one `Discover` call: every node the dense or keyword path reached,
-/// with its two raw signals.
-struct Candidate {
-    id: String,
-    sim: f32,
-    kw: f32,
-}
-
-struct Candidates {
-    list: Vec<Candidate>,
-    /// The keyword-only scan stopped at [`DISCOVER_LEX_SCAN_CAP`].
-    scan_capped: bool,
-}
-
-/// Dense candidates (over-fetched for the keyword re-rank) or, with no embedding, the
-/// bounded keyword-only scan.
-fn gather_candidates(
-    core: &GraphCore,
-    kws: &[String],
-    query_embedding: &[f32],
-    k: usize,
-    allowed: Option<&std::collections::BTreeSet<String>>,
-) -> Candidates {
-    let has_kw = !kws.is_empty();
-    let mut list = Vec::new();
-    let mut scan_capped = false;
-    if !query_embedding.is_empty() {
-        let fanout = k.max(1).saturating_mul(DISCOVER_FANOUT).max(k);
-        let raw = match allowed {
-            Some(allowed) => {
-                core.semantic_store
-                    .read()
-                    .semantic_search_filtered(query_embedding, fanout, |id| allowed.contains(id))
-            }
-            None => core
-                .semantic_store
-                .read()
-                .semantic_search(query_embedding, fanout),
-        };
-        for (id, sim) in raw {
-            let kw = if has_kw {
-                let (name, desc, ntype) = node_text(core, &id);
-                keyword_overlap(kws, &name, &desc, &ntype)
-            } else {
-                0.0
-            };
-            list.push(Candidate { id, sim, kw });
-        }
-    } else if has_kw {
-        let mut ids = core.node_ids();
-        if let Some(allowed) = allowed {
-            ids.retain(|id| allowed.contains(id));
-        }
-        scan_capped = ids.len() > DISCOVER_LEX_SCAN_CAP;
-        for id in ids.into_iter().take(DISCOVER_LEX_SCAN_CAP) {
-            let (name, desc, ntype) = node_text(core, &id);
-            let kw = keyword_overlap(kws, &name, &desc, &ntype);
-            if kw > 0.0 {
-                list.push(Candidate { id, sim: 0.0, kw });
-            }
-        }
-    }
-    Candidates { list, scan_capped }
 }
 
 /// One-round-trip hybrid discovery (CONCEPT:MEDULLA-KG.retrieval.one-round-trip-discovery),
@@ -284,7 +159,7 @@ fn discover_pass(
     } else {
         k
     };
-    let gathered = gather_candidates(core, &kws, call.query_embedding, gather_k, call.allowed);
+    let gathered = gather(core, &kws, call.query_embedding, gather_k, call.allowed);
     let is_deep = !deep.vectors.is_empty();
 
     // Score: the weighted blend (standard) or reciprocal-rank fusion over the arms (deep).
@@ -346,16 +221,7 @@ fn discover_pass(
         gathered
             .list
             .iter()
-            .map(|c| {
-                let score = if has_emb && has_kw {
-                    DISCOVER_SEM_WEIGHT * c.sim.clamp(0.0, 1.0) + DISCOVER_KW_WEIGHT * c.kw
-                } else if has_emb {
-                    c.sim.clamp(0.0, 1.0)
-                } else {
-                    c.kw
-                };
-                (c.id.clone(), score)
-            })
+            .map(|c| (c.id.clone(), blend_score(c, has_emb, has_kw)))
             .collect()
     };
 

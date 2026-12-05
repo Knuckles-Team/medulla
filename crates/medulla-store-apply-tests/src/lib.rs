@@ -32,6 +32,7 @@ mod resource_reservation_tests;
 #[cfg(feature = "security")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 mod security_tests;
+mod segmented_commit_memory_tests;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 mod shard_control_tests;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)

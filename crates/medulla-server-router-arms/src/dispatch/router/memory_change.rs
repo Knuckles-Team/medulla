@@ -382,17 +382,7 @@ mod tests {
             "decider",
         ))
         .await;
-        {
-            let mut state = h.state.write().await;
-            state
-                .registry
-                .create_graph(
-                    "default",
-                    medulla_protocol_types::protocol::GraphType::Global,
-                    None,
-                )
-                .expect("graph");
-        }
+        // The harness opens with the request graph `default` registered.
         let scopes = ["kg:read", "kg:write"];
         let verified =
             VerifiedRequestContext::verified_for_test_with_scopes("decider", TENANT, &scopes);

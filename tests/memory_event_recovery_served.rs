@@ -107,7 +107,8 @@ async fn an_unpublished_claim_event_is_published_once_by_the_recovery_pass() {
         claim_id: "c-recover".to_string(),
         channel: Some(EvidenceChannel::Outcome),
         supports: true,
-        weight_ppm: 900_000,
+        // One outcome item at full weight reaches the default `claims.support_min_micro` guard.
+        weight_ppm: 1_000_000,
         source_digest: "sha256:e1".to_string(),
         session_id: None,
         stances: BTreeMap::new(),

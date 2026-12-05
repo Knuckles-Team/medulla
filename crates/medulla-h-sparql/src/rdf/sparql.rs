@@ -40,6 +40,9 @@ pub(super) struct SparqlQuery {
     pub(super) mode: SparqlProofMode,
     pub(super) max_solutions: usize,
     pub(super) graph_media_type: Option<&'static str>,
+    /// The graphs the query is evaluated over when it names any
+    /// (MEDULLA-FEDERATED-QUERY-R746.2); `None` is a query over the request graph alone.
+    pub(super) dataset: Option<super::dataset::ResolvedDataset>,
 }
 
 /// The graph node a bound term names, if any: an IRI as its bracketed or bare key or as the
@@ -203,6 +206,7 @@ pub(super) async fn handle_sparql(
         mode,
         max_solutions,
         graph_media_type,
+        dataset,
     } = request;
     // The request graph's runtime-imported ontologies are read the same way as a pack
     // graph: their classes and properties join the default graph, so a served query
@@ -267,8 +271,10 @@ pub(super) async fn handle_sparql(
     );
     // MEDULLA-FEDERATED-QUERY-R706.12: a request under shape policies is evaluated, so its
     // record is owed and its answer is never cached or served from the cache.
+    // MEDULLA-FEDERATED-QUERY-R746.2: a query whose dataset names graphs is never stored in or
+    // read from the result cache: the key does not name those graphs' versions.
     #[cfg(feature = "result-cache")]
-    if shapes.is_none() {
+    if shapes.is_none() && dataset.is_none() {
         if let Some(response) = sparql_cache_hit(&core, req_id, hash) {
             return response;
         }
@@ -289,17 +295,56 @@ pub(super) async fn handle_sparql(
         #[cfg(feature = "security")]
         rls,
     );
+    // MEDULLA-FEDERATED-QUERY-R746.2: each graph of the dataset is held to the caller's
+    // row-level filter before the dataset is built; the default set replaces the request
+    // graph's snapshot as the default graph, and the named set becomes the named graphs.
+    let (snap, named_views, resolved) = match dataset {
+        None => (snap, Vec::new(), false),
+        Some(dataset) => {
+            let super::dataset::ResolvedDataset { names, graphs } = dataset;
+            let filtered: Vec<(String, Arc<GraphView>)> = graphs
+                .into_iter()
+                .map(|(name, view)| {
+                    #[cfg(feature = "security")]
+                    let view = {
+                        let mut view = view;
+                        rls.filter_view(caller, &mut view);
+                        view
+                    };
+                    (name, Arc::new(view))
+                })
+                .collect();
+            let view_of = |wanted: &String| {
+                filtered
+                    .iter()
+                    .find(|(name, _)| name == wanted)
+                    .map(|(_, view)| Arc::clone(view))
+            };
+            let snap = if names.default.is_empty() {
+                snap
+            } else {
+                let defaults: Vec<Arc<GraphView>> =
+                    names.default.iter().filter_map(&view_of).collect();
+                Arc::new(medulla_rdf::sparql::merge_views(
+                    defaults.iter().map(|view| &**view),
+                ))
+            };
+            let named_views = names
+                .named
+                .iter()
+                .filter_map(|name| view_of(name).map(|view| (name.clone(), view)))
+                .collect();
+            (snap, named_views, true)
+        }
+    };
     evaluate_sparql(
         req_id,
         (snap, pack_views),
         (query, proj, mode, max_solutions, graph_media_type),
+        (named_views, resolved),
         shapes,
         #[cfg(feature = "result-cache")]
-        core,
-        #[cfg(feature = "result-cache")]
-        hash,
-        #[cfg(feature = "result-cache")]
-        version,
+        (core, hash, version),
     )
     .await
 }
@@ -440,13 +485,12 @@ async fn evaluate_sparql(
         usize,
         Option<&'static str>,
     ),
+    (named_views, resolved): (Vec<(String, Arc<GraphView>)>, bool),
     shapes: Option<SparqlShapeGate>,
-    #[cfg(feature = "result-cache")] core: Arc<GraphCore>,
-    #[cfg(feature = "result-cache")] hash: u128,
-    #[cfg(feature = "result-cache")] version: u64,
+    #[cfg(feature = "result-cache")] (core, hash, version): (Arc<GraphCore>, u128, u64),
 ) -> Response {
     #[cfg(feature = "result-cache")]
-    let has_shapes = shapes.is_some();
+    let has_shapes = shapes.is_some() || resolved;
     match compute_off_lock(req_id, move || {
         let merged = (!pack_views.is_empty()).then(|| {
             medulla_rdf::sparql::merge_views(
@@ -454,15 +498,34 @@ async fn evaluate_sparql(
             )
         });
         let view = merged.as_ref().unwrap_or(&snap);
+        let named: Vec<(String, &GraphView)> = named_views
+            .iter()
+            .map(|(name, view)| (name.clone(), &**view))
+            .collect();
+        let dataset = if resolved {
+            medulla_rdf::sparql::Dataset::resolved(view, named)
+        } else {
+            medulla_rdf::sparql::Dataset::new(view, named)
+        };
         let mut wire = run_sparql(
-            &medulla_rdf::sparql::Dataset::new(view, Vec::new()),
+            &dataset,
             &query,
             &proj,
             mode,
             (max_solutions, graph_media_type),
         )?;
         if let Some(gate) = &shapes {
-            apply_sparql_shapes(&mut wire, gate, view)?;
+            // MEDULLA-FEDERATED-QUERY-R746.3: the shape policies judge a row against the
+            // merged view of the default graph and every named graph, so a row that came
+            // from any graph of the dataset is held to them.
+            if named_views.is_empty() {
+                apply_sparql_shapes(&mut wire, gate, view)?;
+            } else {
+                let everything = medulla_rdf::sparql::merge_views(
+                    std::iter::once(view).chain(named_views.iter().map(|(_, view)| &**view)),
+                );
+                apply_sparql_shapes(&mut wire, gate, &everything)?;
+            }
         }
         Ok::<_, String>(wire)
     })

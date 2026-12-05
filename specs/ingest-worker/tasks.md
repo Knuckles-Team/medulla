@@ -12,7 +12,7 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T005 [US1] MEDULLA-INGEST-WORKER-R001.7 Typed retry policy with validation
 - [ ] T006 [US1] MEDULLA-INGEST-WORKER-R001.8 Retry delay function with jitter
 - [ ] T007 [US1] MEDULLA-INGEST-WORKER-R001.9 Failure routing: retry with backoff, then dead letter
-- [ ] T007a [US1] MEDULLA-INGEST-WORKER-R001.9 Register `analytics_job_task_dead_letters` in the Jobs owner layout (registry, table_api, contract, owner tests, predecessor and digest)
+- [ ] T181 [US1] MEDULLA-INGEST-WORKER-R001.9 Register `analytics_job_task_dead_letters` in the Jobs owner layout (registry, table_api, contract, owner tests, predecessor and digest)
 - [x] T008 [US1] MEDULLA-INGEST-WORKER-R001.10 Hydration kinds run on the hydration queue
 - [x] T009 [US1] MEDULLA-INGEST-WORKER-R001.11 Backpressure read and producer refusal
 - [ ] T010 [US1] MEDULLA-INGEST-WORKER-R001.12 A missed lease renewal redelivers the job and counts as an attempt
@@ -147,3 +147,49 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [ ] T137 [US1] MEDULLA-INGEST-WORKER-R002.9 Refusal and wiring: profile limits and the admission call.
 - [ ] T138 [US1] MEDULLA-INGEST-WORKER-R002.10 Hot-path proof: instance profile to admitted ontology.
 - [ ] T139 [US1] MEDULLA-INGEST-WORKER-R001.18 Ingest worker series read for the health route
+
+## Document intelligence rows
+
+Producer first: types and knobs, then behavior, wiring, refusals, evidence and the served proof of each rollup.
+
+- [ ] T140 MEDULLA-INGEST-WORKER-R002.11 Behavior: the engine selects a stratified document sample for induction.
+- [ ] T141 MEDULLA-INGEST-WORKER-R002.12 Behavior: a person or an assistant revises a proposal by typed edits.
+- [ ] T142 MEDULLA-INGEST-WORKER-R002.13 Behavior: a competency check proves whether a proposal answers a question on the sample extraction.
+- [ ] T143 MEDULLA-INGEST-WORKER-R002.14 Wiring: the sample extraction lands in a staging graph and the modelling methods are served.
+- [ ] T144 MEDULLA-INGEST-WORKER-R002.15 Refusal: modelling errors.
+- [ ] T145 MEDULLA-INGEST-WORKER-R002.16 Evidence: verdicts and lineage are readable on the proposal.
+- [ ] T146 MEDULLA-INGEST-WORKER-R002.17 Hot-path proof: sample, revise and prove a question through the wire.
+- [ ] T147 MEDULLA-INGEST-WORKER-R605.7 Model: a document-set drain and its explicit state machine.
+- [ ] T148 MEDULLA-INGEST-WORKER-R605.8 Behavior: per-stage progress and per-document outcomes.
+- [ ] T149 MEDULLA-INGEST-WORKER-R605.9 Wiring: pause, resume and cancel a drain, and resume after a restart.
+- [ ] T150 MEDULLA-INGEST-WORKER-R605.10 Hot-path proof and scale benchmark: ten thousand documents.
+- [ ] T151 MEDULLA-INGEST-WORKER-R700.11 EPUB reader.
+- [ ] T152 MEDULLA-INGEST-WORKER-R700.12 Plain text and Markdown readers.
+- [ ] T153 MEDULLA-INGEST-WORKER-R913.5 Behavior: the slice carries labels, comments and shape constraints, and may come from a proposal.
+- [ ] T154 MEDULLA-INGEST-WORKER-R920 Document chunks follow the document's structure (rollup).
+- [ ] T155 MEDULLA-INGEST-WORKER-R920.1 Model: blocks, structured chunks and the chunking knobs.
+- [ ] T156 MEDULLA-INGEST-WORKER-R920.2 Behavior: the structure-aware splitter.
+- [ ] T157 MEDULLA-INGEST-WORKER-R920.3 Behavior: every reader marks its blocks.
+- [ ] T158 MEDULLA-INGEST-WORKER-R920.4 Wiring: normalization splits by structure and atoms keep table rows whole.
+- [ ] T159 MEDULLA-INGEST-WORKER-R920.5 Refusal: a unit too large to keep whole.
+- [ ] T160 MEDULLA-INGEST-WORKER-R920.6 Evidence: every chunk and context re-extracts from its spans.
+- [ ] T161 MEDULLA-INGEST-WORKER-R920.7 Hot-path proof: a structured document splits at its blocks through the wire.
+- [ ] T162 MEDULLA-INGEST-WORKER-R921 Extracted facts enter the graph only when the admitted ontology validates them (rollup).
+- [ ] T163 MEDULLA-INGEST-WORKER-R921.1 Model: admission mode, extraction provenance, verdicts and rejected candidates.
+- [ ] T164 MEDULLA-INGEST-WORKER-R921.2 Behavior: the closed-vocabulary check and entity typing.
+- [ ] T165 MEDULLA-INGEST-WORKER-R921.3 Behavior: SHACL validation and the bounded consistency check, fact by fact.
+- [ ] T166 MEDULLA-INGEST-WORKER-R921.4 Wiring: admitted triples, provenance and rejected candidates commit in the batch envelope.
+- [ ] T167 MEDULLA-INGEST-WORKER-R921.5 Refusal: batch refusals and the rule that a rejection is never silent.
+- [ ] T168 MEDULLA-INGEST-WORKER-R921.6 Behavior: entailment derives the implied facts with propagated confidence.
+- [ ] T169 MEDULLA-INGEST-WORKER-R921.7 Behavior: one served explanation for an asserted, entailed or linked fact.
+- [ ] T170 MEDULLA-INGEST-WORKER-R921.8 Evidence: the receipt counts admission outcomes, and rejected candidates are readable.
+- [ ] T171 MEDULLA-INGEST-WORKER-R921.9 Hot-path proof: only valid facts enter, and entailments explain themselves through the wire.
+- [ ] T172 MEDULLA-INGEST-WORKER-R922 Image pages and figures become derived text with model provenance (rollup).
+- [ ] T173 MEDULLA-INGEST-WORKER-R922.1 Model: visual units, derived fragments and the document text machine.
+- [ ] T174 MEDULLA-INGEST-WORKER-R922.2 Behavior: readers list visual units.
+- [ ] T175 MEDULLA-INGEST-WORKER-R922.3 Wiring: listed units reach the worker and derived batches become derived atoms.
+- [ ] T176 MEDULLA-INGEST-WORKER-R922.4 Refusal: derived batches that do not match a listed unit.
+- [ ] T177 MEDULLA-INGEST-WORKER-R922.5 Evidence: derived text is marked everywhere it is read.
+- [ ] T178 MEDULLA-INGEST-WORKER-R922.6 Hot-path proof: a scanned page and a figure become derived atoms through the wire.
+- [ ] T179 MEDULLA-INGEST-WORKER-R922.7 Evidence: `CorpusRetrieve` passages mark derived text.
+- [ ] T180 MEDULLA-INGEST-WORKER-R922.8 Machine: the document text state.

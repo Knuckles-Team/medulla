@@ -539,6 +539,7 @@ fn terminal_receipt_tampering_and_wrong_operation_shapes_fail_closed() {
     wrong.operations[0].method = Method::ApplyMutation {
         event_type: "sql_source".into(),
         query: "arbitrary".into(),
+        idempotency_key: None,
     };
     wrong
         .reseal_envelope(Digest256::from_bytes([0; 32]))

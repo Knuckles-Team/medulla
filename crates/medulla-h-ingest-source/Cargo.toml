@@ -34,10 +34,15 @@ medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-source-types-machine = { path = "../medulla-source-types-machine" }
 medulla-rdf = { path = "../medulla-rdf", optional = true }
+# The mention-resolution and ontology-admission ports (moved in from the repository
+# crate's source_ingestion with the split): MEDULLA-INGEST-WORKER-R921.x.
+medulla-index-types = { path = "../medulla-index-types" }
+medulla-shacl = { path = "../medulla-shacl", optional = true }
+medulla-reasoner = { path = "../medulla-reasoner", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
-blob = ["dep:medulla-rdf", "medulla-rdf/rdf", "redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-types/blob"]
+blob = ["dep:medulla-rdf", "dep:medulla-shacl", "dep:medulla-reasoner", "medulla-reasoner/owl-dl", "medulla-reasoner/rdf", "medulla-server-api/shacl", "medulla-rdf/rdf", "redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-types/blob"]
 redb = ["medulla-server-api/redb"]
 
 [dev-dependencies]

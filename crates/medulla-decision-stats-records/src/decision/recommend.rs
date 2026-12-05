@@ -2,8 +2,9 @@
 //! (MEDULLA-DECISION-ENGINE-R175.2).
 //!
 //! Pure and deterministic: no clock, no store, no I/O. [`fit_codebooks`]
-//! learns one codebook per level by seeded k-means on the residual left by the
-//! level above; the seed is the first 8 bytes of the catalog digest.
+//! learns one codebook per level by seeded k-means, trained on the clustering kernel
+//! (MEDULLA-CLUSTER-R008.8), on the residual left by the level above; the seed is the first
+//! 8 bytes of the catalog digest.
 //! [`encode_item`] turns a vector into a code path. [`refine_and_rank`] moves
 //! the query toward the history mean once per pause step, pulls it toward the
 //! nearest item, filters to the items sharing the refined vector's code prefix
@@ -13,6 +14,7 @@ use medulla_decision_outcome_types::decision::recommend::{
     RecommendedItem, SemanticId, MAX_PAUSE_STEPS,
 };
 use medulla_decision_program_types::decision::knob_families::recommend::RecommendKnobs;
+use medulla_numeric::cluster::{fit_simple, ClusterConfig, Rows};
 use rand_chacha::rand_core::{RngCore, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
@@ -26,7 +28,8 @@ const Q32_ONE: f64 = 4_294_967_296.0;
 pub enum RecommendError {
     EmptyCatalog,
     DimensionMismatch,
-    /// A knob is outside the range its spec admits.
+    /// A knob is outside the range its spec admits, or the clustering kernel refused the
+    /// training shape of a level.
     KnobOutOfRange,
 }
 
@@ -96,60 +99,41 @@ fn widen(vector: &[f32]) -> Vec<f64> {
     vector.iter().map(|value| f64::from(*value)).collect()
 }
 
-/// `count` distinct indices below `len`, by a seeded partial shuffle.
-fn seeded_picks(rng: &mut ChaCha8Rng, len: usize, count: usize) -> Vec<usize> {
-    let mut indices: Vec<usize> = (0..len).collect();
-    for position in 0..count {
-        let remaining = (len - position) as u64;
-        let swap = position + (rng.next_u64() % remaining) as usize;
-        indices.swap(position, swap);
-    }
-    indices.truncate(count);
-    indices
-}
-
-/// One level of seeded k-means over `residuals`.
-fn kmeans(
-    rng: &mut ChaCha8Rng,
+/// One level of seeded clustering over `residuals`, trained on the one clustering kernel
+/// (MEDULLA-CLUSTER-R008.8): the exact full-batch mode, one thread, at most `iterations`
+/// steps. Fewer than `codes` centroids come back when the residuals hold fewer distinct rows.
+fn train_level(
+    seed: u64,
     residuals: &[Vec<f64>],
     codes: usize,
     iterations: usize,
-) -> Vec<Vec<f64>> {
-    let count = codes.min(residuals.len()).max(1);
-    let mut centroids: Vec<Vec<f64>> = seeded_picks(rng, residuals.len(), count)
-        .into_iter()
-        .map(|index| residuals[index].clone())
-        .collect();
+) -> Result<Vec<Vec<f64>>, RecommendError> {
     let dimension = residuals[0].len();
-    for _ in 0..iterations {
-        let mut sums = vec![vec![0.0f64; dimension]; count];
-        let mut sizes = vec![0usize; count];
-        for residual in residuals {
-            let code = nearest(&centroids, residual);
-            sizes[code] += 1;
-            for (slot, value) in sums[code].iter_mut().zip(residual) {
-                *slot += value;
-            }
-        }
-        let mut moved = false;
-        for code in 0..count {
-            if sizes[code] == 0 {
-                continue;
-            }
-            let mean: Vec<f64> = sums[code]
-                .iter()
-                .map(|sum| sum / sizes[code] as f64)
-                .collect();
-            if mean != centroids[code] {
-                moved = true;
-                centroids[code] = mean;
-            }
-        }
-        if !moved {
-            break;
-        }
-    }
-    centroids
+    let flat: Vec<f32> = residuals
+        .iter()
+        .flat_map(|residual| residual.iter().map(|value| *value as f32))
+        .collect();
+    let config = ClusterConfig {
+        seed,
+        exact: true,
+        at_most_k: true,
+        labels: false,
+        min_steps: 1,
+        max_steps: u32::try_from(iterations).unwrap_or(u32::MAX),
+        threads: 1,
+        ..ClusterConfig::default()
+    };
+    let fitted = fit_simple(
+        Rows::new(&flat, residuals.len(), dimension),
+        codes.min(residuals.len()).max(1),
+        &config,
+    )
+    .map_err(|_| RecommendError::KnobOutOfRange)?;
+    Ok(fitted
+        .centroids
+        .chunks(dimension)
+        .map(|centroid| centroid.iter().map(|value| f64::from(*value)).collect())
+        .collect())
 }
 
 /// Fit one codebook per level on the residuals of the level above. Every item
@@ -169,12 +153,12 @@ pub fn fit_codebooks(
     let mut residuals: Vec<Vec<f64>> = items.iter().map(|item| widen(&item.vector)).collect();
     let mut codebooks = Vec::with_capacity(knobs.levels);
     for _ in 0..knobs.levels {
-        let centroids = kmeans(
-            &mut rng,
+        let centroids = train_level(
+            rng.next_u64(),
             &residuals,
             knobs.codes_per_level,
             knobs.kmeans_iters,
-        );
+        )?;
         for residual in &mut residuals {
             let code = nearest(&centroids, residual);
             for (value, centre) in residual.iter_mut().zip(&centroids[code]) {

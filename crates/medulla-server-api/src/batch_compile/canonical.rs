@@ -361,6 +361,8 @@ fn remaining_default_domain(method: &Method, surface: MutationSurface) -> Durabi
         | Method::AuditVerify
         | Method::AuditReadEvent { .. }
         | Method::AuditList { .. }
+        | Method::ObserverAppend { .. }
+        | Method::ObserverList { .. }
         | Method::AuditAppend { .. } => {
             default_mutation_domain(surface)
         }
@@ -493,6 +495,8 @@ fn remaining_default_domain(method: &Method, surface: MutationSurface) -> Durabi
         | Method::ReconcileCapacity { .. }
         | Method::GetNodes
         | Method::ApplyMutation { .. }
+        | Method::RdfStageChunk { .. }
+        | Method::RdfStageCommit { .. }
         | Method::TxnRemoveEdge { .. }
         | Method::PruneByLifecycle { .. }
         | Method::TxnAddMeasurement { .. }
@@ -658,6 +662,8 @@ fn remaining_default_domain(method: &Method, surface: MutationSurface) -> Durabi
         | Method::OpenGraphSnapshot
         | Method::ReadGraphChanges { .. }
         | Method::GraphLiveLimits
+        // MEDULLA-ORCH-VOCAB-R820.3: answers engine configuration; it commits nothing.
+        | Method::UsageLiveLimits
         | Method::BranchDiff { .. }
         | Method::BranchReadAt { .. }
         | Method::ReadTree { .. }
@@ -700,6 +706,11 @@ fn remaining_default_domain(method: &Method, surface: MutationSurface) -> Durabi
         | Method::CodeContext { .. }
         | Method::BookmarkSemanticSearch { .. }
         | Method::BookmarkRelations { .. }
+        // MEDULLA-MEDIA-VOCAB-R001.103, R001.104: reads of stored records; they commit nothing.
+        | Method::CodeExplanationRead { .. }
+        | Method::CodeExplanationNotes { .. }
+        | Method::DesignSkillSequenceRead { .. }
+        | Method::DesignArtifactRead { .. }
         | Method::CodeHealthSweep { .. }
         | Method::CodeNavigation { .. }
         | Method::Diagnose { .. }
@@ -786,6 +797,10 @@ fn remaining_default_domain(method: &Method, surface: MutationSurface) -> Durabi
         // MEDULLA-UNIFIED-DATA-PLANE-R651.7: lowers to one ChangeEnvelope, which
         // carries its own domains; selection commits nothing.
         | Method::EnrichDocument { .. }
+        // MEDULLA-INGEST-WORKER-R002.11 to R002.13: each lowers to one ChangeEnvelope.
+        | Method::OntologySample { .. }
+        | Method::ProposalRevise { .. }
+        | Method::CompetencyCheck { .. }
         // MEDULLA-DECISION-ENGINE-R614.3: lowers to one ChangeEnvelope.
         | Method::SemanticEnrich { .. }
         // MEDULLA-MEDIA-VOCAB-R001.101.3-.5: each lowers to one ChangeEnvelope.
@@ -943,6 +958,7 @@ fn remaining_default_domain(method: &Method, surface: MutationSurface) -> Durabi
         // the one gateway `AddNode`/`BatchUpdate` graph write.
         | Method::FinanceRecordPut { .. }
         | Method::GraphSchemaList
+        | Method::IcvViolations { .. }
         | Method::GraphSchemaGet { .. }
         | Method::GraphSchemaClasses { .. }
         // EH-219 / graph-os MEDULLA-2/3 typed reads: MVCC snapshot reads that commit

@@ -94,11 +94,19 @@ impl Load {
             let stop = Arc::clone(&stop);
             let file = base.join(format!("fsync-writer-{i}"));
             threads.push(std::thread::spawn(move || {
-                use std::io::Write;
+                use std::io::{Seek, SeekFrom, Write};
                 let mut handle = std::fs::File::create(&file).expect("fsync writer file");
+                // The load is one synced 4 KiB write after another. The writes cycle through a
+                // fixed 64 MiB window, so a filesystem that syncs instantly (tmpfs) is never
+                // filled, and the file stays the same size on every filesystem.
+                let mut slot = 0u64;
                 while !stop.load(Ordering::Relaxed) {
+                    handle
+                        .seek(SeekFrom::Start((slot % 16_384) * 4096))
+                        .expect("fsync writer seek");
                     handle.write_all(&[7u8; 4096]).expect("fsync writer write");
                     handle.sync_data().expect("fsync writer sync");
+                    slot += 1;
                 }
                 let _ = std::fs::remove_file(&file);
             }));

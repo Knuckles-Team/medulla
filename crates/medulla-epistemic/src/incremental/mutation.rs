@@ -98,9 +98,9 @@ fn apply_method(
             target_id,
             relationship,
         } => apply_remove_edge(index, source_id, target_id, relationship.is_some(), delta),
-        Method::ApplyMutation { event_type, query } => {
-            apply_invalidation(index, event_type, query, delta)
-        }
+        Method::ApplyMutation {
+            event_type, query, ..
+        } => apply_invalidation(index, event_type, query, delta),
         _ => Ok(()),
     }
 }

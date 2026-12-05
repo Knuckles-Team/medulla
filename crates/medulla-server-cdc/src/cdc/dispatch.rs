@@ -241,6 +241,8 @@ fn marker_event_id(method: &Method) -> Option<&'static str> {
         Method::ApplyMutation { .. } => Some("__apply_mutation"),
         Method::ApplyMultisigMutation { .. } => Some("__apply_multisig_mutation"),
         Method::RegisterServer { .. } => Some("__register_server"),
+        #[cfg(feature = "rdf")]
+        Method::RdfStageCommit { .. } => Some("__rdf_stage_commit"),
         #[cfg(feature = "shacl")]
         Method::IcvConfigure { .. } => Some("__icv_configure"),
         #[cfg(feature = "reasoning")]
@@ -364,6 +366,9 @@ fn source_ingestion_marker_event_id(method: &Method) -> Option<&'static str> {
         Method::SourceIngest { .. } => Some("__source_ingest"),
         Method::IndexRepository { scope: Some(_), .. } => Some("__index_repository"),
         Method::EnrichDocument { .. } => Some("__enrich_document"),
+        Method::OntologySample { .. } => Some("__ontology_sample"),
+        Method::ProposalRevise { .. } => Some("__proposal_revise"),
+        Method::CompetencyCheck { .. } => Some("__competency_check"),
         Method::SemanticEnrich { .. } => Some("__semantic_enrich"),
         Method::MeetingTranscriptRevision { .. } => Some("__meeting_transcript_revision"),
         Method::MeetingSummaryContext { .. } => Some("__meeting_summary_context"),

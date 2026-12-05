@@ -5310,6 +5310,7 @@ async fn configure_icv_enforce(state: &Arc<RwLock<ServerState>>, req_id: u64, gr
             Method::IcvConfigure {
                 graph: None,
                 mode: "enforce".into(),
+                inferences: false,
                 shapes: format!(
                     "@prefix sh: <http://www.w3.org/ns/shacl#> .\n# configure_icv_enforce:{nonce}"
                 ),
@@ -5347,6 +5348,8 @@ ex:bob   a ex:Person ; ex:name "Bob"@en .
             Method::AddTriples {
                 turtle: ttl.into(),
                 ntriples: String::new(),
+                nquads: String::new(),
+                trig: String::new(),
             },
         ),
     )
@@ -5411,6 +5414,8 @@ ex:carol a ex:Person ; ex:name "Carol" ; ex:age "40"^^xsd:integer ; ex:knows ex:
                 Method::AddTriples {
                     turtle: ttl.into(),
                     ntriples: String::new(),
+                    nquads: String::new(),
+                    trig: String::new(),
                 },
             ),
         )
@@ -5436,6 +5441,8 @@ ex:carol a ex:Person ; ex:name "Carol" ; ex:age "40"^^xsd:integer ; ex:knows ex:
                 requires_packs: Vec::new(),
                 latency_class: Default::default(),
                 graph_media_type: None,
+                default_graph_uris: Vec::new(),
+                named_graph_uris: Vec::new(),
             },
         ),
     )
@@ -5485,6 +5492,8 @@ ex:myHeart a ex:HumanHeart .
                 Method::AddTriples {
                     turtle: ttl.into(),
                     ntriples: String::new(),
+                    nquads: String::new(),
+                    trig: String::new(),
                 },
             ),
         )
@@ -5673,6 +5682,8 @@ ex:Animal rdfs:subClassOf ex:LivingThing .
                 Method::AddTriples {
                     turtle: ttl.into(),
                     ntriples: String::new(),
+                    nquads: String::new(),
+                    trig: String::new(),
                 },
             ),
         )
@@ -5911,6 +5922,7 @@ ex:p1 a ex:Paper .
                         Method::IcvConfigure {
                             graph: None,
                             mode: "enforce".to_string(),
+                            inferences: false,
                             shapes: format!(
                                 "@prefix sh: <http://www.w3.org/ns/shacl#> .\n# test:owl-distributed:{g}"
                             ),
@@ -5929,6 +5941,8 @@ ex:p1 a ex:Paper .
                     Method::AddTriples {
                         turtle: doc.into(),
                         ntriples: String::new(),
+                        nquads: String::new(),
+                        trig: String::new(),
                     },
                 ),
             )

@@ -97,31 +97,6 @@
     {
       "fields": [
         "schema_version",
-        "work_item_id",
-        "context",
-        "kind",
-        "state",
-        "priority",
-        "depends_on",
-        "input_artifact_refs",
-        "output_artifact_refs",
-        "lease_holder_id",
-        "lease_expires_at_ms",
-        "attempt",
-        "max_attempts",
-        "created_at_ms",
-        "updated_at_ms",
-        "idempotency_key",
-        "lane_intent"
-      ],
-      "pointer": "#",
-      "python_model": "WorkItem",
-      "rust_type": "WorkItem",
-      "schema": "work_item"
-    },
-    {
-      "fields": [
-        "schema_version",
         "artifact_id",
         "tenant_id",
         "media_type",
@@ -307,7 +282,14 @@
         "attempt",
         "max_attempts",
         "tenant_in_flight",
-        "changed_work_item_ids"
+        "changed_work_item_ids",
+        "capability_digest",
+        "catalog_digest",
+        "model_digest",
+        "policy_digest",
+        "delegator_id",
+        "selected_agent_id",
+        "delegation_id"
       ],
       "pointer": "#/$defs/claim_work_item_result",
       "python_model": "ClaimWorkItemResult",
@@ -362,7 +344,7 @@
       "fields": [
         "schema_version",
         "operation_id",
-        "status",
+        "outcome",
         "result_kind",
         "result_ref",
         "error",
@@ -505,8 +487,7 @@
         "expected_lifecycle_revision",
         "state",
         "revision",
-        "lifecycle_revision",
-        "tombstone"
+        "lifecycle_revision"
       ],
       "pointer": "#/$defs/resource_reservation_record",
       "python_model": "ResourceReservationRecord",
@@ -532,7 +513,6 @@
         "held_disk_mib",
         "held_process_slots",
         "fairness_debt",
-        "tombstone",
         "changed_work_item_ids"
       ],
       "pointer": "#/$defs/resource_reservation_result",
@@ -1227,7 +1207,7 @@
       "schema": "development_lane"
     }
   ],
-  "catalog_sha256": "ddeadbecc613d0e9c05e0b9e496a5ec9c6a0b743444131babdea60e788cfffe9",
+  "catalog_sha256": "e733dcc92a04e68bae01c76b3d0173f5dda9f1ee6b362cf6225148a62f97a605",
   "compatibility_policy": "current-only",
   "privacy_contract": {
     "content": "content-addressed-reference",
@@ -1260,14 +1240,6 @@
       "name": "change_envelope",
       "sha256": "7b12ee69be0d716499c5f5819af12f9f8db9565a0a820bf6d9fd45aa40fdb3fe",
       "title": "ChangeEnvelope",
-      "version": "1"
-    },
-    {
-      "file": "work-item.schema.json",
-      "id": "urn:epistemic-operations:v1:work-item",
-      "name": "work_item",
-      "sha256": "1755feef2adba794137637aa1d122d4d92e3475f9f0bba2d20cdf718cab427e0",
-      "title": "WorkItem",
       "version": "1"
     },
     {

@@ -175,6 +175,12 @@ fn decode<T: serde::de::DeserializeOwned>(label: &str, response: Response) -> T 
             .unwrap_or_else(|error| panic!("{label} does not decode: {error}")),
         Some(ResultPayload::Json(value)) => serde_json::from_value(value)
             .unwrap_or_else(|error| panic!("{label} does not decode: {error}")),
+        // `BlobBegin` answers its upload cursor as a count (`result_contract::storage`).
+        Some(ResultPayload::Count(count)) => serde_json::from_value(serde_json::json!(count))
+            .unwrap_or_else(|error| panic!("{label} does not decode: {error}")),
+        // `BlobCommit` answers the committed digest as a string.
+        Some(ResultPayload::String(text)) => serde_json::from_value(serde_json::json!(text))
+            .unwrap_or_else(|error| panic!("{label} does not decode: {error}")),
         other => panic!("{label} answered an unexpected payload: {other:?}"),
     }
 }
@@ -348,7 +354,8 @@ impl Sim {
             repo: self.graph.clone(),
             branch: self.branch.clone(),
             base_head: base,
-            message: format!("simulated change {key}"),
+            // A simulated change is a chore: every changeset names a requirement or is one (MEDULLA-SDLC-R012.3).
+            message: format!("chore: simulated change {key}"),
             paths,
             trailers: None,
             run_trace_id: None,

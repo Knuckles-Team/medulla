@@ -293,11 +293,47 @@ fn pg_catalog_call_ident_end(sql: &str, lower: &str, i: usize) -> Option<usize> 
     (paren < bytes.len() && bytes[paren] == b'(').then_some(end)
 }
 
+/// `OPERATOR(pg_catalog.<op>)`, the schema-qualified operator form `pg_dump` writes: the end
+/// offset of the whole form at `i` and the bare operator it names. `lower` is `sql` lowercased.
+fn qualified_operator<'a>(sql: &'a str, lower: &str, i: usize) -> Option<(usize, &'a str)> {
+    const OPEN: &str = "operator(pg_catalog.";
+    if !lower[i..].starts_with(OPEN) {
+        return None;
+    }
+    let body = i + OPEN.len();
+    let close = body + sql[body..].find(')')?;
+    let operator = sql[body..close].trim();
+    (!operator.is_empty() && operator.chars().all(|c| "=<>!~*+-/%^&|@#".contains(c)))
+        .then_some((close + 1, operator))
+}
+
+/// The end offset of ` COLLATE pg_catalog.default` at `i`: the default collation `pg_dump`
+/// names on its pattern matches, which the engine's one collation already is.
+fn default_collation_end(lower: &str, i: usize) -> Option<usize> {
+    const CLAUSE: &str = "collate pg_catalog.\"default\"";
+    const BARE: &str = "collate pg_catalog.default";
+    [CLAUSE, BARE]
+        .iter()
+        .find(|clause| lower[i..].starts_with(*clause))
+        .map(|clause| i + clause.len())
+}
+
 pub(crate) fn strip_pg_catalog_fn_qualifier(sql: &str) -> String {
     let lower = sql.to_ascii_lowercase();
     let mut out = String::with_capacity(sql.len());
     let mut i = 0usize;
     while i < sql.len() {
+        if let Some((end, operator)) = qualified_operator(sql, &lower, i) {
+            out.push(' ');
+            out.push_str(operator);
+            out.push(' ');
+            i = end;
+            continue;
+        }
+        if let Some(end) = default_collation_end(&lower, i) {
+            i = end;
+            continue;
+        }
         if let Some(end) = pg_catalog_call_ident_end(sql, &lower, i) {
             out.push_str(&sql[i + PG_CATALOG_PREFIX.len()..end]);
             i = end;
@@ -1559,7 +1595,7 @@ impl ConstTextUdf {
             value: value.map(|s| s.to_string()),
             // Accept any args (1..n) OR zero args, so every reflect-call arity resolves.
             signature: Signature::one_of(
-                vec![TypeSignature::VariadicAny, TypeSignature::Any(0)],
+                vec![TypeSignature::VariadicAny, TypeSignature::Nullary],
                 Volatility::Stable,
             ),
         }
@@ -1608,7 +1644,7 @@ impl Default for PgTableIsVisibleUdf {
     fn default() -> Self {
         Self {
             signature: Signature::one_of(
-                vec![TypeSignature::VariadicAny, TypeSignature::Any(0)],
+                vec![TypeSignature::VariadicAny, TypeSignature::Nullary],
                 Volatility::Stable,
             ),
         }
@@ -1796,6 +1832,18 @@ pub(crate) async fn register_system_catalogs(
     register_syscat_table(&pg_schema, "pg_proc", pg_proc_batch(functions)?)?;
     register_syscat_table(&pg_schema, "pg_database", pg_database_batch()?)?;
     register_syscat_table(&pg_schema, "pg_settings", pg_settings_batch()?)?;
+    // `pg_catalog` is on every Postgres search path, so a client may name `pg_settings` bare
+    // (`pg_dump` does). A table of the same name in `public` keeps its own meaning.
+    if let Some(public) = catalog.schema("public") {
+        if !public.table_exist("pg_settings") {
+            let (schema, batch) = pg_settings_batch()?;
+            let table = MemTable::try_new(schema, vec![vec![batch]])
+                .map_err(|e| format!("pg_settings memtable: {e}"))?;
+            public
+                .register_table("pg_settings".to_string(), Arc::new(table))
+                .map_err(|e| format!("register pg_settings: {e}"))?;
+        }
+    }
     catalog
         .register_schema("pg_catalog", pg_schema)
         .map_err(|e| format!("register pg_catalog schema: {e}"))?;
@@ -1869,6 +1917,15 @@ pub(crate) async fn register_system_catalogs(
         None,
     )));
     ctx.register_udf(ScalarUDF::from(ConstTextUdf::new("pg_get_expr", Some(""))));
+    // MEDULLA-DURABLE-KERNEL-R035.2: `pg_dump` opens with `SELECT pg_catalog.set_config('search_path',
+    // '', false)`. The engine has one visible schema, so the call answers the empty path it set.
+    ctx.register_udf(ScalarUDF::from(ConstTextUdf::new("set_config", Some(""))));
+    // `pg_dump` asks whether the server is a standby before it reads the catalog; this engine
+    // is always a primary.
+    ctx.register_udf(ScalarUDF::from(ConstTextUdf::new(
+        "pg_is_in_recovery",
+        Some("f"),
+    )));
     ctx.register_udf(ScalarUDF::from(ConstTextUdf::new(
         "pg_get_userbyid",
         Some("epistemic"),
@@ -1888,6 +1945,29 @@ pub(crate) async fn register_system_catalogs(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `pg_dump` writes `OPERATOR(pg_catalog.=)` and `COLLATE pg_catalog.default`; the engine
+    /// reads them as the bare operator and the one collation (MEDULLA-ENGINE-PARITY-R008.2).
+    #[test]
+    fn pg_dump_qualified_operators_and_default_collation_are_read_bare() {
+        let dump =
+            "SELECT c.oid FROM pg_catalog.pg_class c WHERE c.relkind OPERATOR(pg_catalog.=) 'r' \
+                    AND c.relname OPERATOR(pg_catalog.~) '^(t)$' COLLATE pg_catalog.default \
+                    AND pg_catalog.pg_table_is_visible(c.oid)";
+        let bare = strip_pg_catalog_fn_qualifier(dump);
+        assert!(!bare.to_ascii_lowercase().contains("operator("), "{bare}");
+        assert!(!bare.to_ascii_lowercase().contains("collate"), "{bare}");
+        assert!(
+            bare.contains(" = 'r'") && bare.contains(" ~ '^(t)$'"),
+            "{bare}"
+        );
+        assert!(
+            bare.contains("pg_catalog.pg_class"),
+            "a relation keeps its qualifier"
+        );
+        assert!(bare.contains("pg_table_is_visible(c.oid)"), "{bare}");
+    }
+
     use crate::sql::exec::exec_sql_typed_with_tables_in_graph_sessions;
     use crate::sql::spill::CancellationToken;
     use medulla_graph_core::graph::GraphView;

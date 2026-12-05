@@ -9,24 +9,28 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :SourceDocument a owl:Class ;
-    rdfs:label "Governed source document" ;
-    rdfs:comment "Connector resource (generated)." ;
+    rdfs:label "Governed source document"@en ;
+    rdfs:comment "Connector resource (generated)."@en ;
     rdfs:subClassOf :Document .
 
 :text a owl:DatatypeProperty ;
-    rdfs:label "Text" ;
+    rdfs:label "Text"@en ;
     rdfs:range xsd:string .
 
 :title a owl:DatatypeProperty ;
-    rdfs:label "Title" ;
+    rdfs:label "Title"@en ;
     rdfs:range xsd:string .
 
 :updated_at a owl:DatatypeProperty ;
-    rdfs:label "Updated_at" ;
+    rdfs:label "Updated_at"@en ;
     rdfs:range xsd:dateTime .
 
 <https://knuckles-team.github.io/ontology/native_source_connector> a owl:Ontology ;
-    rdfs:label "native_source_connector Ontology (generated)" ;
-    rdfs:comment "OWL mirror of the native_source_connector connector manifest — every resource, relation, and field. CONCEPT:AU-KG.ontology.connector-manifest-compiler." .
+    owl:versionIRI <https://knuckles-team.github.io/ontology/native_source_connector/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "native_source_connector Ontology (generated)"@en ;
+    rdfs:comment "OWL mirror of the native_source_connector connector manifest — every resource, relation, and field. CONCEPT:AU-KG.ontology.connector-manifest-compiler."@en .

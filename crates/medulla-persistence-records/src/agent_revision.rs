@@ -269,7 +269,11 @@ pub(super) fn lifecycle_operations(event_type: String, query: String) -> Vec<Mut
         ordinal: 0,
         surface: MutationSurface::Lifecycle,
         domain: DurabilityDomain::ControlPlane,
-        method: Method::ApplyMutation { event_type, query },
+        method: Method::ApplyMutation {
+            event_type,
+            query,
+            idempotency_key: None,
+        },
     }]
 }
 

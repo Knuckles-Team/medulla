@@ -120,6 +120,7 @@ fn commit(store: &TableStore, tenant: &str, graph: &str, seq: &mut u64, txn: Tab
                 event_type: "sql_catalog_operation".to_string(),
                 query: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
                     .to_string(),
+                idempotency_key: None,
             },
         }],
         outbox: vec![MutationOutboxIntent {

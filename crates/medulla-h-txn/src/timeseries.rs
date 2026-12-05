@@ -272,11 +272,23 @@ impl BatchScope {
         let expected = store
             .mutation_version(self.authority.tenant_scope(), &scope)
             .map_err(|error| format!("time-series MutationBatch version read failed: {error}"))?;
-        let batch_id = medulla_server_api::batch_compile::opaque_request_key(
+        // The batch id names the verified operation across transport retries, as the KV
+        // store's does: the caller's stable idempotency key under the verified tenant and
+        // actor, never the request id or nonce, which identify one attempt. The method
+        // digest keeps the several writes of one request (a derived series' follow-on
+        // append) apart, since they share the request's key.
+        let method_digest = {
+            use sha2::Digest;
+            hex::encode(sha2::Sha256::digest(
+                rmp_serde::to_vec_named(method).unwrap_or_default(),
+            ))
+        };
+        let batch_id = medulla_server_api::batch_compile::opaque_idempotency_key_for_context(
             "timeseries",
+            self.authority.tenant_scope(),
             &scope,
-            self.req_id,
-            method,
+            Some(self.authority.actor_scope()),
+            &format!("{}:{method_digest}", self.authority.idempotency_key()),
         );
         medulla_server_api::batch_compile::compile_opaque_method(
             medulla_server_api::batch_compile::CompileBatch {

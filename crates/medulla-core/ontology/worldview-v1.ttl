@@ -9,369 +9,373 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :topic-aerospace-engineering a :Topic ;
-    rdfs:label "Aerospace Engineering" ;
+    rdfs:label "Aerospace Engineering"@en ;
     skos:broader :topic-engineering ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Aerospace Engineering" .
 
 :topic-applied-mathematics a :Topic ;
-    rdfs:label "Applied Mathematics" ;
+    rdfs:label "Applied Mathematics"@en ;
     skos:broader :topic-mathematics ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Applied Mathematics" .
 
 :topic-artificial-intelligence-and-machine-learning a :Topic ;
-    rdfs:label "Artificial Intelligence & Machine Learning" ;
+    rdfs:label "Artificial Intelligence & Machine Learning"@en ;
     skos:broader :topic-technology-computing ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Artificial Intelligence & Machine Learning" .
 
 :topic-astronomy-and-space a :Topic ;
-    rdfs:label "Astronomy & Space" ;
+    rdfs:label "Astronomy & Space"@en ;
     skos:broader :topic-science ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Astronomy & Space" .
 
 :topic-biology a :Topic ;
-    rdfs:label "Biology" ;
+    rdfs:label "Biology"@en ;
     skos:broader :topic-science ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Biology" .
 
 :topic-biotechnology-and-pharmaceuticals a :Topic ;
-    rdfs:label "Biotechnology & Pharmaceuticals" ;
+    rdfs:label "Biotechnology & Pharmaceuticals"@en ;
     skos:broader :topic-health-medicine ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Biotechnology & Pharmaceuticals" .
 
 :topic-chemistry a :Topic ;
-    rdfs:label "Chemistry" ;
+    rdfs:label "Chemistry"@en ;
     skos:broader :topic-science ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Chemistry" .
 
 :topic-civil-engineering a :Topic ;
-    rdfs:label "Civil Engineering" ;
+    rdfs:label "Civil Engineering"@en ;
     skos:broader :topic-engineering ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Civil Engineering" .
 
 :topic-climate-and-climate-change a :Topic ;
-    rdfs:label "Climate & Climate Change" ;
+    rdfs:label "Climate & Climate Change"@en ;
     skos:broader :topic-environment-earth ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Climate & Climate Change" .
 
 :topic-clinical-medicine a :Topic ;
-    rdfs:label "Clinical Medicine" ;
+    rdfs:label "Clinical Medicine"@en ;
     skos:broader :topic-health-medicine ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Clinical Medicine" .
 
 :topic-competitive-sports a :Topic ;
-    rdfs:label "Competitive Sports" ;
+    rdfs:label "Competitive Sports"@en ;
     skos:broader :topic-sports-recreation ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Competitive Sports" .
 
 :topic-compliance-and-regulatory-affairs a :Topic ;
-    rdfs:label "Compliance & Regulatory Affairs" ;
+    rdfs:label "Compliance & Regulatory Affairs"@en ;
     skos:broader :topic-law-governance ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Compliance & Regulatory Affairs" .
 
 :topic-computer-hardware a :Topic ;
-    rdfs:label "Computer Hardware" ;
+    rdfs:label "Computer Hardware"@en ;
     skos:broader :topic-technology-computing ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Computer Hardware" .
 
 :topic-cybersecurity a :Topic ;
-    rdfs:label "Cybersecurity" ;
+    rdfs:label "Cybersecurity"@en ;
     skos:broader :topic-technology-computing ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Cybersecurity" .
 
 :topic-data-and-analytics a :Topic ;
-    rdfs:label "Data & Analytics" ;
+    rdfs:label "Data & Analytics"@en ;
     skos:broader :topic-technology-computing ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Data & Analytics" .
 
 :topic-demographics-and-social-issues a :Topic ;
-    rdfs:label "Demographics & Social Issues" ;
+    rdfs:label "Demographics & Social Issues"@en ;
     skos:broader :topic-society-politics ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Demographics & Social Issues" .
 
 :topic-design-and-architecture a :Topic ;
-    rdfs:label "Design & Architecture" ;
+    rdfs:label "Design & Architecture"@en ;
     skos:broader :topic-arts-culture ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Design & Architecture" .
 
 :topic-ecology-and-biodiversity a :Topic ;
-    rdfs:label "Ecology & Biodiversity" ;
+    rdfs:label "Ecology & Biodiversity"@en ;
     skos:broader :topic-environment-earth ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Ecology & Biodiversity" .
 
 :topic-education a :Topic ;
-    rdfs:label "Education" ;
+    rdfs:label "Education"@en ;
     skos:broader :topic-humanities-philosophy ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Education" .
 
 :topic-electrical-engineering a :Topic ;
-    rdfs:label "Electrical Engineering" ;
+    rdfs:label "Electrical Engineering"@en ;
     skos:broader :topic-engineering ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Electrical Engineering" .
 
 :topic-energy-and-natural-resources a :Topic ;
-    rdfs:label "Energy & Natural Resources" ;
+    rdfs:label "Energy & Natural Resources"@en ;
     skos:broader :topic-environment-earth ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Energy & Natural Resources" .
 
 :topic-entrepreneurship-and-startups a :Topic ;
-    rdfs:label "Entrepreneurship & Startups" ;
+    rdfs:label "Entrepreneurship & Startups"@en ;
     skos:broader :topic-economy-business ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Entrepreneurship & Startups" .
 
 :topic-film-and-television a :Topic ;
-    rdfs:label "Film & Television" ;
+    rdfs:label "Film & Television"@en ;
     skos:broader :topic-arts-culture ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Film & Television" .
 
 :topic-finance-and-markets a :Topic ;
-    rdfs:label "Finance & Markets" ;
+    rdfs:label "Finance & Markets"@en ;
     skos:broader :topic-economy-business ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Finance & Markets" .
 
 :topic-fitness-and-wellness-activities a :Topic ;
-    rdfs:label "Fitness & Wellness Activities" ;
+    rdfs:label "Fitness & Wellness Activities"@en ;
     skos:broader :topic-sports-recreation ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Fitness & Wellness Activities" .
 
 :topic-games-and-esports a :Topic ;
-    rdfs:label "Games & Esports" ;
+    rdfs:label "Games & Esports"@en ;
     skos:broader :topic-sports-recreation ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Games & Esports" .
 
 :topic-general-and-interdisciplinary-science a :Topic ;
-    rdfs:label "General & Interdisciplinary Science" ;
+    rdfs:label "General & Interdisciplinary Science"@en ;
     skos:broader :topic-science ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "General & Interdisciplinary Science" .
 
 :topic-geography-and-geology a :Topic ;
-    rdfs:label "Geography & Geology" ;
+    rdfs:label "Geography & Geology"@en ;
     skos:broader :topic-environment-earth ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Geography & Geology" .
 
 :topic-geopolitics-and-international-relations a :Topic ;
-    rdfs:label "Geopolitics & International Relations" ;
+    rdfs:label "Geopolitics & International Relations"@en ;
     skos:broader :topic-society-politics ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Geopolitics & International Relations" .
 
 :topic-governance-and-elections a :Topic ;
-    rdfs:label "Governance & Elections" ;
+    rdfs:label "Governance & Elections"@en ;
     skos:broader :topic-society-politics ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Governance & Elections" .
 
 :topic-history a :Topic ;
-    rdfs:label "History" ;
+    rdfs:label "History"@en ;
     skos:broader :topic-humanities-philosophy ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "History" .
 
 :topic-human-rights a :Topic ;
-    rdfs:label "Human Rights" ;
+    rdfs:label "Human Rights"@en ;
     skos:broader :topic-law-governance ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Human Rights" .
 
 :topic-industrial-and-manufacturing-engineering a :Topic ;
-    rdfs:label "Industrial & Manufacturing Engineering" ;
+    rdfs:label "Industrial & Manufacturing Engineering"@en ;
     skos:broader :topic-engineering ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Industrial & Manufacturing Engineering" .
 
 :topic-judicial-and-legal-systems a :Topic ;
-    rdfs:label "Judicial & Legal Systems" ;
+    rdfs:label "Judicial & Legal Systems"@en ;
     skos:broader :topic-law-governance ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Judicial & Legal Systems" .
 
 :topic-labor-and-employment a :Topic ;
-    rdfs:label "Labor & Employment" ;
+    rdfs:label "Labor & Employment"@en ;
     skos:broader :topic-economy-business ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Labor & Employment" .
 
 :topic-legislation-and-regulation a :Topic ;
-    rdfs:label "Legislation & Regulation" ;
+    rdfs:label "Legislation & Regulation"@en ;
     skos:broader :topic-law-governance ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Legislation & Regulation" .
 
 :topic-linguistics a :Topic ;
-    rdfs:label "Linguistics" ;
+    rdfs:label "Linguistics"@en ;
     skos:broader :topic-humanities-philosophy ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Linguistics" .
 
 :topic-literature a :Topic ;
-    rdfs:label "Literature" ;
+    rdfs:label "Literature"@en ;
     skos:broader :topic-arts-culture ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Literature" .
 
 :topic-logic-and-foundations a :Topic ;
-    rdfs:label "Logic & Foundations" ;
+    rdfs:label "Logic & Foundations"@en ;
     skos:broader :topic-mathematics ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Logic & Foundations" .
 
 :topic-management-and-strategy a :Topic ;
-    rdfs:label "Management & Strategy" ;
+    rdfs:label "Management & Strategy"@en ;
     skos:broader :topic-economy-business ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Management & Strategy" .
 
 :topic-mechanical-engineering a :Topic ;
-    rdfs:label "Mechanical Engineering" ;
+    rdfs:label "Mechanical Engineering"@en ;
     skos:broader :topic-engineering ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Mechanical Engineering" .
 
 :topic-mental-health a :Topic ;
-    rdfs:label "Mental Health" ;
+    rdfs:label "Mental Health"@en ;
     skos:broader :topic-health-medicine ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Mental Health" .
 
 :topic-music a :Topic ;
-    rdfs:label "Music" ;
+    rdfs:label "Music"@en ;
     skos:broader :topic-arts-culture ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Music" .
 
 :topic-networking-and-internet a :Topic ;
-    rdfs:label "Networking & Internet" ;
+    rdfs:label "Networking & Internet"@en ;
     skos:broader :topic-technology-computing ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Networking & Internet" .
 
 :topic-nutrition-and-fitness a :Topic ;
-    rdfs:label "Nutrition & Fitness" ;
+    rdfs:label "Nutrition & Fitness"@en ;
     skos:broader :topic-health-medicine ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Nutrition & Fitness" .
 
 :topic-philosophy-and-ethics a :Topic ;
-    rdfs:label "Philosophy & Ethics" ;
+    rdfs:label "Philosophy & Ethics"@en ;
     skos:broader :topic-humanities-philosophy ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Philosophy & Ethics" .
 
 :topic-physics a :Topic ;
-    rdfs:label "Physics" ;
+    rdfs:label "Physics"@en ;
     skos:broader :topic-science ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Physics" .
 
 :topic-public-administration a :Topic ;
-    rdfs:label "Public Administration" ;
+    rdfs:label "Public Administration"@en ;
     skos:broader :topic-law-governance ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Public Administration" .
 
 :topic-public-health a :Topic ;
-    rdfs:label "Public Health" ;
+    rdfs:label "Public Health"@en ;
     skos:broader :topic-health-medicine ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Public Health" .
 
 :topic-public-policy a :Topic ;
-    rdfs:label "Public Policy" ;
+    rdfs:label "Public Policy"@en ;
     skos:broader :topic-society-politics ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Public Policy" .
 
 :topic-pure-mathematics a :Topic ;
-    rdfs:label "Pure Mathematics" ;
+    rdfs:label "Pure Mathematics"@en ;
     skos:broader :topic-mathematics ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Pure Mathematics" .
 
 :topic-religion-and-belief-systems a :Topic ;
-    rdfs:label "Religion & Belief Systems" ;
+    rdfs:label "Religion & Belief Systems"@en ;
     skos:broader :topic-humanities-philosophy ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Religion & Belief Systems" .
 
 :topic-robotics-and-automation a :Topic ;
-    rdfs:label "Robotics & Automation" ;
+    rdfs:label "Robotics & Automation"@en ;
     skos:broader :topic-engineering ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Robotics & Automation" .
 
 :topic-social-movements-and-activism a :Topic ;
-    rdfs:label "Social Movements & Activism" ;
+    rdfs:label "Social Movements & Activism"@en ;
     skos:broader :topic-society-politics ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Social Movements & Activism" .
 
 :topic-software-engineering a :Topic ;
-    rdfs:label "Software Engineering" ;
+    rdfs:label "Software Engineering"@en ;
     skos:broader :topic-technology-computing ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Software Engineering" .
 
 :topic-statistics-and-probability a :Topic ;
-    rdfs:label "Statistics & Probability" ;
+    rdfs:label "Statistics & Probability"@en ;
     skos:broader :topic-mathematics ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Statistics & Probability" .
 
 :topic-sustainability a :Topic ;
-    rdfs:label "Sustainability" ;
+    rdfs:label "Sustainability"@en ;
     skos:broader :topic-environment-earth ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Sustainability" .
 
 :topic-trade-and-industry a :Topic ;
-    rdfs:label "Trade & Industry" ;
+    rdfs:label "Trade & Industry"@en ;
     skos:broader :topic-economy-business ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Trade & Industry" .
 
 :topic-travel-and-leisure a :Topic ;
-    rdfs:label "Travel & Leisure" ;
+    rdfs:label "Travel & Leisure"@en ;
     skos:broader :topic-sports-recreation ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Travel & Leisure" .
 
 :topic-visual-arts a :Topic ;
-    rdfs:label "Visual Arts" ;
+    rdfs:label "Visual Arts"@en ;
     skos:broader :topic-arts-culture ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Visual Arts" .
 
 <https://knuckles-team.github.io/ontology/worldview> a owl:Ontology ;
-    rdfs:label "WorldView Subject-Domain Ontology" ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/worldview/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "WorldView Subject-Domain Ontology"@en ;
     rdfs:comment """The canonical upper taxonomy of world-knowledge subject domains every
 :Topic classification hangs from. A curated, reasonably-MECE top level (Science,
 Technology & Computing, Engineering, Mathematics, Health & Medicine, Society &
@@ -380,219 +384,219 @@ Culture, Humanities & Philosophy, Sports & Recreation), each with a first layer
 of sub-domains, expressed as a SKOS concept scheme. Documents are classified onto
 the most specific node they justify; deeper, context-derived sub-topics attach as
 skos:narrower beneath the nearest node here, so the whole ingested corpus
-organizes under one worldview instead of floating per-document tags.""" .
+organizes under one worldview instead of floating per-document tags."""@en .
 
 :topic-mathematics a :Topic,
         :WorldViewDomain ;
-    rdfs:label "Mathematics" ;
+    rdfs:label "Mathematics"@en ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Mathematics" ;
     skos:topConceptOf :WorldViewScheme .
 
 :topic-sports-recreation a :Topic,
         :WorldViewDomain ;
-    rdfs:label "Sports & Recreation" ;
+    rdfs:label "Sports & Recreation"@en ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Sports & Recreation" ;
     skos:topConceptOf :WorldViewScheme .
 
 :topic-arts-culture a :Topic,
         :WorldViewDomain ;
-    rdfs:label "Arts & Culture" ;
+    rdfs:label "Arts & Culture"@en ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Arts & Culture" ;
     skos:topConceptOf :WorldViewScheme .
 
 :topic-economy-business a :Topic,
         :WorldViewDomain ;
-    rdfs:label "Economy & Business" ;
+    rdfs:label "Economy & Business"@en ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Economy & Business" ;
     skos:topConceptOf :WorldViewScheme .
 
 :topic-environment-earth a :Topic,
         :WorldViewDomain ;
-    rdfs:label "Environment & Earth" ;
+    rdfs:label "Environment & Earth"@en ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Environment & Earth" ;
     skos:topConceptOf :WorldViewScheme .
 
 :topic-health-medicine a :Topic,
         :WorldViewDomain ;
-    rdfs:label "Health & Medicine" ;
+    rdfs:label "Health & Medicine"@en ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Health & Medicine" ;
     skos:topConceptOf :WorldViewScheme .
 
 :topic-humanities-philosophy a :Topic,
         :WorldViewDomain ;
-    rdfs:label "Humanities & Philosophy" ;
+    rdfs:label "Humanities & Philosophy"@en ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Humanities & Philosophy" ;
     skos:topConceptOf :WorldViewScheme .
 
 :topic-law-governance a :Topic,
         :WorldViewDomain ;
-    rdfs:label "Law & Governance" ;
+    rdfs:label "Law & Governance"@en ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Law & Governance" ;
     skos:topConceptOf :WorldViewScheme .
 
 :topic-science a :Topic,
         :WorldViewDomain ;
-    rdfs:label "Science" ;
+    rdfs:label "Science"@en ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Science" ;
     skos:topConceptOf :WorldViewScheme .
 
 :topic-society-politics a :Topic,
         :WorldViewDomain ;
-    rdfs:label "Society & Politics" ;
+    rdfs:label "Society & Politics"@en ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Society & Politics" ;
     skos:topConceptOf :WorldViewScheme .
 
 :topic-engineering a :Topic,
         :WorldViewDomain ;
-    rdfs:label "Engineering" ;
+    rdfs:label "Engineering"@en ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Engineering" ;
     skos:topConceptOf :WorldViewScheme .
 
 :topic-technology-computing a :Topic,
         :WorldViewDomain ;
-    rdfs:label "Technology & Computing" ;
+    rdfs:label "Technology & Computing"@en ;
     skos:inScheme :WorldViewScheme ;
     skos:prefLabel "Technology & Computing" ;
     skos:topConceptOf :WorldViewScheme .
 
 :WorldViewDomain a owl:Class ;
-    rdfs:label "WorldView Domain" ;
-    rdfs:comment "One of the fixed top-level subject domains of the WorldView scheme. Every :Topic — including runtime-minted, context-derived sub-topics — is transitively skos:broader-linked up to exactly one WorldViewDomain." ;
+    rdfs:label "WorldView Domain"@en ;
+    rdfs:comment "One of the fixed top-level subject domains of the WorldView scheme. Every :Topic — including runtime-minted, context-derived sub-topics — is transitively skos:broader-linked up to exactly one WorldViewDomain."@en ;
     rdfs:subClassOf :Topic .
 
 :WorldViewScheme a skos:ConceptScheme ;
-    rdfs:label "WorldView Subject-Domain Scheme" ;
+    rdfs:label "WorldView Subject-Domain Scheme"@en ;
     skos:prefLabel "WorldView" .
 
 :District a owl:Class ;
-    rdfs:label "District" ;
-    rdfs:comment "One served district of a tenant's world layout. Buildings sit in it through :locatedIn. A :Place of the core ontology (MEDULLA-WORLD-VIEW-R001)." ;
+    rdfs:label "District"@en ;
+    rdfs:comment "One served district of a tenant's world layout. Buildings sit in it through :locatedIn. A :Place of the core ontology (MEDULLA-WORLD-VIEW-R001)."@en ;
     rdfs:subClassOf :Place .
 
 :Building a owl:Class ;
-    rdfs:label "Building" ;
-    rdfs:comment "One connector's building in a district. It carries a :position and an extent, is :locatedIn its district, and points at the connector pack facts (MEDULLA-WORLD-VIEW-R001)." ;
+    rdfs:label "Building"@en ;
+    rdfs:comment "One connector's building in a district. It carries a :position and an extent, is :locatedIn its district, and points at the connector pack facts (MEDULLA-WORLD-VIEW-R001)."@en ;
     rdfs:subClassOf :Place .
 
 :Room a owl:Class ;
-    rdfs:label "Room" ;
-    rdfs:comment "One interior unit of a building, reached by :hasInterior from its building. It points at agent, memory or tool-call facts (MEDULLA-WORLD-VIEW-R001)." ;
+    rdfs:label "Room"@en ;
+    rdfs:comment "One interior unit of a building, reached by :hasInterior from its building. It points at agent, memory or tool-call facts (MEDULLA-WORLD-VIEW-R001)."@en ;
     rdfs:subClassOf :Place .
 
 :Street a owl:Class ;
-    rdfs:label "Street" ;
-    rdfs:comment "One walkable route in a district. Its :position is an ordered list of vertices (MEDULLA-WORLD-VIEW-R001)." ;
+    rdfs:label "Street"@en ;
+    rdfs:comment "One walkable route in a district. Its :position is an ordered list of vertices (MEDULLA-WORLD-VIEW-R001)."@en ;
     rdfs:subClassOf :Place .
 
 :hasInterior a owl:ObjectProperty ;
-    rdfs:label "has interior" ;
-    rdfs:comment "Links a :Building to a :Room inside it." ;
+    rdfs:label "has interior"@en ;
+    rdfs:comment "Links a :Building to a :Room inside it."@en ;
     rdfs:domain :Building ;
     rdfs:range :Room .
 
 :position a owl:DatatypeProperty ;
-    rdfs:label "position" ;
-    rdfs:comment "Coordinates of a spatial entity. A building carries x and z plus its extent (width, depth); a street carries ordered vertices. Derived placement is never stored; only manual overrides are." ;
+    rdfs:label "position"@en ;
+    rdfs:comment "Coordinates of a spatial entity. A building carries x and z plus its extent (width, depth); a street carries ordered vertices. Derived placement is never stored; only manual overrides are."@en ;
     rdfs:domain :Place .
 
 :positionX a owl:DatatypeProperty ;
-    rdfs:label "position x" ;
-    rdfs:comment "The x coordinate of a spatial entity." ;
+    rdfs:label "position x"@en ;
+    rdfs:comment "The x coordinate of a spatial entity."@en ;
     rdfs:subPropertyOf :position ;
     rdfs:domain :Place ;
     rdfs:range xsd:decimal .
 
 :positionZ a owl:DatatypeProperty ;
-    rdfs:label "position z" ;
-    rdfs:comment "The z coordinate of a spatial entity." ;
+    rdfs:label "position z"@en ;
+    rdfs:comment "The z coordinate of a spatial entity."@en ;
     rdfs:subPropertyOf :position ;
     rdfs:domain :Place ;
     rdfs:range xsd:decimal .
 
 :extentWidth a owl:DatatypeProperty ;
-    rdfs:label "extent width" ;
-    rdfs:comment "The width of a building's footprint." ;
+    rdfs:label "extent width"@en ;
+    rdfs:comment "The width of a building's footprint."@en ;
     rdfs:domain :Building ;
     rdfs:range xsd:decimal .
 
 :extentDepth a owl:DatatypeProperty ;
-    rdfs:label "extent depth" ;
-    rdfs:comment "The depth of a building's footprint." ;
+    rdfs:label "extent depth"@en ;
+    rdfs:comment "The depth of a building's footprint."@en ;
     rdfs:domain :Building ;
     rdfs:range xsd:decimal .
 
 :serverId a owl:DatatypeProperty ;
-    rdfs:label "server id" ;
-    rdfs:comment "The id of the connector server a stored building override places (MEDULLA-WORLD-VIEW-R002)." ;
+    rdfs:label "server id"@en ;
+    rdfs:comment "The id of the connector server a stored building override places (MEDULLA-WORLD-VIEW-R002)."@en ;
     rdfs:domain :Building ;
     rdfs:range xsd:string .
 
 :overrideReason a owl:DatatypeProperty ;
-    rdfs:label "override reason" ;
-    rdfs:comment "The stated reason a building was moved by hand (MEDULLA-WORLD-VIEW-R002)." ;
+    rdfs:label "override reason"@en ;
+    rdfs:comment "The stated reason a building was moved by hand (MEDULLA-WORLD-VIEW-R002)."@en ;
     rdfs:domain :Building ;
     rdfs:range xsd:string .
 
 :CityPresence a owl:Class ;
-    rdfs:label "City presence" ;
-    rdfs:comment "One presence in the city: an npc, an ai or a human standing at a world position with an activity and a revision (MEDULLA-WORLD-VIEW-R004). It reuses the shared :observedAt and :revision, each declared once in another module." ;
+    rdfs:label "City presence"@en ;
+    rdfs:comment "One presence in the city: an npc, an ai or a human standing at a world position with an activity and a revision (MEDULLA-WORLD-VIEW-R004). It reuses the shared :observedAt and :revision, each declared once in another module."@en ;
     rdfs:subClassOf :Place .
 
 :presenceKind a owl:DatatypeProperty ;
-    rdfs:label "presence kind" ;
-    rdfs:comment "What the presence is: npc, ai or human." ;
+    rdfs:label "presence kind"@en ;
+    rdfs:comment "What the presence is: npc, ai or human."@en ;
     rdfs:domain :CityPresence ;
     rdfs:range xsd:string .
 
 :worldX a owl:DatatypeProperty ;
-    rdfs:label "world x" ;
-    rdfs:comment "The x coordinate of a presence in the city." ;
+    rdfs:label "world x"@en ;
+    rdfs:comment "The x coordinate of a presence in the city."@en ;
     rdfs:domain :CityPresence ;
     rdfs:range xsd:decimal .
 
 :worldY a owl:DatatypeProperty ;
-    rdfs:label "world y" ;
-    rdfs:comment "The y coordinate of a presence in the city." ;
+    rdfs:label "world y"@en ;
+    rdfs:comment "The y coordinate of a presence in the city."@en ;
     rdfs:domain :CityPresence ;
     rdfs:range xsd:decimal .
 
 :heading a owl:DatatypeProperty ;
-    rdfs:label "heading" ;
-    rdfs:comment "The direction a presence faces, in degrees." ;
+    rdfs:label "heading"@en ;
+    rdfs:comment "The direction a presence faces, in degrees."@en ;
     rdfs:domain :CityPresence ;
     rdfs:range xsd:decimal .
 
 :activityState a owl:DatatypeProperty ;
-    rdfs:label "activity state" ;
-    rdfs:comment "What a presence is doing: walking, driving, flying, sailing or inside." ;
+    rdfs:label "activity state"@en ;
+    rdfs:comment "What a presence is doing: walking, driving, flying, sailing or inside."@en ;
     rdfs:domain :CityPresence ;
     rdfs:range xsd:string .
 
 :targetRef a owl:DatatypeProperty ;
-    rdfs:label "target ref" ;
-    rdfs:comment "An opaque city id of what a presence is heading to or inside." ;
+    rdfs:label "target ref"@en ;
+    rdfs:comment "An opaque city id of what a presence is heading to or inside."@en ;
     rdfs:domain :CityPresence ;
     rdfs:range xsd:string .
 
 :expiresAt a owl:DatatypeProperty ;
-    rdfs:label "expires at" ;
-    rdfs:comment "When a human presence lapses unless a heartbeat renews it." ;
+    rdfs:label "expires at"@en ;
+    rdfs:comment "When a human presence lapses unless a heartbeat renews it."@en ;
     rdfs:domain :CityPresence ;
     rdfs:range xsd:dateTime .
 
 :presenceSubject a owl:DatatypeProperty ;
-    rdfs:label "presence subject" ;
-    rdfs:comment "The principal a human presence belongs to." ;
+    rdfs:label "presence subject"@en ;
+    rdfs:comment "The principal a human presence belongs to."@en ;
     rdfs:domain :CityPresence ;
     rdfs:range xsd:string .

@@ -379,6 +379,7 @@ mod tests {
         assert!(decode_row(b"short").is_err());
     }
 
+    // spec: MEDULLA-DURABLE-KERNEL-R102
     // spec: MEDULLA-DURABLE-KERNEL-R102.3
     #[test]
     fn versions_never_repeat_across_delete_and_recreate() {

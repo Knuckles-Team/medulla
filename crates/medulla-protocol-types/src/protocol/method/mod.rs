@@ -46,6 +46,7 @@ mod method_09;
 mod method_10;
 mod method_11;
 mod method_finish;
+mod method_step;
 mod writeback;
 
 pub(crate) use method_00::__eg_method_chunk_0;
@@ -61,29 +62,77 @@ pub(crate) use method_09::__eg_method_chunk_9;
 pub(crate) use method_10::__eg_method_chunk_10;
 pub(crate) use method_11::__eg_method_chunk_11;
 pub(crate) use method_finish::__eg_method_finish;
+pub(crate) use method_step::__eg_method_step;
 
 __eg_method_chunk_0!();
+
+/// `Method`'s schema is the union of its chunk mirrors' variant schemas (see `method_step`); the
+/// derive on `Method` delegates to this type, so no function holds every variant's schema.
+#[cfg(feature = "contract-schema")]
+pub struct MethodSchemaUnion;
+
+#[cfg(feature = "contract-schema")]
+impl schemars::JsonSchema for MethodSchemaUnion {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Method".into()
+    }
+
+    fn schema_id() -> std::borrow::Cow<'static, str> {
+        concat!(module_path!(), "::Method").into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let mut variants: Vec<serde_json::Value> = Vec::new();
+        for chunk in schema_chunks() {
+            let schema = chunk(generator);
+            let alternatives = ["oneOf", "anyOf"]
+                .into_iter()
+                .find_map(|key| schema.get(key).and_then(serde_json::Value::as_array));
+            variants.extend(alternatives.into_iter().flatten().cloned());
+        }
+        schemars::json_schema!({
+            "description": "All operations supported by the service.",
+            "oneOf": variants,
+        })
+    }
+}
+
+/// One non-inlined schema function per chunk, so no frame holds more than one chunk's variants.
+#[cfg(feature = "contract-schema")]
+fn schema_chunks() -> [fn(&mut schemars::SchemaGenerator) -> schemars::Schema; 12] {
+    [
+        <MethodSchemaChunk0 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk1 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk2 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk3 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk4 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk5 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk6 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk7 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk8 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk9 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk10 as schemars::JsonSchema>::json_schema,
+        <MethodSchemaChunk11 as schemars::JsonSchema>::json_schema,
+    ]
+}
 impl Method {
     /// Every variant name compiled into this build, in declaration order. The
     /// method-policy registry is checked against this list instead of a
     /// hand-kept variant count (feature-gated variants follow the build).
-    #[cfg(feature = "metrics")]
     pub fn variant_names() -> &'static [&'static str] {
         <Self as strum::VariantNames>::VARIANTS
     }
 
-    /// The wire tag name for this variant (e.g. `"Ping"`, `"AddNode"`) — the
-    /// adjacently-tagged `"method"` field serde already writes
+    /// The wire tag name for this variant (e.g. `"Ping"`, `"AddNode"`) -- the
+    /// adjacently-tagged `"method"` field serde writes
     /// (`#[serde(tag = "method", content = "params")]`). Used by the v1
     /// signed-envelope path (CONCEPT:MEDULLA-KG.security.signed-request-envelope) to bind the
-    /// operation name into the signature without needing the `metrics`
-    /// feature's `strum::IntoStaticStr` derive, which isn't compiled into
-    /// every serving tier.
+    /// operation name into the signature. No variant renames itself, so the tag is the variant
+    /// name, which the `IntoStaticStr` derive reads without serializing the method: serializing
+    /// holds every variant's arm in one stack frame (hundreds of kilobytes at opt-level 0).
     pub fn tag_name(&self) -> String {
-        serde_json::to_value(self)
-            .ok()
-            .and_then(|v| v.get("method").and_then(|m| m.as_str().map(str::to_string)))
-            .unwrap_or_default()
+        let name: &'static str = self.into();
+        name.to_string()
     }
 
     /// Deterministic byte encoding of this method (tag + params) for the v1
@@ -182,6 +231,28 @@ mod canonical_frame_tests {
         for method in methods {
             let expected = rmp_serde::to_vec_named(&method).expect("the method encodes");
             assert_eq!(method.canonical_body_bytes(), expected, "{method:?}");
+        }
+    }
+
+    /// The tag name is the `"method"` field serde writes, for a unit, a struct and a
+    /// boxed-request variant alike.
+    #[test]
+    fn the_tag_name_is_the_serialized_method_tag() {
+        let methods = [
+            Method::CancelRequest { target_req_id: 7 },
+            Method::StoredQueryCall {
+                name: "q".to_string(),
+                version: None,
+                args: Default::default(),
+            },
+        ];
+        for method in methods {
+            let written = serde_json::to_value(&method).expect("the method serializes");
+            assert_eq!(
+                Some(method.tag_name().as_str()),
+                written.get("method").and_then(|m| m.as_str()),
+                "{method:?}"
+            );
         }
     }
 }

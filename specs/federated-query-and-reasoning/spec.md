@@ -100,6 +100,7 @@ A caller updates named graphs, keeps stored results and refreshes live artifacts
 - FR-006 Bounded, proof-carrying reasoning and argument analysis (`MEDULLA-FEDERATED-QUERY-R001`, `MEDULLA-FEDERATED-QUERY-R700`).
 - FR-007 Approved immutable source queries for bounded connector execution (`MEDULLA-FEDERATED-QUERY-R085`).
 - FR-008 SPARQL update through `Method::ApplyMutation` with one atomic batch (`MEDULLA-FEDERATED-QUERY-R707`).
+- FR-009 Entity retrieval returns the source passages that state each returned fact (`MEDULLA-FEDERATED-QUERY-R653.11`, `MEDULLA-FEDERATED-QUERY-R653.12`).
 - SC-001 Optimized and full-fetch results are equal on every conformance fixture (`MEDULLA-FEDERATED-QUERY-R046`).
 - SC-002 Every refusal path returns a stable typed code with unchanged durable state (`MEDULLA-FEDERATED-QUERY-R054`).
 - SC-003 Every row meets the latency and memory budget named by its benchmark (`MEDULLA-FEDERATED-QUERY-R081.11`).

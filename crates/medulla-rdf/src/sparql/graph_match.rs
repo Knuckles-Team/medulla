@@ -311,22 +311,24 @@ pub(super) fn match_triple_pattern_type(
     subj_iri: &str,
     out: &mut Vec<Solution>,
 ) {
-    let Some(ty) = obj
-        .get("type")
-        .or_else(|| obj.get("node_type"))
-        .and_then(|x| x.as_str())
-    else {
-        return;
-    };
-    let Some(type_obj) = ctx.proj.node_type_iri(node_key, ty) else {
-        return;
-    };
-    let mut sol = Solution::new();
-    if bind_subject(&tp.subject, subj_iri, &mut sol)
-        && bind_predicate_iri(&tp.predicate, RDF_TYPE_IRI, &mut sol)
-        && bind_object_node(&tp.object, &type_obj, &mut sol)
-    {
-        out.push(sol);
+    for type_obj in ctx.proj.node_type_objects(node_key, obj) {
+        let mut sol = Solution::new();
+        if bind_subject(&tp.subject, subj_iri, &mut sol)
+            && bind_predicate_iri(&tp.predicate, RDF_TYPE_IRI, &mut sol)
+            && bind_object_node(&tp.object, &type_obj, &mut sol)
+        {
+            out.push(sol);
+        }
+    }
+    // Links a reasoning pass entailed over an already-connected pair.
+    for (predicate, object) in ctx.proj.node_entailed_links(obj) {
+        let mut sol = Solution::new();
+        if bind_subject(&tp.subject, subj_iri, &mut sol)
+            && bind_predicate_iri(&tp.predicate, &predicate, &mut sol)
+            && bind_object_node(&tp.object, &object, &mut sol)
+        {
+            out.push(sol);
+        }
     }
 }
 
@@ -379,7 +381,10 @@ pub(super) fn literal_cells(
             values.map(move |cell| (k.as_str(), cell))
         });
     obj.iter()
-        .filter(|(k, _)| !matches!(k.as_str(), "type" | "node_type" | RDF_MULTI_VALUE_KEY))
+        .filter(|(k, _)| {
+            let reserved = k.as_str() == medulla_graph_core::inference_keys::INFERRED_LINKS_KEY;
+            !reserved && !matches!(k.as_str(), "type" | "node_type" | RDF_MULTI_VALUE_KEY)
+        })
         .flat_map(|(k, cell)| {
             let elements = match cell {
                 serde_json::Value::Array(items) => items.as_slice(),

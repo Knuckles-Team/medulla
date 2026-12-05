@@ -1987,3 +1987,15 @@ send_bookmark_semantic_search = contract_sender(
 send_bookmark_relations = contract_sender(
     "BookmarkRelations", "MethodBookmarkRelationsParams"
 )
+send_code_explanation_read = contract_sender(
+    "CodeExplanationRead", "MethodCodeExplanationReadParams"
+)
+send_code_explanation_notes = contract_sender(
+    "CodeExplanationNotes", "MethodCodeExplanationNotesParams"
+)
+send_design_skill_sequence_read = contract_sender(
+    "DesignSkillSequenceRead", "MethodDesignSkillSequenceReadParams"
+)
+send_design_artifact_read = contract_sender(
+    "DesignArtifactRead", "MethodDesignArtifactReadParams"
+)

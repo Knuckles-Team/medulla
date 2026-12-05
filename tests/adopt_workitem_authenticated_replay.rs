@@ -626,13 +626,18 @@ async fn assert_run_replay_and_conflict(
     .await;
     let replay: SubmitWorkItemResult = decode_raw(&replay, "run admission replay");
     assert!(replay.replayed, "the retry was not a replay");
+    // The replay contract: it answers created:false and replayed:true, and every other field
+    // equals the original result.
+    assert!(!replay.created, "a replay creates nothing");
+    assert!(replay.replayed, "a replay is marked replayed");
     assert_eq!(
         SubmitWorkItemResult {
+            created: original.created,
             replayed: original.replayed,
             ..replay
         },
         *original,
-        "the replay differs from the original result in more than `replayed`"
+        "the replay differs from the original result in more than `created` and `replayed`"
     );
     let mut changed = run_submit_method();
     if let Method::SubmitWorkItem { request } = &mut changed {

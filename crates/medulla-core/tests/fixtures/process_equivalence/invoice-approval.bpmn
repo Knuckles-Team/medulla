@@ -1,20 +1,31 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="defs">
   <process id="invoice" name="Invoice approval">
-    <laneSet id="ls"><lane id="l1" name="Accounts payable"><flowNodeRef>check</flowNodeRef><flowNodeRef>book</flowNodeRef></lane><lane id="l2" name="Finance manager"><flowNodeRef>approve</flowNodeRef></lane></laneSet>
+    <laneSet id="ls"><lane id="l1" name="accounts_payable"><flowNodeRef>check</flowNodeRef><flowNodeRef>book</flowNodeRef></lane><lane id="l2" name="finance_manager"><flowNodeRef>approve</flowNodeRef></lane></laneSet>
     <startEvent id="received" name="Invoice received"/>
     <userTask id="check" name="Check invoice"/>
+    <businessRuleTask id="route" name="Determine approval route" decisionRef="approval_policy"/>
     <exclusiveGateway id="amount" name="Amount above limit?"/>
     <userTask id="approve" name="Approve invoice"/>
     <exclusiveGateway id="merge" name="Merge"/>
     <serviceTask id="book" name="Book invoice"/>
+    <parallelGateway id="fork" name="Notify and archive"/>
+    <serviceTask id="notify" name="Notify supplier"/>
+    <serviceTask id="archive" name="Archive invoice"/>
+    <parallelGateway id="done" name="Notified and archived"/>
     <endEvent id="booked" name="Invoice booked"/>
     <sequenceFlow id="f1" sourceRef="received" targetRef="check"/>
-    <sequenceFlow id="f2" sourceRef="check" targetRef="amount"/>
-    <sequenceFlow id="f3" sourceRef="amount" targetRef="approve"><conditionExpression>amount &gt; limit</conditionExpression></sequenceFlow>
-    <sequenceFlow id="f4" sourceRef="amount" targetRef="merge"><conditionExpression>amount &lt;= limit</conditionExpression></sequenceFlow>
-    <sequenceFlow id="f5" sourceRef="approve" targetRef="merge"/>
-    <sequenceFlow id="f6" sourceRef="merge" targetRef="book"/>
-    <sequenceFlow id="f7" sourceRef="book" targetRef="booked"/>
+    <sequenceFlow id="f2" sourceRef="check" targetRef="route"/>
+    <sequenceFlow id="f3" sourceRef="route" targetRef="amount"/>
+    <sequenceFlow id="f4" sourceRef="amount" targetRef="approve"><conditionExpression>amount &gt; limit</conditionExpression></sequenceFlow>
+    <sequenceFlow id="f5" sourceRef="amount" targetRef="merge"><conditionExpression>amount &lt;= limit</conditionExpression></sequenceFlow>
+    <sequenceFlow id="f6" sourceRef="approve" targetRef="merge"/>
+    <sequenceFlow id="f7" sourceRef="merge" targetRef="book"/>
+    <sequenceFlow id="f8" sourceRef="book" targetRef="fork"/>
+    <sequenceFlow id="f9" sourceRef="fork" targetRef="notify"/>
+    <sequenceFlow id="f10" sourceRef="fork" targetRef="archive"/>
+    <sequenceFlow id="f11" sourceRef="notify" targetRef="done"/>
+    <sequenceFlow id="f12" sourceRef="archive" targetRef="done"/>
+    <sequenceFlow id="f13" sourceRef="done" targetRef="booked"/>
   </process>
 </definitions>

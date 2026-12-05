@@ -81,9 +81,12 @@ class _LakeHandler(pafs.FileSystemHandler):
 class LakeFileIO(PyArrowFileIO):
     """Reads `lake://` files through the catalog's own listener; writes are refused."""
 
-    def fs_by_scheme(self, scheme: str, netloc: str | None = None):
+    # pyiceberg caches `fs_by_scheme` per instance over `_initialize_fs`, so the hook
+    # is the latter: a `lake://` location gets the listener's filesystem, every other
+    # scheme the default.
+    def _initialize_fs(self, scheme: str, netloc: str | None = None):
         if scheme != "lake":
-            return super().fs_by_scheme(scheme, netloc)
+            return super()._initialize_fs(scheme, netloc)
         return pafs.PyFileSystem(
             _LakeHandler(self.properties["uri"], self.properties.get("token"))
         )

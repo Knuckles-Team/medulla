@@ -9,35 +9,39 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :attendedBy a owl:ObjectProperty ;
-    rdfs:label "attended by" ;
-    rdfs:comment "Links a calendar event to a Person attendee." ;
+    rdfs:label "attended by"@en ;
+    rdfs:comment "Links a calendar event to a Person attendee."@en ;
     rdfs:domain :CalendarEvent ;
     rdfs:range :Person .
 
 :eventLocation a owl:DatatypeProperty ;
-    rdfs:label "event location" .
+    rdfs:label "event location"@en .
 
 :scheduledEnd a owl:DatatypeProperty ;
-    rdfs:label "scheduled end" ;
+    rdfs:label "scheduled end"@en ;
     rdfs:range xsd:dateTime .
 
 :scheduledStart a owl:DatatypeProperty ;
-    rdfs:label "scheduled start" ;
+    rdfs:label "scheduled start"@en ;
     rdfs:range xsd:dateTime .
 
 <https://knuckles-team.github.io/ontology/calendar> a owl:Ontology ;
-    rdfs:label "Calendar / Scheduling Ontology" ;
-    rdfs:comment "Calendar events as KG entities (CONCEPT:KG-2.9)." .
+    owl:versionIRI <https://knuckles-team.github.io/ontology/calendar/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Calendar / Scheduling Ontology"@en ;
+    rdfs:comment "Calendar events as KG entities (CONCEPT:KG-2.9)."@en .
 
 :CalendarEvent a owl:Class ;
-    rdfs:label "Calendar Event" ;
-    rdfs:comment "A scheduled calendar event (meeting, review, change window)." ;
+    rdfs:label "Calendar Event"@en ;
+    rdfs:comment "A scheduled calendar event (meeting, review, change window)."@en ;
     rdfs:subClassOf :BusinessEvent .
 
 :calendarEventLocation a owl:DatatypeProperty ;
-    rdfs:label "eventLocation (calendar)" ;
-    rdfs:comment "The calendar module's meaning of the shared kg:eventLocation: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)." ;
+    rdfs:label "eventLocation (calendar)"@en ;
+    rdfs:comment "The calendar module's meaning of the shared kg:eventLocation: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)."@en ;
     rdfs:subPropertyOf :eventLocation ;
     rdfs:range xsd:string .

@@ -129,7 +129,9 @@ fn the_canonical_bootstrap_matches_the_declared_shard_census() {
     // (MEDULLA-IDENTITY-R700.7).
     // 66 -> 67: the WorkItem transition ledger `work_item_transitions`
     // (MEDULLA-DURABLE-KERNEL-R028.2.1).
-    assert_eq!(declared.len(), 67);
+    // 67 -> 68: the tenant observer event log `observer_events`
+    // (MEDULLA-IDENTITY-R023.16).
+    assert_eq!(declared.len(), 68);
 
     for retired in [
         "mutation_batches",

@@ -16,6 +16,8 @@ pub mod method_rows;
 #[cfg(any(test, feature = "test-support"))]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod mutation_fixtures;
+#[cfg(test)]
+mod observer_log_tests;
 #[cfg(all(any(test, feature = "test-support"), feature = "security"))]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod operation_audit_tests;

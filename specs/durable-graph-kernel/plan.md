@@ -832,11 +832,29 @@ execution and storage-fixture qualification must be reported separately.
 
 ### Agent-memory substrate: KV-cache tiers, benchmarks and wire listeners (R083.5–R083.8, R042.2–R042.6, R860)
 
-The KV-cache tier ladder reuses `crates/medulla-kvcache`. `tiered.rs` holds the hot, warm and cold tiers. `cold.rs` holds the `ColdStore` seam and the in-RAM store; the durable cold rung is `KvNamespaceColdStore` over the `kvcache-blocks` namespace of `kv.redb` (the `eg_kvcache_cold` table and `RedbColdStore` are retired by the offline upgrade `KV_BEFORE_NAMESPACE_COLD`). `graph_importance.rs` holds the centrality scores. The inference connector in `medulla/kvcache/connector.py` moves blocks between accelerator memory and the engine. R083.5 to R083.8 bind this code to tests; graph-neighbor prefetch is new code.
+The KV-cache tier ladder reuses `crates/medulla-kvcache`. `tiered.rs` holds the hot, warm and cold tiers. `cold.rs` holds the `ColdStore` seam and the in-RAM store; the durable cold rung is `KvNamespaceColdStore` over the `kvcache-blocks` namespace of `kv.redb` (the `eg_kvcache_cold` table and `RedbColdStore` are retired by the offline upgrade `KV_BEFORE_NAMESPACE_COLD`). `medulla_graph_algos::graph_importance` (the `medulla-graph-algos` crate) holds the centrality scores. The inference connector in `medulla/kvcache/connector.py` moves blocks between accelerator memory and the engine. R083.5 to R083.8 bind this code to tests; graph-neighbor prefetch is new code.
 
 The benchmark rows R042.2 to R042.6 publish each result as the `BenchmarkClaim` of R042.1. Each target is a starting default. A measurement on this platform replaces it.
 
 The four wire listeners already start in `src/main.rs`. R860 binds them to one admission path and to round-trip tests. R860.3 moves the RESP listener off its own store: its commands enter the served KV methods through the dispatch with a verified request context (decisions in research.md). R035 keeps the PostgreSQL operational parity work.
+
+### Mixed-precision renditions and attention-guided promotion (R083.9, R042.8)
+
+A long-context inference session keeps a low-bit copy of every block in accelerator memory and a `q8` copy in host memory. The engine is the host-memory home of the `q8` copy and the owner of the promotion choice. The inference connector of SCION-CONNECTOR-CONTROL-R937 holds the accelerator side and applies each plan it receives.
+
+Call path. `PUT` and `GET /kv/<hash>` with `x-medulla-kv-precision` → `block` (`crates/medulla-wire-msg/src/kvcache_http/mod.rs:937`) → `rendition_key` → the unchanged block path. `POST /kv/attention/<session>` → `promote::route` (new, resolved in `handle_authorized` at `mod.rs:795`) → `KvCacheStore::plan_promotion` → `PromotionPredictor::observe` (`crates/medulla-kvcache/src/promote.rs`) → `SharedKvStoreBackend::page_in_ranked` (`crates/medulla-wire-msg/src/kvcache_http/shared_store.rs:624`).
+
+Design answers:
+
+1. **Owner.** medulla owns the renditions (stored facts) and the predictor (a choice). scion-sdk owns the inference connector, the low-bit accelerator cache and the mixed attention path (SCION-CONNECTOR-CONTROL-R937).
+2. **Cohesion.** Precision parsing and rendition keys change with the block routes and live in `precision.rs`. The predictor changes with its knobs and lives in `promote.rs`. The ladder, the cold rung and the policy tier do not change.
+3. **Dependency direction.** `medulla-wire-msg` calls `medulla-kvcache`; the leaf crate gains no dependency. The knobs flow from `medulla-server-api` through `resolve_store`, as `TierBudgets` already does.
+4. **Interface depth.** The public surface is two headers, two routes, one enum and three serde types. `PromotionPredictor` is one concrete type with one call site (`promote::serve`), so it has no trait.
+5. **Special cases.** A rendition is an ordinary ladder entry under its own key, so dedup, demotion, revision binding and digest checks need no rendition branch. An absent precision header is the `raw` rendition, not a separate path.
+6. **State.** Session state is a bounded in-memory map entry that exists or does not. It has no lifecycle states, so no state machine is needed. Eviction removes the entry.
+7. **Environment.** Every threshold is a `KnobConfig` knob with a default and bounds (R083.9.5). No deployment script is needed.
+
+Budgets. Plan p99 at most 1 ms for 4 096 blocks; HOT `q8` read p99 at most 4 ms for 16 MiB in process; at most 48 bytes of predictor state per tracked block. R042.8 measures each one nightly.
 
 
 ### Immutable run submission recovery
@@ -1162,18 +1180,12 @@ none
 - Run checkpoint: `Method::PublishRunCheckpoint` to `try_handle` (`crates/medulla-h-jobs/src/work_item.rs:40`) to `commit_verified_work_item` (`work_item.rs:104`) to `crates/medulla-work-store/src/redb_store/work_item/checkpoint.rs::publish` (`MEDULLA-DURABLE-KERNEL-R028.1`).
 - Task queue: `Method::TaskQueueEnqueue`, `TaskQueueClaim` and `TaskQueueAck` to `crates/medulla-h-jobs/src/task_queue.rs` over `crates/medulla-jobs` (`MEDULLA-DURABLE-KERNEL-R072`).
 - Host-start grant: `Method::IssueHostStartGrant` to `crates/medulla-work-store/src/redb_store/work_item/control_lease/host_start.rs` (`MEDULLA-DURABLE-KERNEL-R030.1`).
+- KV renditions and promotion: `POST /kv/attention/<session>` → `handle_authorized` (`crates/medulla-wire-msg/src/kvcache_http/mod.rs:787`) → `promote::route` → `PromotionPredictor::observe` → `page_in_ranked` (`crates/medulla-wire-msg/src/kvcache_http/shared_store.rs:624`); rendition reads and writes enter `block` (`mod.rs:937`) (`MEDULLA-DURABLE-KERNEL-R083.9`).
 - Supersession: `Method::SupersedeEdge` to `crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph.rs::apply_supersede_edge` (`MEDULLA-DURABLE-KERNEL-R080`).
 
 ### Machine wiring
 
 - `SemanticIndexUpgradeMachine`: entry point the semantic index upgrade runtime → `upgrade.rs` → `UpgradePhase::apply` in `crates/medulla-h-retrieve/src/semantic_index_runtime/upgrade.rs` → stored state field. Attach points: `upgrade.rs:132,752`. Wiring row: MEDULLA-DURABLE-KERNEL-R872.1. Hot-path proof row: `no_writer_sets_state_outside_apply` of MEDULLA-DURABLE-KERNEL-R872.1.
-
-## Cross-repo seams
-
-- Task queue and worker registry: `MEDULLA-DURABLE-KERNEL-R072` provides, `SCION-SOURCE-INGEST-R011` consumes (the runner in `scion_sdk/runner/`). Contract: [task-queue-worker-client.md](contracts/task-queue-worker-client.md).
-- Committed graph change feed: `MEDULLA-DURABLE-KERNEL-R043.100` provides, `ARBORA-OPS-R062` consumes. Contract: [graph-change-feed.md](contracts/graph-change-feed.md).
-- Run checkpoint and memory references: `MEDULLA-DURABLE-KERNEL-R028.1` provides, `ARBORA-A2A-R001.2` consumes. Contract: [run-checkpoint.md](contracts/run-checkpoint.md).
-- Host-start grant: `MEDULLA-DURABLE-KERNEL-R030.1` provides, `ARBORA-HOST-R010.7.1` consumes. Contract: [host-start-grant.md](contracts/host-start-grant.md).
 
 ### Explicit state machines
 
@@ -1198,48 +1210,15 @@ contract is `crates/medulla-agent-types-agent-graph/src/concept_lineage.rs`; fiv
 to this method only. Served proof: `tests/durable/test_concept_lineage_served.py` (L3) and the signed
 dispatch tests in `crates/medulla-h-admin/src/admin/connector_pack/tests/concept_lineage.rs`.
 
-### 2026-11-20 — R874 machines
+## Cross-repo seams
 
-The build lanes found no edges or events in the R874 rows. Each row was re-derived from the writers on main.
-A field assigned only at construction, or computed from other facts, is not a lifecycle. Those rows are retired.
+- Task queue and worker registry: `MEDULLA-DURABLE-KERNEL-R072` provides, `SCION-SOURCE-INGEST-R011` consumes (the runner in `scion_sdk/runner/`). Contract: [task-queue-worker-client.md](contracts/task-queue-worker-client.md).
+- Committed graph change feed: `MEDULLA-DURABLE-KERNEL-R043.100` provides, `ARBORA-OPS-R062` consumes. Contract: [graph-change-feed.md](contracts/graph-change-feed.md).
+- Run checkpoint and memory references: `MEDULLA-DURABLE-KERNEL-R028.1` provides, `ARBORA-A2A-R001.2` consumes. Contract: [run-checkpoint.md](contracts/run-checkpoint.md).
+- Host-start grant: `MEDULLA-DURABLE-KERNEL-R030.1` provides, `ARBORA-HOST-R010.7.1` consumes. Contract: [host-start-grant.md](contracts/host-start-grant.md).
+- KV renditions and attention-guided promotion: `MEDULLA-DURABLE-KERNEL-R083.9` provides, `SCION-CONNECTOR-CONTROL-R937` consumes. Contract: [kv-renditions-and-promotion.md](contracts/kv-renditions-and-promotion.md).
 
-- `MEDULLA-DURABLE-KERNEL-R874.1` retired: `CertificationFaultSpec.phase` is a fault-injection setting, not a lifecycle.
-- `MEDULLA-DURABLE-KERNEL-R874.2` retired: `CommitDescriptor.status` has no production writer, so no machine can be derived.
-- `MEDULLA-DURABLE-KERNEL-R874.3` retired: `CommitPhaseTimer.phase` is a metric label, not a lifecycle.
-- `MEDULLA-DURABLE-KERNEL-R874.5` retired: `EmbeddingBinding.state` is set only by its constructor.
-- `MEDULLA-DURABLE-KERNEL-R874.7` retired: `CoalescerState` is a struct of admission, config and counters, not a lifecycle.
-- `MEDULLA-DURABLE-KERNEL-R874.9` retired: `ManagedIndexState` is a classification derived at read time, not a lifecycle.
-- `MEDULLA-DURABLE-KERNEL-R874.16` retired: `ProjectionCursor.state` is derived from its watermarks and has no production holder.
-- `MEDULLA-DURABLE-KERNEL-R874.19` retired: `StoreReport.status` is an inspection outcome set only by its constructor.
-- `MEDULLA-DURABLE-KERNEL-R874.20` retired: `TransactionPhaseSubmission.phase` is a command argument, not a lifecycle.
-
-Resolved rows now list their edge table, single writer and proof tests: R874.4, R874.6, R874.10, R874.13, R874.14, R874.15, R874.17 and R874.18.
-Four of them reuse ontology blocks already on main; R874.10, R874.13 and R874.14 add new blocks.
-New row R874.21 deletes the orphan `:CommitMachine` and `:ProjectionMachine` blocks left by the retired rows.
-The rollup now states the shared budget and benchmark, and its root test is the landed audit machine (R874.12).
-
-### 2026-11-20 — kernel build gaps (misc)
-
-Build lanes stopped on open questions in these rows. Each entry states the decision now in the row.
-
-- `MEDULLA-DURABLE-KERNEL-R028.1.2.1`: a short-term revision is one `RUN_CHECKPOINTS` row. A history list on the WorkItem prunes beyond 64 and never deletes the head. Completion deletes nothing.
-- `MEDULLA-DURABLE-KERNEL-R035.2` to `MEDULLA-DURABLE-KERNEL-R035.7`: the listener runs `message_loop::serve_connection`; `process_socket` and `serve_dump_queries` do not exist. Each surface joins one const, `SERVED_OPERATIONAL_SURFACES`.
-- `MEDULLA-DURABLE-KERNEL-R035.5`: the wire layer's `ConnectionManager` owns the cancel registry. `EngineCancelHandler` only delegates and logs a miss.
-- `MEDULLA-DURABLE-KERNEL-R035.3`: `pg_locks` is served shaped and empty. `lock_recovery.rs` is lock-poison recovery, not a lock table.
-- `MEDULLA-DURABLE-KERNEL-R039.5` withdrawn. Reason: contradicts R038.3 and keeps a second copy of durable rows.
-- `MEDULLA-DURABLE-KERNEL-R043.101`: the bypass is a static property that R043.102 already refuses. No runtime `MUTATION_ENVELOPE_BYPASS` code exists.
-- `MEDULLA-DURABLE-KERNEL-R864` withdrawn. Reason: duplicates the served loop and schedule operations.
-- `MEDULLA-DURABLE-KERNEL-R870` withdrawn. Reason: duplicates the path-grant check of MEDULLA-SCM-R007.
-- `MEDULLA-DURABLE-KERNEL-R028.4.2`, `MEDULLA-DURABLE-KERNEL-R028.5.4` and `MEDULLA-DURABLE-KERNEL-R039.4.2`: the bench groups live in `benches/redb_write_latency_bench/work_items.rs` over `test_shard::apply` and `run_fixture::seed_claim` (feature `test-support`); the nightly workflow `nightly-work-item-budgets.yml` runs them.
-
-### 2026-11-20 — task-queue lease renewal
-
-Amendment, 2026-11-20. New row `MEDULLA-DURABLE-KERNEL-R072.1` owns the served `TaskQueueRenew`.
-Ingest rows R001.12 and R001.14 renew task leases, but main serves only enqueue, claim and ack.
-They cited the path-grant row R870 for that, which was wrong. They now depend on R072.1.
-Renewal reuses the ack ownership rule and the two ack refusal codes, so no second lease rule exists.
-
-## Knowledge bundle (R877)
+### Knowledge bundle (R877)
 
 Call path. `Method::BundleExport` and `Method::BundleImport` (new, `crates/medulla-protocol-types/src/protocol/method/method_11.rs`) → `dispatch_request_method` (`crates/medulla-server-router/src/dispatch/router.rs:269`) → new `crates/medulla-h-admin-schema/src/knowledge_bundle.rs`. Export reads one snapshot of the row-projected store and stores the bundle through `BlobBegin`, `BlobChunkPut` and `BlobCommit`. Import reads the blob, verifies every digest, then commits one `MutationBatch`.
 

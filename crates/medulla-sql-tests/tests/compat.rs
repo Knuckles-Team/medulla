@@ -60,6 +60,7 @@ fn matrix_loads_and_is_closed() {
 /// `every_supported_entry_has_a_test`.
 const STATEMENT_SAMPLES: &[(&str, &str)] = &[
     ("read", "SELECT 1"),
+    ("explain", "EXPLAIN SELECT 1"),
     ("insert_nodes", "INSERT INTO nodes (id, type) VALUES ('n1', 'Agent')"),
     ("insert_nodes_select", "INSERT INTO nodes (id, rank) SELECT sku, px FROM prices"),
     ("update_nodes", "UPDATE nodes SET rank = 5 WHERE id = 'n1'"),

@@ -107,6 +107,7 @@ async fn execute_update(
     let method = medulla_protocol_types::protocol::Method::ApplyMutation {
         event_type: SPARQL_HTTP_UPDATE_EVENT.to_string(),
         query: text,
+        idempotency_key: None,
     };
     let request = match signed_request(req, default_graph, method) {
         Ok(request) => request,

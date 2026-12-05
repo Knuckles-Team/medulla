@@ -276,6 +276,8 @@ async fn commit_plan(
             let method = Method::AddTriples {
                 turtle: String::new(),
                 ntriples: graph.ntriples.clone(),
+                nquads: String::new(),
+                trig: String::new(),
             };
             let response = dispatch_boxed(dispatch_graph_op(
                 state,

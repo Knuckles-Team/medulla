@@ -23,18 +23,35 @@ impl IdentityStore {
         principal: &str,
         tenant: &str,
     ) -> Result<(), IdentityRefusal> {
+        let role_id = tenant_role_id(tenant);
+        let grants = read_write_grants(ResourceSelector::Pattern(format!("tenant__{tenant}__*")));
+        self.bind_graph_role(principal, role_id, grants)
+    }
+
+    /// Bind an active managed principal to a role that reads and writes exactly `graph`, never a
+    /// pattern. The engine uses it for an internal graph it creates on the principal's behalf
+    /// whose name carries no tenant (the staging graph of a sample extraction,
+    /// MEDULLA-INGEST-WORKER-R002.14). The role is an ordinary store role named from the graph
+    /// digest, so a revocation through the identity surface stays authoritative.
+    pub fn provision_exact_graph_access(
+        &mut self,
+        principal: &str,
+        graph: &str,
+    ) -> Result<(), IdentityRefusal> {
+        let role_id = format!("graph-sha256:{:x}", Sha256::digest(graph.as_bytes()));
+        let grants = read_write_grants(ResourceSelector::Graph(graph.to_string()));
+        self.bind_graph_role(principal, role_id, grants)
+    }
+
+    fn bind_graph_role(
+        &mut self,
+        principal: &str,
+        role_id: String,
+        grants: Vec<RoleGraphGrant>,
+    ) -> Result<(), IdentityRefusal> {
         if !self.is_active(principal) {
             return Err(IdentityRefusal::NotAuthorized);
         }
-        let role_id = tenant_role_id(tenant);
-        let grants: Vec<_> = [RbacAction::Read, RbacAction::Write]
-            .into_iter()
-            .map(|action| RoleGraphGrant {
-                resource: ResourceSelector::Pattern(format!("tenant__{tenant}__*")),
-                action,
-                effect: GrantEffect::Allow,
-            })
-            .collect();
         if let Some(role) = self.roles.get(&role_id) {
             if role.builtin || !role.scopes.is_empty() || role.graph_grants != grants {
                 return Err(IdentityRefusal::Collision);
@@ -62,6 +79,17 @@ impl IdentityStore {
             .insert(role_id);
         Ok(())
     }
+}
+
+fn read_write_grants(resource: ResourceSelector) -> Vec<RoleGraphGrant> {
+    [RbacAction::Read, RbacAction::Write]
+        .into_iter()
+        .map(|action| RoleGraphGrant {
+            resource: resource.clone(),
+            action,
+            effect: GrantEffect::Allow,
+        })
+        .collect()
 }
 
 // Keep ordinary role IDs stable. The disjoint fallback namespace preserves exact

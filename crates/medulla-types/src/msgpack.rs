@@ -372,6 +372,12 @@ pub fn decode_property_object(
     }
 }
 
+/// Reserved node-property key holding `{ predicate_iri: [typed_literal, ...] }` for
+/// second-and-later literal values of one predicate. The first value stays at its ordinary
+/// predicate key for property-graph query compatibility. The RDF mapping writes it and the
+/// lexical ranking of retrieval reads it.
+pub const RDF_MULTI_VALUE_KEY: &str = "__rdf_multivalue_literals";
+
 #[cfg(test)]
 mod tests {
     use super::*;

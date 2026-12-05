@@ -338,9 +338,17 @@ async fn budget_refusal_keeps_prior_checkpoint() {
     assert!(s.range("big").await.is_empty());
 }
 
+fn wall_clock_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock after epoch")
+        .as_millis() as i64
+}
+
 // spec: MEDULLA-FINANCE-PRIMITIVES-R002.10
 #[tokio::test]
 async fn stream_restart_refusals_and_hot_path_receipts() {
+    let before_ms = wall_clock_ms();
     let shared = store();
     let rows = returns(7, 600);
     let m = model(StateSpaceProfile::Volatility, 1, 1);
@@ -374,9 +382,39 @@ async fn stream_restart_refusals_and_hot_path_receipts() {
         streamed.checkpoint_digest,
         chunked_receipt.checkpoint_digest
     );
+    // The two series hold the same values at the same revisions. `known_at_ms`, the last
+    // field of a derived point, is the wall-clock moment the engine learned the point, so two
+    // series computed at different moments differ in it by design: compare the rest exactly,
+    // and assert the field is present on every point and inside the test's own wall-clock span.
+    let stream_points = restarted.range("stream").await;
+    let chunk_points = restarted.range("chunk").await;
+    let after_ms = wall_clock_ms();
+    let fields = medulla_tsdb::derive::maintain::DERIVED_FIELDS.len();
+    let known_at_index = fields - 1;
+    for points in [&stream_points, &chunk_points] {
+        assert!(!points.is_empty(), "the derived series holds points");
+        for (ts, values) in points {
+            assert_eq!(
+                values.len(),
+                fields,
+                "point {ts} carries every derived field"
+            );
+            let known_at = values[known_at_index];
+            assert!(
+                known_at >= before_ms as f64 && known_at <= after_ms as f64,
+                "point {ts} known_at_ms {known_at} outside [{before_ms}, {after_ms}]"
+            );
+        }
+    }
+    let without_known_at = |points: &[(i64, Vec<f64>)]| -> Vec<(i64, Vec<f64>)> {
+        points
+            .iter()
+            .map(|(ts, values)| (*ts, values[..known_at_index].to_vec()))
+            .collect()
+    };
     assert_eq!(
-        restarted.range("stream").await,
-        restarted.range("chunk").await
+        without_known_at(&stream_points),
+        without_known_at(&chunk_points)
     );
 
     // Refusals stay observable in the responses.

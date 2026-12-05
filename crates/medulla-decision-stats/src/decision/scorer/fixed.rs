@@ -47,7 +47,7 @@ pub fn saturate(value: i128) -> i64 {
 }
 
 /// Shift an accumulated `Q64` product back onto `Q32`, rounding half up.
-fn rescale(product: i128) -> i64 {
+pub fn rescale(product: i128) -> i64 {
     saturate(product.saturating_add(1_i128 << (FRAC_BITS - 1)) >> FRAC_BITS)
 }
 
@@ -61,6 +61,16 @@ pub fn dot(a: &[i64], b: &[i64]) -> i64 {
     let mut total: i128 = 0;
     for (x, y) in a.iter().zip(b) {
         total = total.saturating_add(i128::from(*x) * i128::from(*y));
+    }
+    rescale(total)
+}
+
+/// `sum a_i b_(offset + i * stride)`: [`dot`] over a strided column of `b`, read in place so
+/// a matrix column is never copied out (the result is identical to `dot` on the copy).
+pub fn dot_strided(a: &[i64], b: &[i64], offset: usize, stride: usize) -> i64 {
+    let mut total: i128 = 0;
+    for (index, x) in a.iter().enumerate() {
+        total = total.saturating_add(i128::from(*x) * i128::from(b[offset + index * stride]));
     }
     rescale(total)
 }

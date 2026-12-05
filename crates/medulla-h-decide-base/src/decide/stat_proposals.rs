@@ -7,8 +7,9 @@
 use super::SharedState;
 use medulla_decision_outcome_types::decision::promotion::{RevisionEvent, RevisionStage};
 use medulla_decision_outcome_types::decision::revision_list::{
-    cursor_of, key_after_cursor, RevisionProposalListRequest, RevisionProposalPage, RevisionRow,
-    REVISION_KEY_PREFIX, REVISION_PROPOSAL_PAGE_SCHEMA_VERSION,
+    cursor_of, evidence_of, key_after_cursor, RevisionKeys, RevisionProposalListRequest,
+    RevisionProposalPage, RevisionProposalRow, RevisionRow, RunEvidence, REVISION_KEY_PREFIX,
+    REVISION_PROPOSAL_PAGE_SCHEMA_VERSION,
 };
 #[cfg(feature = "redb")]
 #[cfg(feature = "decide")]
@@ -22,17 +23,20 @@ use medulla_server_api::authority_context::VerifiedRequestContext;
 /// champion.
 const MAX_REVISIONS: usize = 65_536;
 
-/// Page the verified tenant's revision rows.
+/// Page the verified tenant's revision rows. `graph` is the request graph whose run traces,
+/// as the caller may read them, are the evidence of a row that names a measurement.
 #[cfg(feature = "decide")]
 pub async fn handle_revision_proposal_list(
     state: &SharedState,
     req_id: u64,
+    graph: &str,
     verified: &VerifiedRequestContext,
     request: RevisionProposalListRequest,
 ) -> Response {
     let outcome = async {
         let store = state.write().await.ensure_agent_library()?;
-        list_page(&store, verified.tenant(), &request)
+        let page = list_page(&store, verified.tenant(), &request)?;
+        with_evidence(state, graph, verified, page).await
     }
     .await;
     match outcome {
@@ -51,17 +55,24 @@ pub async fn handle_revision_proposal_list(
 pub async fn handle_revision_proposal_list(
     _state: &SharedState,
     req_id: u64,
+    _graph: &str,
     _verified: &VerifiedRequestContext,
     _request: RevisionProposalListRequest,
 ) -> Response {
     Response::err(req_id, "RevisionProposalList requires the `decide` feature")
 }
 
+/// A page of stored rows with their keys, before any run evidence is joined.
+struct StoredPage {
+    rows: Vec<(RevisionRow, RevisionKeys)>,
+    next_cursor: Option<String>,
+}
+
 fn list_page(
     store: &AgentLibraryStore,
     tenant: &str,
     request: &RevisionProposalListRequest,
-) -> Result<RevisionProposalPage, String> {
+) -> Result<StoredPage, String> {
     let after = match request.cursor.as_deref() {
         None => None,
         Some(cursor) => Some(key_after_cursor(cursor).ok_or_else(|| {
@@ -76,20 +87,113 @@ fn list_page(
         store.decision_artifacts_page(tenant, REVISION_KEY_PREFIX, after.as_deref(), limit + 1)?;
     let more = stored.len() > limit;
     stored.truncate(limit);
-    let rows = stored
-        .iter()
-        .map(|(_, bytes)| decode_artifact::<RevisionRow>(bytes, "revision row"))
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut rows = Vec::with_capacity(stored.len());
+    for (_, bytes) in &stored {
+        let row = decode_artifact::<RevisionRow>(bytes, "revision row")?;
+        let keys = match store.decision_artifact(tenant, &RevisionKeys::key_of(&row.id))? {
+            Some(bytes) => decode_artifact::<RevisionKeys>(&bytes, "revision keys")?,
+            None => RevisionKeys::default(),
+        };
+        rows.push((row, keys));
+    }
     let next_cursor = if more {
-        rows.last().map(cursor_of)
+        rows.last().map(|(row, _)| cursor_of(row))
     } else {
         None
     };
+    Ok(StoredPage { rows, next_cursor })
+}
+
+/// Join the run evidence a row names. The caller's filtered view of the request graph is
+/// opened only when a row on the page names a measurement, so a run the caller may not read
+/// is never named and never counted.
+async fn with_evidence(
+    state: &SharedState,
+    graph: &str,
+    verified: &VerifiedRequestContext,
+    page: StoredPage,
+) -> Result<RevisionProposalPage, String> {
+    let view = if page.rows.iter().any(|(_, keys)| keys.names_a_measurement()) {
+        Some(super::stat_support::filtered_view(state, verified.agent_id(), graph).await?)
+    } else {
+        None
+    };
+    let rows = page
+        .rows
+        .into_iter()
+        .map(|(row, keys)| {
+            let runs = view
+                .as_ref()
+                .map(|view| readable_runs(view, &keys))
+                .unwrap_or_default();
+            let evidence = evidence_of(&keys, row.evaluation_receipt_id.is_some(), runs);
+            RevisionProposalRow::of(row, keys, evidence)
+        })
+        .collect();
     Ok(RevisionProposalPage {
         schema_version: REVISION_PROPOSAL_PAGE_SCHEMA_VERSION,
         rows,
-        next_cursor,
+        next_cursor: page.next_cursor,
     })
+}
+
+/// The `:RunTrace` nodes of the caller's view whose technique, arm and configuration digest
+/// match `keys` (the filters `RunMetrics` applies).
+fn readable_runs(
+    view: &medulla_graph_core::graph::GraphView,
+    keys: &RevisionKeys,
+) -> Vec<RunEvidence> {
+    let text = |props: &serde_json::Map<String, serde_json::Value>, key: &str| {
+        props
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
+    let millis = |props: &serde_json::Map<String, serde_json::Value>, key: &str| {
+        props.get(key).and_then(serde_json::Value::as_u64)
+    };
+    view.node_map
+        .keys()
+        .filter_map(|id| {
+            let props = view.node_row_object(id)?;
+            let node_type = ["node_type", "type", "label"]
+                .iter()
+                .find_map(|key| props.get(*key).and_then(serde_json::Value::as_str));
+            if node_type != Some("RunTrace") {
+                return None;
+            }
+            keys.matches(
+                &text(&props, "techniqueId"),
+                &text(&props, "armId"),
+                &text(&props, "configDigest"),
+            )
+            .then(|| RunEvidence {
+                run_id: id.clone(),
+                trace_digest: medulla_types::harness_session::run_trace_digest(&props),
+                started_ms: millis(&props, "startedAtMs"),
+                ended_ms: millis(&props, "completedAtMs"),
+            })
+        })
+        .collect()
+}
+
+/// Record the measurement keys of revision `id` beside its row (MEDULLA-DECISION-ENGINE-R817.1).
+/// A repeat of the same keys is a replay; other keys replace them, because a measurement is
+/// re-planned until the revision is evaluated.
+pub fn record_revision_keys(
+    store: &AgentLibraryStore,
+    tenant: &str,
+    id: &str,
+    keys: &RevisionKeys,
+) -> Result<(), String> {
+    let key = RevisionKeys::key_of(id);
+    let held = store.decision_artifact(tenant, &key)?;
+    let bytes = encode_artifact(keys)?;
+    if held.as_deref() == Some(bytes.as_slice()) {
+        return Ok(());
+    }
+    store.swap_decision_artifact(tenant, &key, held, bytes)
 }
 
 /// Record that `row` exists at its stage. A repeat of the same row is a

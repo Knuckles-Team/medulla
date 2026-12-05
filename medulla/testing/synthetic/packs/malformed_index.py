@@ -7,9 +7,9 @@ from dataclasses import replace
 from .._digest import sha256_raw
 from .._rng import SeededStream
 from . import content
-from .digest import pack_digest
+from .digest import MAX_PAGE_ENTRIES, pack_digest, paginate
 from .malformed import MalformedPack, Mutation, added, case, edited, first
-from .model import BuiltPack, PackEntry, PackRef, Section
+from .model import BuiltPack, EntryPage, PackEntry, PackRef, Section
 from .spec import EntrySpec, PackSpec, assemble
 
 _MIB = 1024 * 1024
@@ -134,8 +134,20 @@ def g1_skill_file_traversal(spec: PackSpec) -> MalformedPack:
 
 
 def g2_entries(spec: PackSpec) -> MalformedPack:
-    pack = assemble(spec.with_entries(_tools(spec, 8_193)))
-    return case("G2", "entries_over_8192", "8,193 entries", pack, _TOO_LARGE)
+    """One page past the per-page decode bound (R023.1)."""
+    pack = assemble(spec.with_entries(_tools(spec, MAX_PAGE_ENTRIES + 1)))
+    entries = pack.index.entries
+    oversized = EntryPage(
+        position=0, previous_page_digest="00" * 32, entries=tuple(entries)
+    )
+    pack = _with_index(pack, pages=(oversized,))
+    return case(
+        "G2",
+        "entries_over_one_page",
+        f"{MAX_PAGE_ENTRIES + 1} entries in one page",
+        pack,
+        _TOO_LARGE,
+    )
 
 
 def g2_body(spec: PackSpec) -> MalformedPack:
@@ -255,7 +267,7 @@ def g3_missing(spec: PackSpec) -> MalformedPack:
 def _resection(pack: BuiltPack, position: int, body: Section) -> BuiltPack:
     entries = list(pack.index.entries)
     entries[position] = entries[position].model_copy(update={"body": body})
-    return _with_index(pack, entries=tuple(entries))
+    return _with_index(pack, pages=paginate(entries))
 
 
 def g4_overlap(spec: PackSpec) -> MalformedPack:

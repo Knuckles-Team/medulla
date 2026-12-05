@@ -354,11 +354,11 @@ from .concept_lineage import (
     ConceptRecord,
 )
 from .connector_pack import (
-    BoundedVec_PackEntry_8192,
+    BoundedVec_PackEntry_1024,
     BoundedVec_PackRef_64,
     BoundedVec_PackViolation_256,
     BoundedVec_PackWarning_256,
-    BoundedVec_string_8192,
+    BoundedVec_string_1024,
     ConformanceEvidence,
     ConformanceEvidenceState,
     ConnectorPackBindRequest,
@@ -399,9 +399,11 @@ from .connector_pack import (
     McpSelfServedCatalogAttestRequest,
     PackAnnotations,
     PackArchiveRef,
+    PackChunk,
     PackDispositionCounts,
     PackEntry,
     PackEntryKind,
+    PackEntryPage,
     PackHeadRef,
     PackHeadView,
     PackImportReceipt,
@@ -421,6 +423,7 @@ from .connector_pack import (
     PackRef,
     PackSection,
     PackToolMode,
+    PackUriPage,
     PackViolation,
     PackViolationCode,
     PackWarning,
@@ -1866,6 +1869,55 @@ class AuditChain(str, Enum):
     read = "read"
 
 
+class ObserverKind(str, Enum):
+    admission = "admission"
+    release_gate = "release_gate"
+    ci_gate = "ci_gate"
+    alert = "alert"
+    security_audit = "security_audit"
+    remediation = "remediation"
+    evolution_proposal = "evolution_proposal"
+    a2a_handoff = "a2a_handoff"
+    sandbox = "sandbox"
+    query = "query"
+    decision = "decision"
+
+
+class ObserverDraft(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    attrs: dict[str, str] = Field(default_factory=dict)
+    kind: ObserverKind
+    refusal: str | None = None
+    state: str | None = None
+    subject: str | None = None
+
+
+class ObserverEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    at_ms: Annotated[int, Field(ge=0)]
+    attrs: dict[str, str]
+    kind: ObserverKind
+    refusal: str | None
+    seq: Annotated[int, Field(ge=0)]
+    state: str | None
+    subject: str | None
+
+
+class ObserverPage(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    events: list[ObserverEvent]
+    next_after_seq: Annotated[int, Field(ge=0)] | None = None
+
+
+class ObserverAppended(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    seq: Annotated[int, Field(ge=0)]
+
+
 class AuditReport(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -2305,6 +2357,7 @@ class CapacityAcquireRequest(BaseModel):
     now_ms: Annotated[int, Field(ge=0)]
     owner_digest: str
     priority: LeasePriority
+    queue_ttl_ms: Annotated[int, Field(ge=0)] | None = None
     schema_version: NativeControlSchemaVersion
     tenant_ref: str
     token_budget: Annotated[int, Field(ge=0)] | None = None
@@ -2319,6 +2372,7 @@ class CapacityAcquireResult(BaseModel):
     decision: CapacityDecision
     leases: list[CapacityLease]
     message: str | None = None
+    queue_position: Annotated[int, Field(ge=0)] | None = None
     schema_version: NativeControlSchemaVersion
 
 
@@ -2369,6 +2423,8 @@ class CapacityDecision(str, Enum):
     RELEASED = "released"
     RENEWED = "renewed"
     RECLAIMED = "reclaimed"
+    STARTED = "started"
+    REVOKED = "revoked"
     EXHAUSTED = "exhausted"
     STALE_EPOCH = "stale_epoch"
     STALE_FENCE = "stale_fence"
@@ -2401,13 +2457,58 @@ class CapacityLease(BaseModel):
     lease_epoch: Annotated[int, Field(ge=0)]
     lease_id: str
     priority: LeasePriority
+    queue_expires_at_ms: Annotated[int, Field(ge=0)] | None = None
+    queue_seq: Annotated[int, Field(ge=0)] | None = None
     renewed_count: Annotated[int, Field(ge=0)]
     resource_class: CapacityResourceClass
     schema_version: Annotated[int, Field(ge=0, le=65535)]
-    state: LeaseState
+    state: CapacityLeaseState
     tenant_ref: str
     token_budget: Annotated[int, Field(ge=0)] | None = None
+    transitions: list[CapacityTransitionRecord] = Field(default_factory=list)
     work_item_id: str
+
+
+class CapacityLeaseState(str, Enum):
+    REQUESTED = "requested"
+    QUEUED = "queued"
+    GRANTED = "granted"
+    RUNNING = "running"
+    RELEASED = "released"
+    EXPIRED = "expired"
+    REVOKED = "revoked"
+
+
+class CapacityLeaseEvent(str, Enum):
+    ENQUEUE = "Enqueue"
+    GRANT = "Grant"
+    START = "Start"
+    RENEW = "Renew"
+    RELEASE = "Release"
+    EXPIRE = "Expire"
+    REVOKE = "Revoke"
+
+
+class CapacityTransitionRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    actor_digest: str
+    at_ms: Annotated[int, Field(ge=0)]
+    cell_id: str
+    event: CapacityLeaseEvent
+    fence_token: Annotated[int, Field(ge=0)]
+    from_: CapacityLeaseState = Field(..., alias="from")
+    lease_id: str
+    priority: LeasePriority
+    queue_seq: Annotated[int, Field(ge=0)] | None = None
+    to: CapacityLeaseState
+
+
+class CapacityLeaseTransitions(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    entries: list[CapacityTransitionRecord]
+    lease_id: str
 
 
 class CapacityLeaseFence(BaseModel):
@@ -2477,6 +2578,7 @@ class CapacityStatusResult(BaseModel):
     leases: list[CapacityLease]
     next_cursor: str | None = None
     schema_version: NativeControlSchemaVersion
+    transitions: list[CapacityLeaseTransitions] = Field(default_factory=list)
 
 
 class CapacityThrottle(BaseModel):
@@ -13327,6 +13429,14 @@ class LoadReport(BaseModel):
     triples: Annotated[int, Field(ge=0)]
 
 
+class RdfStageAck(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    bytes: Annotated[int, Field(ge=0)]
+    chunks: Annotated[int, Field(ge=0)]
+    stage_id: str
+
+
 class MaintenanceEnvelope(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -14471,6 +14581,20 @@ class MethodAuditList(BaseModel):
     params: MethodAuditListParams
 
 
+class MethodObserverAppend(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["ObserverAppend"]
+    params: MethodObserverAppendParams
+
+
+class MethodObserverList(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["ObserverList"]
+    params: MethodObserverListParams
+
+
 class MethodAuditReadEvent(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -14831,6 +14955,20 @@ class MethodApplyMutation(BaseModel):
 
     method: Literal["ApplyMutation"]
     params: MethodApplyMutationParams
+
+
+class MethodRdfStageChunk(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["RdfStageChunk"]
+    params: MethodRdfStageChunkParams
+
+
+class MethodRdfStageCommit(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["RdfStageCommit"]
+    params: MethodRdfStageCommitParams
 
 
 class MethodVf2SubgraphMatch(BaseModel):
@@ -17178,6 +17316,34 @@ class MethodOntologySlice(BaseModel):
     params: MethodOntologySliceParams
 
 
+class MethodOntologySample(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["OntologySample"]
+    params: MethodOntologySampleParams
+
+
+class MethodProposalRevise(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["ProposalRevise"]
+    params: MethodProposalReviseParams
+
+
+class MethodCompetencyCheck(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["CompetencyCheck"]
+    params: MethodCompetencyCheckParams
+
+
+class MethodExplainFact(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["ExplainFact"]
+    params: MethodExplainFactParams
+
+
 class MethodQuarantineRead(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -17934,6 +18100,12 @@ class MethodRunMetrics(BaseModel):
     params: MethodRunMetricsParams
 
 
+class MethodUsageLiveLimits(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["UsageLiveLimits"]
+
+
 class MethodNodeBody(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -17995,6 +18167,34 @@ class MethodBookmarkSemanticSearch(BaseModel):
 
     method: Literal["BookmarkSemanticSearch"]
     params: MethodBookmarkSemanticSearchParams
+
+
+class MethodCodeExplanationRead(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["CodeExplanationRead"]
+    params: MethodCodeExplanationReadParams
+
+
+class MethodCodeExplanationNotes(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["CodeExplanationNotes"]
+    params: MethodCodeExplanationNotesParams
+
+
+class MethodDesignSkillSequenceRead(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["DesignSkillSequenceRead"]
+    params: MethodDesignSkillSequenceReadParams
+
+
+class MethodDesignArtifactRead(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["DesignArtifactRead"]
+    params: MethodDesignArtifactReadParams
 
 
 class MethodBookmarkRelations(BaseModel):
@@ -18770,6 +18970,8 @@ Method = Annotated[
         MethodAuditAppend,
         MethodAuditReadEvent,
         MethodAuditList,
+        MethodObserverAppend,
+        MethodObserverList,
         MethodAuditProveInclusion,
         MethodGetSubgraph,
         MethodGetNeighborhood,
@@ -18821,6 +19023,8 @@ Method = Annotated[
         MethodResourceStatsPage,
         MethodReconcile,
         MethodApplyMutation,
+        MethodRdfStageChunk,
+        MethodRdfStageCommit,
         MethodVf2SubgraphMatch,
         MethodParseFile,
         MethodParseFiles,
@@ -19144,6 +19348,10 @@ Method = Annotated[
         MethodTranscriptRead,
         MethodQuarantineRead,
         MethodOntologySlice,
+        MethodOntologySample,
+        MethodProposalRevise,
+        MethodCompetencyCheck,
+        MethodExplainFact,
         MethodDocumentDelete,
         MethodFinanceAlertRaise,
         MethodFinanceFactorRecord,
@@ -19245,6 +19453,7 @@ Method = Annotated[
         MethodProcessDocumentExport,
         MethodRunTraceExport,
         MethodRunMetrics,
+        MethodUsageLiveLimits,
         MethodNodeBody,
         MethodIndexHarnessSessionBatch,
         MethodProcessModelDeploy,
@@ -19255,6 +19464,10 @@ Method = Annotated[
         MethodProjectionRead,
         MethodBookmarkSemanticSearch,
         MethodBookmarkRelations,
+        MethodCodeExplanationRead,
+        MethodCodeExplanationNotes,
+        MethodDesignSkillSequenceRead,
+        MethodDesignArtifactRead,
         MethodSourceSync,
         MethodConceptLineage,
         MethodColumnLineage,
@@ -19474,7 +19687,27 @@ class MethodApplyMutationParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     event_type: str
+    idempotency_key: str | None = None
     query: str
+
+
+class MethodRdfStageChunkParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    body: _EgOctets
+    media_type: str
+    seq: Annotated[int, Field(ge=0)]
+    stage_id: str
+
+
+class MethodRdfStageCommitParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    chunk_count: Annotated[int, Field(ge=0)]
+    graph: str
+    mode: str
+    sha256: str
+    stage_id: str
 
 
 class MethodAsrParams(BaseModel):
@@ -19535,6 +19768,24 @@ class AuditListPage(BaseModel):
     graph: str
     next_after_seq: Annotated[int, Field(ge=0)] | None = None
     records: list[AuditListRecord]
+
+
+class MethodObserverAppendParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    attrs: dict[str, str] = Field(default_factory=dict)
+    kind: ObserverKind
+    refusal: str | None = None
+    state: str | None = None
+    subject: str | None = None
+
+
+class MethodObserverListParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    after_seq: Annotated[int, Field(ge=0)] | None = None
+    kinds: list[ObserverKind] | None = None
+    limit: Annotated[int, Field(ge=0)] | None = None
 
 
 class MethodAuditReadEventParams(BaseModel):
@@ -22606,8 +22857,10 @@ class MethodShaclValidateParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     data_graph: str | None = None
+    data_graph_name: str | None = None
     data_triples: list[RdfTriple] | None = None
     shapes: str | None = None
+    shapes_graph_name: str | None = None
 
 
 class MethodShexValidateParams(BaseModel):
@@ -22641,9 +22894,11 @@ class MethodSparqlParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     base_iri: str | None = None
+    default_graph_uris: list[str] = Field(default_factory=list)
     explain: bool | None = None
     graph_media_type: str | None = None
     latency_class: LatencyClass | None = None
+    named_graph_uris: list[str] = Field(default_factory=list)
     query: str
     requires_packs: list[str] = Field(default_factory=list)
     type_convention: str | None = None
@@ -24761,13 +25016,21 @@ class PackBodyReconcileReport(BaseModel):
     tenant_id: str
 
 
+class PackRetiredPage(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    entries: BoundedVec_ComponentDependency_1024
+    position: Annotated[int, Field(ge=0, le=4294967295)]
+    previous_page_digest: Digest256
+
+
 class PackRetireResult(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     batch_id: str
     committed_version: Annotated[int, Field(ge=0)]
     connector: str
-    retired: BoundedVec_ComponentDependency_8192
+    retired_pages: list[PackRetiredPage]
     schema_version: Annotated[int, Field(ge=0, le=65535)]
     tenant_id: str
 
@@ -27088,6 +27351,47 @@ class RevisionRow(BaseModel):
     subject_ref: str
 
 
+ProgressState = Literal["awaiting_runs", "measuring", "evaluated"]
+
+
+class RunCoverage(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    expected_runs: Annotated[int, Field(ge=0, le=4294967295)]
+    missing_runs: Annotated[int, Field(ge=0, le=4294967295)]
+    recorded_runs: Annotated[int, Field(ge=0, le=4294967295)]
+
+
+class MetricWindow(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    end_ms: Annotated[int, Field(ge=0)]
+    start_ms: Annotated[int, Field(ge=0)]
+
+
+class RevisionProposalRow(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    arm: str | None = None
+    author: str
+    config_digest: str | None = None
+    coverage: RunCoverage
+    created_ms: Annotated[int, Field(ge=0)]
+    digest: str
+    evaluation_receipt_id: str | None = None
+    id: str
+    metric_window: MetricWindow | None = None
+    progress_state: ProgressState
+    revision: Annotated[int, Field(ge=0)]
+    schema_revision: Annotated[int, Field(ge=0, le=4294967295)]
+    source_run_ids: list[str]
+    stage: RevisionStage
+    subject_kind: str
+    subject_ref: str
+    technique: str | None = None
+    trace_digests: list[str]
+
+
 class RevisionReviewReceipt(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -27107,7 +27411,7 @@ class RevisionProposalPage(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     next_cursor: str | None = None
-    rows: list[RevisionRow]
+    rows: list[RevisionProposalRow]
     schema_version: Annotated[int, Field(ge=0, le=65535)]
 
 
@@ -30040,6 +30344,7 @@ class SparqlUpdateReport(BaseModel):
     deleted: Annotated[int, Field(ge=0)]
     inserted: Annotated[int, Field(ge=0)]
     operations: Annotated[int, Field(ge=0)]
+    replayed: bool | None = False
     request_sha256: str | None = ""
     updated_graphs: Annotated[int, Field(ge=0)]
 
@@ -34056,10 +34361,10 @@ BoundedVec_ComponentContribution_64 = Annotated[
 ]
 
 
-BoundedVec_ComponentDependency_8192 = Annotated[
+BoundedVec_ComponentDependency_1024 = Annotated[
     list[ComponentDependency],
     Field(
-        max_length=8192,
+        max_length=1024,
     ),
 ]
 
@@ -36643,6 +36948,7 @@ class OntologySliceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     max_classes: Annotated[int, Field(ge=0)] = 32
+    proposal_id: str | None = None
     unit_embedding: list[float] | None = None
     unit_text: str
 
@@ -36650,17 +36956,24 @@ class OntologySliceRequest(BaseModel):
 class SliceClass(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    comment: str | None = None
     description: str
     iri: str
     label: str
+    labels: list[str] = Field(default_factory=list)
 
 
 class SliceProperty(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    allowed_values: list[str] = Field(default_factory=list)
+    comment: str | None = None
+    datatype: str | None = None
     domains: list[str]
     iri: str
     label: str
+    max_count: Annotated[int, Field(ge=0)] | None = None
+    min_count: Annotated[int, Field(ge=0)] | None = None
     ranges: list[str]
 
 
@@ -36670,6 +36983,275 @@ class OntologySlice(BaseModel):
     bypassed: bool
     classes: list[SliceClass]
     properties: list[SliceProperty]
+    slice_digest: str = ""
+
+
+class SampleScope(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    container_id: str | None = None
+    document_ids: list[str] = Field(default_factory=list)
+
+
+class OntologySampleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    max_documents: Annotated[int, Field(ge=0)] = 20
+    max_units: Annotated[int, Field(ge=0)] = 200
+    scope: SampleScope
+    seed: Annotated[int, Field(ge=0)] = 0
+
+
+class SampleUnit(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    atom_id: str
+    document_id: str
+    provenance_key: str
+    text: str
+
+
+class SampleStratum(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    chosen: Annotated[int, Field(ge=0)]
+    container_id: str
+    documents: Annotated[int, Field(ge=0)]
+    media_type: str
+
+
+class OntologySample(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    sample_id: str
+    strata: list[SampleStratum]
+    units: list[SampleUnit]
+
+
+class ProposalEditAddClass(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    comment: str
+    edit: Literal["add_class"]
+    label: str
+    name: str
+    parent: str | None = None
+
+
+class ProposalEditAddProperty(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    comment: str
+    datatype: str | None = None
+    domain: str
+    edit: Literal["add_property"]
+    functional: bool = False
+    label: str
+    name: str
+    range: str
+
+
+class ProposalEditRename(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    edit: Literal["rename"]
+    from_: str = Field(alias="from")
+    to: str
+
+
+class ProposalEditRemove(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    edit: Literal["remove"]
+    name: str
+
+
+class ProposalEditSetComment(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    comment: str
+    edit: Literal["set_comment"]
+    name: str
+
+
+ProposalEdit = Annotated[
+    ProposalEditAddClass
+    | ProposalEditAddProperty
+    | ProposalEditRename
+    | ProposalEditRemove
+    | ProposalEditSetComment,
+    Field(discriminator="edit"),
+]
+
+
+class ProposalRevision(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    base_proposal_id: str
+    edits: list[ProposalEdit]
+    rationale: str = ""
+
+
+class ProposalState(str, Enum):
+    DRAFT = "draft"
+    ADMITTED = "admitted"
+
+
+class ProposalRevisionReceipt(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    base_proposal_id: str
+    coverage: float
+    failing_check: str | None = None
+    proposal_id: str
+    redundancy: float
+    refusal: str | None = None
+    state: ProposalState
+
+
+class CqExpectNonEmpty(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    expect: Literal["non_empty"]
+
+
+class CqExpectAtLeast(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    expect: Literal["at_least"]
+    rows: Annotated[int, Field(ge=0)]
+
+
+class CqExpectContains(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    bindings: list[dict[str, str]]
+    expect: Literal["contains"]
+
+
+CqExpect = Annotated[
+    CqExpectNonEmpty | CqExpectAtLeast | CqExpectContains,
+    Field(discriminator="expect"),
+]
+
+
+class CompetencyQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    expect: CqExpect
+    id: str
+    sparql: str
+    text: str
+
+
+class CompetencyCheckRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    proposal_id: str
+    questions: list[CompetencyQuestion]
+    sample_id: str
+
+
+class CqVerdictAnswered(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    evidence: list[str]
+    rows: list[dict[str, str]]
+    verdict: Literal["answered"]
+
+
+class CqVerdictUnanswerable(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    missing_terms: list[str]
+    verdict: Literal["unanswerable"]
+
+
+class CqVerdictEmpty(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    verdict: Literal["empty"]
+
+
+class CqVerdictExpectationMissed(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    rows: list[dict[str, str]]
+    verdict: Literal["expectation_missed"]
+
+
+CqVerdict = Annotated[
+    CqVerdictAnswered
+    | CqVerdictUnanswerable
+    | CqVerdictEmpty
+    | CqVerdictExpectationMissed,
+    Field(discriminator="verdict"),
+]
+
+
+class CqResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    graph_version: Annotated[int, Field(ge=0)]
+    query_digest: str = ""
+    question_id: str
+    verdict: CqVerdict
+
+
+class CompetencyCheckReport(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    proposal_id: str
+    results: list[CqResult]
+    sample_id: str
+
+
+class ExplainFactRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    max_depth: Annotated[int, Field(ge=0)] = 8
+    object: str
+    predicate: str
+    subject: str
+
+
+class FactStatus(str, Enum):
+    ASSERTED = "asserted"
+    ENTAILED = "entailed"
+    SAME_AS_LINK = "same_as_link"
+
+
+class FactSource(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    claim_id: str
+    derived: bool
+    document_id: str
+    excerpt: str
+    model_id: str
+    provenance_key: str
+    slice_digest: str
+    span: str
+
+
+class LinkEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    approval: str
+    decision_ref: str
+    features: list[str]
+    generators: list[str]
+    probability: float
+
+
+class FactExplanation(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    confidence: float
+    link: LinkEvidence | None = None
+    proof: RuleProofNode | None = None
+    sources: list[FactSource]
+    status: FactStatus
 
 
 class DataPrepDeclarationReadRequest(BaseModel):
@@ -37910,6 +38492,30 @@ class MethodOntologySliceParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
     request: OntologySliceRequest
+
+
+class MethodOntologySampleParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: OntologySampleRequest
+
+
+class MethodProposalReviseParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: ProposalRevision
+
+
+class MethodCompetencyCheckParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: CompetencyCheckRequest
+
+
+class MethodExplainFactParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: ExplainFactRequest
 
 
 class MethodQuarantineReadParams(BaseModel):
@@ -39404,6 +40010,7 @@ class CorpusRequest(BaseModel):
     label: str | None = None
     limit: Annotated[int, Field(ge=0)] = Field(default=50)
     mode: CorpusMode
+    passage_limit: Annotated[int, Field(ge=0)] = Field(default=10)
     pattern: str | None = None
     session_id: str | None = None
 
@@ -40345,7 +40952,8 @@ class BookmarkQueryLimitPolicy(BaseModel):
 class BookmarkSemanticSearchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
-    query_embedding: list[float]
+    query_embedding: list[float] = Field(default_factory=list)
+    query_text: str | None = None
     source_ids: list[str]
     limit_policy: BookmarkQueryLimitPolicy
     cursor: str | None = None
@@ -40357,6 +40965,57 @@ class BookmarkRelationsRequest(BaseModel):
     node_ids: list[str]
     limit_policy: BookmarkQueryLimitPolicy
     cursor: str | None = None
+
+
+class CodeExplanationKey(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    query_digest: str
+    repository_revision: str
+
+
+class CodeExplanationNotesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    query_digest: str
+    after_sequence: Annotated[int, Field(ge=0)] = 0
+    limit: Annotated[int, Field(ge=0)] | None = None
+
+
+class DesignSkillSequenceReadRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    executor_id: str
+
+
+class DesignArtifactReadRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    artifact_ref: str
+
+
+class MethodCodeExplanationReadParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: CodeExplanationKey
+
+
+class MethodCodeExplanationNotesParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: CodeExplanationNotesRequest
+
+
+class MethodDesignSkillSequenceReadParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: DesignSkillSequenceReadRequest
+
+
+class MethodDesignArtifactReadParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    request: DesignArtifactReadRequest
 
 
 class MethodBookmarkSemanticSearchParams(BaseModel):
@@ -47823,7 +48482,7 @@ __all__ = [
     "BoundedVec_ComponentContribution_64",
     "BoundedVec_ComponentDependency_256",
     "BoundedVec_ComponentDependency_64",
-    "BoundedVec_ComponentDependency_8192",
+    "BoundedVec_ComponentDependency_1024",
     "BoundedVec_CoverageDerivation_32",
     "BoundedVec_DecisionEvalReceipt_50",
     "BoundedVec_DecisionReceiptTimelineEntry_50",
@@ -47857,7 +48516,7 @@ __all__ = [
     "BoundedVec_OptionAggregate_1024",
     "BoundedVec_OptionContribution_256",
     "BoundedVec_OutboxDeadLetterView_256",
-    "BoundedVec_PackEntry_8192",
+    "BoundedVec_PackEntry_1024",
     "BoundedVec_PackRef_64",
     "BoundedVec_PackViolation_256",
     "BoundedVec_PackWarning_256",
@@ -47913,7 +48572,7 @@ __all__ = [
     "BoundedVec_string_32",
     "BoundedVec_string_64",
     "BoundedVec_string_8",
-    "BoundedVec_string_8192",
+    "BoundedVec_string_1024",
     "BoundedVec_uint64_8",
     "Branch",
     "BrokerConsumeResult",
@@ -48161,7 +48820,11 @@ __all__ = [
     "WhyNotVerdict",
     "RevisionProposalListRequest",
     "RevisionProposalPage",
+    "RevisionProposalRow",
     "RevisionRow",
+    "ProgressState",
+    "RunCoverage",
+    "MetricWindow",
     "ReviewDecision",
     "RevisionReview",
     "RevisionReviewReceipt",
@@ -48177,7 +48840,11 @@ __all__ = [
     "CapacityDemand",
     "CapacityHeadroom",
     "CapacityLease",
+    "CapacityLeaseEvent",
     "CapacityLeaseFence",
+    "CapacityLeaseState",
+    "CapacityLeaseTransitions",
+    "CapacityTransitionRecord",
     "CapacityLeaseMutationRequest",
     "CapacityMutationResult",
     "CapacityReclaimRequest",
@@ -49608,6 +50275,11 @@ __all__ = [
     "LiveArtifact",
     "LiveArtifactView",
     "LoadReport",
+    "MethodRdfStageChunk",
+    "MethodRdfStageChunkParams",
+    "MethodRdfStageCommit",
+    "MethodRdfStageCommitParams",
+    "RdfStageAck",
     "LocalFallback",
     "LogicalName",
     "LogprobSupport",
@@ -49730,6 +50402,15 @@ __all__ = [
     "MethodAuditListParams",
     "AuditListRecord",
     "AuditListPage",
+    "ObserverKind",
+    "ObserverDraft",
+    "ObserverEvent",
+    "ObserverPage",
+    "ObserverAppended",
+    "MethodObserverAppend",
+    "MethodObserverAppendParams",
+    "MethodObserverList",
+    "MethodObserverListParams",
     "MethodAuditReadEventParams",
     "MethodAuditVerify",
     "MethodBackup",
@@ -49931,6 +50612,46 @@ __all__ = [
     "MethodOntologySlice",
     "MethodOntologySliceParams",
     "OntologySlice",
+    "CompetencyCheckReport",
+    "CompetencyCheckRequest",
+    "CompetencyQuestion",
+    "CqExpect",
+    "CqExpectAtLeast",
+    "CqExpectContains",
+    "CqExpectNonEmpty",
+    "CqResult",
+    "CqVerdict",
+    "CqVerdictAnswered",
+    "CqVerdictEmpty",
+    "CqVerdictExpectationMissed",
+    "CqVerdictUnanswerable",
+    "ExplainFactRequest",
+    "FactExplanation",
+    "FactSource",
+    "FactStatus",
+    "LinkEvidence",
+    "MethodCompetencyCheck",
+    "MethodCompetencyCheckParams",
+    "MethodExplainFact",
+    "MethodExplainFactParams",
+    "MethodOntologySample",
+    "MethodOntologySampleParams",
+    "MethodProposalRevise",
+    "MethodProposalReviseParams",
+    "OntologySample",
+    "OntologySampleRequest",
+    "ProposalEdit",
+    "ProposalEditAddClass",
+    "ProposalEditAddProperty",
+    "ProposalEditRemove",
+    "ProposalEditRename",
+    "ProposalEditSetComment",
+    "ProposalRevision",
+    "ProposalRevisionReceipt",
+    "ProposalState",
+    "SampleScope",
+    "SampleStratum",
+    "SampleUnit",
     "OntologySliceRequest",
     "SliceClass",
     "SliceProperty",
@@ -51152,7 +51873,9 @@ __all__ = [
     "PackArchiveRef",
     "PackBodyReconcileReport",
     "PackDispositionCounts",
+    "PackChunk",
     "PackEntry",
+    "PackEntryPage",
     "PackEntryKind",
     "PackHeadRef",
     "PackHeadView",
@@ -51172,11 +51895,13 @@ __all__ = [
     "PackPromptRole",
     "PackRef",
     "PackRetireResult",
+    "PackRetiredPage",
     "PackSection",
     "PackSourceApproval",
     "PackSourceKind",
     "PackSourceRegistration",
     "PackToolMode",
+    "PackUriPage",
     "PackViolation",
     "PackViolationCode",
     "PackWarning",
@@ -52449,6 +53174,10 @@ __all__ = [
     "BlameRun",
     "BookmarkQueryLimitPolicy",
     "BookmarkRelationsRequest",
+    "CodeExplanationKey",
+    "CodeExplanationNotesRequest",
+    "DesignArtifactReadRequest",
+    "DesignSkillSequenceReadRequest",
     "BookmarkSemanticSearchRequest",
     "BoundedVec_ComparativeCandidate_64",
     "BoundedVec_ComparativeStageBudget_3",
@@ -52828,6 +53557,14 @@ __all__ = [
     "MethodBeliefRevise",
     "MethodBeliefReviseParams",
     "MethodBookmarkRelations",
+    "MethodCodeExplanationRead",
+    "MethodCodeExplanationReadParams",
+    "MethodCodeExplanationNotes",
+    "MethodCodeExplanationNotesParams",
+    "MethodDesignSkillSequenceRead",
+    "MethodDesignSkillSequenceReadParams",
+    "MethodDesignArtifactRead",
+    "MethodDesignArtifactReadParams",
     "MethodBookmarkRelationsParams",
     "MethodBookmarkSemanticSearch",
     "MethodBookmarkSemanticSearchParams",
@@ -52922,6 +53659,7 @@ __all__ = [
     "MethodProcessDocumentExportParams",
     "MethodRunMetrics",
     "MethodRunMetricsParams",
+    "MethodUsageLiveLimits",
     "MethodNodeBody",
     "MethodNodeBodyParams",
     "MethodRunTraceExport",

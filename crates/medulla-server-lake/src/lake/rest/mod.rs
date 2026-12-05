@@ -753,12 +753,14 @@ mod tests {
     use medulla_lake::schema::{LakeField, LakeSchema, LakeType};
 
     /// The `(method, path)` patterns of every match arm in `catalog.rs`'s
-    /// `handle`, with each bound segment normalised to `"*"`.
+    /// `handle` (and of its one `if let` route, the file read that returns before the catalog
+    /// match), with each bound segment normalised to `"*"`.
     fn handle_arms() -> std::collections::BTreeSet<(String, Vec<String>)> {
         let source = include_str!("catalog.rs");
         let mut arms = std::collections::BTreeSet::new();
         for line in source.lines() {
             let line = line.trim_start();
+            let line = line.strip_prefix("if let ").unwrap_or(line);
             let Some(rest) = line.strip_prefix("(\"") else {
                 continue;
             };
@@ -771,7 +773,7 @@ mod tests {
             let Some((path, tail)) = rest.split_once(']') else {
                 continue;
             };
-            if !tail.starts_with(") =>") {
+            if !(tail.starts_with(") =>") || tail.starts_with(") = (req.method")) {
                 continue;
             }
             let segs = path

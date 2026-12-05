@@ -207,6 +207,7 @@ fn approval_operations(connector: &ResourceId, discriminator: &str) -> Vec<Mutat
         method: Method::ApplyMutation {
             event_type: "connector_pack_source_approval".to_string(),
             query: format!("{}:{discriminator}", connector.as_str()),
+            idempotency_key: None,
         },
     }]
 }

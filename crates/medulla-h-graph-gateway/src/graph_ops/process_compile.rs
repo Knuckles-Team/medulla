@@ -225,6 +225,42 @@ fn preconditions_text(
     })
 }
 
+/// The canonical step nodes of the stored workflow `node_id` and the `hasStep` link of each:
+/// the nodes the plan reads its explicit bindings from (MEDULLA-CQ-ORCH-R704.9). A compile
+/// writes them as an import does, so a binding link names the same node whichever source
+/// produced the workflow.
+fn step_operations(
+    tenant: &str,
+    node_id: &str,
+    workflow: &CanonicalWorkflow,
+    system: &str,
+) -> Vec<serde_json::Value> {
+    let mut operations = Vec::with_capacity(workflow.steps.len() * 2);
+    for step in &workflow.steps {
+        let step_id = format!("{node_id}:step:{}", step.id);
+        operations.push(serde_json::json!({
+            "op": "upsert_node",
+            "id": step_id,
+            "properties": {
+                "type": "WorkflowStep",
+                "tenant_id": tenant,
+                "stepId": step.id,
+                "label": step.label,
+                "sourceSystem": system,
+                "sourceModelId": workflow.source.model_id,
+                "sourceElementId": workflow.source.elements.get(&step.id),
+            },
+        }));
+        operations.push(serde_json::json!({
+            "op": "upsert_edge",
+            "source": node_id,
+            "target": step_id,
+            "properties": { "relationship": "hasStep" },
+        }));
+    }
+    operations
+}
+
 /// Admit one compile against the visible view, writing nothing.
 pub fn admit_compile(
     core: &GraphCore,
@@ -240,22 +276,27 @@ pub fn admit_compile(
             format!("the process annotations are unreadable: {error}"),
         )
     })?;
-    let (nodes, edges) = read_view(core, tenant);
+    let max_nodes = knobs().scheduler_process_compile_max_nodes;
+    // A process an imported BPMN document wrote is read back from its model's element nodes and
+    // lowered; every other process is the `hasStep` / `handsOffTo` view of the graph.
+    let compiled =
+        match super::process_document::stored_bpmn_source_graph(core, tenant, process_iri)? {
+            Some(graph) => {
+                medulla_core::process_compile::compile_source_graph(&graph, max_nodes, annotations)
+            }
+            None => {
+                let (nodes, edges) = read_view(core, tenant);
+                compile_process_view(process_iri, &nodes, &edges, max_nodes, annotations)
+            }
+        };
     let CompiledProcess {
         workflow,
         process_revision,
-    } = compile_process_view(
-        process_iri,
-        &nodes,
-        &edges,
-        knobs().scheduler_process_compile_max_nodes,
-        annotations,
-    )
-    .map_err(|error| compile_refusal(&error))?;
+    } = compiled.map_err(|error| compile_refusal(&error))?;
     let stored = check_version(core, process_iri, expected_version)?;
     let version = stored + 1;
     let workflow_id = workflow_node_id(process_iri, version);
-    let operations = vec![
+    let mut operations = vec![
         workflow_node(
             tenant,
             process_iri,
@@ -276,6 +317,11 @@ pub fn admit_compile(
             },
         }),
     ];
+    let system = serde_json::to_value(workflow.source.system)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_string))
+        .unwrap_or_default();
+    operations.extend(step_operations(tenant, &workflow_id, &workflow, &system));
     Ok(Admitted {
         write: batch(&operations)?,
         answer: ProcessCompiled {
@@ -325,28 +371,7 @@ pub fn admit_import(
             ("processAnnex", annex.as_str()),
         ],
     )?];
-    for step in &admitted.steps {
-        let step_id = format!("{node_id}:step:{}", step.id);
-        operations.push(serde_json::json!({
-            "op": "upsert_node",
-            "id": step_id,
-            "properties": {
-                "type": "WorkflowStep",
-                "tenant_id": tenant,
-                "stepId": step.id,
-                "label": step.label,
-                "sourceSystem": system,
-                "sourceModelId": admitted.source.model_id,
-                "sourceElementId": admitted.source.elements.get(&step.id),
-            },
-        }));
-        operations.push(serde_json::json!({
-            "op": "upsert_edge",
-            "source": node_id,
-            "target": step_id,
-            "properties": { "relationship": "hasStep" },
-        }));
-    }
+    operations.extend(step_operations(tenant, &node_id, &admitted, &system));
     Ok(Admitted {
         write: batch(&operations)?,
         answer: ProcessModelImported {

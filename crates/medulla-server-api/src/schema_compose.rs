@@ -963,7 +963,10 @@ ex:parent a owl:ReflexiveProperty .
         // +15 (MEDULLA-TYPED-PACKS-R108.6): the run trace's `workflow_id`, `workflow_version`
         // and `workflow_content_digest` datatype properties (five triples each) in
         // orchestration-v1.ttl.
-        assert_eq!(composed.ontology.len(), 24_939);
+        // +7 (MEDULLA-BUSINESS-OPS-R001.10): :incidentOpenedAtMs (five triples) and the
+        // :Incident arm of the :priority domain union (two list triples); the shape file
+        // is not part of the composed ontology.
+        assert_eq!(composed.ontology.len(), 24_946);
 
         let ontology_subjects: BTreeSet<String> = composed
             .ontology

@@ -10,7 +10,7 @@ use medulla_catalog_types::{
 };
 use medulla_query_types::derived_fact::RunTemporalRulesResult;
 use medulla_query_types::rdf_report::{
-    RuleReasonResponse, ShaclValidationReport, ShexValidationReport,
+    IcvViolationsView, RuleReasonResponse, ShaclValidationReport, ShexValidationReport,
 };
 use medulla_types::types::DatalogReasoningResult;
 use {
@@ -21,6 +21,7 @@ use {
 method_results! {
     visit_reasoning;
     IcvConfigure(IcvConfigure) => Bool<bool>;
+    IcvViolations(IcvViolations) => Json<IcvViolationsView>;
     // One body for every op: `GraphSchema` declares no per-op markers, so the
     // attach, attach-pack and detach paths all answer the committed view.
     GraphSchema(GraphSchema) => Raw<GraphSchemaCommitted>;

@@ -45,11 +45,15 @@ def test_the_key_reaches_the_sender_and_a_blank_key_refuses() -> None:
     report = asyncio.run(client.apply_mutation("sparql", update, idempotency_key="k1"))
     assert report == REPORT
     assert client.sent == [
-        ("ApplyMutation", {"event_type": "sparql", "query": update}, "k1")
+        (
+            "ApplyMutation",
+            {"event_type": "sparql", "query": update, "idempotency_key": "k1"},
+            None,
+        )
     ]
 
     asyncio.run(client.apply_mutation("sparql", update))
-    assert client.sent[-1][2] is None
+    assert "idempotency_key" not in client.sent[-1][1]
 
     for blank in ("", "   "):
         with pytest.raises(ValueError, match="IDEMPOTENCY_KEY_BLANK"):

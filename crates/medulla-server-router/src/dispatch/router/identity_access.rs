@@ -457,6 +457,7 @@ async fn dispatch_identity_and_access_methods_arm_3(
                             Method::ApplyMutation {
                                 event_type: mutation_type,
                                 query,
+                                idempotency_key: None,
                             },
                         )
                         .await,

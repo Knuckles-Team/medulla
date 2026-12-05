@@ -10,8 +10,10 @@
 use medulla_ingestion_types::ingest_rules::{draft_from_profile, IngestRefusal};
 use medulla_ingestion_types::ingestion_wire::InstanceProfile;
 use medulla_ingestion_types::ontology_proposal::{
-    score_proposal, ProposalProvenance, ProposalThresholds,
+    apply_edits, score_proposal, ProposalProvenance, ProposalRevision, ProposalRevisionReceipt,
+    ProposalThresholds,
 };
+use medulla_ingestion_types::ontology_sample::sample_node_id;
 use medulla_protocol_types::protocol::Method;
 use medulla_source_types_machine::source_ingestion::{ProposalSubmission, SourceJson, MAX_OBSERVED_TERMS};
 use medulla_types_contract::contract::ServerErrorCode;
@@ -87,6 +89,7 @@ fn profile_submission(value: serde_json::Value) -> Result<ProposalSubmission, St
     Ok(ProposalSubmission {
         proposal,
         observed_terms,
+        sample_id: None,
     })
 }
 
@@ -119,6 +122,12 @@ pub fn decode_proposals(items: &[SourceJson]) -> Result<Vec<ProposalSubmission>,
         })
         .collect()
 }
+
+/// The edge from a proposal to the sample it was induced from (MEDULLA-INGEST-WORKER-R002.16).
+pub const SAMPLED_FROM: &str = "sampled_from";
+
+/// The edge from a revision to the proposal it revises (MEDULLA-INGEST-WORKER-R002.12).
+pub const REVISES: &str = "revises";
 
 /// The node id of a stored proposal.
 pub fn proposal_node_id(proposal_id: &str) -> String {
@@ -219,12 +228,24 @@ pub fn admit_proposals(
             "coverage": score.coverage,
             "redundancy": score.redundancy,
             "proposal": proposal,
+            "observed_terms": submission.observed_terms,
+            "sample_id": submission.sample_id,
         });
         admission.methods.push(Method::AddNode {
             node_id: node_id.clone(),
             properties_msgpack: rmp_serde::to_vec_named(&properties)
                 .map_err(|error| invalid(format!("proposal encoding failed: {error}")))?,
         });
+        if let Some(sample_id) = &submission.sample_id {
+            admission.methods.push(Method::AddEdge {
+                source_id: node_id.clone(),
+                target_id: sample_node_id(sample_id),
+                properties_msgpack: rmp_serde::to_vec_named(
+                    &serde_json::json!({ "relationship": SAMPLED_FROM }),
+                )
+                .map_err(|error| invalid(format!("proposal encoding failed: {error}")))?,
+            });
+        }
         admission.node_ids.push(node_id);
         admission.items.push(ProposalItemReceipt {
             proposal_id: proposal.proposal_id,
@@ -236,6 +257,109 @@ pub fn admit_proposals(
         });
     }
     Ok(admission)
+}
+
+/// The writes of one `ProposalRevise` and its receipt (MEDULLA-INGEST-WORKER-R002.12).
+#[derive(Debug)]
+pub struct RevisionAdmission {
+    /// The new proposal node, its `revises` edge and, when the base has one, its `sampled_from`
+    /// edge.
+    pub methods: Vec<Method>,
+    /// How the revision was judged.
+    pub receipt: ProposalRevisionReceipt,
+}
+
+/// Revise the held proposal node `base` by the typed edits of `revision`: apply them in order,
+/// judge the result like an induced proposal and compile the new node
+/// (MEDULLA-INGEST-WORKER-R002.12). The base is never edited; a revision is never admitted
+/// without the checks. `PROPOSAL_EDIT_INVALID` names the failing edit.
+pub fn revise_proposal(
+    base: &serde_json::Value,
+    revision: &ProposalRevision,
+    thresholds: &ProposalThresholds,
+) -> Result<RevisionAdmission, String> {
+    revision.validate().map_err(|detail| {
+        format!(
+            "{}: {detail}",
+            medulla_types::contract::EngineErrorCode::InvalidArgument.as_str()
+        )
+    })?;
+    let held: medulla_ingestion_types::ontology_proposal::OntologyProposal =
+        serde_json::from_value(base.get("proposal").cloned().unwrap_or_default()).map_err(
+            |error| {
+                format!(
+                    "{}: the held proposal is unreadable: {error}",
+                    ServerErrorCode::ProposalUnknown.as_str()
+                )
+            },
+        )?;
+    let mut proposal = apply_edits(&held, &revision.edits).map_err(|error| error.to_string())?;
+    let observed: Vec<String> = base
+        .get("observed_terms")
+        .and_then(|terms| serde_json::from_value(terms.clone()).ok())
+        .unwrap_or_default();
+    let sample_id = base
+        .get("sample_id")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
+    let new_id = revision.revised_id()?;
+    proposal.proposal_id = new_id.clone();
+    // A revision starts `Draft` and is judged like an induced proposal.
+    let score = score_proposal(&proposal, &observed);
+    let (state, refusal, failing_check) = match score.failing_check(thresholds) {
+        None => (ProposalState::Admitted, None, None),
+        Some(check) => (
+            ProposalState::Draft,
+            Some(IngestRefusal::ProposalNotAdmitted(check).code()),
+            Some(format!("{check:?}").to_lowercase()),
+        ),
+    };
+    proposal.state = state;
+    let node_id = proposal_node_id(&new_id);
+    let encode = |value: &serde_json::Value| {
+        rmp_serde::to_vec_named(value)
+            .map_err(|error| invalid(format!("proposal encoding failed: {error}")))
+    };
+    let mut methods = vec![Method::AddNode {
+        node_id: node_id.clone(),
+        properties_msgpack: encode(&serde_json::json!({
+            "type": "OntologyProposal",
+            "proposal_id": new_id,
+            "state": state,
+            "failing_check": failing_check,
+            "coverage": score.coverage,
+            "redundancy": score.redundancy,
+            "proposal": proposal,
+            "observed_terms": observed,
+            "sample_id": sample_id,
+            "rationale": revision.rationale,
+            "revises": revision.base_proposal_id,
+        }))?,
+    }];
+    methods.push(Method::AddEdge {
+        source_id: node_id.clone(),
+        target_id: proposal_node_id(&revision.base_proposal_id),
+        properties_msgpack: encode(&serde_json::json!({ "relationship": REVISES }))?,
+    });
+    if let Some(sample_id) = &sample_id {
+        methods.push(Method::AddEdge {
+            source_id: node_id,
+            target_id: sample_node_id(sample_id),
+            properties_msgpack: encode(&serde_json::json!({ "relationship": SAMPLED_FROM }))?,
+        });
+    }
+    Ok(RevisionAdmission {
+        methods,
+        receipt: ProposalRevisionReceipt {
+            proposal_id: new_id,
+            base_proposal_id: revision.base_proposal_id.clone(),
+            state,
+            coverage: score.coverage,
+            redundancy: score.redundancy,
+            refusal,
+            failing_check,
+        },
+    })
 }
 
 #[cfg(test)]

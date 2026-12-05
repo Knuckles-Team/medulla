@@ -156,6 +156,7 @@ fn section(archive: &mut Vec<u8>, bytes: &[u8]) -> PackSection {
         offset: archive.len() as u64,
         length: bytes.len() as u64,
         sha256: Digest256::from_bytes(Sha256::digest(bytes).into()),
+        chunks: Vec::new(),
     };
     archive.extend_from_slice(bytes);
     section
@@ -218,11 +219,12 @@ fn build_pack(connector: &str, row: usize, ontology: &[u8]) -> (ConnectorPackInd
             length: archive.len() as u64,
             sha256: Digest256::from_bytes(Sha256::digest(&archive).into()),
         },
-        entries: BoundedVec::new(vec![ontology_entry, tool]).unwrap(),
+        pages: medulla_catalog_types::connector_pack::paginate(vec![ontology_entry, tool]).unwrap(),
         producer: PackProducer {
             name: "g9-boot-critical".to_string(),
             version: "1".to_string(),
         },
+        target_vocabulary: Vec::new(),
         catalog: McpCatalogSnapshotBinding {
             configuration_revision: 1,
             catalog_generation: 1,

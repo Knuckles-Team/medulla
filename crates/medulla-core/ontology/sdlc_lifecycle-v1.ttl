@@ -11,121 +11,124 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 :Approval a owl:Class ;
-    rdfs:label "Approval" ;
-    rdfs:comment "The evidence that a :ControlGate was cleared — an owner sign-off, a DPIA approval, or a completed Camunda user task." ;
+    rdfs:label "Approval"@en ;
+    rdfs:comment "The evidence that a :ControlGate was cleared — an owner sign-off, a DPIA approval, or a completed Camunda user task."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :CheckRun rdfs:subClassOf :PipelineRun .
 
 :ControlGate a owl:Class ;
-    rdfs:label "Control Gate" ;
-    rdfs:comment "A governance/compliance checkpoint a lifecycle transition must clear (owner sign-off, DPIA, Camunda approval) — modeled as a gate :WorkflowStep in the composed lifecycle skill-workflow (design §6/§7), satisfied by an :Approval/:ProcessInstance/:Assessment." ;
+    rdfs:label "Control Gate"@en ;
+    rdfs:comment "A governance/compliance checkpoint a lifecycle transition must clear (owner sign-off, DPIA, Camunda approval) — modeled as a gate :WorkflowStep in the composed lifecycle skill-workflow (design §6/§7), satisfied by an :Approval/:ProcessInstance/:Assessment."@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :EscalationRequest a owl:Class ;
-    rdfs:label "Escalation Request" ;
-    rdfs:comment "A first-class node the escalation policy emits when it determines a human is needed for a pending transition (design §3.4) — makes 'why did this need a human' itself auditable." ;
+    rdfs:label "Escalation Request"@en ;
+    rdfs:comment "A first-class node the escalation policy emits when it determines a human is needed for a pending transition (design §3.4) — makes 'why did this need a human' itself auditable."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :MergeRequest a owl:Class ;
-    rdfs:label "Merge Request" ;
-    rdfs:comment "A GitLab merge request (ingested by gitlab-api). A proposed, review-gated code change targeting a branch." ;
+    rdfs:label "Merge Request"@en ;
+    rdfs:comment "A GitLab merge request (ingested by gitlab-api). A proposed, review-gated code change targeting a branch."@en ;
     rdfs:subClassOf :CodeChangeProposal .
 
 :Procedure owl:equivalentClass :WorkflowDefinition .
 
 :PullRequest a owl:Class ;
-    rdfs:label "Pull Request" ;
-    rdfs:comment "A GitHub pull request (ingested by github-agent) — the GitHub twin of :MergeRequest." ;
+    rdfs:label "Pull Request"@en ;
+    rdfs:comment "A GitHub pull request (ingested by github-agent) — the GitHub twin of :MergeRequest."@en ;
     rdfs:subClassOf :CodeChangeProposal .
 
 :SpecProposal rdfs:subClassOf :Spec .
 
 :WorkflowStep a owl:Class ;
-    rdfs:label "Workflow Step" ;
-    rdfs:comment "One step of a :WorkflowDefinition (a skill-workflow ### Step). A governance gate is a :WorkflowStep whose kind is 'gate' (design §6/§7)." ;
+    rdfs:label "Workflow Step"@en ;
+    rdfs:comment "One step of a :WorkflowDefinition (a skill-workflow ### Step). A governance gate is a :WorkflowStep whose kind is 'gate' (design §6/§7)."@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :aliasOf a owl:ObjectProperty ;
-    rdfs:label "alias of" ;
-    rdfs:comment "A URL-keyed repo node (Portainer's git:repo:<host>/<path> :Repository) is an alias of the numeric-id repo node the code ingestors created (github:repository:<id> / gitlab:project:<id>) — the same underlying git repository, reconciled by normalized clone URL (design §4.3). Paired with owl:sameAs by the repo crosswalk resolver." ;
-    rdfs:subPropertyOf owl:sameAs .
+    rdfs:label "alias of"@en ;
+    rdfs:comment "A URL-keyed repo node (Portainer's git:repo:<host>/<path> :Repository) is an alias of the numeric-id repo node the code ingestors created (github:repository:<id> / gitlab:project:<id>) — the same underlying git repository, reconciled by normalized clone URL (design §4.3). Paired with owl:sameAs by the repo crosswalk resolver, which attaches the optional identity-links module (the owl:sameAs axiom lives there, not in the core)."@en .
 
 :boundCapability a owl:DatatypeProperty ;
-    rdfs:label "bound capability" ;
-    rdfs:comment "The fleet capability (module:function / MCP tool) a :LifecycleStep would invoke to execute its transition — recorded, never called, by the report-only orchestrator." ;
+    rdfs:label "bound capability"@en ;
+    rdfs:comment "The fleet capability (module:function / MCP tool) a :LifecycleStep would invoke to execute its transition — recorded, never called, by the report-only orchestrator."@en ;
     rdfs:domain :LifecycleStep ;
     rdfs:range xsd:string .
 
 :builds a owl:ObjectProperty ;
-    rdfs:label "builds" ;
-    rdfs:comment "A green :PipelineRun builds a :ContainerImage artifact (design §1.2)." ;
+    rdfs:label "builds"@en ;
+    rdfs:comment "A green :PipelineRun builds a :ContainerImage artifact (design §1.2)."@en ;
     rdfs:domain :PipelineRun ;
     rdfs:range infra:ContainerImage .
 
 :builtFrom a owl:ObjectProperty ;
-    rdfs:label "built from" ;
-    rdfs:comment "A :ContainerImage was built from the source :Repository/:Project (the gap-#1 predicate, design §4) — resolved from the OCI source label or Portainer's RepositoryURL." ;
+    rdfs:label "built from"@en ;
+    rdfs:comment "A :ContainerImage was built from the source :Repository/:Project (the gap-#1 predicate, design §4) — resolved from the OCI source label or Portainer's RepositoryURL."@en ;
     rdfs:domain infra:ContainerImage .
 
 :deploys a owl:ObjectProperty ;
-    rdfs:label "deploys" ;
-    rdfs:comment "A :Deployment deploys a specific :ContainerImage (lifecycle-stage sense, disambiguated from the k8s-kind string, design §4.4)." ;
+    rdfs:label "deploys"@en ;
+    rdfs:comment "A :Deployment deploys a specific :ContainerImage (lifecycle-stage sense, disambiguated from the k8s-kind string, design §4.4)."@en ;
     rdfs:range infra:ContainerImage .
 
 :hasLifecycleStep a owl:ObjectProperty ;
-    rdfs:label "has lifecycle step" ;
-    rdfs:comment "Links the entry node the orchestrator was run on to each report-only :LifecycleStep it emitted." ;
+    rdfs:label "has lifecycle step"@en ;
+    rdfs:comment "Links the entry node the orchestrator was run on to each report-only :LifecycleStep it emitted."@en ;
     rdfs:range :LifecycleStep .
 
 :implements a owl:ObjectProperty ;
-    rdfs:label "implements" ;
-    rdfs:comment "A :Spec is implemented by a :CodeChange / :CodeChangeProposal (design §1.2)." ;
+    rdfs:label "implements"@en ;
+    rdfs:comment "A :Spec is implemented by a :CodeChange / :CodeChangeProposal (design §1.2)."@en ;
     rdfs:domain :Spec ;
     rdfs:range :CodeChange .
 
 :proposes a owl:ObjectProperty ;
-    rdfs:label "proposes" ;
-    rdfs:comment "A :CodeChange is proposed as a :MergeRequest / :PullRequest (design §1.2)." ;
+    rdfs:label "proposes"@en ;
+    rdfs:comment "A :CodeChange is proposed as a :MergeRequest / :PullRequest (design §1.2)."@en ;
     rdfs:domain :CodeChange ;
     rdfs:range :CodeChangeProposal .
 
 :resolves a owl:ObjectProperty ;
-    rdfs:label "resolves" ;
-    rdfs:comment "A passing :Validation resolves the originating :Incident, closing the loop (design §1.2)." ;
+    rdfs:label "resolves"@en ;
+    rdfs:comment "A passing :Validation resolves the originating :Incident, closing the loop (design §1.2)."@en ;
     rdfs:domain :Validation ;
     rdfs:range :Incident .
 
 :routedTo a owl:ObjectProperty ;
-    rdfs:label "routed to" ;
-    rdfs:comment "The ticketing system-of-record (Jira|Plane|ServiceNow|…) a :Ticket was routed to (decision #1, design §2.5) — recorded so close-out targets the same system without re-resolving." ;
+    rdfs:label "routed to"@en ;
+    rdfs:comment "The ticketing system-of-record (Jira|Plane|ServiceNow|…) a :Ticket was routed to (decision #1, design §2.5) — recorded so close-out targets the same system without re-resolving."@en ;
     rdfs:domain :Ticket .
 
 :specifies a owl:ObjectProperty ;
-    rdfs:label "specifies" ;
-    rdfs:comment "A :Ticket specifies the :Spec/:SpecProposal that formalizes the change it asks for (formalizes the spec_ticket link operation, design §1.2)." .
+    rdfs:label "specifies"@en ;
+    rdfs:comment "A :Ticket specifies the :Spec/:SpecProposal that formalizes the change it asks for (formalizes the spec_ticket link operation, design §1.2)."@en .
 
 :triggers a owl:ObjectProperty ;
-    rdfs:label "triggers" ;
-    rdfs:comment "An :Incident triggers the :Ticket the router files for it (design §1.2)." ;
+    rdfs:label "triggers"@en ;
+    rdfs:comment "An :Incident triggers the :Ticket the router files for it (design §1.2)."@en ;
     rdfs:domain :Incident ;
     rdfs:range :Ticket .
 
 :triggersPipeline a owl:ObjectProperty ;
-    rdfs:label "triggers pipeline" ;
-    rdfs:comment "A :MergeRequest / :PullRequest triggers a :PipelineRun (CI) — the required-CI edge (design §1.2, §1.3)." ;
+    rdfs:label "triggers pipeline"@en ;
+    rdfs:comment "A :MergeRequest / :PullRequest triggers a :PipelineRun (CI) — the required-CI edge (design §1.2, §1.3)."@en ;
     rdfs:domain :CodeChangeProposal ;
     rdfs:range :PipelineRun .
 
 :validates a owl:ObjectProperty ;
-    rdfs:label "validates" ;
-    rdfs:comment "A :Deployment is validated by post-deploy health evidence — a :Validation synthesized from :HealthTrend/:HealthAnomaly over the deploy window (design §1.2)." ;
+    rdfs:label "validates"@en ;
+    rdfs:comment "A :Deployment is validated by post-deploy health evidence — a :Validation synthesized from :HealthTrend/:HealthAnomaly over the deploy window (design §1.2)."@en ;
     rdfs:range :Validation .
 
 <https://knuckles-team.github.io/ontology/sdlc_lifecycle> a owl:Ontology ;
-    rdfs:label "Agent-Utilities SDLC Lifecycle Ontology" ;
+    owl:versionIRI <https://knuckles-team.github.io/ontology/sdlc_lifecycle/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Agent-Utilities SDLC Lifecycle Ontology"@en ;
     rdfs:comment """The cross-cutting predicates + supertypes that unify the per-package
 lifecycle nodes — already ingested independently by the connector fleet (:Incident from
 the incident brain, :Ticket from the incident router, :SpecProposal from the spec-proposal
@@ -145,346 +148,346 @@ referenced, not redeclared. Per decision #4 the executable-process axis binds
 skill-workflow executor. The REQUIRED shape per lifecycle state (e.g. a merged
 :CodeChange REQUIRES a :PipelineRun) is expressed as SHACL in
 shapes/sdlc_lifecycle.shapes.ttl, consulted in DIFF mode by the enter-anywhere
-orchestrator (the meristem harness).""" ;
+orchestrator (the meristem harness)."""@en ;
     owl:imports <https://knuckles-team.github.io/ontology/infrastructure>,
         <https://knuckles-team.github.io/ontology/orchestration> .
 
 :WorkflowDefinition a owl:Class ;
-    rdfs:label "Workflow Definition" ;
-    rdfs:comment "The skill-workflow DAG (skill_workflow_ingest.ingest_one) — the fleet's canonical executable process representation, run by WorkflowRunner. Promoted from an LPG label to a first-class OWL class (design §1.4, G-owl)." ;
+    rdfs:label "Workflow Definition"@en ;
+    rdfs:comment "The skill-workflow DAG (skill_workflow_ingest.ingest_one) — the fleet's canonical executable process representation, run by WorkflowRunner. Promoted from an LPG label to a first-class OWL class (design §1.4, G-owl)."@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :CodeChange a owl:Class ;
-    rdfs:label "Code Change" ;
-    rdfs:comment "A concrete set of code edits realizing a :Spec — the local-write leg (branch + commit) before it is proposed as an MR/PR (design §1.1)." ;
+    rdfs:label "Code Change"@en ;
+    rdfs:comment "A concrete set of code edits realizing a :Spec — the local-write leg (branch + commit) before it is proposed as an MR/PR (design §1.1)."@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :LifecycleStep a owl:Class ;
-    rdfs:label "Lifecycle Step" ;
+    rdfs:label "Lifecycle Step"@en ;
     rdfs:comment """One REPORT-ONLY gap-fill transition the enter-anywhere orchestrator emits
 (the meristem harness): a proposed forward/backward transition
 between two lifecycle stages, bound (via :boundCapability) to the fleet capability that WOULD
 execute it, with a stable dedupe signature. Emitting a :LifecycleStep NEVER executes anything —
-an operator drives it via graph_loops/WorkflowRunner when autonomy is turned on.""" ;
+an operator drives it via graph_loops/WorkflowRunner when autonomy is turned on."""@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :Validation a owl:Class ;
-    rdfs:label "Validation" ;
-    rdfs:comment "The time-windowed post-deploy health evidence that a :Deployment did not regress the affected entity — synthesized from :HealthTrend/:HealthAnomaly rows over the deploy window (design §1.1)." ;
+    rdfs:label "Validation"@en ;
+    rdfs:comment "The time-windowed post-deploy health evidence that a :Deployment did not regress the affected entity — synthesized from :HealthTrend/:HealthAnomaly rows over the deploy window (design §1.1)."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :PipelineRun a owl:Class ;
-    rdfs:label "Pipeline Run" ;
-    rdfs:comment "One CI pipeline execution (GitLab pipeline / GitHub Actions workflow run) — carries a status (success/failed/running). The KG representation of CI state (design §1.1, G8)." ;
+    rdfs:label "Pipeline Run"@en ;
+    rdfs:comment "One CI pipeline execution (GitLab pipeline / GitHub Actions workflow run) — carries a status (success/failed/running). The KG representation of CI state (design §1.1, G8)."@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :PipelineRunEvent a owl:Class ;
-    rdfs:label "Pipeline Run Event" ;
-    rdfs:comment "One observed status transition of a :PipelineRun (queued, running, success, failed, cancelled) at the time the CI system reported it -- the event stream CI/CD delivers, as opposed to the latest-state snapshot on the run itself (EH-410; GitHub by polling, GitLab by signed webhook with a polling fallback)." ;
+    rdfs:label "Pipeline Run Event"@en ;
+    rdfs:comment "One observed status transition of a :PipelineRun (queued, running, success, failed, cancelled) at the time the CI system reported it -- the event stream CI/CD delivers, as opposed to the latest-state snapshot on the run itself (EH-410; GitHub by polling, GitLab by signed webhook with a polling fallback)."@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :pipelineEventOf a owl:ObjectProperty ;
-    rdfs:label "pipeline event of" ;
-    rdfs:comment "Links a :PipelineRunEvent to the :PipelineRun whose status transition it reports (EH-410)." ;
+    rdfs:label "pipeline event of"@en ;
+    rdfs:comment "Links a :PipelineRunEvent to the :PipelineRun whose status transition it reports (EH-410)."@en ;
     rdfs:domain :PipelineRunEvent ;
     rdfs:range :PipelineRun .
 
 :Spec a owl:Class ;
-    rdfs:label "Spec" ;
-    rdfs:comment "A specification of an intended code change — the graph-native, approval-gated :SpecProposal generalizes to this supertype (design §1.1)." ;
+    rdfs:label "Spec"@en ;
+    rdfs:comment "A specification of an intended code change — the graph-native, approval-gated :SpecProposal generalizes to this supertype (design §1.1)."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Ticket a owl:Class ;
-    rdfs:label "Ticket" ;
+    rdfs:label "Ticket"@en ;
     rdfs:comment """A unified work-item supertype over the disjoint per-system issue node
 shapes (Jira/Plane/GitLab/GitHub/ServiceNow/ERPNext) written by the incident router and the
 issue-tracker sinks. The system-of-record it was routed to is carried on :routedTo.
-BFO:Process — it unfolds through open→ack→resolved over time.""" ;
+BFO:Process — it unfolds through open→ack→resolved over time."""@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :CodeChangeProposal a owl:Class ;
-    rdfs:label "Code Change Proposal" ;
-    rdfs:comment "The platform-neutral supertype over :MergeRequest and :PullRequest — a proposed change awaiting review/CI/merge." ;
+    rdfs:label "Code Change Proposal"@en ;
+    rdfs:comment "The platform-neutral supertype over :MergeRequest and :PullRequest — a proposed change awaiting review/CI/merge."@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :sdlcLifecycleSpecifies a owl:ObjectProperty ;
-    rdfs:label "specifies (sdlc_lifecycle)" ;
-    rdfs:comment "The sdlc_lifecycle module's meaning of the shared kg:specifies: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)." ;
+    rdfs:label "specifies (sdlc_lifecycle)"@en ;
+    rdfs:comment "The sdlc_lifecycle module's meaning of the shared kg:specifies: it carries this module's domain and range so that the shared property carries none (a module must not constrain a shared property)."@en ;
     rdfs:subPropertyOf :specifies ;
     rdfs:domain :Ticket ;
     rdfs:range :Spec .
 
 :Job a owl:Class ;
-    rdfs:label "Job" ;
-    rdfs:comment "A unit of work executed by a worker as part of a larger run: one CI job in a pipeline run, one process job in a workflow engine, one dataset run. Sits below a run and above a task step." ;
+    rdfs:label "Job"@en ;
+    rdfs:comment "A unit of work executed by a worker as part of a larger run: one CI job in a pipeline run, one process job in a workflow engine, one dataset run. Sits below a run and above a task step."@en ;
     skos:altLabel "CI Job", "Pipeline Job", "Workflow Job", "Check Run" ;
     rdfs:subClassOf bfo:0000015 .
 
 :Runner a owl:Class ;
-    rdfs:label "Runner" ;
-    rdfs:comment "A worker that picks up and executes Jobs (a CI runner, an agent worker)." ;
+    rdfs:label "Runner"@en ;
+    rdfs:comment "A worker that picks up and executes Jobs (a CI runner, an agent worker)."@en ;
     skos:altLabel "CI Runner", "Job Worker" ;
     rdfs:subClassOf bfo:0000004 .
 
 :PipelineJob a owl:Class ;
-    rdfs:label "Pipeline Job" ;
-    rdfs:comment "One job inside a :PipelineRun (a GitLab CI job) — the unit whose status decides the run; reached from the run through :pipelineJobOf. Distinct from the generic worker-unit :Job: this is the CI-system node the gitlab mapping writes." ;
+    rdfs:label "Pipeline Job"@en ;
+    rdfs:comment "One job inside a :PipelineRun (a GitLab CI job) — the unit whose status decides the run; reached from the run through :pipelineJobOf. Distinct from the generic worker-unit :Job: this is the CI-system node the gitlab mapping writes."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Worktree a owl:Class ;
-    rdfs:label "Worktree" ;
-    rdfs:comment "A linked git worktree of a :Repository — an additional checkout directory sharing the repository's object store, tracking a :Branch through :tracksBranch." ;
+    rdfs:label "Worktree"@en ;
+    rdfs:comment "A linked git worktree of a :Repository — an additional checkout directory sharing the repository's object store, tracking a :Branch through :tracksBranch."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :branchOf a owl:ObjectProperty ;
-    rdfs:label "branch of" ;
-    rdfs:comment "The :Repository a :Branch is a movable line of development inside (canonical :Branch from the registered software module)." ;
+    rdfs:label "branch of"@en ;
+    rdfs:comment "The :Repository a :Branch is a movable line of development inside (canonical :Branch from the registered software module)."@en ;
     rdfs:domain :Branch ;
     rdfs:range :Repository .
 
 :headCommit a owl:ObjectProperty ;
-    rdfs:label "head commit" ;
-    rdfs:comment "The canonical software :Commit a :Branch currently points at — its head." ;
+    rdfs:label "head commit"@en ;
+    rdfs:comment "The canonical software :Commit a :Branch currently points at — its head."@en ;
     rdfs:domain :Branch ;
     rdfs:range :Commit .
 
 :isDefaultBranch a owl:DatatypeProperty ;
-    rdfs:label "is default branch" ;
-    rdfs:comment "Whether a :Branch is the repository's default branch (main/master)." ;
+    rdfs:label "is default branch"@en ;
+    rdfs:comment "Whether a :Branch is the repository's default branch (main/master)."@en ;
     rdfs:domain :Branch ;
     rdfs:range xsd:boolean .
 
 :closesTicket a owl:ObjectProperty ;
-    rdfs:label "closes ticket" ;
-    rdfs:comment "The :Ticket a :CodeChangeProposal closes on merge (closes/fixes/resolves in the PR body) — the work-item side of the CI loop." ;
+    rdfs:label "closes ticket"@en ;
+    rdfs:comment "The :Ticket a :CodeChangeProposal closes on merge (closes/fixes/resolves in the PR body) — the work-item side of the CI loop."@en ;
     rdfs:domain :CodeChangeProposal ;
     rdfs:range :Ticket .
 
 :proposalState a owl:DatatypeProperty ;
-    rdfs:label "proposal state" ;
-    rdfs:comment "The state of a :CodeChangeProposal: open, merged or closed (closed vocabulary — see sdlc_lifecycle-v1.shapes.ttl)." ;
+    rdfs:label "proposal state"@en ;
+    rdfs:comment "The state of a :CodeChangeProposal: open, merged or closed (closed vocabulary — see sdlc_lifecycle-v1.shapes.ttl)."@en ;
     rdfs:domain :CodeChangeProposal ;
     rdfs:range xsd:string .
 
 :requestedReviewer a owl:ObjectProperty ;
-    rdfs:label "requested reviewer" ;
-    rdfs:comment "A :Person (canonical core-foundation) review was requested on the :CodeChangeProposal." ;
+    rdfs:label "requested reviewer"@en ;
+    rdfs:comment "A :Person (canonical core-foundation) review was requested on the :CodeChangeProposal."@en ;
     rdfs:domain :CodeChangeProposal ;
     rdfs:range :Person .
 
 :pipelineJobOf a owl:ObjectProperty ;
-    rdfs:label "pipeline job of" ;
-    rdfs:comment "Links a :PipelineJob to the :PipelineRun it is one job inside." ;
+    rdfs:label "pipeline job of"@en ;
+    rdfs:comment "Links a :PipelineJob to the :PipelineRun it is one job inside."@en ;
     rdfs:domain :PipelineJob ;
     rdfs:range :PipelineRun .
 
 :worktreeState a owl:DatatypeProperty ;
-    rdfs:label "worktree state" ;
-    rdfs:comment "The state of a :Worktree: active, stale, dangling or merged (closed vocabulary — see sdlc_lifecycle-v1.shapes.ttl)." ;
+    rdfs:label "worktree state"@en ;
+    rdfs:comment "The state of a :Worktree: active, stale, dangling or merged (closed vocabulary — see sdlc_lifecycle-v1.shapes.ttl)."@en ;
     rdfs:domain :Worktree ;
     rdfs:range xsd:string .
 
 :tracksBranch a owl:ObjectProperty ;
-    rdfs:label "tracks branch" ;
-    rdfs:comment "The :Branch (canonical software) a :Worktree tracks." ;
+    rdfs:label "tracks branch"@en ;
+    rdfs:comment "The :Branch (canonical software) a :Worktree tracks."@en ;
     rdfs:domain :Worktree ;
     rdfs:range :Branch .
 
 :proposalBranch a owl:ObjectProperty ;
-    rdfs:label "proposal branch" ;
-    rdfs:comment "The :Branch (canonical software) a :CodeChangeProposal's change lives on." ;
+    rdfs:label "proposal branch"@en ;
+    rdfs:comment "The :Branch (canonical software) a :CodeChangeProposal's change lives on."@en ;
     rdfs:domain :CodeChangeProposal ;
     rdfs:range :Branch .
 
 :IterationCycle a owl:Class ;
-    rdfs:label "Iteration Cycle" ;
-    rdfs:comment "A time-boxed iteration of work (a Plane cycle or a sprint) that groups :Ticket records through :inCycle; its state is carried on :cycleState." ;
+    rdfs:label "Iteration Cycle"@en ;
+    rdfs:comment "A time-boxed iteration of work (a Plane cycle or a sprint) that groups :Ticket records through :inCycle; its state is carried on :cycleState."@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :WorkModule a owl:Class ;
-    rdfs:label "Work Module" ;
-    rdfs:comment "A named grouping of :Ticket records inside a project (a Plane module), reached from a ticket through :inModule." ;
+    rdfs:label "Work Module"@en ;
+    rdfs:comment "A named grouping of :Ticket records inside a project (a Plane module), reached from a ticket through :inModule."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :blockedBy a owl:ObjectProperty ;
-    rdfs:label "blocked by" ;
-    rdfs:comment "A :Ticket that must be resolved before this :Ticket can proceed (an issue blocking link)." ;
+    rdfs:label "blocked by"@en ;
+    rdfs:comment "A :Ticket that must be resolved before this :Ticket can proceed (an issue blocking link)."@en ;
     rdfs:domain :Ticket ;
     rdfs:range :Ticket .
 
 :assignedTo a owl:ObjectProperty ;
-    rdfs:label "assigned to" ;
-    rdfs:comment "The :Person (canonical core-foundation) a :Ticket is assigned to." ;
+    rdfs:label "assigned to"@en ;
+    rdfs:comment "The :Person (canonical core-foundation) a :Ticket is assigned to."@en ;
     rdfs:domain :Ticket ;
     rdfs:range :Person .
 
 :ticketStatus a owl:DatatypeProperty ;
-    rdfs:label "ticket status" ;
-    rdfs:comment "The workflow status of a :Ticket as the system of record names it." ;
+    rdfs:label "ticket status"@en ;
+    rdfs:comment "The workflow status of a :Ticket as the system of record names it."@en ;
     rdfs:domain :Ticket ;
     rdfs:range xsd:string .
 
 :inCycle a owl:ObjectProperty ;
-    rdfs:label "in cycle" ;
-    rdfs:comment "The :IterationCycle a :Ticket is planned into." ;
+    rdfs:label "in cycle"@en ;
+    rdfs:comment "The :IterationCycle a :Ticket is planned into."@en ;
     rdfs:domain :Ticket ;
     rdfs:range :IterationCycle .
 
 :inModule a owl:ObjectProperty ;
-    rdfs:label "in module" ;
-    rdfs:comment "The :WorkModule a :Ticket belongs to." ;
+    rdfs:label "in module"@en ;
+    rdfs:comment "The :WorkModule a :Ticket belongs to."@en ;
     rdfs:domain :Ticket ;
     rdfs:range :WorkModule .
 
 :ticketDueDate a owl:DatatypeProperty ;
-    rdfs:label "ticket due date" ;
-    rdfs:comment "The calendar date a :Ticket is due." ;
+    rdfs:label "ticket due date"@en ;
+    rdfs:comment "The calendar date a :Ticket is due."@en ;
     rdfs:domain :Ticket ;
     rdfs:range xsd:date .
 
 :cycleState a owl:DatatypeProperty ;
-    rdfs:label "cycle state" ;
-    rdfs:comment "The state of an :IterationCycle: active, upcoming or completed (closed vocabulary — see sdlc_lifecycle-v1.shapes.ttl)." ;
+    rdfs:label "cycle state"@en ;
+    rdfs:comment "The state of an :IterationCycle: active, upcoming or completed (closed vocabulary — see sdlc_lifecycle-v1.shapes.ttl)."@en ;
     rdfs:domain :IterationCycle ;
     rdfs:range xsd:string .
 
 :pipelineStatus a owl:DatatypeProperty ;
-    rdfs:label "pipeline status" ;
-    rdfs:comment "The latest-state snapshot of a :PipelineRun: success, failed, running or cancelled (closed vocabulary — see sdlc_lifecycle-v1.shapes.ttl)." ;
+    rdfs:label "pipeline status"@en ;
+    rdfs:comment "The latest-state snapshot of a :PipelineRun: success, failed, running or cancelled (closed vocabulary — see sdlc_lifecycle-v1.shapes.ttl)."@en ;
     rdfs:domain :PipelineRun ;
     rdfs:range xsd:string .
 
 :pipelineRunOf a owl:ObjectProperty ;
-    rdfs:label "pipeline run of" ;
-    rdfs:comment "The :Repository (canonical software) a :PipelineRun ran for." ;
+    rdfs:label "pipeline run of"@en ;
+    rdfs:comment "The :Repository (canonical software) a :PipelineRun ran for."@en ;
     rdfs:domain :PipelineRun ;
     rdfs:range :Repository .
 
 # MEDULLA-SDLC-R019.1: delivery vocabulary. Every class extends a core class.
 
 :Delivery a owl:Class ;
-    rdfs:label "Delivery" ;
-    rdfs:comment "One requested delivery of a requirement: the unit a person asks the engine to carry from row to merged change." ;
+    rdfs:label "Delivery"@en ;
+    rdfs:comment "One requested delivery of a requirement: the unit a person asks the engine to carry from row to merged change."@en ;
     rdfs:subClassOf :Ticket .
 
 :DeliveryAssignment a owl:Class ;
-    rdfs:label "Delivery Assignment" ;
-    rdfs:comment "One run assigned to carry a delivery." ;
+    rdfs:label "Delivery Assignment"@en ;
+    rdfs:comment "One run assigned to carry a delivery."@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :FeedbackEvent a owl:Class ;
-    rdfs:label "Feedback Event" ;
-    rdfs:comment "One piece of feedback on a delivery or its proposal." ;
+    rdfs:label "Feedback Event"@en ;
+    rdfs:comment "One piece of feedback on a delivery or its proposal."@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :Review a owl:Class ;
-    rdfs:label "Review" ;
-    rdfs:comment "One review of a proposed change." ;
+    rdfs:label "Review"@en ;
+    rdfs:comment "One review of a proposed change."@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :MergeArming a owl:Class ;
-    rdfs:label "Merge Arming" ;
-    rdfs:comment "The arming of a proposal to merge at a given head." ;
+    rdfs:label "Merge Arming"@en ;
+    rdfs:comment "The arming of a proposal to merge at a given head."@en ;
     rdfs:subClassOf bfo:0000015 .
 
 :DeliveryReport a owl:Class ;
-    rdfs:label "Delivery Report" ;
-    rdfs:comment "One report an assignment makes about its state." ;
+    rdfs:label "Delivery Report"@en ;
+    rdfs:comment "One report an assignment makes about its state."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :DeliveryMandate a owl:Class ;
-    rdfs:label "Delivery Mandate" ;
-    rdfs:comment "The standing instruction a delivery runs under." ;
+    rdfs:label "Delivery Mandate"@en ;
+    rdfs:comment "The standing instruction a delivery runs under."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :ReviewThread a owl:Class ;
-    rdfs:label "Review Thread" ;
-    rdfs:comment "One discussion thread of a review." ;
+    rdfs:label "Review Thread"@en ;
+    rdfs:comment "One discussion thread of a review."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :deliversRequirement a owl:ObjectProperty ;
-    rdfs:label "delivers requirement" ;
-    rdfs:comment "A :Delivery delivers a spec requirement." ;
+    rdfs:label "delivers requirement"@en ;
+    rdfs:comment "A :Delivery delivers a spec requirement."@en ;
     rdfs:domain :Delivery ;
     rdfs:range :Requirement .
 
 :opensProposal a owl:ObjectProperty ;
-    rdfs:label "opens proposal" ;
-    rdfs:comment "A :Delivery opens a :CodeChangeProposal." ;
+    rdfs:label "opens proposal"@en ;
+    rdfs:comment "A :Delivery opens a :CodeChangeProposal."@en ;
     rdfs:domain :Delivery ;
     rdfs:range :CodeChangeProposal .
 
 :followsProposal a owl:ObjectProperty ;
-    rdfs:label "follows proposal" ;
-    rdfs:comment "A :Delivery follows an existing :CodeChangeProposal." ;
+    rdfs:label "follows proposal"@en ;
+    rdfs:comment "A :Delivery follows an existing :CodeChangeProposal."@en ;
     rdfs:domain :Delivery ;
     rdfs:range :CodeChangeProposal .
 
 :assignedRun a owl:ObjectProperty ;
-    rdfs:label "assigned run" ;
-    rdfs:comment "The :RunTrace a :DeliveryAssignment ran." ;
+    rdfs:label "assigned run"@en ;
+    rdfs:comment "The :RunTrace a :DeliveryAssignment ran."@en ;
     rdfs:domain :DeliveryAssignment ;
     rdfs:range :RunTrace .
 
 :checkRunOf a owl:ObjectProperty ;
-    rdfs:label "check run of" ;
-    rdfs:comment "The :CodeChangeProposal a :CheckRun checks." ;
+    rdfs:label "check run of"@en ;
+    rdfs:comment "The :CodeChangeProposal a :CheckRun checks."@en ;
     rdfs:domain :CheckRun ;
     rdfs:range :CodeChangeProposal .
 
 :assignmentOf a owl:ObjectProperty ;
-    rdfs:label "assignment of" ;
-    rdfs:comment "Links a delivery assignment to what it is an assignment of." .
+    rdfs:label "assignment of"@en ;
+    rdfs:comment "Links a delivery assignment to what it is an assignment of."@en .
 
 :reportOf a owl:ObjectProperty ;
-    rdfs:label "report of" ;
-    rdfs:comment "Links a delivery report to what it reports on." .
+    rdfs:label "report of"@en ;
+    rdfs:comment "Links a delivery report to what it reports on."@en .
 
 :mandateOf a owl:ObjectProperty ;
-    rdfs:label "mandate of" ;
-    rdfs:comment "Links a delivery mandate to what it governs." .
+    rdfs:label "mandate of"@en ;
+    rdfs:comment "Links a delivery mandate to what it governs."@en .
 
 :feedbackFor a owl:ObjectProperty ;
-    rdfs:label "feedback for" ;
-    rdfs:comment "Links a feedback event to what it is feedback for." .
+    rdfs:label "feedback for"@en ;
+    rdfs:comment "Links a feedback event to what it is feedback for."@en .
 
 :feedbackOn a owl:ObjectProperty ;
-    rdfs:label "feedback on" ;
-    rdfs:comment "Links a feedback event to what it comments on." .
+    rdfs:label "feedback on"@en ;
+    rdfs:comment "Links a feedback event to what it comments on."@en .
 
 :reviewOf a owl:ObjectProperty ;
-    rdfs:label "review of" ;
-    rdfs:comment "Links a review to what it reviews." .
+    rdfs:label "review of"@en ;
+    rdfs:comment "Links a review to what it reviews."@en .
 
 :threadOf a owl:ObjectProperty ;
-    rdfs:label "thread of" ;
-    rdfs:comment "Links a review thread to what it belongs to." .
+    rdfs:label "thread of"@en ;
+    rdfs:comment "Links a review thread to what it belongs to."@en .
 
 :armingOf a owl:ObjectProperty ;
-    rdfs:label "arming of" ;
-    rdfs:comment "Links a merge arming to what it arms." .
+    rdfs:label "arming of"@en ;
+    rdfs:comment "Links a merge arming to what it arms."@en .
 
 :armedAtHead a owl:DatatypeProperty ;
-    rdfs:label "armed at head" ;
-    rdfs:comment "The head revision a :MergeArming was armed at." ;
+    rdfs:label "armed at head"@en ;
+    rdfs:comment "The head revision a :MergeArming was armed at."@en ;
     rdfs:range xsd:string .
 
 :deliveryOutcome a owl:DatatypeProperty ;
-    rdfs:label "delivery outcome" ;
-    rdfs:comment "How a delivery ended." ;
+    rdfs:label "delivery outcome"@en ;
+    rdfs:comment "How a delivery ended."@en ;
     rdfs:range xsd:string .
 
 :reportState a owl:DatatypeProperty ;
-    rdfs:label "report state" ;
-    rdfs:comment "The state a :DeliveryReport states." ;
+    rdfs:label "report state"@en ;
+    rdfs:comment "The state a :DeliveryReport states."@en ;
     rdfs:range xsd:string .
 
 :feedbackKind a owl:DatatypeProperty ;
-    rdfs:label "feedback kind" ;
-    rdfs:comment "The kind of a :FeedbackEvent." ;
+    rdfs:label "feedback kind"@en ;
+    rdfs:comment "The kind of a :FeedbackEvent."@en ;
     rdfs:range xsd:string .
 
 :reviewerKind a owl:DatatypeProperty ;
-    rdfs:label "reviewer kind" ;
-    rdfs:comment "The kind of reviewer of a :Review." ;
+    rdfs:label "reviewer kind"@en ;
+    rdfs:comment "The kind of reviewer of a :Review."@en ;
     rdfs:range xsd:string .

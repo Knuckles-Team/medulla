@@ -50,6 +50,10 @@ impl S3ChunkStore {
             .map_err(|_| "MEDULLA_BLOB_S3_BUCKET is required for the blob-s3 backend")?;
         let prefix =
             std::env::var("MEDULLA_BLOB_S3_PREFIX").unwrap_or_else(|_| "cas/chunks".into());
+        // The object-store HTTP client is built without a bundled crypto provider, so the process
+        // must have one before the first client is built (the ring provider the server's TLS
+        // uses). Another installer winning the race is fine: any installed provider serves.
+        let _ = rustls::crypto::ring::default_provider().install_default();
         let store = AmazonS3Builder::from_env()
             .with_bucket_name(bucket)
             .build()

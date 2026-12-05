@@ -19,6 +19,9 @@ use {crate::decision::jobs::DecisionEvalOp, crate::decision::jobs::DecisionFitOp
 /// Namespace every generated IRI lives in (the core ontology namespace).
 pub const DECISION_NAMESPACE: &str = medulla_types::ontology_iri!("core#");
 
+/// Ontology document IRI of the generated module.
+pub const DECISION_ONTOLOGY_IRI: &str = medulla_types::ontology_iri!("decision");
+
 /// Core class every contract class extends (MEDULLA-TYPED-PACKS-R071.2): the
 /// contract records are information content, the foundation's BFO generically
 /// dependent continuant.
@@ -138,22 +141,28 @@ pub fn decision_ontology_ttl() -> String {
     out.push_str("@prefix owl: <http://www.w3.org/2002/07/owl#> .\n");
     out.push_str("@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n");
     out.push_str("@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n");
+    out.push_str("@prefix dcterms: <http://purl.org/dc/terms/> .\n");
+    // MEDULLA-TYPED-PACKS-R815, R817: the module header every bundled module carries.
+    let _ = write!(
+        out,
+        "\n<{DECISION_ONTOLOGY_IRI}> a owl:Ontology ;\n    owl:versionIRI <{DECISION_ONTOLOGY_IRI}/v1> ;\n    owl:versionInfo \"1\" ;\n    dcterms:license <https://opensource.org/licenses/MIT> ;\n    rdfs:label \"Decision Contract Ontology\"@en ;\n    rdfs:comment \"Classes and properties generated from the decision contract records.\"@en .\n"
+    );
     let mut statements: BTreeMap<String, String> = BTreeMap::new();
     for (class, properties) in &classes {
         statements.insert(
             class.clone(),
             format!(
-                ":{class} a owl:Class ;\n    rdfs:label \"{class}\" ;\n    rdfs:subClassOf {DECISION_CORE_PARENT} .\n"
+                ":{class} a owl:Class ;\n    rdfs:label \"{class}\"@en ;\n    rdfs:subClassOf {DECISION_CORE_PARENT} .\n"
             ),
         );
         for (field, property) in properties {
             let local = property_local(class, field);
             let statement = match property.datatype {
                 Some(datatype) => format!(
-                    ":{local} a owl:DatatypeProperty ;\n    rdfs:domain :{class} ;\n    rdfs:label \"{field}\" ;\n    rdfs:range xsd:{datatype} .\n"
+                    ":{local} a owl:DatatypeProperty ;\n    rdfs:domain :{class} ;\n    rdfs:label \"{field}\"@en ;\n    rdfs:range xsd:{datatype} .\n"
                 ),
                 None => format!(
-                    ":{local} a owl:ObjectProperty ;\n    rdfs:domain :{class} ;\n    rdfs:label \"{field}\" .\n"
+                    ":{local} a owl:ObjectProperty ;\n    rdfs:domain :{class} ;\n    rdfs:label \"{field}\"@en .\n"
                 ),
             };
             statements.insert(local, statement);

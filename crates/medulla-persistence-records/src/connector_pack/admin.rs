@@ -21,7 +21,7 @@ use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;
-use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
+use medulla_types_contract::contract::{Digest256, ResourceId};
 
 use super::admitted::{PackOwnerWrite, PackWriteEffects, PackWriteIdentity};
 use super::commit::{
@@ -166,7 +166,7 @@ impl AgentLibraryStore {
                     medulla_catalog_types::connector_pack::CONNECTOR_PACK_SCHEMA_VERSION,
                 tenant_id: context.tenant_id.clone(),
                 connector: connector.clone(),
-                retired: BoundedVec::new(retired)?,
+                retired_pages: medulla_catalog_types::connector_pack::paginate(retired)?,
                 batch_id: staged.batch_id.clone(),
                 committed_version: staged.committed_version,
             })
@@ -343,6 +343,7 @@ pub(super) fn admin_operation(
         method: Method::ApplyMutation {
             event_type: kind.replace('-', "_"),
             query: format!("{}:{detail}", connector.as_str()),
+            idempotency_key: None,
         },
     }]
 }

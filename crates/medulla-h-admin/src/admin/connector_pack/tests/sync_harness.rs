@@ -205,7 +205,7 @@ impl SyncHarness {
                 .call(
                     &unique("open"),
                     Method::ForeignReadOpen {
-                        request: ForeignReadOpenRequest {
+                        request: Box::new(ForeignReadOpenRequest {
                             schema_version: FOREIGN_READ_SCHEMA_VERSION,
                             submission: None,
                             source_name: self.source_name.clone(),
@@ -219,7 +219,7 @@ impl SyncHarness {
                                 chunk_bytes: 1024 * 1024,
                                 deadline_ms: 60_000,
                             },
-                        },
+                        }),
                     },
                 )
                 .await,

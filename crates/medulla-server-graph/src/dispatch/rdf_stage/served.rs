@@ -1,0 +1,478 @@
+//! The served handlers of a staged bulk RDF write: the router reaches them for
+//! `RdfStageChunk` and `RdfStageCommit` (MEDULLA-FEDERATED-QUERY-R747.3).
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use medulla_isolation::isolation::AccessLevel;
+use medulla_protocol_types::protocol::{Response, ResultPayload};
+use medulla_protocol_types::result_contract::transactions::SparqlUpdateReport;
+use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api::state::ServerState;
+use medulla_server_auth::access::check_graph_access;
+use medulla_server_mutation::mutation_batch::{
+    commit_staged_graph_delta, CommitOrigin, StagedGraphCommitRequest,
+};
+use sha2::{Digest, Sha256};
+use tokio::sync::RwLock;
+
+use super::segments::StagedGraphSegments;
+use super::{
+    append_chunk, expire_stale, finish_stage, read_batch, seal_stage, stage_root, ChunkInput,
+    RdfStageLimits, RdfStageRefusal, SealedStage,
+};
+use crate::dispatch::shared::timed_read;
+
+/// One `RdfStageChunk` call.
+pub struct StageChunkCall {
+    /// The caller-chosen stage name.
+    pub stage_id: String,
+    /// The position of the chunk.
+    pub seq: u32,
+    /// The media type of the stage.
+    pub media_type: String,
+    /// The chunk bytes.
+    pub body: Vec<u8>,
+}
+
+/// One `RdfStageCommit` call.
+pub struct StageCommitCall {
+    /// The stage to commit.
+    pub stage_id: String,
+    /// The target graph.
+    pub graph: String,
+    /// `replace` or `merge`.
+    pub mode: String,
+    /// The count of chunks the caller sent.
+    pub chunk_count: u32,
+    /// The lower-case hex SHA-256 of the chunk bytes.
+    pub sha256: String,
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+fn refuse(req_id: u64, refusal: RdfStageRefusal) -> Response {
+    Response::err(req_id, refusal.message())
+}
+
+fn task_failed(req_id: u64, error: impl std::fmt::Display) -> Response {
+    Response::err(
+        req_id,
+        format!("RDF_STAGE_NOT_FOUND: the staging task failed: {error}"),
+    )
+}
+
+/// The caller's write access to the graph when it exists, and the staging root.
+async fn staging_root_for_writer(
+    state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    actor: &str,
+    graph: &str,
+) -> Result<PathBuf, Response> {
+    let current = timed_read(state).await;
+    if let Some(entry) = current.registry.get(graph) {
+        if let Err(error) = check_graph_access(
+            &current.isolation,
+            Some(actor),
+            graph,
+            entry.graph_type,
+            entry.owner.as_deref(),
+            entry.importing.as_deref(),
+            AccessLevel::Write,
+        ) {
+            return Err(Response::err(
+                req_id,
+                format!("SPARQL_UPDATE_FORBIDDEN: {error}"),
+            ));
+        }
+    }
+    let Some(dir) = current.persist_dir.as_deref() else {
+        return Err(Response::err(
+            req_id,
+            "RDF_STAGE_NOT_FOUND: staging requires durable persistence",
+        ));
+    };
+    Ok(stage_root(Path::new(dir)))
+}
+
+/// Append one chunk, parsing it when it arrives (MEDULLA-FEDERATED-QUERY-R747.2).
+pub async fn handle_rdf_stage_chunk(
+    state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    context: &VerifiedRequestContext,
+    graph: &str,
+    chunk: StageChunkCall,
+) -> Response {
+    let root = match staging_root_for_writer(state, req_id, context.agent_id().trim(), graph).await
+    {
+        Ok(root) => root,
+        Err(response) => return response,
+    };
+    let limits = RdfStageLimits::from_knobs();
+    let principal = context.principal_persistence_id();
+    let graph = graph.to_string();
+    let graph_for_audit = graph.clone();
+    let seq = chunk.seq;
+    let outcome = tokio::task::spawn_blocking(move || {
+        let now = now_secs();
+        expire_stale(&root, now, limits.ttl_secs);
+        let held = append_chunk(
+            &root,
+            &principal,
+            now,
+            limits,
+            ChunkInput {
+                stage_id: &chunk.stage_id,
+                seq: chunk.seq,
+                graph: &graph,
+                media_type: &chunk.media_type,
+                body: &chunk.body,
+            },
+        )?;
+        Ok::<_, RdfStageRefusal>((chunk.stage_id, held))
+    })
+    .await;
+    match outcome {
+        Ok(Ok((stage_id, held))) => {
+            if let Err(error) = audit_chunk(state, context, &graph_for_audit, &stage_id, seq).await
+            {
+                return Response::err(req_id, error);
+            }
+            let ack = medulla_query_types::rdf_report::RdfStageAck {
+                stage_id,
+                chunks: held.chunks,
+                bytes: held.bytes,
+            };
+            match ResultPayload::of::<medulla_protocol_types::result_contract::graph::RdfStageChunk>(
+                ack,
+            ) {
+                Ok(payload) => Response::ok(req_id, payload),
+                Err(error) => Response::err(req_id, error),
+            }
+        }
+        Ok(Err(refusal)) => refuse(req_id, refusal),
+        Err(error) => task_failed(req_id, error),
+    }
+}
+
+/// Seal, verify and commit one stage (MEDULLA-FEDERATED-QUERY-R747.2): the graph content is
+/// built from the staged batches, checked against the graph's integrity policy, and its row
+/// delta persisted by one staged graph commit.
+pub async fn handle_rdf_stage_commit(
+    state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    context: &VerifiedRequestContext,
+    commit: StageCommitCall,
+) -> Response {
+    let root = match staging_root_for_writer(
+        state,
+        req_id,
+        context.agent_id().trim(),
+        &commit.graph,
+    )
+    .await
+    {
+        Ok(root) => root,
+        Err(response) => return response,
+    };
+    let replace = match commit.mode.as_str() {
+        "replace" => true,
+        "merge" => false,
+        other => {
+            return Response::err(
+                req_id,
+                format!(
+                    "INVALID_ARGUMENT: the write mode `{other}` is neither `replace` nor `merge`"
+                ),
+            )
+        }
+    };
+    let principal = context.principal_persistence_id();
+    let limits = RdfStageLimits::from_knobs();
+    let sealed = {
+        let (root, principal) = (root.clone(), principal.clone());
+        let (stage_id, graph, sha256) = (
+            commit.stage_id.clone(),
+            commit.graph.clone(),
+            commit.sha256.clone(),
+        );
+        let chunk_count = commit.chunk_count;
+        tokio::task::spawn_blocking(move || {
+            seal_stage(
+                &root,
+                &principal,
+                limits,
+                &stage_id,
+                (&graph, chunk_count, &sha256),
+            )
+        })
+        .await
+    };
+    let sealed = match sealed {
+        Ok(Ok(sealed)) => sealed,
+        Ok(Err(refusal)) => return refuse(req_id, refusal),
+        Err(error) => return task_failed(req_id, error),
+    };
+    let batch_id = format!(
+        "rdf-stage-{}",
+        hex::encode(Sha256::digest(format!("{principal}|{}", commit.stage_id)))
+    );
+    let result = commit_sealed(
+        state,
+        req_id,
+        context,
+        &sealed,
+        (batch_id.as_str(), replace),
+    )
+    .await;
+    let landed = result.is_ok();
+    let closed = {
+        let (root, principal, stage_id) = (root, principal, commit.stage_id.clone());
+        tokio::task::spawn_blocking(move || finish_stage(&root, &principal, &stage_id, landed))
+            .await
+    };
+    match closed {
+        Ok(Ok(_)) => {}
+        Ok(Err(refusal)) => return refuse(req_id, refusal),
+        Err(error) => return task_failed(req_id, error),
+    }
+    match result {
+        Ok(payload) => {
+            emit_commit_cdc(state, &commit).await;
+            Response::ok(req_id, payload)
+        }
+        Err(message) => Response::err(req_id, message),
+    }
+}
+
+/// One write-audit event for an accepted chunk (MEDULLA-FEDERATED-QUERY-R747.3): the chunk
+/// writes only staging, so it takes the write-audit chain of the graph and never the
+/// graph's mutation scope.
+#[cfg(all(feature = "security", feature = "redb"))]
+async fn audit_chunk(
+    state: &Arc<RwLock<ServerState>>,
+    context: &VerifiedRequestContext,
+    graph: &str,
+    stage_id: &str,
+    seq: u32,
+) -> Result<(), String> {
+    use medulla_persistence::AsRedb;
+    use medulla_store::redb_store::audit_machine::AuditEvent;
+    use medulla_store::redb_store::audit_status::AuditStatus;
+    let line = medulla_kernel::audit::audit_line(
+        &medulla_protocol_types::protocol::Method::RdfStageChunk {
+            stage_id: stage_id.to_string(),
+            seq,
+            media_type: String::new(),
+            body: Vec::new(),
+        },
+    );
+    let Some(line) = line else { return Ok(()) };
+    let digest = hex::encode(Sha256::digest(line.as_bytes()));
+    let event = medulla_store::redb_store::OperationAuditEvent {
+        tenant: context.tenant().to_string(),
+        principal: context.principal_persistence_id(),
+        op: "rdf_stage_chunk".to_string(),
+        surface: "write".to_string(),
+        request_id: format!("rdf-stage-chunk-{}", &digest[..32]),
+        params_sha256: digest,
+        status: AuditStatus::settled(AuditEvent::Succeed),
+        audit_class: "event".to_string(),
+        subject_iri: None,
+        policy_iri: None,
+        evidence: Default::default(),
+    };
+    let chain = medulla_store::redb_store::read_audit_chain_scope(
+        &event.tenant,
+        &medulla_kernel::persist::sanitize(graph),
+    );
+    let persistence = timed_read(state).await.persistence.clone();
+    let Some(redb) = persistence.as_ref().and_then(|backend| backend.as_redb()) else {
+        return Ok(());
+    };
+    redb.audit_append(&chain, event).await.map(|_| ())
+}
+
+#[cfg(not(all(feature = "security", feature = "redb")))]
+async fn audit_chunk(
+    _state: &Arc<RwLock<ServerState>>,
+    _context: &VerifiedRequestContext,
+    _graph: &str,
+    _stage_id: &str,
+    _seq: u32,
+) -> Result<(), String> {
+    Ok(())
+}
+
+/// The CDC event of a landed staged commit (MEDULLA-FEDERATED-QUERY-R747.3): the marker
+/// event every whole-graph write emits, once the commit has landed.
+#[cfg(feature = "streaming")]
+async fn emit_commit_cdc(state: &Arc<RwLock<ServerState>>, commit: &StageCommitCall) {
+    use medulla_server_cdc::cdc::CdcStateExt;
+    let (hub, core) = {
+        let current = timed_read(state).await;
+        (
+            current.cdc_hub().cloned(),
+            current
+                .registry
+                .get(&commit.graph)
+                .map(|entry| entry.core.clone()),
+        )
+    };
+    let (Some(hub), Some(core)) = (hub, core) else {
+        return;
+    };
+    let method = medulla_protocol_types::protocol::Method::RdfStageCommit {
+        stage_id: commit.stage_id.clone(),
+        graph: commit.graph.clone(),
+        mode: commit.mode.clone(),
+        chunk_count: commit.chunk_count,
+        sha256: commit.sha256.clone(),
+    };
+    medulla_server_cdc::cdc::emit_for_method(
+        &hub,
+        &core,
+        &commit.graph,
+        &method,
+        medulla_server_cdc::cdc::CdcPre::Skip,
+    );
+}
+
+#[cfg(not(feature = "streaming"))]
+async fn emit_commit_cdc(_state: &Arc<RwLock<ServerState>>, _commit: &StageCommitCall) {}
+
+/// Build the new content from a sealed stage, check it and persist its delta.
+async fn commit_sealed(
+    state: &Arc<RwLock<ServerState>>,
+    req_id: u64,
+    context: &VerifiedRequestContext,
+    sealed: &SealedStage,
+    how: (&str, bool),
+) -> Result<ResultPayload, String> {
+    let (batch_id, replace) = how;
+    let graph = sealed.graph.as_str();
+    let (base, persistence, clustered) = {
+        let current = timed_read(state).await;
+        let entry = current
+            .registry
+            .get(graph)
+            .ok_or_else(|| format!("GRAPH_NOT_FOUND: graph '{graph}' does not exist"))?;
+        (
+            entry.core.clone(),
+            current.persistence.clone(),
+            is_clustered(&current),
+        )
+    };
+    let max_triples =
+        usize::try_from(medulla_server_api::knob_config::knobs().rdf_commit_max_triples)
+            .unwrap_or(usize::MAX);
+    if sealed.triples as usize > max_triples {
+        return Err(format!(
+            "RDF_BODY_TOO_LARGE: a staged commit may hold {max_triples} triples (knob rdf_commit_max_triples)"
+        ));
+    }
+    let rows = {
+        let (base, batches, graph) = (base.clone(), sealed.batches.clone(), graph.to_string());
+        let max_bytes = medulla_server_api::knob_config::knobs().graph_staged_commit_max_bytes;
+        tokio::task::spawn_blocking(move || build_rows(&base, &batches, &graph, replace, max_bytes))
+            .await
+            .map_err(|error| error.to_string())??
+    };
+    let report = SparqlUpdateReport {
+        operations: 1,
+        inserted: sealed.triples,
+        updated_graphs: 1,
+        request_sha256: sealed.sha256.clone(),
+        batch_id: batch_id.to_string(),
+        ..SparqlUpdateReport::default()
+    };
+    let payload = ResultPayload::of::<
+        medulla_protocol_types::result_contract::graph::RdfStageCommit,
+    >(report)?;
+    commit_staged_graph_delta(StagedGraphCommitRequest {
+        persistence: persistence.as_ref(),
+        state,
+        origin: CommitOrigin {
+            request_id: req_id,
+            principal: Some(context.principal()),
+        },
+        graph,
+        tenant: Some(context.tenant()),
+        batch_id,
+        result: &payload,
+        segments: &rows,
+        replace,
+        clustered,
+        max_total_bytes: medulla_server_api::knob_config::knobs().graph_staged_commit_max_bytes,
+    })
+    .await?;
+    Ok(payload)
+}
+
+/// True in a deployment with a Raft group or a placement catalog.
+fn is_clustered(state: &ServerState) -> bool {
+    #[cfg(feature = "raft")]
+    {
+        state.raft.is_some() || state.multi_raft.is_some()
+    }
+    #[cfg(not(feature = "raft"))]
+    {
+        let _ = state;
+        false
+    }
+}
+
+/// The integrity-constraint check over the new content, then the rows it adds to what the
+/// graph holds: every row for a replace, the changed and new rows for a merge.
+fn build_rows(
+    base: &Arc<medulla_graph_core::graph::GraphCore>,
+    batches: &[PathBuf],
+    graph: &str,
+    replace: bool,
+    max_total_bytes: u64,
+) -> Result<StagedGraphSegments, String> {
+    check_content(base, batches, graph, replace)?;
+    let new_core = if replace {
+        medulla_graph_core::graph::GraphCore::new()
+    } else {
+        medulla_graph_core::graph::GraphCore::from_snapshot(base.snapshot(), base.version())?
+    };
+    let mut iris = medulla_rdf::mapping::IriStore::default();
+    for path in batches {
+        medulla_rdf::mapping::load_triples(&new_core, &mut iris, graph, read_batch(path)?)?;
+    }
+    let stored = (!replace).then(|| base.snapshot());
+    Ok(StagedGraphSegments::new(
+        stored.as_ref(),
+        &new_core.snapshot(),
+        max_total_bytes,
+    ))
+}
+
+/// Run the graph's integrity policy over the content the commit leaves: the stored triples
+/// plus the staged ones for a merge, the staged ones alone for a replace.
+fn check_content(
+    base: &Arc<medulla_graph_core::graph::GraphCore>,
+    batches: &[PathBuf],
+    graph: &str,
+    replace: bool,
+) -> Result<(), String> {
+    use medulla_rdf::guard::WriteGuard;
+    let mut additions = Vec::new();
+    for path in batches {
+        additions.extend(read_batch(path)?);
+    }
+    let mut stored = medulla_rdf::oxrdf::Graph::new();
+    if !replace {
+        for triple in &medulla_rdf::mapping::export_triples(base, graph)? {
+            stored.insert(triple);
+        }
+    }
+    medulla_server_api::icv_guard::CoreIcvGuard::single(base)
+        .check_graph(Some(graph), &stored, &additions, &[])
+        .map_err(|rejection| format!("update rejected by constraint guard: {rejection}"))
+}

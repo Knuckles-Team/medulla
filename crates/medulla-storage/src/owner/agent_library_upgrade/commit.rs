@@ -7,7 +7,7 @@ use super::{
 };
 use crate::owner::graph_shard::{
     ADMITTED_REQUESTS, AUDIT_REQUESTS, CURRENT_PLANS, EFFECT_RECEIPTS, GRAPH_CREATOR,
-    REPOSITORY_ENRICHMENT_BUDGETS, REPOSITORY_ENRICHMENT_PARKS,
+    OBSERVER_EVENTS, REPOSITORY_ENRICHMENT_BUDGETS, REPOSITORY_ENRICHMENT_PARKS,
     REPOSITORY_ENRICHMENT_POLICY_REVISIONS, REPOSITORY_ENRICHMENT_SUPERSESSIONS, RUN_CHECKPOINTS,
     WORK_ITEM_TRANSITIONS, WRITE_DAYS, XSHARD_DECISION_CERTIFICATE,
 };
@@ -199,6 +199,9 @@ fn open_graph_shard_tables(
         .map_err(|error| error.to_string())?;
     write
         .open_table(WORK_ITEM_TRANSITIONS)
+        .map_err(|error| error.to_string())?;
+    write
+        .open_table(OBSERVER_EVENTS)
         .map_err(|error| error.to_string())?;
     write
         .open_table(XSHARD_DECISION_CERTIFICATE)

@@ -660,6 +660,7 @@ fn classify_sql_catalog_terminal(
         K::DiscardAll => SqlCatalogTerminalClass::SessionReset,
         K::CopyIn(_) | K::CopyOut(_) => SqlCatalogTerminalClass::CopyIn,
         K::Read
+        | K::Explain
         | K::PropertyGraphDdlRequiresCatalogAdmission(_)
         | K::PropertyGraphPrivilegeRequiresCatalogAdmission(_)
         | K::GraphTableReadRequiresCatalogAdmission(_) => SqlCatalogTerminalClass::PropertyGraph,

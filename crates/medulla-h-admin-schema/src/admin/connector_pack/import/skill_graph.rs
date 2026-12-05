@@ -422,6 +422,7 @@ mod tests {
             offset,
             length: body.len() as u64,
             sha256: Digest256::from_bytes(Sha256::digest(body).into()),
+            chunks: Vec::new(),
         };
         bundle.entries.push(entry);
         bundle.manifest.entries.push(SkillGraphEntry {
@@ -506,6 +507,7 @@ mod tests {
             offset: at,
             length: skill.len() as u64,
             sha256: Digest256::from_bytes(Sha256::digest(skill).into()),
+            chunks: Vec::new(),
         };
         no_front.manifest.entries[0].sha256 = Sha256Hex::new(sha256_hex(skill)).unwrap();
         let report = run(&no_front);
@@ -535,6 +537,7 @@ mod tests {
                 offset,
                 length: body.len() as u64,
                 sha256: Digest256::from_bytes(Sha256::digest(body).into()),
+                chunks: Vec::new(),
             };
             entries.push(entry);
         };

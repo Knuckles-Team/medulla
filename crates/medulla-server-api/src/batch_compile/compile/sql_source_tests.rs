@@ -249,6 +249,7 @@ fn generic_opaque_compiler_keeps_original_applymutation_bytes() {
         method: Method::ApplyMutation {
             event_type: "sql_catalog_operation".into(),
             query: format!("sha256:{}", hex::encode(input_digest)),
+            idempotency_key: None,
         },
     };
     let expected = finish_batch(

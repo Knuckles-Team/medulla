@@ -16,7 +16,7 @@
 
 use std::collections::HashMap;
 
-use crate::icv::{check_write, WriteCheck};
+use crate::icv::{check_write, check_write_with_inferences, WriteCheck};
 use crate::validate::graph_from_turtle;
 use medulla_rdf::guard::{GuardRejection, WriteGuard};
 use medulla_rdf::oxrdf::{Graph, Triple};
@@ -52,6 +52,19 @@ impl IcvPolicy {
         removals: &[Triple],
     ) -> Result<WriteCheck, String> {
         check_write(&self.shapes, base, additions, removals)
+    }
+
+    /// [`IcvPolicy::check`] over the entailed post-state: `inferred` joins the projected graph
+    /// before it is validated, and the asserted `base` stays the pre-state
+    /// (MEDULLA-UNIFIED-DATA-PLANE-R796.1).
+    pub fn check_with_inferences(
+        &self,
+        base: &Graph,
+        additions: &[Triple],
+        removals: &[Triple],
+        inferred: &[Triple],
+    ) -> Result<WriteCheck, String> {
+        check_write_with_inferences(&self.shapes, base, additions, removals, inferred)
     }
 }
 
@@ -107,6 +120,21 @@ impl WriteGuard for IcvPolicyRegistry {
         additions: &[Triple],
         removals: &[Triple],
     ) -> Result<(), GuardRejection> {
+        self.check_graph_inferred(graph, base, additions, removals, &[])
+    }
+}
+
+impl IcvPolicyRegistry {
+    /// [`WriteGuard::check_graph`] over the entailed post-state: `inferred` is merged into
+    /// the post-state before it is validated (MEDULLA-UNIFIED-DATA-PLANE-R796.1).
+    pub fn check_graph_inferred(
+        &self,
+        graph: Option<&str>,
+        base: &Graph,
+        additions: &[Triple],
+        removals: &[Triple],
+        inferred: &[Triple],
+    ) -> Result<(), GuardRejection> {
         let Some(policy) = self.policy(graph) else {
             return Err(GuardRejection {
                 graph: graph.map(str::to_string),
@@ -119,7 +147,7 @@ impl WriteGuard for IcvPolicyRegistry {
         // rejection here too (CONCEPT:MEDULLA-KG.ontology.rdf-update-guard, no masking): an integrity policy this
         // engine cannot actually check must never be silently treated as satisfied.
         let check = policy
-            .check(base, additions, removals)
+            .check_with_inferences(base, additions, removals, inferred)
             .map_err(|error| GuardRejection {
                 graph: graph.map(str::to_string),
                 message: format!(

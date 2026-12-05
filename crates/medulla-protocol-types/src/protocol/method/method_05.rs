@@ -1,7 +1,7 @@
 macro_rules! __eg_method_chunk_5 {
     (@acc [$($variants:tt)*]) => {
-        __eg_method_chunk_6!(@acc [
-$($variants)*
+        __eg_method_step! {
+        next = __eg_method_chunk_6, mirror = MethodSchemaChunk5, acc = [$($variants)*], own = [
 
 
     /// Native visualization render surface (D-VZ-1 lanes V4 "engine integration" /
@@ -653,7 +653,7 @@ $($variants)*
     /// stays in the authenticated host; the server rechecks this receipt.
     #[cfg(feature = "federation")]
     ForeignReadOpen {
-        request: medulla_catalog_types::foreign_read::ForeignReadOpenRequest,
+        request: Box<medulla_catalog_types::foreign_read::ForeignReadOpenRequest>,
     },
 
     /// Append one bounded page to a previously opened foreign read.
@@ -909,7 +909,7 @@ $($variants)*
     ProjectionRead {
         request: Box<medulla_types::projection_read::ProjectionReadRequest>,
     },
-        ]);
+        ] }
     };
 }
 

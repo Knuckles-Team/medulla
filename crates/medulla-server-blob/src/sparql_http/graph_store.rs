@@ -14,6 +14,7 @@ use medulla_server_api::api::dispatch_support::SPARQL_HTTP_UPDATE_EVENT;
 /// W3C SPARQL 1.1 Graph Store HTTP Protocol: route reads and signed writes for one graph.
 pub(super) async fn handle_graph_store(
     state: &Arc<tokio::sync::RwLock<ServerState>>,
+    bearer: &Option<medulla_server_auth::auth::BearerCredential>,
     req: &HttpMessage,
     path: &str,
     query_string: &str,
@@ -30,7 +31,7 @@ pub(super) async fn handle_graph_store(
     };
 
     match req.method.as_str() {
-        "GET" | "HEAD" => graph_read(state, req, &params, graph).await,
+        "GET" | "HEAD" => graph_read(state, bearer.as_ref(), req, &params, graph).await,
         "PUT" | "POST" => graph_write(state, req, graph).await,
         "DELETE" => graph_delete(state, req, graph).await,
         _ => (
@@ -43,18 +44,29 @@ pub(super) async fn handle_graph_store(
 
 async fn graph_read(
     state: &Arc<tokio::sync::RwLock<ServerState>>,
+    bearer: Option<&medulla_server_auth::auth::BearerCredential>,
     req: &HttpMessage,
     params: &HashMap<String, String>,
     graph: String,
 ) -> (&'static str, &'static str, String) {
-    // Unlike writes below, this leg has no verified request-carrier mechanism yet.
-    if medulla_server_api::carrier::unauthenticated_carrier_denied(None) {
+    // A graph read has no per-request envelope to verify (the writes below carry a signed
+    // one), so it authenticates like the SPARQL query leg: a configured bearer credential
+    // mints the fixed `kg:read` service carrier through the one shared helper, and a missing
+    // or invalid credential denies (fail closed). MEDULLA-FEDERATED-QUERY-R740.2.
+    let server = state.read().await.context.clone();
+    let carrier = medulla_server_auth::auth::mint_fixed_service_carrier(
+        &server,
+        bearer.is_some_and(|credential| credential.verify(req.header("authorization"))),
+        "graph-store-http-client",
+        &["kg:read"],
+    );
+    if medulla_server_api::carrier::unauthenticated_carrier_denied(carrier.as_ref()) {
         medulla_kernel::metrics::process().access_denied();
         return (
             "403 Forbidden",
             "text/plain",
-            "ACCESS_DENIED: Graph Store HTTP GET/HEAD has no verified \
-             request-carrier mechanism yet"
+            "ACCESS_DENIED: Graph Store HTTP GET/HEAD requires a valid \
+             Authorization: Bearer <token> (static secret or JWT) credential"
                 .to_string(),
         );
     }
@@ -106,6 +118,14 @@ async fn graph_write(
     } else {
         RdfWriteMode::Merge
     };
+    // An inline body over its bound refuses before it is parsed (MEDULLA-FEDERATED-QUERY-R747.4).
+    if let Err(message) = medulla_server_api::rdf_body_bound::check_inline_body(
+        "graph-store write",
+        req.body.len(),
+        medulla_server_api::rdf_body_bound::STAGE_ALTERNATIVE,
+    ) {
+        return ("413 Content Too Large", "text/plain", message);
+    }
     let query = match rdf_graph_write_update(req.header("content-type"), &req.text(), &graph, mode)
     {
         Ok(query) => query,
@@ -115,6 +135,7 @@ async fn graph_write(
     let method = medulla_protocol_types::protocol::Method::ApplyMutation {
         event_type: SPARQL_HTTP_UPDATE_EVENT.to_string(),
         query,
+        idempotency_key: None,
     };
     let request = match signed_request(req, graph, method) {
         Ok(request) => request,
@@ -139,6 +160,7 @@ async fn graph_delete(
     let method = medulla_protocol_types::protocol::Method::ApplyMutation {
         event_type: SPARQL_HTTP_UPDATE_EVENT.to_string(),
         query: "CLEAR DEFAULT".to_string(),
+        idempotency_key: None,
     };
     let request = match signed_request(req, graph, method) {
         Ok(request) => request,
@@ -169,12 +191,17 @@ pub(super) fn gsp_target(path: &str, params: &HashMap<String, String>) -> Option
     if name.is_empty() {
         return None;
     }
-    Some(percent_decode(name))
+    // A path segment is not a form field: a literal `+` stays a `+` (it is `%20` that is a space).
+    Some(percent_decode(&name.replace('+', "%2B")))
 }
 
 pub(super) fn gsp_default_graph() -> String {
     std::env::var(DEFAULT_GRAPH_ENV).unwrap_or_else(|_| "__commons__".to_string())
 }
+
+/// Longest graph name, in bytes, a served graph write or read may address
+/// (MEDULLA-FEDERATED-QUERY-R740.5).
+pub const GRAPH_NAME_MAX_BYTES: usize = 2048;
 
 /// Most triples one graph write may hold (MEDULLA-FEDERATED-QUERY-R740.1).
 pub const RDF_BODY_MAX_TRIPLES: usize = 1_000_000;
@@ -197,6 +224,13 @@ pub enum RdfBodyRefusal {
     DatasetGraphMismatch,
     /// The body holds more than [`RDF_BODY_MAX_TRIPLES`] triples.
     BodyTooLarge,
+    /// The `graph` field of a served graph write is empty, longer than
+    /// [`GRAPH_NAME_MAX_BYTES`] or holds a control character
+    /// (MEDULLA-FEDERATED-QUERY-R740.5).
+    GraphInvalid {
+        /// What is wrong with the name.
+        detail: String,
+    },
 }
 
 impl RdfBodyRefusal {
@@ -208,6 +242,7 @@ impl RdfBodyRefusal {
             Self::ParseFailed { .. } => Code::RdfParseFailed,
             Self::DatasetGraphMismatch => Code::RdfDatasetGraphMismatch,
             Self::BodyTooLarge => Code::RdfBodyTooLarge,
+            Self::GraphInvalid { .. } => return "INVALID_ARGUMENT",
         }
         .as_str()
     }
@@ -219,6 +254,7 @@ impl RdfBodyRefusal {
             Self::ParseFailed { .. } => "400 Bad Request",
             Self::DatasetGraphMismatch => "422 Unprocessable Entity",
             Self::BodyTooLarge => "413 Content Too Large",
+            Self::GraphInvalid { .. } => "400 Bad Request",
         }
     }
 
@@ -235,6 +271,7 @@ impl RdfBodyRefusal {
             Self::BodyTooLarge => {
                 format!("the body holds more than {RDF_BODY_MAX_TRIPLES} triples")
             }
+            Self::GraphInvalid { detail } => detail.clone(),
         };
         format!("{}: {detail}", self.code())
     }
@@ -323,6 +360,8 @@ pub enum RdfWriteMode {
     Replace,
     /// Insert the body next to what the graph holds (HTTP `POST`).
     Merge,
+    /// Clear the graph and take no body (HTTP `DELETE`; MEDULLA-FEDERATED-QUERY-R740.5).
+    Delete,
 }
 
 /// The update text of one graph write: the one function behind both the graph-store route
@@ -339,13 +378,48 @@ pub fn rdf_graph_write_update(
     Ok(match mode {
         RdfWriteMode::Replace => format!("CLEAR DEFAULT; INSERT DATA {{\n{ntriples}}}"),
         RdfWriteMode::Merge => format!("INSERT DATA {{\n{ntriples}}}"),
+        RdfWriteMode::Delete => "CLEAR DEFAULT".to_string(),
     })
 }
 
-/// The update text of one `RDF_GRAPH_WRITE_EVENT`: its `query` is one JSON object
-/// `{media_type, mode, body}` with `mode` `replace` or `merge`. An envelope that is not that
-/// object refuses `RDF_PARSE_FAILED`.
-pub fn rdf_graph_write_event_update(query: &str, graph: &str) -> Result<String, RdfBodyRefusal> {
+/// A graph name a served graph write or read may address: non-empty, at most
+/// [`GRAPH_NAME_MAX_BYTES`] bytes, no control character. The name is kept byte for byte, so a
+/// `#` and percent-encoded bytes belong to it (MEDULLA-FEDERATED-QUERY-R740.5).
+pub fn validate_graph_name(graph: &str) -> Result<(), RdfBodyRefusal> {
+    let detail = if graph.is_empty() {
+        "the graph name is empty"
+    } else if graph.len() > GRAPH_NAME_MAX_BYTES {
+        "the graph name is longer than 2048 bytes"
+    } else if graph.chars().any(char::is_control) {
+        "the graph name holds a control character"
+    } else {
+        return Ok(());
+    };
+    Err(RdfBodyRefusal::GraphInvalid {
+        detail: detail.to_string(),
+    })
+}
+
+/// One `RDF_GRAPH_WRITE_EVENT` resolved: the graph it targets, what it does there and the
+/// update text that commits it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RdfGraphWrite {
+    /// The target graph: the envelope's `graph`, else the request graph.
+    pub graph: String,
+    /// `replace`, `merge` or `delete`.
+    pub mode: RdfWriteMode,
+    /// The SPARQL update text that commits the write.
+    pub update: String,
+}
+
+/// Resolve one `RDF_GRAPH_WRITE_EVENT`: its `query` is one JSON object
+/// `{media_type, mode, body, graph?}` with `mode` `replace`, `merge` or `delete`
+/// (MEDULLA-FEDERATED-QUERY-R740.3, R740.5). An envelope that is not that object refuses
+/// `RDF_PARSE_FAILED`; a `delete` needs neither `media_type` nor `body`.
+pub fn rdf_graph_write_event(
+    query: &str,
+    request_graph: &str,
+) -> Result<RdfGraphWrite, RdfBodyRefusal> {
     let envelope: serde_json::Value = serde_json::from_str(query)
         .map_err(|error| parse_failed(format!("the write envelope is not JSON: {error}")))?;
     let field = |name: &str| {
@@ -354,16 +428,42 @@ pub fn rdf_graph_write_event_update(query: &str, graph: &str) -> Result<String, 
             .and_then(serde_json::Value::as_str)
             .ok_or_else(|| parse_failed(format!("the write envelope has no string `{name}`")))
     };
+    let graph = match envelope.get("graph") {
+        None | Some(serde_json::Value::Null) => request_graph.to_string(),
+        Some(serde_json::Value::String(graph)) => {
+            validate_graph_name(graph)?;
+            graph.clone()
+        }
+        Some(_) => {
+            return Err(parse_failed(
+                "the write envelope `graph` is not a string".into(),
+            ))
+        }
+    };
     let mode = match field("mode")? {
         "replace" => RdfWriteMode::Replace,
         "merge" => RdfWriteMode::Merge,
+        "delete" => RdfWriteMode::Delete,
         other => {
             return Err(parse_failed(format!(
-                "the write mode `{other}` is neither `replace` nor `merge`"
+                "the write mode `{other}` is none of `replace`, `merge` and `delete`"
             )))
         }
     };
-    rdf_graph_write_update(field("media_type")?, field("body")?, graph, mode)
+    let update = match mode {
+        RdfWriteMode::Delete => "CLEAR DEFAULT".to_string(),
+        _ => rdf_graph_write_update(field("media_type")?, field("body")?, &graph, mode)?,
+    };
+    Ok(RdfGraphWrite {
+        graph,
+        mode,
+        update,
+    })
+}
+
+/// The update text of one `RDF_GRAPH_WRITE_EVENT` against `graph`; see [`rdf_graph_write_event`].
+pub fn rdf_graph_write_event_update(query: &str, graph: &str) -> Result<String, RdfBodyRefusal> {
+    rdf_graph_write_event(query, graph).map(|write| write.update)
 }
 
 pub(super) fn export_graph(

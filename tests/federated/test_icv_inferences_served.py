@@ -1,0 +1,94 @@
+"""MEDULLA-UNIFIED-DATA-PLANE-R796.2 served proof: an inferred type holds at commit.
+
+The graph holds `:Dog rdfs:subClassOf :Animal`. A shape requires every object of
+`:owns` to be an `:Animal`. The write `:a :owns :rex . :rex a :Dog` refuses while the
+policy does not ask for inferences and commits once it does.
+"""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from medulla.client import EngineResponseError
+
+EX = "http://example.test/"
+SHAPES = f"""
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix ex: <{EX}> .
+ex:OwnerShape a sh:NodeShape ;
+    sh:targetSubjectsOf ex:owns ;
+    sh:property [ sh:path ex:owns ; sh:class ex:Animal ] .
+"""
+TBOX = f"<{EX}Dog> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <{EX}Animal> ."
+WRITE = f"<{EX}a> <{EX}owns> <{EX}rex> .\n<{EX}rex> a <{EX}Dog> ."
+
+
+@pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R796")
+@pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R796.2")
+def test_a_shape_needing_an_inferred_type_is_enforced_at_commit(clean_graph) -> None:
+    """Verifies MEDULLA-UNIFIED-DATA-PLANE-R796.2: commit with the flag, refusal
+    without."""
+    rdf = clean_graph.rdf
+    assert rdf.icv_configure(SHAPES)
+    rdf.add_triples(ntriples=TBOX)
+
+    with pytest.raises(EngineResponseError, match="integrity"):
+        rdf.add_triples(ntriples=WRITE)
+
+    assert rdf.icv_configure(SHAPES, inferences=True)
+    rdf.add_triples(ntriples=WRITE)
+    assert f"<{EX}rex>" in rdf.get_rdf()
+
+
+def _status_after(client, derived_id: str, expected: str, *, seconds: float = 60.0):
+    """Read the materialization status until it names ``expected`` (a bounded wait on
+    an observable state; the projection applies committed writes in the background)."""
+    deadline = time.monotonic() + seconds
+    status = client.query.materialization_status(derived_id)
+    while status["status"] != expected and time.monotonic() < deadline:
+        time.sleep(0.2)
+        status = client.query.materialization_status(derived_id)
+    return status
+
+
+@pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R796")
+@pytest.mark.spec("MEDULLA-UNIFIED-DATA-PLANE-R796.1")
+def test_stale_entailments_are_not_used_by_the_served_write_path(clean_graph) -> None:
+    """Verifies MEDULLA-UNIFIED-DATA-PLANE-R796.1: the write path reads the
+    materialization status itself. Once a schema revision marks the entailments
+    ``Stale`` the same write that committed while they were ``Fresh`` is refused
+    and says so; rebuilding them lets it commit."""
+    client = clean_graph
+    rdf = client.rdf
+    entailments = "entailments:graph-schema-r1"
+    client.nodes.add(
+        entailments,
+        {
+            "type": "EntailmentSet",
+            "invalidation_deps": ["a", "b", "c"],
+            "generating_activity": "graph-schema:r1",
+        },
+    )
+    assert _status_after(client, entailments, "Fresh")["status"] == "Fresh"
+    assert rdf.icv_configure(SHAPES, inferences=True)
+    rdf.add_triples(ntriples=TBOX)
+
+    rdf.import_ontology(
+        "entailment-source",
+        "http://ex/ontology",
+        "2",
+        "@prefix owl: <http://www.w3.org/2002/07/owl#> . "
+        "<http://ex/Parent> a owl:Class .",
+    )
+    stale = _status_after(client, entailments, "Stale")
+    assert stale["status"] == "Stale", stale
+
+    with pytest.raises(EngineResponseError, match="entailments stale"):
+        rdf.add_triples(ntriples=WRITE)
+
+    client.query.recompute_materialization(entailments, stale["source_graph_version"])
+    assert _status_after(client, entailments, "Fresh")["status"] == "Fresh"
+    rdf.add_triples(ntriples=WRITE)
+    assert f"<{EX}rex>" in rdf.get_rdf()

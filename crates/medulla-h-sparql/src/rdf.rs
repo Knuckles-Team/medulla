@@ -21,6 +21,8 @@
 
 #[cfg(feature = "rdf")]
 mod catalog_guard;
+#[cfg(feature = "sparql")]
+mod dataset;
 mod dispatch;
 #[cfg(feature = "obda")]
 mod obda;
@@ -44,7 +46,7 @@ mod ontology_hash;
 mod typed_triples;
 
 #[cfg(feature = "rdf")]
-pub use catalog_guard::carries_catalog_asset;
+pub use catalog_guard::{carries_catalog_asset, guard_graph_write};
 pub use dispatch::try_handle;
 #[cfg(feature = "owl")]
 pub use reasoning::try_handle_distributed;

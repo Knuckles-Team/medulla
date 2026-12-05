@@ -186,7 +186,6 @@ pub fn is_recurring(pattern: &FailurePattern, params: &ClusterParams) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Instant;
 
     fn record(id: usize, class: &str, tool: &str, at_ms: u64) -> FailureRecord {
         FailureRecord {
@@ -258,18 +257,12 @@ mod tests {
         );
 
         // Fixtures of 10, 1000 and 100000 items cluster into three patterns
-        // whose counts sum to the input, and the whole pass stays fast.
+        // whose counts sum to the input; the latency bound lives in `benches/failure_cluster.rs`.
         for n in [10_usize, 1_000, 100_000] {
             let records = fixture(n);
-            let started = Instant::now();
             let patterns = cluster(&records, &PARAMS);
-            let elapsed = started.elapsed();
             assert_eq!(patterns.len(), 3, "n = {n}");
             assert_eq!(patterns.iter().map(|p| p.count).sum::<u64>(), n as u64);
-            assert!(
-                elapsed.as_secs_f64() < 5.0,
-                "clustering {n} items took {elapsed:?}"
-            );
             let again = cluster(&records, &PARAMS);
             assert_eq!(patterns, again, "clustering is deterministic");
         }

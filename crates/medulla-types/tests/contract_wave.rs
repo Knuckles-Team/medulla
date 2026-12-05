@@ -352,7 +352,7 @@ fn the_pack_digest_layout_depends_on_every_rule_it_states() {
         "a pack digest must bind the exact served catalog digest"
     );
     index = pack::index();
-    index.entries = medulla_types_contract::contract::BoundedVec::new(Vec::new()).expect("empty fits");
+    index.pages = Vec::new();
     assert_ne!(
         original,
         pack_digests::pack_digest(&index).expect("digests"),

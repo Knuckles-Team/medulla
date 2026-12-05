@@ -77,6 +77,7 @@ pub fn sql_is_write(query: &str) -> bool {
     !matches!(
         medulla_sql_lang::sql::classify::classify(query),
         Ok(StatementKind::Read)
+            | Ok(StatementKind::Explain)
             // SQL:2023 `GRAPH_TABLE` is a read over base relations. It is a
             // separate classification only because it needs an authoritative
             // catalog resolution before it can lower; the ACCESS LEVEL it needs

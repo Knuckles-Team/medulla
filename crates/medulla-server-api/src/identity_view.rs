@@ -38,7 +38,7 @@ pub fn identity_actor(context: &VerifiedRequestContext) -> IdentityActor {
     }
 }
 
-type Views = RwLock<HashMap<PathBuf, Arc<IdentityStore>>>;
+type Views = RwLock<HashMap<PathBuf, (u64, Arc<IdentityStore>)>>;
 
 fn views() -> &'static Views {
     static VIEWS: OnceLock<Views> = OnceLock::new();
@@ -51,19 +51,40 @@ pub fn publish(persist_dir: Option<&str>, store: &IdentityStore) {
         return;
     };
     if let Ok(mut views) = views().write() {
-        views.insert(PathBuf::from(dir), Arc::new(store.clone()));
+        // The generation moves with every publish, which follows every identity write.
+        let generation = GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        views.insert(PathBuf::from(dir), (generation, Arc::new(store.clone())));
     }
+}
+
+/// Source of the identity-store generations: one process-wide counter, so a generation
+/// is never reused for another store or after a republish.
+static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The generation of the identity store last published for `persist_dir`: it advances on
+/// every write of that store, and is 0 while none is published. A cached read projection
+/// is keyed on it, so an identity write invalidates the identity relations it holds.
+pub fn published_generation(persist_dir: &Path) -> u64 {
+    views()
+        .read()
+        .ok()
+        .and_then(|views| views.get(persist_dir).map(|(generation, _)| *generation))
+        .unwrap_or(0)
 }
 
 /// The last published store of the engine at `persist_dir`.
 pub fn published(persist_dir: &Path) -> Option<Arc<IdentityStore>> {
-    views().read().ok()?.get(persist_dir).cloned()
+    views()
+        .read()
+        .ok()?
+        .get(persist_dir)
+        .map(|(_, store)| Arc::clone(store))
 }
 
 /// True when any published engine identity store manages `principal_id`.
 pub fn any_manages(principal_id: &str) -> bool {
     views()
         .read()
-        .map(|views| views.values().any(|store| store.manages(principal_id)))
+        .map(|views| views.values().any(|(_, store)| store.manages(principal_id)))
         .unwrap_or(false)
 }

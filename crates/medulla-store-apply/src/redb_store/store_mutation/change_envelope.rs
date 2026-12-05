@@ -62,6 +62,7 @@ pub fn commit_change_envelope_with_budget(
                 change: Some(envelope),
                 source_budget,
                 authoritative_state_msgpack: None,
+                staged_segments: None,
                 committed_at_ms,
                 // No authoritative state, so audited is inert here.
                 audited: true,
@@ -517,6 +518,7 @@ fn finish_change_envelope_rows(
                 change: Some(input.envelope),
                 source_budget: None,
                 authoritative_state_msgpack: None,
+                staged_segments: None,
                 committed_at_ms: input.committed_at_ms,
                 audited: true,
                 crashpoint: None,

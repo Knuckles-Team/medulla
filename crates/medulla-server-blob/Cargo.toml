@@ -49,13 +49,14 @@ medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-federation = { path = "../medulla-federation" }
 
 object_store = { version = "0.14.2", optional = true, features = ["aws-base", "ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"], optional = true }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
 alignment = ["blob", "dep:medulla-modality", "dep:medulla-alignment", "medulla-server-api/alignment"]
 blob = ["redb", "medulla-server-api/blob", "medulla-protocol-types/blob", "medulla-types/blob"]
-blob-s3 = ["blob", "medulla-server-api/blob-s3", "dep:object_store"]
+blob-s3 = ["blob", "medulla-server-api/blob-s3", "dep:object_store", "dep:rustls"]
 kv = ["redb", "medulla-server-api/kv", "medulla-kernel/kv", "medulla-kernel/security", "medulla-protocol-types/kv", "medulla-types/kv"]
 nl-query = ["dep:medulla-plan", "medulla-server-api/nl-query", "medulla-plan?/nl-query", "redb"]
 rdf-xml = ["dep:medulla-rdf", "medulla-server-api/rdf-xml", "medulla-rdf?/rdf-xml"]
@@ -84,3 +85,9 @@ medulla-federation = { path = "../medulla-federation", features = ["test-support
 medulla-server = { path = "../medulla-server", features = ["alignment", "blob", "blob-s3", "full", "kv", "nl-query", "rdf-xml", "redb", "security", "shacl", "sparql-http", "test-support"] }
 medulla-server-api = { path = "../medulla-server-api", features = ["test-support", "request-policy-fixture"] }
 tempfile = "3"
+
+# MEDULLA-DURABLE-KERNEL-R102.5: the served key-value latency budgets, enforced in the release profile.
+[[bench]]
+name = "kv_hot_path"
+harness = false
+required-features = ["kv"]

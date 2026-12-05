@@ -90,8 +90,16 @@ pub async fn try_handle(
         return Ok(response);
     }
     #[cfg(any(feature = "shacl", feature = "shex"))]
-    if let Some(response) =
-        try_handle_validation(req_id, graph_name, read_authority, &core, &method).await
+    if let Some(response) = try_handle_validation(
+        #[cfg(feature = "shacl")]
+        state,
+        req_id,
+        graph_name,
+        read_authority,
+        &core,
+        &method,
+    )
+    .await
     {
         return Ok(response);
     }
@@ -107,37 +115,87 @@ async fn try_handle_rdf(
     method: &Method,
 ) -> Option<Response> {
     match method {
-        Method::AddTriples { turtle, ntriples } => Some(
-            super::triples::handle_add_triples(
-                req_id,
-                graph_name,
-                core,
-                read_authority,
-                turtle.clone(),
-                ntriples.clone(),
+        Method::AddTriples {
+            turtle,
+            ntriples,
+            nquads,
+            trig,
+        } => {
+            #[cfg(feature = "shacl")]
+            let entailments =
+                match medulla_server_api::icv_guard::resolve_entailments(state, core, graph_name)
+                    .await
+                {
+                    Ok(entailments) => entailments,
+                    Err(error) => return Some(Response::err(req_id, error)),
+                };
+            Some(
+                super::triples::handle_add_triples(
+                    req_id,
+                    graph_name,
+                    core,
+                    read_authority,
+                    &super::triples::AddTriplesBodies {
+                        turtle,
+                        ntriples,
+                        nquads,
+                        trig,
+                    },
+                    #[cfg(feature = "shacl")]
+                    entailments,
+                )
+                .await,
             )
-            .await,
-        ),
+        }
         Method::GetRdf => {
             let authority =
                 read_authority.expect("GetRdf must carry the universal served-read authority");
             let projected = authority.project_core(core);
             Some(super::triples::handle_get_rdf(req_id, graph_name, &projected).await)
         }
-        Method::RemoveTriples { turtle, ntriples } => Some(
-            super::triples::handle_remove_triples(
-                #[cfg(feature = "shacl")]
-                state,
-                req_id,
-                graph_name,
-                core,
-                turtle.clone(),
-                ntriples.clone(),
+        Method::RemoveTriples { turtle, ntriples } => {
+            #[cfg(feature = "shacl")]
+            let entailments =
+                match medulla_server_api::icv_guard::resolve_entailments(state, core, graph_name)
+                    .await
+                {
+                    Ok(entailments) => entailments,
+                    Err(error) => return Some(Response::err(req_id, error)),
+                };
+            Some(
+                super::triples::handle_remove_triples(
+                    #[cfg(feature = "shacl")]
+                    state,
+                    req_id,
+                    graph_name,
+                    core,
+                    turtle.clone(),
+                    ntriples.clone(),
+                    #[cfg(feature = "shacl")]
+                    entailments,
+                )
+                .await,
             )
-            .await,
-        ),
+        }
         Method::DropNamedGraph => {
-            Some(super::triples::handle_drop_named_graph(req_id, graph_name, core).await)
+            #[cfg(feature = "shacl")]
+            let entailments =
+                match medulla_server_api::icv_guard::resolve_entailments(state, core, graph_name)
+                    .await
+                {
+                    Ok(entailments) => entailments,
+                    Err(error) => return Some(Response::err(req_id, error)),
+                };
+            Some(
+                super::triples::handle_drop_named_graph(
+                    req_id,
+                    graph_name,
+                    core,
+                    #[cfg(feature = "shacl")]
+                    entailments,
+                )
+                .await,
+            )
         }
         _ => None,
     }
@@ -162,6 +220,8 @@ async fn try_handle_sparql(
             requires_packs,
             latency_class,
             graph_media_type,
+            default_graph_uris,
+            named_graph_uris,
         } => {
             // MEDULLA-FEDERATED-QUERY-R731: an analytical query is submitted as a durable job
             // before it reaches this handler; one that arrives here is never run unbounded.
@@ -204,6 +264,26 @@ async fn try_handle_sparql(
                 }
                 Ok(None) => {}
             }
+            // MEDULLA-FEDERATED-QUERY-R746.2: the graphs the request names are checked against
+            // the caller's access and read at one registry state, or the query is refused.
+            #[cfg(feature = "security")]
+            let dataset_caller: &str = caller;
+            #[cfg(not(feature = "security"))]
+            let dataset_caller: &str = "";
+            let dataset = match super::dataset::resolve_dataset(
+                state,
+                dataset_caller,
+                &super::dataset::DatasetUris {
+                    default: default_graph_uris,
+                    named: named_graph_uris,
+                },
+                query,
+            )
+            .await
+            {
+                Ok(dataset) => dataset,
+                Err(error) => return Some(Response::err(req_id, error)),
+            };
             Some(
                 match visible_pack_graphs(state, graph_name, read_authority).await {
                     Err(error) => Response::err(req_id, error),
@@ -277,6 +357,7 @@ async fn try_handle_sparql(
                                 )
                                 .unwrap_or(usize::MAX),
                                 graph_media_type,
+                                dataset,
                             },
                             gate,
                             #[cfg(feature = "security")]
@@ -529,6 +610,7 @@ async fn try_handle_rules(
 
 #[cfg(any(feature = "shacl", feature = "shex"))]
 async fn try_handle_validation(
+    #[cfg(feature = "shacl")] state: &Arc<RwLock<ServerState>>,
     req_id: u64,
     graph_name: &str,
     read_authority: Option<&GraphReadAuthority>,
@@ -541,13 +623,45 @@ async fn try_handle_validation(
             shapes,
             data_graph,
             data_triples,
+            data_graph_name,
+            shapes_graph_name,
         } => {
             let authority = read_authority
                 .expect("ShaclValidate must carry the universal served-read authority");
+            if let Err(error) = super::validation::check_sources(
+                shapes.as_deref(),
+                shapes_graph_name.as_deref(),
+                &super::validation::ShaclSourceFlags {
+                    turtle: !data_graph.trim().is_empty(),
+                    triples: data_triples.is_some(),
+                    stored: data_graph_name.is_some(),
+                },
+            ) {
+                return Some(Response::err(req_id, error));
+            }
+            let data_stored = match data_graph_name {
+                Some(name) => {
+                    match super::validation::resolve_stored_graph(state, authority, name).await {
+                        Ok(stored) => Some(stored),
+                        Err(error) => return Some(Response::err(req_id, error)),
+                    }
+                }
+                None => None,
+            };
+            let shapes_stored = match shapes_graph_name {
+                Some(name) => {
+                    match super::validation::resolve_stored_graph(state, authority, name).await {
+                        Ok(stored) => Some(stored),
+                        Err(error) => return Some(Response::err(req_id, error)),
+                    }
+                }
+                None => None,
+            };
             let projected = authority.project_core(core);
             let data = super::validation::ShaclData {
                 turtle: data_graph,
                 triples: data_triples.as_deref(),
+                stored: data_stored.as_ref(),
             };
             Some(
                 super::validation::handle_shacl_validate(
@@ -555,6 +669,7 @@ async fn try_handle_validation(
                     graph_name,
                     &projected,
                     shapes.clone(),
+                    shapes_stored.as_ref(),
                     data,
                 )
                 .await,
@@ -596,6 +711,19 @@ async fn try_handle_validation(
             )
             .await,
         ),
+        #[cfg(feature = "shacl")]
+        Method::IcvViolations { limit } => {
+            let limit = usize::try_from(*limit).unwrap_or(usize::MAX);
+            let view = medulla_query_types::rdf_report::IcvViolationsView {
+                violations: medulla_server_api::icv_guard::icv_violations(core, limit),
+            };
+            Some(Response::ok(
+                req_id,
+                medulla_protocol_types::protocol::ResultPayload::of::<
+                    medulla_protocol_types::result_contract::reasoning::IcvViolations,
+                >(view),
+            ))
+        }
         #[cfg(feature = "shacl")]
         Method::GraphSchemaClasses {
             kind,

@@ -164,3 +164,93 @@ def test_update_receipt_reads_back(clean_graph):
         clean_graph, "INSERT DATA { <http://ex/c> <http://ex/p> <http://ex/d> }"
     )
     assert other["request_sha256"] != report["request_sha256"]
+
+
+def _guarded_swap(new_value: str) -> str:
+    """A release pointer swap guarded on the prior state (``"v1"``)."""
+    return (
+        "DELETE { <http://ex/release> <http://ex/current> ?v } "
+        f'INSERT {{ <http://ex/release> <http://ex/current> "{new_value}" }} '
+        'WHERE { <http://ex/release> <http://ex/current> "v1" }'
+    )
+
+
+def _release_values(client) -> set[str]:
+    rows = solution_values(
+        client.rdf.sparql(
+            "SELECT ?v WHERE { <http://ex/release> <http://ex/current> ?v }"
+        )
+    )
+    return {row["v"] for row in rows}
+
+
+# spec: MEDULLA-FEDERATED-QUERY-R749.2
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R749")
+@pytest.mark.spec("MEDULLA-FEDERATED-QUERY-R749.2")
+def test_two_guarded_updates_on_one_prior_state_cannot_both_commit(clean_graph):
+    """Two guarded swaps of one release pointer, released together at a barrier,
+    commit exactly once: the loser is refused ``SPARQL_UPDATE_BASE_STALE`` when both
+    were planned on the prior state, or finds its guard false and changes nothing
+    when it planned after the winner. Never two winners, never none; a retry of the
+    loser changes nothing."""
+    import os
+    import threading
+
+    from conftest import request_context
+
+    from medulla.client import SyncMedullaClient
+
+    def attempt(value: str, barrier: threading.Barrier, outcomes: dict) -> None:
+        client = SyncMedullaClient.connect(
+            socket_path=os.environ["GRAPH_SERVICE_SOCKET"],
+            verified_context=request_context(),
+        )
+        try:
+            barrier.wait(timeout=30)
+            try:
+                outcomes[value] = _update(client, _guarded_swap(value))
+            except Exception as error:  # the refusal is the outcome under test
+                outcomes[value] = error
+        finally:
+            client.close()
+
+    stale_refusals = 0
+    for _round in range(50):
+        clean_graph.graph.clear()
+        _update(
+            clean_graph,
+            'INSERT DATA { <http://ex/release> <http://ex/current> "v1" }',
+        )
+        barrier = threading.Barrier(2)
+        outcomes: dict[str, object] = {}
+        threads = [
+            threading.Thread(target=attempt, args=(value, barrier, outcomes))
+            for value in ("v2", "v3")
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=60)
+        assert set(outcomes) == {"v2", "v3"}, outcomes
+
+        winners = [
+            value
+            for value, outcome in outcomes.items()
+            if isinstance(outcome, dict) and outcome["inserted"] == 1
+        ]
+        assert len(winners) == 1, outcomes
+        loser = "v3" if winners[0] == "v2" else "v2"
+        refused = outcomes[loser]
+        if isinstance(refused, dict):
+            # Planned after the winner committed: the guard was false.
+            assert refused["inserted"] == 0 and refused["deleted"] == 0, refused
+        else:
+            assert "SPARQL_UPDATE_BASE_STALE" in str(refused), refused
+            stale_refusals += 1
+        assert _release_values(clean_graph) == {winners[0]}
+
+        retried = _update(clean_graph, _guarded_swap(loser))
+        assert retried["inserted"] == 0 and retried["deleted"] == 0, retried
+        assert _release_values(clean_graph) == {winners[0]}
+    # The refusal path is the point of the row; across 50 releases it must have fired.
+    assert stale_refusals > 0

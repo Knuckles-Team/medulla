@@ -51,6 +51,7 @@ pub fn batch(store: &TableStore, batch_id: &str, idempotency_key: &str) -> Mutat
                 event_type: "sql_catalog_operation".to_string(),
                 query: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
                     .to_string(),
+                idempotency_key: None,
             },
         }],
         outbox: vec![MutationOutboxIntent {

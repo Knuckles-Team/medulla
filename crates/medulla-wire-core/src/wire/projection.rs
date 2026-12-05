@@ -32,7 +32,9 @@ pub fn projection_read_only_error(mapping: &str) -> WireError {
 pub fn is_read_kind(kind: &StatementKind) -> bool {
     matches!(
         kind,
-        StatementKind::Read | StatementKind::GraphTableReadRequiresCatalogAdmission(_)
+        StatementKind::Read
+            | StatementKind::Explain
+            | StatementKind::GraphTableReadRequiresCatalogAdmission(_)
     )
 }
 

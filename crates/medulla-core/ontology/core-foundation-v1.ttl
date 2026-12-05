@@ -16,38 +16,42 @@
 @prefix sosa: <http://www.w3.org/ns/sosa/> .
 @prefix time: <http://www.w3.org/2006/time#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 
 # Migrated from agent-utilities ontology.ttl
 # SHA-256 f29b3608d6270aeb41790204042701c45b9e174bf07d8ab5f4369878a527f427.
 # The axiom body is byte-identical; only ontology identity/import authority moved.
 <https://knuckles-team.github.io/ontology/core> a owl:Ontology ;
-    rdfs:label "Medulla Core Foundation" ;
-    rdfs:comment "Rust-owned foundation migrated from the former agent-utilities root ontology; domain-module imports are owned by the generated https://knuckles-team.github.io/ontology/core catalog." .
+    owl:versionIRI <https://knuckles-team.github.io/ontology/core/v1> ;
+    owl:versionInfo "1" ;
+    dcterms:license <https://opensource.org/licenses/MIT> ;
+    rdfs:label "Medulla Core Foundation"@en ;
+    rdfs:comment "Rust-owned foundation migrated from the former agent-utilities root ontology; domain-module imports are owned by the generated https://knuckles-team.github.io/ontology/core catalog."@en .
 
 :Agreement a owl:Class ;
-    rdfs:label "Agreement" ;
-    rdfs:comment "Sources corroborated by two or more perspectives — likely true (CONCEPT:KG-2.128)." ;
+    rdfs:label "Agreement"@en ;
+    rdfs:comment "Sources corroborated by two or more perspectives — likely true (CONCEPT:KG-2.128)."@en ;
     rdfs:subClassOf :Concept .
 
 :BeliefInterval a owl:Class ;
-    rdfs:label "Belief Interval" ;
-    rdfs:comment "The transaction-time window during which the engine BELIEVED a fact (PROV generated→invalidated)." ;
+    rdfs:label "Belief Interval"@en ;
+    rdfs:comment "The transaction-time window during which the engine BELIEVED a fact (PROV generated→invalidated)."@en ;
     rdfs:subClassOf bfo:0000008,
         time:Interval .
 
 :BlindSpot a owl:Class ;
-    rdfs:label "Blind Spot" ;
-    rdfs:comment "Topic neighbourhood no perspective's questions covered (CONCEPT:KG-2.128)." ;
+    rdfs:label "Blind Spot"@en ;
+    rdfs:comment "Topic neighbourhood no perspective's questions covered (CONCEPT:KG-2.128)."@en ;
     rdfs:subClassOf :Concept .
 
 :Contradiction a owl:Class ;
-    rdfs:label "Contradiction" ;
-    rdfs:comment "Two perspectives that surfaced non-overlapping evidence (CONCEPT:KG-2.128)." ;
+    rdfs:label "Contradiction"@en ;
+    rdfs:comment "Two perspectives that surfaced non-overlapping evidence (CONCEPT:KG-2.128)."@en ;
     rdfs:subClassOf :Concept .
 
 :CreativeWork a owl:Class ;
-    rdfs:label "Creative Work" ;
-    rdfs:comment "A book, manual, SOP, or other creative output. Aligned to schema:CreativeWork." ;
+    rdfs:label "Creative Work"@en ;
+    rdfs:comment "A book, manual, SOP, or other creative output. Aligned to schema:CreativeWork."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:onProperty :createdBy ;
             owl:someValuesFrom bfo:0000004 ],
@@ -55,29 +59,29 @@
     owl:equivalentClass schema:CreativeWork .
 
 :Critique a owl:Class ;
-    rdfs:label "Critique" ;
-    rdfs:comment "A textual gradient / critique. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Critique"@en ;
+    rdfs:comment "A textual gradient / critique. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :DataClassification a owl:Class ;
-    rdfs:label "Data Classification" ;
-    rdfs:comment "A classification marking (e.g. Public, Confidential, Restricted) for data entities." ;
+    rdfs:label "Data Classification"@en ;
+    rdfs:comment "A classification marking (e.g. Public, Confidential, Restricted) for data entities."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Dataset a owl:Class ;
-    rdfs:label "Dataset" ;
-    rdfs:comment "A data collection for ingestion or analysis. Aligned to schema:Dataset." ;
+    rdfs:label "Dataset"@en ;
+    rdfs:comment "A data collection for ingestion or analysis. Aligned to schema:Dataset."@en ;
     rdfs:subClassOf bfo:0000031 ;
     owl:equivalentClass schema:Dataset .
 
 :EmbeddingModel a owl:Class ;
-    rdfs:label "Embedding Model" ;
-    rdfs:comment "An AI model used specifically to generate high-dimensional vector embeddings." ;
+    rdfs:label "Embedding Model"@en ;
+    rdfs:comment "An AI model used specifically to generate high-dimensional vector embeddings."@en ;
     rdfs:subClassOf :System .
 
 :Episode a owl:Class ;
-    rdfs:label "Episode" ;
-    rdfs:comment "A discrete interaction unit. BFO:Process, aligned to prov:Activity." ;
+    rdfs:label "Episode"@en ;
+    rdfs:comment "A discrete interaction unit. BFO:Process, aligned to prov:Activity."@en ;
     rdfs:seeAlso prov:Activity ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:maxCardinality "1"^^xsd:nonNegativeInteger ;
@@ -85,18 +89,18 @@
         bfo:0000015 .
 
 :EvalCase a owl:Class ;
-    rdfs:label "Eval Case" ;
-    rdfs:comment "A regression evaluation case, often sourced from a human correction." ;
+    rdfs:label "Eval Case"@en ;
+    rdfs:comment "A regression evaluation case, often sourced from a human correction."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :ExternalGraphReference a owl:Class ;
-    rdfs:label "External Graph Reference" ;
-    rdfs:comment "A reference to an external SPARQL or LPG knowledge graph endpoint. CONCEPT:KG-2.9" ;
+    rdfs:label "External Graph Reference"@en ;
+    rdfs:comment "A reference to an external SPARQL or LPG knowledge graph endpoint. CONCEPT:KG-2.9"@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Fact a owl:Class ;
-    rdfs:label "Fact" ;
-    rdfs:comment "An atomic factual assertion. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Fact"@en ;
+    rdfs:comment "An atomic factual assertion. BFO:GenericallyDependentContinuant."@en ;
     rdfs:seeAlso skos:Concept ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:onProperty :derivedFrom ;
@@ -104,88 +108,88 @@
         bfo:0000031 .
 
 :File a owl:Class ;
-    rdfs:label "Source File" ;
-    rdfs:comment "A source code file." ;
+    rdfs:label "Source File"@en ;
+    rdfs:comment "A source code file."@en ;
     rdfs:seeAlso schema:DigitalDocument ;
     rdfs:subClassOf bfo:0000004 .
 
 :Framework a owl:Class ;
-    rdfs:label "Framework" ;
-    rdfs:comment "A named mental model / repeatable method distilled from a source." ;
+    rdfs:label "Framework"@en ;
+    rdfs:comment "A named mental model / repeatable method distilled from a source."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Goal a owl:Class ;
-    rdfs:label "Goal" ;
-    rdfs:comment "An objective the agent is pursuing. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Goal"@en ;
+    rdfs:comment "An objective the agent is pursuing. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:allValuesFrom bfo:0000001 ;
             owl:onProperty :influenced ],
         bfo:0000031 .
 
 :PlatformGoal a owl:Class ;
-    rdfs:label "Platform Goal" ;
-    rdfs:comment "MEDULLA-REPO-INGEST-R006.6: a goal of the platform itself, held in the commons graph; the paper intake schedule reads the ids of these nodes to name the goals a cycle serves." ;
+    rdfs:label "Platform Goal"@en ;
+    rdfs:comment "MEDULLA-REPO-INGEST-R006.6: a goal of the platform itself, held in the commons graph; the paper intake schedule reads the ids of these nodes to name the goals a cycle serves."@en ;
     rdfs:subClassOf :Goal .
 
 :platformGoalId a owl:DatatypeProperty ;
-    rdfs:label "platform goal id" ;
-    rdfs:comment "MEDULLA-REPO-INGEST-R006.6: the stable identifier of a :PlatformGoal." ;
+    rdfs:label "platform goal id"@en ;
+    rdfs:comment "MEDULLA-REPO-INGEST-R006.6: the stable identifier of a :PlatformGoal."@en ;
     rdfs:domain :PlatformGoal ;
     rdfs:range xsd:string .
 
 :GlossaryTerm a owl:Class ;
-    rdfs:label "Glossary Term" ;
-    rdfs:comment "R074.2: a governed business term of a domain glossary; a :Concept so it federates with the SKOS taxonomy." ;
+    rdfs:label "Glossary Term"@en ;
+    rdfs:comment "R074.2: a governed business term of a domain glossary; a :Concept so it federates with the SKOS taxonomy."@en ;
     rdfs:subClassOf :Concept .
 
 :GovernedConcept a owl:Class ;
-    rdfs:label "Governed Concept" ;
+    rdfs:label "Governed Concept"@en ;
     rdfs:comment """A first-class concept-id node (e.g. KG-2.312 / MEDULLA-3.31.20)
 minted from a CONCEPT:<id> marker and tracked in the concept registry/ledger.
 Typed as a :Concept so it federates with the SKOS taxonomy; :partOf its
-:Pillar, and may :extend or :dependOn concepts in other projects.""" ;
+:Pillar, and may :extend or :dependOn concepts in other projects."""@en ;
     rdfs:subClassOf :Concept .
 
 :GovernedEntity a owl:Class ;
-    rdfs:label "Governed Entity" ;
-    rdfs:comment "Any entity subject to at least one governance instrument. Membership is inferred." ;
+    rdfs:label "Governed Entity"@en ;
+    rdfs:comment "Any entity subject to at least one governance instrument. Membership is inferred."@en ;
     owl:equivalentClass [ a owl:Restriction ;
             owl:onProperty :governedBy ;
             owl:someValuesFrom bfo:0000001 ] ;
     rdfs:subClassOf bfo:0000001 .
 
 :Hypothesis a owl:Class ;
-    rdfs:label "Hypothesis" ;
-    rdfs:comment "A falsifiable predictive belief." ;
+    rdfs:label "Hypothesis"@en ;
+    rdfs:comment "A falsifiable predictive belief."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:onProperty :influencedBy ;
             owl:someValuesFrom :Evidence ],
         :Belief .
 
 :Insight a owl:Class ;
-    rdfs:label "Insight" ;
-    rdfs:comment "A distilled, reusable takeaway from a call or document." ;
+    rdfs:label "Insight"@en ;
+    rdfs:comment "A distilled, reusable takeaway from a call or document."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :LanguageModel a owl:Class ;
-    rdfs:label "Language Model" ;
-    rdfs:comment "An AI language model (e.g. Qwen, GPT-4) used by the agent ecosystem." ;
+    rdfs:label "Language Model"@en ;
+    rdfs:comment "An AI language model (e.g. Qwen, GPT-4) used by the agent ecosystem."@en ;
     rdfs:subClassOf :System .
 
 :LegalEntity a owl:Class ;
-    rdfs:label "Legal Entity" ;
-    rdfs:comment "A legal concept, contract, or precedent." ;
+    rdfs:label "Legal Entity"@en ;
+    rdfs:comment "A legal concept, contract, or precedent."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :MedicalEntity a owl:Class ;
-    rdfs:label "Medical Entity" ;
-    rdfs:comment "A medical concept, condition, or entity. BFO:IndependentContinuant stub for medical domain extension." ;
+    rdfs:label "Medical Entity"@en ;
+    rdfs:comment "A medical concept, condition, or entity. BFO:IndependentContinuant stub for medical domain extension."@en ;
     rdfs:seeAlso schema:MedicalEntity ;
     rdfs:subClassOf bfo:0000004 .
 
 :Memory a owl:Class ;
-    rdfs:label "Memory" ;
-    rdfs:comment "A stored memory or knowledge fragment. BFO:GenericallyDependentContinuant, aligned to prov:Entity." ;
+    rdfs:label "Memory"@en ;
+    rdfs:comment "A stored memory or knowledge fragment. BFO:GenericallyDependentContinuant, aligned to prov:Entity."@en ;
     rdfs:seeAlso prov:Entity ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:onProperty :ownedBy ;
@@ -193,101 +197,101 @@ Typed as a :Concept so it federates with the SKOS taxonomy; :partOf its
         bfo:0000031 .
 
 :Module a owl:Class ;
-    rdfs:label "Module" ;
+    rdfs:label "Module"@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:onProperty :partOf ;
             owl:someValuesFrom bfo:0000001 ],
         bfo:0000004 .
 
 :Observation a owl:Class ;
-    rdfs:label "Observation" ;
-    rdfs:comment "Something perceived by the agent. Subtype of Event, aligned to prov:Activity." ;
+    rdfs:label "Observation"@en ;
+    rdfs:comment "Something perceived by the agent. Subtype of Event, aligned to prov:Activity."@en ;
     rdfs:seeAlso prov:Activity ;
     rdfs:subClassOf :Event .
 
 :OutcomeEvaluation a owl:Class ;
-    rdfs:label "Outcome Evaluation" ;
-    rdfs:comment "A reward/evaluation record. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Outcome Evaluation"@en ;
+    rdfs:comment "A reward/evaluation record. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:onProperty :derivedFrom ;
             owl:someValuesFrom :Decision ],
         bfo:0000031 .
 
 :OwnedEntity a owl:Class ;
-    rdfs:label "Owned Entity" ;
-    rdfs:comment "Any entity that is owned by some agent. Membership is inferred." ;
+    rdfs:label "Owned Entity"@en ;
+    rdfs:comment "Any entity that is owned by some agent. Membership is inferred."@en ;
     owl:equivalentClass [ a owl:Restriction ;
             owl:onProperty :ownedBy ;
             owl:someValuesFrom bfo:0000004 ] ;
     rdfs:subClassOf bfo:0000001 .
 
 :PeerReview a owl:Class ;
-    rdfs:label "Peer Review" ;
-    rdfs:comment "The inquiry's self-critique: confidence, bias check, frontier question (CONCEPT:KG-2.129)." ;
+    rdfs:label "Peer Review"@en ;
+    rdfs:comment "The inquiry's self-critique: confidence, bias check, frontier question (CONCEPT:KG-2.129)."@en ;
     rdfs:subClassOf :Concept .
 
 :Perspective a owl:Class ;
-    rdfs:label "Perspective" ;
-    rdfs:comment "One expert lens whose questions surface a distinct source set (CONCEPT:KG-2.127)." ;
+    rdfs:label "Perspective"@en ;
+    rdfs:comment "One expert lens whose questions surface a distinct source set (CONCEPT:KG-2.127)."@en ;
     rdfs:subClassOf :Concept .
 
 :Pillar a owl:Class ;
-    rdfs:label "Pillar" ;
+    rdfs:label "Pillar"@en ;
     rdfs:comment """A coarse grouping of governed concepts within a namespace
 (e.g. KG-2, MEDULLA-3, ORCH-1). A pillar is itself a concept and is :partOf its
-namespace; concepts are :partOf their pillar.""" ;
+namespace; concepts are :partOf their pillar."""@en ;
     rdfs:subClassOf :Concept .
 
 :Policy a owl:Class ;
-    rdfs:label "Policy" ;
-    rdfs:comment "A governance rule or constraint." ;
+    rdfs:label "Policy"@en ;
+    rdfs:comment "A governance rule or constraint."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:allValuesFrom bfo:0000001 ;
             owl:onProperty :governedBy ],
         bfo:0000031 .
 
 :RunScopePolicy a owl:Class ;
-    rdfs:label "RunScopePolicy" ;
-    rdfs:comment "MEDULLA-IDENTITY-R008.4: the stored bound on the tools and graphs one principal's run may name; id urn:policy:run-scope:<principal>." ;
+    rdfs:label "RunScopePolicy"@en ;
+    rdfs:comment "MEDULLA-IDENTITY-R008.4: the stored bound on the tools and graphs one principal's run may name; id urn:policy:run-scope:<principal>."@en ;
     rdfs:subClassOf :Policy ;
     skos:closeMatch odrl:Policy .
 
 :allowedTools a owl:DatatypeProperty ;
-    rdfs:label "allowed_tools" ;
-    rdfs:comment "MEDULLA-IDENTITY-R008.4: the tool IRIs a :RunScopePolicy allows." ;
+    rdfs:label "allowed_tools"@en ;
+    rdfs:comment "MEDULLA-IDENTITY-R008.4: the tool IRIs a :RunScopePolicy allows."@en ;
     rdfs:domain :RunScopePolicy ;
     rdfs:range xsd:anyURI .
 
 :allowedGraphs a owl:DatatypeProperty ;
-    rdfs:label "allowed_graphs" ;
-    rdfs:comment "MEDULLA-IDENTITY-R008.4: the graph names a :RunScopePolicy allows." ;
+    rdfs:label "allowed_graphs"@en ;
+    rdfs:comment "MEDULLA-IDENTITY-R008.4: the graph names a :RunScopePolicy allows."@en ;
     rdfs:domain :RunScopePolicy ;
     rdfs:range xsd:string .
 
 :Preference a owl:Class ;
-    rdfs:label "Preference" ;
-    rdfs:comment "A learned/asserted preference influencing routing or retrieval." ;
+    rdfs:label "Preference"@en ;
+    rdfs:comment "A learned/asserted preference influencing routing or retrieval."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Principle a owl:Class ;
-    rdfs:label "Principle" ;
-    rdfs:comment "A distilled, reusable operational rule." ;
+    rdfs:label "Principle"@en ;
+    rdfs:comment "A distilled, reusable operational rule."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Procedure a owl:Class ;
-    rdfs:label "Procedure" ;
-    rdfs:comment "An operational procedure or SOP. BFO:Process, aligned to schema:HowTo." ;
+    rdfs:label "Procedure"@en ;
+    rdfs:comment "An operational procedure or SOP. BFO:Process, aligned to schema:HowTo."@en ;
     rdfs:seeAlso schema:HowTo ;
     rdfs:subClassOf bfo:0000015 .
 
 :Playbook a owl:Class ;
-    rdfs:label "Playbook" ;
-    rdfs:comment "An executable, reusable procedure distilled from calls/docs, crosswalked to the canonical BusinessProcess family. As a library component it names a trigger (service down, service flapping, resource pressure or a ticket class) and the remediation steps proposed for it. A proposal only: write steps run through the governed action path. BFO:Process, a kind of :Procedure." ;
+    rdfs:label "Playbook"@en ;
+    rdfs:comment "An executable, reusable procedure distilled from calls/docs, crosswalked to the canonical BusinessProcess family. As a library component it names a trigger (service down, service flapping, resource pressure or a ticket class) and the remediation steps proposed for it. A proposal only: write steps run through the governed action path. BFO:Process, a kind of :Procedure."@en ;
     rdfs:subClassOf :Procedure .
 
 :ReasoningTrace a owl:Class ;
-    rdfs:label "Reasoning Trace" ;
-    rdfs:comment "A chain-of-thought step. BFO:Process, aligned to prov:Activity." ;
+    rdfs:label "Reasoning Trace"@en ;
+    rdfs:comment "A chain-of-thought step. BFO:Process, aligned to prov:Activity."@en ;
     rdfs:seeAlso prov:Activity ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:onProperty :hadParticipant ;
@@ -295,52 +299,52 @@ namespace; concepts are :partOf their pillar.""" ;
         bfo:0000015 .
 
 :Reflection a owl:Class ;
-    rdfs:label "Reflection" ;
-    rdfs:comment "A high-level reflective summary." ;
+    rdfs:label "Reflection"@en ;
+    rdfs:comment "A high-level reflective summary."@en ;
     rdfs:subClassOf bfo:0000020 .
 
 :Regulation a owl:Class ;
-    rdfs:label "Regulation" ;
-    rdfs:comment "A compliance or regulatory rule. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Regulation"@en ;
+    rdfs:comment "A compliance or regulatory rule. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:onProperty :approvedBy ;
             owl:someValuesFrom bfo:0000004 ],
         bfo:0000031 .
 
 :ResearchInquiry a owl:Class ;
-    rdfs:label "Research Inquiry" ;
-    rdfs:comment "A multi-perspective inquiry over a topic (CONCEPT:KG-2.127)." ;
+    rdfs:label "Research Inquiry"@en ;
+    rdfs:comment "A multi-perspective inquiry over a topic (CONCEPT:KG-2.127)."@en ;
     rdfs:subClassOf :Concept .
 
 :Role a owl:Class ;
-    rdfs:label "Role" ;
-    rdfs:comment "A time-bounded role a Person plays. BFO:SpecificallyDependentContinuant (a realizable entity — a disposition of a person)." ;
+    rdfs:label "Role"@en ;
+    rdfs:comment "A time-bounded role a Person plays. BFO:SpecificallyDependentContinuant (a realizable entity — a disposition of a person)."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:maxCardinality "1"^^xsd:nonNegativeInteger ;
             owl:onProperty :approvedBy ],
         bfo:0000020 .
 
 :RootEntity a owl:Class ;
-    rdfs:label "Root Entity" ;
-    rdfs:comment "An entity with no parent — the root of a lineage chain. Membership is inferred." ;
+    rdfs:label "Root Entity"@en ;
+    rdfs:comment "An entity with no parent — the root of a lineage chain. Membership is inferred."@en ;
     owl:equivalentClass [ a owl:Restriction ;
             owl:maxCardinality "0"^^xsd:nonNegativeInteger ;
             owl:onProperty :hasParent ] ;
     rdfs:subClassOf bfo:0000001 .
 
 :ScientificEntity a owl:Class ;
-    rdfs:label "Scientific Entity" ;
-    rdfs:comment "A scientific concept, phenomenon, or measurement." ;
+    rdfs:label "Scientific Entity"@en ;
+    rdfs:comment "A scientific concept, phenomenon, or measurement."@en ;
     rdfs:subClassOf :DomainEntity .
 
 :SecurityClearance a owl:Class ;
-    rdfs:label "Security Clearance" ;
-    rdfs:comment "An attribute defining the security clearance level of an Agent or Role." ;
+    rdfs:label "Security Clearance"@en ;
+    rdfs:comment "An attribute defining the security clearance level of an Agent or Role."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :SoftwareProject a owl:Class ;
-    rdfs:label "Software Project" ;
-    rdfs:comment "A software project or repository. BFO:IndependentContinuant." ;
+    rdfs:label "Software Project"@en ;
+    rdfs:comment "A software project or repository. BFO:IndependentContinuant."@en ;
     rdfs:seeAlso schema:SoftwareSourceCode ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:onProperty :createdBy ;
@@ -351,17 +355,17 @@ namespace; concepts are :partOf their pillar.""" ;
         bfo:0000004 .
 
 :SourceRule a owl:Class ;
-    rdfs:label "Source Rule" ;
-    rdfs:comment "A rule governing which sources may be used (e.g. never in public content)." ;
+    rdfs:label "Source Rule"@en ;
+    rdfs:comment "A rule governing which sources may be used (e.g. never in public content)."@en ;
     rdfs:subClassOf :GovernanceRule .
 
 :Symbol a owl:Class ;
-    rdfs:label "Code Symbol" ;
+    rdfs:label "Code Symbol"@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :Team a owl:Class ;
-    rdfs:label "Team" ;
-    rdfs:comment "A team of agents or people. BFO:IndependentContinuant." ;
+    rdfs:label "Team"@en ;
+    rdfs:comment "A team of agents or people. BFO:IndependentContinuant."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:minCardinality "1"^^xsd:nonNegativeInteger ;
             owl:onProperty :hasMember ],
@@ -371,371 +375,371 @@ namespace; concepts are :partOf their pillar.""" ;
         bfo:0000004 .
 
 :ValidityInterval a owl:Class ;
-    rdfs:label "Validity Interval" ;
-    rdfs:comment "The event-time window during which a fact is TRUE in the world. Aligned to OWL-Time time:Interval." ;
+    rdfs:label "Validity Interval"@en ;
+    rdfs:comment "The event-time window during which a fact is TRUE in the world. Aligned to OWL-Time time:Interval."@en ;
     rdfs:subClassOf bfo:0000008,
         time:Interval .
 
 :VoiceRule a owl:Class ;
-    rdfs:label "Voice Rule" ;
-    rdfs:comment "A rule governing tone/phrasing/brand voice." ;
+    rdfs:label "Voice Rule"@en ;
+    rdfs:comment "A rule governing tone/phrasing/brand voice."@en ;
     rdfs:subClassOf :GovernanceRule .
 
 :aliasOf a owl:ObjectProperty ;
-    rdfs:label "alias of" ;
-    rdfs:comment "Links a secondary resource identifier to its authoritative resource." ;
+    rdfs:label "alias of"@en ;
+    rdfs:comment "Links a secondary resource identifier to its authoritative resource."@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 .
 
 :agreementExpiresAt a owl:DatatypeProperty ;
-    rdfs:label "agreement expires at" ;
-    rdfs:comment "R074.5: the expiry date of this :Agreement." ;
+    rdfs:label "agreement expires at"@en ;
+    rdfs:comment "R074.5: the expiry date of this :Agreement."@en ;
     rdfs:domain :Agreement ;
     rdfs:range xsd:date .
 
 :alignedWith a owl:ObjectProperty,
         owl:SymmetricProperty ;
-    rdfs:label "aligned with" ;
+    rdfs:label "aligned with"@en ;
     rdfs:comment """Declares that two entities from different domains or
-sources represent the same real-world thing. Weaker than owl:sameAs.""" ;
+sources represent the same real-world thing. Weaker than owl:sameAs."""@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 .
 
 :artifactOf a owl:ObjectProperty ;
-    rdfs:label "artifact of" ;
-    rdfs:comment "Relates an Artifact to the extracted Document rendering of it (ARTIFACT_OF). CONCEPT:AU-KG.ingest.evidence-spine-artifact." ;
+    rdfs:label "artifact of"@en ;
+    rdfs:comment "Relates an Artifact to the extracted Document rendering of it (ARTIFACT_OF). CONCEPT:AU-KG.ingest.evidence-spine-artifact."@en ;
     rdfs:domain :Artifact ;
     rdfs:range :Document ;
     owl:inverseOf :hasArtifact .
 
 :authorOf a owl:ObjectProperty ;
-    rdfs:label "author of" ;
-    rdfs:comment "Links a creator to their creation. Inverse of createdBy." ;
+    rdfs:label "author of"@en ;
+    rdfs:comment "Links a creator to their creation. Inverse of createdBy."@en ;
     rdfs:domain bfo:0000004 ;
     rdfs:range bfo:0000001 ;
     owl:inverseOf :createdBy .
 
 :classifiedAs a owl:ObjectProperty ;
-    rdfs:label "classified as" ;
-    rdfs:comment "Links an entity to its classification category. Works for DataClassification, SecurityClearance, risk tier, etc." ;
+    rdfs:label "classified as"@en ;
+    rdfs:comment "Links an entity to its classification category. Works for DataClassification, SecurityClearance, risk tier, etc."@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000031 .
 
 :classifiedAsTopic a owl:ObjectProperty ;
-    rdfs:label "classified as topic" ;
-    rdfs:comment "Links content to its PRIMARY (most-specific) Topic classification (CONCEPT:AU-KG.enrichment.topic-classification-topology); the classifier's confidence score is stored as a property on the edge itself. A distinct property from the pre-existing :classifiedAs (DataClassification/SecurityClearance markings) to avoid conflating their ranges." ;
+    rdfs:label "classified as topic"@en ;
+    rdfs:comment "Links content to its PRIMARY (most-specific) Topic classification (CONCEPT:AU-KG.enrichment.topic-classification-topology); the classifier's confidence score is stored as a property on the edge itself. A distinct property from the pre-existing :classifiedAs (DataClassification/SecurityClearance markings) to avoid conflating their ranges."@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range :Topic ;
     rdfs:subPropertyOf :hasTopic .
 
 :conceptId a owl:DatatypeProperty ;
-    rdfs:label "concept id" ;
-    rdfs:comment "The canonical OKF-CIS identifier of a governed concept." ;
+    rdfs:label "concept id"@en ;
+    rdfs:comment "The canonical OKF-CIS identifier of a governed concept."@en ;
     rdfs:domain :Concept ;
     rdfs:range xsd:string .
 
 :contains a owl:ObjectProperty ;
-    rdfs:label "contains" ;
-    rdfs:comment "A Place or container holding other entities. Inverse of locatedIn." ;
+    rdfs:label "contains"@en ;
+    rdfs:comment "A Place or container holding other entities. Inverse of locatedIn."@en ;
     rdfs:domain :Place ;
     rdfs:range bfo:0000004 ;
     owl:inverseOf :locatedIn .
 
 :contentHash a owl:DatatypeProperty ;
-    rdfs:label "content hash" ;
-    rdfs:comment "The sha256:<hex> digest of an Artifact's or Fragment's normalized content — the REVISION identity, distinct from the stable address. CONCEPT:AU-KG.ingest.stable-fragment-address." ;
+    rdfs:label "content hash"@en ;
+    rdfs:comment "The sha256:<hex> digest of an Artifact's or Fragment's normalized content — the REVISION identity, distinct from the stable address. CONCEPT:AU-KG.ingest.stable-fragment-address."@en ;
     rdfs:range xsd:string .
 
 :contradicts a owl:ObjectProperty ;
-    rdfs:label "contradicts" ;
-    rdfs:comment "Links an Evidence node (or other supporting entity) to a belief/claim it contradicts (CONTRADICTS edge convention — mirrors medulla's medulla-alignment::AlignmentRelation::ContradictsClaim). CONCEPT:AU-KG.identity.evidence-spine-convergence." ;
+    rdfs:label "contradicts"@en ;
+    rdfs:comment "Links an Evidence node (or other supporting entity) to a belief/claim it contradicts (CONTRADICTS edge convention — mirrors medulla's medulla-alignment::AlignmentRelation::ContradictsClaim). CONCEPT:AU-KG.identity.evidence-spine-convergence."@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 .
 
 :counterparty a owl:ObjectProperty ;
-    rdfs:label "counterparty" ;
-    rdfs:comment "R074.4: the other party to this :Agreement; minCount 1 per the core-foundation-v1.shapes.ttl companion." ;
+    rdfs:label "counterparty"@en ;
+    rdfs:comment "R074.4: the other party to this :Agreement; minCount 1 per the core-foundation-v1.shapes.ttl companion."@en ;
     rdfs:domain :Agreement ;
     rdfs:range :LegalEntity .
 
 :corrects a owl:ObjectProperty ;
-    rdfs:label "corrects" ;
-    rdfs:comment "Links a Correction to the node/output it corrects." ;
+    rdfs:label "corrects"@en ;
+    rdfs:comment "Links a Correction to the node/output it corrects."@en ;
     rdfs:domain :Correction .
 
 :dependencyOf a owl:ObjectProperty ;
-    rdfs:label "dependency of" ;
-    rdfs:comment "Reverse dependency — this entity is depended upon. Inverse of dependsOn." ;
+    rdfs:label "dependency of"@en ;
+    rdfs:comment "Reverse dependency — this entity is depended upon. Inverse of dependsOn."@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 ;
     owl:inverseOf :dependsOn .
 
 :extends a owl:ObjectProperty ;
-    rdfs:label "extends" ;
+    rdfs:label "extends"@en ;
     rdfs:comment """One concept refines/builds on another, possibly across
 projects (EG↔KG↔ECO↔OS↔AHE↔ORCH). A specialization of :dependsOn — an extension
-necessarily depends on what it extends.""" ;
+necessarily depends on what it extends."""@en ;
     rdfs:domain :Concept ;
     rdfs:range :Concept ;
     rdfs:subPropertyOf :dependsOn .
 
 :extractedFrom a owl:ObjectProperty ;
-    rdfs:label "extracted from" ;
-    rdfs:comment "Links an Evidence node to the AssetOccurrence it was extracted from. CONCEPT:AU-KG.identity.evidence-spine-convergence." ;
+    rdfs:label "extracted from"@en ;
+    rdfs:comment "Links an Evidence node to the AssetOccurrence it was extracted from. CONCEPT:AU-KG.identity.evidence-spine-convergence."@en ;
     rdfs:domain :Evidence ;
     rdfs:range :AssetOccurrence .
 
 :fragmentAddress a owl:DatatypeProperty ;
-    rdfs:label "fragment address" ;
-    rdfs:comment "The scoped structural path a Fragment's stable id is derived from, e.g. 'heading:getting-started/paragraph:2'. Derived from structure only, never from the fragment's own body, so a typo fix does not move it. CONCEPT:AU-KG.ingest.stable-fragment-address." ;
+    rdfs:label "fragment address"@en ;
+    rdfs:comment "The scoped structural path a Fragment's stable id is derived from, e.g. 'heading:getting-started/paragraph:2'. Derived from structure only, never from the fragment's own body, so a typo fix does not move it. CONCEPT:AU-KG.ingest.stable-fragment-address."@en ;
     rdfs:domain :Fragment ;
     rdfs:range xsd:string .
 
 :fragmentKind a owl:DatatypeProperty ;
-    rdfs:label "fragment kind" ;
-    rdfs:comment "The structural kind of a Fragment (heading | paragraph | table | table_row | list_item | code_block | quote | page | span | record | field). CONCEPT:AU-KG.ingest.stable-fragment-address." ;
+    rdfs:label "fragment kind"@en ;
+    rdfs:comment "The structural kind of a Fragment (heading | paragraph | table | table_row | list_item | code_block | quote | page | span | record | field). CONCEPT:AU-KG.ingest.stable-fragment-address."@en ;
     rdfs:domain :Fragment ;
     rdfs:range xsd:string .
 
 :fragmentOf a owl:ObjectProperty ;
-    rdfs:label "fragment of" ;
-    rdfs:comment "Relates a Fragment back to its owning Artifact (FRAGMENT_OF). CONCEPT:AU-KG.ingest.stable-fragment-address." ;
+    rdfs:label "fragment of"@en ;
+    rdfs:comment "Relates a Fragment back to its owning Artifact (FRAGMENT_OF). CONCEPT:AU-KG.ingest.stable-fragment-address."@en ;
     rdfs:domain :Fragment ;
     rdfs:range :Artifact ;
     owl:inverseOf :hasFragment .
 
 :fragmentOrdinal a owl:DatatypeProperty ;
-    rdfs:label "fragment ordinal" ;
-    rdfs:comment "A Fragment's 0-based position among its same-kind siblings under one parent. CONCEPT:AU-KG.ingest.stable-fragment-address." ;
+    rdfs:label "fragment ordinal"@en ;
+    rdfs:comment "A Fragment's 0-based position among its same-kind siblings under one parent. CONCEPT:AU-KG.ingest.stable-fragment-address."@en ;
     rdfs:domain :Fragment ;
     rdfs:range xsd:int .
 
 :fragmentSequence a owl:DatatypeProperty ;
-    rdfs:label "fragment sequence" ;
-    rdfs:comment "A Fragment's 0-based position in whole-artifact document order — a total order over every Fragment of an Artifact. CONCEPT:AU-KG.ingest.stable-fragment-address." ;
+    rdfs:label "fragment sequence"@en ;
+    rdfs:comment "A Fragment's 0-based position in whole-artifact document order — a total order over every Fragment of an Artifact. CONCEPT:AU-KG.ingest.stable-fragment-address."@en ;
     rdfs:domain :Fragment ;
     rdfs:range xsd:int .
 
 :hadDerivation a owl:ObjectProperty ;
-    rdfs:label "had derivation" ;
-    rdfs:comment "Links a source to an entity derived from it. Inverse of derivedFrom." ;
+    rdfs:label "had derivation"@en ;
+    rdfs:comment "Links a source to an entity derived from it. Inverse of derivedFrom."@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 ;
     owl:inverseOf :derivedFrom .
 
 :hasBlob a owl:ObjectProperty ;
-    rdfs:label "has blob" ;
-    rdfs:comment "Links an AssetOccurrence or Rendition to its own content-addressed Blob. CONCEPT:AU-KG.identity.asset-occurrence." ;
+    rdfs:label "has blob"@en ;
+    rdfs:comment "Links an AssetOccurrence or Rendition to its own content-addressed Blob. CONCEPT:AU-KG.identity.asset-occurrence."@en ;
     rdfs:domain bfo:0000031 ;
     rdfs:range :Blob .
 
 :hasChild a owl:ObjectProperty ;
-    rdfs:label "has child" ;
-    rdfs:comment "Direct child/derivative. Inverse of hasParent." ;
+    rdfs:label "has child"@en ;
+    rdfs:comment "Direct child/derivative. Inverse of hasParent."@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 ;
     owl:inverseOf :hasParent .
 
 :hasDescendant a owl:ObjectProperty,
         owl:TransitiveProperty ;
-    rdfs:label "has descendant" ;
-    rdfs:comment "Any descendant in the lineage chain. Inverse of hasAncestor." ;
+    rdfs:label "has descendant"@en ;
+    rdfs:comment "Any descendant in the lineage chain. Inverse of hasAncestor."@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 ;
     owl:inverseOf :hasAncestor .
 
 :hasOccurrence a owl:ObjectProperty ;
-    rdfs:label "has occurrence" ;
-    rdfs:comment "Links a SourceObject to a captured AssetOccurrence of it. CONCEPT:AU-KG.identity.evidence-spine-convergence." ;
+    rdfs:label "has occurrence"@en ;
+    rdfs:comment "Links a SourceObject to a captured AssetOccurrence of it. CONCEPT:AU-KG.identity.evidence-spine-convergence."@en ;
     rdfs:domain :SourceObject ;
     rdfs:range :AssetOccurrence .
 
 :hasPart a owl:ObjectProperty,
         owl:TransitiveProperty ;
-    rdfs:label "has part" ;
-    rdfs:comment "Inverse of partOf. Links a whole to its parts." ;
+    rdfs:label "has part"@en ;
+    rdfs:comment "Inverse of partOf. Links a whole to its parts."@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 ;
     owl:inverseOf :partOf ;
     skos:closeMatch obo:BFO_0000051 .
 
 :hasRendition a owl:ObjectProperty ;
-    rdfs:label "has rendition" ;
-    rdfs:comment "Links an AssetOccurrence to a normalized/derived Rendition of it. CONCEPT:AU-KG.identity.asset-occurrence." ;
+    rdfs:label "has rendition"@en ;
+    rdfs:comment "Links an AssetOccurrence to a normalized/derived Rendition of it. CONCEPT:AU-KG.identity.asset-occurrence."@en ;
     rdfs:domain :AssetOccurrence ;
     rdfs:range :Rendition .
 
 :hasRenewalAction a owl:ObjectProperty ;
-    rdfs:label "has renewal action" ;
-    rdfs:comment "R074.6: the :Action that renews or re-executes this :Agreement at its expiry." ;
+    rdfs:label "has renewal action"@en ;
+    rdfs:comment "R074.6: the :Action that renews or re-executes this :Agreement at its expiry."@en ;
     rdfs:domain :Agreement ;
     rdfs:range :Action .
 
 :hasSibling a owl:ObjectProperty,
         owl:SymmetricProperty ;
-    rdfs:label "has sibling" ;
-    rdfs:comment "Shares a common parent (biological, organizational, or conceptual)." ;
+    rdfs:label "has sibling"@en ;
+    rdfs:comment "Shares a common parent (biological, organizational, or conceptual)."@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 .
 
 :inspiredChange a owl:ObjectProperty ;
-    rdfs:label "inspired change" ;
-    rdfs:comment "Links a research Document to a code change it inspired." ;
+    rdfs:label "inspired change"@en ;
+    rdfs:comment "Links a research Document to a code change it inspired."@en ;
     rdfs:domain :Document ;
     rdfs:range :Concept .
 
 :mentionsHandle a owl:ObjectProperty ;
-    rdfs:label "mentions handle" ;
-    rdfs:comment "Links a Document to a Mention (an @-handle referenced in the document's own structured entity metadata), mined deterministically at ingestion time before any LLM call (CONCEPT:AU-KG.ingest.deterministic-social-entity-mining)." ;
+    rdfs:label "mentions handle"@en ;
+    rdfs:comment "Links a Document to a Mention (an @-handle referenced in the document's own structured entity metadata), mined deterministically at ingestion time before any LLM call (CONCEPT:AU-KG.ingest.deterministic-social-entity-mining)."@en ;
     rdfs:domain :Document ;
     rdfs:range :Mention .
 
 :nextFragment a owl:ObjectProperty ;
-    rdfs:label "next fragment" ;
-    rdfs:comment "Relates a Fragment to the next Fragment among its siblings (NEXT_FRAGMENT) — document order as an explicit edge, so a reader walking evidence needs no sort. CONCEPT:AU-KG.ingest.stable-fragment-address." ;
+    rdfs:label "next fragment"@en ;
+    rdfs:comment "Relates a Fragment to the next Fragment among its siblings (NEXT_FRAGMENT) — document order as an explicit edge, so a reader walking evidence needs no sort. CONCEPT:AU-KG.ingest.stable-fragment-address."@en ;
     rdfs:domain :Fragment ;
     rdfs:range :Fragment .
 
 :occurredAt a owl:ObjectProperty ;
-    rdfs:label "occurred at" ;
-    rdfs:comment "Links an Event to the Place where it happened." ;
+    rdfs:label "occurred at"@en ;
+    rdfs:comment "Links an Event to the Place where it happened."@en ;
     rdfs:domain :Event ;
     rdfs:range :Place ;
     rdfs:subPropertyOf :occursIn .
 
 :parentFragment a owl:ObjectProperty ;
-    rdfs:label "parent fragment" ;
-    rdfs:comment "Relates a Fragment to the Fragment that encloses it (PARENT_FRAGMENT) — a row to its table, a paragraph to its heading. CONCEPT:AU-KG.ingest.stable-fragment-address." ;
+    rdfs:label "parent fragment"@en ;
+    rdfs:comment "Relates a Fragment to the Fragment that encloses it (PARENT_FRAGMENT) — a row to its table, a paragraph to its heading. CONCEPT:AU-KG.ingest.stable-fragment-address."@en ;
     rdfs:domain :Fragment ;
     rdfs:range :Fragment .
 
 :precedes a owl:ObjectProperty ;
-    rdfs:label "precedes" ;
-    rdfs:comment "Temporal ordering — this entity comes before another. Inverse of succeeds." ;
+    rdfs:label "precedes"@en ;
+    rdfs:comment "Temporal ordering — this entity comes before another. Inverse of succeeds."@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 ;
     owl:inverseOf :succeeds .
 
 :provides a owl:ObjectProperty ;
-    rdfs:label "provides" ;
-    rdfs:comment "An Agent offers/exposes a Tool as one of its callable capabilities." ;
+    rdfs:label "provides"@en ;
+    rdfs:comment "An Agent offers/exposes a Tool as one of its callable capabilities."@en ;
     rdfs:domain :Agent ;
     rdfs:range :Tool .
 
 :referencesTool a owl:ObjectProperty ;
-    rdfs:label "references tool" ;
-    rdfs:comment "Links a Document to a Tool it links to or names, resolved deterministically at ingestion time (before any LLM call) via a curated domain→tool lookup over the document's own URL entities (CONCEPT:AU-KG.ingest.deterministic-social-entity-mining). Distinct from :provides (an Agent exposing a callable Tool capability)." ;
+    rdfs:label "references tool"@en ;
+    rdfs:comment "Links a Document to a Tool it links to or names, resolved deterministically at ingestion time (before any LLM call) via a curated domain→tool lookup over the document's own URL entities (CONCEPT:AU-KG.ingest.deterministic-social-entity-mining). Distinct from :provides (an Agent exposing a callable Tool capability)."@en ;
     rdfs:domain :Document ;
     rdfs:range :Tool .
 
 :supersedes a owl:ObjectProperty ;
-    rdfs:label "supersedes" ;
-    rdfs:comment "Links a TemporalFact to the prior fact it superseded on contradiction (KG-2.251)." ;
+    rdfs:label "supersedes"@en ;
+    rdfs:comment "Links a TemporalFact to the prior fact it superseded on contradiction (KG-2.251)."@en ;
     rdfs:domain :TemporalFact ;
     rdfs:range :TemporalFact ;
     rdfs:subPropertyOf prov:wasRevisionOf .
 
 :supports a owl:ObjectProperty ;
-    rdfs:label "supports" ;
-    rdfs:comment "Links an Evidence node (or other supporting entity) to a belief/claim it supports (SUPPORTS edge convention — mirrors medulla's medulla-alignment::AlignmentRelation::SupportsClaim). CONCEPT:AU-KG.identity.evidence-spine-convergence." ;
+    rdfs:label "supports"@en ;
+    rdfs:comment "Links an Evidence node (or other supporting entity) to a belief/claim it supports (SUPPORTS edge convention — mirrors medulla's medulla-alignment::AlignmentRelation::SupportsClaim). CONCEPT:AU-KG.identity.evidence-spine-convergence."@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 .
 
 :formalizes a owl:ObjectProperty ;
-    rdfs:label "formalizes" ;
-    rdfs:comment "Links a formal declaration to the informal claim, or document section, that it formalizes (MEDULLA-DECISION-ENGINE-R652.12). The edge extends core and adds no class: a connector pack that declares formal declarations as subclasses of a core class uses it without redeclaring it." ;
+    rdfs:label "formalizes"@en ;
+    rdfs:comment "Links a formal declaration to the informal claim, or document section, that it formalizes (MEDULLA-DECISION-ENGINE-R652.12). The edge extends core and adds no class: a connector pack that declares formal declarations as subclasses of a core class uses it without redeclaring it."@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 .
 
 :taggedWithHashtag a owl:ObjectProperty ;
-    rdfs:label "tagged with hashtag" ;
-    rdfs:comment "Links a Document to a Hashtag mined from the document's own structured entity metadata, deterministically at ingestion time before any LLM call (CONCEPT:AU-KG.ingest.deterministic-social-entity-mining)." ;
+    rdfs:label "tagged with hashtag"@en ;
+    rdfs:comment "Links a Document to a Hashtag mined from the document's own structured entity metadata, deterministically at ingestion time before any LLM call (CONCEPT:AU-KG.ingest.deterministic-social-entity-mining)."@en ;
     rdfs:domain :Document ;
     rdfs:range :Hashtag .
 
 :termAssignedTo a owl:ObjectProperty ;
-    rdfs:label "term assigned to" ;
-    rdfs:comment "R074.3: the :Dataset this :GlossaryTerm has been assigned to." ;
+    rdfs:label "term assigned to"@en ;
+    rdfs:comment "R074.3: the :Dataset this :GlossaryTerm has been assigned to."@en ;
     rdfs:domain :GlossaryTerm ;
     rdfs:range :Dataset .
 
 :triggeredIncident a owl:ObjectProperty ;
-    rdfs:label "triggered incident" ;
-    rdfs:comment "Links an infrastructure event (ContainerStack crash) to the Incident it raised." ;
+    rdfs:label "triggered incident"@en ;
+    rdfs:comment "Links an infrastructure event (ContainerStack crash) to the Incident it raised."@en ;
     rdfs:domain :System ;
     rdfs:range :Incident .
 
 :txFrom a owl:DatatypeProperty ;
-    rdfs:label "transaction from" ;
-    rdfs:comment "Transaction-time start (epoch seconds) — when the engine began believing the fact." ;
+    rdfs:label "transaction from"@en ;
+    rdfs:comment "Transaction-time start (epoch seconds) — when the engine began believing the fact."@en ;
     rdfs:domain :TemporalFact ;
     rdfs:range xsd:integer ;
     rdfs:subPropertyOf prov:generatedAtTime .
 
 :txTo a owl:DatatypeProperty ;
-    rdfs:label "transaction to" ;
-    rdfs:comment "Transaction-time end (epoch seconds) — when the belief was retracted/superseded; absent = currently believed." ;
+    rdfs:label "transaction to"@en ;
+    rdfs:comment "Transaction-time end (epoch seconds) — when the belief was retracted/superseded; absent = currently believed."@en ;
     rdfs:domain :TemporalFact ;
     rdfs:range xsd:integer ;
     rdfs:subPropertyOf prov:invalidatedAtTime .
 
 :validFrom a owl:DatatypeProperty ;
-    rdfs:label "valid from" ;
-    rdfs:comment "Event-time start (epoch seconds) — when the fact became true." ;
+    rdfs:label "valid from"@en ;
+    rdfs:comment "Event-time start (epoch seconds) — when the fact became true."@en ;
     rdfs:domain :TemporalFact ;
     rdfs:range xsd:integer ;
     rdfs:subPropertyOf time:hasBeginning .
 
 :validUntil a owl:DatatypeProperty ;
-    rdfs:label "valid until" ;
-    rdfs:comment "Event-time end (epoch seconds) — when the fact stopped being true; absent = still current." ;
+    rdfs:label "valid until"@en ;
+    rdfs:comment "Event-time end (epoch seconds) — when the fact stopped being true; absent = still current."@en ;
     rdfs:domain :TemporalFact ;
     rdfs:range xsd:integer ;
     rdfs:subPropertyOf time:hasEnd .
 
 :Belief a owl:Class ;
-    rdfs:label "Belief" ;
-    rdfs:comment "A claim-with-confidence held by an agent. BFO:SpecificallyDependentContinuant." ;
+    rdfs:label "Belief"@en ;
+    rdfs:comment "A claim-with-confidence held by an agent. BFO:SpecificallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000020 .
 
 :Blob a owl:Class ;
-    rdfs:label "Blob" ;
+    rdfs:label "Blob"@en ;
     rdfs:comment """A content-addressed byte blob, keyed by its digest and
 deduplicated across occurrences/renditions/tenants/owners — never independently
-owned (see hasBlob). CONCEPT:AU-KG.identity.asset-occurrence.""" ;
+owned (see hasBlob). CONCEPT:AU-KG.identity.asset-occurrence."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Code a owl:Class ;
-    rdfs:label "Code" ;
+    rdfs:label "Code"@en ;
     rdfs:seeAlso schema:SoftwareSourceCode ;
     rdfs:subClassOf bfo:0000004 .
 
 :Correction a owl:Class ;
-    rdfs:label "Correction" ;
-    rdfs:comment "A human-asserted correction of an agent output, fact, or routing decision." ;
+    rdfs:label "Correction"@en ;
+    rdfs:comment "A human-asserted correction of an agent output, fact, or routing decision."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Decision a owl:Class ;
-    rdfs:label "Decision" ;
-    rdfs:comment "A decision linking Goal → Action → Outcome. Subtype of Event." ;
+    rdfs:label "Decision"@en ;
+    rdfs:comment "A decision linking Goal → Action → Outcome. Subtype of Event."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:onProperty :hadParticipant ;
             owl:someValuesFrom :Agent ],
         :Event .
 
 :Hashtag a owl:Class ;
-    rdfs:label "Hashtag" ;
-    rdfs:comment "A hashtag token mined directly from a source platform's own structured entity metadata (e.g. a tweet's `entities.hashtags`), before any LLM call (CONCEPT:AU-KG.ingest.deterministic-social-entity-mining). BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Hashtag"@en ;
+    rdfs:comment "A hashtag token mined directly from a source platform's own structured entity metadata (e.g. a tweet's `entities.hashtags`), before any LLM call (CONCEPT:AU-KG.ingest.deterministic-social-entity-mining). BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Mention a owl:Class ;
-    rdfs:label "Mention" ;
-    rdfs:comment "An @-handle mention token mined directly from a source platform's own structured entity metadata (e.g. a tweet's `entities.user_mentions`), before any LLM call and prior to identity resolution into a :Person (CONCEPT:AU-KG.ingest.deterministic-social-entity-mining). BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Mention"@en ;
+    rdfs:comment "An @-handle mention token mined directly from a source platform's own structured entity metadata (e.g. a tweet's `entities.user_mentions`), before any LLM call and prior to identity resolution into a :Person (CONCEPT:AU-KG.ingest.deterministic-social-entity-mining). BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Organization a owl:Class ;
-    rdfs:label "Organization" ;
-    rdfs:comment "An organizational entity. BFO:IndependentContinuant. Aligned to foaf:Organization, schema:Organization, and fibo-org:Organization." ;
+    rdfs:label "Organization"@en ;
+    rdfs:comment "An organizational entity. BFO:IndependentContinuant. Aligned to foaf:Organization, schema:Organization, and fibo-org:Organization."@en ;
     rdfs:seeAlso schema:Organization,
         fibo-org:Organization ;
     rdfs:subClassOf [ a owl:Restriction ;
@@ -745,8 +749,8 @@ owned (see hasBlob). CONCEPT:AU-KG.identity.asset-occurrence.""" ;
     owl:equivalentClass foaf:Organization .
 
 :Person a owl:Class ;
-    rdfs:label "Person" ;
-    rdfs:comment "A human individual. BFO:IndependentContinuant, aligned to foaf:Person and schema:Person." ;
+    rdfs:label "Person"@en ;
+    rdfs:comment "A human individual. BFO:IndependentContinuant, aligned to foaf:Person and schema:Person."@en ;
     rdfs:seeAlso schema:Person ;
     rdfs:subClassOf bfo:0000004 ;
     owl:disjointWith :Code,
@@ -754,199 +758,199 @@ owned (see hasBlob). CONCEPT:AU-KG.identity.asset-occurrence.""" ;
     owl:equivalentClass foaf:Person .
 
 :Participant a owl:Class ;
-    rdfs:label "Participant" ;
-    rdfs:comment "Who or what takes part in a session: a person, an agent, or an object, named inside one workspace. BFO:IndependentContinuant, the parent :Person and :Agent already share. A participant of kind person or agent stands for one :Person or :Agent node through :represents; neither of those classes extends the other, because :Agent is equivalent to prov:SoftwareAgent (MEDULLA-DECISION-ENGINE-R617.7). No pack imports this class; each pack class extends it by rdfs:subClassOf." ;
+    rdfs:label "Participant"@en ;
+    rdfs:comment "Who or what takes part in a session: a person, an agent, or an object, named inside one workspace. BFO:IndependentContinuant, the parent :Person and :Agent already share. A participant of kind person or agent stands for one :Person or :Agent node through :represents; neither of those classes extends the other, because :Agent is equivalent to prov:SoftwareAgent (MEDULLA-DECISION-ENGINE-R617.7). No pack imports this class; each pack class extends it by rdfs:subClassOf."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :participantKind a owl:DatatypeProperty ;
-    rdfs:label "participant kind" ;
-    rdfs:comment "Whether a participant is a person, an agent or an object: the values person, agent and object." ;
+    rdfs:label "participant kind"@en ;
+    rdfs:comment "Whether a participant is a person, an agent or an object: the values person, agent and object."@en ;
     rdfs:domain :Participant ;
     rdfs:range xsd:string .
 
 :represents a owl:ObjectProperty ;
-    rdfs:label "represents" ;
-    rdfs:comment "The :Person or :Agent node a participant stands for." ;
+    rdfs:label "represents"@en ;
+    rdfs:comment "The :Person or :Agent node a participant stands for."@en ;
     rdfs:domain :Participant ;
     rdfs:range [ a owl:Class ;
             owl:unionOf ( :Person :Agent ) ] .
 
 :Phase a owl:Class ;
-    rdfs:label "Temporal Phase" ;
-    rdfs:comment "A named temporal interval. BFO:TemporalRegion, aligned to time:ProperInterval." ;
+    rdfs:label "Temporal Phase"@en ;
+    rdfs:comment "A named temporal interval. BFO:TemporalRegion, aligned to time:ProperInterval."@en ;
     rdfs:seeAlso time:ProperInterval ;
     rdfs:subClassOf bfo:0000008 .
 
 :Rendition a owl:Class ;
-    rdfs:label "Rendition" ;
+    rdfs:label "Rendition"@en ;
     rdfs:comment """A normalized/derived representation of an AssetOccurrence (a
 transcode, extraction, or decode) carrying its own content digest and derivation
 lineage — hasBlob its own content, derivedFrom the source Blob it was produced
 from. Mirrors medulla's medulla_modality::Rendition.
-CONCEPT:AU-KG.identity.asset-occurrence.""" ;
+CONCEPT:AU-KG.identity.asset-occurrence."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Server a owl:Class ;
-    rdfs:label "Server" ;
-    rdfs:comment "A running software server that offers a service. It runs on a :Machine." ;
+    rdfs:label "Server"@en ;
+    rdfs:comment "A running software server that offers a service. It runs on a :Machine."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:onProperty :locatedIn ;
             owl:someValuesFrom :Place ],
         bfo:0000004 .
 
 :Skill a owl:Class ;
-    rdfs:label "Skill" ;
-    rdfs:comment "A capacity an agent can realize: a BFO disposition, i.e. a specifically dependent continuant borne by the agent that has it. A document describing a skill (a SKILL.md, an A2A skill card) is not the skill but a separate information content entity that is about it." ;
+    rdfs:label "Skill"@en ;
+    rdfs:comment "A capacity an agent can realize: a BFO disposition, i.e. a specifically dependent continuant borne by the agent that has it. A document describing a skill (a SKILL.md, an A2A skill card) is not the skill but a separate information content entity that is about it."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:allValuesFrom :Skill ;
             owl:onProperty :dependsOn ],
         bfo:0000016 .
 
 :SourceRecord a owl:Class ;
-    rdfs:label "Source Record" ;
-    rdfs:comment "A provider-owned structured metadata record. This class does not, by itself, assert verified identity, admission, or materialization." ;
+    rdfs:label "Source Record"@en ;
+    rdfs:comment "A provider-owned structured metadata record. This class does not, by itself, assert verified identity, admission, or materialization."@en ;
     skos:altLabel "provider record" ;
     rdfs:subClassOf bfo:0000031 .
 
 :OpaqueSourceReference a owl:Class ;
-    rdfs:label "Opaque Source Reference" ;
-    rdfs:comment "A reference record keyed by a provider-scoped opaque identifier; it does not assert the referenced entity's content, identity, document, person, endpoint, or evidence occurrence." ;
+    rdfs:label "Opaque Source Reference"@en ;
+    rdfs:comment "A reference record keyed by a provider-scoped opaque identifier; it does not assert the referenced entity's content, identity, document, person, endpoint, or evidence occurrence."@en ;
     skos:altLabel "provider reference" ;
     rdfs:subClassOf :SourceRecord .
 
 :SourceObject a owl:Class ;
-    rdfs:label "Source Object" ;
+    rdfs:label "Source Object"@en ;
     rdfs:comment """The stable, document/table/image-level identity a located
 Evidence node and its AssetOccurrence both hang off (hasOccurrence). Distinct from
 :Artifact/:Fragment (the text-chunk citation spine) — a SourceObject is the
 addressable media-level subject a governed EvidenceLocus resolves against.
-CONCEPT:AU-KG.identity.evidence-spine-convergence.""" ;
+CONCEPT:AU-KG.identity.evidence-spine-convergence."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :blocksTask a owl:ObjectProperty ;
-    rdfs:label "blocks task" ;
-    rdfs:comment "Links an Incident to the Task(s) it blocks." ;
+    rdfs:label "blocks task"@en ;
+    rdfs:comment "Links an Incident to the Task(s) it blocks."@en ;
     rdfs:domain :Incident ;
     rdfs:range :Task .
 
 :hasArtifact a owl:ObjectProperty ;
-    rdfs:label "has artifact" ;
-    rdfs:comment "Relates an extracted Document to the source Artifact it was retrieved from (HAS_ARTIFACT), joining the retrieval unit (Chunk) to the citation unit (Fragment). CONCEPT:AU-KG.ingest.evidence-spine-artifact." ;
+    rdfs:label "has artifact"@en ;
+    rdfs:comment "Relates an extracted Document to the source Artifact it was retrieved from (HAS_ARTIFACT), joining the retrieval unit (Chunk) to the citation unit (Fragment). CONCEPT:AU-KG.ingest.evidence-spine-artifact."@en ;
     rdfs:domain :Document ;
     rdfs:range :Artifact .
 
 :hasFragment a owl:ObjectProperty ;
-    rdfs:label "has fragment" ;
-    rdfs:comment "Relates an Artifact to one of its citation Fragments (HAS_FRAGMENT). CONCEPT:AU-KG.ingest.evidence-spine-artifact." ;
+    rdfs:label "has fragment"@en ;
+    rdfs:comment "Relates an Artifact to one of its citation Fragments (HAS_FRAGMENT). CONCEPT:AU-KG.ingest.evidence-spine-artifact."@en ;
     rdfs:domain :Artifact ;
     rdfs:range :Fragment .
 
 :hasTopic a owl:ObjectProperty ;
-    rdfs:label "has topic" ;
-    rdfs:comment "Links a Document (or other content-bearing entity) to a Topic it was classified under, at any level of the WorldView hierarchy (CONCEPT:AU-KG.enrichment.topic-classification-topology)." ;
+    rdfs:label "has topic"@en ;
+    rdfs:comment "Links a Document (or other content-bearing entity) to a Topic it was classified under, at any level of the WorldView hierarchy (CONCEPT:AU-KG.enrichment.topic-classification-topology)."@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range :Topic .
 
 :influenced a owl:ObjectProperty ;
-    rdfs:label "influenced" ;
-    rdfs:comment "Active influence. Inverse of influencedBy." ;
+    rdfs:label "influenced"@en ;
+    rdfs:comment "Active influence. Inverse of influencedBy."@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 ;
     owl:inverseOf :influencedBy .
 
 :memberOf a owl:ObjectProperty ;
-    rdfs:label "member of" ;
+    rdfs:label "member of"@en ;
     rdfs:comment """Links an entity to a group, organization, or collection it belongs to.
 Works for Person→Organization, Agent→Team, Server→Cluster, etc.  Membership is
-a specialization of mereological part-hood.""" ;
+a specialization of mereological part-hood."""@en ;
     rdfs:domain bfo:0000004 ;
     rdfs:range bfo:0000004 ;
     rdfs:subPropertyOf :partOf .
 
 :occurredDuring a owl:ObjectProperty ;
-    rdfs:label "occurred during" ;
-    rdfs:comment "Links an Event to the temporal Phase during which it took place." ;
+    rdfs:label "occurred during"@en ;
+    rdfs:comment "Links an Event to the temporal Phase during which it took place."@en ;
     rdfs:domain :Event ;
     rdfs:range :Phase .
 
 :owns a owl:ObjectProperty ;
-    rdfs:label "owns" ;
+    rdfs:label "owns"@en ;
     rdfs:comment """Links an entity to something it owns or is responsible for.
-Works for Person→Asset, Organization→System, Team→SoftwareProject, etc.""" ;
+Works for Person→Asset, Organization→System, Team→SoftwareProject, etc."""@en ;
     rdfs:domain bfo:0000004 ;
     rdfs:range bfo:0000001 .
 
 :participatedIn a owl:ObjectProperty ;
-    rdfs:label "participated in" ;
+    rdfs:label "participated in"@en ;
     rdfs:comment """Links a continuant (a person, an organization, an agent, a
 document) to an Event it participated in. Aligned to prov:wasAssociatedWith
 (inverse direction). Only continuants participate (BFO/RO); a process that is a
-stage of another process is :subProcessOf it, not a participant.""" ;
+stage of another process is :subProcessOf it, not a participant."""@en ;
     rdfs:domain bfo:0000002 ;
     rdfs:range :Event ;
     rdfs:subPropertyOf :participatesIn .
 
 :selfHealedVia a owl:ObjectProperty ;
-    rdfs:label "self healed via" ;
-    rdfs:comment "Links an Incident to the remediation Action that resolved it." ;
+    rdfs:label "self healed via"@en ;
+    rdfs:comment "Links an Incident to the remediation Action that resolved it."@en ;
     rdfs:domain :Incident ;
     rdfs:range :Action ;
     owl:inverseOf :resolvedIncident .
 
 :succeeds a owl:ObjectProperty ;
-    rdfs:label "succeeds" ;
+    rdfs:label "succeeds"@en ;
     rdfs:comment """Temporal ordering — this entity comes after another.
-Works for versions, phases, events, role transitions, etc.""" ;
+Works for versions, phases, events, role transitions, etc."""@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 .
 
 :DomainEntity a owl:Class ;
-    rdfs:label "Domain Entity" ;
-    rdfs:comment "Base class for cross-domain associative reasoning." ;
+    rdfs:label "Domain Entity"@en ;
+    rdfs:comment "Base class for cross-domain associative reasoning."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :GovernanceRule a owl:Class ;
-    rdfs:label "Governance Rule" ;
-    rdfs:comment "A durable rule (forbid/prefer/demote) consulted at retrieval time." ;
+    rdfs:label "Governance Rule"@en ;
+    rdfs:comment "A durable rule (forbid/prefer/demote) consulted at retrieval time."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Tool a owl:Class ;
-    rdfs:label "Tool" ;
-    rdfs:comment "A software tool or instrument. BFO:IndependentContinuant, aligned to schema:SoftwareApplication." ;
+    rdfs:label "Tool"@en ;
+    rdfs:comment "A software tool or instrument. BFO:IndependentContinuant, aligned to schema:SoftwareApplication."@en ;
     rdfs:seeAlso schema:SoftwareApplication ;
     rdfs:subClassOf bfo:0000004 .
 
 :Topic a owl:Class ;
-    rdfs:label "Topic" ;
+    rdfs:label "Topic"@en ;
     rdfs:comment """A subject/knowledge-domain classification node (CONCEPT:AU-KG.enrichment.topic-classification-topology). BFO:GenericallyDependentContinuant, aligned to skos:Concept.
 Every Topic is transitively skos:broader-linked up to exactly one root
 :WorldViewDomain (ontology_worldview.ttl, CONCEPT:AU-KG.enrichment.worldview-subject-ontology)
 — deeper, context-derived sub-topics are minted at ingestion time as
 skos:narrower children of the nearest existing Topic, so the whole ingested
 corpus organizes under the one WorldView taxonomy instead of floating
-per-document tags.""" ;
+per-document tags."""@en ;
     rdfs:subClassOf bfo:0000031,
         skos:Concept .
 
 :approvedBy a owl:ObjectProperty ;
-    rdfs:label "approved by" ;
+    rdfs:label "approved by"@en ;
     rdfs:comment """Links an entity to the Person, Role, or Organization that
 approved/authorized it.  Decision audit trail.  The one declaration of the
 property: each user types its values on its own class (a Regulation names an
 independent continuant, an ActionRecord names a GateDecision), so no range is
-asserted here that another user's values would contradict.""" ;
+asserted here that another user's values would contradict."""@en ;
     rdfs:domain bfo:0000001 .
 
 :governedBy a owl:ObjectProperty ;
-    rdfs:label "governed by" ;
+    rdfs:label "governed by"@en ;
     rdfs:comment """Links an entity to the Policy, Regulation, or governance body
-that controls it.  Works for System→Policy, Organization→Regulation, etc.""" ;
+that controls it.  Works for System→Policy, Organization→Regulation, etc."""@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 .
 
 :hadParticipant a owl:ObjectProperty ;
-    rdfs:label "had participant" ;
-    rdfs:comment "Links an Event to a continuant that participated. Inverse of participatedIn." ;
+    rdfs:label "had participant"@en ;
+    rdfs:comment "Links an Event to a continuant that participated. Inverse of participatedIn."@en ;
     rdfs:domain :Event ;
     rdfs:range bfo:0000002 ;
     owl:inverseOf :participatedIn ;
@@ -954,63 +958,63 @@ that controls it.  Works for System→Policy, Organization→Regulation, etc."""
 
 :hasAncestor a owl:ObjectProperty,
         owl:TransitiveProperty ;
-    rdfs:label "has ancestor" ;
+    rdfs:label "has ancestor"@en ;
     rdfs:comment """Any ancestor in the lineage chain.  Transitivity enables
-the OWL reasoner to infer full ancestry from asserted hasParent edges.""" ;
+the OWL reasoner to infer full ancestry from asserted hasParent edges."""@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 .
 
 :hasParent a owl:ObjectProperty ;
-    rdfs:label "has parent" ;
+    rdfs:label "has parent"@en ;
     rdfs:comment """Direct parent/progenitor relationship (literal or figurative).
 Works for biological parents, software forks, organizational spin-offs,
-mentor relationships, concept derivation chains, or event hierarchies.""" ;
+mentor relationships, concept derivation chains, or event hierarchies."""@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 ;
     rdfs:subPropertyOf :hasAncestor .
 
 :influencedBy a owl:ObjectProperty ;
-    rdfs:label "influenced by" ;
+    rdfs:label "influenced by"@en ;
     rdfs:comment """Generic influence relationship. Aligned to prov:wasInfluencedBy.
-Works for Person→Person (mentor), Document→Concept, Event→Decision, etc.""" ;
+Works for Person→Person (mentor), Document→Concept, Event→Decision, etc."""@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 .
 
 :locatedIn a owl:ObjectProperty,
         owl:TransitiveProperty ;
-    rdfs:label "located in" ;
+    rdfs:label "located in"@en ;
     rdfs:comment """Spatial or logical containment.  Transitivity enables
-Server→Rack→DataCenter→Region inference.  Works for physical and virtual.""" ;
+Server→Rack→DataCenter→Region inference.  Works for physical and virtual."""@en ;
     rdfs:domain bfo:0000004 ;
     rdfs:range :Place ;
     skos:closeMatch obo:RO_0001025 .
 
 :ownedBy a owl:ObjectProperty ;
-    rdfs:label "owned by" ;
-    rdfs:comment "Links an entity to its owner. Inverse of owns." ;
+    rdfs:label "owned by"@en ;
+    rdfs:comment "Links an entity to its owner. Inverse of owns."@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000004 ;
     owl:inverseOf :owns .
 
 :resolvedIncident a owl:ObjectProperty ;
-    rdfs:label "resolved incident" ;
-    rdfs:comment "Links a remediation Action to the Incident it resolved." ;
+    rdfs:label "resolved incident"@en ;
+    rdfs:comment "Links a remediation Action to the Incident it resolved."@en ;
     rdfs:domain :Action ;
     rdfs:range :Incident .
 
 bfo:0000003 a owl:Class ;
-    rdfs:label "Occurrent" ;
-    rdfs:comment "BFO:Occurrent — entities that unfold or happen over time." ;
+    rdfs:label "Occurrent"@en ;
+    rdfs:comment "BFO:Occurrent — entities that unfold or happen over time."@en ;
     rdfs:subClassOf bfo:0000001 .
 
 bfo:0000008 a owl:Class ;
-    rdfs:label "Temporal Region" ;
-    rdfs:comment "BFO:TemporalRegion — a region of time." ;
+    rdfs:label "Temporal Region"@en ;
+    rdfs:comment "BFO:TemporalRegion — a region of time."@en ;
     rdfs:subClassOf bfo:0000003 .
 
 :Action a owl:Class ;
-    rdfs:label "Action" ;
-    rdfs:comment "An agent action. BFO:Process, aligned to prov:Activity." ;
+    rdfs:label "Action"@en ;
+    rdfs:comment "An agent action. BFO:Process, aligned to prov:Activity."@en ;
     rdfs:seeAlso prov:Activity ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:allValuesFrom :Incident ;
@@ -1018,81 +1022,81 @@ bfo:0000008 a owl:Class ;
         bfo:0000015 .
 
 :Agent a owl:Class ;
-    rdfs:label "Agent Specialist" ;
-    rdfs:comment "An autonomous software agent. BFO:IndependentContinuant, aligned to prov:SoftwareAgent." ;
+    rdfs:label "Agent Specialist"@en ;
+    rdfs:comment "An autonomous software agent. BFO:IndependentContinuant, aligned to prov:SoftwareAgent."@en ;
     rdfs:subClassOf bfo:0000004 ;
     owl:equivalentClass prov:SoftwareAgent .
 
 :AssetOccurrence a owl:Class ;
-    rdfs:label "Asset Occurrence" ;
+    rdfs:label "Asset Occurrence"@en ;
     rdfs:comment """A captured occurrence of a media asset (document, image, audio,
 video, or other binary) recorded through the evidence-spine media store — content
 digest, media/mime type, byte size, retention/legal-hold, and owning tenant. The
 subject a governed Evidence locus resolves against (extractedFrom) and a
 SourceObject's hasOccurrence target. Mirrors medulla's
-medulla_modality::Occurrence. CONCEPT:AU-KG.identity.evidence-spine-convergence.""" ;
+medulla_modality::Occurrence. CONCEPT:AU-KG.identity.evidence-spine-convergence."""@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :Evidence a owl:Class ;
-    rdfs:label "Evidence" ;
-    rdfs:comment "A claim or finding grounded in source material." ;
+    rdfs:label "Evidence"@en ;
+    rdfs:comment "A claim or finding grounded in source material."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:onProperty :derivedFrom ;
             owl:someValuesFrom bfo:0000001 ],
         bfo:0000031 .
 
 :System a owl:Class ;
-    rdfs:label "System" ;
-    rdfs:comment "A software system or service." ;
+    rdfs:label "System"@en ;
+    rdfs:comment "A software system or service."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 :hasMember a owl:ObjectProperty ;
-    rdfs:label "has member" ;
-    rdfs:comment "Links a group/collection to its members. Inverse of memberOf." ;
+    rdfs:label "has member"@en ;
+    rdfs:comment "Links a group/collection to its members. Inverse of memberOf."@en ;
     rdfs:domain bfo:0000004 ;
     rdfs:range bfo:0000004 ;
     owl:inverseOf :memberOf .
 
 :partOf a owl:ObjectProperty,
         owl:TransitiveProperty ;
-    rdfs:label "part of" ;
+    rdfs:label "part of"@en ;
     rdfs:comment """Mereological part-whole relationship. Transitivity enables
 Module→System→Platform inference. BFO-standard mereology.  A part necessarily
-depends on its whole, so partOf is a sub-property of dependsOn.""" ;
+depends on its whole, so partOf is a sub-property of dependsOn."""@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 ;
     rdfs:subPropertyOf :dependsOn ;
     skos:closeMatch obo:BFO_0000050 .
 
 bfo:0000002 a owl:Class ;
-    rdfs:label "Continuant" ;
-    rdfs:comment "BFO:Continuant — entities that persist through time." ;
+    rdfs:label "Continuant"@en ;
+    rdfs:comment "BFO:Continuant — entities that persist through time."@en ;
     rdfs:subClassOf bfo:0000001 ;
     owl:disjointWith bfo:0000003 .
 
 bfo:0000020 a owl:Class ;
-    rdfs:label "Specifically Dependent Continuant" ;
-    rdfs:comment "BFO:SpecificallyDependentContinuant — depends on a specific bearer." ;
+    rdfs:label "Specifically Dependent Continuant"@en ;
+    rdfs:comment "BFO:SpecificallyDependentContinuant — depends on a specific bearer."@en ;
     rdfs:subClassOf bfo:0000002 .
 
 bfo:0000017 a owl:Class ;
-    rdfs:label "Realizable Entity" ;
-    rdfs:comment "BFO:RealizableEntity — a specifically dependent continuant whose instances can be realized in processes." ;
+    rdfs:label "Realizable Entity"@en ;
+    rdfs:comment "BFO:RealizableEntity — a specifically dependent continuant whose instances can be realized in processes."@en ;
     rdfs:subClassOf bfo:0000020 .
 
 bfo:0000016 a owl:Class ;
-    rdfs:label "Disposition" ;
-    rdfs:comment "BFO:Disposition — a realizable entity its bearer has in virtue of its own physical make-up." ;
+    rdfs:label "Disposition"@en ;
+    rdfs:comment "BFO:Disposition — a realizable entity its bearer has in virtue of its own physical make-up."@en ;
     rdfs:subClassOf bfo:0000017 .
 
 bfo:0000040 a owl:Class ;
-    rdfs:label "Material Entity" ;
-    rdfs:comment "BFO:MaterialEntity — an independent continuant that has some portion of matter as part (organisms, anatomical structures, environmental systems, food portions)." ;
+    rdfs:label "Material Entity"@en ;
+    rdfs:comment "BFO:MaterialEntity — an independent continuant that has some portion of matter as part (organisms, anatomical structures, environmental systems, food portions)."@en ;
     rdfs:subClassOf bfo:0000004 .
 
 bfo:0000030 a owl:Class ;
-    rdfs:label "Object" ;
-    rdfs:comment "BFO:Object — a material entity that is spatially extended, maximally self-connected and self-contained (an organism, a cell)." ;
+    rdfs:label "Object"@en ;
+    rdfs:comment "BFO:Object — a material entity that is spatially extended, maximally self-connected and self-contained (an organism, a cell)."@en ;
     rdfs:subClassOf bfo:0000040 .
 
 # ── RO/BFO-aligned shared relations (world-model ruling 2026-09-22) ─────────────
@@ -1100,23 +1104,23 @@ bfo:0000030 a owl:Class ;
 # meaning declares a module-local sub-property (shared-property rule).
 
 :participatesIn a owl:ObjectProperty ;
-    rdfs:label "participates in" ;
-    rdfs:comment "A continuant takes part in a process (RO participates in). The prov-style :participatedIn is its Event-ranged sub-property." ;
+    rdfs:label "participates in"@en ;
+    rdfs:comment "A continuant takes part in a process (RO participates in). The prov-style :participatedIn is its Event-ranged sub-property."@en ;
     rdfs:domain bfo:0000002 ;
     rdfs:range bfo:0000015 ;
     owl:inverseOf :hasParticipant ;
     skos:exactMatch obo:RO_0000056 .
 
 :hasParticipant a owl:ObjectProperty ;
-    rdfs:label "has participant" ;
-    rdfs:comment "A process has a continuant taking part in it (RO has participant). Inverse of participatesIn." ;
+    rdfs:label "has participant"@en ;
+    rdfs:comment "A process has a continuant taking part in it (RO has participant). Inverse of participatesIn."@en ;
     rdfs:domain bfo:0000015 ;
     rdfs:range bfo:0000002 ;
     skos:exactMatch obo:RO_0000057 .
 
 :subProcessOf a owl:ObjectProperty ;
-    rdfs:label "sub-process of" ;
-    rdfs:comment "A process is a temporal or functional part of a larger process — a stage, a step, an episode (BFO occurrent part of). Occurrent-to-occurrent composition uses this, never :participatedIn." ;
+    rdfs:label "sub-process of"@en ;
+    rdfs:comment "A process is a temporal or functional part of a larger process — a stage, a step, an episode (BFO occurrent part of). Occurrent-to-occurrent composition uses this, never :participatedIn."@en ;
     rdfs:subPropertyOf :partOf ;
     rdfs:domain bfo:0000015 ;
     rdfs:range bfo:0000015 ;
@@ -1124,65 +1128,65 @@ bfo:0000030 a owl:Class ;
     skos:exactMatch obo:BFO_0000132 .
 
 :hasSubProcess a owl:ObjectProperty ;
-    rdfs:label "has sub-process" ;
-    rdfs:comment "A process has a smaller process as a part (BFO has occurrent part). Inverse of subProcessOf." ;
+    rdfs:label "has sub-process"@en ;
+    rdfs:comment "A process has a smaller process as a part (BFO has occurrent part). Inverse of subProcessOf."@en ;
     rdfs:subPropertyOf :hasPart ;
     rdfs:domain bfo:0000015 ;
     rdfs:range bfo:0000015 ;
     skos:exactMatch obo:BFO_0000117 .
 
 :occursIn a owl:ObjectProperty ;
-    rdfs:label "occurs in" ;
-    rdfs:comment "A process unfolds within an independent continuant — a cell, an organism, a habitat, a weather system, a region (BFO occurs in). :occurredAt is its Place-ranged sub-property." ;
+    rdfs:label "occurs in"@en ;
+    rdfs:comment "A process unfolds within an independent continuant — a cell, an organism, a habitat, a weather system, a region (BFO occurs in). :occurredAt is its Place-ranged sub-property."@en ;
     rdfs:domain bfo:0000015 ;
     rdfs:range bfo:0000004 ;
     skos:exactMatch obo:BFO_0000066 .
 
 :hasInput a owl:ObjectProperty ;
-    rdfs:label "has input" ;
-    rdfs:comment "A process consumes, transforms or otherwise takes a continuant as input (RO has input)." ;
+    rdfs:label "has input"@en ;
+    rdfs:comment "A process consumes, transforms or otherwise takes a continuant as input (RO has input)."@en ;
     rdfs:subPropertyOf :hasParticipant ;
     skos:exactMatch obo:RO_0002233 .
 
 :hasOutput a owl:ObjectProperty ;
-    rdfs:label "has output" ;
-    rdfs:comment "A process produces a continuant (RO has output)." ;
+    rdfs:label "has output"@en ;
+    rdfs:comment "A process produces a continuant (RO has output)."@en ;
     rdfs:subPropertyOf :hasParticipant ;
     skos:exactMatch obo:RO_0002234 .
 
 :regulates a owl:ObjectProperty ;
-    rdfs:label "regulates" ;
-    rdfs:comment "One process modulates the frequency, rate or extent of another (RO regulates)." ;
+    rdfs:label "regulates"@en ;
+    rdfs:comment "One process modulates the frequency, rate or extent of another (RO regulates)."@en ;
     rdfs:domain bfo:0000015 ;
     rdfs:range bfo:0000015 ;
     skos:exactMatch obo:RO_0002211 .
 
 :inheresIn a owl:ObjectProperty ;
-    rdfs:label "inheres in" ;
-    rdfs:comment "A specifically dependent continuant (a quality, disposition, role, condition) depends on its bearer (RO inheres in / characteristic of)." ;
+    rdfs:label "inheres in"@en ;
+    rdfs:comment "A specifically dependent continuant (a quality, disposition, role, condition) depends on its bearer (RO inheres in / characteristic of)."@en ;
     rdfs:domain bfo:0000020 ;
     rdfs:range bfo:0000004 ;
     owl:inverseOf :bearerOf ;
     skos:exactMatch obo:RO_0000052 .
 
 :bearerOf a owl:ObjectProperty ;
-    rdfs:label "bearer of" ;
-    rdfs:comment "An independent continuant bears a specifically dependent continuant (RO bearer of / has characteristic). Inverse of inheresIn." ;
+    rdfs:label "bearer of"@en ;
+    rdfs:comment "An independent continuant bears a specifically dependent continuant (RO bearer of / has characteristic). Inverse of inheresIn."@en ;
     rdfs:domain bfo:0000004 ;
     rdfs:range bfo:0000020 ;
     skos:exactMatch obo:RO_0000053 .
 
 :hasRealization a owl:ObjectProperty ;
-    rdfs:label "has realization" ;
-    rdfs:comment "A realizable entity (a disposition, a function, a role) is realized in a process (BFO has realization)." ;
+    rdfs:label "has realization"@en ;
+    rdfs:comment "A realizable entity (a disposition, a function, a role) is realized in a process (BFO has realization)."@en ;
     rdfs:domain bfo:0000017 ;
     rdfs:range bfo:0000015 ;
     owl:inverseOf :realizationOf ;
     skos:exactMatch obo:BFO_0000054 .
 
 :realizationOf a owl:ObjectProperty ;
-    rdfs:label "realization of" ;
-    rdfs:comment "A process realizes a realizable entity (BFO realizes). Inverse of hasRealization; named apart from the software module's :realizes (a class symbol realizes an interface)." ;
+    rdfs:label "realization of"@en ;
+    rdfs:comment "A process realizes a realizable entity (BFO realizes). Inverse of hasRealization; named apart from the software module's :realizes (a class symbol realizes an interface)."@en ;
     rdfs:domain bfo:0000015 ;
     rdfs:range bfo:0000017 ;
     skos:exactMatch obo:BFO_0000055 .
@@ -1192,104 +1196,104 @@ bfo:0000030 a owl:Class ;
 # module constrains a shared property.
 
 :ReferenceTerm a owl:Class ;
-    rdfs:label "Reference Term" ;
-    rdfs:comment "An entry of an external reference vocabulary — a taxonomy, an OBO ontology, a food or chemical database — ingested as an individual. It stands for a KIND (the external class it names), so particulars link to it with :instanceOfTerm. BFO:GenericallyDependentContinuant." ;
+    rdfs:label "Reference Term"@en ;
+    rdfs:comment "An entry of an external reference vocabulary — a taxonomy, an OBO ontology, a food or chemical database — ingested as an individual. It stands for a KIND (the external class it names), so particulars link to it with :instanceOfTerm. BFO:GenericallyDependentContinuant."@en ;
     rdfs:subClassOf bfo:0000031,
         skos:Concept .
 
 :instanceOfTerm a owl:ObjectProperty ;
-    rdfs:label "instance of term" ;
-    rdfs:comment "A particular is an instance of the kind a reference term names (this organism of that species, this habitat of that ENVO type, this process of that GO type)." ;
+    rdfs:label "instance of term"@en ;
+    rdfs:comment "A particular is an instance of the kind a reference term names (this organism of that species, this habitat of that ENVO type, this process of that GO type)."@en ;
     rdfs:subPropertyOf :classifiedAs ;
     rdfs:range :ReferenceTerm .
 
 :termCurie a owl:DatatypeProperty ;
-    rdfs:label "term CURIE" ;
-    rdfs:comment "The compact identifier of a reference term in its source vocabulary, e.g. NCBITaxon:9606, GO:0015979, ENVO:01000174, CHEBI:29073, FOODON:03301710, PATO:0000146, UBERON:0000948." ;
+    rdfs:label "term CURIE"@en ;
+    rdfs:comment "The compact identifier of a reference term in its source vocabulary, e.g. NCBITaxon:9606, GO:0015979, ENVO:01000174, CHEBI:29073, FOODON:03301710, PATO:0000146, UBERON:0000948."@en ;
     rdfs:domain :ReferenceTerm ;
     rdfs:range xsd:string .
 
 :wikidataId a owl:DatatypeProperty ;
-    rdfs:label "Wikidata id" ;
-    rdfs:comment "The Wikidata item id (Q-number) of the named thing this node describes; the entity-resolution key for named places, taxa, foods and chemicals." ;
+    rdfs:label "Wikidata id"@en ;
+    rdfs:comment "The Wikidata item id (Q-number) of the named thing this node describes; the entity-resolution key for named places, taxa, foods and chemicals."@en ;
     rdfs:range xsd:string .
 
 :quantityValue a owl:DatatypeProperty ;
-    rdfs:label "quantity value" ;
-    rdfs:comment "The numeric magnitude of a measured or reference quantity; its unit is :unitCode." ;
+    rdfs:label "quantity value"@en ;
+    rdfs:comment "The numeric magnitude of a measured or reference quantity; its unit is :unitCode."@en ;
     rdfs:range xsd:decimal .
 
 :unitCode a owl:DatatypeProperty ;
-    rdfs:label "unit code" ;
-    rdfs:comment "The UCUM code of the unit a :quantityValue is expressed in (e.g. mg, ug, kcal, Cel, mm/h)." ;
+    rdfs:label "unit code"@en ;
+    rdfs:comment "The UCUM code of the unit a :quantityValue is expressed in (e.g. mg, ug, kcal, Cel, mm/h)."@en ;
     rdfs:range xsd:string .
 
 :QualityTerm a owl:Class ;
-    rdfs:label "Quality Term" ;
-    rdfs:comment "A PATO quality (or an observed-property vocabulary entry such as a CF standard name) ingested as an individual — the property an observation measures, e.g. PATO:0000146 temperature." ;
+    rdfs:label "Quality Term"@en ;
+    rdfs:comment "A PATO quality (or an observed-property vocabulary entry such as a CF standard name) ingested as an individual — the property an observation measures, e.g. PATO:0000146 temperature."@en ;
     rdfs:subClassOf :ReferenceTerm ;
     skos:relatedMatch obo:PATO_0000001 .
 
 :observedEntity a owl:ObjectProperty ;
-    rdfs:label "observed entity" ;
-    rdfs:comment "The entity an observation is about — the feature of interest (sosa:hasFeatureOfInterest)." ;
+    rdfs:label "observed entity"@en ;
+    rdfs:comment "The entity an observation is about — the feature of interest (sosa:hasFeatureOfInterest)."@en ;
     rdfs:domain :Observation ;
     skos:closeMatch sosa:hasFeatureOfInterest .
 
 :observedQuality a owl:ObjectProperty ;
-    rdfs:label "observed quality" ;
-    rdfs:comment "The quality an observation measures (sosa:observedProperty)." ;
+    rdfs:label "observed quality"@en ;
+    rdfs:comment "The quality an observation measures (sosa:observedProperty)."@en ;
     rdfs:domain :Observation ;
     rdfs:range :QualityTerm ;
     skos:closeMatch sosa:observedProperty .
 
 :observationTime a owl:DatatypeProperty ;
-    rdfs:label "observation time" ;
-    rdfs:comment "When the observed phenomenon happened (sosa:phenomenonTime)." ;
+    rdfs:label "observation time"@en ;
+    rdfs:comment "When the observed phenomenon happened (sosa:phenomenonTime)."@en ;
     rdfs:domain :Observation ;
     rdfs:range xsd:dateTime .
 
 :Artifact a owl:Class ;
-    rdfs:label "Artifact" ;
+    rdfs:label "Artifact"@en ;
     rdfs:comment """One retrieved source object — a markdown file, a PDF, an API
 record, a database row set — keyed to the ChangeEnvelope that delivered it and
 carrying a content hash of what was retrieved.  The root of the evidence spine:
 every citation resolves to a Fragment inside exactly one Artifact.
-CONCEPT:AU-KG.ingest.evidence-spine-artifact.""" ;
+CONCEPT:AU-KG.ingest.evidence-spine-artifact."""@en ;
     rdfs:seeAlso prov:Entity ;
     rdfs:subClassOf bfo:0000031 .
 
 :Place a owl:Class ;
-    rdfs:label "Place" ;
-    rdfs:comment "A physical, virtual, or contextual location. BFO:IndependentContinuant." ;
+    rdfs:label "Place"@en ;
+    rdfs:comment "A physical, virtual, or contextual location. BFO:IndependentContinuant."@en ;
     rdfs:seeAlso schema:Place ;
     rdfs:subClassOf bfo:0000004 .
 
 :createdBy a owl:ObjectProperty ;
-    rdfs:label "created by" ;
+    rdfs:label "created by"@en ;
     rdfs:comment """Attribution of creation. Works for Document→Person,
-SoftwareProject→Team, CreativeWork→Agent, etc. Aligned to prov:wasAttributedTo.""" ;
+SoftwareProject→Team, CreativeWork→Agent, etc. Aligned to prov:wasAttributedTo."""@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000004 .
 
 :derivedFrom a owl:ObjectProperty ;
-    rdfs:label "derived from" ;
+    rdfs:label "derived from"@en ;
     rdfs:comment """Links an entity to a source it was derived from.
 Aligned to prov:wasDerivedFrom.  Works for fork→upstream,
-translation→original, dataset→raw_source, etc.""" ;
+translation→original, dataset→raw_source, etc."""@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 .
 
 :dependsOn a owl:ObjectProperty ;
-    rdfs:label "depends on" ;
+    rdfs:label "depends on"@en ;
     rdfs:comment """Generic dependency relationship.  Works for System→System,
-SoftwareProject→SoftwareProject, Task→Task, Skill→Skill, etc.""" ;
+SoftwareProject→SoftwareProject, Task→Task, Skill→Skill, etc."""@en ;
     rdfs:domain bfo:0000001 ;
     rdfs:range bfo:0000001 .
 
 :Incident a owl:Class ;
-    rdfs:label "Incident" ;
-    rdfs:comment "A production incident. Subtype of Event." ;
+    rdfs:label "Incident"@en ;
+    rdfs:comment "A production incident. Subtype of Event."@en ;
     rdfs:subClassOf [ a owl:Restriction ;
             owl:minCardinality "0"^^xsd:nonNegativeInteger ;
             owl:onProperty :blocksTask ],
@@ -1299,18 +1303,18 @@ SoftwareProject→SoftwareProject, Task→Task, Skill→Skill, etc.""" ;
         :Event .
 
 :TemporalFact a owl:Class ;
-    rdfs:label "Temporal Fact" ;
-    rdfs:comment "An asserted fact carrying a validity interval (event time) and a belief interval (transaction time). Reifies a bi-temporal engine edge (CONCEPT:KG-2.252)." ;
+    rdfs:label "Temporal Fact"@en ;
+    rdfs:comment "An asserted fact carrying a validity interval (event time) and a belief interval (transaction time). Reifies a bi-temporal engine edge (CONCEPT:KG-2.252)."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 bfo:0000015 a owl:Class ;
-    rdfs:label "Process" ;
-    rdfs:comment "BFO:Process — an occurrent that has temporal parts." ;
+    rdfs:label "Process"@en ;
+    rdfs:comment "BFO:Process — an occurrent that has temporal parts."@en ;
     rdfs:subClassOf bfo:0000003 .
 
 :Document a owl:Class ;
-    rdfs:label "Document" ;
-    rdfs:comment "A digital or physical document. BFO:GenericallyDependentContinuant. Aligned to schema:DigitalDocument and bibo:Document." ;
+    rdfs:label "Document"@en ;
+    rdfs:comment "A digital or physical document. BFO:GenericallyDependentContinuant. Aligned to schema:DigitalDocument and bibo:Document."@en ;
     rdfs:seeAlso bibo:Document,
         schema:DigitalDocument ;
     rdfs:subClassOf [ a owl:Restriction ;
@@ -1319,14 +1323,14 @@ bfo:0000015 a owl:Class ;
         bfo:0000031 .
 
 :Event a owl:Class ;
-    rdfs:label "Event" ;
-    rdfs:comment "A temporally-bounded happening. BFO:Process, aligned to schema:Event and prov:Activity." ;
+    rdfs:label "Event"@en ;
+    rdfs:comment "A temporally-bounded happening. BFO:Process, aligned to schema:Event and prov:Activity."@en ;
     rdfs:seeAlso prov:Activity ;
     rdfs:subClassOf bfo:0000015 ;
     owl:equivalentClass schema:Event .
 
 :Fragment a owl:Class ;
-    rdfs:label "Fragment" ;
+    rdfs:label "Fragment"@en ;
     rdfs:comment """The addressable citation unit inside an Artifact — a heading,
 paragraph, table, table row, list item, code block, page, or span.  Carries a
 STABLE structural address (fragmentAddress -> the node id) that survives a body
@@ -1334,29 +1338,29 @@ edit, and a contentHash that changes exactly when its content does, so a citatio
 can both follow the fragment and detect that it went stale.  Fragments are
 orderable (fragmentOrdinal among siblings, fragmentSequence in document order)
 and nestable (parentFragment) — a row inside a table inside a section.
-CONCEPT:AU-KG.ingest.stable-fragment-address.""" ;
+CONCEPT:AU-KG.ingest.stable-fragment-address."""@en ;
     rdfs:seeAlso prov:Entity ;
     rdfs:subClassOf bfo:0000031 .
 
 :Concept a owl:Class ;
-    rdfs:label "Concept" ;
-    rdfs:comment "An atomic knowledge unit. BFO:GenericallyDependentContinuant, aligned to skos:Concept for full SKOS taxonomy support." ;
+    rdfs:label "Concept"@en ;
+    rdfs:comment "An atomic knowledge unit. BFO:GenericallyDependentContinuant, aligned to skos:Concept for full SKOS taxonomy support."@en ;
     rdfs:subClassOf bfo:0000031,
         skos:Concept .
 
 bfo:0000031 a owl:Class ;
-    rdfs:label "Generically Dependent Continuant" ;
-    rdfs:comment "BFO:GenericallyDependentContinuant — information entities." ;
+    rdfs:label "Generically Dependent Continuant"@en ;
+    rdfs:comment "BFO:GenericallyDependentContinuant — information entities."@en ;
     rdfs:subClassOf bfo:0000002 .
 
 bfo:0000004 a owl:Class ;
-    rdfs:label "Independent Continuant" ;
-    rdfs:comment "BFO:IndependentContinuant — can exist autonomously." ;
+    rdfs:label "Independent Continuant"@en ;
+    rdfs:comment "BFO:IndependentContinuant — can exist autonomously."@en ;
     rdfs:subClassOf bfo:0000002 .
 
 bfo:0000001 a owl:Class ;
-    rdfs:label "Entity" ;
-    rdfs:comment "BFO:Entity — root of all entities." .
+    rdfs:label "Entity"@en ;
+    rdfs:comment "BFO:Entity — root of all entities."@en .
 
 [] a owl:AllDisjointClasses ;
     owl:members ( bfo:0000004 bfo:0000031 bfo:0000015 bfo:0000008 ) .
@@ -1365,64 +1369,64 @@ bfo:0000001 a owl:Class ;
     owl:members ( :Person :Organization :Server :Event ) .
 
 :Collection a owl:Class ;
-    rdfs:label "Collection" ;
-    rdfs:comment "A named, user-curated grouping of items of one kind that other things are filed under (a document collection, a credential collection, a vector collection, a game collection). Vendor-neutral parent for connector collection classes." ;
+    rdfs:label "Collection"@en ;
+    rdfs:comment "A named, user-curated grouping of items of one kind that other things are filed under (a document collection, a credential collection, a vector collection, a game collection). Vendor-neutral parent for connector collection classes."@en ;
     skos:altLabel "Document Collection", "Vector Collection", "Game Collection", "Item Collection" ;
     rdfs:subClassOf bfo:0000031 .
 
 :Folder a owl:Class ;
-    rdfs:label "Folder" ;
-    rdfs:comment "A hierarchical container that holds files or other folders and can itself sit in a parent folder (a file-sync folder, a vault folder, a media root folder)." ;
+    rdfs:label "Folder"@en ;
+    rdfs:comment "A hierarchical container that holds files or other folders and can itself sit in a parent folder (a file-sync folder, a vault folder, a media root folder)."@en ;
     skos:altLabel "Directory", "Root Folder", "Vault Folder" ;
     rdfs:subClassOf :Collection .
 
 :ResourceGroup a owl:Class ;
-    rdfs:label "Resource Group" ;
-    rdfs:comment "A named group of managed resources that is acted on or authorized as one unit (an inventory group, a host group, an endpoint group, a message consumer group)." ;
+    rdfs:label "Resource Group"@en ;
+    rdfs:comment "A named group of managed resources that is acted on or authorized as one unit (an inventory group, a host group, an endpoint group, a message consumer group)."@en ;
     skos:altLabel "Inventory Group", "Host Group", "Endpoint Group", "Consumer Group" ;
     rdfs:subClassOf :Collection .
 
 :Category a owl:Class ;
-    rdfs:label "Category" ;
-    rdfs:comment "A coarse classifying label from a small curated set that items are sorted into (a budget category, a feed category, a recipe category, a torrent category, a research category)." ;
+    rdfs:label "Category"@en ;
+    rdfs:comment "A coarse classifying label from a small curated set that items are sorted into (a budget category, a feed category, a recipe category, a torrent category, a research category)."@en ;
     skos:altLabel "Feed Category", "Recipe Category", "Torrent Category", "Research Category", "Budget Category" ;
     rdfs:subClassOf :Concept .
 
 :Template a owl:Class ;
-    rdfs:label "Template" ;
-    rdfs:comment "A reusable pre-filled definition that new items are instantiated from (an email template, an assessment template, a deployment template)." ;
+    rdfs:label "Template"@en ;
+    rdfs:comment "A reusable pre-filled definition that new items are instantiated from (an email template, an assessment template, a deployment template)."@en ;
     skos:altLabel "Email Template", "Assessment Template", "Stack Template" ;
     rdfs:subClassOf bfo:0000031 .
 
 :Message a owl:Class ;
-    rdfs:label "Message" ;
-    rdfs:comment "A unit of communication sent from a sender to one or more recipients (a mail message, a chat message, a transactional message). Distinct from the agent and bus messages of the orchestration module, which stay as they are." ;
+    rdfs:label "Message"@en ;
+    rdfs:comment "A unit of communication sent from a sender to one or more recipients (a mail message, a chat message, a transactional message). Distinct from the agent and bus messages of the orchestration module, which stay as they are."@en ;
     skos:altLabel "Chat Message", "Mail Message", "Transactional Message" ;
     rdfs:subClassOf bfo:0000031 .
 
 :Order a owl:Class ;
-    rdfs:label "Order" ;
-    rdfs:comment "A request to buy, sell or supply goods, services or financial instruments, with lines and a status (a purchase order, a sales order, a trading order)." ;
+    rdfs:label "Order"@en ;
+    rdfs:comment "A request to buy, sell or supply goods, services or financial instruments, with lines and a status (a purchase order, a sales order, a trading order)."@en ;
     skos:altLabel "Purchase Order", "Sales Order", "Trade Order" ;
     rdfs:subClassOf bfo:0000031 .
 
 :Metric a owl:Class ;
-    rdfs:label "Metric" ;
-    rdfs:comment "A named quantitative measure with a defined way of computing it, reported as values over time or over a run (an evaluation metric, a backtest metric, a service metric)." ;
+    rdfs:label "Metric"@en ;
+    rdfs:comment "A named quantitative measure with a defined way of computing it, reported as values over time or over a run (an evaluation metric, a backtest metric, a service metric)."@en ;
     skos:altLabel "Evaluation Metric", "Backtest Metric", "Measure" ;
     rdfs:subClassOf bfo:0000031 .
 
 :ValueType a owl:Class ;
-    rdfs:label "Value Type" ;
-    rdfs:comment "A named constrained datatype (XSD base plus pattern, range, length and enumeration) that object-type properties use; compiled to SHACL property constraints. MEDULLA-TYPED-PACKS-R650.1." ;
+    rdfs:label "Value Type"@en ;
+    rdfs:comment "A named constrained datatype (XSD base plus pattern, range, length and enumeration) that object-type properties use; compiled to SHACL property constraints. MEDULLA-TYPED-PACKS-R650.1."@en ;
     rdfs:subClassOf bfo:0000031 .
 
 :DecisionLogic a owl:Class ;
-    rdfs:label "Decision Logic" ;
-    rdfs:comment "Governed logic that derives a decision outcome from inputs, such as a decision table." ;
+    rdfs:label "Decision Logic"@en ;
+    rdfs:comment "Governed logic that derives a decision outcome from inputs, such as a decision table."@en ;
     rdfs:subClassOf :Policy .
 
 :DecisionRule a owl:Class ;
-    rdfs:label "Decision Rule" ;
-    rdfs:comment "One rule of a decision logic: conditions over inputs and the outcome they select." ;
+    rdfs:label "Decision Rule"@en ;
+    rdfs:comment "One rule of a decision logic: conditions over inputs and the outcome they select."@en ;
     rdfs:subClassOf :Policy .

@@ -18,6 +18,41 @@ pub struct LoadReport {
     pub multivalue: usize,
 }
 
+/// What one staged chunk of a bulk RDF write left held (MEDULLA-FEDERATED-QUERY-R747.2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct RdfStageAck {
+    /// The stage the chunk joined.
+    pub stage_id: String,
+    /// Chunks the stage holds now.
+    pub chunks: u32,
+    /// Bytes the stage holds now.
+    pub bytes: u64,
+}
+
+/// One record of a graph's ICV violation log (MEDULLA-UNIFIED-DATA-PLANE-R794.1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct IcvViolationRecord {
+    /// Position in the log; later records have larger values.
+    pub seq: u64,
+    /// The focus node of the violation (N-Triples term).
+    pub focus_node: String,
+    /// The shape that produced the violation (N-Triples term).
+    pub shape: String,
+    /// The violation message.
+    pub message: String,
+    /// The batch that introduced the violation; empty when none is known.
+    pub batch_id: String,
+}
+
+/// The answer of `Method::IcvViolations`: the newest records of the log, newest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct IcvViolationsView {
+    /// The records, newest first, at most the requested limit.
+    pub violations: Vec<IcvViolationRecord>,
+}
 /// What a SPARQL Update run (`medulla_rdf::update::execute`) changed.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]

@@ -7,6 +7,9 @@
 use serde::{Deserialize, Serialize};
 
 // Result-contract wire bodies retain their historical protocol paths.
+pub use crate::result_contract::observer::{
+    ObserverAppended, ObserverDraft, ObserverEvent, ObserverKind, ObserverPage,
+};
 pub use crate::result_contract::security::LedgerReadResult;
 #[cfg(feature = "security")]
 pub use crate::result_contract::security::{
@@ -356,6 +359,14 @@ mod method;
 pub(crate) use method::carrier_fixtures as method_carrier_fixtures;
 pub use method::{
     CarrierRefusal, Method, MethodWriteFamily, CARRIER_REFUSAL_CODE, ENGINE_INTERNAL_CODE,
+};
+#[cfg(feature = "contract-schema")]
+#[doc(hidden)]
+pub use method::{
+    MethodSchemaChunk0, MethodSchemaChunk1, MethodSchemaChunk10, MethodSchemaChunk11,
+    MethodSchemaChunk2, MethodSchemaChunk3, MethodSchemaChunk4, MethodSchemaChunk5,
+    MethodSchemaChunk6, MethodSchemaChunk7, MethodSchemaChunk8, MethodSchemaChunk9,
+    MethodSchemaUnion,
 };
 #[cfg(test)]
 mod governed_wire_codes;

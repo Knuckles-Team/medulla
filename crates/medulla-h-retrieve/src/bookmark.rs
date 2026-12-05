@@ -8,8 +8,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_ann_codes::semantic_index_service::SemanticIndexService;
+use medulla_index_types::semantic_index::SemanticModelIdentity;
 use medulla_types_contract::bookmark_query::{
-    BookmarkBinding, BookmarkHit, BookmarkSearchResult, BookmarkSemanticSearchRequest,
+    BookmarkBinding, BookmarkEmbedder, BookmarkHit, BookmarkSearchResult,
+    BookmarkSemanticSearchRequest, BOOKMARK_EMBEDDER_AMBIGUOUS, BOOKMARK_EMBEDDING_DIMENSION,
     BOOKMARK_INDEX_STALE, BOOKMARK_LIMIT_EXCEEDED, BOOKMARK_RESPONSE_TOO_LARGE,
 };
 use medulla_types_contract::contract::Digest256;
@@ -26,8 +28,43 @@ const METADATA_KEYS: [&str; 5] = ["hashtags", "mentions", "tools", "urls", "doma
 /// The most candidates one probe asks the index for, so a page never scans the whole index.
 const MAX_CANDIDATES: usize = 4096;
 
+/// The engine's own text embedder as the handler found it: the digest of the space it embeds
+/// into and the function that embeds. The engine sends query text to nothing else
+/// (MEDULLA-MEDIA-VOCAB-R001.102.5).
+pub struct TextEmbedding<'a> {
+    /// The pinned space digest of the embedder; it must equal the binding's `model_digest`.
+    pub model_digest: &'a str,
+    /// Embeds one query text into the engine's space.
+    pub embed: &'a dyn Fn(&str) -> Result<Vec<f32>, String>,
+}
+
+/// The one model that the live bindings indexing the named sources share. No binding is
+/// `BOOKMARK_INDEX_STALE`; bindings that name different models are `BOOKMARK_EMBEDDER_AMBIGUOUS`.
+pub fn resolve_embedder<'m>(
+    models: &[&'m SemanticModelIdentity],
+) -> Result<&'m SemanticModelIdentity, String> {
+    let (first, rest) = models.split_first().ok_or_else(|| {
+        refusal(
+            BOOKMARK_INDEX_STALE,
+            "no live binding indexes the named sources",
+        )
+    })?;
+    if rest
+        .iter()
+        .any(|model| model.model_id != first.model_id || model.model_digest != first.model_digest)
+    {
+        return Err(refusal(
+            BOOKMARK_EMBEDDER_AMBIGUOUS,
+            "the named sources are indexed by different embedding models",
+        ));
+    }
+    Ok(first)
+}
+
 /// What the router handler read of the caller's projected graph, once, at the start of the call.
 pub struct BookmarkReadView<'a> {
+    /// The engine's text embedder, when one is bound.
+    pub text_embedding: Option<TextEmbedding<'a>>,
     /// The revision of the graph snapshot the call reads.
     pub graph_snapshot_revision: u64,
     /// The authorization revision the call was admitted under.
@@ -174,6 +211,28 @@ pub fn bookmark_index_revision(persist_dir: &std::path::Path, tenant: &str) -> R
         })
 }
 
+/// The embedding model of the tenant's `bookmark` index: the `embedder` every bookmark answer
+/// reports (MEDULLA-MEDIA-VOCAB-R001.102.5).
+pub fn bookmark_index_embedder(
+    persist_dir: &std::path::Path,
+    tenant: &str,
+) -> Result<BookmarkEmbedder, String> {
+    let service = crate::semantic_index_runtime::open_semantic_service(
+        persist_dir,
+        tenant,
+        BOOKMARK_INDEX_BINDING_ID,
+    )
+    .map_err(|_| refusal(BOOKMARK_INDEX_STALE, "the bookmark index is unavailable"))?;
+    let binding = service
+        .binding()
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| refusal(BOOKMARK_INDEX_STALE, "the bookmark index has no binding"))?;
+    Ok(BookmarkEmbedder {
+        model_id: binding.model_id,
+        dimension: binding.dimension,
+    })
+}
+
 /// The five metadata keys the node does not carry: absent, `[]`, or (for `domains`) a pair whose
 /// label is null.
 fn unknown_keys(properties: &BTreeMap<String, String>) -> Vec<String> {
@@ -213,6 +272,9 @@ pub fn search(
     view: &BookmarkReadView<'_>,
 ) -> Result<BookmarkSearchResult, String> {
     request
+        .validate_query()
+        .map_err(|reason| reason.to_string())?;
+    request
         .validate()
         .map_err(|code| refusal(code, "the request is invalid"))?;
     // Read once at the start of the call: every later read uses this one revision.
@@ -244,6 +306,44 @@ pub fn search(
         .binding()
         .map_err(|error| error.to_string())?
         .ok_or_else(|| refusal(BOOKMARK_INDEX_STALE, "the bookmark index has no binding"))?;
+    // Every named source is indexed by this tenant's one `bookmark` binding.
+    let bound_model = SemanticModelIdentity {
+        model_id: binding.model_id.clone(),
+        model_revision: binding.model_revision.clone(),
+        preprocess_digest: binding.preprocess_digest.clone(),
+        model_digest: binding.model_digest.clone(),
+    };
+    let indexing: Vec<&SemanticModelIdentity> = vec![&bound_model; request.source_ids.len().max(1)];
+    let model = resolve_embedder(&indexing)?;
+    let query_vector = match &request.query_text {
+        Some(text) => {
+            let embedding = view.text_embedding.as_ref().ok_or_else(|| {
+                "ENGINE_UNAVAILABLE: no text embedder is bound to embed query_text".to_string()
+            })?;
+            if embedding.model_digest != model.model_digest {
+                return Err(refusal(
+                    BOOKMARK_INDEX_STALE,
+                    "the bound text embedder is not the model of the bookmark index",
+                ));
+            }
+            (embedding.embed)(text)?
+        }
+        None => request.query_embedding.clone(),
+    };
+    if query_vector.len() != binding.dimension as usize {
+        return Err(refusal(
+            BOOKMARK_EMBEDDING_DIMENSION,
+            &format!(
+                "the query vector has {} dimensions and the index has {}",
+                query_vector.len(),
+                binding.dimension
+            ),
+        ));
+    }
+    let embedder = BookmarkEmbedder {
+        model_id: model.model_id.clone(),
+        dimension: binding.dimension,
+    };
     let max_hits = request.limit_policy.max_hits as usize;
     let wanted = offset.saturating_add(max_hits).saturating_add(1);
     let candidates = wanted.saturating_mul(4).min(MAX_CANDIDATES);
@@ -253,7 +353,7 @@ pub fn search(
             "the page lies beyond the candidate cap",
         ));
     }
-    let probe = probe_vector(service, &binding, &request.query_embedding, candidates)?;
+    let probe = probe_vector(service, &binding, &query_vector, candidates)?;
     if probe.generation != index_revision {
         return Err(refusal(
             BOOKMARK_INDEX_STALE,
@@ -332,6 +432,7 @@ pub fn search(
     let result = BookmarkSearchResult {
         hits,
         binding: BookmarkBinding {
+            embedder,
             source_ids,
             ingestion_receipt_id: read("ingestion_receipt_id"),
             ingestion_receipt_digest: read("ingestion_receipt_digest"),
@@ -353,4 +454,37 @@ pub fn search(
         ));
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn model(id: &str, digest: &str) -> SemanticModelIdentity {
+        SemanticModelIdentity {
+            model_id: id.into(),
+            model_revision: "1".into(),
+            preprocess_digest: "sha256:p".into(),
+            model_digest: digest.into(),
+        }
+    }
+
+    // spec: MEDULLA-MEDIA-VOCAB-R001.102.5
+    #[test]
+    fn sources_on_one_model_resolve_it_and_different_models_are_ambiguous() {
+        let a = model("embed-a", "sha256:a");
+        let a_again = model("embed-a", "sha256:a");
+        let b = model("embed-b", "sha256:b");
+        assert_eq!(
+            resolve_embedder(&[&a, &a_again]).unwrap().model_id,
+            "embed-a"
+        );
+        let ambiguous = resolve_embedder(&[&a, &b]).unwrap_err();
+        assert!(
+            ambiguous.starts_with("BOOKMARK_EMBEDDER_AMBIGUOUS"),
+            "{ambiguous}"
+        );
+        let none = resolve_embedder(&[]).unwrap_err();
+        assert!(none.starts_with("BOOKMARK_INDEX_STALE"), "{none}");
+    }
 }

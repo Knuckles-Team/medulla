@@ -9,6 +9,15 @@ use medulla_protocol_types::protocol::ResultPayload;
 #[cfg(feature = "shacl")]
 use medulla_server_api::state::ServerState;
 
+/// The serialized bodies of one `AddTriples` request; exactly one is expected to be set.
+#[cfg(feature = "rdf")]
+pub(super) struct AddTriplesBodies<'a> {
+    pub(super) turtle: &'a str,
+    pub(super) ntriples: &'a str,
+    pub(super) nquads: &'a str,
+    pub(super) trig: &'a str,
+}
+
 /// Parse Turtle/N-Triples and store into the target graph; route multi-valued
 /// literal extras to the lossless quad store when configured.
 #[cfg(feature = "rdf")]
@@ -17,8 +26,8 @@ pub(super) async fn handle_add_triples(
     graph_name: &str,
     core: &Arc<GraphCore>,
     read_authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
-    turtle: String,
-    ntriples: String,
+    bodies: &AddTriplesBodies<'_>,
+    #[cfg(feature = "shacl")] entailments: medulla_server_api::icv_guard::EntailmentFreshness,
 ) -> Response {
     #[cfg(not(feature = "shacl"))]
     return Response::err(
@@ -26,34 +35,35 @@ pub(super) async fn handle_add_triples(
         "AddTriples requires the shacl integrity-guard feature",
     );
 
-    let mut triples = match parse_either(&turtle, &ntriples) {
+    let mut triples = match parse_one_of(
+        graph_name,
+        bodies.turtle,
+        bodies.ntriples,
+        bodies.nquads,
+        bodies.trig,
+    ) {
         Ok(t) => t,
         Err(e) => return Response::err(req_id, e),
     };
 
-    // MEDULLA-TYPED-PACKS-R108.4: refuse an orphan asset class or a marked person
-    // field the writer does not hold, and flag an ownerless asset node, before
-    // the write lands.
-    if let Err(refusal) = super::catalog_guard::guard_catalog_write(&mut triples, read_authority) {
-        return Response::err(req_id, refusal.to_string());
-    }
-
-    // MEDULLA-TYPED-PACKS-R108.13: an article never moves to a lower version, and a new
-    // article starts in draft.
-    if let Err(refusal) = super::catalog_guard::guard_article_versions(&triples, core) {
+    // MEDULLA-TYPED-PACKS-R108.4, R108.13, R108.16: the catalog guards, one function for every
+    // write path (see `guard_graph_write`).
+    if let Err(refusal) =
+        super::catalog_guard::guard_graph_write(&mut triples, core, read_authority)
+    {
         return Response::err(req_id, refusal);
     }
-
-    // MEDULLA-TYPED-PACKS-R108.16: an article's described-asset ranking text is a node property
-    // written with the article or with the asset it describes.
-    super::catalog_guard::materialize_described_best(&mut triples, core);
 
     // X5-enforce (CONCEPT:MEDULLA-KG.ontology.rdf-update-guard): reject BEFORE the write
     // lands. Missing feature, policy, or invalid policy all fail closed.
     #[cfg(feature = "shacl")]
-    if let Err(rej) =
-        medulla_server_api::icv_guard::check_before_write(core, graph_name, &triples, &[])
-    {
+    if let Err(rej) = medulla_server_api::icv_guard::check_before_write(
+        core,
+        graph_name,
+        &triples,
+        &[],
+        entailments,
+    ) {
         // An object-model refusal leads with its typed code, so the wire code is
         // the refusal's own (MEDULLA-TYPED-PACKS-R650.4).
         let typed = [
@@ -114,6 +124,7 @@ pub(super) async fn handle_remove_triples(
     core: &Arc<GraphCore>,
     turtle: String,
     ntriples: String,
+    #[cfg(feature = "shacl")] entailments: medulla_server_api::icv_guard::EntailmentFreshness,
 ) -> Response {
     #[cfg(not(feature = "shacl"))]
     return Response::err(
@@ -130,9 +141,13 @@ pub(super) async fn handle_remove_triples(
     // removal lands — see `handle_add_triples`.
     #[cfg(feature = "shacl")]
     {
-        if let Err(rej) =
-            medulla_server_api::icv_guard::check_before_write(core, graph_name, &[], &triples)
-        {
+        if let Err(rej) = medulla_server_api::icv_guard::check_before_write(
+            core,
+            graph_name,
+            &[],
+            &triples,
+            entailments,
+        ) {
             return Response::err(req_id, format!("RemoveTriples rejected: {rej}"));
         }
     }
@@ -154,6 +169,7 @@ pub(super) async fn handle_drop_named_graph(
     req_id: u64,
     graph_name: &str,
     core: &Arc<GraphCore>,
+    #[cfg(feature = "shacl")] entailments: medulla_server_api::icv_guard::EntailmentFreshness,
 ) -> Response {
     #[cfg(not(feature = "shacl"))]
     return Response::err(
@@ -167,14 +183,101 @@ pub(super) async fn handle_drop_named_graph(
             Ok(removals) => removals,
             Err(error) => return Response::err(req_id, error),
         };
-        if let Err(rejection) =
-            medulla_server_api::icv_guard::check_before_write(core, graph_name, &[], &removals)
-        {
+        if let Err(rejection) = medulla_server_api::icv_guard::check_before_write(
+            core,
+            graph_name,
+            &[],
+            &removals,
+            entailments,
+        ) {
             return Response::err(req_id, format!("DropNamedGraph rejected: {rejection}"));
         }
     }
     core.clear();
     Response::ok(req_id, ResultPayload::String("ok".to_string()))
+}
+
+/// The triples of a dataset that belong to `graph_name`: every quad must name the default
+/// graph or `graph_name`. A quad that names another graph refuses the whole body
+/// `RDF_DATASET_GRAPH_MISMATCH` (MEDULLA-FEDERATED-QUERY-R752.1), so one refusal writes
+/// nothing: the request graph is the only graph one `AddTriples` commits.
+#[cfg(feature = "rdf")]
+fn dataset_triples(
+    quads: Vec<medulla_rdf::oxrdf::Quad>,
+    graph_name: &str,
+) -> Result<Vec<medulla_rdf::oxrdf::Triple>, String> {
+    use medulla_rdf::oxrdf::{GraphName, Triple};
+    let mut triples = Vec::with_capacity(quads.len());
+    for quad in quads {
+        match &quad.graph_name {
+            GraphName::DefaultGraph => {}
+            GraphName::NamedNode(name) if name.as_str() == graph_name => {}
+            _ => {
+                return Err(format!(
+                    "{}: a quad names a graph other than the default graph and the target graph",
+                    medulla_types::contract::ServerErrorCode::RdfDatasetGraphMismatch.as_str()
+                ))
+            }
+        }
+        triples.push(Triple {
+            subject: quad.subject,
+            predicate: quad.predicate,
+            object: quad.object,
+        });
+    }
+    Ok(triples)
+}
+
+/// Parse exactly one of the four text fields of `AddTriples` (whichever is non-empty):
+/// Turtle, N-Triples, N-Quads or TriG (MEDULLA-FEDERATED-QUERY-R752.1). None or more than one
+/// refuses `INVALID_ARGUMENT`; the whole request holds at most
+/// [`medulla_server_blob::sparql_http::RDF_BODY_MAX_TRIPLES`] triples.
+#[cfg(feature = "rdf")]
+fn parse_one_of(
+    graph_name: &str,
+    turtle: &str,
+    ntriples: &str,
+    nquads: &str,
+    trig: &str,
+) -> Result<Vec<medulla_rdf::oxrdf::Triple>, String> {
+    use medulla_types::contract::ServerErrorCode as Code;
+    let given: Vec<&str> = [
+        ("turtle", turtle),
+        ("ntriples", ntriples),
+        ("nquads", nquads),
+        ("trig", trig),
+    ]
+    .iter()
+    .filter(|(_, text)| !text.trim().is_empty())
+    .map(|(name, _)| *name)
+    .collect();
+    let parse_failed = |error: String| format!("{}: {error}", Code::RdfParseFailed.as_str());
+    let triples = match given.as_slice() {
+        ["turtle"] => medulla_rdf::mapping::parse_turtle(turtle)?,
+        ["ntriples"] => medulla_rdf::mapping::parse_ntriples(ntriples)?,
+        ["nquads"] => dataset_triples(
+            medulla_rdf::mapping::parse_nquads(nquads).map_err(parse_failed)?,
+            graph_name,
+        )?,
+        ["trig"] => dataset_triples(
+            medulla_rdf::mapping::parse_trig(trig).map_err(parse_failed)?,
+            graph_name,
+        )?,
+        _ => {
+            return Err(
+                "INVALID_ARGUMENT: AddTriples: provide exactly one of `turtle`, `ntriples`, `nquads` or `trig`"
+                    .into(),
+            )
+        }
+    };
+    if triples.len() > medulla_server_blob::sparql_http::RDF_BODY_MAX_TRIPLES {
+        return Err(format!(
+            "{}: the body holds more than {} triples",
+            Code::RdfBodyTooLarge.as_str(),
+            medulla_server_blob::sparql_http::RDF_BODY_MAX_TRIPLES
+        ));
+    }
+    Ok(triples)
 }
 
 /// Parse exactly one of Turtle / N-Triples (whichever is non-empty).
@@ -185,5 +288,57 @@ fn parse_either(turtle: &str, ntriples: &str) -> Result<Vec<medulla_rdf::oxrdf::
         (true, false) => medulla_rdf::mapping::parse_ntriples(ntriples),
         (true, true) => Err("AddTriples: both `turtle` and `ntriples` are empty".into()),
         (false, false) => Err("AddTriples: provide exactly one of `turtle` or `ntriples`".into()),
+    }
+}
+
+#[cfg(all(test, feature = "rdf"))]
+mod tests {
+    use super::*;
+
+    const TRIG: &str = r#"
+<urn:g:a> { <urn:s1> <urn:p> <urn:o1> . }
+<urn:g:b> { <urn:s2> <urn:p> <urn:o2> . }
+<urn:s0> <urn:p> <urn:o0> .
+"#;
+
+    #[test]
+    fn quads_group_by_graph_and_one_refusal_writes_nothing() {
+        // The default graph and the target graph are written; a body that also names
+        // another graph is refused whole, so no triple of it is produced.
+        let own = "<urn:g:a> { <urn:s1> <urn:p> <urn:o1> . }\n<urn:s0> <urn:p> <urn:o0> .";
+        let triples = parse_one_of("urn:g:a", "", "", "", own).unwrap();
+        assert_eq!(triples.len(), 2);
+
+        let refused = parse_one_of("urn:g:a", "", "", "", TRIG).unwrap_err();
+        assert!(
+            refused.starts_with("RDF_DATASET_GRAPH_MISMATCH"),
+            "{refused}"
+        );
+
+        let nquads =
+            "<urn:s1> <urn:p> <urn:o1> <urn:g:a> .\n<urn:s2> <urn:p> <urn:o2> <urn:g:b> .\n";
+        let refused = parse_one_of("urn:g:a", "", "", nquads, "").unwrap_err();
+        assert!(
+            refused.starts_with("RDF_DATASET_GRAPH_MISMATCH"),
+            "{refused}"
+        );
+
+        let malformed = parse_one_of("urn:g:a", "", "", "not nquads", "").unwrap_err();
+        assert!(malformed.starts_with("RDF_PARSE_FAILED"), "{malformed}");
+    }
+
+    #[test]
+    fn exactly_one_of_four_text_fields_is_required() {
+        let two = parse_one_of(
+            "g",
+            "<urn:a> <urn:p> <urn:b> .",
+            "<urn:a> <urn:p> <urn:b> .",
+            "",
+            "",
+        );
+        assert!(two.unwrap_err().starts_with("INVALID_ARGUMENT"));
+        assert!(parse_one_of("g", "", "", "", "")
+            .unwrap_err()
+            .starts_with("INVALID_ARGUMENT"));
     }
 }

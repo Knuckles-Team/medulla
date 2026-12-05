@@ -46,7 +46,9 @@ def test_reader_sees_committed_rows() -> None:
     snapshots = table.metadata.snapshots
     assert snapshots, "the table has committed snapshots"
     for snapshot in snapshots:
-        ids = [f.field_id for f in table.schema_by_id(snapshot.schema_id).fields]
+        ids = [
+            f.field_id for f in table.metadata.schema_by_id(snapshot.schema_id).fields
+        ]
         assert ids == [1, 2]
         assert snapshot.manifest_list.startswith("lake://")
     current = table.scan().to_arrow()

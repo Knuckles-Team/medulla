@@ -517,6 +517,7 @@ fn apply_apply_mutation(
                     created_graphs: 0,
                     request_sha256: hex_sha256(&query),
                     batch_id: String::new(),
+                    replayed: false,
                 },
             )
         }
@@ -639,6 +640,18 @@ fn apply_run_temporal_rules(
         .filter_map(|(_, blob)| stored_derived_fact(&blob))
         .filter(|record| record.fact.rule_digest == rule_digest)
         .collect();
+    // A fact the graph already holds is not rewritten, so the run answers the stored record
+    // (its original graph generation), not a fresh derivation stamped with the current one: a
+    // second run of the same rule is the same answer as the first.
+    let mut derivation = derivation;
+    for record in &mut derivation.facts {
+        if let Some(held) = stored
+            .iter()
+            .find(|held| !held.tombstone && held.fact.fact_id == record.fact.fact_id)
+        {
+            *record = held.clone();
+        }
+    }
     let derived_ids: std::collections::BTreeSet<&str> = derivation
         .facts
         .iter()

@@ -148,6 +148,7 @@ const GRAPH_GENERATIONS: [GraphGeneration; 2] = [
             "write_days",
             "graph_creator",
             "work_item_transitions",
+            "observer_events",
         ],
     },
     GraphGeneration {
@@ -163,6 +164,7 @@ const GRAPH_GENERATIONS: [GraphGeneration; 2] = [
             "write_days",
             "graph_creator",
             "work_item_transitions",
+            "observer_events",
         ],
     },
 ];

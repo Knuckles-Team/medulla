@@ -39,7 +39,10 @@ pub(super) async fn program_score_rows(
     verified: &VerifiedRequestContext,
     kind: &JobKind,
 ) -> Result<Option<StoredScoreSet>, Response> {
-    let JobKind::ProgramOptimize { request_msgpack } = kind else {
+    let JobKind::ProgramOptimize {
+        request_msgpack, ..
+    } = kind
+    else {
         return Ok(None);
     };
     let Some(request) = decode_optimization_request(request_msgpack) else {

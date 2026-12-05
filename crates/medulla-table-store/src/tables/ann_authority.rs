@@ -268,6 +268,18 @@ impl std::fmt::Debug for UserAnnAuthority {
 }
 
 impl UserAnnAuthority {
+    /// An authority holding this one's live registrations and bounds but its own
+    /// adopted status rows and serve receipts, so a statement that adopts statuses
+    /// never changes what another statement sharing the same physical store sees.
+    pub fn fork(&self) -> Self {
+        Self {
+            slots: RwLock::new(read(&self.slots).clone()),
+            receipts: Mutex::new(VecDeque::new()),
+            limits: RwLock::new(self.limits()),
+            adopted: RwLock::new(Vec::new()),
+        }
+    }
+
     /// The resource bounds in force.
     pub fn limits(&self) -> AnnLimits {
         *read(&self.limits)

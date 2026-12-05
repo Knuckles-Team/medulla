@@ -86,12 +86,11 @@ fn validate_header(
             "pack must name exactly one MCP server and the declared archive length",
         ));
     }
-    if request
-        .index
-        .entries
-        .windows(2)
-        .any(|pair| pair[0].uri >= pair[1].uri)
-    {
+    if let Err(detail) = medulla_catalog_types::connector_pack::verify_pages(&request.index.pages) {
+        violations.push(violation(PackViolationCode::MalformedIndex, None, &detail));
+    }
+    let listed: Vec<&PackEntry> = request.index.all_entries().collect();
+    if listed.windows(2).any(|pair| pair[0].uri >= pair[1].uri) {
         violations.push(violation(
             PackViolationCode::MalformedIndex,
             None,
@@ -266,6 +265,10 @@ impl<'a> IndexValidator<'a> {
             section.offset,
             section.offset.saturating_add(section.length),
         ));
+        if !section.chunks.is_empty() {
+            self.validate_chunks(entry, section, limit);
+            return;
+        }
         if section.length > limit {
             self.reject(
                 PackViolationCode::PackTooLarge,
@@ -280,6 +283,72 @@ impl<'a> IndexValidator<'a> {
                 Some(&entry.uri),
                 "section digest differs from archive bytes",
             );
+        }
+    }
+
+    /// MEDULLA-TYPED-PACKS-R023.2: a chunked section is checked one chunk at a time. Each
+    /// chunk is at most the bound of its kind and is hashed on its own; the section digest is
+    /// the digest of the chunk digests in order, and the chunks cover the section exactly.
+    fn validate_chunks(
+        &mut self,
+        entry: &PackEntry,
+        section: &medulla_catalog_types::connector_pack::PackSection,
+        limit: u64,
+    ) {
+        let total: u64 = section
+            .chunks
+            .iter()
+            .try_fold(0u64, |sum, chunk| sum.checked_add(chunk.length))
+            .unwrap_or(u64::MAX);
+        if total != section.length || section.chunks.iter().any(|chunk| chunk.length == 0) {
+            self.reject(
+                PackViolationCode::MalformedSections,
+                Some(&entry.uri),
+                "section chunks do not cover the section exactly",
+            );
+            return;
+        }
+        if section.chunks.iter().any(|chunk| chunk.length > limit) {
+            self.reject(
+                PackViolationCode::PackTooLarge,
+                Some(&entry.uri),
+                "section chunk exceeds its served size bound",
+            );
+            return;
+        }
+        let mut offset = section.offset;
+        for chunk in &section.chunks {
+            let part = medulla_catalog_types::connector_pack::PackSection {
+                offset,
+                length: chunk.length,
+                sha256: chunk.sha256,
+                chunks: Vec::new(),
+            };
+            let Ok(bytes) = section_bytes(self.archive, &part) else {
+                self.reject(
+                    PackViolationCode::MalformedSections,
+                    Some(&entry.uri),
+                    "section chunk is out of range",
+                );
+                return;
+            };
+            if Digest256::from_bytes(Sha256::digest(bytes).into()) != chunk.sha256 {
+                self.reject(
+                    PackViolationCode::PackDigestMismatch,
+                    Some(&entry.uri),
+                    "section chunk digest differs from archive bytes",
+                );
+                return;
+            }
+            offset = offset.saturating_add(chunk.length);
+        }
+        match medulla_catalog_types::connector_pack::chunked_section_digest(&section.chunks) {
+            Ok(digest) if digest == section.sha256 => {}
+            _ => self.reject(
+                PackViolationCode::PackDigestMismatch,
+                Some(&entry.uri),
+                "section digest differs from its chunk digests",
+            ),
         }
     }
 
@@ -943,15 +1012,30 @@ fn validate_rdf_unions(
     if shapes.is_empty() {
         return Ok(());
     }
-    validate_shapes_union(shapes, &ontology.ntriples, triples.len())
+    validate_shapes_union(shapes, &triples)
 }
+
+/// The deterministic evaluation budget of one SHACL run: shape triples times ontology triples.
+#[cfg(all(feature = "owl", feature = "shacl"))]
+pub const MAX_SHACL_STEPS: usize = 10_000_000;
 
 /// G15/G16 over the file-scoped shapes union, against the ontology union.
 #[cfg(all(feature = "owl", feature = "shacl"))]
-fn validate_shapes_union(
+pub fn validate_shapes_union(
     shapes: &[String],
-    ontology: &str,
-    ontology_triples: usize,
+    ontology: &[medulla_rdf::oxrdf::Triple],
+) -> Result<(), (PackViolationCode, &'static str)> {
+    validate_shapes_union_bounded(shapes, ontology, MAX_SHACL_STEPS)
+}
+
+/// MEDULLA-TYPED-PACKS-R023.3: the shapes run against the ontology one slice at a time. The
+/// step bound applies to one slice (shape triples times that slice's triples), not to the
+/// union; the result is the union of the slice results.
+#[cfg(all(feature = "owl", feature = "shacl"))]
+pub fn validate_shapes_union_bounded(
+    shapes: &[String],
+    ontology: &[medulla_rdf::oxrdf::Triple],
+    max_steps: usize,
 ) -> Result<(), (PackViolationCode, &'static str)> {
     let shape_union = medulla_rdf::pack::scoped_union(shapes).map_err(|_| {
         (
@@ -974,8 +1058,18 @@ fn validate_shapes_union(
             "SHACL property paths must be predicate IRIs",
         ));
     }
-    const MAX_SHACL_STEPS: usize = 10_000_000;
-    if shape_triples.len().saturating_mul(ontology_triples.max(1)) > MAX_SHACL_STEPS {
+    let slice_bound = (max_steps / shape_triples.len().max(1)).max(1);
+    let mut slices = medulla_rdf::pack::subject_slices(ontology, slice_bound);
+    if slices.is_empty() {
+        slices.push(medulla_rdf::pack::RdfUnion {
+            triples: Vec::new(),
+            ntriples: String::new(),
+        });
+    }
+    if slices
+        .iter()
+        .any(|slice| slice.triples.len().max(1) > slice_bound)
+    {
         return Err((
             PackViolationCode::ValidationBudgetExceeded,
             "SHACL validation exceeds the deterministic evaluation budget",
@@ -993,17 +1087,20 @@ fn validate_shapes_union(
             "shapes union is not a supported ICV policy",
         )
     })?;
-    let report = medulla_shacl::validate_icv_turtle(&shape_graph, ontology).map_err(|_| {
-        (
-            PackViolationCode::ShapesInvalid,
-            "SHACL validation could not evaluate the shapes union",
-        )
-    })?;
-    if !report.conforms {
-        return Err((
-            PackViolationCode::ShaclViolation,
-            "ontology union does not conform to the shapes union",
-        ));
+    for slice in &slices {
+        let report =
+            medulla_shacl::validate_icv_turtle(&shape_graph, &slice.ntriples).map_err(|_| {
+                (
+                    PackViolationCode::ShapesInvalid,
+                    "SHACL validation could not evaluate the shapes union",
+                )
+            })?;
+        if !report.conforms {
+            return Err((
+                PackViolationCode::ShaclViolation,
+                "ontology union does not conform to the shapes union",
+            ));
+        }
     }
     Ok(())
 }
@@ -1161,6 +1258,7 @@ mod duplicate_component_id_wiring_tests {
                 offset: 0,
                 length: 0,
                 sha256: Digest256::from_bytes([0u8; 32]),
+                chunks: Vec::new(),
             },
             input_schema: None,
             output_schema: None,

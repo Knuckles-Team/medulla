@@ -264,3 +264,55 @@
             }
         """
     ] .
+
+# spec: MEDULLA-MACHINE-R010
+:MachineObservationShape a sh:NodeShape ;
+    sh:targetClass :MachineObservation ;
+    sh:property [
+        sh:path :observesMachine ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class :Machine ;
+        sh:message "A machine observation observes exactly one :Machine." ;
+    ] ;
+    sh:property [
+        sh:path :observedAt ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:dateTime ;
+        sh:message "A machine observation has exactly one :observedAt of type xsd:dateTime." ;
+    ] ;
+    sh:property [
+        sh:path :diskUsedFraction ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:decimal ;
+        sh:minInclusive 0 ;
+        sh:maxInclusive 1 ;
+        sh:message "A machine observation's :diskUsedFraction is a decimal from 0 to 1." ;
+    ] ;
+    sh:property [
+        sh:path :fanRpm ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 0 ;
+        sh:message "A machine observation's :fanRpm is a non-negative integer." ;
+    ] ;
+    sh:property [
+        sh:path :temperatureC ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:decimal ;
+        sh:message "A machine observation's :temperatureC is a decimal." ;
+    ] ;
+    sh:property [
+        sh:path :load1m ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:decimal ;
+        sh:minInclusive 0 ;
+        sh:message "A machine observation's :load1m is a non-negative decimal." ;
+    ] ;
+    sh:or (
+        [ sh:path :diskUsedFraction ; sh:minCount 1 ]
+        [ sh:path :fanRpm ; sh:minCount 1 ]
+        [ sh:path :temperatureC ; sh:minCount 1 ]
+        [ sh:path :load1m ; sh:minCount 1 ]
+    ) ;
+    sh:message "A machine observation holds at least one measure." .

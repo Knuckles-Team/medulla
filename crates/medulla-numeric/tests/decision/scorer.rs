@@ -2,8 +2,6 @@
 //! path -- fixed-point kernels, the cross-host golden vector, legality, the
 //! shortlist, encode-once scoring and trajectory-prefix belief.
 
-use std::time::Instant;
-
 use medulla_decision_stats::{
     decision::scorer::fixed::exp_non_positive, decision::scorer::fixed::softmax,
     decision::scorer::fixed::to_f64, decision::scorer::fixed::ONE,
@@ -355,23 +353,12 @@ fn the_largest_legal_scorer_stays_inside_its_resident_cpu_and_memory_budget() {
     let views: Vec<&[i64]> = rows.iter().map(Vec::as_slice).collect();
     let legal = LegalSet::derive(UNIVERSE, &[]);
 
-    // Warm the allocator once, then measure the compiled scorer's own
-    // per-decision CPU cost: encode plus every question's attention pass.
+    // The largest legal scorer reads the largest batch. Its per-decision CPU bound (under 10 ms)
+    // is a timing claim, enforced at p99 by `benches/decision_resident_scorer.rs` in the release
+    // profile.
     read(&head, &views, &legal)
         .expect("reads")
         .expect("in distribution");
-    const ITERATIONS: u32 = 50;
-    let started = Instant::now();
-    for _ in 0..ITERATIONS {
-        read(&head, &views, &legal)
-            .expect("reads")
-            .expect("in distribution");
-    }
-    let per_decision = started.elapsed() / ITERATIONS;
-    assert!(
-        per_decision.as_millis() < 10,
-        "the largest legal scorer took {per_decision:?} per decision, past single-digit milliseconds"
-    );
 }
 
 /// MEDULLA-DECISION-ENGINE-R083: the scorer reads each option's STRUCTURED

@@ -13,19 +13,30 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use medulla_document::atoms::decompose;
-use medulla_document::fragment::{normalize_media_type, ReaderRegistry};
-use medulla_document::processing::{chunk_text, ChunkingConfig};
+use medulla_document::fragment::{
+    normalize_media_type, BlockKind, CaptionTarget, Fragment, ReaderRegistry, VisualKind,
+    VisualUnit,
+};
+use medulla_document::processing::ChunkSpan;
+use medulla_document::structured::{
+    fragments_of_markdown, readdress, split_structured, ChunkKind, ChunkRefusal, StructuredChunk,
+    StructuredChunking,
+};
 use medulla_graph_core::graph::GraphSchemaSources;
 use medulla_ingestion_types::ingest_rules::check_atom_provenance;
 use medulla_ingestion_types::knowledge_atom::{
     atom_node_id, KnowledgeAtom, ATOM_NODE_TYPE, ATOM_OF,
 };
+use medulla_modality::artifact::ModalityKind;
 use medulla_protocol_types::protocol::Method;
 use medulla_source_types_machine::source_document::{
     DocumentIngestError, NormalizedDocument, MAX_DOCUMENT_REFS,
 };
+use medulla_source_types_machine::source_ingestion::batch_kind::DerivedFragmentBatch;
 use medulla_source_types_machine::source_ingestion::{SourceEntityRef, SourceIngestionBatch, SourceRecord};
 use medulla_types_contract::contract::Digest256;
+use medulla_types::ingest_machine::{DocumentTextEvent, DocumentTextMachine, DocumentTextState};
+use medulla_types_contract::transition_refused::MachineState;
 use {
     medulla_compute_assemble::sketch::shingles, medulla_compute_assemble::sketch::LshIndex,
     medulla_compute_assemble::sketch::MinHashSketch,
@@ -47,6 +58,9 @@ const LSH_BUCKET_DOMAIN: &[u8] = b"eg/lsh-bucket/v1";
 /// (MEDULLA-INGEST-WORKER-R702.4).
 pub(super) const NEAR_DUPLICATE_OF: &str = "NEAR_DUPLICATE_OF";
 
+/// The edge from a derived atom to the document it was read from (MEDULLA-INGEST-WORKER-R922.3).
+pub(super) const DERIVED_FROM: &str = "derived_from";
+
 /// Whether a document is stored in full or linked to an earlier near duplicate
 /// (MEDULLA-INGEST-WORKER-R702.3).
 #[derive(Debug, Clone, PartialEq)]
@@ -55,6 +69,34 @@ pub(super) enum DedupOutcome {
     Original,
     /// The document is at or above the threshold of `of`, an original.
     NearDuplicate { of: String, jaccard: f64 },
+}
+
+/// Chunks of one document by kind (MEDULLA-INGEST-WORKER-R920.6).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct ChunkCounts {
+    pub prose: u64,
+    pub list: u64,
+    pub table: u64,
+    pub figure: u64,
+    pub code: u64,
+    pub oversize: u64,
+}
+
+impl ChunkCounts {
+    fn of(chunks: &[StructuredChunk]) -> Self {
+        let mut counts = Self::default();
+        for chunk in chunks {
+            match chunk.kind {
+                ChunkKind::Prose => counts.prose += 1,
+                ChunkKind::List => counts.list += 1,
+                ChunkKind::Table { .. } => counts.table += 1,
+                ChunkKind::Figure { .. } => counts.figure += 1,
+                ChunkKind::Code => counts.code += 1,
+            }
+            counts.oversize += u64::from(chunk.oversize);
+        }
+        counts
+    }
 }
 
 /// One normalized document with the atoms it decomposed into.
@@ -74,6 +116,34 @@ pub(super) struct DocumentOutput {
     /// SHA-256 of the blob bytes a reader extracted the text from; `None` for a
     /// record whose text came inline (MEDULLA-INGEST-WORKER-R700.6).
     pub file_sha256: Option<Digest256>,
+    /// The document's chunks by kind (MEDULLA-INGEST-WORKER-R920.6).
+    pub chunk_counts: ChunkCounts,
+    /// The images the readers listed for the SDK worker (MEDULLA-INGEST-WORKER-R922.2).
+    pub visual_units: Vec<VisualUnit>,
+    /// The state of the document's text, from `DocumentTextMachine` (R922.1).
+    pub text_state: DocumentTextState,
+    /// How many chunks the document holds; derived chunks take the ordinals after them.
+    pub chunk_count: u32,
+}
+
+/// The splitter's refusal as a document error: the code is the quarantine rule id
+/// (MEDULLA-INGEST-WORKER-R920.5).
+fn chunk_refused(refusal: ChunkRefusal) -> DocumentIngestError {
+    DocumentIngestError::from_reader_code(refusal.code, &refusal.detail)
+}
+
+/// The five chunking knobs, validated (MEDULLA-INGEST-WORKER-R920.1).
+pub(super) fn chunking_from_knobs() -> Result<StructuredChunking, ChunkRefusal> {
+    let knobs = medulla_server_api::knob_config::knobs();
+    let config = StructuredChunking {
+        max_bytes: knobs.ingest_chunk_max_bytes as usize,
+        min_bytes: knobs.ingest_chunk_min_bytes as usize,
+        overlap_bytes: knobs.ingest_chunk_overlap_bytes as usize,
+        table_rows_max: knobs.ingest_chunk_table_rows_max as usize,
+        hard_max_bytes: knobs.ingest_chunk_hard_max_bytes as usize,
+    };
+    config.validate()?;
+    Ok(config)
 }
 
 /// The IRIs of `root` and every class that extends it, read from the `rdfs:subClassOf` axioms of
@@ -302,6 +372,10 @@ pub(super) fn normalize_record(
     // text joined in source order (MEDULLA-INGEST-WORKER-R700.3).
     let extracted: String;
     let mut file_sha256: Option<Digest256> = None;
+    // The fragments a reader produced, re-addressed onto the document text; `None` for an
+    // inline body, which is read as Markdown.
+    let mut read_fragments: Option<Vec<Fragment>> = None;
+    let mut visual_units: Vec<VisualUnit> = Vec::new();
     let text = match value_of("body") {
         Some(serde_json::Value::String(text)) => text.as_str(),
         _ => match value_of("content_ref") {
@@ -321,16 +395,15 @@ pub(super) fn normalize_record(
                         None => normalization_failed(refusal),
                     })?;
                 file_sha256 = Some(Digest256::sha256(&bytes));
-                let fragments = readers
-                    .read(&normalize_media_type(media_type), &bytes)
+                let read = readers
+                    .read_document(&normalize_media_type(media_type), &bytes)
                     .map_err(|error| {
                         DocumentIngestError::from_reader_code(error.code, &error.detail)
                     })?;
-                extracted = fragments
-                    .iter()
-                    .map(|fragment| fragment.text.as_str())
-                    .collect::<Vec<_>>()
-                    .join("\n");
+                visual_units = read.visual_units;
+                let (joined, addressed) = readdress(&read.fragments);
+                extracted = joined;
+                read_fragments = Some(addressed);
                 extracted.as_str()
             }
             Some(value) if !value.is_null() => return Ok(None),
@@ -338,8 +411,13 @@ pub(super) fn normalize_record(
         },
     };
     // complete_document: the text is non-empty, at least one atom is emitted
-    // and every atom has a provenance key.
-    if text.trim().is_empty() {
+    // and every atom has a provenance key. A document with no text and an image-only page
+    // awaits derived text instead, and commits with zero atoms (MEDULLA-INGEST-WORKER-R922.2).
+    let awaiting_derivation = text.trim().is_empty()
+        && visual_units
+            .iter()
+            .any(|unit| unit.kind == VisualKind::ImageOnlyPage);
+    if text.trim().is_empty() && !awaiting_derivation {
         return Err(normalization_failed(format!(
             "record {} has no document text",
             record.record_id
@@ -350,10 +428,17 @@ pub(super) fn normalize_record(
     let source_digest = Digest256::sha256(&raw);
     let document_id = content_identity(tenant, connector, record, &source_digest)
         .map_err(normalization_failed)?;
-    let chunks = chunk_text(text, &ChunkingConfig::default()).map_err(normalization_failed)?;
+    // Both record forms share one splitter: reader fragments, or the blocks of a Markdown body.
+    let chunking = chunking_from_knobs().map_err(chunk_refused)?;
+    let fragments = match read_fragments {
+        Some(fragments) => fragments,
+        None => fragments_of_markdown(Digest256::sha256(text.as_bytes()), text)
+            .map_err(|error| DocumentIngestError::from_reader_code(error.code, &error.detail))?,
+    };
+    let chunks = split_structured(text, &fragments, &chunking).map_err(chunk_refused)?;
     let atoms = decompose(tenant, &document_id, &chunks, text, atom_max_tokens)
         .map_err(normalization_failed)?;
-    if atoms.is_empty() {
+    if atoms.is_empty() && !awaiting_derivation {
         return Err(normalization_failed(format!(
             "record {} yields no atom",
             record.record_id
@@ -395,6 +480,18 @@ pub(super) fn normalize_record(
         dedup: DedupOutcome::Original,
         first_version: 0,
         file_sha256,
+        chunk_counts: ChunkCounts::of(&chunks),
+        text_state: if visual_units.is_empty() {
+            DocumentTextMachine::initial()
+        } else {
+            DocumentTextMachine::apply(
+                DocumentTextMachine::initial(),
+                DocumentTextEvent::UnitsListed,
+            )
+            .map_err(|refused| normalization_failed(refused.to_string()))?
+        },
+        visual_units,
+        chunk_count: chunks.len() as u32,
     }))
 }
 
@@ -515,10 +612,70 @@ pub(super) fn atom_counts(documents: &[DocumentOutput]) -> (u64, u64) {
     })
 }
 
+/// The visual units the documents of a batch list for the worker, at most
+/// `MAX_RECEIPT_VISUAL_UNITS` in all (MEDULLA-INGEST-WORKER-R922.3).
+pub(super) fn visual_report(
+    documents: &[DocumentOutput],
+) -> Vec<medulla_source_types::source_document::DocumentVisualUnits> {
+    use medulla_source_types::source_document::{DocumentVisualUnits, MAX_RECEIPT_VISUAL_UNITS};
+    let mut room = MAX_RECEIPT_VISUAL_UNITS;
+    let mut listed = Vec::new();
+    for output in documents {
+        if output.dedup != DedupOutcome::Original || output.visual_units.is_empty() || room == 0 {
+            continue;
+        }
+        let Some(file) = output.file_sha256 else {
+            continue;
+        };
+        let units: Vec<VisualUnit> = output.visual_units.iter().take(room).cloned().collect();
+        room -= units.len();
+        listed.push(DocumentVisualUnits {
+            document_id: output.record_node_id.clone(),
+            file_sha256: file.to_hex(),
+            units,
+        });
+    }
+    listed
+}
+
+/// The chunk counts of the stored documents of a deduplicated batch (MEDULLA-INGEST-WORKER-R920.6):
+/// the chunks of `Original` documents, which `atom_methods` stores atoms for.
+pub(super) fn chunk_report(
+    documents: &[DocumentOutput],
+) -> medulla_source_types::source_document::DocumentReport {
+    let mut report = medulla_source_types::source_document::DocumentReport::default();
+    for output in documents {
+        if output.dedup != DedupOutcome::Original {
+            continue;
+        }
+        let counts = output.chunk_counts;
+        report.chunks_prose += counts.prose;
+        report.chunks_list += counts.list;
+        report.chunks_table += counts.table;
+        report.chunks_figure += counts.figure;
+        report.chunks_code += counts.code;
+        report.oversize_units += counts.oversize;
+    }
+    report
+}
+
 /// The writes that store one original document's atoms (MEDULLA-INGEST-WORKER-R003.3): per
 /// atom one `KnowledgeAtom` node and one `atom_of` edge to the document's record node. A near
 /// duplicate stores none (R702.4). The second element is the written node ids, each of which
 /// takes one policy record.
+/// The chunk ids of the originals among `documents`: `chunk:<document id>:<ordinal>` for every
+/// chunk of text the splitter cut; a near duplicate stores none (MEDULLA-INGEST-WORKER-R921.4).
+pub(super) fn new_chunk_ids(documents: &[DocumentOutput]) -> Vec<String> {
+    documents
+        .iter()
+        .filter(|output| output.dedup == DedupOutcome::Original)
+        .flat_map(|output| {
+            (0..output.chunk_count)
+                .map(|ordinal| format!("chunk:{}:{ordinal}", output.document.document_id))
+        })
+        .collect()
+}
+
 pub(super) fn atom_methods(output: &DocumentOutput) -> Result<(Vec<Method>, Vec<String>), String> {
     if output.dedup != DedupOutcome::Original {
         return Ok((Vec::new(), Vec::new()));
@@ -536,6 +693,7 @@ pub(super) fn atom_methods(output: &DocumentOutput) -> Result<(Vec<Method>, Vec<
                 "text": atom.text,
                 "provenance_key": atom.provenance_key,
                 "tenant": atom.tenant,
+                "chunk": atom.chunk,
             }))?,
         });
         methods.push(Method::AddEdge {
@@ -585,6 +743,13 @@ pub(super) fn dedup_documents(
     let mut edges = Vec::new();
     for (position, document) in documents.iter_mut().enumerate() {
         let own = document.record_node_id.clone();
+        if document.atoms.is_empty() {
+            // A document with no text yet has nothing to compare: it is neither indexed nor
+            // linked, so two scans never collapse into one another (MEDULLA-INGEST-WORKER-R922.2).
+            document.dedup = DedupOutcome::Original;
+            document.first_version = committed_version;
+            continue;
+        }
         let sketch = MinHashSketch::from_signature(document.signature.clone());
         let nearest = index
             .query(&sketch, threshold)
@@ -656,6 +821,185 @@ pub(super) fn dedup_documents(
     })
 }
 
+/// The properties of a stored document node that a derived batch checks and extends
+/// (MEDULLA-INGEST-WORKER-R922.3).
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct HeldDocument {
+    pub properties: serde_json::Map<String, serde_json::Value>,
+}
+
+impl HeldDocument {
+    fn text(&self, key: &str) -> Option<&str> {
+        self.properties.get(key).and_then(serde_json::Value::as_str)
+    }
+
+    fn units(&self) -> Vec<VisualUnit> {
+        self.properties
+            .get("visual_units")
+            .and_then(|value| serde_json::from_value(value.clone()).ok())
+            .unwrap_or_default()
+    }
+}
+
+/// What admitting a derived batch writes: the rewritten document node, the derived atoms with
+/// their edges, and the derived texts to store as content-addressed blobs.
+#[derive(Debug, Clone)]
+pub(super) struct DerivedAdmission {
+    pub methods: Vec<Method>,
+    /// Every node written; each takes one policy record.
+    pub node_ids: Vec<String>,
+    /// `(sha256 hex, bytes)` of each derived text.
+    pub blobs: Vec<(String, Vec<u8>)>,
+    pub atoms_derived: u64,
+}
+
+fn derived_unknown(detail: &str) -> String {
+    format!(
+        "{}: {detail}",
+        medulla_types::contract::ServerErrorCode::DerivedDocumentUnknown.as_str()
+    )
+}
+
+/// `admit_derived_fragments`: check the batch against the held document, then build the writes
+/// (MEDULLA-INGEST-WORKER-R922.3, R922.4). Every check runs before any write is built, so a
+/// refusal writes nothing. `held` is `None` when the node is absent.
+pub(super) fn admit_derived_fragments(
+    tenant: &str,
+    batch: &DerivedFragmentBatch,
+    held: Option<&HeldDocument>,
+    chunking: &StructuredChunking,
+    atom_max_tokens: usize,
+) -> Result<DerivedAdmission, String> {
+    batch.validate()?;
+    // One code for an absent document, another tenant's document and a different file, so the
+    // answer reveals nothing about other tenants.
+    let held = held
+        .filter(|held| held.text("tenant") == Some(tenant))
+        .filter(|held| held.text("source_raw_sha256") == Some(batch.file_sha256.as_str()))
+        .ok_or_else(|| derived_unknown("no such document for this file"))?;
+    let units = held.units();
+    for item in &batch.items {
+        if !units.iter().any(|unit| unit.unit_id == item.unit_id) {
+            return Err(format!(
+                "{}: unit {} is not listed",
+                medulla_types::contract::ServerErrorCode::DerivedUnitUnknown.as_str(),
+                item.unit_id
+            ));
+        }
+    }
+    let state = held
+        .text("text_state")
+        .and_then(DocumentTextMachine::parse)
+        .unwrap_or_else(DocumentTextMachine::initial);
+    let state = DocumentTextMachine::apply(state, DocumentTextEvent::DerivedAdmitted)
+        .map_err(|refused| refused.to_string())?;
+    let document_id = batch.document_id.as_str();
+    let mut ordinal = held
+        .properties
+        .get("chunk_count")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0) as u32;
+    let mut methods = Vec::new();
+    let mut node_ids = Vec::new();
+    let mut blobs = Vec::new();
+    let mut atoms_derived = 0u64;
+    let mut figures = 0u32;
+    for item in &batch.items {
+        let digest = Digest256::sha256(item.text.as_bytes());
+        let blob_key = format!("cas:sha256:{}", digest.to_hex());
+        blobs.push((digest.to_hex(), item.text.clone().into_bytes()));
+        let unit = units.iter().find(|unit| unit.unit_id == item.unit_id);
+        let block = match unit.map(|unit| unit.kind) {
+            Some(VisualKind::Figure) => {
+                figures += 1;
+                BlockKind::Caption {
+                    target: CaptionTarget::Figure(figures),
+                }
+            }
+            _ => BlockKind::Paragraph,
+        };
+        let chars = item.text.chars().count();
+        let fragment = Fragment::new(
+            digest,
+            ChunkSpan {
+                ordinal: 0,
+                heading_path: Vec::new(),
+                start_byte: 0,
+                end_byte: item.text.len(),
+                start_char: 0,
+                end_char: chars,
+            },
+            item.text.clone(),
+            ModalityKind::Image,
+        )
+        .and_then(|fragment| fragment.with_block(block))
+        .map_err(|error| format!("INVALID_ARGUMENT: {}", error.detail))?;
+        let mut chunks = split_structured(&item.text, &[fragment], chunking)
+            .map_err(|refusal| format!("{}: {}", refusal.code, refusal.detail))?;
+        for chunk in &mut chunks {
+            chunk.span.ordinal += ordinal;
+        }
+        ordinal += chunks.len() as u32;
+        let atoms = decompose(tenant, document_id, &chunks, &item.text, atom_max_tokens)?;
+        for mut atom in atoms {
+            let span = atom
+                .provenance_key
+                .rsplit_once('#')
+                .and_then(|(_, range)| range.split_once('-'))
+                .and_then(|(start, end)| {
+                    Some((start.parse::<u64>().ok()?, end.parse::<u64>().ok()?))
+                });
+            atom.provenance_key = format!("{document_id}#unit:{}", item.unit_id);
+            let node_id = atom_node_id(&atom.atom_id);
+            methods.push(Method::AddNode {
+                node_id: node_id.clone(),
+                properties_msgpack: encode(&serde_json::json!({
+                    "type": ATOM_NODE_TYPE,
+                    "atom_id": atom.atom_id,
+                    "kind": atom.kind,
+                    "text": atom.text,
+                    "provenance_key": atom.provenance_key,
+                    "tenant": atom.tenant,
+                    "chunk": atom.chunk,
+                    "derived": { "derivation": item.derivation, "model_id": item.model.model_id },
+                    "derivation": item.derivation,
+                    "model_id": item.model.model_id,
+                    "model_revision": item.model.model_revision,
+                    "confidence": item.confidence,
+                    "unit_id": item.unit_id,
+                    "derived_blob": blob_key,
+                    "derived_span": span.map(|(start, end)| serde_json::json!({
+                        "start_char": start, "end_char": end,
+                    })),
+                }))?,
+            });
+            methods.push(Method::AddEdge {
+                source_id: node_id.clone(),
+                target_id: document_id.to_string(),
+                properties_msgpack: encode(&serde_json::json!({ "relationship": DERIVED_FROM }))?,
+            });
+            node_ids.push(node_id);
+            atoms_derived += 1;
+        }
+    }
+    // The document node is rewritten with its new state and chunk count; the machine is the
+    // only writer of `text_state`.
+    let mut properties = held.properties.clone();
+    properties.insert("text_state".into(), state.stored().into());
+    properties.insert("chunk_count".into(), ordinal.into());
+    methods.push(Method::AddNode {
+        node_id: document_id.to_string(),
+        properties_msgpack: encode(&serde_json::Value::Object(properties))?,
+    });
+    node_ids.push(document_id.to_string());
+    Ok(DerivedAdmission {
+        methods,
+        node_ids,
+        blobs,
+        atoms_derived,
+    })
+}
+
 /// `content_identity`: the document id is SHA-256 framed under
 /// `eg/source-document-identity` over tenant, connector, stream, record id and
 /// source digest.
@@ -682,6 +1026,7 @@ pub(super) fn content_identity(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use medulla_ingestion_types::knowledge_atom::AtomChunkKind;
     use medulla_source_types_machine::source_ingestion::{SourceJson, SourceRecordProvenance};
     use medulla_types_contract::contract::ResourceId;
 
@@ -1011,6 +1356,64 @@ mod tests {
         )
         .unwrap()
         .unwrap()
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R920.4
+    #[test]
+    fn table_atoms_hold_whole_rows_with_header() {
+        let mut text = String::from("# Results\n\n| region | quarter | amount |\n|---|---|---|\n");
+        for i in 0..30 {
+            text.push_str(&format!("| north | Q{} | {} |\n", i % 4 + 1, 100 + i));
+        }
+        text.push_str("\nTable 1: Quarterly totals\n");
+        let output = normalize_record(
+            "t1",
+            "demo",
+            &record(serde_json::json!({ "text": text })),
+            &fields(),
+            4,
+            &NormalizeEnv {
+                // Five rows of seven words fit with the header line of seven.
+                atom_max_tokens: 40,
+                layout: &layout(),
+                readers: &readers(),
+                read_blob: &no_blob,
+            },
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(output.chunk_counts.table, 1);
+        let tables: Vec<&KnowledgeAtom> = output
+            .atoms
+            .iter()
+            .filter(|atom| {
+                atom.chunk
+                    .as_ref()
+                    .is_some_and(|chunk| chunk.kind == AtomChunkKind::Table)
+            })
+            .collect();
+        assert!(tables.len() > 1, "{} table atoms", tables.len());
+        let mut rows = 0;
+        for atom in &tables {
+            let mut lines = atom.text.lines();
+            assert_eq!(lines.next(), Some("| region | quarter | amount |"));
+            for row in lines {
+                assert!(
+                    row.starts_with("| north | Q") && row.ends_with(" |"),
+                    "a row is cut: {row:?}"
+                );
+                rows += 1;
+            }
+            let chunk = atom.chunk.as_ref().unwrap();
+            assert_eq!(chunk.heading_path, ["Results"]);
+            let roles: Vec<&str> = chunk
+                .context_spans
+                .iter()
+                .map(|c| c.role.as_str())
+                .collect();
+            assert_eq!(roles, ["table_header", "caption"]);
+        }
+        assert_eq!(rows, 30, "every row is in exactly one atom");
     }
 
     fn words(prefix: &str, last: &str) -> String {
@@ -1448,5 +1851,130 @@ mod tests {
         };
         assert_eq!(substrate.landed.borrow().len(), 1);
         assert!(receipt.restricted_evidence_ref.starts_with("quarantine:"));
+    }
+
+    fn derived_fixture() -> (HeldDocument, DerivedFragmentBatch) {
+        use medulla_source_types::source_ingestion::batch_kind::{
+            Derivation, DerivedFragment, ModelProvenance,
+        };
+        let file = "ab".repeat(32);
+        let unit = VisualUnit {
+            unit_id: "0123456789abcdef:1:0".into(),
+            page: Some(1),
+            kind: VisualKind::ImageOnlyPage,
+            region: None,
+            caption: None,
+            media_part: None,
+        };
+        let held = HeldDocument {
+            properties: serde_json::json!({
+                "tenant": "t1",
+                "source_raw_sha256": file,
+                "text_state": "awaiting_derivation",
+                "chunk_count": 3,
+                "visual_units": [unit],
+            })
+            .as_object()
+            .cloned()
+            .expect("object"),
+        };
+        let batch = DerivedFragmentBatch {
+            document_id: "document-node".into(),
+            file_sha256: file,
+            items: vec![DerivedFragment {
+                unit_id: unit.unit_id,
+                text: "Annual report. Revenue grew twelve percent.".into(),
+                derivation: Derivation::Ocr,
+                model: ModelProvenance {
+                    model_id: "recorded-ocr".into(),
+                    model_revision: "2026-12".into(),
+                    prompt_digest: None,
+                },
+                confidence: 0.93,
+            }],
+        };
+        (held, batch)
+    }
+
+    fn node_properties(method: &Method) -> serde_json::Value {
+        match method {
+            Method::AddNode {
+                properties_msgpack, ..
+            } => rmp_serde::from_slice(properties_msgpack).expect("properties"),
+            other => panic!("not a node write: {other:?}"),
+        }
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R922.3
+    #[test]
+    fn derived_fragments_append_chunks_and_mark_atoms() {
+        let (held, batch) = derived_fixture();
+        let chunking = StructuredChunking::default();
+        let admission =
+            admit_derived_fragments("t1", &batch, Some(&held), &chunking, 120).expect("admit");
+        assert_eq!(admission.atoms_derived, 1);
+        let atom = node_properties(&admission.methods[0]);
+        assert_eq!(
+            atom["provenance_key"],
+            "document-node#unit:0123456789abcdef:1:0"
+        );
+        assert_eq!(atom["model_id"], "recorded-ocr");
+        assert_eq!(atom["derived"]["derivation"], "ocr");
+        // The chunk ordinal follows the document's last chunk.
+        assert_eq!(atom["chunk"]["ordinal"], 3);
+        assert!(matches!(
+            &admission.methods[1],
+            Method::AddEdge { target_id, .. } if target_id == "document-node"
+        ));
+        let document = node_properties(admission.methods.last().expect("document write"));
+        assert_eq!(document["text_state"], "derived");
+        assert_eq!(document["chunk_count"], 4);
+        // Another tenant, a different file digest, an unlisted unit and an absent document refuse.
+        let refused = |held: Option<&HeldDocument>, tenant: &str, batch: &DerivedFragmentBatch| {
+            admit_derived_fragments(tenant, batch, held, &chunking, 120).expect_err("refused")
+        };
+        assert!(refused(Some(&held), "t2", &batch).starts_with("DERIVED_DOCUMENT_UNKNOWN"));
+        assert!(refused(None, "t1", &batch).starts_with("DERIVED_DOCUMENT_UNKNOWN"));
+        let mut other_file = batch.clone();
+        other_file.file_sha256 = "cd".repeat(32);
+        assert!(refused(Some(&held), "t1", &other_file).starts_with("DERIVED_DOCUMENT_UNKNOWN"));
+        let mut unlisted = batch.clone();
+        unlisted.items[0].unit_id = "0123456789abcdef:9:9".into();
+        let error = refused(Some(&held), "t1", &unlisted);
+        assert!(
+            error.starts_with("DERIVED_UNIT_UNKNOWN") && error.contains(":9:9"),
+            "{error}"
+        );
+        let mut blank = batch.clone();
+        blank.items[0].model.model_id = " ".into();
+        assert!(refused(Some(&held), "t1", &blank).starts_with("DERIVED_PROVENANCE_MISSING"));
+    }
+
+    // spec: MEDULLA-INGEST-WORKER-R922.5
+    #[test]
+    fn derived_atoms_reextract_from_the_derived_blob() {
+        let (held, batch) = derived_fixture();
+        let admission = admit_derived_fragments(
+            "t1",
+            &batch,
+            Some(&held),
+            &StructuredChunking::default(),
+            120,
+        )
+        .expect("admit");
+        let (digest, bytes) = &admission.blobs[0];
+        assert_eq!(digest, &Digest256::sha256(bytes).to_hex());
+        let text = std::str::from_utf8(bytes).expect("utf8");
+        let atom = node_properties(&admission.methods[0]);
+        assert_eq!(atom["derived_blob"], format!("cas:sha256:{digest}"));
+        let span = &atom["derived_span"];
+        let (start, end) = (
+            span["start_char"].as_u64().expect("start") as usize,
+            span["end_char"].as_u64().expect("end") as usize,
+        );
+        let reextracted: String = text.chars().skip(start).take(end - start).collect();
+        assert_eq!(reextracted, atom["text"].as_str().expect("text"));
+        // A derived atom never counts as an emitted atom.
+        assert_eq!(admission.atoms_derived, 1);
     }
 }

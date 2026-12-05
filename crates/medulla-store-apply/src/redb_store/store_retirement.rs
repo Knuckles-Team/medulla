@@ -60,6 +60,7 @@ impl medulla_storage::OwnerPayloadRetirement<GraphShardOwner> for GraphShardReti
         work_item_capability::retire_graph_rows(write)?;
         development_lane::retire_graph_rows(write)?;
         write_ledger::retire_graph_rows(write)?;
+        observer_log::retire_graph_rows(write)?;
         Ok(())
     }
 }

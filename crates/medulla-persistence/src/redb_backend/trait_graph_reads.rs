@@ -18,6 +18,10 @@ macro_rules! persistence_graph_reads {
             }))
     }
 
+    fn staging_dir(&self) -> Option<std::path::PathBuf> {
+        self.persist_dir().map(|dir| dir.join("staging"))
+    }
+
     async fn read_authoritative_graph_snapshot(
         &self,
         graph_fname: &str,

@@ -116,6 +116,51 @@ curl -s -H "$auth_header" http://127.0.0.1:9130/kv/stats
   `MEDULLA_KVCACHE_CLIENT_CERT` / `_CLIENT_KEY` pair supplies mTLS
   identity. Peer verification is mandatory and has no runtime bypass.
 
+## Mixed-precision renditions and attention-guided promotion (MEDULLA-DURABLE-KERNEL-R083.9)
+
+A long-context session keeps a low-bit copy of every block in accelerator memory and a `q8` copy in host memory.
+The engine stores each block in up to three **renditions** (`raw`, `q8`, and the low-bit `k2v1-g128`) as opaque bytes
+and owns the **promotion choice**: the connector reports how much attention each block drew, and the engine answers
+with the blocks to promote to `q8` and the blocks to demote.
+
+| Route | Behaviour |
+|-------|-----------|
+| `PUT /kv/<hash>` with `x-medulla-kv-precision: q8\|k2v1-g128\|raw` | store that rendition (`201` new, `200` dedup). A `k2v1-g128` put needs the `q8` rendition first (`409 KV_PRECISION_BASE_MISSING`) |
+| `GET` / `HEAD /kv/<hash>` with the same header | serve or probe that rendition; a missing non-raw rendition is `404 KV_PRECISION_UNAVAILABLE` |
+| `x-medulla-kv-session: <session>` on a `PUT` | charge the bytes to the session's host-memory budget (`507 KV_SESSION_BUDGET_EXCEEDED` past `kvcache.session_max_bytes`) |
+| `POST /kv/attention/<session>` | one attention report in, `{"step","promote":[…],"demote":[…]}` out; the promoted `q8` renditions are warmed to the HOT rung |
+| `DELETE /kv/attention/<session>` | end the session and clear its tally (`204`) |
+
+The Python client carries the same calls: `RemoteKVConnector.put_rendition`, `get_rendition`, `report_attention` and
+`end_session`; a transport failure or timeout is a miss and the caller keeps its current promoted set. The knobs are
+`kvcache.promote_*`, `kvcache.attention_*` and `kvcache.session_max_bytes`; the wire contract is in the
+`durable-graph-kernel` spec (`contracts/kv-renditions-and-promotion.md`).
+
+### Deployment profile for long contexts
+
+The defaults suit short prompts: `kvcache.hot_bytes` is 1 GiB, so a `q8` copy of a long context spills to the WARM and
+COLD rungs and the promotion warm-up cannot hold it in memory. For contexts of hundreds of thousands of tokens, raise
+the HOT budget to the size of the `q8` copy plus headroom, and size the host for it.
+
+- **Sizing.** vLLM charges about 73 KB per token for Inkling 2 Mini (`thinkingmachines/inkling-2-mini`, vLLM
+  0.35.0rc1) at its default 16-bit cache dtype, much of it short-convolution state rather than attention KV. The `q8`
+  copy is therefore at most 73 KB times the context: **at most about 69 GiB of host memory at 1 000 000 tokens**. Read
+  the stored bytes per token from `GET /kv/stats` after the first prompt and size `kvcache.hot_bytes` from that.
+- **Settings** (each knob is a `--knob <name>=<value>` option or the environment variable shown):
+
+  | Knob | Environment variable | Long-context value |
+  |------|----------------------|--------------------|
+  | `kvcache.hot_bytes` | `MEDULLA_KVCACHE_HOT_BYTES` | the `q8` copy plus headroom, for example `85899345920` (80 GiB) for 1M tokens |
+  | `kvcache.warm_bytes` | `MEDULLA_KVCACHE_WARM_BYTES` | at least the default 4 GiB |
+  | `kvcache.session_max_bytes` | `MEDULLA_KVCACHE_SESSION_MAX_BYTES` | at least the `q8` copy plus the low-bit copy; the default 96 GiB covers 1M tokens |
+
+- **Host memory.** Plan the host for `hot_bytes + warm_bytes` plus the operating system and the engine's own working
+  set; the cold rung is on disk (`kvcache.cold_bytes`, default 64 GiB, holds the low-bit renditions and demoted copies).
+  A `hot_bytes` above the available memory makes the host swap, which is worse than a cold read.
+- **Check.** After the first report, `GET /kv/stats` shows the rendition counts and bytes under `renditions` and the
+  report totals under `promote`; `tiers.hot_bytes` should hold the promoted `q8` renditions and `tiers.demotions_to_cold`
+  should stop growing during decoding.
+
 ## LMCache remote-backend contract
 
 The server shapes the **LMCache remote-backend** contract, so an external vLLM/LMCache instance points its

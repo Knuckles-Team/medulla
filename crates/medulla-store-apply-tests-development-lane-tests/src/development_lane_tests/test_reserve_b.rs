@@ -69,6 +69,7 @@ fn authoritative_snapshot_and_row_delta_paths_refuse_orphaning_lane_work_item() 
                     method: Method::ApplyMutation {
                         event_type: "authoritative_state_operation".into(),
                         query: "sha256:state-path".into(),
+                        idempotency_key: None,
                     },
                 }],
                 outbox: vec![MutationOutboxIntent {

@@ -3116,6 +3116,7 @@ fn maintenance_batch(
             method: Method::ApplyMutation {
                 event_type: format!("analytics_job_{kind}"),
                 query: batch_id,
+                idempotency_key: None,
             },
         }],
         outbox: Vec::new(),
@@ -3164,6 +3165,7 @@ fn internal_job_batch(
         method: Method::ApplyMutation {
             event_type: "analytics_job_transition".to_string(),
             query: format!("sha256:{digest}"),
+            idempotency_key: None,
         },
     };
     let mut batch = MutationBatch {
@@ -3377,6 +3379,7 @@ mod tests {
             method: Method::ApplyMutation {
                 event_type: format!("analytics_job_{action}"),
                 query: format!("request:{sequence}"),
+                idempotency_key: None,
             },
         };
         batch.operations = vec![operation.clone()];

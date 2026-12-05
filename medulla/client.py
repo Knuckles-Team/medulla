@@ -30,7 +30,7 @@ import ssl
 import threading
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import (
     TYPE_CHECKING,
@@ -176,6 +176,21 @@ def trace_id(value: str):
 
 
 _trace_id_scope = trace_id
+
+
+_ABSOLUTE_IRI = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*:(?!/*$)[^\s<>\"{}|\\^`]+$")
+
+
+def _dataset_iris(uris: Sequence[str]) -> list[str]:
+    """The dataset graph names of one ``sparql`` call: each an absolute IRI, kept byte
+    for byte (a ``#`` and percent-encoded bytes are part of the name). A relative,
+    empty or non-string entry raises before anything is sent."""
+    checked: list[str] = []
+    for uri in uris:
+        if not isinstance(uri, str) or _ABSOLUTE_IRI.match(uri) is None:
+            raise ValueError(f"SPARQL_DATASET_IRI_INVALID: {uri}")
+        checked.append(uri)
+    return checked
 
 
 def _stamp_trace_id(request: dict[str, Any]) -> None:
@@ -1064,8 +1079,8 @@ _CLAIM_WORK_ITEM_RESULT_FIELDS = frozenset(
         "changed_work_item_ids",
     }
 )
-# The run identity a claimed item carries; absent on a refusal and on an item
-# submitted without one.
+# The run identity a claimed item carries; null on a refusal and on an item
+# submitted without one (the field is always present).
 _CLAIM_WORK_ITEM_IDENTITY_FIELDS = frozenset(
     {
         "capability_digest",
@@ -4262,11 +4277,10 @@ class WorkItemClient:
     @classmethod
     def _claim_result(cls, result: Any) -> dict[str, Any]:
         """The ClaimWorkItem answer, with its claimed/reason agreement enforced."""
-        answer = _closed_mapping(
+        answer = _exact_mapping(
             "ClaimWorkItem result",
             result,
-            _CLAIM_WORK_ITEM_RESULT_FIELDS,
-            _CLAIM_WORK_ITEM_IDENTITY_FIELDS,
+            _CLAIM_WORK_ITEM_RESULT_FIELDS | _CLAIM_WORK_ITEM_IDENTITY_FIELDS,
         )
         if answer["schema_version"] != "1":
             raise ValueError("ClaimWorkItem result schema_version must be 1")
@@ -4277,11 +4291,12 @@ class WorkItemClient:
             raise ValueError("ClaimWorkItem result claim state is inconsistent")
         if claimed:
             cls._claim_granted(answer)
-            for field in _CLAIM_WORK_ITEM_IDENTITY_FIELDS & set(answer):
-                _string(f"ClaimWorkItem result.{field}", answer[field])
+            for field in _CLAIM_WORK_ITEM_IDENTITY_FIELDS:
+                if answer[field] is not None:
+                    _string(f"ClaimWorkItem result.{field}", answer[field])
         else:
             cls._claim_refused(answer)
-            if _CLAIM_WORK_ITEM_IDENTITY_FIELDS & set(answer):
+            if any(answer[f] is not None for f in _CLAIM_WORK_ITEM_IDENTITY_FIELDS):
                 raise ValueError("negative ClaimWorkItem result carries run identity")
         return answer
 
@@ -7722,14 +7737,17 @@ class GraphOperationsClient:
         session_id: str | None = None,
         answer_ref: str | None = None,
         limit: int = 50,
+        passage_limit: int | None = None,
     ) -> dict[str, Any]:
         """Read the corpus in one closed mode (MEDULLA-FEDERATED-QUERY-R653.3).
 
         ``mode`` is ``grep`` (``pattern``, optional ``label``), ``entity``
-        (``entity``), ``session`` (``session_id``, optional literal ``pattern``) or
-        ``lineage`` (``answer_ref``). Returns the rows of that mode only:
-        ``matches``, ``entity``, ``session`` or ``lineage``. A pattern that does not
-        compile within the size limits is refused ``CORPUS_REGEX_TOO_COMPLEX``.
+        (``entity``; ``pattern`` ranks the source passages and ``passage_limit``,
+        0 to 100, caps them, MEDULLA-FEDERATED-QUERY-R653.11), ``session``
+        (``session_id``, optional literal ``pattern``) or ``lineage``
+        (``answer_ref``). Returns the rows of that mode only: ``matches``,
+        ``entity``, ``session`` or ``lineage``. A pattern that does not compile
+        within the size limits is refused ``CORPUS_REGEX_TOO_COMPLEX``.
         """
         request: dict[str, Any] = {"mode": mode, "limit": limit}
         for key, value in (
@@ -7738,6 +7756,7 @@ class GraphOperationsClient:
             ("entity", entity),
             ("session_id", session_id),
             ("answer_ref", answer_ref),
+            ("passage_limit", passage_limit),
         ):
             if value is not None:
                 request[key] = value
@@ -8181,9 +8200,11 @@ class GraphOperationsClient:
         technique: str | None = None,
         arm: str | None = None,
         config_digest: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
     ) -> dict[str, Any]:
         """Cost, tokens, latency, score or the solved count of the tenant's run
-        traces (MEDULLA-ORCH-VOCAB-R820.1, R820.1.1).
+        traces (MEDULLA-ORCH-VOCAB-R820.1, R820.1.1, R820.2).
 
         ``query`` is ``cost`` or ``tokens`` (each per solved run), ``latency`` (mean
         milliseconds) or ``score`` (mean benchmark score) of the solved runs that
@@ -8194,6 +8215,10 @@ class GraphOperationsClient:
         configuration: the three together are one technique measure. Returns
         ``{query, groups: [{key, value, trace_count}], abstained}``; a population
         with no solved run answers ``abstained`` with no groups, never a zero.
+        Groups are ordered by key and a page holds at most ``limit`` (1 to 500,
+        default 100) of them; pass the answer's ``next_cursor`` as ``cursor`` for the
+        next page. The answer also carries ``accounting_version``,
+        ``observation_interval``, ``index_watermark_ms`` and ``source_coverage``.
         Needs ``telemetry:read``.
         """
         request: dict[str, Any] = {"tenant": tenant, "query": query}
@@ -8205,6 +8230,8 @@ class GraphOperationsClient:
             ("technique", technique),
             ("arm", arm),
             ("config_digest", config_digest),
+            ("limit", limit),
+            ("cursor", cursor),
         ):
             if value is not None:
                 request[name] = value
@@ -8213,6 +8240,21 @@ class GraphOperationsClient:
         )
         if not isinstance(result, dict):
             raise RuntimeError("RunMetrics must answer with an object")
+        return result
+
+    async def usage_live_limits(self) -> dict[str, Any]:
+        """Read the engine's usage query limit (MEDULLA-ORCH-VOCAB-R820.3).
+
+        Returns ``{profile_revision, contract_revision, workload, dataset_rows,
+        query_p95_ms, unit, measurement_boundary}``, read from the ``usage.*`` engine
+        knobs. A knob that is unset refuses ``USAGE_LIMITS_UNSET``; nothing is
+        defaulted. Names no tenant. Needs ``usage:read``.
+        """
+        result = await self._client._send(
+            "UsageLiveLimits", None, None, idempotency_key=None
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("UsageLiveLimits must answer with an object")
         return result
 
     async def node_body(
@@ -9166,6 +9208,62 @@ class LedgerClient:
         await _gen.storage.send_apply_ledger(
             self._client, {"transactions": transactions}
         )
+
+
+class EventsClient:
+    """The tenant observer event log (MEDULLA-IDENTITY-R023.16)."""
+
+    def __init__(self, client: MedullaClient) -> None:
+        self._client = client
+
+    async def append(
+        self,
+        kind: str,
+        *,
+        subject: str | None = None,
+        state: str | None = None,
+        refusal: str | None = None,
+        attrs: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        """Append one event to the caller tenant's observer log (``events:write``).
+
+        ``kind`` is one of the closed observer kinds; ``subject`` is an IRI of at most
+        512 bytes; ``state`` and ``refusal`` are lowercase tokens; ``attrs`` holds at
+        most 16 token-keyed entries of at most 256 bytes each, and no key may name a
+        secret.
+        Answers ``{"seq": int}``.
+        """
+        params: dict[str, Any] = {"kind": kind, "attrs": dict(attrs or {})}
+        if subject is not None:
+            params["subject"] = subject
+        if state is not None:
+            params["state"] = state
+        if refusal is not None:
+            params["refusal"] = refusal
+        return (await _gen.security.send_observer_append(self._client, params)).payload
+
+    async def list(
+        self,
+        *,
+        kinds: list[str] | None = None,
+        after_seq: int | None = None,
+        limit: int | None = None,
+    ) -> dict[str, Any]:
+        """List the caller tenant's observer events (``events:read``).
+
+        One page, ascending by sequence: ``kinds`` keeps only those kinds,
+        ``after_seq`` resumes after a sequence (the previous page's
+        ``next_after_seq``), and ``limit`` is 1 to 500 (default 200). A cursor
+        older than the retained log refuses ``CURSOR_EXPIRED``.
+        """
+        params: dict[str, Any] = {}
+        if kinds is not None:
+            params["kinds"] = list(kinds)
+        if after_seq is not None:
+            params["after_seq"] = _integer("after_seq", after_seq, minimum=0)
+        if limit is not None:
+            params["limit"] = _integer("limit", limit, minimum=1)
+        return (await _gen.security.send_observer_list(self._client, params)).payload
 
 
 class ChannelsClient:
@@ -15196,10 +15294,21 @@ class RdfClient:
 
     async def validate_shacl(
         self,
-        shapes: str,
-        data_graph: str,
+        shapes: str | None = None,
+        data_graph: str | None = None,
+        *,
+        data_graph_name: str | None = None,
+        shapes_graph_name: str | None = None,
     ) -> ShaclValidationReport:
-        """Validate inline Turtle data against inline Turtle SHACL shapes.
+        """Validate a data graph against SHACL shapes.
+
+        Each side is inline Turtle or a stored graph the engine reads itself:
+        ``data_graph`` or ``data_graph_name`` for the data, ``shapes`` or
+        ``shapes_graph_name`` for the shapes. At most one source is given per
+        side; an omitted shapes side uses the request graph's composed schema
+        shapes and an omitted data side validates the live graph. The caller
+        needs read access to a named graph; the engine refuses a combination
+        outside that rule with ``INVALID_ARGUMENT``.
 
         Validation runs in the engine's native Rust SHACL implementation.
         Supplying the data graph explicitly keeps connector admission independent
@@ -15216,10 +15325,18 @@ class RdfClient:
 
         A payload that does not validate raises :class:`MedullaContractError`.
         """
-        try:
-            return await _gen.reasoning.send_shacl_validate(
-                self._client, {"shapes": shapes, "data_graph": data_graph}
+        params = {
+            key: value
+            for key, value in (
+                ("shapes", shapes),
+                ("data_graph", data_graph),
+                ("data_graph_name", data_graph_name),
+                ("shapes_graph_name", shapes_graph_name),
             )
+            if value is not None
+        }
+        try:
+            return await _gen.reasoning.send_shacl_validate(self._client, params)
         except ValidationError as error:
             raise MedullaContractError(
                 "ShaclValidate: the engine result does not match its contract model"
@@ -15326,44 +15443,131 @@ class RdfClient:
         *,
         graph: str | None = None,
         mode: str = "enforce",
+        inferences: bool = False,
     ) -> bool:
-        """X5-enforce (CONCEPT:MEDULLA-KG.ontology.rdf-update-guard) -- (re)register the
-        connection's graph's SHACL shapes as WRITE-TIME closed-world integrity
-        constraints. ``AddTriples``/``RemoveTriples``/``ApplyMutation`` (SPARQL
-        UPDATE) all REQUIRE a graph to have a registered policy before they accept
-        any RDF write at all -- there is no "no policy configured" pass-through.
-        ``mode`` must be ``"enforce"`` (the only current mode: a violating change
-        aborts the commit with the introduced violations). ``shapes`` is a
-        non-empty SHACL shapes Turtle document; a shape whose ``sh:targetClass``
-        matches nothing in the graph registers a policy that validates
-        successfully without constraining anything. ``graph`` (optional) must
-        match the connection's own graph when given -- ``None`` (the default)
-        configures the connection's graph directly."""
-        return await _gen.reasoning.send_icv_configure(
-            self._client, {"graph": graph, "mode": mode, "shapes": shapes}
-        )
+        """X5-enforce (CONCEPT:MEDULLA-KG.ontology.rdf-update-guard) -- (re)register a
+        graph's SHACL shapes as WRITE-TIME closed-world integrity constraints.
+        ``AddTriples``/``RemoveTriples``/``ApplyMutation`` (SPARQL UPDATE) all REQUIRE
+        a graph to have a registered policy before they accept any RDF write at all --
+        there is no "no policy configured" pass-through.
+
+        ``mode`` is one of ``"enforce"`` (default: a violating change aborts the commit
+        with the introduced violations), ``"record"`` (the write is accepted and each
+        introduced violation is appended to the graph's log, read with
+        :meth:`icv_violations`) or ``"none"`` (the write is accepted and nothing is
+        evaluated); any other value is refused ``INVALID_ARGUMENT``. ``shapes`` is a
+        non-empty SHACL shapes Turtle document. ``inferences`` makes the commit-time
+        check run over the graph's entailments as well as its asserted triples.
+        ``graph`` (optional) names the graph to configure: another graph than the
+        connection's own needs the ``graph:admin`` scope and write access to it;
+        ``None`` configures the connection's graph."""
+        params: dict[str, Any] = {"graph": graph, "mode": mode, "shapes": shapes}
+        if inferences:
+            params["inferences"] = True
+        return await _gen.reasoning.send_icv_configure(self._client, params)
+
+    async def icv_violations(self, limit: int = 100) -> list[dict[str, Any]]:
+        """The newest ``limit`` records of the connection's graph's ICV violation log,
+        newest first (MEDULLA-UNIFIED-DATA-PLANE-R794.1). Each record is
+        ``{seq, focus_node, shape, message, batch_id}``. The log is written by graphs
+        configured with mode ``"record"``."""
+        payload = await self._client._send("IcvViolations", {"limit": limit})
+        return list(payload["violations"])
 
     async def add_triples(
         self,
         turtle: str | None = None,
         ntriples: str | None = None,
+        nquads: str | None = None,
+        trig: str | None = None,
     ) -> dict[str, int]:
-        """Parse Turtle OR N-Triples (exactly one) into the connection's graph.
+        """Parse Turtle, N-Triples, N-Quads OR TriG (exactly one) into the connection's
+        graph.
+
+        N-Quads and TriG may name the default graph or the connection's own graph;
+        a quad that names another graph refuses the whole body with
+        ``RDF_DATASET_GRAPH_MISMATCH`` and writes nothing.
 
         Returns a ``LoadReport`` dict ``{triples, multivalue, dropped_multivalue}``.
         ``dropped_multivalue`` is non-zero only when a multi-valued literal predicate
         was seen AND the server has no lossless quad store (no persist dir) — the
         extras beyond the first value are then reported, never silently lost.
         """
-        if (turtle is None) == (ntriples is None):
+        given = {
+            "turtle": turtle,
+            "ntriples": ntriples,
+            "nquads": nquads,
+            "trig": trig,
+        }
+        if sum(value is not None for value in given.values()) != 1:
             raise ValueError(
-                "add_triples: provide exactly one of `turtle` or `ntriples`"
+                "add_triples: provide exactly one of `turtle`, `ntriples`, "
+                "`nquads` or `trig`"
             )
-        return (
-            await _gen.graph.send_add_triples(
-                self._client, {"turtle": turtle or "", "ntriples": ntriples or ""}
+        params = {"turtle": turtle or "", "ntriples": ntriples or ""}
+        if nquads is not None:
+            params["nquads"] = nquads
+        if trig is not None:
+            params["trig"] = trig
+        return (await _gen.graph.send_add_triples(self._client, params)).payload
+
+    async def add_triples_chunked(
+        self,
+        source: str | os.PathLike[str] | Iterable[bytes],
+        *,
+        graph: str,
+        media_type: str,
+        mode: str = "replace",
+        chunk_bytes: int = 16_777_216,
+    ) -> dict[str, int]:
+        """Write one RDF body larger than a request frame as ordered chunks.
+
+        ``source`` is a file path or an iterable of ``bytes``; it is re-cut into
+        ``chunk_bytes`` pieces, each sent as one ``RdfStageChunk`` with a rising
+        ``seq`` while the SHA-256 is computed, then one ``RdfStageCommit`` writes the
+        whole body to ``graph`` (``mode`` is ``replace`` or ``merge``) as one atomic
+        batch. Returns the load report ``{triples, multivalue, dropped_multivalue}``
+        where ``triples`` is the count the commit inserted. On a refusal nothing is
+        sent to abort: the stage expires on the server, and the refusal is re-raised.
+        ``chunk_bytes`` above the server's per-chunk bound raises
+        ``ValueError("RDF_STAGE_CHUNK_TOO_LARGE")`` before any send.
+        """
+        if chunk_bytes < 1 or chunk_bytes > _RDF_STAGE_CHUNK_MAX_BYTES:
+            raise ValueError("RDF_STAGE_CHUNK_TOO_LARGE")
+        stage_id = uuid.uuid4().hex
+        digest = hashlib.sha256()
+        seq = 0
+        for chunk in _rechunk(_source_bytes(source, chunk_bytes), chunk_bytes):
+            digest.update(chunk)
+            await _gen.graph.send_rdf_stage_chunk(
+                self._client,
+                {
+                    "stage_id": stage_id,
+                    "seq": seq,
+                    "media_type": media_type,
+                    "body": chunk,
+                },
+                graph,
+            )
+            seq += 1
+        report = (
+            await _gen.graph.send_rdf_stage_commit(
+                self._client,
+                {
+                    "stage_id": stage_id,
+                    "graph": graph,
+                    "mode": mode,
+                    "chunk_count": seq,
+                    "sha256": digest.hexdigest(),
+                },
+                graph,
             )
         ).payload
+        return {
+            "triples": int(report.get("inserted", 0)),
+            "multivalue": 0,
+            "dropped_multivalue": 0,
+        }
 
     async def get_rdf(self) -> str:
         """Serialize the connection's graph back OUT to N-Triples (datatype/lang
@@ -15415,6 +15619,8 @@ class RdfClient:
         requires_packs: list[str] | None = None,
         latency_class: Literal["interactive"] = "interactive",
         graph_media_type: str | None = None,
+        default_graph_uris: Sequence[str] | None = None,
+        named_graph_uris: Sequence[str] | None = None,
     ) -> SparqlResult: ...
 
     @overload
@@ -15428,6 +15634,8 @@ class RdfClient:
         requires_packs: list[str] | None = None,
         latency_class: Literal["analytical"],
         graph_media_type: str | None = None,
+        default_graph_uris: Sequence[str] | None = None,
+        named_graph_uris: Sequence[str] | None = None,
     ) -> dict[str, Any]: ...
 
     async def sparql(
@@ -15440,6 +15648,8 @@ class RdfClient:
         requires_packs: list[str] | None = None,
         latency_class: str = "interactive",
         graph_media_type: str | None = None,
+        default_graph_uris: Sequence[str] | None = None,
+        named_graph_uris: Sequence[str] | None = None,
     ) -> SparqlResult | dict[str, Any]:
         """Run a SPARQL ``SELECT`` and return the engine's typed ``SparqlResult``
         (EH-377): ``vars``, ``rows`` aligned to them, and one witness proof per row
@@ -15465,12 +15675,27 @@ class RdfClient:
         a ``CONSTRUCT`` or ``DESCRIBE`` query the result then carries ``graph_body``,
         the constructed graph serialized in that type; any other value refuses
         ``RDF_MEDIA_TYPE_UNSUPPORTED`` before the query runs.
+
+        ``default_graph_uris`` and ``named_graph_uris`` name the graphs the query
+        reads, as ``FROM`` and ``FROM NAMED`` do: the first set is merged into the
+        default graph and the second is the set ``GRAPH ?g`` ranges over. Each entry
+        is an absolute IRI, compared as the exact string; a relative or empty one
+        raises ``ValueError("SPARQL_DATASET_IRI_INVALID: <value>")`` before any send.
+        The engine reads every named graph at one state and refuses the whole query
+        ``ACCESS_DENIED`` when the caller may not read one of them, or
+        ``SPARQL_DATASET_LIMIT_EXCEEDED`` past the ``sparql.dataset_max_graphs`` knob.
         """
         params: dict[str, Any] = {
             "query": query,
             "base_iri": base_iri,
             "type_convention": type_convention,
         }
+        for field, uris in (
+            ("default_graph_uris", default_graph_uris),
+            ("named_graph_uris", named_graph_uris),
+        ):
+            if uris:
+                params[field] = _dataset_iris(uris)
         if graph_media_type is not None:
             params["graph_media_type"] = graph_media_type
         if explain:
@@ -18418,6 +18643,35 @@ def _connection_tls_server_hostname(server_hostname: str | None) -> str | None:
     )
 
 
+# The server's default per-chunk bound (knob ``rdf_stage.chunk_max_bytes``).
+_RDF_STAGE_CHUNK_MAX_BYTES = 33_554_432
+
+
+def _source_bytes(source: Any, read_size: int) -> Iterable[bytes]:
+    """The bytes of a file path read in pieces, or the iterable itself."""
+    if isinstance(source, (str, os.PathLike)):
+
+        def read() -> Iterator[bytes]:
+            with open(source, "rb") as handle:
+                while piece := handle.read(read_size):
+                    yield piece
+
+        return read()
+    return source
+
+
+def _rechunk(pieces: Iterable[bytes], size: int) -> Iterator[bytes]:
+    """Cut a byte stream into pieces of ``size`` bytes (the last may be shorter)."""
+    buffer = bytearray()
+    for piece in pieces:
+        buffer += piece
+        while len(buffer) >= size:
+            yield bytes(buffer[:size])
+            del buffer[:size]
+    if buffer:
+        yield bytes(buffer)
+
+
 class MedullaClient:
     """CONCEPT:MEDULLA-KG.query.wire-protocol — Medulla Core Client
 
@@ -18581,6 +18835,7 @@ class MedullaClient:
         self.lifecycle = LifecycleClient(self)
         self.reasoning = ReasoningClient(self)
         self.ledger = LedgerClient(self)
+        self.events = EventsClient(self)
         self.channels = ChannelsClient(self)
         self.tenants = MultiTenantClient(self)
         self.resharding = ReshardingClient(self)
@@ -20822,20 +21077,19 @@ class MedullaClient:
         gateway). The per-graph gateway and the
         coordinated ``sparql_http_update_v1`` saga answer this same shape.
 
-        ``idempotency_key`` makes a retried update safe: a second request with the
-        same key, caller and update text answers the first report (the same
-        ``batch_id``) and writes nothing, and the same key with a different update
-        text refuses ``AUDIT_IDEMPOTENCY_CONFLICT``. A blank key raises
-        ``ValueError("IDEMPOTENCY_KEY_BLANK")``; ``None`` sends no key."""
+        ``idempotency_key`` makes a retried update safe. The key is scoped to the
+        calling principal and tenant: a second request with the same key and update
+        text inside the retention window (default 24 hours) answers the first report
+        (the same ``batch_id``, with ``replayed`` true) and writes nothing, and the
+        same key with a different update text refuses ``IDEMPOTENCY_KEY_REUSED``.
+        A blank key raises ``ValueError("IDEMPOTENCY_KEY_BLANK")``; ``None`` sends no
+        key and the update behaves as before."""
         if idempotency_key is not None and not idempotency_key.strip():
             raise ValueError("IDEMPOTENCY_KEY_BLANK")
-        return (
-            await _gen.graph.send_apply_mutation(
-                self,
-                {"event_type": event_type, "query": query},
-                idempotency_key=idempotency_key,
-            )
-        ).payload
+        params: dict[str, Any] = {"event_type": event_type, "query": query}
+        if idempotency_key is not None:
+            params["idempotency_key"] = idempotency_key
+        return (await _gen.graph.send_apply_mutation(self, params)).payload
 
 
 class SyncMedullaClient:
@@ -20873,6 +21127,7 @@ class SyncMedullaClient:
         self.lifecycle = self._SyncWrapper(self._client.lifecycle, self._loop)
         self.reasoning = self._SyncWrapper(self._client.reasoning, self._loop)
         self.ledger = self._SyncWrapper(self._client.ledger, self._loop)
+        self.events = self._SyncWrapper(self._client.events, self._loop)
         self.channels = self._SyncWrapper(self._client.channels, self._loop)
         self.tenants = self._SyncWrapper(self._client.tenants, self._loop)
         self.resharding = self._SyncWrapper(self._client.resharding, self._loop)

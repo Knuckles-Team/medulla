@@ -300,7 +300,11 @@ fn parse_sql_isolation_level(text: &str) -> WireResult<medulla_server_api::txn::
         .trim_end_matches(';')
         .trim()
         .to_ascii_uppercase();
-    let collapsed = norm.split_whitespace().collect::<Vec<_>>().join(" ");
+    // `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY` (the first statement of a
+    // `pg_dump`): the level is the first mode; the access mode that follows only declares the
+    // transaction's intent, and a dump issues no write.
+    let level = norm.split(',').next().unwrap_or_default();
+    let collapsed = level.split_whitespace().collect::<Vec<_>>().join(" ");
     match collapsed.as_str() {
         "SERIALIZABLE" => Ok(medulla_server_api::txn::IsolationLevel::Serializable),
         "REPEATABLE READ" | "READ COMMITTED" | "READ UNCOMMITTED" => {
@@ -2179,6 +2183,46 @@ impl WireSession {
         None
     }
 
+    /// `SET <parameter> {TO | =} <value>` for the session parameters a dump or restore client
+    /// sends before it reads anything (MEDULLA-DURABLE-KERNEL-R035.2): `DATESTYLE`,
+    /// `INTERVALSTYLE`, `extra_float_digits`, `synchronize_seqscans`, `statement_timeout`,
+    /// `lock_timeout`, `idle_in_transaction_session_timeout`, `row_security` and
+    /// `client_encoding`. The engine has one fixed rendering of each (ISO dates, one float
+    /// format, no timeouts, no row-security bypass), so the statement is accepted and changes
+    /// nothing; any other parameter keeps the classifier's refusal.
+    fn try_set_session_parameter(sql: &str) -> Option<WireResult<WireOutcome>> {
+        const ACCEPTED: &[&str] = &[
+            "datestyle",
+            "intervalstyle",
+            "extra_float_digits",
+            "synchronize_seqscans",
+            "statement_timeout",
+            "lock_timeout",
+            "idle_in_transaction_session_timeout",
+            "row_security",
+            "client_encoding",
+        ];
+        let trimmed = sql.trim().trim_end_matches(';').trim();
+        let lower = trimmed.to_ascii_lowercase();
+        if let Some(name) = lower.strip_prefix("reset ") {
+            // `RESET <parameter>` returns a parameter to its default, which is what it holds.
+            let name = name.trim();
+            return (name == "search_path" || ACCEPTED.contains(&name))
+                .then(|| Ok(WireOutcome::command("RESET")));
+        }
+        let rest = lower.strip_prefix("set ")?.trim_start();
+        let rest = rest
+            .strip_prefix("session ")
+            .map_or(rest, |after| after.trim_start());
+        let name: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .collect();
+        let after = rest[name.len()..].trim_start();
+        let assigns = after.starts_with('=') || after.starts_with("to ");
+        (assigns && ACCEPTED.contains(&name.as_str())).then(|| Ok(WireOutcome::command("SET")))
+    }
+
     /// Clone the target graph's `Arc<GraphCore>` out of the registry (read lock),
     /// or a clean error if it doesn't exist.
     pub(crate) async fn graph_core(
@@ -2595,7 +2639,7 @@ impl WireSession {
         in_txn: bool,
     ) -> WireResult<WireOutcome> {
         match kind {
-            StatementKind::Read => {
+            StatementKind::Read | StatementKind::Explain => {
                 let result = self.run_read(graph, sql.to_string()).await?;
                 Ok(WireOutcome::Rows(result))
             }
@@ -4703,6 +4747,51 @@ impl WireSession {
         .await
     }
 
+    /// A node a login writes carries that login as its owner, as a gateway write does
+    /// (`stamp_owner_id_if_absent`): an untagged row is denied to every non-admin reader,
+    /// the writer included. A caller that already tagged the row, and a `System` caller,
+    /// are left as sent.
+    #[cfg(feature = "security")]
+    async fn stamp_node_owner(
+        &self,
+        methods: Vec<medulla_protocol_types::protocol::Method>,
+    ) -> WireResult<Vec<medulla_protocol_types::protocol::Method>> {
+        use medulla_protocol_types::protocol::Method;
+        let actor = self.verified_actor()?;
+        if self.state.read().await.isolation.is_system(&actor) {
+            return Ok(methods);
+        }
+        Ok(methods
+            .into_iter()
+            .map(|method| match method {
+                Method::AddNode {
+                    node_id,
+                    properties_msgpack,
+                } => {
+                    let properties_msgpack =
+                        medulla_isolation::isolation::stamp_owner_id_if_absent(
+                            &properties_msgpack,
+                            &actor,
+                        )
+                        .unwrap_or(properties_msgpack);
+                    Method::AddNode {
+                        node_id,
+                        properties_msgpack,
+                    }
+                }
+                other => other,
+            })
+            .collect())
+    }
+
+    #[cfg(not(feature = "security"))]
+    async fn stamp_node_owner(
+        &self,
+        methods: Vec<medulla_protocol_types::protocol::Method>,
+    ) -> WireResult<Vec<medulla_protocol_types::protocol::Method>> {
+        Ok(methods)
+    }
+
     /// Commit graph methods through the universal cross-modal MutationBatch kernel.
     /// The kernel stages against authority, commits graph rows/result/outbox in one
     /// redb transaction, and only then publishes the serving projection.
@@ -4749,6 +4838,7 @@ impl WireSession {
         }
         let core = self.graph_core(graph).await?;
         let authority = self.carrier_authority()?;
+        let methods = self.stamp_node_owner(methods).await?;
         let request_id = u64::from_be_bytes(
             operation_id.as_bytes()[..8]
                 .try_into()
@@ -5018,6 +5108,34 @@ impl WireSession {
             }
         }
         Ok(map)
+    }
+
+    /// The wire types of the columns of the user table `table`, for typing a prepared statement's
+    /// parameters; `None` when the table does not exist or the caller cannot read the catalog.
+    /// Only the scalar kinds that map one to one to a wire type are listed.
+    pub async fn user_table_column_types(
+        &self,
+        table: &str,
+    ) -> Option<std::collections::HashMap<String, PgColType>> {
+        use medulla_tables::schema::ColumnType;
+        let store = self.user_table_store().await.ok()?;
+        let schema = store.get_schema(table).ok()??;
+        Some(
+            schema
+                .columns()
+                .iter()
+                .filter_map(|column| {
+                    let ty = match column.ty {
+                        ColumnType::Int | ColumnType::BigInt => PgColType::Int8,
+                        ColumnType::Float | ColumnType::Double => PgColType::Float8,
+                        ColumnType::Bool => PgColType::Bool,
+                        ColumnType::Text => PgColType::Text,
+                        _ => return None,
+                    };
+                    Some((column.name.clone(), ty))
+                })
+                .collect(),
+        )
     }
 
     // ── pgwire CROSS-MODAL transaction seam (CONCEPT:MEDULLA-KG.txn.isolation-ryow-begin-set) ──────────────────────
@@ -5617,9 +5735,9 @@ impl WireSession {
         let access = match kind {
             // A `GRAPH_TABLE` statement is a read over base relations, and is
             // authorized exactly like any other read.
-            StatementKind::Read | StatementKind::GraphTableReadRequiresCatalogAdmission(_) => {
-                AccessLevel::Read
-            }
+            StatementKind::Read
+            | StatementKind::Explain
+            | StatementKind::GraphTableReadRequiresCatalogAdmission(_) => AccessLevel::Read,
             _ => AccessLevel::Write,
         };
         self.check_access(graph, access).await
@@ -5950,6 +6068,7 @@ impl WireSession {
         if let Some(res) = self
             .try_set_graph(sql)
             .or_else(|| self.try_set_isolation(sql))
+            .or_else(|| Self::try_set_session_parameter(sql))
         {
             return res;
         }
@@ -6017,7 +6136,7 @@ impl WireSession {
         // so they observe the txn's own buffered writes.
         let in_txn = self.in_txn();
 
-        if in_txn && matches!(kind, StatementKind::Read) {
+        if in_txn && matches!(kind, StatementKind::Read | StatementKind::Explain) {
             self.track_serializable_predicate_read(&graph, sql).await;
         }
 

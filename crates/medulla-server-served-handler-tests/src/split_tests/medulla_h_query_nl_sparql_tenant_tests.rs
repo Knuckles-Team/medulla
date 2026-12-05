@@ -306,6 +306,8 @@ impl Served {
                     requires_packs: Vec::new(),
                     latency_class: Default::default(),
                     graph_media_type: None,
+                    default_graph_uris: Vec::new(),
+                    named_graph_uris: Vec::new(),
                 },
             )
             .await;
@@ -376,6 +378,7 @@ fn section(archive: &mut Vec<u8>, bytes: &[u8]) -> PackSection {
         offset: archive.len() as u64,
         length: bytes.len() as u64,
         sha256: Digest256::from_bytes(Sha256::digest(bytes).into()),
+        chunks: Vec::new(),
     };
     archive.extend_from_slice(bytes);
     section
@@ -460,11 +463,12 @@ fn build_pack(connector: &str) -> (ConnectorPackIndex, Vec<u8>) {
             length: archive.len() as u64,
             sha256: Digest256::from_bytes(Sha256::digest(&archive).into()),
         },
-        entries: BoundedVec::new(entries).unwrap(),
+        pages: medulla_catalog_types::connector_pack::paginate(entries).unwrap(),
         producer: PackProducer {
             name: "nl-sparql-tenant-served-tests".to_string(),
             version: "1".to_string(),
         },
+        target_vocabulary: Vec::new(),
         catalog: McpCatalogSnapshotBinding {
             configuration_revision: 1,
             catalog_generation: 1,

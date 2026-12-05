@@ -1,7 +1,7 @@
 macro_rules! __eg_method_chunk_1 {
     (@acc [$($variants:tt)*]) => {
-        __eg_method_chunk_2!(@acc [
-$($variants)*
+        __eg_method_step! {
+        next = __eg_method_chunk_2, mirror = MethodSchemaChunk1, acc = [$($variants)*], own = [
 
     /// Replace the monotonic observed retained footprint on one exact hold.
     /// `request.now_ms` is overwritten from the authoritative engine clock.
@@ -512,7 +512,7 @@ $($variants)*
     },
 
     EdgeCount,
-        ]);
+        ] }
     };
 }
 

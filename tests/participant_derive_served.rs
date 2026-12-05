@@ -39,6 +39,12 @@ const BATCH_TURNS: u64 = 3;
 const DEBOUNCE_MS: u64 = 30_000;
 const BASE_MS: i64 = 1_000_000;
 
+/// The tenant scope the engine keys memory records, derive payloads and queues on: the opaque
+/// scope of the verified tenant (MEDULLA-DECISION-ENGINE-R154.1).
+fn tenant_scope() -> String {
+    medulla_server_api::carrier::tenant_scope_of(common::TEST_TENANT)
+}
+
 fn member(slug: &str) -> ParticipantId {
     ParticipantId::new(slug).expect("a valid slug")
 }
@@ -82,7 +88,7 @@ async fn append(
     speaker: &str,
     ts: i64,
 ) {
-    let record = turn_record(common::TEST_TENANT, id, session, speaker, ts);
+    let record = turn_record(&tenant_scope(), id, session, speaker, ts);
     let method = Method::MemoryRemember {
         request: Box::new(MemoryRememberRequest {
             record,
@@ -114,8 +120,8 @@ async fn payload_of(state: &test_support::SharedState, key: &DeriveKey) -> Optio
     };
     read_payload(
         &core,
-        common::TEST_TENANT,
-        &payload_node_id(common::TEST_TENANT, key),
+        &tenant_scope(),
+        &payload_node_id(&tenant_scope(), key),
     )
 }
 
@@ -146,7 +152,9 @@ async fn turn_append_enqueues_one_ordered_job_per_key() {
         GRAPH,
     )
     .await;
-    let tenant = common::TEST_TENANT;
+    let tenant = tenant_scope();
+    let tenant = tenant.as_str();
+    let queue_tenant = tenant;
 
     // Ten turns of one session, alternating two speakers.
     let mut call = 2;
@@ -157,7 +165,7 @@ async fn turn_append_enqueues_one_ordered_job_per_key() {
     }
     // Two speakers, each with the system view and its own view: four keys, one pending task
     // each, however many turns were appended.
-    assert_eq!(pending(&state, tenant).await, 4);
+    assert_eq!(pending(&state, queue_tenant).await, 4);
     let alice_system = payload_of(&state, &key("s1", "alice", ObserverRef::System))
         .await
         .expect("alice's system key has a payload");
@@ -197,12 +205,12 @@ async fn turn_append_enqueues_one_ordered_job_per_key() {
         .expect("a payload");
     assert_eq!(short.turns, 1);
     assert_eq!(short.due_at_ms, BASE_MS as u64 + DEBOUNCE_MS);
-    assert_eq!(pending(&state, tenant).await, 6);
+    assert_eq!(pending(&state, queue_tenant).await, 6);
 
     // A later turn extends the pending range and adds no second task.
     append(&state, call, "t10", "s1", "alice", BASE_MS + 10).await;
     call += 1;
-    assert_eq!(pending(&state, tenant).await, 6);
+    assert_eq!(pending(&state, queue_tenant).await, 6);
     let extended = payload_of(&state, &key("s1", "alice", ObserverRef::System))
         .await
         .expect("a payload");
@@ -214,7 +222,7 @@ async fn turn_append_enqueues_one_ordered_job_per_key() {
 
     // Fill the tenant to its limit with one-turn sessions (two keys each).
     let mut n = 0u64;
-    while pending(&state, tenant).await < PENDING_LIMIT {
+    while pending(&state, queue_tenant).await < PENDING_LIMIT {
         append(
             &state,
             call,
@@ -227,7 +235,7 @@ async fn turn_append_enqueues_one_ordered_job_per_key() {
         call += 1;
         n += 1;
     }
-    assert_eq!(pending(&state, tenant).await, PENDING_LIMIT);
+    assert_eq!(pending(&state, queue_tenant).await, PENDING_LIMIT);
     // One more turn: it commits, the enqueue is skipped, no second task appears.
     append(&state, call, "over", "s-over", "alice", BASE_MS).await;
     let core = {
@@ -241,7 +249,7 @@ async fn turn_append_enqueues_one_ordered_job_per_key() {
         .is_some(),
         "the turn is stored"
     );
-    assert_eq!(pending(&state, tenant).await, PENDING_LIMIT);
+    assert_eq!(pending(&state, queue_tenant).await, PENDING_LIMIT);
     assert!(
         payload_of(&state, &key("s-over", "alice", ObserverRef::System))
             .await

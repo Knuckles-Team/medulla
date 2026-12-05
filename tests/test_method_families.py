@@ -328,6 +328,11 @@ _UNCONDITIONAL_WRITES_AT_BASE = (
         "BusRegister",
         "CreateBranch",
         "DocumentDelete",
+        # MEDULLA-INGEST-WORKER-R002.11 to R002.13: the modelling writes each commit
+        # one engine-lowered envelope, like EnrichDocument.
+        "CompetencyCheck",
+        "OntologySample",
+        "ProposalRevise",
         "LiveArtifactPut",
         "LiveArtifactRefresh",
         "SyncMemorySnapshot",
