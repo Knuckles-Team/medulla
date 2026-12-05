@@ -1116,3 +1116,28 @@ def test_medulla_h_query_read_explain_handlers_split_is_within_budget() -> None:
     assert "medulla-h-query-read-explain-handlers/result-cache" in origin_manifest["features"]["result-cache"]
     assert "medulla-h-query-read-explain-handlers/security" in origin_manifest["features"]["security"]
     assert "medulla-h-query-read-explain-handlers/text" in origin_manifest["features"]["text"]
+
+
+def test_medulla_raft_store_split_is_within_budget() -> None:
+    """The medulla-raft split: moved partition in medulla-raft-store (2196 lines incl. its lib.rs, within the 15,000-line budget); origin keeps 15548 lines, honestly recorded and not asserted. Hard cutover, no re-exports."""
+    new = REPO / "crates" / "medulla-raft-store"
+    origin = REPO / "crates" / "medulla-raft"
+    new_lines = _rust_lines("medulla-raft-store")
+    assert 0 < new_lines <= 15_000, f"medulla-raft-store holds 2196 lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'name = "medulla-raft-store"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-raft" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_raft::" not in source.read_text(), source
+    assert (origin / "src" / "raft.rs").exists(), "raft"
+    assert (new / "src" / "raft.rs").exists(), "raft"
+    assert (new / "src" / "lib.rs").exists()
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    new_lib = (new / "src" / "lib.rs").read_text()
+    assert "mod raft;" in origin_lib, "raft"
+    assert "mod raft;" in new_lib, "raft"
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-raft-store" in origin_manifest["dependencies"]
+    assert "medulla-raft-store/test-support" in origin_manifest["features"]["test-support"]
+    assert "medulla-raft-store/modality-serving" in origin_manifest["features"]["modality-serving"]

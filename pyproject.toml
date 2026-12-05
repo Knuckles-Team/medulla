@@ -450,6 +450,7 @@ units = [
   "medulla-persistence-ops",
   "medulla-persistence-records",
   "medulla-raft",
+  "medulla-raft-store",
   "medulla-raft-xshard",
   "medulla-server-api",
   "medulla-server-auth",

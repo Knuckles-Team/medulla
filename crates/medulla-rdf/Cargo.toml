@@ -128,6 +128,7 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 name = "integration"
 path = "tests/integration.rs"
 
+medulla-raft-store = { path = "../medulla-raft-store" }
 [dev-dependencies]
 medulla-core-vocabulary = { path = "../medulla-core-vocabulary" }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
