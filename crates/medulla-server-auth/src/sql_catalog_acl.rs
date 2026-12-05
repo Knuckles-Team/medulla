@@ -361,6 +361,7 @@ pub struct SqlSourceAuthorityWrite<'scope, 'lock> {
     _guard: &'scope std::sync::RwLockWriteGuard<'lock, ()>,
     acl: TableStore,
     authority: &'scope CarrierAuthority,
+    cluster_active: bool,
 }
 
 impl SourceAuthorityProof for SqlSourceAuthorityWrite<'_, '_> {}
@@ -373,10 +374,24 @@ pub fn with_source_authority_write<T>(
     authority: &CarrierAuthority,
     operation: impl FnOnce(&SqlSourceAuthorityWrite<'_, '_>) -> Result<T, String>,
 ) -> Result<T, String> {
-    require_source_ordering(
-        SqlSourceAuthorityOrdering::LocalOnly,
+    with_source_authority_write_under(
         cluster_source_ordering_required(),
-    )?;
+        persist_dir,
+        authority,
+        operation,
+    )
+}
+
+/// [`with_source_authority_write`] under an explicit cluster posture: `cluster_active` is
+/// whether a clustered build is configured as a Raft node, which the composition resolves
+/// once (`ServerState::raft_node_configured` through [`source_ordering_cluster_active`]).
+pub fn with_source_authority_write_under<T>(
+    cluster_active: bool,
+    persist_dir: &Path,
+    authority: &CarrierAuthority,
+    operation: impl FnOnce(&SqlSourceAuthorityWrite<'_, '_>) -> Result<T, String>,
+) -> Result<T, String> {
+    require_source_ordering(SqlSourceAuthorityOrdering::LocalOnly, cluster_active)?;
     let acl = open_acl(authority.tenant_scope(), persist_dir)?;
     let lock = acl.source_authority_lock();
     let guard = lock
@@ -386,6 +401,7 @@ pub fn with_source_authority_write<T>(
         _guard: &guard,
         acl,
         authority,
+        cluster_active,
     };
     operation(&source)
 }
@@ -446,7 +462,7 @@ impl SqlSourceAuthorityWrite<'_, '_> {
         privilege: SqlPrivilege,
     ) -> Result<SqlSourceAclSnapshot, String> {
         let snapshot = self.snapshot(table)?;
-        require_source_ordering(snapshot.ordering, cluster_source_ordering_required())?;
+        require_source_ordering(snapshot.ordering, self.cluster_active)?;
         if snapshot.privileges.contains(&privilege) {
             Ok(snapshot)
         } else {
@@ -455,8 +471,14 @@ impl SqlSourceAuthorityWrite<'_, '_> {
     }
 }
 
+/// Whether source authority must be replicated: a clustered build configured as a Raft node.
+/// `raft_node_configured` is the composed `ServerState::raft_node_configured`.
+pub fn source_ordering_cluster_active(raft_node_configured: bool) -> bool {
+    cfg!(feature = "raft") && raft_node_configured
+}
+
 fn cluster_source_ordering_required() -> bool {
-    cfg!(feature = "raft") && std::env::var_os("MEDULLA_RAFT_NODE_ID").is_some()
+    source_ordering_cluster_active(medulla_server_api::state::raft_node_configured_from_env())
 }
 
 fn require_source_ordering(
@@ -473,10 +495,13 @@ fn require_source_ordering(
 /// Fail closed unless this process can truthfully serialize SQL source
 /// authority. Current storage provides only process-local ordering.
 pub fn require_source_authority() -> Result<(), String> {
-    require_source_ordering(
-        SqlSourceAuthorityOrdering::LocalOnly,
-        cluster_source_ordering_required(),
-    )
+    require_source_authority_under(cluster_source_ordering_required())
+}
+
+/// [`require_source_authority`] under an explicit cluster posture (see
+/// [`with_source_authority_write_under`]).
+pub fn require_source_authority_under(cluster_active: bool) -> Result<(), String> {
+    require_source_ordering(SqlSourceAuthorityOrdering::LocalOnly, cluster_active)
 }
 
 fn commit_source_acl_mutation(
