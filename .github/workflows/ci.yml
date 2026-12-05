@@ -48,6 +48,10 @@ env:
   # Registry and git fetches retry dropped connections (curl [55] SSL_read
   # resets from crates.io failed a feature-build leg) instead of cargo's 3.
   CARGO_NET_RETRY: "10"
+  # A crates.io download that stalls gets two minutes, not cargo's 30 s, and the sparse index
+  # fetches only the crates a lockfile names (two runs in a row failed on 30 s timeouts).
+  CARGO_HTTP_TIMEOUT: "120"
+  CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
   RUST_BACKTRACE: 1
   PYTHONDONTWRITEBYTECODE: "1"
   # Hosted runners have 4 vCPU / 16 GB. About 80% of a cold facade build is
@@ -1732,6 +1736,19 @@ jobs:
           fi
           df -h "$root" | tail -1
       - *ci-xtask-cache
+      # Every job that resolves crates restores the cargo registry and git caches first, keyed on
+      # the lockfile, so a download timeout on the runner network cannot fail the job.
+      - &ci-cargo-registry
+        name: Restore the cargo registry and git caches
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-registry-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            cargo-registry-${{ runner.os }}-
       - *medulla-gates-python
       - name: Scope the diff (changed files, docs-only, affected crates)
         id: scope
@@ -1816,6 +1833,7 @@ jobs:
         run: echo "STAGE_T0=$(date +%s)" >> "$GITHUB_ENV"
       - *ci-warm-root
       - *ci-xtask-cache
+      - *ci-cargo-registry
       - *medulla-gates-python
       - *ci-gates-scope
       # Spec-only means the shared classifier says spec and no workspace package
@@ -1960,6 +1978,7 @@ jobs:
       - *ci-stage-start
       - *ci-warm-root
       - *ci-xtask-cache
+      - *ci-cargo-registry
       - *medulla-gates-python
       - name: Rust toolchain
         if: runner.environment != 'self-hosted'
@@ -2009,6 +2028,7 @@ jobs:
       - *ci-stage-start
       - *ci-warm-root
       - *ci-xtask-cache
+      - *ci-cargo-registry
       - *medulla-gates-python
       - name: Rust toolchain
         if: runner.environment != 'self-hosted'
