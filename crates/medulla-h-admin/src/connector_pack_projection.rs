@@ -398,7 +398,11 @@ pub mod worker {
         consumer: &str,
         topic: &str,
     ) -> Result<(), String> {
-        let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+        // The row settles at the instant its lease was granted. The lease is fenced by its
+        // epoch (a later claim of the row supersedes it), so the settlement never depends on
+        // how long the projection ran against the wall clock: a slow projection that nobody
+        // re-claimed still resolves its row instead of leaving it pending for good.
+        let now_ms = lease.lease_until_ms.saturating_sub(LEASE_MS);
         let (store, tenant) = (Arc::clone(store), tenant.to_string());
         let Some(reason) = reason else {
             return medulla_server_api::api::dispatch_support::blocking_task(

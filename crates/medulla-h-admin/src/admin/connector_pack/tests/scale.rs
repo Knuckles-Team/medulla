@@ -149,7 +149,7 @@ async fn the_selector_resolves_to_the_declared_class_and_field_map() {
     let resolved = resolve(&served, "connector:demo-connector#mappings/item").await;
     assert_eq!(
         resolved.as_deref(),
-        Ok("Document [(\"id\", \"identifier\"), (\"name\", \"label\")]")
+        Ok("Document [(\"id\", \"identifier\"), (\"name\", \"label\"), (\"text\", \"body\")]")
     );
 }
 

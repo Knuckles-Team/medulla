@@ -480,6 +480,25 @@ impl VerifiedRequestContext {
         )
     }
 
+    /// As [`Self::verified_for_test_with_scopes`] for a caller whose verified principal IS its
+    /// agent id, the shape a signed served request carries. The shared helpers prefix the
+    /// principal, so their authority digests differ from a served caller's.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn verified_for_test_as_principal(agent_id: &str, tenant: &str, scopes: &[&str]) -> Self {
+        Self::from_verified_claims(
+            RequestContextClaims {
+                principal: agent_id.to_string(),
+                tenant: tenant.to_string(),
+                agent_id: agent_id.to_string(),
+                audience: "medulla".to_string(),
+                policy_version: "policy-test".to_string(),
+                scopes: scopes.iter().map(|s| s.to_string()).collect(),
+                ..RequestContextClaims::default()
+            },
+            format!("test:{agent_id}"),
+        )
+    }
+
     /// As [`Self::verified_for_test_with_scopes`] under an idempotency key of its own: a fixture
     /// that issues several writes of one method tag through helper calls gets a distinct key per
     /// context, so the second write is a new operation, not a conflicting replay of the first.
