@@ -675,3 +675,59 @@ def test_store_apply_tests_development_lane_split_is_within_budget() -> None:
     lib = (upper / "src" / "lib.rs").read_text()
     assert "mod development_lane_tests" not in lib
     assert "mod restore_round_trip_tests" not in lib
+
+
+# spec: MEDULLA-CONTRACT-R076.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R076.3")
+def test_server_served_tests_observability_split_is_within_budget() -> None:
+    """The 12 observability served-test partitions moved out of
+    medulla-server-served-tests into the new sibling crate
+    medulla-server-served-tests-observability (same adapters layer; no re-exports).
+    The new crate is within the 15,000-line budget; the origin is honestly recorded as a
+    partial split (its remaining ~12,796 lines stay — the plan's 13-node cut is not the
+    plan's 11,496-line absolute cut; no module path is shared, no edge, no importer).
+    Only the clean observability partitions move."""
+    new = REPO / "crates" / "medulla-server-served-tests-observability"
+    upper = REPO / "crates" / "medulla-server-served-tests"
+    new_lines = _rust_lines("medulla-server-served-tests-observability")
+    assert 0 < new_lines <= 15_000, f"medulla-server-served-tests-observability holds {new_lines} lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'medulla-server-served-tests-observability"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-server-served-tests" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_server_served_tests::" not in source.read_text(), source
+    for mod in [
+        "observability.rs", "agent_run_served_tests.rs", "bookmark_served_tests.rs",
+        "deploy_record_served_tests.rs", "stored_query_workspace_tests.rs",
+        "graph_algorithm_scope_tests.rs", "neighborhood_tests.rs", "tenant_separation_tests.rs",
+        "harness_edit_served_tests.rs", "cluster_hierarchy_served_tests.rs",
+        "medulla_server_obs_telemetry_snapshot_tests.rs", "ingest_materialize_service_level_tests.rs",
+    ]:
+        assert not (upper / "src" / "split_tests" / mod).exists(), mod
+        assert (new / "src" / "split_tests" / mod).exists(), mod
+    assert (new / "src" / "split_tests.rs").exists()
+    assert (new / "src" / "lib.rs").exists()
+    host = (upper / "src" / "split_tests.rs").read_text()
+    for mod in [
+        "mod observability;", "mod agent_run_served_tests;", "mod bookmark_served_tests;",
+        "mod deploy_record_served_tests;", "mod stored_query_workspace_tests;",
+        "mod graph_algorithm_scope_tests;", "mod neighborhood_tests;",
+        "mod tenant_separation_tests;", "mod harness_edit_served_tests;",
+        "mod cluster_hierarchy_served_tests;",
+        "mod medulla_server_obs_telemetry_snapshot_tests;",
+        "mod ingest_materialize_service_level_tests;",
+    ]:
+        assert mod not in host, mod
+    from pathlib import Path
+    new_host = (new / "src" / "split_tests.rs").read_text()
+    for mod in [
+        "mod observability;", "mod agent_run_served_tests;", "mod bookmark_served_tests;",
+        "mod deploy_record_served_tests;", "mod stored_query_workspace_tests;",
+        "mod graph_algorithm_scope_tests;", "mod neighborhood_tests;",
+        "mod tenant_separation_tests;", "mod harness_edit_served_tests;",
+        "mod cluster_hierarchy_served_tests;",
+        "mod medulla_server_obs_telemetry_snapshot_tests;",
+        "mod ingest_materialize_service_level_tests;",
+    ]:
+        assert mod in new_host, mod
