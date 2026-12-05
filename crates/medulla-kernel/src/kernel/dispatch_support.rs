@@ -24,6 +24,9 @@ tokio::task_local! {
 tokio::task_local! {
     /// Milliseconds a served test has moved the engine clock forward for the task it scopes.
     static ENGINE_CLOCK_OFFSET_MS: u64;
+    /// The wall-clock millisecond a served test has stopped the engine clock at for the task it
+    /// scopes.
+    static ENGINE_CLOCK_FROZEN_MS: u64;
 }
 
 /// Run `future` with the engine clock `offset_ms` ahead of the wall clock, so a served test
@@ -35,6 +38,18 @@ pub async fn with_engine_clock_offset<F: std::future::Future>(
     future: F,
 ) -> F::Output {
     ENGINE_CLOCK_OFFSET_MS.scope(offset_ms, future).await
+}
+
+/// Run `future` with the engine clock stopped at `now_ms`, so a served test holds a lease at one
+/// instant and moves the clock past its expiry by choosing the next instant, however long the
+/// host takes between the calls. Only the scoped task sees the clock; it exists only in test
+/// builds.
+#[cfg(any(test, feature = "test-support"))]
+pub async fn with_engine_clock_frozen_at<F: std::future::Future>(
+    now_ms: u64,
+    future: F,
+) -> F::Output {
+    ENGINE_CLOCK_FROZEN_MS.scope(now_ms, future).await
 }
 
 /// Carry the engine clock of the task that calls this into `work`, which runs on a blocking
@@ -49,10 +64,17 @@ where
     let replicated = REPLICATED_APPLY.try_with(|scope| *scope).ok();
     #[cfg(any(test, feature = "test-support"))]
     let offset_ms = ENGINE_CLOCK_OFFSET_MS.try_with(|offset| *offset).ok();
+    #[cfg(any(test, feature = "test-support"))]
+    let frozen_ms = ENGINE_CLOCK_FROZEN_MS.try_with(|frozen| *frozen).ok();
     move || {
         #[cfg(any(test, feature = "test-support"))]
         let work = move || match offset_ms {
             Some(offset) => ENGINE_CLOCK_OFFSET_MS.sync_scope(offset, work),
+            None => work(),
+        };
+        #[cfg(any(test, feature = "test-support"))]
+        let work = move || match frozen_ms {
+            Some(frozen) => ENGINE_CLOCK_FROZEN_MS.sync_scope(frozen, work),
             None => work(),
         };
         #[cfg(feature = "raft")]
@@ -64,12 +86,55 @@ where
     }
 }
 
+/// Carry the engine clock of the task that calls this into `future`, which a caller spawns as a
+/// task of its own where no task-local is visible. The future reads the same
+/// [`authoritative_now_ms`] the spawning task reads.
+pub fn carry_engine_clock_future<F>(future: F) -> impl std::future::Future<Output = F::Output>
+where
+    F: std::future::Future,
+{
+    #[cfg(feature = "raft")]
+    let replicated = REPLICATED_APPLY.try_with(|scope| *scope).ok();
+    #[cfg(any(test, feature = "test-support"))]
+    let offset_ms = ENGINE_CLOCK_OFFSET_MS.try_with(|offset| *offset).ok();
+    #[cfg(any(test, feature = "test-support"))]
+    let frozen_ms = ENGINE_CLOCK_FROZEN_MS.try_with(|frozen| *frozen).ok();
+    async move {
+        #[cfg(any(test, feature = "test-support"))]
+        let future = async move {
+            match offset_ms {
+                Some(offset) => ENGINE_CLOCK_OFFSET_MS.scope(offset, future).await,
+                None => future.await,
+            }
+        };
+        #[cfg(any(test, feature = "test-support"))]
+        let future = async move {
+            match frozen_ms {
+                Some(frozen) => ENGINE_CLOCK_FROZEN_MS.scope(frozen, future).await,
+                None => future.await,
+            }
+        };
+        #[cfg(feature = "raft")]
+        let future = async move {
+            match replicated {
+                Some(scope) => REPLICATED_APPLY.scope(scope, future).await,
+                None => future.await,
+            }
+        };
+        future.await
+    }
+}
+
 /// One authoritative clock for a replicated native command. Followers must not
 /// sample their local wall clocks while applying the same committed entry.
 pub fn authoritative_now_ms() -> u64 {
     #[cfg(feature = "raft")]
     if let Ok(value) = REPLICATED_APPLY.try_with(|scope| scope.committed_at_ms) {
         return value;
+    }
+    #[cfg(any(test, feature = "test-support"))]
+    if let Ok(frozen) = ENGINE_CLOCK_FROZEN_MS.try_with(|frozen| *frozen) {
+        return frozen;
     }
     #[cfg(any(test, feature = "test-support"))]
     let offset_ms = ENGINE_CLOCK_OFFSET_MS
