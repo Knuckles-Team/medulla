@@ -50,11 +50,13 @@ On this branch (absorbed from `split/compile-budget`, seven more first-level spl
 
 Those seven crates are now under the cap. The same branch also carries the compile-time work the cap belongs to: dev and test profiles at `opt-level = 0` for workspace crates and 1 for dependencies (`MEDULLA-CONTRACT-R073`, `tools/xtask/src/build_profiles.rs`, `tests/test_dev_profile_opt_level.py`), the compile-budget script (`scripts/check_compile_budget.py`, `tests/test_compile_budget.py`) and the spec rows MEDULLA-CONTRACT-R073 and MEDULLA-CONTRACT-R076.
 
-`MEDULLA-CONTRACT-R076.3` named 46 crates over 15,000 lines when it was filed. Seven are now below it (the table above), leaving 39.
+`MEDULLA-CONTRACT-R076.3` named 46 crates over 15,000 lines when it was filed. Seven are now below it (the table above), leaving 39. The review found one crate over the cap that the filing missed: `medulla-rdf` at 15,143 lines; it is row 40 below.
 
-## 3. What remains: 39 crates over the cap
+Nine of the crates split on this branch are still over the cap after their first cut (`medulla-table-store`, `medulla-transaction`, `medulla-storage`, `medulla-graph-core`, `medulla-core`, `medulla-numeric`, `medulla-protocol-types`, `medulla-identity-core-types`, `medulla-raft`): the absorbed `split/compile-budget` cuts (`table-scope`, `occ`, `neighborhood`, `vocabulary`, `business`) and the honest-partial first cuts moved less than the filed partitions planned. Section 3.3 re-measures them and records their second boundaries; rows 11/13/14/15 of the filed table were never cut as filed, and the second boundaries complete their intent where it still fits.
 
-Sizes are measured on this branch: `find crates/<crate>/src -name '*.rs' | xargs cat | wc -l`. The root facade (`src/`, 8,894 lines) is under the cap. The largest remaining crate is `medulla-table-store` at 24,539 lines, so every remaining crate fits in **two** crates of at most 15,000 lines; none needs three.
+## 3. What remains: 40 crates over the cap
+
+Sizes are measured on this branch: `find crates/<crate>/src -name '*.rs' | xargs cat | wc -l`. The root facade (`src/`, 8,894 lines) is under the cap. The largest remaining crate is `medulla-table-store` at 24,539 lines, so every remaining crate fits in **two** crates of at most 15,000 lines; none needs three. The 3.1 numbers are the filing-time measurements; the split crates' sizes have moved since (section 3.3 re-measures the nine that are still over the cap).
 
 How the boundaries were found. A script read each crate's module tree and built a reference graph between modules (`crate::`, `super::`, `self::` paths, `use` trees, and `lib.rs` re-exports; a module over 4,500 lines is expanded into its children). Edges point from the user to the used module. It then searched for a two-way partition in which the lower side references nothing on the upper side, both sides are at most 13,500 lines, and the number of upward references is minimal. The table lists, per crate, the smaller side (it moves to a new crate, so the original name keeps the larger share and fewer importers change), the direction of the new crate, and the number of module pairs that still point the wrong way.
 
@@ -108,6 +110,7 @@ Read the proposals as starting points:
 | 37 | 5 | `medulla-h-decide-served-tests` | 23,189 | `medulla-h-decide-served-stat-tests` | 11,511 | 11,678 | above | 0 | 47 | 0 |
 | 38 | 5 | `medulla-h-decide-family-tests` | 22,910 | `medulla-h-decide-family-served-tests` | 10,932 | 11,978 | below | 0 | 47 | 0 |
 | 39 | 5 | `medulla-server-served-tests` | 18,742 | `medulla-server-served-tests-observability` | 5,980 | 12,762 | below | 1 | 50 | 0 |
+| 40 | 5 | `medulla-rdf` | 15,143 | `medulla-rdf-sparql` | 12,506 | 2,637 | below | 0 | — | 51 |
 
 
 ### 3.2 Per-crate boundaries
@@ -738,6 +741,44 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 
 </details>
 
+#### 40. `medulla-rdf`: 15,143 lines
+
+Missed by the R076.3 filing; added by the review. Measured now: 15,143 lines.
+
+- 51 crates depend on it.
+- Proposed cut: move 12,506 lines to a new crate `medulla-rdf-sparql` (provisional name) that sits **below** `medulla-rdf` (`medulla-rdf` depends on it). `medulla-rdf` keeps its name, its `lib.rs` and the remaining 2,637 lines.
+- Moves: `sparql` 8,026 (`sparql.rs` 715 + `sparql/` 7,311), `update` 1,661 (`update.rs` 420 + `update/` 1,241), `mapping` 1,539, `rdfxml` 633, `geosparql` 590, `guard` 57.
+- Stays: `pack` 1,211, `jsonld` 854, `contract`, `archimate_types`, `open_metadata_types`, `ontology_hash`, `spatial_index`, `graph_media` and `lib.rs` — 2,637 lines.
+- Upward references: 0. The cluster is self-contained: `update` uses `sparql` (internal once both move), `mapping` and `sparql` reference each other (`crate::sparql::Projection` / five `crate::mapping::` symbols), so they move together; the cluster's only other outward uses are `crate::rdfxml::parse`/`serialize` (rdfxml moves) and `crate::guard` (57 lines, moves with it).
+- Unlike every other row, the child is the larger side. The direction is forced by the reference graph: the kept modules (`pack`, `jsonld`, `contract`) reference the cluster, so the cluster must be the child; the "smaller side moves" convention cannot apply here.
+
+### 3.3 Second boundaries: the nine split crates still over the cap
+
+Sizes re-measured after the `origin/main` merge and the first cuts; the filing-time numbers in 3.1 are stale for these nine. Rows 11, 13, 14 and 15 were never cut as filed: the absorbed `split/compile-budget` branch cut different partitions of the same crates (`medulla-transaction-occ`, `medulla-graph-neighborhood`, `medulla-core-vocabulary`, `medulla-table-scope`), and the honest-partial first cuts of rows 2, 8, 9 and 23 moved less than planned. The second boundaries below complete the filed intent where it still fits and add the partitions the current shape needs. Wave 6: run them after every row of section 3.1 for the same crate is done.
+
+| # | Wave | Crate | Lines now | First cut (done) | Second cut | Lines moved | Origin after | Upward refs |
+|---|---|---|---:|---|---|---:|---:|---|
+| 41 | 6 | `medulla-table-store` | 24,267 | `medulla-table-scope` | `medulla-table-store-property-graph` (row 15's name, absorbing the ann + matview clusters) + an item-level carve from `store.rs` | ~9,600 | ~14,650 | many — invert |
+| 42 | 6 | `medulla-transaction` | 21,747 | `medulla-transaction-occ` | `medulla-transaction-graft` (row 11) + `medulla-transaction-outbox` | 7,576 | 14,171 | 0 |
+| 43 | 6 | `medulla-storage` | 21,938 | `medulla-storage-recovery` | `medulla-storage-upgrades` + `medulla-storage-lineage` | 7,398 | 14,540 | 0 |
+| 44 | 6 | `medulla-graph-core` | 21,661 | `medulla-graph-neighborhood` | `medulla-graph-core-schema-sources` (row 13) + `medulla-graph-core-index` | 7,400 | 14,261 | 6 module pairs |
+| 45 | 6 | `medulla-core` | 19,034 | `medulla-core-vocabulary` | `medulla-core-lifecycle` (row 14) + `medulla-core-process` | 5,113 | 13,921 | 0 |
+| 46 | 6 | `medulla-numeric` | 16,346 | `medulla-numeric-business` (row 10) | `medulla-numeric-risk` | 1,772 | 14,574 | 0 |
+| 47 | 6 | `medulla-protocol-types` | 17,867 | `medulla-protocol-types-result-contract` (row 8) | `medulla-protocol-types-mutation-batch` | 4,161 | 13,706 | 0 (test-only fixture ref) |
+| 48 | 6 | `medulla-identity-core-types` | 19,089 | `medulla-identity-core-types-relations` (row 2) | `medulla-identity-core-types-store` | 6,124 | 12,965 | 4 refs — move down |
+| 49 | 6 | `medulla-raft` | 16,374 | `medulla-raft-membership` (row 23) | `medulla-raft-command` | 2,191 | 14,183 | 4+ refs — invert |
+
+Per-crate boundaries:
+
+- **41. `medulla-table-store`**: the peripheral clusters move to `medulla-table-store-property-graph`: `property_graph/` 3,604; the ann cluster 3,042 (`ann_authority/` 1,305, `ann_authority.rs` 387, `ann_plan.rs` 71, `embedding_binding.rs` 1,163, `nearest.rs` 75, `index_plan.rs` 41); the matview cluster 1,999 (`matview.rs` 333, `matview_incremental.rs` 1,083, `store/matview_maintain.rs` 583); `column_advice.rs` 474. That is 9,119 lines and leaves the origin at 15,148 — still over the cap, because the store cluster (`store.rs` 9,452 + `store/` 6,148) is itself over it. The residual comes from an item-level carve of ~500 lines out of `store.rs` (Known traps, "cut at item level when a module cut cascades"); pick the items at execution time. `store/ann_durable.rs` and `store/ann_source.rs` stay: they are inherent impls of `TableStore`, and inherent impls stay with their type. The moved modules call `TableStore`/`TableTxn`/`TxnOp` methods heavily — invert through an access trait defined in the child, the review's rule for upward references.
+- **42. `medulla-transaction`**: `medulla-transaction-graft` (row 11's cut, now 2,334: `graft.rs` 1,360 + `graft/` 974) and `medulla-transaction-outbox` (5,242: `outbox/`). Zero references from either partition to the rest of the crate — a clean cut. `src/tests/` (8,069) stays as the shared harness; inline test modules move with the code they test.
+- **43. `medulla-storage`**: `medulla-storage-upgrades` (5,217: `agent_library_upgrade` 1,517, `offline_upgrade` 1,360, `sql_checkpoint_upgrade` 1,939, `jobs_upgrade.rs` 401) and `medulla-storage-lineage` (2,181: `lineage.rs` 1,207 + its three test/fixture modules). Zero outward references — a clean cut. `owner/` keeps the registry, contract, layout and the rest (13,964 − 7,398 = 6,566).
+- **44. `medulla-graph-core`**: `medulla-graph-core-schema-sources` (row 13's cut, `graph/schema_sources.rs` 2,501) and `medulla-graph-core-index` (`index.rs` 1,380 + `index/` 597 + the rls cluster 1,016 + `graph/txn_*` 1,906 = 4,899). Six references from the index/rls/txn set to `crate::graph::` items remain; move those items down or invert. The txn/index grouping is provisional — re-measure the seams at execution time and drop to item level if the grouping does not hold.
+- **45. `medulla-core`**: `medulla-core-lifecycle` (row 14's cut, 1,319) and `medulla-core-process` (`process_exchange.rs` 2,753 + `process_import.rs` 643 + `process_compile.rs` 398). Zero outward references — a clean cut.
+- **46. `medulla-numeric`**: `medulla-numeric-risk` (1,772). Zero outward references. `cluster.rs` (1,941) stays with the `[profile.test.package.medulla-numeric]` `opt-level = 3` override — the override follows the k-means code (review item 3).
+- **47. `medulla-protocol-types`**: `medulla-protocol-types-mutation-batch` takes `mutation_batch` (2,609) and `change_envelope` (1,552) together: they are bidirectionally coupled (`change_envelope` uses `MutationBatch`/`MutationOperation`; `mutation_batch`'s test module uses `protocol_fixtures::change_envelope`), so one child holds both. Zero production upward references; the child's inline tests need the fixture helper — move that helper down or build it in-crate.
+- **48. `medulla-identity-core-types`**: `medulla-identity-core-types-store` takes `identity/store` (6,124). `IdentityStore` and its inherent children move together (impls stay with their type). Four outward references (`identity::MAX_THROTTLE_KEYS` and three `crate::identity::` uses): move the items down. `identity/tests` (6,253) stays unless a module tests moved code — check per module at execution time.
+- **49. `medulla-raft`**: `medulla-raft-command` takes `raft/command` (2,191: `native/` catalog/sealed + the enrichment tests). It references `RaftRequest`, `GroupId`, `ReplicatedMutation` and `network` from the origin — invert through traits in the child or move those items down. `raft/store` (2,992) stays: `medulla-raft-membership` already took the self-contained `membership_shrink` subset (row 23's honest partial).
 
 ## 4. Order of work, and why
 
