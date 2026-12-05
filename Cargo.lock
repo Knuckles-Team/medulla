@@ -5003,6 +5003,7 @@ dependencies = [
  "medulla-decision-statistical-types",
  "medulla-decision-types",
  "medulla-decision-types-decision-fixtures",
+ "medulla-h-jobs-executor-quality",
  "medulla-identity-core-types",
  "medulla-index-types",
  "medulla-ingestion-types",
@@ -8624,8 +8625,10 @@ dependencies = [
 name = "medulla-mutation-types-harness-metrics"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "medulla-identity-core-types",
  "medulla-identity-core-types-relations",
+ "medulla-identity-types",
  "medulla-query-types",
  "medulla-types",
  "medulla-types-contract",
@@ -9619,6 +9622,7 @@ dependencies = [
  "medulla-geo",
  "medulla-graph-core",
  "medulla-h-ingest",
+ "medulla-h-ingest-transcript",
  "medulla-h-retrieve",
  "medulla-identity-core-types",
  "medulla-identity-core-types-relations",
@@ -9635,6 +9639,7 @@ dependencies = [
  "medulla-quantum-hardware",
  "medulla-query-types",
  "medulla-raft",
+ "medulla-raft-membership",
  "medulla-raft-xshard",
  "medulla-reasoner",
  "medulla-resource",
@@ -12089,6 +12094,7 @@ dependencies = [
  "rmp-serde",
  "schemars 1.2.3",
  "serde",
+ "serde_bytes",
  "serde_json",
  "sha2 0.10.9",
  "thiserror 2.0.21",

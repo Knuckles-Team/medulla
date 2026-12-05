@@ -38,3 +38,8 @@ pub mod pg_operational_surface;
 // EH-406 -- error-budget adaptive (AIMD) throttling on a capacity cell.
 #[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
 pub mod capacity_throttle;
+// MEDULLA-ENGINE-PARITY-R021.2: the SQL form machine and its state enum's inherent impls
+// moved with `pg_operational_surface` (the enum's crate now holds its impls).
+pub mod sql_form_machine;
+// MEDULLA-ORCH-VOCAB-R818 — the tenant's tool calls as a newest-first page.
+pub mod tool_call_page;

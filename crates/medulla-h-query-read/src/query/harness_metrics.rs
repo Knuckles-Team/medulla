@@ -19,7 +19,7 @@ use medulla_mutation_types_harness_metrics::harness_metrics::{
 use medulla_mutation_types_harness_metrics::harness_session_search::{
     harness_session_search, SessionSearchQuery, HARNESS_SESSION_SEARCH,
 };
-use medulla_mutation_types::tool_call_page::{
+use medulla_mutation_types_harness_metrics::tool_call_page::{
     tool_call_page, ToolCallPageQuery, ToolCallSource, TOOL_CALL_PAGE,
 };
 

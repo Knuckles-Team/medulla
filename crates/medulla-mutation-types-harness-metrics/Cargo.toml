@@ -17,6 +17,8 @@ medulla-types = { path = "../medulla-types" }
 medulla-query-types = { path = "../medulla-query-types", features = ["query"] }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
+medulla-identity-types = { path = "../medulla-identity-types" }
+hex = "0.4"
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde_json = "1.0"
 sha2 = "0.10"
