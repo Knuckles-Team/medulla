@@ -44,6 +44,7 @@ async fn worker_row(served: &Served) -> serde_json::Value {
 // spec: MEDULLA-FEDERATED-QUERY-R756.9
 // spec: MEDULLA-FEDERATED-QUERY-R756.3
 // spec: MEDULLA-FEDERATED-QUERY-R756.4
+// spec: MEDULLA-FEDERATED-QUERY-R756.8
 #[tokio::test(flavor = "multi_thread")]
 async fn a_written_bookmark_is_searchable_with_no_stage_calls() {
     let embedder = TextEmbedderOverride::new(
@@ -97,6 +98,17 @@ async fn a_written_bookmark_is_searchable_with_no_stage_calls() {
         );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+    // The worker reports what it did: every claim is a completion or a refusal, and the lag of
+    // the oldest pending lease is named.
+    let row = worker_row(&served).await;
+    let (claimed, completed, refused) = (
+        row["claimed"].as_u64().expect("claimed is counted"),
+        row["completed"].as_u64().expect("completed is counted"),
+        row["refused"].as_u64().expect("refused is counted"),
+    );
+    assert!(completed >= 5, "S1 to S5 each completed once: {row}");
+    assert!(claimed >= completed + refused, "{row}");
+    assert!(row["lag_ms"].is_u64(), "the lag is reported: {row}");
     // S5 completes before the S6 worker activates the generation, so the search waits for the
     // live generation inside the same deadline.
     let request = || BookmarkSemanticSearchRequest {
