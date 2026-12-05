@@ -279,7 +279,7 @@ mod tests {
         assert_eq!(cancelled.error_detail, outside.error_detail);
         // A code of the closed set passes the code check and reaches the store, which
         // refuses the unknown job with a different reason.
-        for code in super::medulla_h_jobs_executor_quality::jobs::executor_claim::FAILURE_CODES {
+        for code in medulla_h_jobs_executor_quality::jobs::executor_claim::FAILURE_CODES {
             let reached = fail(code);
             assert!(
                 reached.error != cancelled.error || reached.error_detail != cancelled.error_detail,

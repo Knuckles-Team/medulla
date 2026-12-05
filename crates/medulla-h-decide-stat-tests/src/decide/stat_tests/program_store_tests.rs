@@ -699,7 +699,7 @@ mod preplan {
                 match_threshold_micros: None,
             },
         };
-        decode(super::medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::log_tests::log_op(h, "recorder", op).await)
+        decode(medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::log_tests::log_op(h, "recorder", op).await)
     }
 
     // spec: MEDULLA-DECISION-ENGINE-R135.7

@@ -12,8 +12,9 @@ pub(super) fn status_tick_ms(lease_ms: u64) -> u64 {
 
 /// The closed set of failure codes a colocated attempt records
 /// (MEDULLA-DURABLE-KERNEL-R082.8). A failure record carries one of these and nothing
-/// else: no payload text, endpoint or identity.
-pub(super) const FAILURE_CODES: &[&str] = &[
+/// else: no payload text, endpoint or identity. `pub` since the crate split: the
+/// origin crate's worker_publish tests re-point here (MEDULLA-CONTRACT-R076.3).
+pub const FAILURE_CODES: &[&str] = &[
     "invalid_payload",
     "kernel_failure",
     "deadline_exceeded",
