@@ -103,7 +103,7 @@ async fn ask(
         );
     }
     let tenant = verified.tenant();
-    let core = super::claims::participants_of(state, graph).await;
+    let core = medulla_h_decide_commit::decide::claims::participants_of(state, graph).await;
     let exists = |slug: &_| {
         core.as_ref()
             .is_some_and(|core| participant_exists(core, tenant, slug))
@@ -130,7 +130,7 @@ async fn ask(
     };
     let reader = medulla_epistemic::claims::ReaderView::of(view.observer, sessions);
     let persist_dir = { state.read().await.persist_dir.clone() };
-    let claims = super::claims::served::ClaimStore::open(
+    let claims = medulla_h_decide_commit::decide::claims::served::ClaimStore::open(
         persist_dir.as_deref(),
         tenant,
         &verified.principal_persistence_id(),

@@ -406,7 +406,7 @@ async fn three_readers_agree_on_sparse_abstention_and_dense_estimate() {
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     assert!(medulla_server_ops::api::admin::install_decide_seam(
         &h.state.read().await.seams,
-        std::sync::Arc::new(medulla_h_decide::decide::seam::DecideSeam),
+        std::sync::Arc::new(medulla_h_decide_commit::decide::seam::DecideSeam),
     ));
     let template = executed_template(&h).await;
     labelled_option(&h, &template, DENSE, 12, 9).await;

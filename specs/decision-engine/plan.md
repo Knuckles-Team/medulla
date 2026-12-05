@@ -25,7 +25,7 @@ arbora (admission, auth, principal) --> medulla dispatch
 | 6 Statistical rank | `crates/medulla-decision-stats/src/decision`, `crates/medulla-h-decide/src/decide/stat_decide.rs` | Fitted heads rank legal options or abstain. They never widen the legal set. |
 | 7 Conclude | `crates/medulla-compute-assemble/src/assemble/conclude.rs`, `crates/medulla-h-decide/src/decide/stat_decide.rs` | One `ResolutionKind`, one `EvidenceClass`, one typed abstention. |
 | 8 Record | `crates/medulla-decision-types/src/decision/record.rs`, `crates/medulla-h-decide-base/src/decide/stat_log.rs` | The sealed record pins inputs, premises, digests and result. |
-| 9 Commit | `crates/medulla-h-decide/src/decide/commit.rs` | Re-derive, verify, catalog compare-and-set, idempotent retry. |
+| 9 Commit | `crates/medulla-h-decide-commit/src/decide/commit.rs` | Re-derive, verify, catalog compare-and-set, idempotent retry. |
 | 10 Learn | `crates/medulla-h-decide/src/decide/stat_learning.rs`, `crates/medulla-h-decide-learning/src/decide/stat_jobs.rs` | Outcomes, off-policy estimates, fit, evaluate, guarded publish. |
 | 11 Replay | `crates/medulla-h-decide-learning/src/decide/stat_replay.rs`, `crates/medulla-h-decide-learning/src/decide/stat_walk_forward.rs` | Byte-identical replay and walk-forward evaluation. |
 
@@ -107,7 +107,7 @@ Two proposers feed `plan_explicit_tasks` and add no second canonicalizer or cycl
 ### Loops and enrichment behaviour (R653.2-R653.8, R614.2)
 
 - Loop kernels are pure functions in `crates/medulla-statechart/src/loops.rs`; the handler
-  `crates/medulla-h-decide/src/decide/loops.rs` is the single writer and holds each loop as a loop-chart
+  `crates/medulla-h-decide-commit/src/decide/loops.rs` is the single writer and holds each loop as a loop-chart
   instance plus a `loop_record` instance. Decisions: `research.md`, "Improvement loops".
 - Enrichment behaviours are pure functions in `crates/medulla-enrich/src/semantic.rs`.
 
@@ -215,7 +215,7 @@ none
 
 - `Method::Decide` arm (`crates/medulla-server-router/src/dispatch/router/decision_plane.rs:112`) to `handle_decide` (`crates/medulla-h-decide/src/decide/statistical.rs:11`) to `stat_decide::handle_decide` (`crates/medulla-h-decide/src/decide/stat_decide.rs:60`) to the family hooks, the executor and the sealed record.
 - `Method::AgentAssemble` arm (`decision_plane.rs:64`) to `handle_agent_assemble` (`crates/medulla-h-decide-runlog/src/decide/assemble.rs:25`) to `assemble_for` (`assemble.rs:46`) to `crates/medulla-compute/src/assemble/` and `crates/medulla-decision-policy/src/solve`.
-- `Method::DecisionCommit` arm (`decision_plane.rs:100`) to `handle_decision_commit` (`crates/medulla-h-decide/src/decide/commit.rs:22`) to the Agent Library transaction.
+- `Method::DecisionCommit` arm (`decision_plane.rs:100`) to `handle_decision_commit` (`crates/medulla-h-decide-commit/src/decide/commit.rs:22`) to the Agent Library transaction.
 - `Method::DecisionFit`, `Method::DecisionEval` and `Method::DecisionLog` arms (`decision_plane.rs:119`, `:126`, `:133`) to `crates/medulla-h-decide/src/decide/jobs.rs` and `log.rs`.
 - Program lookup by request text (R135.16): `stat_decide::serve` (`crates/medulla-h-decide/src/decide/stat_decide.rs:77`) to `with_program_candidates` in `crates/medulla-h-decide-learning/src/decide/family/program_store.rs`, then `decide_blocking` (`stat_decide.rs:319`) to `ProgramLookupFamily::conclude`. The commit side is `stat_log::handle_log` (`stat_log.rs:541`) to `run_record::stage` (`run_record.rs:169`).
 - `Method::ConnectorPack` arm (`decision_plane.rs:161`) to `project_head` (`crates/medulla-h-admin/src/admin/connector_pack/reproject.rs:74`), which leaves an outbox row for the capability feed of `MEDULLA-DECISION-ENGINE-R172.7.2`.

@@ -24,15 +24,15 @@ use {
     medulla_decision_policy_types::decision::statistical::retrieval_refresh::RefreshTrigger,
 };
 use {
-    medulla_h_decide::decide::stat_freshness::clear_search_source_port,
-    medulla_h_decide::decide::stat_freshness::held_rows,
-    medulla_h_decide::decide::stat_freshness::region_revision,
-    medulla_h_decide::decide::stat_freshness::register_search_source_port,
-    medulla_h_decide::decide::stat_freshness::stored_receipt,
-    medulla_h_decide::decide::stat_freshness::SearchHit,
-    medulla_h_decide::decide::stat_freshness::SearchHits,
-    medulla_h_decide::decide::stat_freshness::SearchSourceBinding,
-    medulla_h_decide::decide::stat_freshness::SearchSourcePort,
+    medulla_h_decide_commit::decide::stat_freshness::clear_search_source_port,
+    medulla_h_decide_commit::decide::stat_freshness::held_rows,
+    medulla_h_decide_commit::decide::stat_freshness::region_revision,
+    medulla_h_decide_commit::decide::stat_freshness::register_search_source_port,
+    medulla_h_decide_commit::decide::stat_freshness::stored_receipt,
+    medulla_h_decide_commit::decide::stat_freshness::SearchHit,
+    medulla_h_decide_commit::decide::stat_freshness::SearchHits,
+    medulla_h_decide_commit::decide::stat_freshness::SearchSourceBinding,
+    medulla_h_decide_commit::decide::stat_freshness::SearchSourcePort,
 };
 
 const SOURCE: &str = "https://knuckles-team.github.io/ontology/virtual-graph#searxng-connection";
@@ -185,7 +185,7 @@ async fn refresh_reads_the_virtual_graph_and_marks_one_region() {
         .unwrap()
         .is_empty());
     assert_eq!(region_revision(&ctx(&h, "tenant-other"), GRAPH).unwrap(), 0);
-    let other = medulla_h_decide::decide::stat_freshness::refresh_with(
+    let other = medulla_h_decide_commit::decide::stat_freshness::refresh_with(
         &ctx(&h, "tenant-other"),
         source.as_ref(),
         &refresh(GRAPH, 1, (4, 10)),

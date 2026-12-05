@@ -421,7 +421,7 @@ pub(super) async fn serve(
                 .await
                 .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::EditConcentration {
-                super::stat_concentration::concentration_view(state, verified.agent_id(), &request)
+                medulla_h_decide_commit::decide::stat_concentration::concentration_view(state, verified.agent_id(), &request)
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::MergeArming {
@@ -759,10 +759,10 @@ pub fn decide_blocking(
         Some(medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned::Plan(mut plan, notes)) => {
             // The run context the question named rides in the sealed plan (R015.3).
             plan.context = medulla_h_decide_base::decide::family::task_context::body_of(request)?;
-            match super::stat_trajectory::query_of(request) {
+            match medulla_h_decide_commit::decide::stat_trajectory::query_of(request) {
                 Some(query) => {
                     let (decision, premises) =
-                        super::stat_trajectory::decide(ctx, &reader, &policy, query)?;
+                        medulla_h_decide_commit::decide::stat_trajectory::decide(ctx, &reader, &policy, query)?;
                     plan.trajectory = Some(decision);
                     (
                         Some(
@@ -847,7 +847,7 @@ pub fn decide_blocking(
         // A rank question that names a distilled scorer ranks from stored
         // scores alone (R147.3): no head reading, so nothing to refine.
         if let Some(ranked) =
-            super::stat_distilled::rank(ctx, request, &policy.policy, &candidates.views)?
+            medulla_h_decide_commit::decide::stat_distilled::rank(ctx, request, &policy.policy, &candidates.views)?
         {
             return Ok(ranked);
         }
@@ -889,10 +889,10 @@ pub fn decide_blocking(
     )?;
     // The policy's limits are checked against the proposed action next
     // (MEDULLA-DECISION-ENGINE-R131.3).
-    let (executed, limit_premises) = super::limit_stage::apply(request, &policy.policy, executed)?;
+    let (executed, limit_premises) = medulla_h_decide_commit::decide::limit_stage::apply(request, &policy.policy, executed)?;
     // Admitted retrieved entries enter as premises, and a poisoned required fact
     // abstains (MEDULLA-DECISION-ENGINE-R132.3, R132.4).
-    let (executed, entries) = super::entry_stage::apply(request, &policy.policy, executed)?;
+    let (executed, entries) = medulla_h_decide_commit::decide::entry_stage::apply(request, &policy.policy, executed)?;
     let mut trajectory_premises = trajectory_premises;
     trajectory_premises.extend(safety_premises);
     trajectory_premises.extend(limit_premises);

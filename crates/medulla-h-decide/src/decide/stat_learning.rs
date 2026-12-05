@@ -25,7 +25,7 @@ use medulla_decision_types::{
 };
 
 use super::stat_calibration::{calibration_pointer, fit_calibration, qualified_calibration};
-use super::stat_distilled::upload_scores;
+use medulla_h_decide_commit::decide::stat_distilled::upload_scores;
 use super::stat_run_credit::record_run;
 use medulla_decision_policy_types::decision::held_out::RevisionSubject;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
@@ -1046,7 +1046,7 @@ pub(super) async fn prepare(
     };
     let refresh_graph = match write {
         LearningWrite::RefreshFreshness { request } => {
-            super::stat_freshness::open_graph(state, verified, request).await?
+            medulla_h_decide_commit::decide::stat_freshness::open_graph(state, verified, request).await?
         }
         _ => None,
     };
@@ -1089,7 +1089,7 @@ pub(super) fn dispatch(
         LearningWrite::EvaluateGeneration { request } => s.evaluate(&request),
         LearningWrite::RunGenerationCycle { request } => s.cycle(&request),
         LearningWrite::RefreshFreshness { request } => {
-            let staged = super::stat_freshness::refresh(
+            let staged = medulla_h_decide_commit::decide::stat_freshness::refresh(
                 ctx,
                 &request,
                 inputs.refresh_graph.as_ref(),
@@ -1108,10 +1108,10 @@ pub(super) fn dispatch(
             Box::new(upload_scores(ctx, *upload)?),
         )),
         LearningWrite::RecordFeedback { event } => Ok(LearningRecorded::Feedback(Box::new(
-            super::stat_feedback::record_feedback(ctx, reader, *event)?,
+            medulla_h_decide_commit::decide::stat_feedback::record_feedback(ctx, reader, *event)?,
         ))),
         LearningWrite::PackageRun { run } => Ok(LearningRecorded::PackageRun(Box::new(
-            super::stat_package_run::record_package_run(ctx, *run)?,
+            medulla_h_decide_commit::decide::stat_package_run::record_package_run(ctx, *run)?,
         ))),
         LearningWrite::EvaluateDrift {
             logical_graph,
