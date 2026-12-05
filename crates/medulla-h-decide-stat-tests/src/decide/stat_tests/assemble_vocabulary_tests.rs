@@ -2,7 +2,7 @@
 //! (MEDULLA-ORCH-VOCAB-R007): the `:hasStep` steps of a request's tasks reach
 //! the decision inputs in step order, and a `:precedes` cycle refuses.
 
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::assemble_tests::{assemble, harness, request, seed, Harness};
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::{assemble, harness, request, seed, Harness};
 use medulla_types::ontology_iri;
 
 const CORE: &str = ontology_iri!("core#");
@@ -210,7 +210,7 @@ async fn shield_declares_schema_and_digest_only() {
 /// visible candidate carries the kind.
 #[tokio::test]
 async fn assemble_enforces_slot_agent_kind() {
-    use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::assemble_tests::publish_with;
+    use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::publish_with;
     use medulla_agent_types::agent_component::{AgentComponentKind, A2A_AGENT_KIND_ATTRIBUTE};
     use medulla_agent_types_agent_graph::agent_fixtures::topology::slot;
     use medulla_agent_types_agent_graph::agent_topology::SlotRole;
@@ -246,7 +246,7 @@ async fn assemble_enforces_slot_agent_kind() {
     );
     let read = library_candidates(
         store,
-        medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::assemble_tests::TENANT,
+        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::TENANT,
         &request(Vec::new()).candidates,
     )
     .expect("candidates read");

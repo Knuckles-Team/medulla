@@ -25,13 +25,13 @@ use sha2::{Digest, Sha256};
 
 use medulla_query_types::wire::ForeignSourceSpec;
 
-use medulla_federation_federation::federation_opt::cache::FragmentCacheScope;
-use medulla_federation_federation::federation_opt::trace::{FetchStrategy, FragmentTrace};
+use medulla_federation_engine::federation_opt::cache::FragmentCacheScope;
+use medulla_federation_engine::federation_opt::trace::{FetchStrategy, FragmentTrace};
 
 pub use super::run::replay_fragment;
 
 use super::remote::RemoteFetch;
-use medulla_federation_federation::federation::ForeignSourceRegistry;
+use medulla_federation_engine::federation::ForeignSourceRegistry;
 
 /// A query with its literals removed, identified by the digest of its template.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1121,7 +1121,7 @@ mod tests {
                 .map(|name| {
                     (
                         name.to_string(),
-                        medulla_federation_federation::federation_opt::cache::SourceWatermark {
+                        medulla_federation_engine::federation_opt::cache::SourceWatermark {
                             watermark: "w1".into(),
                             valid_through_ms: u64::MAX,
                             entry_ttl_ms: None,

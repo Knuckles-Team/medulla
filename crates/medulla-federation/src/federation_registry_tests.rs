@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use medulla_query_types::wire::{ForeignSourceSpec, Pred};
 
-use medulla_federation_federation::federation::ForeignSourceRegistry;
+use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_exec::exec::{execute, PlanCtx};
 use medulla_exec::rowset::RowSet;
 use medulla_query_types::wire::Op;
@@ -32,7 +32,7 @@ fn bound_api_spec() -> ForeignSourceSpec {
 
 struct BoundRows;
 
-impl medulla_federation_federation::federation::ForeignSource for BoundRows {
+impl medulla_federation_engine::federation::ForeignSource for BoundRows {
     fn fetch(&self) -> Result<RowSet, String> {
         Ok(RowSet::from_ids(["bound-row".to_string()]))
     }

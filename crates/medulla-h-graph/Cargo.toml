@@ -73,7 +73,7 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
-medulla-h-graph-gateway-gateway-graph = { path = "../medulla-h-graph-gateway-gateway-graph" }
+medulla-h-graph-gateway-graph-ops = { path = "../medulla-h-graph-gateway-graph-ops" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [features]

@@ -61,12 +61,10 @@ ureq = { version = "3.4.2", optional = true }
 uuid = { version = "1.28", features = ["v4"] }
 medulla-jobs = { path = "../medulla-jobs", optional = true }
 medulla-agent-types = { path = "../medulla-agent-types" }
-medulla-agent-types-agent-graph = { path = "../medulla-agent-types-agent-graph" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
-medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
@@ -95,7 +93,6 @@ medulla-exec = { path = "../medulla-exec" }
 medulla-resource = { path = "../medulla-resource" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
-medulla-federation-federation = { path = "../medulla-federation-federation" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [features]

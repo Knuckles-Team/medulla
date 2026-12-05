@@ -1,6 +1,6 @@
 use super::*;
 
-use medulla_h_graph_gateway_gateway_graph::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
 
 /// Intelligent overload backstop for the `GetNodes` full-graph dump
 /// (CONCEPT:MEDULLA-KG.ingest.resets-socket-so-assimilation). Given the graph's node `count` and the configured `cap`,

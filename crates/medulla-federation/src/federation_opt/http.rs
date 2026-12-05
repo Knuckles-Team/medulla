@@ -17,8 +17,8 @@
 
 use medulla_query_types::wire::{ForeignSourceSpec, HttpFieldMap};
 
-use medulla_federation_federation::federation_opt::budget::RESULT_INCOMPLETE;
-use medulla_federation_federation::federation_opt::capability::{
+use medulla_federation_engine::federation_opt::budget::RESULT_INCOMPLETE;
+use medulla_federation_engine::federation_opt::capability::{
     FullFetch, KeyLookup, LimitPushdown, Paging, RemoteRequest, SourceCapabilities, SourceRate,
 };
 use super::remote::{Identity, RemoteFetch};
@@ -85,7 +85,7 @@ pub(crate) struct HttpRemote<'a> {
     field_map: &'a HttpFieldMap,
     placeholders: Result<Placeholders, String>,
     identity: Identity,
-    allow: &'a medulla_federation_federation::federation_ssrf::OutboundAllow,
+    allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
 }
 
 impl<'a> HttpRemote<'a> {
@@ -94,7 +94,7 @@ impl<'a> HttpRemote<'a> {
         json_path: &'a str,
         field_map: &'a HttpFieldMap,
         identity: Identity,
-        allow: &'a medulla_federation_federation::federation_ssrf::OutboundAllow,
+        allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
     ) -> Self {
         Self {
             url,
@@ -115,7 +115,7 @@ impl<'a> HttpRemote<'a> {
         if p.limit {
             url = url.replace(LIMIT, &limit_value(p, request).to_string());
         }
-        let page = request.page.unwrap_or(medulla_federation_federation::federation_opt::capability::PageRequest {
+        let page = request.page.unwrap_or(medulla_federation_engine::federation_opt::capability::PageRequest {
             index: 0,
             offset: 0,
             size: PAGE_SIZE,
@@ -130,7 +130,7 @@ impl<'a> HttpRemote<'a> {
             json_path: self.json_path.to_string(),
             field_map: self.field_map.clone(),
         };
-        let source = medulla_federation_federation::federation::source_for(&spec, self.allow);
+        let source = medulla_federation_engine::federation::source_for(&spec, self.allow);
         source.fetch()
     }
 }
@@ -179,8 +179,8 @@ impl RemoteFetch for HttpRemote<'_> {
         }
     }
 
-    fn protocol(&self) -> Option<medulla_federation_federation::federation_opt::capability::ConnectionProtocol> {
-        Some(medulla_federation_federation::federation_opt::capability::ConnectionProtocol::RestOpenApi)
+    fn protocol(&self) -> Option<medulla_federation_engine::federation_opt::capability::ConnectionProtocol> {
+        Some(medulla_federation_engine::federation_opt::capability::ConnectionProtocol::RestOpenApi)
     }
 
     fn identity(&self) -> &Identity {

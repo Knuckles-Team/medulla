@@ -19,13 +19,13 @@ use medulla_query_types::wire::Op;
 use medulla_types_contract::contract::ServerErrorCode;
 use serde_json::{json, Value};
 
-use medulla_federation_federation::federation_opt::budget::refusal;
+use medulla_federation_engine::federation_opt::budget::refusal;
 use super::mcp::{registered_port, RawToolCall, SharedPort};
 use super::remote::Identity;
 use super::search::REMOTE_CHANNEL;
-use medulla_federation_federation::federation_opt::session::FederationSession;
-use medulla_federation_federation::federation_opt::trace::{FetchStrategy, FragmentTrace, RawScanReceipt};
-use medulla_federation_federation::federation::ForeignSourceRegistry;
+use medulla_federation_engine::federation_opt::session::FederationSession;
+use medulla_federation_engine::federation_opt::trace::{FetchStrategy, FragmentTrace, RawScanReceipt};
+use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
 
 /// The tool that finds candidate ids for a text query.
@@ -61,7 +61,7 @@ struct ScanCost {
 pub(crate) fn resolve_raw(
     spec: &ForeignSourceSpec,
     registry: Option<&ForeignSourceRegistry>,
-    allow: &medulla_federation_federation::federation_ssrf::OutboundAllow,
+    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
 ) -> Option<RawRemote> {
     let (spec, name) = match spec {
         ForeignSourceSpec::Named { name } => (registry?.spec(name)?, Some(name.as_str())),

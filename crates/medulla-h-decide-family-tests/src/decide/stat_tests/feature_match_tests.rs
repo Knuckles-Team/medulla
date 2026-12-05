@@ -6,7 +6,7 @@
 
 use medulla_decision_types::decision::record::ResolutionKind;
 use medulla_h_decide::decide::feature_ledger::handle_feature_ledger;
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::kernel_family_support::decide_as_other_tenant;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::decide_as_other_tenant;
 use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {

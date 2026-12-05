@@ -7,7 +7,7 @@
 //! key. The read writes nothing.
 
 use super::*;
-use medulla_h_graph_gateway_gateway_graph::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
 use medulla_ingestion_types::knowledge_atom::{
     atom_node_id, AtomContextResult, KnowledgeAtom, ATOM_NODE_TYPE,
 };
@@ -85,7 +85,7 @@ fn select(
             continue;
         };
         let properties =
-            medulla_h_graph_gateway_gateway_graph::graph_ops::gateway_graph::decode_json_object(&blob);
+            medulla_h_graph_gateway_graph_ops::graph_ops::gateway_graph::decode_json_object(&blob);
         if properties.get("type").and_then(serde_json::Value::as_str) != Some(ATOM_NODE_TYPE) {
             continue;
         }

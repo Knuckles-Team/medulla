@@ -4,12 +4,12 @@
 //! evidence among them.
 
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::kernel_family_support::decide_as_other_tenant;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::decide_as_other_tenant;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::kernel_family_support::facts;
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::kernel_family_support::kernel_request;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::facts;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::kernel_request;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::kernel_family_support::persisted_files;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::persisted_files;
 use super::*;
 #[cfg(test)]
 use medulla_decision_types::decision::record::ResolutionKind;

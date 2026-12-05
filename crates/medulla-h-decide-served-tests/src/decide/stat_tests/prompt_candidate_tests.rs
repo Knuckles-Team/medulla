@@ -13,14 +13,14 @@ use medulla_decision_types::decision::record::outcome::AbstainReason;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::BoundedVec;
 use {
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::assemble_tests::assemble_with_policy,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::assemble_tests::harness,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::assemble_tests::publish_with,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::assemble_tests::request,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::assemble_tests::seed,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::assemble_tests::Harness,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::assemble_tests::ASKER,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::assemble_tests::TENANT,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::assemble_with_policy,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::harness,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::publish_with,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::request,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::seed,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::Harness,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::ASKER,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::TENANT,
 };
 
 const ONE: i64 = 1 << 32;

@@ -12,10 +12,10 @@ use medulla_identity_types::assistant_profile::{
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_server_mutation::mutation::apply_coalescable_write;
 use {
-    medulla_h_graph_gateway_gateway_graph::graph_ops::assistant_profile::admit_put,
-    medulla_h_graph_gateway_gateway_graph::graph_ops::assistant_profile::read_op,
-    medulla_h_graph_gateway_gateway_graph::graph_ops::assistant_profile::Admitted,
-    medulla_h_graph_gateway_gateway_graph::graph_ops::assistant_profile::ReadOut,
+    medulla_h_graph_gateway_graph_ops::graph_ops::assistant_profile::admit_put,
+    medulla_h_graph_gateway_graph_ops::graph_ops::assistant_profile::read_op,
+    medulla_h_graph_gateway_graph_ops::graph_ops::assistant_profile::Admitted,
+    medulla_h_graph_gateway_graph_ops::graph_ops::assistant_profile::ReadOut,
     medulla_identity_core_types::acl::AgentIdentity, medulla_identity_core_types::acl::AgentRole,
     medulla_identity_core_types::acl::GrantEffect, medulla_identity_core_types::acl::RbacAction,
 };
@@ -293,7 +293,7 @@ fn document_set_save_share_and_read_only_query() {
 // spec: MEDULLA-DECISION-ENGINE-R656.2
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn racing_saves_of_one_revision_admit_exactly_one() {
-    use medulla_h_graph_gateway_gateway_graph::graph_ops::assistant_profile::lock_save_lane;
+    use medulla_h_graph_gateway_graph_ops::graph_ops::assistant_profile::lock_save_lane;
     let core = std::sync::Arc::new(GraphCore::new());
     let iso = std::sync::Arc::new(isolation());
     save(&core, &iso, SCOPE_A, "alice", profile(0, vec![])).unwrap();

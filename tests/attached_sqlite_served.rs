@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use medulla_durable::idempotent_consumer::ConsumerCheckpoint;
-use medulla_federation_federation::sqlite_foreign;
+use medulla_federation_engine::sqlite_foreign;
 use medulla_plan_uql::sqlite_capture::{poll_watermark, CaptureRefusal};
 
 const BUSY: Duration = Duration::from_secs(5);

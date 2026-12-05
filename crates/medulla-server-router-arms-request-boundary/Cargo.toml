@@ -42,7 +42,6 @@ medulla-h-txn = { path = "../medulla-h-txn" }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
-medulla-mutation-types-harness-metrics = { path = "../medulla-mutation-types-harness-metrics" }
 medulla-persistence = { path = "../medulla-persistence" }
 medulla-persistence-records = { path = "../medulla-persistence-records" }
 medulla-store = { path = "../medulla-store" }
@@ -58,7 +57,6 @@ medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-program-types = { path = "../medulla-decision-program-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }
 medulla-decision-types = { path = "../medulla-decision-types" }
-medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-decision-fixtures" }
 medulla-stream = { path = "../medulla-stream", optional = true }
 medulla-tsdb = { path = "../medulla-tsdb", optional = true }
 medulla-types = { path = "../medulla-types" }
@@ -120,7 +118,6 @@ jsonwebtoken = { version = "12", optional = true, default-features = false, feat
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
-medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
 medulla-h-jobs-executor-quality = { path = "../medulla-h-jobs-executor-quality" }
 medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }

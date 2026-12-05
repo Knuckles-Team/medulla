@@ -44,7 +44,7 @@ sqlparser = { version = "0.62", features = ["visitor"], optional = true }
 url = { version = "2", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
-medulla-federation-federation = { path = "../medulla-federation-federation" }
+medulla-federation-engine = { path = "../medulla-federation-engine" }
 [features]
 server = []
 otel-export = ["dep:ureq", "server", "text"]
@@ -52,9 +52,9 @@ lake = ["dep:ureq", "server"]
 sparql-service = ["dep:ureq", "federation", "oidc", "server"]
 federation-search = ["dep:ureq", "federation", "server"]
 oidc = ["dep:ureq"]
-federation = ["medulla-exec/federation", "medulla-uql/federation", "medulla-types/federation", "medulla-query-types/federation", "medulla-protocol-types/federation", "dep:ureq", "server", "medulla-federation-federation/federation"]
+federation = ["medulla-exec/federation", "medulla-uql/federation", "medulla-types/federation", "medulla-query-types/federation", "medulla-protocol-types/federation", "dep:ureq", "server", "medulla-federation-engine/federation"]
 test-support = ["medulla-exec/test-support", "medulla-protocol-types/test-support", "medulla-types/test-support", "medulla-query-types/test-support"]
-federation-sql = ["federation", "dep:sqlx", "dep:futures-util", "dep:sqlparser", "dep:url", "server", "medulla-federation-federation/federation-sql"]
+federation-sql = ["federation", "dep:sqlx", "dep:futures-util", "dep:sqlparser", "dep:url", "server", "medulla-federation-engine/federation-sql"]
 text = ["medulla-exec/text", "medulla-types/text", "medulla-query-types/text", "medulla-uql/text"]
 [dev-dependencies]
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
@@ -64,10 +64,10 @@ medulla-query-types = { path = "../medulla-query-types", features = ["test-suppo
 medulla-exec = { path = "../medulla-exec", features = ["test-support"] }
 # MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): federation_tests and
 # federation_registry_tests moved back to this crate and import
-# medulla_federation_federation::{federation, federation_opt, federation_ssrf}.
+# medulla_federation_engine::{federation, federation_opt, federation_ssrf}.
 # Dev-only dep, so it carries test-support per the split dep rule. The former
 # test_guard harness was deleted with main's f112fc23f allow-list change.
-medulla-federation-federation = { path = "../medulla-federation-federation", features = ["test-support"] }
+medulla-federation-engine = { path = "../medulla-federation-engine", features = ["test-support"] }
 
 [[bench]]
 name = "spark_submission_id"

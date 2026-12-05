@@ -37,7 +37,7 @@ impl AccessCheckPort for ForeignAccessCheckPort {
     fn check(&mut self, request: &AccessCheckRequest) -> Option<(AccessCheckAnswer, u64)> {
         use medulla_federation::federation_opt::mcp::{registered_port, ConnectorAccessCheck};
         let server = self.servers.get(&request.source)?;
-        let allow = medulla_federation_federation::federation_ssrf::OutboundAllow::from_entries(
+        let allow = medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries(
             self.allow.iter().cloned(),
         );
         let port = registered_port(&allow)?;

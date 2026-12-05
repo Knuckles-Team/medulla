@@ -13,7 +13,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_federation_federation::federation::ForeignSourceRegistry;
+use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_types_contract::contract::Digest256;
 use {
     medulla_catalog_source_types::foreign_source_catalog::ForeignSourceParityAnswer,

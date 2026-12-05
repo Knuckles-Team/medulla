@@ -9,17 +9,17 @@ use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::
 use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::{
     AdapterFitted, AdapterScope,
 };
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_server_ops::api::admin::served_adapter::{adapted_query, resolve_served, salt};
 use {
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::activate,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::embedded_graph,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::fit_request,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::judged_runs,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::pointer_state,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::top,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::GRAPH,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::activate,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::embedded_graph,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::fit_request,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::judged_runs,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::pointer_state,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::top,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::GRAPH,
 };
 
 // spec: MEDULLA-DECISION-ENGINE-R174.7.3.1
@@ -132,16 +132,16 @@ use {
     medulla_h_decide_base::decide::stat_pointer::Qualified,
 };
 use {
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::q16,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::space_of,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::q16,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::space_of,
 };
 use {
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::attest,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_executed,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::evaluate_by,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::executed_template,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::outcome,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::template,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::attest,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::clone_executed,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::evaluate_by,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::executed_template,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::outcome,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::template,
 };
 
 /// The corpus class the template plan anchors on.
@@ -408,9 +408,9 @@ async fn scoped_adapter_refusals() {
     let wide_space = space_of("1", 1400);
     let wide_rows = vec![(
         "w".to_string(),
-        medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::axis(1400, 0, 1.0),
+        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::axis(1400, 0, 1.0),
     )];
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::graph_with(
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::graph_with(
         &h, "kg-wide", "1", 1400, wide_rows,
     )
     .await;
@@ -476,7 +476,7 @@ use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_generation::Generations;
 use medulla_h_decide_base::decide::stat_log_reader::LogReader;
 use medulla_h_decide_base::decide::stat_vectors::graph_vectors;
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::graph_with;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::graph_with;
 use medulla_mutation_types::capacity_lease::CapacityResourceClass;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use {

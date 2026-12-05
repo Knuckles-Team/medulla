@@ -9,29 +9,29 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
 
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::axis;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::axis;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::graph_with;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::graph_with;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::plus;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::plus;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::q16;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::q16;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::space_of;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::space_of;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::attest;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::attest;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_executed;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::clone_executed;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::evaluate_by;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::evaluate_by;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::executed_template;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::executed_template;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::outcome;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::outcome;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::sql;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::sql;
 use super::*;
 #[cfg(test)]
 use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
@@ -436,7 +436,7 @@ async fn submit_creates_a_job_and_holds_a_lease() {
         },
     };
     let refused =
-        decode::<LearningRecorded>(medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::log_tests::log_op(&h, "decider", foreign).await);
+        decode::<LearningRecorded>(medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(&h, "decider", foreign).await);
     assert!(refused.unwrap_err().starts_with("ACCESS_DENIED"));
 }
 
@@ -526,7 +526,7 @@ async fn refusal_codes() {
         },
     };
     let refused =
-        decode::<LearningRecorded>(medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::log_tests::log_op(&h, "stranger", stranger).await);
+        decode::<LearningRecorded>(medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(&h, "stranger", stranger).await);
     assert!(refused.unwrap_err().starts_with("ACCESS_DENIED"));
 
     // A model of another dimension than the shadow generation.

@@ -135,7 +135,7 @@ pub struct ForeignSourceCatalog {
     probe_ended: tokio::sync::Notify,
     /// The destinations a registered source may dial beyond public HTTPS, declared where the
     /// engine is composed. Empty refuses every internal destination.
-    allow: medulla_federation_federation::federation_ssrf::OutboundAllow,
+    allow: medulla_federation_engine::federation_ssrf::OutboundAllow,
 }
 
 /// One registered SQLite file source the capture poll reads
@@ -299,7 +299,7 @@ impl OwnedForeignRegistry {
 impl ForeignSourceCatalog {
     /// An empty catalog whose registrations and sources may dial the destinations `allow`
     /// names beyond public HTTPS.
-    pub fn with_allow(allow: medulla_federation_federation::federation_ssrf::OutboundAllow) -> Self {
+    pub fn with_allow(allow: medulla_federation_engine::federation_ssrf::OutboundAllow) -> Self {
         Self {
             allow,
             ..Self::default()
@@ -307,7 +307,7 @@ impl ForeignSourceCatalog {
     }
 
     /// The destinations this catalog's registrations and sources may dial beyond public HTTPS.
-    pub fn allow(&self) -> &medulla_federation_federation::federation_ssrf::OutboundAllow {
+    pub fn allow(&self) -> &medulla_federation_engine::federation_ssrf::OutboundAllow {
         &self.allow
     }
 
@@ -1089,7 +1089,7 @@ impl ForeignSourceCatalog {
 /// their own gates still run where they ran before (see the module doc).
 fn verify_outbound_before_register(
     spec: &ForeignSourceSpec,
-    allow: &medulla_federation_federation::federation_ssrf::OutboundAllow,
+    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
 ) -> Result<(), String> {
     use medulla_server_api_knob_config::knob_config as knobs;
     use medulla_types_contract::contract::ServerErrorCode;
@@ -1107,7 +1107,7 @@ fn verify_outbound_before_register(
         let kind = config.validate().map_err(|missing| {
             format!("INVALID_ARGUMENT: warehouse source config invalid: {missing}")
         })?;
-        medulla_federation_federation::warehouse_foreign::check_outbound(config, allow)?;
+        medulla_federation_engine::warehouse_foreign::check_outbound(config, allow)?;
         if kind == medulla_query_types::warehouse_federation::WarehouseSourceKind::DuckDb {
             let path = config
                 .fields
@@ -1146,7 +1146,7 @@ fn verify_outbound_before_register(
             );
         }
         if watermark.is_some() {
-            return Err(medulla_federation_federation::clickhouse_foreign::capture_refusal());
+            return Err(medulla_federation_engine::clickhouse_foreign::capture_refusal());
         }
         if let Some(reference) = auth_ref {
             let is_reference = ["env://", "openbao://"].iter().any(|scheme| {
@@ -1161,11 +1161,11 @@ fn verify_outbound_before_register(
                 );
             }
         }
-        return medulla_federation_federation::clickhouse_foreign::check_outbound(host, *port, *tls, allow);
+        return medulla_federation_engine::clickhouse_foreign::check_outbound(host, *port, *tls, allow);
     }
     #[cfg(feature = "federation-sql")]
     if let ForeignSourceSpec::Sql { dsn, .. } = spec {
-        return medulla_federation_federation::federation_ssrf::check_sql_dsn(dsn, allow);
+        return medulla_federation_engine::federation_ssrf::check_sql_dsn(dsn, allow);
     }
     if let ForeignSourceSpec::Metastore {
         endpoint,
@@ -1175,7 +1175,7 @@ fn verify_outbound_before_register(
     {
         // The destination passes the outbound gate, and the auth reference must be a secret
         // reference, never an inline secret.
-        medulla_federation_federation::federation_ssrf::check_metastore_endpoint(endpoint, allow)?;
+        medulla_federation_engine::federation_ssrf::check_metastore_endpoint(endpoint, allow)?;
         return medulla_lake::metastore::MetastoreCatalogSpec {
             endpoint: endpoint.clone(),
             database_filter: database_filter.clone(),
@@ -1584,7 +1584,7 @@ mod tests {
         fn an_allowed_sql_destination_still_registers() {
             let a = carrier("agent-a");
             let catalog = ForeignSourceCatalog::with_allow(
-                medulla_federation_federation::federation_ssrf::OutboundAllow::from_entries([
+                medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries([
                     "127.0.0.1:5432",
                 ]),
             );

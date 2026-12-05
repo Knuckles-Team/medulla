@@ -15,7 +15,7 @@ use medulla_finance_types::finance_receipt::{
     FINANCE_RECEIPT_LIST_DEFAULT_LIMIT, FINANCE_RECEIPT_LIST_MAX_LIMIT, FINANCE_RECEIPT_MACHINE,
 };
 
-use medulla_h_graph_gateway_gateway_graph::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
 
 /// The node property naming the opaque verified tenant scope of the receipt's writer.
 const TENANT_SCOPE_KEY: &str = "finance_tenant_scope";

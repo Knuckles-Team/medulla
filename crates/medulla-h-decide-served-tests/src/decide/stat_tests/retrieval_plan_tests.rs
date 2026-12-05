@@ -10,14 +10,14 @@ use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use serde_json::json;
 use {
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::attest,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_executed,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::evaluate_by,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::executed_template,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::learn,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::outcome,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::sql,
-    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::template,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::attest,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::clone_executed,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::evaluate_by,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::executed_template,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::outcome,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::sql,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::template,
 };
 
 const TASK_CLASS: &str = "urn:task:incident-triage";

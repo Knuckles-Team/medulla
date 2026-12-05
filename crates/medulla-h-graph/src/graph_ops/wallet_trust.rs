@@ -10,7 +10,7 @@ use super::*;
 use medulla_finance_types::finance_wallet_trust::{
     current_record, WalletKeyTrust, WALLET_KEY_TRUST_LABEL,
 };
-use medulla_h_graph_gateway_gateway_graph::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
 use medulla_types_contract::contract::ServerErrorCode;
 
 /// Page size of the label scan; every page is read.

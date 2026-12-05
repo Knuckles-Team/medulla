@@ -120,7 +120,7 @@ medulla-h-decide-learning-stat-adapter = { path = "../medulla-h-decide-learning-
 medulla-server-router-arms-request-boundary = { path = "../medulla-server-router-arms-request-boundary" }
 medulla-h-jobs-executor-quality = { path = "../medulla-h-jobs-executor-quality" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
-medulla-h-graph-gateway-gateway-graph = { path = "../medulla-h-graph-gateway-gateway-graph" }
+medulla-h-graph-gateway-graph-ops = { path = "../medulla-h-graph-gateway-graph-ops" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [features]

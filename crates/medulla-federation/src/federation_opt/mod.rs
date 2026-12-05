@@ -43,18 +43,18 @@ mod tests;
 
 // accel stayed a private module of the moved partition; the origin re-exports
 // CopyKnobs from the new crate's federation_opt root instead of its module path.
-pub use medulla_federation_federation::federation_opt::CopyKnobs;
+pub use medulla_federation_engine::federation_opt::CopyKnobs;
 // MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): budget, cache, session,
-// snapshot, stats and trace moved down into medulla-federation-federation; the
+// snapshot, stats and trace moved down into medulla-federation-engine; the
 // origin keeps re-exporting them so its own stay modules and external callers
 // resolve unchanged.
-pub use medulla_federation_federation::federation_opt::budget::{
+pub use medulla_federation_engine::federation_opt::budget::{
     BUDGET_EXCEEDED, EMBEDDING_SPACE_MISMATCH, REMOTE_SCORE_MISSING, REPLICA_LAG_EXCEEDED,
     REQUIRES_KEYS, RESULT_INCOMPLETE, SNAPSHOT_UNAVAILABLE, SOURCE_QUOTA_EXCEEDED,
     SOURCE_UNAVAILABLE, SOURCE_WRITE_FORBIDDEN,
 };
-pub use medulla_federation_federation::federation_opt::cache::{FragmentCacheScope, SourceWatermark};
-pub use medulla_federation_federation::federation_opt::capability::{
+pub use medulla_federation_engine::federation_opt::cache::{FragmentCacheScope, SourceWatermark};
+pub use medulla_federation_engine::federation_opt::capability::{
     connection_protocol_row, in_matrix, require_in_matrix, ConnectionProtocol,
     ForeignSourceCapability, FullFetch, KeyLookup, LimitPushdown, PageRequest, Paging,
     ProtocolPushdownRow, ProtocolTransfer, PushdownKind, RemoteRequest, SearchPush,
@@ -66,12 +66,12 @@ pub use obda_snapshot::ObdaSnapshotReader;
 pub use search::{
     fetch_top_k, pushed_k, query_digest, SearchHit, SearchOutcome, SearchRemote, Shortfall,
 };
-pub use medulla_federation_federation::federation_opt::session::FederationSession;
-pub use medulla_federation_federation::federation_opt::snapshot::{
+pub use medulla_federation_engine::federation_opt::session::FederationSession;
+pub use medulla_federation_engine::federation_opt::snapshot::{
     Consistency, SnapshotBound, SnapshotConn, SnapshotHandle,
 };
-pub use medulla_federation_federation::federation_opt::stats::{stats_snapshot, SourceStats};
-pub use medulla_federation_federation::federation_opt::trace::{
+pub use medulla_federation_engine::federation_opt::stats::{stats_snapshot, SourceStats};
+pub use medulla_federation_engine::federation_opt::trace::{
     render_trace, EstimateProvenance, FetchStrategy, FragmentTrace, RawScanReceipt, SearchReceipt,
 };
 pub use web::{web_candidates, web_entry_ttl_ms, web_read, WebQuery};
@@ -79,7 +79,7 @@ pub use web::{web_candidates, web_entry_ttl_ms, web_read, WebQuery};
 mod federated;
 pub use federated::FederatedExec;
 
-use medulla_federation_federation::federation::ForeignSourceRegistry;
+use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_exec::rowset::RowSet;
 use medulla_query_types::wire::ForeignSourceSpec;
 
@@ -103,7 +103,7 @@ pub fn explain_source(op: &medulla_query_types::wire::Op) -> Option<String> {
         }
         _ => return None,
     };
-    Some(medulla_federation_federation::federation_opt::trace::redacted_label(
+    Some(medulla_federation_engine::federation_opt::trace::redacted_label(
         &identity.label,
     ))
 }
@@ -112,11 +112,11 @@ pub fn explain_source(op: &medulla_query_types::wire::Op) -> Option<String> {
 /// seam (CONCEPT:MEDULLA-KG.query.symmetric-foreign-scan) — the naive full fetch. A `Named` spec
 /// resolves through the `registry` on the `PlanCtx` (a clean typed error if none is
 /// attached); every self-describing spec resolves via
-/// [`medulla_federation_federation::federation::source_for`].
+/// [`medulla_federation_engine::federation::source_for`].
 pub fn foreign_source_rows(
     spec: &ForeignSourceSpec,
     registry: Option<&ForeignSourceRegistry>,
-    allow: &medulla_federation_federation::federation_ssrf::OutboundAllow,
+    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
 ) -> Result<RowSet, String> {
     match spec {
         ForeignSourceSpec::Named { name } => {
@@ -129,7 +129,7 @@ pub fn foreign_source_rows(
             })?;
             registry.resolve(name)
         }
-        other => medulla_federation_federation::federation::source_for(other, allow).fetch(),
+        other => medulla_federation_engine::federation::source_for(other, allow).fetch(),
     }
 }
 

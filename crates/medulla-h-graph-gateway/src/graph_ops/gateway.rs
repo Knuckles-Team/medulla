@@ -93,14 +93,14 @@ pub async fn try_handle_gateway(
     );
 
     #[cfg(feature = "security")]
-    let method = medulla_h_graph_gateway_gateway_graph::graph_ops::gateway_graph::stamp_owner_id_if_applicable(method, caller, isolation);
+    let method = medulla_h_graph_gateway_graph_ops::graph_ops::gateway_graph::stamp_owner_id_if_applicable(method, caller, isolation);
 
     // MEDULLA-SRC-AUTH-R011.3: the trust mark is stamped (AddNode) or change-checked
     // (CompareAndSetNodeFields) at the same pre-commit point, so the persisted blob and the
     // applied one carry the same mark.
     #[cfg(feature = "security")]
     let method =
-        match medulla_h_graph_gateway_gateway_graph::graph_ops::gateway_graph::stamp_trust_mark_if_applicable(method, core, caller, isolation)
+        match medulla_h_graph_gateway_graph_ops::graph_ops::gateway_graph::stamp_trust_mark_if_applicable(method, core, caller, isolation)
         {
             Ok(stamped) => stamped,
             Err(error) => return Ok(Response::err(req_id, error)),
@@ -121,14 +121,14 @@ pub async fn try_handle_gateway(
         let blob_owner = read_authority
             .and_then(|authority| authority.carrier())
             .map_or("", |carrier| carrier.owner_scope());
-        medulla_h_graph_gateway_gateway_graph::harness_admission::resolve_walkthrough_checks(
+        medulla_h_graph_gateway_graph_ops::harness_admission::resolve_walkthrough_checks(
             &method,
             tenant_id,
             blob_owner,
             readers.as_ref(),
         )
     };
-    if let medulla_h_graph_gateway_gateway_graph::harness_admission::WalkthroughChecks::Refused(refusal) = walkthrough_checks {
+    if let medulla_h_graph_gateway_graph_ops::harness_admission::WalkthroughChecks::Refused(refusal) = walkthrough_checks {
         return Ok(Response::err(
             req_id,
             format!(
@@ -137,7 +137,7 @@ pub async fn try_handle_gateway(
             ),
         ));
     }
-    let method = match medulla_h_graph_gateway_gateway_graph::harness_admission::direct_add_node_checked(
+    let method = match medulla_h_graph_gateway_graph_ops::harness_admission::direct_add_node_checked(
         &method,
         core,
         medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
@@ -203,7 +203,7 @@ pub async fn try_handle_gateway(
     // MEDULLA-SRC-AUTH-R801: a policy source bind reads the head component of its
     // tenant and commits the one activation node.
     if matches!(method, Method::PolicySourceBind { .. }) {
-        return Ok(medulla_h_graph_gateway_gateway_graph::graph_ops::policy_source::handle_policy_source_bind(
+        return Ok(medulla_h_graph_gateway_graph_ops::graph_ops::policy_source::handle_policy_source_bind(
             state, &ctx, tenant_id, &method,
         )
         .await);
@@ -238,7 +238,7 @@ pub async fn try_handle_gateway(
     // written in the same batch, so the trace and its defect commit together or not at all.
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let (method, plan, folded) =
-        match medulla_h_graph_gateway_gateway_graph::graph_ops::run_failure_defect::plan_failed_run(state, tenant_id, &ctx, &method, now_ms)
+        match medulla_h_graph_gateway_graph_ops::graph_ops::run_failure_defect::plan_failed_run(state, tenant_id, &ctx, &method, now_ms)
             .await
         {
             Ok(Some(batch)) => {
@@ -249,11 +249,11 @@ pub async fn try_handle_gateway(
             Err(error) => return Ok(Response::err(req_id, error)),
         };
     if let Some(resp) =
-        medulla_h_graph_gateway_gateway_graph::graph_ops::gateway_graph::try_handle(state, tenant_id, &ctx, &plan, &method, &known_digests)
+        medulla_h_graph_gateway_graph_ops::graph_ops::gateway_graph::try_handle(state, tenant_id, &ctx, &plan, &method, &known_digests)
             .await
     {
         return Ok(if folded {
-            medulla_h_graph_gateway_gateway_graph::graph_ops::run_failure_defect::answer_as_add_node(resp)
+            medulla_h_graph_gateway_graph_ops::graph_ops::run_failure_defect::answer_as_add_node(resp)
         } else {
             resp
         });

@@ -69,7 +69,7 @@ medulla-h-decide-stat-tests = { path = "../medulla-h-decide-stat-tests", feature
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
-medulla-h-decide-stat-tests-execution-answer-tests = { path = "../medulla-h-decide-stat-tests-execution-answer-tests" }
+medulla-h-decide-stat-tests-execution-answer = { path = "../medulla-h-decide-stat-tests-execution-answer" }
 medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }

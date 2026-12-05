@@ -22,7 +22,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_h_graph_gateway_gateway_graph::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
 use super::*;
 use medulla_decision_memory::memory::episodes::{
     episodes_visible_at, first_session_overlap, valid_episode, RecordStamp,
@@ -912,7 +912,7 @@ async fn commit_embedding(ctx: &MutationCtx<'_>, write: &Method) -> Option<Respo
         status_writer: ctx.status_writer,
     };
     let (node_id, embedding) = (node_id.clone(), embedding.clone());
-    let scope = medulla_h_graph_gateway_gateway_graph::graph_ops::gateway_graph::EmbeddingWriteScope {
+    let scope = medulla_h_graph_gateway_graph_ops::graph_ops::gateway_graph::EmbeddingWriteScope {
         tenant: ctx.tenant_scope.to_string(),
         graph: ctx.graph_name.to_string(),
         shard: ctx.persistence.map_or(0, |p| {
@@ -922,7 +922,7 @@ async fn commit_embedding(ctx: &MutationCtx<'_>, write: &Method) -> Option<Respo
     let plan = MutationPlan::for_method(write);
     Some(
         medulla_server_ops::api::ingest::graph::commit_gateway(ctx, &plan, write, move |core| {
-            medulla_h_graph_gateway_gateway_graph::graph_ops::gateway_graph::apply_add_embedding(core, node_id, embedding, &scope)
+            medulla_h_graph_gateway_graph_ops::graph_ops::gateway_graph::apply_add_embedding(core, node_id, embedding, &scope)
         })
         .await,
     )
@@ -1761,7 +1761,7 @@ pub async fn try_handle_memory_surface(
     let answer = match &method {
         Method::MemoryRecall { request } => {
             let now_ms = i64::try_from(authoritative_now_ms()).unwrap_or(i64::MAX);
-            let documents = match medulla_h_graph_gateway_gateway_graph::graph_ops::assistant_profile::resolve_document_sets(
+            let documents = match medulla_h_graph_gateway_graph_ops::graph_ops::assistant_profile::resolve_document_sets(
                 &ctx,
                 &request.document_set_ids,
             )

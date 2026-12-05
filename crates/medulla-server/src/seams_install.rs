@@ -142,6 +142,7 @@ pub fn install_state_seams(state: &ServerState) {
         &state.seams,
         std::sync::Arc::new(medulla_h_admin_schema::admin::AdminSeam),
     );
+    #[cfg(feature = "decide")]
     let _ = medulla_server_ops::api::admin::install_decide_seam(
         &state.seams,
         std::sync::Arc::new(medulla_h_decide_commit::decide::seam::DecideSeam),

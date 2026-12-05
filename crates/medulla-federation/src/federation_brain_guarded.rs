@@ -13,7 +13,7 @@
 
 use medulla_query_types::wire::ForeignSourceSpec;
 
-use medulla_federation_federation::federation::ForeignSourceRegistry;
+use medulla_federation_engine::federation::ForeignSourceRegistry;
 
 const MAX_FIELD_BYTES: usize = 1024;
 const MAX_QUERY_BYTES: usize = 1024 * 1024;

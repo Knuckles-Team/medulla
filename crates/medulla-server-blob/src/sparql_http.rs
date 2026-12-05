@@ -513,7 +513,7 @@ impl ServiceClient {
 /// parse passes too: the planner refuses it with its own typed error.
 #[cfg(feature = "sparql-service")]
 pub fn check_load_sources(query: &str, allow: &[String]) -> Result<(), String> {
-    use medulla_federation_federation::federation_ssrf::{
+    use medulla_federation_engine::federation_ssrf::{
         validate_outbound_http_target, OutboundAllowPolicy,
     };
     let Ok(update) = medulla_rdf::update::parse_update(query) else {

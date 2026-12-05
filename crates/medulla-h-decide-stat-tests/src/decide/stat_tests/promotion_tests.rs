@@ -3,18 +3,18 @@
 //! decision judges it, and a champion pointer moves only on a committed
 //! `promote` record of the same subject and target.
 
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::kernel_family_support::kernel_request;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::kernel_request;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::activate;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::activate;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::pointer_state;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::pointer_state;
 use super::path_preference_tests::context;
 #[cfg(test)]
 use super::path_preference_tests::pins;
 #[cfg(test)]
 use super::path_preference_tests::OTHER;
 #[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn;
 use super::*;
 #[cfg(test)]
 use medulla_decision_outcome_types::policy_evolution::EvaluationMetrics;
@@ -994,7 +994,7 @@ const BUNDLE_GRAPH: &str = "bundle-evidence";
 /// reads it through its `graph` param and the commit replays over the same graph.
 #[cfg(test)]
 async fn serve_bundle_graph(h: &Harness) {
-    use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::harness_contrast_tests::{seed_served_graph, BASELINE};
+    use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::{seed_served_graph, BASELINE};
     seed_served_graph(h, BUNDLE_GRAPH, &[], &[], &[(BASELINE, 0.5, "human")]).await;
 }
 
@@ -1015,7 +1015,7 @@ fn naming_bundle_graph(mut request: DecideRequest) -> DecideRequest {
 /// graph that scores the baseline)`.
 #[cfg(test)]
 fn seed_harness_bundle(h: &Harness) -> (RevisionSubject, Vec<String>, GraphView) {
-    use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::harness_contrast_tests::{graph_view, BASELINE};
+    use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::{graph_view, BASELINE};
     use medulla_decision_outcome_types::decision::promotion::RevisionStage;
     use medulla_decision_outcome_types::decision::revision_list::RevisionRow;
     use medulla_work_types_orchestration::orchestration::improvement::{AdoptedHarness, HarnessContrast};
@@ -1090,7 +1090,7 @@ fn seed_harness_bundle(h: &Harness) -> (RevisionSubject, Vec<String>, GraphView)
 // spec: MEDULLA-DECISION-ENGINE-R805.12
 #[tokio::test]
 async fn harness_definitions_promote_and_roll_back() {
-    use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::harness_contrast_tests::{decide_contrast, graph_view, BASELINE};
+    use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::{decide_contrast, graph_view, BASELINE};
     use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerMovement;
 
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
@@ -1340,7 +1340,7 @@ async fn pointer_read_returns_champion_and_refuses_unknown_key() {
 // spec: MEDULLA-DECISION-ENGINE-R805.6
 #[tokio::test]
 async fn served_promotion_journey() {
-    use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::harness_contrast_tests::decide_contrast;
+    use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::decide_contrast;
     use medulla_decision_outcome_types::decision::promotion::ChampionPointer;
     use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerMovement;
 
@@ -1500,7 +1500,7 @@ async fn served_promotion_journey() {
     // subjects, two each, and the one review rollback.
     #[cfg(feature = "query")]
     {
-        let rows = medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::sql(
+        let rows = medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::sql(
             &h,
             "decider",
             "SELECT pointer_key, transition FROM decision_pointers ORDER BY seq",

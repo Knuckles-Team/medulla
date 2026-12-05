@@ -7,21 +7,21 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use medulla_federation_federation::federation_opt::session::FederationSession;
-use medulla_federation_federation::federation_opt::stats::fingerprint;
+use medulla_federation_engine::federation_opt::session::FederationSession;
+use medulla_federation_engine::federation_opt::stats::fingerprint;
 
 /// The reader of one OBDA request: its session and the lock that serializes snapshot opening.
 pub struct ObdaSnapshotReader {
     session: Arc<FederationSession>,
     open: Mutex<()>,
-    allow: medulla_federation_federation::federation_ssrf::OutboundAllow,
+    allow: medulla_federation_engine::federation_ssrf::OutboundAllow,
 }
 
 impl ObdaSnapshotReader {
     /// A reader over the request's `session`.
     pub fn new(
         session: Arc<FederationSession>,
-        allow: medulla_federation_federation::federation_ssrf::OutboundAllow,
+        allow: medulla_federation_engine::federation_ssrf::OutboundAllow,
     ) -> Self {
         Self {
             session,
@@ -31,7 +31,7 @@ impl ObdaSnapshotReader {
     }
 
     /// The destinations the request's sources may dial beyond public HTTPS.
-    pub fn allow(&self) -> &medulla_federation_federation::federation_ssrf::OutboundAllow {
+    pub fn allow(&self) -> &medulla_federation_engine::federation_ssrf::OutboundAllow {
         &self.allow
     }
 
@@ -57,19 +57,19 @@ impl ObdaSnapshotReader {
             if let Some(conn) = handle.conn {
                 return conn.run_columns(sql);
             }
-            return medulla_federation_federation::federation::fetch_sql_columns(dsn, sql, &self.allow);
+            return medulla_federation_engine::federation::fetch_sql_columns(dsn, sql, &self.allow);
         }
         if medulla_exec::sql_text::SqlDialect::from_dsn(dsn)
             == Some(medulla_exec::sql_text::SqlDialect::Postgres)
         {
-            use medulla_federation_federation::federation_opt::snapshot::{SnapshotConn, SnapshotHandle};
+            use medulla_federation_engine::federation_opt::snapshot::{SnapshotConn, SnapshotHandle};
             use {
                 medulla_catalog_source_types::metadata_acceleration::SnapshotIsolation,
                 medulla_catalog_source_types::metadata_acceleration::SnapshotSemantics,
             };
             let bound = self.session.snapshot_bound();
             let (conn, token) =
-                medulla_federation_federation::federation::PgSnapshot::open(dsn, "id", None, &bound, &self.allow)?;
+                medulla_federation_engine::federation::PgSnapshot::open(dsn, "id", None, &bound, &self.allow)?;
             let conn: Arc<dyn SnapshotConn> = Arc::new(conn);
             self.session.hold_snapshot(
                 key,
@@ -84,6 +84,6 @@ impl ObdaSnapshotReader {
             );
             return conn.run_columns(sql);
         }
-        medulla_federation_federation::federation::fetch_sql_columns(dsn, sql, &self.allow)
+        medulla_federation_engine::federation::fetch_sql_columns(dsn, sql, &self.allow)
     }
 }

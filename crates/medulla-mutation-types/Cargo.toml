@@ -28,7 +28,6 @@ medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-identity-core-types-relations = { path = "../medulla-identity-core-types-relations" }
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
-medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [features]
 wire-contract = ["medulla-types/wire-contract", "medulla-query-types/wire-contract", "medulla-identity-core-types/wire-contract", "medulla-identity-types/wire-contract"]

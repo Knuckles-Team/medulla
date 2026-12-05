@@ -2,7 +2,7 @@
 //! outcome aggregate. The logged game is the evaluated slates; a split is computed only
 //! from sub-slates that were themselves assembled and evaluated at `min_support`.
 
-use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::consumer_tests::evaluate_assembly;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::consumer_tests::evaluate_assembly;
 use super::*;
 use medulla_agent_types::agent_component::ComponentDependency;
 use medulla_decision_types::decision::record::SlotAssignment;

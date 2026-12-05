@@ -6,7 +6,7 @@
 //! The test reads the enum declarations from the crate sources, so a new or
 //! renamed variant, or a new lifecycle enum with no row, fails it.
 
-use medulla_raft_store::raft::membership_shrink::MEMBERSHIP_SHRINK_MACHINE;
+use medulla_raft_membership::raft::membership_shrink::MEMBERSHIP_SHRINK_MACHINE;
 
 use crate::drain::SHARD_DRAIN_MACHINE;
 use medulla_types_contract::transition_refused::MachineState;

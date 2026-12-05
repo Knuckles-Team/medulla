@@ -31,7 +31,7 @@ Repository: medulla. Row `MEDULLA-FEDERATED-QUERY-R073` registers each source as
 ## Authoritative types
 
 - `ForeignSourceSpec`: `crates/medulla-types/src/wire` in medulla.
-- `ForeignSourceRegistry`: `crates/medulla-federation-federation/src/federation.rs` in medulla.
+- `ForeignSourceRegistry`: `crates/medulla-federation-engine/src/federation.rs` in medulla.
 
 ## Test vectors
 

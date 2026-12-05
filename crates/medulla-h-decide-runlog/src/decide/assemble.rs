@@ -366,7 +366,7 @@ async fn read_profile(
     let core =
         medulla_h_decide_base::decide::topology_read::graph_core(state, graph, verified).await?;
     let s = state.read().await;
-    medulla_h_graph_gateway_gateway_graph::graph_ops::assistant_profile::read_visible_profile(
+    medulla_h_graph_gateway_graph_ops::graph_ops::assistant_profile::read_visible_profile(
         &core,
         &s.isolation,
         verified.tenant(),

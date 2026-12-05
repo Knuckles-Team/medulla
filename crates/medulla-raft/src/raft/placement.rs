@@ -571,7 +571,7 @@ impl PlacementCatalog {
     /// record. Terminal records are intentionally never deleted: restart
     /// reconciliation needs the exact operation identity and final evidence.
     pub(crate) fn membership_shrink_method(
-        journal: &medulla_raft_store::raft::membership_shrink::MembershipShrinkJournal,
+        journal: &medulla_raft_membership::raft::membership_shrink::MembershipShrinkJournal,
     ) -> Result<Method, String> {
         if !journal.validate() {
             return Err("invalid membership shrink journal".to_string());
@@ -588,7 +588,7 @@ impl PlacementCatalog {
     /// an absent recovery record.
     pub async fn membership_shrink_journals(
         &self,
-    ) -> Result<Vec<medulla_raft_store::raft::membership_shrink::MembershipShrinkJournal>, String> {
+    ) -> Result<Vec<medulla_raft_membership::raft::membership_shrink::MembershipShrinkJournal>, String> {
         let core = {
             let state = self.state.read().await;
             state
@@ -603,7 +603,7 @@ impl PlacementCatalog {
                     continue;
                 }
                 let journal = medulla_types::msgpack::decode_bounded::<
-                    medulla_raft_store::raft::membership_shrink::MembershipShrinkJournal,
+                    medulla_raft_membership::raft::membership_shrink::MembershipShrinkJournal,
                 >(
                     &blob,
                     medulla_types::msgpack::MsgpackLimits::new(256 * 1024, 4_096, 32),
@@ -622,7 +622,7 @@ impl PlacementCatalog {
     pub async fn membership_shrink_journal(
         &self,
         operation_id: &str,
-    ) -> Result<Option<medulla_raft_store::raft::membership_shrink::MembershipShrinkJournal>, String> {
+    ) -> Result<Option<medulla_raft_membership::raft::membership_shrink::MembershipShrinkJournal>, String> {
         if operation_id.len() != 64 || !operation_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Ok(None);
         }
@@ -638,7 +638,7 @@ impl PlacementCatalog {
             return Ok(None);
         };
         let journal = medulla_types::msgpack::decode_bounded::<
-            medulla_raft_store::raft::membership_shrink::MembershipShrinkJournal,
+            medulla_raft_membership::raft::membership_shrink::MembershipShrinkJournal,
         >(
             &blob,
             medulla_types::msgpack::MsgpackLimits::new(256 * 1024, 4_096, 32),

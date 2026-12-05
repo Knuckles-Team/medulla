@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
 use medulla_federation::federation_opt::{ColumnPredicate, Comparison, ForeignRow, ForeignRows};
-use medulla_federation_federation::warehouse_foreign::{
+use medulla_federation_engine::warehouse_foreign::{
     register_warehouse_reader, WarehouseRead, WarehouseReader, CAPABILITY_UNSUPPORTED,
     SCHEMA_DRIFT, SOURCE_UNAVAILABLE,
 };

@@ -11,7 +11,7 @@
 
 use std::sync::{Arc, Weak};
 
-use medulla_federation_federation::federation::ForeignSourceRegistry;
+use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_federation::federation_opt::plan_evolution::{
     self, Decision, EvolutionPolicy, EvolutionWork, KeptPlan, PlanEvolutionRefusal,
     PlanObservation, ReplayMeasure, RevertReason,

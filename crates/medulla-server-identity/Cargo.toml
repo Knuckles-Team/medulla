@@ -12,7 +12,6 @@ name = "medulla_server_identity"
 path = "src/lib.rs"
 
 [dependencies]
-medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-decision-fixtures" }
 medulla-types-contract = { path = "../medulla-types-contract" }
 argon2 = { version = "0.5", optional = true, default-features = false, features = ["alloc", "password-hash"] }
 hex = "0.4"
