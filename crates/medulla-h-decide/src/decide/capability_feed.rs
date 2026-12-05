@@ -51,8 +51,8 @@ use {
 };
 
 pub use medulla_h_decide_base::decide::stat_designation::shared_capability_index;
-use medulla_h_decide_runlog::decide::stat_generation_cycle::ConfiguredEmbedder;
-pub use medulla_h_decide_runlog::decide::stat_generation_cycle::Reembedder;
+use medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::ConfiguredEmbedder;
+pub use medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder;
 
 /// The component consumer's durable name on every tenant's outbox.
 pub const COMPONENT_CONSUMER: &str = "capability-feed-component-v1";
@@ -127,7 +127,7 @@ async fn active_generation(
         )
     };
     let scope = medulla_server_api::carrier::tenant_scope_of(tenant);
-    let space = medulla_h_decide_runlog::decide::stat_generation_space::active_space(
+    let space = medulla_h_decide_runlog_policy_activation::decide::stat_generation_space::active_space(
         state,
         store,
         &scope,

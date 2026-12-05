@@ -60,8 +60,8 @@ use {
     medulla_h_decide_base::decide::stat_executor::FamilyExecuted,
 };
 use {
-    medulla_h_decide_runlog::decide::stat_task_plan::PlanNotes,
-    medulla_h_decide_runlog::decide::stat_task_plan::Planned,
+    medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::PlanNotes,
+    medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned,
 };
 
 use medulla_h_decide_base::decide::family::DecisionFamily;
@@ -390,7 +390,7 @@ impl DecisionFamily for ProcessPlanFamily {
                 // observation.
                 Planned::Plan(plan, notes) => {
                     let mut done = executed(
-                        medulla_h_decide_runlog::decide::stat_task_plan::outcome(&plan),
+                        medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::outcome(&plan),
                     );
                     done.family = Some(FamilyExecuted {
                         answer: None,

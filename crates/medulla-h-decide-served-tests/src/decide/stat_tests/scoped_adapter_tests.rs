@@ -480,9 +480,9 @@ use medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::graph_with;
 use medulla_mutation_types::capacity_lease::CapacityResourceClass;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use {
-    medulla_h_decide_runlog::decide::stat_generation_cycle::run_cycle,
-    medulla_h_decide_runlog::decide::stat_generation_cycle::CycleRun,
-    medulla_h_decide_runlog::decide::stat_generation_cycle::Reembedder,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::run_cycle,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::CycleRun,
+    medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder,
 };
 use {
     medulla_h_decide_stat_tests::decide::stat_tests::generation_cycle_tests::with_ledger_class,

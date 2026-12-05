@@ -30,13 +30,13 @@ use {
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_vectors::GraphVectors;
 use {
-    medulla_h_decide_runlog::decide::policy_activation::active_policy,
-    medulla_h_decide_runlog::decide::policy_activation::check_activation,
-    medulla_h_decide_runlog::decide::policy_activation::invariant_generation,
-    medulla_h_decide_runlog::decide::policy_activation::load_review,
-    medulla_h_decide_runlog::decide::policy_activation::policy_premises,
-    medulla_h_decide_runlog::decide::policy_activation::record_review,
-    medulla_h_decide_runlog::decide::policy_activation::review_evidence,
+    medulla_h_decide_runlog_policy_activation::decide::policy_activation::active_policy,
+    medulla_h_decide_runlog_policy_activation::decide::policy_activation::check_activation,
+    medulla_h_decide_runlog_policy_activation::decide::policy_activation::invariant_generation,
+    medulla_h_decide_runlog_policy_activation::decide::policy_activation::load_review,
+    medulla_h_decide_runlog_policy_activation::decide::policy_activation::policy_premises,
+    medulla_h_decide_runlog_policy_activation::decide::policy_activation::record_review,
+    medulla_h_decide_runlog_policy_activation::decide::policy_activation::review_evidence,
 };
 
 const REPO: &str = "org/repo";

@@ -75,11 +75,11 @@ use medulla_h_decide_base::decide::stat_log_reader::LogReader;
 #[cfg(test)]
 use medulla_h_decide_base::decide::stat_vectors::graph_vectors;
 #[cfg(test)]
-use medulla_h_decide_runlog::decide::stat_generation_cycle::run_cycle;
+use medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::run_cycle;
 #[cfg(test)]
-use medulla_h_decide_runlog::decide::stat_generation_cycle::CycleRun;
+use medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::CycleRun;
 #[cfg(test)]
-use medulla_h_decide_runlog::decide::stat_generation_cycle::Reembedder;
+use medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder;
 
 #[cfg(test)]
 const ACTIVE: &str = "kg-cycle";
@@ -415,7 +415,7 @@ async fn submit_creates_a_job_and_holds_a_lease() {
         format!("{status:?}").contains(&lease),
         "the ledger holds the job's lease: {status:?}"
     );
-    let key = medulla_h_decide_runlog::decide::stat_generation_cycle::job_key(&job.job_id);
+    let key = medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::job_key(&job.job_id);
     assert!(h
         .store
         .decision_artifact(&served_scope(), &key)

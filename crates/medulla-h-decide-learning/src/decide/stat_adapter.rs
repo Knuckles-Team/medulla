@@ -78,8 +78,8 @@ use {
     medulla_h_decide_base::decide::stat_support::refusal,
 };
 use {
-    medulla_h_decide_runlog::decide::stat_retrieval::judged_outcomes,
-    medulla_h_decide_runlog::decide::stat_retrieval::Scope,
+    medulla_h_decide_runlog_policy_activation::decide::stat_retrieval::judged_outcomes,
+    medulla_h_decide_runlog_policy_activation::decide::stat_retrieval::Scope,
 };
 
 const TRAINING_DOMAIN: &str = "eg/adapter-training/v1";

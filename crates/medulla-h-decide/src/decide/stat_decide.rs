@@ -429,7 +429,7 @@ pub(super) async fn serve(
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::HeldItemAdmission {
-                medulla_h_decide_runlog::decide::family::held_item_admission::held_item_view(state, verified.agent_id(), &request)
+                medulla_h_decide_runlog_policy_activation::decide::family::held_item_admission::held_item_view(state, verified.agent_id(), &request)
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::CommandConfig {
@@ -448,7 +448,7 @@ pub(super) async fn serve(
                     .await
                     .map(|view| Some((view, 0)))
             } else if request.question.kind == QuestionKind::RuntimeQuota {
-                medulla_h_decide_runlog::decide::family::runtime_quota::quota_view(state, verified.agent_id(), &request)
+                medulla_h_decide_runlog_policy_activation::decide::family::runtime_quota::quota_view(state, verified.agent_id(), &request)
                     .await
                     .map(|view| view.map(|view| (view, 0)))
             } else if request.question.kind == QuestionKind::InstructionDisclosure {
@@ -756,7 +756,7 @@ pub fn decide_blocking(
     // A trajectory query rides on the plan: its facts are the policy knobs, the
     // clock and the outcome records this reader may see (R140.104).
     let (task_plan, trajectory_premises) = match task_plan {
-        Some(medulla_h_decide_runlog::decide::stat_task_plan::Planned::Plan(mut plan, notes)) => {
+        Some(medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned::Plan(mut plan, notes)) => {
             // The run context the question named rides in the sealed plan (R015.3).
             plan.context = medulla_h_decide_base::decide::family::task_context::body_of(request)?;
             match super::stat_trajectory::query_of(request) {
@@ -766,7 +766,7 @@ pub fn decide_blocking(
                     plan.trajectory = Some(decision);
                     (
                         Some(
-                            medulla_h_decide_runlog::decide::stat_task_plan::Planned::Plan(
+                            medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned::Plan(
                                 plan, notes,
                             ),
                         ),
@@ -775,7 +775,7 @@ pub fn decide_blocking(
                 }
                 None => (
                     Some(
-                        medulla_h_decide_runlog::decide::stat_task_plan::Planned::Plan(plan, notes),
+                        medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned::Plan(plan, notes),
                     ),
                     Vec::new(),
                 ),
@@ -900,7 +900,7 @@ pub fn decide_blocking(
     // A decision that loads the active repository policy records its revision and its
     // candidate-set digest (MEDULLA-ORCH-VOCAB-R012.7.4).
     trajectory_premises
-        .extend(medulla_h_decide_runlog::decide::policy_activation::policy_premises(ctx, request)?);
+        .extend(medulla_h_decide_runlog_policy_activation::decide::policy_activation::policy_premises(ctx, request)?);
     let slices = telemetry::stage(Stage::Entailment, family, tenant, || {
         live_slices(ctx, request, &pinned, &candidates.views, graph_view)
     })?;
@@ -1478,7 +1478,7 @@ fn seal(
     sealing: Sealing,
     executed: &Executed,
     nl: Option<NlBinding>,
-    task_plan: Option<medulla_h_decide_runlog::decide::stat_task_plan::Planned>,
+    task_plan: Option<medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned>,
     comparative: Option<
         medulla_decision_statistical_types::decision::comparative_analysis::ComparativeAnalysisPlan,
     >,
@@ -1518,13 +1518,13 @@ fn seal(
     );
     let mut premise_list = premises(&sealing, nl.as_ref());
     let task_plan = match task_plan {
-        Some(medulla_h_decide_runlog::decide::stat_task_plan::Planned::Plan(plan, notes)) => {
-            premise_list.extend(medulla_h_decide_runlog::decide::stat_task_plan::premises(
+        Some(medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned::Plan(plan, notes)) => {
+            premise_list.extend(medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::premises(
                 &plan, &notes,
             ));
             Some(plan)
         }
-        Some(medulla_h_decide_runlog::decide::stat_task_plan::Planned::Abstain {
+        Some(medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned::Abstain {
             premise, ..
         }) => {
             premise_list.push(premise);

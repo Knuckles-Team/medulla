@@ -1100,7 +1100,7 @@ async fn premises_name_subclass_path_and_pack() {
 /// at the dimension of the commons graph's active generation.
 struct AxisEmbedder;
 
-impl medulla_h_decide_runlog::decide::stat_generation_cycle::Reembedder for AxisEmbedder {
+impl medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder for AxisEmbedder {
     fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, String> {
         Ok(texts
             .iter()
@@ -1169,7 +1169,7 @@ fn retire_tool(h: &Harness, tenant: &str, id: &str) {
 
 /// Run the feed over `tenant`'s outbox until it is drained.
 async fn feed(h: &Harness, tenant: &str) {
-    let embedder: std::sync::Arc<dyn medulla_h_decide_runlog::decide::stat_generation_cycle::Reembedder> =
+    let embedder: std::sync::Arc<dyn medulla_h_decide_runlog_policy_activation::decide::stat_generation_cycle::Reembedder> =
         std::sync::Arc::new(AxisEmbedder);
     let subscribed = std::sync::atomic::AtomicBool::new(false);
     while medulla_h_decide::decide::capability_feed::sweep(&h.state, tenant, &embedder, &subscribed)

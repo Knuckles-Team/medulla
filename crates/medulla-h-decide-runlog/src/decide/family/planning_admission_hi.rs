@@ -14,5 +14,5 @@ pub fn reads_repository_graph(request: &DecideRequest) -> bool {
         request.question.kind,
         QuestionKind::PlanningAdmission | QuestionKind::TaskPlan
     ) && (plan_of(request).is_some()
-        || crate::decide::stat_task_plan::skill_binding_of(request).is_some())
+        || medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::skill_binding_of(request).is_some())
 }
