@@ -20,9 +20,8 @@
 //! ABox grouping in [`super::abox`] can tell which independent parts of an ABox share a
 //! nominal (the one construct that stops a disjoint union of models from being a model).
 
-use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::rc::Rc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use super::{Dl, DlOntology};
 
@@ -53,17 +52,22 @@ struct Axiom {
     derives: Vec<String>,
 }
 
+/// How many signatures' modules one index remembers before it starts again.
+const MODULE_MEMO_LIMIT: usize = 8192;
+
 /// The locality index of one ontology's TBox and role box: built once, queried for the
-/// module of any signature.
-pub(super) struct ModuleIndex<'a> {
-    ont: &'a DlOntology,
-    transitive: Vec<&'a String>,
+/// module of any signature. It owns its TBox, so one index is shared (by [`Arc`]) by
+/// every call over the same terminology, whichever thread asks.
+pub(super) struct ModuleIndex {
+    /// The TBox and role box only: no ABox.
+    ont: DlOntology,
+    transitive: Vec<String>,
     axioms: Vec<Axiom>,
     by_symbol: HashMap<String, Vec<usize>>,
     /// Axioms that are not local even with an empty signature (a globally unsatisfiable
     /// core, or a nominal-forced constraint): in every module.
     always: Vec<usize>,
-    cache: RefCell<HashMap<Vec<String>, Rc<Module>>>,
+    cache: Mutex<HashMap<Vec<String>, Arc<Module>>>,
 }
 
 /// The ⊥-locality module of a signature.
@@ -79,7 +83,7 @@ pub(super) struct Module {
     /// The TBox and role box of the module, as an ontology with no ABox.
     pub(super) tbox: DlOntology,
     /// Digest of the axioms' content (not their indices), computed on first use.
-    digest: std::cell::OnceCell<String>,
+    digest: OnceLock<String>,
 }
 
 impl Module {
@@ -108,10 +112,21 @@ impl Module {
     }
 }
 
-impl<'a> ModuleIndex<'a> {
-    pub(super) fn build(ont: &'a DlOntology) -> Self {
+impl ModuleIndex {
+    /// Index the TBox and role box of `ont`; its ABox is not read.
+    pub(super) fn build(ont: &DlOntology) -> Self {
+        let owned = DlOntology {
+            gcis: ont.gcis.clone(),
+            sub_roles: ont.sub_roles.clone(),
+            transitive: ont.transitive.clone(),
+            domains: ont.domains.clone(),
+            ranges: ont.ranges.clone(),
+            disjoint_groups: ont.disjoint_groups.clone(),
+            ..DlOntology::default()
+        };
+        let ont = &owned;
         let mut axioms = Vec::new();
-        let transitive: Vec<&String> = ont.transitive.iter().collect();
+        let transitive: Vec<String> = ont.transitive.iter().cloned().collect();
         let mut push = |unit: Unit, symbols: Vec<String>, nominals: Vec<String>, derives| {
             axioms.push(Axiom {
                 unit,
@@ -169,7 +184,7 @@ impl<'a> ModuleIndex<'a> {
         for (i, role) in transitive.iter().enumerate() {
             push(
                 Unit::Transitive(i),
-                vec![(*role).clone()],
+                vec![role.clone()],
                 Vec::new(),
                 Vec::new(),
             );
@@ -193,12 +208,12 @@ impl<'a> ModuleIndex<'a> {
             }
         }
         let mut index = Self {
-            ont,
+            ont: owned,
             transitive,
             axioms,
             by_symbol,
             always: Vec::new(),
-            cache: RefCell::default(),
+            cache: Mutex::default(),
         };
         let empty = HashSet::new();
         index.always = (0..index.axioms.len())
@@ -208,15 +223,22 @@ impl<'a> ModuleIndex<'a> {
     }
 
     /// The module of `signature` (class and role names), memoised by signature.
-    pub(super) fn module<'s>(&self, signature: impl IntoIterator<Item = &'s str>) -> Rc<Module> {
+    pub(super) fn module<'s>(&self, signature: impl IntoIterator<Item = &'s str>) -> Arc<Module> {
         let mut seeds: Vec<String> = signature.into_iter().map(str::to_string).collect();
         seeds.sort();
         seeds.dedup();
-        if let Some(hit) = self.cache.borrow().get(&seeds) {
-            return Rc::clone(hit);
+        // A poisoned lock leaves the memo alone: it only saves an extraction.
+        if let Some(hit) = self.cache.lock().ok().and_then(|memo| memo.get(&seeds).cloned()) {
+            return hit;
         }
-        let module = Rc::new(self.extract(&seeds));
-        self.cache.borrow_mut().insert(seeds, Rc::clone(&module));
+        // Extract outside the lock so a long extraction never blocks another caller.
+        let module = Arc::new(self.extract(&seeds));
+        if let Ok(mut memo) = self.cache.lock() {
+            if memo.len() >= MODULE_MEMO_LIMIT {
+                memo.clear();
+            }
+            memo.insert(seeds, Arc::clone(&module));
+        }
         module
     }
 
@@ -257,7 +279,7 @@ impl<'a> ModuleIndex<'a> {
             derived,
             nominals,
             tbox,
-            digest: std::cell::OnceCell::new(),
+            digest: OnceLock::new(),
         }
     }
 
@@ -304,7 +326,7 @@ impl<'a> ModuleIndex<'a> {
                 !sig.contains(role) || is_top(class, sig)
             }
             Unit::SubRole(i) => !sig.contains(&self.ont.sub_roles[i].0),
-            Unit::Transitive(i) => !sig.contains(self.transitive[i]),
+            Unit::Transitive(i) => !sig.contains(&self.transitive[i]),
             Unit::Group(i) => {
                 // Pairwise `Cᵢ ⊓ Cⱼ ⊑ ⊥`: local when at most one member is in the signature.
                 self.ont.disjoint_groups[i]
@@ -523,18 +545,27 @@ ex:acme a ex:Customer .
     // spec: MEDULLA-FEDERATED-QUERY-R010.3
     #[test]
     fn a_warm_decision_cache_changes_no_answer() {
-        use super::super::abox::classify_with_consistency;
+        use super::super::abox::{classify_with_consistency, Prepared};
+        use super::super::decision_cache::DecisionCache;
+        use std::sync::Arc;
+        // The cache is this test's own: no other test can warm, cool or resize it.
+        let cache = Arc::new(DecisionCache::new(64));
+        let classify = |ont: &DlOntology| {
+            let prepared = Prepared::build(ont, Arc::new(ModuleIndex::build(ont)));
+            classify_with_consistency(ont, &ont.classes, &cache, &prepared)
+        };
         let ont = ontology(ABOX);
-        let cold = classify_with_consistency(&ont, &ont.classes);
-        let warm = classify_with_consistency(&ont, &ont.classes);
+        let cold = classify(&ont);
+        assert!(cache.consistency_len() > 0, "the cold run stored its decisions");
+        let warm = classify(&ont);
         assert_eq!(cold, warm, "a warm cache answers what a cold search answered");
         assert_eq!(warm.0, whole_instances(&ont));
         assert!(warm.1);
         // A changed assertion is a different decision, not a stale hit: a cat that is
         // also a dog is inconsistent, though every other piece is still cached.
         let clash = ontology(&format!("{ABOX}ex:tom a ex:Dog .\n"));
-        assert!(!classify_with_consistency(&clash, &clash.classes).1);
-        assert!(classify_with_consistency(&ont, &ont.classes).1);
+        assert!(!classify(&clash).1);
+        assert!(classify(&ont).1);
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R010.1

@@ -1,4 +1,4 @@
-//! A bounded, process-wide cache of ABox piece decisions.
+//! A bounded cache of ABox piece decisions, owned by one reasoner instance.
 //!
 //! The core ontology and its assertions are immutable for a build, so every reasoning
 //! call decides the same pieces again. A decision is a pure function of the piece's
@@ -10,42 +10,15 @@
 //! steps the search cost to the caller's budget, so a bounded check is exhausted exactly
 //! when the search would have been, whatever the cache holds.
 //!
-//! The cache is an LRU bounded by [`set_decision_cache_capacity`] (default from the
-//! `MEDULLA_REASONER_DECISION_CACHE_ENTRIES` setting, read once). Zero disables it.
+//! The cache is an LRU whose capacity is a field of the reasoner configuration
+//! ([`super::ReasonerConfig::decision_cache_entries`]), fixed when the cache is created.
+//! Zero disables it. Nothing here is process-global: each [`super::TableauReasoner`]
+//! owns its cache, and a test builds its own.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard};
 
 use medulla_types::contract::Digest256;
-
-/// Entries kept per kind of decision when nothing is configured.
-const DEFAULT_ENTRIES: usize = 8192;
-
-/// Sentinel: the capacity has not been set or read from the environment yet.
-const UNSET: usize = usize::MAX;
-
-static CAPACITY: AtomicUsize = AtomicUsize::new(UNSET);
-
-/// Bound the cache to `entries` decisions per kind; `0` disables it. Shrinking evicts
-/// on the next insertion.
-pub fn set_decision_cache_capacity(entries: usize) {
-    CAPACITY.store(entries, Ordering::Relaxed);
-}
-
-fn capacity() -> usize {
-    let set = CAPACITY.load(Ordering::Relaxed);
-    if set != UNSET {
-        return set;
-    }
-    let configured = std::env::var("MEDULLA_REASONER_DECISION_CACHE_ENTRIES")
-        .ok()
-        .and_then(|value| value.trim().parse::<usize>().ok())
-        .filter(|entries| *entries != UNSET)
-        .unwrap_or(DEFAULT_ENTRIES);
-    CAPACITY.store(configured, Ordering::Relaxed);
-    configured
-}
 
 struct Lru<V> {
     entries: HashMap<String, (V, u64)>,
@@ -89,24 +62,71 @@ impl<V: Clone> Lru<V> {
     }
 }
 
-/// Run `f` on the cache. A poisoned lock means another thread panicked mid-update; the
-/// cache is only an accelerator, so it is then left alone and the caller searches.
-fn locked<V, T>(
-    cell: &'static OnceLock<Mutex<Lru<V>>>,
-    f: impl FnOnce(&mut Lru<V>) -> T,
-) -> Option<T>
-where
-    V: Clone,
-{
-    let mut guard = cell.get_or_init(|| Mutex::new(Lru::new())).lock().ok()?;
-    Some(f(&mut guard))
-}
-
-static CONSISTENT: OnceLock<Mutex<Lru<(bool, u64)>>> = OnceLock::new();
 /// The individuals entailed to be a class, and the steps the decision cost.
 type Entailed = (Vec<String>, u64);
 
-static ENTAILED: OnceLock<Mutex<Lru<Entailed>>> = OnceLock::new();
+/// The decisions one reasoner instance remembers.
+pub(super) struct DecisionCache {
+    capacity: usize,
+    consistent: Mutex<Lru<(bool, u64)>>,
+    entailed: Mutex<Lru<Entailed>>,
+}
+
+impl DecisionCache {
+    /// A cache holding up to `capacity` decisions of each kind; `0` keeps nothing.
+    pub(super) fn new(capacity: usize) -> Self {
+        Self {
+            capacity,
+            consistent: Mutex::new(Lru::new()),
+            entailed: Mutex::new(Lru::new()),
+        }
+    }
+
+    /// The configured bound per kind of decision.
+    pub(super) fn capacity(&self) -> usize {
+        self.capacity
+    }
+
+    /// A poisoned lock means another thread panicked mid-update; the cache is only an
+    /// accelerator, so it is then left alone and the caller searches.
+    fn locked<V>(cell: &Mutex<Lru<V>>) -> Option<MutexGuard<'_, Lru<V>>> {
+        cell.lock().ok()
+    }
+
+    /// How many consistency decisions are held.
+    #[cfg(test)]
+    pub(super) fn consistency_len(&self) -> usize {
+        self.consistent.lock().map_or(0, |lru| lru.entries.len())
+    }
+
+    /// A cached consistency decision and the search steps it cost.
+    pub(super) fn consistency(&self, key: &str) -> Option<(bool, u64)> {
+        if self.capacity == 0 {
+            return None;
+        }
+        Self::locked(&self.consistent)?.get(key)
+    }
+
+    pub(super) fn store_consistency(&self, key: String, consistent: bool, steps: u64) {
+        if let Some(mut lru) = Self::locked(&self.consistent) {
+            lru.put(key, (consistent, steps), self.capacity);
+        }
+    }
+
+    /// The cached individuals entailed to be a class, and the search steps that cost.
+    pub(super) fn entailed(&self, key: &str) -> Option<Entailed> {
+        if self.capacity == 0 {
+            return None;
+        }
+        Self::locked(&self.entailed)?.get(key)
+    }
+
+    pub(super) fn store_entailed(&self, key: String, individuals: Vec<String>, steps: u64) {
+        if let Some(mut lru) = Self::locked(&self.entailed) {
+            lru.put(key, (individuals, steps), self.capacity);
+        }
+    }
+}
 
 /// The digest of the parts of one decision's input, in order.
 pub(super) fn digest(parts: &[&str]) -> String {
@@ -116,26 +136,6 @@ pub(super) fn digest(parts: &[&str]) -> String {
         bytes.extend_from_slice(part.as_bytes());
     }
     Digest256::sha256(&bytes).to_hex()
-}
-
-/// A cached consistency decision and the search steps it cost.
-pub(super) fn consistency(key: &str) -> Option<(bool, u64)> {
-    (capacity() > 0).then(|| locked(&CONSISTENT, |lru| lru.get(key)))??
-}
-
-pub(super) fn store_consistency(key: String, consistent: bool, steps: u64) {
-    let capacity = capacity();
-    locked(&CONSISTENT, |lru| lru.put(key, (consistent, steps), capacity));
-}
-
-/// The cached individuals entailed to be a class, and the search steps that cost.
-pub(super) fn entailed(key: &str) -> Option<Entailed> {
-    (capacity() > 0).then(|| locked(&ENTAILED, |lru| lru.get(key)))??
-}
-
-pub(super) fn store_entailed(key: String, individuals: Vec<String>, steps: u64) {
-    let capacity = capacity();
-    locked(&ENTAILED, |lru| lru.put(key, (individuals, steps), capacity));
 }
 
 #[cfg(test)]
@@ -156,6 +156,19 @@ mod tests {
         assert_eq!(lru.get("c"), Some(3));
         lru.put("d".into(), 4, 0);
         assert!(lru.entries.is_empty(), "a zero capacity keeps nothing");
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R010.3
+    #[test]
+    fn each_cache_keeps_its_own_decisions_and_zero_keeps_none() {
+        let first = DecisionCache::new(4);
+        let second = DecisionCache::new(4);
+        first.store_consistency("k".into(), true, 7);
+        assert_eq!(first.consistency("k"), Some((true, 7)));
+        assert_eq!(second.consistency("k"), None, "no state is shared between caches");
+        let off = DecisionCache::new(0);
+        off.store_entailed("k".into(), vec!["a".into()], 1);
+        assert_eq!(off.entailed("k"), None);
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R010.3
