@@ -210,7 +210,10 @@ impl<'a> Driver<'a> {
         .expect("the binding is admitted")
     }
 
-    /// Every lease of `stage` the helper's consumer can take, ordered by entity id.
+    /// Every lease of `stage` the helper's consumer can take, in the order the outbox handed
+    /// them out. They are never reordered: a consumer acknowledges its outbox rows in that
+    /// order, and an acknowledgement that skips an undelivered predecessor is refused
+    /// `OUTBOX_ORDER_GAP`.
     async fn claim(&self, stage: SemanticStage) -> Vec<SemanticStageLeaseEntry> {
         let page: SemanticStageLeasePage = self
             .dispatch(
@@ -225,17 +228,11 @@ impl<'a> Driver<'a> {
                 },
             )
             .await;
-        let mut entries: Vec<_> = page
+        let entries: Vec<_> = page
             .entries
             .into_iter()
             .filter(|entry| entry.intent.stage == stage)
             .collect();
-        entries.sort_by(|left, right| {
-            left.intent
-                .scope
-                .source_entity_id()
-                .cmp(&right.intent.scope.source_entity_id())
-        });
         assert!(!entries.is_empty(), "no {stage:?} lease is claimable");
         entries
     }
