@@ -36,6 +36,26 @@ impl SemanticIndexService {
         self.store.claim_stage_class(worker, class, budget)
     }
 
+    /// [`Self::claim_stage_class`], and the number of leases of superseded generations the claim
+    /// dropped (MEDULLA-FEDERATED-QUERY-R756.2).
+    pub fn claim_stage_class_fenced(
+        &self,
+        worker: &str,
+        class: medulla_index_types::semantic_index::SemanticQueueClass,
+        budget: &mut OutboxClaimBudget,
+    ) -> Result<(OutboxClaimOutcome, u64), SemanticCodeError> {
+        self.store.claim_stage_class_fenced(worker, class, budget)
+    }
+
+    /// Drop a lease of a generation the binding head has moved past.
+    pub fn discard_superseded_lease(
+        &self,
+        lease: &MutationOutboxLease,
+        now_ms: u64,
+    ) -> Result<(), SemanticCodeError> {
+        self.store.discard_superseded_lease(lease, now_ms)
+    }
+
     pub fn stage_status(
         &self,
         consumer: &str,
