@@ -3,7 +3,7 @@
 //! gaps, refuses every incomplete or foreign set with a typed code, and reads
 //! back through `DecisionLog` `Get` with a recomputable aggregate digest.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::log_tests::log_op;
+use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::log_tests::log_op;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_program_types::decision::task_plan::fanout::aggregate_digest,

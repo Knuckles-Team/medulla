@@ -257,19 +257,19 @@ Each entry below is planned. The test file or function does not exist in the tre
 - `MEDULLA-DECISION-ENGINE-R133.4`: `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/runtime_quota_tests.rs::above_ceiling_refuses_before_task_lookup` (planned, L3): proves quota refusals and the missing-task-class answer. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R133.4`: `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/runtime_quota_tests.rs::missing_task_class_answers_defaults` (planned, L3): proves quota refusals and the missing-task-class answer. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R133.5`: `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/runtime_quota_tests.rs::premises_name_each_value_and_default_source` (planned, L3): proves quota premises. The test does not exist yet; the owning change adds it at this exact path.
-- `MEDULLA-DECISION-ENGINE-R134`: `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_automatic_task_plan` (planned, L3): proves tool selection, decomposition and planning (rollup). The test does not exist yet; the owning change adds it at this exact path.
+- `MEDULLA-DECISION-ENGINE-R134`: `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_automatic_task_plan` (planned, L3): proves tool selection, decomposition and planning (rollup). The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R134.1`: `crates/medulla-decision-program-types/src/decision/task_plan/tests.rs::aggregation_round_trips` (planned, L3): proves model. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R134.1`: `crates/medulla-decision-program-types/src/decision/task_plan/tests.rs::aggregation_off_the_output_task_refuses` (planned, L3): proves model. The test does not exist yet; the owning change adds it at this exact path.
-- `MEDULLA-DECISION-ENGINE-R134.1`: `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_automatic_task_plan` (planned, L3): proves model. The test does not exist yet; the owning change adds it at this exact path.
+- `MEDULLA-DECISION-ENGINE-R134.1`: `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_automatic_task_plan` (planned, L3): proves model. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R134.2`: `crates/medulla-decision-stats/src/decision/tool_relevance.rs::tests::relevant_tools_fit_budget` (L1): proves behavior: tool relevance ranking and covering subset.
 - `MEDULLA-DECISION-ENGINE-R134.2`: `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/tool_relevance_tests.rs::served_ranking_selects_covering_subset` (L3): proves behavior: tool relevance ranking and covering subset.
 - `MEDULLA-DECISION-ENGINE-R134.3`: `crates/medulla-decision-program-types/src/decision/task_plan/tests.rs::independent_subtasks_yield_no_edges_and_operator` (planned, L3): proves behavior: task decomposition. The test does not exist yet; the owning change adds it at this exact path.
-- `MEDULLA-DECISION-ENGINE-R134.3`: `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_automatic_task_plan` (planned, L3): proves behavior: task decomposition. The test does not exist yet; the owning change adds it at this exact path.
+- `MEDULLA-DECISION-ENGINE-R134.3`: `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_automatic_task_plan` (planned, L3): proves behavior: task decomposition. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R134.4`: `crates/medulla-decision-stats/src/decision/skill_plan.rs::tests::skill_plan_respects_dependencies` (planned, L3): proves behavior: planning over the skill library. The test does not exist yet; the owning change adds it at this exact path.
-- `MEDULLA-DECISION-ENGINE-R134.4`: `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_automatic_task_plan` (planned, L3): proves behavior: planning over the skill library. The test does not exist yet; the owning change adds it at this exact path.
-- `MEDULLA-DECISION-ENGINE-R134.5`: `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_automatic_task_plan` (planned, L3): proves wiring: automatic task plans through `Decide`. The test does not exist yet; the owning change adds it at this exact path.
+- `MEDULLA-DECISION-ENGINE-R134.4`: `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_automatic_task_plan` (planned, L3): proves behavior: planning over the skill library. The test does not exist yet; the owning change adds it at this exact path.
+- `MEDULLA-DECISION-ENGINE-R134.5`: `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_automatic_task_plan` (planned, L3): proves wiring: automatic task plans through `Decide`. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R134.8`: `tests/decide/test_task_plan_served.py::test_automatic_plan_end_to_end` (planned, L4): proves hot-path proof: automatic plan served end to end. The test does not exist yet; the owning change adds it at this exact path.
-- `MEDULLA-DECISION-ENGINE-R134.8`: `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_automatic_task_plan` (planned, L3): proves hot-path proof: automatic plan served end to end. The test does not exist yet; the owning change adds it at this exact path.
+- `MEDULLA-DECISION-ENGINE-R134.8`: `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_automatic_task_plan` (planned, L3): proves hot-path proof: automatic plan served end to end. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R136.7`: `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/evolution_round_tests.rs::served_verdict_and_allocation_journey` (planned, L3): proves hot-path proof: served round journey. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R137`: `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/context_budget_tests.rs::over_window_journey` (planned, L3): proves context budget, recursive limits and certified package selection (rollup). The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R137`: `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/context_package_tests.rs::package_journey` (planned, L3): proves context budget, recursive limits and certified package selection (rollup). The test does not exist yet; the owning change adds it at this exact path.
@@ -326,13 +326,13 @@ Each entry below is planned. The test file or function does not exist in the tre
 - `MEDULLA-DECISION-ENGINE-R106.1`: `crates/medulla-decision-program-types/src/decision/council.rs::tests::council_types_and_digests_round_trip` (planned, L1): proves the council types round trip and both digests are stable. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R137.13`: `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/recursion_mode_tests.rs::thresholds_select_mode` (planned, L3): proves measured signals select direct or recursive mode. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R137.13`: `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/recursion_mode_tests.rs::bad_signals_refuse` (planned, L3): proves measured signals select direct or recursive mode. The test does not exist yet; the owning change adds it at this exact path.
-- `MEDULLA-DECISION-ENGINE-R134.9`: `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::served_decide_returns_ranked_skill_tree` (planned, L3): proves behavior: ranked skill tree per task. The test does not exist yet; the owning change adds it at this exact path.
+- `MEDULLA-DECISION-ENGINE-R134.9`: `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::served_decide_returns_ranked_skill_tree` (planned, L3): proves behavior: ranked skill tree per task. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R137.14`: `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/context_replacement_tests.rs::replacement_follows_tolerance` (planned, L3): proves held-out comparison gates context replacement. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R137.14`: `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/context_replacement_tests.rs::incomplete_verdicts_retain_raw` (planned, L3): proves held-out comparison gates context replacement. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R134.10`: `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/fanout_tests.rs::summary_only_children_fit_the_parent_budget` (L3): proves summary-only child returns and parent budget.
 - `MEDULLA-DECISION-ENGINE-R137.15`: `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/sub_call_admission_tests.rs::admits_a_matching_call` (planned, L3): proves sub-call signatures are checked before dispatch. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R137.15`: `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/sub_call_admission_tests.rs::each_mismatch_refuses_with_expected_and_actual` (planned, L3): proves sub-call signatures are checked before dispatch. The test does not exist yet; the owning change adds it at this exact path.
-- `MEDULLA-DECISION-ENGINE-R134.11`: `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::long_plan_splits_and_checkpoints_reconcile` (planned, L3): proves horizon partition and credit checkpoints. The test does not exist yet; the owning change adds it at this exact path.
+- `MEDULLA-DECISION-ENGINE-R134.11`: `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::long_plan_splits_and_checkpoints_reconcile` (planned, L3): proves horizon partition and credit checkpoints. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R059.1`: `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/transfer_tests.rs::aggregate_reports_robust_transfer_across_backbones` (planned, L3): proves robust transfer estimate across model backbones (rollup). The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R059.1.1`: `crates/medulla-decision-policy-types/src/decision/transfer.rs::tests::binding_and_estimate_round_trip` (planned, L1): proves model: backbone binding and transfer estimate. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R059.1.1`: `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/transfer_tests.rs::aggregate_reports_robust_transfer_across_backbones` (planned, L3): proves model: backbone binding and transfer estimate. The test does not exist yet; the owning change adds it at this exact path.
@@ -344,7 +344,7 @@ Each entry below is planned. The test file or function does not exist in the tre
 - `MEDULLA-DECISION-ENGINE-R134.12.1`: `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/trajectory_ladder_tests.rs::paired_verdict_requires_complete_arms` (L3): proves paired-comparison verdict record.
 - `MEDULLA-DECISION-ENGINE-R134.12.1`: `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/trajectory_ladder_tests.rs::fit_reads_stored_verdicts_as_the_ladder_dataset` (L3): proves `DecisionFit` reads the stored verdicts as the ladder head's dataset.
 - `MEDULLA-DECISION-ENGINE-R134.13`: `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/synthesis_tests.rs::cited_compatible_findings_account_for_every_analyst` (L3): proves cited analyst synthesis with required abstention.
-- `MEDULLA-DECISION-ENGINE-R029.1`: `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/retrieval_tests.rs::provider_binding_is_independent_and_never_substituted` (L3): proves committed retrieval provider binding with no substitution.
+- `MEDULLA-DECISION-ENGINE-R029.1`: `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/retrieval_tests.rs::provider_binding_is_independent_and_never_substituted` (L3): proves committed retrieval provider binding with no substitution.
 - `MEDULLA-DECISION-ENGINE-R134.14`: `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/branch_outcomes_tests.rs::complete_branch_set_yields_ordered_fusion_receipt` (planned, L3): proves branch outcome records and fusion receipt. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R020.1`: `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/exploration_pool_tests.rs::matched_context_exploits_and_unmatched_context_may_explore` (planned, L3): proves context-matched exploitation pool before exploration (rollup). The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R020.1.1`: `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/exploration_pool_tests.rs::only_same_principal_history_matches` (planned, L3): proves context digest sealed and matched against prior records. The test does not exist yet; the owning change adds it at this exact path.
@@ -378,7 +378,7 @@ Each entry below is planned. The test file or function does not exist in the tre
 - `MEDULLA-DECISION-ENGINE-R029.2.1`: `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/context_budget_tests.rs::every_source_is_selected_or_omitted_once` (L3): proves context-source partition types and rule.
 - `MEDULLA-DECISION-ENGINE-R029.2.2`: `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/context_budget_tests.rs::refusals_and_unauthorized_sources_leak_nothing` (L3): proves served context-budget family and refusals.
 - `MEDULLA-DECISION-ENGINE-R029.3`: `tests/test_decision_client.py::test_retrieval_plan_request_declares_registered_plans_and_pins_the_provider` (L1): proves: the row
-- `MEDULLA-DECISION-ENGINE-R134.15`: `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::critical_chain_picks_longest_weighted_path` (planned, L3): proves weighted critical chain over a task plan. The test does not exist yet; the owning change adds it at this exact path.
+- `MEDULLA-DECISION-ENGINE-R134.15`: `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::critical_chain_picks_longest_weighted_path` (planned, L3): proves weighted critical chain over a task plan. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R135.10`: `crates/medulla-decision-statistical-types/src/decision/program_store/insight.rs::tests::insight_without_source_rejected` (planned, L1): proves insight model. The test does not exist yet; the owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R135.10`: `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/insight_tests.rs::served_selection_returns_insights_with_source_runs` (L3): proves insight model. The test is `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/insight_tests.rs::served_selection_returns_insights_with_source_runs`.
 - `MEDULLA-DECISION-ENGINE-R135.11`: `crates/medulla-decision-stats-records/src/decision/insight.rs::tests::consolidation_and_selection_order` (planned, L1): proves behavior: consolidate and select insights. The test does not exist yet; the owning change adds it at this exact path.
@@ -462,7 +462,7 @@ This command has not run for this change.
 
 | Requirement | Proving test |
 |---|---|
-| MEDULLA-DECISION-ENGINE-R122 | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests.rs::fit_evaluate_publish_and_decide_end_to_end` exercises both origins through served handlers. |
+| MEDULLA-DECISION-ENGINE-R122 | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests.rs::fit_evaluate_publish_and_decide_end_to_end` exercises both origins through served handlers. |
 
 The fixture excludes synthetic labels above minimum support and preserves real counts in mixed-origin aggregates.
 It also checks synthetic-only logged fitting and the inline provenance guard.
@@ -630,9 +630,9 @@ No unrelated rebuild was substituted for the exact measured-source receipts.
 - `MEDULLA-DECISION-ENGINE-R134.2`: `crates/medulla-decision-stats/src/decision/tool_relevance.rs::tests::relevant_tools_fit_budget`: floor/top-k filtering precedes R045 coverage-per-token selection; include cost/id ties, a lower-relevance coverage winner, and uncovered-capability refusal.
 - `MEDULLA-DECISION-ENGINE-R134.3`: `crates/medulla-decision-program-types/src/decision/task_plan.rs::tests::independent_subtasks_set_flag_and_operator`.
 - `MEDULLA-DECISION-ENGINE-R134.4`: `crates/medulla-decision-program-types/src/decision/task_plan.rs::tests::plan_respects_dependencies`.
-- `MEDULLA-DECISION-ENGINE-R134.5`: `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_task_plan`.
-- `MEDULLA-DECISION-ENGINE-R134.6`: `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::uncovered_subtask_abstains`.
-- `MEDULLA-DECISION-ENGINE-R134.7`: `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::premises_name_skill_and_flag`.
+- `MEDULLA-DECISION-ENGINE-R134.5`: `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_task_plan`.
+- `MEDULLA-DECISION-ENGINE-R134.6`: `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::uncovered_subtask_abstains`.
+- `MEDULLA-DECISION-ENGINE-R134.7`: `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::premises_name_skill_and_flag`.
 - `MEDULLA-DECISION-ENGINE-R134.8`: `tests/decide/test_task_plan_served.py::test_automatic_plan_end_to_end`.
 
 ### MEDULLA-DECISION-ENGINE-R135 tests
@@ -1064,7 +1064,7 @@ Hot-path proof for `MEDULLA-DECISION-ENGINE-R803`: `tests/decide/test_harness_co
 |---|---|---|
 | Episodic-to-semantic promotion | `MEDULLA-DECISION-ENGINE-R651.7` | `crates/medulla-h-graph/src/graph_ops/memory_surface_tests.rs::episodes_promote_to_a_linked_semantic_fact`; `tests/memory/test_consolidate_served.py::test_episodes_promote_to_semantic_fact` |
 | Reinforce and decay share one salience update | `MEDULLA-DECISION-ENGINE-R651.8` | `crates/medulla-graph-core/src/graph/txn_maintenance.rs::tests::reinforce_and_decay_share_importance_update`; `crates/medulla-h-graph/src/graph_ops/memory_surface_tests.rs::reinforce_then_decay_matches_the_half_life`; `tests/memory/test_consolidate_served.py::test_reinforce_and_decay_share_importance` |
-| Contradiction records are tracked | `MEDULLA-DECISION-ENGINE-R700.7` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/belief_revision_tests.rs::contradiction_is_tracked_and_status_is_ordered` |
+| Contradiction records are tracked | `MEDULLA-DECISION-ENGINE-R700.7` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/belief_revision_tests.rs::contradiction_is_tracked_and_status_is_ordered` |
 
 ## MEDULLA-DECISION-ENGINE-R810 to R813 acceptance
 
@@ -1108,7 +1108,7 @@ Hot-path proof for `MEDULLA-DECISION-ENGINE-R813`: `tests/program_scores_to_prog
 It covers invalid ids and edges, cycles, output coverage, byte limits and task/concurrency ceilings.
 The four-task fixture has independent A and B. C depends only on B. The final task depends on A and C. Type tests do not claim scheduler execution.
 
-`crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs` enters `handle_decide`
+`crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs` enters `handle_decide`
 with a published feature schema. It verifies the typed plan, caller-claim
 premises, fixed-policy provenance, digest binding and strict request refusals.
 `tests/decide/test_task_plan_served.py::test_explicit_plan_end_to_end` uses the
@@ -1125,7 +1125,7 @@ These checks do not authenticate a caller-supplied receipt or authorize executio
 
 The `bounded_task_plan` performance receipt for R134.111.6 remains pending.
 
-Typed tool steps (R134.111.8 to R134.111.13) are covered in `crates/medulla-decision-program-types/src/decision/task_plan/tests.rs` and `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs`.
+Typed tool steps (R134.111.8 to R134.111.13) are covered in `crates/medulla-decision-program-types/src/decision/task_plan/tests.rs` and `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs`.
 The bindings are static: no test claims that a path exists in a run-time output.
 
 - `MEDULLA-DECISION-ENGINE-R134.111.8`: `task_plan_round_trips` keeps a tool step, its literals and its bindings. It accepts a mixed plan. It rejects an unknown call field and a `$ref` object with extra keys.
@@ -1231,7 +1231,7 @@ Do not infer it from these fixtures or generated status.
 | Refusal | `MEDULLA-DECISION-ENGINE-R656.5` | `crates/medulla-h-graph/src/graph_ops/participant_memory_tests.rs::profile_refusals_change_no_state` |
 | Hot-path proof | `MEDULLA-DECISION-ENGINE-R656.6` | `tests/decide/test_harness_config_served.py::test_profile_constrains_a_run` |
 | Assistant profile constrains the HarnessConfig request | `MEDULLA-DECISION-ENGINE-R128.16` | `crates/medulla-server-served-tests-observability/src/split_tests/medulla_h_decide_harness_config_tests.rs::allowlist_narrows_tool_subset` |
-| AgentAssemble respects the profile tool allowlist | `MEDULLA-DECISION-ENGINE-R036.107` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/assemble_tests.rs::allowlist_removes_tools_and_admission_still_runs` |
+| AgentAssemble respects the profile tool allowlist | `MEDULLA-DECISION-ENGINE-R036.107` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/assemble_tests.rs::allowlist_removes_tools_and_admission_still_runs` |
 | Participant memory knobs | `MEDULLA-DECISION-ENGINE-R179.8` | `crates/medulla-decision-types-decision-fixtures/src/decision/knob_families/participant.rs::tests::knob_defaults_are_inside_bounds`; `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/knob_tests.rs::participant_knobs_are_registered_and_tunable` |
 | Participant memory refusal codes | `MEDULLA-DECISION-ENGINE-R010.100.4` | `crates/medulla-decision-types-decision-fixtures/src/decision/record/outcome.rs::tests::codes_are_unique_and_stable` |
 
@@ -1252,14 +1252,14 @@ Each test below is planned: its path is the post-split location and its name is 
 | `MEDULLA-DECISION-ENGINE-R010.100.3` | `crates/medulla-result-types/src/retrieval_arbitration.rs::answer_grounding_round_trip` | L1/L2 |
 | `MEDULLA-DECISION-ENGINE-R010.100.4` | `crates/medulla-decision-types-decision-fixtures/src/decision/record/outcome.rs::codes_are_unique_and_stable` | L1/L2 |
 | `MEDULLA-DECISION-ENGINE-R014` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/assemble_size_tests.rs::smallest_adequate_composition_is_served` | L3 |
-| `MEDULLA-DECISION-ENGINE-R029` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/retrieval_tests.rs::retrieval_plan_is_selected_and_bound_through_decide` | L3 |
-| `MEDULLA-DECISION-ENGINE-R031` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/consumer_tests.rs::enrichment_schedule_prefers_higher_net_value` | L3 |
-| `MEDULLA-DECISION-ENGINE-R032` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/resolve_entity_tests.rs::gold_set_guarantee_holds_or_the_decision_abstains` | L3 |
-| `MEDULLA-DECISION-ENGINE-R032.2` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/resolve_entity_tests.rs::gold_set_guarantee_holds_or_the_decision_abstains` | L3 |
+| `MEDULLA-DECISION-ENGINE-R029` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/retrieval_tests.rs::retrieval_plan_is_selected_and_bound_through_decide` | L3 |
+| `MEDULLA-DECISION-ENGINE-R031` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/consumer_tests.rs::enrichment_schedule_prefers_higher_net_value` | L3 |
+| `MEDULLA-DECISION-ENGINE-R032` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/resolve_entity_tests.rs::gold_set_guarantee_holds_or_the_decision_abstains` | L3 |
+| `MEDULLA-DECISION-ENGINE-R032.2` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/resolve_entity_tests.rs::gold_set_guarantee_holds_or_the_decision_abstains` | L3 |
 | `MEDULLA-DECISION-ENGINE-R032.2.1` | `crates/medulla-decision-stats/src/decision/fit_calibrate.rs::isotonic_calibration_is_monotone_and_reproducible` | L1/L2 |
-| `MEDULLA-DECISION-ENGINE-R032.2.1` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/resolve_entity_tests.rs::gold_set_guarantee_holds_or_the_decision_abstains` | L3 |
-| `MEDULLA-DECISION-ENGINE-R032.2.2` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/resolve_entity_tests.rs::pairs_act_only_inside_the_conformal_set` | L3 |
-| `MEDULLA-DECISION-ENGINE-R032.2.3` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/resolve_entity_tests.rs::gold_set_guarantee_holds_or_the_decision_abstains` | L3 |
+| `MEDULLA-DECISION-ENGINE-R032.2.1` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/resolve_entity_tests.rs::gold_set_guarantee_holds_or_the_decision_abstains` | L3 |
+| `MEDULLA-DECISION-ENGINE-R032.2.2` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/resolve_entity_tests.rs::pairs_act_only_inside_the_conformal_set` | L3 |
+| `MEDULLA-DECISION-ENGINE-R032.2.3` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/resolve_entity_tests.rs::gold_set_guarantee_holds_or_the_decision_abstains` | L3 |
 | `MEDULLA-DECISION-ENGINE-R033` | `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/schema_mapping_tests.rs::columns_map_to_expected_properties_with_evidence_class` | L3 |
 | `MEDULLA-DECISION-ENGINE-R033.2` | `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/schema_mapping_tests.rs::columns_map_to_expected_properties_with_evidence_class` | L3 |
 | `MEDULLA-DECISION-ENGINE-R033.2.1` | `crates/medulla-decision-stats-records/src/decision/schema_mapping.rs::score_and_class_follow_the_rule` | L1/L2 |
@@ -1289,8 +1289,8 @@ Entries for rows whose named test is not yet in the tree.
 - `MEDULLA-DECISION-ENGINE-R079.4`: L3 `crates/medulla-h-admin/src/admin/connector_pack/tests/sql_columns.rs::sql_column_kinds_and_cardinality_control_embedding` drives `SourceIngest` with one column per kind and asserts each exclusion reason and the 100-sample free-text floor.
 - `MEDULLA-DECISION-ENGINE-R081`: planned L1 `crates/medulla-graph-algos/src/algorithms/community.rs::tests::resolver_confidence_weights_bind_a_community` compares assignments across two confidence levels.
 - `MEDULLA-DECISION-ENGINE-R085.1`: planned L1 `crates/medulla-decision-stats-records/src/decision/legal_option_filter.rs::tests::an_option_failing_the_predicate_is_excluded` plus the admissible pass-through case.
-- `MEDULLA-DECISION-ENGINE-R085.2`: planned L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/consumer_tests.rs::a_caller_asserted_option_violating_a_shape_never_reaches_the_scorer`.
-- `MEDULLA-DECISION-ENGINE-R088.1`: planned L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/belief_tests.rs::graph_belief_slices_match_direct_belief_as_of_queries` compares each slice to a direct AS OF query.
+- `MEDULLA-DECISION-ENGINE-R085.2`: planned L3 `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/consumer_tests.rs::a_caller_asserted_option_violating_a_shape_never_reaches_the_scorer`.
+- `MEDULLA-DECISION-ENGINE-R088.1`: planned L3 `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/belief_tests.rs::graph_belief_slices_match_direct_belief_as_of_queries` compares each slice to a direct AS OF query.
 - `MEDULLA-DECISION-ENGINE-R090.1`: planned L1 `crates/medulla-decision-types-decision-fixtures/src/decision/statistical/scorer.rs::tests::a_budget_over_the_ceiling_is_refused` with the at-ceiling accept case.
 - `MEDULLA-DECISION-ENGINE-R095`: planned L2 `crates/medulla-decision-policy/tests/solve/determinism.rs::the_certificate_digest_matches_the_committed_golden_vector`; the repeated-solves byte-identical test sits beside it.
 - `MEDULLA-DECISION-ENGINE-R096`: planned L3 `crates/medulla-h-mining/src/mining/insight.rs::tests::a_weighted_request_with_a_non_default_quality_function_reaches_the_kernel`.
@@ -1306,19 +1306,19 @@ Entries for rows whose named test is not yet in the tree.
 - `MEDULLA-DECISION-ENGINE-R119`: planned L3 `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/replay_tests.rs::walk_forward_seals_trial_count_pbo_and_dm_figures` compares the sealed trial count, PBO and Diebold-Mariano figures to independently recomputed values and asserts the policy-dependent refusal.
 - `MEDULLA-DECISION-ENGINE-R120`: planned L1 `tests/test_decision_static_contracts.py::test_only_persisted_writes_count_as_admission_anchors` runs a read helper, a replay helper and a persisted write path through the script.
 - `MEDULLA-DECISION-ENGINE-R121.2`: planned L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/classes_tests.rs::graph_claim_and_evidence_control_answer_class`.
-- `MEDULLA-DECISION-ENGINE-R122`: planned L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/learning_tests.rs::synthetic_origin_records_are_excluded_from_real_calibration`.
+- `MEDULLA-DECISION-ENGINE-R122`: planned L3 `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/learning_tests.rs::synthetic_origin_records_are_excluded_from_real_calibration`.
 - `MEDULLA-DECISION-ENGINE-R124`: planned L1 `crates/medulla-numeric/tests/stat_kernels/clippy_policy.rs::the_declared_self_check_file_exists`.
 - `MEDULLA-DECISION-ENGINE-R128.14`: planned L1 `tests/test_generated_models.py::test_harness_config_kind_is_a_contract_question_kind` asserts the `QuestionKind` literal includes `harness_config`.
 - `MEDULLA-DECISION-ENGINE-R129.1`: planned L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/rule_promotion_tests.rs::attach_point_reads_published_invariants`.
 - `MEDULLA-DECISION-ENGINE-R129.5`: L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/rule_promotion_tests.rs::contradicting_rule_is_rejected_and_compatible_rule_promotes`.
 - `MEDULLA-DECISION-ENGINE-R102.1`: planned L1 `crates/medulla-catalog-types/src/graph_schema/shadow_branch.rs::tests::activation_requires_every_step_in_order` with the omitted-shadow-ingest and reordered-approval refusals.
-- `MEDULLA-DECISION-ENGINE-R103`: planned L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/scorer_tests.rs::each_forecast_horizon_reports_calibrated_confidence_or_abstains`.
+- `MEDULLA-DECISION-ENGINE-R103`: planned L3 `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/scorer_tests.rs::each_forecast_horizon_reports_calibrated_confidence_or_abstains`.
 - `MEDULLA-DECISION-ENGINE-R104`: planned L1 `crates/medulla-nlq/src/decide_text/tests.rs::decide_text_and_uql_share_structured_error_shape` runs the same table-driven fixtures against both parsers.
 - `MEDULLA-DECISION-ENGINE-R107`: planned L2 `crates/medulla-agent-types-agent-graph/src/agent_topology.rs::tests::topology_types_stay_within_twelve_and_goldens_match` and a Python round-trip in tests/test_generated_models.py.
 - `MEDULLA-DECISION-ENGINE-R108`: planned L1 `crates/medulla-server-ops/src/api/admin/topology_shape.rs::tests::an_invalid_topology_is_rejected_at_publish`.
-- `MEDULLA-DECISION-ENGINE-R111.1`: L1 `crates/medulla-decision-statistical-types/src/decision/statistical/topology.rs::tests::question_round_trips_and_omits_unread_facts`; L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/consumer_tests.rs::a_standalone_topology_decide_question_returns_a_typed_decision_record`.
-- `MEDULLA-DECISION-ENGINE-R112`: L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/consumer_tests.rs::exhausted_capacity_at_a_priority_is_a_lease_named_infeasible_result`.
-- `MEDULLA-DECISION-ENGINE-R114`: planned L5 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/consumer_tests.rs::subagent_allowance_reads_the_topology_facts_of_a_committed_record`.
+- `MEDULLA-DECISION-ENGINE-R111.1`: L1 `crates/medulla-decision-statistical-types/src/decision/statistical/topology.rs::tests::question_round_trips_and_omits_unread_facts`; L3 `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/consumer_tests.rs::a_standalone_topology_decide_question_returns_a_typed_decision_record`.
+- `MEDULLA-DECISION-ENGINE-R112`: L3 `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/consumer_tests.rs::exhausted_capacity_at_a_priority_is_a_lease_named_infeasible_result`.
+- `MEDULLA-DECISION-ENGINE-R114`: planned L5 `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/consumer_tests.rs::subagent_allowance_reads_the_topology_facts_of_a_committed_record`.
 ## Planned bindings, range 4
 
 Entries for rows whose named test is not yet in the tree.
@@ -1334,8 +1334,8 @@ Entries for rows whose named test is not yet in the tree.
 - `MEDULLA-DECISION-ENGINE-R031.100`: planned L3 `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/paper_admission_tests.rs::only_relevant_papers_are_admitted_with_claims`.
 - `MEDULLA-DECISION-ENGINE-R036.100.1`: planned L1 `crates/medulla-decision-types-decision-fixtures/src/decision/primitive.rs::tests::primitive_contract_round_trips_and_kind_map_is_exhaustive`.
 - `MEDULLA-DECISION-ENGINE-R036.100.2`: L2 `crates/medulla-compute/src/assemble/tests/primitive.rs::substitution_rules_cover_every_refusal` and `::edges_type_check_on_the_schema_digest_and_graphs_are_bounded`.
-- `MEDULLA-DECISION-ENGINE-R036.100.3`: planned L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/assemble_tests.rs::primitive_refusals_abstain_with_stable_codes`.
-- `MEDULLA-DECISION-ENGINE-R036.100.4`: planned L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/assemble_tests.rs::primitive_premises_and_inactive_proposals`.
+- `MEDULLA-DECISION-ENGINE-R036.100.3`: planned L3 `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/assemble_tests.rs::primitive_refusals_abstain_with_stable_codes`.
+- `MEDULLA-DECISION-ENGINE-R036.100.4`: planned L3 `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/assemble_tests.rs::primitive_premises_and_inactive_proposals`.
 - `MEDULLA-DECISION-ENGINE-R136.101`: planned L3 `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/evolution_round_tests.rs::criterion_regression_holds_the_revision`.
 - `MEDULLA-DECISION-ENGINE-R121.100`: L3 `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/step_verification_tests.rs::failed_and_uncertain_steps_withhold_their_dependents` (the existing `step_verification` family; verified, uncertain with `withheld`, failed with recovery and `withheld`).
 - `MEDULLA-DECISION-ENGINE-R138.100.1`: planned L1 `crates/medulla-decision-stats/src/decision/verifier_receipt.rs::tests::each_breach_is_reported`.
@@ -1346,7 +1346,7 @@ Entries for rows whose named test is not yet in the tree.
 - `MEDULLA-DECISION-ENGINE-R138.101.1`: planned L1 `crates/medulla-decision-stats-records/src/decision/changeset_review.rs::tests::only_evidenced_low_impact_findings_filter`.
 - `MEDULLA-DECISION-ENGINE-R138.101.1`: planned L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/changeset_review_tests.rs::review_covers_five_classes_and_filters_by_impact`.
 - `MEDULLA-DECISION-ENGINE-R138.101.2`: planned L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/changeset_review_tests.rs::review_covers_five_classes_and_filters_by_impact`.
-- `MEDULLA-DECISION-ENGINE-R036.101`: planned L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/assemble_tests.rs::coding_agent_plan_orders_skills_and_refuses_stale_receipts`.
+- `MEDULLA-DECISION-ENGINE-R036.101`: planned L3 `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/assemble_tests.rs::coding_agent_plan_orders_skills_and_refuses_stale_receipts`.
 - `MEDULLA-DECISION-ENGINE-R014.100.1`: L1 `crates/medulla-compute/src/assemble/tests/smallest_adequate.rs::inadequate_and_unknown_adequacy_are_eliminated`.
 - `MEDULLA-DECISION-ENGINE-R014.100.1`: planned L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/assemble_size_tests.rs::smallest_adequate_composition_is_served`.
 - `MEDULLA-DECISION-ENGINE-R014.100.2`: L2 `crates/medulla-compute/src/assemble/tests/smallest_adequate.rs::objective_levels::lexicographic_size_then_cost_matches_brute_force`.
@@ -1396,7 +1396,7 @@ Entries for rows whose named test is not yet in the tree.
 - `MEDULLA-DECISION-ENGINE-R139.100`: retired; no binding.
 - `MEDULLA-DECISION-ENGINE-R019.100.1`: planned L3 `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/commit_tests.rs::evidence_streams_are_sealed_and_read_back`.
 - `MEDULLA-DECISION-ENGINE-R019.100.2`: planned L3 `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/commit_tests.rs::missing_stale_and_mismatched_approval_refuse_without_write` (both commit paths, three codes, no write, approved retry replays) and L1 `crates/medulla-decision-policy-types/src/decision/approval.rs::tests::age_bounds_and_future_receipts`.
-- `MEDULLA-DECISION-ENGINE-R029.100`: planned L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/retrieval_tests.rs::inference_mode_and_config_digests_are_bound`.
+- `MEDULLA-DECISION-ENGINE-R029.100`: planned L3 `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/retrieval_tests.rs::inference_mode_and_config_digests_are_bound`.
 - `MEDULLA-DECISION-ENGINE-R140.100`: planned L2 `crates/medulla-decision-policy-types/src/decision/task_plan/trajectory_budget.rs::tests::score_and_branch_golden_vectors`.
 - `MEDULLA-DECISION-ENGINE-R140.100`: planned L3 `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/trajectory_tests.rs::trajectory_decisions_journey`.
 - `MEDULLA-DECISION-ENGINE-R140.101`: planned L2 `crates/medulla-decision-policy-types/src/decision/task_plan/trajectory_projection.rs::tests::order_and_candidate_id_are_deterministic`.
@@ -1415,7 +1415,7 @@ Entries for rows whose named test is not yet in the tree.
 - `MEDULLA-DECISION-ENGINE-R141.103`: planned L4 `tests/decide/test_memory_change_served.py::test_consolidate_requires_current_admit_receipt`.
 - `MEDULLA-DECISION-ENGINE-R141.104`: planned L3 `crates/medulla-server-router/src/dispatch/router/memory_change.rs::tests::consolidate_requires_a_current_admit_receipt`.
 - `MEDULLA-DECISION-ENGINE-R142.100`: planned L1 `crates/medulla-decision-types-decision-fixtures/src/decision/local_certification.rs::tests::attestation_round_trip_and_digest`.
-- `MEDULLA-DECISION-ENGINE-R142.101`: planned L3 `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/certification_tests.rs::attests_atomic_and_gates_workflow`.
+- `MEDULLA-DECISION-ENGINE-R142.101`: planned L3 `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/certification_tests.rs::attests_atomic_and_gates_workflow`.
 - `MEDULLA-DECISION-ENGINE-R142.102`: planned L4 `tests/decide/test_local_skill_certification_served.py::test_certification_journey`.
 - `MEDULLA-DECISION-ENGINE-R143.1`: planned L1 `crates/medulla-decision-types-decision-fixtures/src/decision/instruction_disclosure.rs::tests::disclosure_events_round_trip`.
 - `MEDULLA-DECISION-ENGINE-R143.1`: L3 `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/instruction_disclosure_tests.rs::disclosure_journey`.
@@ -1925,16 +1925,16 @@ Each entry names a test that does not exist yet, at its post-split path. The tes
 | `MEDULLA-DECISION-ENGINE-R654.4` | `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/skill_evolution_tests.rs::rollout_and_spec_refusals` | L3 |
 | `MEDULLA-DECISION-ENGINE-R654.5` | `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/skill_evolution_tests.rs::rollout_evidence_reads_back_field_for_field` | L3 |
 | `MEDULLA-DECISION-ENGINE-R654.6` | `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/skill_evolution_tests.rs::served_skill_evolution_journey` | L3 |
-| `MEDULLA-DECISION-ENGINE-R700` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/belief_revision_tests.rs::belief_pass_proposes_and_never_retracts` | L3 |
+| `MEDULLA-DECISION-ENGINE-R700` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/belief_revision_tests.rs::belief_pass_proposes_and_never_retracts` | L3 |
 | `MEDULLA-DECISION-ENGINE-R700.1` | `crates/medulla-decision-statistical-types/src/belief_revision.rs::tests::belief_types_round_trip_with_golden_vector` | L1 |
-| `MEDULLA-DECISION-ENGINE-R700.1` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/belief_revision_tests.rs::belief_pass_proposes_and_never_retracts` | L3 |
+| `MEDULLA-DECISION-ENGINE-R700.1` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/belief_revision_tests.rs::belief_pass_proposes_and_never_retracts` | L3 |
 | `MEDULLA-DECISION-ENGINE-R700.2` | `crates/medulla-epistemic/src/belief_revision.rs::tests::pass_cost_is_linear_in_changed_claims` | L2 |
-| `MEDULLA-DECISION-ENGINE-R700.2` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/belief_revision_tests.rs::belief_pass_proposes_and_never_retracts` | L3 |
-| `MEDULLA-DECISION-ENGINE-R700.3` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/belief_revision_tests.rs::belief_pass_reaches_the_handler` | L3 |
+| `MEDULLA-DECISION-ENGINE-R700.2` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/belief_revision_tests.rs::belief_pass_proposes_and_never_retracts` | L3 |
+| `MEDULLA-DECISION-ENGINE-R700.3` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/belief_revision_tests.rs::belief_pass_reaches_the_handler` | L3 |
 | `MEDULLA-DECISION-ENGINE-R700.3` | `tests/decide/test_belief_revision_served.py::test_pass_served` | L4 |
-| `MEDULLA-DECISION-ENGINE-R700.4` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/belief_revision_tests.rs::belief_refusals_leave_state_unchanged` | L3 |
-| `MEDULLA-DECISION-ENGINE-R700.5` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/belief_revision_tests.rs::stored_revision_replays_to_the_same_posterior` | L3 |
-| `MEDULLA-DECISION-ENGINE-R700.6` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/belief_revision_tests.rs::belief_pass_proposes_and_never_retracts` | L3 |
+| `MEDULLA-DECISION-ENGINE-R700.4` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/belief_revision_tests.rs::belief_refusals_leave_state_unchanged` | L3 |
+| `MEDULLA-DECISION-ENGINE-R700.5` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/belief_revision_tests.rs::stored_revision_replays_to_the_same_posterior` | L3 |
+| `MEDULLA-DECISION-ENGINE-R700.6` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/belief_revision_tests.rs::belief_pass_proposes_and_never_retracts` | L3 |
 | `MEDULLA-DECISION-ENGINE-R700.6` | `tests/decide/test_belief_revision_served.py::test_pass_served` | L4 |
 | `MEDULLA-DECISION-ENGINE-R701` | `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/failure_patterns_tests.rs::failures_cluster_and_gap_is_idempotent` (planned) | L3 |
 | `MEDULLA-DECISION-ENGINE-R701.1` | `crates/medulla-decision-statistical-types/src/failure_patterns.rs::tests::failure_types_round_trip_with_golden_vector` | L1 |
@@ -2044,23 +2044,23 @@ Every row below has a planned test at its exact post-split path; the row text na
 | `MEDULLA-DECISION-ENGINE-R039.3` | `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/route_tests.rs::legal_preference_wins_and_illegal_is_recorded` |
 | `MEDULLA-DECISION-ENGINE-R805.8` | `tests/program_champion_pointer_served.rs::job_publishes_a_revision_without_moving_the_champion` |
 | `MEDULLA-DECISION-ENGINE-R805.9` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/promotion_tests.rs::every_receipt_kind_resolves_to_held_out_evidence` |
-| `MEDULLA-DECISION-ENGINE-R134.111.1` | `crates/medulla-decision-program-types/src/decision/task_plan/tests.rs::task_plan_round_trips`; `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_task_plan` |
-| `MEDULLA-DECISION-ENGINE-R134.111.2` | `crates/medulla-decision-program-types/src/decision/task_plan/tests.rs::plan_respects_dependencies`; `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_task_plan` |
-| `MEDULLA-DECISION-ENGINE-R134.111.3` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_task_plan`; `tests/decide/test_task_plan_served.py::test_explicit_plan_end_to_end` |
-| `MEDULLA-DECISION-ENGINE-R134.111.4` | `crates/medulla-decision-program-types/src/decision/task_plan/tests.rs::invalid_graphs_refuse`; `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::invalid_task_requests_refuse` |
-| `MEDULLA-DECISION-ENGINE-R134.111.5` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::task_plan_cannot_use_score_replay`; `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_task_plan` |
-| `MEDULLA-DECISION-ENGINE-R134.111.6` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::maximum_bounded_plan_is_accepted` |
-| `MEDULLA-DECISION-ENGINE-R134.111.7` | `crates/medulla-decision-program-types/src/decision/task_plan/tests.rs::the_canonical_task_plan_feature_schema_is_valid_and_stable`; `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::canonical_task_plan_schema_publishes_once_and_routes` |
+| `MEDULLA-DECISION-ENGINE-R134.111.1` | `crates/medulla-decision-program-types/src/decision/task_plan/tests.rs::task_plan_round_trips`; `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_task_plan` |
+| `MEDULLA-DECISION-ENGINE-R134.111.2` | `crates/medulla-decision-program-types/src/decision/task_plan/tests.rs::plan_respects_dependencies`; `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_task_plan` |
+| `MEDULLA-DECISION-ENGINE-R134.111.3` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_task_plan`; `tests/decide/test_task_plan_served.py::test_explicit_plan_end_to_end` |
+| `MEDULLA-DECISION-ENGINE-R134.111.4` | `crates/medulla-decision-program-types/src/decision/task_plan/tests.rs::invalid_graphs_refuse`; `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::invalid_task_requests_refuse` |
+| `MEDULLA-DECISION-ENGINE-R134.111.5` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::task_plan_cannot_use_score_replay`; `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_task_plan` |
+| `MEDULLA-DECISION-ENGINE-R134.111.6` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::maximum_bounded_plan_is_accepted` |
+| `MEDULLA-DECISION-ENGINE-R134.111.7` | `crates/medulla-decision-program-types/src/decision/task_plan/tests.rs::the_canonical_task_plan_feature_schema_is_valid_and_stable`; `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::canonical_task_plan_schema_publishes_once_and_routes` |
 | `MEDULLA-DECISION-ENGINE-R158.7` | `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/run_adjustment_tests.rs::windows_drive_model_and_width_and_refuse_mid_run_widening` |
-| `MEDULLA-DECISION-ENGINE-R179.7` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/harness_contrast_tests.rs::contrast_reads_the_pinned_harness_evolution_knobs` |
-| `MEDULLA-DECISION-ENGINE-R803.7` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/harness_contrast_tests.rs::contrast_is_measured_from_stored_traces` |
-| `MEDULLA-DECISION-ENGINE-R803.7` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/harness_contrast_tests.rs::contrast_never_reads_another_tenants_runs` |
+| `MEDULLA-DECISION-ENGINE-R179.7` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/harness_contrast_tests.rs::contrast_reads_the_pinned_harness_evolution_knobs` |
+| `MEDULLA-DECISION-ENGINE-R803.7` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/harness_contrast_tests.rs::contrast_is_measured_from_stored_traces` |
+| `MEDULLA-DECISION-ENGINE-R803.7` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/harness_contrast_tests.rs::contrast_never_reads_another_tenants_runs` |
 | `MEDULLA-DECISION-ENGINE-R803.8` | `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/harness_adoption_tests.rs::adoption_contrast_and_lesson_commit_together`; `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/harness_adoption_tests.rs::adopted_lesson_is_retrieved_through_the_served_read`; `tests/decide/test_harness_adoption_served.py::test_adoption_logged_and_lesson_retrieved` |
 | `MEDULLA-DECISION-ENGINE-R805.10` | `crates/medulla-decision-outcome-types/src/decision/promotion.rs::tests::added_subject_kinds_round_trip_with_pointer_keys`; `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/promotion_tests.rs::promote_then_roll_back_every_subject_kind` |
 | `MEDULLA-DECISION-ENGINE-R805.11` | `crates/medulla-decision-stats/src/decision/promotion.rs::tests::gate_rules_per_added_kind`; `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/promotion_tests.rs::promote_then_roll_back_every_subject_kind` |
 | `MEDULLA-DECISION-ENGINE-R805.12` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/promotion_tests.rs::harness_definitions_promote_and_roll_back` |
 | `MEDULLA-DECISION-ENGINE-R805.13` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/promotion_tests.rs::pointer_read_returns_champion_and_refuses_unknown_key` |
-| `MEDULLA-DECISION-ENGINE-R815` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/assemble_tests.rs::model_media_capability_and_unknown_code` |
+| `MEDULLA-DECISION-ENGINE-R815` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/assemble_tests.rs::model_media_capability_and_unknown_code` |
 | `MEDULLA-DECISION-ENGINE-R816` | `tests/observation_state_served.rs::state_is_run_bound` (served); `crates/medulla-h-graph-gateway/src/graph_ops/observation_state_tests.rs::records_are_keyed_by_tenant_and_expire` |
 | `MEDULLA-DECISION-ENGINE-R817` | `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/revision_proposal_tests.rs::list_is_tenant_scoped_and_paged` |
 | `MEDULLA-DECISION-ENGINE-R817` | `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/revision_proposal_tests.rs::malformed_cursor_refuses_by_name` |
@@ -2094,7 +2094,7 @@ Every row below has a planned test at its exact post-split path; the row text na
 | `MEDULLA-DECISION-ENGINE-R813.4` | `tests/program_score_source_served.rs::score_refusals` |
 | `MEDULLA-DECISION-ENGINE-R813.5` | `tests/program_scores_to_program_served.rs::example_names_score_grader_author_and_run` |
 | `MEDULLA-DECISION-ENGINE-R813.6` | `tests/program_scores_to_program_served.rs::served_scores_to_program_journey` |
-| `MEDULLA-DECISION-ENGINE-R036.107` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/assemble_tests.rs::allowlist_removes_tools_and_admission_still_runs` |
+| `MEDULLA-DECISION-ENGINE-R036.107` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/assemble_tests.rs::allowlist_removes_tools_and_admission_still_runs` |
 | `MEDULLA-DECISION-ENGINE-R804` | `tests/program_optimize_job_served.rs::judge_only_test_split_refuses` |
 | `MEDULLA-DECISION-ENGINE-R805.2` | `crates/medulla-decision-stats/src/decision/promotion.rs::tests::regression_triggers_rollback` |
 | `MEDULLA-DECISION-ENGINE-R805.3` | `crates/medulla-h-decide-base/src/decide/stat_promotion.rs::qualified_champion` |
@@ -2114,7 +2114,7 @@ Every row below has a planned test at its exact post-split path; the row text na
 | `MEDULLA-DECISION-ENGINE-R651.11` | `crates/medulla-h-graph/src/graph_ops/participant_memory_tests.rs::turn_append_enqueues_one_ordered_job_per_key` |
 | `MEDULLA-DECISION-ENGINE-R651.12` | `crates/medulla-h-graph/src/graph_ops/participant_memory_tests.rs::derive_job_writes_claims_with_turn_evidence` |
 | `MEDULLA-DECISION-ENGINE-R651.12` | `tests/memory/test_participant_memory_served.py::test_turns_become_perspective_claims` |
-| `MEDULLA-DECISION-ENGINE-R700.7` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/belief_revision_tests.rs::contradiction_is_tracked_and_status_is_ordered` |
+| `MEDULLA-DECISION-ENGINE-R700.7` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/belief_revision_tests.rs::contradiction_is_tracked_and_status_is_ordered` |
 | `MEDULLA-DECISION-ENGINE-R134.111.11` | `tests/test_task_plan_receipt_validation.py::test_receipt_refuses_a_different_call` |
 | `MEDULLA-DECISION-ENGINE-R134.111.13` | `tests/decide/test_task_plan_served.py::test_tool_step_bindings_end_to_end` |
 | `MEDULLA-DECISION-ENGINE-R179.8` | `crates/medulla-decision-types-decision-fixtures/src/decision/knob_families/participant.rs::tests::knob_defaults_are_inside_bounds` |
@@ -2138,7 +2138,7 @@ Every row below has a planned test at its exact post-split path; the row text na
 | `MEDULLA-DECISION-ENGINE-R829.4` | `crates/medulla-h-decide-base/src/decide/features/capability_text.rs::tests::the_catalog_rank_schema_reads_the_computed_keys_and_imputes_zero`; `tests/test_decision_client.py::test_catalog_rank_schemas_are_published_per_point_over_one_body` | L1 | planned |
 | `MEDULLA-DECISION-ENGINE-R134.111.14` | `crates/medulla-decision-program-types/src/decision/task_plan/tests.rs::control_steps_round_trip_and_refuse_two_kinds` |
 | `MEDULLA-DECISION-ENGINE-R134.111.15` | `crates/medulla-decision-program-types/src/decision/task_plan/tests.rs::control_checks_refuse_planted_faults` |
-| `MEDULLA-DECISION-ENGINE-R134.111.16` | `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::control_refusals_name_the_task` |
+| `MEDULLA-DECISION-ENGINE-R134.111.16` | `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::control_refusals_name_the_task` |
 | `MEDULLA-DECISION-ENGINE-R134.111.17` | `crates/medulla-decision-program-types/src/decision/task_plan/tests.rs::control_fields_change_the_digest` |
 | `MEDULLA-DECISION-ENGINE-R134.111.18` | `tests/decide/test_task_plan_served.py::test_control_steps_served` |
 | `MEDULLA-DECISION-ENGINE-R180` | `crates/medulla-h-decide-served-tests-part/src/decide/stat_tests/process_decision_tests.rs::decide_routes_table_and_branch` |
@@ -2284,12 +2284,12 @@ Hot-path proof for `MEDULLA-DECISION-ENGINE-R135.16`: `tests/decide/test_program
 
 - `MEDULLA-DECISION-ENGINE-R134.111.19`: `crates/medulla-decision-program-types/src/decision/task_plan/tests.rs::foreach_round_trips_and_digest_covers_it` (planned, L1): proves foreach step model and static checks. The owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R134.111.20`: `crates/medulla-decision-program-types/src/decision/task_plan/tests.rs::refuses_each_foreach_defect` (planned, L1): proves foreach refusals. The owning change adds it at this exact path.
-- `MEDULLA-DECISION-ENGINE-R134.111.21`: `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_task_plan_with_foreach` (planned, L3): proves foreach wiring and schema. The owning change adds it at this exact path.
+- `MEDULLA-DECISION-ENGINE-R134.111.21`: `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/task_plan_tests.rs::decide_routes_task_plan_with_foreach` (planned, L3): proves foreach wiring and schema. The owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R134.111.22`: `tests/decide/test_task_plan_served.py::test_foreach_step_end_to_end` (planned, L4): proves hot-path proof: foreach steps served. The owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R614.2.5`: `crates/medulla-enrich/tests/fit_topics.rs::centroids_floor_and_refusals_on_fixed_examples` (planned, L1): proves fit topic centroids from labelled examples. The owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R614.2.6`: `crates/medulla-server-graph/tests/semantic_enrichment_fit.rs::fit_writes_topics_and_classify_reads_floor` (planned, L3): proves wiring: fitted topics persist as topic nodes. The owning change adds it at this exact path.
 - `MEDULLA-DECISION-ENGINE-R614.2.7`: `tests/decide/test_semantic_enrichment_served.py::test_fit_topics_then_classify_journey` (planned, L4): proves hot-path proof: fit then classify through the served method. The owning change adds it at this exact path.
-- `MEDULLA-DECISION-ENGINE-R142.103`: `crates/medulla-h-decide-stat-tests/src/decide/stat_tests/certification_tests.rs::the_certification_read_answers_the_current_attestation_or_none` (planned, L3): proves wiring: the served read answers the latest attestation of the asked revision, and none for another revision, tenant or skill.
+- `MEDULLA-DECISION-ENGINE-R142.103`: `crates/medulla-h-decide-stat-tests-execution-answer-tests/src/decide/stat_tests/certification_tests.rs::the_certification_read_answers_the_current_attestation_or_none` (planned, L3): proves wiring: the served read answers the latest attestation of the asked revision, and none for another revision, tenant or skill.
 - `MEDULLA-DECISION-ENGINE-R166.7`: `crates/medulla-h-graph-gateway/src/graph_ops/workflow_registry_tests.rs::declared_skills_are_stored_and_read_back_and_a_bad_declaration_refuses` (planned, L1): proves model and refusals: skills are stored on the registration node and read back.
 - `MEDULLA-DECISION-ENGINE-R038.6`: `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/held_item_admission_tests.rs::the_engine_records_the_critique_the_admission_then_reads` (planned, L3): proves wiring: the gate names the checklist, the engine records the critique on the node and the gate then admits or rejects.
 - `MEDULLA-DECISION-ENGINE-R802.7`: `crates/medulla-decision-stats/src/decision/web_fetch_selection.rs::tests::the_decision_id_names_the_answer_content` (planned, L1): proves model: the decision id is content-addressed and replays.

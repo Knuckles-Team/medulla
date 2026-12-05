@@ -86,14 +86,14 @@ mod served {
         LearningRecorded, LearningWrite,
     };
     use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
-    use medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::graph_with;
+    use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::graph_with;
     use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
-    use medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::learn;
+    use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::learn;
     use medulla_h_decide_stat_tests::decide::stat_tests::*;
     use medulla_types::evidence_class::EvidenceClass;
     use {
-        medulla_h_decide_stat_tests::decide::stat_tests::kernel_family_support::decide_as_other_tenant,
-        medulla_h_decide_stat_tests::decide::stat_tests::kernel_family_support::kernel_request,
+        medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::kernel_family_support::decide_as_other_tenant,
+        medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::kernel_family_support::kernel_request,
     };
 
     const CATALOG: &str = "catalog-items";

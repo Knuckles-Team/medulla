@@ -3,7 +3,7 @@
 //! ranking on the decision record and reads it back through `DecisionLog`
 //! `Get`. Every refusal is a typed abstention.
 
-use super::log_tests::log_op;
+use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::log_tests::log_op;
 use super::*;
 use medulla_decision_outcome_types::decision::answer_ranking::ANSWER_RANKING_SCHEMA;
 use medulla_decision_statistical_types::decision::record::premise::PremiseClass;

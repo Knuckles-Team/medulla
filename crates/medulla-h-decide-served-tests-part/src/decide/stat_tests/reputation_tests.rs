@@ -6,13 +6,13 @@
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use serde_json::{json, Value};
 use {
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::clone_executed,
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::clone_record,
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::evaluate_by,
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::executed_template,
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::grant,
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::principal_of,
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::sql,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_executed,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_record,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::evaluate_by,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::executed_template,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::grant,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::principal_of,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::sql,
 };
 
 /// `n` executed `plan-hyde` records, `successes` of them independently judged good.

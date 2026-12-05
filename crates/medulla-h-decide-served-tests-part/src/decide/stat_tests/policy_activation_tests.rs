@@ -19,8 +19,8 @@ use {
     medulla_decision_policy_types::decision::held_out::RevisionSubject,
 };
 use {
-    medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::activate,
-    medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::pointer_state,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::activate,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::pointer_state,
 };
 use {
     medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::commit,

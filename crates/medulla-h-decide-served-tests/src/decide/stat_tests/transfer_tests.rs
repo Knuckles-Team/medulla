@@ -12,9 +12,9 @@ use {
     medulla_decision_policy_types::decision::transfer::TransferRequest,
 };
 use {
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::clone_executed,
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::clone_record,
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::executed_template,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_executed,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_record,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::executed_template,
 };
 
 fn skill() -> String {

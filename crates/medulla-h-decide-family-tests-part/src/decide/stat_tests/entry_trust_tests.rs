@@ -19,9 +19,9 @@ use {
     medulla_decision_types::decision::record::AbstainReason,
 };
 use {
-    medulla_h_decide_stat_tests::decide::stat_tests::consumer_tests::declared,
-    medulla_h_decide_stat_tests::decide::stat_tests::consumer_tests::declared_request,
-    medulla_h_decide_stat_tests::decide::stat_tests::consumer_tests::score_schema,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::consumer_tests::declared,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::consumer_tests::declared_request,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::consumer_tests::score_schema,
 };
 
 const SOURCE: &str = "sha256:known-source";
@@ -365,7 +365,7 @@ async fn refused_entries_are_recorded_and_replay() {
         )
         .unwrap();
         assert!(matches!(
-            medulla_h_decide_stat_tests::decide::stat_tests::log_tests::verify_log(&h, &id)
+            medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::log_tests::verify_log(&h, &id)
                 .await
                 .unwrap(),
             medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogVerification::Verified { .. }

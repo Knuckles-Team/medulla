@@ -1003,3 +1003,34 @@ def test_medulla_h_decide_learning_stat_adapter_split_is_within_budget() -> None
     assert "medulla-h-decide-learning-stat-adapter" in origin_manifest["dependencies"]
     assert "medulla-h-decide-learning-stat-adapter/decide" in origin_manifest["features"]["decide"]
     assert "medulla-h-decide-learning-stat-adapter/epistemic" in origin_manifest["features"]["epistemic"]
+
+
+def test_medulla_h_decide_stat_tests_execution_answer_tests_split_is_within_budget() -> None:
+    """The medulla-h-decide-stat-tests split: moved partition in medulla-h-decide-stat-tests-execution-answer-tests (11037 lines incl. its lib.rs, within the 15,000-line budget); origin keeps 11475 lines, honestly recorded and not asserted. Hard cutover, no re-exports."""
+    new = REPO / "crates" / "medulla-h-decide-stat-tests-execution-answer-tests"
+    origin = REPO / "crates" / "medulla-h-decide-stat-tests"
+    new_lines = _rust_lines("medulla-h-decide-stat-tests-execution-answer-tests")
+    assert 0 < new_lines <= 15_000, f"medulla-h-decide-stat-tests-execution-answer-tests holds 11037 lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'name = "medulla-h-decide-stat-tests-execution-answer-tests"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-h-decide-stat-tests" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_h_decide_stat_tests::" not in source.read_text(), source
+    assert (origin / "src" / "decide.rs").exists(), "decide"
+    assert (new / "src" / "decide.rs").exists(), "decide"
+    assert (new / "src" / "lib.rs").exists()
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    new_lib = (new / "src" / "lib.rs").read_text()
+    assert "mod decide;" in origin_lib, "decide"
+    assert "mod decide;" in new_lib, "decide"
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-h-decide-stat-tests-execution-answer-tests" in origin_manifest["dependencies"]
+    assert "medulla-h-decide-stat-tests-execution-answer-tests/ann" in origin_manifest["features"]["ann"]
+    assert "medulla-h-decide-stat-tests-execution-answer-tests/blob" in origin_manifest["features"]["blob"]
+    assert "medulla-h-decide-stat-tests-execution-answer-tests/decide" in origin_manifest["features"]["decide"]
+    assert "medulla-h-decide-stat-tests-execution-answer-tests/epistemic" in origin_manifest["features"]["epistemic"]
+    assert "medulla-h-decide-stat-tests-execution-answer-tests/query" in origin_manifest["features"]["query"]
+    assert "medulla-h-decide-stat-tests-execution-answer-tests/redb" in origin_manifest["features"]["redb"]
+    assert "medulla-h-decide-stat-tests-execution-answer-tests/statechart" in origin_manifest["features"]["statechart"]
+    assert "medulla-h-decide-stat-tests-execution-answer-tests/test-support" in origin_manifest["features"]["test-support"]

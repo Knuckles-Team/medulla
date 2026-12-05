@@ -4,19 +4,19 @@
 //! widens.
 
 use medulla_decision_types_decision_fixtures::decision::statistical::log::NamedEvaluator;
-use medulla_h_decide_stat_tests::decide::stat_tests::consumer_tests::declared_abstention;
+use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::consumer_tests::declared_abstention;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use serde_json::json;
 use {
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::clone_record,
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::executed_template,
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::grant,
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::principal_of,
-    medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::sql,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::clone_record,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::executed_template,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::grant,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::principal_of,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::sql,
 };
 use {
-    medulla_h_decide_stat_tests::decide::stat_tests::scorer_tests::evaluated,
-    medulla_h_decide_stat_tests::decide::stat_tests::scorer_tests::scorer_fit,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::scorer_tests::evaluated,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::scorer_tests::scorer_fit,
 };
 
 const ROLE: &str = "decide-evaluator";

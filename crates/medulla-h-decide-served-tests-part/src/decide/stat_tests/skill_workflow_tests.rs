@@ -6,8 +6,8 @@
 use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
 use medulla_decision_types::decision::statistical::TypedValue;
-use medulla_h_decide_stat_tests::decide::stat_tests::kernel_family_support::kernel_request;
-use medulla_h_decide_stat_tests::decide::stat_tests::log_tests::log_op;
+use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::kernel_family_support::kernel_request;
+use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::log_tests::log_op;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_types_contract::contract::Digest256;
 use {

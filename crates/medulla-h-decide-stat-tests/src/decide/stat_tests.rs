@@ -18,11 +18,6 @@ pub use medulla_decision_program_types::decision::statistical::body::encode_body
 pub use medulla_decision_types::decision::statistical::FeatureMatrixRef;
 pub use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
 pub use medulla_decision_types::{
-    decision::jobs::DatasetSource, decision::jobs::DecisionJobOutcome,
-    decision::jobs::DecisionJobOutput, decision::jobs::EvalCandidate, decision::jobs::LabelRegime,
-    decision::jobs::OpeEstimatorKind, decision::jobs::OptimiserSpec, decision::jobs::RecordWindow,
-};
-pub use medulla_decision_types::{
     decision::statistical::log::DecisionLogCommitted, decision::statistical::log::DecisionLogEntry,
     decision::statistical::log::DecisionLogOp,
     decision::statistical::log::DecisionOutcomeEvaluation, decision::statistical::log::EntryInputs,
@@ -32,60 +27,18 @@ pub use medulla_decision_types::{
 };
 pub use medulla_types_contract::contract::BoundedVec;
 pub use medulla_types::evidence_class::EvidenceClass;
-pub use {
-    medulla_decision_policy_types::decision::statistical::dataset::ItemLabel,
-    medulla_decision_policy_types::decision::statistical::dataset::LabelSource,
-    medulla_decision_policy_types::decision::statistical::dataset::LabelledDataset,
-    medulla_decision_policy_types::decision::statistical::dataset::LabelledItem,
-    medulla_decision_policy_types::decision::statistical::dataset::LABELLED_DATASET_SCHEMA_VERSION,
-};
-pub use {
-    medulla_decision_program_types::decision::statistical::features::FeatureKind,
-    medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,
-    medulla_decision_program_types::decision::statistical::features::FeatureSpec,
-    medulla_decision_program_types::decision::statistical::features::MissingValue,
-    medulla_decision_program_types::decision::statistical::features::FEATURE_SCHEMA_VERSION,
-};
-pub use {
-    medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind,
-    medulla_decision_types::decision::statistical::CandidateSource,
-    medulla_decision_types::decision::statistical::DecideRequest,
-    medulla_decision_types::decision::statistical::DecisionBatch,
-    medulla_decision_types::decision::statistical::QuestionSafety,
-    medulla_decision_types::decision::statistical::StatisticalOutcome,
-    medulla_decision_types::decision::statistical::StatisticalQuestion,
-    medulla_decision_types::decision::statistical::TypedParam,
-    medulla_decision_types::decision::statistical::TypedValue,
-};
-pub use {
-    medulla_decision_statistical_types::decision::ColdStart,
-    medulla_decision_statistical_types::decision::ExplorationBudget,
-    medulla_decision_statistical_types::decision::QuantScaleTag,
-    medulla_decision_statistical_types::decision::QuantisedValue,
-    medulla_decision_statistical_types::decision::UnitRationalWire,
-    medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalOp,
-    medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalRequest,
-    medulla_decision_types_decision_fixtures::decision::jobs::DecisionFitOp,
-    medulla_decision_types_decision_fixtures::decision::jobs::DecisionFitRequest,
-    medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobRecord,
-    medulla_decision_types_decision_fixtures::decision::jobs::HeadKind,
-    medulla_decision_types::decision::request::LibraryCandidateScope,
-};
 
 pub use medulla_h_decide::decide::stat_test_support::*;
 pub use medulla_persistence_records::agent_component::test_component_draft;
 pub use medulla_persistence_records::agent_fixtures::mutation_context;
 pub use medulla_server_api::authority_context::VerifiedRequestContext;
 pub use medulla_server_api::state::ServerState;
-
 pub fn verified() -> VerifiedRequestContext {
     VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT)
 }
-
 pub fn rational(n: u64, d: u64) -> UnitRationalWire {
     UnitRationalWire::new(n, d).unwrap()
 }
-
 pub fn ordinary_exploration_policy() -> medulla_decision_statistical_types::decision::DecisionPolicy
 {
     let mut policy = medulla_decision_statistical_types::decision::DecisionPolicy::engine_default();
@@ -98,7 +51,6 @@ pub fn ordinary_exploration_policy() -> medulla_decision_statistical_types::deci
     };
     policy
 }
-
 pub fn fit_optimiser() -> OptimiserSpec {
     OptimiserSpec {
         max_iterations: 60,
@@ -109,7 +61,6 @@ pub fn fit_optimiser() -> OptimiserSpec {
         seed: 0,
     }
 }
-
 pub fn number_feature(key: &str) -> FeatureSpec {
     FeatureSpec {
         name: key.to_string(),
@@ -119,14 +70,12 @@ pub fn number_feature(key: &str) -> FeatureSpec {
         missing: MissingValue::Abstain,
     }
 }
-
 pub async fn decide(h: &Harness, request: DecideRequest) -> Result<DecisionBatch, String> {
     decode(
         medulla_h_decide::decide::statistical::handle_decide(&h.state, 1, &verified(), request)
             .await,
     )
 }
-
 pub async fn decide_and_assert_abstains(
     h: &Harness,
     schema_pin: &ComponentDependency,
@@ -149,7 +98,6 @@ pub async fn decide_and_assert_abstains(
     ));
     batch
 }
-
 pub async fn receipt_timeline_first_page(
     h: &Harness,
     req_id: u64,
@@ -171,9 +119,6 @@ pub async fn receipt_timeline_first_page(
     )
     .unwrap()
 }
-
-/// Gold items that are noisy copies of the live matrix, gold = the option the
-/// query matches best (row 0 after sorting by id).
 pub fn dataset(schema_digest: &str, ids: &[String], values: &[i64], n: usize) -> LabelledDataset {
     let items = (0..n)
         .map(|i| {
@@ -201,24 +146,18 @@ pub fn dataset(schema_digest: &str, ids: &[String], values: &[i64], n: usize) ->
         synthetic: true,
     }
 }
-
 pub fn window() -> RecordWindow {
     RecordWindow {
         from_ms: 0,
         to_ms: u64::MAX,
     }
 }
-
 pub fn succeeded(job: &DecisionJobRecord) -> &DecisionJobOutput {
     match &job.outcome {
         DecisionJobOutcome::Succeeded { output } => output.as_ref(),
         other => panic!("job did not succeed: {other:?}"),
     }
 }
-
-/// A caller can mark its inline labels Human and non-synthetic, but the
-/// server has no independent gold-set authority for those bytes. Even with
-/// disjoint fit/eval items, this path cannot publish a threshold claim.
 pub async fn inline_human_labels_cannot_publish_threshold(
     h: &Harness,
     schema_pin: &ComponentDependency,
@@ -353,18 +292,12 @@ pub async fn inline_human_labels_cannot_publish_threshold(
         .unwrap()
         .is_none());
 }
-
-/// What the route fixture publishes and reads back.
 pub struct RouteFixture {
     pub schema_pin: ComponentDependency,
     pub schema_digest: String,
     pub ids: Vec<String>,
     pub values: Vec<i64>,
 }
-
-/// Publish three tools and the route feature schema, then decide without a
-/// head under the default (deterministic-only) policy: that abstains, records
-/// the matrix exactly, and returns it for fixtures shaped like it.
 pub async fn route_fixture(h: &Harness) -> RouteFixture {
     h.publish_test_component(
         "tool-a-search",
@@ -418,9 +351,6 @@ pub async fn route_fixture(h: &Harness) -> RouteFixture {
         values: values.as_slice().to_vec(),
     }
 }
-
-// spec: MEDULLA-DECISION-ENGINE-R122
-#[tokio::test]
 pub async fn fit_evaluate_publish_and_decide_end_to_end() {
     let h = Harness::new().await;
     let RouteFixture {
@@ -733,9 +663,6 @@ pub async fn fit_evaluate_publish_and_decide_end_to_end() {
     log_tests::mixed_origin_aggregates_exclude_synthetic(&h, &schema_pin, record).await;
     delegation_tests::window_matrix_admits_or_refuses(&h, record).await;
 }
-
-// spec: MEDULLA-DECISION-ENGINE-R020
-#[tokio::test]
 pub async fn exploration_on_a_security_question_is_refused_by_the_served_path() {
     let h = Harness::new().await;
     h.publish_test_component(
@@ -789,8 +716,6 @@ pub async fn exploration_on_a_security_question_is_refused_by_the_served_path() 
         exploration.seed_commitment.starts_with("sha256:") && exploration.revealed_seed.is_none()
     );
 }
-
-#[tokio::test]
 pub async fn foreign_tenants_and_graph_candidates_are_refused() {
     let h = Harness::new().await;
     let schema_pin = h
@@ -839,14 +764,6 @@ pub async fn foreign_tenants_and_graph_candidates_are_refused() {
         .unwrap_err()
         .starts_with("COMPONENT_PIN_MISMATCH"));
 }
-
-/// The executor's visibility step runs before the candidate source is even
-/// read: a request naming another tenant is refused `ACCESS_DENIED` whether
-/// its `CandidateSource` is the agent library or an RLS-filtered graph plan --
-/// a foreign tenant never reaches the graph ACL that would otherwise refuse
-/// the plan itself.
-// spec: MEDULLA-DECISION-ENGINE-R057
-#[tokio::test]
 pub async fn graph_sourced_candidates_from_a_foreign_tenant_are_refused() {
     let h = Harness::new().await;
     let schema_pin = h
@@ -876,12 +793,6 @@ pub async fn graph_sourced_candidates_from_a_foreign_tenant_are_refused() {
          plan is ever read: {error}"
     );
 }
-
-/// EH-059: graph candidates are the rows a SELECT-only plan returns over the
-/// caller's RLS-filtered snapshot; a ranking stage is refused and an
-/// unregistered caller is refused by the graph ACL before any row is read.
-#[cfg(feature = "query")]
-#[tokio::test]
 pub async fn graph_candidates_are_read_through_acl_rls_and_a_select_only_plan() {
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     {
@@ -979,16 +890,6 @@ pub async fn graph_candidates_are_read_through_acl_rls_and_a_select_only_plan() 
     );
     assert!(denied.unwrap_err().starts_with("ACCESS_DENIED"));
 }
-
-/// EH-059/EH-060: a graph-sourced record is logged under `RecordVisibility::
-/// Principal` -- the same per-principal visibility a caller-`Declared` record
-/// gets, never the whole-tenant visibility an `AgentLibrary` record gets.
-/// Committing it from the graph candidates above, the committing principal's
-/// own `DecisionLog.get` sees it; a different reader in the SAME tenant does
-/// not -- proving the row's RLS-routed read is finer than tenant scope.
-#[cfg(feature = "query")]
-// spec: MEDULLA-DECISION-ENGINE-R058
-#[tokio::test]
 pub async fn graph_sourced_records_are_principal_scoped_not_tenant_scoped_on_log_read() {
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let record = graph_log_record(&h).await;
@@ -1027,8 +928,6 @@ pub async fn graph_sourced_records_are_principal_scoped_not_tenant_scoped_on_log
         retention_retires(&h, &record).await;
     }
 }
-
-#[cfg(feature = "query")]
 pub async fn graph_log_record(h: &Harness) -> StatisticalDecisionRecord {
     {
         let mut guard = h.state.write().await;
@@ -1079,45 +978,85 @@ pub async fn graph_log_record(h: &Harness) -> StatisticalDecisionRecord {
     batch.records.as_slice()[0].clone()
 }
 
+
+
+
+
+
+
+
+
+/// Gold items that are noisy copies of the live matrix, gold = the option the
+/// query matches best (row 0 after sorting by id).
+
+
+
+/// A caller can mark its inline labels Human and non-synthetic, but the
+/// server has no independent gold-set authority for those bytes. Even with
+/// disjoint fit/eval items, this path cannot publish a threshold claim.
+
+/// What the route fixture publishes and reads back.
+
+/// Publish three tools and the route feature schema, then decide without a
+/// head under the default (deterministic-only) policy: that abstains, records
+/// the matrix exactly, and returns it for fixtures shaped like it.
+
+// spec: MEDULLA-DECISION-ENGINE-R122
+#[tokio::test]
+
+// spec: MEDULLA-DECISION-ENGINE-R020
+#[tokio::test]
+
+#[tokio::test]
+
+/// The executor's visibility step runs before the candidate source is even
+/// read: a request naming another tenant is refused `ACCESS_DENIED` whether
+/// its `CandidateSource` is the agent library or an RLS-filtered graph plan --
+/// a foreign tenant never reaches the graph ACL that would otherwise refuse
+/// the plan itself.
+// spec: MEDULLA-DECISION-ENGINE-R057
+#[tokio::test]
+
+/// EH-059: graph candidates are the rows a SELECT-only plan returns over the
+/// caller's RLS-filtered snapshot; a ranking stage is refused and an
+/// unregistered caller is refused by the graph ACL before any row is read.
+#[cfg(feature = "query")]
+#[tokio::test]
+
+/// EH-059/EH-060: a graph-sourced record is logged under `RecordVisibility::
+/// Principal` -- the same per-principal visibility a caller-`Declared` record
+/// gets, never the whole-tenant visibility an `AgentLibrary` record gets.
+/// Committing it from the graph candidates above, the committing principal's
+/// own `DecisionLog.get` sees it; a different reader in the SAME tenant does
+/// not -- proving the row's RLS-routed read is finer than tenant scope.
+#[cfg(feature = "query")]
+// spec: MEDULLA-DECISION-ENGINE-R058
+#[tokio::test]
+
+#[cfg(feature = "query")]
+
 // MEDULLA-DECISION-ENGINE-R815: the model media capability on the assembly answer.
 #[cfg(feature = "redb")]
 #[cfg(test)]
 mod assemble_size_tests;
-#[cfg(feature = "redb")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod assemble_tests;
 // MEDULLA-ORCH-VOCAB-R007: the orchestration vocabulary consumed by assembly.
 #[cfg(feature = "redb")]
 #[cfg(test)]
 mod assemble_vocabulary_tests;
-
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod log_tests;
-
-#[cfg(test)]
-pub use log_tests::decision_log_round_trip;
-#[cfg(test)]
-pub use log_tests::fit_from_the_engine_log;
-pub use log_tests::log_op;
-#[cfg(all(feature = "blob", feature = "query"))]
-#[cfg(test)]
-pub use log_tests::retention_compacts_and_verifies;
-#[cfg(all(feature = "blob", feature = "query"))]
-#[cfg(test)]
-pub use log_tests::retention_retires;
+pub use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::log_tests::log_op;
 
 #[cfg(test)]
 mod classes_tests;
-
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod resolve_entity_tests;
 
 // MEDULLA-DECISION-ENGINE-R044.2.2: the served A2A routing family.
 #[cfg(test)]
 mod a2a_route_tests;
+#[allow(missing_docs)] // docs pending: reached across the crate split
 
 // MEDULLA-DECISION-ENGINE-R135.3: the served run-record commit and program lookup.
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod program_store_tests;
 // MEDULLA-DECISION-ENGINE-R134.14: branch outcome records and the fusion receipt, served.
 #[cfg(test)]
@@ -1130,25 +1069,10 @@ mod delegation_tests;
 // MEDULLA-DECISION-ENGINE-R134.106: the served answer ranking.
 #[cfg(test)]
 mod answer_ranking_tests;
-
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod consumer_tests;
-
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod harness_contrast_tests;
-
-// MEDULLA-PLACEMENT-R001.7: the served placement question.
-#[cfg(all(feature = "decide", feature = "redb"))]
-#[cfg(test)]
-mod placement_tests;
-
-#[cfg(feature = "query")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod retrieval_tests;
-
-#[cfg(feature = "query")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod learning_tests;
 
 // MEDULLA-DECISION-ENGINE-R822: the rerank calibration head.
 #[cfg(feature = "query")]
@@ -1158,32 +1082,26 @@ mod calibration_tests;
 // EH-523: the served per-component slate split.
 #[cfg(test)]
 mod attribution_tests;
-
-#[cfg(all(feature = "query", feature = "epistemic"))]
-#[cfg(test)]
-mod belief_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod scorer_tests;
 
 // MEDULLA-DECISION-ENGINE-R819, MEDULLA-DECISION-ENGINE-R820 and
 // MEDULLA-DECISION-ENGINE-R826: the serving, process and ingest families.
 #[cfg(feature = "redb")]
 #[cfg(test)]
 mod capacity_tests;
+#[allow(missing_docs)] // docs pending: reached across the crate split
 
 // MEDULLA-DECISION-ENGINE-R129.1: rule promotion attach point.
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod rule_promotion_tests;
-
 #[allow(missing_docs)] // docs pending: reached across the crate split
+
 pub mod rank_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod registry_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod task_plan_tests;
+#[allow(missing_docs)] // docs pending: reached across the crate split
 
 #[cfg(all(feature = "query", feature = "ann"))]
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod generation_cycle_tests;
 
 // MEDULLA-DECISION-ENGINE-R652: research claims, evidence and sealed artifacts.
@@ -1191,29 +1109,17 @@ pub mod generation_cycle_tests;
 #[cfg(test)]
 mod claims_tests;
 
-// MEDULLA-DECISION-ENGINE-R700: belief revision, retraction proposals and
-// tracked contradictions.
-#[cfg(feature = "statechart")]
-#[cfg(test)]
-mod belief_revision_tests;
-
 // MEDULLA-DECISION-ENGINE-R138.101: changeset review, served.
 #[cfg(test)]
 mod changeset_review_tests;
+#[allow(missing_docs)] // docs pending: reached across the crate split
 
 // MEDULLA-DECISION-ENGINE-R159.3: routing-path preference, served.
-#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod path_preference_tests;
 // MEDULLA-DECISION-ENGINE-R751 to R753: the pure-kernel families, served.
 #[cfg(test)]
 mod autonomy_tests;
-
-// MEDULLA-ORCH-VOCAB-R750.751: recruit, allocate, twin replay and the instance chart.
 #[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod kernel_family_support;
-// MEDULLA-DECISION-ENGINE-R142.101: the served local-skill certification.
-#[cfg(test)]
-mod certification_tests;
-
 #[allow(missing_docs)] // docs pending: reached across the crate split
+
 pub mod trajectory_join_tests;

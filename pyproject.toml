@@ -480,6 +480,7 @@ units = [
   "medulla-h-decide-served-tests",
   "medulla-h-decide-served-tests-part",
   "medulla-h-decide-stat-tests",
+  "medulla-h-decide-stat-tests-execution-answer-tests",
   "medulla-h-graph",
   "medulla-h-graph-gateway",
   "medulla-h-ingest",

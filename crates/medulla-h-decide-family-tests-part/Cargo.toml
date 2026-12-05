@@ -105,6 +105,7 @@ test-support = ["dep:tempfile", "redb", "medulla-isolation/test-support", "medul
 
 medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
 medulla-h-decide-learning-stat-adapter = { path = "../medulla-h-decide-learning-stat-adapter" }
+medulla-h-decide-stat-tests-execution-answer-tests = { path = "../medulla-h-decide-stat-tests-execution-answer-tests" }
 [dev-dependencies]
 medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 medulla-h-decide = { path = "../medulla-h-decide", features = ["decide", "security", "nl-query", "test-support"] }

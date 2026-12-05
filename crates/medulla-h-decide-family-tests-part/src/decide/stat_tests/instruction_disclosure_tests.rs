@@ -420,7 +420,7 @@ fn decide_event(
         0,
         // The verified principal's persistence id, as the served path seals it,
         // so `DecisionLog.commit` by "decider" accepts the record.
-        medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::principal_of("decider"),
+        medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::principal_of("decider"),
         Instant::now(),
     )
     .map(|batch| batch.records.as_slice()[0].clone())
@@ -454,7 +454,7 @@ fn event_of(record: &StatisticalDecisionRecord) -> DisclosureEvent {
 fn logged_rows(h: &Harness) -> usize {
     let reader = medulla_h_decide_base::decide::stat_log_reader::LogReader {
         tenant_id: TENANT.to_string(),
-        principal: medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::principal_of(
+        principal: medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::principal_of(
             "decider",
         ),
         roles: Vec::new(),

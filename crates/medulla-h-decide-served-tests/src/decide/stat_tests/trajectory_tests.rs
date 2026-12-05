@@ -4,7 +4,7 @@
 //! outcome records a decision reads.
 
 use medulla_decision_types_decision_fixtures::decision::statistical::log::{EntryInputs, RecordVisibility};
-use medulla_h_decide_stat_tests::decide::stat_tests::task_plan_tests::task_request;
+use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::task_plan_tests::task_request;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::decision_jobs::{encode_artifact, evaluation_key, record_key};
 use {
