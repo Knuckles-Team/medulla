@@ -10,6 +10,7 @@
 //! same record is an idempotent replay.
 
 use medulla_decision_types::decision::request::DecisionCommitRequest;
+#[cfg(feature = "decide")]
 use medulla_h_decide_base::decide::commit::retry;
 use medulla_h_decide_base::decide::SharedState;
 #[cfg(feature = "redb")]

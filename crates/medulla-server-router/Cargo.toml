@@ -23,11 +23,11 @@ medulla-catalog-types = { path = "../medulla-catalog-types" }
 medulla-compute-assemble = { path = "../medulla-compute-assemble" }
 medulla-core = { path = "../medulla-core" }
 medulla-h-admin = { path = "../medulla-h-admin" }
-medulla-h-admin-schema = { path = "../medulla-h-admin-schema" }
+medulla-h-admin-schema = { path = "../medulla-h-admin-schema", features = ["shacl"] }
 medulla-h-compute = { path = "../medulla-h-compute" }
-medulla-h-decide = { path = "../medulla-h-decide" }
-medulla-h-decide-base = { path = "../medulla-h-decide-base" }
-medulla-h-decide-learning = { path = "../medulla-h-decide-learning" }
+medulla-h-decide = { path = "../medulla-h-decide", features = ["decide"] }
+medulla-h-decide-base = { path = "../medulla-h-decide-base", features = ["decide"] }
+medulla-h-decide-learning = { path = "../medulla-h-decide-learning", features = ["decide"] }
 medulla-h-decide-runlog = { path = "../medulla-h-decide-runlog" }
 medulla-h-graph = { path = "../medulla-h-graph" }
 medulla-h-graph-gateway = { path = "../medulla-h-graph-gateway" }

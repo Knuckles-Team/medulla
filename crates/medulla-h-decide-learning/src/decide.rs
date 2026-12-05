@@ -28,8 +28,10 @@ pub mod stat_log_corrections;
 pub mod stat_memory_change;
 #[cfg(feature = "decide")]
 mod stat_penalty;
+#[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_promotion_hi;
+#[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_skill_eval;
 // MEDULLA-DECISION-ENGINE-R142.101: the served local-skill certification.
@@ -49,6 +51,7 @@ pub mod stat_rule_promotion;
 #[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_task_plan_hi;
+#[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_verdict_dataset;
 // EH-528: walk-forward replay evaluation (its validation kernels are finance's).
@@ -64,5 +67,6 @@ pub(super) mod stat_reputation_hi;
 #[cfg(all(feature = "decide", feature = "query"))]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod stat_view;
+#[cfg(feature = "decide")]
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod windows_read;

@@ -11,12 +11,15 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
-use medulla_agent_types::agent_component::{SkillSourceEditRequest, SkillSourcePatch};
+use medulla_agent_types::agent_component::SkillSourceEditRequest;
+#[cfg(feature = "blob")]
+use medulla_agent_types::agent_component::SkillSourcePatch;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_protocol_types::protocol::Response;
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 
+#[cfg(feature = "blob")]
 /// The pure part of the edit: patch `base`, then check the result is still a skill source.
 ///
 /// `MALFORMED_BODY` when the edited bytes no longer pass the restricted front-matter profile
@@ -113,7 +116,7 @@ pub async fn serve_skill_source_edit(
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "blob"))]
 mod tests {
     use super::*;
     use medulla_catalog_source_types::skill_edit::skill_digest;

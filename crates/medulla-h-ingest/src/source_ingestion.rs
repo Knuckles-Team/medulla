@@ -8,7 +8,6 @@
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 #[cfg(all(feature = "blob", feature = "redb"))]
 use medulla_server_blob::blob::BlobStateExt;
-#[cfg(all(feature = "redb", feature = "blob"))]
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 

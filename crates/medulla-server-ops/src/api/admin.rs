@@ -29,7 +29,13 @@ pub trait AdminApi: Send + Sync {
         plan: &medulla_server_mutation::mutation::MutationPlan,
         method: &medulla_protocol_types::protocol::Method,
         op: &medulla_catalog_types::graph_schema::GraphSchemaOp,
-    ) -> medulla_protocol_types::protocol::Response;
+    ) -> medulla_protocol_types::protocol::Response {
+        let _ = (state, tenant_id, plan, method, op);
+        medulla_protocol_types::protocol::Response::err(
+            ctx.req_id,
+            "UNAVAILABLE: GraphSchema is not compiled into the installed admin implementation",
+        )
+    }
 }
 
 /// Decide handler behaviour reachable from crates below `medulla-h-decide`.

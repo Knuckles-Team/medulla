@@ -349,7 +349,6 @@ impl<'a> StreamingRequest<'a> {
     /// `AwaitWatermark` (MEDULLA-DURABLE-KERNEL-R878): answer once the named resource's
     /// watermark reaches `at_least`, or when `deadline_ms` has passed on the engine clock.
     async fn await_watermark(&self, resource: String, at_least: u64, deadline_ms: u64) -> Response {
-        use medulla_catalog_source_types::probe_machine::ProbeState;
         use {
             medulla_catalog_source_types::await_watermark::WatermarkAwaited,
             medulla_catalog_source_types::await_watermark::WatermarkResource,
@@ -375,7 +374,17 @@ impl<'a> StreamingRequest<'a> {
                 })
                 .await
             }
+            // Without the federation build no source can be registered.
+            #[cfg(not(feature = "federation"))]
             WatermarkResource::Catalog(source) => {
+                return Response::err(
+                    self.req_id,
+                    format!("INVALID_ARGUMENT: no source '{source}' is registered"),
+                );
+            }
+            #[cfg(feature = "federation")]
+            WatermarkResource::Catalog(source) => {
+                use medulla_catalog_source_types::probe_machine::ProbeState;
                 use medulla_server_ops::api::query_txn::ForeignStateExt;
                 let catalog = self.state.read().await.foreign_sources();
                 if catalog.probe_state(self.carrier, &source).is_none() {

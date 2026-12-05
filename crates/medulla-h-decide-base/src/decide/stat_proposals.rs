@@ -12,7 +12,6 @@ use medulla_decision_outcome_types::decision::revision_list::{
     REVISION_PROPOSAL_PAGE_SCHEMA_VERSION,
 };
 #[cfg(feature = "redb")]
-#[cfg(feature = "decide")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
@@ -25,7 +24,6 @@ const MAX_REVISIONS: usize = 65_536;
 
 /// Page the verified tenant's revision rows. `graph` is the request graph whose run traces,
 /// as the caller may read them, are the evidence of a row that names a measurement.
-#[cfg(feature = "decide")]
 pub async fn handle_revision_proposal_list(
     state: &SharedState,
     req_id: u64,
@@ -48,18 +46,6 @@ pub async fn handle_revision_proposal_list(
         ),
         Err(error) => Response::err(req_id, error),
     }
-}
-
-/// A build without the Decide layer refuses by name.
-#[cfg(not(feature = "decide"))]
-pub async fn handle_revision_proposal_list(
-    _state: &SharedState,
-    req_id: u64,
-    _graph: &str,
-    _verified: &VerifiedRequestContext,
-    _request: RevisionProposalListRequest,
-) -> Response {
-    Response::err(req_id, "RevisionProposalList requires the `decide` feature")
 }
 
 /// A page of stored rows with their keys, before any run evidence is joined.
