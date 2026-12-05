@@ -150,9 +150,15 @@ mod tests {
     fn unbound_oq2_kinds_fail_closed_in_both_execution_paths() {
         use super::super::remote;
         for (spec, label) in sources() {
-            let naive_error = crate::federation::source_for(&spec).fetch().unwrap_err();
+            let naive_error = crate::federation::source_for(
+                &spec,
+                &crate::federation_ssrf::OutboundAllow::default(),
+            )
+            .fetch()
+            .unwrap_err();
             assert!(naive_error.contains(label), "{naive_error}");
-            let optimized = remote::resolve(&spec, None).unwrap();
+            let deny = crate::federation_ssrf::OutboundAllow::default();
+            let optimized = remote::resolve(&spec, None, &deny).unwrap();
             let caps = optimized.capabilities();
             assert_eq!(
                 caps,

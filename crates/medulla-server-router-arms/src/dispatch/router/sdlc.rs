@@ -1569,7 +1569,15 @@ async fn proposal_decide(
         {
             let opened = match repository_connection(state, &target, &stored.project).await {
                 Ok(connection) => {
-                    open_pull_request(&target, stored, &request.id, &connection, pull_request).await
+                    open_pull_request(
+                        state,
+                        &target,
+                        stored,
+                        &request.id,
+                        &connection,
+                        pull_request,
+                    )
+                    .await
                 }
                 Err(error) => Err(error),
             };
@@ -1635,6 +1643,7 @@ const PULL_REQUEST_RECORD_FAILED: &str = "PULL_REQUEST_RECORD_FAILED";
 /// Open the pull request of one approved proposal through the connector gateway. The call
 /// carries the proposal id as its idempotency key, so a repeated approval never opens two.
 async fn open_pull_request(
+    state: &Arc<RwLock<ServerState>>,
     target: &SdlcTarget<'_>,
     stored: &StoredProposal,
     proposal_id: &str,
@@ -1659,6 +1668,7 @@ async fn open_pull_request(
         arguments,
         target.verified.agent_id().to_owned(),
         proposal_id.to_owned(),
+        state.read().await.federation_allow.clone(),
     )
     .await;
     pull_request_outcome(reply)
@@ -1672,6 +1682,7 @@ async fn run_connector_tool(
     arguments: std::collections::BTreeMap<String, Value>,
     principal: String,
     idempotency_key: String,
+    allow: Vec<String>,
 ) -> Result<Value, (String, String)> {
     use {
         medulla_h_query_read::query::connector_tool::call_connector_tool,
@@ -1683,6 +1694,7 @@ async fn run_connector_tool(
         arguments,
         principal,
         idempotency_key,
+        allow,
     };
     match tokio::task::spawn_blocking(move || call_connector_tool(&call)).await {
         Ok(Ok(value)) => Ok(value),

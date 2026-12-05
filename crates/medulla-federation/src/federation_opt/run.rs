@@ -38,9 +38,10 @@ pub(crate) fn foreign_scan(
     join: bool,
     registry: Option<&ForeignSourceRegistry>,
     session: Option<&FederationSession>,
+    allow: &crate::federation_ssrf::OutboundAllow,
 ) -> Result<RowSet, String> {
     if let Some(raw) = super::enabled()
-        .then(|| super::raw::resolve_raw(source, registry))
+        .then(|| super::raw::resolve_raw(source, registry, allow))
         .flatten()
     {
         return with_session(session, |session| {
@@ -48,7 +49,7 @@ pub(crate) fn foreign_scan(
         });
     }
     if let Some(search) = super::enabled()
-        .then(|| super::remote::resolve_search(source, registry))
+        .then(|| super::remote::resolve_search(source, registry, allow))
         .flatten()
     {
         return with_session(session, |session| {
@@ -56,7 +57,7 @@ pub(crate) fn foreign_scan(
         });
     }
     if let Some(web) = super::enabled()
-        .then(|| super::web::resolve_web(source, registry))
+        .then(|| super::web::resolve_web(source, registry, allow))
         .flatten()
     {
         return with_session(session, |session| {
@@ -64,12 +65,12 @@ pub(crate) fn foreign_scan(
         });
     }
     let remote = super::enabled()
-        .then(|| super::remote::resolve(source, registry))
+        .then(|| super::remote::resolve(source, registry, allow))
         .flatten();
     let Some(remote) = remote else {
         return Ok(fuse_foreign(
             input,
-            super::foreign_source_rows(source, registry)?,
+            super::foreign_source_rows(source, registry, allow)?,
             join,
         ));
     };

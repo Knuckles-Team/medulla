@@ -53,14 +53,24 @@ pub type DiscoveryFuture<'a> =
 
 /// One source category's discovery: the lowercase hex SHA-256 of the source's canonical schema.
 pub trait SourceDiscoverer: Sync {
-    fn discover<'a>(&'a self, name: &'a str, spec: &'a ForeignSourceSpec) -> DiscoveryFuture<'a>;
+    fn discover<'a>(
+        &'a self,
+        name: &'a str,
+        spec: &'a ForeignSourceSpec,
+        allow: &'a medulla_federation::federation_ssrf::OutboundAllow,
+    ) -> DiscoveryFuture<'a>;
 }
 
 /// Discovery from the schema the registration declares. No network, no row read.
 struct DeclaredShape;
 
 impl SourceDiscoverer for DeclaredShape {
-    fn discover<'a>(&'a self, _name: &'a str, spec: &'a ForeignSourceSpec) -> DiscoveryFuture<'a> {
+    fn discover<'a>(
+        &'a self,
+        _name: &'a str,
+        spec: &'a ForeignSourceSpec,
+        _allow: &'a medulla_federation::federation_ssrf::OutboundAllow,
+    ) -> DiscoveryFuture<'a> {
         let hash = hash_lines(&declared_shape(spec));
         Box::pin(async move { Ok(hash) })
     }
@@ -70,8 +80,13 @@ impl SourceDiscoverer for DeclaredShape {
 struct LiveSqlCatalog;
 
 impl SourceDiscoverer for LiveSqlCatalog {
-    fn discover<'a>(&'a self, name: &'a str, spec: &'a ForeignSourceSpec) -> DiscoveryFuture<'a> {
-        Box::pin(async move { live_catalog_hash(name, spec).await })
+    fn discover<'a>(
+        &'a self,
+        name: &'a str,
+        spec: &'a ForeignSourceSpec,
+        allow: &'a medulla_federation::federation_ssrf::OutboundAllow,
+    ) -> DiscoveryFuture<'a> {
+        Box::pin(async move { live_catalog_hash(name, spec, allow).await })
     }
 }
 
@@ -79,15 +94,16 @@ impl SourceDiscoverer for LiveSqlCatalog {
 async fn live_catalog_hash(
     name: &str,
     spec: &ForeignSourceSpec,
+    allow: &medulla_federation::federation_ssrf::OutboundAllow,
 ) -> Result<String, DiscoveryRefusal> {
     let ForeignSourceSpec::Sql { dsn, .. } = spec else {
         return Ok(hash_lines(&declared_shape(spec)));
     };
     let pool = medulla_server_api::knob_config::knobs().foreign_mysql_pool_size as u32;
     let read = if is_postgres(dsn) {
-        medulla_plan::postgres_catalog::read_catalog(dsn, &[], pool).await
+        medulla_plan::postgres_catalog::read_catalog(dsn, &[], pool, allow).await
     } else {
-        medulla_plan::mysql_catalog::read_catalog(dsn, &[], pool)
+        medulla_plan::mysql_catalog::read_catalog(dsn, &[], pool, allow)
             .await
             .map(|read| read.graph)
     };
@@ -105,6 +121,7 @@ async fn live_catalog_hash(
 async fn live_catalog_hash(
     _name: &str,
     spec: &ForeignSourceSpec,
+    _allow: &medulla_federation::federation_ssrf::OutboundAllow,
 ) -> Result<String, DiscoveryRefusal> {
     Ok(hash_lines(&declared_shape(spec)))
 }
@@ -118,7 +135,12 @@ fn is_postgres(dsn: &str) -> bool {
 struct MetastoreDiscoverer;
 
 impl SourceDiscoverer for MetastoreDiscoverer {
-    fn discover<'a>(&'a self, name: &'a str, spec: &'a ForeignSourceSpec) -> DiscoveryFuture<'a> {
+    fn discover<'a>(
+        &'a self,
+        name: &'a str,
+        spec: &'a ForeignSourceSpec,
+        _allow: &'a medulla_federation::federation_ssrf::OutboundAllow,
+    ) -> DiscoveryFuture<'a> {
         Box::pin(async move {
             let unreachable = |_| DiscoveryRefusal {
                 code: ServerErrorCode::DiscoveryUnreachable,
@@ -213,9 +235,10 @@ pub async fn discover_source(
     name: &str,
     spec: &ForeignSourceSpec,
     prior: Option<&MetadataContract>,
+    allow: &medulla_federation::federation_ssrf::OutboundAllow,
 ) -> Result<MetadataContract, DiscoveryRefusal> {
     let category = category_of(spec);
-    let content_hash = discoverer_for(category).discover(name, spec).await?;
+    let content_hash = discoverer_for(category).discover(name, spec, allow).await?;
     let schema_version = match prior {
         None => 1,
         Some(prior) if prior.content_hash == content_hash => prior.schema_version,
@@ -546,12 +569,22 @@ mod tests {
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R038.2.1
     #[tokio::test]
     async fn contract_hash_is_sha256_hex_and_excludes_endpoints() {
-        let a = discover_source("docs", &http("one", &[("title", "t")]), None)
-            .await
-            .unwrap();
-        let b = discover_source("docs", &http("two", &[("title", "t")]), None)
-            .await
-            .unwrap();
+        let a = discover_source(
+            "docs",
+            &http("one", &[("title", "t")]),
+            None,
+            &Default::default(),
+        )
+        .await
+        .unwrap();
+        let b = discover_source(
+            "docs",
+            &http("two", &[("title", "t")]),
+            None,
+            &Default::default(),
+        )
+        .await
+        .unwrap();
         assert_eq!(a.content_hash.len(), 64);
         assert!(a
             .content_hash
@@ -565,16 +598,31 @@ mod tests {
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R038.2.1
     #[tokio::test]
     async fn schema_version_rises_only_when_the_hash_changes() {
-        let first = discover_source("docs", &http("x", &[("title", "t")]), None)
-            .await
-            .unwrap();
-        let same = discover_source("docs", &http("x", &[("title", "t")]), Some(&first))
-            .await
-            .unwrap();
+        let first = discover_source(
+            "docs",
+            &http("x", &[("title", "t")]),
+            None,
+            &Default::default(),
+        )
+        .await
+        .unwrap();
+        let same = discover_source(
+            "docs",
+            &http("x", &[("title", "t")]),
+            Some(&first),
+            &Default::default(),
+        )
+        .await
+        .unwrap();
         assert_eq!(same.schema_version, 1);
-        let changed = discover_source("docs", &http("x", &[("body", "b")]), Some(&same))
-            .await
-            .unwrap();
+        let changed = discover_source(
+            "docs",
+            &http("x", &[("body", "b")]),
+            Some(&same),
+            &Default::default(),
+        )
+        .await
+        .unwrap();
         assert_eq!(changed.schema_version, 2);
         assert_ne!(changed.content_hash, same.content_hash);
     }

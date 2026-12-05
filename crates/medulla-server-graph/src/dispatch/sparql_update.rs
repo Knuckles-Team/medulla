@@ -565,7 +565,8 @@ async fn build_sparql_update_plan(
     let graphs = resolve_sparql_update_graphs(coord, query, default_graph).await?;
     // A `LOAD` from a private address refuses through the shared outbound guard, with its own
     // code, before anything is planned (MEDULLA-FEDERATED-QUERY-R707.4).
-    medulla_server_blob::sparql_http::check_load_sources(query)
+    let allow = coord.state.read().await.federation_allow.clone();
+    medulla_server_blob::sparql_http::check_load_sources(query, &allow)
         .map_err(|error| Response::err(coord.req_id, error))?;
     let missing = check_sparql_update_graph_access(coord, &graphs).await?;
     if !missing.is_empty() && !coord.verified_context.allows_method("graph:admin", true) {
@@ -1784,7 +1785,9 @@ mod tests {
         match try_sparql_forward_commit(&second, &plan_b, saga_b).await {
             SparqlForwardOutcome::Settled(response) => {
                 // The wire carries the code in `error` and the versions in `error_detail`.
-                let error = response.refusal_text().expect("the second commit must refuse");
+                let error = response
+                    .refusal_text()
+                    .expect("the second commit must refuse");
                 assert!(error.starts_with("SPARQL_UPDATE_BASE_STALE"), "{error}");
                 assert!(error.contains(GRAPH), "{error}");
             }

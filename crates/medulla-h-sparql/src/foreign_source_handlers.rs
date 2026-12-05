@@ -226,11 +226,15 @@ pub async fn try_handle(
             // before anything is registered, so an unreachable source leaves no catalog entry.
             let node_id = contract_node_id(owner.owner_scope(), &name);
             let stored = stored_contract(target.core, &node_id);
+            let discovery_allow = medulla_federation::federation_ssrf::OutboundAllow::from_entries(
+                call.state.read().await.federation_allow.iter().cloned(),
+            );
             let contract =
                 match medulla_server_ops::api::query_txn::foreign_discovery::discover_source(
                     &name,
                     &source,
                     stored.as_ref(),
+                    &discovery_allow,
                 )
                 .await
                 {

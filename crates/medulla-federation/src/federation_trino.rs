@@ -32,7 +32,7 @@ pub fn register_trino(
     user: String,
     bearer: String,
 ) -> Result<(), String> {
-    let source = TrinoSource::new(spec, user, bearer)?;
+    let source = TrinoSource::new(spec, user, bearer, registry.allow().clone())?;
     source.probe(&HttpTransport)?;
     registry.register(name, Arc::new(source));
     Ok(())
@@ -48,10 +48,16 @@ struct TrinoSource {
     score_field: Option<String>,
     user: String,
     bearer: String,
+    allow: crate::federation_ssrf::OutboundAllow,
 }
 
 impl TrinoSource {
-    fn new(spec: &ForeignSourceSpec, user: String, bearer: String) -> Result<Self, String> {
+    fn new(
+        spec: &ForeignSourceSpec,
+        user: String,
+        bearer: String,
+        allow: crate::federation_ssrf::OutboundAllow,
+    ) -> Result<Self, String> {
         let ForeignSourceSpec::Trino {
             endpoint,
             catalog,
@@ -63,7 +69,7 @@ impl TrinoSource {
         else {
             return Err("federation: expected a Trino source".into());
         };
-        validate_endpoint(endpoint)?;
+        validate_endpoint(endpoint, &allow)?;
         for value in [&catalog[..], &schema[..], &id_field[..]] {
             if !is_valid_identifier(value) {
                 return Err("federation: invalid Trino identifier".into());
@@ -90,6 +96,7 @@ impl TrinoSource {
             score_field: score_field.clone(),
             user,
             bearer,
+            allow,
         })
     }
 
@@ -149,7 +156,10 @@ impl TrinoSource {
 }
 
 /// Exactly one origin; a URL path/query could change statement routing.
-fn validate_endpoint(endpoint: &str) -> Result<(), String> {
+fn validate_endpoint(
+    endpoint: &str,
+    allow: &crate::federation_ssrf::OutboundAllow,
+) -> Result<(), String> {
     let rest = endpoint
         .strip_prefix("https://")
         .ok_or_else(|| "federation: Trino bearer transport requires HTTPS".to_string())?;
@@ -159,7 +169,7 @@ fn validate_endpoint(endpoint: &str) -> Result<(), String> {
     {
         return Err("federation: invalid Trino endpoint".into());
     }
-    validate_http_json_target(endpoint)?;
+    validate_http_json_target(endpoint, allow)?;
     Ok(())
 }
 
@@ -283,7 +293,7 @@ impl Transport for HttpTransport {
         url: &str,
         statement: Option<&str>,
     ) -> Result<(Value, usize), String> {
-        let target = validate_http_json_target(url)?;
+        let target = validate_http_json_target(url, &source.allow)?;
         let builder = ureq::Agent::config_builder()
             .timeout_connect(Some(Duration::from_secs(10)))
             .timeout_recv_response(Some(Duration::from_secs(30)))
@@ -365,6 +375,7 @@ mod tests {
             score_field: None,
             user: "medulla-reader".into(),
             bearer: "private".into(),
+            allow: crate::federation_ssrf::OutboundAllow::default(),
         }
     }
     fn mock(pages: Vec<Value>) -> Mock {
@@ -423,9 +434,14 @@ mod tests {
             id_field: "id".into(),
             score_field: None,
         };
-        let err = TrinoSource::new(&spec, "medulla-reader".into(), "private".into())
-            .err()
-            .unwrap();
+        let err = TrinoSource::new(
+            &spec,
+            "medulla-reader".into(),
+            "private".into(),
+            crate::federation_ssrf::OutboundAllow::default(),
+        )
+        .err()
+        .unwrap();
         assert!(err.contains("requires HTTPS"));
         assert!(!err.contains("private"));
     }

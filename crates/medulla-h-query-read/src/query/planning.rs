@@ -901,7 +901,11 @@ impl ServedPlanLegs {
             let ttl_s = medulla_server_api::knob_config::knobs().federation_web_cache_ttl_s;
             let web_ttl_ms = |name: &str| {
                 let spec = foreign.registry().spec(name)?;
-                medulla_federation::federation_opt::web_entry_ttl_ms(spec, ttl_s)
+                medulla_federation::federation_opt::web_entry_ttl_ms(
+                    spec,
+                    ttl_s,
+                    foreign.registry().allow(),
+                )
             };
             // The declared caches are read from the graph's authority rows, once and only
             // when a named non-web source is read.

@@ -45,7 +45,15 @@ fn dsn(var: &str) -> String {
 
 async fn read(dsn: &str) -> MysqlCatalogRead {
     run_statements(dsn, FIXTURE).await.expect("fixture schema");
-    read_catalog(dsn, &[SCHEMA.to_string()], 4)
+    // The containerised server is the one destination this read may dial.
+    let authority = dsn
+        .rsplit_once('@')
+        .map_or(dsn, |(_, rest)| rest)
+        .split(['/', '?'])
+        .next()
+        .unwrap_or_default();
+    let allow = medulla_federation::federation_ssrf::OutboundAllow::from_entries([authority]);
+    read_catalog(dsn, &[SCHEMA.to_string()], 4, &allow)
         .await
         .expect("live catalog read")
 }

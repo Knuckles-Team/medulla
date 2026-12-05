@@ -32,21 +32,27 @@ const IO_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
 
 /// The gateway the environment names, if any.
-pub(crate) fn from_env() -> Option<Arc<dyn ConnectorRowSource>> {
+pub(crate) fn from_env(
+    allow: &crate::federation_ssrf::OutboundAllow,
+) -> Option<Arc<dyn ConnectorRowSource>> {
     let url = std::env::var(GATEWAY_URL_ENV)
         .ok()
         .filter(|u| !u.is_empty())?;
-    Some(Arc::new(HttpConnectorGateway { url }))
+    Some(Arc::new(HttpConnectorGateway {
+        url,
+        allow: allow.clone(),
+    }))
 }
 
 /// A connector port that posts each call to one gateway URL.
 pub(crate) struct HttpConnectorGateway {
     url: String,
+    allow: crate::federation_ssrf::OutboundAllow,
 }
 
 impl HttpConnectorGateway {
     fn post(&self, body: &Value) -> Result<Value, String> {
-        let target = crate::federation_ssrf::validate_http_json_target(&self.url)?;
+        let target = crate::federation_ssrf::validate_http_json_target(&self.url, &self.allow)?;
         let builder = ureq::Agent::config_builder().timeout_global(Some(IO_TIMEOUT));
         let agent = crate::federation_ssrf::pinned_agent(&target, builder);
         let response = agent

@@ -545,7 +545,14 @@ async fn try_handle_obda(
     let authority = read_authority
         .and_then(GraphReadAuthority::carrier)
         .expect("SparqlVirtual must carry verified tenant authority");
-    let persist_dir = match state.read().await.persist_dir.clone() {
+    let (persist_dir, federation_allow) = {
+        let current = state.read().await;
+        (
+            current.persist_dir.clone(),
+            current.federation_allow.clone(),
+        )
+    };
+    let persist_dir = match persist_dir {
         Some(dir) => std::path::PathBuf::from(dir),
         None => {
             return Some(Response::err(
@@ -564,6 +571,7 @@ async fn try_handle_obda(
             mapping.clone(),
             tables.clone(),
             external_sources.clone(),
+            federation_allow,
         )
         .await,
     )

@@ -123,6 +123,7 @@ pub fn explain_source(op: &medulla_query_types::wire::Op) -> Option<String> {
 pub fn foreign_source_rows(
     spec: &ForeignSourceSpec,
     registry: Option<&ForeignSourceRegistry>,
+    allow: &crate::federation_ssrf::OutboundAllow,
 ) -> Result<RowSet, String> {
     match spec {
         ForeignSourceSpec::Named { name } => {
@@ -135,7 +136,7 @@ pub fn foreign_source_rows(
             })?;
             registry.resolve(name)
         }
-        other => crate::federation::source_for(other).fetch(),
+        other => crate::federation::source_for(other, allow).fetch(),
     }
 }
 

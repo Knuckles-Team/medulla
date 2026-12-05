@@ -32,7 +32,14 @@ pub fn register_age(
     spec: &ForeignSourceSpec,
     dsn: String,
 ) -> Result<(), String> {
-    register_age_with_reader(registry, name, spec, dsn, Arc::new(fetch_sql_columns))
+    let allow = registry.allow().clone();
+    register_age_with_reader(
+        registry,
+        name,
+        spec,
+        dsn,
+        Arc::new(move |dsn: &str, sql: &str| fetch_sql_columns(dsn, sql, &allow)),
+    )
 }
 
 /// Test seam (test builds only): bind an AGE source through a caller-supplied
@@ -286,7 +293,12 @@ mod tests {
         .unwrap_err();
         assert!(err.contains("does not match"));
         assert!(registry.is_empty());
-        assert!(crate::federation::source_for(&spec()).fetch().is_err());
+        assert!(crate::federation::source_for(
+            &spec(),
+            &crate::federation_ssrf::OutboundAllow::default()
+        )
+        .fetch()
+        .is_err());
     }
 
     // spec: MEDULLA-DURABLE-KERNEL-R024.1

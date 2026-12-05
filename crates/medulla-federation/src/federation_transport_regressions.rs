@@ -95,7 +95,9 @@ fn migrated_http_json_rejects_oversized_content_length() {
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/data", server.local_addr().unwrap());
     let origin = format!("http://{}/", server.local_addr().unwrap());
-    let _allow = crate::test_guard::MockHttpAllowGuard::new(&origin);
+    let allow = crate::federation_ssrf::OutboundAllow::from_entries([origin
+        .trim_end_matches('/')
+        .to_string()]);
     let (finished, completion) = std::sync::mpsc::sync_channel(1);
     std::thread::spawn(move || {
         let (mut socket, _) = read_request(server);
@@ -113,7 +115,7 @@ fn migrated_http_json_rejects_oversized_content_length() {
             columns: Default::default(),
         },
     };
-    let result = crate::federation::source_for(&spec).fetch();
+    let result = crate::federation::source_for(&spec, &allow).fetch();
     completion
         .recv_timeout(std::time::Duration::from_secs(5))
         .expect("local HTTP peer must finish");

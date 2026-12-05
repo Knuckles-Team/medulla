@@ -22,7 +22,8 @@
 //!    at `json_path`, map each element to a row via `field_map`. Any REST API becomes
 //!    a joinable RowSet. Public destinations must use HTTPS. Internal destinations
 //!    are fail-closed unless their exact host/origin is opted in through
-//!    [`HTTP_JSON_FEDERATION_ALLOW_ENV`]; DNS is resolved once, vetted, and pinned for
+//!    [`HTTP_JSON_FEDERATION_ALLOW_ENV`], resolved where the engine is composed and carried
+//!    on the registry; DNS is resolved once, vetted, and pinned for
 //!    the request. It uses a PURE-RUST rustls HTTP client (`ureq`), never openssl —
 //!    and the whole `federation` feature is kept OUT of the Pi tier.
 //!
@@ -143,7 +144,10 @@ pub trait ForeignSource {
 /// Build the right [`ForeignSource`] for a wire [`ForeignSourceSpec`]. The executor
 /// calls this for an `Op::ForeignScan { source }` and runs `fetch()` on the blocking
 /// pool, exactly like the SQL/vector legs.
-pub fn source_for(spec: &ForeignSourceSpec) -> Box<dyn ForeignSource + '_> {
+pub fn source_for<'a>(
+    spec: &'a ForeignSourceSpec,
+    allow: &'a crate::federation_ssrf::OutboundAllow,
+) -> Box<dyn ForeignSource + 'a> {
     match spec {
         ForeignSourceSpec::RemoteEngine {
             endpoint,
@@ -170,6 +174,7 @@ pub fn source_for(spec: &ForeignSourceSpec) -> Box<dyn ForeignSource + '_> {
             url,
             json_path,
             field_map,
+            allow,
         }),
         ForeignSourceSpec::Sql {
             dsn,
@@ -177,7 +182,7 @@ pub fn source_for(spec: &ForeignSourceSpec) -> Box<dyn ForeignSource + '_> {
             id_field,
             score_field,
             ..
-        } => sql_source(dsn, query, id_field, score_field.as_deref()),
+        } => sql_source(dsn, query, id_field, score_field.as_deref(), allow),
         ForeignSourceSpec::SqliteFile {
             path,
             table,
@@ -202,6 +207,7 @@ pub fn source_for(spec: &ForeignSourceSpec) -> Box<dyn ForeignSource + '_> {
             id_column,
             prefer_flight_sql: *prefer_flight_sql,
             snapshot_id: *snapshot_id,
+            allow,
         }),
         ForeignSourceSpec::ClickHouse {
             host,
@@ -222,6 +228,7 @@ pub fn source_for(spec: &ForeignSourceSpec) -> Box<dyn ForeignSource + '_> {
             table,
             columns,
             id_column,
+            allow,
         }),
         ForeignSourceSpec::Trino { .. }
         | ForeignSourceSpec::Cypher { .. }
@@ -335,7 +342,7 @@ mod operation_bound_source_kinds {
     #[test]
     fn an_unbound_ungranted_source_of_any_new_kind_refuses_typed_not_panics() {
         for (spec, label) in specs_with_pushdown(true) {
-            let err = source_for(&spec)
+            let err = source_for(&spec, &crate::federation_ssrf::OutboundAllow::default())
                 .fetch()
                 .expect_err(&format!("{label} must refuse, not silently succeed"));
             assert!(
@@ -358,6 +365,7 @@ fn sql_source<'a>(
     query: &'a str,
     id_field: &'a str,
     score_field: Option<&'a str>,
+    allow: &'a crate::federation_ssrf::OutboundAllow,
 ) -> Box<dyn ForeignSource + 'a> {
     #[cfg(feature = "federation-sql")]
     {
@@ -366,11 +374,12 @@ fn sql_source<'a>(
             query,
             id_field,
             score_field,
+            allow,
         })
     }
     #[cfg(not(feature = "federation-sql"))]
     {
-        let _ = (dsn, query, id_field, score_field);
+        let _ = (dsn, query, id_field, score_field, allow);
         Box::new(SqlUnavailable)
     }
 }
@@ -790,6 +799,7 @@ pub struct HttpJsonSource<'a> {
     url: &'a str,
     json_path: &'a str,
     field_map: &'a HttpFieldMap,
+    allow: &'a crate::federation_ssrf::OutboundAllow,
 }
 
 impl ForeignSource for HttpJsonSource<'_> {
@@ -841,7 +851,7 @@ impl HttpJsonSource<'_> {
         // Resolve exactly once, vet every answer, then pin the resulting socket list in
         // ureq's per-call resolver via the shared federation gate. This closes the usual
         // validate-then-resolve DNS rebinding gap.
-        let target = validate_http_json_target(self.url)?;
+        let target = validate_http_json_target(self.url, self.allow)?;
         let builder = ureq::Agent::config_builder()
             .timeout_connect(Some(HTTP_JSON_CONNECT_TIMEOUT))
             .timeout_recv_response(Some(HTTP_JSON_IO_TIMEOUT))
@@ -1319,6 +1329,7 @@ pub struct SqlSource<'a> {
     query: &'a str,
     id_field: &'a str,
     score_field: Option<&'a str>,
+    allow: &'a crate::federation_ssrf::OutboundAllow,
 }
 
 #[cfg(feature = "federation-sql")]
@@ -1339,7 +1350,7 @@ impl ForeignSource for SqlSource<'_> {
         // inside a read-only transaction, and enforces the row/time bounds. Its
         // selected fields must be cast to text by the query; otherwise it errors
         // rather than fabricating a column value.
-        let rows = fetch_sql_columns(self.dsn, self.query)?;
+        let rows = fetch_sql_columns(self.dsn, self.query, self.allow)?;
         let mut projected = Vec::with_capacity(rows.len());
         for mut columns in rows {
             let id = columns.get(self.id_field).cloned().ok_or_else(|| {
@@ -1390,6 +1401,7 @@ impl ForeignSource for SqlSource<'_> {
             query: &statement,
             id_field: self.id_field,
             score_field: self.score_field,
+            allow: self.allow,
         };
         source.fetch_columns()
     }
@@ -1436,12 +1448,13 @@ impl PgSnapshot {
         id_field: &str,
         score_field: Option<&str>,
         bound: &crate::federation_opt::SnapshotBound,
+        allow: &crate::federation_ssrf::OutboundAllow,
     ) -> Result<(Self, String), String> {
         use std::sync::mpsc;
         if dsn.is_empty() || dsn.len() > MAX_FEDERATED_SQL_DSN_BYTES || dsn.contains('\0') {
             return Err("federation: invalid SQL connection configuration".to_string());
         }
-        crate::federation_ssrf::check_sql_dsn(dsn)?;
+        crate::federation_ssrf::check_sql_dsn(dsn, allow)?;
         // Bounded: one ready message; at most one queued job, so a further caller
         // waits for the worker to take the previous one (backpressure, not memory).
         let (ready_tx, ready_rx) = mpsc::sync_channel::<Result<String, String>>(1);
@@ -1452,11 +1465,12 @@ impl PgSnapshot {
             jobs: std::sync::Mutex::new(job_tx),
             reply_deadline,
         };
-        let (dsn, id_field, score_field, bound) = (
+        let (dsn, id_field, score_field, bound, allow) = (
             dsn.to_string(),
             id_field.to_string(),
             score_field.map(str::to_string),
             *bound,
+            allow.clone(),
         );
         std::thread::spawn(move || {
             let runtime = match tokio::runtime::Builder::new_current_thread()
@@ -1488,6 +1502,7 @@ impl PgSnapshot {
                                 query: &statement,
                                 id_field: &id_field,
                                 score_field: score_field.as_deref(),
+                                allow: &allow,
                             };
                             let _ = reply.send(source.fetch_on(&mut conn).await);
                         }
@@ -1643,12 +1658,12 @@ impl SqlSource<'_> {
         match scheme {
             "postgres" | "postgresql" => {
                 validate_federated_sql(self.query, SqlDialect::Postgres)?;
-                crate::federation_ssrf::check_sql_dsn(self.dsn)?;
+                crate::federation_ssrf::check_sql_dsn(self.dsn, self.allow)?;
                 self.fetch_postgres().await
             }
             "mysql" | "mariadb" => {
                 validate_federated_sql(self.query, SqlDialect::MySql)?;
-                crate::federation_ssrf::check_sql_dsn(self.dsn)?;
+                crate::federation_ssrf::check_sql_dsn(self.dsn, self.allow)?;
                 self.fetch_mysql().await
             }
             _ => Err(
@@ -1831,18 +1846,20 @@ impl SqlSource<'_> {
 pub fn fetch_sql_columns(
     dsn: &str,
     sql: &str,
+    allow: &crate::federation_ssrf::OutboundAllow,
 ) -> Result<Vec<std::collections::HashMap<String, String>>, String> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|e| format!("federation: build tokio runtime: {e}"))?;
-    rt.block_on(fetch_sql_columns_async(dsn, sql))
+    rt.block_on(fetch_sql_columns_async(dsn, sql, allow))
 }
 
 #[cfg(feature = "federation-sql")]
 async fn fetch_sql_columns_async(
     dsn: &str,
     sql: &str,
+    allow: &crate::federation_ssrf::OutboundAllow,
 ) -> Result<Vec<std::collections::HashMap<String, String>>, String> {
     if dsn.is_empty() || dsn.len() > MAX_FEDERATED_SQL_DSN_BYTES || dsn.contains('\0') {
         return Err("federation: invalid SQL connection configuration".to_string());
@@ -1850,12 +1867,12 @@ async fn fetch_sql_columns_async(
     match dsn.split(':').next().unwrap_or("") {
         "postgres" | "postgresql" => {
             validate_federated_sql(sql, SqlDialect::Postgres)?;
-            crate::federation_ssrf::check_sql_dsn(dsn)?;
+            crate::federation_ssrf::check_sql_dsn(dsn, allow)?;
             fetch_pg_columns(dsn, sql).await
         }
         "mysql" | "mariadb" => {
             validate_federated_sql(sql, SqlDialect::MySql)?;
-            crate::federation_ssrf::check_sql_dsn(dsn)?;
+            crate::federation_ssrf::check_sql_dsn(dsn, allow)?;
             fetch_my_columns(dsn, sql).await
         }
         _ => Err(
@@ -2118,12 +2135,28 @@ pub struct ForeignSourceRegistry {
     accelerations:
         HashMap<String, medulla_catalog_source_types::metadata_acceleration::AccelerationPolicy>,
     cache_scope: Option<Arc<crate::federation_opt::FragmentCacheScope>>,
+    /// The destinations the registry's sources may dial beyond public HTTPS. Empty (every
+    /// internal destination refused) unless the registry's builder declares a list.
+    allow: crate::federation_ssrf::OutboundAllow,
 }
 
 impl ForeignSourceRegistry {
     /// A new, empty registry (no foreign sources bound). CONCEPT:MEDULLA-KG.query.closure-backed-source.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// An empty registry whose sources may dial the destinations `allow` names.
+    pub fn with_allow(allow: crate::federation_ssrf::OutboundAllow) -> Self {
+        Self {
+            allow,
+            ..Self::default()
+        }
+    }
+
+    /// The destinations this registry's sources may dial beyond public HTTPS.
+    pub fn allow(&self) -> &crate::federation_ssrf::OutboundAllow {
+        &self.allow
     }
 
     /// Bound only by the served, verified owner registry after EH-400 checks the
@@ -2153,7 +2186,13 @@ impl ForeignSourceRegistry {
     /// engine's own transport. CONCEPT:MEDULLA-KG.query.closure-backed-source.
     pub fn register_spec(&mut self, name: impl Into<String>, spec: ForeignSourceSpec) -> &mut Self {
         let name = name.into();
-        self.register(name.clone(), Arc::new(SpecSource { spec: spec.clone() }));
+        self.register(
+            name.clone(),
+            Arc::new(SpecSource {
+                spec: spec.clone(),
+                allow: self.allow.clone(),
+            }),
+        );
         self.specs.insert(name, spec);
         self
     }
@@ -2517,22 +2556,23 @@ fn validate_http_column_mapping(field_map: &HttpFieldMap) -> Result<(), String> 
 /// spec here would recurse into `source_for`'s clean error rather than loop.)
 pub struct SpecSource {
     spec: ForeignSourceSpec,
+    allow: crate::federation_ssrf::OutboundAllow,
 }
 
 impl ForeignSource for SpecSource {
     fn fetch(&self) -> Result<RowSet, String> {
-        source_for(&self.spec).fetch()
+        source_for(&self.spec, &self.allow).fetch()
     }
 
     fn fetch_columns(&self) -> Result<crate::federation_opt::ForeignRows, String> {
-        source_for(&self.spec).fetch_columns()
+        source_for(&self.spec, &self.allow).fetch_columns()
     }
 
     fn fetch_projected(
         &self,
         plan: &crate::federation_opt::ColumnPlan,
     ) -> Result<crate::federation_opt::ForeignRows, String> {
-        source_for(&self.spec).fetch_projected(plan)
+        source_for(&self.spec, &self.allow).fetch_projected(plan)
     }
 }
 

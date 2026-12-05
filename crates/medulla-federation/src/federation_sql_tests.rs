@@ -147,9 +147,10 @@ fn sql_source_real_dsn_path_errors_cleanly_when_unreachable() {
         score_field: None,
         columns: Vec::new(),
     };
-    let err = crate::federation::source_for(&spec)
-        .fetch()
-        .expect_err("an unreachable SQL DSN must error, not yield rows");
+    let err =
+        crate::federation::source_for(&spec, &crate::federation_ssrf::OutboundAllow::default())
+            .fetch()
+            .expect_err("an unreachable SQL DSN must error, not yield rows");
     assert!(
         err.contains("federation"),
         "the error must be the clear federation message, got: {err}"
@@ -166,7 +167,10 @@ fn sql_source_unsupported_scheme_errors() {
         score_field: None,
         columns: Vec::new(),
     };
-    let err = crate::federation::source_for(&spec).fetch().unwrap_err();
+    let err =
+        crate::federation::source_for(&spec, &crate::federation_ssrf::OutboundAllow::default())
+            .fetch()
+            .unwrap_err();
     assert!(
         err.contains("unsupported SQL connection scheme"),
         "got: {err}"
@@ -189,7 +193,10 @@ fn sql_source_rejects_mutation_stacking_and_locking_before_connect() {
             score_field: None,
             columns: Vec::new(),
         };
-        let err = crate::federation::source_for(&spec).fetch().unwrap_err();
+        let err =
+            crate::federation::source_for(&spec, &crate::federation_ssrf::OutboundAllow::default())
+                .fetch()
+                .unwrap_err();
         assert!(
             err.contains("read") || err.contains("exactly one"),
             "unsafe query must fail at the parser boundary: {err}"
@@ -208,7 +215,10 @@ fn sql_source_errors_never_reflect_connection_secrets_or_query_text() {
         score_field: None,
         columns: Vec::new(),
     };
-    let err = crate::federation::source_for(&spec).fetch().unwrap_err();
+    let err =
+        crate::federation::source_for(&spec, &crate::federation_ssrf::OutboundAllow::default())
+            .fetch()
+            .unwrap_err();
     assert!(!err.contains(secret));
     assert!(!err.contains(query_marker));
 }

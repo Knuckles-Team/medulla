@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 
-use crate::test_guard::MockHttpAllowGuard;
+use crate::federation_ssrf::OutboundAllow;
 use medulla_query_types::wire::{ForeignSourceSpec, HttpFieldMap};
 
 use medulla_exec::exec::{execute, PlanCtx};
@@ -42,11 +42,33 @@ fn spawn_mock_json(body: &'static str) -> String {
     format!("http://{addr}/")
 }
 
+// spec: MEDULLA-FEDERATED-QUERY-R043
+#[test]
+fn an_http_json_source_with_an_empty_injected_list_refuses_a_private_target() {
+    let spec = ForeignSourceSpec::HttpJson {
+        url: "http://10.255.255.1:8080/data".into(),
+        json_path: "data".into(),
+        field_map: HttpFieldMap {
+            id: "ref".into(),
+            score: None,
+            columns: Default::default(),
+        },
+    };
+    let err = crate::federation::source_for(&spec, &OutboundAllow::default())
+        .fetch()
+        .unwrap_err();
+    assert!(err.contains("not allowed"), "{err}");
+    let mut registry = crate::federation::ForeignSourceRegistry::new();
+    registry.register_spec("private", spec);
+    let err = registry.resolve("private").unwrap_err();
+    assert!(err.contains("not allowed"), "{err}");
+}
+
 #[test]
 fn foreign_scan_reads_an_http_json_source_as_a_rowset() {
     // The external API returns a list of records; field_map says id="ref", score="w".
     let addr = spawn_mock_json(r#"{"data":[{"ref":"d2","w":0.7},{"ref":"d4","w":0.4}]}"#);
-    let _allow = MockHttpAllowGuard::new(&addr);
+    let allow = OutboundAllow::from_entries([addr.trim_end_matches('/').to_string()]);
     let spec = ForeignSourceSpec::HttpJson {
         url: addr,
         json_path: "data".into(),
@@ -56,7 +78,9 @@ fn foreign_scan_reads_an_http_json_source_as_a_rowset() {
             columns: Default::default(),
         },
     };
-    let rs = crate::federation::source_for(&spec).fetch().unwrap();
+    let rs = crate::federation::source_for(&spec, &allow)
+        .fetch()
+        .unwrap();
     assert_eq!(
         rs.ids(),
         vec!["d2", "d4"],
@@ -75,8 +99,8 @@ fn mapped_http_columns_filter_and_project_after_fetch() {
     let addr = spawn_mock_json(
         r#"{"data":[{"ref":"a","name":"Ada","age":19},{"ref":"b","name":"Bea","age":42},{"ref":"c","name":"Cam","age":55}]}"#,
     );
-    let _allow = MockHttpAllowGuard::new(&addr);
-    let mut registry = ForeignSourceRegistry::new();
+    let allow = OutboundAllow::from_entries([addr.trim_end_matches('/').to_string()]);
+    let mut registry = ForeignSourceRegistry::with_allow(allow);
     registry.register_spec(
         "people",
         ForeignSourceSpec::HttpJson {
@@ -136,7 +160,7 @@ fn foreign_join_with_local_equals_manual_join() {
     // `year > 2023` drops it anyway; d1 IS in the foreign set but the JOIN keeps it only
     // if it also survives the local filter, which it does — d1 is year 2025).
     let addr = spawn_mock_json(r#"[{"k":"d2"},{"k":"d4"}]"#);
-    let _allow = MockHttpAllowGuard::new(&addr);
+    let allow = OutboundAllow::from_entries([addr.trim_end_matches('/').to_string()]);
     let foreign_spec = ForeignSourceSpec::HttpJson {
         url: addr,
         json_path: "".into(), // the response IS the array
@@ -168,7 +192,7 @@ fn foreign_join_with_local_equals_manual_join() {
         },
         Op::Limit { k: 10 },
     ]);
-    let federated = crate::federation_opt::FederatedExec::default();
+    let federated = crate::federation_opt::FederatedExec::default().with_allow(&allow);
     let ctx = PlanCtx::new(&fx.view, &fx.semantic).with_foreign_executor(&federated);
     let fused = execute(&plan, &ctx).unwrap();
 
@@ -208,7 +232,7 @@ fn foreign_join_with_local_equals_manual_join() {
 fn foreign_scan_as_a_pure_source_replaces_the_input() {
     let fx = medulla_exec::fixture::build();
     let addr = spawn_mock_json(r#"[{"k":"d3"},{"k":"d4"}]"#);
-    let _allow = MockHttpAllowGuard::new(&addr);
+    let allow = OutboundAllow::from_entries([addr.trim_end_matches('/').to_string()]);
     let spec = ForeignSourceSpec::HttpJson {
         url: addr,
         json_path: "".into(),
@@ -229,7 +253,7 @@ fn foreign_scan_as_a_pure_source_replaces_the_input() {
         },
         Op::Limit { k: 10 },
     ]);
-    let federated = crate::federation_opt::FederatedExec::default();
+    let federated = crate::federation_opt::FederatedExec::default().with_allow(&allow);
     let ctx = PlanCtx::new(&fx.view, &fx.semantic).with_foreign_executor(&federated);
     let out: RowSet = execute(&plan, &ctx).unwrap();
     let mut ids = out.ids();

@@ -22,11 +22,13 @@ pub const ACCESS_CHECK_TOOL: &str = "source_access_check";
 /// Checks sent to connectors, keyed by hit source name to the connector server.
 pub struct ForeignAccessCheckPort {
     servers: BTreeMap<String, String>,
+    /// The destinations the connector gateway may dial beyond public HTTPS.
+    allow: Vec<String>,
 }
 
 impl ForeignAccessCheckPort {
-    pub fn new(servers: BTreeMap<String, String>) -> Self {
-        Self { servers }
+    pub fn new(servers: BTreeMap<String, String>, allow: Vec<String>) -> Self {
+        Self { servers, allow }
     }
 }
 
@@ -35,7 +37,10 @@ impl AccessCheckPort for ForeignAccessCheckPort {
     fn check(&mut self, request: &AccessCheckRequest) -> Option<(AccessCheckAnswer, u64)> {
         use medulla_federation::federation_opt::mcp::{registered_port, ConnectorAccessCheck};
         let server = self.servers.get(&request.source)?;
-        let port = registered_port()?;
+        let allow = medulla_federation::federation_ssrf::OutboundAllow::from_entries(
+            self.allow.iter().cloned(),
+        );
+        let port = registered_port(&allow)?;
         let started = Instant::now();
         let answer = port
             .access_check(&ConnectorAccessCheck {
@@ -71,7 +76,7 @@ mod tests {
     // spec: MEDULLA-FEDERATED-QUERY-R703.3
     #[test]
     fn unregistered_source_cannot_answer() {
-        let mut port = ForeignAccessCheckPort::new(BTreeMap::new());
+        let mut port = ForeignAccessCheckPort::new(BTreeMap::new(), Vec::new());
         let request = AccessCheckRequest {
             source: "unregistered".into(),
             principal: "alice".into(),

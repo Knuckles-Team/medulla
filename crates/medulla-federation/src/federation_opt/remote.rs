@@ -171,10 +171,11 @@ impl RemoteFetch for Opaque<'_> {
 pub(crate) fn resolve<'a>(
     spec: &'a ForeignSourceSpec,
     registry: Option<&'a ForeignSourceRegistry>,
+    allow: &'a crate::federation_ssrf::OutboundAllow,
 ) -> Option<Box<dyn RemoteFetch + 'a>> {
     match spec {
         ForeignSourceSpec::Named { name } => resolve_named(name, registry?),
-        other => Some(from_spec(other, None, None)),
+        other => Some(from_spec(other, None, None, allow)),
     }
 }
 
@@ -184,6 +185,7 @@ pub(crate) fn resolve<'a>(
 pub(crate) fn resolve_search<'a>(
     spec: &'a ForeignSourceSpec,
     registry: Option<&'a ForeignSourceRegistry>,
+    allow: &crate::federation_ssrf::OutboundAllow,
 ) -> Option<Box<dyn super::search::SearchRemote + 'a>> {
     let (spec, name) = match spec {
         ForeignSourceSpec::Named { name } => (registry?.spec(name)?, Some(name.as_str())),
@@ -198,7 +200,7 @@ pub(crate) fn resolve_search<'a>(
             super::mcp::McpRemote::new(
                 (server, tool),
                 (capabilities.key_filter_pushdown, capabilities.search),
-                super::mcp::registered_port(),
+                super::mcp::registered_port(allow),
                 Identity::of_spec(spec, name),
             )
             .with_quota(name.and_then(|name| registry?.quota(name))),
@@ -288,7 +290,7 @@ fn resolve_registered<'a>(
         }));
     }
     if let Some(spec) = registry.spec(name) {
-        return Some(from_spec(spec, Some(name), quota));
+        return Some(from_spec(spec, Some(name), quota, registry.allow()));
     }
     let source = registry.get(name)?;
     Some(Box::new(Opaque {
@@ -315,6 +317,7 @@ fn from_spec<'a>(
     spec: &'a ForeignSourceSpec,
     name: Option<&'a str>,
     quota: Option<SourceQuota>,
+    allow: &'a crate::federation_ssrf::OutboundAllow,
 ) -> Box<dyn RemoteFetch + 'a> {
     let identity = Identity::of_spec(spec, name);
     match spec {
@@ -330,6 +333,7 @@ fn from_spec<'a>(
                 query,
                 id_field,
                 score_field: score_field.as_deref(),
+                allow,
             },
             identity,
         )),
@@ -338,7 +342,7 @@ fn from_spec<'a>(
             json_path,
             field_map,
         } => Box::new(super::http::HttpRemote::new(
-            url, json_path, field_map, identity,
+            url, json_path, field_map, identity, allow,
         )),
         ForeignSourceSpec::RemoteEngine { .. } => {
             Box::new(super::engine::EngineRemote::new(spec, identity))
@@ -351,7 +355,7 @@ fn from_spec<'a>(
             super::mcp::McpRemote::new(
                 (server, tool),
                 (capabilities.key_filter_pushdown, capabilities.search),
-                super::mcp::registered_port(),
+                super::mcp::registered_port(allow),
                 identity,
             )
             .with_quota(quota),
@@ -366,13 +370,13 @@ fn from_spec<'a>(
             super::stream::StreamRemote::new(
                 (server, tool),
                 (*from_ms, *to_ms),
-                super::mcp::registered_port(),
+                super::mcp::registered_port(allow),
                 identity,
             )
             .with_quota(quota),
         ),
         other => Box::new(Opaque {
-            source: OpaqueSource::Spec(crate::federation::source_for(other)),
+            source: OpaqueSource::Spec(crate::federation::source_for(other, allow)),
             identity,
             key_pushdown: declared_key_pushdown(other),
         }),

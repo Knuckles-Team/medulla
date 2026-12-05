@@ -32,6 +32,9 @@ pub struct ConnectorToolRequest {
     pub principal: String,
     /// A repeat with this key must not repeat the effect.
     pub idempotency_key: String,
+    /// The destinations the gateway may dial beyond public HTTPS (the state's declared
+    /// federation allow-list).
+    pub allow: Vec<String>,
 }
 
 /// Why a tool call did not answer: the stable code and a short message.
@@ -47,7 +50,10 @@ pub struct ConnectorToolFailure {
 #[cfg(feature = "federation")]
 pub fn call_connector_tool(request: &ConnectorToolRequest) -> Result<Value, ConnectorToolFailure> {
     use medulla_federation::federation_opt::mcp::{registered_port, ConnectorToolCall};
-    let Some(port) = registered_port() else {
+    let allow = medulla_federation::federation_ssrf::OutboundAllow::from_entries(
+        request.allow.iter().cloned(),
+    );
+    let Some(port) = registered_port(&allow) else {
         return Err(ConnectorToolFailure {
             code: PORT_UNAVAILABLE.to_string(),
             message: "no connector port is registered".to_string(),
@@ -120,6 +126,7 @@ mod tests {
             arguments: BTreeMap::new(),
             principal: "reviewer-1".to_string(),
             idempotency_key: "proposal:1".to_string(),
+            allow: Vec::new(),
         };
         let answer = call_connector_tool(&request).unwrap();
         assert_eq!(answer["url"], "https://scm.example/proposal:1");

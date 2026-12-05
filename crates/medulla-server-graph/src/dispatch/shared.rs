@@ -40,14 +40,24 @@ pub const IDENTITY_GRAPH_SCOPE_ERROR: &str =
 /// graph that is merely cold, as `__commons__` is after a restart.
 pub async fn ensure_graph_resident(state: &Arc<RwLock<ServerState>>, graph: &str) {
     #[cfg(feature = "redb")]
-    if timed_read(state).await.registry.get(graph).is_none() {
-        medulla_persistence::cold_offload::lazy_open(
-            state,
-            graph,
-            medulla_persistence::cold_offload::max_resident_graphs(),
-            medulla_persistence::cold_offload::lazy_open_page_size(),
-        )
-        .await;
+    {
+        let page_size = {
+            let current = timed_read(state).await;
+            current
+                .registry
+                .get(graph)
+                .is_none()
+                .then(|| medulla_persistence::cold_offload::lazy_open_page_size_of(&current))
+        };
+        if let Some(page_size) = page_size {
+            medulla_persistence::cold_offload::lazy_open(
+                state,
+                graph,
+                medulla_persistence::cold_offload::max_resident_graphs(),
+                page_size,
+            )
+            .await;
+        }
     }
     #[cfg(not(feature = "redb"))]
     let _ = (state, graph);

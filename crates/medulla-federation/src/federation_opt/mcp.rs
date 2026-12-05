@@ -173,11 +173,11 @@ pub fn register_connector_row_source(port: SharedPort) {
 
 /// The registered port: the one the host bound, else the HTTP gateway named by
 /// `MEDULLA_CONNECTOR_GATEWAY_URL` (see [`super::gateway`]), else none.
-pub fn registered_port() -> Option<SharedPort> {
+pub fn registered_port(allow: &crate::federation_ssrf::OutboundAllow) -> Option<SharedPort> {
     PORT.read()
         .ok()
         .and_then(|slot| slot.clone())
-        .or_else(super::gateway::from_env)
+        .or_else(|| super::gateway::from_env(allow))
 }
 
 fn refuse(code: ServerErrorCode, detail: impl std::fmt::Display) -> String {

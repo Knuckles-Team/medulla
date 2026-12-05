@@ -842,7 +842,7 @@ pub fn resolve_replay<'a>(
     source: &'a ForeignSourceSpec,
     registry: &'a ForeignSourceRegistry,
 ) -> Option<Box<dyn RemoteFetch + 'a>> {
-    super::remote::resolve(source, Some(registry))
+    super::remote::resolve(source, Some(registry), registry.allow())
 }
 
 /// The tenants that hold plan observations, in order.

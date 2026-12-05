@@ -33,6 +33,8 @@ pub(crate) struct SqlSpec<'a> {
     pub(crate) query: &'a str,
     pub(crate) id_field: &'a str,
     pub(crate) score_field: Option<&'a str>,
+    /// The destinations the source may dial beyond public HTTPS.
+    pub(crate) allow: &'a crate::federation_ssrf::OutboundAllow,
 }
 
 /// A SQL foreign source the optimizer can push keys and limits into.
@@ -73,7 +75,7 @@ impl<'a> SqlRemote<'a> {
             score_field: self.spec.score_field.map(str::to_string),
             columns: Vec::new(),
         };
-        let source = crate::federation::source_for(&spec);
+        let source = crate::federation::source_for(&spec, self.spec.allow);
         source.fetch()
     }
 
@@ -129,6 +131,7 @@ impl RemoteFetch for SqlRemote<'_> {
                 self.spec.id_field,
                 self.spec.score_field,
                 bound,
+                self.spec.allow,
             )?;
             if let Ok(mut slot) = self.held.lock() {
                 *slot = Some(Arc::new(conn));
@@ -411,6 +414,7 @@ mod tests {
             query: "SELECT id FROM t",
             id_field,
             score_field: None,
+            allow: crate::federation_ssrf::deny_all(),
         };
         let pg = SqlRemote::new(spec("postgres://h/db", "id"), identity());
         assert_eq!(pg.capabilities().max_keys(), Some(MAX_SQL_KEYS));

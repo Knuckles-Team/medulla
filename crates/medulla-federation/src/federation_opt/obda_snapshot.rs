@@ -14,15 +14,25 @@ use super::stats::fingerprint;
 pub struct ObdaSnapshotReader {
     session: Arc<FederationSession>,
     open: Mutex<()>,
+    allow: crate::federation_ssrf::OutboundAllow,
 }
 
 impl ObdaSnapshotReader {
     /// A reader over the request's `session`.
-    pub fn new(session: Arc<FederationSession>) -> Self {
+    pub fn new(
+        session: Arc<FederationSession>,
+        allow: crate::federation_ssrf::OutboundAllow,
+    ) -> Self {
         Self {
             session,
             open: Mutex::new(()),
+            allow,
         }
+    }
+
+    /// The destinations the request's sources may dial beyond public HTTPS.
+    pub fn allow(&self) -> &crate::federation_ssrf::OutboundAllow {
+        &self.allow
     }
 
     /// The request's session, for the trace.
@@ -47,7 +57,7 @@ impl ObdaSnapshotReader {
             if let Some(conn) = handle.conn {
                 return conn.run_columns(sql);
             }
-            return crate::federation::fetch_sql_columns(dsn, sql);
+            return crate::federation::fetch_sql_columns(dsn, sql, &self.allow);
         }
         if medulla_exec::sql_text::SqlDialect::from_dsn(dsn)
             == Some(medulla_exec::sql_text::SqlDialect::Postgres)
@@ -58,7 +68,8 @@ impl ObdaSnapshotReader {
                 medulla_catalog_source_types::metadata_acceleration::SnapshotSemantics,
             };
             let bound = self.session.snapshot_bound();
-            let (conn, token) = crate::federation::PgSnapshot::open(dsn, "id", None, &bound)?;
+            let (conn, token) =
+                crate::federation::PgSnapshot::open(dsn, "id", None, &bound, &self.allow)?;
             let conn: Arc<dyn SnapshotConn> = Arc::new(conn);
             self.session.hold_snapshot(
                 key,
@@ -73,6 +84,6 @@ impl ObdaSnapshotReader {
             );
             return conn.run_columns(sql);
         }
-        crate::federation::fetch_sql_columns(dsn, sql)
+        crate::federation::fetch_sql_columns(dsn, sql, &self.allow)
     }
 }

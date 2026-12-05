@@ -343,8 +343,11 @@ pub trait ForeignStateExt {
 impl ForeignStateExt for ServerState {
     fn foreign_sources(&self) -> Arc<foreign_catalog::ForeignSourceCatalog> {
         Arc::clone(self.foreign_sources.get_or_init(|| {
-            Arc::new(foreign_catalog::ForeignSourceCatalog::default())
-                as medulla_server_api::state::ErasedHandle
+            Arc::new(foreign_catalog::ForeignSourceCatalog::with_allow(
+                medulla_federation::federation_ssrf::OutboundAllow::from_entries(
+                    self.federation_allow.iter().cloned(),
+                ),
+            )) as medulla_server_api::state::ErasedHandle
         }))
         .downcast::<foreign_catalog::ForeignSourceCatalog>()
         .expect("foreign_sources slot holds ForeignSourceCatalog")

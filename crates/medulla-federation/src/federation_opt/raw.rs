@@ -61,6 +61,7 @@ struct ScanCost {
 pub(crate) fn resolve_raw(
     spec: &ForeignSourceSpec,
     registry: Option<&ForeignSourceRegistry>,
+    allow: &crate::federation_ssrf::OutboundAllow,
 ) -> Option<RawRemote> {
     let (spec, name) = match spec {
         ForeignSourceSpec::Named { name } => (registry?.spec(name)?, Some(name.as_str())),
@@ -73,7 +74,7 @@ pub(crate) fn resolve_raw(
             ..
         } if capabilities.raw => Some(RawRemote {
             server: server.clone(),
-            port: registered_port(),
+            port: registered_port(allow),
             identity: Identity::of_spec(spec, name),
         }),
         _ => None,
