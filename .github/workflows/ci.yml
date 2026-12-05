@@ -52,10 +52,6 @@ env:
   # fetches only the crates a lockfile names (two runs in a row failed on 30 s timeouts).
   CARGO_HTTP_TIMEOUT: "120"
   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
-  # Run 47544332807 stalled 120 s with 0 bytes on the sparse index although plain curl from the
-  # same runner pods answers in 2 s: one HTTP/2 connection multiplexing every index request is
-  # what hangs, so cargo opens a connection per request instead.
-  CARGO_HTTP_MULTIPLEXING: "false"
   RUST_BACKTRACE: 1
   PYTHONDONTWRITEBYTECODE: "1"
   # Hosted runners have 4 vCPU / 16 GB. About 80% of a cold facade build is
