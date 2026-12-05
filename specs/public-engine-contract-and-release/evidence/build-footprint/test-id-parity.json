@@ -1,0 +1,15 @@
+{
+  "rule": "old binary <pkg>::<stem> and test <t> become <pkg>::integration and <stem>::<t>",
+  "before_count": 15436,
+  "after_count": 15444,
+  "duplicates_after": 0,
+  "unmapped_old_ids": [],
+  "off_rule_ids": {
+    "count": 8,
+    "unchanged_in_place": "7 unit tests of the medulla-engine bin medulla-server, which are not integration targets",
+    "renamed_on_purpose": "tools/xtask a_rich_debug_level_and_a_missing_cache_are_findings is now a_rich_debug_level_and_a_missing_timings_report_are_findings (the sccache expectation was removed, T191)"
+  },
+  "new_ids_without_old_counterpart": 16,
+  "new_ids_note": "the unchanged ids above plus the tests added by R073 to R075",
+  "full_map": "not committed (3 MB, generated); regenerate with cargo nextest list --workspace --all-features on the two commits"
+}

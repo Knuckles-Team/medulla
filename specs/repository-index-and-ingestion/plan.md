@@ -181,6 +181,8 @@ identity under R009.1/R009.2 and `MEDULLA-TYPED-PACKS-R069` semantic projection 
 
 ## Phase 2: Task approach
 
+These rows (`MEDULLA-REPO-INGEST-R803` to `MEDULLA-REPO-INGEST-R811`, `MEDULLA-REPO-INGEST-R006.7` and `MEDULLA-REPO-INGEST-R602.7`) belong to the release train after the current medulla release.
+
 `tasks.md` holds one task per leaf row. Producer rows come first: the contract and identity rows (`R009.1`, `R009.2`, `R007`, `R008`), then the native commit rows, then the post-commit enrichment rows (`R600` to `R603`), then the document and transcript rows (`R652`, `R800.1`). Tasks of independent crates may run in parallel.
 
 ## Complexity Tracking
@@ -203,7 +205,10 @@ Shapes: lowering stays in `repository_index.rs`; a new write path reuses `Change
 
 A caller sends `Method::IndexRepository` or `Method::SourceIngest`. `crates/medulla-server-router/src/dispatch/router/source_ingest.rs::dispatch_source_ingest_methods` hands scoped and durable work to `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs::route_source_ingestion_dispatch` (`:415`). That function routes to `repository_index.rs::route_repository_index` (`:208`) or `route_source_ingestion_request` (`:467`). The handlers in `crates/medulla-h-ingest-repository/src/repository_index.rs` (`lower` `:115`, `finish` `:303`) and `source_ingestion.rs` (`prepare` `:167`, `finish` `:1743`) build the envelope and commit it through the mutation gateway. Post-commit enrichment attaches in `finish` through `run_after_commit`. Envelope applies enter through `crates/medulla-server-router/src/dispatch/router/data_plane.rs` (`:673`) and `crates/medulla-server-graph/src/dispatch/change_envelope.rs::apply_one_change_envelope` (`:588`). No alternate graph mutation path may stay once its callers use this path.
 
+Code reads enter through `Method::CodeContext`, `Method::CodeNavigation` and `Method::Uql`. `crates/medulla-h-query/src/query/dispatch.rs::dispatch_query_family` (`:66`) routes them to `crates/medulla-h-query-read/src/query/code_context.rs` (`handle_code_context` `:361`, `handle_code_navigation` `:257`). The code index cache of `MEDULLA-REPO-INGEST-R809` replaces the `code_sites` scan (`:145`). `Method::ImpactOfChange` (`MEDULLA-REPO-INGEST-R804.2`) joins this chain through `code_impact.rs`. Post-commit enrichment adds symbol embeddings (`MEDULLA-REPO-INGEST-R803.1`), seam links (`MEDULLA-REPO-INGEST-R806.3`) and symbol history (`MEDULLA-REPO-INGEST-R808`) inside `run_after_commit` (`crates/medulla-h-ingest-repository/src/repository_index/enrich.rs:579`). Healing and the Verified rung attach in `route_repository_index` (`MEDULLA-REPO-INGEST-R805.1`, `MEDULLA-REPO-INGEST-R807`).
+
 ## Cross-repo seams
 
+- Arbora serves the code-intelligence reads read-only and lists them to agents (`ARBORA-OPS-R987`, `ARBORA-HARNESS-PLUGINS-R019`): [contracts/arbora-code-intelligence.md](contracts/arbora-code-intelligence.md).
 - The connector transport (`SCION-REPOSITORY-TRANSPORT-R004`, `SCION-SOURCE-INGEST-R004.13`) sends batches and halves them on `REPOSITORY_BATCH_TOO_LARGE`: [contracts/scion-repository-transport.md](contracts/scion-repository-transport.md).
 - The host admits and runs skill plans and grants working memory (`ARBORA-HOST-R001.2.1.2`, `ARBORA-CAPACITY-R753`): [contracts/arbora-host-skill-compile.md](contracts/arbora-host-skill-compile.md).

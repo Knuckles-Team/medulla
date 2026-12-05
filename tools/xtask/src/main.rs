@@ -8,6 +8,7 @@ mod build_profiles;
 mod canonical_property_schema;
 mod ci_affected_crates;
 mod ci_change_scope;
+mod crate_digest;
 mod crate_isolation;
 mod crate_size_budget;
 mod decide_budgets;
@@ -195,6 +196,13 @@ const CHECKS: &[Check] = &[
         run: wheel_completeness::run,
         standalone: true,
         needs_git: false,
+    },
+    Check {
+        name: crate_digest::NAME,
+        summary: crate_digest::SUMMARY,
+        run: crate_digest::run,
+        standalone: true,
+        needs_git: true,
     },
     Check {
         name: crate_isolation::NAME,

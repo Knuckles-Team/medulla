@@ -1,0 +1,267 @@
+# Check inputs (MEDULLA-CONTRACT-R075.1). One [checks."<id>"] table per hook id of .config/pre-commit.yaml:
+# `files` globs, `config` files, `tools` (version commands), `env` variable names, `commands`
+# (output folded into the key) and `volatile = true` for a check that reads external state
+# and always runs. The result key of PIPE-GATES-R110.1 is the digest of these inputs, read by
+# `pipelines-hook run-check`.
+
+[checks.ruff-check]
+files = ["**/*.py"]
+config = ["pyproject.toml"]
+tools = ["ruff --version"]
+
+[checks.ruff-format]
+files = ["**/*.py"]
+config = ["pyproject.toml"]
+tools = ["ruff --version"]
+
+[checks.mypy]
+files = ["**/*.py", "**/*.pyi"]
+config = ["pyproject.toml"]
+tools = ["mypy --version"]
+
+[checks.codespell]
+files = ["**/*"]
+config = [".config/codespell.ignore"]
+tools = ["codespell --version"]
+
+[checks.bandit]
+files = ["**/*.py"]
+tools = ["bandit --version"]
+
+[checks.spec]
+files = ["specs/**", ".specify/**"]
+config = [".config/spec-aliases.toml", ".config/spec-landing-attributions.json", ".config/spec-legacy-landings.json"]
+commands = ["pipelines-hook --version"]
+
+[checks.canonical-property-schema]
+files = ["**/*.rs", "**/Cargo.toml", "Cargo.lock"]
+config = ["rust-toolchain.toml", ".cargo/config.toml", ".config/arch-lint.toml"]
+tools = ["rustc -vV"]
+
+[checks.crate-size-budget]
+files = ["**/*.rs", "**/Cargo.toml", "Cargo.lock"]
+config = ["rust-toolchain.toml", ".cargo/config.toml", ".config/arch-lint.toml"]
+tools = ["rustc -vV"]
+
+[checks.workspace-hack]
+files = ["**/*.rs", "**/Cargo.toml", "Cargo.lock"]
+config = ["rust-toolchain.toml", ".cargo/config.toml", ".config/arch-lint.toml"]
+tools = ["rustc -vV"]
+
+[checks.dispatch-decomposition]
+files = ["**/*.rs", "**/Cargo.toml", "Cargo.lock"]
+config = ["rust-toolchain.toml", ".cargo/config.toml", ".config/arch-lint.toml"]
+tools = ["rustc -vV"]
+
+[checks.p2-modality-architecture]
+files = ["**/*.rs", "**/Cargo.toml", "Cargo.lock"]
+config = ["rust-toolchain.toml", ".cargo/config.toml", ".config/arch-lint.toml"]
+tools = ["rustc -vV"]
+
+[checks.p2-analytics-reasoning-architecture]
+files = ["**/*.rs", "**/Cargo.toml", "Cargo.lock"]
+config = ["rust-toolchain.toml", ".cargo/config.toml", ".config/arch-lint.toml"]
+tools = ["rustc -vV"]
+
+[checks.sole-write-envelope]
+files = ["**/*.rs", "**/Cargo.toml", "Cargo.lock"]
+config = ["rust-toolchain.toml", ".cargo/config.toml", ".config/arch-lint.toml"]
+tools = ["rustc -vV"]
+
+[checks.mint-lease-call-sites]
+files = ["**/*.rs", "**/Cargo.toml", "Cargo.lock"]
+config = ["rust-toolchain.toml", ".cargo/config.toml", ".config/arch-lint.toml"]
+tools = ["rustc -vV"]
+
+[checks.orphan-modules]
+files = ["**/*.rs", "**/Cargo.toml", "Cargo.lock"]
+config = ["rust-toolchain.toml", ".cargo/config.toml", ".config/arch-lint.toml"]
+tools = ["rustc -vV"]
+
+[checks.test-layout]
+files = ["**/*.rs", "**/Cargo.toml", "Cargo.lock"]
+config = ["rust-toolchain.toml", ".cargo/config.toml", ".config/arch-lint.toml"]
+tools = ["rustc -vV"]
+
+[checks.build-profiles]
+files = ["**/*.rs", "**/Cargo.toml", "Cargo.lock"]
+config = ["rust-toolchain.toml", ".cargo/config.toml", ".config/arch-lint.toml"]
+tools = ["rustc -vV"]
+
+[checks.epistemic-operations-protocol]
+files = ["crates/**/*.rs", "src/**/*.rs", "tests/**/*.rs", "scripts/check_epistemic_operations_protocol.py", "scripts/_*.py"]
+config = [".config/arch-lint.toml"]
+
+[checks.universal-read-rls-architecture]
+files = ["crates/**/*.rs", "src/**/*.rs", "tests/**/*.rs", "scripts/check_universal_read_rls.py", "scripts/_*.py"]
+config = [".config/arch-lint.toml"]
+
+[checks.exact-release-campaigns-architecture]
+files = ["crates/**/*.rs", "src/**/*.rs", "tests/**/*.rs", "scripts/check_exact_release_campaigns.py", "scripts/_*.py"]
+config = [".config/arch-lint.toml"]
+
+[checks.persisted-mutation-contract]
+files = ["crates/**/*.rs", "src/**/*.rs", "tests/**/*.rs", "scripts/check_persisted_mutation_contract.py", "scripts/_*.py"]
+config = [".config/arch-lint.toml"]
+
+[checks.current-only-architecture]
+files = ["crates/**/*.rs", "src/**/*.rs", "tests/**/*.rs", "scripts/check_current_only_architecture.py", "scripts/_*.py"]
+config = [".config/arch-lint.toml"]
+
+[checks.exact-fault-restart-harness-architecture]
+files = ["crates/**/*.rs", "src/**/*.rs", "tests/**/*.rs", "scripts/check_exact_fault_restart_harness.py", "scripts/_*.py"]
+config = [".config/arch-lint.toml"]
+
+[checks.decision-reachability]
+files = ["crates/**/*.rs", "src/**/*.rs", "tests/**/*.rs", "scripts/check_decision_reachability.py", "scripts/_*.py"]
+config = [".config/arch-lint.toml"]
+
+[checks.rust-arch-lint]
+files = ["crates/**/*.rs", "src/**/*.rs", "tests/**/*.rs", "scripts/check_rust_arch_lint.py", "scripts/_*.py"]
+config = [".config/arch-lint.toml"]
+
+[checks.vulture]
+files = ["**/*.py"]
+config = ["pyproject.toml"]
+tools = ["vulture --version"]
+
+[checks.no-version-suffixes]
+files = ["**/*.py", "tests/test_no_version_suffixes.py"]
+config = ["pyproject.toml"]
+
+[checks.check-bumpversion]
+files = ["pyproject.toml", ".config/bumpversion.cfg"]
+config = [".config/bumpversion.cfg"]
+tools = ["uvx --from bump2version==1.0.1 bump2version --version"]
+
+[checks.uv-lock]
+files = ["pyproject.toml", "uv.lock"]
+tools = ["uv --version"]
+
+[checks.cargo-clippy]
+files = ["**/*.rs", "**/Cargo.toml", "Cargo.lock"]
+config = ["rust-toolchain.toml", ".cargo/config.toml", "clippy.toml"]
+tools = ["cargo clippy --version"]
+env = ["RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", "CLIPPY_CONF_DIR"]
+
+[checks.cargo-deny-advisories]
+volatile = true
+
+[checks.rustfmt-scope]
+files = ["**/*.rs"]
+config = ["rust-toolchain.toml", "rustfmt.toml", ".rustfmt.toml"]
+tools = ["rustfmt --version"]
+
+[checks.cargo-clippy-all-features]
+files = ["**/*.rs", "**/Cargo.toml", "Cargo.lock", "scripts/check_cluster_extras_affected_lint.py"]
+config = ["rust-toolchain.toml", ".cargo/config.toml", "clippy.toml"]
+tools = ["cargo clippy --version"]
+env = ["RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS"]
+
+[checks.cargo-lock-current]
+files = ["**/Cargo.toml", "Cargo.lock", "tests/test_cargo_lock_current.py"]
+tools = ["cargo --version"]
+
+[checks.cargo-lock-duplicates]
+files = ["**/Cargo.toml", "Cargo.lock", "tests/test_cargo_lock_duplicates.py"]
+
+[checks.check-crates-io-only]
+files = ["**/Cargo.toml", "Cargo.lock"]
+config = [".cargo/config.toml"]
+commands = ["pipelines-hook --version"]
+
+[checks.constrained-parallelism]
+files = ["scripts/constrained_parallelism_gate.sh"]
+config = [".cargo/config.toml", ".config/nextest.toml"]
+
+[checks.durable-table-registration-push]
+files = ["crates/**/*.rs", "scripts/source_gate_scope.py", "scripts/check_durable_table_registration.py"]
+
+[checks.durable-table-registration-manual]
+files = ["crates/**/*.rs", "scripts/check_durable_table_registration.py"]
+
+[checks.pinned-reference-resolution]
+files = ["crates/**/*.rs", "scripts/check_pinned_reference_resolution.py"]
+config = [".config/arch-lint.toml"]
+
+[checks.security-sanitizer]
+files = ["**/*"]
+config = [".config/security/**"]
+commands = ["python3 scripts/security_sanitizer.py --version"]
+
+[checks.guardrail-tracked-privacy]
+files = ["**/*"]
+config = ["scripts/check_tracked_privacy.py"]
+
+[checks.check-root-hygiene]
+files = ["*"]
+config = [".config/repo-layout.toml"]
+commands = ["pipelines-hook --version"]
+
+[checks.check-gitignore-convergence]
+files = [".gitignore"]
+commands = ["pipelines-hook --version"]
+
+[checks.check-public-specs]
+files = ["specs/**", "scripts/check_public_specs.py"]
+
+[checks.dependency-readiness]
+volatile = true
+
+[checks.wheel-smoke]
+files = ["**/*.rs", "**/Cargo.toml", "Cargo.lock", "pyproject.toml", "python/**"]
+config = ["rust-toolchain.toml"]
+tools = ["maturin --version", "rustc -vV"]
+
+[checks.pytest]
+files = ["**/*.py", "**/*.rs", "pyproject.toml", "uv.lock"]
+tools = ["python3 --version"]
+env = ["MATURIN_PEP517_ARGS"]
+
+[checks.complexity-staged]
+volatile = true
+
+[checks.dupehound-changed-functions]
+volatile = true
+
+[checks.kiss-changed-rust]
+volatile = true
+
+[checks.jscpd-differential]
+volatile = true
+
+[checks.jscpd-census]
+files = ["**/*.rs", "**/*.py"]
+config = [".config/dupehound-distinct.toml"]
+commands = ["python3 scripts/check_duplication.py --version"]
+
+[checks.cccc-census]
+files = ["**/*.rs", "**/*.py", "scripts/scanner_contract.py"]
+
+[checks.kiss-census]
+files = ["**/*.rs", "scripts/check_kiss_census.py"]
+config = [".config/kiss.toml"]
+
+[checks.import-linter-architecture]
+files = ["**/*.py"]
+config = [".config/importlinter.ini"]
+tools = ["lint-imports --help"]
+
+[checks.dependency-cruiser-architecture]
+files = ["**/*.ts", "**/*.tsx", "**/*.js"]
+tools = ["depcruise --version"]
+
+[checks.lane-guard]
+volatile = true
+
+[checks."clippy:*"]
+commands = ["cargo xtask crate-digest --package {package}"]
+tools = ["rustc -vV"]
+env = ["RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS"]
+max_age_days = 14
+
+[checks."nextest:*"]
+commands = ["cargo xtask crate-digest --package {package}"]
+tools = ["rustc -vV", "cargo nextest --version"]
+env = ["RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS"]
+max_age_days = 14

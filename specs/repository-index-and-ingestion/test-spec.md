@@ -106,6 +106,30 @@ One row per leaf requirement. A planned test names the exact path that the row a
 | `MEDULLA-REPO-INGEST-R700.5` | `crates/medulla-ingestion-types/src/code_health.rs::each_finding_lists_its_entry_points_and_reproduces_from_its_inputs` | L1 | A read of the stored record reproduces the recorded decision from its recorded inputs. |
 | `MEDULLA-REPO-INGEST-R700.6` | `tests/repo_index/test_code_health_served.py::test_no_entry_points_reports_unknown` | L5 | Test: the served test (L3) plus the nightly bench `repo_index/code_health` (L5). |
 | `MEDULLA-REPO-INGEST-R801` | `Method::Uql` (planned) | L3 | A served test indexes a fixture workspace and reads the packages, layers and edges through `Method::Uql`. |
+| `MEDULLA-REPO-INGEST-R803` | `tests/repo_index/test_code_search_served.py::test_search_by_meaning_finds_symbol_and_callers` (planned) | L3 | Rollup closes when its children are verified. |
+| `MEDULLA-REPO-INGEST-R803.1` | `crates/medulla-h-ingest-repository/src/repository_index/embed.rs::tests::document_is_name_doc_signature_cut_at_the_knob` (planned) | L3 | The row names the further tests. |
+| `MEDULLA-REPO-INGEST-R803.2` | `tests/repo_index/test_code_search_served.py::test_search_stage_then_traverse_calls_in_one_query` (planned) | L3 | Planned test bound to the row. |
+| `MEDULLA-REPO-INGEST-R803.3` | `tests/repo_index/test_code_search_served.py::test_search_by_meaning_finds_symbol_and_callers` (planned) | L5 | The row names the further tests. |
+| `MEDULLA-REPO-INGEST-R804` | `tests/repo_index/test_impact_of_change_served.py::test_changeset_impact_reaches_tests_rows_and_service` (planned) | L3 | Rollup closes when its children are verified. |
+| `MEDULLA-REPO-INGEST-R804.1` | `crates/medulla-plan/src/code_impact.rs::tests::line_ranges_map_to_overlapping_symbols_and_deleted_file_maps_to_all` (planned) | L1 | The row names the further tests. |
+| `MEDULLA-REPO-INGEST-R804.2` | `tests/repo_index/test_impact_of_change_served.py::test_served_read_is_scoped_and_refuses_bad_selectors` (planned) | L3 | Planned test bound to the row. |
+| `MEDULLA-REPO-INGEST-R804.3` | `tests/repo_index/test_impact_of_change_served.py::test_changeset_impact_reaches_tests_rows_and_service` (planned) | L5 | Planned test bound to the row. |
+| `MEDULLA-REPO-INGEST-R805` | `tests/repo_index/test_cross_repo_heal_served.py::test_calls_resolve_after_the_defining_repo_is_indexed` (planned) | L3 | Rollup closes when its children are verified. |
+| `MEDULLA-REPO-INGEST-R805.1` | `crates/medulla-h-ingest-repository/src/repository_index/heal.rs::tests::index_order_does_not_change_the_healed_graph` (planned) | L2 | The row names the further tests. |
+| `MEDULLA-REPO-INGEST-R805.2` | `tests/retrieval/test_code_context_served.py::test_context_crosses_repositories_and_reports_waiting_buckets` (planned) | L3 | Planned test bound to the row. |
+| `MEDULLA-REPO-INGEST-R805.3` | `tests/repo_index/test_cross_repo_heal_served.py::test_calls_resolve_after_the_defining_repo_is_indexed` (planned) | L3 | Planned test bound to the row. |
+| `MEDULLA-REPO-INGEST-R806` | `tests/repo_index/test_code_seams_served.py::test_button_to_table_path_crosses_languages` (planned) | L3 | Rollup closes when its children are verified. |
+| `MEDULLA-REPO-INGEST-R806.1` | `crates/medulla-enrich/src/links.rs::tests::templated_path_matches_one_segment_and_two_matches_link_both_at_lexical` (planned) | L1 | The row names the further tests. |
+| `MEDULLA-REPO-INGEST-R806.2` | `crates/medulla-enrich/src/links.rs::tests::insert_links_writes_with_operation_and_select_links_reads_to_the_shared_table` (planned) | L1 | Planned test bound to the row. |
+| `MEDULLA-REPO-INGEST-R806.3` | `tests/repo_index/test_code_seams_served.py::test_seam_edges_commit_once_per_digest` (planned) | L3 | Planned test bound to the row. |
+| `MEDULLA-REPO-INGEST-R806.4` | `tests/repo_index/test_code_seams_served.py::test_button_to_table_path_crosses_languages` (planned) | L3 | Planned test bound to the row. |
+| `MEDULLA-REPO-INGEST-R807` | `crates/medulla-h-ingest-repository/src/repository_index/symbol_index.rs::tests::contained_reference_becomes_a_verified_call_and_a_lower_edge_is_raised` (planned) | L3 | The row names the further tests. |
+| `MEDULLA-REPO-INGEST-R808` | `crates/medulla-enrich/src/history.rs::tests::hunks_link_overlapping_symbols_and_trailer_links_the_row` (planned) | L3 | The row names the further tests. |
+| `MEDULLA-REPO-INGEST-R809` | `crates/medulla-h-query-read/src/query/code_index_cache.rs::tests::generation_mismatch_refuses_stale_and_restart_rebuilds` (planned) | L5 | The row names the further tests. |
+| `MEDULLA-REPO-INGEST-R810` | `crates/medulla-plan/src/code_compact.rs::tests::text_fits_budget_orders_by_hop_rung_centrality_and_flags_truncation` (planned) | L3 | The row names the further tests. |
+| `MEDULLA-REPO-INGEST-R006.7` | `tests/repo_index/test_delta_equals_full_served.py::test_delta_graph_equals_full_graph_across_add_delete_rename` (planned) | L5 | The row names the further tests. |
+| `MEDULLA-REPO-INGEST-R602.7` | `crates/medulla-enrich/src/links.rs::tests::latest_and_untagged_normalize_equal_and_digest_wins` (planned) | L3 | The row names the further tests. |
+| `MEDULLA-REPO-INGEST-R811` | `tests/repo_index/test_code_competency_served.py::test_all_questions_cover_their_gold_facts_within_budget` (planned) | L3 | Planned test bound to the row. |
 
 ## Scenario matrix
 
@@ -156,3 +180,28 @@ Test same-content renames with unchanged grammar suffix and parser/identity sche
 - `MEDULLA-REPO-INGEST-R802`: RETIRED: no index status field moves after construction.
 - `MEDULLA-REPO-INGEST-R802.1`: RETIRED: `IndexFileStatus` is set once at construction; see `MEDULLA-REPO-INGEST-R006.4`.
 - `MEDULLA-REPO-INGEST-R802.2`: RETIRED: `IndexRefStatus` is sender-declared and never reassigned; see `MEDULLA-REPO-INGEST-R006.5`.
+
+## Failure modes
+
+| Row | Invalid input | Missing dependency | Concurrency or race | Partial failure | Retry and idempotency | Timeout or limit | Authz boundary | Upgrade, migration, rollback |
+|---|---|---|---|---|---|---|---|---|
+| `MEDULLA-REPO-INGEST-R803.1` | MEDULLA-REPO-INGEST-R803.1 | MEDULLA-REPO-INGEST-R600.3 | n/a: single-commit | MEDULLA-REPO-INGEST-R803.1 | MEDULLA-REPO-INGEST-R600.3 | n/a: covered-elsewhere | MEDULLA-REPO-INGEST-R803.3 | n/a: rebuildable |
+| `MEDULLA-REPO-INGEST-R803.2` | n/a: refused-earlier | MEDULLA-REPO-INGEST-R803.1 | n/a: one-snapshot | MEDULLA-REPO-INGEST-R803.1 | n/a: read-only | n/a: covered-elsewhere | MEDULLA-REPO-INGEST-R803.3 | n/a: covered-elsewhere |
+| `MEDULLA-REPO-INGEST-R803.3` | n/a: fixture-only | MEDULLA-REPO-INGEST-R803.2 | n/a: fixture-only | n/a: fixture-only | n/a: read-only | MEDULLA-REPO-INGEST-R803.3 | MEDULLA-REPO-INGEST-R803.3 | n/a: fixture-only |
+| `MEDULLA-REPO-INGEST-R804.1` | MEDULLA-REPO-INGEST-R804.1 | MEDULLA-REPO-INGEST-R804.1 | n/a: one-snapshot | MEDULLA-REPO-INGEST-R805.2 | n/a: read-only | MEDULLA-REPO-INGEST-R804.3 | MEDULLA-REPO-INGEST-R804.2 | n/a: covered-elsewhere |
+| `MEDULLA-REPO-INGEST-R804.2` | MEDULLA-REPO-INGEST-R804.2 | MEDULLA-REPO-INGEST-R804.1 | n/a: one-snapshot | n/a: all-or-nothing | n/a: read-only | MEDULLA-REPO-INGEST-R804.3 | MEDULLA-REPO-INGEST-R804.2 | n/a: additive |
+| `MEDULLA-REPO-INGEST-R804.3` | n/a: fixture-only | MEDULLA-REPO-INGEST-R804.2 | n/a: fixture-only | n/a: fixture-only | MEDULLA-REPO-INGEST-R804.3 | MEDULLA-REPO-INGEST-R804.3 | MEDULLA-REPO-INGEST-R804.2 | n/a: fixture-only |
+| `MEDULLA-REPO-INGEST-R805.1` | n/a: refused-earlier | MEDULLA-REPO-INGEST-R600.2 | MEDULLA-REPO-INGEST-R805.1 | MEDULLA-REPO-INGEST-R805.1 | MEDULLA-REPO-INGEST-R805.3 | n/a: single-commit | MEDULLA-REPO-INGEST-R805.3 | n/a: single-commit |
+| `MEDULLA-REPO-INGEST-R805.2` | n/a: covered-elsewhere | MEDULLA-REPO-INGEST-R805.1 | n/a: one-snapshot | MEDULLA-REPO-INGEST-R805.2 | n/a: read-only | n/a: covered-elsewhere | MEDULLA-REPO-INGEST-R805.3 | n/a: covered-elsewhere |
+| `MEDULLA-REPO-INGEST-R805.3` | n/a: fixture-only | MEDULLA-REPO-INGEST-R805.2 | n/a: fixture-only | n/a: fixture-only | n/a: read-only | n/a: fixture-only | MEDULLA-REPO-INGEST-R805.3 | n/a: fixture-only |
+| `MEDULLA-REPO-INGEST-R806.1` | n/a: covered-elsewhere | MEDULLA-REPO-INGEST-R602.2 | n/a: digest-keyed | MEDULLA-REPO-INGEST-R806.3 | MEDULLA-REPO-INGEST-R806.3 | n/a: bounded-elsewhere | n/a: scope-bound | n/a: additive |
+| `MEDULLA-REPO-INGEST-R806.2` | MEDULLA-REPO-INGEST-R806.2 | MEDULLA-REPO-INGEST-R805.1 | n/a: digest-keyed | MEDULLA-REPO-INGEST-R806.3 | MEDULLA-REPO-INGEST-R806.3 | n/a: bounded-elsewhere | n/a: scope-bound | n/a: additive |
+| `MEDULLA-REPO-INGEST-R806.3` | n/a: single-commit | MEDULLA-REPO-INGEST-R806.1 | n/a: digest-keyed | MEDULLA-REPO-INGEST-R806.3 | MEDULLA-REPO-INGEST-R806.3 | n/a: bounded-elsewhere | n/a: single-commit | n/a: covered-elsewhere |
+| `MEDULLA-REPO-INGEST-R806.4` | n/a: fixture-only | MEDULLA-REPO-INGEST-R806.3 | n/a: fixture-only | n/a: fixture-only | n/a: read-only | n/a: fixture-only | n/a: fixture-only | n/a: fixture-only |
+| `MEDULLA-REPO-INGEST-R807` | MEDULLA-REPO-INGEST-R807 | MEDULLA-REPO-INGEST-R807 | n/a: single-commit | MEDULLA-REPO-INGEST-R807 | MEDULLA-REPO-INGEST-R807 | n/a: covered-elsewhere | MEDULLA-REPO-INGEST-R807 | n/a: read-only |
+| `MEDULLA-REPO-INGEST-R808` | MEDULLA-REPO-INGEST-R808 | MEDULLA-REPO-INGEST-R601.2 | MEDULLA-REPO-INGEST-R808 | n/a: digest-keyed | MEDULLA-REPO-INGEST-R601.2 | n/a: bounded-elsewhere | n/a: scope-bound | n/a: additive |
+| `MEDULLA-REPO-INGEST-R809` | MEDULLA-REPO-INGEST-R809 | MEDULLA-REPO-INGEST-R809 | MEDULLA-REPO-INGEST-R809 | MEDULLA-REPO-INGEST-R809 | n/a: read-only | MEDULLA-REPO-INGEST-R809 | MEDULLA-REPO-INGEST-R809 | MEDULLA-REPO-INGEST-R809 |
+| `MEDULLA-REPO-INGEST-R810` | MEDULLA-REPO-INGEST-R810 | MEDULLA-REPO-INGEST-R810 | n/a: one-snapshot | MEDULLA-REPO-INGEST-R810 | n/a: read-only | MEDULLA-REPO-INGEST-R810 | n/a: covered-elsewhere | n/a: additive |
+| `MEDULLA-REPO-INGEST-R811` | n/a: fixture-only | MEDULLA-REPO-INGEST-R811 | n/a: covered-elsewhere | MEDULLA-REPO-INGEST-R811 | n/a: all-or-nothing | MEDULLA-REPO-INGEST-R811 | n/a: covered-elsewhere | n/a: covered-elsewhere |
+| `MEDULLA-REPO-INGEST-R006.7` | MEDULLA-REPO-INGEST-R006.7 | MEDULLA-REPO-INGEST-R006.7 | MEDULLA-REPO-INGEST-R006.7 | MEDULLA-REPO-INGEST-R006.7 | MEDULLA-REPO-INGEST-R006.7 | MEDULLA-REPO-INGEST-R006.7 | n/a: scope-bound | n/a: fallback-kept |
+| `MEDULLA-REPO-INGEST-R602.7` | MEDULLA-REPO-INGEST-R602.7 | MEDULLA-REPO-INGEST-R602.2 | n/a: digest-keyed | n/a: covered-elsewhere | n/a: digest-keyed | n/a: bounded-elsewhere | n/a: scope-bound | n/a: additive |

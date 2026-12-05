@@ -12,7 +12,7 @@ Do not hand-edit anything generated. Do not run `git add -A`; stage explicit pat
 ```
 git fetch origin
 git worktree add ~/.local/state/repository-worktrees/medulla/<NAME> -b <branch> origin/main
-export RUSTC_WRAPPER=sccache CARGO_BUILD_JOBS=6 CARGO_TARGET_DIR=$PWD/target-isolated
+export CARGO_BUILD_JOBS=6 CARGO_TARGET_DIR=$PWD/target-isolated
 ```
 
 Batch every method of one PR into ONE regeneration. Steps 4 and 5 cost about 13 and 8
