@@ -168,6 +168,18 @@ fn commit_txn(store: &TableStore, txn: &TableTxn) {
         .unwrap();
 }
 
+/// One cell as text. A float is written with the 6 fractional digits an `avg` of a view holds
+/// (MEDULLA-INCREMENTAL-VIEWS-R009.4), so a view and its defining `SELECT` agree on the digits
+/// the view promises and on no more.
+fn cell_text(value: &Value) -> String {
+    match value {
+        Value::Number(number) if number.is_f64() => {
+            format!("{:.6}", number.as_f64().unwrap_or_default())
+        }
+        other => other.to_string(),
+    }
+}
+
 /// The rows of `sql` as a multiset: row text to how many times it occurs.
 fn multiset(store: &TableStore, sql: &str) -> Vec<(String, i64)> {
     let view = GraphCore::new().analysis_snapshot();
@@ -176,7 +188,7 @@ fn multiset(store: &TableStore, sql: &str) -> Vec<(String, i64)> {
     for row in rows {
         let text = row
             .iter()
-            .map(Value::to_string)
+            .map(cell_text)
             .collect::<Vec<_>>()
             .join("|");
         *counts.entry(text).or_default() += 1;

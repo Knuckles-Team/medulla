@@ -172,6 +172,28 @@ pub fn pk_columns(schema: &TableSchema) -> Vec<String> {
     names
 }
 
+/// The row with each exact decimal text held by a float column stored as that number: an `avg`
+/// is accumulated and rendered as an exact decimal string, and the view's own column for it is a
+/// float, which the table refuses a string for.
+pub(crate) fn fit_to_schema(mut row: Row, schema: &TableSchema) -> Row {
+    for column in schema.columns() {
+        if !matches!(column.ty, ColumnType::Float | ColumnType::Double) {
+            continue;
+        }
+        if let Some(Value::String(text)) = row.get(&column.name) {
+            if let Some(number) = text
+                .parse::<f64>()
+                .ok()
+                .filter(|number| number.is_finite())
+                .and_then(serde_json::Number::from_f64)
+            {
+                row.insert(column.name.clone(), Value::Number(number));
+            }
+        }
+    }
+    row
+}
+
 /// The result table of an incremental view: the visible output columns of `visible`, then the
 /// hidden `__mv_*` columns the delta code keeps (MEDULLA-INCREMENTAL-VIEWS-R009.3, R009.4), the
 /// last being the primary key `__mv_key`.
@@ -275,8 +297,9 @@ pub fn create_incremental_matview_txn(
     let schema = incremental_result_schema(&named_by_program(visible, &program), &program);
     let col_order: Vec<String> = schema.columns().iter().map(|c| c.name.clone()).collect();
     let values = initial
-        .iter()
+        .into_iter()
         .map(|row| {
+            let row = fit_to_schema(row, &schema);
             col_order
                 .iter()
                 .map(|name| row.get(name).cloned().unwrap_or(Value::Null))

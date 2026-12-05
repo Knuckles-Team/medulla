@@ -133,6 +133,7 @@ fn write_result(
     // A row that is unchanged stays as it is.
     let touched: Vec<(String, Option<Row>)> = target
         .into_iter()
+        .map(|(key, row)| (key, row.map(|row| crate::tables::matview::fit_to_schema(row, schema))))
         .filter(|(key, new)| before.get(key) != new.as_ref())
         .collect();
     if touched.is_empty() {
