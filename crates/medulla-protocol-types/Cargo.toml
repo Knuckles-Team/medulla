@@ -26,7 +26,7 @@ rmp-serde = "1.3"
 sha2 = "0.10"
 hex = "0.4"
 tracing = "0.1"
-strum = { version = "0.28", features = ["derive"], optional = true }
+strum = { version = "0.28", features = ["derive"] }
 schemars = { version = "1.2.3", optional = true }
 medulla-modality = { path = "../medulla-modality", optional = true }
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
@@ -65,7 +65,7 @@ jobs = ["mining", "epistemic", "medulla-types/jobs", "medulla-agent-types/jobs",
 knowledge-batch = ["query", "medulla-types/knowledge-batch", "medulla-ingestion-types/knowledge-batch"]
 kv = ["medulla-types/kv"]
 matview = ["streaming", "query", "medulla-types/matview"]
-metrics = ["dep:strum", "medulla-types/metrics"]
+metrics = ["medulla-types/metrics"]
 mining = ["medulla-types/mining", "medulla-query-types/mining", "medulla-result-types/mining"]
 ml-pipeline = ["mining", "datascience", "graphlearn", "medulla-types/ml-pipeline", "medulla-query-types/ml-pipeline", "medulla-result-types/ml-pipeline"]
 modality-serving = ["security", "streaming", "medulla-types/modality-serving"]

@@ -119,23 +119,20 @@ impl Method {
     /// Every variant name compiled into this build, in declaration order. The
     /// method-policy registry is checked against this list instead of a
     /// hand-kept variant count (feature-gated variants follow the build).
-    #[cfg(feature = "metrics")]
     pub fn variant_names() -> &'static [&'static str] {
         <Self as strum::VariantNames>::VARIANTS
     }
 
-    /// The wire tag name for this variant (e.g. `"Ping"`, `"AddNode"`) — the
-    /// adjacently-tagged `"method"` field serde already writes
+    /// The wire tag name for this variant (e.g. `"Ping"`, `"AddNode"`) -- the
+    /// adjacently-tagged `"method"` field serde writes
     /// (`#[serde(tag = "method", content = "params")]`). Used by the v1
     /// signed-envelope path (CONCEPT:MEDULLA-KG.security.signed-request-envelope) to bind the
-    /// operation name into the signature without needing the `metrics`
-    /// feature's `strum::IntoStaticStr` derive, which isn't compiled into
-    /// every serving tier.
+    /// operation name into the signature. No variant renames itself, so the tag is the variant
+    /// name, which the `IntoStaticStr` derive reads without serializing the method: serializing
+    /// holds every variant's arm in one stack frame (hundreds of kilobytes at opt-level 0).
     pub fn tag_name(&self) -> String {
-        serde_json::to_value(self)
-            .ok()
-            .and_then(|v| v.get("method").and_then(|m| m.as_str().map(str::to_string)))
-            .unwrap_or_default()
+        let name: &'static str = self.into();
+        name.to_string()
     }
 
     /// Deterministic byte encoding of this method (tag + params) for the v1
@@ -234,6 +231,28 @@ mod canonical_frame_tests {
         for method in methods {
             let expected = rmp_serde::to_vec_named(&method).expect("the method encodes");
             assert_eq!(method.canonical_body_bytes(), expected, "{method:?}");
+        }
+    }
+
+    /// The tag name is the `"method"` field serde writes, for a unit, a struct and a
+    /// boxed-request variant alike.
+    #[test]
+    fn the_tag_name_is_the_serialized_method_tag() {
+        let methods = [
+            Method::CancelRequest { target_req_id: 7 },
+            Method::StoredQueryCall {
+                name: "q".to_string(),
+                version: None,
+                args: Default::default(),
+            },
+        ];
+        for method in methods {
+            let written = serde_json::to_value(&method).expect("the method serializes");
+            assert_eq!(
+                Some(method.tag_name().as_str()),
+                written.get("method").and_then(|m| m.as_str()),
+                "{method:?}"
+            );
         }
     }
 }
