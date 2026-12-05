@@ -2,7 +2,8 @@
 
 use serde::Serialize;
 
-use crate::protocol::ResultPayload;
+// MEDULLA-CONTRACT-R076.3 row 8: the support types moved into this crate.
+use crate::support_04::ResultPayload;
 
 /// How a body of type `Body` becomes a [`ResultPayload`].
 pub trait Encoding<Body> {

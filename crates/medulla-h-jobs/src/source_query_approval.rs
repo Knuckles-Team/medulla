@@ -9,7 +9,8 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-use medulla_protocol_types::protocol::{Method, Response};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_result_types::source_query::SourceQueryError;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;

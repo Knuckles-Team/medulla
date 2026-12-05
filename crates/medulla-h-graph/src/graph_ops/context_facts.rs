@@ -43,7 +43,7 @@ pub(super) fn serve_context_facts(
     match select_facts(core, request) {
         Ok(result) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::graph::ContextFacts>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::ContextFacts>(
                 result,
             ),
         ),

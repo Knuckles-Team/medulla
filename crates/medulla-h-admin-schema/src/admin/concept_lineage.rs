@@ -13,10 +13,8 @@ use tokio::sync::RwLock;
 use medulla_agent_types_agent_graph::concept_lineage::ConceptLineageOp;
 use medulla_persistence_records::agent_library::context::bind_agent_library_context;
 use medulla_persistence_records::agent_library::shared_agent_library;
-use medulla_protocol_types::protocol::{Response, ResultPayload};
-use medulla_protocol_types::result_contract::storage::{
-    ConceptLineageAddEdge, ConceptLineageClaim, ConceptLineageRead,
-};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_protocol_types::result_contract::storage::{ConceptLineageAddEdge, ConceptLineageClaim, ConceptLineageRead};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 

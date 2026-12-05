@@ -1,6 +1,7 @@
 //! Served proofs of the clustering kernel (MEDULLA-CLUSTER).
 
-use medulla_protocol_types::protocol::{Method, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 use super::medulla_wire_wire_tests::wired_catalog_tests::create_test_graph;
 use super::medulla_wire_wire_tests::wired_catalog_tests::request;
@@ -24,7 +25,7 @@ async fn ds_kmeans(
     id: u64,
     data: Vec<Vec<f64>>,
     k: usize,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     medulla_server_router::dispatch::request_boundary::dispatch(
         state,
         request(
@@ -40,7 +41,7 @@ async fn ds_kmeans(
     .await
 }
 
-fn labels_of(resp: &medulla_protocol_types::protocol::Response) -> Vec<usize> {
+fn labels_of(resp: &medulla_protocol_types_result_contract::support_04::Response) -> Vec<usize> {
     assert!(resp.error.is_none(), "dispatch error: {:?}", resp.error);
     match &resp.result {
         Some(ResultPayload::Json(v)) => serde_json::from_value(v["labels"].clone()).unwrap(),

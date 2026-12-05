@@ -36,13 +36,10 @@ use std::path::{Path, PathBuf};
 
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_protocol_types::result_contract::storage as results;
-use medulla_protocol_types::storage_wire::{
-    SqliteExportDestination, SqliteExportReport, SqliteImportReport, SqliteImportSource,
-    SqliteTableRows,
-};
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_protocol_types_result_contract::result_contract::storage as results;
+use medulla_protocol_types::storage_wire::{SqliteExportDestination, SqliteExportReport, SqliteImportReport, SqliteImportSource, SqliteTableRows};
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_types_contract::contract::Nonce;
 

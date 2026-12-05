@@ -172,7 +172,7 @@ fn admit(
     check_nodes(core, tenant_scope, &records)?;
     let operations_msgpack = batch_operations(&records, tenant_id, tenant_scope)?;
     let payload = ResultPayload::of::<
-        medulla_protocol_types::result_contract::graph::FinanceFactorRecord,
+        medulla_protocol_types_result_contract::result_contract::graph::FinanceFactorRecord,
     >(records.into_iter().map(Into::into).collect())?;
     Ok((Method::BatchUpdate { operations_msgpack }, payload))
 }

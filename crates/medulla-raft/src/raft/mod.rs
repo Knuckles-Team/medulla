@@ -197,7 +197,7 @@ pub struct RaftRequest {
     /// follower has never seen it). For `__commons__` both are the same.
     pub graph_name: String,
     /// The graph's type, used only when the follower must create the graph.
-    pub graph_type: medulla_protocol_types::protocol::GraphType,
+    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     /// The typed deterministic state-machine command.
     pub command: ReplicatedMutation,
     /// Leader-selected commit time for operations whose atomic durable record
@@ -311,7 +311,7 @@ mod raft_authority_contract_tests {
     struct RequestWithoutAuthority {
         graph_fname: String,
         graph_name: String,
-        graph_type: medulla_protocol_types::protocol::GraphType,
+        graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
         command: ReplicatedMutation,
         committed_at_ms: u64,
     }
@@ -320,7 +320,7 @@ mod raft_authority_contract_tests {
     struct RequestWithoutCommitTime {
         graph_fname: String,
         graph_name: String,
-        graph_type: medulla_protocol_types::protocol::GraphType,
+        graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
         command: ReplicatedMutation,
         mutation: RaftMutationContext,
     }
@@ -329,7 +329,7 @@ mod raft_authority_contract_tests {
     struct RequestWithPublicMethodField {
         graph_fname: String,
         graph_name: String,
-        graph_type: medulla_protocol_types::protocol::GraphType,
+        graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
         method: Method,
         committed_at_ms: u64,
         mutation: RaftMutationContext,
@@ -359,7 +359,7 @@ mod raft_authority_contract_tests {
         let current = RaftRequest {
             graph_fname: "graph".to_string(),
             graph_name: "graph".to_string(),
-            graph_type: medulla_protocol_types::protocol::GraphType::Global,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
             command: ReplicatedMutation::graph(method(), "cluster-test-key").unwrap(),
             committed_at_ms: 1,
             mutation: mutation.clone(),
@@ -382,7 +382,7 @@ mod raft_authority_contract_tests {
         let missing_authority = RequestWithoutAuthority {
             graph_fname: "graph".to_string(),
             graph_name: "graph".to_string(),
-            graph_type: medulla_protocol_types::protocol::GraphType::Global,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
             command: ReplicatedMutation::graph(method(), "cluster-test-key").unwrap(),
             committed_at_ms: 1,
         };
@@ -392,7 +392,7 @@ mod raft_authority_contract_tests {
         let missing_commit_time = RequestWithoutCommitTime {
             graph_fname: "graph".to_string(),
             graph_name: "graph".to_string(),
-            graph_type: medulla_protocol_types::protocol::GraphType::Global,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
             command: ReplicatedMutation::graph(method(), "cluster-test-key").unwrap(),
             mutation: mutation.clone(),
         };
@@ -402,7 +402,7 @@ mod raft_authority_contract_tests {
         let obsolete_shape = RequestWithPublicMethodField {
             graph_fname: "graph".to_string(),
             graph_name: "graph".to_string(),
-            graph_type: medulla_protocol_types::protocol::GraphType::Global,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
             method: method(),
             committed_at_ms: 1,
             mutation,
@@ -415,7 +415,7 @@ mod raft_authority_contract_tests {
         RaftRequest {
             graph_fname,
             graph_name: graph_name.to_string(),
-            graph_type: medulla_protocol_types::protocol::GraphType::Global,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
             command: ReplicatedMutation::graph(method(), "cluster-test-key").unwrap(),
             committed_at_ms: 1,
             mutation: RaftMutationContext::internal(
@@ -481,12 +481,12 @@ pub struct RaftResponse {
     /// Present only for an engine-native ChangeEnvelope entry.
     #[serde(deserialize_with = "deserialize_required_option")]
     pub change_envelope_commit:
-        Option<medulla_protocol_types::change_envelope::ChangeEnvelopeCommit>,
+        Option<medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit>,
     /// Exact result produced by a bounded engine-native state-machine command or
     /// an ordinary atomic graph method whose apply result is part of its
     /// consensus contract (for example, a CAS or create-if-absent).
     #[serde(deserialize_with = "deserialize_required_option")]
-    pub native_result: Option<medulla_protocol_types::protocol::ResultPayload>,
+    pub native_result: Option<medulla_protocol_types_result_contract::support_04::ResultPayload>,
     /// Exact durable MutationBatch receipt for a command whose caller needs
     /// the committed identity and replay marker in addition to its terminal
     /// result.  The field is optional so older Raft responses remain readable;
@@ -566,7 +566,7 @@ impl RaftResponse {
             .ok_or_else(|| {
                 "Raft native commit receipt is missing its terminal result".to_string()
             })?;
-        rmp_serde::from_slice::<medulla_protocol_types::protocol::ResultPayload>(durable_result)
+        rmp_serde::from_slice::<medulla_protocol_types_result_contract::support_04::ResultPayload>(durable_result)
             .map_err(|_| "Raft native commit receipt has an invalid terminal result".to_string())?;
         if let Some(result) = &self.native_result {
             let encoded = rmp_serde::to_vec_named(result)
@@ -624,7 +624,7 @@ mod raft_response_receipt_tests {
                 target: 1,
             },
             result_msgpack: Some(
-                rmp_serde::to_vec_named(&medulla_protocol_types::protocol::ResultPayload::Bool(
+                rmp_serde::to_vec_named(&medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(
                     false,
                 ))
                 .unwrap(),
@@ -645,7 +645,7 @@ mod raft_response_receipt_tests {
         for replayed in [false, true] {
             let response = RaftResponse {
                 applied: true,
-                native_result: Some(medulla_protocol_types::protocol::ResultPayload::Bool(false)),
+                native_result: Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(false)),
                 native_commit: Some(cas_receipt(replayed)),
                 ..Default::default()
             };
@@ -654,7 +654,7 @@ mod raft_response_receipt_tests {
             let decoded: RaftResponse = rmp_serde::from_slice(&encoded).unwrap();
             assert!(matches!(
                 decoded.native_result,
-                Some(medulla_protocol_types::protocol::ResultPayload::Bool(false))
+                Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(false))
             ));
             assert_eq!(
                 decoded.native_commit.as_ref().map(|commit| commit.replayed),
@@ -678,18 +678,18 @@ mod raft_response_receipt_tests {
         assert!(error.contains("applied=true"), "{error}");
 
         response.applied = true;
-        response.native_result = Some(medulla_protocol_types::protocol::ResultPayload::Bool(true));
+        response.native_result = Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true));
         let error = response
             .validate()
             .expect_err("the wire result cannot disagree with the durable false receipt");
         assert!(error.contains("does not match"), "{error}");
 
-        response.native_result = Some(medulla_protocol_types::protocol::ResultPayload::Bool(false));
+        response.native_result = Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(false));
         response.change_envelope_commit = Some(
-            medulla_protocol_types::change_envelope::ChangeEnvelopeCommit {
+            medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit {
                 envelope_id: "envelope".to_string(),
                 batch_id: "batch".to_string(),
-                content_version: medulla_protocol_types::change_envelope::ContentVersion {
+                content_version: medulla_protocol_types_result_contract::change_envelope::ContentVersion {
                     object_id: "object".to_string(),
                     digest_algorithm: "sha256".to_string(),
                     digest: "a".repeat(64),
@@ -732,8 +732,8 @@ mod raft_response_receipt_tests {
             schema_version: u16,
             applied: bool,
             change_envelope_commit:
-                Option<medulla_protocol_types::change_envelope::ChangeEnvelopeCommit>,
-            native_result: Option<medulla_protocol_types::protocol::ResultPayload>,
+                Option<medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit>,
+            native_result: Option<medulla_protocol_types_result_contract::support_04::ResultPayload>,
             native_error: Option<String>,
             projection_pending: bool,
         }
@@ -742,7 +742,7 @@ mod raft_response_receipt_tests {
             schema_version: RAFT_RESPONSE_SCHEMA_VERSION,
             applied: true,
             change_envelope_commit: None,
-            native_result: Some(medulla_protocol_types::protocol::ResultPayload::Bool(true)),
+            native_result: Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true)),
             native_error: None,
             projection_pending: false,
         })
@@ -751,7 +751,7 @@ mod raft_response_receipt_tests {
         assert!(decoded.native_commit.is_none());
         assert!(matches!(
             decoded.native_result,
-            Some(medulla_protocol_types::protocol::ResultPayload::Bool(true))
+            Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true))
         ));
     }
 }

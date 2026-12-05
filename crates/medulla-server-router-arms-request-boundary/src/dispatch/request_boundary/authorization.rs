@@ -577,7 +577,7 @@ async fn item_delegation(
     tenant: &str,
     work_item_id: &str,
 ) -> Option<(String, String)> {
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     let response = medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op(
         state,
         &req.graph,

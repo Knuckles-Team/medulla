@@ -10,7 +10,7 @@
 //! graph revision (`GraphCore::version`) the rows were read at. The handler never writes.
 
 use medulla_plan::virtual_graph_mapping::{MappingApproval, VirtualGraphMapping};
-use medulla_protocol_types::result_contract::query as results;
+use medulla_protocol_types_result_contract::result_contract::query as results;
 use medulla_server_api::read_scope::ReadCaller;
 use medulla_types_contract::contract::ServerErrorCode;
 use medulla_types::projection_read::{

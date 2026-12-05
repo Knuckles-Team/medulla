@@ -237,7 +237,7 @@ async fn read_work_item(
     graph: &str,
     run: &RunTraceAsset,
 ) -> Option<medulla_work_types_orchestration::work_item_read::WorkItemView> {
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     let response = dispatch_graph_op(
         state,
         graph,
@@ -376,7 +376,7 @@ mod tests {
         let before = emit_failures();
         let ok = Response::ok(
             7,
-            medulla_protocol_types::protocol::ResultPayload::Raw(Vec::new()),
+            medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(Vec::new()),
         );
         let answered = after_emit(ok, 7, Err("CATALOG_EMIT_FAILED: boom".to_string()));
         assert!(answered.error.is_none());

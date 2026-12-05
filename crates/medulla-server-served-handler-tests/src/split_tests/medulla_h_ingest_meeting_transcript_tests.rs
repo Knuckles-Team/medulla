@@ -9,7 +9,8 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_identity_core_types::acl::RequestContextClaims;
-use medulla_protocol_types::protocol::{Method, Request, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::test_support::decode_raw_response as ok;
 use medulla_server_auth::auth::compute_verified_envelope_token;
 use medulla_server_auth::auth::VerifiedEnvelopeParams;
@@ -53,7 +54,7 @@ fn state(dir: &std::path::Path) -> Arc<RwLock<medulla_server_api::state::ServerS
         .registry
         .create_graph(
             TENANT,
-            medulla_protocol_types::protocol::GraphType::Global,
+            medulla_protocol_types_result_contract::support_04::GraphType::Global,
             None,
         )
         .expect("create the tenant graph");

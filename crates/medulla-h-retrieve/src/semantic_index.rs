@@ -47,8 +47,8 @@ use crate::semantic_index_runtime::open_semantic_service;
 use crate::semantic_index_runtime::semantic_cursor_secret;
 use crate::semantic_index_runtime::semantic_failure_message;
 use crate::semantic_index_runtime::SemanticIndexServerAdapter;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
 
@@ -427,8 +427,8 @@ pub(crate) fn semantic_failure_response(req_id: u64, error: SemanticCodeError) -
 
 pub(super) fn reply<M, T>(req_id: u64, result: Result<T, Response>) -> Response
 where
-    M: medulla_protocol_types::result_contract::MethodResult<Body = T>,
-    M::Encoding: medulla_protocol_types::result_contract::EncodeRef<T>,
+    M: medulla_protocol_types_result_contract::result_contract::MethodResult<Body = T>,
+    M::Encoding: medulla_protocol_types_result_contract::result_contract::EncodeRef<T>,
 {
     match result {
         Ok(value) => typed_payload::<M, _>(req_id, &value),
@@ -438,8 +438,8 @@ where
 
 pub(super) fn typed_payload<M, T>(req_id: u64, value: &T) -> Response
 where
-    M: medulla_protocol_types::result_contract::MethodResult<Body = T>,
-    M::Encoding: medulla_protocol_types::result_contract::EncodeRef<T>,
+    M: medulla_protocol_types_result_contract::result_contract::MethodResult<Body = T>,
+    M::Encoding: medulla_protocol_types_result_contract::result_contract::EncodeRef<T>,
 {
     match ResultPayload::of_ref::<M>(value) {
         Ok(payload) => Response::ok(req_id, payload),

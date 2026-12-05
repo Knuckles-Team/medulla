@@ -10,10 +10,7 @@
 use super::deploy::{verified_tenant, visible_nodes_of};
 use super::*;
 
-use medulla_protocol_types::result_contract::ingestion::{
-    GoalControl as GoalControlResult, GoalIterations as GoalIterationsResult,
-    GoalList as GoalListResult,
-};
+use medulla_protocol_types_result_contract::result_contract::ingestion::{GoalControl as GoalControlResult, GoalIterations as GoalIterationsResult, GoalList as GoalListResult};
 use medulla_source_types::agent_goal::{
     goal_node_id, handle_goal_control, handle_goal_iterations, handle_goal_list, iteration_node_id,
     validate_goal_id, AgentGoal, GoalControlOp, GoalIteration, StoredGoal, AGENT_GOAL_TYPE,

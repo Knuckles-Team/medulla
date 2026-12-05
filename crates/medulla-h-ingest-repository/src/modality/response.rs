@@ -2,11 +2,11 @@ use medulla_modality::{
     ApplyDisposition, ApplyOutcome, Classification, ServedEvent, ServedEventKind, ServedPage,
     ServedRuntimeStats,
 };
-use medulla_protocol_types::result_contract::ingestion as results;
+use medulla_protocol_types_result_contract::result_contract::ingestion as results;
 use serde::{de::DeserializeOwned, Serialize};
 
 use super::ModalityAuthority;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 pub fn encode_authority(authority: &ModalityAuthority) -> Result<ResultPayload, String> {
     ResultPayload::of::<results::ServedModalityAuthority>(results::ServedModalityAuthorityResult {
@@ -100,7 +100,7 @@ pub fn encode_capability_report(
 
 fn apply_outcome<M>(outcome: ApplyOutcome) -> Result<ResultPayload, String>
 where
-    M: medulla_protocol_types::result_contract::MethodResult<
+    M: medulla_protocol_types_result_contract::result_contract::MethodResult<
         Body = results::ServedModalityApplyOutcome,
     >,
 {

@@ -10,11 +10,7 @@ use crate::replay::{record_operation_in, resolve_replay_in, ReplayResolution};
 use crate::{Begin, SagaBegin};
 use medulla_mutation_types::mutation_scope::CommittedVersion;
 use medulla_protocol_types::mutation_batch::{MutationEnvelope, VersionExpectation};
-use medulla_protocol_types::{
-    mutation_batch::MutationBatch, mutation_batch::MutationBatchEvent,
-    mutation_batch::MutationBatchRecord, mutation_batch::MutationBatchStatus,
-    mutation_batch::MUTATION_BATCH_MACHINE,
-};
+use medulla_protocol_types::{mutation_batch::MutationBatch, mutation_batch::MutationBatchEvent, mutation_batch::MutationBatchRecord, mutation_batch::MutationBatchStatus, mutation_batch::MUTATION_BATCH_MACHINE};
 use medulla_storage::{
     ledger_scope_key, MutationOwnerAuthority, OwnedStoreHandle, OwnerDomain, RecordedOperation,
 };

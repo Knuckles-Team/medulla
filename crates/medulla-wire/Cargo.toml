@@ -70,6 +70,8 @@ medulla-sql-lang = { path = "../medulla-sql-lang" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+
 [features]
 test-support = ["medulla-server-auth/test-support", "medulla-compute/test-support", "medulla-kernel/test-support", "medulla-persistence/test-support", "medulla-protocol-types/test-support", "medulla-server-api/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-wire-core/test-support", "medulla-server-ops/test-support", "medulla-server-blob/test-support", "medulla-server-mutation/test-support", "medulla-exec/test-support"]
 amqp-wire = ["server", "medulla-server-api/amqp-wire"]

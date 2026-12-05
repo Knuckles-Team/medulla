@@ -435,7 +435,7 @@ async fn foreign_read_four_phase_uses_authenticated_dispatch() {
         )
         .await;
     let raw = match &response.result {
-        Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) => bytes,
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => bytes,
         other => panic!("expected foreign rows, got {other:?}"),
     };
     let rows: Vec<medulla_types::unified_row::UnifiedRow> = rmp_serde::from_slice(raw).unwrap();
@@ -992,7 +992,7 @@ async fn two_approved_sources_join_once_and_duplicate_refuses_atomically() {
         )
         .await;
     let raw = match &result.result {
-        Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) => bytes,
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => bytes,
         other => panic!("expected joined rows, got {other:?}"),
     };
     let rows: Vec<medulla_types::unified_row::UnifiedRow> = rmp_serde::from_slice(raw).unwrap();
@@ -1188,7 +1188,7 @@ async fn verify_source_query(
     approved: &ApprovedSource,
     key: &str,
     check: medulla_result_types::source_query::SourceQueryApprovalCheck,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     // The verifier presents the scopes the approval was issued under: the stored grant binds the
     // carrier authority digest, which covers the scope set (R085.2, R085.3 step 6).
     served

@@ -48,11 +48,8 @@ mod served {
     use medulla_graph_core::graph::GraphView;
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
     use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
-    use medulla_protocol_types::protocol::ResultPayload;
-    use medulla_protocol_types::result_contract::coordination::{
-        KnowledgeCurationInputs, KnowledgeCurationMetrics, KnowledgeCurationPropose,
-        KnowledgeCurationStatus,
-    };
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_protocol_types_result_contract::result_contract::coordination::{KnowledgeCurationInputs, KnowledgeCurationMetrics, KnowledgeCurationPropose, KnowledgeCurationStatus};
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_types_contract::contract::Digest256;
     use serde::{Deserialize, Serialize};

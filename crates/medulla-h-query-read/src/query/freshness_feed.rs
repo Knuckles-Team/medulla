@@ -23,7 +23,7 @@ pub async fn handle_freshness_feed(ctx: &QueryHandlerCtx<'_>, request: FeedReque
     let visible = row_filter(ctx);
     let built = compute_off_lock(ctx.req_id, move || build_feed(&core, request, visible)).await;
     match built
-        .map(ResultPayload::of::<medulla_protocol_types::result_contract::messaging::FreshnessFeed>)
+        .map(ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::messaging::FreshnessFeed>)
     {
         Ok(Ok(payload)) => Response::ok(ctx.req_id, payload),
         Ok(Err(error)) => Response::err(ctx.req_id, error),

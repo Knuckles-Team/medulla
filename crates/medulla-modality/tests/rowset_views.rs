@@ -35,9 +35,9 @@ fn sample(modality: PlanModality) -> Box<dyn ModalityContract> {
             dependents: Vec::new(),
         }),
         PlanModality::KeyValue => Box::new(medulla_kvcache::StoredBlock::encode(b"kv block bytes")),
-        PlanModality::Blob => Box::new(medulla_protocol_types::change_envelope::BlobReference {
+        PlanModality::Blob => Box::new(medulla_protocol_types_result_contract::change_envelope::BlobReference {
             blob_id: "b1".to_string(),
-            operation: medulla_protocol_types::change_envelope::MaterialOperation::Upsert,
+            operation: medulla_protocol_types_result_contract::change_envelope::MaterialOperation::Upsert,
             digest_algorithm: "sha256".to_string(),
             digest: "00".to_string(),
             media_type: "application/octet-stream".to_string(),

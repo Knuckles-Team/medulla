@@ -110,7 +110,7 @@ async fn program_needs_independent_verifier_and_passes() {
             .registry
             .create_graph(
                 GRAPH,
-                medulla_protocol_types::protocol::GraphType::Team,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
                 None,
             )
             .unwrap();
@@ -295,7 +295,7 @@ async fn the_engine_records_the_critique_the_admission_then_reads() {
             .registry
             .create_graph(
                 GRAPH,
-                medulla_protocol_types::protocol::GraphType::Team,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
                 None,
             )
             .unwrap();
@@ -356,7 +356,7 @@ async fn the_engine_records_the_critique_the_admission_then_reads() {
     };
     let recorded = |write: &medulla_h_decide_base::decide::planned_write::PlannedWrite| -> HeldItemCritiqueRecorded {
         match &write.reply {
-            medulla_protocol_types::protocol::ResultPayload::Raw(bytes) => {
+            medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) => {
                 rmp_serde::from_slice(bytes).unwrap()
             }
             other => panic!("unexpected payload {other:?}"),

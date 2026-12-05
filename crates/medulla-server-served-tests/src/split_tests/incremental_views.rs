@@ -137,7 +137,7 @@ async fn ontology_retraction_updates_closure_incrementally() {
 #[tokio::test(flavor = "multi_thread")]
 async fn restart_reloads_plan_view_in_incremental_mode() {
     use medulla_persistence_object_store_backend::AsRedb;
-    use medulla_protocol_types::protocol::GraphType;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_query_types::wire::{Op, Plan};
     use medulla_server_cdc::matview::{encode_def, manager, Mode, PlanMatView};
 
@@ -226,7 +226,7 @@ async fn send(
     state: &Arc<RwLock<ServerState>>,
     id: u64,
     method: Method,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     let reply = crate::tests::dispatch_on_heap(state, request(id, COMMONS, method)).await;
     assert!(
         reply.error.is_none(),
@@ -241,7 +241,7 @@ async fn send(
 #[cfg(all(feature = "matview", feature = "redb"))]
 async fn served_rows(state: &Arc<RwLock<ServerState>>, id: u64) -> Vec<(String, Option<f32>)> {
     let reply = send(state, id, Method::PlanMatViewGet { name: VIEW.into() }).await;
-    let Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) = reply.result else {
+    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) = reply.result else {
         panic!("PlanMatViewGet returned a non-raw payload");
     };
     let mut rows: Vec<(String, Option<f32>)> = rmp_serde::from_slice(&bytes).expect("view rows");
@@ -379,7 +379,7 @@ async fn send_in(
     graph: &str,
     id: u64,
     method: Method,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     let reply = crate::tests::dispatch_on_heap(state, request(id, graph, method)).await;
     assert!(
         reply.error.is_none(),
@@ -405,7 +405,7 @@ async fn served_and_recomputed(
         Method::PlanMatViewGet { name: view.into() },
     )
     .await;
-    let Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) = reply.result else {
+    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) = reply.result else {
         panic!("PlanMatViewGet returned a non-raw payload");
     };
     let mut served: Vec<(String, Option<f32>)> = rmp_serde::from_slice(&bytes).expect("view rows");
@@ -582,7 +582,7 @@ async fn read_feed(
         },
     )
     .await;
-    let Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) = reply.result else {
+    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) = reply.result else {
         panic!("CdcRead returned a non-raw payload");
     };
     rmp_serde::from_slice(&bytes).expect("CdcRead result")
@@ -636,7 +636,7 @@ async fn view_feed_gap_then_snapshot_resume() {
         },
     )
     .await;
-    let Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) = snapshot.result else {
+    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) = snapshot.result else {
         panic!("PlanMatViewGet returned a non-raw payload");
     };
     let rows: Vec<(String, Option<f32>)> = rmp_serde::from_slice(&bytes).expect("view rows");
@@ -759,7 +759,7 @@ async fn view_delta_feed_matches_result_difference() {
             },
         )
         .await;
-        let Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) = snapshot.result
+        let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) = snapshot.result
         else {
             panic!("PlanMatViewGet returned a non-raw payload");
         };

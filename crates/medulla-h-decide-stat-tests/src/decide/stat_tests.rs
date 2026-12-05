@@ -801,7 +801,7 @@ pub async fn graph_candidates_are_read_through_acl_rls_and_a_select_only_plan() 
             .registry
             .create_graph(
                 "kg-decide",
-                medulla_protocol_types::protocol::GraphType::Team,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
                 None,
             )
             .unwrap();
@@ -935,7 +935,7 @@ pub async fn graph_log_record(h: &Harness) -> StatisticalDecisionRecord {
             .registry
             .create_graph(
                 "kg-decide-log",
-                medulla_protocol_types::protocol::GraphType::Team,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
                 None,
             )
             .unwrap();

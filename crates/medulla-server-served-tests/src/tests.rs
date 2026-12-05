@@ -9,11 +9,11 @@ use medulla_server_ops::api::query_txn::ForeignStateExt;
 use medulla_identity_core_types::acl::AgentIdentity;
 use medulla_identity_core_types::acl::AgentRole;
 use medulla_identity_core_types::acl::RequestContextClaims;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_query_types::wire::{Op, Pred};
 use medulla_server_api::compute::weight_semantic_results;
 use std::sync::Arc;
@@ -581,7 +581,7 @@ async fn test_sql_select_returns_rows() {
         Some(ResultPayload::Raw(bytes)) => bytes,
         other => panic!("expected Raw(QueryResult), got {:?}", other),
     };
-    let qr: medulla_protocol_types::protocol::QueryResult = rmp_serde::from_slice(&raw).unwrap();
+    let qr: medulla_protocol_types_result_contract::support_01::QueryResult = rmp_serde::from_slice(&raw).unwrap();
     assert_eq!(qr.columns, vec!["id".to_string()]);
     let ids: Vec<String> = qr
         .rows
@@ -658,7 +658,7 @@ async fn build_unified_fixture(state: &Arc<RwLock<ServerState>>) {
 
 /// Decode a `UnifiedQuery` response (`Raw([(id, score?)])`) to its id list.
 #[cfg(feature = "query")]
-fn unified_ids(resp: &medulla_protocol_types::protocol::Response) -> Vec<String> {
+fn unified_ids(resp: &medulla_protocol_types_result_contract::support_04::Response) -> Vec<String> {
     let raw = match &resp.result {
         Some(ResultPayload::Raw(bytes)) => bytes,
         other => panic!("expected Raw rows, got {:?}", other),
@@ -771,7 +771,7 @@ async fn test_unified_query_matches_separate_surfaces_oracle() {
 /// Gated exactly like its callers (`query` + `tsdb`): a `query`-only build compiles no
 /// test that needs the scores, and an unused helper there would be dead code.
 #[cfg(all(feature = "query", feature = "tsdb"))]
-fn unified_rows(resp: &medulla_protocol_types::protocol::Response) -> Vec<(String, Option<f32>)> {
+fn unified_rows(resp: &medulla_protocol_types_result_contract::support_04::Response) -> Vec<(String, Option<f32>)> {
     let raw = match &resp.result {
         Some(ResultPayload::Raw(bytes)) => bytes,
         other => panic!("expected Raw rows, got {:?}", other),
@@ -1879,7 +1879,7 @@ async fn test_cypher_match_returns_rows() {
     assert_ok(&resp);
     let qr = match resp.result {
         Some(ResultPayload::Raw(bytes)) => {
-            rmp_serde::from_slice::<medulla_protocol_types::protocol::QueryResult>(&bytes).unwrap()
+            rmp_serde::from_slice::<medulla_protocol_types_result_contract::support_01::QueryResult>(&bytes).unwrap()
         }
         other => panic!("expected Raw(QueryResult), got {:?}", other),
     };
@@ -1908,7 +1908,7 @@ async fn test_cypher_match_returns_rows() {
     assert_ok(&resp2);
     let qr2 = match resp2.result {
         Some(ResultPayload::Raw(bytes)) => {
-            rmp_serde::from_slice::<medulla_protocol_types::protocol::QueryResult>(&bytes).unwrap()
+            rmp_serde::from_slice::<medulla_protocol_types_result_contract::support_01::QueryResult>(&bytes).unwrap()
         }
         other => panic!("expected Raw(QueryResult), got {:?}", other),
     };
@@ -2067,7 +2067,7 @@ async fn test_graphql_routes_and_equals_cypher() {
         assert_ok(&cy);
         let qr = match cy.result {
             Some(ResultPayload::Raw(bytes)) => {
-                rmp_serde::from_slice::<medulla_protocol_types::protocol::QueryResult>(&bytes)
+                rmp_serde::from_slice::<medulla_protocol_types_result_contract::support_01::QueryResult>(&bytes)
                     .unwrap()
             }
             other => panic!("expected Raw(QueryResult), got {:?}", other),
@@ -2183,7 +2183,7 @@ async fn causal_estimate_and_rank_by_provenance_gated_out_return_not_built() {
     let method = Method::CausalEstimate {
         variables: vec![],
         do_values: std::collections::BTreeMap::new(),
-        mode: medulla_protocol_types::protocol::CausalQueryModeWire::Intervene,
+        mode: medulla_protocol_types_result_contract::support_03::CausalQueryModeWire::Intervene,
     };
     let resp = dispatch_on_heap(&state, request(1, "agent:worker1", Some("worker1"), method)).await;
     assert_not_built(&resp, "CausalEstimate");
@@ -2982,7 +2982,7 @@ async fn test_channel_operations_unaffected_by_rules() {
             Some("worker1"),
             Method::CreateChannel {
                 channel_id: "channel:p2p:worker1:worker2".to_string(),
-                channel_type: medulla_protocol_types::protocol::ChannelType::PeerToPeer,
+                channel_type: medulla_protocol_types_result_contract::support_04::ChannelType::PeerToPeer,
                 creator: "worker1".to_string(),
                 initial_members: vec!["worker1".to_string(), "worker2".to_string()],
             },
@@ -5378,7 +5378,7 @@ ex:bob   a ex:Person ; ex:name "Bob"@en .
 }
 
 /// The SPARQL result an OK response carries.
-fn sparql_result(r: Response) -> medulla_protocol_types::protocol::SparqlResult {
+fn sparql_result(r: Response) -> medulla_protocol_types_result_contract::support_01::SparqlResult {
     assert_ok(&r);
     match r.result {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
@@ -5515,7 +5515,7 @@ ex:myHeart a ex:HumanHeart .
     )
     .await;
     assert_ok(&r);
-    let res: medulla_protocol_types::protocol::OwlReasonResult = match r.result {
+    let res: medulla_protocol_types_result_contract::support_01::OwlReasonResult = match r.result {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlReasonResult), got {other:?}"),
     };
@@ -5594,7 +5594,7 @@ async fn test_owl_reason_empty_target_class_uses_explicit_class_base() {
     )
     .await;
     assert_ok(&r);
-    let res: medulla_protocol_types::protocol::OwlReasonResult = match r.result {
+    let res: medulla_protocol_types_result_contract::support_01::OwlReasonResult = match r.result {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlReasonResult), got {other:?}"),
     };
@@ -5640,7 +5640,7 @@ async fn test_owl_reason_empty_target_class_uses_explicit_class_base() {
     )
     .await;
     assert_ok(&r2);
-    let res2: medulla_protocol_types::protocol::OwlReasonResult = match r2.result {
+    let res2: medulla_protocol_types_result_contract::support_01::OwlReasonResult = match r2.result {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlReasonResult), got {other:?}"),
     };
@@ -5704,7 +5704,7 @@ ex:Animal rdfs:subClassOf ex:LivingThing .
     )
     .await;
     assert_ok(&r);
-    let res: medulla_protocol_types::protocol::OwlExplainResult = match r.result {
+    let res: medulla_protocol_types_result_contract::support_01::OwlExplainResult = match r.result {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlExplainResult), got {other:?}"),
     };
@@ -5739,7 +5739,7 @@ ex:Animal rdfs:subClassOf ex:LivingThing .
     )
     .await;
     assert_ok(&r2);
-    let res2: medulla_protocol_types::protocol::OwlExplainResult = match r2.result {
+    let res2: medulla_protocol_types_result_contract::support_01::OwlExplainResult = match r2.result {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlExplainResult), got {other:?}"),
     };
@@ -5967,7 +5967,7 @@ ex:p1 a ex:Paper .
     )
     .await;
     assert_ok(&r);
-    let res: medulla_protocol_types::protocol::OwlReasonResult = match r.result {
+    let res: medulla_protocol_types_result_contract::support_01::OwlReasonResult = match r.result {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlReasonResult), got {other:?}"),
     };

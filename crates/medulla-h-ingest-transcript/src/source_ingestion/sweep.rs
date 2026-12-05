@@ -14,7 +14,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use medulla_ingestion_types::ingest_rules::plan_reconcile_digests;
-use medulla_protocol_types::protocol::{Method, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 use medulla_source_types_machine::source_ingestion::batch_kind::EnumerationPage;
 use medulla_source_types_machine::source_ingestion::SourceEntityRef;

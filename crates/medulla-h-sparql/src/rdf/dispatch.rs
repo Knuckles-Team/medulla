@@ -4,7 +4,7 @@ use tokio::sync::RwLock;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::api::reentry::TryHandleContext;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
@@ -727,8 +727,8 @@ async fn try_handle_validation(
             };
             Some(Response::ok(
                 req_id,
-                medulla_protocol_types::protocol::ResultPayload::of::<
-                    medulla_protocol_types::result_contract::reasoning::IcvViolations,
+                medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
+                    medulla_protocol_types_result_contract::result_contract::reasoning::IcvViolations,
                 >(view),
             ))
         }

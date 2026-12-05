@@ -42,6 +42,7 @@ medulla-lane-store = { path = "../medulla-lane-store" }
 
 medulla-statechart = { path = "../medulla-statechart", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["security"] }
 
 [features]
 compute-dist = ["raft", "medulla-store/compute-dist", "medulla-protocol-types/compute-dist", "medulla-result-types/compute-dist", "medulla-types/compute-dist"]

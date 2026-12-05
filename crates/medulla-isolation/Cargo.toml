@@ -34,6 +34,7 @@ medulla-identity-core-types-relations = { path = "../medulla-identity-core-types
 medulla-identity-types = { path = "../medulla-identity-types" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [features]
 test-support = ["medulla-identity-core-types/test-support", "medulla-identity-types/test-support"]

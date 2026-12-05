@@ -29,7 +29,7 @@ pub(super) async fn serve(
         match attest(state, req_id, verified, request).await {
             Ok(binding) => Response::ok(
                 req_id,
-                medulla_protocol_types::protocol::ResultPayload::of_ref::<
+                medulla_protocol_types_result_contract::support_04::ResultPayload::of_ref::<
                     medulla_protocol_types::result_contract::storage::ConnectorPackAttestSelfServedCatalog,
                 >(&binding),
             ),

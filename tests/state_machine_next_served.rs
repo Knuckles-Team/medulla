@@ -9,9 +9,9 @@ use crate::common;
 use crate::test_support;
 
 use medulla_h_query::query::state_machine_next::next_events_sparql;
-use medulla_protocol_types::protocol::{
-    GraphType, Method, Response, ResultPayload, SparqlResult, SparqlTerm,
-};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
+use medulla_protocol_types_result_contract::support_01::{SparqlResult, SparqlTerm};
 
 const SECRET: &str = "state-machine-next-served-secret";
 const GRAPH: &str = "next-events";

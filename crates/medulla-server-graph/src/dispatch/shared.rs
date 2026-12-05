@@ -14,8 +14,8 @@ use medulla_server_auth::access::check_graph_access;
 // (`--no-default-features --features server`) with E0405 while the default full build,
 // which enables `redb`, stayed green. See plans/complex/lane-reports/WD10-R-DISPATCH.md.
 use medulla_isolation::isolation::AccessLevel;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 
 /// Stable, privacy-safe rejection for a graph lifecycle type that this binary
@@ -125,7 +125,7 @@ pub fn authorized_graph_read(
 }
 
 /// Encode a typed method result while preserving both operation and codec errors.
-pub fn typed_response<M: medulla_protocol_types::result_contract::MethodResult>(
+pub fn typed_response<M: medulla_protocol_types_result_contract::result_contract::MethodResult>(
     req_id: u64,
     result: Result<M::Body, String>,
 ) -> Response {
@@ -171,14 +171,14 @@ mod identity_graph_scope_tests {
 /// accepted by this boundary accidentally until its lifecycle contract is
 /// deliberately reviewed.
 pub fn validate_graph_create_type(
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
 ) -> Result<(), &'static str> {
     if matches!(
         graph_type,
-        medulla_protocol_types::protocol::GraphType::Agent
-            | medulla_protocol_types::protocol::GraphType::Team
-            | medulla_protocol_types::protocol::GraphType::Global
-            | medulla_protocol_types::protocol::GraphType::Commons
+        medulla_protocol_types_result_contract::support_04::GraphType::Agent
+            | medulla_protocol_types_result_contract::support_04::GraphType::Team
+            | medulla_protocol_types_result_contract::support_04::GraphType::Global
+            | medulla_protocol_types_result_contract::support_04::GraphType::Commons
     ) {
         Ok(())
     } else {
@@ -189,7 +189,7 @@ pub fn validate_graph_create_type(
 #[cfg(test)]
 mod graph_create_type_validation_tests {
     use super::{validate_graph_create_type, UNSUPPORTED_GRAPH_TYPE};
-    use medulla_protocol_types::protocol::GraphType;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
 
     #[test]
     fn accepts_every_supported_graph_lifecycle_type() {
@@ -453,12 +453,12 @@ pub fn redact_resource_status_result(
         }
     }
     ResultPayload::of::<
-        medulla_protocol_types::result_contract::coordination::ResourceReservationStatus,
+        medulla_protocol_types_result_contract::result_contract::coordination::ResourceReservationStatus,
     >(result)
 }
 
 // ── Fleet server registry (CONCEPT:MEDULLA-KG.sharding.server-registry, W2.5) ──────────
-// `RegisterServer.name` is bounded by `medulla_protocol_types::result_contract::cluster::
+// `RegisterServer.name` is bounded by `medulla_protocol_types_result_contract::result_contract::cluster::
 // is_valid_server_name`, the one definition the registry, its cursors and the
 // fleet catalog's discovery records share.
 // `url` is an opaque endpoint reference (never a raw credentialed URL -- callers
@@ -476,7 +476,8 @@ pub const MAX_REGISTER_SERVER_TTL_SECS: u64 = 24 * 60 * 60;
 #[cfg(all(test, feature = "redb"))]
 mod internal_global_graph_residency_tests {
     use super::{ensure_catalog_graph_resident, CATALOG_GRAPH_OPEN_REFUSED};
-    use medulla_protocol_types::protocol::{GraphType, Method};
+    use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_server_api::state::ServerState;
     use medulla_server_auth::auth::build_current_test_request;
     use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;

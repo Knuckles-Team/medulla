@@ -8,9 +8,9 @@ use medulla_h_admin_schema::admin::connector_pack::reproject::surface;
 use medulla_persistence_records::connector_pack::projection::ConnectorPackProjectionPlan;
 #[cfg(all(feature = "blob", feature = "redb", feature = "shacl"))]
 use medulla_persistence_records::connector_pack::projection::PackProjectionBody;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(all(feature = "redb", feature = "blob", feature = "shacl"))]
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 #[cfg(all(feature = "blob", feature = "redb", feature = "shacl"))]

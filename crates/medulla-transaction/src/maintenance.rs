@@ -24,10 +24,7 @@ use medulla_mutation_types::{
 };
 use medulla_protocol_types::mutation_batch::MutationEnvelope;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::{
-    mutation_batch::MutationBatch, mutation_batch::MutationOperation,
-    mutation_batch::VersionExpectation,
-};
+use medulla_protocol_types::{mutation_batch::MutationBatch, mutation_batch::MutationOperation, mutation_batch::VersionExpectation};
 use medulla_storage::{OwnedStoreHandle, OwnerDomain};
 
 /// One owner-maintenance write, named by what it does (`kind`) and the row set

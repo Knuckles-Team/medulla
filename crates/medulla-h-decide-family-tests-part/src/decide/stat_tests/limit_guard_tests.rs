@@ -240,7 +240,7 @@ async fn commit_and_query_breach(h: &Harness, schema: &ComponentDependency) {
             .registry
             .create_graph(
                 BREACH_GRAPH,
-                medulla_protocol_types::protocol::GraphType::Team,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
                 None,
             )
             .unwrap();

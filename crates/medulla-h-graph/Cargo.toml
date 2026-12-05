@@ -74,6 +74,8 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 medulla-h-graph-gateway-gateway-graph = { path = "../medulla-h-graph-gateway-gateway-graph" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+
 [features]
 blob = ["dep:medulla-server-blob", "medulla-server-blob/blob", "redb", "medulla-h-graph-gateway/blob"]
 broker = ["medulla-core/broker", "medulla-graph-core/broker", "medulla-kernel/broker", "medulla-protocol-types/broker", "medulla-server-api/broker", "medulla-server-auth/broker", "medulla-server-cdc/broker", "medulla-server-mutation/broker", "medulla-types/broker", "medulla-h-graph-gateway/broker"]

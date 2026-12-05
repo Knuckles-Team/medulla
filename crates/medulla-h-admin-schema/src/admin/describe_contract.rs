@@ -8,7 +8,8 @@
 //! Pure over `medulla_capabilities`: no durable substrates are read, so the
 //! method serves in every build, including non-`redb`.
 
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 
 use medulla_types_contract::contract_catalog::{ContractMethodRow, ContractScopeRow, DescribeContractPage};
 
@@ -98,7 +99,7 @@ fn serve_page(req_id: u64, cursor: Option<&str>, limit: Option<u16>) -> Response
     };
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::security::DescribeContract>(
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::security::DescribeContract>(
             page,
         ),
     )

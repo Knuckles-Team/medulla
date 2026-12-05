@@ -23,7 +23,8 @@ use crate::common;
 use crate::test_support;
 
 use medulla_identity_core_types::acl::RequestContextClaims;
-use medulla_protocol_types::protocol::{GraphType, Method, Request, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_server_auth::auth::compute_verified_envelope_token;
 use medulla_server_auth::auth::VerifiedEnvelopeParams;
 

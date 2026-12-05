@@ -12,8 +12,8 @@ use medulla_core::architecture_view::{
     derive_architecture_view_with, repository_revision, ViewRules,
 };
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::{Response, ResultPayload};
-use medulla_protocol_types::result_contract::graph::ArchitectureView;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_protocol_types_result_contract::result_contract::graph::ArchitectureView;
 use medulla_server_api_knob_config::knob_config::knobs;
 use {
     medulla_catalog_source_types::architecture_view::check_revision,

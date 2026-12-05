@@ -6,7 +6,7 @@
 //! typed result to the wire type; a refusal is `INVALID_ARGUMENT` with the
 //! kernel's stable code first in the detail.
 
-use medulla_protocol_types::result_contract::compute as results;
+use medulla_protocol_types_result_contract::result_contract::compute as results;
 use medulla_result_types::compute_result::finance as wire;
 use serde::Serialize;
 
@@ -21,10 +21,10 @@ use medulla_finance_quant::execution::AlmgrenChriss;
 use medulla_finance_quant::execution::Ident;
 use medulla_finance_quant::factor;
 use medulla_finance_quant::factor::FactorInput;
-use medulla_protocol_types::protocol::IntoResponsePayload;
+use medulla_protocol_types_result_contract::support_04::IntoResponsePayload;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 fn refuse(req_id: u64, error: impl std::fmt::Display) -> Response {
     Response::err(req_id, format!("INVALID_ARGUMENT: {error}"))

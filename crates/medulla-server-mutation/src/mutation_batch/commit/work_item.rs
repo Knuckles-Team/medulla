@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use medulla_graph_core::graph::GraphCore;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_types_contract::contract::Nonce;
 
@@ -373,7 +373,7 @@ fn mark_work_item_replayed(
             decode_submit_receipt(result)?;
         body.replayed = true;
         return ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::PublishRunCheckpoint,
+            medulla_protocol_types_result_contract::result_contract::coordination::PublishRunCheckpoint,
         >(body);
     }
     Ok(result)
@@ -416,7 +416,7 @@ fn replayed_submit_batch(result: ResultPayload) -> Result<ResultPayload, String>
         child.created = false;
         child.replayed = true;
     }
-    ResultPayload::of::<medulla_protocol_types::result_contract::coordination::SubmitWorkItems>(
+    ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::coordination::SubmitWorkItems>(
         body,
     )
 }
@@ -426,7 +426,7 @@ fn replayed_submit(result: ResultPayload) -> Result<ResultPayload, String> {
         decode_submit_receipt(result)?;
     body.created = false;
     body.replayed = true;
-    ResultPayload::of::<medulla_protocol_types::result_contract::coordination::SubmitWorkItem>(body)
+    ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::coordination::SubmitWorkItem>(body)
 }
 
 /// Decode a durably committed WorkItem batch's terminal result and publish its

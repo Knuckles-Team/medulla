@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 #[cfg(feature = "shacl")]
 use tokio::sync::RwLock;
 
@@ -164,7 +164,7 @@ pub(super) async fn handle_shacl_validate(
     };
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::ShaclValidate>(
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::ShaclValidate>(
             shacl_report_wire(report, shapes.schema_digests, shapes.composed_digest),
         ),
     )
@@ -357,7 +357,7 @@ pub(super) async fn handle_shex_validate(
     let report = medulla_shex::validate(&schema, &data, &map);
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::ShexValidate>(
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::ShexValidate>(
             shex_report_wire(report),
         ),
     )

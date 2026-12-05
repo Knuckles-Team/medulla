@@ -133,6 +133,7 @@ medulla-query-types = { path = "../medulla-query-types" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-isolation = { path = "../medulla-isolation" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [dev-dependencies]
 medulla-compute = { path = "../medulla-compute", features = ["test-support"] }

@@ -5,7 +5,8 @@
 //! a committed trace is never reported as a failure and never lacks its defect. The symptom text carries the reason and the task class, so equal
 //! failures of one kind land on one defect; the source record is the run-trace id.
 
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
 use medulla_server_mutation::mutation::MutationCtx;
 use medulla_source_types::lifecycle::{
@@ -127,7 +128,7 @@ pub async fn plan_failed_run(
 pub fn answer_as_add_node(mut response: Response) -> Response {
     if response.refusal_text().is_none() {
         response.result = Some(ResultPayload::scalar::<
-            medulla_protocol_types::result_contract::graph::AddNode,
+            medulla_protocol_types_result_contract::result_contract::graph::AddNode,
         >("ok".to_string()));
     }
     response

@@ -9,7 +9,7 @@
 
 use medulla_decision_outcome_types::decision::execution_answer::AgentExecutionAnswerRequest;
 use medulla_h_decide_base::decide::SharedState;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types::evidence_class::EvidenceClass;
 
@@ -112,7 +112,7 @@ pub async fn handle_agent_execution_answer(
     match answer_for(state, graph, verified, request).await {
         Ok(answer) => Response::ok(
             req_id,
-            medulla_protocol_types::protocol::ResultPayload::of_ref::<
+            medulla_protocol_types_result_contract::support_04::ResultPayload::of_ref::<
                 medulla_protocol_types::result_contract::storage::AgentExecutionAnswer,
             >(&answer),
         ),

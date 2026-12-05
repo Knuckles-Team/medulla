@@ -51,7 +51,7 @@ fn respond(
 ) -> Response {
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::LineageIngest>(
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::LineageIngest>(
             receipt,
         ),
     )

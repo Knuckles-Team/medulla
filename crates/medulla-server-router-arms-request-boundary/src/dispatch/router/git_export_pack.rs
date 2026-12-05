@@ -55,7 +55,7 @@ mod served {
     }
 
     fn receipt_response(req_id: u64, receipt: GitExportPackReceipt) -> Response {
-        match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::GitExportPack>(
+        match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::GitExportPack>(
             receipt,
         ) {
             Ok(payload) => Response::ok(req_id, payload),

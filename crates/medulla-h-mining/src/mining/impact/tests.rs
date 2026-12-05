@@ -12,7 +12,7 @@ use medulla_result_types::{
 use super::super::{dispatch_for_test, replay};
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 fn method(model: RiskModel, writeback: bool) -> Method {
     // svc-a <- db, svc-b <- db, api <- svc-a, api <- svc-b: an incident on db.

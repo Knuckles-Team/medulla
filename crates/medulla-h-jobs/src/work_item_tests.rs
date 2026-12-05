@@ -2,7 +2,8 @@
 //! the whole `AddNode` -> `ClaimWorkItem` -> `CommitWorkItemResult` journey,
 //! then reads of the stored trace and its `produced` link.
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_protocol_types::protocol::{GraphType, Method, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{GraphType, ResultPayload};
 use medulla_result_types::epistemic_operations::{
     ClaimWorkItemRequest, ClaimWorkItemRequestSchemaVersion, ClaimWorkItemResult,
 };
@@ -32,7 +33,7 @@ async fn call(
     id: u64,
     key: &str,
     method: Method,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     call_as(state, id, key, method, TENANT, &["*"]).await
 }
 
@@ -53,7 +54,7 @@ async fn call_as(
     method: Method,
     tenant: &str,
     scopes: &[&str],
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     let request = scoped_test_request_on(
         SECRET,
         id,
@@ -70,7 +71,7 @@ async fn call_as(
     dispatch_test_on_heap(state, request).await
 }
 
-fn payload_value(response: medulla_protocol_types::protocol::Response) -> serde_json::Value {
+fn payload_value(response: medulla_protocol_types_result_contract::support_04::Response) -> serde_json::Value {
     assert!(response.error.is_none(), "{:?}", response.error);
     match response.result.expect("a result payload") {
         ResultPayload::Json(value) => value,
@@ -672,7 +673,7 @@ async fn trace_critique_refusals_leak_nothing() {
     let (_dir, state) = fixture().await;
     commit_nested_trace(&state, "critique-refusals").await;
     let protected = digest_for('a');
-    let refused = |response: medulla_protocol_types::protocol::Response, code: &str| {
+    let refused = |response: medulla_protocol_types_result_contract::support_04::Response, code: &str| {
         let error = response.error.as_deref().expect("a refusal").to_string();
         assert!(error.contains(code), "{code} in {error}");
         assert!(response.result.is_none(), "a refusal returns no payload");

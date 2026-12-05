@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use medulla_persistence_object_store_backend::AsRedb;
-use medulla_protocol_types::protocol::{Response, ResultPayload};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_work_types::worker_registry::ShardWriterWidth;
 
@@ -32,7 +32,7 @@ pub fn answer_shard_writer_width(
     }
     let payload = shard_writer_width(tenant, persistence).and_then(
         ResultPayload::of::<
-            medulla_protocol_types::result_contract::coordination::GetShardWriterWidth,
+            medulla_protocol_types_result_contract::result_contract::coordination::GetShardWriterWidth,
         >,
     );
     match payload {
@@ -214,8 +214,8 @@ pub fn admit_worker_task(input: AdmitWorkerTaskInput<'_>) -> Response {
         ),
         None => WorkerAdmission::Refused(WorkerAdmissionRefusal::WorkerUnknown),
     };
-    let payload = medulla_protocol_types::protocol::ResultPayload::of::<
-        medulla_protocol_types::result_contract::coordination::AdmitWorkerTask,
+    let payload = medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::coordination::AdmitWorkerTask,
     >(decision);
     match payload {
         Ok(payload) => Response::ok(req_id, payload),

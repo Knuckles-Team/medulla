@@ -56,13 +56,13 @@ use tokio::sync::RwLock;
 
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::compute::compute_off_lock;
 use medulla_server_api::state::ServerState;
 
-use medulla_protocol_types::result_contract::storage as results;
+use medulla_protocol_types_result_contract::result_contract::storage as results;
 use medulla_tsdb::point::Point;
 use medulla_tsdb::query::{asof_join_backward, gap_fill_locf, time_bucket, Agg};
 use medulla_tsdb::store::{ScopedAppendBatch, SeriesKey, SeriesStore};

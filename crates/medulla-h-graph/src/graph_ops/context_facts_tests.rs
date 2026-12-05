@@ -2,7 +2,7 @@
 
 use super::context_facts::{select_facts, serve_context_facts};
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::{Response, ResultPayload};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_types::evidence_class::EvidenceClass;
 use serde_json::json;
 use {

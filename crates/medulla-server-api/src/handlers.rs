@@ -7,7 +7,8 @@ use std::ops::ControlFlow;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use medulla_protocol_types::protocol::{Method, Response};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::Response;
 use tokio::sync::RwLock;
 
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;

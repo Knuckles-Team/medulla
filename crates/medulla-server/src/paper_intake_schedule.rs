@@ -14,7 +14,8 @@ use medulla_jobs::schedule::{
     ScheduleRecord, ScheduleSpec, PAPER_INTAKE_SCHEDULE, PAPER_INTAKE_TASK_KIND,
 };
 use medulla_jobs::schedule_run::ScheduleBudget;
-use medulla_protocol_types::protocol::{Method, Request, ResultPayload};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::schedule_machine::ScheduleState;

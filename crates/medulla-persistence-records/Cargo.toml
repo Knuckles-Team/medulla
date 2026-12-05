@@ -46,6 +46,8 @@ tokio = { version = "1.53", features = ["rt", "sync"] }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+
 [features]
 decide = ["redb", "medulla-capabilities/decide", "medulla-compute-assemble/decide", "medulla-persistence/decide", "medulla-server-api/decide", "rdf"]
 rdf = ["dep:medulla-rdf", "medulla-kernel/rdf", "medulla-persistence/rdf", "medulla-protocol-types/rdf", "medulla-rdf?/rdf", "medulla-server-api/rdf", "medulla-types/rdf"]

@@ -242,7 +242,7 @@ fn handle_forecast(ctx: GraphOpsContext<'_>, request: &RegimeForecastRequest) ->
     match run_forecast(ctx.core, &scope, request) {
         Ok(forecasted) => Response::ok(
             ctx.req_id,
-            ResultPayload::of_ref::<medulla_protocol_types::result_contract::graph::RegimeForecast>(
+            ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::graph::RegimeForecast>(
                 &forecasted.result,
             ),
         ),
@@ -322,7 +322,7 @@ fn handle_sizing(
     };
     Response::ok(
         ctx.req_id,
-        ResultPayload::of_ref::<medulla_protocol_types::result_contract::graph::RegimeSizingInput>(
+        ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::graph::RegimeSizingInput>(
             &sized,
         ),
     )

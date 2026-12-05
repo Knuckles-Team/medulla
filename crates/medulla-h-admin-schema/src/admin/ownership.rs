@@ -10,8 +10,8 @@ use tokio::sync::RwLock;
 
 use medulla_isolation::isolation::ownership::{plan, OwnershipWriterShare};
 use medulla_persistence_object_store_backend::AsRedb;
-use medulla_protocol_types::protocol::{Response, ResultPayload};
-use medulla_protocol_types::result_contract::security::GraphOwnershipPlan;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_protocol_types_result_contract::result_contract::security::GraphOwnershipPlan;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_store::redb_store::write_ledger::day_of;

@@ -10,15 +10,13 @@ use medulla_catalog_types::{
     connector_pack::McpCatalogSnapshotBinding, connector_pack::McpSelfServedCatalogAttestRequest,
     connector_pack::PackImportResult, connector_pack::PackViolationCode,
 };
-use medulla_protocol_types::{
-    result_contract::cluster::RegisteredServerListPage,
-    result_contract::cluster::RegisteredServerListRequest,
-    result_contract::cluster::ServerDesiredState,
-};
+use medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerListPage;
+use medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerListRequest;
+use medulla_protocol_types_result_contract::result_contract::cluster::ServerDesiredState;
 use medulla_types_contract::contract::{Digest256, ResourceId};
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 
 use super::{
     bind, build_pack, context, head_of, import, imported, ok, refused, tool, Served, ADMIN, TENANT,

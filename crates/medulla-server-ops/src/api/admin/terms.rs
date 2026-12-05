@@ -20,8 +20,8 @@ use medulla_rdf::oxrdf::{NamedOrBlankNode, Term, Triple};
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphSchemaSources;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const INTERFACE_TYPE: &str = medulla_types::ontology_iri!("core#Interface");
@@ -90,7 +90,7 @@ pub async fn handle_classes(
         Ok(view) => Response::ok(
             req_id,
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::reasoning::GraphSchemaClasses,
+                medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchemaClasses,
             >(view),
         ),
         Err(error) => Response::err(req_id, error),

@@ -54,7 +54,7 @@ mod served {
     }
 
     fn receipt_response(req_id: u64, receipt: ReadPathHistoryReceipt) -> Response {
-        match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::ReadPathHistory>(
+        match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::ReadPathHistory>(
             receipt,
         ) {
             Ok(payload) => Response::ok(req_id, payload),

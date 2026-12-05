@@ -68,7 +68,7 @@ use medulla_modality::{OpaqueRef, PolicyEnvelope};
 use medulla_program::ProgramRevisionIdentity;
 
 use medulla_protocol_types::mutation_batch::MutationBatch;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
@@ -580,7 +580,7 @@ fn handle_status_op(
 ) -> Response {
     match owned_job(store, authority, job_id) {
         Ok(job) => {
-            job_response::<medulla_protocol_types::result_contract::coordination::JobStatus>(
+            job_response::<medulla_protocol_types_result_contract::result_contract::coordination::JobStatus>(
                 req_id, &job,
             )
         }
@@ -592,7 +592,7 @@ async fn resolve_core_ref(
     graph_ref: &str,
 ) -> Option<(
     String,
-    medulla_protocol_types::protocol::GraphType,
+    medulla_protocol_types_result_contract::support_04::GraphType,
     Arc<GraphCore>,
 )> {
     let s = state.read().await;
@@ -639,7 +639,7 @@ fn resolve_opaque_graph_ref(
     graph_ref: &str,
 ) -> Option<(
     String,
-    medulla_protocol_types::protocol::GraphType,
+    medulla_protocol_types_result_contract::support_04::GraphType,
     Arc<GraphCore>,
 )> {
     let index = opaque_graph_ref_index();
@@ -1034,7 +1034,7 @@ fn finish_job_submit(
 ) -> Response {
     match store.submit_batch(submit_spec, batch, committed_at_ms) {
         Ok((job, _replayed)) => job_response::<
-            medulla_protocol_types::result_contract::coordination::JobSubmit,
+            medulla_protocol_types_result_contract::result_contract::coordination::JobSubmit,
         >(req_id, &job),
         Err(e) => Response::err(req_id, job_refusal(&e)),
     }
@@ -1055,7 +1055,7 @@ async fn handle_resume(
     let _ = (state, store);
     let _replayed = replayed;
 
-    job_response::<medulla_protocol_types::result_contract::coordination::JobResume>(req_id, &job)
+    job_response::<medulla_protocol_types_result_contract::result_contract::coordination::JobResume>(req_id, &job)
 }
 /// One downtime job as a read of a selection shows it (MEDULLA-DURABLE-KERNEL-R101.5 4a):
 /// its state, attempts, checkpoint stage, lease and CPU use. `None` when the job store or the

@@ -4,7 +4,7 @@ use super::graph_pipeline::GraphOpRouting;
 #[cfg(feature = "raft")]
 use crate::dispatch::shared::timed_read;
 use crate::dispatch::*;
-use medulla_protocol_types::result_contract::transactions as txn_results;
+use medulla_protocol_types_result_contract::result_contract::transactions as txn_results;
 
 /// Batch envelope coordinator (CONCEPT:MEDULLA-KG.ingest.batched-change-envelopes). Validates
 /// each envelope's context against the verified request authority, groups envelopes
@@ -264,7 +264,7 @@ pub(in crate::dispatch) use multi_graph::decode_multi_graph_batches;
 pub use multi_graph::multi_graph_batch_update;
 
 fn change_envelope_result(
-    committed: &medulla_protocol_types::change_envelope::ChangeEnvelopeCommit,
+    committed: &medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit,
     projection_pending: bool,
 ) -> txn_results::ChangeEnvelopeApplied {
     txn_results::ChangeEnvelopeApplied {
@@ -341,7 +341,7 @@ struct ChangeEnvelopeReplicaCtx<'a> {
     state: &'a Arc<RwLock<ServerState>>,
     req_id: u64,
     graph_name: &'a str,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     tenant_scope: &'a str,
     fname: &'a str,
     routed_raft: Option<&'a medulla_raft::raft::multi::RoutedRaftHandle>,
@@ -509,7 +509,7 @@ async fn commit_change_envelope_batch_results(
 fn change_envelope_applied_entry(
     core: &Arc<medulla_graph_core::graph::GraphCore>,
     envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
-    committed: &medulla_protocol_types::change_envelope::ChangeEnvelopeCommit,
+    committed: &medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit,
 ) -> txn_results::ChangeEnvelopeOutcome {
     let projection_error = if committed.replayed {
         None
@@ -783,7 +783,7 @@ async fn apply_one_change_envelope_inner(
             // detail, not as an unclassified refusal (spec: MEDULLA-DURABLE-KERNEL-R043.8).
             return Response::err(
                 req_id,
-                medulla_protocol_types::error_registry::classify_refusal(
+                medulla_protocol_types_result_contract::error_registry::classify_refusal(
                     "INTERNAL",
                     "ApplyChangeEnvelope atomic commit failed: ",
                     &error,

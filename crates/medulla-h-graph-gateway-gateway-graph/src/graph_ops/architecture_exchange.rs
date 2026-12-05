@@ -16,9 +16,7 @@ use medulla_core::architecture_exchange::read::parse_exchange;
 use medulla_core::architecture_exchange::write::{collect_exchange, exchange_bytes};
 use medulla_core::architecture_exchange::{ArchimateTypeMap, ExchangeView, ExportScope};
 use medulla_core::process_exchange::xml_tree::XmlLimits;
-use medulla_protocol_types::result_contract::graph::{
-    ArchitectureModelExport, ArchitectureModelImport,
-};
+use medulla_protocol_types_result_contract::result_contract::graph::{ArchitectureModelExport, ArchitectureModelImport};
 use medulla_server_api_knob_config::knob_config::knobs;
 use medulla_types::archimate_exchange::{
     sha256_hex, ArchimateExchange, ArchitectureModelExported, ArchitectureModelImported,

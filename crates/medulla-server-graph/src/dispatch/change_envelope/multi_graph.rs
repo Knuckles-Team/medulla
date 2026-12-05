@@ -8,9 +8,9 @@ use crate::dispatch::shared::MAX_NESTED_MSGPACK_ITEMS;
 #[cfg(feature = "redb")]
 use medulla_persistence_object_store_backend::AsRedb;
 #[cfg(feature = "redb")]
-use medulla_protocol_types::mutation_batch::{ShardFanoutOutcome, ShardFanoutReport};
+use medulla_protocol_types_result_contract::fanout::{ShardFanoutOutcome, ShardFanoutReport};
 #[cfg(feature = "redb")]
-use medulla_protocol_types::result_contract::transactions as txn_results;
+use medulla_protocol_types_result_contract::result_contract::transactions as txn_results;
 
 /// Apply a batched cross-graph write (CONCEPT:MEDULLA-KG.storage.multi-graph-batch-write).
 ///
@@ -385,7 +385,7 @@ pub async fn multi_graph_batch_update(
 
 #[cfg(any(any(feature = "redb", test), test))]
 const MAX_MULTI_GRAPH_BATCHES: usize =
-    medulla_protocol_types::mutation_batch::MAX_FANOUT_SUB_BATCHES;
+    medulla_protocol_types_result_contract::fanout::MAX_FANOUT_SUB_BATCHES;
 #[cfg(any(feature = "redb", test))]
 const MAX_MULTI_GRAPH_NAME_BYTES: usize = 512;
 #[cfg(any(feature = "redb", test))]

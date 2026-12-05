@@ -71,6 +71,8 @@ medulla-kvcache = { path = "../medulla-kvcache", features = ["contract"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["contract"] }
 
 # MEDULLA-MEDIA-VOCAB-R650.6: nightly only, never a PR gate.
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+
 [[bench]]
 name = "media_memory_write"
 path = "benches/media_memory_write.rs"

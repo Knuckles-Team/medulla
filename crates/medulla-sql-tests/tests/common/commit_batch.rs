@@ -7,9 +7,7 @@ use medulla_mutation_types::mutation_scope::{
     DurabilityDomain, IncarnationId, LogicalName, MutationOutboxIntent, MutationScopeIdentity,
     MutationSurface, ScopeTenantId, COMPILED_BATCH_INCARNATION, MUTATION_BATCH_VERSION,
 };
-use medulla_protocol_types::mutation_batch::{
-    MutationBatch, MutationEnvelope, MutationOperation, VersionExpectation,
-};
+use medulla_protocol_types::mutation_batch::{MutationBatch, MutationEnvelope, MutationOperation, VersionExpectation};
 use medulla_table_store::tables::TableStore;
 
 pub const TENANT: &str = "tenant-commit-batch";

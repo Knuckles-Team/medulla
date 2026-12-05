@@ -31,7 +31,8 @@ use crate::test_support;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::telemetry_derive::TelemetryDeriveReceipt;
 use medulla_server_obs::{obs::LogRecord, obs::ObsState, obs::ObsStateExt};
 use medulla_stream::telemetry::{

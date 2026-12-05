@@ -266,7 +266,7 @@ fn handle_limit_check(ctx: GraphOpsContext<'_>, proposal: &OrderProposalSnapshot
             Response::ok(
                 ctx.req_id,
                 ResultPayload::of_ref::<
-                    medulla_protocol_types::result_contract::graph::FinanceOrderLimitCheck,
+                    medulla_protocol_types_result_contract::result_contract::graph::FinanceOrderLimitCheck,
                 >(&result),
             )
         }

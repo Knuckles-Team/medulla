@@ -41,7 +41,7 @@ use dashmap::DashMap;
 use crate::materialization_machine::{MaterializationEvent, MaterializationFacts};
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphSnapshot;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 
 /// Metadata for a registered graph.
 ///

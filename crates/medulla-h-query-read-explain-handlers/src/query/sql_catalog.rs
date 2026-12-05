@@ -182,7 +182,7 @@ pub fn sql_write_ack(
                 Ok(row) => row,
                 Err(error) => return Response::err(req_id, error),
             };
-            let result = medulla_protocol_types::protocol::QueryResult {
+            let result = medulla_protocol_types_result_contract::support_01::QueryResult {
                 columns: vec![tag.to_string()],
                 rows: vec![row],
                 warnings: Vec::new(),

@@ -36,7 +36,7 @@ async fn outbox(
     served: &Served,
     key: &str,
     op: MutationOutboxOp,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     served
         .call(key, Method::MutationOutbox { op: Box::new(op) })
         .await

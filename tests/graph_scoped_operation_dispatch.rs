@@ -23,7 +23,8 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_protocol_types::protocol::{CypherMode, GraphType, Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::{CypherMode, Method};
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 
 const SECRET: &str = "cx-medulla-06-dispatch-graph-op-inner-secret";
 

@@ -25,7 +25,7 @@ mod production_wiring_tests {
     use super::*;
     use crate::redb_backend::RedbBackend;
     use medulla_core::registry::GraphRegistry;
-    use medulla_protocol_types::protocol::GraphType;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_protocol_types::protocol::Method;
 
     // spec: MEDULLA-DURABLE-KERNEL-R086.4

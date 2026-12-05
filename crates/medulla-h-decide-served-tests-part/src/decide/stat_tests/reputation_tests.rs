@@ -293,7 +293,7 @@ async fn served_query(
     h: &Harness,
     prior: f64,
     method: medulla_protocol_types::protocol::Method,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     let verified = VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT);
     let rls = std::sync::Arc::new(ServerState::test_isolation("decider"));
     let read_authority =
@@ -320,11 +320,12 @@ async fn served_query(
 async fn read_pool(
     h: &Harness,
     prior: f64,
-    weights: medulla_protocol_types::protocol::RankWeightsWire,
+    weights: medulla_protocol_types_result_contract::support_03::RankWeightsWire,
 ) -> PoolReads {
-    use medulla_protocol_types::protocol::{
-        EpistemicStatusResult, Method, RankByProvenanceResult, RetrievalCandidateWire,
-    };
+    use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_02::EpistemicStatusResult;
+use medulla_protocol_types_result_contract::support_04::RankByProvenanceResult;
+use medulla_protocol_types_result_contract::support_03::RetrievalCandidateWire;
     let relation = sql(
         h,
         "decider",
@@ -398,7 +399,7 @@ async fn read_pool(
 #[cfg(feature = "epistemic")]
 #[tokio::test]
 async fn three_readers_agree_on_sparse_abstention_and_dense_estimate() {
-    use medulla_protocol_types::protocol::RankWeightsWire;
+    use medulla_protocol_types_result_contract::support_03::RankWeightsWire;
     use {
         medulla_decision_policy_types::decision::reputation::SourceReliability,
         medulla_decision_policy_types::decision::reputation::REPUTATION_INSUFFICIENT_HISTORY,

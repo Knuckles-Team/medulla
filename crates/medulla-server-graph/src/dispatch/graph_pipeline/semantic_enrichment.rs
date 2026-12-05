@@ -506,7 +506,7 @@ mod imp {
     fn respond(req_id: u64, receipt: SemanticEnrichReceipt) -> Response {
         Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::SemanticEnrich>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::SemanticEnrich>(
                 receipt,
             ),
         )

@@ -40,9 +40,9 @@ use tokio::sync::RwLock;
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphSnapshot;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::QueryResult;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_01::QueryResult;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
@@ -372,7 +372,7 @@ struct BoltGraphContext {
     core: Arc<GraphCore>,
     materialization_manifest:
         Option<Arc<std::sync::RwLock<medulla_core::registry::MaterializationManifest>>>,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     owner: Option<String>,
     importing: Option<String>,
     isolation: medulla_isolation::isolation::IsolationLayer,
@@ -1045,7 +1045,7 @@ mod tests {
         Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
     ) {
         use medulla_persistence::redb_backend::RedbBackend;
-        use medulla_protocol_types::protocol::GraphType;
+        use medulla_protocol_types_result_contract::support_04::GraphType;
 
         let backend = RedbBackend::open(dir.to_string_lossy().to_string(), 64)
             .expect("open Bolt test backend");

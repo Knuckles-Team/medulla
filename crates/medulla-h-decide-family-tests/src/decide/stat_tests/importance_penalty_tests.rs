@@ -4,7 +4,7 @@
 //! reaches the handler.
 
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use {
     medulla_decision_policy_types::decision::importance_penalty::FeatureImportance,
     medulla_decision_policy_types::decision::importance_penalty::PenaltyObjective,
@@ -370,7 +370,7 @@ async fn invalid_importance_refuses() {
         let error = refused.unwrap_err();
         assert!(error.starts_with(code), "{code}: {error}");
         assert!(
-            medulla_protocol_types::error_registry::declared_error_code(code),
+            medulla_protocol_types_result_contract::error_registry::declared_error_code(code),
             "{code} is a published code"
         );
     }

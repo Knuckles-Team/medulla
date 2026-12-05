@@ -9,8 +9,9 @@
 
 use std::sync::Arc;
 
-use medulla_protocol_types::protocol::{Method, Response};
-use medulla_protocol_types::result_contract::ingestion::CredentialReceipt as CredentialReceiptResult;
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::result_contract::ingestion::CredentialReceipt as CredentialReceiptResult;
 use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;
 use {

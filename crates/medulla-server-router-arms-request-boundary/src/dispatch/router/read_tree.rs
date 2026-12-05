@@ -44,7 +44,7 @@ mod served {
     }
 
     fn receipt_response(req_id: u64, receipt: ReadTreeReceipt) -> Response {
-        match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::ReadTree>(
+        match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::ReadTree>(
             receipt,
         ) {
             Ok(payload) => Response::ok(req_id, payload),

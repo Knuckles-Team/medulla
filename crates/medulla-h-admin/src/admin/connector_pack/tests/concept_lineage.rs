@@ -5,7 +5,8 @@ use super::{context, ok, refused, Served, TENANT};
 use medulla_agent_types_agent_graph::concept_lineage::{
     ConceptEdgeRecord, ConceptLineageOp, ConceptReadResult, ConceptRecord,
 };
-use medulla_protocol_types::protocol::{Method, Response};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::Response;
 
 async fn lineage(served: &Served, key: &str, op: ConceptLineageOp) -> Response {
     served

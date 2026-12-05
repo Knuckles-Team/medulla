@@ -20,9 +20,9 @@ use tokio::sync::RwLock;
 
 use medulla_isolation::isolation::AccessLevel;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_protocol_types::result_contract::messaging as results;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_protocol_types_result_contract::result_contract::messaging as results;
 use medulla_query_types::wire::CdcEvent;
 use medulla_query_types::wire::ContinuousAgg;
 use medulla_query_types::wire::ContinuousQuerySpec;

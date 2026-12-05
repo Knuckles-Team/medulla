@@ -75,6 +75,8 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-federation-federation = { path = "../medulla-federation-federation" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+
 [features]
 ann-redb = ["redb", "medulla-server-api/ann-redb", "medulla-ann-codes/ann-redb", "medulla-core/ann-redb"]
 compute-dist = ["medulla-server-api/compute-dist", "medulla-protocol-types/compute-dist", "medulla-types/compute-dist", "redb"]

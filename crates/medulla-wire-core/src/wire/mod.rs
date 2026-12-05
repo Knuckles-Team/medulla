@@ -1810,7 +1810,7 @@ impl WireSession {
     pub async fn dispatch_method(
         &self,
         method: medulla_protocol_types::protocol::Method,
-    ) -> WireResult<medulla_protocol_types::protocol::Response> {
+    ) -> WireResult<medulla_protocol_types_result_contract::support_04::Response> {
         let (context, actor) = self.login_context().await?;
         let request = medulla_protocol_types::protocol::Request {
             id: 0,
@@ -1838,7 +1838,7 @@ impl WireSession {
         service: &str,
         scopes: &[&str],
         method: medulla_protocol_types::protocol::Method,
-    ) -> WireResult<medulla_protocol_types::protocol::Response> {
+    ) -> WireResult<medulla_protocol_types_result_contract::support_04::Response> {
         self.carrier_authority()?;
         let server = self.state.read().await.context.clone();
         let fixed =

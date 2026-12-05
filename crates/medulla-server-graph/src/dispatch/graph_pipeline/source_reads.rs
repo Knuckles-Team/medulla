@@ -59,7 +59,7 @@ fn handle_transcript_read(ctx: GraphOpRouting<'_>, request: TranscriptReadReques
     ) {
         Ok(view) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::TranscriptRead>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::TranscriptRead>(
                 view,
             ),
         ),
@@ -85,7 +85,7 @@ fn handle_quarantine_read(
     ) {
         Ok(view) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::QuarantineRead>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::QuarantineRead>(
                 view,
             ),
         ),

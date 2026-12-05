@@ -28,7 +28,7 @@ pub fn plan_modality_descriptor(modality: PlanModality) -> ModalityDescriptor {
         PlanModality::TimeSeries => descriptor::<medulla_tsdb::store::SeriesMeta>(modality),
         PlanModality::KeyValue => descriptor::<medulla_kvcache::StoredBlock>(modality),
         PlanModality::Blob => {
-            descriptor::<medulla_protocol_types::change_envelope::BlobReference>(modality)
+            descriptor::<medulla_protocol_types_result_contract::change_envelope::BlobReference>(modality)
         }
     }
 }

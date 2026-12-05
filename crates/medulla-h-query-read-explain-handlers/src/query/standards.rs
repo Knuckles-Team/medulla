@@ -9,7 +9,7 @@
 //! writes nothing and queues no change.
 
 use super::*;
-use medulla_protocol_types::result_contract::ingestion::StandardsDrift;
+use medulla_protocol_types_result_contract::result_contract::ingestion::StandardsDrift;
 use medulla_source_types::standards_drift::{
     drift_score, form_cohorts, recommend_consolidation, Standard, StandardsAsset,
     StandardsDriftResult, StandardsRefusal, MAX_STANDARDS_NODES, STANDARDS_ASSET_BODY_KEY,

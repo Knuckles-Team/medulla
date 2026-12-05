@@ -48,11 +48,8 @@ mod served {
     };
     use medulla_graph_core::graph::{GraphCore, GraphView};
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-    use medulla_protocol_types::protocol::ResultPayload;
-    use medulla_protocol_types::result_contract::coordination::{
-        SkillTelemetryIngest, SkillTelemetryMeasures, SkillTelemetryPeers, SkillTelemetryRank,
-        SkillTelemetryTraces,
-    };
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_protocol_types_result_contract::result_contract::coordination::{SkillTelemetryIngest, SkillTelemetryMeasures, SkillTelemetryPeers, SkillTelemetryRank, SkillTelemetryTraces};
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_types_contract::contract::Digest256;
     use medulla_types_contract::refusal_code::RefusalCode;

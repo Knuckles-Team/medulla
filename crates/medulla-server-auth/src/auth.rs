@@ -670,7 +670,7 @@ pub fn dispatch_test_on_heap<'a>(
     state: &'a std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
     request: Request,
 ) -> std::pin::Pin<
-    Box<dyn std::future::Future<Output = medulla_protocol_types::protocol::Response> + Send + 'a>,
+    Box<dyn std::future::Future<Output = medulla_protocol_types_result_contract::support_04::Response> + Send + 'a>,
 > {
     Box::pin(medulla_server_api::api::reentry::dispatch(state, request))
 }
@@ -2313,7 +2313,7 @@ mod tests {
         let refused = |req: &Request, secret: &str| {
             let error = verify_envelope_v2_with(secret, req, &verified_policy(), &memory_replay())
                 .unwrap_err();
-            medulla_protocol_types::protocol::Response::err(req.id, authentication_refusal(&error))
+            medulla_protocol_types_result_contract::support_04::Response::err(req.id, authentication_refusal(&error))
         };
 
         let mut claims = verified_claims();
@@ -2368,16 +2368,16 @@ mod tests {
             ),
         ] {
             let response =
-                medulla_protocol_types::protocol::Response::err(1, authentication_refusal(error));
+                medulla_protocol_types_result_contract::support_04::Response::err(1, authentication_refusal(error));
             assert_eq!(response.error.as_deref(), Some(code), "{error}");
         }
         // Redacted classes never echo request values back.
-        let node = medulla_protocol_types::protocol::Response::err(
+        let node = medulla_protocol_types_result_contract::support_04::Response::err(
             1,
             authentication_refusal("NODE_MISMATCH: bound to node 'n7'"),
         );
         assert_eq!(node.error_detail.as_deref(), Some("Authentication failed"));
-        let replay = medulla_protocol_types::protocol::Response::err(
+        let replay = medulla_protocol_types_result_contract::support_04::Response::err(
             1,
             authentication_refusal("nonce 'abc' already used"),
         );

@@ -21,8 +21,8 @@ use {
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphSchemaSources;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const RDFS_LABEL: &str = "http://www.w3.org/2000/01/rdf-schema#label";
@@ -56,7 +56,7 @@ pub(super) fn handle_ontology_inspect(
     match inspect(core, graph, documents, source_ids) {
         Ok(view) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::OntologyInspect>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::OntologyInspect>(
                 view,
             ),
         ),

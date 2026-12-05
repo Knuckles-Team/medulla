@@ -13,7 +13,7 @@
 
 use std::sync::Arc;
 
-use medulla_protocol_types::result_contract::security::Identity as IdentityResult;
+use medulla_protocol_types_result_contract::result_contract::security::Identity as IdentityResult;
 use tokio::sync::RwLock;
 use {
     medulla_identity_core_types::identity::IdentityOp,
@@ -22,8 +22,8 @@ use {
 
 use super::elevation::ElevationStampAuthority;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::identity_view::identity_actor;
 use medulla_server_api::state::ServerState;

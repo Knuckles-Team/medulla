@@ -23,7 +23,7 @@ use medulla_graph_algos::{
     graphlearn::link_predict, graphlearn::link_predict::FeatureCtx,
     graphlearn::link_predict::KanLinkConfig, graphlearn::link_predict::KanLinkModel,
 };
-use medulla_protocol_types::result_contract::compute as results;
+use medulla_protocol_types_result_contract::result_contract::compute as results;
 use medulla_query_types::graphlearn_nary::{NaryBounds, NaryHypothesis, NaryRefusal, NaryRequest};
 use medulla_result_types::{
     compute_result::graphlearn::EdgeFunctionRow, compute_result::graphlearn::LinkPrediction,
@@ -32,11 +32,11 @@ use medulla_result_types::{
 };
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::GraphLearnParams;
-use medulla_protocol_types::protocol::GraphSource;
+use medulla_protocol_types_result_contract::support_01::GraphLearnParams;
+use medulla_protocol_types_result_contract::support_01::GraphSource;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 /// Handle a `GraphLearn*` method. `Err(method)` hands a non-graphlearn method back to
 /// the dispatcher (routing fall-through). (CONCEPT:MEDULLA-KG.query.dispatch-convention.)

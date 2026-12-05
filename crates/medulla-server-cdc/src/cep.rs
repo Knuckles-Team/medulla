@@ -67,16 +67,15 @@ use tokio::sync::Mutex as AsyncMutex;
 use tokio::sync::RwLock;
 use tokio::task::JoinHandle;
 
-use medulla_protocol_types::{
-    result_contract::messaging::CepEvent, result_contract::messaging::CepMatch,
-    result_contract::messaging::CepPoll,
-};
+use medulla_protocol_types_result_contract::result_contract::messaging::CepEvent;
+use medulla_protocol_types_result_contract::result_contract::messaging::CepMatch;
+use medulla_protocol_types_result_contract::result_contract::messaging::CepPoll;
 use medulla_stream::live::{CepEngine, CepSubscription, DEFAULT_MATCH_BUFFER};
 use medulla_stream::{AttrPredicate, CepPattern, Event, EventMatcher, Match, Window};
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_query_types::wire::CdcEvent;
 use medulla_query_types::wire::CdcKind;
 use medulla_query_types::wire::CepMatcherSpec;
@@ -534,7 +533,7 @@ async fn cep_subscribe(
     forward_to_broker_if_configured(state, &surface, id).await;
     Ok(Response::ok(
         req_id,
-        ResultPayload::scalar::<medulla_protocol_types::result_contract::messaging::CepSubscribe>(
+        ResultPayload::scalar::<medulla_protocol_types_result_contract::result_contract::messaging::CepSubscribe>(
             id,
         ),
     ))
@@ -584,7 +583,7 @@ async fn cep_unsubscribe(
     let surface = surface_of(state, req_id).await?;
     Ok(Response::ok(
         req_id,
-        ResultPayload::scalar::<medulla_protocol_types::result_contract::messaging::CepUnsubscribe>(
+        ResultPayload::scalar::<medulla_protocol_types_result_contract::result_contract::messaging::CepUnsubscribe>(
             surface.unsubscribe(sub_id),
         ),
     ))

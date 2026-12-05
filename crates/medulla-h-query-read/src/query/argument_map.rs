@@ -8,7 +8,7 @@
 //! `preferred` enumerates under the caller's `node_budget` or the
 //! `argument.node_budget` knob. Evaluation is a read and stores nothing.
 
-use medulla_protocol_types::result_contract::query as results;
+use medulla_protocol_types_result_contract::result_contract::query as results;
 use medulla_result_types::argument_map::{ArgumentMap, ExtensionResult};
 use medulla_server_api_knob_config::knob_config::knobs;
 use medulla_types::msgpack::decode_property_object;

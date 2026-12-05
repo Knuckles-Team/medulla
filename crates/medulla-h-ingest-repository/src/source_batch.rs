@@ -11,16 +11,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use medulla_protocol_types::{
-    storage_wire::SqlSourceBatchRequest, storage_wire::SqlSourceBatchResult,
-};
+use medulla_protocol_types::{storage_wire::SqlSourceBatchRequest, storage_wire::SqlSourceBatchResult};
 use medulla_table_store::tables::TableStore;
 use medulla_types_contract::contract::{Digest256, Nonce};
 use tokio::sync::RwLock;
 
 use medulla_protocol_types::mutation_batch::MutationBatch;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;

@@ -69,7 +69,7 @@ use std::time::Duration;
 use tokio::sync::RwLock;
 
 use crate::cross_shard_txn::{CrossShardCoordinator, CrossShardTxn, GraphSlice, TxnOutcome};
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
 use medulla_raft::raft::multi::MultiRaft;
 

@@ -79,7 +79,7 @@ async fn seed(h: &Harness, graph: &str, rows: Vec<(String, serde_json::Value)>) 
     seed_owned(
         h,
         graph,
-        medulla_protocol_types::protocol::GraphType::Team,
+        medulla_protocol_types_result_contract::support_04::GraphType::Team,
         None,
         rows,
     )
@@ -89,7 +89,7 @@ async fn seed(h: &Harness, graph: &str, rows: Vec<(String, serde_json::Value)>) 
 async fn seed_owned(
     h: &Harness,
     graph: &str,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     owner: Option<&str>,
     rows: Vec<(String, serde_json::Value)>,
 ) {
@@ -263,7 +263,7 @@ async fn other_tenant_traces_are_not_read() {
     seed_owned(
         &h,
         "kg-private-traces",
-        medulla_protocol_types::protocol::GraphType::Agent,
+        medulla_protocol_types_result_contract::support_04::GraphType::Agent,
         Some("decider"),
         rows,
     )

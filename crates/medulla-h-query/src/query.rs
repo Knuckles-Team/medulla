@@ -7,8 +7,8 @@ use tokio::sync::RwLock;
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::compute::compute_off_lock;
 use medulla_server_api::state::ServerState;
@@ -17,7 +17,7 @@ use medulla_server_ops::api::query_txn::query_support::bind_sql_text_embedder;
 use medulla_server_ops::api::query_txn::query_support::uql_text_embedder;
 
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
-use medulla_protocol_types::result_contract::{query as query_results, MethodResult};
+use medulla_protocol_types_result_contract::result_contract::{query as query_results, MethodResult};
 
 use medulla_h_query_read::query::*;
 
@@ -165,8 +165,8 @@ pub mod current_auth_test_support {
         pub(in super::super) use medulla_identity_core_types::acl::AgentRole;
         pub(in super::super) use medulla_protocol_types::protocol::Method;
         pub(in super::super) use medulla_protocol_types::protocol::Request;
-        pub(in super::super) use medulla_protocol_types::protocol::Response;
-        pub(in super::super) use medulla_protocol_types::protocol::ResultPayload;
+        pub(in super::super) use medulla_protocol_types_result_contract::support_04::Response;
+        pub(in super::super) use medulla_protocol_types_result_contract::support_04::ResultPayload;
         pub(in super::super) use medulla_server_api::state::ServerState;
         pub(in super::super) use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;
         pub(in super::super) use std::sync::Arc;
@@ -1017,7 +1017,7 @@ mod dispatch_write_tests {
     /// Decode a `Raw(QueryResult)` write/read response into `(columns, rows)` where each
     /// row is the decoded `Vec<serde_json::Value>` cell list.
     fn query_result(resp: &Response) -> (Vec<String>, Vec<Vec<serde_json::Value>>) {
-        let qr: medulla_protocol_types::protocol::QueryResult =
+        let qr: medulla_protocol_types_result_contract::support_01::QueryResult =
             rmp_serde::from_slice(&raw(resp)).expect("QueryResult");
         let rows = qr
             .rows

@@ -13,7 +13,7 @@ pub(super) struct CommitSlice {
     #[cfg_attr(not(feature = "raft"), allow(dead_code))]
     graph_fname: String,
     #[cfg_attr(not(feature = "raft"), allow(dead_code))]
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     methods: Vec<Method>,
     /// The graph version the write-set was planned on; the commit refuses when the graph has
     /// moved (MEDULLA-FEDERATED-QUERY-R749.1). `None` commits on whatever version is current.
@@ -23,7 +23,7 @@ pub(super) struct CommitSlice {
 /// One graph's write-set of a coordinated commit, with the version it was planned on.
 pub struct CoordinatedGraphWrite {
     pub graph_name: String,
-    pub graph_type: medulla_protocol_types::protocol::GraphType,
+    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     pub methods: Vec<Method>,
     /// `Some(version)` refuses `SPARQL_UPDATE_BASE_STALE` when the graph is no longer at it.
     pub expected_version: Option<u64>,

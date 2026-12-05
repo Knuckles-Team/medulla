@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
@@ -117,8 +117,8 @@ pub async fn try_handle(ctx: HandleContext<'_>, method: Method) -> Result<Respon
 async fn record_effect_evidence(
     ctx: &HandleContext<'_>,
     audited_op: Option<&'static str>,
-    committed: Result<medulla_protocol_types::protocol::ResultPayload, String>,
-) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
+    committed: Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String>,
+) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
     if let (Some(op), Ok(result)) = (audited_op, committed.as_ref()) {
         effect_evidence::record(ctx, op, result).await?;
     }
@@ -133,7 +133,7 @@ pub(crate) async fn commit_verified_work_item(
     placement_epoch: u64,
     placement_fence: Option<u64>,
     method: Method,
-) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
+) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
     let is_plan = matches!(
         &method,
         Method::PublishCurrentPlan { .. } | Method::PublishRunCheckpoint { .. }

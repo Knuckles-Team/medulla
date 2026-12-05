@@ -93,7 +93,7 @@ pub(super) async fn try_handle_graph_change_feed(
     if matches!(method, Method::GraphLiveLimits) {
         return ControlFlow::Break(Response::ok(
             ctx.req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::graph::GraphLiveLimits>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::GraphLiveLimits>(
                 live_limits(),
             ),
         ));
@@ -117,7 +117,7 @@ pub(super) async fn try_handle_graph_change_feed(
     let response = match method {
         Method::OpenGraphSnapshot => Response::ok(
             ctx.req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::graph::OpenGraphSnapshot>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::OpenGraphSnapshot>(
                 open_snapshot(&hub, &caller, ctx.graph_name, ctx.core),
             ),
         ),
@@ -144,7 +144,7 @@ pub(super) async fn try_handle_graph_change_feed(
                 Ok(page) => Response::ok(
                     ctx.req_id,
                     ResultPayload::of::<
-                        medulla_protocol_types::result_contract::graph::ReadGraphChanges,
+                        medulla_protocol_types_result_contract::result_contract::graph::ReadGraphChanges,
                     >(page),
                 ),
                 Err(refusal) => Response::err(ctx.req_id, refusal.text()),

@@ -27,7 +27,7 @@ use medulla_work_types::{
 
 use super::*;
 use medulla_mutation_types_harness_metrics::governed_change::{governed_approval_ref, SOURCE_AUTHORITY_KIND};
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::auth::dispatch_test_on_heap;
 
@@ -123,7 +123,7 @@ impl Served {
                 "create",
                 Method::CreateGraph {
                     graph_name: GRAPH.to_string(),
-                    graph_type: medulla_protocol_types::protocol::GraphType::Global,
+                    graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
                 },
             )
             .await;

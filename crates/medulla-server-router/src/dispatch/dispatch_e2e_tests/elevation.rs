@@ -15,11 +15,11 @@ use medulla_identity_types::{
     rbac_elevation::ElevationStanding, rbac_elevation::APPROVE_ELEVATION_SCOPE,
 };
 use medulla_isolation::isolation::AccessLevel;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
 #[cfg(feature = "security")]
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_identity::dispatch::elevation::*;
 use std::sync::Arc;

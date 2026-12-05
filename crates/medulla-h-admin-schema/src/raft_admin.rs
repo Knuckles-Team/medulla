@@ -16,9 +16,9 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(feature = "raft")]
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 
 #[cfg(feature = "raft")]
@@ -98,11 +98,11 @@ pub async fn try_handle(
 fn raft_admin_result(op: &RaftAdminOp) -> fn(bool) -> ResultPayload {
     match op {
         RaftAdminOp::AddLearner { .. } => {
-            ResultPayload::scalar::<medulla_protocol_types::result_contract::cluster::RaftAddLearner>
+            ResultPayload::scalar::<medulla_protocol_types_result_contract::result_contract::cluster::RaftAddLearner>
         }
         RaftAdminOp::ChangeMembership { .. } => {
             ResultPayload::scalar::<
-                medulla_protocol_types::result_contract::cluster::RaftChangeMembership,
+                medulla_protocol_types_result_contract::result_contract::cluster::RaftChangeMembership,
             >
         }
     }

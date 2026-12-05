@@ -19,7 +19,7 @@
 use object_store::path::Path as ObjPath;
 use object_store::{ObjectStore, ObjectStoreExt, PutMode, PutOptions};
 
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 
 use super::fetch::{ObjectHead, SegmentHeader, VersionManifest};
 

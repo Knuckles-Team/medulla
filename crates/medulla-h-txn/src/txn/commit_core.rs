@@ -14,16 +14,16 @@ pub(super) fn commit_outcome(
     };
     let outcome = match keyed_replay {
         Some(replayed) => {
-            medulla_protocol_types::result_contract::transactions::CommitOutcome::Keyed {
+            medulla_protocol_types_result_contract::result_contract::transactions::CommitOutcome::Keyed {
                 committed,
                 replayed,
             }
         }
         None => {
-            medulla_protocol_types::result_contract::transactions::CommitOutcome::Unkeyed(committed)
+            medulla_protocol_types_result_contract::result_contract::transactions::CommitOutcome::Unkeyed(committed)
         }
     };
-    ResultPayload::of::<medulla_protocol_types::result_contract::transactions::Commit>(outcome)
+    ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::transactions::Commit>(outcome)
 }
 
 #[cfg(test)]

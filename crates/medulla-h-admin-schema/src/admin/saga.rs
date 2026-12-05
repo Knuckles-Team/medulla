@@ -9,7 +9,7 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::state::ServerState;
 use medulla_server_ops::api::admin::saga::begin_admin_saga_with_nonce;
 use medulla_server_ops::api::admin::saga::finish_admin_saga;
@@ -57,9 +57,9 @@ pub fn catalog_saga<M>(
     apply: impl FnOnce(&medulla_persistence_object_store_backend::tenant_catalog::TenantCatalog) -> Result<(), String>,
 ) -> Response
 where
-    M: medulla_protocol_types::result_contract::MethodResult<
+    M: medulla_protocol_types_result_contract::result_contract::MethodResult<
         Body = bool,
-        Encoding = medulla_protocol_types::result_contract::encoding::Bool,
+        Encoding = medulla_protocol_types_result_contract::result_contract::encoding::Bool,
     >,
 {
     let saga = match begin_admin_saga_with_nonce(
@@ -86,7 +86,7 @@ where
         backend,
         saga.batch,
         saga.created_at_ms,
-        medulla_protocol_types::protocol::ResultPayload::scalar::<M>(true),
+        medulla_protocol_types_result_contract::support_04::ResultPayload::scalar::<M>(true),
     ) {
         Ok(result) => Response::ok(req_id, result),
         Err(error) => Response::err(req_id, error),
@@ -97,8 +97,8 @@ where
 #[cfg(feature = "redb")]
 pub fn reshard_report(
     report: &medulla_persistence::online_reshard::ReshardReport,
-) -> medulla_protocol_types::result_contract::cluster::ShardReshardReport {
-    medulla_protocol_types::result_contract::cluster::ShardReshardReport {
+) -> medulla_protocol_types_result_contract::result_contract::cluster::ShardReshardReport {
+    medulla_protocol_types_result_contract::result_contract::cluster::ShardReshardReport {
         graph: report.graph.clone(),
         from_shard: report.from_shard as u64,
         to_shard: report.to_shard as u64,
@@ -118,13 +118,13 @@ pub fn reshard_report(
 pub fn rebalance_plan_report(
     plan: &medulla_persistence::rebalance::RebalancePlan,
     shards: &[medulla_persistence::rebalance::ShardLoad],
-) -> medulla_protocol_types::result_contract::cluster::RebalancePlanReport {
-    medulla_protocol_types::result_contract::cluster::RebalancePlanReport {
+) -> medulla_protocol_types_result_contract::result_contract::cluster::RebalancePlanReport {
+    medulla_protocol_types_result_contract::result_contract::cluster::RebalancePlanReport {
         moves: plan
             .moves
             .iter()
             .map(
-                |planned| medulla_protocol_types::result_contract::cluster::RebalanceMove {
+                |planned| medulla_protocol_types_result_contract::result_contract::cluster::RebalanceMove {
                     graph: planned.graph.clone(),
                     from_shard: planned.from_shard,
                     to_shard: planned.to_shard,
@@ -134,7 +134,7 @@ pub fn rebalance_plan_report(
         shards: shards
             .iter()
             .map(
-                |shard| medulla_protocol_types::result_contract::cluster::ShardLoadSummary {
+                |shard| medulla_protocol_types_result_contract::result_contract::cluster::ShardLoadSummary {
                     shard: shard.shard,
                     total: shard.total(),
                     graphs: shard.graphs.len() as u64,

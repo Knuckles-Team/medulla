@@ -7,7 +7,7 @@
 use medulla_modality::media_memory::{
     plan_media_write, DerivationInput, DerivationKind, MediaBlobRef, MediaRefusal,
 };
-use medulla_protocol_types::change_envelope::BlobReference;
+use medulla_protocol_types_result_contract::change_envelope::BlobReference;
 use medulla_protocol_types::protocol::Method;
 use medulla_source_types_machine::source_ingestion::{SourceIngestionBatch, MEDIA_DERIVATION_FEATURE_KIND};
 use medulla_types_contract::media_derivation::MediaDerivationValue;
@@ -126,7 +126,7 @@ pub(super) fn materialize_media_derivations(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_protocol_types::change_envelope::MaterialOperation;
+    use medulla_protocol_types_result_contract::change_envelope::MaterialOperation;
     use medulla_source_types_machine::source_ingestion::SourceFeature;
 
     fn blob(digest: &str) -> BlobReference {

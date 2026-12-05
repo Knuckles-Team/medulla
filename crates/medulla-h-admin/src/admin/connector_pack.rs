@@ -14,9 +14,9 @@ use std::{hash::Hash, sync::OnceLock};
 
 use tokio::sync::RwLock;
 
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(feature = "redb")]
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 #[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_server_api_knob_config::carrier::CarrierAuthority;

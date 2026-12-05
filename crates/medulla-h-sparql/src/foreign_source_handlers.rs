@@ -22,8 +22,8 @@ use medulla_catalog_types::foreign_read::{
 #[cfg(feature = "redb")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_result_types::source_query::{
     SourceQueryApprovalCheck, SourceQueryApprovalValidity, SourceQueryError, SourceQueryStep,
 };
@@ -293,7 +293,7 @@ pub async fn try_handle(
             Ok(Response::ok(
                 req_id,
                 ResultPayload::scalar::<
-                    medulla_protocol_types::result_contract::cluster::RegisterForeignSource,
+                    medulla_protocol_types_result_contract::result_contract::cluster::RegisterForeignSource,
                 >(name),
             ))
         }
@@ -307,7 +307,7 @@ pub async fn try_handle(
             Ok(Response::ok(
                 req_id,
                 ResultPayload::of::<
-                    medulla_protocol_types::result_contract::cluster::ListForeignSources,
+                    medulla_protocol_types_result_contract::result_contract::cluster::ListForeignSources,
                 >(views),
             ))
         }
@@ -324,7 +324,7 @@ pub async fn try_handle(
                 Some(view) => Ok(Response::ok(
                     req_id,
                     ResultPayload::of::<
-                        medulla_protocol_types::result_contract::cluster::GetForeignSource,
+                        medulla_protocol_types_result_contract::result_contract::cluster::GetForeignSource,
                     >(view),
                 )),
                 None => Ok(source_not_found(req_id, &name)),
@@ -345,7 +345,7 @@ pub async fn try_handle(
                 Some(view) => Ok(Response::ok(
                     req_id,
                     ResultPayload::of::<
-                        medulla_protocol_types::result_contract::cluster::ProbeForeignSource,
+                        medulla_protocol_types_result_contract::result_contract::cluster::ProbeForeignSource,
                     >(
                         medulla_catalog_source_types::foreign_source_catalog::ForeignSourceProbe {
                             name: view.name,
@@ -378,7 +378,7 @@ pub async fn try_handle(
             Ok(Response::ok(
                 req_id,
                 ResultPayload::scalar::<
-                    medulla_protocol_types::result_contract::cluster::ShareForeignSource,
+                    medulla_protocol_types_result_contract::result_contract::cluster::ShareForeignSource,
                 >(name),
             ))
         }
@@ -404,7 +404,7 @@ pub async fn try_handle(
             Ok(Response::ok(
                 req_id,
                 ResultPayload::scalar::<
-                    medulla_protocol_types::result_contract::cluster::UnshareForeignSource,
+                    medulla_protocol_types_result_contract::result_contract::cluster::UnshareForeignSource,
                 >(name),
             ))
         }
@@ -421,7 +421,7 @@ pub async fn try_handle(
             Ok(Response::ok(
                 req_id,
                 ResultPayload::scalar::<
-                    medulla_protocol_types::result_contract::cluster::ForeignSourceDetach,
+                    medulla_protocol_types_result_contract::result_contract::cluster::ForeignSourceDetach,
                 >(name),
             ))
         }
@@ -459,7 +459,7 @@ pub async fn try_handle(
                 Ok(Ok(answer)) => Ok(Response::ok(
                     req_id,
                     ResultPayload::of::<
-                        medulla_protocol_types::result_contract::cluster::ForeignSourceParity,
+                        medulla_protocol_types_result_contract::result_contract::cluster::ForeignSourceParity,
                     >(answer),
                 )),
                 Ok(Err(error)) => Ok(Response::err(req_id, error)),
@@ -496,7 +496,7 @@ pub async fn try_handle(
                 Ok(()) => Ok(Response::ok(
                     req_id,
                     ResultPayload::scalar::<
-                        medulla_protocol_types::result_contract::cluster::RegisterGraphView,
+                        medulla_protocol_types_result_contract::result_contract::cluster::RegisterGraphView,
                     >(name),
                 )),
                 Err(error) => Ok(Response::err(req_id, error)),

@@ -15,7 +15,7 @@ use tokio::sync::RwLock;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 #[cfg(feature = "redb")]
 use medulla_persistence_records::connector_pack::admin as binding;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 
@@ -169,8 +169,8 @@ struct AdminWrite<'a> {
 #[cfg(feature = "redb")]
 async fn admin_write<M, F>(request: AdminWrite<'_>, write: F) -> Response
 where
-    M: medulla_protocol_types::result_contract::MethodResult,
-    M::Encoding: medulla_protocol_types::result_contract::EncodeRef<M::Body>,
+    M: medulla_protocol_types_result_contract::result_contract::MethodResult,
+    M::Encoding: medulla_protocol_types_result_contract::result_contract::EncodeRef<M::Body>,
     M::Body: Send + 'static,
     F: FnOnce(
             &AgentLibraryStore,
@@ -183,7 +183,7 @@ where
     match run_admin_write::<M, F>(request, write).await {
         Ok(body) => Response::ok(
             req_id,
-            medulla_protocol_types::protocol::ResultPayload::of_ref::<M>(&body),
+            medulla_protocol_types_result_contract::support_04::ResultPayload::of_ref::<M>(&body),
         ),
         Err(error) => Response::err(req_id, error),
     }
@@ -192,7 +192,7 @@ where
 #[cfg(feature = "redb")]
 async fn run_admin_write<M, F>(request: AdminWrite<'_>, write: F) -> Result<M::Body, String>
 where
-    M: medulla_protocol_types::result_contract::MethodResult,
+    M: medulla_protocol_types_result_contract::result_contract::MethodResult,
     M::Body: Send + 'static,
     F: FnOnce(
             &AgentLibraryStore,

@@ -352,7 +352,7 @@ mod one_store {
             context: &medulla_identity_core_types::acl::RequestContextClaims,
             method: Method,
             signer: Option<&str>,
-        ) -> medulla_protocol_types::protocol::Response {
+        ) -> medulla_protocol_types_result_contract::support_04::Response {
             use hmac::Mac as _;
             use sha2::Digest as _;
             self.next_id += 1;
@@ -447,7 +447,7 @@ mod one_store {
             &mut self,
             context: &medulla_identity_core_types::acl::RequestContextClaims,
             method: Method,
-        ) -> Option<medulla_protocol_types::protocol::ResultPayload> {
+        ) -> Option<medulla_protocol_types_result_contract::support_04::ResultPayload> {
             let response = self.call(context, method, None).await;
             assert!(
                 response.error.is_none(),
@@ -583,7 +583,7 @@ mod one_store {
 
     /// Read each record back through the served native method of its modality.
     async fn read_native(socket: &std::path::Path, s3_digest: &str) {
-        use medulla_protocol_types::protocol::ResultPayload;
+        use medulla_protocol_types_result_contract::support_04::ResultPayload;
         let mut native = Native::connect(socket).await;
         let admin = Native::context(ADMIN, &["*"]);
 

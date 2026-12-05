@@ -110,7 +110,7 @@ pub async fn handle_verify_ingest_readback(
         None => Response::ok(
             committed.id,
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::ingestion::VerifyIngestReadback,
+                medulla_protocol_types_result_contract::result_contract::ingestion::VerifyIngestReadback,
             >(receipt),
         ),
     }

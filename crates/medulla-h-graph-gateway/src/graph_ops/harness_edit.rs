@@ -13,9 +13,7 @@
 
 use medulla_h_graph_gateway_gateway_graph::graph_ops::ops_context::GraphOpsContext;
 use super::*;
-use medulla_protocol_types::result_contract::coordination::{
-    HarnessEditCreate, HarnessEditGet, HarnessEditTransition,
-};
+use medulla_protocol_types_result_contract::result_contract::coordination::{HarnessEditCreate, HarnessEditGet, HarnessEditTransition};
 use medulla_types::edit_machine::{EditEvent, EditStatus, StatusWriter, EDIT_MACHINE};
 use medulla_types_contract::transition_refused::MachineState;
 use medulla_work_types::harness_edit::{

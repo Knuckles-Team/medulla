@@ -54,6 +54,7 @@ medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-graph-algos = { path = "../medulla-graph-algos" }
 medulla-table-store = { path = "../medulla-table-store" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [dev-dependencies]
 medulla-compute = { path = "../medulla-compute", features = ["test-support"] }

@@ -15,7 +15,7 @@
 
 use medulla_decision_statistical_types::claims::ClaimOp;
 use medulla_h_decide_base::decide::SharedState;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// One served claim operation and the memory events its commit announces
@@ -207,11 +207,8 @@ pub mod served {
         verify_seal, ClaimKnobs, ReaderView,
     };
     use medulla_kernel::lock_recovery::LockRecovery;
-    use medulla_protocol_types::protocol::ResultPayload;
-    use medulla_protocol_types::result_contract::coordination::{
-        ClaimsAdvance, ClaimsCompileArtifact, ClaimsGet, ClaimsPropose, ClaimsProvenClaims,
-        ClaimsRecordEvidence,
-    };
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_protocol_types_result_contract::result_contract::coordination::{ClaimsAdvance, ClaimsCompileArtifact, ClaimsGet, ClaimsPropose, ClaimsProvenClaims, ClaimsRecordEvidence};
     use medulla_statechart::{
         instance_id_for_request, Context, EventInput, MachineInstance, StatechartError,
         StatechartStore,
@@ -353,7 +350,7 @@ pub mod served {
 
     fn payload_of<M>(body: M::Body) -> Result<ResultPayload, String>
     where
-        M: medulla_protocol_types::result_contract::MethodResult,
+        M: medulla_protocol_types_result_contract::result_contract::MethodResult,
     {
         ResultPayload::of::<M>(body)
     }

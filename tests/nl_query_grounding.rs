@@ -14,7 +14,8 @@ use crate::test_support;
 
 use std::sync::Arc;
 
-use medulla_protocol_types::protocol::{Method, Response};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::Response;
 
 const SECRET: &str = "nl-query-grounding-secret";
 const GRAPH: &str = "__commons__";

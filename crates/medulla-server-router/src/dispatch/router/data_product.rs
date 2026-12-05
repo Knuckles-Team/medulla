@@ -22,9 +22,7 @@ use medulla_isolation::isolation::share::{
     share_authority, share_transition, ShareActor, ShareDelegation, ShareOp, ShareState,
     SCOPE_COMMONS, SCOPE_ORG,
 };
-use medulla_protocol_types::result_contract::storage::{
-    AccessRequestDecide, AccessRequestOpen, DataProductRegister,
-};
+use medulla_protocol_types::result_contract::storage::{AccessRequestDecide, AccessRequestOpen, DataProductRegister};
 use medulla_server_graph::dispatch::graph_client::GraphTarget;
 use medulla_server_graph::dispatch::shared::typed_response;
 use medulla_types::access_request_machine::AccessRequestEvent;

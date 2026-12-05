@@ -10,11 +10,11 @@ use crate::state::ServerState;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use medulla_mutation_types::mutation_scope::MutationProjectionCursor;
-use medulla_protocol_types::change_envelope::ChangeCursor;
+use medulla_protocol_types_result_contract::change_envelope::ChangeCursor;
 use medulla_protocol_types::change_envelope::ChangeEnvelope;
-use medulla_protocol_types::change_envelope::ChangeEnvelopeCommit;
+use medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit;
 use medulla_protocol_types::change_envelope::ChangeEnvelopeRecord;
-use medulla_protocol_types::change_envelope::ContentVersion;
+use medulla_protocol_types_result_contract::change_envelope::ContentVersion;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::mutation_batch::MutationBatchCommit;
 use medulla_protocol_types::mutation_batch::MutationBatchRecord;
@@ -676,7 +676,7 @@ pub trait PersistenceBackend: Send + Sync {
         &self,
         _graph_fname: &str,
         _name: &str,
-        _graph_type: medulla_protocol_types::protocol::GraphType,
+        _graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     ) -> Result<(), String> {
         Err("persistence backend cannot register graph identity".to_string())
     }
@@ -874,7 +874,7 @@ pub trait PersistenceBackend: Send + Sync {
     fn audit_verify_blocking(
         &self,
         _graph_fname: &str,
-    ) -> Result<medulla_protocol_types::protocol::AuditReport, String> {
+    ) -> Result<medulla_protocol_types_result_contract::result_contract::security::AuditReport, String> {
         Err("audit verification is not supported by this backend".to_string())
     }
 }
@@ -1007,7 +1007,7 @@ impl medulla_kernel::kernel::persistence::DurableNodePresence for BackendPresenc
 pub struct MatView {
     pub name: String,
     pub graphs: Vec<String>,
-    pub algo: medulla_protocol_types::protocol::DistAlgo,
+    pub algo: medulla_protocol_types_result_contract::support_01::DistAlgo,
     pub result: medulla_result_types::compute_result::distributed::DistResult,
 }
 

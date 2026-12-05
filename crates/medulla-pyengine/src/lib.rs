@@ -148,7 +148,7 @@ use std::sync::Arc;
 
 use medulla_core::registry::GraphRegistry;
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use parking_lot::RwLock;
 
 /// A shared, cheaply-cloneable handle to one in-process engine's graph

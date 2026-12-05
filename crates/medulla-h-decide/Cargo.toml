@@ -80,6 +80,8 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
 medulla-h-decide-learning-stat-adapter = { path = "../medulla-h-decide-learning-stat-adapter" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+
 [features]
 ann = ["medulla-graph-core/ann", "medulla-h-decide-base/ann", "medulla-h-decide-learning/ann", "medulla-h-decide-runlog/ann"]
 blob = ["redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-server-blob/blob", "medulla-types/blob", "server", "medulla-h-decide-base/blob", "medulla-h-decide-learning/blob", "medulla-h-decide-runlog/blob"]

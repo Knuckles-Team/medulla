@@ -13,7 +13,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use medulla_isolation::isolation::share::{COMMONS_COPY_KEY, SCOPE_COMMONS, SHARED_SCOPE_KEY};
-use medulla_protocol_types::protocol::{Method, Request, ResultPayload};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;
@@ -95,7 +96,7 @@ async fn call(
     graph: &str,
     now_ms: u64,
     method: Method,
-) -> Result<medulla_protocol_types::protocol::Response, String> {
+) -> Result<medulla_protocol_types_result_contract::support_04::Response, String> {
     let context = service_context(
         anonymous,
         server,

@@ -71,8 +71,8 @@ use medulla_persistence_records::decision_jobs::penalty_key;
 use medulla_persistence_records::decision_jobs::receipt_key;
 use medulla_persistence_records::decision_jobs::receipt_threshold_key;
 use medulla_persistence_records::decision_jobs::receipt_time_key;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
     medulla_h_decide_base::decide::stat_log::logged_dataset,
@@ -722,10 +722,8 @@ async fn serve_fit(
     reader: LogReader,
     op: DecisionFitOp,
 ) -> Result<ResultPayload, String> {
-    use medulla_protocol_types::{
-        result_contract::coordination::DecisionFitStatus,
-        result_contract::coordination::DecisionFitSubmit,
-    };
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionFitStatus;
+use medulla_protocol_types_result_contract::result_contract::coordination::DecisionFitSubmit;
     let (store, now_ms) = store_and_now(state).await?;
     match op {
         DecisionFitOp::Submit { request } => {
@@ -761,14 +759,12 @@ async fn serve_eval(
     reader: LogReader,
     op: DecisionEvalOp,
 ) -> Result<ResultPayload, String> {
-    use medulla_protocol_types::{
-        result_contract::coordination::DecisionEvalCertifyLocalSkill,
-        result_contract::coordination::DecisionEvalDelegationQuality,
-        result_contract::coordination::DecisionEvalGroundedAnswerSubmit,
-        result_contract::coordination::DecisionEvalRetrievalRankingSubmit,
-        result_contract::coordination::DecisionEvalStatus,
-        result_contract::coordination::DecisionEvalSubmit,
-    };
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalCertifyLocalSkill;
+use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalDelegationQuality;
+use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalGroundedAnswerSubmit;
+use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalRetrievalRankingSubmit;
+use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalStatus;
+use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalSubmit;
     let (store, now_ms) = store_and_now(state).await?;
     match op {
         DecisionEvalOp::Submit { request } => {
@@ -895,7 +891,7 @@ async fn serve_eval(
             )
             .await?;
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::coordination::DecisionEvalCertification,
+                medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalCertification,
             >(answer)
         }
         DecisionEvalOp::Receipt { request } => serve_eval_receipt(&store, &request),
@@ -919,7 +915,7 @@ async fn serve_eval(
             )
             .await?;
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::coordination::DecisionEvalSkillEvalReport,
+                medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalSkillEvalReport,
             >(answer)
         }
         DecisionEvalOp::SkillEvalCalibrate { request } => {
@@ -933,7 +929,7 @@ async fn serve_eval(
             )
             .await?;
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::coordination::DecisionEvalSkillEvalCalibrate,
+                medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalSkillEvalCalibrate,
             >(answer)
         }
         DecisionEvalOp::DelegationQuality { request } => {
@@ -951,7 +947,7 @@ fn serve_eval_receipt(
     store: &AgentLibraryStore,
     request: &medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptGetRequest,
 ) -> Result<ResultPayload, String> {
-    use medulla_protocol_types::result_contract::coordination::DecisionEvalReceiptGet;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalReceiptGet;
 
     if !valid_receipt_digest(&request.receipt_digest) {
         return Err("INVALID_ARGUMENT: receipt_digest must be a sha256 digest".into());
@@ -974,7 +970,7 @@ fn serve_eval_receipts(
     store: &AgentLibraryStore,
     request: &medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptListRequest,
 ) -> Result<ResultPayload, String> {
-    use medulla_protocol_types::result_contract::coordination::DecisionEvalReceipts;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalReceipts;
 
     if !(1..=50).contains(&request.limit) {
         return Err("INVALID_ARGUMENT: receipt page limit must be 1..50".into());
@@ -1023,7 +1019,7 @@ fn serve_eval_timeline(
     store: &AgentLibraryStore,
     request: &medulla_decision_types_decision_fixtures::decision::jobs::DecisionReceiptTimelineRequest,
 ) -> Result<ResultPayload, String> {
-    use medulla_protocol_types::result_contract::coordination::DecisionEvalTimeline;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalTimeline;
 
     if !(1..=50).contains(&request.limit) {
         return Err("INVALID_ARGUMENT: timeline page limit must be 1..50".into());
@@ -1122,7 +1118,7 @@ fn respond(
     req_id: u64,
     method: &'static str,
     result: Result<ResultPayload, String>,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     match result {
         Ok(payload) => Response::ok(req_id, payload),
         Err(error) => {
@@ -1175,7 +1171,7 @@ pub async fn plan_skill_eval(
     graph: &str,
     request: medulla_decision_policy_types::skill_eval::SkillEvalRequest,
 ) -> Result<medulla_h_decide_base::decide::planned_write::PlannedWrite, String> {
-    use medulla_protocol_types::result_contract::coordination::DecisionEvalSkillEval;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalSkillEval;
 
     if request.tenant_id != verified.tenant() {
         let error = tenant_refusal("DecisionEval");
@@ -1213,7 +1209,7 @@ pub async fn plan_skill_eval_case_add(
     graph: &str,
     request: medulla_decision_policy_types::skill_eval::SkillEvalCaseAddRequest,
 ) -> Result<medulla_h_decide_base::decide::planned_write::PlannedWrite, String> {
-    use medulla_protocol_types::result_contract::coordination::DecisionEvalSkillEvalCaseAdd;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalSkillEvalCaseAdd;
 
     if request.tenant_id != verified.tenant() {
         let error = tenant_refusal("DecisionEval");

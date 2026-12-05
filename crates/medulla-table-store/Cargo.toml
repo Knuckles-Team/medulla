@@ -49,6 +49,7 @@ medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-modality = { path = "../medulla-modality", optional = true }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [features]
 # MEDULLA-FEDERATED-QUERY-R721.1: `ModalityContract` for `TableSnapshotRow` (the SQL modality).

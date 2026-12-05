@@ -13,7 +13,7 @@ use medulla_source_types_machine::{
 use medulla_types_contract::contract::{BoundedVec, ResourceId};
 
 use super::{bind, build_pack, imported, tool, Content, Served, ADMIN, TENANT};
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
 
 const CONNECTOR: &str = "demo-connector";
@@ -81,7 +81,7 @@ pub(super) async fn ingest(
     served: &Served,
     request_id: &str,
     request: &SourceIngestionRequest,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     served
         .call_on(
             GRAPH,

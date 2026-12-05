@@ -50,14 +50,14 @@ pub fn register_detached_edge_index(
 }
 
 /// The decoded rows of a served `QueryResult` response.
-pub fn sql_rows(resp: &medulla_protocol_types::protocol::Response) -> Vec<Vec<serde_json::Value>> {
-    let Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) = &resp.result else {
+pub fn sql_rows(resp: &medulla_protocol_types_result_contract::support_04::Response) -> Vec<Vec<serde_json::Value>> {
+    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) = &resp.result else {
         panic!(
             "expected a Raw result, got {:?} / {:?}",
             resp.result, resp.error
         );
     };
-    let result: medulla_protocol_types::protocol::QueryResult =
+    let result: medulla_protocol_types_result_contract::support_01::QueryResult =
         rmp_serde::from_slice(bytes).expect("QueryResult");
     result
         .rows

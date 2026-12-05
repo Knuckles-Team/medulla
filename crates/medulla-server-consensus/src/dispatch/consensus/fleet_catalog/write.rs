@@ -14,12 +14,10 @@ use medulla_catalog_types::{
     fleet_catalog::FleetOverrideSetRequest, fleet_catalog::FleetWriteDisposition,
     fleet_catalog::FleetWriteReceipt,
 };
-use medulla_protocol_types::result_contract::MethodResult;
-use medulla_protocol_types::{
-    result_contract::cluster::FleetCatalogClearOverride,
-    result_contract::cluster::FleetCatalogRecordDiscovery,
-    result_contract::cluster::FleetCatalogSetOverride,
-};
+use medulla_protocol_types_result_contract::result_contract::MethodResult;
+use medulla_protocol_types_result_contract::result_contract::cluster::FleetCatalogClearOverride;
+use medulla_protocol_types_result_contract::result_contract::cluster::FleetCatalogRecordDiscovery;
+use medulla_protocol_types_result_contract::result_contract::cluster::FleetCatalogSetOverride;
 use medulla_server_graph::dispatch::shared::timed_read;
 use serde::Serialize;
 

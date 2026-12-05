@@ -1215,7 +1215,7 @@ async fn committed_library_write_is_visible_to_next_question() {
                 .registry
                 .create_graph(
                     "__commons__",
-                    medulla_protocol_types::protocol::GraphType::Team,
+                    medulla_protocol_types_result_contract::support_04::GraphType::Team,
                     None,
                 )
                 .unwrap();

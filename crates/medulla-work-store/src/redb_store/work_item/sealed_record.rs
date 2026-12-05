@@ -9,7 +9,7 @@
 //! any change to the row.
 
 use medulla_mutation_types::sealed_record::RetireSealedRecordRequest;
-use medulla_protocol_types::result_contract::coordination::RetireSealedRecord;
+use medulla_protocol_types_result_contract::result_contract::coordination::RetireSealedRecord;
 
 use super::*;
 
@@ -20,7 +20,7 @@ pub fn apply_retire_sealed_record_row(
     request: &RetireSealedRecordRequest,
     nodes: &mut NativeNodeRows<'_>,
     crypto: DurableCrypto<'_>,
-) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     request.validate()?;
     let stored = super::control_lease::load_row(nodes, graph, &request.node_id, crypto)?;
     let resolution = request.resolve(stored.as_ref());
@@ -33,7 +33,7 @@ pub fn apply_retire_sealed_record_row(
             )
             .map_err(|error| error.to_string())?;
     }
-    medulla_protocol_types::protocol::ResultPayload::of::<RetireSealedRecord>(resolution.result())
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<RetireSealedRecord>(resolution.result())
         .map(Some)
 }
 

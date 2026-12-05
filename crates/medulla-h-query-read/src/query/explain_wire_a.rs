@@ -38,12 +38,12 @@ pub fn explain_plan(
     plan: medulla_query_types::wire::Plan,
     view: &medulla_graph_core::graph::GraphView,
     semantic: &medulla_semantic_index::semantic::SemanticStore,
-) -> Result<medulla_protocol_types::protocol::ExplainPlanResult, String> {
+) -> Result<medulla_protocol_types_result_contract::support_01::ExplainPlanResult, String> {
     use medulla_exec::{
         cost::Cardinality, cost::ModalityCardinality, cost::PlanStats, exec::PlanCtx,
     };
-    use medulla_protocol_types::protocol::ExplainNodeWire;
-    use medulla_protocol_types::protocol::ExplainPlanResult;
+    use medulla_protocol_types_result_contract::support_01::ExplainNodeWire;
+    use medulla_protocol_types_result_contract::support_01::ExplainPlanResult;
 
     // Keep this byte contract identical to the foreign-read query binder: a
     // host can obtain the authoritative digest from ExplainPlan without
@@ -113,8 +113,8 @@ pub fn explain_plan(
 #[cfg(feature = "epistemic")]
 pub fn evidence_locus_wire(
     locus: &medulla_modality::EvidenceLocus,
-) -> medulla_protocol_types::protocol::EvidenceLocusWire {
-    use medulla_protocol_types::protocol::EvidenceLocusWire;
+) -> medulla_protocol_types_result_contract::support_02::EvidenceLocusWire {
+    use medulla_protocol_types_result_contract::support_02::EvidenceLocusWire;
     EvidenceLocusWire {
         id: locus.id.as_ref().to_string(),
         subject: evidence_resource_wire(&locus.subject),
@@ -127,9 +127,9 @@ pub fn evidence_locus_wire(
 #[cfg(feature = "epistemic")]
 fn evidence_resource_wire(
     subject: &medulla_modality::ResourceId,
-) -> medulla_protocol_types::protocol::EvidenceResourceWire {
+) -> medulla_protocol_types_result_contract::support_01::EvidenceResourceWire {
     use medulla_modality::ResourceId;
-    use medulla_protocol_types::protocol::EvidenceResourceWire;
+    use medulla_protocol_types_result_contract::support_01::EvidenceResourceWire;
     match subject {
         ResourceId::Artifact(id) => EvidenceResourceWire::Artifact(id.as_ref().to_string()),
         ResourceId::Occurrence(id) => EvidenceResourceWire::Occurrence(id.as_ref().to_string()),
@@ -145,7 +145,7 @@ fn evidence_resource_wire(
 #[cfg(feature = "epistemic")]
 fn evidence_address_wire(
     address: &medulla_modality::EvidenceAddress,
-) -> medulla_protocol_types::protocol::EvidenceAddressWire {
+) -> medulla_protocol_types_result_contract::support_01::EvidenceAddressWire {
     use medulla_modality::EvidenceAddress;
     if matches!(
         address,
@@ -163,9 +163,9 @@ fn evidence_address_wire(
 #[cfg(feature = "epistemic")]
 fn evidence_address_wire_document(
     address: &medulla_modality::EvidenceAddress,
-) -> medulla_protocol_types::protocol::EvidenceAddressWire {
+) -> medulla_protocol_types_result_contract::support_01::EvidenceAddressWire {
     use medulla_modality::EvidenceAddress;
-    use medulla_protocol_types::protocol::EvidenceAddressWire;
+    use medulla_protocol_types_result_contract::support_01::EvidenceAddressWire;
     match address {
         EvidenceAddress::CharacterRange { start, end } => EvidenceAddressWire::CharacterRange {
             start: *start,
@@ -217,9 +217,9 @@ fn evidence_address_wire_document(
 #[cfg(feature = "epistemic")]
 fn evidence_address_wire_runtime(
     address: &medulla_modality::EvidenceAddress,
-) -> medulla_protocol_types::protocol::EvidenceAddressWire {
+) -> medulla_protocol_types_result_contract::support_01::EvidenceAddressWire {
     use medulla_modality::EvidenceAddress;
-    use medulla_protocol_types::protocol::EvidenceAddressWire;
+    use medulla_protocol_types_result_contract::support_01::EvidenceAddressWire;
     match address {
         EvidenceAddress::VideoTimeRange { start_ms, end_ms } => {
             EvidenceAddressWire::VideoTimeRange {
@@ -418,9 +418,9 @@ pub fn explain_policy(
     full_view: &medulla_graph_core::graph::GraphView,
     filtered_view: &medulla_graph_core::graph::GraphView,
     semantic: &medulla_semantic_index::semantic::SemanticStore,
-) -> Result<medulla_protocol_types::protocol::ExplainPolicyResult, String> {
+) -> Result<medulla_protocol_types_result_contract::support_02::ExplainPolicyResult, String> {
     use medulla_exec::exec::PlanCtx;
-    use medulla_protocol_types::protocol::ExplainPolicyResult;
+    use medulla_protocol_types_result_contract::support_02::ExplainPolicyResult;
 
     let full_ctx = PlanCtx::new(full_view, semantic);
     let filtered_ctx = PlanCtx::new(filtered_view, semantic);
@@ -473,8 +473,8 @@ pub fn count_tree_rules(node: &medulla_epistemic::ProofNode) -> (usize, usize) {
 #[cfg(feature = "epistemic")]
 pub fn proof_node_wire(
     node: &medulla_epistemic::ProofNode,
-) -> medulla_protocol_types::protocol::JustificationNodeWire {
-    medulla_protocol_types::protocol::JustificationNodeWire {
+) -> medulla_protocol_types_result_contract::support_02::JustificationNodeWire {
+    medulla_protocol_types_result_contract::support_02::JustificationNodeWire {
         claim: node.claim.clone(),
         rule: format!("{:?}", node.rule),
         confidence: node.confidence,
@@ -489,7 +489,7 @@ pub fn proof_node_wire(
 pub fn explain_belief(
     node_id: &str,
     view: &medulla_graph_core::graph::GraphView,
-) -> medulla_protocol_types::protocol::ExplainBeliefResult {
+) -> medulla_protocol_types_result_contract::support_02::ExplainBeliefResult {
     // A minimal semantic store: `explain_belief_tree` only reads `ctx.view` +
     // `ctx.belief_policy` (default, unbound on this path — no facade caller binds a
     // tenant-specific policy today, matching every other served epistemic op).
@@ -516,7 +516,7 @@ pub fn explain_belief(
     )
     .entered();
 
-    medulla_protocol_types::protocol::ExplainBeliefResult {
+    medulla_protocol_types_result_contract::support_02::ExplainBeliefResult {
         root: proof_node_wire(&tree.root),
     }
 }
@@ -553,12 +553,12 @@ pub fn count_redacted_tree_rules(node: &medulla_epistemic::RedactedProofNode) ->
 pub fn explain_belief_redacted_wire(
     node_id: &str,
     view: &medulla_graph_core::graph::GraphView,
-    cap: medulla_protocol_types::protocol::DisclosureLevelWire,
+    cap: medulla_protocol_types_result_contract::support_02::DisclosureLevelWire,
     isolation: &medulla_isolation::isolation::IsolationLayer,
     actor_id: &str,
-) -> medulla_protocol_types::protocol::ExplainBeliefRedactedResult {
-    use medulla_protocol_types::protocol::ExplainBeliefRedactedResult;
-    use medulla_protocol_types::protocol::RedactedJustificationNodeWire;
+) -> medulla_protocol_types_result_contract::support_02::ExplainBeliefRedactedResult {
+    use medulla_protocol_types_result_contract::support_02::ExplainBeliefRedactedResult;
+    use medulla_protocol_types_result_contract::support_02::RedactedJustificationNodeWire;
 
     fn redacted_node_wire(
         node: &medulla_epistemic::RedactedProofNode,
@@ -621,16 +621,16 @@ pub fn explain_belief_redacted_wire(
 
 #[cfg(feature = "epistemic-redaction")]
 pub fn disclosure_level_from_wire(
-    cap: medulla_protocol_types::protocol::DisclosureLevelWire,
+    cap: medulla_protocol_types_result_contract::support_02::DisclosureLevelWire,
 ) -> medulla_epistemic::DisclosureLevel {
     match cap {
-        medulla_protocol_types::protocol::DisclosureLevelWire::Full => {
+        medulla_protocol_types_result_contract::support_02::DisclosureLevelWire::Full => {
             medulla_epistemic::DisclosureLevel::Full
         }
-        medulla_protocol_types::protocol::DisclosureLevelWire::Skeleton => {
+        medulla_protocol_types_result_contract::support_02::DisclosureLevelWire::Skeleton => {
             medulla_epistemic::DisclosureLevel::Skeleton
         }
-        medulla_protocol_types::protocol::DisclosureLevelWire::ExistenceOnly => {
+        medulla_protocol_types_result_contract::support_02::DisclosureLevelWire::ExistenceOnly => {
             medulla_epistemic::DisclosureLevel::ExistenceOnly
         }
     }
@@ -639,16 +639,16 @@ pub fn disclosure_level_from_wire(
 #[cfg(feature = "epistemic-redaction")]
 pub fn disclosure_level_to_wire(
     level: medulla_epistemic::DisclosureLevel,
-) -> medulla_protocol_types::protocol::DisclosureLevelWire {
+) -> medulla_protocol_types_result_contract::support_02::DisclosureLevelWire {
     match level {
         medulla_epistemic::DisclosureLevel::Full => {
-            medulla_protocol_types::protocol::DisclosureLevelWire::Full
+            medulla_protocol_types_result_contract::support_02::DisclosureLevelWire::Full
         }
         medulla_epistemic::DisclosureLevel::Skeleton => {
-            medulla_protocol_types::protocol::DisclosureLevelWire::Skeleton
+            medulla_protocol_types_result_contract::support_02::DisclosureLevelWire::Skeleton
         }
         medulla_epistemic::DisclosureLevel::ExistenceOnly => {
-            medulla_protocol_types::protocol::DisclosureLevelWire::ExistenceOnly
+            medulla_protocol_types_result_contract::support_02::DisclosureLevelWire::ExistenceOnly
         }
     }
 }
@@ -656,16 +656,16 @@ pub fn disclosure_level_to_wire(
 #[cfg(feature = "epistemic-redaction")]
 pub fn existence_signal_to_wire(
     existence: medulla_epistemic::ExistenceSignal,
-) -> medulla_protocol_types::protocol::ExistenceSignalWire {
+) -> medulla_protocol_types_result_contract::support_02::ExistenceSignalWire {
     match existence {
         medulla_epistemic::ExistenceSignal::Supported => {
-            medulla_protocol_types::protocol::ExistenceSignalWire::Supported
+            medulla_protocol_types_result_contract::support_02::ExistenceSignalWire::Supported
         }
         medulla_epistemic::ExistenceSignal::Contradicted => {
-            medulla_protocol_types::protocol::ExistenceSignalWire::Contradicted
+            medulla_protocol_types_result_contract::support_02::ExistenceSignalWire::Contradicted
         }
         medulla_epistemic::ExistenceSignal::Uncertain => {
-            medulla_protocol_types::protocol::ExistenceSignalWire::Uncertain
+            medulla_protocol_types_result_contract::support_02::ExistenceSignalWire::Uncertain
         }
     }
 }
@@ -695,8 +695,8 @@ pub fn redacted_tree_summary(
 #[cfg(feature = "epistemic-tms")]
 pub fn why_not_wire(
     wn: &medulla_epistemic::WhyNot,
-) -> medulla_protocol_types::protocol::WhyNotWire {
-    use medulla_protocol_types::protocol::WhyNotWire;
+) -> medulla_protocol_types_result_contract::support_02::WhyNotWire {
+    use medulla_protocol_types_result_contract::support_02::WhyNotWire;
     let (reason, blockers, competing) = match &wn.reason {
         medulla_epistemic::WhyNotReason::Unknown => ("Unknown", Vec::new(), Vec::new()),
         medulla_epistemic::WhyNotReason::InsufficientConfidence => {
@@ -722,8 +722,8 @@ pub fn why_not_wire(
 #[cfg(feature = "epistemic-tms")]
 pub fn minimal_flip_set_wire(
     f: &medulla_epistemic::MinimalFlipSet,
-) -> medulla_protocol_types::protocol::MinimalFlipSetWire {
-    medulla_protocol_types::protocol::MinimalFlipSetWire {
+) -> medulla_protocol_types_result_contract::support_02::MinimalFlipSetWire {
+    medulla_protocol_types_result_contract::support_02::MinimalFlipSetWire {
         claim: f.claim.clone(),
         believed_now: f.believed_now,
         evidence_ids: f.evidence_ids.iter().cloned().collect(),
@@ -747,10 +747,10 @@ pub fn epistemic_status_wire(
     node_id: &str,
     view: &medulla_graph_core::graph::GraphView,
     decisions: Option<&dyn medulla_exec::exec::DecisionSource>,
-) -> Result<medulla_protocol_types::protocol::EpistemicStatusResult, String> {
-    use medulla_protocol_types::protocol::AuthorityPolicyWire;
-    use medulla_protocol_types::protocol::EpistemicStatusResult;
-    use medulla_protocol_types::protocol::EpistemicStatusWire;
+) -> Result<medulla_protocol_types_result_contract::support_02::EpistemicStatusResult, String> {
+    use medulla_protocol_types_result_contract::support_02::AuthorityPolicyWire;
+    use medulla_protocol_types_result_contract::support_02::EpistemicStatusResult;
+    use medulla_protocol_types_result_contract::support_02::EpistemicStatusWire;
 
     let bg = medulla_epistemic::BeliefGraph::from_graph_view(view);
     let mut policy = medulla_epistemic::AuthorityPolicy::default();

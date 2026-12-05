@@ -12,13 +12,8 @@ use medulla_jobs::schedule::{
 };
 use medulla_jobs::schedule_run::ScheduleBudget;
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types::result_contract::coordination::{
-    JobScheduleCalendar, JobScheduleCreate, JobScheduleDelete, JobScheduleGet, JobScheduleList,
-    JobSchedulePause, JobScheduleResume, JobScheduleTicks, JobScheduleUpdate, ScheduleCalendar,
-    ScheduleCalendarEntry, ScheduleCalendarLog, ScheduleRemoved, ScheduleTickList,
-    ScheduleTickView, ScheduleView, ScheduleViewList,
-};
-use medulla_protocol_types::result_contract::MethodResult;
+use medulla_protocol_types_result_contract::result_contract::coordination::{JobScheduleCalendar, JobScheduleCreate, JobScheduleDelete, JobScheduleGet, JobScheduleList, JobSchedulePause, JobScheduleResume, JobScheduleTicks, JobScheduleUpdate, ScheduleCalendar, ScheduleCalendarEntry, ScheduleCalendarLog, ScheduleRemoved, ScheduleTickList, ScheduleTickView, ScheduleView, ScheduleViewList};
+use medulla_protocol_types_result_contract::result_contract::MethodResult;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_types_contract::schedule_machine::{ScheduleEvent, ScheduleState};

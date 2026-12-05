@@ -207,3 +207,4 @@ medulla-virtual-graph = { path = "../medulla-virtual-graph", features = ["rdf"] 
 medulla-server-ops = { path = "../medulla-server-ops" }
 # The served-modality lifecycle and TCK status machine edge tables (MEDULLA-UNIFIED-DATA-PLANE-R768.6, MEDULLA-UNIFIED-DATA-PLANE-R768.9).
 medulla-modality = { path = "../medulla-modality" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }

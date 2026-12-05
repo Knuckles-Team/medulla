@@ -6,7 +6,8 @@
 use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
 use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{LearningRecorded, LearningWrite};
 use medulla_h_decide::decide::stat_test_support::{decode, Harness, TENANT};
-use medulla_protocol_types::protocol::{Method, Request, Response};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::Digest256;

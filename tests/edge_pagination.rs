@@ -20,7 +20,8 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_protocol_types::protocol::{GraphType, Method};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::GraphType;
 
 const SECRET: &str = "edge-pagination-secret";
 

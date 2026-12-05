@@ -69,7 +69,7 @@ pub async fn log_op(
     h: &Harness,
     who: &str,
     op: DecisionLogOp,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     let verified = VerifiedRequestContext::verified_for_test_in_tenant(who, TENANT);
     medulla_h_decide::decide::log::handle_decision_log(&h.state, 9, &verified, op).await
 }

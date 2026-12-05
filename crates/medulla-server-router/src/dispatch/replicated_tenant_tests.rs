@@ -14,7 +14,7 @@ use medulla_identity_core_types::acl::AgentRole;
 use medulla_isolation::isolation::AccessLevel;
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
 use medulla_raft::raft::NativeMutationCommand;
 use medulla_raft::raft::RaftRequest;

@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
-use medulla_protocol_types::result_contract::coordination::RunTraceExport;
+use medulla_protocol_types_result_contract::result_contract::coordination::RunTraceExport;
 use medulla_types_contract::contract::Digest256;
 use medulla_types::run_trace_export::{
     RedactionProfile, RunTraceExportPage, RunTraceExportRequest, RunTraceRecord,

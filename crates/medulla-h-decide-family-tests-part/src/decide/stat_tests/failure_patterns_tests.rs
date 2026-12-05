@@ -5,7 +5,7 @@
 use medulla_h_decide::decide::failure_ingest::handle_failure_ingest;
 use medulla_h_decide_base::decide::planned_write::PlannedWrite;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use serde_json::{json, Value};
 use {
     medulla_decision_statistical_types::failure_patterns::FailureIngestResult,

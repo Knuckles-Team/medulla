@@ -21,7 +21,7 @@ async fn seed_authority(h: &Harness, domain_status: &str, revisions: usize) {
         .registry
         .create_graph(
             GRAPH,
-            medulla_protocol_types::protocol::GraphType::Team,
+            medulla_protocol_types_result_contract::support_04::GraphType::Team,
             None,
         )
         .unwrap();

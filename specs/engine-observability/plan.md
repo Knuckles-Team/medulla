@@ -80,9 +80,9 @@ crates/medulla-observe/benches/registry.rs                  new (budgets)
 crates/medulla-types-contract/src/introspect.rs                      new (R006.1)
 crates/medulla-types-contract/src/contract/server_error_code.rs      existing, new codes
 crates/medulla-protocol-types/src/protocol.rs               existing (R002.2)
-crates/medulla-protocol-types/src/protocol/support_04.rs    existing (R001.2)
+crates/medulla-protocol-types-result-contract/src/support_04.rs    existing (R001.2)
 crates/medulla-protocol-types/src/protocol/method/method_11.rs existing (R006.1, R010.1)
-crates/medulla-protocol-types/src/result_contract/cluster/lifecycle.rs existing (R007.2)
+crates/medulla-protocol-types-result-contract/src/result_contract/cluster/lifecycle.rs existing (R007.2)
 crates/medulla-capabilities/src/domains/security.rs         existing (R006.1)
 crates/medulla-capabilities/src/scopes.rs                   existing (R006.1, R010.1)
 crates/medulla-server-graph/src/dispatch/graph_pipeline/graph_access.rs existing (R001.1)
@@ -217,7 +217,7 @@ Code shapes: new logic goes into the new files listed above. No function takes m
 ## Production caller chain
 
 - Request: transport frame reader (`crates/medulla-server/src/transport.rs:548`) → `dispatch_reserved_request` (`transport.rs:570`) → `dispatch_verified_request` → `dispatch_with_context` (`crates/medulla-server-router/src/dispatch/request_boundary.rs:43`) → request span and `RequestRegistry::enter` (R002.3, R006.2).
-- Refusal: any handler → `Response::err` (`crates/medulla-protocol-types/src/protocol/support_04.rs:150`) → wire; `check_materialization_valid` (`graph_access.rs:320`) (R001).
+- Refusal: any handler → `Response::err` (`crates/medulla-protocol-types-result-contract/src/support_04.rs:150`) → wire; `check_materialization_valid` (`graph_access.rs:320`) (R001).
 - Lazy paging: `lazy_open` (`crates/medulla-persistence-object-store-backend/src/cold_offload.rs:476`) → `observe::spawn` (`cold_offload.rs:526`) → `page_in_remaining` (`cold_offload.rs:541`) → `materialize_page` (`crates/medulla-core/src/registry.rs:401`) → `read_graph_dump_page_blocking` (`crates/medulla-persistence/src/redb_backend/backend_audit.rs:174`) → `read_graph_dump_page_nodes` (`crates/medulla-store-apply/src/redb_store/dump.rs:454`).
 - Boot: `serve_transports` (`crates/medulla-server/src/server_startup.rs:850`) → `spawn_post_bind_maintenance` (`crates/medulla-h-admin/src/boot_maintenance.rs:35`) → `namespace_migration::spawn` (`namespace_migration.rs:259`).
 - Health: `Method::Health` → `health_response` (`crates/medulla-server-router/src/dispatch/router/service_control.rs:62`) → `ReadinessRegistry::report`.

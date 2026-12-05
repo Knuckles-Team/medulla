@@ -1,4 +1,8 @@
 use super::*;
+// MEDULLA-CONTRACT-R076.3 row 8: the support types moved to
+// medulla-protocol-types-result-contract; the registry tests reach them
+// through the dependency edge.
+use medulla_protocol_types_result_contract::support_04::{ChannelType, GraphType, ResultPayload};
 
 fn node_binding_fixture_claims() -> medulla_identity_core_types::acl::RequestContextClaims {
     medulla_identity_core_types::acl::RequestContextClaims {

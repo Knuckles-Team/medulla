@@ -182,7 +182,7 @@ const GRAPH_COMMAND_SCHEMA_VERSION: u16 = 1;
 struct GraphCommandAuthority {
     graph_name: String,
     graph_fname: String,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     group_id: GroupId,
     batch_id: String,
     request_id: u64,

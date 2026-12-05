@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use medulla_index_types::semantic_index::SemanticIndexOp;
-use medulla_protocol_types::result_contract::ingestion as ingestion_results;
+use medulla_protocol_types_result_contract::result_contract::ingestion as ingestion_results;
 
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 
 use super::binding::checked_replacement;
 #[cfg(test)]

@@ -47,6 +47,8 @@ medulla-quantum-sim = { path = "../medulla-quantum-sim", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["viz"] }
+
 [features]
 datascience = ["medulla-compute-assemble/datascience", "medulla-protocol-types/datascience", "medulla-result-types/datascience", "medulla-types/datascience", "medulla-query-types/datascience"]
 evaluate = ["medulla-numeric/evaluate"]

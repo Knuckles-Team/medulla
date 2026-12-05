@@ -4,13 +4,14 @@
 //! semantics. Persistence commits authoritative rows, receipt, idempotency, OCC,
 //! fencing, and outbox state atomically before serving projections are published.
 
-mod fanout;
 mod fault;
 mod model;
 mod validation;
 pub use validation::MAX_MUTATION_OPERATIONS;
 
-pub use fanout::{ShardFanoutOutcome, ShardFanoutReport, MAX_FANOUT_SUB_BATCHES};
+// MEDULLA-CONTRACT-R076.3 row 8: the shard fan-out report moved to
+// medulla-protocol-types-result-contract::fanout (result_contract::transactions
+// carries it, and the new crate must not reach back up for it).
 pub use fault::apply_certification_fault;
 pub use model::*;
 

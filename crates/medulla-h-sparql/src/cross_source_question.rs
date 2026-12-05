@@ -15,8 +15,8 @@ use std::collections::BTreeSet;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_identity_core_types_relations::authority_audit::AuditSourceMode;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_source_types::cross_source_report::{
     assemble_cross_source_report, CrossSourceError, CrossSourceItem, CrossSourceQuestionId,

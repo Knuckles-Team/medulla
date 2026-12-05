@@ -1707,9 +1707,9 @@ mod tests {
     // spec: MEDULLA-INGEST-WORKER-R003.11
     #[test]
     fn quarantine_finish_and_replay_preserve_outcome() {
-        use medulla_protocol_types::change_envelope::ChangeEnvelopeCommit;
-        use medulla_protocol_types::protocol::{Response, ResultPayload};
-        use medulla_protocol_types::result_contract::transactions::ChangeEnvelopeApplied;
+        use medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit;
+        use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+        use medulla_protocol_types_result_contract::result_contract::transactions::ChangeEnvelopeApplied;
         use medulla_source_types_machine::source_document::SourceIngestionOutcome;
         let (batch, digest, batch_id, prepared) = quarantine_fixture();
         let first_receipt = prepared.quarantine.clone().expect("a quarantine receipt");
@@ -1784,10 +1784,10 @@ mod tests {
             &self,
             envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
             batch_id: &str,
-        ) -> medulla_protocol_types::protocol::Response {
-            use medulla_protocol_types::change_envelope::ChangeEnvelopeCommit;
-            use medulla_protocol_types::protocol::{Response, ResultPayload};
-            use medulla_protocol_types::result_contract::transactions::ChangeEnvelopeApplied;
+        ) -> medulla_protocol_types_result_contract::support_04::Response {
+            use medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit;
+            use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+            use medulla_protocol_types_result_contract::result_contract::transactions::ChangeEnvelopeApplied;
             if self.fail.get() {
                 return Response::err(1, "STORAGE_FAILURE: injected quarantine commit failure");
             }
@@ -1812,7 +1812,7 @@ mod tests {
     // spec: MEDULLA-INGEST-WORKER-R003.12
     #[test]
     fn failed_quarantine_commit_is_not_reported_durable() {
-        use medulla_protocol_types::protocol::ResultPayload;
+        use medulla_protocol_types_result_contract::support_04::ResultPayload;
         use medulla_source_types_machine::source_document::SourceIngestionOutcome;
         let (_batch, _digest, batch_id, prepared) = quarantine_fixture();
         let envelope = prepared.envelope.clone();

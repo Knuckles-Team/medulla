@@ -345,7 +345,7 @@ impl MedullaStore {
                 return Ok(command.result_msgpack.clone());
             }
         }
-        rmp_serde::to_vec_named(&medulla_protocol_types::protocol::ResultPayload::Bool(true))
+        rmp_serde::to_vec_named(&medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true))
             .map_err(|error| error.to_string())
     }
 

@@ -1,9 +1,10 @@
 //! Declared results of the `reasoning` contract domain.
 
 #[cfg(feature = "sparql")]
-use crate::protocol::SparqlResult;
+// MEDULLA-CONTRACT-R076.3 row 8: the support types moved into this crate.
+use crate::support_01::SparqlResult;
 #[cfg(feature = "owl")]
-use crate::protocol::{OwlExplainResult, OwlReasonResult};
+use crate::support_01::{OwlExplainResult, OwlReasonResult};
 use medulla_catalog_types::{
     graph_schema::GraphSchemaClassesView, graph_schema::GraphSchemaCommitted,
     graph_schema::GraphSchemaSourceDocumentsView, graph_schema::GraphSchemaSourcesView,

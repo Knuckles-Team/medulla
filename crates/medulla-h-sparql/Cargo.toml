@@ -66,6 +66,8 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
 medulla-federation-federation = { path = "../medulla-federation-federation" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["owl", "sparql"] }
+
 [features]
 federation = ["query", "dep:medulla-plan", "medulla-exec/federation", "medulla-federation/federation", "medulla-nlq/federation", "medulla-plan?/federation", "medulla-protocol-types/federation", "medulla-server-api/federation", "medulla-server-auth/federation", "medulla-server-ops/federation", "medulla-types/federation", "medulla-query-types/federation"]
 federation-opensearch = ["federation-search"]

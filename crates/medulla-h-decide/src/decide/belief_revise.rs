@@ -21,7 +21,7 @@
 
 use medulla_decision_statistical_types::belief_revision::BeliefReviseRequest;
 use medulla_h_decide_base::decide::SharedState;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// Serve one belief pass.
@@ -80,8 +80,8 @@ pub(super) mod served {
         run_pass, BeliefKnobs, ClaimInput, EvidenceInput, TokenIndex,
     };
     use medulla_isolation::isolation::AccessLevel;
-    use medulla_protocol_types::protocol::ResultPayload;
-    use medulla_protocol_types::result_contract::coordination::BeliefRevise;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_protocol_types_result_contract::result_contract::coordination::BeliefRevise;
     use medulla_statechart::{
         instance_id_for_request, Context, EventInput, MachineInstance, StatechartError,
         StatechartStore,

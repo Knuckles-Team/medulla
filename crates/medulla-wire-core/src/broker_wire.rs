@@ -9,7 +9,7 @@ use tokio::sync::RwLock;
 
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::reentry::dispatch_authenticated_broker_actor;
 use medulla_server_api::state::ServerState;
 
@@ -86,7 +86,7 @@ pub async fn test_state_with_broker_agents(
             .register_graph(
                 "__commons__",
                 "__commons__",
-                medulla_protocol_types::protocol::GraphType::Commons,
+                medulla_protocol_types_result_contract::support_04::GraphType::Commons,
             )
             .await
             .unwrap();

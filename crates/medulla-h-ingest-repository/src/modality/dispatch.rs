@@ -9,7 +9,7 @@ use super::{
     native_predicate, native_query, query, response, stats, ModalityAuthority,
 };
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_ops::api::ingest::MAX_INGEST_STREAM_ITEMS;
 
 fn validate_ingest_stream_request_cardinality(items: usize) -> Result<(), String> {

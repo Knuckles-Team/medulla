@@ -21,7 +21,7 @@ pub struct PreparedJobPublication {
     schema_version: u16,
     pub coordinator_id: String,
     pub target_graph: String,
-    pub target_graph_type: medulla_protocol_types::protocol::GraphType,
+    pub target_graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     job_id: String,
     worker_ref: String,
     lease_epoch: u64,
@@ -510,7 +510,7 @@ pub async fn apply_consensus_job_publication_finalize(
             committed_at_ms,
         )
         .map_err(|error| error.to_string())?;
-    job_result_payload::<medulla_protocol_types::result_contract::coordination::JobWorkerPublish>(
+    job_result_payload::<medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerPublish>(
         &job,
     )
 }
@@ -688,7 +688,7 @@ mod publication_receipt_tests {
             schema_version: JOB_PUBLICATION_PLAN_VERSION,
             coordinator_id,
             target_graph: target_graph.to_string(),
-            target_graph_type: medulla_protocol_types::protocol::GraphType::Agent,
+            target_graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Agent,
             job_id: job_id.to_string(),
             worker_ref,
             lease_epoch,

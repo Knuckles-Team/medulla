@@ -8,7 +8,8 @@ use crate::common;
 use crate::span_capture;
 use crate::test_support;
 
-use medulla_protocol_types::protocol::{GraphType, Method, Response};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response};
 use medulla_result_types::compute_result::finance::GroupInput;
 
 const SECRET: &str = "medulla-fin-r900-5-served-evidence-secret";

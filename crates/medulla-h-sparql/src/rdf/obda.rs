@@ -1,5 +1,5 @@
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 /// OBDA / R2RML virtual-graph query (CONCEPT:MEDULLA-KG.query.r2rml-virtual-graph /
 /// CONCEPT:MEDULLA-KG.query.obda-query-rewrite). Registers each of `tables` as a foreign
@@ -37,7 +37,7 @@ pub(super) async fn handle_sparql_virtual(
         Ok(Ok(result)) => Response::ok(
             req_id,
             ResultPayload::of_ref::<
-                medulla_protocol_types::result_contract::reasoning::SparqlVirtual,
+                medulla_protocol_types_result_contract::result_contract::reasoning::SparqlVirtual,
             >(&result),
         ),
         Ok(Err(msg)) => Response::err(req_id, format!("SparqlVirtual error: {msg}")),
@@ -182,7 +182,7 @@ fn sparql_virtual(
     tables: &[String],
     external_sources: &[medulla_protocol_types::protocol::ObdaExternalSource],
     allow: &[String],
-) -> Result<medulla_protocol_types::protocol::SparqlResult, String> {
+) -> Result<medulla_protocol_types_result_contract::support_01::SparqlResult, String> {
     let mut reg = medulla_virtual_graph::obda::ObdaSourceRegistry::new();
     // MEDULLA-UNIFIED-DATA-PLANE-R038.3.6 — one federation session per request: every scan of
     // one external source reads the snapshot its first scan opened.
@@ -216,7 +216,7 @@ fn sparql_virtual(
     };
     // OBDA answers are rewritten scans over foreign tables, not graph triples, so
     // there is no graph witness to attach (EH-197 proofs are `Sparql`-only).
-    Ok(medulla_protocol_types::protocol::SparqlResult {
+    Ok(medulla_protocol_types_result_contract::support_01::SparqlResult {
         vars,
         rows: super::sparql::wire_rows(rows),
         proofs: Vec::new(),

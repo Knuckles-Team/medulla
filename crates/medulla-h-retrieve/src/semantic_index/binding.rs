@@ -6,11 +6,11 @@ use medulla_index_types::{
     semantic_index::SemanticBinding, semantic_index::SemanticIndexOp,
     semantic_index::SemanticSqlSourceManifest,
 };
-use medulla_protocol_types::result_contract::ingestion as ingestion_results;
+use medulla_protocol_types_result_contract::result_contract::ingestion as ingestion_results;
 use medulla_types_contract::contract::Nonce;
 
 use crate::semantic_index_runtime::SemanticIndexServerAdapter;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 
 use super::{blocking, contracts, reply, stamp_draft_identity, SemanticIndexContext};
 

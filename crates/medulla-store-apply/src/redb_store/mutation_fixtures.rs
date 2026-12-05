@@ -8,9 +8,7 @@ use medulla_mutation_types::mutation_scope::{
     MutationSurface, ScopeTenantId, MUTATION_BATCH_VERSION,
 };
 use medulla_protocol_types::mutation_batch::MutationOperation;
-use medulla_protocol_types::mutation_batch::{
-    MutationBatch, MutationBatchCommit, VersionExpectation,
-};
+use medulla_protocol_types::mutation_batch::{MutationBatch, MutationBatchCommit, VersionExpectation};
 use medulla_protocol_types::protocol::Method;
 use medulla_result_types::epistemic_operations::ClaimWorkItemResult;
 
@@ -197,7 +195,7 @@ pub fn commit_native_claim(
         None,
     )
     .unwrap();
-    let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
+    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload = decode_durable(
         committed
             .record
             .result_msgpack
@@ -206,7 +204,7 @@ pub fn commit_native_claim(
     )
     .unwrap();
     let bytes = match payload {
-        medulla_protocol_types::protocol::ResultPayload::Raw(inner) => inner,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(inner) => inner,
         other => panic!("ClaimWorkItem must return a bin-encoded typed result, got {other:?}"),
     };
     decode_durable(&bytes).unwrap()

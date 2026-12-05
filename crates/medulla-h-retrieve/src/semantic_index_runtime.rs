@@ -101,7 +101,7 @@ use medulla_ann_codes::semantic_index_service::{
     SemanticSqlSourceReadPort, SemanticSqlSourceRecord, SemanticSqlSourceValue,
 };
 #[cfg(feature = "query")]
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(feature = "query")]
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 #[cfg(feature = "query")]
@@ -143,7 +143,7 @@ pub(crate) fn semantic_failure_message(
 fn kernel_cause_message(cause: &str) -> String {
     match cause.split_once(": ") {
         Some(("OUTBOX_ORDER_GAP", _)) => format!("CONFLICT: {cause}"),
-        Some((code, _)) if medulla_protocol_types::error_registry::declared_error_code(code) => {
+        Some((code, _)) if medulla_protocol_types_result_contract::error_registry::declared_error_code(code) => {
             cause.to_string()
         }
         _ => "ENGINE_UNAVAILABLE: semantic index storage is unavailable".to_string(),
@@ -882,7 +882,7 @@ fn semantic_owner_registry_is_scoped_to_persistence_root() {
 #[cfg(all(test, feature = "query"))]
 mod failure_message_tests {
     use medulla_ann_codes::semantic_ann_codes::SemanticCodeError;
-    use medulla_protocol_types::protocol::Response;
+    use medulla_protocol_types_result_contract::support_04::Response;
 
     use super::semantic_failure_message;
 

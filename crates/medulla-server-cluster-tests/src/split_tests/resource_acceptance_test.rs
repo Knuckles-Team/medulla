@@ -26,10 +26,10 @@ use tokio::sync::{Barrier, RwLock};
 use medulla_identity_core_types::acl::AgentIdentity;
 use medulla_identity_core_types::acl::AgentRole;
 use medulla_identity_core_types::acl::RequestContextClaims;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_raft::raft::NodeId;
 use medulla_raft_xshard::harness::cluster::Cluster;
 use medulla_raft_xshard::harness::cluster::GRAPH;
@@ -870,7 +870,7 @@ fn replayable_delegation_method(
 
 #[cfg(feature = "redb")]
 fn decode_delegation_result(
-    response: medulla_protocol_types::protocol::Response,
+    response: medulla_protocol_types_result_contract::support_04::Response,
 ) -> medulla_agent_types_agent_graph::delegation::KgDelegateResult {
     assert!(response.error.is_none(), "delegation failed: {response:?}");
     let payload = response.result.expect("delegation result");
@@ -1232,7 +1232,7 @@ fn state_for(
 fn dispatch_on_heap<'a>(
     state: &'a Arc<RwLock<medulla_server_api::state::ServerState>>,
     request: Request,
-) -> std::pin::Pin<Box<dyn Future<Output = medulla_protocol_types::protocol::Response> + Send + 'a>>
+) -> std::pin::Pin<Box<dyn Future<Output = medulla_protocol_types_result_contract::support_04::Response> + Send + 'a>>
 {
     Box::pin(medulla_server_router::dispatch::request_boundary::dispatch(
         state, request,
@@ -1242,7 +1242,7 @@ fn dispatch_on_heap<'a>(
 async fn dispatch_bounded(
     state: &Arc<RwLock<medulla_server_api::state::ServerState>>,
     request: Request,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     let request_id = request.id;
     tokio::time::timeout(PUBLIC_DISPATCH_TIMEOUT, dispatch_on_heap(state, request))
         .await
@@ -1256,7 +1256,7 @@ async fn dispatch_host_update(
     node_id: NodeId,
     request_id: u64,
     revision: u64,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     let now_ms = unix_ms();
     dispatch_bounded(
         &state_for(cluster, node_id),
@@ -1269,7 +1269,7 @@ async fn dispatch_status(
     cluster: &Cluster,
     node_id: NodeId,
     request_id: u64,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     dispatch_method(cluster, node_id, request_id, status_method(unix_ms())).await
 }
 
@@ -1278,7 +1278,7 @@ async fn dispatch_method(
     node_id: NodeId,
     request_id: u64,
     method: Method,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     dispatch_method_as(cluster, node_id, request_id, AUTH_AGENT, method).await
 }
 
@@ -1288,7 +1288,7 @@ async fn dispatch_method_as(
     request_id: u64,
     agent_id: &str,
     method: Method,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     dispatch_bounded(
         &state_for(cluster, node_id),
         signed_request_as(request_id, agent_id, method),
@@ -1328,8 +1328,8 @@ async fn race_public_reservation_calls(
     second_request_id: u64,
     second_method: Method,
 ) -> (
-    medulla_protocol_types::protocol::Response,
-    medulla_protocol_types::protocol::Response,
+    medulla_protocol_types_result_contract::support_04::Response,
+    medulla_protocol_types_result_contract::support_04::Response,
 ) {
     let barrier = Arc::new(Barrier::new(3));
     let first_state = state_for(cluster, leader);
@@ -1473,7 +1473,7 @@ async fn transfer_graph_leader(cluster: &Cluster, target: NodeId) {
 }
 
 fn decode_host_result(
-    response: medulla_protocol_types::protocol::Response,
+    response: medulla_protocol_types_result_contract::support_04::Response,
     expected_revision: u64,
 ) {
     let result: ResourceHostUpdateResult = decode_raw(response, "native update");
@@ -1494,7 +1494,7 @@ fn decode_host_result(
 }
 
 fn decode_raw<T: serde::de::DeserializeOwned>(
-    response: medulla_protocol_types::protocol::Response,
+    response: medulla_protocol_types_result_contract::support_04::Response,
     label: &str,
 ) -> T {
     assert_eq!(
@@ -1515,7 +1515,7 @@ fn decode_raw<T: serde::de::DeserializeOwned>(
 }
 
 fn decode_claim_result(
-    response: medulla_protocol_types::protocol::Response,
+    response: medulla_protocol_types_result_contract::support_04::Response,
 ) -> ClaimWorkItemResult {
     let result: ClaimWorkItemResult = decode_raw(response, "ClaimWorkItem");
     assert!(
@@ -1532,7 +1532,7 @@ fn decode_claim_result(
 }
 
 fn decode_reservation_result(
-    response: medulla_protocol_types::protocol::Response,
+    response: medulla_protocol_types_result_contract::support_04::Response,
     label: &str,
     expected_decision: ResourceReservationResultDecision,
     expected_state: ResourceReservationResultState,
@@ -1547,7 +1547,7 @@ fn decode_reservation_result(
 }
 
 fn decode_reservation_result_for(
-    response: medulla_protocol_types::protocol::Response,
+    response: medulla_protocol_types_result_contract::support_04::Response,
     label: &str,
     expected_decision: ResourceReservationResultDecision,
     expected_state: ResourceReservationResultState,
@@ -1565,7 +1565,7 @@ fn decode_reservation_result_for(
 }
 
 fn decode_status_result(
-    response: medulla_protocol_types::protocol::Response,
+    response: medulla_protocol_types_result_contract::support_04::Response,
     expected_revision: u64,
 ) -> ResourceReservationStatusResult {
     let result: ResourceReservationStatusResult = decode_raw(response, "native status");
@@ -1630,7 +1630,7 @@ fn assert_released_status(status: &ResourceReservationStatusResult) {
     }));
 }
 
-fn assert_redirect(response: medulla_protocol_types::protocol::Response, expected_leader: NodeId) {
+fn assert_redirect(response: medulla_protocol_types_result_contract::support_04::Response, expected_leader: NodeId) {
     assert_eq!(response.error.as_deref(), Some("OPERATION_REDIRECTED"));
     let bytes = match response.result.as_ref() {
         Some(ResultPayload::Raw(bytes)) => bytes,

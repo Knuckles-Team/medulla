@@ -175,7 +175,7 @@ pub async fn serve_bundle_import(
         match outcome {
             Ok(()) => {
                 match ResultPayload::of::<
-                    medulla_protocol_types::result_contract::cluster::BundleImport,
+                    medulla_protocol_types_result_contract::result_contract::cluster::BundleImport,
                 >(plan.receipt())
                 {
                     Ok(payload) => Response::ok(req.id, payload),
@@ -246,7 +246,7 @@ async fn commit_plan(
             state,
             request,
             graph.target.clone(),
-            medulla_protocol_types::protocol::GraphType::Agent,
+            medulla_protocol_types_result_contract::support_04::GraphType::Agent,
         ))
         .await;
         if let Some(refusal) = refused(&response) {

@@ -175,9 +175,7 @@ mod tests {
             DurabilityDomain, IncarnationId, LogicalName, MutationOutboxIntent,
             MutationScopeIdentity, MutationSurface, ScopeTenantId, MUTATION_BATCH_VERSION,
         };
-        use medulla_protocol_types::mutation_batch::{
-            MutationBatch, MutationOperation, VersionExpectation, MUTATION_ACTOR_HEADER,
-        };
+        use medulla_protocol_types::mutation_batch::{MutationBatch, MutationOperation, VersionExpectation, MUTATION_ACTOR_HEADER};
         use medulla_protocol_types::protocol::Method;
         let identity = MutationScopeIdentity::graph(
             ScopeTenantId::new("caller-tenant").unwrap(),

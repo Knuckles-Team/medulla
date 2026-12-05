@@ -303,10 +303,10 @@ async fn expired_lease_is_reclaimed_with_a_higher_epoch() {
 }
 
 fn decode_payload<T: serde::de::DeserializeOwned>(
-    payload: medulla_protocol_types::protocol::ResultPayload,
+    payload: medulla_protocol_types_result_contract::support_04::ResultPayload,
 ) -> T {
     match payload {
-        medulla_protocol_types::protocol::ResultPayload::Raw(bytes) => {
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) => {
             rmp_serde::from_slice(&bytes).unwrap()
         }
         other => panic!("unexpected payload {other:?}"),

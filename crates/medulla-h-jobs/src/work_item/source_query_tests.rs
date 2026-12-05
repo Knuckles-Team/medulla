@@ -76,7 +76,7 @@ async fn fixture(
         "__commons__",
         Method::CreateGraph {
             graph_name: GRAPH.into(),
-            graph_type: medulla_protocol_types::protocol::GraphType::Global,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         },
         ScopedTestCaller {
             principal: ISSUER,

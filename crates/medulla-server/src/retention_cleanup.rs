@@ -14,7 +14,8 @@ use std::sync::{Arc, Mutex};
 use medulla_mutation_types::retention_cleanup::{
     RetentionCleanupReport, RetentionCleanupRunRequest,
 };
-use medulla_protocol_types::protocol::{Method, Request, ResultPayload};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;

@@ -67,7 +67,7 @@ pub async fn handle_source_sync(
         Ok((write, operations, report)) => {
             if operations.is_empty() {
                 return match ResultPayload::of::<
-                    medulla_protocol_types::result_contract::graph::SourceSync,
+                    medulla_protocol_types_result_contract::result_contract::graph::SourceSync,
                 >(report)
                 {
                     Ok(payload) => Response::ok(ctx.req_id, payload),
@@ -83,7 +83,7 @@ pub async fn handle_source_sync(
                     medulla_graph_algos::algorithms::batch_update(core, &operations).and_then(
                         |_| {
                             ResultPayload::of::<
-                                medulla_protocol_types::result_contract::graph::SourceSync,
+                                medulla_protocol_types_result_contract::result_contract::graph::SourceSync,
                             >(report)
                         },
                     )

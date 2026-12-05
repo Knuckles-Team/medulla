@@ -67,15 +67,13 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
-use medulla_protocol_types::result_contract::ingestion as viz_results;
-use medulla_protocol_types::{
-    result_contract::ingestion::VizCapabilityEntry,
-    result_contract::ingestion::VizCapabilityMatrixResult,
-    result_contract::ingestion::VizPayloadRef,
-    result_contract::ingestion::VizProvenanceRecord as VizProvenanceResult,
-    result_contract::ingestion::VizRenderResponse as VizRenderResult,
-    result_contract::ingestion::VizViewResult,
-};
+use medulla_protocol_types_result_contract::result_contract::ingestion as viz_results;
+use medulla_protocol_types_result_contract::result_contract::ingestion::VizCapabilityEntry;
+use medulla_protocol_types_result_contract::result_contract::ingestion::VizCapabilityMatrixResult;
+use medulla_protocol_types_result_contract::result_contract::ingestion::VizPayloadRef;
+use medulla_protocol_types_result_contract::result_contract::ingestion::VizProvenanceRecord as VizProvenanceResult;
+use medulla_protocol_types_result_contract::result_contract::ingestion::VizRenderResponse as VizRenderResult;
+use medulla_protocol_types_result_contract::result_contract::ingestion::VizViewResult;
 use medulla_query_types::viz::{
     VizColumnValues, VizDatasetSource, VizFormat, VizOp, VizRenderRequest,
 };
@@ -85,8 +83,8 @@ use medulla_viz_core::{
 };
 use medulla_viz_export::ColumnStoreExportBackend;
 
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
 use medulla_server_api::viz_engine::render_cache_key;
@@ -182,7 +180,7 @@ pub(crate) async fn engine_state(state: &Arc<RwLock<ServerState>>) -> Arc<VizEng
 }
 
 /// Internal render response state. `render_result` projects it onto the exact
-/// `medulla_protocol_types::result_contract::ingestion::VizRender` body at the protocol
+/// `medulla_protocol_types_result_contract::result_contract::ingestion::VizRender` body at the protocol
 /// boundary.
 #[derive(Debug)]
 struct VizRenderResponse {

@@ -4,7 +4,8 @@
 // different body is sealed out, and the gate answer follows the rule nodes of the graph.
 
 use medulla_kernel::kernel::dispatch_support::with_engine_clock_offset;
-use medulla_protocol_types::protocol::{Method, Response};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_source_types::approval_gate::{
     ApprovalGate, ApprovalGateAnswer, ApprovalGateRequest, GateClass,
 };

@@ -55,7 +55,7 @@ use std::sync::Arc;
 use medulla_isolation::isolation::AccessLevel;
 use medulla_isolation::isolation::IsolationLayer;
 #[cfg(any(feature = "python", all(test, feature = "security")))]
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 #[cfg(any(feature = "python", all(test, feature = "security")))]
 use {
     medulla_identity_core_types::acl::AgentIdentity, medulla_identity_core_types::acl::AgentRole,

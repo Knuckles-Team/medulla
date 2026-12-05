@@ -10,7 +10,7 @@ use medulla_agent_types::agent_component::{
     PromptRenderReceipt, PROMPT_RECEIPT_INVALID,
 };
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_protocol_types::protocol::{Response, ResultPayload};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 fn invalid(why: &str) -> String {

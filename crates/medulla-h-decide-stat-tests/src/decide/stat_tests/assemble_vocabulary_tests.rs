@@ -17,7 +17,7 @@ pub(super) async fn state_edges(h: &Harness, edges: &[(&str, &str, &str)]) {
             .registry
             .create_graph(
                 "default",
-                medulla_protocol_types::protocol::GraphType::Global,
+                medulla_protocol_types_result_contract::support_04::GraphType::Global,
                 None,
             )
             .expect("create the request graph");

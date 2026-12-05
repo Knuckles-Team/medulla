@@ -362,8 +362,8 @@ use crate::dispatch::test_support::bootstrapped_state;
 use crate::dispatch::test_support::send;
 use crate::dispatch::test_support::verified;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use {

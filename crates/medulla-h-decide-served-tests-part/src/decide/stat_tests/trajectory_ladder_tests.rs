@@ -423,7 +423,7 @@ fn verdict_fit(
 async fn submit(
     h: &Harness,
     request: medulla_decision_types_decision_fixtures::decision::jobs::DecisionFitRequest,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     medulla_h_decide::decide::jobs::handle_decision_fit(
         &h.state,
         7,

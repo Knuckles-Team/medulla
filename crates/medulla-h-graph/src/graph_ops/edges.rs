@@ -55,7 +55,7 @@ fn handle_get_edge_properties_batch(
     Response::ok(
         req_id,
         ResultPayload::of_ref::<
-            medulla_protocol_types::result_contract::graph::GetEdgePropertiesBatch,
+            medulla_protocol_types_result_contract::result_contract::graph::GetEdgePropertiesBatch,
         >(&out),
     )
 }
@@ -133,7 +133,7 @@ pub(super) async fn try_handle_edge_reads(
             let edges = g.get_edges_page(after_ref, limit);
             Response::ok(
                 req_id,
-                ResultPayload::of_ref::<medulla_protocol_types::result_contract::graph::GetEdgesPage>(
+                ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::graph::GetEdgesPage>(
                     &edges,
                 ),
             )
@@ -154,7 +154,7 @@ pub(super) async fn try_handle_edge_reads(
             Response::ok(
                 req_id,
                 ResultPayload::of_dynamic::<
-                    medulla_protocol_types::result_contract::graph::GetEdgeProperties,
+                    medulla_protocol_types_result_contract::result_contract::graph::GetEdgeProperties,
                     _,
                 >(&val),
             )

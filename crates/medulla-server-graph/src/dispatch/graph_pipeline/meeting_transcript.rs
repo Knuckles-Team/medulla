@@ -86,7 +86,7 @@ async fn revision(
     let answer = Response::ok(
         req_id,
         ResultPayload::of::<
-            medulla_protocol_types::result_contract::ingestion::MeetingTranscriptRevision,
+            medulla_protocol_types_result_contract::result_contract::ingestion::MeetingTranscriptRevision,
         >(receipt),
     );
     match write_set {
@@ -109,7 +109,7 @@ async fn summary_context(
     let answer = Response::ok(
         req_id,
         ResultPayload::of::<
-            medulla_protocol_types::result_contract::ingestion::MeetingSummaryContext,
+            medulla_protocol_types_result_contract::result_contract::ingestion::MeetingSummaryContext,
         >(context),
     );
     commit(ctx, write_set, answer).await
@@ -133,7 +133,7 @@ async fn summary_commit(
     };
     let answer = Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::MeetingSummaryCommit>(
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::MeetingSummaryCommit>(
             receipt,
         ),
     );
@@ -150,7 +150,7 @@ fn transcript_read(
         Ok(answer) => Response::ok(
             ctx.req_id,
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::ingestion::MeetingTranscriptRead,
+                medulla_protocol_types_result_contract::result_contract::ingestion::MeetingTranscriptRead,
             >(answer),
         ),
         Err(error) => Response::err(ctx.req_id, error),
@@ -175,7 +175,7 @@ fn summary_get(
         Ok(answer) => Response::ok(
             ctx.req_id,
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::ingestion::MeetingSummaryGet,
+                medulla_protocol_types_result_contract::result_contract::ingestion::MeetingSummaryGet,
             >(answer),
         ),
         Err(error) => Response::err(ctx.req_id, error),

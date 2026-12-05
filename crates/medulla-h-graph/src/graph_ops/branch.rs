@@ -27,7 +27,7 @@ use medulla_persistence_object_store_backend::branch_registry_store::{
     shared_branch_registry, AppendError, AppendedCommit, BranchCommitInput, BranchCreateError,
     BranchRegistry, CommitPlan, HeadMoveError, HistoryReader, MergeView, MergeWrite, PayloadReader,
 };
-use medulla_protocol_types::protocol::{Response, ResultPayload};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::ServerErrorCode;
@@ -114,7 +114,7 @@ fn respond(req_id: u64, outcome: Result<Branch, BranchCreateError>) -> Response 
         Err(BranchCreateError::Refused(code)) => return refuse(req_id, code),
         Err(BranchCreateError::Store(detail)) => return Response::err(req_id, detail),
     };
-    match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::CreateBranch>(
+    match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::CreateBranch>(
         branch,
     ) {
         Ok(payload) => Response::ok(req_id, payload),
@@ -356,7 +356,7 @@ pub async fn plan_branch_merge(
 
 /// The served response of a merge receipt.
 pub fn merge_receipt_response(req_id: u64, receipt: BranchMergeReceipt) -> Response {
-    match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::BranchMerge>(
+    match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::BranchMerge>(
         receipt,
     ) {
         Ok(payload) => Response::ok(req_id, payload),
@@ -613,7 +613,7 @@ pub fn invalid_write(req_id: u64, detail: &str) -> Response {
 
 /// The payload of a served branch receipt.
 pub fn receipt_response(req_id: u64, receipt: BranchWriteReceipt) -> Response {
-    match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::BranchWrite>(
+    match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::BranchWrite>(
         receipt,
     ) {
         Ok(payload) => Response::ok(req_id, payload),

@@ -189,7 +189,7 @@ pub(super) fn handle_cancel_op(
     }
     match outcome {
         Ok((job, _)) => job_response::<
-            medulla_protocol_types::result_contract::coordination::JobCancel,
+            medulla_protocol_types_result_contract::result_contract::coordination::JobCancel,
         >(req_id, &job),
         Err(e) => Response::err(req_id, job_refusal(&e)),
     }

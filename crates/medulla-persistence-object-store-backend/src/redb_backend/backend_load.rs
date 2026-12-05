@@ -1,5 +1,5 @@
 use super::*;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::state::ServerState;
 use medulla_store_apply::redb_store::dump::read_all_dumps;
 use medulla_store_apply::redb_store::dump::read_all_graph_meta;

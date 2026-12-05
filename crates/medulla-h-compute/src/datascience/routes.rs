@@ -1,11 +1,11 @@
 //! Private operation-family routing for the data-science handler.
 
-use medulla_protocol_types::result_contract::compute as results;
+use medulla_protocol_types_result_contract::result_contract::compute as results;
 use medulla_result_types::compute_result::datascience::TrainTestSplitResult;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 #[derive(Clone, Copy)]
 enum DataScienceRoute {
     Primitives,

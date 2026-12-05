@@ -14,10 +14,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::{Method, Request, Response, ResultPayload};
-use medulla_protocol_types::result_contract::coordination::{
-    ActionList as ActionListResult, ActionRegister, ActionSubmit,
-};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_protocol_types_result_contract::result_contract::coordination::{ActionList as ActionListResult, ActionRegister, ActionSubmit};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_work_types::action_spec::{
@@ -62,7 +61,7 @@ pub async fn try_handle(ctx: HandleContext<'_>, method: Method) -> Result<Respon
     }
 }
 
-fn typed<M: medulla_protocol_types::result_contract::MethodResult>(
+fn typed<M: medulla_protocol_types_result_contract::result_contract::MethodResult>(
     req_id: u64,
     result: Result<M::Body, String>,
 ) -> Response {

@@ -6,7 +6,7 @@
 //! not in the projected core, so the read never reaches them. Nothing here writes.
 
 use super::*;
-use medulla_protocol_types::result_contract::coordination::RunMetrics;
+use medulla_protocol_types_result_contract::result_contract::coordination::RunMetrics;
 use medulla_types_contract::run_metrics::{aggregate, RunMetricsRequest, RunSample};
 
 type Props = serde_json::Map<String, serde_json::Value>;
@@ -118,7 +118,7 @@ pub fn handle_usage_live_limits(ctx: &QueryHandlerCtx<'_>) -> Response {
         Ok(answer) => Response::ok(
             ctx.req_id,
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::coordination::UsageLiveLimits,
+                medulla_protocol_types_result_contract::result_contract::coordination::UsageLiveLimits,
             >(answer),
         ),
         Err(error) => Response::err(ctx.req_id, error),

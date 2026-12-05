@@ -167,7 +167,7 @@ mod consensus_admin_route_tests {
             },
             Method::CreateChannel {
                 channel_id: "opaque-channel".to_string(),
-                channel_type: medulla_protocol_types::protocol::ChannelType::PeerToPeer,
+                channel_type: medulla_protocol_types_result_contract::support_04::ChannelType::PeerToPeer,
                 creator: "opaque-creator".to_string(),
                 initial_members: Vec::new(),
             },
@@ -303,7 +303,7 @@ pub struct NativeProposal<'a> {
     pub authority: &'a CarrierAuthority,
     pub server_secret: &'a str,
     pub graph_name: &'a str,
-    pub graph_type: medulla_protocol_types::protocol::GraphType,
+    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     pub commit_keyed: bool,
 }
 
@@ -355,7 +355,7 @@ async fn resolve_native_proposal_route(
 ) -> (
     String,
     Option<Arc<medulla_raft::raft::multi::MultiRaft>>,
-    medulla_protocol_types::protocol::GraphType,
+    medulla_protocol_types_result_contract::support_04::GraphType,
 ) {
     let graph_name = native_route_target(request_graph, authority.tenant_scope(), method, command);
     let current = timed_read(state).await;
@@ -365,7 +365,7 @@ async fn resolve_native_proposal_route(
             .registry
             .get(&graph_name)
             .map(|entry| entry.graph_type)
-            .unwrap_or(medulla_protocol_types::protocol::GraphType::Global),
+            .unwrap_or(medulla_protocol_types_result_contract::support_04::GraphType::Global),
     };
     let multi = current.multi_raft();
     drop(current);

@@ -90,6 +90,9 @@ use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_protocol_types::mutation_batch::MUTATION_ACTOR_HEADER;
 use medulla_protocol_types::protocol::Request;
+// MEDULLA-CONTRACT-R076.3 row 8: GraphType moved down; this file's
+// `protocol::*` glob no longer provides it, so import it explicitly.
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_auth::auth::build_shared_test_request;
 use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;
 #[cfg(feature = "tsdb")]
@@ -921,7 +924,7 @@ async fn populated_plaintext_store_refuses_a_brand_new_key() {
             .register_graph(
                 "plain",
                 "plain",
-                medulla_protocol_types::protocol::GraphType::Global,
+                medulla_protocol_types_result_contract::support_04::GraphType::Global,
             )
             .await
             .expect("register");
@@ -986,7 +989,7 @@ async fn encrypted_store_refuses_to_open_without_a_key() {
             .register_graph(
                 "sealed",
                 "sealed",
-                medulla_protocol_types::protocol::GraphType::Global,
+                medulla_protocol_types_result_contract::support_04::GraphType::Global,
             )
             .await
             .expect("register");
@@ -1049,7 +1052,7 @@ async fn encryption_required_off_and_warn_still_open_without_a_key() {
 /// reload via redb-only → the committed graph is recovered.
 #[tokio::test(flavor = "multi_thread")]
 async fn txn_commit_persists_to_redb() {
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     // Held for the whole test: the `Commit` below reaches `seal_txn_recovery_plan`
     // (fails closed without a configured `MEDULLA_ENCRYPTION_KEY`), and
@@ -1203,7 +1206,7 @@ async fn delete_then_recreate_same_name_keeps_new_writes() {
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
     use medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     const SECRET: &str = "redb-recreate";
     let dir = std::env::temp_dir().join(format!("medulla-redb-recreate-{}", std::process::id()));
@@ -1403,7 +1406,7 @@ async fn many_recreate_cycles_keep_inmemory_writes_visible() {
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     use medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     const SECRET: &str = "redb-churn";
     const CYCLES: u64 = 50;
@@ -1542,7 +1545,7 @@ async fn dispatch_authoritative_durable_without_checkpoint() {
     // encryption-at-rest cipher. See `medulla_kernel::crypto::acquire_test_env_lock`'s doc.
     #[cfg(feature = "security")]
     let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     const SECRET: &str = "redb-auth-dispatch";
     let dir = std::env::temp_dir().join(format!("medulla-redb-authd-{}", std::process::id()));
@@ -2374,8 +2377,8 @@ async fn audit_verify_dispatch_detects_tamper() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_protocol_types::protocol::AuditReport;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::result_contract::security::AuditReport;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     const SECRET: &str = "audit-secret";
     let dir = std::env::temp_dir().join(format!("medulla-audit-{}", std::process::id()));
@@ -2408,7 +2411,7 @@ async fn audit_verify_dispatch_detects_tamper() {
     }
 
     // Served AuditVerify ⇒ ok.
-    let decode = |r: medulla_protocol_types::protocol::Response| -> AuditReport {
+    let decode = |r: medulla_protocol_types_result_contract::support_04::Response| -> AuditReport {
         match r.result {
             Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice(&bytes).unwrap(),
             other => panic!("expected raw AuditReport, got {other:?}"),
@@ -2459,8 +2462,8 @@ async fn get_ledger_dispatch_returns_real_committed_mutations() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_protocol_types::protocol::LedgerReadResult;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::result_contract::security::LedgerReadResult;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     const SECRET: &str = "get-ledger-secret";
     let dir = std::env::temp_dir().join(format!("medulla-get-ledger-{}", std::process::id()));
@@ -2491,7 +2494,7 @@ async fn get_ledger_dispatch_returns_real_committed_mutations() {
         assert!(r.error.is_none(), "add failed: {:?}", r.error);
     }
 
-    let decode = |r: medulla_protocol_types::protocol::Response| -> LedgerReadResult {
+    let decode = |r: medulla_protocol_types_result_contract::support_04::Response| -> LedgerReadResult {
         match r.result {
             Some(ResultPayload::Json(v)) => serde_json::from_value(v).unwrap(),
             other => panic!("expected a typed LedgerReadResult, got {other:?}"),
@@ -2533,8 +2536,8 @@ async fn get_ledger_dispatch_returns_real_committed_mutations() {
 /// needed -- `GetLedger` is the very first request this graph ever sees.
 #[tokio::test]
 async fn get_ledger_dispatch_types_a_genuinely_empty_ledger_distinctly() {
-    use medulla_protocol_types::protocol::LedgerReadResult;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::result_contract::security::LedgerReadResult;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     const SECRET: &str = "get-ledger-empty-secret";
     let state = new_state(None);
@@ -2544,7 +2547,7 @@ async fn get_ledger_dispatch_types_a_genuinely_empty_ledger_distinctly() {
     }
     let req = |id: u64, method: Method| current_request(SECRET, id, "__commons__", method);
 
-    let decode = |r: medulla_protocol_types::protocol::Response| -> LedgerReadResult {
+    let decode = |r: medulla_protocol_types_result_contract::support_04::Response| -> LedgerReadResult {
         match r.result {
             Some(ResultPayload::Json(v)) => serde_json::from_value(v).unwrap(),
             other => panic!("expected a typed LedgerReadResult, got {other:?}"),
@@ -2585,9 +2588,9 @@ async fn provenance_anchor_inclusion_proof_detects_tamper() {
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     use medulla_persistence::provenance_anchor;
-    use medulla_protocol_types::protocol::AuditReport;
-    use medulla_protocol_types::protocol::MerkleInclusionReport;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::result_contract::security::AuditReport;
+    use medulla_protocol_types_result_contract::result_contract::security::MerkleInclusionReport;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
     const SECRET: &str = "provenance-secret";
     let dir = std::env::temp_dir().join(format!("medulla-provenance-{}", std::process::id()));
@@ -2671,7 +2674,7 @@ async fn provenance_anchor_inclusion_proof_detects_tamper() {
         "idle sweep must not bump authority"
     );
 
-    let decode_report = |r: medulla_protocol_types::protocol::Response| -> MerkleInclusionReport {
+    let decode_report = |r: medulla_protocol_types_result_contract::support_04::Response| -> MerkleInclusionReport {
         match r.result {
             Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice(&bytes).unwrap(),
             other => panic!("expected raw MerkleInclusionReport, got {other:?}"),
@@ -3810,7 +3813,7 @@ async fn admin_rpc_dispatch_roundtrip() {
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     use medulla_persistence_object_store_backend::tenant_catalog::TenantCatalog;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     const SECRET: &str = "admin-rpc";
     const K: usize = 4;
     let dir = std::env::temp_dir().join(format!("medulla-admin-{}", std::process::id()));

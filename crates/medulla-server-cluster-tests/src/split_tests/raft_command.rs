@@ -109,7 +109,7 @@ fn native_command_excludes_plaintext_environment_values() {
     let command = NativeMutationCommand::from_public_method(
         Method::CreateGraph {
             graph_name: marker.to_string(),
-            graph_type: medulla_protocol_types::protocol::GraphType::Global,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         },
         "cluster-test-key",
     )
@@ -153,7 +153,7 @@ fn graph_request(
     medulla_raft::raft::RaftRequest {
         graph_fname: medulla_kernel::persist::sanitize(graph_name),
         graph_name: graph_name.to_string(),
-        graph_type: medulla_protocol_types::protocol::GraphType::Global,
+        graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         command: ReplicatedMutation::caller_graph(
             Method::RemoveNode {
                 node_id: "node".to_string(),

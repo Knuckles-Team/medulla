@@ -11,12 +11,7 @@ use super::*;
 use std::collections::BTreeSet;
 
 use medulla_decision_policy_types::decision::statistical::lifecycle_record::LifecycleRecordStored;
-use medulla_protocol_types::result_contract::ingestion::{
-    DeliveryFeedback as DeliveryFeedbackResult, DeliveryList as DeliveryListResult,
-    DeliveryOpen as DeliveryOpenResult, DeliveryReport as DeliveryReportResult,
-    DeliveryRespond as DeliveryRespondResult, DeliveryRetry as DeliveryRetryResult,
-    DeliveryStatus as DeliveryStatusResult, DeliveryStop as DeliveryStopResult,
-};
+use medulla_protocol_types_result_contract::result_contract::ingestion::{DeliveryFeedback as DeliveryFeedbackResult, DeliveryList as DeliveryListResult, DeliveryOpen as DeliveryOpenResult, DeliveryReport as DeliveryReportResult, DeliveryRespond as DeliveryRespondResult, DeliveryRetry as DeliveryRetryResult, DeliveryStatus as DeliveryStatusResult, DeliveryStop as DeliveryStopResult};
 use medulla_sdlc::lifecycle::delivery::ending::{apply_proposal_event, end_if_done, EndTrigger};
 use medulla_sdlc::lifecycle::delivery::feedback::{route_feedback, FeedbackContext};
 use medulla_sdlc::lifecycle::delivery::mandate::revalidate_mandate;
@@ -71,7 +66,7 @@ async fn commit_would_dispatch(
         return Err(refusal);
     }
     match response.result {
-        Some(medulla_protocol_types::protocol::ResultPayload::Json(value)) => {
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value)) => {
             serde_json::from_value(value).map_err(|error| error.to_string())
         }
         _ => Err("INVALID_ARGUMENT: the decision log answered no stored record".to_string()),
@@ -378,7 +373,8 @@ async fn lane_leases(
     state: &Arc<RwLock<ServerState>>,
     target: &SdlcTarget<'_>,
 ) -> Result<Vec<LaneLease>, String> {
-    use medulla_protocol_types::protocol::{Method, Request, ResultPayload};
+    use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_result_types::epistemic_operations::{
         DevelopmentLaneHoldState, DevelopmentLaneStatusRequest,
         DevelopmentLaneStatusRequestSchemaVersion, DevelopmentLaneStatusResult,

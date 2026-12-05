@@ -83,6 +83,8 @@ medulla-h-jobs-executor-quality = { path = "../medulla-h-jobs-executor-quality" 
 medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
 medulla-federation-federation = { path = "../medulla-federation-federation" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+
 [features]
 security = ["medulla-isolation/security", "medulla-server-api/security", "medulla-h-jobs-executor-quality/security"]
 default = []

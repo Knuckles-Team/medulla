@@ -27,11 +27,9 @@ use medulla_core::dashboard::{
     delete, grant, node_properties, restore, retention_ends_ms, revoke, save, share,
     state_from_properties, view, Caller, DashboardRefusal, DashboardState,
 };
-use medulla_protocol_types::protocol::{Method, Response};
-use medulla_protocol_types::result_contract::ingestion::{
-    DashboardAssetDelete, DashboardAssetGet, DashboardAssetGrant, DashboardAssetRestore,
-    DashboardAssetRevoke, DashboardAssetSave, DashboardAssetShare,
-};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::result_contract::ingestion::{DashboardAssetDelete, DashboardAssetGet, DashboardAssetGrant, DashboardAssetRestore, DashboardAssetRevoke, DashboardAssetSave, DashboardAssetShare};
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::ServerErrorCode;
 use medulla_types_contract::dashboard::{

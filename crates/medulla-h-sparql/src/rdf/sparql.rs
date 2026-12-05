@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphView;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::compute::compute_off_lock;
 
 /// Whether a SPARQL response carries per-row witness proofs (EH-197).
@@ -50,9 +50,9 @@ pub(super) struct SparqlQuery {
 /// `_:` key. A literal or a quoted triple names no node.
 fn node_of_cell(
     view: &GraphView,
-    cell: &medulla_protocol_types::protocol::SparqlTerm,
+    cell: &medulla_protocol_types_result_contract::support_01::SparqlTerm,
 ) -> Option<String> {
-    use medulla_protocol_types::protocol::SparqlTermKind;
+    use medulla_protocol_types_result_contract::support_01::SparqlTermKind;
     let candidates: Vec<String> = match cell.kind {
         SparqlTermKind::Iri => {
             let bare = cell.value.as_str();
@@ -77,8 +77,8 @@ fn node_of_cell(
 /// The wire form of one solution term (MEDULLA-FEDERATED-QUERY-R742.3).
 pub(super) fn wire_term(
     term: &medulla_rdf::sparql::Binding,
-) -> medulla_protocol_types::protocol::SparqlTerm {
-    use medulla_protocol_types::protocol::{SparqlTerm, SparqlTermKind};
+) -> medulla_protocol_types_result_contract::support_01::SparqlTerm {
+    use medulla_protocol_types_result_contract::support_01::{SparqlTerm, SparqlTermKind};
     use medulla_rdf::sparql::Binding;
     match term {
         Binding::Iri(iri) => SparqlTerm {
@@ -111,7 +111,7 @@ pub(super) fn wire_term(
 /// The wire rows of a solution table: each bound term in its wire form, `None` for unbound.
 pub(super) fn wire_rows(
     rows: Vec<Vec<Option<medulla_rdf::sparql::Binding>>>,
-) -> Vec<Vec<Option<medulla_protocol_types::protocol::SparqlTerm>>> {
+) -> Vec<Vec<Option<medulla_protocol_types_result_contract::support_01::SparqlTerm>>> {
     rows.into_iter()
         .map(|row| {
             row.iter()
@@ -134,7 +134,7 @@ const SPARQL_RESULT_SHAPE_REVISION: u32 = 2;
 /// witness proofs of the rows that stay are renumbered to their new row. The evaluation is
 /// recorded once, answered or refused.
 fn apply_sparql_shapes(
-    wire: &mut medulla_protocol_types::protocol::SparqlResult,
+    wire: &mut medulla_protocol_types_result_contract::support_01::SparqlResult,
     gate: &SparqlShapeGate,
     view: &GraphView,
 ) -> Result<(), String> {
@@ -407,7 +407,7 @@ fn sparql_cache_hit(core: &GraphCore, req_id: u64, hash: u128) -> Option<Respons
     core.result_cache().get(hash, core.version()).map(|bytes| {
         Response::ok(
             req_id,
-            ResultPayload::of_cache_hit::<medulla_protocol_types::result_contract::reasoning::Sparql>(bytes),
+            ResultPayload::of_cache_hit::<medulla_protocol_types_result_contract::result_contract::reasoning::Sparql>(bytes),
         )
     })
 }
@@ -532,7 +532,7 @@ async fn evaluate_sparql(
     .await
     {
         Ok(Ok(wire)) => {
-            match ResultPayload::of_ref::<medulla_protocol_types::result_contract::reasoning::Sparql>(
+            match ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::reasoning::Sparql>(
                 &wire,
             ) {
                 Ok(payload) => {
@@ -561,7 +561,7 @@ async fn evaluate_sparql(
 fn sparql_refusal(msg: String) -> String {
     let coded = msg
         .split_once(": ")
-        .is_some_and(|(code, _)| medulla_protocol_types::error_registry::declared_error_code(code));
+        .is_some_and(|(code, _)| medulla_protocol_types_result_contract::error_registry::declared_error_code(code));
     if coded {
         msg
     } else {
@@ -592,7 +592,7 @@ fn run_sparql(
     proj: &medulla_rdf::sparql::Projection,
     mode: SparqlProofMode,
     (max_solutions, graph_media_type): (usize, Option<&'static str>),
-) -> Result<medulla_protocol_types::protocol::SparqlResult, String> {
+) -> Result<medulla_protocol_types_result_contract::support_01::SparqlResult, String> {
     let (table, proofs, graph_body) = match mode {
         SparqlProofMode::Rows => {
             let outcome = medulla_rdf::sparql::execute(ds, query, proj, None)?;
@@ -625,7 +625,7 @@ fn run_sparql(
         SparqlProofMode::Rows => Vec::new(),
         SparqlProofMode::RowsWithProofs => medulla_rdf::sparql::spatial_functions(query),
     };
-    Ok(medulla_protocol_types::protocol::SparqlResult {
+    Ok(medulla_protocol_types_result_contract::support_01::SparqlResult {
         vars,
         rows: wire_rows(rows),
         proofs,

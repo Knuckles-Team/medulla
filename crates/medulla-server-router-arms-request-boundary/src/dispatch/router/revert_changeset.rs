@@ -137,7 +137,7 @@ mod served {
             Ok(Ok(RevertPlan::Existing(index))) => {
                 let (commit, changeset) = window[index].clone();
                 match ResultPayload::of::<
-                    medulla_protocol_types::result_contract::cluster::RevertChangeset,
+                    medulla_protocol_types_result_contract::result_contract::cluster::RevertChangeset,
                 >(SubmitChangesetReceipt {
                     changeset,
                     branch_head: commit,

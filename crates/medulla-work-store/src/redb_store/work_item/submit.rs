@@ -969,7 +969,8 @@ mod tests {
     use crate::redb_store::work_item::test_shard::{
         apply, open, run_request, submit_run_rows, with_write, GRAPH,
     };
-    use medulla_protocol_types::protocol::{Method, ResultPayload};
+    use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_result_types::epistemic_operations::{
         ClaimWorkItemRequest, ClaimWorkItemRequestSchemaVersion, ClaimWorkItemResult,
     };

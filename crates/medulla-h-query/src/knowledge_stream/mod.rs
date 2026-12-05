@@ -33,8 +33,8 @@ use medulla_ingestion_types::knowledge_stream::KnowledgeStreamQuery;
 use medulla_ingestion_types::knowledge_stream::KnowledgeStreamRequest;
 use medulla_ingestion_types::knowledge_stream::KNOWLEDGE_STREAM_SCHEMA_VERSION;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 #[cfg(feature = "security")]
 use medulla_isolation::rbac_persist::RbacPolicyStore;

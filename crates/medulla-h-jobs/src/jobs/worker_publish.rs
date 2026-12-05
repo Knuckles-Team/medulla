@@ -33,13 +33,13 @@ pub(super) fn handle_worker_stage(
         return Response::err(req_id, error);
     }
     if worker_stage_already_matches(&current, &worker_ref, lease_epoch, &result) {
-        return job_response::<medulla_protocol_types::result_contract::coordination::JobWorkerStage>(
+        return job_response::<medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerStage>(
             req_id, &current,
         );
     }
     match store.stage_result_fenced(job_id, &worker_ref, lease_epoch, result, unix_ms()) {
         Ok(job) => job_response::<
-            medulla_protocol_types::result_contract::coordination::JobWorkerStage,
+            medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerStage,
         >(req_id, &job),
         Err(error) => Response::err(req_id, job_refusal(&error)),
     }
@@ -83,7 +83,7 @@ pub(super) async fn handle_worker_publish(
     };
     if worker_publish_already_succeeded(&job, &worker_ref, lease_epoch) {
         return job_response::<
-            medulla_protocol_types::result_contract::coordination::JobWorkerPublish,
+            medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerPublish,
         >(req_id, &job);
     }
     let job = match require_publishing_lease(store, req_id, job_id, &worker_ref, lease_epoch) {
@@ -114,7 +114,7 @@ pub(super) async fn finalize_local_publish(
     match publish_staged_result(state, store, job, worker_ref, lease_epoch).await {
         Ok(()) => match store.get(job_id) {
             Ok(job) => job_response::<
-                medulla_protocol_types::result_contract::coordination::JobWorkerPublish,
+                medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerPublish,
             >(req_id, &job),
             Err(error) => Response::err(req_id, job_refusal(&error)),
         },
@@ -198,13 +198,13 @@ pub(super) fn handle_worker_cancel(
             && job.lease_epoch == lease_epoch
         {
             return job_response::<
-                medulla_protocol_types::result_contract::coordination::JobWorkerCancel,
+                medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerCancel,
             >(req_id, &job);
         }
     }
     match store.mark_cancelled_fenced(job_id, &worker_ref, lease_epoch, unix_ms()) {
         Ok(job) => job_response::<
-            medulla_protocol_types::result_contract::coordination::JobWorkerCancel,
+            medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerCancel,
         >(req_id, &job),
         Err(error) => Response::err(req_id, job_refusal(&error)),
     }
@@ -236,13 +236,13 @@ pub(super) fn handle_worker_fail(
             && job.lease_epoch == lease_epoch
         {
             return job_response::<
-                medulla_protocol_types::result_contract::coordination::JobWorkerFail,
+                medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerFail,
             >(req_id, &job);
         }
     }
     match store.fail_attempt_fenced(job_id, &worker_ref, lease_epoch, reason_code, unix_ms()) {
         Ok(job) => job_response::<
-            medulla_protocol_types::result_contract::coordination::JobWorkerFail,
+            medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerFail,
         >(req_id, &job),
         Err(error) => Response::err(req_id, job_refusal(&error)),
     }

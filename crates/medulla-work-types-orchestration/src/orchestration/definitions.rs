@@ -16,7 +16,7 @@ use super::workflows::WorkflowIdentity;
 closed_error_codes! {
     /// The three definition faults (MEDULLA-ORCH-VOCAB-R800.4). Each refusal writes
     /// nothing. The set is registered in
-    /// `medulla_protocol_types::error_registry::declared_error_code`.
+    /// `medulla_protocol_types_result_contract::error_registry::declared_error_code`.
     pub enum DefinitionRefusal {
         /// A declared slot (or a body placeholder) that has no value.
         TemplateSlotUnfilled => "TEMPLATE_SLOT_UNFILLED",

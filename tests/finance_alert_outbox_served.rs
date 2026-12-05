@@ -13,7 +13,8 @@ use crate::common;
 use crate::test_support;
 
 use medulla_finance_types::finance_event_envelope::{FinanceAlertEnvelope, FinanceAlertKind};
-use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_transaction::OutboxClaimBudget;
 
 const SECRET: &str = "medulla-fin-r011-2-served-alert-secret";

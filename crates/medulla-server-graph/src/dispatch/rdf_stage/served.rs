@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use medulla_isolation::isolation::AccessLevel;
-use medulla_protocol_types::protocol::{Response, ResultPayload};
-use medulla_protocol_types::result_contract::transactions::SparqlUpdateReport;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_protocol_types_result_contract::result_contract::transactions::SparqlUpdateReport;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::access::check_graph_access;
@@ -147,7 +147,7 @@ pub async fn handle_rdf_stage_chunk(
                 chunks: held.chunks,
                 bytes: held.bytes,
             };
-            match ResultPayload::of::<medulla_protocol_types::result_contract::graph::RdfStageChunk>(
+            match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::RdfStageChunk>(
                 ack,
             ) {
                 Ok(payload) => Response::ok(req_id, payload),
@@ -391,7 +391,7 @@ async fn commit_sealed(
         ..SparqlUpdateReport::default()
     };
     let payload = ResultPayload::of::<
-        medulla_protocol_types::result_contract::graph::RdfStageCommit,
+        medulla_protocol_types_result_contract::result_contract::graph::RdfStageCommit,
     >(report)?;
     commit_staged_graph_delta(StagedGraphCommitRequest {
         persistence: persistence.as_ref(),

@@ -11,7 +11,7 @@ use medulla_server_graph::dispatch::shared::validate_get_identity_graph;
 async fn reconcile_existing_graph_create(
     backend: &Arc<dyn PersistenceBackend>,
     attempt: medulla_server_mutation::mutation::LifecycleAttempt<'_>,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     created_result: ResultPayload,
 ) -> Response {
     let req_id = attempt.request_id;
@@ -33,7 +33,7 @@ async fn reconcile_existing_graph_create(
         ),
         Err(e) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INTERNAL",
                 "durable graph-create reconciliation failed: ",
                 &e,
@@ -165,7 +165,7 @@ pub async fn create_graph(
     state: &Arc<RwLock<ServerState>>,
     request: GraphLifecycleRequest,
     graph_name: String,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
 ) -> Response {
     let req_id = request.req_id;
     // Refuse a reserved RBAC-resource name (e.g. `foreign-source:`) BEFORE the durable
@@ -173,8 +173,8 @@ pub async fn create_graph(
     if let Err(reserved) = medulla_core::registry::validate_graph_name(&graph_name) {
         return Response::err(req_id, reserved);
     }
-    match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::CreateGraph>(
-        medulla_protocol_types::result_contract::cluster::GraphCreated {
+    match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::CreateGraph>(
+        medulla_protocol_types_result_contract::result_contract::cluster::GraphCreated {
             created: graph_name.clone(),
         },
     ) {
@@ -211,7 +211,7 @@ async fn create_declared_graph(
     state: &Arc<RwLock<ServerState>>,
     request: GraphLifecycleRequest,
     graph_name: String,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     created_result: ResultPayload,
 ) -> Response {
     let GraphLifecycleRequest {
@@ -284,7 +284,7 @@ async fn create_declared_graph(
     {
         return Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INTERNAL",
                 "durable graph registration failed: ",
                 &e,
@@ -301,7 +301,7 @@ async fn create_declared_graph(
             if let Err(error) = redb.record_graph_creator(&graph_fname, &principal).await {
                 return Response::err(
                     req_id,
-                    medulla_protocol_types::error_registry::classify_refusal(
+                    medulla_protocol_types_result_contract::error_registry::classify_refusal(
                         "INTERNAL",
                         "durable graph creator record failed: ",
                         &error,
@@ -322,7 +322,7 @@ async fn create_declared_graph(
             {
                 return Response::err(
                     req_id,
-                    medulla_protocol_types::error_registry::classify_refusal(
+                    medulla_protocol_types_result_contract::error_registry::classify_refusal(
                         "INTERNAL",
                         "durable graph import marker failed: ",
                         &error,
@@ -418,7 +418,7 @@ async fn reconcile_missing_graph_delete(
         ),
         Err(e) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INTERNAL",
                 "durable graph-delete reconciliation failed: ",
                 &e,
@@ -434,8 +434,8 @@ pub async fn delete_graph(
     graph_name: &str,
 ) -> Response {
     let req_id = request.req_id;
-    match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::DeleteGraph>(
-        medulla_protocol_types::result_contract::cluster::GraphDeleted {
+    match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::DeleteGraph>(
+        medulla_protocol_types_result_contract::result_contract::cluster::GraphDeleted {
             deleted: graph_name.to_string(),
         },
     ) {
@@ -545,7 +545,7 @@ async fn delete_declared_graph(
     {
         return Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INTERNAL",
                 "durable graph purge failed: ",
                 &e,
@@ -678,7 +678,7 @@ pub async fn dispatch_get_identity(
             drop(s);
             Response::ok(
                 req_id,
-                ResultPayload::of::<medulla_protocol_types::result_contract::security::GetIdentity>(
+                ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::security::GetIdentity>(
                     identity,
                 ),
             )
@@ -693,9 +693,9 @@ pub async fn dispatch_get_identity(
 #[cfg(feature = "security")]
 fn rbac_admin_ack<M>(req_id: u64, outcome: Result<(), String>, acknowledgement: &str) -> Response
 where
-    M: medulla_protocol_types::result_contract::MethodResult<
+    M: medulla_protocol_types_result_contract::result_contract::MethodResult<
         Body = String,
-        Encoding = medulla_protocol_types::result_contract::encoding::Text,
+        Encoding = medulla_protocol_types_result_contract::result_contract::encoding::Text,
     >,
 {
     match outcome {
@@ -735,7 +735,7 @@ fn rbac_admin_response(
     audit: medulla_isolation::isolation::AuditActor<'_>,
 ) -> Response {
     use medulla_identity_core_types::acl::RbacAdminOp;
-    use medulla_protocol_types::result_contract::security as results;
+    use medulla_protocol_types_result_contract::result_contract::security as results;
     match op {
         RbacAdminOp::List => {
             let policy = s.isolation.rbac();

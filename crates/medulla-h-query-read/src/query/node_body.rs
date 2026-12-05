@@ -6,7 +6,7 @@
 //! the read never reaches it and answers exactly like an absent node. Nothing here writes.
 
 use super::*;
-use medulla_protocol_types::result_contract::coordination::NodeBody;
+use medulla_protocol_types_result_contract::result_contract::coordination::NodeBody;
 use medulla_types::node_body::{answer_for, NodeBodyRequest, NODE_BODY_UNAVAILABLE};
 
 /// Serve one `NodeBody` request over the caller's projection of the request graph.

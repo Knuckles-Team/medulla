@@ -1180,7 +1180,7 @@ impl MultiRaft {
         Ok(RaftRequest {
             graph_fname: medulla_kernel::persist::sanitize(placement::PLACEMENT_GRAPH),
             graph_name: placement::PLACEMENT_GRAPH.to_string(),
-            graph_type: medulla_protocol_types::protocol::GraphType::Commons,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Commons,
             committed_at_ms: 0,
             mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                 "raft-placement",
@@ -1308,7 +1308,7 @@ impl MultiRaft {
         let req = RaftRequest {
             graph_fname: medulla_kernel::persist::sanitize(placement::PLACEMENT_GRAPH),
             graph_name: placement::PLACEMENT_GRAPH.to_string(),
-            graph_type: medulla_protocol_types::protocol::GraphType::Commons,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Commons,
             committed_at_ms: 0,
             mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                 "raft-node-info",

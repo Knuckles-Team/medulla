@@ -41,7 +41,7 @@ use medulla_decision_types::decision::request::PrimitiveReplacement;
 use medulla_persistence_records::agent_component::test_component_draft;
 use medulla_persistence_records::agent_fixtures::mutation_context;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::BoundedVec;
@@ -258,7 +258,7 @@ async fn create_request_graph(h: &Harness) {
             .registry
             .create_graph(
                 "default",
-                medulla_protocol_types::protocol::GraphType::Global,
+                medulla_protocol_types_result_contract::support_04::GraphType::Global,
                 None,
             )
             .expect("create the request graph");
@@ -761,7 +761,7 @@ async fn store_profile(h: &Harness, (tenant_scope, owner): (&str, &str), id: &st
                 .registry
                 .create_graph(
                     "default",
-                    medulla_protocol_types::protocol::GraphType::Global,
+                    medulla_protocol_types_result_contract::support_04::GraphType::Global,
                     None,
                 )
                 .expect("create the request graph");

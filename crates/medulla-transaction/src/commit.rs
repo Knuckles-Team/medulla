@@ -15,10 +15,7 @@ use medulla_mutation_types::{
     mutation_scope::MutationScopeIdentity, mutation_scope::MUTATION_BATCH_VERSION,
 };
 use medulla_protocol_types::mutation_batch::MutationCommitPhase;
-use medulla_protocol_types::{
-    mutation_batch::MutationBatch, mutation_batch::MutationBatchRecord,
-    mutation_batch::MutationBatchStatus, mutation_batch::VersionExpectation,
-};
+use medulla_protocol_types::{mutation_batch::MutationBatch, mutation_batch::MutationBatchRecord, mutation_batch::MutationBatchStatus, mutation_batch::VersionExpectation};
 use medulla_protocol_types::{mutation_batch::MutationEnvelope, mutation_batch::OperationEnvelope};
 use medulla_storage::{
     decode_batch_record, decode_ledger_record, decode_outbox_record, encode_bounded,
@@ -736,9 +733,9 @@ fn terminal_outbox_intent_applies(
         return Err("terminal run-event outbox requires a native WorkItem result".to_string());
     };
     let payload =
-        rmp_serde::from_slice::<medulla_protocol_types::protocol::ResultPayload>(result_msgpack)
+        rmp_serde::from_slice::<medulla_protocol_types_result_contract::support_04::ResultPayload>(result_msgpack)
             .map_err(|_| "terminal WorkItem result is not a decodable payload".to_string())?;
-    let medulla_protocol_types::protocol::ResultPayload::Json(value) = payload else {
+    let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) = payload else {
         return Err("terminal WorkItem result does not carry an outcome object".to_string());
     };
     match value.get("outcome").and_then(|outcome| outcome.as_str()) {

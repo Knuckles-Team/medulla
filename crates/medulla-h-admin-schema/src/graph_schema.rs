@@ -30,8 +30,8 @@ use tokio::sync::RwLock;
 use medulla_graph_core::graph::GraphCore;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 use medulla_server_mutation::mutation::MutationCtx;
 use medulla_server_mutation::mutation::MutationPlan;
@@ -250,7 +250,7 @@ where
     };
     let response =
         medulla_server_ops::api::ingest::graph::commit_gateway(&ctx, &plan, &method, move |core| {
-            ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::GraphSchema>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema>(
                 apply(core)?,
             )
         })
@@ -360,7 +360,7 @@ async fn handle_diff_gateway(
     let graph_name = ctx.graph_name.to_string();
     medulla_server_ops::api::ingest::graph::commit_gateway(ctx, plan, method, move |core| {
         ontology_diff_serve::diff_ontology(core, &graph_name, &tenant, &op).and_then(
-            ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::GraphSchema>,
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema>,
         )
     })
     .await
@@ -407,7 +407,7 @@ async fn handle_ontology_gateway(
             _ => ontology_import::import_ontology(core, &graph_name, &op, &authority),
         };
         committed.and_then(
-            ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::GraphSchema>,
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema>,
         )
     })
     .await
@@ -453,7 +453,7 @@ async fn handle_attach_pack_gateway(
             expected_digest.as_deref(),
         )
         .and_then(
-            ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::GraphSchema>,
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema>,
         )
     })
     .await
@@ -885,7 +885,7 @@ pub fn apply(
         core.install_schema_sources(Arc::new(sources));
     }
     let edit_head = edits::after_attach(core, op, before, changed)?;
-    ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::GraphSchema>(
+    ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema>(
         GraphSchemaCommitted {
             schema_version: medulla_catalog_types::graph_schema::GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
             graph: graph_name.to_string(),

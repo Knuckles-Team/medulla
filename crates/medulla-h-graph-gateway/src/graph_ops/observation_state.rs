@@ -16,9 +16,7 @@
 use medulla_h_graph_gateway_gateway_graph::graph_ops::ops_context::GraphOpsContext;
 use super::*;
 use medulla_kernel::kernel::dispatch_support::authoritative_now_ms;
-use medulla_protocol_types::result_contract::coordination::{
-    ObservationStateGet, ObservationStatePut,
-};
+use medulla_protocol_types_result_contract::result_contract::coordination::{ObservationStateGet, ObservationStatePut};
 use medulla_work_types_orchestration::observation_state::{
     ObservationInput, ObservationKey, ObservationRecord, ObservationStateOp,
 };

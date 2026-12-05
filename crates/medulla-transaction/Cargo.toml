@@ -29,6 +29,7 @@ medulla-identity-core-types-relations = { path = "../medulla-identity-core-types
 medulla-work-types = { path = "../medulla-work-types" }
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [features]
 # Compiles the certification fault points (which abort the process at an exact

@@ -80,7 +80,7 @@ use super::redb_backend::Cmd;
 use medulla_persistence_object_store_backend::tenant_catalog::TenantCatalog;
 use crate::writer_reply::await_writer_reply;
 use medulla_lane_store::redb_store::development_lane;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_resource_store::redb_store::capacity_lease;
 use medulla_store::redb_store::sanitize;
 use medulla_store::redb_store::shard::graph_scope_identity;

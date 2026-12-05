@@ -1,6 +1,10 @@
 //! Declared results of the `storage` contract domain.
 
-use super::Dynamic;
+// MEDULLA-CONTRACT-R076.3 row 8: the result-contract machinery moved to
+// medulla-protocol-types-result-contract; this domain stays welded to the
+// storage wire (its inline tests round-trip `Method::SqlSourceBatch`).
+use medulla_protocol_types_result_contract::method_results;
+use medulla_protocol_types_result_contract::result_contract::Dynamic;
 #[cfg(feature = "query")]
 use crate::storage_wire::SqlSourceBatchResult;
 use crate::storage_wire::{

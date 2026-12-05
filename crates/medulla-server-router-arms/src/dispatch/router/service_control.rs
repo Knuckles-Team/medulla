@@ -24,7 +24,7 @@ pub async fn dispatch_service_control_methods(
         // ── Service-level ────────────────────────────────────────────
         Method::Ping => Response::ok(
             req.id,
-            ResultPayload::scalar::<medulla_protocol_types::result_contract::cluster::Ping>(
+            ResultPayload::scalar::<medulla_protocol_types_result_contract::result_contract::cluster::Ping>(
                 "pong".to_string(),
             ),
         ),
@@ -32,7 +32,7 @@ pub async fn dispatch_service_control_methods(
         // MEDULLA-ENGINE-PARITY-R020.2: the capability report of this build.
         Method::EngineCapabilities => Response::ok(
             req.id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::cluster::EngineCapabilities>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::EngineCapabilities>(
                 medulla_catalog_source_types::engine_capabilities::EngineCapabilities::for_build(
                     cfg!(feature = "pgwire"),
                     cfg!(feature = "raft"),
@@ -50,7 +50,7 @@ pub async fn dispatch_service_control_methods(
         Method::IngestWorkerStatus => Response::ok(
             req.id,
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::cluster::IngestWorkerStatus,
+                medulla_protocol_types_result_contract::result_contract::cluster::IngestWorkerStatus,
             >(medulla_kernel::metrics::process().ingest_status()),
         ),
 
@@ -62,7 +62,7 @@ pub async fn dispatch_service_control_methods(
         #[cfg(feature = "query")]
         Method::CancelRequest { target_req_id } => Response::ok(
             req.id,
-            ResultPayload::scalar::<medulla_protocol_types::result_contract::cluster::CancelRequest>(
+            ResultPayload::scalar::<medulla_protocol_types_result_contract::result_contract::cluster::CancelRequest>(
                 medulla_h_query_read::request_cancel::cancel(target_req_id),
             ),
         ),
@@ -75,7 +75,7 @@ pub async fn dispatch_service_control_methods(
                     Response::ok(
                         req_id,
                         ResultPayload::scalar::<
-                            medulla_protocol_types::result_contract::cluster::Shutdown,
+                            medulla_protocol_types_result_contract::result_contract::cluster::Shutdown,
                         >("shutting_down".to_string()),
                     )
                 }
@@ -117,7 +117,7 @@ pub async fn health_response(state: &Arc<RwLock<ServerState>>, req_id: u64) -> R
             })
             .count();
         (
-            medulla_protocol_types::result_contract::cluster::GraphLifecycleHealth {
+            medulla_protocol_types_result_contract::result_contract::cluster::GraphLifecycleHealth {
                 catalog_graphs: state.registry.catalog_len() as u64,
                 resident_graphs: state.registry.resident_len() as u64,
                 complete_graphs: complete as u64,
@@ -152,8 +152,8 @@ pub async fn health_response(state: &Arc<RwLock<ServerState>>, req_id: u64) -> R
     // back gracefully against an older binary. (CONCEPT:MEDULLA-KG.query.dispatch-routing)
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::cluster::Health>(
-            medulla_protocol_types::result_contract::cluster::HealthReport {
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::Health>(
+            medulla_protocol_types_result_contract::result_contract::cluster::HealthReport {
                 uptime_s,
                 mem_bytes,
                 version: medulla_version::VERSION.to_string(),
@@ -177,14 +177,14 @@ fn busy_health_response(req_id: u64) -> Response {
         .and_then(|site| site.holder);
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::cluster::Health>(
-            medulla_protocol_types::result_contract::cluster::HealthReport {
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::Health>(
+            medulla_protocol_types_result_contract::result_contract::cluster::HealthReport {
                 uptime_s: 0,
                 mem_bytes: 0,
                 version: medulla_version::VERSION.to_string(),
                 build_profile: build_profile().to_string(),
                 graph_lifecycle:
-                    medulla_protocol_types::result_contract::cluster::GraphLifecycleHealth {
+                    medulla_protocol_types_result_contract::result_contract::cluster::GraphLifecycleHealth {
                         catalog_graphs: 0,
                         resident_graphs: 0,
                         complete_graphs: 0,

@@ -48,7 +48,8 @@ fn media_derivation_feature_wire_contract() {
     feature = "security"
 ))]
 mod served {
-    use medulla_protocol_types::protocol::{Method, Response};
+    use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::Response;
     use medulla_types_contract::contract::{ResourceId, TenantId};
     use medulla_types_contract::media_derivation::MediaDerivationValue;
     use medulla_work_types::memory::{

@@ -16,17 +16,16 @@ use medulla_identity_types::{
     rbac_elevation::ElevationStanding, rbac_elevation::APPROVE_ELEVATION_SCOPE,
 };
 #[cfg(feature = "security")]
-use medulla_protocol_types::{
-    result_contract::security::RbacElevationApprove, result_contract::security::RbacElevationList,
-    result_contract::security::RbacElevationRequest,
-    result_contract::security::RbacElevationRevoke,
-};
+use medulla_protocol_types_result_contract::result_contract::security::RbacElevationApprove;
+use medulla_protocol_types_result_contract::result_contract::security::RbacElevationList;
+use medulla_protocol_types_result_contract::result_contract::security::RbacElevationRequest;
+use medulla_protocol_types_result_contract::result_contract::security::RbacElevationRevoke;
 
 use medulla_protocol_types::protocol::Method;
 #[cfg(feature = "security")]
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(feature = "security")]
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// Whose actor an elevation op carries: one re-derived from this request's

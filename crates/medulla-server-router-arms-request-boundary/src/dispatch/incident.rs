@@ -15,13 +15,9 @@ use medulla_catalog_types::incident::{
     AnomalyReading, IncidentRecord, IncidentRelatedClaim, IncidentStatus, IncidentWriteReceipt,
 };
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::{Method, Response};
-use medulla_protocol_types::result_contract::ingestion::{
-    IncidentCorrelate as IncidentCorrelateResult, IncidentEvidence as IncidentEvidenceResult,
-    IncidentRecordAnomaly as IncidentRecordAnomalyResult,
-    IncidentRelatedClaims as IncidentRelatedClaimsResult,
-    IncidentSetStatus as IncidentSetStatusResult,
-};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::result_contract::ingestion::{IncidentCorrelate as IncidentCorrelateResult, IncidentEvidence as IncidentEvidenceResult, IncidentRecordAnomaly as IncidentRecordAnomalyResult, IncidentRelatedClaims as IncidentRelatedClaimsResult, IncidentSetStatus as IncidentSetStatusResult};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;

@@ -1,7 +1,7 @@
 use super::writeback::*;
 use super::*;
 use medulla_mining::{mining::causal_impact, mining::process_mining, mining::root_cause};
-use medulla_protocol_types::result_contract::compute as results;
+use medulla_protocol_types_result_contract::result_contract::compute as results;
 use medulla_result_types::{
     compute_result::mining::CausalImpactMiningResult, compute_result::mining::CausalRelationRow,
     compute_result::mining::DirectlyFollowsRow, compute_result::mining::ParallelRelationRow,

@@ -86,7 +86,8 @@ pub struct MultiGraphBatchReport {
     /// on, its queue and commit times and its own outcome
     /// (MEDULLA-DURABLE-KERNEL-R099.5).
     #[serde(default)]
-    pub fanout: Vec<crate::mutation_batch::ShardFanoutReport>,
+    // MEDULLA-CONTRACT-R076.3 row 8: the fan-out report moved into this crate.
+    pub fanout: Vec<crate::fanout::ShardFanoutReport>,
 }
 
 /// The placement a replicated `ApplyChangeEnvelope` committed under.

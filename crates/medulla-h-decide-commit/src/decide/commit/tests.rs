@@ -36,7 +36,7 @@ use medulla_persistence_records::decision_record::tests::decided;
 use medulla_persistence_records::decision_record::tests::seed_library;
 use medulla_persistence_records::decision_record::tests::TENANT;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;

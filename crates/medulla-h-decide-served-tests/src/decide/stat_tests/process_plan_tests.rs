@@ -61,7 +61,7 @@ async fn seed_workflows(h: &Harness, workflows: &[(&str, u32, CanonicalWorkflow)
             .registry
             .create_graph(
                 GRAPH,
-                medulla_protocol_types::protocol::GraphType::Team,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
                 None,
             )
             .unwrap();

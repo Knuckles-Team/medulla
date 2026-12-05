@@ -133,7 +133,7 @@ async fn execute_sql(
     .map_err(|_| "SQL surface unavailable".to_string())?;
     let source_result = response_result(response)?;
     let raw = raw_payload(&source_result, "SQL")?;
-    let result: medulla_protocol_types::protocol::QueryResult =
+    let result: medulla_protocol_types_result_contract::support_01::QueryResult =
         decode_knowledge_result(raw).map_err(|_| "invalid SQL result shape".to_string())?;
     let confidence_index = result.columns.iter().position(|name| name == "confidence");
     let rows = result
@@ -200,7 +200,7 @@ async fn execute_rdf(
         .map_err(|_| "RDF surface unavailable".to_string())?;
         let source_result = response_result(response)?;
         let raw = raw_payload(&source_result, "RDF")?;
-        let result: medulla_protocol_types::protocol::SparqlResult =
+        let result: medulla_protocol_types_result_contract::support_01::SparqlResult =
             decode_knowledge_result(raw).map_err(|_| "invalid RDF result shape".to_string())?;
         // A failed encode must not become an EMPTY row identity: two unencodable
         // bindings would then share one identity and silently collapse into one

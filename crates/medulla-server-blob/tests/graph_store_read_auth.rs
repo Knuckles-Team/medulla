@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api_knob_config::http1::HttpMessage;
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::auth::BearerCredential;

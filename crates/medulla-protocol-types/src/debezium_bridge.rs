@@ -23,8 +23,12 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::change_envelope::{
-    ChangeCursor, ChangeEnvelopeDraft, ChangeMutationDraft, ContentVersion, ContentVersionPosition,
-    CursorPosition, MaterialOperation, PolicyRecord, PrivacyAttestation, CHANGE_ENVELOPE_VERSION,
+    ChangeEnvelopeDraft, ChangeMutationDraft, ContentVersionPosition, CHANGE_ENVELOPE_VERSION,
+};
+// MEDULLA-CONTRACT-R076.3 row 8: the leaf items moved down with the result
+// contract; the bridge stays and reaches them through the dependency edge.
+use medulla_protocol_types_result_contract::change_envelope::{
+    ChangeCursor, ContentVersion, CursorPosition, MaterialOperation, PolicyRecord, PrivacyAttestation,
 };
 use crate::mutation_batch::MutationOperation;
 use crate::protocol::Method;

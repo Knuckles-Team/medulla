@@ -1,10 +1,8 @@
 use std::collections::{BinaryHeap, HashMap};
 use std::sync::Arc;
 
-use medulla_protocol_types::{
-    result_contract::coordination::GraphResourceStats,
-    result_contract::coordination::TenantResourceStats,
-};
+use medulla_protocol_types_result_contract::result_contract::coordination::GraphResourceStats;
+use medulla_protocol_types_result_contract::result_contract::coordination::TenantResourceStats;
 use tokio::sync::RwLock;
 
 use medulla_server_api::state::ServerState;

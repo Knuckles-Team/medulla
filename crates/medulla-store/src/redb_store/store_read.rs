@@ -1,10 +1,12 @@
 use super::store_prelude::*;
 use super::*;
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
-use medulla_protocol_types::change_envelope::{ChangeCursor, ChangeEnvelopeRecord, ContentVersion};
+use medulla_protocol_types::change_envelope::{ChangeEnvelopeRecord};
+use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, ContentVersion};
 use medulla_protocol_types::mutation_batch::MutationBatchRecord;
 use medulla_protocol_types::protocol::MethodWriteFamily;
-use medulla_protocol_types::protocol::{GraphType, Method};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_storage::ScopedOwnerTableMut;
 
 /// Methods whose complete authoritative effect is represented by the NODES/EDGES/

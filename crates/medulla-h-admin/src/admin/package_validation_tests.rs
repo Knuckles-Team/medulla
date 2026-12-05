@@ -61,7 +61,7 @@ async fn publish(
     key: &str,
     id: &str,
     package: RenderedSkillPackage,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     served
         .call(
             key,

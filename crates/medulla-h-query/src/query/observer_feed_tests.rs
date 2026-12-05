@@ -4,7 +4,9 @@
 use std::time::Duration;
 
 use super::observer_feed::{emit_query_event, query_digest, QueryCall};
-use medulla_protocol_types::protocol::{Method, ObserverKind, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::result_contract::observer::ObserverKind;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ObserverFeed;
 
 fn uql(text: &str) -> Method {

@@ -10,7 +10,7 @@ use medulla_h_decide_base::decide::planned_write::PlannedWrite;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_jobs::{encode_artifact, receipt_key, record_key};
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use serde_json::{json, Value};
 use {
     medulla_decision_friction::friction::FrictionFiled,

@@ -3,7 +3,7 @@
 use super::read_span::{serve_read_span, SpanBlobs, SpanRequest};
 use medulla_document::toc::{build_and_store_toc, StagedToc, TocSink};
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::{Response, ResultPayload};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
