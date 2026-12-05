@@ -308,7 +308,7 @@ impl WriteGuard for CoreIcvGuard<'_> {
                     ),
                     details: serde_json::json!({"reason": "integrity_policy_unevaluable"}),
                 })?;
-            let max = usize::try_from(crate::knob_config::knobs().icv_violation_log_max)
+            let max = usize::try_from(medulla_server_api_knob_config::knob_config::knobs().icv_violation_log_max)
                 .unwrap_or(usize::MAX);
             record_violations(core, &check.introduced, max);
             return Ok(());
@@ -866,7 +866,7 @@ fn check_native_write_gated(
                 ),
                 details: serde_json::json!({"reason": "integrity_policy_unevaluable"}),
             })?;
-        let max = usize::try_from(crate::knob_config::knobs().icv_violation_log_max)
+        let max = usize::try_from(medulla_server_api_knob_config::knob_config::knobs().icv_violation_log_max)
             .unwrap_or(usize::MAX);
         record_violations(before, &check.introduced, max);
         return Ok(());

@@ -13,7 +13,7 @@ use crate::test_support;
 use std::collections::BTreeMap;
 
 use medulla_h_jobs::memory_event_publisher::publish_claim_events;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_work_types::participant::ParticipantId;
 use medulla_work_types::participant::{Participant, ParticipantKind};
 use {

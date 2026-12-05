@@ -422,7 +422,7 @@ mod tests {
 
         let isolation = medulla_server_auth::access::two_agent_isolation();
         let context =
-            medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test(
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test(
                 "alice",
             );
         let authority = GraphReadAuthority::from_verified(&context, &isolation).unwrap();

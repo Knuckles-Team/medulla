@@ -3,7 +3,7 @@
 //! no scope lifting the rule, and the node id must name the caller's tenant.
 
 use super::*;
-use medulla_server_api::client_session::{workstream_node_id, WORKSTREAM_LABEL};
+use medulla_server_api_knob_config::client_session::{workstream_node_id, WORKSTREAM_LABEL};
 
 const TENANT: &str = "tenant-shared";
 const WRITE_SCOPE: &str = "kg:write";

@@ -157,7 +157,7 @@ fn still_a_target(core: &GraphCore, tenant: &str, key: &DeriveKey, turns: &[Deri
 
 /// `memory.derive_max_conclusions` as a count.
 fn max_conclusions() -> u32 {
-    u32::try_from(medulla_server_api::knob_config::knobs().memory_derive_max_conclusions)
+    u32::try_from(medulla_server_api_knob_config::knob_config::knobs().memory_derive_max_conclusions)
         .unwrap_or(u32::MAX)
 }
 

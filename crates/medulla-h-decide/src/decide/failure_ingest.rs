@@ -10,7 +10,7 @@
 //! nothing and an addressed gap is never reopened.
 
 use medulla_decision_statistical_types::failure_patterns::FailureOp;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 use medulla_h_decide_base::decide::planned_write::PlannedWrite;
 use medulla_h_decide_base::decide::SharedState;
@@ -45,7 +45,7 @@ mod served {
     use medulla_protocol_types::result_contract::coordination::{
         FailureGet, FailureIngestRun, FailureMarkAddressed,
     };
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_types_contract::contract::BoundedVec;
     use medulla_types::gap_topic_machine::{GapStatusKind, GapTopicEvent};
     use medulla_types_contract::transition_refused::MachineState;
@@ -119,7 +119,7 @@ mod served {
         if let Some(since) = since_ms {
             records.retain(|record| record.at_ms >= since);
         }
-        let knobs = medulla_server_api::knob_config::knobs();
+        let knobs = medulla_server_api_knob_config::knob_config::knobs();
         let params = ClusterParams {
             context_steps: knobs.failure_context_steps as usize,
             min_count: knobs.failure_min_count,

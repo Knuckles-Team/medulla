@@ -113,10 +113,10 @@ fn stored_workflow(
     let text = |key: &str| properties.get(key).and_then(serde_json::Value::as_str);
     // The workflow node records the verified tenant's carrier scope; the request names the
     // tenant itself. Both compare as the scope, which a scope maps to itself.
-    let scope = medulla_server_api::carrier::tenant_scope_of(tenant);
+    let scope = medulla_server_api_knob_config::carrier::tenant_scope_of(tenant);
     if text("type") != Some("WorkflowPattern")
         || text("tenant_id")
-            .is_some_and(|t| medulla_server_api::carrier::tenant_scope_of(t) != scope)
+            .is_some_and(|t| medulla_server_api_knob_config::carrier::tenant_scope_of(t) != scope)
     {
         return None;
     }

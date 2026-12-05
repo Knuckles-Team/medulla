@@ -28,7 +28,7 @@ use medulla_persistence_object_store_backend::branch_registry_store::{
     BranchRegistry, CommitPlan, HeadMoveError, HistoryReader, MergeView, MergeWrite, PayloadReader,
 };
 use medulla_protocol_types::protocol::{Response, ResultPayload};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::ServerErrorCode;
 use tokio::sync::RwLock;

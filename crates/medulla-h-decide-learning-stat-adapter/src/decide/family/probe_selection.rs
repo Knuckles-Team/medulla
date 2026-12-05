@@ -139,7 +139,7 @@ fn conclude_selection(ctx: &ExecutionContext, request: &DecideRequest) -> Result
             codes::NO_CATALOG_ENTRY_SELECTED.as_str()
         )));
     }
-    let cap = usize::try_from(medulla_server_api::knob_config::knobs().red_team_max_probes)
+    let cap = usize::try_from(medulla_server_api_knob_config::knob_config::knobs().red_team_max_probes)
         .unwrap_or(usize::MAX);
     let selected: Vec<&AgentComponentEntry> = ranked(attacks)
         .into_iter()

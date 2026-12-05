@@ -417,14 +417,14 @@ pub async fn submit_modality_replication(
 ) -> Response {
     let created_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let mutation =
-        match medulla_server_api::api::persistence::RaftMutationContext::from_verified_request(
+        match medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
             batch_id,
             ctx.req_id,
             ctx.attempt_nonce,
             ctx.tenant_scope,
             ctx.principal_fingerprint.to_string(),
             false,
-            medulla_server_api::api::persistence::RaftMutationTiming {
+            medulla_server_api_knob_config::RaftMutationTiming {
                 placement_epoch: ctx.placement_epoch,
                 fencing_token: ctx.fencing_token,
                 created_at_ms,
@@ -485,7 +485,7 @@ pub async fn replicate_served_modality(request: ModalityReplicationRequest<'_>) 
     }
 
     let _mutation_guard =
-        medulla_server_api::routed_write_coalescer::lock_graph(request.graph_name).await;
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(request.graph_name).await;
     let (op, inputs) = match decode_modality_replication_inputs(request.req_id, method) {
         Ok(decoded) => decoded,
         Err(response) => return *response,

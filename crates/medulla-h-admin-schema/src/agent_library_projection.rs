@@ -291,7 +291,7 @@ pub mod worker {
     };
     use medulla_protocol_types::change_envelope::{ChangeCursor, CursorPosition};
     use medulla_protocol_types::protocol::{Method, Request, ResultPayload};
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_server_api::state::ServerState;
     use medulla_transaction::OutboxWrite;
     use medulla_transaction::{OutboxClaimBudget, OutboxClaimOutcome, OutboxRejectReason};
@@ -549,7 +549,7 @@ pub mod worker {
         // before its offset can be read.
         #[cfg(feature = "security")]
         if !anonymous {
-            medulla_server_api::service_grant::ServiceGraphGrant {
+            medulla_server_api_knob_config::service_grant::ServiceGraphGrant {
                 actor: &format!("service:{PROJECTION_SERVICE}"),
                 role_prefix: PROJECTION_SERVICE,
                 unbootstrapped: "AGENT_LIBRARY_PROJECTION_POLICY_UNBOOTSTRAPPED",
@@ -706,7 +706,7 @@ pub mod worker {
     /// idempotency key is `key`, so a retried commit replays.
     fn service_context(
         anonymous: bool,
-        server: &medulla_server_api::server_context::ServerContext,
+        server: &medulla_server_api_knob_config::server_context::ServerContext,
         key: String,
     ) -> Result<VerifiedRequestContext, String> {
         if anonymous {

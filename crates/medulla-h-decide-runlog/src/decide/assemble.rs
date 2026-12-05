@@ -13,7 +13,7 @@ use medulla_h_decide_base::decide::SharedState;
 #[cfg(feature = "decide")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// The audit target every Decide-layer decision line is written under.
 #[cfg(feature = "decide")]
@@ -95,7 +95,7 @@ pub async fn assemble_for(
         }
         medulla_h_decide_base::decide::family::assemble::admit_graph_size(
             &request,
-            medulla_server_api::knob_config::knobs().primitive_max_edges,
+            medulla_server_api_knob_config::knob_config::knobs().primitive_max_edges,
         )?;
         medulla_decision_policy_types::decision::evidence_stream::validate(
             request.evidence_streams.as_slice(),
@@ -207,7 +207,7 @@ pub async fn assemble_for(
     let coding_agent = request.coding_agent.clone();
     let receipt_age_limit_s = coding_agent
         .as_ref()
-        .map(|_| medulla_server_api::knob_config::knobs().coding_agent_max_receipt_age);
+        .map(|_| medulla_server_api_knob_config::knob_config::knobs().coding_agent_max_receipt_age);
     let topology = telemetry::stage_async(
         Stage::Entailment,
         FAMILY,

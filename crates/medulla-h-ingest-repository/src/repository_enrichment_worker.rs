@@ -75,7 +75,7 @@ mod worker {
         epistemic_operations::RequestContextSchemaVersion,
     };
     use medulla_server_api::api::persistence::PersistenceBackend;
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_server_blob::blob::store::ChunkStore;
     use medulla_server_mutation::mutation_batch::CommitOrigin;
     use medulla_server_mutation::mutation_batch::WorkItemCommitRequest;

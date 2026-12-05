@@ -5,10 +5,10 @@
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 #[cfg(feature = "raft")]
-use medulla_server_api::carrier::CarrierAuthority;
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_auth::access::check_graph_access;
 #[cfg(feature = "raft")]
 use medulla_server_auth::auth::verify_multisig_mutation_signatures;

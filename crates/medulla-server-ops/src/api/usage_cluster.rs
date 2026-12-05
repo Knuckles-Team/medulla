@@ -146,7 +146,7 @@ pub async fn run_usage_cluster(
             queries,
         })
         .collect();
-    let min = medulla_server_api::knob_config::knobs().data_product_cluster_min_principals;
+    let min = medulla_server_api_knob_config::knob_config::knobs().data_product_cluster_min_principals;
     proposals_from_usage(
         &rows,
         &run.term_bindings,

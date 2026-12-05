@@ -19,7 +19,7 @@
 use medulla_decision_statistical_types::decision::feature_match::FeatureLedgerOp;
 use medulla_h_decide_base::decide::SharedState;
 use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// Serve one feature ledger operation.
 pub async fn handle_feature_ledger(

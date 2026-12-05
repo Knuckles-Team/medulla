@@ -206,7 +206,7 @@ impl VerifiedRequestContext {
     #[cfg(feature = "raft")]
     pub fn replicated_mutation(
         server: &ServerContext,
-        authority: &crate::api::persistence::RaftMutationContext,
+        authority: &crate::RaftMutationContext,
     ) -> Result<Self, String> {
         let policy = server.request_policy()?;
         Ok(Self::from_verified_claims_with_nonce(

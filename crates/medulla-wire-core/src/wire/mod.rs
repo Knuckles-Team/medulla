@@ -126,7 +126,7 @@ use medulla_sql_lang::sql::classify::WhereEq;
 
 use medulla_isolation::isolation::AccessLevel;
 use medulla_protocol_types::protocol::Request;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
 
 pub mod activity;
@@ -1053,7 +1053,7 @@ fn commit_table_txn_under_source(
         committed_sql_replay_receipt(store, source.authority(), &batch)?.is_some();
     let created_tables =
         authorize_table_txn(source, store, txn, committed_replay).map_err(|error| error.message)?;
-    let max_retries = medulla_server_api::knob_config::knobs().tables_occ_max_retries as u32;
+    let max_retries = medulla_server_api_knob_config::knob_config::knobs().tables_occ_max_retries as u32;
     let committed = match store.commit_txn_batch_retrying(txn, &batch, created_at_ms, max_retries) {
         Ok(committed) => committed.record,
         Err(message) if message.contains("IDEMPOTENCY_CONFLICT") => {
@@ -1701,7 +1701,7 @@ impl WireSession {
             let state = self.state.read().await;
             (state.auth_secret.clone(), state.context.clone())
         };
-        let context = medulla_server_api::authority_context::VerifiedRequestContext::authenticated_sql_wire_actor(
+        let context = medulla_server_api_knob_config::authority_context::VerifiedRequestContext::authenticated_sql_wire_actor(
             &server, &secret, protocol, actor, scopes,
         )
         .map_err(|message| WireError {
@@ -1842,7 +1842,7 @@ impl WireSession {
         self.carrier_authority()?;
         let server = self.state.read().await.context.clone();
         let fixed =
-            medulla_server_api::authority_context::VerifiedRequestContext::authenticated_fixed_service_actor(
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::authenticated_fixed_service_actor(
                 &server, service, scopes,
             )
             .map_err(|message| WireError {
@@ -1850,7 +1850,7 @@ impl WireSession {
                 message,
             })?;
         let context =
-            medulla_server_api::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
                 fixed.claims().clone(),
                 format!("{service}:{}", uuid::Uuid::new_v4()),
                 Some(medulla_types_contract::contract::Nonce::minted()),
@@ -1883,7 +1883,7 @@ impl WireSession {
     async fn login_context(
         &self,
     ) -> WireResult<(
-        medulla_server_api::authority_context::VerifiedRequestContext,
+        medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
         String,
     )> {
         let bound = self.carrier_authority()?;
@@ -1902,7 +1902,7 @@ impl WireSession {
             (state.auth_secret.clone(), state.context.clone())
         };
         let context =
-            medulla_server_api::authority_context::VerifiedRequestContext::authenticated_sql_wire_actor(
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::authenticated_sql_wire_actor(
                 &server, &secret, &protocol, &actor, &scopes,
             )
             .map_err(|message| WireError {

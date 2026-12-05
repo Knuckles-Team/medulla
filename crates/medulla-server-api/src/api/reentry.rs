@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
-use crate::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use crate::state::ServerState;
 #[cfg(feature = "raft")]
 use medulla_protocol_types::protocol::Method;
@@ -42,7 +42,7 @@ pub type SeamFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub struct TryHandleContext<'a> {
     pub req_id: u64,
     pub graph_name: &'a str,
-    pub read_authority: Option<&'a crate::carrier::GraphReadAuthority>,
+    pub read_authority: Option<&'a medulla_server_api_knob_config::carrier::GraphReadAuthority>,
     pub caller: &'a str,
 }
 
@@ -194,7 +194,7 @@ pub trait DispatchApi: Send + Sync {
         graph: String,
         request_id: u64,
         committed_at_ms: u64,
-        authority: &'a crate::api::persistence::RaftMutationContext,
+        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
         method: Method,
     ) -> SeamFuture<'a, Response> {
         Box::pin(async move { Response::err(request_id, RAFT_NOT_SERVED.to_string()) })
@@ -209,7 +209,7 @@ pub trait DispatchApi: Send + Sync {
         state: &'a Arc<RwLock<ServerState>>,
         request_id: u64,
         committed_at_ms: u64,
-        authority: &'a crate::api::persistence::RaftMutationContext,
+        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
         applying_group: medulla_direct_state::direct_state::GroupId,
         phase: TransactionParticipantPhase,
         participant: ReplicatedParticipantRef<'a>,
@@ -226,7 +226,7 @@ pub trait DispatchApi: Send + Sync {
         state: &'a Arc<RwLock<ServerState>>,
         request_id: u64,
         committed_at_ms: u64,
-        authority: &'a crate::api::persistence::RaftMutationContext,
+        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
         txn_id: &'a str,
         idempotency_key: Option<&'a str>,
         expected_tenant: Option<&'a str>,
@@ -241,7 +241,7 @@ pub trait DispatchApi: Send + Sync {
         &'a self,
         state: &'a Arc<RwLock<ServerState>>,
         committed_at_ms: u64,
-        authority: &'a crate::api::persistence::RaftMutationContext,
+        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
         coordinator_id: &'a str,
         commit: bool,
     ) -> SeamFuture<'a, Result<bool, String>> {
@@ -255,7 +255,7 @@ pub trait DispatchApi: Send + Sync {
         &'a self,
         state: &'a Arc<RwLock<ServerState>>,
         committed_at_ms: u64,
-        authority: &'a crate::api::persistence::RaftMutationContext,
+        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
         coordinator_id: &'a str,
         commit: bool,
     ) -> SeamFuture<'a, Result<bool, String>> {
@@ -271,7 +271,7 @@ pub trait DispatchApi: Send + Sync {
         state: &'a Arc<RwLock<ServerState>>,
         request_id: u64,
         committed_at_ms: u64,
-        authority: &'a crate::api::persistence::RaftMutationContext,
+        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
         applying_group: medulla_direct_state::direct_state::GroupId,
         coordinator_id: &'a str,
         plan: &'a [u8],
@@ -287,7 +287,7 @@ pub trait DispatchApi: Send + Sync {
         &'a self,
         state: &'a Arc<RwLock<ServerState>>,
         committed_at_ms: u64,
-        authority: &'a crate::api::persistence::RaftMutationContext,
+        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
         coordinator_id: &'a str,
         receipt: &'a [u8],
     ) -> SeamFuture<'a, Result<ResultPayload, String>> {
@@ -597,7 +597,7 @@ pub async fn apply_replicated_native(
     graph: String,
     request_id: u64,
     committed_at_ms: u64,
-    authority: &crate::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     method: Method,
 ) -> Response {
     match dispatch_api(state).await {
@@ -622,7 +622,7 @@ pub async fn apply_replicated_transaction_participant(
     state: &Arc<RwLock<ServerState>>,
     request_id: u64,
     committed_at_ms: u64,
-    authority: &crate::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     applying_group: medulla_direct_state::direct_state::GroupId,
     phase: TransactionParticipantPhase,
     participant: ReplicatedParticipantRef<'_>,
@@ -647,7 +647,7 @@ pub async fn apply_replicated_transaction_prepare(
     state: &Arc<RwLock<ServerState>>,
     request_id: u64,
     committed_at_ms: u64,
-    authority: &crate::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     txn_id: &str,
     idempotency_key: Option<&str>,
     expected_tenant: Option<&str>,
@@ -674,7 +674,7 @@ pub async fn apply_replicated_transaction_prepare(
 pub async fn apply_replicated_transaction_decision(
     state: &Arc<RwLock<ServerState>>,
     committed_at_ms: u64,
-    authority: &crate::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     coordinator_id: &str,
     commit: bool,
 ) -> Result<bool, String> {
@@ -695,7 +695,7 @@ pub async fn apply_replicated_transaction_decision(
 pub async fn apply_replicated_transaction_finalize(
     state: &Arc<RwLock<ServerState>>,
     committed_at_ms: u64,
-    authority: &crate::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     coordinator_id: &str,
     commit: bool,
 ) -> Result<bool, String> {
@@ -717,7 +717,7 @@ pub async fn apply_replicated_job_publication_commit(
     state: &Arc<RwLock<ServerState>>,
     request_id: u64,
     committed_at_ms: u64,
-    authority: &crate::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     applying_group: medulla_direct_state::direct_state::GroupId,
     coordinator_id: &str,
     plan: &[u8],
@@ -741,7 +741,7 @@ pub async fn apply_replicated_job_publication_commit(
 pub async fn apply_replicated_job_publication_finalize(
     state: &Arc<RwLock<ServerState>>,
     committed_at_ms: u64,
-    authority: &crate::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     coordinator_id: &str,
     receipt: &[u8],
 ) -> Result<ResultPayload, String> {

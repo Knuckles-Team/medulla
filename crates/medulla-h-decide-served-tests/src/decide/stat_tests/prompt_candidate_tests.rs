@@ -10,7 +10,7 @@ use medulla_decision_outcome_types::decision::prompt_candidate::{PromptCandidate
 use medulla_decision_policy_types::decision::knob_families::prompt_candidate::KNOBS;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_decision_types::decision::record::outcome::AbstainReason;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::assemble_tests::assemble_with_policy,

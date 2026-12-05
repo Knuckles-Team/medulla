@@ -18,7 +18,7 @@ pub fn ensure(isolation: &mut IsolationLayer, graph: &str) -> Result<(), String>
     if isolation.identity_bootstrap_pending() {
         return Err("REPOSITORY_ENRICHMENT_POLICY_UNBOOTSTRAPPED".into());
     }
-    medulla_server_api::service_grant::ensure_exact_graph_grant(
+    medulla_server_api_knob_config::service_grant::ensure_exact_graph_grant(
         isolation,
         graph,
         SERVICE_ACTOR,
@@ -50,7 +50,7 @@ fn retained_budget_allows(
 }
 
 fn caller_has_authority(
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     isolation: &IsolationLayer,
     graph_type: medulla_protocol_types::protocol::GraphType,
     graph_owner: Option<&str>,
@@ -78,7 +78,7 @@ fn caller_has_authority(
 /// compare and swap makes that read authoritative at commit time.
 #[allow(dead_code)]
 pub fn bind_top_up_identity(
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     isolation: &IsolationLayer,
     graph_type: medulla_protocol_types::protocol::GraphType,
     graph_owner: Option<&str>,
@@ -141,7 +141,7 @@ mod tests {
     fn top_up_identity_requires_exact_verified_scope_subject_and_key() {
         use medulla_compute::parser::enrichment_reactivation::BudgetRevisionProposal;
         use medulla_compute::parser::enrichment_reactivation::TOP_UP_ACTION;
-        use medulla_server_api::authority_context::VerifiedRequestContext;
+        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
         let verified = VerifiedRequestContext::verified_for_test_with_scopes(
             "operator",
             "tenant-a",

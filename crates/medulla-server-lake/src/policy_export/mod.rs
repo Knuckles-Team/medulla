@@ -519,8 +519,8 @@ fn is_admin_claims(
 #[cfg(feature = "oidc")]
 mod http {
     use super::{generate_bundle, is_admin_claims, BundleCaller, GenerateBundleInput, MarkingDef};
-    use medulla_server_api::http1;
-    use medulla_server_api::http1::RequestLimits;
+    use medulla_server_api_knob_config::http1;
+    use medulla_server_api_knob_config::http1::RequestLimits;
     use std::collections::BTreeMap;
     use std::sync::Arc;
     use tokio::io::AsyncWriteExt;
@@ -554,7 +554,7 @@ mod http {
 
     async fn handle(
         stream: &mut TcpStream,
-        validator: Option<Arc<medulla_server_api::oidc::JwtValidator>>,
+        validator: Option<Arc<medulla_server_api_knob_config::oidc::JwtValidator>>,
     ) {
         let Ok(Some(req)) =
             tokio::time::timeout(READ_TIMEOUT, http1::read_request(stream, HTTP_LIMITS)).await
@@ -683,7 +683,7 @@ mod http {
             tracing::error!("policy-export listener refused: {error}");
             return;
         }
-        let validator = match medulla_server_api::oidc::JwtValidator::from_env_primary() {
+        let validator = match medulla_server_api_knob_config::oidc::JwtValidator::from_env_primary() {
             Ok(Some(v)) => Some(Arc::new(v)),
             Ok(None) => {
                 tracing::warn!(
@@ -1009,8 +1009,8 @@ mod tests {
     mod live_token_proof {
         use super::super::*;
         use medulla_isolation::isolation::IsolationLayer;
-        use medulla_server_api::oidc::tests::now;
-        use medulla_server_api::oidc::tests::sign;
+        use medulla_server_api_knob_config::oidc::tests::now;
+        use medulla_server_api_knob_config::oidc::tests::sign;
 
         // Reuse the OIDC test-only RSA signer while exercising a distinct
         // issuer and key id for this policy-bundle proof.
@@ -1018,8 +1018,8 @@ mod tests {
         const AUDIENCE: &str = "medulla";
         const KID: &str = "ca16-test-kid-1";
 
-        fn validator() -> medulla_server_api::oidc::JwtValidator {
-            medulla_server_api::oidc::tests::validator_for(ISSUER, AUDIENCE, KID)
+        fn validator() -> medulla_server_api_knob_config::oidc::JwtValidator {
+            medulla_server_api_knob_config::oidc::tests::validator_for(ISSUER, AUDIENCE, KID)
         }
 
         /// A real RS256-signed, issuer/audience/expiry-verified token shaped

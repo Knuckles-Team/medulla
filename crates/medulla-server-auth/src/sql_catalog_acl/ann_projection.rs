@@ -40,7 +40,7 @@ pub struct RequestGraph {
     pub core: Arc<GraphCore>,
 }
 use crate::sql_tables;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 /// The authorized read projection for `query`. When `query` is a maintained-ANN
 /// read of a user table, that table holds only its nearest visible rows; every
@@ -251,7 +251,7 @@ mod tests {
     };
     use super::*;
     use crate::sql_tables::test_persist_dir;
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_table_store::tables::ann_plan::AnnIndexPlan;
     use medulla_table_store::tables::ann_plan::AnnMethod;
     use medulla_table_store::tables::ann_plan::VectorMetric;

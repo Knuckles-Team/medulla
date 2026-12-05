@@ -17,7 +17,7 @@ use medulla_agent_types_agent_graph::delegation::AgentGraphEntryRef;
 use medulla_mutation_types::capacity_lease::CapacityResourceClass;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_record::tests::{decided, seed_library, TENANT};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::BoundedVec;
 use tokio::sync::RwLock;

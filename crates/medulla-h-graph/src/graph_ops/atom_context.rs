@@ -11,7 +11,7 @@ use medulla_h_graph_gateway::graph_ops::ops_context::GraphOpsContext;
 use medulla_ingestion_types::knowledge_atom::{
     atom_node_id, AtomContextResult, KnowledgeAtom, ATOM_NODE_TYPE,
 };
-use medulla_server_api::knob_config::knobs;
+use medulla_server_api_knob_config::knob_config::knobs;
 
 /// Route the atom context read served from the graph.
 pub(super) async fn try_handle_atom_context(

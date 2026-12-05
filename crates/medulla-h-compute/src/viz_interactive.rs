@@ -69,9 +69,9 @@ use medulla_viz_core::{
 };
 use medulla_viz_kernels::lttb_reduce;
 
-use medulla_server_api::http1;
-use medulla_server_api::http1::HttpMessage;
-use medulla_server_api::http1::RequestLimits;
+use medulla_server_api_knob_config::http1;
+use medulla_server_api_knob_config::http1::HttpMessage;
+use medulla_server_api_knob_config::http1::RequestLimits;
 use medulla_server_api::viz_engine::VizEngineState;
 
 /// This surface serves GET tile reads only; it never accepts a request body.

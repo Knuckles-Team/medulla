@@ -27,7 +27,7 @@ use medulla_result_types::retrieval_verdict::{
     DocumentRelevance, FeedbackLimits, FeedbackTier, RetrievalFeedback, TermFeedback,
     RETRIEVAL_FEEDBACK_INVALID,
 };
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::auth::{dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller};
 use sha2::{Digest, Sha256};

@@ -123,7 +123,7 @@ pub fn promote(
     let agreement = human as f64 / named.len() as f64;
     // Only this tenant's invariants are read.
     let invariants = ctx.store.published_rule_invariants(ctx.tenant_id)?;
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let verdict = promote_on_consensus(
         &rule,
         &invariants,

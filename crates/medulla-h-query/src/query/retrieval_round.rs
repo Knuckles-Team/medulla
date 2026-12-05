@@ -22,7 +22,7 @@ use {
 
 /// The registered knobs one round reads.
 fn round_knobs() -> RoundKnobs {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let size = |value: u64| usize::try_from(value).unwrap_or(usize::MAX);
     RoundKnobs {
         min_evidence: knobs.retrieval_min_evidence,
@@ -139,7 +139,7 @@ pub(crate) async fn handle_retrieval_round(
     let knobs = round_knobs();
     // The state part reads the shared store with the bound encoder; a build is never run here.
     let state_source = if request.state.is_some()
-        && medulla_server_api::knob_config::knobs().retrieval_state_builtin_encoder
+        && medulla_server_api_knob_config::knob_config::knobs().retrieval_state_builtin_encoder
     {
         let guard = ctx.state.read().await;
         medulla_persistence::doc_state_store::shared_doc_state_store(&guard)
@@ -149,7 +149,7 @@ pub(crate) async fn handle_retrieval_round(
         None
     };
     let policy_revision = segment_policy(
-        usize::try_from(medulla_server_api::knob_config::knobs().retrieval_state_segment_bytes)
+        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().retrieval_state_segment_bytes)
             .unwrap_or(usize::MAX),
     );
     let read = UnifiedRead {

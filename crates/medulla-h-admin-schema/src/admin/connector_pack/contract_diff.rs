@@ -619,7 +619,7 @@ impl ContractHistory {
             open_change_request(&target, &next.version.contract_digest, assignments, scopes)
                 .map_err(ContractDiffError::Stewardship)?;
         let cap = usize::try_from(
-            medulla_server_api::knob_config::knobs().catalog_contract_break_report_max,
+            medulla_server_api_knob_config::knob_config::knobs().catalog_contract_break_report_max,
         )
         .unwrap_or(usize::MAX);
         let total_breaks = breaks.len();

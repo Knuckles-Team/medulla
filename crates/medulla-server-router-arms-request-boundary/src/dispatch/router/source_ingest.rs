@@ -330,7 +330,7 @@ async fn start_source_drain(
     use medulla_server_graph::dispatch::graph_client::{write_batch, GraphTarget};
     let req_id = ctx.req.id;
     let tenant = ctx.verified_context.tenant();
-    let control = medulla_server_api::knob_config::default_ingest_graph();
+    let control = medulla_server_api_knob_config::knob_config::default_ingest_graph();
     let target = GraphTarget {
         graph: control,
         req_id,
@@ -412,7 +412,7 @@ async fn read_drain(
     use medulla_server_graph::dispatch::graph_client::{read_node, GraphTarget};
     medulla_ingestion_types::ingest_drain::DrainHandle::new(drain_id).ok()?;
     let target = GraphTarget {
-        graph: medulla_server_api::knob_config::default_ingest_graph(),
+        graph: medulla_server_api_knob_config::knob_config::default_ingest_graph(),
         req_id: ctx.req.id,
         caller: ctx.req.agent_id.as_deref(),
         verified: ctx.verified_context,
@@ -439,7 +439,7 @@ async fn write_drain(
 ) -> Result<(), String> {
     use medulla_server_graph::dispatch::graph_client::{write_batch, GraphTarget};
     let target = GraphTarget {
-        graph: medulla_server_api::knob_config::default_ingest_graph(),
+        graph: medulla_server_api_knob_config::knob_config::default_ingest_graph(),
         req_id: ctx.req.id,
         caller: ctx.req.agent_id.as_deref(),
         verified: ctx.verified_context,
@@ -552,7 +552,7 @@ pub async fn ack_drain_page(ctx: DispatchCtx<'_>, method: Method) -> Response {
         }
         return acked;
     }
-    let max_items = medulla_server_api::knob_config::knobs().ingest_drain_page_records;
+    let max_items = medulla_server_api_knob_config::knob_config::knobs().ingest_drain_page_records;
     let held = match medulla_h_jobs_executor_quality::task_queue::task_lease_held(
         ctx.state,
         ctx.verified_context,

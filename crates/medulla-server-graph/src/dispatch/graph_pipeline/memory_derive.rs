@@ -21,8 +21,8 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::knob_config::knobs;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::knob_config::knobs;
 use medulla_server_api::state::ServerState;
 use medulla_server_ops::api::ingest::{jobs_seam, IngestTaskWrite, JobsApi};
 use medulla_work_types::participant::ParticipantId;
@@ -91,7 +91,7 @@ pub(crate) async fn fresh_memory_ids(
     };
     let id = request.record.memory_id.as_str();
     // The memory surface stores a record under the verified tenant's carrier scope.
-    let scope = medulla_server_api::carrier::tenant_scope_of(tenant);
+    let scope = medulla_server_api_knob_config::carrier::tenant_scope_of(tenant);
     let stored = entry
         .core
         .get_node_properties(
@@ -110,7 +110,7 @@ pub(crate) async fn enqueue_derivations(request: EnqueueRequest<'_>) -> DeriveOu
     let mut outcome = DeriveOutcome::default();
     // Memory records, derive payloads and the queue all key on the verified tenant's carrier
     // scope (MEDULLA-DECISION-ENGINE-R154.1), the key the memory surface stores a turn under.
-    let tenant = medulla_server_api::carrier::tenant_scope_of(request.verified_context.tenant());
+    let tenant = medulla_server_api_knob_config::carrier::tenant_scope_of(request.verified_context.tenant());
     let (core, persist_dir) = {
         let current = request.state.read().await;
         (

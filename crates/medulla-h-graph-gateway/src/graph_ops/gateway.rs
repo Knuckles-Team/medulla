@@ -71,7 +71,7 @@ pub async fn try_handle_gateway(
     persistence: Option<&Arc<dyn PersistenceBackend>>,
     #[cfg(feature = "streaming")] cdc: Option<&Arc<medulla_server_cdc::cdc::CdcHub>>,
     write_coalescer: Option<
-        &Arc<medulla_server_api::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
+        &Arc<medulla_server_api_knob_config::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
     >,
     authz_ctx: Option<&GatewayAuthzCtx>,
     // CONCEPT:MEDULLA-KG.mining.tsdb-typed-absent — the server's live tsdb store, needed ONLY by
@@ -184,7 +184,7 @@ pub async fn try_handle_gateway(
     // The verified request principal, hashed for persistence: ownership
     // bindings (the runtime ontology importer, R103.3) key on it, not on the agent.
     let principal = read_authority.map(|authority| {
-        medulla_server_api::mutation_batch::identity_metadata::principal_persistence_id(
+        medulla_server_api_knob_config::mutation_batch::identity_metadata::principal_persistence_id(
             authority.verified_principal(),
         )
     });
@@ -325,7 +325,7 @@ fn admit_metadata_write(
     read_authority: Option<&GraphReadAuthority>,
     tenant_scope: &str,
 ) -> Result<Method, String> {
-    use medulla_server_api::mutation_batch::identity_metadata::{
+    use medulla_server_api_knob_config::mutation_batch::identity_metadata::{
         admit, principal_persistence_id, MetadataCaller,
     };
     // The owner is the verified request principal (MEDULLA-IDENTITY-R023.3),

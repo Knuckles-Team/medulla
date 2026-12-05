@@ -52,6 +52,7 @@ medulla-plan = { path = "../medulla-plan", optional = true }
 medulla-rdf = { path = "../medulla-rdf", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 [features]
 ann-redb = ["redb", "medulla-ann-codes/ann-redb", "medulla-core/ann-redb", "medulla-server-api/ann-redb"]
 epistemic-tms = ["dep:medulla-epistemic", "medulla-epistemic?/epistemic-tms", "medulla-kernel/epistemic-tms", "medulla-server-api/epistemic-tms", "query", "redb"]

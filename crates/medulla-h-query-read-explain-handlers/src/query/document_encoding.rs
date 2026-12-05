@@ -220,7 +220,7 @@ fn default_space() -> Result<EmbeddingSpaceRef, Refused> {
 /// The policy a request without one runs under: the registered window knobs, the
 /// bound model, `local_reset` positions and `mean_chunks`.
 fn default_policy() -> Result<DocumentEncodingPolicy, Refused> {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let size = |value: u64| usize::try_from(value).unwrap_or(usize::MAX);
     DocumentEncodingPolicy::new(
         TOKEN_ID_TOKENIZER,
@@ -323,7 +323,7 @@ fn encode(
         .validate()
         .map_err(|error| refuse(ServerErrorCode::EncodePolicyStale, error))?;
     let budget =
-        usize::try_from(medulla_server_api::knob_config::knobs().retrieval_encode_budget_chunks)
+        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().retrieval_encode_budget_chunks)
             .unwrap_or(usize::MAX);
     if windows.len() > budget {
         return Err(refuse(

@@ -85,7 +85,7 @@ use super::stat_support::{graph_at_level, refusal, resolve_policy};
 use super::stat_vectors::GraphVectors;
 use super::SharedState;
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// The vectors one committed program carries into the graph (MEDULLA-DECISION-ENGINE-R135.16.3):
 /// internal to the commit, never on the wire.

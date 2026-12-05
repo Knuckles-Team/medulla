@@ -26,7 +26,7 @@ Unknown, ambiguous and disallowed-kind issuers. Stale epoch and no surviving adm
 
 **OPEN — clustered tenant provisioning and identity-store ordering.** The
 inherited replicated `CreateGraph` path receives a principal fingerprint rather
-than the original principal ID (`crates/medulla-server-api/src/authority_context.rs`,
+than the original principal ID (`crates/medulla-server-api-knob-config/src/authority_context.rs`,
 `VerifiedRequestContext::replicated_mutation`). The request boundary copies that
 verified identity into the request, and lifecycle provisioning looks it up as an
 identity ID. Local tenant provisioning tests do not establish correct clustered
@@ -68,7 +68,7 @@ Each leaf row binds the tests below. A test marked `(planned)` does not exist ye
 
 | Case | Requirement | Proving test |
 |---|---|---|
-| Multi-issuer OIDC trust list with per-issuer kind limits | `MEDULLA-IDENTITY-R001` | `crates/medulla-server-api/src/oidc.rs::tests::unknown_ambiguous_or_disallowed_kind_issuer_fails_before_dispatch` (planned); `crates/medulla-server-auth/src/auth.rs::tests::two_signers_valid_simultaneously_during_an_overlap_window_then_old_is_retired`; `crates/medulla-server-api/src/oidc.rs::tests::rotated_jwks_key_is_accepted_only_in_its_overlap_window` (planned) |
+| Multi-issuer OIDC trust list with per-issuer kind limits | `MEDULLA-IDENTITY-R001` | `crates/medulla-server-api-knob-config/src/oidc.rs::tests::unknown_ambiguous_or_disallowed_kind_issuer_fails_before_dispatch` (planned); `crates/medulla-server-auth/src/auth.rs::tests::two_signers_valid_simultaneously_during_an_overlap_window_then_old_is_retired`; `crates/medulla-server-api-knob-config/src/oidc.rs::tests::rotated_jwks_key_is_accepted_only_in_its_overlap_window` (planned) |
 | Identity and RBAC writes recompute roles and audit atomically | `MEDULLA-IDENTITY-R002` | `crates/medulla-isolation/src/isolation/identity_store_tests.rs::a_failed_write_rolls_back_the_store_and_the_projection_together`; `crates/medulla-isolation/src/isolation/identity_store_tests/tenant_and_audit.rs::failed_no_op_grant_audit_save_rolls_back_the_audit_entry`; `crates/medulla-kernel/src/audit.rs::tests::audit_path_detects_a_tampered_leaf` |
 | Explicit isolated anonymous store authority (native TCP qualification) | `MEDULLA-IDENTITY-R003.1` | `tests/test_native_no_auth_served.py::test_anonymous_mode_native_tcp_cases` (planned) |
 | Measured anonymous admission budget | `MEDULLA-IDENTITY-R003.2` | `tests/test_native_no_auth_served.py::test_oversize_authority_metadata_refuses` (planned) |

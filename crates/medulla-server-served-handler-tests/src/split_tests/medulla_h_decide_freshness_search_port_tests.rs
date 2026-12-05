@@ -6,8 +6,8 @@ use medulla_h_decide::decide::stat_test_support::Harness;
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_query_types::wire::ForeignSourceSpec;
 use medulla_server::freshness_search_port::FederationSearchPort;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
 
 const TENANT: &str = "tenant-one";

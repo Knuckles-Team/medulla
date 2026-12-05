@@ -28,7 +28,7 @@ use medulla_h_decide_runlog_policy_activation::decide::stat_view_lo::Col;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::decode_artifact;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_auth::sql_catalog_acl::relations::ReadOnlyRelations;
 use medulla_server_auth::sql_catalog_acl::relations::Relation;
 use medulla_tables::{schema::Column, schema::ColumnType, schema::TableSchema};

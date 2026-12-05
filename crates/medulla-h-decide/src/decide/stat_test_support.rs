@@ -621,7 +621,7 @@ pub async fn submit_generation_cycle(
         LearningRecorded, LearningWrite,
     };
     let verified =
-        medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "decider", TENANT,
         );
     let op = DecisionLogOp::Learn {

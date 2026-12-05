@@ -257,7 +257,7 @@ async fn decision_eval_reports_feature_power() {
         data.feature_names.len(),
         "one report per feature"
     );
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     for (report, name) in power.iter().zip(data.feature_names.iter()) {
         assert_eq!(&report.feature, name);
         assert_eq!(report.ic_decay.len() as u64, knobs.eval_ic_max_lag);

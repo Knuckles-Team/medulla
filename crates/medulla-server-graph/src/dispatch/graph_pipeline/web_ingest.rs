@@ -231,7 +231,7 @@ async fn enrich(
         .iter()
         .map(|class| medulla_h_ingest_repository::ingestion_admission::class_label(*class))
         .collect();
-    let max_bytes = medulla_server_api::knob_config::knobs().scheduler_document_max_bytes;
+    let max_bytes = medulla_server_api_knob_config::knob_config::knobs().scheduler_document_max_bytes;
     let embedded = medulla_server_api::compute::compute_off_lock(req_id, move || {
         web::check_document_size(&document, max_bytes)?;
         let spans = web::chunks(&document, &config)?;
@@ -310,7 +310,7 @@ async fn enrich(
             &chunk_texts,
             &detectors,
             &limits,
-            medulla_server_api::knob_config::knobs().sensitive_max_chunks as usize,
+            medulla_server_api_knob_config::knob_config::knobs().sensitive_max_chunks as usize,
             &NoResources,
             i64::try_from(medulla_kernel::kernel::dispatch_support::authoritative_now_ms())
                 .unwrap_or(i64::MAX),

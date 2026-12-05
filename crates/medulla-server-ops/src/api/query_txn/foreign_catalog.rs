@@ -76,7 +76,7 @@ use {
 use super::foreign_share::{may_use_shared, share_resource, shared_name};
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_server_api::api::persistence::SourceApprovalStore;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 /// `(verified owner scope, source name)` — the catalog key.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -839,7 +839,7 @@ impl ForeignSourceCatalog {
     /// among several principals of the tenant the lowest owner scope (string order)
     /// wins, which makes the choice deterministic.
     pub fn spec_for_tenant(&self, tenant: &str, name: &str) -> Option<ForeignSourceSpec> {
-        let tenant_scope = medulla_server_api::carrier::tenant_scope_of(tenant);
+        let tenant_scope = medulla_server_api_knob_config::carrier::tenant_scope_of(tenant);
         self.entries
             .iter()
             .filter(|entry| entry.key().name == name && entry.value().tenant_scope == tenant_scope)
@@ -1031,7 +1031,7 @@ impl ForeignSourceCatalog {
                 )
             })?;
         }
-        let pool_size = medulla_server_api::knob_config::knobs().foreign_mysql_pool_size as u32;
+        let pool_size = medulla_server_api_knob_config::knob_config::knobs().foreign_mysql_pool_size as u32;
         let read = if postgres.is_some() {
             medulla_plan::postgres_catalog::read_catalog(&dsn, &[], pool_size).await
         } else {
@@ -1071,7 +1071,7 @@ impl ForeignSourceCatalog {
 /// rather than only when a plan later tries to use it. Other variants are untouched here;
 /// their own gates still run where they ran before (see the module doc).
 fn verify_outbound_before_register(spec: &ForeignSourceSpec) -> Result<(), String> {
-    use medulla_server_api::knob_config as knobs;
+    use medulla_server_api_knob_config::knob_config as knobs;
     use medulla_types_contract::contract::ServerErrorCode;
     if let ForeignSourceSpec::SqliteFile { path, .. } = spec {
         return verify_file_root(
@@ -1309,7 +1309,7 @@ mod tests {
         let catalog = ForeignSourceCatalog::default();
         let in_tenant = |agent: &str, tenant: &str| {
             CarrierAuthority::from_verified(
-                &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+                &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                     agent, tenant,
                 ),
             )

@@ -13,7 +13,7 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::{
     GraphType, Method, Request, Response, ResultPayload, SparqlResult,
 };
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;
 

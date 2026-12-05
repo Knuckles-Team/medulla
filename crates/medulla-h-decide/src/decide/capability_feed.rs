@@ -104,7 +104,7 @@ async fn deployment_tenant(
     };
     if anonymous {
         Ok(
-            medulla_server_api::authority_context::VerifiedRequestContext::anonymous_local(None)
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::anonymous_local(None)
                 .tenant()
                 .to_string(),
         )
@@ -126,7 +126,7 @@ async fn active_generation(
             "EMBEDDING_UNAVAILABLE: the capability feed has no active embedding generation: {why}"
         )
     };
-    let scope = medulla_server_api::carrier::tenant_scope_of(tenant);
+    let scope = medulla_server_api_knob_config::carrier::tenant_scope_of(tenant);
     let space = medulla_h_decide_runlog_policy_activation::decide::stat_generation_space::active_space(
         state,
         store,

@@ -27,8 +27,8 @@ use medulla_query_types::wire::CdcEvent;
 use medulla_query_types::wire::ContinuousAgg;
 use medulla_query_types::wire::ContinuousQuerySpec;
 use medulla_query_types::wire::WatchBatch;
-use medulla_server_api::carrier::CarrierAuthority;
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::access::check_graph_access;
 

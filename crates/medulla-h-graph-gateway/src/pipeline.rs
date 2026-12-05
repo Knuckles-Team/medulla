@@ -48,7 +48,7 @@ use self::features::{build_features, compute_embedding_rows, first_embedding};
 pub fn try_handle(
     req_id: u64,
     core: Arc<GraphCore>,
-    read_authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+    read_authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
     method: Method,
 ) -> Result<Response, Method> {
     match method {
@@ -914,8 +914,8 @@ mod tests {
     use medulla_isolation::isolation::IsolationLayer;
     use medulla_protocol_types::protocol::GraphSource;
     use medulla_query_types::wire::{FeatureStep, ModelSpec, SplitSpec};
-    use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_server_api::carrier::GraphReadAuthority;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 
     /// An uncoded refusal reaches the wire as `INTERNAL` with only the fixed
     /// head and its cause reference (MEDULLA-OBSERVE-R001.2): no refusal text.

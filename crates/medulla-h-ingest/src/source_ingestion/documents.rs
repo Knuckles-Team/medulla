@@ -134,7 +134,7 @@ fn chunk_refused(refusal: ChunkRefusal) -> DocumentIngestError {
 
 /// The five chunking knobs, validated (MEDULLA-INGEST-WORKER-R920.1).
 pub(super) fn chunking_from_knobs() -> Result<StructuredChunking, ChunkRefusal> {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let config = StructuredChunking {
         max_bytes: knobs.ingest_chunk_max_bytes as usize,
         min_bytes: knobs.ingest_chunk_min_bytes as usize,
@@ -226,7 +226,7 @@ fn normalization_failed(detail: impl std::fmt::Display) -> DocumentIngestError {
 /// authority does not admit reads as absent. Source text is never stored, so it is never returned.
 #[cfg(all(feature = "redb", feature = "blob"))]
 pub fn read_quarantine(
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     core: &medulla_graph_core::graph::GraphCore,
     visible: &dyn Fn(&str) -> bool,
     connector: &medulla_types_contract::contract::ResourceId,
@@ -507,7 +507,7 @@ pub(super) fn document_signature(text: &str, layout: &LshIndex) -> MinHashSketch
 
 /// The band layout of the knobs `ingest.lsh_bands` and `ingest.lsh_rows`.
 pub(super) fn lsh_layout() -> Result<LshIndex, String> {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     LshIndex::new(
         knobs.ingest_lsh_bands as usize,
         knobs.ingest_lsh_rows as usize,
@@ -1610,7 +1610,7 @@ mod tests {
             .batch_digest()
             .unwrap();
         let batch_id = format!("source-ingest:{}", digest.to_hex());
-        let verified = medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        let verified = medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "agent:ingest",
             "t",
         );

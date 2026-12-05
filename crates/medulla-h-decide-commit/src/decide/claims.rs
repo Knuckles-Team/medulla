@@ -16,7 +16,7 @@
 use medulla_decision_statistical_types::claims::ClaimOp;
 use medulla_h_decide_base::decide::SharedState;
 use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// One served claim operation and the memory events its commit announces
 /// (MEDULLA-DECISION-ENGINE-R073.6). The events are announced only after the claim store has
@@ -274,7 +274,7 @@ pub mod served {
 
     /// The claim knobs loaded at startup.
     pub(in crate::decide) fn claim_knobs() -> ClaimKnobs {
-        let knobs = medulla_server_api::knob_config::knobs();
+        let knobs = medulla_server_api_knob_config::knob_config::knobs();
         ClaimKnobs {
             weight_cap_ppm: knob_u32(knobs.claims_weight_cap_ppm),
             prior_outcome: knob_u32(knobs.claims_prior_outcome),

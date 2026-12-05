@@ -347,7 +347,7 @@ pub async fn record_share_event(
     event: &ShareEvent,
     phase: SharePhase,
 ) -> Result<(), String> {
-    let authority = medulla_server_api::carrier::CarrierAuthority::from_verified(verified_context)?;
+    let authority = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified_context)?;
     use medulla_store::redb_store::audit_status::AuditStatus;
     let record = match phase {
         SharePhase::Reserved => event.audit_record(

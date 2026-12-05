@@ -8,7 +8,7 @@ struct SqlReadScope<'a> {
     core: &'a Arc<GraphCore>,
     graph_name: &'a str,
     caller: &'a str,
-    authority: &'a medulla_server_api::carrier::CarrierAuthority,
+    authority: &'a medulla_server_api_knob_config::carrier::CarrierAuthority,
     read_authority: &'a GraphReadAuthority,
     persist_dir: &'a std::path::Path,
     #[cfg(feature = "security")]
@@ -22,7 +22,7 @@ pub fn required_sql_authority(
 ) -> Result<
     (
         &GraphReadAuthority,
-        &medulla_server_api::carrier::CarrierAuthority,
+        &medulla_server_api_knob_config::carrier::CarrierAuthority,
     ),
     Response,
 > {
@@ -61,7 +61,7 @@ pub async fn sql_persist_dir(
 
 #[cfg(feature = "query")]
 fn sql_tenant_store(
-    authority: &medulla_server_api::carrier::CarrierAuthority,
+    authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
     persist_dir: &std::path::Path,
     req_id: u64,
 ) -> Result<medulla_table_store::tables::TableStore, Response> {
@@ -604,7 +604,7 @@ pub async fn handle_unified_query(
     // MEDULLA-FEDERATED-QUERY-R731: an interactive query runs within the node budget of the
     // knob `query.interactive_node_budget` and refuses `QUERY_BUDGET_EXCEEDED` past it.
     let max_nodes =
-        usize::try_from(medulla_server_api::knob_config::knobs().query_interactive_node_budget)
+        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().query_interactive_node_budget)
             .unwrap_or(usize::MAX);
     if report_shortfall {
         let result = run_unified_off_lock_with(
@@ -680,7 +680,7 @@ pub async fn handle_unified_query(
 #[cfg(all(feature = "query", feature = "federation"))]
 async fn hive_scope(
     state: &Arc<RwLock<ServerState>>,
-    authority: &medulla_server_api::carrier::CarrierAuthority,
+    authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
 ) -> Option<Arc<medulla_sql::sql::metastore_federation::HiveScope>> {
     use medulla_server_ops::api::query_txn::ForeignStateExt;
     let guard = state.read().await;
@@ -704,7 +704,7 @@ async fn hive_scope(
 #[cfg(all(feature = "query", not(feature = "federation")))]
 async fn hive_scope(
     _state: &Arc<RwLock<ServerState>>,
-    _authority: &medulla_server_api::carrier::CarrierAuthority,
+    _authority: &medulla_server_api_knob_config::carrier::CarrierAuthority,
 ) -> Option<Arc<medulla_sql::sql::metastore_federation::HiveScope>> {
     None
 }
@@ -719,7 +719,7 @@ pub async fn catalog_sql_response(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
     snap: Arc<medulla_graph_core::graph::GraphView>,
-    authority: medulla_server_api::carrier::CarrierAuthority,
+    authority: medulla_server_api_knob_config::carrier::CarrierAuthority,
     persist_dir: std::path::PathBuf,
     (query, graph): (String, medulla_server_auth::sql_catalog_acl::RequestGraph),
     shapes: Option<SqlShapeGate>,

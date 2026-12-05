@@ -186,7 +186,7 @@ mod served {
                 }
             }
         };
-        let owner = match medulla_server_api::carrier::CarrierAuthority::from_verified(verified) {
+        let owner = match medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified) {
             Ok(authority) => authority.owner_scope().to_string(),
             Err(error) => return Response::err(req.id, error),
         };

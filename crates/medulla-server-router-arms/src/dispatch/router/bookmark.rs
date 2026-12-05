@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use medulla_protocol_types::result_contract::query::BookmarkSemanticSearch;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
 use medulla_server_graph::dispatch::shared::{
     authorized_graph_read, ensure_graph_resident, timed_read, typed_response,

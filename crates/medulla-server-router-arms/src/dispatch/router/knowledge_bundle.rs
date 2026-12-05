@@ -97,7 +97,7 @@ pub async fn serve_bundle_import(
             targets.clone(),
             medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
         );
-        let control = medulla_server_api::knob_config::default_ingest_graph();
+        let control = medulla_server_api_knob_config::knob_config::default_ingest_graph();
         let target = medulla_server_graph::dispatch::graph_client::GraphTarget {
             graph: control,
             req_id: req.id,

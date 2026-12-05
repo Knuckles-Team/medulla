@@ -10,7 +10,7 @@
 //! through the graph gateway. A refusal writes nothing.
 
 use medulla_decision_friction::friction::FrictionOp;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 use medulla_h_decide_base::decide::planned_write::PlannedWrite;
 use medulla_h_decide_base::decide::SharedState;
@@ -49,7 +49,7 @@ mod served {
     use medulla_protocol_types::result_contract::coordination::{
         FrictionReportFile, FrictionReportGet, FrictionReportGroup, FrictionReportMove,
     };
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_types_contract::contract::Digest256;
     use medulla_types_contract::transition_refused::MachineState;
     use serde_json::{json, Map, Value};

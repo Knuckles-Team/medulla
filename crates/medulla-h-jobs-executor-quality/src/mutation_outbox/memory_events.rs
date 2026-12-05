@@ -16,7 +16,7 @@ use medulla_decision_types_decision_fixtures::decision::knob_families::participa
 use medulla_mutation_types::mutation_outbox::{OutboxAcked, OutboxPulled, OutboxTarget};
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_transaction::OutboxClaimBudget;
 
 /// The format identity of a pull answer.

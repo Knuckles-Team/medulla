@@ -69,7 +69,7 @@ pub(super) const SCHEDULER_SERVICE_ACTOR: &str = "service:scheduler";
 fn job_owner(authority: &CarrierAuthority, spec: &SubmitJobSpec) -> (String, String) {
     if authority.agent_id() == SCHEDULER_SERVICE_ACTOR && !spec.actor.is_empty() {
         return (
-            medulla_server_api::carrier::tenant_scope_of(&spec.tenant),
+            medulla_server_api_knob_config::carrier::tenant_scope_of(&spec.tenant),
             spec.actor.clone(),
         );
     }
@@ -444,7 +444,7 @@ pub(super) fn submit_job_profile(
             "INVALID_ARGUMENT: the dataset must be a plain name of 1 to 256 characters",
         )));
     }
-    let max_columns = medulla_server_api::knob_config::knobs().profile_max_columns as usize;
+    let max_columns = medulla_server_api_knob_config::knob_config::knobs().profile_max_columns as usize;
     if columns.len() > max_columns || !columns.iter().all(|column| plain_identifier(column)) {
         return Err(Box::new(Response::err(
             req_id,

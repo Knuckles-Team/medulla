@@ -13,7 +13,7 @@ use medulla_mutation_types::capacity_lease::{
     LeasePriority,
 };
 use medulla_protocol_types::protocol::{Method, Response};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_work_types_orchestration::native_control::{
     CapacityAcquireRequest, CapacityAcquireResult, CapacityCellUpdateRequest, CapacityDemand,
     CapacityLeaseFence, CapacityLeaseMutationRequest, CapacityMutationResult,

@@ -47,7 +47,7 @@ use medulla_index_types::entity_resolution::{
     decide_merge, identity_evidence, ApprovalRefusal, IdentityEvidence, MergeDecision,
 };
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::BoundedVec;
 use tokio::sync::RwLock;
@@ -217,7 +217,7 @@ pub fn identity_premises(request: &DecideRequest) -> Vec<PremiseRef> {
     let CandidateSource::Declared { options } = &request.candidates else {
         return Vec::new();
     };
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let mut out = Vec::new();
     let provenance = || PremiseProvenance::Request {
         field: "candidates.options".to_string(),
@@ -643,7 +643,7 @@ fn review_params(
             evaluation.rejected,
         ));
     }
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let outcomes: Vec<ReviewOutcome> = reviews.iter().map(|(_, outcome)| *outcome).collect();
     let window = usize::try_from(knobs.er_drift_window).map_err(invalid)?;
     let max_ppm = u32::try_from(knobs.er_drift_max_ppm).map_err(invalid)?;
@@ -704,7 +704,7 @@ pub async fn with_candidates(
             ));
         };
         let view = graph_vectors(state, verified.agent_id(), graph).await?;
-        let knobs = medulla_server_api::knob_config::knobs();
+        let knobs = medulla_server_api_knob_config::knob_config::knobs();
         let k = usize::try_from(knobs.er_candidate_k).map_err(invalid)?;
         let max_nodes = usize::try_from(knobs.er_index_max_nodes).map_err(invalid)?;
         check_tenants(options.as_slice(), &view)?;

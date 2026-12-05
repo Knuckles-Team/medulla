@@ -344,7 +344,7 @@ fn tier_verdict(
         medulla_h_decide_base::decide::stat_skill_tier::read_tiers,
         medulla_h_decide_base::decide::stat_skill_tier::teams_of,
     };
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let tiers = read_tiers(ctx.store, ctx.tenant_id)?;
     let always_on = always_on_set(&tiers)
         .into_iter()
@@ -637,7 +637,7 @@ fn canary(
             "the skill has no champion to run a canary against",
         );
     }
-    let knob_traffic = medulla_server_api::knob_config::knobs().canary_traffic_ppm;
+    let knob_traffic = medulla_server_api_knob_config::knob_config::knobs().canary_traffic_ppm;
     let traffic = match check_traffic(
         ask.traffic.unwrap_or(knob_traffic),
         CANARY_TRAFFIC_MIN_PPM,

@@ -17,7 +17,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
 use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// Most revision rows one tenant's relation lists when retiring a superseded
 /// champion.
@@ -79,7 +79,7 @@ fn list_page(
             "PROPOSAL_CURSOR_INVALID: the cursor is not a revision page cursor".to_string()
         })?),
     };
-    let ceiling = medulla_server_api::knob_config::knobs().revision_proposals_page_limit;
+    let ceiling = medulla_server_api_knob_config::knob_config::knobs().revision_proposals_page_limit;
     let limit = request
         .limit
         .map_or(ceiling, |asked| u64::from(asked).clamp(1, ceiling)) as usize;

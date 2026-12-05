@@ -11,7 +11,7 @@ use medulla_protocol_types::protocol::Request;
 use medulla_protocol_types::protocol::Response;
 use medulla_server_api::api::reentry::DispatchApi;
 use medulla_server_api::api::reentry::SeamFuture;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 
 /// Routes lower-crate re-entry calls to the real method router and its consensus callbacks.
@@ -157,7 +157,7 @@ impl DispatchApi for DispatchSeam {
         graph: String,
         request_id: u64,
         committed_at_ms: u64,
-        authority: &'a medulla_server_api::api::persistence::RaftMutationContext,
+        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
         method: Method,
     ) -> SeamFuture<'a, Response> {
         Box::pin(
@@ -178,7 +178,7 @@ impl DispatchApi for DispatchSeam {
         state: &'a Arc<RwLock<ServerState>>,
         request_id: u64,
         committed_at_ms: u64,
-        authority: &'a medulla_server_api::api::persistence::RaftMutationContext,
+        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
         applying_group: medulla_direct_state::direct_state::GroupId,
         phase: medulla_server_api::api::reentry::TransactionParticipantPhase,
         participant: medulla_server_api::api::reentry::ReplicatedParticipantRef<'a>,
@@ -202,7 +202,7 @@ impl DispatchApi for DispatchSeam {
         state: &'a Arc<RwLock<ServerState>>,
         request_id: u64,
         committed_at_ms: u64,
-        authority: &'a medulla_server_api::api::persistence::RaftMutationContext,
+        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
         txn_id: &'a str,
         idempotency_key: Option<&'a str>,
         expected_tenant: Option<&'a str>,
@@ -225,7 +225,7 @@ impl DispatchApi for DispatchSeam {
         &'a self,
         state: &'a Arc<RwLock<ServerState>>,
         committed_at_ms: u64,
-        authority: &'a medulla_server_api::api::persistence::RaftMutationContext,
+        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
         coordinator_id: &'a str,
         commit: bool,
     ) -> SeamFuture<'a, Result<bool, String>> {
@@ -245,7 +245,7 @@ impl DispatchApi for DispatchSeam {
         &'a self,
         state: &'a Arc<RwLock<ServerState>>,
         committed_at_ms: u64,
-        authority: &'a medulla_server_api::api::persistence::RaftMutationContext,
+        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
         coordinator_id: &'a str,
         commit: bool,
     ) -> SeamFuture<'a, Result<bool, String>> {
@@ -266,7 +266,7 @@ impl DispatchApi for DispatchSeam {
         state: &'a Arc<RwLock<ServerState>>,
         request_id: u64,
         committed_at_ms: u64,
-        authority: &'a medulla_server_api::api::persistence::RaftMutationContext,
+        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
         applying_group: medulla_direct_state::direct_state::GroupId,
         coordinator_id: &'a str,
         plan: &'a [u8],
@@ -290,7 +290,7 @@ impl DispatchApi for DispatchSeam {
         &'a self,
         state: &'a Arc<RwLock<ServerState>>,
         committed_at_ms: u64,
-        authority: &'a medulla_server_api::api::persistence::RaftMutationContext,
+        authority: &'a medulla_server_api_knob_config::RaftMutationContext,
         coordinator_id: &'a str,
         receipt: &'a [u8],
     ) -> SeamFuture<'a, Result<medulla_protocol_types::protocol::ResultPayload, String>> {

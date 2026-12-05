@@ -80,7 +80,7 @@ Each row names its proving test. A test marked planned does not exist yet; its r
 | `MEDULLA-OBSERVE-R010.1` | The call `Method::Profile` returns stack samples | `crates/medulla-server-served-tests-observability/src/split_tests/observability.rs::profile_samples_the_spinning_worker` (planned) |
 | `MEDULLA-OBSERVE-R010.2` | Frames are symbolizable offline | `crates/medulla-observe/tests/profile.rs::frames_carry_build_id_and_offset` (planned) |
 | `MEDULLA-OBSERVE-R010.3` | The kind `TaskDump` is one atomic snapshot | `crates/medulla-server-served-tests-observability/src/split_tests/observability.rs::task_dump_is_one_consistent_snapshot` (planned) |
-| `MEDULLA-OBSERVE-R011` | Every observability knob is in the knob registry | `crates/medulla-server-api/src/knob_config.rs::tests::observe_knobs_have_defaults_bounds_and_units` (planned) |
+| `MEDULLA-OBSERVE-R011` | Every observability knob is in the knob registry | `crates/medulla-server-api-knob-config/src/knob_config.rs::tests::observe_knobs_have_defaults_bounds_and_units` (planned) |
 | `MEDULLA-OBSERVE-R012` | Chaos proof names the culprit in bounded time (rollup) | `crates/medulla-server-served-tests-observability/src/split_tests/observability.rs::chaos_stalled_task_and_spinning_loop_are_named` (planned) |
 | `MEDULLA-OBSERVE-R012.1` | Stalled task | `crates/medulla-server-served-tests-observability/src/split_tests/observability.rs::chaos_stalled_task_and_spinning_loop_are_named` (planned) |
 | `MEDULLA-OBSERVE-R012.2` | Spinning loop | `crates/medulla-server-served-tests-observability/src/split_tests/observability.rs::chaos_stalled_task_and_spinning_loop_are_named` (planned) |

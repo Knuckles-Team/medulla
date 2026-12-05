@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use medulla_h_decide::decide::stat_test_support::{Harness, TENANT};
 use medulla_protocol_types::protocol::{Method, Request, Response};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use {
     medulla_decision_policy_types::usage::PriceCatalog,

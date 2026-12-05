@@ -236,11 +236,11 @@ pub fn catalog_query_head_nodes() -> Vec<String> {
 /// (`catalog_query_seed_nodes`) through its own batch.
 pub fn seed_catalog_queries(
     core: &GraphCore,
-    authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+    authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
     graph_name: &str,
 ) -> Result<(), String> {
     let author = authority
-        .map(medulla_server_api::carrier::GraphReadAuthority::verified_principal)
+        .map(medulla_server_api_knob_config::carrier::GraphReadAuthority::verified_principal)
         .unwrap_or_default()
         .to_string();
     let tenant = ReadCaller::from_authority(authority, graph_name)
@@ -382,7 +382,7 @@ pub(crate) fn handle_stored_put(
     ctx: &QueryHandlerCtx<'_>,
     mut query: StoredQuery,
 ) -> Result<StoredQueryReceipt, StoredQueryRefusal> {
-    query.validate(medulla_server_api::knob_config::knobs().stored_query_min_period_s)?;
+    query.validate(medulla_server_api_knob_config::knob_config::knobs().stored_query_min_period_s)?;
     match query.language {
         StoredQueryLanguage::Uql => {
             medulla_uql::parse_statement_at(&query.text, &placeholder_params(&query), ctx.now_secs)

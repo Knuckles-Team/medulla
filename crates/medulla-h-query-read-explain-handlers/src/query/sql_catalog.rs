@@ -203,7 +203,7 @@ struct SqlCatalogWork<'a> {
     tenant_scope: &'a str,
     graph_name: &'a str,
     caller: Option<&'a str>,
-    authority: &'a medulla_server_api::carrier::CarrierAuthority,
+    authority: &'a medulla_server_api_knob_config::carrier::CarrierAuthority,
     persist_dir: &'a std::path::Path,
     store: &'a medulla_table_store::tables::TableStore,
     txn: &'a mut medulla_table_store::tables::TableTxn,

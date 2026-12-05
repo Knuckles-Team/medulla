@@ -100,8 +100,8 @@ fn served_context_facts_returns_cited_facts_within_budget() {
 #[cfg(feature = "security")]
 #[test]
 fn context_facts_respects_visibility() {
-    use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_server_api::carrier::GraphReadAuthority;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::carrier::GraphReadAuthority;
     use std::sync::Arc;
 
     let raw = Arc::new(GraphCore::new());

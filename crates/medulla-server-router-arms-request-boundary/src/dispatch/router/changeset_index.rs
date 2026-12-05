@@ -10,7 +10,7 @@ use std::sync::Arc;
 use medulla_graph_core::graph::GraphCore;
 use medulla_h_ingest::source_changeset::{BlobIo, ChunkStoreBlobs};
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_server_blob::blob::store::ChunkStore;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;

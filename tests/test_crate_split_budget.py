@@ -1368,3 +1368,97 @@ def test_medulla_federation_federation_split_is_within_budget() -> None:
     origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
     assert "medulla-federation-federation" in origin_manifest["dependencies"]
     assert "medulla-federation-federation/federation-sql" in origin_manifest["features"]["federation-sql"]
+
+
+def test_medulla_server_api_knob_config_split_is_within_budget() -> None:
+    """The medulla-server-api split: moved partition in medulla-server-api-knob-config (9457 lines incl. its lib.rs, within the 15,000-line budget); origin keeps 14069 lines, honestly recorded and not asserted. Hard cutover, no re-exports."""
+    new = REPO / "crates" / "medulla-server-api-knob-config"
+    origin = REPO / "crates" / "medulla-server-api"
+    new_lines = _rust_lines("medulla-server-api-knob-config")
+    assert 0 < new_lines <= 15_000, f"medulla-server-api-knob-config holds 9457 lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'name = "medulla-server-api-knob-config"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-server-api" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_server_api::" not in source.read_text(), source
+    assert not (origin / "src" / "authority_context.rs").exists(), "authority_context"
+    assert (new / "src" / "authority_context.rs").exists(), "authority_context"
+    assert not (origin / "src" / "carrier.rs").exists(), "carrier"
+    assert (new / "src" / "carrier.rs").exists(), "carrier"
+    assert not (origin / "src" / "client_session.rs").exists(), "client_session"
+    assert (new / "src" / "client_session.rs").exists(), "client_session"
+    assert not (origin / "src" / "http1.rs").exists(), "http1"
+    assert (new / "src" / "http1.rs").exists(), "http1"
+    assert not (origin / "src" / "identity_view.rs").exists(), "identity_view"
+    assert (new / "src" / "identity_view.rs").exists(), "identity_view"
+    assert not (origin / "src" / "knob_config.rs").exists(), "knob_config"
+    assert (new / "src" / "knob_config.rs").exists(), "knob_config"
+    assert not (origin / "src" / "mutation_batch.rs").exists(), "mutation_batch"
+    assert (new / "src" / "mutation_batch.rs").exists(), "mutation_batch"
+    assert not (origin / "src" / "oidc.rs").exists(), "oidc"
+    assert (new / "src" / "oidc.rs").exists(), "oidc"
+    assert not (origin / "src" / "outbox_operator.rs").exists(), "outbox_operator"
+    assert (new / "src" / "outbox_operator.rs").exists(), "outbox_operator"
+    assert not (origin / "src" / "request_replay.rs").exists(), "request_replay"
+    assert (new / "src" / "request_replay.rs").exists(), "request_replay"
+    assert not (origin / "src" / "routed_write_coalescer.rs").exists(), "routed_write_coalescer"
+    assert (new / "src" / "routed_write_coalescer.rs").exists(), "routed_write_coalescer"
+    assert not (origin / "src" / "server_context.rs").exists(), "server_context"
+    assert (new / "src" / "server_context.rs").exists(), "server_context"
+    assert not (origin / "src" / "service_grant.rs").exists(), "service_grant"
+    assert (new / "src" / "service_grant.rs").exists(), "service_grant"
+    assert (origin / "src" / "batch_compile.rs").exists(), "batch_compile"
+    assert (new / "src" / "batch_compile.rs").exists(), "batch_compile"
+    assert (new / "src" / "lib.rs").exists()
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    new_lib = (new / "src" / "lib.rs").read_text()
+    assert "mod authority_context;" not in origin_lib, "authority_context"
+    assert "mod authority_context;" in new_lib, "authority_context"
+    assert "mod carrier;" not in origin_lib, "carrier"
+    assert "mod carrier;" in new_lib, "carrier"
+    assert "mod client_session;" not in origin_lib, "client_session"
+    assert "mod client_session;" in new_lib, "client_session"
+    assert "mod http1;" not in origin_lib, "http1"
+    assert "mod http1;" in new_lib, "http1"
+    assert "mod identity_view;" not in origin_lib, "identity_view"
+    assert "mod identity_view;" in new_lib, "identity_view"
+    assert "mod knob_config;" not in origin_lib, "knob_config"
+    assert "mod knob_config;" in new_lib, "knob_config"
+    assert "mod mutation_batch;" not in origin_lib, "mutation_batch"
+    assert "mod mutation_batch;" in new_lib, "mutation_batch"
+    assert "mod oidc;" not in origin_lib, "oidc"
+    assert "mod oidc;" in new_lib, "oidc"
+    assert "mod outbox_operator;" not in origin_lib, "outbox_operator"
+    assert "mod outbox_operator;" in new_lib, "outbox_operator"
+    assert "mod request_replay;" not in origin_lib, "request_replay"
+    assert "mod request_replay;" in new_lib, "request_replay"
+    assert "mod routed_write_coalescer;" not in origin_lib, "routed_write_coalescer"
+    assert "mod routed_write_coalescer;" in new_lib, "routed_write_coalescer"
+    assert "mod server_context;" not in origin_lib, "server_context"
+    assert "mod server_context;" in new_lib, "server_context"
+    assert "mod service_grant;" not in origin_lib, "service_grant"
+    assert "mod service_grant;" in new_lib, "service_grant"
+    assert "mod batch_compile;" in origin_lib, "batch_compile"
+    assert "mod batch_compile;" in new_lib, "batch_compile"
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-server-api-knob-config" in origin_manifest["dependencies"]
+    assert "medulla-server-api-knob-config/test-support" in origin_manifest["features"]["test-support"]
+    assert "medulla-server-api-knob-config/request-policy-fixture" in origin_manifest["features"]["request-policy-fixture"]
+    assert "medulla-server-api-knob-config/asr-whisper" in origin_manifest["features"]["asr-whisper"]
+    assert "medulla-server-api-knob-config/blob" in origin_manifest["features"]["blob"]
+    assert "medulla-server-api-knob-config/compute-dist" in origin_manifest["features"]["compute-dist"]
+    assert "medulla-server-api-knob-config/federation" in origin_manifest["features"]["federation"]
+    assert "medulla-server-api-knob-config/jobs" in origin_manifest["features"]["jobs"]
+    assert "medulla-server-api-knob-config/knowledge-batch" in origin_manifest["features"]["knowledge-batch"]
+    assert "medulla-server-api-knob-config/modality-serving" in origin_manifest["features"]["modality-serving"]
+    assert "medulla-server-api-knob-config/oidc" in origin_manifest["features"]["oidc"]
+    assert "medulla-server-api-knob-config/quantum-agent-api" in origin_manifest["features"]["quantum-agent-api"]
+    assert "medulla-server-api-knob-config/raft" in origin_manifest["features"]["raft"]
+    assert "medulla-server-api-knob-config/security" in origin_manifest["features"]["security"]
+    assert "medulla-server-api-knob-config/server" in origin_manifest["features"]["server"]
+    assert "medulla-server-api-knob-config/sparql-http" in origin_manifest["features"]["sparql-http"]
+    assert "medulla-server-api-knob-config/statechart" in origin_manifest["features"]["statechart"]
+    assert "medulla-server-api-knob-config/tsdb" in origin_manifest["features"]["tsdb"]
+    assert "medulla-server-api-knob-config/viz" in origin_manifest["features"]["viz"]
+    assert "medulla-server-api-knob-config/wasm-udf" in origin_manifest["features"]["wasm-udf"]

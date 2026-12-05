@@ -121,7 +121,7 @@ fn spawn_schedule_tick(state: Arc<RwLock<ServerState>>, clock: Arc<dyn Clock>) {
         let mut cache = ScheduleCache::default();
         let mut last_ms = clock.now_ms();
         loop {
-            let poll_s = medulla_server_api::knob_config::knobs().jobs_schedule_poll_s;
+            let poll_s = medulla_server_api_knob_config::knob_config::knobs().jobs_schedule_poll_s;
             tokio::time::sleep(Duration::from_secs(poll_s)).await;
             tick_once(
                 &state,
@@ -170,12 +170,12 @@ async fn tick_pass(
             .collect()
     };
     let store = outbox_job_store(state).await?;
-    let lookback_ms = medulla_server_api::knob_config::knobs()
+    let lookback_ms = medulla_server_api_knob_config::knob_config::knobs()
         .jobs_schedule_missed_lookback_s
         .saturating_mul(1_000);
     for (graph, core) in graphs {
         purge_due_dashboards(state, &graph, &core, host, now_ms, poll_s).await?;
-        if graph == medulla_server_api::knob_config::default_ingest_graph() {
+        if graph == medulla_server_api_knob_config::knob_config::default_ingest_graph() {
             recover_drains(state, &graph, &core, &store, host, now_ms, poll_s).await?;
             // MEDULLA-DECISION-ENGINE-R073.6: a claim event whose publish was interrupted after
             // the claim store committed is published now. The publisher leases each row under one
@@ -484,7 +484,7 @@ async fn relint_stored_queries(
         medulla_catalog_source_types::stewardship::deprecated_assets,
         medulla_catalog_source_types::stewardship::TRUST_FLAG_LABEL,
     };
-    let period_ms = medulla_server_api::knob_config::knobs()
+    let period_ms = medulla_server_api_knob_config::knob_config::knobs()
         .stored_query_relint_period_s
         .saturating_mul(1_000);
     if let Some(last) = cache.relinted_at.get(graph) {
@@ -634,7 +634,7 @@ async fn service_context(
     };
     #[cfg(feature = "security")]
     if !anonymous {
-        medulla_server_api::service_grant::ServiceGraphGrant {
+        medulla_server_api_knob_config::service_grant::ServiceGraphGrant {
             actor: "service:scheduler",
             role_prefix: SERVICE,
             unbootstrapped: "SCHEDULER_POLICY_UNBOOTSTRAPPED",

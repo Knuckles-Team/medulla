@@ -23,7 +23,7 @@ fn monotonic_ms() -> u64 {
 
 /// Whether foreground load asks downtime work to yield now.
 fn foreground_preempts() -> bool {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let reading = FOREGROUND_ACTIVITY.reading(unix_ms().max(0) as u64);
     preempt_requested(reading.peak_rps, knobs.downtime_idle_max_rps)
 }
@@ -58,7 +58,7 @@ pub(super) async fn downtime_worker_loop(
                 let job_id = claim.job.job_id.clone();
                 let lease = claim.lease.clone();
                 let step_deadline_ms =
-                    medulla_server_api::knob_config::knobs().downtime_preempt_deadline_ms / 2;
+                    medulla_server_api_knob_config::knob_config::knobs().downtime_preempt_deadline_ms / 2;
                 if run_downtime_claim(
                     &store,
                     claim,

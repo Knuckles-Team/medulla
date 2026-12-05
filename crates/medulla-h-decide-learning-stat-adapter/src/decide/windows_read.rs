@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use medulla_decision_policy_types::decision::run_adjustment::WidthKnobs;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_work_types::run_observation::RunObservationWindow;
 
 use {medulla_h_decide_base::decide::topology_read, medulla_h_decide_base::decide::SharedState};

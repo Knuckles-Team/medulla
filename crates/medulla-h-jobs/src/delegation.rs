@@ -35,7 +35,7 @@ use medulla_work_types::{
 #[cfg(feature = "redb")]
 use serde_json::json;
 
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 #[cfg(feature = "redb")]
 use medulla_server_api::api::persistence::PersistenceBackend;

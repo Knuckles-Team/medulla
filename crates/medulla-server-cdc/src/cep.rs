@@ -83,7 +83,7 @@ use medulla_query_types::wire::CepMatcherSpec;
 use medulla_query_types::wire::CepNodeSpec;
 use medulla_query_types::wire::CepPatternSpec;
 use medulla_query_types::wire::CepWindowSpec;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
 
 /// Bounded capacity of the CDC → CEP event bus. A CEP engine that falls this far behind
@@ -708,7 +708,7 @@ mod tests {
     async fn try_handle_pins_admin_gate_refusals_and_lifecycle() {
         let authority = |scopes: &[&str]| {
             CarrierAuthority::from_verified(
-                &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+                &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
                     "cep-admin",
                     "tenant-cep",
                     scopes,

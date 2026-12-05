@@ -60,7 +60,7 @@ pub struct MutationCtx<'a> {
     /// `None` ⇒ [`commit_coalescable_mutation`] falls back to the ordinary
     /// [`commit_mutation`] single-call path, unchanged.
     pub write_coalescer:
-        Option<&'a Arc<medulla_server_api::routed_write_coalescer::RoutedWriteCoalescerRegistry>>,
+        Option<&'a Arc<medulla_server_api_knob_config::routed_write_coalescer::RoutedWriteCoalescerRegistry>>,
     /// Who writes this mutation: `HarnessEdit` commits under
     /// [`StatusWriter::EditMachine`](medulla_types::edit_machine::StatusWriter), every other
     /// route under `Caller` (MEDULLA-DECISION-ENGINE-R173.8).

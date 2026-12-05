@@ -10,7 +10,7 @@ use medulla_decision_stats::decision::usage_guidance::{
     order_steps, OrderError, PlanStep, UsageKnobs,
 };
 use medulla_decision_types::decision::record::AssemblyStep;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::BoundedVec;
 
 use {

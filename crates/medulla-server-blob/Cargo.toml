@@ -54,6 +54,7 @@ medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-federation-federation = { path = "../medulla-federation-federation" }
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 [features]
 alignment = ["blob", "dep:medulla-modality", "dep:medulla-alignment", "medulla-server-api/alignment"]
 blob = ["redb", "medulla-server-api/blob", "medulla-protocol-types/blob", "medulla-types/blob"]

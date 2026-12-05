@@ -54,7 +54,7 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 const TXN_INTENT_DIR: &str = "txn-intent";
 const INTENT_SCHEMA_VERSION: u16 = 1;
@@ -402,7 +402,7 @@ mod tests {
 
     fn authority() -> CarrierAuthority {
         CarrierAuthority::from_verified(
-            &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+            &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
                 "intent-test-agent",
                 "intent-test-tenant",
             ),

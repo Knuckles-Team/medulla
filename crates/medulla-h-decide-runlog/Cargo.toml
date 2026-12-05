@@ -63,6 +63,7 @@ medulla-h-decide-runlog-policy-activation = { path = "../medulla-h-decide-runlog
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 [features]
 ann = ["medulla-graph-core/ann", "medulla-h-decide-base/ann"]
 blob = ["redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-types/blob", "server", "medulla-h-decide-base/blob"]

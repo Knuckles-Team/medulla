@@ -229,7 +229,7 @@ fn validated_idempotency_key(key: Option<&str>) -> Result<Option<&str>, String> 
 /// The retention window of an idempotency key (`sparql_update.idempotency_retention_ms`).
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
 fn idempotency_retention_ms() -> u64 {
-    medulla_server_api::knob_config::knobs().sparql_update_idempotency_retention_ms
+    medulla_server_api_knob_config::knob_config::knobs().sparql_update_idempotency_retention_ms
 }
 
 #[cfg(all(feature = "sparql-http", feature = "redb", feature = "security"))]
@@ -1285,7 +1285,7 @@ pub async fn coordinated_dataset_add_triples(
     // write creates has none yet, so it is guarded against an empty one).
     {
         let current = timed_read(state).await;
-        let authority = match medulla_server_api::carrier::GraphReadAuthority::from_verified(
+        let authority = match medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(
             verified_context,
             &current.isolation,
         ) {

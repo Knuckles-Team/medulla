@@ -318,7 +318,7 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
 
     // MEDULLA-CONTRACT-R058: every knob is read and bounds-checked once, before
     // any listener binds; a refusal exits non-zero.
-    match medulla_server_api::knob_config::load_knobs(&args.knob, |name| std::env::var(name).ok()) {
+    match medulla_server_api_knob_config::knob_config::load_knobs(&args.knob, |name| std::env::var(name).ok()) {
         Ok(knobs) => {
             #[cfg(feature = "federation")]
             medulla_federation_federation::sqlite_foreign::set_busy_timeout_ms(
@@ -332,18 +332,18 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
                 max_bytes: knobs.kvcache_answer_max_bytes,
                 min_worth: knobs.kvcache_min_worth,
             });
-            medulla_server_api::knob_config::install(knobs)
+            medulla_server_api_knob_config::knob_config::install(knobs)
         }
         Err(refusal) => {
             eprintln!("error: {refusal}");
             std::process::exit(2);
         }
     }
-    for key in medulla_server_api::knob_config::ROOT_LIST_KEYS {
-        match medulla_server_api::knob_config::load_allowed_roots(key, &args.knob, |name| {
+    for key in medulla_server_api_knob_config::knob_config::ROOT_LIST_KEYS {
+        match medulla_server_api_knob_config::knob_config::load_allowed_roots(key, &args.knob, |name| {
             std::env::var(name).ok()
         }) {
-            Ok(roots) => medulla_server_api::knob_config::install_allowed_roots(key, roots),
+            Ok(roots) => medulla_server_api_knob_config::knob_config::install_allowed_roots(key, roots),
             Err(refusal) => {
                 eprintln!("error: {refusal}");
                 std::process::exit(2);
@@ -351,11 +351,11 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     // MEDULLA-ORCH-VOCAB-R820.3: the text of the usage limit; an unset one stays unset.
-    for key in medulla_server_api::knob_config::USAGE_TEXT_KEYS {
-        match medulla_server_api::knob_config::load_usage_text(key, &args.knob, |name| {
+    for key in medulla_server_api_knob_config::knob_config::USAGE_TEXT_KEYS {
+        match medulla_server_api_knob_config::knob_config::load_usage_text(key, &args.knob, |name| {
             std::env::var(name).ok()
         }) {
-            Ok(Some(value)) => medulla_server_api::knob_config::install_usage_text(key, value),
+            Ok(Some(value)) => medulla_server_api_knob_config::knob_config::install_usage_text(key, value),
             Ok(None) => {}
             Err(refusal) => {
                 eprintln!("error: {refusal}");
@@ -364,10 +364,10 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     // MEDULLA-INGEST-WORKER-R605.2: the graph an ingest uses when no routing record names one.
-    match medulla_server_api::knob_config::load_default_ingest_graph(&args.knob, |name| {
+    match medulla_server_api_knob_config::knob_config::load_default_ingest_graph(&args.knob, |name| {
         std::env::var(name).ok()
     }) {
-        Ok(graph) => medulla_server_api::knob_config::install_default_ingest_graph(graph),
+        Ok(graph) => medulla_server_api_knob_config::knob_config::install_default_ingest_graph(graph),
         Err(refusal) => {
             eprintln!("error: {refusal}");
             std::process::exit(2);
@@ -381,8 +381,8 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
         // MEDULLA-UNIFIED-DATA-PLANE-R017.2.2: ClickHouse tables are read over HTTP by the engine reader.
         medulla_plan::clickhouse_connection::register();
         medulla_plan::warehouse_reader::set_duckdb_allowed_roots(
-            medulla_server_api::knob_config::allowed_roots(
-                medulla_server_api::knob_config::FOREIGN_DUCKDB_ALLOWED_ROOTS,
+            medulla_server_api_knob_config::knob_config::allowed_roots(
+                medulla_server_api_knob_config::knob_config::FOREIGN_DUCKDB_ALLOWED_ROOTS,
             )
             .to_vec(),
         );
@@ -464,7 +464,7 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
     let persistence_shutdown = stores.persistence.clone();
     // MEDULLA-SDLC-R023: the process state is built once, here, from the
     // environment, and handed to every listener through the server state.
-    let server_context = Arc::new(medulla_server_api::server_context::ServerContext::build(
+    let server_context = Arc::new(medulla_server_api_knob_config::server_context::ServerContext::build(
         args.persist_dir.as_deref(),
         &|name| std::env::var(name).ok(),
     ));
@@ -2003,7 +2003,7 @@ fn spawn_lifecycle_sweeps(state: &Arc<tokio::sync::RwLock<ServerState>>, txn_ttl
     {
         let poll_state = state.clone();
         spawn_periodic_sweep_ms(
-            medulla_server_api::knob_config::knobs().foreign_sqlite_poll_interval_ms,
+            medulla_server_api_knob_config::knob_config::knobs().foreign_sqlite_poll_interval_ms,
             "attached_sqlite_poll",
             move || server_startup::attached_poll_tick(poll_state.clone()),
         );
@@ -2072,7 +2072,7 @@ fn spawn_lifecycle_sweeps(state: &Arc<tokio::sync::RwLock<ServerState>>, txn_ttl
     {
         let capacity_state = state.clone();
         spawn_periodic_sweep(
-            medulla_server_api::knob_config::knobs().capacity_sweep_secs,
+            medulla_server_api_knob_config::knob_config::knobs().capacity_sweep_secs,
             "capacity_sweep",
             move || server_startup::capacity_sweep_tick(capacity_state.clone()),
         );
@@ -2085,7 +2085,7 @@ fn spawn_lifecycle_sweeps(state: &Arc<tokio::sync::RwLock<ServerState>>, txn_ttl
     {
         let downtime_state = state.clone();
         spawn_periodic_sweep(
-            medulla_server_api::knob_config::knobs().downtime_tick_secs,
+            medulla_server_api_knob_config::knob_config::knobs().downtime_tick_secs,
             "downtime_scheduler",
             move || server_startup::downtime_tick(downtime_state.clone()),
         );

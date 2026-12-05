@@ -1182,7 +1182,7 @@ impl MultiRaft {
             graph_name: placement::PLACEMENT_GRAPH.to_string(),
             graph_type: medulla_protocol_types::protocol::GraphType::Commons,
             committed_at_ms: 0,
-            mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                 "raft-placement",
                 placement::PLACEMENT_GRAPH,
                 coordinator_id,
@@ -1310,7 +1310,7 @@ impl MultiRaft {
             graph_name: placement::PLACEMENT_GRAPH.to_string(),
             graph_type: medulla_protocol_types::protocol::GraphType::Commons,
             committed_at_ms: 0,
-            mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                 "raft-node-info",
                 placement::PLACEMENT_GRAPH,
                 &format!("node-{node_id}"),

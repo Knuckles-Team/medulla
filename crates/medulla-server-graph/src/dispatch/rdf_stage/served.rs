@@ -7,7 +7,7 @@ use std::sync::Arc;
 use medulla_isolation::isolation::AccessLevel;
 use medulla_protocol_types::protocol::{Response, ResultPayload};
 use medulla_protocol_types::result_contract::transactions::SparqlUpdateReport;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::access::check_graph_access;
 use medulla_server_mutation::mutation_batch::{
@@ -368,7 +368,7 @@ async fn commit_sealed(
         )
     };
     let max_triples =
-        usize::try_from(medulla_server_api::knob_config::knobs().rdf_commit_max_triples)
+        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().rdf_commit_max_triples)
             .unwrap_or(usize::MAX);
     if sealed.triples as usize > max_triples {
         return Err(format!(
@@ -377,7 +377,7 @@ async fn commit_sealed(
     }
     let rows = {
         let (base, batches, graph) = (base.clone(), sealed.batches.clone(), graph.to_string());
-        let max_bytes = medulla_server_api::knob_config::knobs().graph_staged_commit_max_bytes;
+        let max_bytes = medulla_server_api_knob_config::knob_config::knobs().graph_staged_commit_max_bytes;
         tokio::task::spawn_blocking(move || build_rows(&base, &batches, &graph, replace, max_bytes))
             .await
             .map_err(|error| error.to_string())??
@@ -407,7 +407,7 @@ async fn commit_sealed(
         segments: &rows,
         replace,
         clustered,
-        max_total_bytes: medulla_server_api::knob_config::knobs().graph_staged_commit_max_bytes,
+        max_total_bytes: medulla_server_api_knob_config::knob_config::knobs().graph_staged_commit_max_bytes,
     })
     .await?;
     Ok(payload)

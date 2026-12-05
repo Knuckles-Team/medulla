@@ -47,7 +47,7 @@ pub struct Retention {
     #[cfg(feature = "blob")]
     pub(super) blob: Option<std::sync::Arc<medulla_server_blob::blob::BlobCursors>>,
     #[cfg(feature = "blob")]
-    pub(super) authority: Option<medulla_server_api::carrier::CarrierAuthority>,
+    pub(super) authority: Option<medulla_server_api_knob_config::carrier::CarrierAuthority>,
 }
 
 impl Retention {
@@ -64,7 +64,7 @@ impl Retention {
     /// The served blob store and the caller's carrier authority.
     pub fn of(
         state: &medulla_server_api::state::ServerState,
-        verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+        verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     ) -> Self {
         #[cfg(not(feature = "blob"))]
         let _ = (state, verified);
@@ -72,7 +72,7 @@ impl Retention {
             #[cfg(feature = "blob")]
             blob: state.blob_cursors().cloned(),
             #[cfg(feature = "blob")]
-            authority: medulla_server_api::carrier::CarrierAuthority::from_verified(verified).ok(),
+            authority: medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified).ok(),
         }
     }
 }

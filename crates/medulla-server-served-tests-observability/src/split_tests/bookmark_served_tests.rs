@@ -11,7 +11,7 @@ use std::sync::Arc;
 use medulla_exec::exec::HashEmbedder;
 use medulla_index_types::semantic_index::SemanticSourceSelector;
 use medulla_protocol_types::protocol::{Method, Response};
-use medulla_server_api::knob_config;
+use medulla_server_api_knob_config::knob_config;
 use medulla_server_api::state::TextEmbedderOverride;
 use medulla_server_ops::api::query_txn::query_support::{HASH_ENCODER_ID, TEXT_ENCODER_REVISION};
 use medulla_types_contract::bookmark_query::{

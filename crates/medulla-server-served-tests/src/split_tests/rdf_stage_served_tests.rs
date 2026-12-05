@@ -10,7 +10,7 @@ use std::sync::Arc;
 use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_protocol_types::protocol::{GraphType, Method, Request, Response};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;
 

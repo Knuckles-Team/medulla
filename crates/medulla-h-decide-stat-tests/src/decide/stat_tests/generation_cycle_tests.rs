@@ -191,7 +191,7 @@ fn request(items: Vec<GenerationEvalItem>, max_batches: Option<u32>) -> Generati
 /// the `decision_pointers` view reads.
 #[cfg(test)]
 fn served_scope() -> String {
-    medulla_server_api::carrier::tenant_scope_of(TENANT)
+    medulla_server_api_knob_config::carrier::tenant_scope_of(TENANT)
 }
 
 #[cfg(test)]

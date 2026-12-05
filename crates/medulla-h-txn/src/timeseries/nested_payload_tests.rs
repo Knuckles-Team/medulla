@@ -24,19 +24,19 @@ fn point_decoder_rejects_bombs_ragged_rows_and_non_finite_values() {
 #[test]
 fn same_series_name_isolated_by_actor_and_tenant() {
     let alice = CarrierAuthority::from_verified(
-        &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "alice", "tenant-a",
         ),
     )
     .unwrap();
     let bob = CarrierAuthority::from_verified(
-        &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "bob", "tenant-a",
         ),
     )
     .unwrap();
     let cross_tenant = CarrierAuthority::from_verified(
-        &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "alice", "tenant-b",
         ),
     )
@@ -77,19 +77,19 @@ fn cross_actor_and_cross_tenant_reads_see_no_points_through_the_real_store() {
     .expect("open test store");
 
     let alice = CarrierAuthority::from_verified(
-        &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "alice", "tenant-a",
         ),
     )
     .unwrap();
     let bob = CarrierAuthority::from_verified(
-        &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "bob", "tenant-a",
         ),
     )
     .unwrap();
     let cross_tenant_alice = CarrierAuthority::from_verified(
-        &medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
+        &medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_in_tenant(
             "alice", "tenant-b",
         ),
     )

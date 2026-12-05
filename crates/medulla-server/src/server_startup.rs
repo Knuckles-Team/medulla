@@ -339,7 +339,7 @@ pub fn detect_capacity_and_log_startup(
 /// Flush any bounded writer work that had not yet crossed its acknowledgement
 /// barrier once the accept loop has exited.
 pub fn flush_durable_state(
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
     persistence: Persistence,
 ) {
     info!("Accept loop stopped — flushing durable state");
@@ -496,7 +496,7 @@ pub fn open_persistence(
     info!("Persistence: authoritative redb (queue {})", queue);
     #[cfg_attr(not(feature = "object-store"), allow(unused_mut))]
     let cache_bytes =
-        usize::try_from(medulla_server_api::knob_config::knobs().store_redb_cache_bytes)
+        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().store_redb_cache_bytes)
             .unwrap_or(usize::MAX);
     let store_options = medulla_storage::StoreOpenOptions::default()
         .with_cache_bytes(cache_bytes)
@@ -798,7 +798,7 @@ pub fn compose_server_state(
 /// before any row is exposed.
 #[cfg(feature = "security")]
 pub fn open_isolation_layer(
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
     auth_secret: &str,
     persist_dir: Option<&str>,
     anonymous: bool,
@@ -981,7 +981,7 @@ fn spawn_archiver(state: SharedState) {
         Ok(Some(archive)) => archive,
         Err(error) => exit_with(format_args!("invalid archive backend: {error}"), 1),
     };
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let policy = medulla_storage::ArchivePolicy {
         segment_bytes: knobs.archive_segment_bytes,
         retain_s: knobs.archive_retain_s,

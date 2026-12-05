@@ -80,7 +80,7 @@ impl medulla_server_ops::api::query_txn::QueryApi for QuerySeam {
         &self,
         state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
         graph_name: &str,
-        read_authority: &medulla_server_api::carrier::GraphReadAuthority,
+        read_authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
         caller: &str,
         core: &Arc<medulla_graph_core::graph::GraphCore>,
         text: &str,
@@ -141,7 +141,7 @@ impl medulla_server_ops::api::query_txn::QueryApi for QuerySeam {
         plan: &medulla_server_mutation::mutation::MutationPlan,
         method: &medulla_protocol_types::protocol::Method,
         graph_name: &str,
-        read_authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+        read_authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
         #[cfg(all(feature = "query", feature = "tsdb"))] tsdb_store: Option<
             &Arc<medulla_tsdb::store::SeriesStore>,
         >,

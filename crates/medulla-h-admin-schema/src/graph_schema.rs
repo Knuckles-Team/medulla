@@ -75,7 +75,7 @@ pub struct PackProjectionDocuments {
 pub async fn commit_pack_projection(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     connector: &medulla_types_contract::contract::ResourceId,
     record_id: &str,
     documents: PackProjectionDocuments,
@@ -138,7 +138,7 @@ pub async fn commit_pack_projection(
 pub async fn resident_internal_graph(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     graph_name: &str,
     idempotency_key: &str,
 ) -> Result<Arc<GraphCore>, String> {
@@ -187,7 +187,7 @@ pub async fn resident_internal_graph(
 pub async fn commit_internal_graph_write<F>(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     graph_name: &str,
     idempotency_key: &str,
     source: &medulla_types_contract::contract::ResourceId,
@@ -198,7 +198,7 @@ where
         &GraphCore,
     ) -> Result<medulla_catalog_types::graph_schema::GraphSchemaCommitted, String>,
 {
-    let authority = medulla_server_api::carrier::CarrierAuthority::from_verified(verified)?;
+    let authority = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
     let (entry, isolation, persistence, materialization_manifest, write_coalescer) = {
         let state = state.read().await;
         let entry = state

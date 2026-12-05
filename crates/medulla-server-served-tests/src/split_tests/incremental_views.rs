@@ -444,7 +444,7 @@ async fn served_and_recomputed(
 #[tokio::test(flavor = "multi_thread")]
 async fn state_budget_spills_then_demotes_and_answers_stay_correct() {
     use medulla_core::view_status::{snapshot, ViewMode};
-    use medulla_server_api::knob_config;
+    use medulla_server_api_knob_config::knob_config;
     use medulla_server_cdc::matview::{manager, Mode};
 
     // The knobs are read once per process, so they are installed before the first
@@ -792,7 +792,7 @@ async fn view_delta_feed_matches_result_difference() {
 #[cfg(all(feature = "matview", feature = "redb"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn corrupted_state_is_caught_and_demoted() {
-    use medulla_server_api::knob_config;
+    use medulla_server_api_knob_config::knob_config;
     use medulla_server_cdc::matview::{manager, Mode};
 
     // The knobs are read once per process, so they are installed before the first manager

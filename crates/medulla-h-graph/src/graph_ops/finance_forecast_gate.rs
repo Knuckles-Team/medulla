@@ -16,7 +16,7 @@ use medulla_finance_quant::sizing::SizingError;
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::{Method, Response};
 use medulla_result_types::compute_result::market::FinanceMarketOp;
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_types::finance_forecast::is_forecast_sample_class;
 
 /// Whether `revision` names a visible stored node of the forecast sample class.

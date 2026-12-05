@@ -22,7 +22,7 @@ use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Response;
 use medulla_protocol_types::protocol::ResultPayload;
 use medulla_protocol_types::result_contract::storage as results;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
 use medulla_server_blob::blob::media;
 use medulla_server_blob::blob::store;
@@ -507,7 +507,7 @@ async fn handle_media_put(
     media_type: &str,
     data: Vec<u8>,
 ) -> Result<Response, Method> {
-    let max_bytes = medulla_server_api::knob_config::knobs().media_max_bytes;
+    let max_bytes = medulla_server_api_knob_config::knob_config::knobs().media_max_bytes;
     if let Err(error) = media::validate_put(media_type, &data, max_bytes) {
         return Ok(Response::err(req_id, error));
     }

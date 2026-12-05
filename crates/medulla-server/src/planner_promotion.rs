@@ -35,7 +35,7 @@ use medulla_exec::learned_cost::{CostHeadRevision, PlanRecordStore, ShadowCompar
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_protocol_types::protocol::{Method, Request, Response, ResultPayload};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::{BoundedVec, Digest256, Nonce, OpaqueId};
 use serde::Serialize;
@@ -260,7 +260,7 @@ static CALLS: AtomicU64 = AtomicU64::new(0);
 /// The engine's own service context for one call; its key names the call.
 fn service_context(
     anonymous: bool,
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
     key: String,
 ) -> Result<VerifiedRequestContext, String> {
     if anonymous {
@@ -282,7 +282,7 @@ fn service_context(
 struct Engine<'a> {
     state: &'a Arc<RwLock<ServerState>>,
     anonymous: bool,
-    server: Arc<medulla_server_api::server_context::ServerContext>,
+    server: Arc<medulla_server_api_knob_config::server_context::ServerContext>,
     tenant: String,
 }
 

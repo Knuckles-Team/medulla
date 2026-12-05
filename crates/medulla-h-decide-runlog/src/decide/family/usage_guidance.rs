@@ -201,7 +201,7 @@ pub(crate) fn usage_guidance_outcome(
         })
         .collect();
     let knobs = UsageKnobs {
-        min_trials: medulla_server_api::knob_config::knobs().usage_min_trials,
+        min_trials: medulla_server_api_knob_config::knob_config::knobs().usage_min_trials,
     };
     let order = order_steps(&plan, &read.rates, &knobs).map_err(|error| match error {
         OrderError::Cyclic(ids) => coded(

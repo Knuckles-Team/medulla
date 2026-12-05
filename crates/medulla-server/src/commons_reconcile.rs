@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 
 use medulla_isolation::isolation::share::{COMMONS_COPY_KEY, SCOPE_COMMONS, SHARED_SCOPE_KEY};
 use medulla_protocol_types::protocol::{Method, Request, ResultPayload};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;
 
@@ -69,7 +69,7 @@ fn remember(next: Option<String>) {
 /// The service context one call runs under; its key names the call.
 pub(crate) fn service_context(
     anonymous: bool,
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
     actor: &str,
     key: String,
 ) -> Result<VerifiedRequestContext, String> {
@@ -91,7 +91,7 @@ type Properties = serde_json::Map<String, serde_json::Value>;
 async fn call(
     state: &Arc<RwLock<ServerState>>,
     anonymous: bool,
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
     graph: &str,
     now_ms: u64,
     method: Method,
@@ -125,7 +125,7 @@ async fn call(
 async fn source_properties(
     state: &Arc<RwLock<ServerState>>,
     anonymous: bool,
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
     graph: &str,
     node_id: &str,
     now_ms: u64,

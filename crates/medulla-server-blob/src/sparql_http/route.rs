@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use medulla_server_api::http1::HttpMessage;
+use medulla_server_api_knob_config::http1::HttpMessage;
 use medulla_server_api::state::ServerState;
 
 use super::{parse_form, run_query, signed_request, DEFAULT_GRAPH_ENV};

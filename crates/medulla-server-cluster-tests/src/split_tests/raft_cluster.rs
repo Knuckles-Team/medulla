@@ -266,7 +266,7 @@ async fn three_node_cluster_replicates_and_survives_leader_failover() {
             graph_name: graph.to_string(),
             graph_type: GraphType::Commons,
             committed_at_ms: 0,
-            mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                 "raft-test",
                 graph,
                 &format!("cluster-write-{k}"),
@@ -325,7 +325,7 @@ async fn three_node_cluster_replicates_and_survives_leader_failover() {
         graph_name: graph.to_string(),
         graph_type: GraphType::Commons,
         committed_at_ms: 0,
-        mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+        mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
             "raft-test",
             graph,
             "after-failover",
@@ -1397,7 +1397,7 @@ fn make_log_entry(index: u64, term: u64, node_id: &str) -> EntryOf<medulla_raft:
             graph_name: "__commons__".to_string(),
             graph_type: GraphType::Commons,
             committed_at_ms: 0,
-            mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                 "raft-log-test",
                 "__commons__",
                 &format!("{term}:{index}:{node_id}"),
@@ -1687,7 +1687,7 @@ async fn two_groups_one_node_commit_independently() {
             graph_name: graph.to_string(),
             graph_type: GraphType::Global,
             committed_at_ms: 0,
-            mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                 "raft-group-test",
                 graph,
                 "first-write",
@@ -2423,7 +2423,7 @@ async fn multi_node_group_join_then_leader_rebalance() {
             graph_name: "graph7".to_string(),
             graph_type: GraphType::Global,
             committed_at_ms: 0,
-            mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+            mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                 "raft-membership-test",
                 "graph7",
                 "joined-write",
@@ -3002,7 +3002,7 @@ mod dist_compute {
     use medulla_protocol_types::protocol::{DistAlgo, GraphType};
     use medulla_raft_xshard::pregel;
     use medulla_result_types::compute_result::distributed::DistResult;
-    use medulla_server_api::carrier::GraphReadAuthority;
+    use medulla_server_api_knob_config::carrier::GraphReadAuthority;
     use {
         medulla_identity_core_types::acl::AgentIdentity,
         medulla_identity_core_types::acl::AgentRole,
@@ -3092,7 +3092,7 @@ mod dist_compute {
 
     async fn read_authority(state: &Arc<RwLock<ServerState>>) -> GraphReadAuthority {
         let context =
-            medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test(
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test(
                 "pregel-test-authority",
             );
         let state = state.read().await;
@@ -3395,7 +3395,7 @@ fn scale_add_node_req(graph: &str, node_id: &str, seq: u64) -> RaftRequest {
         graph_name: graph.to_string(),
         graph_type: GraphType::Global,
         committed_at_ms: 0,
-        mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+        mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
             "w12-scale",
             graph,
             node_id,

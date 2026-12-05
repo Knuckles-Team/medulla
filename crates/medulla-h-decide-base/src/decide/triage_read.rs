@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_decision_outcome_types::decision::defect_triage::{OpenDefect, SuspectInput};
 use medulla_graph_core::graph::GraphCore;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_source_types::lifecycle::{defect_from_node, Defect, DefectStatus, DEFECT_TYPE};
 use medulla_source_types::source_changeset::COMMIT_TYPE;
 use medulla_source_types::stack_frame::{SymbolIndex, SymbolRef, SYMBOL_TYPE};

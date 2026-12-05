@@ -4113,8 +4113,8 @@ fn introspection_statements() -> Vec<&'static str> {
 /// `intro-reader`. Returns the listener address and the grantee's client
 /// (MEDULLA-ENGINE-PARITY-R008.2, R008.3).
 async fn introspection_reader() -> (String, tokio_postgres::Client) {
-    use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_server_api::carrier::CarrierAuthority;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::carrier::CarrierAuthority;
     use medulla_server_auth::sql_catalog_acl::SqlPrivilege;
 
     let state = login_state(&["intro-owner", "intro-reader"]);
@@ -4242,8 +4242,8 @@ async fn introspection_fixture_total_latency() {
 // spec: MEDULLA-ENGINE-PARITY-R009.4
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn graph_table_read_by_a_non_owner_follows_the_graph_grant() {
-    use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_server_api::carrier::CarrierAuthority;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::carrier::CarrierAuthority;
     use medulla_server_auth::sql_catalog_acl::SqlPrivilege;
 
     let persist_dir = sql_test_persist_dir();

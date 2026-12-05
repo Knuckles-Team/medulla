@@ -131,7 +131,7 @@ pub async fn run_tick(
 /// matview maintenance (MEDULLA-INCREMENTAL-VIEWS-R008.3). Must run inside a tokio runtime.
 pub fn spawn_shadow_checks(state: Arc<RwLock<ServerState>>) -> tokio::task::JoinHandle<()> {
     let period = Duration::from_millis(
-        medulla_server_api::knob_config::knobs()
+        medulla_server_api_knob_config::knob_config::knobs()
             .view_shadow_tick_ms
             .max(1),
     );
@@ -316,7 +316,7 @@ mod tests {
         assert!(run_tick(&state, CHECK_DEADLINE).await.is_empty());
 
         // The tick period is the `view.shadow_tick_ms` knob.
-        let knob = medulla_server_api::knob_config::KNOB_TABLE
+        let knob = medulla_server_api_knob_config::knob_config::KNOB_TABLE
             .iter()
             .find(|spec| spec.name == "view.shadow_tick_ms")
             .expect("the tick period is a registry knob");

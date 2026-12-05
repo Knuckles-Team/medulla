@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use medulla_h_ingest::source_ingestion::{prepare, source_node_id, PrepareContext};
 use medulla_protocol_types::protocol::{GraphType, Method};
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_source_types_machine::source_ingestion::SourceIngestionRequest;
 use tokio::sync::RwLock;

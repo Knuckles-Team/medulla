@@ -54,6 +54,7 @@ medulla-storage = { path = "../medulla-storage", optional = true }
 medulla-plan = { path = "../medulla-plan", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 [features]
 amqp-wire = ["server", "medulla-server-api/amqp-wire"]
 blob = ["server", "redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-server-blob/blob", "medulla-types/blob"]

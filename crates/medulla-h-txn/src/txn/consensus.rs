@@ -435,7 +435,7 @@ pub async fn apply_consensus_participant_prepare(
     applying_group: medulla_direct_state::direct_state::GroupId,
     applying_epoch: u64,
     applying_fence: Option<u64>,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     participant: ConsensusParticipantRef<'_>,
 ) -> Result<bool, String> {
     let ConsensusParticipantRef {
@@ -566,7 +566,7 @@ pub async fn apply_consensus_participant_commit(
     state: &Arc<RwLock<ServerState>>,
     request_id: u64,
     applying_group: medulla_direct_state::direct_state::GroupId,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     participant: ConsensusParticipantRef<'_>,
 ) -> Result<bool, String> {
     let ConsensusParticipantRef {
@@ -656,7 +656,7 @@ pub async fn apply_consensus_participant_commit(
 #[cfg(feature = "raft")]
 pub async fn apply_consensus_participant_abort(
     state: &Arc<RwLock<ServerState>>,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     coordinator_id: &str,
     participant_id: u64,
 ) -> Result<bool, String> {
@@ -698,7 +698,7 @@ fn authorize_participant_abort(
     redb: &medulla_persistence::redb_backend::RedbBackend,
     coordinator_id: &str,
     participant_id: u64,
-    authority: &medulla_server_api::api::persistence::RaftMutationContext,
+    authority: &medulla_server_api_knob_config::RaftMutationContext,
     plan: Option<&[u8]>,
 ) -> Result<(), String> {
     if let Some(plan_bytes) = plan {

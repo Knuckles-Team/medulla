@@ -10,7 +10,7 @@
 //! plans nothing.
 
 use medulla_decision_knowledge_flag::knowledge_flag::KnowledgeFlagOp;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 use medulla_h_decide_base::decide::planned_write::PlannedWrite;
 use medulla_h_decide_base::decide::SharedState;
@@ -46,7 +46,7 @@ pub mod served {
     use medulla_protocol_types::result_contract::coordination::{
         KnowledgeFlagGet, KnowledgeFlagListFlags, KnowledgeFlagRaise, KnowledgeFlagResolve,
     };
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_types_contract::contract::Digest256;
     use medulla_types_contract::transition_refused::MachineState;
     use serde_json::{json, Map, Value};
@@ -300,7 +300,7 @@ pub mod served {
             .filter(|flag| flag.run_id == candidate.run_id && flag.state == FlagState::Open)
             .count() as u64;
         let knobs = FlagKnobs {
-            max_open_per_run: medulla_server_api::knob_config::knobs().flag_max_open_per_run,
+            max_open_per_run: medulla_server_api_knob_config::knob_config::knobs().flag_max_open_per_run,
         };
         let decision = raise(&candidate, existing.as_ref(), run_open, &knobs).map_err(refused)?;
         let flag = decision.flag;

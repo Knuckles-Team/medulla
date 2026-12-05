@@ -19,8 +19,8 @@ use medulla_catalog_source_types::lake_catalog::ProjectionAccess;
 use medulla_lake::catalog::{
     refuse_projection_write, CatalogOperation, TableEntry, PROJECTION_READ_ONLY,
 };
-use medulla_server_api::carrier::CarrierAuthority;
-use medulla_server_api::http1::HttpMessage;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::http1::HttpMessage;
 use medulla_server_blob::blob::store::ChunkStore;
 
 /// Who the caller is for every routed operation: what it may see, and the

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_protocol_types::protocol::Request;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
 use medulla_sql_lang::sql::typed_result::TypedQueryResult;
 use medulla_table_store::tables::TableStore;
@@ -77,7 +77,7 @@ mod ne_004_ne_005_tests {
     /// (never by poking the registry directly).
     fn request(id: u64, graph: &str, method: Method) -> Request {
         static NONCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let claims = medulla_server_api::authority_context::signed_test_claims(AGENT);
+        let claims = medulla_server_api_knob_config::authority_context::signed_test_claims(AGENT);
         let mut req = Request {
             id,
             graph: graph.to_string(),
@@ -810,7 +810,7 @@ pub mod wired_catalog_tests {
     use super::*;
     use medulla_protocol_types::protocol::GraphType;
     use medulla_protocol_types::protocol::Method;
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_server_auth::sql_catalog_acl;
     use medulla_server_auth::sql_catalog_acl::SqlPrivilege;
 
@@ -856,7 +856,7 @@ pub mod wired_catalog_tests {
 
     pub(crate) fn request(id: u64, graph: &str, method: Method) -> Request {
         static NONCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let claims = medulla_server_api::authority_context::signed_test_claims(CREATOR);
+        let claims = medulla_server_api_knob_config::authority_context::signed_test_claims(CREATOR);
         let mut req = Request {
             id,
             graph: graph.to_string(),

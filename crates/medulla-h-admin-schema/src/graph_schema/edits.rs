@@ -212,5 +212,5 @@ pub fn store_findings(core: &GraphCore, findings: &[NamingFinding]) -> Result<()
 
 /// The naming mode the `ontology.naming_mode` knob selects.
 pub fn naming_mode() -> NamingMode {
-    NamingMode::from_knob(medulla_server_api::knob_config::knobs().ontology_naming_mode)
+    NamingMode::from_knob(medulla_server_api_knob_config::knob_config::knobs().ontology_naming_mode)
 }

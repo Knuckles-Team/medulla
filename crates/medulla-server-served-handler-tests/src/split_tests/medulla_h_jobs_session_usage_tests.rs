@@ -12,7 +12,7 @@ use std::sync::Arc;
 use medulla_identity_core_types::acl::RequestContextClaims;
 use medulla_protocol_types::protocol::{GraphType, Method, Request, Response, ResultPayload};
 use medulla_result_types::epistemic_operations::{ClaimWorkItemRequest, ClaimWorkItemResult};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::Nonce;
 use medulla_work_types_orchestration::native_control::{SubmitWorkItemRequest, SubmitWorkItemResult};

@@ -554,7 +554,7 @@ async fn accept_followers(
         .map(|cursors| std::sync::Arc::clone(&cursors.store));
     if let (Some(source), Some(store)) = (follow.source, store) {
         let owner =
-            medulla_server_api::carrier::CarrierAuthority::from_verified(ctx.verified_context)?
+            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(ctx.verified_context)?
                 .owner_scope()
                 .to_string();
         for (changeset, seq) in &follow.delta {

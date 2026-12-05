@@ -28,11 +28,11 @@ pub enum ProvenanceView {
 /// The view the verified caller may read. No authority, or a carrier without the scope,
 /// is redacted (fail closed).
 pub fn provenance_view_of(
-    authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+    authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
 ) -> ProvenanceView {
     match authority
-        .and_then(medulla_server_api::carrier::GraphReadAuthority::carrier)
-        .is_some_and(medulla_server_api::carrier::CarrierAuthority::reads_schema_provenance)
+        .and_then(medulla_server_api_knob_config::carrier::GraphReadAuthority::carrier)
+        .is_some_and(medulla_server_api_knob_config::carrier::CarrierAuthority::reads_schema_provenance)
     {
         true => ProvenanceView::Full,
         false => ProvenanceView::Redacted,

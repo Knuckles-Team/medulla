@@ -32,8 +32,8 @@ use medulla_index_types::semantic_index::{
     SemanticStagePredecessor, SemanticStageReceipt, SemanticStageScope, SemanticStageTransition,
 };
 use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::test_support::decode_raw_response as ok;
 
 /// `auth::request_context_policy` is a FIXED triple under `cfg(test)`:

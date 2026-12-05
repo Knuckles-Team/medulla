@@ -762,7 +762,7 @@ pub(crate) fn capability_designation_outcome(
         medulla_decision_statistical_types::decision::digest::policy_part::policy_digest(policy);
     let mut premises = premises_of(&answer, policy, &policy_digest);
     // A designated skill that has an evaluation suite states its quality (MEDULLA-DECISION-ENGINE-R713.5).
-    let prior = medulla_server_api::knob_config::knobs().skill_quality_prior_runs;
+    let prior = medulla_server_api_knob_config::knob_config::knobs().skill_quality_prior_runs;
     for designated in &answer.designations {
         let entity = designated.entity_id.as_str();
         if let Some(report) =

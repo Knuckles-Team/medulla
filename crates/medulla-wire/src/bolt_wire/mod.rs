@@ -43,9 +43,9 @@ use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::QueryResult;
 use medulla_protocol_types::protocol::Response;
 use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::access::check_graph_access;
 use medulla_server_auth::auth::verify_request;
@@ -732,7 +732,7 @@ async fn begin_transaction(session: &BoltSession) -> Result<BoltTransaction, Bol
     })?;
     let (graph, context) = graph_context(session).await?;
     authorize_cypher(verified, &graph, &context, false)?;
-    let _guard = medulla_server_api::routed_write_coalescer::lock_graph(&graph).await;
+    let _guard = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&graph).await;
     Ok(BoltTransaction {
         base_snapshot: context.core.snapshot(),
         base_version: context.core.version(),

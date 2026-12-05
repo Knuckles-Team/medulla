@@ -18,7 +18,7 @@
 //! touched: registering an identity there would consume the bootstrap.
 
 use medulla_isolation::isolation::IsolationLayer;
-use medulla_server_api::service_grant::ServiceGraphGrant;
+use medulla_server_api_knob_config::service_grant::ServiceGraphGrant;
 
 /// The service name the projection worker signs its writes as. Distinct from
 /// the outbox consumer id (`worker::CONSUMER`), which names a cursor and was
@@ -86,7 +86,7 @@ mod tests {
         // outbox consumer id was renamed once and the signer silently moved
         // with it, leaving every projection denied on its pack graph.
         let signer = super::super::worker::service_context(
-            &medulla_server_api::server_context::ServerContext::fixture(),
+            &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
             "record-1",
         )
         .unwrap();

@@ -11,7 +11,7 @@ use medulla_agent_types::agent_component::{
 };
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_protocol_types::protocol::{Response, ResultPayload};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 fn invalid(why: &str) -> String {
     format!("{PROMPT_RECEIPT_INVALID}: {why}")

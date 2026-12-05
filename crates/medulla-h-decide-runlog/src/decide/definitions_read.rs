@@ -5,7 +5,7 @@
 //! `medulla_work_types_orchestration::orchestration::definitions`. A request that names neither reads nothing.
 
 use medulla_decision_types::decision::request::PromptAssignment;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::Digest256;
 use medulla_work_types_orchestration::orchestration::definitions::{
     DefinitionRefusal, PatternPrecondition, PromptTemplate, TemplateSlot, WorkflowPattern,

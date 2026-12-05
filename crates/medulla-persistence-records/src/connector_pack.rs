@@ -26,7 +26,7 @@ use super::agent_library::AgentLibraryStore;
 /// `SourceIngest` all call this, never a graph route's opaque carrier
 /// `tenant_scope` digest (MEDULLA-TYPED-PACKS-R101.9).
 pub fn pack_tenant_key(
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
 ) -> &str {
     verified.tenant()
 }

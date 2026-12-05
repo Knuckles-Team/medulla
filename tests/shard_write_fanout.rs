@@ -12,7 +12,7 @@ use serde_json::json;
 use medulla_protocol_types::mutation_batch::ShardFanoutOutcome;
 use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
 use medulla_protocol_types::result_contract::transactions::MultiGraphBatchReport;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_router::dispatch::request_boundary::{dispatch, dispatch_verified_request};
 
 const SECRET: &str = "shard-write-fanout-secret";

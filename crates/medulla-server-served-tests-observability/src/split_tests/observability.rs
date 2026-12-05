@@ -11,7 +11,7 @@ use std::sync::Arc;
 use medulla_identity_core_types::acl::RequestContextClaims;
 use medulla_persistence_object_store_backend::cold_offload::{lazy_open, DEFAULT_PRODUCTION_MAX_RESIDENT_GRAPHS};
 use medulla_protocol_types::protocol::{GraphType, Method, Request, Response, ResultPayload};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::Nonce;
 use medulla_types_contract::introspect::{IntrospectPage, IntrospectSection};
@@ -484,9 +484,9 @@ async fn held_graph_lock_shows_holder_and_waiter() {
     let served = Served::new().await;
     let graph = "observe:locked";
     let site = format!("lock_graph:{graph}");
-    let held = medulla_server_api::routed_write_coalescer::lock_graph(graph).await;
+    let held = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph).await;
     let waiter = tokio::spawn(async move {
-        let guard = medulla_server_api::routed_write_coalescer::lock_graph(graph).await;
+        let guard = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph).await;
         drop(guard);
     });
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
@@ -1538,7 +1538,7 @@ async fn task_dump_is_one_consistent_snapshot() {
         owner: "test".to_string(),
         kind: TaskKind::External,
     });
-    let held = medulla_server_api::routed_write_coalescer::lock_graph("observe:dump-lock").await;
+    let held = medulla_server_api_knob_config::routed_write_coalescer::lock_graph("observe:dump-lock").await;
     let dump = || {
         served.call(
             "__commons__",

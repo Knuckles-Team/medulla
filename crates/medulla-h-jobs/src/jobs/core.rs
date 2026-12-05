@@ -44,7 +44,7 @@ pub(super) fn open_job_store(persist_path: &Path) -> Result<Arc<JobStore>, Strin
 /// The startup-loaded `claim_pacing.*` knobs (MEDULLA-PLACEMENT-R750.753),
 /// indexed like `PriorityClass::ALL`: foreground, normal, low, background.
 fn claim_pacing_from_knobs() -> medulla_jobs::ClaimPacing {
-    let k = medulla_server_api::knob_config::knobs();
+    let k = medulla_server_api_knob_config::knob_config::knobs();
     medulla_jobs::ClaimPacing {
         per_class: [
             (

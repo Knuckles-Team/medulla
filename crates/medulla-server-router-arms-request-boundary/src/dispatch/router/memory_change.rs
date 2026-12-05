@@ -200,7 +200,7 @@ async fn handle_sync_memory(
             &request.doc_id,
             &outcome,
             &snapshot,
-            medulla_server_api::knob_config::memory_sync_config().capacity_bytes,
+            medulla_server_api_knob_config::knob_config::memory_sync_config().capacity_bytes,
         ) {
             return Response::err(
                 req.id,

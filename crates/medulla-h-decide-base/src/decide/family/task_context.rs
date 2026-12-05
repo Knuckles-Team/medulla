@@ -7,8 +7,8 @@
 //! cannot see is absent and never counted. The digest of the context rides in the answer's
 //! premises as `task_context.digest`; the answer wire does not change.
 
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_types_contract::contract::BoundedVec;
 use std::collections::BTreeSet;
 use {
@@ -276,7 +276,7 @@ pub async fn with_task_context(
             invalid_parameter(format!("{ROW_PARAM} needs the text param {REPO_PARAM}"))
         })?;
     let max_bytes =
-        usize::try_from(medulla_server_api::knob_config::knobs().sdlc_task_context_max_bytes)
+        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().sdlc_task_context_max_bytes)
             .unwrap_or(usize::MAX);
     let graph = text_param(&request, GRAPH_PARAM)
         .map(str::to_string)

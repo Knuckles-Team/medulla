@@ -35,7 +35,7 @@ impl ReadScope {
     /// The scope of the request: the caller comes from the verified read authority only.
     pub async fn resolve(
         state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-        authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+        authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
         graph_name: &str,
     ) -> Self {
         #[cfg(not(all(feature = "security", feature = "redb")))]

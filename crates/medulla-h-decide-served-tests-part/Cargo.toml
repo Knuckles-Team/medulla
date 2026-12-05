@@ -63,6 +63,7 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
 medulla-h-decide-learning-stat-adapter = { path = "../medulla-h-decide-learning-stat-adapter" }
 medulla-h-decide-stat-tests-execution-answer-tests = { path = "../medulla-h-decide-stat-tests-execution-answer-tests" }
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 [features]
 
 ann = ["medulla-core/ann", "medulla-graph-core/ann", "medulla-semantic-index/ann", "medulla-h-decide/ann", "medulla-h-decide-base/ann", "medulla-h-decide-learning/ann", "medulla-h-decide-runlog/ann", "medulla-h-decide-stat-tests/ann"]

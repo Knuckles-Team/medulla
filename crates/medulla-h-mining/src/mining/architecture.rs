@@ -14,7 +14,7 @@ use medulla_core::architecture_view::{
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::{Response, ResultPayload};
 use medulla_protocol_types::result_contract::graph::ArchitectureView;
-use medulla_server_api::knob_config::knobs;
+use medulla_server_api_knob_config::knob_config::knobs;
 use {
     medulla_catalog_source_types::architecture_view::check_revision,
     medulla_catalog_source_types::architecture_view::ArchitectureViewResponse,
@@ -25,7 +25,7 @@ use {
 pub(super) fn handle_architecture_view(
     req_id: u64,
     core: &Arc<GraphCore>,
-    read_authority: Option<&medulla_server_api::carrier::GraphReadAuthority>,
+    read_authority: Option<&medulla_server_api_knob_config::carrier::GraphReadAuthority>,
     scope: &ViewScope,
 ) -> Response {
     let visible = match read_authority {

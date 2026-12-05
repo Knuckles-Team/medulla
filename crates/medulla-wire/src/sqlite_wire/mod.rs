@@ -390,7 +390,7 @@ mod tests {
 
     #[cfg(feature = "redb")]
     fn signed_req(sql: &str, id: u64, agent: &str, nonce: &str, idempotency_key: &str) -> String {
-        let context = medulla_server_api::authority_context::signed_test_claims(agent);
+        let context = medulla_server_api_knob_config::authority_context::signed_test_claims(agent);
         let mut signed = Request {
             id,
             graph: "__commons__".to_string(),

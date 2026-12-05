@@ -11,7 +11,7 @@ use medulla_server_api::api::persistence::PersistenceBackend;
 use super::commit::changed_work_item_ids;
 use super::{commit_work_item, publish_change_envelope_projection, WorkItemCommitRequest};
 use medulla_server_api::batch_compile::digest::work_item_batch_identity;
-use medulla_server_api::routed_write_coalescer::lock_graph;
+use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
 use medulla_server_api::{batch_compile::compile_methods, batch_compile::CompileBatch};
 
 struct LockProbePersistence {
@@ -1567,7 +1567,7 @@ fn session_usage_keeps_the_existing_read_only_domain_classification() {
         run_id: "run".into(),
     };
     assert!(usage.write_family().is_none());
-    assert!(medulla_server_api::batch_compile::canonical::surface_for(&usage).is_none());
+    assert!(medulla_server_api_knob_config::batch_compile::canonical::surface_for(&usage).is_none());
     for surface in [
         MutationSurface::Graph,
         MutationSurface::Transaction,

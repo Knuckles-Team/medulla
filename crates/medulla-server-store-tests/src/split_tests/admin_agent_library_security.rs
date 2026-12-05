@@ -12,7 +12,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
 use medulla_server_api::api::persistence::BundledStoreSource;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::Nonce;
 use redb::{ReadableDatabase, ReadableTableMetadata, TableDefinition};
 use sha2::{Digest, Sha256};
@@ -330,7 +330,7 @@ fn agent_library_signed_route_uses_wire_nonce_and_idempotency() {
         },
     );
     let verified = medulla_server_auth::auth::verify_request(
-        &medulla_server_api::server_context::ServerContext::fixture(),
+        &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
         "agent-library-test-secret",
         &request,
     )

@@ -346,7 +346,7 @@ fn run_compile(
     access_servers: BTreeMap<String, String>,
     curve: Option<&RerankCurve>,
 ) -> Result<Compiled, Refusal> {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let bytes_per_token = knobs.context_facts_bytes_per_token;
     let revision = core.version();
     let declared = match request.agent_ref.as_deref() {
@@ -529,8 +529,8 @@ async fn champion_rerank_curve(ctx: &QueryHandlerCtx<'_>) -> Option<RerankCurve>
     // The verified carrier tenant: the partition decision state is served from.
     let tenant = ctx
         .read_authority
-        .and_then(medulla_server_api::carrier::GraphReadAuthority::carrier)
-        .map(medulla_server_api::carrier::CarrierAuthority::tenant_scope)?
+        .and_then(medulla_server_api_knob_config::carrier::GraphReadAuthority::carrier)
+        .map(medulla_server_api_knob_config::carrier::CarrierAuthority::tenant_scope)?
         .to_string();
     let store = ctx.state.read().await.agent_library()?;
     let scorer = effective_scorer();

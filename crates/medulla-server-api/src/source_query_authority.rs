@@ -2,8 +2,8 @@
 //! One function derives it for issue and for verification, from the verified request context
 //! only; a wire value is never read.
 
-use crate::authority_context::VerifiedRequestContext;
-use crate::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_types_contract::contract::Digest256;
 
 /// The identity and digests the admission of a source query binds.

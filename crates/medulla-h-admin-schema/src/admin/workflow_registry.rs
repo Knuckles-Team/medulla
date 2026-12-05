@@ -12,8 +12,8 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_isolation::isolation::AccessLevel;
 use medulla_protocol_types::protocol::{Response, ResultPayload};
 use medulla_protocol_types::result_contract::coordination::WorkflowRegistryRead;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
 use medulla_work_types_orchestration::orchestration::workflows::{
     read_registration, WorkflowIdentity, WorkflowRegistrationEntry, WorkflowRegistryError,

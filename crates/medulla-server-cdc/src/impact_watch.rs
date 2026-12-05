@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 use dashmap::DashMap;
 use tokio::sync::RwLock;
 
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 
 #[cfg(feature = "security")]
@@ -278,7 +278,7 @@ async fn submit(
 /// The service identity one watch run writes as; its operation key names the watch
 /// and the as-of time, so a retried run replays instead of writing twice.
 pub(crate) fn service_context(
-    server: &medulla_server_api::server_context::ServerContext,
+    server: &medulla_server_api_knob_config::server_context::ServerContext,
     watch_id: &str,
     as_of_ms: u64,
 ) -> Result<VerifiedRequestContext, String> {

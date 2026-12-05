@@ -74,7 +74,7 @@ pub fn handle_run_metrics(ctx: &QueryHandlerCtx<'_>, request: RunMetricsRequest)
         return Response::err(ctx.req_id, error);
     }
     // A tenant other than the verified one is refused alike whether or not it exists.
-    if medulla_server_api::carrier::tenant_scope_of(&request.tenant) != carrier.tenant_scope() {
+    if medulla_server_api_knob_config::carrier::tenant_scope_of(&request.tenant) != carrier.tenant_scope() {
         return Response::err(
             ctx.req_id,
             "ACCESS_DENIED: run metrics tenant must match the verified request tenant",
@@ -98,17 +98,17 @@ pub fn handle_run_metrics(ctx: &QueryHandlerCtx<'_>, request: RunMetricsRequest)
 /// publish. It names no tenant and reads no row, so it needs no read authority; an unset knob
 /// refuses `USAGE_LIMITS_UNSET`.
 pub fn handle_usage_live_limits(ctx: &QueryHandlerCtx<'_>) -> Response {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let config = medulla_types::usage_limits::UsageLimitsConfig {
         profile_revision: knobs.graph_live_profile_revision,
         contract_revision: medulla_mutation_types::graph_change_feed::graph_live_contract_revision(
         ),
-        workload: medulla_server_api::knob_config::usage_text(
-            medulla_server_api::knob_config::USAGE_WORKLOAD_KEY,
+        workload: medulla_server_api_knob_config::knob_config::usage_text(
+            medulla_server_api_knob_config::knob_config::USAGE_WORKLOAD_KEY,
         )
         .map(str::to_string),
-        measurement_boundary: medulla_server_api::knob_config::usage_text(
-            medulla_server_api::knob_config::USAGE_BOUNDARY_KEY,
+        measurement_boundary: medulla_server_api_knob_config::knob_config::usage_text(
+            medulla_server_api_knob_config::knob_config::USAGE_BOUNDARY_KEY,
         )
         .map(str::to_string),
         dataset_rows: knobs.usage_dataset_rows,

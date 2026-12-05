@@ -251,7 +251,7 @@ where
     // handlers never receive the live serving core, so an execution or durable
     // commit failure cannot leak a partial mutation into RAM.
     let _mutation_guard =
-        medulla_server_api::routed_write_coalescer::lock_graph(ctx.graph_name).await;
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(ctx.graph_name).await;
     let prep = match commit_prepare(ctx, plan, method) {
         Ok(p) => p,
         Err(short_circuit) => return *short_circuit,

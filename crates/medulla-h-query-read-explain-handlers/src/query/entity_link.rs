@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use medulla_index_types::entity_resolution::{
     approve, FellegiSunterModel, FieldWeight, ResolutionRecord,
 };
-use medulla_server_api::knob_config::knobs;
+use medulla_server_api_knob_config::knob_config::knobs;
 use serde_json::{json, Value};
 use {
     medulla_catalog_source_types::entity_link_proposal::EntityLinkApproval,

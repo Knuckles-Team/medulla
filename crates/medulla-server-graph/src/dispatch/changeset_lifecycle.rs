@@ -30,8 +30,8 @@ use medulla_h_ingest::source_ingestion::spec_projection::{parse_test_bindings, t
 use medulla_mutation_types::branch::{BranchRef, RESERVED_BRANCH_NAME};
 use medulla_persistence_object_store_backend::branch_registry_store::BranchRegistry;
 use medulla_protocol_types::protocol::Method;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
 use medulla_server_blob::blob::store::ChunkStore;
 use medulla_source_types::lifecycle::{

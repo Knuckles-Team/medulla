@@ -102,11 +102,11 @@ pub fn install_state_seams(state: &ServerState) {
     // The plan record store keeps `query.plan_records` records per tenant
     // (MEDULLA-FEDERATED-QUERY-R732.1); exec cannot read the server knobs, so it is bound here.
     medulla_exec::learned_cost::PlanRecordStore::global().set_per_tenant_cap(
-        usize::try_from(medulla_server_api::knob_config::knobs().query_plan_records)
+        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().query_plan_records)
             .unwrap_or(usize::MAX),
     );
     medulla_exec::learned_cost::PlanRecordStore::global().set_shadow_fraction(
-        medulla_server_api::knob_config::knobs().query_planner_shadow_fraction,
+        medulla_server_api_knob_config::knob_config::knobs().query_planner_shadow_fraction,
     );
 
     // L2 dispatch re-entry.
@@ -233,7 +233,7 @@ impl medulla_server_ops::api::ingest::GraphApi for GraphSeam {
         req_id: u64,
         caller: Option<&str>,
         graph_name: &str,
-        read_authority: &medulla_server_api::carrier::GraphReadAuthority,
+        read_authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
         core: std::sync::Arc<medulla_graph_core::graph::GraphCore>,
         method: medulla_protocol_types::protocol::Method,
     ) -> medulla_protocol_types::protocol::Response {

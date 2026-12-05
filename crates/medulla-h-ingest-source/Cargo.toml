@@ -41,6 +41,7 @@ medulla-shacl = { path = "../medulla-shacl", optional = true }
 medulla-reasoner = { path = "../medulla-reasoner", optional = true }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 [features]
 blob = ["dep:medulla-rdf", "dep:medulla-shacl", "dep:medulla-reasoner", "medulla-reasoner/owl-dl", "medulla-reasoner/rdf", "medulla-server-api/shacl", "medulla-rdf/rdf", "redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-types/blob"]
 redb = ["medulla-server-api/redb"]

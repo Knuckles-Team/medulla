@@ -21,9 +21,9 @@ use medulla_isolation::isolation::AccessLevel;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Response;
 use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
 #[cfg(feature = "graphql")]
 use medulla_server_api::txn::IsolationLevel;
@@ -376,12 +376,12 @@ mod keyed_recovery_window_tests {
 
     fn lifecycle_authority(key: &str, nonce: [u8; 32]) -> CarrierAuthority {
         let base =
-            medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+            medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
                 CALLER,
                 TENANT,
                 &["*"],
             );
-        let context = medulla_server_api::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
+        let context = medulla_server_api_knob_config::authority_context::VerifiedRequestContext::from_verified_claims_with_nonce(
             base.claims().clone(),
             key.to_string(),
             Some(Nonce::from_bytes(nonce)),

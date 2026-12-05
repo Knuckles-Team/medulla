@@ -193,7 +193,7 @@ fn triage(ctx: &ExecutionContext, request: &DecideRequest) -> Result<Executed, S
     declared.sort_by(|a, b| {
         (a.event.at_ms, &a.event.event_id).cmp(&(b.event.at_ms, &b.event.event_id))
     });
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let mut correlator = Correlator::new(CorrelatorLimits {
         window_ms: knobs.playbook_window.saturating_mul(1_000),
         flap_min_events: usize::try_from(knobs.playbook_flap_min_events).unwrap_or(usize::MAX),

@@ -1177,7 +1177,7 @@ fn redis_keys(args: &[Vec<u8>], cmd: &str) -> Result<Vec<String>, String> {
 /// `INCR`: a `KvGet`, then a `KvCas` on the read revision. A lost race rereads and
 /// retries up to the `resp.incr_retry_limit` knob, then answers `INCR_CONFLICT`.
 async fn cmd_incr(kv: &KvSeam, actor: &str, key: &str) -> Result<Resp, String> {
-    let attempts = medulla_server_api::knob_config::knobs().resp_incr_retry_limit;
+    let attempts = medulla_server_api_knob_config::knob_config::knobs().resp_incr_retry_limit;
     for _ in 0..attempts {
         let (current, version) = match kv.get(actor, key).await? {
             Some(entry) => {

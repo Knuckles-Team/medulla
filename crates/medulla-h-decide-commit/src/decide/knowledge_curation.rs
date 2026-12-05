@@ -13,7 +13,7 @@
 //! leaves every flag `Open`.
 
 use medulla_decision_policy_types::knowledge_curation::CurationOp;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 use medulla_h_decide_base::decide::planned_write::PlannedWrite;
 use medulla_h_decide_base::decide::SharedState;
@@ -53,7 +53,7 @@ mod served {
         KnowledgeCurationInputs, KnowledgeCurationMetrics, KnowledgeCurationPropose,
         KnowledgeCurationStatus,
     };
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_types_contract::contract::Digest256;
     use serde::{Deserialize, Serialize};
     use serde_json::{json, Map, Value};
@@ -164,7 +164,7 @@ mod served {
             } => {
                 require_lease(state, verified, &loop_id, epoch).await?;
                 let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-                let cadence = medulla_server_api::knob_config::knobs().curation_cadence_seconds;
+                let cadence = medulla_server_api_knob_config::knob_config::knobs().curation_cadence_seconds;
                 let due = is_due(last_cycle_ms(&store, tenant)?, now_ms, cadence);
                 if !due && !force {
                     return Err(refuse(

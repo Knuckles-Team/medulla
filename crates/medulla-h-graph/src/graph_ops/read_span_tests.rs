@@ -215,8 +215,8 @@ fn served_ingest_then_bounded_span_read() {
 #[cfg(feature = "security")]
 #[test]
 fn read_span_respects_visibility() {
-    use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_server_api::carrier::GraphReadAuthority;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::carrier::GraphReadAuthority;
     use std::sync::Arc;
 
     let blobs = MemoryBlobs::default();

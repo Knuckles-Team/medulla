@@ -113,7 +113,7 @@ fn acting_event(
     let host = acting.acting_host()?;
     let method: &'static str = (&req.method).into();
     let host_scope =
-        medulla_server_api::mutation_batch::identity_metadata::principal_persistence_id(
+        medulla_server_api_knob_config::mutation_batch::identity_metadata::principal_persistence_id(
             &host.principal,
         );
     let delegation = format!("{:x}", Sha256::digest(delegation_id.as_bytes()));

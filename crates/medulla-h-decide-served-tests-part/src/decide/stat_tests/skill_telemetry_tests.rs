@@ -795,7 +795,7 @@ async fn a_person_ingests_spans_of_its_own_sessions_attributed_to_the_verified_p
     let verified = principal_pseudonym(
         TENANT,
         &alice.principal_persistence_id(),
-        medulla_server_api::knob_config::knobs().skill_pseudonym_salt,
+        medulla_server_api_knob_config::knob_config::knobs().skill_pseudonym_salt,
     );
     assert_eq!(row["principal_pseudonym"], json!(verified));
     assert_eq!(row["tenant_id"], json!(TENANT));
@@ -887,7 +887,7 @@ async fn a_person_event_without_a_pseudonym_is_stored_under_the_derived_one() {
     let derived = principal_pseudonym(
         TENANT,
         &alice.principal_persistence_id(),
-        medulla_server_api::knob_config::knobs().skill_pseudonym_salt,
+        medulla_server_api_knob_config::knob_config::knobs().skill_pseudonym_salt,
     );
     assert_eq!(row["principal_pseudonym"], json!(derived));
 }

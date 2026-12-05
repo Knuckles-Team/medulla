@@ -104,7 +104,7 @@ async fn a_revoked_agent_run_delegation_refuses_the_work_item_and_other_ids_stay
         assert!(response.error.is_none(), "{:?}", response.error);
     }
     let tenant = record_tenant(
-        &medulla_server_api::server_context::ServerContext::fixture(),
+        &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
         &context(OWNER, &[]),
     )
     .expect("verified tenant");
@@ -186,7 +186,7 @@ async fn an_envelope_naming_a_delegation_runs_as_its_principal_bounded_to_its_op
         assert!(response.error.is_none(), "{:?}", response.error);
     }
     let tenant = record_tenant(
-        &medulla_server_api::server_context::ServerContext::fixture(),
+        &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
         &context(OWNER, &[]),
     )
     .expect("verified tenant");

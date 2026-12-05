@@ -343,7 +343,7 @@ impl AdmissionPools {
 
 #[derive(Default)]
 struct QosAdmission {
-    context: Option<medulla_server_api::authority_context::VerifiedRequestContext>,
+    context: Option<medulla_server_api_knob_config::authority_context::VerifiedRequestContext>,
     permit: Option<medulla_server_obs::qos::QosPermit>,
 }
 

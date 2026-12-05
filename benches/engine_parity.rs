@@ -675,8 +675,8 @@ fn pgwire_prepared_read(rt: &tokio::runtime::Runtime) -> Record {
 /// replayed by a grantee over loopback; one replay is the total of the 40 statements, at most
 /// 200 ms. The grantee holds `SqlPrivilege::Select` on one of two tables of another principal.
 fn pgwire_introspection(rt: &tokio::runtime::Runtime) -> Record {
-    use medulla_server_api::authority_context::VerifiedRequestContext;
-    use medulla_server_api::carrier::CarrierAuthority;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::carrier::CarrierAuthority;
     use medulla_server_auth::sql_catalog_acl::SqlPrivilege;
 
     const QUERIES: &str = include_str!("../tests/fixtures/pg_introspection/queries.sql");

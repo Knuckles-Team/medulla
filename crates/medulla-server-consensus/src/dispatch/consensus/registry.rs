@@ -256,7 +256,7 @@ pub async fn handle_list_registered_servers(
 ) -> Response {
     medulla_server_graph::dispatch::shared::ensure_graph_resident(state, REGISTRY_GRAPH).await;
     let _registry_guard =
-        medulla_server_api::routed_write_coalescer::lock_graph(REGISTRY_GRAPH).await;
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(REGISTRY_GRAPH).await;
     let (raw_core, read_authority) = {
         let current = timed_read(state).await;
         let Some(entry) = current.registry.get(REGISTRY_GRAPH) else {

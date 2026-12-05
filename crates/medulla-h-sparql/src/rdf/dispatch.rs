@@ -6,7 +6,7 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Response;
 use medulla_server_api::api::reentry::TryHandleContext;
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
 
 /// Route the native RDF family while keeping each protocol surface in its own
@@ -352,7 +352,7 @@ async fn try_handle_sparql(
                                 mode: super::sparql::SparqlProofMode::of(*explain),
                                 // MEDULLA-FEDERATED-QUERY-R731: the interactive node budget.
                                 max_solutions: usize::try_from(
-                                    medulla_server_api::knob_config::knobs()
+                                    medulla_server_api_knob_config::knob_config::knobs()
                                         .query_interactive_node_budget,
                                 )
                                 .unwrap_or(usize::MAX),

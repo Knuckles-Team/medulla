@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_table_store::tables::TableStore;
 
 use super::ProjectionFile;
@@ -71,14 +71,14 @@ fn cache() -> MutexGuard<'static, Cache> {
 }
 
 fn capacity() -> usize {
-    usize::try_from(medulla_server_api::knob_config::knobs().sql_projection_cache_entries)
+    usize::try_from(medulla_server_api_knob_config::knob_config::knobs().sql_projection_cache_entries)
         .unwrap_or(usize::MAX)
         .max(1)
 }
 
 #[cfg(feature = "security")]
 fn identity_generation(persist_dir: &Path) -> u64 {
-    medulla_server_api::identity_view::published_generation(persist_dir)
+    medulla_server_api_knob_config::identity_view::published_generation(persist_dir)
 }
 
 #[cfg(not(feature = "security"))]
@@ -153,7 +153,7 @@ mod tests {
     //! write or a different caller moves the key.
     use super::super::*;
     use crate::sql_tables::test_persist_dir;
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use std::sync::Arc;
 
     const TENANT: &str = "tenant-projection-cache";
@@ -265,7 +265,7 @@ mod tests {
         let alice = who("alice");
         orders(&dir, &alice);
         let first = projection(&dir, &alice, "SELECT id FROM orders");
-        medulla_server_api::identity_view::publish(
+        medulla_server_api_knob_config::identity_view::publish(
             dir.to_str(),
             &medulla_identity_core_types::identity::IdentityStore::default(),
         );

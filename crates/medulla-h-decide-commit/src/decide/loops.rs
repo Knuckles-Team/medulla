@@ -16,7 +16,7 @@
 use medulla_decision_policy_types::loops::LoopOp;
 use medulla_h_decide_base::decide::SharedState;
 use medulla_protocol_types::protocol::Response;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// Serve one loop operation.
 pub async fn handle_loops(
@@ -126,7 +126,7 @@ pub mod served {
 
     /// The loop knobs loaded at startup.
     pub(in crate::decide) fn loop_knobs() -> LoopKnobs {
-        let knobs = medulla_server_api::knob_config::knobs();
+        let knobs = medulla_server_api_knob_config::knob_config::knobs();
         LoopKnobs {
             lease_ttl_s: knobs.loops_lease_ttl_s,
             offer_rate_cap_ppm: knob_u32(knobs.loops_offer_rate_cap_ppm),

@@ -87,7 +87,7 @@ One line per answer.
 - **Interface depth.** The served `ConnectorPack`, `AgentComponent` and `GraphSchema` methods, with descriptors in `crates/medulla-capabilities/src/domains/`. Rows extend the existing modules.
 - **Special cases.** None per connector or pack. A retired behaviour is deleted in the same change, with no shim.
 - **State.** The owner transaction writes head, members, holders, receipt and outbox intents together; `visible_record_id` gates readers until the schema attach commits. Conformance evidence follows `ConformanceEvidenceMachine` (`Active`, terminal `Revoked`).
-- **Environment.** Engine knobs are typed fields of `crates/medulla-server-api/src/knob_config.rs` (for example `conformance.evidence_ttl_ms`), read once at startup and bounds-checked. Decision knobs live in the `MEDULLA-DECISION-ENGINE-R179` registry. No handler reads an environment variable.
+- **Environment.** Engine knobs are typed fields of `crates/medulla-server-api-knob-config/src/knob_config.rs` (for example `conformance.evidence_ttl_ms`), read once at startup and bounds-checked. Decision knobs live in the `MEDULLA-DECISION-ENGINE-R179` registry. No handler reads an environment variable.
 
 ### Design reference
 

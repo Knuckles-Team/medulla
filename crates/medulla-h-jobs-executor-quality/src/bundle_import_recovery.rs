@@ -13,7 +13,7 @@
 use std::sync::Arc;
 
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::access::importing;
 use medulla_types_contract::contract::Nonce;
@@ -39,7 +39,7 @@ async fn service_context(
     if !anonymous {
         let mut guard = state.write().await;
         for graph in graphs {
-            medulla_server_api::service_grant::ServiceGraphGrant {
+            medulla_server_api_knob_config::service_grant::ServiceGraphGrant {
                 actor: "service:bundle-recovery",
                 role_prefix: SERVICE,
                 unbootstrapped: "BUNDLE_RECOVERY_POLICY_UNBOOTSTRAPPED",
@@ -109,7 +109,7 @@ pub async fn recover_bundle_imports(
     state: &Arc<RwLock<ServerState>>,
     now_ms: u64,
 ) -> Result<usize, String> {
-    let control = medulla_server_api::knob_config::default_ingest_graph();
+    let control = medulla_server_api_knob_config::knob_config::default_ingest_graph();
     let core = {
         let server = state.read().await;
         server.registry.get(control).map(|entry| entry.core.clone())

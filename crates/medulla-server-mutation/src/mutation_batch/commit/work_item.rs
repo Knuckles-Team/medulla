@@ -9,7 +9,7 @@ use medulla_protocol_types::protocol::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_types_contract::contract::Nonce;
 
-use medulla_server_api::routed_write_coalescer::lock_graph;
+use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
 use medulla_server_api::{
     batch_compile::compile::authoritative_graph_version, batch_compile::compile::compile_methods,
     batch_compile::compile::CompileBatch,

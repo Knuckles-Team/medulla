@@ -71,7 +71,7 @@ fn current_request(secret: &str, id: u64, graph: &str, method: Method) -> Reques
 use medulla_h_txn::txn::try_handle as txn_try_handle;
 use medulla_protocol_types::protocol::Response;
 use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 fn cm_dir(tag: &str) -> String {
     // The cross-modal handler-commit path seals its transaction recovery plan

@@ -21,7 +21,7 @@ use medulla_protocol_types::result_contract::ingestion::{
     RecordRelease as RecordReleaseResult, SpecQuestion as SpecQuestionResult,
     SpecStatus as SpecStatusResult, TransitionDefect as TransitionDefectResult,
 };
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
 use medulla_server_graph::dispatch::shared::{
@@ -712,7 +712,7 @@ async fn spec_status(
 /// The visible records of the spec artifact types and the typed edges among them.
 fn spec_graph_view(
     core: &GraphCore,
-    authority: &medulla_server_api::carrier::GraphReadAuthority,
+    authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
     tenant: &str,
 ) -> medulla_sdlc::spec_artifact_questions::SpecGraphView {
     use medulla_sdlc::spec_artifact_questions::{SpecGraphView, ViewNode};
@@ -1753,7 +1753,7 @@ async fn project_mode_set(
         let write = handle_project_mode_set(
             request,
             previous,
-            medulla_server_api::knob_config::knobs().sdlc_mode_evolving_requires_approval,
+            medulla_server_api_knob_config::knob_config::knobs().sdlc_mode_evolving_requires_approval,
         )
         .map_err(|e| e.to_string())?;
         let operations = project_mode_operations(&write, &target)?;

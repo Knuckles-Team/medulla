@@ -71,7 +71,7 @@ pub(super) struct ShaclSourceFlags {
 #[cfg(feature = "shacl")]
 pub(super) async fn resolve_stored_graph(
     state: &Arc<RwLock<medulla_server_api::state::ServerState>>,
-    authority: &medulla_server_api::carrier::GraphReadAuthority,
+    authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
     name: &str,
 ) -> Result<StoredGraph, String> {
     let core = {
@@ -122,7 +122,7 @@ fn stored_graph_to_rdf(
 
 #[cfg(feature = "shacl")]
 fn stored_graph_max_triples() -> usize {
-    medulla_server_api::knob_config::knobs().shacl_stored_graph_max_triples as usize
+    medulla_server_api_knob_config::knob_config::knobs().shacl_stored_graph_max_triples as usize
 }
 
 /// Validate the request graph (or an inline `data_graph` Turtle document, or typed

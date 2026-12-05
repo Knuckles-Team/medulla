@@ -202,7 +202,7 @@ fn stored_column_edges(core: &medulla_graph_core::graph::GraphCore) -> Vec<Store
 /// (MEDULLA-UNIFIED-DATA-PLANE-R029.2). Sorted and without duplicates; a column a walk starts
 /// from is not its own impact. A walk past the column bound refuses `LINEAGE_IMPACT_TOO_LARGE`.
 pub fn downstream_of(ctx: &QueryHandlerCtx<'_>, columns: &[String]) -> Result<Vec<String>, String> {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let depth = (knobs.lineage_impact_max_depth as u32).min(LINEAGE_IMPACT_MAX_DEPTH_DEFAULT);
     let core = match ctx.read_authority {
         Some(authority) => authority.project_core(ctx.core),
@@ -234,7 +234,7 @@ fn serve_impact(
     direction: ImpactDirection,
     max_depth: Option<u32>,
 ) -> Response {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     let cap = knobs.lineage_impact_max_depth as u32;
     let depth = max_depth.unwrap_or(cap.min(LINEAGE_IMPACT_MAX_DEPTH_DEFAULT));
     if depth == 0 || depth > cap {

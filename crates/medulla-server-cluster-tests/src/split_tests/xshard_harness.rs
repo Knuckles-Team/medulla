@@ -560,7 +560,7 @@ async fn txn_handle(
     // transaction-lifecycle saga key and the second was refused with
     // `IDEMPOTENCY_CONFLICT`. See `verified_for_test_with_idempotency_key`.
     let context =
-        medulla_server_api::authority_context::VerifiedRequestContext::verified_for_test_with_idempotency_key(
+        medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_with_idempotency_key(
             XSHARD_HARNESS_TEST_AGENT,
             &format!("xshard-harness:{req_id}"),
         );
@@ -1355,7 +1355,7 @@ async fn write_node(
         graph_name: graph.to_string(),
         graph_type: GraphType::Global,
         committed_at_ms: 0,
-        mutation: medulla_server_api::api::persistence::RaftMutationContext::internal(
+        mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
             "raft-xshard-harness",
             graph,
             &format!("{node}:{props}"),

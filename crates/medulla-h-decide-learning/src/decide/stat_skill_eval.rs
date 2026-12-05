@@ -46,7 +46,7 @@ use {
     medulla_decision_stats_records::decision::skill_eval::EvalRefusal,
 };
 
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::Digest256;
 use serde_json::{json, Value};
 
@@ -205,7 +205,7 @@ pub fn read_report(
 }
 
 fn knobs() -> EvalKnobs {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     EvalKnobs {
         low_ppm: knobs.eval_pass_band_low_ppm,
         high_ppm: knobs.eval_pass_band_high_ppm,

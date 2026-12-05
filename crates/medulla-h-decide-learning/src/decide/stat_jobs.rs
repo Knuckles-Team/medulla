@@ -73,7 +73,7 @@ use medulla_persistence_records::decision_jobs::receipt_threshold_key;
 use medulla_persistence_records::decision_jobs::receipt_time_key;
 use medulla_protocol_types::protocol::Response;
 use medulla_protocol_types::protocol::ResultPayload;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
     medulla_h_decide_base::decide::stat_log::logged_dataset,
     medulla_h_decide_base::decide::stat_log_reader::LogReader,
@@ -466,7 +466,7 @@ pub fn threshold_assessment(
 
 /// The feature-power knobs the server loaded at startup (`eval.*`).
 fn feature_power_knobs() -> FeaturePowerKnobs {
-    let knobs = medulla_server_api::knob_config::knobs();
+    let knobs = medulla_server_api_knob_config::knob_config::knobs();
     FeaturePowerKnobs {
         max_lag: knobs.eval_ic_max_lag as usize,
         resamples: knobs.eval_bootstrap_resamples as usize,

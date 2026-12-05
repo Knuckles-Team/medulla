@@ -44,7 +44,7 @@ use medulla_types::row_change::{RowChange, RowChangeKind, RowChangeSink};
 /// an explicit "cursor behind retained window" error rather than silently
 /// skipping.
 fn ring_cap() -> usize {
-    medulla_server_api::knob_config::knobs().cdc_ring_events as usize
+    medulla_server_api_knob_config::knob_config::knobs().cdc_ring_events as usize
 }
 
 /// Per-graph CDC state: a monotonic seq, the retained event ring, the fired-trigger
@@ -1670,7 +1670,7 @@ mod state_ext_tests {
         let state = ServerState::new(
             "secret",
             IsolationLayer::new(),
-            std::sync::Arc::new(medulla_server_api::server_context::ServerContext::fixture()),
+            std::sync::Arc::new(medulla_server_api_knob_config::server_context::ServerContext::fixture()),
         );
         assert!(state.cdc_hub().is_some());
     }

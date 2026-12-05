@@ -71,6 +71,7 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
 medulla-h-decide-stat-tests-execution-answer-tests = { path = "../medulla-h-decide-stat-tests-execution-answer-tests" }
 medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 [features]
 ann = ["medulla-core/ann", "medulla-graph-core/ann", "medulla-semantic-index/ann", "medulla-h-decide/ann", "medulla-h-decide-base/ann", "medulla-h-decide-learning/ann", "medulla-h-decide-runlog/ann", "medulla-h-decide-stat-tests/ann"]
 blob = ["redb", "medulla-protocol-types/blob", "medulla-server-api/blob", "medulla-types/blob", "server", "medulla-h-decide/blob", "medulla-h-decide-base/blob", "medulla-h-decide-learning/blob", "medulla-h-decide-runlog/blob", "medulla-h-decide-stat-tests/blob"]

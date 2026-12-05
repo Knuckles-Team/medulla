@@ -377,7 +377,7 @@ fn visible_properties(
 /// without it gets `ACCESS_DENIED` and no text. Rows the caller's row authority does not admit
 /// read as absent. Messages come back in thread order after `after_sequence`, at most `limit`.
 pub fn read_transcript(
-    verified: &medulla_server_api::authority_context::VerifiedRequestContext,
+    verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     core: &medulla_graph_core::graph::GraphCore,
     visible: &dyn Fn(&str) -> bool,
     request: &TranscriptReadRequest,
@@ -750,7 +750,7 @@ mod tests {
     // spec: MEDULLA-INGEST-WORKER-R003.17.1
     #[test]
     fn transcript_read_enforces_the_stored_policy_action() {
-        use medulla_server_api::authority_context::VerifiedRequestContext;
+        use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
         let (core, request) = stored_thread("t1");
         let batch = request.as_batch();
         let read = |limit: Option<u32>, after: Option<u64>| TranscriptReadRequest {

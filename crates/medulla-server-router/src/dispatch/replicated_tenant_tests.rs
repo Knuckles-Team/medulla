@@ -19,10 +19,10 @@ use medulla_protocol_types::protocol::Method;
 use medulla_raft::raft::NativeMutationCommand;
 use medulla_raft::raft::RaftRequest;
 use medulla_raft::raft::ReplicatedMutation;
-use medulla_server_api::api::persistence::RaftMutationContext;
-use medulla_server_api::api::persistence::RaftMutationTiming;
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::RaftMutationContext;
+use medulla_server_api_knob_config::RaftMutationTiming;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
 use medulla_server_consensus::dispatch::consensus::apply_replicated_native;
 

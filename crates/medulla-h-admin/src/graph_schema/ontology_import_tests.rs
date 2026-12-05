@@ -350,7 +350,7 @@ mod served {
                 assert_eq!(revision, 1);
                 assert_eq!(
                     importer,
-                    medulla_server_api::mutation_batch::identity_metadata::principal_persistence_id(
+                    medulla_server_api_knob_config::mutation_batch::identity_metadata::principal_persistence_id(
                         AGENT
                     ),
                     "the importer is the hashed request principal"
@@ -406,7 +406,7 @@ mod served {
             ]
         );
         assert!(history.iter().all(|entry| entry.importer
-            == medulla_server_api::mutation_batch::identity_metadata::principal_persistence_id(
+            == medulla_server_api_knob_config::mutation_batch::identity_metadata::principal_persistence_id(
                 AGENT
             )
             && entry.at > 0));

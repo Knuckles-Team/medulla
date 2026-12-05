@@ -13,8 +13,8 @@ use std::sync::Arc;
 use medulla_h_retrieve::bookmark_binding::{
     author_bookmark_binding, BookmarkBindingInputs, BOOKMARK_NODE_TYPE,
 };
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;
 

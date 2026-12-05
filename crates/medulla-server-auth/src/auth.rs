@@ -42,8 +42,8 @@ use medulla_protocol_types::protocol::build_context_operation_signature_bytes;
 use medulla_protocol_types::protocol::build_envelope_v2_bytes;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
-use medulla_server_api::request_replay::PresentedNonce;
-use medulla_server_api::request_replay::ReplayLedger;
+use medulla_server_api_knob_config::request_replay::PresentedNonce;
+use medulla_server_api_knob_config::request_replay::ReplayLedger;
 use medulla_server_api::{
     authority_context::RequestContextPolicy, authority_context::VerifiedRequestContext,
     server_context::ServerContext,
@@ -81,14 +81,14 @@ pub fn mint_fixed_service_carrier(
     credential_verified: bool,
     service: &str,
     scopes: &[&str],
-) -> Option<medulla_server_api::carrier::CarrierAuthority> {
+) -> Option<medulla_server_api_knob_config::carrier::CarrierAuthority> {
     if !credential_verified {
         return None;
     }
     VerifiedRequestContext::authenticated_fixed_service_actor(server, service, scopes)
         .ok()
         .and_then(|context| {
-            medulla_server_api::carrier::CarrierAuthority::from_verified(&context).ok()
+            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&context).ok()
         })
 }
 
@@ -104,13 +104,13 @@ pub fn mint_fixed_service_carrier(
 #[cfg(feature = "oidc")]
 pub fn mint_iceberg_carrier(
     server: &ServerContext,
-    verified: Option<&medulla_server_api::oidc::VerifiedTokenClaims>,
-) -> Option<medulla_server_api::carrier::CarrierAuthority> {
+    verified: Option<&medulla_server_api_knob_config::oidc::VerifiedTokenClaims>,
+) -> Option<medulla_server_api_knob_config::carrier::CarrierAuthority> {
     let verified = verified?;
     VerifiedRequestContext::authenticated_iceberg_bearer(server, verified)
         .ok()
         .and_then(|context| {
-            medulla_server_api::carrier::CarrierAuthority::from_verified(&context).ok()
+            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&context).ok()
         })
 }
 
@@ -138,7 +138,7 @@ pub fn mint_iceberg_carrier(
 #[cfg(feature = "oidc")]
 pub enum BearerCredential {
     Static(String),
-    Jwt(std::sync::Arc<medulla_server_api::oidc::JwtValidator>),
+    Jwt(std::sync::Arc<medulla_server_api_knob_config::oidc::JwtValidator>),
 }
 
 #[cfg(feature = "oidc")]
@@ -799,7 +799,7 @@ fn env_flag_explicit(name: &str) -> Option<bool> {
 // test; `OidcTestGuard`'s `Drop` also resets it defensively.
 #[cfg(all(feature = "oidc", test))]
 thread_local! {
-    static TEST_OIDC_VALIDATOR: std::cell::Cell<Option<&'static medulla_server_api::oidc::JwtValidator>> =
+    static TEST_OIDC_VALIDATOR: std::cell::Cell<Option<&'static medulla_server_api_knob_config::oidc::JwtValidator>> =
         const { std::cell::Cell::new(None) };
 }
 
@@ -811,16 +811,16 @@ thread_local! {
 /// also surfaced eagerly by `validate_verified_context_startup`).
 #[cfg(all(feature = "oidc", test))]
 fn primary_oidc_validator(
-) -> Result<Option<&'static medulla_server_api::oidc::JwtValidator>, String> {
+) -> Result<Option<&'static medulla_server_api_knob_config::oidc::JwtValidator>, String> {
     Ok(TEST_OIDC_VALIDATOR.with(|cell| cell.get()))
 }
 
 #[cfg(all(feature = "oidc", not(test)))]
 fn primary_oidc_validator(
-) -> Result<Option<&'static medulla_server_api::oidc::JwtValidator>, String> {
-    static VALIDATOR: OnceLock<Result<Option<medulla_server_api::oidc::JwtValidator>, String>> =
+) -> Result<Option<&'static medulla_server_api_knob_config::oidc::JwtValidator>, String> {
+    static VALIDATOR: OnceLock<Result<Option<medulla_server_api_knob_config::oidc::JwtValidator>, String>> =
         OnceLock::new();
-    match VALIDATOR.get_or_init(medulla_server_api::oidc::JwtValidator::from_env_primary) {
+    match VALIDATOR.get_or_init(medulla_server_api_knob_config::oidc::JwtValidator::from_env_primary) {
         Ok(Some(v)) => Ok(Some(v)),
         Ok(None) => Ok(None),
         Err(message) => Err(message.clone()),
@@ -2059,8 +2059,8 @@ mod tests {
         }
     }
 
-    fn memory_replay() -> medulla_server_api::request_replay::ReplayCache {
-        medulla_server_api::request_replay::ReplayCache::new()
+    fn memory_replay() -> medulla_server_api_knob_config::request_replay::ReplayCache {
+        medulla_server_api_knob_config::request_replay::ReplayCache::new()
     }
 
     fn signed_v2_with_claims(id: u64, nonce: &str, claims: RequestContextClaims) -> Request {
@@ -3159,7 +3159,7 @@ mod tests {
     #[test]
     fn native_sql_authority_is_keyed_opaque_and_protocol_bound() {
         let pg = VerifiedRequestContext::authenticated_sql_wire_actor(
-            &medulla_server_api::server_context::ServerContext::fixture(),
+            &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
             "secret-a",
             "pgwire",
             "local-login",
@@ -3167,7 +3167,7 @@ mod tests {
         )
         .unwrap();
         let mysql = VerifiedRequestContext::authenticated_sql_wire_actor(
-            &medulla_server_api::server_context::ServerContext::fixture(),
+            &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
             "secret-a",
             "mysql-wire",
             "local-login",
@@ -3175,7 +3175,7 @@ mod tests {
         )
         .unwrap();
         let other_key = VerifiedRequestContext::authenticated_sql_wire_actor(
-            &medulla_server_api::server_context::ServerContext::fixture(),
+            &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
             "secret-b",
             "pgwire",
             "local-login",
@@ -3188,7 +3188,7 @@ mod tests {
         assert_ne!(pg.principal(), mysql.principal());
         assert_ne!(pg.principal(), other_key.principal());
         assert!(VerifiedRequestContext::authenticated_sql_wire_actor(
-            &medulla_server_api::server_context::ServerContext::fixture(),
+            &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
             "secret-a",
             "unknown-wire",
             "local-login",
@@ -3196,7 +3196,7 @@ mod tests {
         )
         .is_err());
         assert!(VerifiedRequestContext::authenticated_sql_wire_actor(
-            &medulla_server_api::server_context::ServerContext::fixture(),
+            &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
             "secret-a",
             "pgwire",
             "",
@@ -3245,8 +3245,8 @@ mod tests {
                 OIDC_KID.to_string(),
                 jsonwebtoken::DecodingKey::from_rsa_raw_components(&n, &e),
             );
-            let validator: &'static medulla_server_api::oidc::JwtValidator = Box::leak(Box::new(
-                medulla_server_api::oidc::JwtValidator::from_parts(
+            let validator: &'static medulla_server_api_knob_config::oidc::JwtValidator = Box::leak(Box::new(
+                medulla_server_api_knob_config::oidc::JwtValidator::from_parts(
                     OIDC_ISSUER,
                     OIDC_AUDIENCE,
                     keys,
@@ -3665,7 +3665,7 @@ mod tests {
     #[cfg(feature = "oidc")]
     mod iceberg_bearer_carrier {
         use super::*;
-        use medulla_server_api::oidc::VerifiedTokenClaims;
+        use medulla_server_api_knob_config::oidc::VerifiedTokenClaims;
 
         /// `scopes` is the bearer's own verified `scope`/`scp` claim (NE-048):
         /// unlike before this fix, this is no longer discarded in favor of a
@@ -3693,14 +3693,14 @@ mod tests {
             // tenant every other test in this file authenticates against.
             let claims = verified("agent:reader", Some("tenant-shared"), full_scopes());
             let carrier = crate::auth::mint_iceberg_carrier(
-                &medulla_server_api::server_context::ServerContext::fixture(),
+                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
                 Some(&claims),
             );
             assert!(
                 carrier.is_some(),
                 "a bearer whose verified tenant matches this deployment must mint a carrier"
             );
-            assert!(!medulla_server_api::carrier::unauthenticated_carrier_denied(carrier.as_ref()));
+            assert!(!medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(carrier.as_ref()));
         }
 
         #[test]
@@ -3710,14 +3710,14 @@ mod tests {
             // acceptance bar: "bearer for a different tenant -> 403").
             let claims = verified("agent:reader", Some("tenant-other"), full_scopes());
             let carrier = crate::auth::mint_iceberg_carrier(
-                &medulla_server_api::server_context::ServerContext::fixture(),
+                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
                 Some(&claims),
             );
             assert!(
                 carrier.is_none(),
                 "a cross-tenant bearer must never mint a carrier"
             );
-            assert!(medulla_server_api::carrier::unauthenticated_carrier_denied(
+            assert!(medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(
                 carrier.as_ref()
             ));
         }
@@ -3729,7 +3729,7 @@ mod tests {
             // primary `eg2.` protocol) — must fail closed, not default-admit.
             let claims = verified("agent:reader", None, full_scopes());
             assert!(crate::auth::mint_iceberg_carrier(
-                &medulla_server_api::server_context::ServerContext::fixture(),
+                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
                 Some(&claims)
             )
             .is_none());
@@ -3742,7 +3742,7 @@ mod tests {
             // passes through when a request has no `Authorization` header or
             // an invalid one.
             assert!(crate::auth::mint_iceberg_carrier(
-                &medulla_server_api::server_context::ServerContext::fixture(),
+                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
                 None
             )
             .is_none());
@@ -3752,7 +3752,7 @@ mod tests {
         fn empty_subject_mints_no_carrier() {
             let claims = verified("   ", Some("tenant-shared"), full_scopes());
             assert!(crate::auth::mint_iceberg_carrier(
-                &medulla_server_api::server_context::ServerContext::fixture(),
+                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
                 Some(&claims)
             )
             .is_none());
@@ -3767,12 +3767,12 @@ mod tests {
             let a = verified("agent:alice", Some("tenant-shared"), full_scopes());
             let b = verified("agent:bob", Some("tenant-shared"), full_scopes());
             let carrier_a = crate::auth::mint_iceberg_carrier(
-                &medulla_server_api::server_context::ServerContext::fixture(),
+                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
                 Some(&a),
             )
             .expect("alice carrier");
             let carrier_b = crate::auth::mint_iceberg_carrier(
-                &medulla_server_api::server_context::ServerContext::fixture(),
+                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
                 Some(&b),
             )
             .expect("bob carrier");
@@ -3794,7 +3794,7 @@ mod tests {
         fn read_only_bearer_mints_a_carrier_that_cannot_write() {
             let claims = verified("agent:reader", Some("tenant-shared"), &["kg:read"]);
             let carrier = crate::auth::mint_iceberg_carrier(
-                &medulla_server_api::server_context::ServerContext::fixture(),
+                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
                 Some(&claims),
             )
             .expect("kg:read alone is a valid, recognized, non-empty scope claim");
@@ -3813,7 +3813,7 @@ mod tests {
             // ONLY kg:write must not silently also receive kg:read.
             let claims = verified("agent:writer", Some("tenant-shared"), &["kg:write"]);
             let carrier = crate::auth::mint_iceberg_carrier(
-                &medulla_server_api::server_context::ServerContext::fixture(),
+                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
                 Some(&claims),
             )
             .expect("kg:write alone is a valid, recognized, non-empty scope claim");
@@ -3827,7 +3827,7 @@ mod tests {
             // byte: a bearer actually issued both scopes keeps both.
             let claims = verified("agent:full", Some("tenant-shared"), full_scopes());
             let carrier = crate::auth::mint_iceberg_carrier(
-                &medulla_server_api::server_context::ServerContext::fixture(),
+                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
                 Some(&claims),
             )
             .expect("both scopes present");
@@ -3844,7 +3844,7 @@ mod tests {
             let claims = verified("agent:noscope", Some("tenant-shared"), &[]);
             assert!(
                 crate::auth::mint_iceberg_carrier(
-                    &medulla_server_api::server_context::ServerContext::fixture(),
+                    &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
                     Some(&claims)
                 )
                 .is_none(),
@@ -3867,7 +3867,7 @@ mod tests {
             );
             assert!(
                 crate::auth::mint_iceberg_carrier(
-                    &medulla_server_api::server_context::ServerContext::fixture(),
+                    &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
                     Some(&claims)
                 )
                 .is_none(),
@@ -3909,7 +3909,7 @@ mod tests {
                 ICEBERG_TEST_KID.to_string(),
                 DecodingKey::from_rsa_raw_components(&n, &e),
             );
-            let validator = medulla_server_api::oidc::JwtValidator::from_parts(
+            let validator = medulla_server_api_knob_config::oidc::JwtValidator::from_parts(
                 ICEBERG_TEST_ISSUER,
                 ICEBERG_TEST_AUDIENCE,
                 keys,
@@ -3948,7 +3948,7 @@ mod tests {
             // would be a NEW privilege NE-048 never intended to add.
             let claims = verified("agent:wouldbeadmin", Some("tenant-shared"), &["kg:admin"]);
             assert!(crate::auth::mint_iceberg_carrier(
-                &medulla_server_api::server_context::ServerContext::fixture(),
+                &medulla_server_api_knob_config::server_context::ServerContext::fixture(),
                 Some(&claims)
             )
             .is_none());
@@ -3994,7 +3994,7 @@ mod default_state_authority_tests {
         let state = medulla_server_api::state::ServerState::new(
             "synthetic-test-secret",
             medulla_isolation::isolation::IsolationLayer::new(),
-            std::sync::Arc::new(medulla_server_api::server_context::ServerContext::fixture()),
+            std::sync::Arc::new(medulla_server_api_knob_config::server_context::ServerContext::fixture()),
         );
         let request = Request {
             id: 1,
@@ -4013,7 +4013,7 @@ mod default_state_authority_tests {
         let state = medulla_server_api::state::ServerState::new(
             "synthetic-test-secret",
             medulla_isolation::isolation::IsolationLayer::new(),
-            std::sync::Arc::new(medulla_server_api::server_context::ServerContext::fixture()),
+            std::sync::Arc::new(medulla_server_api_knob_config::server_context::ServerContext::fixture()),
         );
         assert!(!state.local_anonymous);
         let sandbox = |tenant: &str| Request {
@@ -4048,7 +4048,7 @@ mod default_state_authority_tests {
         let mut anonymous = medulla_server_api::state::ServerState::new(
             "",
             medulla_isolation::isolation::IsolationLayer::new(),
-            std::sync::Arc::new(medulla_server_api::server_context::ServerContext::fixture()),
+            std::sync::Arc::new(medulla_server_api_knob_config::server_context::ServerContext::fixture()),
         );
         anonymous.local_anonymous = true;
         let admitted = anonymous.request_authority(&sandbox("sandbox:t1")).unwrap();

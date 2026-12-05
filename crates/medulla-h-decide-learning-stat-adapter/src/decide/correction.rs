@@ -14,7 +14,7 @@
 //! id; a correction of another tenant reads as absent.
 
 use medulla_decision_policy_types::correction::CorrectionOp;
-use medulla_server_api::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 use medulla_h_decide_base::decide::planned_write::PlannedWrite;
 use medulla_h_decide_base::decide::SharedState;
@@ -54,7 +54,7 @@ mod served {
     use medulla_protocol_types::result_contract::coordination::{
         CorrectionRecordGet, CorrectionRecordNearest, CorrectionRecordOutcomes, CorrectionRecordRun,
     };
-    use medulla_server_api::authority_context::VerifiedRequestContext;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use serde_json::{json, Map, Value};
     use {
         medulla_decision_policy_types::correction::task_class_of,

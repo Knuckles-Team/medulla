@@ -520,7 +520,7 @@ async fn assert_reputation_origin(
     assert_eq!(counts, expected);
     let verified = verified();
     let authority =
-        medulla_server_api::carrier::CarrierAuthority::from_verified(&verified).unwrap();
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified).unwrap();
     let views = medulla_h_decide_learning::decide::stat_view::DecisionViews::of(
         h.store.clone(),
         &authority,

@@ -246,7 +246,7 @@ impl DecisionFamily for ResearchVoiFamily {
         _graph_view: Option<&GraphView>,
     ) -> Option<Result<Executed, String>> {
         Some(parse(request).and_then(|parsed| {
-            let knobs = medulla_server_api::knob_config::knobs();
+            let knobs = medulla_server_api_knob_config::knob_config::knobs();
             let limits = FrontierLimits {
                 node_budget: knobs.research_node_budget,
                 depth_limit: u8::try_from(knobs.research_depth_limit).unwrap_or(u8::MAX),

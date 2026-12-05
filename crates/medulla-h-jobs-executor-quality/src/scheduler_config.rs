@@ -27,8 +27,8 @@ pub fn effective_config(store: &SchedulerConfigStore) -> Result<SchedulerConfig,
     match stored {
         Some(json) => serde_json::from_str(&json)
             .map_err(|_| "INTERNAL: the stored scheduler policy is unreadable".to_string()),
-        None => medulla_server_api::knob_config::scheduler_config_from(
-            medulla_server_api::knob_config::knobs(),
+        None => medulla_server_api_knob_config::knob_config::scheduler_config_from(
+            medulla_server_api_knob_config::knob_config::knobs(),
         )
         .map_err(|error| {
             format!(

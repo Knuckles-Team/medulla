@@ -8,8 +8,8 @@
 
 use std::sync::Arc;
 
-use medulla_server_api::authority_context::VerifiedRequestContext;
-use medulla_server_api::carrier::GraphReadAuthority;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
 use medulla_source_types::gate_verdict::{
     gate_verdict_node_id, landing_gate_check, landing_policy_node_id, tree_listing_digest,

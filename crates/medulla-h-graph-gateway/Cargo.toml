@@ -80,6 +80,7 @@ medulla-source-types = { path = "../medulla-source-types" }
 medulla-virtual-graph = { path = "../medulla-virtual-graph" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 [features]
 blob = ["dep:medulla-server-blob", "medulla-server-blob/blob", "redb"]
 broker = ["medulla-core/broker", "medulla-graph-core/broker", "medulla-kernel/broker", "medulla-protocol-types/broker", "medulla-server-api/broker", "medulla-server-auth/broker", "medulla-server-cdc/broker", "medulla-server-mutation/broker", "medulla-types/broker"]

@@ -49,6 +49,7 @@ cyclonedds = { version = "1.8.0", optional = true, default-features = false, fea
 bytes = "1.9"
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
 [features]
 amqp-wire = ["server", "medulla-server-api/amqp-wire", "medulla-wire-core/amqp-wire", "medulla-server/amqp-wire"]
 kv = ["server", "medulla-kernel/kv", "medulla-protocol-types/kv", "medulla-server-api/kv", "medulla-server-blob/kv", "medulla-types/kv", "medulla-server/kv"]

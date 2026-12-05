@@ -94,7 +94,7 @@ async fn state_is_run_bound() {
     // The record keys on the opaque tenant scope of the verified tenant, as the engine does.
     assert_eq!(
         stored.tenant_id,
-        medulla_server_api::carrier::tenant_scope_of(common::TEST_TENANT)
+        medulla_server_api_knob_config::carrier::tenant_scope_of(common::TEST_TENANT)
     );
     assert_eq!(stored.run_id, "run-1");
     assert_eq!(stored.expires_at_ms, live);
