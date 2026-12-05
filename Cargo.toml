@@ -90,6 +90,8 @@ medulla-h-graph-gateway-gateway-graph = { path = "crates/medulla-h-graph-gateway
 medulla-server-api-knob-config = { path = "crates/medulla-server-api-knob-config" }
 medulla-h-jobs-executor-quality = { path = "crates/medulla-h-jobs-executor-quality" }
 medulla-h-decide-commit = { path = "crates/medulla-h-decide-commit" }
+medulla-federation-federation = { path = "crates/medulla-federation-federation" }
+medulla-persistence-object-store-backend = { path = "crates/medulla-persistence-object-store-backend" }
 # Held on 4.1: redb 4.3+ (a) no longer locks in `FileBackend::new`, which the
 # store-upgrade exclusive-lock proof relies on, and (b) grows an existing store
 # file on a plain open/close, changing the physical census the semantic-owner
