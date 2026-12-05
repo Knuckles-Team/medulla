@@ -357,9 +357,15 @@ impl Served {
 
     /// Run `ValidateRepair`, which stores the shadow-ingest report of the candidate.
     async fn shadow_validate(&self, key: &str) {
+        self.shadow_validate_contract(key, contract()).await;
+    }
+
+    /// `ValidateRepair` of `contract`: the report is stored under that candidate's digest, and
+    /// the typed `source_authority` flag is part of the digest.
+    async fn shadow_validate_contract(&self, key: &str, contract: RecordContract) {
         let op = GraphSchemaOp::ValidateRepair {
             source_id: SOURCE.to_string(),
-            contract: contract(),
+            contract,
             if_composed_digest: None,
         };
         let method = Method::GraphSchema { op: Box::new(op) };
@@ -372,6 +378,12 @@ impl Served {
         self.node("person-1", json!({"type": record_class(), "name": "alice"}))
             .await;
         self.shadow_validate("shadow-clean").await;
+        // The same record contract as a source-authority candidate is a different candidate
+        // with its own digest, so its report is stored too.
+        let mut authority = contract();
+        authority.source_authority = true;
+        self.shadow_validate_contract("shadow-clean-authority", authority)
+            .await;
     }
 }
 
@@ -390,6 +402,12 @@ fn refusal(response: &Response) -> &str {
         .error
         .as_deref()
         .expect("the attach must be refused")
+}
+
+/// The refusal's code and its detail: the wire carries them separately.
+fn refusal_text(response: &Response) -> String {
+    assert!(response.result.is_none(), "{:?}", response.result);
+    response.refusal_text().expect("the attach must be refused")
 }
 
 fn candidate() -> String {
@@ -780,7 +798,7 @@ async fn an_approved_authority_attach_is_single_use() {
     let second = served
         .attach_contract("attach:second", &approval_ref, authority, None)
         .await;
-    let text = refusal(&second);
+    let text = refusal_text(&second);
     assert!(text.starts_with("SCHEMA_APPROVAL_REQUIRED"), "{text}");
     assert!(text.contains("already used"), "{text}");
 }
@@ -815,7 +833,7 @@ async fn a_retried_authority_attach_replays_its_receipt() {
     let other = served
         .attach_contract("attach:other", &approval_ref, authority, None)
         .await;
-    assert!(refusal(&other).contains("already used"));
+    assert!(refusal_text(&other).contains("already used"));
 }
 
 /// An authority attach under `reference` sent by a second verified tenant.
