@@ -61,10 +61,6 @@ fn ensure_env() {
         // The deployment policy is process-wide and the whole package is one test binary:
         // take the shared fixture policy instead of overwriting it for every other module.
         common::configure_authority();
-        std::env::set_var(
-            medulla_kernel::crypto::ENCRYPTION_KEY_ENV,
-            "occ-begin-version-recovery-key",
-        );
     });
 }
 

@@ -63,21 +63,30 @@ pub(super) enum RerankerBinding {
     Unavailable,
 }
 
-pub(super) fn reranker_binding() -> &'static RerankerBinding {
-    use std::sync::OnceLock;
-    static RERANKER: OnceLock<RerankerBinding> = OnceLock::new();
+static RERANKER: std::sync::OnceLock<RerankerBinding> = std::sync::OnceLock::new();
+
+fn reranker_binding_from(lookup: &dyn Fn(&str) -> Option<String>) -> RerankerBinding {
+    match lookup("MEDULLA_RETRIEVAL_RERANKER_MODEL").as_deref() {
+        None | Some("") => RerankerBinding::Unset,
+        Some(LEXICAL_OVERLAP_RERANKER) => RerankerBinding::Bound(Box::new(LexicalOverlapReranker)),
+        Some(_) => RerankerBinding::Unavailable,
+    }
+}
+
+/// Bind the process-wide reranker from `lookup` (`MEDULLA_RETRIEVAL_RERANKER_MODEL`), before the
+/// first retrieval resolves it lazily from the process environment. One-shot: returns whether
+/// this call bound it.
+pub fn bind_reranker_from(lookup: &dyn Fn(&str) -> Option<String>) -> bool {
+    let mut bound = false;
     RERANKER.get_or_init(|| {
-        match std::env::var("MEDULLA_RETRIEVAL_RERANKER_MODEL")
-            .ok()
-            .as_deref()
-        {
-            None | Some("") => RerankerBinding::Unset,
-            Some(LEXICAL_OVERLAP_RERANKER) => {
-                RerankerBinding::Bound(Box::new(LexicalOverlapReranker))
-            }
-            Some(_) => RerankerBinding::Unavailable,
-        }
-    })
+        bound = true;
+        reranker_binding_from(lookup)
+    });
+    bound
+}
+
+pub(super) fn reranker_binding() -> &'static RerankerBinding {
+    RERANKER.get_or_init(|| reranker_binding_from(&|name| std::env::var(name).ok()))
 }
 
 /// The process-wide reranker named by the server config key

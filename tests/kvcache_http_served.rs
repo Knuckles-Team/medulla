@@ -10,7 +10,7 @@ use crate::test_support;
 use medulla_server_api::knob_config::{self, KnobConfig};
 use medulla_server_blob::kv::{KvStateExt, KvStore};
 use medulla_wire_msg::kvcache_http::{
-    serve_with_security, KVCACHE_BACKEND_ENV, KVCACHE_MODEL_ID_HEADER,
+    serve_with_security_from, KVCACHE_BACKEND_ENV, KVCACHE_MODEL_ID_HEADER,
     KVCACHE_MODEL_VERSION_HEADER, KVCACHE_PRECISION_HEADER, KVCACHE_SESSION_HEADER,
     KVCACHE_TOKEN_ENV,
 };
@@ -35,8 +35,6 @@ const SESSION_BYTES: u64 = 16_384;
 /// Start the served KV-cache listener over a fresh server state with the durable,
 /// tiered backend on a real `kv.redb`; returns its address.
 async fn serve() -> String {
-    std::env::set_var(KVCACHE_TOKEN_ENV, TOKEN);
-    std::env::set_var(KVCACHE_BACKEND_ENV, "durable");
     knob_config::install(KnobConfig {
         kvcache_hot_bytes: TIER_BYTES,
         kvcache_warm_bytes: TIER_BYTES,
@@ -60,7 +58,12 @@ async fn serve() -> String {
     let addr = test_support::ephemeral_listener_addr().await;
     let listen = addr.clone();
     tokio::spawn(async move {
-        let _ = serve_with_security(&listen, state).await;
+        let _ = serve_with_security_from(&listen, state, &|name| match name {
+            KVCACHE_TOKEN_ENV => Some(TOKEN.to_string()),
+            KVCACHE_BACKEND_ENV => Some("durable".to_string()),
+            _ => None,
+        })
+        .await;
     });
     test_support::wait_for_listener_ready(&addr).await;
     addr
