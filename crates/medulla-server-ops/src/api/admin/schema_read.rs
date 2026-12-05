@@ -312,7 +312,7 @@ mod get_tests {
                 approval_lease_id: "action_approval:lease-1".to_string(),
                 shadow_report_digest: Some("sha256:ab".to_string()),
             },
-            None,
+            Some(std::sync::Arc::from("@prefix sh: <http://www.w3.org/ns/shacl#> .")),
             None,
             3,
         )
@@ -332,7 +332,7 @@ mod get_tests {
                 }],
             },
             None,
-            None,
+            Some(std::sync::Arc::from("@prefix owl: <http://www.w3.org/2002/07/owl#> .")),
             4,
         )
         .expect("a bounded ontology source");
