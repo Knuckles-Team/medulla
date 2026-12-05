@@ -71,6 +71,8 @@ method_results! {
     StartTrajectory(StartTrajectory) => Text<String>;
     DiscountedReturn(DiscountedReturn) => Float<f64>;
     NodeCount(NodeCount) => Count<u64>;
+    // MEDULLA-FEDERATED-QUERY-R755, R755.1: the readable count by source and by class.
+    NodeCountBySource(NodeCountBySource) => Json<medulla_types::types::NodeCountBySourceResult>;
     NodeIds(NodeIds) => Ids<Vec<String>>;
     AddEdge(AddEdge) => Text<String>;
     InvalidateEdge(InvalidateEdge) => Count<u64>;

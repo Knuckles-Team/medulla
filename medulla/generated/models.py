@@ -14199,6 +14199,12 @@ class MethodNodeCount(BaseModel):
     method: Literal["NodeCount"]
 
 
+class MethodNodeCountBySource(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    method: Literal["NodeCountBySource"]
+
+
 class MethodNodeIds(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
@@ -18912,6 +18918,7 @@ Method = Annotated[
         MethodGetNodePropertiesBatch,
         MethodHasNodesBatch,
         MethodNodeCount,
+        MethodNodeCountBySource,
         MethodNodeIds,
         MethodAddEdge,
         MethodRemoveEdge,
@@ -25999,6 +26006,28 @@ class ProvisionedUser(BaseModel):
 
     subject: str
     user: UserView
+
+
+class SourceNodeCount(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    node_count: Annotated[int, Field(ge=0)]
+    source: str
+
+
+class ClassNodeCount(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    class_: str = Field(..., alias="class")
+    node_count: Annotated[int, Field(ge=0)]
+
+
+class NodeCountBySourceResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
+
+    by_class: list[ClassNodeCount]
+    by_source: list[SourceNodeCount]
+    node_count: Annotated[int, Field(ge=0)]
 
 
 class PruneStats(BaseModel):
@@ -51266,6 +51295,7 @@ __all__ = [
     "MethodNlQueryPlan",
     "MethodNlQueryPlanParams",
     "MethodNodeCount",
+    "MethodNodeCountBySource",
     "MethodNodeIds",
     "MethodObserveDevelopmentLane",
     "MethodObserveDevelopmentLaneParams",
@@ -52112,6 +52142,9 @@ __all__ = [
     "ProvisionedQuery",
     "ProvisionedUser",
     "PruneStats",
+    "SourceNodeCount",
+    "ClassNodeCount",
+    "NodeCountBySourceResult",
     "PublishCurrentPlanRequest",
     "PublishRunCheckpointRequest",
     "QuantScaleTag",

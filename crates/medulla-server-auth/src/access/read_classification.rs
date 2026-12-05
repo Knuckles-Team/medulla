@@ -306,6 +306,7 @@ pub(super) const RLS_ROUTED: &[&str] = &[
     "NlQueryExplain",
     "NlQueryPlan",
     "NodeCount",
+    "NodeCountBySource",
     "NodeIds",
     "ObserveScreen",
     "OutDegree",

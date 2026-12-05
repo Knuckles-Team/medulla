@@ -112,6 +112,7 @@ mod sparql_dataset_served_tests;
     feature = "query"
 ))]
 mod stored_query_workspace_tests;
+mod node_count_by_source_tests;
 mod tenant_separation_tests;
 #[cfg(test)]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
