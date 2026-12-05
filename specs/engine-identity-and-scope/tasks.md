@@ -104,6 +104,7 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T099 [US6] MEDULLA-IDENTITY-R760.1 Only the engine core and the anonymous local owner are System (current train)
 - [ ] T107 [US6] MEDULLA-IDENTITY-R760.4 Only an asset's owner or a governance admin may write a node that confers authority (current train, with T100)
 - [ ] T108 [US6] MEDULLA-IDENTITY-R760.5 A write passes the same row rule as a read of the node it changes (current train, with T100)
+- [ ] T109 [US6] MEDULLA-IDENTITY-R760.6 A create is stamped with its writer's owner and tenant, and a forged stamp is refused (current train)
 - [ ] T100 [US6] MEDULLA-IDENTITY-R760.2 A steward approves a dataset share by a row rule (current train, 2 of 3, after T092)
 - [ ] T102 [US6] MEDULLA-IDENTITY-R761.1 A job acts with its originator's authority, re-checked at execution (next train, after T101)
 - [ ] T103 [US6] MEDULLA-IDENTITY-R760.3 Engine housekeeping runs under one maintenance principal (next train, after T102)
