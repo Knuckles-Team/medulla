@@ -323,11 +323,12 @@ pub fn test_state_with_services(
     #[cfg(feature = "redb")]
     {
         state.persistence = Some(std::sync::Arc::new(
-            medulla_persistence::redb_backend::RedbBackend::open(
+            medulla_persistence::redb_backend::RedbBackend::open_with_crypto(
                 medulla_server_api::api::dispatch_support::unique_temp_dir(persistence_label)
                     .to_string_lossy()
                     .into_owned(),
                 256,
+                &medulla_kernel::crypto::test_at_rest_config(),
             )
             .expect("open test redb backend"),
         ));
