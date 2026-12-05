@@ -801,3 +801,47 @@ def test_h_decide_served_tests_part_split_is_within_budget() -> None:
         "mod usage_guidance_tests;", "mod writeback_queue_tests;",
     ]:
         assert name in new_host, name
+
+
+# spec: MEDULLA-CONTRACT-R076.3
+@pytest.mark.spec("MEDULLA-CONTRACT-R076.3")
+def test_h_decide_family_tests_part_split_is_within_budget() -> None:
+    """The 29 family served test partitions moved out of medulla-h-decide-family-tests
+    into the new sibling crate medulla-h-decide-family-tests-part (same handlers layer;
+    no re-exports). The new crate is within the 15,000-line budget; the origin stays
+    over cap honestly (the 28 stay-side partitions plus the rewritten host, 12,030
+    lines — the plan's 10,932-line move does not fit a single clean cut because of the
+    host/mod split, which is why only the 29 clean modules move)."""
+    new = REPO / "crates" / "medulla-h-decide-family-tests-part"
+    upper = REPO / "crates" / "medulla-h-decide-family-tests"
+    new_lines = _rust_lines("medulla-h-decide-family-tests-part")
+    assert 0 < new_lines <= 15_000, f"medulla-h-decide-family-tests-part holds {new_lines} lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'medulla-h-decide-family-tests-part"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-h-decide-family-tests" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_h_decide_family_tests::" not in source.read_text(), source
+    moved = [
+        "instruction_disclosure_tests.rs", "fanout_tests.rs", "friction_report_tests.rs",
+        "drift_refresh_tests.rs", "comparative_analysis_tests.rs", "held_item_admission_tests.rs",
+        "paper_admission_tests.rs", "commit_tests.rs", "feedback_loop_tests.rs",
+        "entry_trust_tests.rs", "generated_code_admission_tests.rs", "harness_adoption_tests.rs",
+        "freshness_refresh_tests.rs", "field_shielding_tests.rs", "org_runtime_tests.rs",
+        "memory_change_tests.rs", "insight_tests.rs", "failure_patterns_tests.rs",
+        "knob_tests.rs", "item_recommendation_tests.rs", "limit_guard_tests.rs",
+        "evaluator_tests.rs", "feedback_tests.rs", "council_tests.rs",
+        "nl_tests.rs", "context_replacement_tests.rs", "lifecycle_record_tests.rs",
+        "review_tests.rs", "connector_triage_tests.rs",
+    ]
+    for source in moved:
+        assert not (upper / "src" / "decide" / "stat_tests" / source).exists(), source
+        assert (new / "src" / "decide" / "stat_tests" / source).exists(), source
+    assert (new / "src" / "decide" / "stat_tests.rs").exists()
+    assert (new / "src" / "lib.rs").exists()
+    host = (upper / "src" / "decide" / "stat_tests.rs").read_text()
+    for source in moved:
+        assert f"mod {source.replace('.rs','')};" not in host, source
+    new_host = (new / "src" / "decide" / "stat_tests.rs").read_text()
+    for source in moved:
+        assert f"mod {source.replace('.rs','')};" in new_host, source

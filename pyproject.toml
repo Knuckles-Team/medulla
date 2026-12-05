@@ -470,6 +470,7 @@ units = [
   "medulla-h-decide",
   "medulla-h-decide-base",
   "medulla-h-decide-family-tests",
+  "medulla-h-decide-family-tests-part",
   "medulla-h-decide-learning",
   "medulla-h-decide-runlog",
   "medulla-h-decide-served-tests",
