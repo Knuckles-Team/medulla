@@ -22,7 +22,7 @@ pub async fn dispatch_incident_methods(
     }
     #[cfg(any(feature = "obs", feature = "stream"))]
     {
-        use super::super::incident::{
+        use medulla_server_router_arms_request_boundary::dispatch::incident::{
             handle_incident_correlate, handle_incident_evidence, handle_incident_record_anomaly,
             handle_incident_related_claims, handle_incident_set_status, IncidentTarget,
         };

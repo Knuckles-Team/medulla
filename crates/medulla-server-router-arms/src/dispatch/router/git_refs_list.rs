@@ -18,7 +18,7 @@ pub struct GitRefsListFields {
 
 #[cfg(all(feature = "redb", feature = "blob"))]
 mod served {
-    use super::super::read_tree::RegistryTree;
+    use medulla_server_router_arms_request_boundary::dispatch::router::read_tree::RegistryTree;
     use super::*;
     use medulla_compute_assemble::source_tree::TreeChain;
     use medulla_h_ingest::source_changeset::git::head_commit_id;

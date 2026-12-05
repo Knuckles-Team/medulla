@@ -3,8 +3,8 @@ use crate::dispatch::*;
 use medulla_server_auth::auth::RequestAuthorityExt;
 use medulla_server_graph::dispatch::shared::timed_read;
 #[cfg(feature = "redb")]
-use medulla_server_router_arms::dispatch::request_boundary::saga::replayed_response;
-use medulla_server_router_arms::dispatch::request_boundary::*;
+use medulla_server_router_arms_request_boundary::dispatch::request_boundary::saga::replayed_response;
+use medulla_server_router_arms_request_boundary::dispatch::request_boundary::*;
 
 /// Dispatch a single request to the appropriate handler, recording
 /// per-operation request counters and latency (CONCEPT:MEDULLA-KG.txn.per-graph-write-isolation).
