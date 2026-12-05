@@ -249,6 +249,14 @@ impl IsolationLayer {
 
     #[cfg(feature = "security")]
     pub fn can_see_row(&self, agent_id: &str, visibility: &RowVisibility) -> bool {
+        // MEDULLA-IDENTITY-R760.3: the engine maintenance principal sees no user row. Its
+        // rights stop at engine-internal and derived stores, which its role grants and a
+        // row visibility never opens. A schema row is structural, not user data; a row the
+        // principal owns is the engine's own.
+        if super::maintenance::is_maintenance(agent_id) {
+            return visibility.schema
+                || visibility.owner.as_deref() == Some(super::maintenance::MAINTENANCE_AGENT);
+        }
         let Some(owner) = visibility.owner.as_deref() else {
             return self.is_system(agent_id)
                 || visibility.schema
