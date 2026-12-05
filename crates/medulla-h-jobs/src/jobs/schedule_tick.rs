@@ -76,6 +76,8 @@ struct ScheduleCache {
     followed: std::collections::BTreeSet<String>,
     /// When each graph's stored queries were last re-linted (MEDULLA-FEDERATED-QUERY-R708.9).
     relinted_at: BTreeMap<String, u64>,
+    /// A retention (days) a harness injects in place of the process environment's.
+    dashboard_retention_days: Option<u64>,
 }
 
 impl ScheduleCache {
@@ -174,7 +176,16 @@ async fn tick_pass(
         .jobs_schedule_missed_lookback_s
         .saturating_mul(1_000);
     for (graph, core) in graphs {
-        purge_due_dashboards(state, &graph, &core, host, now_ms, poll_s).await?;
+        purge_due_dashboards(
+            state,
+            &graph,
+            &core,
+            host,
+            now_ms,
+            poll_s,
+            cache.dashboard_retention_days,
+        )
+        .await?;
         if graph == medulla_server_api::knob_config::default_ingest_graph() {
             recover_drains(state, &graph, &core, &store, host, now_ms, poll_s).await?;
             // MEDULLA-DECISION-ENGINE-R073.6: a claim event whose publish was interrupted after
@@ -422,9 +433,11 @@ async fn purge_due_dashboards(
     host: &str,
     now_ms: u64,
     poll_s: u64,
+    retention_override: Option<u64>,
 ) -> Result<(), String> {
     use medulla_core::dashboard::{purge_due, purge_operations, state_from_properties};
-    let retention_days = medulla_types::dashboard::dashboard_retention_days();
+    let retention_days =
+        retention_override.unwrap_or_else(medulla_types::dashboard::dashboard_retention_days);
     let mut operations = Vec::new();
     for id in core
         .nodes_by_property("type", medulla_types::dashboard::DASHBOARD_ASSET_LABEL)
@@ -859,7 +872,7 @@ mod dashboard_purge_tick_tests {
     };
     use medulla_types::dashboard::{
         dashboard_node_id, dashboard_revision_node_id, DashboardAssetOp, DashboardBody,
-        DashboardPanel, ENV_DASHBOARD_RETENTION_DAYS,
+        DashboardPanel,
     };
 
     const SECRET: &str = "dashboard-purge-tick-test-secret";
@@ -910,7 +923,6 @@ mod dashboard_purge_tick_tests {
     // spec: MEDULLA-TYPED-PACKS-R109.4
     async fn the_schedule_tick_purges_a_deleted_dashboard_after_its_retention_and_a_read_refuses_purged(
     ) {
-        std::env::set_var(ENV_DASHBOARD_RETENTION_DAYS, "1");
         let dir = tempfile::tempdir().unwrap();
         let mut server = medulla_server::seams_install::new_state_for_test(
             SECRET,
@@ -981,7 +993,10 @@ mod dashboard_purge_tick_tests {
             .and_then(|node| node.get("removed_at_ms").and_then(Value::as_u64))
             .expect("the delete stamped removed_at_ms");
         let body_of = |id: &str| decode_node(&core, id).and_then(|node| node.get("body").cloned());
-        let mut cache = ScheduleCache::default();
+        let mut cache = ScheduleCache {
+            dashboard_retention_days: Some(1),
+            ..ScheduleCache::default()
+        };
 
         // One pass a moment before the retention ends purges nothing.
         tick_pass(
