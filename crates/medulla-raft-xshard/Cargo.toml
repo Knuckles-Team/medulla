@@ -48,6 +48,7 @@ medulla-raft = { path = "../medulla-raft" }
 medulla-exec = { path = "../medulla-exec" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-raft-store = { path = "../medulla-raft-store" }
 [features]
 calvin = ["nonblocking", "medulla-raft/calvin"]
 compute-dist = ["raft", "medulla-raft/compute-dist", "medulla-persistence/compute-dist", "medulla-protocol-types/compute-dist", "medulla-result-types/compute-dist", "medulla-server-api/compute-dist", "medulla-types/compute-dist"]
@@ -59,7 +60,6 @@ redb = ["dep:medulla-transaction", "medulla-raft/redb", "medulla-kernel/redb", "
 security = ["redb", "medulla-raft/security", "medulla-graph-core/security", "medulla-isolation/security", "medulla-kernel/security", "medulla-persistence/security", "medulla-protocol-types/security", "medulla-server-api/security", "medulla-server-auth/security", "medulla-server-cdc/security", "medulla-types/security"]
 streaming = ["medulla-raft/streaming", "medulla-protocol-types/streaming", "medulla-server-api/streaming", "medulla-server-cdc/streaming", "medulla-types/streaming", "medulla-query-types/streaming"]
 test-support = ["harness", "dep:tracing-subscriber", "medulla-raft/test-support", "medulla-protocol-types/test-support", "medulla-kernel/test-support", "medulla-persistence/test-support", "medulla-server-api/test-support", "medulla-server-auth/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-work-types/test-support", "medulla-exec/test-support"]
-medulla-raft-store = { path = "../medulla-raft-store" }
 [dev-dependencies]
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
