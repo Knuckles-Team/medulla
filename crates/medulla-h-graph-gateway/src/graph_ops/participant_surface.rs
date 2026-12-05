@@ -31,10 +31,7 @@ use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_decision_types_decision_fixtures::decision::knob_families::participant::KNOBS as PARTICIPANT_KNOBS;
 use medulla_isolation::profile_access::read_stored;
 use medulla_kernel::kernel::dispatch_support::authoritative_now_ms;
-use medulla_protocol_types::result_contract::coordination::{
-    ParticipantAddMember, ParticipantCompleteDerivation, ParticipantPut, ParticipantPutScope,
-    ParticipantSetObservation,
-};
+use medulla_protocol_types_result_contract::result_contract::coordination::{ParticipantAddMember, ParticipantCompleteDerivation, ParticipantPut, ParticipantPutScope, ParticipantSetObservation};
 use medulla_types_contract::contract::ResourceId;
 use medulla_work_types::memory::ThreadAnchor;
 use medulla_work_types::memory_scope::{

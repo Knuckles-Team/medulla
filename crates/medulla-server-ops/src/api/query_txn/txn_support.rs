@@ -3,7 +3,7 @@
 #[cfg(feature = "sparql")]
 use medulla_protocol_types::protocol::Method;
 #[cfg(feature = "graphql")]
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 #[cfg(feature = "graphql")]
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 #[cfg(feature = "graphql")]

@@ -12,7 +12,8 @@
 
 use medulla_protocol_types::change_envelope::ChangeEnvelope;
 use medulla_protocol_types::mutation_batch::{MutationBatch, MutationBatchRecord};
-use medulla_protocol_types::protocol::{GraphType, Method};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use serde::{Deserialize, Serialize};
 
 use crate::MeasurementBatch;

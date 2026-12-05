@@ -10,15 +10,21 @@ use super::support_00::{
     default_risk_tolerance, default_sample_size, default_text_iterations, default_top_n,
     default_topic_k,
 };
+// MEDULLA-CONTRACT-R076.3 row 8: support_01 moved down with the result
+// contract; the method registry's serde defaults reach it through the edge.
 #[cfg(feature = "graphlearn")]
-use super::support_01::default_gl_top_k;
+use medulla_protocol_types_result_contract::support_01::default_gl_top_k;
 #[cfg(feature = "mining")]
-use super::support_01::{
+use medulla_protocol_types_result_contract::support_01::{
     default_class_epochs, default_class_lr, default_knn_k, default_n_components, default_nb_alpha,
     default_reduce_epochs, default_svc_c, default_tsne_lr, default_tsne_perplexity,
     default_umap_min_dist, default_umap_neighbors,
 };
 use super::*;
+// MEDULLA-CONTRACT-R076.3 row 8: the Method variant field types below moved
+// with the support types; the chunk macros expand in this module, so the
+// names stay in scope here.
+use medulla_protocol_types_result_contract::support_04::{ChannelType, GraphType};
 
 /// serde default page size of [`Method::ListWorkItemTransitions`]
 /// (MEDULLA-DURABLE-KERNEL-R028.2.1). It lives here, not in the feature-gated `support_00`,

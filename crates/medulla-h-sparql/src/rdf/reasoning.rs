@@ -8,8 +8,8 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_isolation::isolation::AccessLevel;
 #[cfg(feature = "owl")]
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::compute::compute_off_lock;
 #[cfg(feature = "owl")]
@@ -112,7 +112,7 @@ pub(super) async fn handle_run_rules(request: RunRulesRequest<'_>) -> Response {
             span.record("complete", response.complete);
             Response::ok(
                 req_id,
-                ResultPayload::of_ref::<medulla_protocol_types::result_contract::reasoning::RunRules>(
+                ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::reasoning::RunRules>(
                     &response,
                 ),
             )
@@ -209,7 +209,7 @@ pub(super) async fn handle_owl_reason(
     {
         Ok(Ok(result)) => Response::ok(
             req_id,
-            ResultPayload::of_ref::<medulla_protocol_types::result_contract::reasoning::OwlReason>(
+            ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::reasoning::OwlReason>(
                 &result,
             ),
         ),
@@ -292,7 +292,7 @@ pub(super) async fn handle_owl_reason_distributed(
         Ok(Ok(result)) => Response::ok(
             req_id,
             ResultPayload::of_ref::<
-                medulla_protocol_types::result_contract::reasoning::OwlReasonDistributed,
+                medulla_protocol_types_result_contract::result_contract::reasoning::OwlReasonDistributed,
             >(&result),
         ),
         Ok(Err(msg)) => Response::err(req_id, format!("OwlReasonDistributed error: {msg}")),
@@ -313,7 +313,7 @@ fn owl_reason(
     now: u64,
     half_life: f64,
     min_confidence: f64,
-) -> Result<medulla_protocol_types::protocol::OwlReasonResult, String> {
+) -> Result<medulla_protocol_types_result_contract::support_01::OwlReasonResult, String> {
     let schema_digests = validated_schema_digests(views)?;
     let caller_extra = if ontology.trim().is_empty() {
         Vec::new()
@@ -378,7 +378,7 @@ fn owl_reason(
     let property_facts = res
         .property_facts
         .into_iter()
-        .map(|fact| medulla_protocol_types::protocol::OwlPropertyFact {
+        .map(|fact| medulla_protocol_types_result_contract::support_01::OwlPropertyFact {
             subject: fact.subject,
             predicate: fact.predicate,
             object: fact.object,
@@ -389,7 +389,7 @@ fn owl_reason(
         })
         .collect();
 
-    Ok(medulla_protocol_types::protocol::OwlReasonResult {
+    Ok(medulla_protocol_types_result_contract::support_01::OwlReasonResult {
         schema_digests,
         direct_subclasses,
         subclasses,
@@ -458,7 +458,7 @@ pub(super) async fn handle_owl_explain(
             Ok(Ok(result)) => Response::ok(
                 req_id,
                 ResultPayload::of_ref::<
-                    medulla_protocol_types::result_contract::reasoning::OwlExplain,
+                    medulla_protocol_types_result_contract::result_contract::reasoning::OwlExplain,
                 >(&result),
             ),
             Ok(Err(msg)) => Response::err(req_id, format!("OwlExplain error: {msg}")),
@@ -476,7 +476,7 @@ fn owl_explain(
     ontology: &str,
     sub: &str,
     sup: &str,
-) -> Result<medulla_protocol_types::protocol::OwlExplainResult, String> {
+) -> Result<medulla_protocol_types_result_contract::support_01::OwlExplainResult, String> {
     let caller_extra = if ontology.trim().is_empty() {
         Vec::new()
     } else {
@@ -503,7 +503,7 @@ fn owl_explain(
     let tree = cls
         .explain(&sub, &sup)
         .map(medulla_reasoner::owl_wire::proof_node_to_wire);
-    Ok(medulla_protocol_types::protocol::OwlExplainResult {
+    Ok(medulla_protocol_types_result_contract::support_01::OwlExplainResult {
         schema_digests: vec![view.schema_sources.composed_digest().to_hex()],
         found: tree.is_some(),
         tree,

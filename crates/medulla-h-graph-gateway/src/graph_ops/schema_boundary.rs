@@ -10,7 +10,7 @@
 //! never reaches this module.
 
 use super::*;
-use medulla_protocol_types::result_contract::graph::SchemaProjectionsPut;
+use medulla_protocol_types_result_contract::result_contract::graph::SchemaProjectionsPut;
 use medulla_types_contract::contract::ServerErrorCode;
 use {
     medulla_catalog_source_types::schema_boundary::SchemaBoundary,

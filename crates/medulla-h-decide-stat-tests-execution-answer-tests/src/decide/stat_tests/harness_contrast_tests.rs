@@ -112,7 +112,7 @@ pub async fn seed_served_graph(
         .registry
         .create_graph(
             name,
-            medulla_protocol_types::protocol::GraphType::Team,
+            medulla_protocol_types_result_contract::support_04::GraphType::Team,
             None,
         )
         .unwrap();

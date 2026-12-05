@@ -7,10 +7,8 @@
 use medulla_identity_core_types::acl::RequestContextClaims;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_protocol_types::storage_wire::{
-    KvCasOutcome, KvEntry, KvNamespaceClass, KvScanPage, KvWriteReceipt,
-};
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_protocol_types::storage_wire::{KvCasOutcome, KvEntry, KvNamespaceClass, KvScanPage, KvWriteReceipt};
 use medulla_server_api::state::ServerState;
 use medulla_server_auth::auth::build_shared_test_request;
 use medulla_server_auth::auth::compute_verified_envelope_token;
@@ -124,7 +122,7 @@ fn temp_state(tag: &str) -> (std::path::PathBuf, Arc<RwLock<ServerState>>) {
     (dir, state)
 }
 
-fn decode<T: serde::de::DeserializeOwned>(r: &medulla_protocol_types::protocol::Response) -> T {
+fn decode<T: serde::de::DeserializeOwned>(r: &medulla_protocol_types_result_contract::support_04::Response) -> T {
     match &r.result {
         Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice(bytes).expect("typed KV result"),
         other => panic!("expected a Raw KV result, got {other:?} / {:?}", r.error),

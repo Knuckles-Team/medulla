@@ -563,7 +563,7 @@ fn read_remote_response(stream: &mut std::net::TcpStream) -> Result<Vec<u8>, Str
     stream
         .read_exact(&mut resp_buf)
         .map_err(|_| "federation: remote engine response body failed".to_string())?;
-    let resp: medulla_protocol_types::protocol::Response = medulla_types::msgpack::decode_bounded(
+    let resp: medulla_protocol_types_result_contract::support_04::Response = medulla_types::msgpack::decode_bounded(
         &resp_buf,
         medulla_types::msgpack::MsgpackLimits::new(
             MAX_REMOTE_ENGINE_FRAME_BYTES,
@@ -577,7 +577,7 @@ fn read_remote_response(stream: &mut std::net::TcpStream) -> Result<Vec<u8>, Str
     }
     // `ResultPayload::raw()` is the one MessagePack-bin result representation.
     match resp.result {
-        Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) => Ok(bytes),
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => Ok(bytes),
         _ => Err("federation: remote engine returned an unexpected result".to_string()),
     }
 }
@@ -748,7 +748,7 @@ impl RemoteEngineSource<'_> {
                 view: None,
             })?;
         let raw = self.round_trip(&request)?;
-        let result: medulla_protocol_types::protocol::QueryResult =
+        let result: medulla_protocol_types_result_contract::support_01::QueryResult =
             medulla_types::msgpack::decode_bounded(
                 &raw,
                 medulla_types::msgpack::MsgpackLimits::new(

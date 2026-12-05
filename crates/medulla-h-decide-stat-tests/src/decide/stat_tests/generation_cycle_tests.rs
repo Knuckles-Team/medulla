@@ -516,7 +516,7 @@ async fn refusal_codes() {
     with_ledger(&h, ledger.path()).await;
     two_graphs(&h).await;
     let items = judged_items(&h).await;
-    let declared = medulla_protocol_types::error_registry::declared_error_code;
+    let declared = medulla_protocol_types_result_contract::error_registry::declared_error_code;
 
     // A caller without admin:decision-head.
     let stranger = DecisionLogOp::Learn {
@@ -634,7 +634,7 @@ async fn first_generation_bootstraps_without_an_evaluation() {
         .registry
         .create_graph(
             ACTIVE,
-            medulla_protocol_types::protocol::GraphType::Team,
+            medulla_protocol_types_result_contract::support_04::GraphType::Team,
             None,
         )
         .unwrap();

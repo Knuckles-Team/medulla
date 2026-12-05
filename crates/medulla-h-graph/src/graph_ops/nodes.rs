@@ -56,7 +56,7 @@ fn handle_get_node_properties_batch(
     Response::ok(
         req_id,
         ResultPayload::of_ref::<
-            medulla_protocol_types::result_contract::graph::GetNodePropertiesBatch,
+            medulla_protocol_types_result_contract::result_contract::graph::GetNodePropertiesBatch,
         >(&out),
     )
 }
@@ -78,7 +78,7 @@ fn handle_has_nodes_batch(req_id: u64, core: &Arc<GraphCore>, node_ids: &[String
     let out: Vec<bool> = node_ids.iter().map(|id| g.has_node(id)).collect();
     Response::ok(
         req_id,
-        ResultPayload::of_ref::<medulla_protocol_types::result_contract::graph::HasNodesBatch>(
+        ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::graph::HasNodesBatch>(
             &out,
         ),
     )
@@ -187,7 +187,7 @@ fn handle_get_node_properties(
     Response::ok(
         req_id,
         ResultPayload::of_encoded_or_null::<
-            medulla_protocol_types::result_contract::graph::GetNodeProperties,
+            medulla_protocol_types_result_contract::result_contract::graph::GetNodeProperties,
         >(props),
     )
 }
@@ -381,7 +381,7 @@ pub(super) async fn try_handle_node_batch(
         // counts cover only nodes the caller may read.
         Method::NodeCountBySource => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::graph::NodeCountBySource>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::NodeCountBySource>(
                 node_count_by_source(core),
             ),
         ),
@@ -395,7 +395,7 @@ pub(super) async fn try_handle_node_batch(
             Response::ok(
                 req_id,
                 ResultPayload::of::<
-                    medulla_protocol_types::result_contract::compute::MatchOntologyTerms,
+                    medulla_protocol_types_result_contract::result_contract::compute::MatchOntologyTerms,
                 >(g.match_ontology_terms(&query)),
             )
         }

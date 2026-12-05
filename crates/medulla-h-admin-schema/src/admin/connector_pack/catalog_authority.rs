@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;
@@ -135,26 +135,26 @@ async fn serve_catalog_read(
         match read_catalog(state, verified, &request, access).await {
             Ok((_, binding)) if matches!(access, CatalogRead::RequestBinding) => Response::ok(
                 req_id,
-                medulla_protocol_types::protocol::ResultPayload::of_ref::<
+                medulla_protocol_types_result_contract::support_04::ResultPayload::of_ref::<
                     medulla_protocol_types::result_contract::storage::ConnectorPackCatalogBindingStatus,
                 >(&binding),
             ),
             Ok((_, binding)) if matches!(access, CatalogRead::AttesterStatus) => Response::ok(
                 req_id,
-                medulla_protocol_types::protocol::ResultPayload::of_ref::<
+                medulla_protocol_types_result_contract::support_04::ResultPayload::of_ref::<
                     medulla_protocol_types::result_contract::storage::ConnectorPackCatalogAuthorityStatus,
                 >(&binding),
             ),
             Ok((store, Some(_))) => match verified_owner_principal(&store) {
                 Ok(owner) if matches!(access, CatalogRead::AttesterOwner) => Response::ok(
                     req_id,
-                    medulla_protocol_types::protocol::ResultPayload::of_ref::<
+                    medulla_protocol_types_result_contract::support_04::ResultPayload::of_ref::<
                         medulla_protocol_types::result_contract::storage::ConnectorPackCatalogOwnerPrincipal,
                     >(&owner),
                 ),
                 Ok(owner) => Response::ok(
                     req_id,
-                    medulla_protocol_types::protocol::ResultPayload::of_ref::<
+                    medulla_protocol_types_result_contract::support_04::ResultPayload::of_ref::<
                         medulla_protocol_types::result_contract::storage::ConnectorPackCatalogRequestOwnerPrincipal,
                     >(&owner),
                 ),
@@ -226,7 +226,7 @@ pub async fn serve_reconciliation_receipt(
         >| {
             Response::ok(
                 req_id,
-                medulla_protocol_types::protocol::ResultPayload::of_ref::<
+                medulla_protocol_types_result_contract::support_04::ResultPayload::of_ref::<
                     medulla_protocol_types::result_contract::storage::ConnectorPackCatalogReconciliationReceipt,
                 >(receipt),
             )
@@ -266,7 +266,7 @@ pub async fn serve(
         match reconcile(state, req_id, verified, request).await {
             Ok(binding) => Response::ok(
                 req_id,
-                medulla_protocol_types::protocol::ResultPayload::of_ref::<
+                medulla_protocol_types_result_contract::support_04::ResultPayload::of_ref::<
                     medulla_protocol_types::result_contract::storage::ConnectorPackReconcileCatalog,
                 >(&binding),
             ),
@@ -356,7 +356,7 @@ pub async fn admit_catalog_write(
 /// canonical resource map, as compact JSON with sorted keys.
 #[cfg(feature = "redb")]
 pub fn registration_config_digest(
-    registration: &medulla_protocol_types::result_contract::cluster::RegisteredServerView,
+    registration: &medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerView,
 ) -> Result<medulla_types_contract::contract::Digest256, String> {
     Ok(medulla_types_contract::contract::Digest256::sha256(
         &serde_json::to_vec(&serde_json::json!({
@@ -376,7 +376,7 @@ async fn verify_observed_registration(
     verified: &VerifiedRequestContext,
     observed: ObservedRegistration<'_>,
 ) -> Result<(), String> {
-    use medulla_protocol_types::result_contract::cluster::ServerDesiredState;
+    use medulla_protocol_types_result_contract::result_contract::cluster::ServerDesiredState;
 
     let (registry_revision, registry_digest, registration) =
         medulla_server_api::api::reentry::verified_served_registration(

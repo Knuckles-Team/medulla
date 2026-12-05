@@ -10,7 +10,8 @@ use std::sync::Arc;
 
 use medulla_identity_core_types::acl::RequestContextClaims;
 use medulla_persistence_object_store_backend::cold_offload::{lazy_open, DEFAULT_PRODUCTION_MAX_RESIDENT_GRAPHS};
-use medulla_protocol_types::protocol::{GraphType, Method, Request, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::Nonce;
@@ -522,7 +523,7 @@ async fn held_graph_lock_shows_holder_and_waiter() {
 }
 
 /// The readiness report `Health` answers.
-async fn health(served: &Served) -> medulla_protocol_types::result_contract::cluster::HealthReport {
+async fn health(served: &Served) -> medulla_protocol_types_result_contract::result_contract::cluster::HealthReport {
     decoded("Health", served.call("__commons__", Method::Health).await)
 }
 
@@ -610,7 +611,7 @@ async fn health_answers_degraded_when_state_lock_is_held() {
     drop(held);
     medulla_observe::settings::set_health_deadline_ms(previous);
 
-    let report: medulla_protocol_types::result_contract::cluster::HealthReport =
+    let report: medulla_protocol_types_result_contract::result_contract::cluster::HealthReport =
         decoded("Health", response);
     let readiness = report.readiness.expect("the busy answer carries readiness");
     assert!(!readiness.ready);
@@ -896,7 +897,7 @@ async fn collapsed_refusal_fails_the_harness() {
     tap.expect_unclassified(text);
     assert!(tap.collapsed().is_empty());
     // The series counts the collapse by the reporting crate.
-    assert!(medulla_protocol_types::protocol::unclassified_by_module()
+    assert!(medulla_protocol_types_result_contract::support_04::unclassified_by_module()
         .iter()
         .any(|(module, count)| module.starts_with("medulla-server-served-tests") && *count >= 2));
 }

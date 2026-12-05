@@ -169,7 +169,7 @@ fn signed_agent_library_request(
 }
 
 fn response_write_result(
-    response: medulla_protocol_types::protocol::Response,
+    response: medulla_protocol_types_result_contract::support_04::Response,
 ) -> medulla_agent_types::agent_library::AgentLibraryWriteResult {
     medulla_server_api::test_support::decode_raw_response("Agent Library route", response)
 }
@@ -809,7 +809,7 @@ async fn dispatch_library_op(
     claims: &RequestContextClaims,
     id: u64,
     op: AgentLibraryOp,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     medulla_server_router::dispatch::request_boundary::dispatch(
         state,
         signed_agent_library_request(

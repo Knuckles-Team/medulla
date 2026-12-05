@@ -131,7 +131,7 @@ fn slice_ontology(
     match sliced {
         Ok(slice) => Response::ok(
             ctx.req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::OntologySlice>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::OntologySlice>(
                 slice,
             ),
         ),
@@ -611,7 +611,7 @@ fn respond(
 ) -> Response {
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::EnrichDocument>(
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::EnrichDocument>(
             receipt,
         ),
     )

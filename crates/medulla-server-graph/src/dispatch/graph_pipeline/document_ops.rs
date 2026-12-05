@@ -201,7 +201,7 @@ pub async fn apply_cascade(
             Response::ok(
                 committed.id,
                 ResultPayload::of::<
-                    medulla_protocol_types::result_contract::ingestion::DocumentDelete,
+                    medulla_protocol_types_result_contract::result_contract::ingestion::DocumentDelete,
                 >(receipt),
             )
         }

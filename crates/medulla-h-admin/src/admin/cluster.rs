@@ -15,8 +15,8 @@ use medulla_persistence::rebalance::plan_rebalance;
 use medulla_persistence::rebalance::shard_loads_from_catalog;
 use medulla_persistence::rebalance::shard_loads_from_graph_loads;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::Nonce;
 
@@ -86,7 +86,7 @@ pub async fn try_handle(
     match method {
         Method::Reshard { graph, to_shard } => Ok(handle_reshard(call, graph, to_shard).await),
         Method::CatalogAssign { graph, shard, node } => Ok(catalog_saga::<
-            medulla_protocol_types::result_contract::cluster::CatalogAssign,
+            medulla_protocol_types_result_contract::result_contract::cluster::CatalogAssign,
         >(
             req_id,
             caller,
@@ -96,7 +96,7 @@ pub async fn try_handle(
             |catalog| catalog.assign(&medulla_kernel::persist::sanitize(&graph), shard, node),
         )),
         Method::CatalogReassign { graph, shard } => Ok(catalog_saga::<
-            medulla_protocol_types::result_contract::cluster::CatalogReassign,
+            medulla_protocol_types_result_contract::result_contract::cluster::CatalogReassign,
         >(
             req_id,
             caller,
@@ -106,7 +106,7 @@ pub async fn try_handle(
             |catalog| catalog.reassign(&medulla_kernel::persist::sanitize(&graph), shard),
         )),
         Method::CatalogRemove { graph } => Ok(catalog_saga::<
-            medulla_protocol_types::result_contract::cluster::CatalogRemove,
+            medulla_protocol_types_result_contract::result_contract::cluster::CatalogRemove,
         >(
             req_id,
             caller,
@@ -146,7 +146,7 @@ async fn handle_reshard(call: AdminSagaCall<'_>, graph: String, to_shard: u32) -
         Ok(report) => report,
         Err(e) => return Response::err(call.req_id, format!("Reshard failed: {e}")),
     };
-    match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::Reshard>(
+    match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::Reshard>(
         reshard_report(&report),
     )
     .and_then(|result| finish_admin_saga(call.backend, saga.batch, saga.created_at_ms, result))
@@ -168,7 +168,7 @@ fn handle_catalog_list(
         .entries()
         .into_iter()
         .map(|(graph, assignment)| {
-            medulla_protocol_types::result_contract::cluster::CatalogPlacement {
+            medulla_protocol_types_result_contract::result_contract::cluster::CatalogPlacement {
                 graph,
                 shard: assignment.shard,
                 node: assignment.node,
@@ -177,8 +177,8 @@ fn handle_catalog_list(
         .collect();
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::cluster::CatalogList>(
-            medulla_protocol_types::result_contract::cluster::CatalogListing { placements },
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::CatalogList>(
+            medulla_protocol_types_result_contract::result_contract::cluster::CatalogListing { placements },
         ),
     )
 }
@@ -212,7 +212,7 @@ async fn handle_rebalance_plan(
     let plan = plan_rebalance(&shards, rebalance_opts(tolerance, max_moves));
     Ok(Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::cluster::RebalancePlan>(
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::RebalancePlan>(
             rebalance_plan_report(&plan, &shards),
         ),
     ))
@@ -279,9 +279,9 @@ async fn handle_rebalance_execute(
         Ok(reports) => {
             let executed = reports.iter().map(reshard_report).collect();
             match ResultPayload::of::<
-                medulla_protocol_types::result_contract::cluster::RebalanceExecute,
+                medulla_protocol_types_result_contract::result_contract::cluster::RebalanceExecute,
             >(
-                medulla_protocol_types::result_contract::cluster::RebalanceExecution { executed },
+                medulla_protocol_types_result_contract::result_contract::cluster::RebalanceExecution { executed },
             )
             .and_then(|result| finish_admin_saga(backend, saga.batch, saga.created_at_ms, result))
             {

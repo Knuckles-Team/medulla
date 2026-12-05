@@ -24,8 +24,8 @@ use medulla_tsdb::store::{DerivedWrite, ScopedAppendBatch, SeriesKey, SeriesMeta
 
 use super::{compute_off_lock, results, store_of, BatchScope, TsRequestContext};
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 /// Source points one maintenance step may consume: the per-call work budget (the one
 /// definition is the replay ceiling of the state-space limits).
@@ -64,7 +64,7 @@ pub(super) async fn handle_define(
         ),
         Ok(Err(error)) => Response::err(
             context.req_id,
-            medulla_protocol_types::error_registry::classify_refusal("INTERNAL", "", &error),
+            medulla_protocol_types_result_contract::error_registry::classify_refusal("INTERNAL", "", &error),
         ),
         Err(response) => response,
     }
@@ -92,7 +92,7 @@ pub(super) async fn handle_define_state_space(
         ),
         Ok(Err(error)) => Response::err(
             context.req_id,
-            medulla_protocol_types::error_registry::classify_refusal("INTERNAL", "", &error),
+            medulla_protocol_types_result_contract::error_registry::classify_refusal("INTERNAL", "", &error),
         ),
         Err(response) => response,
     }

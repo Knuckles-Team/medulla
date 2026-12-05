@@ -12,9 +12,7 @@
 #![allow(dead_code)]
 
 use medulla_method_codec::canonical_body;
-use medulla_protocol_types::protocol_fixtures::method_bodies::{
-    typed_request_frame, typed_samples,
-};
+use medulla_protocol_types::protocol_fixtures::method_bodies::{typed_request_frame, typed_samples};
 
 /// The vectors, and the omitted sample names with the reason each was omitted.
 pub fn method_body_vectors() -> (Vec<serde_json::Value>, Vec<(String, &'static str)>) {

@@ -41,10 +41,10 @@ fn end(
 }
 
 fn decode<T: serde::de::DeserializeOwned>(
-    payload: Option<medulla_protocol_types::protocol::ResultPayload>,
+    payload: Option<medulla_protocol_types_result_contract::support_04::ResultPayload>,
 ) -> T {
     match payload.expect("a lease transition always answers") {
-        medulla_protocol_types::protocol::ResultPayload::Json(value) => {
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => {
             serde_json::from_value(value).unwrap()
         }
         other => panic!("control-lease results are JSON, got {other:?}"),
@@ -55,7 +55,7 @@ fn native_call(
     shard: &Shard,
     tag: &str,
     method: &Method,
-) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     native_call_at(shard, tag, method, 2_000)
 }
 
@@ -64,7 +64,7 @@ fn native_call_at(
     tag: &str,
     method: &Method,
     now_ms: u64,
-) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     use super::super::test_shard::with_write;
     use crate::redb_store::graph_row_tables::GraphRowTables;
     with_write(shard, tag, now_ms, |admitted| {

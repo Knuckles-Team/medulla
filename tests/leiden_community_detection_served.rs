@@ -11,9 +11,9 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_protocol_types::protocol::{
-    CommunityQualityFunction, GraphType, Method, ResultPayload,
-};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_01::CommunityQualityFunction;
+use medulla_protocol_types_result_contract::support_04::{GraphType, ResultPayload};
 
 const SECRET: &str = "medulla-fed-query-r060-served-secret";
 

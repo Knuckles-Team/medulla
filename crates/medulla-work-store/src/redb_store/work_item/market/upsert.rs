@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use medulla_protocol_types::result_contract::coordination::GapUpsert;
+use medulla_protocol_types_result_contract::result_contract::coordination::GapUpsert;
 use medulla_result_types::{
     epistemic_operations::RequestContext, epistemic_operations::RequestContextAuthenticationMethod,
     epistemic_operations::RequestContextSchemaVersion,
@@ -51,7 +51,7 @@ pub fn apply_gap_upsert_rows(
     request: &GapUpsertRequest,
     tables: GapUpsertTables<'_, '_>,
     scope: WorkItemCommitScope<'_, '_>,
-) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
+) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
     request.validate()?;
     let GapUpsertTables {
         graph,
@@ -113,12 +113,12 @@ fn encode(
     outcome: GapUpsertOutcome,
     gap: GapView,
     changed_work_item_ids: Vec<String>,
-) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
+) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
     let work_item_created = matches!(
         outcome,
         GapUpsertOutcome::Created | GapUpsertOutcome::Reopened
     );
-    medulla_protocol_types::protocol::ResultPayload::of::<GapUpsert>(GapUpserted {
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<GapUpsert>(GapUpserted {
         outcome,
         gap,
         work_item_created,

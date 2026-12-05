@@ -11,9 +11,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use medulla_identity_core_types::acl::RequestContextClaims;
-use medulla_protocol_types::{
-    protocol::Method, protocol::Request, protocol::Response, protocol::ResultPayload,
-};
+use medulla_protocol_types::{protocol::Method, protocol::Request};
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_query_types::wire::{ForeignSourceSpec, UqlResult};
 
 use medulla_exec::budget::FederationBudget;
@@ -531,9 +531,9 @@ mod engine_remote_tests {
 
     #[test]
     fn framed_peer_serves_equivalent_rows_with_less_transfer() {
-        use medulla_protocol_types::{
-            protocol::Method, protocol::Request, protocol::Response, protocol::ResultPayload,
-        };
+        use medulla_protocol_types::{protocol::Method, protocol::Request};
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let endpoint = listener.local_addr().unwrap().to_string();

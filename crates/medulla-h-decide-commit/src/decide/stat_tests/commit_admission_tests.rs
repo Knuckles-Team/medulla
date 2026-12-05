@@ -12,7 +12,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_record::tests::{
     commit_context, decided, seed_library, TENANT,
 };
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_raft_xshard::cross_shard_txn::certificate::{request_digest, OwnerDecision};
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
@@ -429,7 +429,7 @@ pub(in crate::decide) async fn topology_world() -> TopologyWorld {
         .registry
         .create_graph(
             LEDGER,
-            medulla_protocol_types::protocol::GraphType::Global,
+            medulla_protocol_types_result_contract::support_04::GraphType::Global,
             None,
         )
         .expect("the ledger graph is registered");
@@ -469,7 +469,7 @@ impl TopologyWorld {
             .registry
             .create_graph(
                 LEDGER,
-                medulla_protocol_types::protocol::GraphType::Global,
+                medulla_protocol_types_result_contract::support_04::GraphType::Global,
                 None,
             )
             .expect("the ledger graph is registered");
@@ -585,7 +585,7 @@ pub(in crate::decide) async fn block_cell(world: &TopologyWorld) {
 }
 
 pub(in crate::decide) fn decode_commit(
-    response: medulla_protocol_types::protocol::Response,
+    response: medulla_protocol_types_result_contract::support_04::Response,
 ) -> DecisionCommitResult {
     assert!(response.error.is_none(), "{:?}", response.error);
     let Some(ResultPayload::Raw(bytes)) = response.result else {

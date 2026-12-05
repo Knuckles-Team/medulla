@@ -22,7 +22,7 @@ use medulla_persistence_records::agent_component::test_component_draft;
 use medulla_persistence_records::agent_fixtures::mutation_context;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::BoundedVec;
 use {
@@ -131,7 +131,7 @@ impl Harness {
                 .registry
                 .create_graph(
                     "default",
-                    medulla_protocol_types::protocol::GraphType::Global,
+                    medulla_protocol_types_result_contract::support_04::GraphType::Global,
                     None,
                 )
                 .unwrap();
@@ -352,7 +352,7 @@ impl Harness {
 }
 
 pub fn decode<T: serde::de::DeserializeOwned>(
-    response: medulla_protocol_types::protocol::Response,
+    response: medulla_protocol_types_result_contract::support_04::Response,
 ) -> Result<T, String> {
     if let Some(error) = response.refusal_text() {
         return Err(error);
@@ -569,7 +569,7 @@ pub async fn generation_cycle_fixture(
             .registry
             .create_graph(
                 name,
-                medulla_protocol_types::protocol::GraphType::Team,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
                 None,
             )
             .unwrap();

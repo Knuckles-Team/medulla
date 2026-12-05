@@ -14,8 +14,9 @@ use std::sync::Arc;
 use medulla_persistence::scheduler_config_store::{
     shared_scheduler_config_store, SchedulerConfigStore,
 };
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
-use medulla_protocol_types::result_contract::coordination as contract;
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_protocol_types_result_contract::result_contract::coordination as contract;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::ServerErrorCode;
 use medulla_work_types::scheduler_config::SchedulerConfig;

@@ -8,7 +8,7 @@
 mod routes;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 
 /// Handle a `Ds*` method. `Err(method)` hands a non-datascience method back to the
 /// dispatcher (routing fall-through). (CONCEPT:MEDULLA-KG.query.dispatch-convention — server dispatch convention)

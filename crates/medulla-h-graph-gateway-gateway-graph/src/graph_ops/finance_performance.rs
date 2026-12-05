@@ -453,7 +453,7 @@ fn performance(
         Ok(card) => Response::ok(
             ctx.req_id,
             ResultPayload::of_ref::<
-                medulla_protocol_types::result_contract::graph::FinancePerformance,
+                medulla_protocol_types_result_contract::result_contract::graph::FinancePerformance,
             >(&card),
         ),
         Err(refusal) => Response::err(ctx.req_id, refusal),

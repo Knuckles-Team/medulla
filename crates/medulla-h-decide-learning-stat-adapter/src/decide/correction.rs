@@ -50,10 +50,8 @@ mod served {
     use medulla_decision_statistical_types::decision::knobs::KnobValue;
     use medulla_graph_core::graph::GraphView;
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-    use medulla_protocol_types::protocol::ResultPayload;
-    use medulla_protocol_types::result_contract::coordination::{
-        CorrectionRecordGet, CorrectionRecordNearest, CorrectionRecordOutcomes, CorrectionRecordRun,
-    };
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_protocol_types_result_contract::result_contract::coordination::{CorrectionRecordGet, CorrectionRecordNearest, CorrectionRecordOutcomes, CorrectionRecordRun};
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use serde_json::{json, Map, Value};
     use {

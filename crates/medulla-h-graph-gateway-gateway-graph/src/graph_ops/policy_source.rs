@@ -178,7 +178,7 @@ fn write_method(
 }
 
 fn answer(req_id: u64, binding: PolicySourceBinding) -> Response {
-    match ResultPayload::of::<medulla_protocol_types::result_contract::graph::PolicySourceBind>(
+    match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::PolicySourceBind>(
         binding,
     ) {
         Ok(payload) => Response::ok(req_id, payload),
@@ -252,7 +252,7 @@ pub async fn handle_policy_source_bind(
             )
             .to_string());
         }
-        ResultPayload::of::<medulla_protocol_types::result_contract::graph::PolicySourceBind>(
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::PolicySourceBind>(
             binding,
         )
     })

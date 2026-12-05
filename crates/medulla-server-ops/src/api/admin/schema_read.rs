@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 /// The schema-source set a schema read may disclose: the REQUEST graph's own
 /// keyed sources, and nothing else. `GraphSchemaList` and `GraphSchemaClasses`
@@ -56,7 +56,7 @@ fn list_response(
     match result {
         Ok(body) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::GraphSchemaList>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchemaList>(
                 body,
             ),
         ),
@@ -162,7 +162,7 @@ pub async fn handle_get(
     match get(graph_name, core, source_id, view) {
         Ok(body) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::GraphSchemaGet>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchemaGet>(
                 body,
             ),
         ),

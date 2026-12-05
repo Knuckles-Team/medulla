@@ -364,7 +364,7 @@ macro_rules! __eg_method_chunk_2 {
     #[cfg(feature = "security")]
     AuditReadEvent {
         seq: u64,
-        chain: crate::result_contract::security::AuditChain,
+        chain: medulla_protocol_types_result_contract::result_contract::security::AuditChain,
     },
 
     /// List the operation-audit records of the named chain that belong to the verified
@@ -378,7 +378,7 @@ macro_rules! __eg_method_chunk_2 {
     /// holding `|` refuses `INVALID_ARGUMENT`. Reads only.
     #[cfg(feature = "security")]
     AuditList {
-        chain: crate::result_contract::security::AuditChain,
+        chain: medulla_protocol_types_result_contract::result_contract::security::AuditChain,
         #[serde(default)]
         op: Option<String>,
         #[serde(default)]
@@ -397,7 +397,7 @@ macro_rules! __eg_method_chunk_2 {
     /// Scope `events:write`, a service-only scope.
     #[cfg(feature = "security")]
     ObserverAppend {
-        kind: crate::result_contract::observer::ObserverKind,
+        kind: medulla_protocol_types_result_contract::result_contract::observer::ObserverKind,
         #[serde(default)]
         subject: Option<String>,
         #[serde(default)]
@@ -415,7 +415,7 @@ macro_rules! __eg_method_chunk_2 {
     #[cfg(feature = "security")]
     ObserverList {
         #[serde(default)]
-        kinds: Option<Vec<crate::result_contract::observer::ObserverKind>>,
+        kinds: Option<Vec<medulla_protocol_types_result_contract::result_contract::observer::ObserverKind>>,
         #[serde(default)]
         after_seq: Option<u64>,
         #[serde(default)]

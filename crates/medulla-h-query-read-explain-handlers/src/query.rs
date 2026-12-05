@@ -33,8 +33,8 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_graphql::parser::{Field, GqlValue};
 use medulla_protocol_types::protocol::Method;
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 #[cfg(feature = "result-cache")]
 use medulla_query_cache::result_cache::ResultCache;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
@@ -53,12 +53,12 @@ use medulla_server_ops::api::query_txn::query_support::TsdbLegBind;
 use medulla_server_ops::api::query_txn::query_support::{execute_ranked, execute_rows};
 
 #[cfg(feature = "query")]
-use medulla_protocol_types::result_contract::EncodeRef;
+use medulla_protocol_types_result_contract::result_contract::EncodeRef;
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
-use medulla_protocol_types::{
-    result_contract::encoding, result_contract::query as query_results, result_contract::Dynamic,
-    result_contract::MethodResult,
-};
+use medulla_protocol_types::{result_contract::query as query_results};
+use medulla_protocol_types_result_contract::result_contract::encoding;
+use medulla_protocol_types_result_contract::result_contract::Dynamic;
+use medulla_protocol_types_result_contract::result_contract::MethodResult;
 pub type UqlParams = std::collections::BTreeMap<String, medulla_query_types::wire::UqlParam>;
 pub fn msgpack_bytes<T: serde::Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, String> {
     rmp_serde::to_vec_named(value)
@@ -97,7 +97,7 @@ pub fn typed_sql_response(
     match typed.rows.iter().map(msgpack_bytes).collect() {
         Ok(rows) => dynamic_response::<query_results::Sql, _>(
             req_id,
-            &medulla_protocol_types::protocol::QueryResult {
+            &medulla_protocol_types_result_contract::support_01::QueryResult {
                 columns: typed.columns.iter().map(|c| c.name.clone()).collect(),
                 rows,
                 warnings,

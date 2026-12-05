@@ -18,7 +18,7 @@
 
 use medulla_decision_statistical_types::decision::feature_match::FeatureLedgerOp;
 use medulla_h_decide_base::decide::SharedState;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// Serve one feature ledger operation.
@@ -103,10 +103,8 @@ pub(super) mod served {
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
-    use medulla_protocol_types::protocol::ResultPayload;
-    use medulla_protocol_types::result_contract::coordination::{
-        FeatureLedgerClose, FeatureLedgerGet, FeatureLedgerOpen, FeatureLedgerPlan,
-    };
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_protocol_types_result_contract::result_contract::coordination::{FeatureLedgerClose, FeatureLedgerGet, FeatureLedgerOpen, FeatureLedgerPlan};
     use medulla_statechart::{
         instance_id_for_request, Context, EventInput, MachineInstance, StatechartError,
         StatechartStore,

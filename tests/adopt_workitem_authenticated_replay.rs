@@ -21,7 +21,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use medulla_core::registry::GraphRegistry;
 use medulla_identity_core_types::acl::RequestContextClaims;
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_protocol_types::protocol::{Method, Request, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_result_types::epistemic_operations::{
     ClaimWorkItemRequest, ClaimWorkItemRequestSchemaVersion, ClaimWorkItemResult, RequestContext,
     RequestContextAuthenticationMethod, RequestContextSchemaVersion,
@@ -47,7 +48,7 @@ fn state_with(backend: Arc<dyn PersistenceBackend>, dir: String) -> test_support
     registry
         .create_graph(
             GRAPH,
-            medulla_protocol_types::protocol::GraphType::Commons,
+            medulla_protocol_types_result_contract::support_04::GraphType::Commons,
             None,
         )
         .expect("create graph");

@@ -660,7 +660,7 @@ mod eg318_dispatch_tests {
         for (graph, agent_id) in [("acme:private", "alice"), ("other:private", "bob")] {
             let _ = state.registry.create_graph(
                 graph,
-                medulla_protocol_types::protocol::GraphType::Agent,
+                medulla_protocol_types_result_contract::support_04::GraphType::Agent,
                 Some(agent_id.into()),
             );
         }
@@ -1240,7 +1240,7 @@ mod eg318_dispatch_tests {
             });
             let _ = s.registry.create_graph(
                 "acme:private",
-                medulla_protocol_types::protocol::GraphType::Agent,
+                medulla_protocol_types_result_contract::support_04::GraphType::Agent,
                 Some("owner".into()),
             );
         }

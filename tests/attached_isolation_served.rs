@@ -15,7 +15,8 @@ use medulla_exec::rowset::RowSet;
 use medulla_federation::federation_opt::mcp::{
     register_connector_row_source, ConnectorRowRequest, ConnectorRowSource, ConnectorRows,
 };
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::wire::{ForeignOperationCapabilities, ForeignSourceSpec, HttpFieldMap};
 use medulla_query_types::wire::{Op, Plan};
 

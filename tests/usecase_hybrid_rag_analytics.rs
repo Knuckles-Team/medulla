@@ -33,7 +33,8 @@ use medulla_semantic_index::semantic::SemanticStore;
 use medulla_text::TextIndex;
 use serde_json::json;
 
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_router::dispatch::request_boundary::dispatch;
 
 const SECRET: &str = "usecase-analytics-secret";

@@ -177,11 +177,11 @@ pub struct AuditChainTarget<'a> {
 impl<'a> AuditChainTarget<'a> {
     pub fn of(
         graph_name: &str,
-        chain: medulla_protocol_types::protocol::AuditChain,
+        chain: medulla_protocol_types_result_contract::result_contract::security::AuditChain,
         tenant_scope: &'a str,
         verified_tenant: &'a str,
     ) -> Self {
-        use medulla_protocol_types::protocol::AuditChain;
+        use medulla_protocol_types_result_contract::result_contract::security::AuditChain;
         let graph = medulla_kernel::persist::sanitize(graph_name);
         match chain {
             AuditChain::Graph => Self {
@@ -211,7 +211,7 @@ pub async fn dispatch_op_audit_read_event(
             Ok(proof) => Response::ok(
                 req_id,
                 ResultPayload::of::<
-                    medulla_protocol_types::result_contract::security::AuditReadEvent,
+                    medulla_protocol_types_result_contract::result_contract::security::AuditReadEvent,
                 >(proof),
             ),
             Err(error) => Response::err(req_id, format!("AuditReadEvent error: {error}")),
@@ -228,7 +228,7 @@ pub async fn dispatch_op_audit_list(
     persistence: Option<Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>>,
     filter: (Option<String>, Option<String>, Option<u64>, Option<u32>),
 ) -> Response {
-    use medulla_protocol_types::result_contract::security::AUDIT_LIST_MAX_LIMIT;
+    use medulla_protocol_types_result_contract::result_contract::security::AUDIT_LIST_MAX_LIMIT;
     let (op, request_id, after_seq, limit) = filter;
     let limit = limit.unwrap_or(AUDIT_LIST_MAX_LIMIT);
     if !(1..=AUDIT_LIST_MAX_LIMIT).contains(&limit) {
@@ -261,7 +261,7 @@ pub async fn dispatch_op_audit_list(
         {
             Ok(page) => Response::ok(
                 req_id,
-                ResultPayload::of::<medulla_protocol_types::result_contract::security::AuditList>(
+                ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::security::AuditList>(
                     page,
                 ),
             ),
@@ -277,7 +277,7 @@ pub async fn dispatch_op_observer_append(
     req_id: u64,
     tenant: &str,
     persistence: Option<Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>>,
-    draft: medulla_protocol_types::protocol::ObserverDraft,
+    draft: medulla_protocol_types_result_contract::result_contract::observer::ObserverDraft,
 ) -> Response {
     if let Err(error) = draft.validate() {
         return Response::err(req_id, error);
@@ -287,8 +287,8 @@ pub async fn dispatch_op_observer_append(
             Ok(seq) => Response::ok(
                 req_id,
                 ResultPayload::of::<
-                    medulla_protocol_types::result_contract::security::ObserverAppend,
-                >(medulla_protocol_types::protocol::ObserverAppended { seq }),
+                    medulla_protocol_types_result_contract::result_contract::security::ObserverAppend,
+                >(medulla_protocol_types_result_contract::result_contract::observer::ObserverAppended { seq }),
             ),
             Err(error) => Response::err(req_id, format!("ObserverAppend error: {error}")),
         },
@@ -303,14 +303,12 @@ pub async fn dispatch_op_observer_list(
     tenant: &str,
     persistence: Option<Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>>,
     filter: (
-        Option<Vec<medulla_protocol_types::protocol::ObserverKind>>,
+        Option<Vec<medulla_protocol_types_result_contract::result_contract::observer::ObserverKind>>,
         Option<u64>,
         Option<u32>,
     ),
 ) -> Response {
-    use medulla_protocol_types::result_contract::observer::{
-        OBSERVER_LIST_DEFAULT_LIMIT, OBSERVER_LIST_MAX_LIMIT,
-    };
+    use medulla_protocol_types_result_contract::result_contract::observer::{OBSERVER_LIST_DEFAULT_LIMIT, OBSERVER_LIST_MAX_LIMIT};
     let (kinds, after_seq, limit) = filter;
     let limit = limit.unwrap_or(OBSERVER_LIST_DEFAULT_LIMIT);
     if !(1..=OBSERVER_LIST_MAX_LIMIT).contains(&limit) {
@@ -326,7 +324,7 @@ pub async fn dispatch_op_observer_list(
         {
             Ok(page) => Response::ok(
                 req_id,
-                ResultPayload::of::<medulla_protocol_types::result_contract::security::ObserverList>(
+                ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::security::ObserverList>(
                     page,
                 ),
             ),
@@ -367,7 +365,7 @@ pub async fn dispatch_op_audit_append(
                 Response::ok(
                     req_id,
                     ResultPayload::of::<
-                        medulla_protocol_types::result_contract::security::AuditAppend,
+                        medulla_protocol_types_result_contract::result_contract::security::AuditAppend,
                     >(receipt),
                 )
             }
@@ -415,7 +413,7 @@ pub async fn dispatch_op_audit_verify(
                 Response::ok(
                     req_id,
                     ResultPayload::of::<
-                        medulla_protocol_types::result_contract::security::AuditVerify,
+                        medulla_protocol_types_result_contract::result_contract::security::AuditVerify,
                     >(report),
                 )
             }
@@ -442,7 +440,7 @@ pub async fn prove_audit_inclusion(
             Ok(report) => Response::ok(
                 req_id,
                 ResultPayload::of::<
-                    medulla_protocol_types::result_contract::security::AuditProveInclusion,
+                    medulla_protocol_types_result_contract::result_contract::security::AuditProveInclusion,
                 >(report),
             ),
             Err(e) => Response::err(req_id, format!("AuditProveInclusion error: {e}")),
@@ -623,7 +621,7 @@ pub struct RaftWriteBarrierCtx<'a> {
     pub graph_name: &'a str,
     pub verified_context: &'a VerifiedRequestContext,
     pub tenant_scope: &'a str,
-    pub graph_type: medulla_protocol_types::protocol::GraphType,
+    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
 }
 
 /// Stable replay identity for a replicated graph mutation.
@@ -749,7 +747,7 @@ pub async fn dispatch_op_raft_write_routing_barrier(
 struct BoundGraphRequest<'a> {
     graph_name: &'a str,
     graph_fname: String,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     committed_at_ms: u64,
     mutation: medulla_server_api_knob_config::RaftMutationContext,
     method: Method,
@@ -899,7 +897,7 @@ mod tests {
             .expect("adopt the watermark");
 
         let receipt_of =
-            |response: &Response| -> medulla_protocol_types::result_contract::security::AuditAppendReceipt {
+            |response: &Response| -> medulla_protocol_types_result_contract::result_contract::security::AuditAppendReceipt {
                 match &response.result {
                     Some(ResultPayload::Raw(bytes)) => {
                         rmp_serde::from_slice(bytes).expect("receipt")
@@ -1008,7 +1006,7 @@ mod write_principal_tests {
             build_bound_graph_request(BoundGraphRequest {
                 graph_name: "ledger_graph",
                 graph_fname: medulla_kernel::persist::sanitize("ledger_graph"),
-                graph_type: medulla_protocol_types::protocol::GraphType::Global,
+                graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
                 committed_at_ms: 5,
                 mutation: medulla_server_api_knob_config::RaftMutationContext::internal(
                     "write-principal-test",

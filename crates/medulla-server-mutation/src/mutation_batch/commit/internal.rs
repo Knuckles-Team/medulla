@@ -11,7 +11,7 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationStateDescriptor;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_types_contract::contract::Nonce;
 
@@ -1051,9 +1051,7 @@ mod tests {
     use medulla_kernel::graph_delta::{
         GraphRowDelta, SegmentDigest, StagedDeltaSource, ROW_DELTA_SEGMENTED_ALGORITHM,
     };
-    use medulla_protocol_types::mutation_batch::{
-        MutationBatch, MutationBatchCommit, MutationBatchRecord, MutationBatchStatus,
-    };
+    use medulla_protocol_types::mutation_batch::{MutationBatch, MutationBatchCommit, MutationBatchRecord, MutationBatchStatus};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex as StdMutex;
 
@@ -1199,7 +1197,7 @@ mod tests {
             .registry
             .create_graph(
                 "staged-graph",
-                medulla_protocol_types::protocol::GraphType::Global,
+                medulla_protocol_types_result_contract::support_04::GraphType::Global,
                 None,
             )
             .unwrap();

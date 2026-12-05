@@ -15,11 +15,7 @@ use std::sync::Arc;
 use medulla_catalog_types::graph_schema::approval::approved_candidate_digest;
 use medulla_catalog_types::graph_schema::GraphSchemaOp;
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::result_contract::ingestion::{
-    SchemaDriftGet as SchemaDriftGetResult, SchemaDriftList as SchemaDriftListResult,
-    SchemaRepairApprove as SchemaRepairApproveResult,
-    SchemaRepairPropose as SchemaRepairProposeResult,
-};
+use medulla_protocol_types_result_contract::result_contract::ingestion::{SchemaDriftGet as SchemaDriftGetResult, SchemaDriftList as SchemaDriftListResult, SchemaRepairApprove as SchemaRepairApproveResult, SchemaRepairPropose as SchemaRepairProposeResult};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_server_graph::dispatch::shared::{
@@ -128,7 +124,7 @@ pub async fn drift_get(
 /// The composed schema digest an inner `GraphSchema` answer reports.
 fn composed_digest_of(response: &Response) -> Result<String, String> {
     match &response.result {
-        Some(medulla_protocol_types::protocol::ResultPayload::Json(value)) => value
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value)) => value
             .get("composed_digest")
             .and_then(Value::as_str)
             .map(str::to_owned)

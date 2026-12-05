@@ -22,7 +22,7 @@ mod served {
     use medulla_source_types_machine::source_path_grant::{PathGrant, PathGrantRefusal};
 
     fn receipt_response(req_id: u64, grant: PathGrant) -> Response {
-        match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::SetPathGrant>(
+        match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::SetPathGrant>(
             grant,
         ) {
             Ok(payload) => Response::ok(req_id, payload),

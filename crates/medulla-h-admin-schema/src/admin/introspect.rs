@@ -10,7 +10,8 @@
 //! `medulla_observe`: no durable substrate is read, so the method serves in every build.
 
 use medulla_observe::registry::tasks::{file_line, ProgressCursor, TaskRow};
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_types_contract::introspect::{IntrospectPage, IntrospectSection};
 use serde_json::{json, Value};
 
@@ -65,7 +66,7 @@ pub async fn handle(
     match read_section(section, limit, cursor.as_deref(), text_space) {
         Ok(page) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::security::Introspect>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::security::Introspect>(
                 page,
             ),
         ),

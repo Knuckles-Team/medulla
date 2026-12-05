@@ -50,6 +50,8 @@ bytes = "1.9"
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+
 [features]
 amqp-wire = ["server", "medulla-server-api/amqp-wire", "medulla-wire-core/amqp-wire", "medulla-server/amqp-wire"]
 kv = ["server", "medulla-kernel/kv", "medulla-protocol-types/kv", "medulla-server-api/kv", "medulla-server-blob/kv", "medulla-types/kv", "medulla-server/kv"]

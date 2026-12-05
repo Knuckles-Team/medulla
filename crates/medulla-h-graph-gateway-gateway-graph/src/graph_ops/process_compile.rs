@@ -29,9 +29,7 @@ use medulla_core::process_exchange::bpmn_lower::bpmn_kind_annotations;
 use medulla_core::process_exchange::bpmn_write::write_bpmn;
 use medulla_core::process_exchange::workflow_bpmn::workflow_to_bpmn;
 use medulla_core::process_import::{admit_canonical_with_limit, export_canonical_strict};
-use medulla_protocol_types::result_contract::coordination::{
-    ProcessCompile, ProcessModelExport, ProcessModelImport,
-};
+use medulla_protocol_types_result_contract::result_contract::coordination::{ProcessCompile, ProcessModelExport, ProcessModelImport};
 use medulla_server_api_knob_config::knob_config::knobs;
 use medulla_types::process_exchange::ProcessDocumentFormat;
 use medulla_types::process_import::{

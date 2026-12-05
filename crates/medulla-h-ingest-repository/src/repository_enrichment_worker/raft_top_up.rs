@@ -21,7 +21,7 @@ use medulla_store::redb_store::enrichment_top_up::EnrichmentTopUpTransition;
 pub struct PreparedTopUp {
     transition: EnrichmentTopUpTransition,
     routed: medulla_raft::raft::multi::RoutedRaftHandle,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     committed_at_ms: u64,
 }
 

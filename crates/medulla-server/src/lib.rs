@@ -128,7 +128,7 @@ pub fn join_engine_driver<T>(driver: std::thread::JoinHandle<T>) -> std::io::Res
 /// contract. It is hidden from generated API documentation but remains public
 /// so Cargo's integration-test crates can share the assertion semantics.
 #[doc(hidden)]
-pub fn decode_unified_ids(response: &medulla_protocol_types::protocol::Response) -> Vec<String> {
+pub fn decode_unified_ids(response: &medulla_protocol_types_result_contract::support_04::Response) -> Vec<String> {
     // A row is a `UnifiedRow`: `[id, score]`, or `[id, score, {texts, values}]` when its
     // source attached field values (a `TsScan` point carries its values).
     let rows: Vec<medulla_types::unified_row::UnifiedRow> =
@@ -140,7 +140,7 @@ pub fn decode_unified_ids(response: &medulla_protocol_types::protocol::Response)
 /// result) — the `decode_unified_ids` of the one query-text surface (EH-434).
 #[cfg(feature = "query")]
 #[doc(hidden)]
-pub fn decode_uql_ids(response: &medulla_protocol_types::protocol::Response) -> Vec<String> {
+pub fn decode_uql_ids(response: &medulla_protocol_types_result_contract::support_04::Response) -> Vec<String> {
     use medulla_query_types::wire::UqlResult;
     let rows = match rmp_serde::from_slice(raw_result(response)).unwrap() {
         UqlResult::Rows { rows, .. } | UqlResult::Profile { rows, .. } => rows,
@@ -150,14 +150,14 @@ pub fn decode_uql_ids(response: &medulla_protocol_types::protocol::Response) -> 
 }
 
 /// The raw payload of a successful query response.
-fn raw_result(response: &medulla_protocol_types::protocol::Response) -> &[u8] {
+fn raw_result(response: &medulla_protocol_types_result_contract::support_04::Response) -> &[u8] {
     assert!(
         response.error.is_none(),
         "query error: {:?}",
         response.error
     );
     match response.result.as_ref() {
-        Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) => bytes,
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => bytes,
         other => panic!("expected Raw result, got {other:?}"),
     }
 }

@@ -112,7 +112,7 @@ pub fn add_node_slice(
     crate::cross_shard_txn::GraphSlice {
         graph_name: graph.to_string(),
         graph_fname: medulla_kernel::persist::sanitize(graph),
-        graph_type: medulla_protocol_types::protocol::GraphType::Global,
+        graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         methods: vec![medulla_protocol_types::protocol::Method::AddNode {
             node_id: node.to_string(),
             properties_msgpack: rmp_serde::to_vec_named(&serde_json::json!({"n": node}))

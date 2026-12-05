@@ -14,7 +14,7 @@
 #[cfg(not(feature = "redb"))]
 use medulla_protocol_types::protocol::Method;
 #[cfg(not(feature = "redb"))]
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(not(feature = "redb"))]
 use medulla_server_api::state::ServerState;
 #[cfg(not(feature = "redb"))]
@@ -140,7 +140,7 @@ impl medulla_server_ops::api::admin::AdminApi for AdminSeam {
         plan: &medulla_server_mutation::mutation::MutationPlan,
         method: &medulla_protocol_types::protocol::Method,
         op: &medulla_catalog_types::graph_schema::GraphSchemaOp,
-    ) -> medulla_protocol_types::protocol::Response {
+    ) -> medulla_protocol_types_result_contract::support_04::Response {
         crate::graph_schema::handle_gateway(state, tenant_id, ctx, plan, method, op).await
     }
 }

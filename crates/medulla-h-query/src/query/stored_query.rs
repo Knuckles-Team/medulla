@@ -70,7 +70,7 @@ pub(crate) async fn dispatch_stored_query(
     ctx: &QueryHandlerCtx<'_>,
     method: Method,
 ) -> Result<Response, Method> {
-    use medulla_protocol_types::result_contract::query as results;
+    use medulla_protocol_types_result_contract::result_contract::query as results;
     match method {
         Method::StoredQueryPut { query } => Ok(reply::<results::StoredQueryPut>(
             ctx.req_id,
@@ -710,7 +710,7 @@ async fn run_sql(
     let response = handle_sql(ctx, text.to_string(), Vec::new())
         .await
         .map_err(|_| "SQL is not served in this build".to_string())?;
-    let result = response_body::<medulla_protocol_types::protocol::QueryResult>(response)?;
+    let result = response_body::<medulla_protocol_types_result_contract::support_01::QueryResult>(response)?;
     let rows = result
         .rows
         .iter()
@@ -734,7 +734,7 @@ async fn run_sparql_stored(
     text: &str,
 ) -> Result<(Vec<String>, Value, u64), String> {
     let response = super::live_artifact::sparql_response(ctx, text).await?;
-    let result = response_body::<medulla_protocol_types::protocol::SparqlResult>(response)?;
+    let result = response_body::<medulla_protocol_types_result_contract::support_01::SparqlResult>(response)?;
     let rows = result
         .rows
         .into_iter()
@@ -866,7 +866,7 @@ pub(crate) async fn handle_call_stored_statement(
     ctx: &QueryHandlerCtx<'_>,
     call: medulla_uql::CallStored,
 ) -> Response {
-    use medulla_protocol_types::result_contract::query as results;
+    use medulla_protocol_types_result_contract::result_contract::query as results;
     let args = call
         .args
         .into_iter()

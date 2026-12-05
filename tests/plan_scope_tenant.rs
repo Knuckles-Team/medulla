@@ -12,7 +12,8 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::wire::UqlResult;
 
 const SECRET: &str = "plan-scope-tenant-secret";
@@ -285,7 +286,7 @@ async fn only_own_rows_return() {
             .registry
             .create_graph(
                 graph,
-                medulla_protocol_types::protocol::GraphType::Global,
+                medulla_protocol_types_result_contract::support_04::GraphType::Global,
                 None,
             )
             .expect("create the tenant graph");

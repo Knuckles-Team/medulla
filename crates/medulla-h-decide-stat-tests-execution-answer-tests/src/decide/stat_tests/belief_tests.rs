@@ -47,7 +47,7 @@ async fn graph_belief_slices_match_direct_belief_as_of_queries() {
             .registry
             .create_graph(
                 GRAPH,
-                medulla_protocol_types::protocol::GraphType::Team,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
                 None,
             )
             .unwrap();

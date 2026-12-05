@@ -46,10 +46,10 @@ impl OwnerScopedCall<'_> {
     pub fn owner(
         &self,
         method: &str,
-    ) -> Result<CarrierAuthority, Box<medulla_protocol_types::protocol::Response>> {
+    ) -> Result<CarrierAuthority, Box<medulla_protocol_types_result_contract::support_04::Response>> {
         self.carrier.cloned().ok_or_else(|| {
             medulla_kernel::metrics::process().access_denied();
-            Box::new(medulla_protocol_types::protocol::Response::err(
+            Box::new(medulla_protocol_types_result_contract::support_04::Response::err(
                 self.req_id,
                 format!("ACCESS_DENIED: {method} requires a verified tenant carrier"),
             ))
@@ -114,7 +114,7 @@ pub fn check_graph_access(
     isolation: &IsolationLayer,
     caller: Option<&str>,
     graph_name: &str,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     graph_owner: Option<&str>,
     importing: Option<&str>,
     access: AccessLevel,
@@ -134,7 +134,7 @@ fn check_graph_access_with_policy(
     isolation: &IsolationLayer,
     caller: Option<&str>,
     graph_name: &str,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     graph_owner: Option<&str>,
     importing: Option<&str>,
     access: AccessLevel,
@@ -198,7 +198,7 @@ pub fn principal_may_access(
     isolation: &IsolationLayer,
     agent_id: &str,
     graph_name: &str,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     graph_owner: Option<&str>,
     access: medulla_identity_core_types::acl::AccessCheck,
 ) -> bool {
@@ -495,7 +495,7 @@ fn require_admin_capability_with_policy(
 #[cfg(test)]
 mod secure_empty_policy_tests {
     use super::*;
-    use medulla_protocol_types::protocol::GraphType;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
 
     #[cfg(feature = "security")]
     #[test]
@@ -1183,7 +1183,7 @@ mod universal_row_read_tests {
                 isolation,
                 agent,
                 "tenant-a",
-                medulla_protocol_types::protocol::GraphType::Agent,
+                medulla_protocol_types_result_contract::support_04::GraphType::Agent,
                 None,
                 access,
             )
@@ -1242,7 +1242,7 @@ mod universal_row_read_tests {
             &isolation,
             Some(alice.agent_id()),
             "agent:alice",
-            medulla_protocol_types::protocol::GraphType::Agent,
+            medulla_protocol_types_result_contract::support_04::GraphType::Agent,
             Some("agent:alice"),
             None,
             AccessLevel::Write,
@@ -1257,7 +1257,7 @@ mod universal_row_read_tests {
             &isolation,
             Some(alice.actor_scope()),
             "agent:alice",
-            medulla_protocol_types::protocol::GraphType::Agent,
+            medulla_protocol_types_result_contract::support_04::GraphType::Agent,
             Some("agent:alice"),
             None,
             AccessLevel::Write,

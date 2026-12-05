@@ -7,7 +7,8 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use serde_json::json;
 use {
     medulla_catalog_source_types::schema_boundary::SchemaBoundary,

@@ -6,14 +6,14 @@ use medulla_server_graph::dispatch::shared::MAX_REGISTER_SERVER_URL_BYTES;
 use medulla_server_graph::dispatch::shared::MIN_REGISTER_SERVER_TTL_SECS;
 
 use medulla_catalog_types::fleet_catalog::is_valid_server_name;
-use medulla_protocol_types::result_contract::cluster::RegisteredServerCursor;
-use medulla_protocol_types::result_contract::cluster::RegisteredServerListPage;
-use medulla_protocol_types::result_contract::cluster::RegisteredServerListRequest;
-use medulla_protocol_types::result_contract::cluster::RegisteredServerView;
-use medulla_protocol_types::result_contract::cluster::ServerDesiredState;
-use medulla_protocol_types::result_contract::cluster::ServerTransport;
-use medulla_protocol_types::result_contract::cluster::MAX_REGISTERED_SERVER_PAGE_ENTRIES;
-use medulla_protocol_types::result_contract::cluster::REGISTERED_SERVER_LIST_SCHEMA_VERSION;
+use medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerCursor;
+use medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerListPage;
+use medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerListRequest;
+use medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerView;
+use medulla_protocol_types_result_contract::result_contract::cluster::ServerDesiredState;
+use medulla_protocol_types_result_contract::result_contract::cluster::ServerTransport;
+use medulla_protocol_types_result_contract::result_contract::cluster::MAX_REGISTERED_SERVER_PAGE_ENTRIES;
+use medulla_protocol_types_result_contract::result_contract::cluster::REGISTERED_SERVER_LIST_SCHEMA_VERSION;
 use medulla_types_contract::contract::{BoundedVec, Digest256};
 
 pub const REGISTRY_GRAPH: &str = "__commons__";
@@ -287,7 +287,7 @@ pub async fn handle_list_registered_servers(
         read_authority.can_see_node(properties, raw_core.is_schema_node(node_id))
     });
     medulla_server_graph::dispatch::shared::typed_response::<
-        medulla_protocol_types::result_contract::cluster::ListRegisteredServers,
+        medulla_protocol_types_result_contract::result_contract::cluster::ListRegisteredServers,
     >(
         req_id,
         registered_server_page(&live, &request, observed_at_ms, registry_revision),
@@ -460,7 +460,7 @@ fn register_server_response(response: Response) -> Response {
             ..
         } => Response::ok(
             id,
-            ResultPayload::scalar::<medulla_protocol_types::result_contract::cluster::RegisterServer>(
+            ResultPayload::scalar::<medulla_protocol_types_result_contract::result_contract::cluster::RegisterServer>(
                 acknowledgement,
             ),
         ),

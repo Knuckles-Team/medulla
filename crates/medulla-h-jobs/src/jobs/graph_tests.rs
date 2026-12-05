@@ -7,7 +7,7 @@ use medulla_kernel::lock_recovery::WriteRecovery;
 mod resolve_core_ref_tests {
     use super::*;
     use medulla_core::registry::GraphRegistry;
-    use medulla_protocol_types::protocol::GraphType;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
 
     /// A unique-enough name per call so parallel `cargo test` threads sharing
     /// the ONE process-wide `opaque_graph_ref_index()` singleton never collide
@@ -250,7 +250,8 @@ mod mine_associate_submission_tests {
 #[cfg(test)]
 mod colocated_executor_tests {
     use medulla_persistence::redb_backend::RedbBackend;
-    use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
+    use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
     use medulla_server_api::state::ServerState;
     use medulla_server_auth::auth::{
         dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,

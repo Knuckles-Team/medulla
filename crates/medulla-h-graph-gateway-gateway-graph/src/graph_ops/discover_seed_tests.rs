@@ -9,7 +9,7 @@ use medulla_ingestion_types::ingestion_wire::{
     DiscoverPlanRequest, HopFilter, DISCOVER_SEEDS_MAX, HOP_FILTER_INVALID, SEED_LIMIT_EXCEEDED,
     SEED_NOT_VISIBLE,
 };
-use medulla_protocol_types::protocol::{Response, ResultPayload};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::wire::DiscoverResult;
 
 fn props(value: serde_json::Value) -> Vec<u8> {

@@ -5,7 +5,7 @@ pub fn resolve_conflict_wire(
     node_ids: &[String],
     semantics: &str,
     view: &medulla_graph_core::graph::GraphView,
-) -> Result<medulla_protocol_types::protocol::ResolveConflictResult, String> {
+) -> Result<medulla_protocol_types_result_contract::support_03::ResolveConflictResult, String> {
     let bg = medulla_epistemic::BeliefGraph::from_graph_view(view);
     let bg = restrict_belief_graph_to_component(&bg, node_ids);
 
@@ -33,7 +33,7 @@ pub fn resolve_conflict_wire(
     // keeps the extension's SET MEMBERSHIP semantics for the queried arguments intact
     // (an id here really is in that extension) while not describing arguments the
     // caller never asked about.
-    Ok(medulla_protocol_types::protocol::ResolveConflictResult {
+    Ok(medulla_protocol_types_result_contract::support_03::ResolveConflictResult {
         semantics: semantics.to_string(),
         surviving,
         defeated,
@@ -186,14 +186,14 @@ pub fn what_changed_wire(
     view: &medulla_graph_core::graph::GraphView,
     tx_from: u64,
     tx_to: u64,
-) -> medulla_protocol_types::protocol::WhatChangedResult {
+) -> medulla_protocol_types_result_contract::support_02::WhatChangedResult {
     let bg = medulla_epistemic::BeliefGraph::from_graph_view(view);
     let policy = medulla_epistemic::AuthorityPolicy::default();
     let changed = medulla_epistemic::what_changed(&bg, tx_from, tx_to, &policy);
-    medulla_protocol_types::protocol::WhatChangedResult {
+    medulla_protocol_types_result_contract::support_02::WhatChangedResult {
         changed: changed
             .iter()
-            .map(|c| medulla_protocol_types::protocol::ChangedBeliefWire {
+            .map(|c| medulla_protocol_types_result_contract::support_02::ChangedBeliefWire {
                 id: c.id.clone(),
                 believed_before: c.believed_before,
                 believed_after: c.believed_after,
@@ -212,12 +212,12 @@ pub fn what_changed_wire(
 #[cfg(all(feature = "evidence-graph", feature = "alignment"))]
 pub fn resolved_artifact_wire(
     r: medulla_alignment::ResolvedArtifact,
-) -> medulla_protocol_types::protocol::ResolvedArtifactWire {
+) -> medulla_protocol_types_result_contract::support_03::ResolvedArtifactWire {
     match r {
         medulla_alignment::ResolvedArtifact::Text {
             subject_ref,
             excerpt,
-        } => medulla_protocol_types::protocol::ResolvedArtifactWire {
+        } => medulla_protocol_types_result_contract::support_03::ResolvedArtifactWire {
             kind: "text".to_string(),
             subject_ref,
             excerpt: Some(excerpt),
@@ -229,7 +229,7 @@ pub fn resolved_artifact_wire(
             subject_ref,
             blob_ref,
             note,
-        } => medulla_protocol_types::protocol::ResolvedArtifactWire {
+        } => medulla_protocol_types_result_contract::support_03::ResolvedArtifactWire {
             kind: "blob".to_string(),
             subject_ref,
             excerpt: None,
@@ -240,7 +240,7 @@ pub fn resolved_artifact_wire(
         medulla_alignment::ResolvedArtifact::Unresolved {
             subject_ref,
             reason,
-        } => medulla_protocol_types::protocol::ResolvedArtifactWire {
+        } => medulla_protocol_types_result_contract::support_03::ResolvedArtifactWire {
             kind: "unresolved".to_string(),
             subject_ref,
             excerpt: None,
@@ -279,11 +279,11 @@ pub fn unresolved_reason_wire(reason: medulla_alignment::UnresolvedReason) -> &'
 pub fn evidence_citation_wire(
     c: &medulla_epistemic::EvidenceCitation,
     resolver: Option<&medulla_server_blob::blob::cas_resolver::CasEvidenceResolver<'_>>,
-) -> medulla_protocol_types::protocol::EvidenceCitationWire {
+) -> medulla_protocol_types_result_contract::support_03::EvidenceCitationWire {
     let resolved = resolver
         .and_then(|resolver| medulla_alignment::EvidenceResolver::resolve(resolver, &c.locus))
         .map(resolved_artifact_wire);
-    medulla_protocol_types::protocol::EvidenceCitationWire {
+    medulla_protocol_types_result_contract::support_03::EvidenceCitationWire {
         evidence_id: c.evidence_id.clone(),
         kind: format!("{:?}", c.kind),
         locus: evidence_locus_wire(&c.locus),
@@ -298,8 +298,8 @@ pub fn evidence_citation_wire(
 #[cfg(all(feature = "evidence-graph", not(feature = "alignment")))]
 pub fn evidence_citation_wire(
     c: &medulla_epistemic::EvidenceCitation,
-) -> medulla_protocol_types::protocol::EvidenceCitationWire {
-    medulla_protocol_types::protocol::EvidenceCitationWire {
+) -> medulla_protocol_types_result_contract::support_03::EvidenceCitationWire {
+    medulla_protocol_types_result_contract::support_03::EvidenceCitationWire {
         evidence_id: c.evidence_id.clone(),
         kind: format!("{:?}", c.kind),
         locus: evidence_locus_wire(&c.locus),
@@ -317,7 +317,7 @@ pub fn explain_evidence_wire(
     node_id: &str,
     view: &medulla_graph_core::graph::GraphView,
     blob_store: Option<std::sync::Arc<dyn medulla_server_blob::blob::ChunkStore>>,
-) -> medulla_protocol_types::protocol::ExplainEvidenceResult {
+) -> medulla_protocol_types_result_contract::support_03::ExplainEvidenceResult {
     let bg = medulla_epistemic::BeliefGraph::from_graph_view(view);
     let citations = medulla_epistemic::evidence_citations(&bg, node_id);
 
@@ -355,7 +355,7 @@ pub fn explain_evidence_wire(
         medulla_server_blob::blob::cas_resolver::CasEvidenceResolver::new(view, store)
     });
 
-    medulla_protocol_types::protocol::ExplainEvidenceResult {
+    medulla_protocol_types_result_contract::support_03::ExplainEvidenceResult {
         citations: citations
             .iter()
             .map(|c| evidence_citation_wire(c, resolver.as_ref()))
@@ -371,7 +371,7 @@ pub fn explain_evidence_wire(
 pub fn explain_evidence_wire(
     node_id: &str,
     view: &medulla_graph_core::graph::GraphView,
-) -> medulla_protocol_types::protocol::ExplainEvidenceResult {
+) -> medulla_protocol_types_result_contract::support_03::ExplainEvidenceResult {
     let bg = medulla_epistemic::BeliefGraph::from_graph_view(view);
     let citations = medulla_epistemic::evidence_citations(&bg, node_id);
 
@@ -399,7 +399,7 @@ pub fn explain_evidence_wire(
     )
     .entered();
 
-    medulla_protocol_types::protocol::ExplainEvidenceResult {
+    medulla_protocol_types_result_contract::support_03::ExplainEvidenceResult {
         citations: citations.iter().map(evidence_citation_wire).collect(),
     }
 }
@@ -415,10 +415,10 @@ pub fn explain_evidence_wire(
 /// iteration order is not itself meaningful).
 #[cfg(feature = "epistemic-causal")]
 pub fn causal_estimate_wire(
-    variables: &[medulla_protocol_types::protocol::StructuralEquationWire],
+    variables: &[medulla_protocol_types_result_contract::support_03::StructuralEquationWire],
     do_values: &std::collections::BTreeMap<String, f64>,
-    mode: medulla_protocol_types::protocol::CausalQueryModeWire,
-) -> Result<medulla_protocol_types::protocol::CausalEstimateResult, String> {
+    mode: medulla_protocol_types_result_contract::support_03::CausalQueryModeWire,
+) -> Result<medulla_protocol_types_result_contract::support_03::CausalEstimateResult, String> {
     let mut g = medulla_epistemic::CausalGraph::new();
     for v in variables {
         let parents: Vec<(&str, f64)> = v.parents.iter().map(|(p, w)| (p.as_str(), *w)).collect();
@@ -427,8 +427,8 @@ pub fn causal_estimate_wire(
     let values: std::collections::HashMap<String, f64> =
         do_values.iter().map(|(k, v)| (k.clone(), *v)).collect();
     let estimates = match mode {
-        medulla_protocol_types::protocol::CausalQueryModeWire::Intervene => g.intervene(&values)?,
-        medulla_protocol_types::protocol::CausalQueryModeWire::Observe => g.observe(&values)?,
+        medulla_protocol_types_result_contract::support_03::CausalQueryModeWire::Intervene => g.intervene(&values)?,
+        medulla_protocol_types_result_contract::support_03::CausalQueryModeWire::Observe => g.observe(&values)?,
     };
 
     let ordered = variables
@@ -439,7 +439,7 @@ pub fn causal_estimate_wire(
             });
             (
                 v.id.clone(),
-                medulla_protocol_types::protocol::CausalEstimateWire {
+                medulla_protocol_types_result_contract::support_03::CausalEstimateWire {
                     mean: est.mean,
                     variance: est.variance,
                     interval: est.interval,
@@ -448,7 +448,7 @@ pub fn causal_estimate_wire(
             )
         })
         .collect();
-    Ok(medulla_protocol_types::protocol::CausalEstimateResult { estimates: ordered })
+    Ok(medulla_protocol_types_result_contract::support_03::CausalEstimateResult { estimates: ordered })
 }
 
 /// `Method::CausalVerify` (MEDULLA-FEDERATED-QUERY-R608.3) — build the
@@ -459,7 +459,7 @@ pub fn causal_estimate_wire(
 /// `CAUSAL_MODEL_INVALID`); the code leads the message so `classify_refusal` keeps it.
 #[cfg(feature = "epistemic-causal")]
 pub fn causal_verify_wire(
-    variables: &[medulla_protocol_types::protocol::StructuralEquationWire],
+    variables: &[medulla_protocol_types_result_contract::support_03::StructuralEquationWire],
     observations: &[std::collections::BTreeMap<String, f64>],
     nrmse_max: f64,
 ) -> Result<medulla_query_types::causal_wire::CausalVerdict, String> {
@@ -486,10 +486,10 @@ pub fn causal_verify_wire(
 /// variable) are re-ordered to match the request's `variables` order.
 #[cfg(feature = "epistemic-causal")]
 pub fn causal_counterfactual_wire(
-    variables: &[medulla_protocol_types::protocol::StructuralEquationWire],
+    variables: &[medulla_protocol_types_result_contract::support_03::StructuralEquationWire],
     actual: &std::collections::BTreeMap<String, f64>,
     do_values: &std::collections::BTreeMap<String, f64>,
-) -> Result<medulla_protocol_types::protocol::CausalCounterfactualResult, String> {
+) -> Result<medulla_protocol_types_result_contract::support_03::CausalCounterfactualResult, String> {
     let mut g = medulla_epistemic::CausalGraph::new();
     for v in variables {
         let parents: Vec<(&str, f64)> = v.parents.iter().map(|(p, w)| (p.as_str(), *w)).collect();
@@ -510,7 +510,7 @@ pub fn causal_counterfactual_wire(
             (v.id.clone(), val)
         })
         .collect();
-    Ok(medulla_protocol_types::protocol::CausalCounterfactualResult { values: ordered })
+    Ok(medulla_protocol_types_result_contract::support_03::CausalCounterfactualResult { values: ordered })
 }
 
 /// `Method::RankByProvenance` (EPI-P3-3) — resolve each candidate's source through the
@@ -521,11 +521,11 @@ pub fn causal_counterfactual_wire(
 /// abstains (too little history) contributes no reliability; the result reports why.
 #[cfg(feature = "epistemic-causal")]
 pub fn rank_by_provenance_wire(
-    candidates: &[medulla_protocol_types::protocol::RetrievalCandidateWire],
-    weights: medulla_protocol_types::protocol::RankWeightsWire,
+    candidates: &[medulla_protocol_types_result_contract::support_03::RetrievalCandidateWire],
+    weights: medulla_protocol_types_result_contract::support_03::RankWeightsWire,
     view: &medulla_graph_core::graph::GraphView,
     decisions: Option<&dyn medulla_exec::exec::DecisionSource>,
-) -> Result<medulla_protocol_types::protocol::RankByProvenanceResult, String> {
+) -> Result<medulla_protocol_types_result_contract::support_04::RankByProvenanceResult, String> {
     let graph = medulla_epistemic::BeliefGraph::from_graph_view(view);
     let policy = medulla_epistemic::AuthorityPolicy::default();
     let mut governed: std::collections::HashMap<
@@ -563,10 +563,10 @@ pub fn rank_by_provenance_wire(
         evidence_quality: weights.evidence_quality,
     };
     let ranked = medulla_epistemic::rank(&candidates, weights);
-    Ok(medulla_protocol_types::protocol::RankByProvenanceResult {
+    Ok(medulla_protocol_types_result_contract::support_04::RankByProvenanceResult {
         ranked: ranked
             .into_iter()
-            .map(|r| medulla_protocol_types::protocol::RankedResultWire {
+            .map(|r| medulla_protocol_types_result_contract::support_04::RankedResultWire {
                 source_reliability: read_of(by_id[r.id.as_str()]),
                 id: r.id,
                 score: r.score,
@@ -583,7 +583,7 @@ mod tests {
     use medulla_decision_policy_types::decision::reputation::SourceReliability;
     use medulla_exec::exec::DecisionSource;
     use medulla_graph_core::graph::GraphCore;
-    use medulla_protocol_types::protocol::RetrievalCandidateWire;
+    use medulla_protocol_types_result_contract::support_03::RetrievalCandidateWire;
     use serde_json::{Map, Value};
 
     /// A decision log whose reputation view answers per source id.

@@ -33,9 +33,7 @@ use medulla_core::process_exchange::dmn_read::parse_dmn;
 use medulla_core::process_exchange::dmn_write::write_dmn;
 use medulla_core::process_exchange::workflow_bpmn::workflow_to_bpmn;
 use medulla_core::process_exchange::xml_tree::XmlLimits;
-use medulla_protocol_types::result_contract::coordination::{
-    ProcessDocumentExport, ProcessDocumentImport, ProcessModelDeploy,
-};
+use medulla_protocol_types_result_contract::result_contract::coordination::{ProcessDocumentExport, ProcessDocumentImport, ProcessModelDeploy};
 use medulla_server_api_knob_config::knob_config::knobs;
 use medulla_types::archimate_exchange::sha256_hex;
 use medulla_types::process_exchange::ProcessExchangeError;

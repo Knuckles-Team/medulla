@@ -361,7 +361,7 @@ pub fn spawn(state: Arc<RwLock<ServerState>>, cascade: Arc<ReasoningCascade>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_protocol_types::protocol::GraphType;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
 
     const SUBCLASS_OF: &str = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
     // Same named-const convention every other server test module uses for its

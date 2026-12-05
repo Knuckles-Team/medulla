@@ -86,14 +86,14 @@ fn named_scan_plan() -> Method {
     }
 }
 
-fn sorted_ids(resp: &medulla_protocol_types::protocol::Response) -> Vec<String> {
+fn sorted_ids(resp: &medulla_protocol_types_result_contract::support_04::Response) -> Vec<String> {
     let mut ids = unified_ids(resp);
     ids.sort();
     ids
 }
 
 /// [`sorted_ids`] of a `Method::Uql` response.
-fn sorted_uql_ids(resp: &medulla_protocol_types::protocol::Response) -> Vec<String> {
+fn sorted_uql_ids(resp: &medulla_protocol_types_result_contract::support_04::Response) -> Vec<String> {
     let mut ids = medulla_server::decode_uql_ids(resp);
     ids.sort();
     ids
@@ -113,7 +113,7 @@ fn uql(text: impl Into<String>) -> Method {
 /// Principal B naming principal A's source without an explicit share grant is concealed exactly
 /// like an unknown name, so the response cannot reveal another principal's registration.
 fn assert_not_registered_for_caller(
-    resp: &medulla_protocol_types::protocol::Response,
+    resp: &medulla_protocol_types_result_contract::support_04::Response,
     surface: &str,
 ) {
     let err = resp
@@ -138,7 +138,7 @@ fn assert_not_registered_for_caller(
 /// source through its unqualified plain name is the one refusal that may use stable ACCESS_DENIED;
 /// the caller must use the qualified shared name.
 fn assert_access_denied_for_caller(
-    resp: &medulla_protocol_types::protocol::Response,
+    resp: &medulla_protocol_types_result_contract::support_04::Response,
     surface: &str,
 ) {
     assert_eq!(
@@ -458,7 +458,7 @@ async fn shared_source_needs_an_explicit_grant() {
     };
     let not_found =
         format!("no foreign source registered under name '{qualified}' (registered: [])");
-    let assert_refused = |resp: &medulla_protocol_types::protocol::Response, stage: &str| {
+    let assert_refused = |resp: &medulla_protocol_types_result_contract::support_04::Response, stage: &str| {
         let err = resp
             .error_detail
             .as_deref()

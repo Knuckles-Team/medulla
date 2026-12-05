@@ -58,8 +58,8 @@ pub use validation::ServedShapes;
 mod run_rules_dispatch_tests {
     use medulla_protocol_types::protocol::Method;
     use medulla_protocol_types::protocol::Request;
-    use medulla_protocol_types::protocol::Response;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::support_04::Response;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_server_api::state::ServerState;
     use medulla_server_auth::auth::build_shared_test_request;
     use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;

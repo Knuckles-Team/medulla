@@ -61,7 +61,8 @@ use medulla_h_decide::decide::stat_test_support::{
 };
 use medulla_mutation_types::capacity_lease::LeasePriority;
 use medulla_persistence_records::decision_jobs::encode_artifact;
-use medulla_protocol_types::protocol::{Method, Request, Response};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::BoundedVec;
@@ -564,7 +565,7 @@ fn bench_merge_arming(
             .registry
             .create_graph(
                 ARMING_GRAPH,
-                medulla_protocol_types::protocol::GraphType::Team,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
                 None,
             )
             .unwrap();
@@ -708,7 +709,7 @@ fn bench_defect_triage(
             .registry
             .create_graph(
                 TRIAGE_GRAPH,
-                medulla_protocol_types::protocol::GraphType::Team,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
                 None,
             )
             .unwrap();
@@ -1240,7 +1241,7 @@ fn bench_distilled_rank(
             .registry
             .create_graph(
                 GRAPH,
-                medulla_protocol_types::protocol::GraphType::Team,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
                 None,
             )
             .unwrap();
@@ -3081,10 +3082,10 @@ async fn dispatch_policy_json(h: &Harness, method: serde_json::Value) -> serde_j
         "policy bench refused: {response:?}"
     );
     match response.result {
-        Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) => {
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
             rmp_serde::from_slice(&bytes).expect("a msgpack result")
         }
-        Some(medulla_protocol_types::protocol::ResultPayload::Json(value)) => value,
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value)) => value,
         other => panic!("policy bench answered {other:?}"),
     }
 }

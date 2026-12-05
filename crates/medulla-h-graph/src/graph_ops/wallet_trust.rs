@@ -75,7 +75,7 @@ pub(super) fn get(
         Some(record) => Response::ok(
             ctx.req_id,
             ResultPayload::of_ref::<
-                medulla_protocol_types::result_contract::graph::WalletKeyTrustGet,
+                medulla_protocol_types_result_contract::result_contract::graph::WalletKeyTrustGet,
             >(record),
         ),
         None => not_found(ctx.req_id),

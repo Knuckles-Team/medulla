@@ -21,7 +21,8 @@ mod test_support;
 use std::time::{Duration, Instant};
 
 use criterion::{criterion_group, criterion_main, Criterion};
-use medulla_protocol_types::protocol::{GraphType, Method};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use tokio::runtime::Builder;
 
 const SECRET: &str = "medulla-fin-r613-bench-secret";

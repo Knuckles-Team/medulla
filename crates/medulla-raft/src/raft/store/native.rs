@@ -278,7 +278,7 @@ impl MedullaStore {
         match outcome {
             Ok(value) => RaftResponse {
                 applied: true,
-                native_result: Some(medulla_protocol_types::protocol::ResultPayload::Bool(value)),
+                native_result: Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(value)),
                 ..Default::default()
             },
             Err(error) => RaftResponse {
@@ -294,7 +294,7 @@ impl MedullaStore {
     /// already a typed `ResultPayload` rather than a bare `bool`.
     #[cfg(feature = "jobs")]
     pub(super) fn native_result_outcome_to_response(
-        outcome: Result<medulla_protocol_types::protocol::ResultPayload, String>,
+        outcome: Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String>,
     ) -> RaftResponse {
         match outcome {
             Ok(result) => RaftResponse {

@@ -69,7 +69,7 @@ use medulla_kernel::write_coalescer::{
     receive_batch, record_flush, BatchStats, CoalescerConfig, CoalescerRegistryState,
     CoalescerState,
 };
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 
 /// Keep a panic-isolating child future from outliving the graph worker if the
 /// worker is canceled (for example during shutdown). Dropping a bare Tokio

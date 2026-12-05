@@ -302,7 +302,7 @@ mod served {
             &ResourceId::new(CONNECTOR).unwrap(),
         )
         .unwrap();
-        let result: medulla_protocol_types::protocol::SparqlResult = ok(
+        let result: medulla_protocol_types_result_contract::support_01::SparqlResult = ok(
             "Sparql",
             served
                 .call_on(

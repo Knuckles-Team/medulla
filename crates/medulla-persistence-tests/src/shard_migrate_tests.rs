@@ -12,7 +12,7 @@ use medulla_persistence::shard_migrate::inplace::migrate_in_place;
 use medulla_persistence::shard_migrate::payload::GraphShardPayloadTransfer;
 #[allow(unused_imports)]
 use medulla_persistence::shard_migrate::*;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::persistence::PersistenceBackend;
 #[allow(unused_imports)]

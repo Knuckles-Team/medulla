@@ -9,8 +9,8 @@
 //! fuel-killed infinite loop therefore never stalls the runtime).
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_auth::access::OwnerScopedCall;
 
 /// Try to handle a WASM-UDF method. `Ok(resp)` = handled; `Err(method)` = not mine.
@@ -44,7 +44,7 @@ async fn register_udf(call: OwnerScopedCall<'_>, id: String, wasm: Vec<u8>) -> R
     match res {
         Ok(Ok(())) => Response::ok(
             req_id,
-            ResultPayload::scalar::<medulla_protocol_types::result_contract::cluster::RegisterUdf>(
+            ResultPayload::scalar::<medulla_protocol_types_result_contract::result_contract::cluster::RegisterUdf>(
                 id,
             ),
         ),
@@ -67,7 +67,7 @@ async fn run_udf(call: OwnerScopedCall<'_>, id: String, input: Vec<u8>) -> Respo
     match res {
         Ok(Ok(out)) => Response::ok(
             req_id,
-            ResultPayload::of_encoded::<medulla_protocol_types::result_contract::compute::RunUdf>(
+            ResultPayload::of_encoded::<medulla_protocol_types_result_contract::result_contract::compute::RunUdf>(
                 out,
             ),
         ),

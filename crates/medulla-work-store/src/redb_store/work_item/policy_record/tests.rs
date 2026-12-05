@@ -41,7 +41,7 @@ fn store(
         ))
     })?;
     match payload.expect("a store always answers") {
-        medulla_protocol_types::protocol::ResultPayload::Raw(bytes) => {
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) => {
             Ok(rmp_serde::from_slice(&bytes).unwrap())
         }
         other => panic!("policy record stores are raw, got {other:?}"),

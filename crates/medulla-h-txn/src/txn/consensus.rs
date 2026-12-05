@@ -33,7 +33,7 @@ pub struct ConsensusTransactionParticipant {
     pub participant_id: u64,
     #[allow(dead_code)] // carried on the participant command for the raft apply path
     pub(crate) graph_name: String,
-    pub graph_type: medulla_protocol_types::protocol::GraphType,
+    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     pub group_id: medulla_direct_state::direct_state::GroupId,
     pub placement_epoch: u64,
     pub fencing_token: Option<u64>,
@@ -56,7 +56,7 @@ pub(super) struct ConsensusParticipantPlan {
     coordinator_id: String,
     participant_id: u64,
     graph_name: String,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     group_id: medulla_direct_state::direct_state::GroupId,
     placement_epoch: u64,
     fencing_token: Option<u64>,

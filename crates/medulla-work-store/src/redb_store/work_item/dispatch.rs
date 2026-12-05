@@ -43,7 +43,7 @@ pub struct WorkItemApplyRequest<'args, 'table, 'crypto> {
 
 pub fn apply_work_item_rows(
     request: WorkItemApplyRequest<'_, '_, '_>,
-) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     let WorkItemApplyRequest {
         graph,
         batch_id,
@@ -66,7 +66,7 @@ pub fn apply_work_item_rows(
     match method {
         Method::MarkWorkItemEffectStarted { request } => {
             effect_result::<
-                medulla_protocol_types::result_contract::coordination::MarkWorkItemEffectStarted,
+                medulla_protocol_types_result_contract::result_contract::coordination::MarkWorkItemEffectStarted,
             >(super::effect::apply_mark_effect_started_row(
                 graph,
                 request,
@@ -78,7 +78,7 @@ pub fn apply_work_item_rows(
         }
         Method::RecordEffectReceipt { request } => {
             effect_result::<
-                medulla_protocol_types::result_contract::coordination::RecordEffectReceipt,
+                medulla_protocol_types_result_contract::result_contract::coordination::RecordEffectReceipt,
             >(super::effect::apply_record_effect_receipt_row(
                 graph,
                 request,
@@ -94,7 +94,7 @@ pub fn apply_work_item_rows(
         }
         Method::SubmitAdmittedRequest { request } => {
             effect_result::<
-                medulla_protocol_types::result_contract::coordination::SubmitAdmittedRequest,
+                medulla_protocol_types_result_contract::result_contract::coordination::SubmitAdmittedRequest,
             >(super::effect::apply_submit_admitted_request_row(
                 graph,
                 request,
@@ -263,11 +263,11 @@ pub fn apply_work_item_rows(
 /// Wrap one effect write in its typed result payload.
 fn effect_result<C>(
     written: Result<medulla_work_types_orchestration::work_item_read::EffectWriteResult, String>,
-) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String>
+) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String>
 where
-    C: medulla_protocol_types::result_contract::MethodResult<
+    C: medulla_protocol_types_result_contract::result_contract::MethodResult<
         Body = medulla_work_types_orchestration::work_item_read::EffectWriteResult,
     >,
 {
-    medulla_protocol_types::protocol::ResultPayload::of::<C>(written?).map(Some)
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<C>(written?).map(Some)
 }

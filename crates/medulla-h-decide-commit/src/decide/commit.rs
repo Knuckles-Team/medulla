@@ -15,7 +15,7 @@ use medulla_h_decide_base::decide::SharedState;
 #[cfg(feature = "redb")]
 #[cfg(feature = "decide")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 #[cfg(test)]
@@ -61,7 +61,7 @@ pub async fn handle_decision_commit(
     match commit(state, req_id, verified, request).await {
         Ok(result) => Response::ok(
             req_id,
-            medulla_protocol_types::protocol::ResultPayload::of_ref::<
+            medulla_protocol_types_result_contract::support_04::ResultPayload::of_ref::<
                 medulla_protocol_types::result_contract::storage::DecisionCommit,
             >(&result),
         ),

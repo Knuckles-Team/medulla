@@ -453,7 +453,7 @@ where
         },
         Ok(Err(message)) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INVALID_ARGUMENT",
                 &format!("{label} error: "),
                 &message,

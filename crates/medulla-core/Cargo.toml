@@ -145,6 +145,8 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 # Sensitive column scan over 10,000 values and 20 pattern detectors (MEDULLA-TYPED-PACKS-R803.6): nightly budget.
 # MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+
 [[test]]
 name = "integration"
 path = "tests/integration.rs"

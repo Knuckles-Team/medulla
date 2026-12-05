@@ -1516,3 +1516,45 @@ def test_medulla_h_graph_gateway_gateway_graph_split_is_within_budget() -> None:
     assert "medulla-h-graph-gateway-gateway-graph/security" in origin_manifest["features"]["security"]
     assert "medulla-h-graph-gateway-gateway-graph/shacl" in origin_manifest["features"]["shacl"]
     assert "medulla-h-graph-gateway-gateway-graph/sparql" in origin_manifest["features"]["sparql"]
+
+
+def test_medulla_protocol_types_result_contract_split_is_within_budget() -> None:
+    """The medulla-protocol-types split: moved partition in medulla-protocol-types-result-contract (6556 lines incl. its lib.rs, within the 15,000-line budget); origin keeps 17866 lines, honestly recorded and not asserted. Hard cutover, no re-exports.
+
+    MEDULLA-CONTRACT-R076.3 row 8: the declared result markers and their visitor
+    machinery (every domain but the registry-welded `query`/`storage`), the wire
+    support types the Method variants name (support_01..support_04), the error
+    registry, the messaging wire shapes, the blob modality contract, the shard
+    fan-out report and the self-contained change-envelope leaf items moved down;
+    the origin depends on the new crate and the edge only runs downward. The
+    blocked pairs stayed with the Method registry: the change-envelope aggregate
+    (welded to MutationBatch/Method), the storage wire (its inline tests
+    round-trip Method::SqlSourceBatch), protocol_fixtures, domain_scope and the
+    protocol facade itself.
+    """
+    new = REPO / "crates" / "medulla-protocol-types-result-contract"
+    origin = REPO / "crates" / "medulla-protocol-types"
+    new_lines = _rust_lines("medulla-protocol-types-result-contract")
+    assert 0 < new_lines <= 15_000, f"medulla-protocol-types-result-contract holds 6556 lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'name = "medulla-protocol-types-result-contract"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-protocol-types" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_protocol_types::" not in source.read_text(), source
+    for rel in ("error_registry.rs", "messaging_wire.rs", "blob_contract.rs", "fanout.rs",
+                "support_01.rs", "support_02.rs", "support_03.rs", "support_04.rs",
+                "result_contract/transactions.rs", "result_contract/cluster/lifecycle.rs"):
+        assert (new / "src" / rel).exists(), rel
+        assert not (origin / "src" / rel).exists(), rel
+    assert not (origin / "src" / "mutation_batch" / "fanout.rs").exists(), "mutation_batch/fanout"
+    for rel in ("result_contract/query.rs", "result_contract/storage.rs"):
+        assert (origin / "src" / rel).exists(), rel
+        assert not (new / "src" / rel).exists(), rel
+    assert (origin / "src" / "change_envelope.rs").exists()
+    assert (new / "src" / "change_envelope.rs").exists()
+    assert (new / "src" / "lib.rs").exists()
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-protocol-types-result-contract" in origin_manifest["dependencies"]
+    for feature in ("query", "epistemic", "security", "streaming", "contract"):
+        assert f"medulla-protocol-types-result-contract/{feature}" in origin_manifest["features"][feature]

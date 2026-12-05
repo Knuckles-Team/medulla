@@ -23,7 +23,7 @@ use tokio::sync::RwLock;
 
 use crate::harness::cluster::fixture;
 use medulla_direct_state::direct_state::GroupId;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
 use medulla_raft::raft::multi::MultiRaft;
 use medulla_raft::raft::xread::{

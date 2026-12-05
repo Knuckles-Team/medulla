@@ -3,7 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use medulla_protocol_types::protocol::{GraphType, Method};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_storage::{
     export_graph_table_rows, owner_row_key, owner_table_names, GraphTableVisitor, OwnerLayout,
     OwnerRowScope, OwnerRowScopeStart, RowKey, PAGED_GRAPH_TABLES,

@@ -25,7 +25,8 @@ use medulla_protocol_types::mutation_batch::MutationBatchStatus;
 #[cfg(feature = "redb")]
 use medulla_protocol_types::protocol::Method;
 #[cfg(feature = "redb")]
-use medulla_protocol_types::{protocol::Response, protocol::ResultPayload};
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_result_types::epistemic_operations::RequestContext;
 #[cfg(feature = "redb")]
 use medulla_work_types::{

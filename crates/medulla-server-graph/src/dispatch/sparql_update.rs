@@ -743,7 +743,7 @@ fn finish_sparql_parent_saga(
     saga: medulla_server_ops::api::admin::saga::AdminSaga,
     plan: &SparqlRecoveryPlan,
 ) -> Result<ResultPayload, String> {
-    let report = medulla_protocol_types::result_contract::transactions::SparqlUpdateReport {
+    let report = medulla_protocol_types_result_contract::result_contract::transactions::SparqlUpdateReport {
         operations: plan.counts.operations as u64,
         inserted: plan.counts.inserted as u64,
         deleted: plan.counts.deleted as u64,
@@ -758,7 +758,7 @@ fn finish_sparql_parent_saga(
         replayed: false,
     };
     let result =
-        ResultPayload::of::<medulla_protocol_types::result_contract::graph::ApplyMutation>(report)?;
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::ApplyMutation>(report)?;
     medulla_server_ops::api::admin::saga::finish_admin_saga(
         redb,
         saga.batch,
@@ -1343,7 +1343,7 @@ pub async fn coordinated_dataset_add_triples(
     };
     Some(Response::ok(
         req_id,
-        ResultPayload::of_ref::<medulla_protocol_types::result_contract::graph::AddTriples>(
+        ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::graph::AddTriples>(
             &report,
         ),
     ))
@@ -1510,7 +1510,7 @@ mod coordinator_restart_tests {
             schema_version: 1,
             graphs: vec![medulla_server_blob::sparql_http::PlannedGraphUpdate {
                 graph: "graph-opaque".to_string(),
-                graph_type: medulla_protocol_types::protocol::GraphType::Global,
+                graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
                 existed_before: true,
                 base_version: 0,
                 before_msgpack: vec![0x91, 0x01],
@@ -1609,11 +1609,11 @@ mod coordinator_restart_tests {
 mod tests {
     use super::*;
     use medulla_persistence_object_store_backend::AsRedb;
-    use medulla_protocol_types::protocol::GraphType;
-    use medulla_protocol_types::result_contract::transactions::SparqlUpdateReport;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
+    use medulla_protocol_types_result_contract::result_contract::transactions::SparqlUpdateReport;
 
     fn first_report(text: &str) -> ResultPayload {
-        ResultPayload::of::<medulla_protocol_types::result_contract::graph::ApplyMutation>(
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::ApplyMutation>(
             SparqlUpdateReport {
                 operations: 1,
                 inserted: 2,

@@ -5,12 +5,19 @@
 //! that must share the batch commit point: blobs, features, located evidence,
 //! policy, lineage, content version, outbox, and a typed cursor.
 
-use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
 use crate::mutation_batch::MutationBatch;
+// MEDULLA-CONTRACT-R076.3 row 8: the self-contained leaf items moved down; the
+// envelope aggregate, its validation, drafts and material class stay and reach
+// the leaves through the dependency edge.
+use medulla_protocol_types_result_contract::change_envelope::{
+    BlobReference, ChangeCursor, ContentVersion, CursorPosition, EvidenceRecord, FeatureRecord,
+    LineageRecord, MaterialOperation, PolicyRecord, PrivacyAttestation, compare_cursor_positions,
+};
+use medulla_protocol_types_result_contract::error_registry;
 
 mod draft;
 mod material;
@@ -80,63 +87,6 @@ pub fn supersession_methods(
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub enum CursorPosition {
-    Sequence(u64),
-    TimestampMillis(i64),
-    /// Provider-defined cursors are never ordered lexically.
-    Opaque {
-        /// Stable provider cursor type (for example `page_token_v2`).
-        cursor_type: String,
-        value: String,
-    },
-}
-
-impl CursorPosition {
-    pub fn advances(&self, previous: &Self) -> bool {
-        match (self, previous) {
-            (Self::Sequence(next), Self::Sequence(prior)) => next > prior,
-            (Self::TimestampMillis(next), Self::TimestampMillis(prior)) => next > prior,
-            (
-                Self::Opaque {
-                    cursor_type: next_type,
-                    value: next,
-                },
-                Self::Opaque {
-                    cursor_type: prior_type,
-                    value: prior,
-                },
-            ) => next_type == prior_type && !next.is_empty() && next != prior,
-            _ => false,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub struct ChangeCursor {
-    pub source: String,
-    #[serde(default)]
-    pub partition: String,
-    pub position: CursorPosition,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expected_previous: Option<CursorPosition>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub struct ContentVersion {
-    pub object_id: String,
-    pub digest_algorithm: String,
-    pub digest: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub previous_digest: Option<String>,
-    /// Typed source-side version. It is never compared lexically.
-    pub source_version: ContentVersionPosition,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
 pub enum ContentVersionPosition {
     Sequence(u64),
     TimestampMillis(i64),
@@ -161,88 +111,6 @@ impl ContentVersionPosition {
             _ => false,
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub enum MaterialOperation {
-    Upsert,
-    Delete,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub struct BlobReference {
-    pub blob_id: String,
-    pub operation: MaterialOperation,
-    pub digest_algorithm: String,
-    pub digest: String,
-    pub media_type: String,
-    pub length: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub struct FeatureRecord {
-    pub feature_id: String,
-    pub operation: MaterialOperation,
-    pub object_id: String,
-    pub kind: String,
-    #[cfg_attr(feature = "contract-schema", schemars(with = "Vec<u8>"))]
-    #[serde(with = "serde_bytes")]
-    pub value_msgpack: Vec<u8>,
-    pub model_version: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub struct EvidenceRecord {
-    pub evidence_id: String,
-    pub operation: MaterialOperation,
-    pub object_id: String,
-    pub modality: String,
-    #[cfg_attr(feature = "contract-schema", schemars(with = "Vec<u8>"))]
-    #[serde(with = "serde_bytes")]
-    pub locus_msgpack: Vec<u8>,
-    pub content_digest: String,
-}
-
-/// Policy rows carry an opaque subject-set digest, never raw principals.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub struct PolicyRecord {
-    pub policy_id: String,
-    pub operation: MaterialOperation,
-    pub object_id: String,
-    pub tenant: String,
-    pub classification: String,
-    pub policy_version: String,
-    pub subject_set_digest: String,
-    #[serde(default)]
-    pub retention_policy: String,
-    #[serde(default)]
-    pub legal_hold: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub struct LineageRecord {
-    pub lineage_id: String,
-    pub operation: MaterialOperation,
-    pub object_id: String,
-    pub source_artifact_digest: String,
-    pub transform_name: String,
-    pub transform_version: String,
-    pub parent_content_digests: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub struct PrivacyAttestation {
-    pub policy_version: String,
-    pub sanitizer_version: String,
-    pub sanitized_payload_digest: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -293,7 +161,7 @@ impl ChangeEnvelope {
     /// (spec: MEDULLA-DURABLE-KERNEL-R043.8).
     pub fn validate(&self) -> Result<(), String> {
         validation::validate_change_envelope(self).map_err(|refusal| {
-            crate::error_registry::classify_refusal("INVALID_ARGUMENT", "", &refusal)
+            error_registry::classify_refusal("INVALID_ARGUMENT", "", &refusal)
         })
     }
 }
@@ -636,7 +504,7 @@ mod validation {
     /// code must stay first so `Response::err` keeps it on the wire.
     fn at_operation(ordinal: impl std::fmt::Display, error: &str) -> String {
         match error.split_once(": ") {
-            Some((code, detail)) if crate::error_registry::declared_error_code(code) => {
+            Some((code, detail)) if error_registry::declared_error_code(code) => {
                 format!("{code}: operation {ordinal}: {detail}")
             }
             _ => format!("operation {ordinal}: {error}"),
@@ -853,26 +721,6 @@ fn validate_msgpack_privacy(bytes: &[u8]) -> Result<(), String> {
 pub struct ChangeEnvelopeRecord {
     pub envelope: ChangeEnvelope,
     pub committed_at_ms: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
-pub struct ChangeEnvelopeCommit {
-    pub envelope_id: String,
-    pub batch_id: String,
-    pub content_version: ContentVersion,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<ChangeCursor>,
-    pub outbox_count: u32,
-    pub replayed: bool,
-}
-
-pub fn compare_cursor_positions(left: &CursorPosition, right: &CursorPosition) -> Option<Ordering> {
-    match (left, right) {
-        (CursorPosition::Sequence(a), CursorPosition::Sequence(b)) => Some(a.cmp(b)),
-        (CursorPosition::TimestampMillis(a), CursorPosition::TimestampMillis(b)) => Some(a.cmp(b)),
-        _ => None,
-    }
 }
 
 #[cfg(test)]

@@ -792,14 +792,14 @@ fn scram_state(secret: &str) -> Arc<RwLock<ServerState>> {
     registry
         .create_graph(
             "agent:worker",
-            medulla_protocol_types::protocol::GraphType::Agent,
+            medulla_protocol_types_result_contract::support_04::GraphType::Agent,
             Some("worker".to_string()),
         )
         .unwrap();
     registry
         .create_graph(
             "agent:peer",
-            medulla_protocol_types::protocol::GraphType::Agent,
+            medulla_protocol_types_result_contract::support_04::GraphType::Agent,
             Some("peer".to_string()),
         )
         .unwrap();

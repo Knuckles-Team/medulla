@@ -55,7 +55,7 @@ use medulla_protocol_types::protocol::Method;
     feature = "graphql",
     feature = "rdf"
 ))]
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(any(
     feature = "mining",
     feature = "graphlearn",
@@ -66,7 +66,7 @@ use medulla_protocol_types::protocol::Response;
     feature = "graphql",
     feature = "rdf"
 ))]
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 #[cfg(any(
     feature = "mining",
     feature = "graphlearn",

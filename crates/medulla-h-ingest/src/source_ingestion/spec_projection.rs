@@ -11,7 +11,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_mutation::mutation::{MutationCtx, MutationPlan};
 use medulla_source_types::source_changeset::Changeset;
 use medulla_types_contract::contract::EngineErrorCode;
@@ -2324,10 +2325,10 @@ pub async fn commit_requirements(
     let plan = MutationPlan::for_method(&write);
     medulla_server_ops::api::ingest::graph::commit_gateway(ctx, &plan, &write, move |core| {
         let summary = medulla_graph_algos::algorithms::batch_update(core, &operations)?;
-        medulla_protocol_types::result_contract::transactions::BatchUpdateReport::decode(&summary)
+        medulla_protocol_types_result_contract::result_contract::transactions::BatchUpdateReport::decode(&summary)
             .and_then(
                 ResultPayload::of::<
-                    medulla_protocol_types::result_contract::transactions::BatchUpdate,
+                    medulla_protocol_types_result_contract::result_contract::transactions::BatchUpdate,
                 >,
             )
     })

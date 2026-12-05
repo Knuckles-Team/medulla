@@ -55,7 +55,7 @@ pub trait GraphApi: Send + Sync {
         read_authority: &medulla_server_api_knob_config::carrier::GraphReadAuthority,
         core: std::sync::Arc<medulla_graph_core::graph::GraphCore>,
         method: Method,
-    ) -> medulla_protocol_types::protocol::Response;
+    ) -> medulla_protocol_types_result_contract::support_04::Response;
 }
 
 /// One downtime job the downtime tick submits through the jobs seam

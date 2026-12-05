@@ -7,7 +7,8 @@ use crate::common;
 use crate::test_support;
 
 use medulla_mutation_types::graph_change_feed::{GraphChange, GraphChangePage, GraphSnapshot};
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 
 const SECRET: &str = "r043-100-graph-change-feed-secret";
 const GRAPH: &str = "__commons__";

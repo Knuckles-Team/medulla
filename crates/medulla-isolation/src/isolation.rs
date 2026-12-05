@@ -7,7 +7,7 @@
 // 4. Team scoping: Read for members, R/W for manager
 // 5. Global read-only: System-managed, agent-readable
 
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use std::collections::HashMap;
 
 #[cfg(feature = "security")]

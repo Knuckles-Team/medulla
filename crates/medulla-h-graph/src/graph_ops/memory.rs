@@ -155,7 +155,7 @@ pub(super) async fn try_handle_scene_graph(
                 .map(medulla_types::types::ScenePose::from);
             Response::ok(
                 req_id,
-                ResultPayload::of::<medulla_protocol_types::result_contract::graph::WorldTransform>(
+                ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::WorldTransform>(
                     pose,
                 ),
             )
@@ -190,7 +190,7 @@ pub(super) async fn try_handle_trajectory_memory(
         ),
         Method::BestTrajectory { traj_ids, gamma } => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::graph::BestTrajectory>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::BestTrajectory>(
                 core.best_trajectory(&traj_ids, gamma),
             ),
         ),
@@ -359,7 +359,7 @@ pub(super) async fn try_handle_ledger(
     ControlFlow::Break(match method {
         Method::GetLedger => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::security::GetLedger>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::security::GetLedger>(
                 LedgerReadResult::populated(raw_core.get_ledger(), raw_core.ledger_watermark()),
             ),
         ),

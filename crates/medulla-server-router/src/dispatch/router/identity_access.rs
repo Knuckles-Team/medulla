@@ -227,7 +227,7 @@ async fn dispatch_identity_and_access_methods_arm_0(
                     Response::ok(
                         req_id,
                         ResultPayload::scalar::<
-                            medulla_protocol_types::result_contract::security::RegisterIdentity,
+                            medulla_protocol_types_result_contract::result_contract::security::RegisterIdentity,
                         >("registered".to_string()),
                     )
                 }
@@ -280,7 +280,7 @@ async fn dispatch_check_access(
     };
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::security::CheckAccess>(
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::security::CheckAccess>(
             decision,
         ),
     )
@@ -309,7 +309,7 @@ async fn dispatch_check_resource_access(
     drop(s);
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::security::CheckResourceAccess>(
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::security::CheckResourceAccess>(
             decision,
         ),
     )
@@ -480,7 +480,7 @@ fn multisig_mutation_response(response: Response) -> Response {
     let Response { id, result, .. } = response;
     let report = match result {
         Some(ResultPayload::Json(value)) => serde_json::from_value::<
-            medulla_protocol_types::result_contract::transactions::SparqlUpdateReport,
+            medulla_protocol_types_result_contract::result_contract::transactions::SparqlUpdateReport,
         >(value)
         .map_err(|error| {
             format!(
@@ -495,7 +495,7 @@ fn multisig_mutation_response(response: Response) -> Response {
         id,
         report.and_then(
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::transactions::ApplyMultisigMutation,
+                medulla_protocol_types_result_contract::result_contract::transactions::ApplyMultisigMutation,
             >,
         ),
     )
@@ -535,7 +535,7 @@ async fn dispatch_get_delegation_record(
         Some(delegation) => Response::ok(
             req_id,
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::security::GetDelegationRecord,
+                medulla_protocol_types_result_contract::result_contract::security::GetDelegationRecord,
             >(delegation),
         ),
         None => Response::err(

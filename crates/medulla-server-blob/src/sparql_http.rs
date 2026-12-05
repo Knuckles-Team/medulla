@@ -323,7 +323,7 @@ async fn handle_nl(
         );
     }
     let rows = match resp.result {
-        Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) => {
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
             rmp_serde::from_slice::<Vec<medulla_types::unified_row::UnifiedRow>>(&bytes)
                 .unwrap_or_default()
         }

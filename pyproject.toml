@@ -300,6 +300,7 @@ units = [
   "medulla-mutation-types",
   "medulla-mutation-types-harness-metrics",
   "medulla-protocol-types",
+  "medulla-protocol-types-result-contract",
   "medulla-query-types",
   "medulla-result-types",
   "medulla-result-freshness",

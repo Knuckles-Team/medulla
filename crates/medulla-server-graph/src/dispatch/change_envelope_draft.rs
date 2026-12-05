@@ -12,9 +12,7 @@
 
 use crate::dispatch::shared::timed_read;
 use crate::dispatch::*;
-use medulla_protocol_types::{
-    change_envelope::ChangeEnvelope, change_envelope::ChangeEnvelopeDraft,
-};
+use medulla_protocol_types::{change_envelope::ChangeEnvelope, change_envelope::ChangeEnvelopeDraft};
 
 /// The verified facts every draft of one request is compiled under.
 struct DraftAuthority<'a> {
@@ -186,10 +184,9 @@ pub mod tests {
     use medulla_mutation_types::mutation_scope::DurabilityDomain;
     use medulla_mutation_types::mutation_scope::MutationSurface;
     use medulla_protocol_types::mutation_batch::MutationOperation;
-    use medulla_protocol_types::{
-        change_envelope::ChangeMutationDraft, change_envelope::ContentVersion,
-        change_envelope::ContentVersionPosition, change_envelope::PrivacyAttestation,
-    };
+    use medulla_protocol_types::{change_envelope::ChangeMutationDraft, change_envelope::ContentVersionPosition};
+use medulla_protocol_types_result_contract::change_envelope::ContentVersion;
+use medulla_protocol_types_result_contract::change_envelope::PrivacyAttestation;
 
     #[cfg(test)]
     fn draft() -> ChangeEnvelopeDraft {
@@ -233,9 +230,9 @@ pub mod tests {
             },
             cursor: None,
             lineage: Vec::new(),
-            policies: vec![medulla_protocol_types::change_envelope::PolicyRecord {
+            policies: vec![medulla_protocol_types_result_contract::change_envelope::PolicyRecord {
                 policy_id: "policy:doc:1".into(),
-                operation: medulla_protocol_types::change_envelope::MaterialOperation::Upsert,
+                operation: medulla_protocol_types_result_contract::change_envelope::MaterialOperation::Upsert,
                 object_id: "doc:1".into(),
                 tenant: tenant.into(),
                 classification: "internal".into(),

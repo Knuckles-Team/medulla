@@ -25,8 +25,8 @@ use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 
@@ -54,8 +54,8 @@ fn sha256_ref(value: &str) -> String {
 
 fn context_binding(
     context: &VerifiedRequestContext,
-) -> medulla_protocol_types::result_contract::cluster::DiscoveryAuthBinding {
-    medulla_protocol_types::result_contract::cluster::DiscoveryAuthBinding {
+) -> medulla_protocol_types_result_contract::result_contract::cluster::DiscoveryAuthBinding {
+    medulla_protocol_types_result_contract::result_contract::cluster::DiscoveryAuthBinding {
         tenant_digest: sha256_ref(context.tenant()),
         principal_digest: sha256_ref(context.principal()),
         agent_digest: sha256_ref(context.agent_id()),
@@ -66,9 +66,9 @@ fn context_binding(
 /// the signing function keeps a readable arity (clippy::too_many_arguments) and
 /// so the three can never be passed in the wrong order.
 struct SnapshotProjections {
-    groups: Vec<medulla_protocol_types::result_contract::cluster::ClusterGroup>,
+    groups: Vec<medulla_protocol_types_result_contract::result_contract::cluster::ClusterGroup>,
     canonical_groups: Vec<Value>,
-    leaders: Vec<medulla_protocol_types::result_contract::cluster::ClusterLeader>,
+    leaders: Vec<medulla_protocol_types_result_contract::result_contract::cluster::ClusterLeader>,
 }
 
 fn signed_snapshot(
@@ -78,7 +78,7 @@ fn signed_snapshot(
     placement_epoch: u64,
     context: &VerifiedRequestContext,
     projections: SnapshotProjections,
-) -> Result<medulla_protocol_types::result_contract::cluster::ClusterDiscoverySnapshot, String> {
+) -> Result<medulla_protocol_types_result_contract::result_contract::cluster::ClusterDiscoverySnapshot, String> {
     let SnapshotProjections {
         groups,
         canonical_groups,
@@ -112,7 +112,7 @@ fn signed_snapshot(
     mac.update(payload.as_bytes());
     let signature = format!("hmac-sha256:{}", hex::encode(mac.finalize().into_bytes()));
     Ok(
-        medulla_protocol_types::result_contract::cluster::ClusterDiscoverySnapshot {
+        medulla_protocol_types_result_contract::result_contract::cluster::ClusterDiscoverySnapshot {
             schema_version: DISCOVERY_SCHEMA_VERSION,
             cluster_id: cluster_id.to_string(),
             membership_epoch,
@@ -144,8 +144,8 @@ fn member_role(
 #[cfg(feature = "raft")]
 fn certificate_value(
     info: &medulla_persistence_object_store_backend::node_info_store::NodeInfo,
-) -> medulla_protocol_types::result_contract::cluster::ClusterMemberCertificate {
-    medulla_protocol_types::result_contract::cluster::ClusterMemberCertificate {
+) -> medulla_protocol_types_result_contract::result_contract::cluster::ClusterMemberCertificate {
+    medulla_protocol_types_result_contract::result_contract::cluster::ClusterMemberCertificate {
         id: info.certificate_id.clone(),
         rotation_epoch: info.certificate_rotation_epoch,
         not_before_ms: info.certificate_not_before_ms,
@@ -168,15 +168,15 @@ fn member_health(leader_id: Option<medulla_raft::raft::NodeId>) -> &'static str 
 
 #[cfg(feature = "raft")]
 struct GroupProjection {
-    group: medulla_protocol_types::result_contract::cluster::ClusterGroup,
+    group: medulla_protocol_types_result_contract::result_contract::cluster::ClusterGroup,
     canonical: Value,
-    leader: Option<medulla_protocol_types::result_contract::cluster::ClusterLeader>,
+    leader: Option<medulla_protocol_types_result_contract::result_contract::cluster::ClusterLeader>,
     member_count: usize,
 }
 
 #[cfg(feature = "raft")]
 struct MemberProjection {
-    members: Vec<medulla_protocol_types::result_contract::cluster::ClusterMember>,
+    members: Vec<medulla_protocol_types_result_contract::result_contract::cluster::ClusterMember>,
     canonical_members: Vec<Value>,
 }
 
@@ -218,7 +218,7 @@ fn project_group_members(
             info.certificate_not_after_ms,
         ]));
         members.push(
-            medulla_protocol_types::result_contract::cluster::ClusterMember {
+            medulla_protocol_types_result_contract::result_contract::cluster::ClusterMember {
                 node_id,
                 member_identity: info.member_identity.clone(),
                 role: role.to_string(),
@@ -286,14 +286,14 @@ async fn collect_group_projection(
     let projected_members =
         project_group_members(store, cluster_id, &ids, &voters, leader_id, health)?;
     Ok(GroupProjection {
-        group: medulla_protocol_types::result_contract::cluster::ClusterGroup {
+        group: medulla_protocol_types_result_contract::result_contract::cluster::ClusterGroup {
             group_id,
             leader_id,
             members: projected_members.members,
         },
         canonical: serde_json::json!([group_id, leader_id, projected_members.canonical_members,]),
         leader: leader_id.map(|node_id| {
-            medulla_protocol_types::result_contract::cluster::ClusterLeader { group_id, node_id }
+            medulla_protocol_types_result_contract::result_contract::cluster::ClusterLeader { group_id, node_id }
         }),
         member_count: voters.len() + learners.len(),
     })
@@ -344,7 +344,7 @@ async fn handle_cluster_members(
         ) {
             Ok(snapshot) => Response::ok(
                 req_id,
-                ResultPayload::of::<medulla_protocol_types::result_contract::cluster::ClusterMembers>(
+                ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::ClusterMembers>(
                     snapshot,
                 ),
             ),
@@ -392,7 +392,7 @@ async fn handle_cluster_members(
     ) {
         Ok(snapshot) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::cluster::ClusterMembers>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::ClusterMembers>(
                 snapshot,
             ),
         ),
@@ -439,7 +439,7 @@ pub async fn try_handle(
                 Ok(snapshot) => Response::ok(
                     req_id,
                     ResultPayload::of::<
-                        medulla_protocol_types::result_contract::cluster::ClusterMembers,
+                        medulla_protocol_types_result_contract::result_contract::cluster::ClusterMembers,
                     >(snapshot),
                 ),
                 Err(error) => Response::err(req_id, error),

@@ -11,9 +11,9 @@ use crate::test_support;
 use serde_json::json;
 
 use medulla_identity_core_types::acl::AgentRole;
-use medulla_protocol_types::protocol::{
-    GraphLearnParams, GraphSource, Method, Request, Response, ResultPayload,
-};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_01::{GraphLearnParams, GraphSource};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::graphlearn_nary::NaryRequest;
 use medulla_server_router::dispatch::request_boundary::dispatch;
 

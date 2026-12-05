@@ -107,7 +107,7 @@ pub async fn sample(ctx: GraphOpRouting<'_>, request: OntologySampleRequest) -> 
     }
     Response::ok(
         ctx.req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::OntologySample>(
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::OntologySample>(
             sample,
         ),
     )
@@ -145,7 +145,7 @@ pub async fn revise(ctx: GraphOpRouting<'_>, request: ProposalRevision) -> Respo
     }
     Response::ok(
         ctx.req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::ProposalRevise>(
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::ProposalRevise>(
             revision.receipt,
         ),
     )
@@ -278,7 +278,7 @@ pub async fn check(ctx: GraphOpRouting<'_>, request: CompetencyCheckRequest) -> 
     };
     Response::ok(
         ctx.req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::CompetencyCheck>(
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::CompetencyCheck>(
             medulla_ingestion_types::competency_check::CompetencyCheckReport {
                 proposal_id: request.proposal_id,
                 sample_id: request.sample_id,
@@ -314,7 +314,7 @@ pub fn explain(ctx: &GraphOpRouting<'_>, request: &ExplainFactRequest) -> Respon
     ) {
         Ok(explanation) => Response::ok(
             ctx.req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::ExplainFact>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::ExplainFact>(
                 explanation,
             ),
         ),

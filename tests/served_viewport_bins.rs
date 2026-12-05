@@ -8,7 +8,8 @@ use crate::test_support;
 
 use std::collections::BTreeMap;
 
-use medulla_protocol_types::protocol::{Method, Request, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_types::viewport::{
     ViewportBins, ViewportDomain, ViewportKind, ViewportRequest, ViewportResult, BINNING_REVISION,
 };

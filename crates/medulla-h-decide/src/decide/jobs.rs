@@ -5,7 +5,7 @@
 //! build without it answers a typed refusal naming the feature.
 
 use medulla_h_decide_base::decide::SharedState;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// Submit or read one head-fitting job.

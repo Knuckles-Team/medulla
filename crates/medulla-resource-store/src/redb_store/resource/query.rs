@@ -163,10 +163,10 @@ pub fn resource_record_work_item_live(
 
 #[cfg(any(test, feature = "test-support"))]
 pub fn resource_decode_result_payload(
-    payload: medulla_protocol_types::protocol::ResultPayload,
+    payload: medulla_protocol_types_result_contract::support_04::ResultPayload,
 ) -> Result<ResourceReservationResult, String> {
     let bytes = match payload {
-        medulla_protocol_types::protocol::ResultPayload::Raw(bytes) => bytes,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) => bytes,
         _ => return Err("resource query result encoding failed".into()),
     };
     medulla_types::msgpack::decode_bounded(

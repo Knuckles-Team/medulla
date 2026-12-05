@@ -361,7 +361,8 @@ fn a_generic_write_cannot_forge_the_outcome_digest_of_a_bound_item() {
 /// One item driven through submit, claim, two renewals and a terminal commit.
 fn drive_one_item(shard: &Shard) -> String {
     use super::super::test_shard::{apply, run_request, submit_run_rows, with_write};
-    use medulla_protocol_types::protocol::{Method, ResultPayload};
+    use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_result_types::epistemic_operations::{
         ClaimWorkItemRequest, ClaimWorkItemRequestSchemaVersion, ClaimWorkItemResult,
     };

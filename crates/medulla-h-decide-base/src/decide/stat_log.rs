@@ -25,7 +25,7 @@ use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_persistence_records::decision_jobs::evaluation_key;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::BoundedVec;
 use std::collections::BTreeMap;
@@ -802,7 +802,7 @@ pub async fn commit_staged_link(
     .await
     .map(|_| ())
     .map_err(|error| {
-        medulla_protocol_types::error_registry::classify_refusal(
+        medulla_protocol_types_result_contract::error_registry::classify_refusal(
             "ENGINE_UNAVAILABLE",
             &format!("{what} rows not committed to the graph: "),
             &error,
@@ -948,14 +948,14 @@ pub async fn commit_run_record(
             // `PERSISTENCE_UNAVAILABLE` is no declared code, so the wire hid every
             // cause as INTERNAL: keep a coded cause's own code, else report the
             // declared engine-unavailable code.
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "ENGINE_UNAVAILABLE",
                 "run record link not committed: ",
                 &error,
             )
         })?;
     }
-    ResultPayload::of::<medulla_protocol_types::result_contract::coordination::DecisionLogRunRecord>(
+    ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogRunRecord>(
         staged.stored,
     )
 }

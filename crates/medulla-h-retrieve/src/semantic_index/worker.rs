@@ -4,13 +4,13 @@ use medulla_index_types::{
     semantic_index::SemanticIndexOp, semantic_index::SemanticStageLeaseEntry,
     semantic_index::SemanticStageLeasePage,
 };
-use medulla_protocol_types::result_contract::ingestion as ingestion_results;
+use medulla_protocol_types_result_contract::result_contract::ingestion as ingestion_results;
 use medulla_transaction::OutboxClaimBudget;
 
 use crate::semantic_index_runtime::AuthorizedSqlSourceClaim;
 use crate::semantic_index_runtime::SemanticIndexServerAdapter;
 use crate::semantic_index_runtime::SqlSourceStageCompletion;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 
 use super::{
     blocking, consumer_ack, contracts, current_binding, decode_cursor, own_lease, read_port, reply,

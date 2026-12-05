@@ -171,7 +171,7 @@ pub fn graph_op_access_level(method: &Method) -> AccessLevel {
 /// The registry facts a graph operation needs after the registry lock is
 /// released. Copied out under the lock rather than held by reference.
 pub struct GraphEntryFacts {
-    pub graph_type: medulla_protocol_types::protocol::GraphType,
+    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     pub owner: Option<String>,
     pub core: Arc<medulla_graph_core::graph::GraphCore>,
     #[cfg(feature = "redb")]

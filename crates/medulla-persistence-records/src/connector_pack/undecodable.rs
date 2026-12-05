@@ -368,7 +368,7 @@ mod tests {
             assert!(error.contains("'webarchiver-mcp'"), "{error}");
             assert!(error.contains("does not decode: "), "{error}");
             assert!(
-                medulla_protocol_types::error_registry::declared_error_code(
+                medulla_protocol_types_result_contract::error_registry::declared_error_code(
                     PACK_RECORD_UNDECODABLE
                 ),
                 "the refusal code must be registered"

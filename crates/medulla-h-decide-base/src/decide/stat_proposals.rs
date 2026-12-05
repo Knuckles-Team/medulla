@@ -16,7 +16,7 @@ use medulla_decision_outcome_types::decision::revision_list::{
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// Most revision rows one tenant's relation lists when retiring a superseded
@@ -42,7 +42,7 @@ pub async fn handle_revision_proposal_list(
     match outcome {
         Ok(page) => Response::ok(
             req_id,
-            medulla_protocol_types::protocol::ResultPayload::of_ref::<
+            medulla_protocol_types_result_contract::support_04::ResultPayload::of_ref::<
                 medulla_protocol_types::result_contract::storage::RevisionProposalList,
             >(&page),
         ),

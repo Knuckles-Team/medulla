@@ -24,7 +24,7 @@ mod served {
     use medulla_source_types_machine::source_path_grant::PathAccess;
 
     fn receipt_response(req_id: u64, receipt: ReadBlameReceipt) -> Response {
-        match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::ReadBlame>(
+        match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::ReadBlame>(
             receipt,
         ) {
             Ok(payload) => Response::ok(req_id, payload),

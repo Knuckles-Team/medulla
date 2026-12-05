@@ -6,9 +6,9 @@ use medulla_index_types::{
     semantic_index::SemanticIndexOutcome, semantic_index::SemanticIndexRequest,
     semantic_index::SemanticIndexResponse, semantic_index::SemanticIndexResult,
 };
-use medulla_protocol_types::result_contract::ingestion as ingestion_results;
+use medulla_protocol_types_result_contract::result_contract::ingestion as ingestion_results;
 
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 
 use super::{blocking, reply, SemanticIndexContext};
 use crate::semantic_index_runtime::SemanticIndexServerAdapter;

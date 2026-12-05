@@ -5,7 +5,7 @@
 use super::discover_plan::DeepArms;
 use super::semantic::{discover, DiscoverCall};
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::{Response, ResultPayload};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::wire::DiscoverResult;
 use std::sync::atomic::{AtomicBool, Ordering};
 

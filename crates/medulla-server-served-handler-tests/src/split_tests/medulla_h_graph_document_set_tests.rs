@@ -12,7 +12,8 @@ mod served {
     use medulla_identity_types::assistant_profile::{
         DocumentSet, DocumentSetKind, ProfileOp, ProfileShare, ASSISTANT_PROFILE_SCHEMA_VERSION,
     };
-    use medulla_protocol_types::protocol::{Method, Response};
+    use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::Response;
     use medulla_types_contract::contract::{ResourceId, TenantId};
     use medulla_work_types::memory::{
         MemoryKind, MemoryRecallRequest, MemoryRecallResult, MemoryRecord, MemoryRememberRequest,

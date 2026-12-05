@@ -10,7 +10,8 @@ use crate::common;
 use crate::test_support;
 
 use medulla_kernel::kernel::dispatch_support::{authoritative_now_ms, with_engine_clock_offset};
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::wire::{UqlResult, UqlRow};
 
 const SECRET: &str = "uql-decay-engine-clock-secret";

@@ -78,7 +78,7 @@ pub(super) async fn ensure_target_graph(
         state,
         request,
         target.to_string(),
-        medulla_protocol_types::protocol::GraphType::Agent,
+        medulla_protocol_types_result_contract::support_04::GraphType::Agent,
     )
     .await;
     match created.refusal_text() {

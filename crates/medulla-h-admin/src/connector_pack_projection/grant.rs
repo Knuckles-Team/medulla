@@ -49,7 +49,7 @@ pub(crate) fn ensure(isolation: &mut IsolationLayer, graph: &str) -> Result<(), 
 mod tests {
     use super::*;
     use medulla_isolation::isolation::AccessLevel;
-    use medulla_protocol_types::protocol::GraphType;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
 
     fn policy() -> IsolationLayer {
         medulla_server_api::state::ServerState::test_isolation("pack-grant-admin")

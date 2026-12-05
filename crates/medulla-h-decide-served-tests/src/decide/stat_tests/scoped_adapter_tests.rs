@@ -731,7 +731,8 @@ async fn index_adapter_materializes_without_an_endpoint_call() {
 
 use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::AdapterMonitored;
 use medulla_persistence_records::decision_jobs::decode_artifact;
-use medulla_protocol_types::protocol::{Method, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 /// Serve `Discover` through the graph operations and return the verdict's adapter digest.
 async fn verdict_adapter(h: &Harness, core: &Arc<medulla_graph_core::graph::GraphCore>) -> String {

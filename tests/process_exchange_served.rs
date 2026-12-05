@@ -16,7 +16,8 @@ use medulla_core::process_exchange::bpmn_read::{parse_bpmn, BpmnLimits};
 use medulla_core::process_exchange::dmn_graph::dmn_mutations;
 use medulla_core::process_exchange::dmn_read::parse_dmn;
 use medulla_core::process_exchange::xml_tree::XmlLimits;
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_types::archimate_exchange::sha256_hex;
 use medulla_types::process_exchange::{
     ExportSource, ProcessDocument, ProcessDocumentExported, ProcessDocumentFormat,

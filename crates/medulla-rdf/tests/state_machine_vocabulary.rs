@@ -1248,7 +1248,7 @@ fn sql_form_machine_classes_extend_core() {
 #[test]
 fn statechart_instance_machine_matches_edge_table() {
     sm::assert_matches(
-        &medulla_protocol_types::result_contract::coordination::STATECHART_INSTANCE_MACHINE,
+        &medulla_protocol_types_result_contract::result_contract::coordination::STATECHART_INSTANCE_MACHINE,
     );
 }
 // spec: MEDULLA-ENGINE-PARITY-R021.3

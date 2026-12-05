@@ -11,7 +11,8 @@
 use std::time::{Duration, Instant};
 
 use medulla_h_decide::decide::stat_test_support::{Harness, TENANT};
-use medulla_protocol_types::protocol::{Method, Request, Response};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use serde_json::{json, Value};

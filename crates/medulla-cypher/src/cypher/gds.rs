@@ -1619,7 +1619,7 @@ mod tests {
     use super::*;
     use crate::cypher::exec_cypher;
     use medulla_graph_core::graph::GraphCore;
-    use medulla_protocol_types::protocol::QueryResult;
+    use medulla_protocol_types_result_contract::support_01::QueryResult;
 
     fn pbytes(v: Value) -> Vec<u8> {
         rmp_serde::to_vec_named(&v).unwrap()

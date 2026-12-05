@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use medulla_federation_federation::federation::ConnectedSources;
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::{Response, ResultPayload};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::compute::compute_off_lock;
 use medulla_server_api::state::ServerState;

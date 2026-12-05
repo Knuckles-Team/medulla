@@ -100,7 +100,7 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_isolation::isolation::IsolationLayer;
 #[cfg(test)]
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 mod coalescer;
 mod commit_encode;
@@ -201,7 +201,7 @@ pub use conditional::{is_query_gateway_method, is_rdf_gateway_method};
 /// `FnOnce(&GraphCore) -> Result<ResultPayload, String>` shape the conditional commit
 /// expects is identical work at every call site.
 pub fn response_to_gateway_result(
-    resp: medulla_protocol_types::protocol::Response,
+    resp: medulla_protocol_types_result_contract::support_04::Response,
 ) -> Result<ResultPayload, String> {
     // Keep the detail with the code: the gateway re-wraps this text through
     // `Response::err`, which would otherwise answer with a bare code.
@@ -312,7 +312,7 @@ mod tests {
             idempotency_key: "test-idempotency",
             tenant_scope: "opaque-test-tenant",
             graph_name: "agent:owner",
-            graph_type: medulla_protocol_types::protocol::GraphType::Agent,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Agent,
             owner: Some("owner"),
             importing: None,
             isolation: &isolation,
@@ -667,13 +667,13 @@ mod tests {
             // ── L11 rollout batch 3: runtime-conditional graph-learning family ──
             #[cfg(feature = "graphlearn")]
             Method::GraphLearnFit {
-                source: medulla_protocol_types::protocol::GraphSource {
+                source: medulla_protocol_types_result_contract::support_01::GraphSource {
                     node_label: "x".into(),
                     direction: "any".into(),
                     relation: None,
                     limit: 0,
                 },
-                params: medulla_protocol_types::protocol::GraphLearnParams {
+                params: medulla_protocol_types_result_contract::support_01::GraphLearnParams {
                     basis: "chebyshev".into(),
                     degree: 3,
                     hidden: 0,
@@ -688,7 +688,7 @@ mod tests {
             #[cfg(feature = "graphlearn")]
             Method::GraphLearnPredict {
                 model: serde_json::Value::Null,
-                source: medulla_protocol_types::protocol::GraphSource {
+                source: medulla_protocol_types_result_contract::support_01::GraphSource {
                     node_label: "x".into(),
                     direction: "any".into(),
                     relation: None,
@@ -1244,7 +1244,7 @@ mod tests {
         assert_eq!(
             cluster_mutation_route(&Method::CreateGraph {
                 graph_name: "opaque-graph".to_string(),
-                graph_type: medulla_protocol_types::protocol::GraphType::Global,
+                graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
             }),
             ClusterMutationRoute::ConsensusNative,
         );

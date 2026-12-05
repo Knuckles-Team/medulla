@@ -23,7 +23,7 @@ use medulla_work_types_orchestration::control_lease::ControlLeaseKindPolicy;
 
 use super::HandleContext;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 
 const POLICY_ENV: &str = "MEDULLA_CONTROL_LEASE_KIND_POLICY_JSON";
 

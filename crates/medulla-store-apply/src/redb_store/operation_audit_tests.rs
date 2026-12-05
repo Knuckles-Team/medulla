@@ -5,7 +5,7 @@ use super::*;
 #[cfg(test)]
 use crate::redb_store::store_control::commit_ops;
 #[cfg(test)]
-use medulla_protocol_types::protocol::AuditAppendReceipt;
+use medulla_protocol_types_result_contract::result_contract::security::AuditAppendReceipt;
 #[cfg(test)]
 use medulla_protocol_types::protocol::Method;
 use medulla_store::redb_store::audit_status::AuditStatus;

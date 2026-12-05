@@ -20,12 +20,12 @@ use medulla_decision_outcome_types::{
     policy_evolution::PolicyRecordStored, policy_evolution::PolicyRefusal,
     policy_evolution::PolicyWriteDisposition, policy_evolution::StoredPolicyRecord,
 };
-use medulla_protocol_types::{
-    result_contract::graph::ModelPolicyVersionRegister,
-    result_contract::graph::PolicyCapabilityPut, result_contract::graph::PolicyCaptureCommit,
-    result_contract::graph::PolicyEvaluationCommit, result_contract::graph::PolicyRecordGet,
-    result_contract::graph::TrainingRunCommit,
-};
+use medulla_protocol_types_result_contract::result_contract::graph::ModelPolicyVersionRegister;
+use medulla_protocol_types_result_contract::result_contract::graph::PolicyCapabilityPut;
+use medulla_protocol_types_result_contract::result_contract::graph::PolicyCaptureCommit;
+use medulla_protocol_types_result_contract::result_contract::graph::PolicyEvaluationCommit;
+use medulla_protocol_types_result_contract::result_contract::graph::PolicyRecordGet;
+use medulla_protocol_types_result_contract::result_contract::graph::TrainingRunCommit;
 
 use super::graph_pipeline::dispatch_graph_op;
 use crate::dispatch::*;

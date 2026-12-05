@@ -28,7 +28,7 @@ mod served {
     }
 
     fn receipt_response(req_id: u64, list: PathGrantList) -> Response {
-        match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::ListPathGrants>(
+        match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::ListPathGrants>(
             list,
         ) {
             Ok(payload) => Response::ok(req_id, payload),

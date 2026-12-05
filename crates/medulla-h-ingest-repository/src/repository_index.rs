@@ -15,17 +15,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use medulla_ingestion_types::ingestion_wire::{ExtractedEdge, ExtractedNode, IndexResult};
-use medulla_protocol_types::{
-    change_envelope::ChangeEnvelope, change_envelope::ContentVersion,
-    change_envelope::ContentVersionPosition, change_envelope::MaterialClass,
-    change_envelope::MaterialOperation, change_envelope::PolicyRecord,
-    change_envelope::PrivacyAttestation, change_envelope::CHANGE_ENVELOPE_VERSION,
-};
+use medulla_protocol_types::{change_envelope::ChangeEnvelope, change_envelope::ContentVersionPosition, change_envelope::MaterialClass, change_envelope::CHANGE_ENVELOPE_VERSION};
+use medulla_protocol_types_result_contract::change_envelope::ContentVersion;
+use medulla_protocol_types_result_contract::change_envelope::MaterialOperation;
+use medulla_protocol_types_result_contract::change_envelope::PolicyRecord;
+use medulla_protocol_types_result_contract::change_envelope::PrivacyAttestation;
 use medulla_types_contract::contract::Digest256;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 #[cfg(feature = "ast")]
 pub mod changeset;
@@ -348,7 +347,7 @@ pub fn seal(
 pub fn respond(request_id: u64, result: IndexResult) -> Response {
     Response::ok(
         request_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::IndexRepository>(
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::IndexRepository>(
             result,
         ),
     )

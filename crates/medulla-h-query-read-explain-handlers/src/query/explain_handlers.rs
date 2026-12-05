@@ -35,7 +35,7 @@ pub async fn handle_explain_plan(
         Ok(Ok(result)) => result_response::<query_results::ExplainPlan>(req_id, &result),
         Ok(Err(msg)) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INVALID_ARGUMENT",
                 "ExplainPlan error: ",
                 &msg,
@@ -76,7 +76,7 @@ pub async fn handle_explain_provenance(
         Ok(Ok(result)) => result_response::<query_results::ExplainProvenance>(req_id, &result),
         Ok(Err(msg)) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INVALID_ARGUMENT",
                 "ExplainProvenance error: ",
                 &msg,
@@ -116,7 +116,7 @@ pub async fn handle_explain_provenance_by_ids(
         Ok(Ok(result)) => result_response::<query_results::ExplainProvenanceByIds>(req_id, &result),
         Ok(Err(msg)) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INVALID_ARGUMENT",
                 "ExplainProvenanceByIds error: ",
                 &msg,
@@ -161,7 +161,7 @@ pub async fn handle_explain_policy(
         Ok(Ok(result)) => result_response::<query_results::ExplainPolicy>(req_id, &result),
         Ok(Err(msg)) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INVALID_ARGUMENT",
                 "ExplainPolicy error: ",
                 &msg,
@@ -181,7 +181,7 @@ pub async fn handle_explain_policy(
 pub async fn handle_explain_belief(
     ctx: &QueryHandlerCtx<'_>,
     node_id: String,
-    disclosure_level: Option<medulla_protocol_types::protocol::DisclosureLevelWire>,
+    disclosure_level: Option<medulla_protocol_types_result_contract::support_02::DisclosureLevelWire>,
 ) -> Result<Response, Method> {
     let req_id = ctx.req_id;
     let caller = ctx.caller;
@@ -195,7 +195,7 @@ pub async fn handle_explain_belief(
         None => match compute_off_lock(req_id, move || explain_belief(&node_id, &snap)).await {
             Ok(result) => result_response::<query_results::ExplainBelief>(
                 req_id,
-                &medulla_protocol_types::protocol::ExplainBeliefResponse::Classic(result),
+                &medulla_protocol_types_result_contract::support_02::ExplainBeliefResponse::Classic(result),
             ),
             Err(resp) => resp,
         },
@@ -207,7 +207,7 @@ pub async fn handle_explain_belief(
             {
                 Ok(result) => result_response::<query_results::ExplainBelief>(
                     req_id,
-                    &medulla_protocol_types::protocol::ExplainBeliefResponse::Redacted(result),
+                    &medulla_protocol_types_result_contract::support_02::ExplainBeliefResponse::Redacted(result),
                 ),
                 Err(resp) => resp,
             }
@@ -224,7 +224,7 @@ pub async fn handle_explain_belief(
 pub async fn handle_explain_belief(
     ctx: &QueryHandlerCtx<'_>,
     node_id: String,
-    disclosure_level: Option<medulla_protocol_types::protocol::DisclosureLevelWire>,
+    disclosure_level: Option<medulla_protocol_types_result_contract::support_02::DisclosureLevelWire>,
 ) -> Result<Response, Method> {
     let req_id = ctx.req_id;
     let core = ctx.core.clone();
@@ -240,7 +240,7 @@ pub async fn handle_explain_belief(
     let resp = match compute_off_lock(req_id, move || explain_belief(&node_id, &snap)).await {
         Ok(result) => result_response::<query_results::ExplainBelief>(
             req_id,
-            &medulla_protocol_types::protocol::ExplainBeliefResponse::Classic(result),
+            &medulla_protocol_types_result_contract::support_02::ExplainBeliefResponse::Classic(result),
         ),
         Err(resp) => resp,
     };
@@ -265,7 +265,7 @@ pub async fn handle_epistemic_status(
         Ok(Ok(result)) => result_response::<query_results::EpistemicStatus>(req_id, &result),
         Ok(Err(msg)) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INVALID_ARGUMENT",
                 "EpistemicStatus error: ",
                 &msg,
@@ -370,11 +370,11 @@ pub async fn handle_recompute_materialization(
                 "reasoning recompute graph version exhausted",
             ));
         };
-        let result = medulla_protocol_types::protocol::RecomputeMaterializationResult {
+        let result = medulla_protocol_types_result_contract::support_03::RecomputeMaterializationResult {
             id: medulla_epistemic::projection_identity(&derived_id),
             depends_on: Vec::new(),
             generating_activity: None,
-            status: medulla_protocol_types::protocol::RECOMPUTE_QUEUED_STATUS.to_string(),
+            status: medulla_protocol_types_result_contract::support_03::RECOMPUTE_QUEUED_STATUS.to_string(),
             source_graph_version: target_graph_version,
             fence_epoch: 0,
             projection_pending: true,
@@ -427,7 +427,7 @@ pub async fn handle_recompute_materialization(
             Ok(value) => value,
             Err(error) => return Ok(Response::err(req_id, error)),
         };
-    let result = medulla_protocol_types::protocol::RecomputeMaterializationResult {
+    let result = medulla_protocol_types_result_contract::support_03::RecomputeMaterializationResult {
         id: materialization.materialization_ref,
         depends_on: materialization.dependency_refs,
         generating_activity: materialization.generator_ref,
@@ -462,7 +462,7 @@ pub async fn handle_materialization_status(
             Ok(value) => value,
             Err(error) => return Ok(Response::err(req_id, error)),
         };
-    let result = medulla_protocol_types::protocol::MaterializationStatusResult {
+    let result = medulla_protocol_types_result_contract::support_03::MaterializationStatusResult {
         status: status.map(|status| status.result_text().to_string()),
         source_graph_version,
     };
@@ -488,7 +488,7 @@ pub async fn handle_stale_materializations(ctx: &QueryHandlerCtx<'_>) -> Result<
             Ok(value) => value,
             Err(error) => return Ok(Response::err(req_id, error)),
         };
-    let result = medulla_protocol_types::protocol::StaleMaterializationsResult {
+    let result = medulla_protocol_types_result_contract::support_03::StaleMaterializationsResult {
         ids,
         source_graph_version,
     };
@@ -531,7 +531,7 @@ pub async fn handle_resolve_conflict(
         Ok(Ok(result)) => result_response::<query_results::ResolveConflict>(req_id, &result),
         Ok(Err(msg)) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INVALID_ARGUMENT",
                 "ResolveConflict error: ",
                 &msg,
@@ -613,9 +613,9 @@ pub async fn handle_explain_evidence(
 #[cfg(feature = "epistemic-causal")]
 pub async fn handle_causal_estimate(
     ctx: &QueryHandlerCtx<'_>,
-    variables: Vec<medulla_protocol_types::protocol::StructuralEquationWire>,
+    variables: Vec<medulla_protocol_types_result_contract::support_03::StructuralEquationWire>,
     do_values: std::collections::BTreeMap<String, f64>,
-    mode: medulla_protocol_types::protocol::CausalQueryModeWire,
+    mode: medulla_protocol_types_result_contract::support_03::CausalQueryModeWire,
 ) -> Result<Response, Method> {
     let req_id = ctx.req_id;
     let resp = match compute_off_lock(req_id, move || {
@@ -626,7 +626,7 @@ pub async fn handle_causal_estimate(
         Ok(Ok(result)) => result_response::<query_results::CausalEstimate>(req_id, &result),
         Ok(Err(msg)) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INVALID_ARGUMENT",
                 "CausalEstimate error: ",
                 &msg,
@@ -643,7 +643,7 @@ pub async fn handle_causal_estimate(
 #[cfg(feature = "epistemic-causal")]
 pub async fn handle_causal_verify(
     ctx: &QueryHandlerCtx<'_>,
-    variables: Vec<medulla_protocol_types::protocol::StructuralEquationWire>,
+    variables: Vec<medulla_protocol_types_result_contract::support_03::StructuralEquationWire>,
     observations: Vec<std::collections::BTreeMap<String, f64>>,
 ) -> Result<Response, Method> {
     let req_id = ctx.req_id;
@@ -673,7 +673,7 @@ pub async fn handle_causal_verify(
         }
         Ok(Err(msg)) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INVALID_ARGUMENT",
                 "CausalVerify error: ",
                 &msg,
@@ -691,7 +691,7 @@ pub async fn handle_causal_verify(
 #[cfg(feature = "epistemic-causal")]
 pub async fn handle_causal_counterfactual(
     ctx: &QueryHandlerCtx<'_>,
-    variables: Vec<medulla_protocol_types::protocol::StructuralEquationWire>,
+    variables: Vec<medulla_protocol_types_result_contract::support_03::StructuralEquationWire>,
     actual: std::collections::BTreeMap<String, f64>,
     do_values: std::collections::BTreeMap<String, f64>,
 ) -> Result<Response, Method> {
@@ -704,7 +704,7 @@ pub async fn handle_causal_counterfactual(
         Ok(Ok(result)) => result_response::<query_results::CausalCounterfactual>(req_id, &result),
         Ok(Err(msg)) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INVALID_ARGUMENT",
                 "CausalCounterfactual error: ",
                 &msg,
@@ -724,8 +724,8 @@ pub async fn handle_causal_counterfactual(
 #[cfg(feature = "epistemic-causal")]
 pub async fn handle_rank_by_provenance(
     ctx: &QueryHandlerCtx<'_>,
-    candidates: Vec<medulla_protocol_types::protocol::RetrievalCandidateWire>,
-    weights: medulla_protocol_types::protocol::RankWeightsWire,
+    candidates: Vec<medulla_protocol_types_result_contract::support_03::RetrievalCandidateWire>,
+    weights: medulla_protocol_types_result_contract::support_03::RankWeightsWire,
 ) -> Result<Response, Method> {
     let req_id = ctx.req_id;
     #[cfg(feature = "security")]
@@ -745,7 +745,7 @@ pub async fn handle_rank_by_provenance(
         Ok(Ok(result)) => result_response::<query_results::RankByProvenance>(req_id, &result),
         Ok(Err(msg)) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INVALID_ARGUMENT",
                 "RankByProvenance error: ",
                 &msg,

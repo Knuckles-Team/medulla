@@ -15,7 +15,7 @@
 
 use medulla_decision_policy_types::loops::LoopOp;
 use medulla_h_decide_base::decide::SharedState;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// Serve one loop operation.
@@ -82,11 +82,8 @@ pub(super) async fn holds_live_lease(
 pub mod served {
     use std::sync::Arc;
 
-    use medulla_protocol_types::protocol::ResultPayload;
-    use medulla_protocol_types::result_contract::coordination::{
-        LoopsBeacon, LoopsClaim, LoopsFileGap, LoopsGet, LoopsMine, LoopsOffer, LoopsRatchet,
-        LoopsRecordSample, LoopsRelease, LoopsSettle,
-    };
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_protocol_types_result_contract::result_contract::coordination::{LoopsBeacon, LoopsClaim, LoopsFileGap, LoopsGet, LoopsMine, LoopsOffer, LoopsRatchet, LoopsRecordSample, LoopsRelease, LoopsSettle};
     use medulla_statechart::loops::{
         check_epoch, claim_loop, mine_patterns, offer_rate, ratchet_verdict, saturation_ppm,
         settle_gap, LoopError, LoopKnobs,
@@ -157,7 +154,7 @@ pub mod served {
 
     fn payload_of<M>(body: M::Body) -> Result<ResultPayload, String>
     where
-        M: medulla_protocol_types::result_contract::MethodResult,
+        M: medulla_protocol_types_result_contract::result_contract::MethodResult,
     {
         ResultPayload::of::<M>(body)
     }

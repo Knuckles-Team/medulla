@@ -172,7 +172,7 @@ pub async fn status(
     };
     Response::ok(
         request_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::SourceIngestStatus>(
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::SourceIngestStatus>(
             body,
         ),
     )
@@ -681,13 +681,13 @@ struct IngestionResources {
 struct AdmittedRecords {
     raw_admissions: Vec<RawAdmissionReceipt>,
     relationship_raw_admissions: Vec<RawRelationshipAdmissionReceipt>,
-    blobs: BTreeMap<String, medulla_protocol_types::change_envelope::BlobReference>,
+    blobs: BTreeMap<String, medulla_protocol_types_result_contract::change_envelope::BlobReference>,
     /// The raw blob each record node of the batch carries, keyed by node id: the real content
     /// digest the blob ledger holds (MEDULLA-MEDIA-VOCAB-R650.3).
-    record_blobs: BTreeMap<String, medulla_protocol_types::change_envelope::BlobReference>,
+    record_blobs: BTreeMap<String, medulla_protocol_types_result_contract::change_envelope::BlobReference>,
     methods: Vec<Method>,
-    lineage: Vec<medulla_protocol_types::change_envelope::LineageRecord>,
-    policies: Vec<medulla_protocol_types::change_envelope::PolicyRecord>,
+    lineage: Vec<medulla_protocol_types_result_contract::change_envelope::LineageRecord>,
+    policies: Vec<medulla_protocol_types_result_contract::change_envelope::PolicyRecord>,
     tombstone_count: usize,
     governance: medulla_ingestion_types::source_governance::GovernanceReport,
     row_versions: medulla_ingestion_types::source_governance::RowVersionReport,
@@ -1473,9 +1473,9 @@ fn admit_relationships(
         ));
         admitted
             .lineage
-            .push(medulla_protocol_types::change_envelope::LineageRecord {
+            .push(medulla_protocol_types_result_contract::change_envelope::LineageRecord {
                 lineage_id: format!("lineage:{}", relationship_lineage_digest(&relationship_id)?),
-                operation: medulla_protocol_types::change_envelope::MaterialOperation::Upsert,
+                operation: medulla_protocol_types_result_contract::change_envelope::MaterialOperation::Upsert,
                 object_id: format!("{source_id}->{target_id}"),
                 source_artifact_digest: raw_digest_hex,
                 transform_name: "connector-manifest-resource-relation".into(),
@@ -1715,14 +1715,14 @@ fn admit_relationship_tombstones(
             ctx.tenant_scope,
             policy_subject,
             mapping_revision,
-            medulla_protocol_types::change_envelope::MaterialOperation::Delete,
+            medulla_protocol_types_result_contract::change_envelope::MaterialOperation::Delete,
         ));
         admitted.policies.push(policy_with_operation(
             &marker_id,
             ctx.tenant_scope,
             policy_subject,
             mapping_revision,
-            medulla_protocol_types::change_envelope::MaterialOperation::Delete,
+            medulla_protocol_types_result_contract::change_envelope::MaterialOperation::Delete,
         ));
     }
     Ok(())
@@ -1767,10 +1767,10 @@ fn relationship_tombstone_receipts(
 struct AdmittedRecord {
     raw_digest_hex: String,
     raw_digest: Digest256,
-    blob: medulla_protocol_types::change_envelope::BlobReference,
+    blob: medulla_protocol_types_result_contract::change_envelope::BlobReference,
     /// The stored source text and table of contents of a text source
     /// (MEDULLA-DECISION-ENGINE-R153.3); empty for any other record.
-    toc_blobs: Vec<medulla_protocol_types::change_envelope::BlobReference>,
+    toc_blobs: Vec<medulla_protocol_types_result_contract::change_envelope::BlobReference>,
     method: Method,
     /// The `inContainer` edge of a record whose `container_id` property names a
     /// container (MEDULLA-INGEST-WORKER-R904.3).
@@ -1779,8 +1779,8 @@ struct AdmittedRecord {
     /// record (MEDULLA-MEDIA-VOCAB-R001.102.2, R002.5.3).
     extra_nodes: Vec<(String, Method)>,
     extra_edges: Vec<Method>,
-    lineage: medulla_protocol_types::change_envelope::LineageRecord,
-    policy: medulla_protocol_types::change_envelope::PolicyRecord,
+    lineage: medulla_protocol_types_result_contract::change_envelope::LineageRecord,
+    policy: medulla_protocol_types_result_contract::change_envelope::PolicyRecord,
 }
 /// Where a batch's raw blobs are admitted: the carrier authority and its blob cursors.
 #[cfg(all(feature = "redb", feature = "blob"))]
@@ -1794,7 +1794,7 @@ struct TocBlobSink<'a, 'ctx> {
     ctx: &'a PrepareContext<'ctx>,
     authority: &'a CarrierAuthority,
     blob: &'a Arc<medulla_server_blob::blob::BlobCursors>,
-    refs: Vec<medulla_protocol_types::change_envelope::BlobReference>,
+    refs: Vec<medulla_protocol_types_result_contract::change_envelope::BlobReference>,
 }
 #[cfg(all(feature = "redb", feature = "blob"))]
 impl medulla_document::toc::TocSink for TocBlobSink<'_, '_> {
@@ -1824,7 +1824,7 @@ fn stage_source_toc(
     record: &medulla_source_types_machine::source_ingestion::SourceRecord,
     document_id: &str,
     properties: &mut serde_json::Map<String, serde_json::Value>,
-) -> Result<Vec<medulla_protocol_types::change_envelope::BlobReference>, String> {
+) -> Result<Vec<medulla_protocol_types_result_contract::change_envelope::BlobReference>, String> {
     let payload = record.payload.value()?;
     let Some(text) = payload
         .as_object()
@@ -1903,10 +1903,10 @@ fn raw_blob_reference(
     raw_digest: &str,
     length: usize,
     media_type: &str,
-) -> medulla_protocol_types::change_envelope::BlobReference {
-    medulla_protocol_types::change_envelope::BlobReference {
+) -> medulla_protocol_types_result_contract::change_envelope::BlobReference {
+    medulla_protocol_types_result_contract::change_envelope::BlobReference {
         blob_id: format!("raw:{raw_digest}"),
-        operation: medulla_protocol_types::change_envelope::MaterialOperation::Upsert,
+        operation: medulla_protocol_types_result_contract::change_envelope::MaterialOperation::Upsert,
         digest_algorithm: "sha256".into(),
         digest: raw_digest.into(),
         media_type: media_type.into(),
@@ -2002,9 +2002,9 @@ fn compile_mutation(
 struct EnvelopeContents {
     batch_digest: Digest256,
     mutation: medulla_protocol_types::mutation_batch::MutationBatch,
-    blobs: BTreeMap<String, medulla_protocol_types::change_envelope::BlobReference>,
-    policies: Vec<medulla_protocol_types::change_envelope::PolicyRecord>,
-    lineage: Vec<medulla_protocol_types::change_envelope::LineageRecord>,
+    blobs: BTreeMap<String, medulla_protocol_types_result_contract::change_envelope::BlobReference>,
+    policies: Vec<medulla_protocol_types_result_contract::change_envelope::PolicyRecord>,
+    lineage: Vec<medulla_protocol_types_result_contract::change_envelope::LineageRecord>,
     mapping_revision: u64,
     /// The stream's live-set marker id: the content-version object every batch
     /// to this stream advances.
@@ -2050,7 +2050,7 @@ fn assemble_envelope(
         schema_version: medulla_protocol_types::change_envelope::CHANGE_ENVELOPE_VERSION,
         envelope_id: batch_id.into(),
         mutation,
-        content_version: medulla_protocol_types::change_envelope::ContentVersion {
+        content_version: medulla_protocol_types_result_contract::change_envelope::ContentVersion {
             object_id: stream_object_id,
             digest_algorithm: "sha256".into(),
             digest: batch_digest.to_hex(),
@@ -2061,19 +2061,19 @@ fn assemble_envelope(
                     value: checkpoint_digest.to_hex(),
                 },
         },
-        cursor: Some(medulla_protocol_types::change_envelope::ChangeCursor {
+        cursor: Some(medulla_protocol_types_result_contract::change_envelope::ChangeCursor {
             source: format!(
                 "{}:{}",
                 batch.connector.as_str(),
                 batch.provider_checkpoint.stream.as_str()
             ),
             partition: String::new(),
-            position: medulla_protocol_types::change_envelope::CursorPosition::Opaque {
+            position: medulla_protocol_types_result_contract::change_envelope::CursorPosition::Opaque {
                 cursor_type: "source-cursor-sha256".into(),
                 value: checkpoint_digest.to_hex(),
             },
             expected_previous: expected_previous.map(|digest| {
-                medulla_protocol_types::change_envelope::CursorPosition::Opaque {
+                medulla_protocol_types_result_contract::change_envelope::CursorPosition::Opaque {
                     cursor_type: "source-cursor-sha256".into(),
                     value: digest.to_hex(),
                 }
@@ -2084,9 +2084,9 @@ fn assemble_envelope(
             .features
             .iter()
             .map(
-                |feature| medulla_protocol_types::change_envelope::FeatureRecord {
+                |feature| medulla_protocol_types_result_contract::change_envelope::FeatureRecord {
                     feature_id: feature.feature_id.clone(),
-                    operation: medulla_protocol_types::change_envelope::MaterialOperation::Upsert,
+                    operation: medulla_protocol_types_result_contract::change_envelope::MaterialOperation::Upsert,
                     object_id: feature.object_id.clone(),
                     kind: feature.kind.clone(),
                     value_msgpack: feature.value_msgpack.clone(),
@@ -2097,7 +2097,7 @@ fn assemble_envelope(
         evidence: Vec::new(),
         policies,
         lineage,
-        privacy: medulla_protocol_types::change_envelope::PrivacyAttestation {
+        privacy: medulla_protocol_types_result_contract::change_envelope::PrivacyAttestation {
             policy_version: format!("connector-pack-revision-{mapping_revision}"),
             sanitizer_version: "source-ingestion-v1".into(),
             sanitized_payload_digest: batch_digest.to_hex(),
@@ -2147,13 +2147,13 @@ pub fn finish(prepared: PreparedSourceIngestion, response: Response) -> Response
     }
     let applied = match response.result {
         Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice::<
-            medulla_protocol_types::result_contract::transactions::ChangeEnvelopeApplied,
+            medulla_protocol_types_result_contract::result_contract::transactions::ChangeEnvelopeApplied,
         >(&bytes)
         .map_err(|error| format!("invalid native ingestion commit result: {error}")),
         // `ApplyChangeEnvelope` declares a JSON result (F3d); a served commit
         // answers in that form (MEDULLA-TYPED-PACKS-R101.9 regression test).
         Some(ResultPayload::Json(value)) => serde_json::from_value::<
-            medulla_protocol_types::result_contract::transactions::ChangeEnvelopeApplied,
+            medulla_protocol_types_result_contract::result_contract::transactions::ChangeEnvelopeApplied,
         >(value)
         .map_err(|error| format!("invalid native ingestion commit result: {error}")),
         _ => Err("native ingestion commit returned no typed result".into()),
@@ -2187,7 +2187,7 @@ pub fn finish(prepared: PreparedSourceIngestion, response: Response) -> Response
     match outcome {
         Ok(outcome) => Response::ok(
             response_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::SourceIngest>(
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::SourceIngest>(
                 outcome,
             ),
         ),
@@ -3297,13 +3297,13 @@ fn policy(
     tenant: &str,
     subject_set_digest: &str,
     revision: u64,
-) -> medulla_protocol_types::change_envelope::PolicyRecord {
+) -> medulla_protocol_types_result_contract::change_envelope::PolicyRecord {
     policy_with_operation(
         object_id,
         tenant,
         subject_set_digest,
         revision,
-        medulla_protocol_types::change_envelope::MaterialOperation::Upsert,
+        medulla_protocol_types_result_contract::change_envelope::MaterialOperation::Upsert,
     )
 }
 #[cfg(all(feature = "redb", feature = "blob"))]
@@ -3312,9 +3312,9 @@ fn policy_with_operation(
     tenant: &str,
     subject_set_digest: &str,
     revision: u64,
-    operation: medulla_protocol_types::change_envelope::MaterialOperation,
-) -> medulla_protocol_types::change_envelope::PolicyRecord {
-    medulla_protocol_types::change_envelope::PolicyRecord {
+    operation: medulla_protocol_types_result_contract::change_envelope::MaterialOperation,
+) -> medulla_protocol_types_result_contract::change_envelope::PolicyRecord {
+    medulla_protocol_types_result_contract::change_envelope::PolicyRecord {
         policy_id: format!("policy:{}", object_id),
         operation,
         object_id: object_id.into(),
@@ -3773,7 +3773,7 @@ mod tests {
     /// A stub durable store that holds the one stream content version.
     #[cfg(all(feature = "redb", feature = "blob"))]
     struct StreamVersionStore {
-        stored: std::sync::Mutex<Option<medulla_protocol_types::change_envelope::ContentVersion>>,
+        stored: std::sync::Mutex<Option<medulla_protocol_types_result_contract::change_envelope::ContentVersion>>,
     }
 
     #[cfg(all(feature = "redb", feature = "blob"))]
@@ -3784,7 +3784,7 @@ mod tests {
             _graph_fname: &str,
             _tenant: &str,
             object_id: &str,
-        ) -> Result<Option<medulla_protocol_types::change_envelope::ContentVersion>, String>
+        ) -> Result<Option<medulla_protocol_types_result_contract::change_envelope::ContentVersion>, String>
         {
             Ok(self
                 .stored

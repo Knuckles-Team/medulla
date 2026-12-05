@@ -30,25 +30,25 @@ pub fn commit_work_item_result_precheck(
     fencing_token: u64,
     now_ms: u64,
 ) -> Option<
-    medulla_protocol_types::result_contract::coordination::WorkItemTransition<
-        medulla_protocol_types::result_contract::coordination::WorkItemCommitOutcome,
+    medulla_protocol_types_result_contract::result_contract::coordination::WorkItemTransition<
+        medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome,
     >,
 > {
     if property_string(props, "tenant") != tenant {
         return Some(unchanged_transition(
-            medulla_protocol_types::result_contract::coordination::WorkItemCommitOutcome::Missing,
+            medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome::Missing,
             None,
         ));
     }
     if super::machine::is_terminal_row(props) {
         return Some(unchanged_transition(
-            medulla_protocol_types::result_contract::coordination::WorkItemCommitOutcome::Noop,
+            medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome::Noop,
             Some(work_item_id),
         ));
     }
     if !commit_work_item_lease_is_valid(props, worker_id, lease_epoch, fencing_token, now_ms) {
         return Some(unchanged_transition(
-            medulla_protocol_types::result_contract::coordination::WorkItemCommitOutcome::Fenced,
+            medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome::Fenced,
             Some(work_item_id),
         ));
     }
@@ -222,7 +222,7 @@ pub struct CommitWorkItemResultInput<'args, 'table, 'crypto> {
 
 pub fn apply_commit_work_item_result_row(
     input: CommitWorkItemResultInput<'_, '_, '_>,
-) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     let current = input
         .nodes
         .get((input.graph, input.work_item_id))?
@@ -230,7 +230,7 @@ pub fn apply_commit_work_item_result_row(
         .transpose()?;
     let Some(bytes) = current else {
         return commit_transition_result(unchanged_transition(
-            medulla_protocol_types::result_contract::coordination::WorkItemCommitOutcome::Missing,
+            medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCommitOutcome::Missing,
             None,
         ))
         .map(Some);
@@ -374,7 +374,7 @@ pub fn apply_commit_work_item_result_row(
         }
     }
     commit_transition_result(
-        medulla_protocol_types::result_contract::coordination::WorkItemTransition {
+        medulla_protocol_types_result_contract::result_contract::coordination::WorkItemTransition {
             outcome: declared_commit_status(committed_status)?,
             work_item_id: Some(input.work_item_id.to_string()),
             lease_epoch: Some(input.lease_epoch),
@@ -1136,10 +1136,10 @@ mod tests {
         }
     }
 
-    fn status_of(payload: medulla_protocol_types::protocol::ResultPayload) -> String {
+    fn status_of(payload: medulla_protocol_types_result_contract::support_04::ResultPayload) -> String {
         let value: serde_json::Value = match payload {
-            medulla_protocol_types::protocol::ResultPayload::Json(value) => value,
-            medulla_protocol_types::protocol::ResultPayload::Raw(bytes) => {
+            medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => value,
+            medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) => {
                 rmp_serde::from_slice(&bytes).unwrap()
             }
             other => panic!("unexpected commit payload {other:?}"),

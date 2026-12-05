@@ -40,7 +40,7 @@ async fn index_commits(h: &Harness) {
         .registry
         .create_graph(
             "repo-index",
-            medulla_protocol_types::protocol::GraphType::Team,
+            medulla_protocol_types_result_contract::support_04::GraphType::Team,
             None,
         )
         .unwrap();

@@ -508,8 +508,8 @@ fn apply_apply_mutation(
             )
             .map_err(|error| format!("ApplyMutation: {error}"))?;
             core.replace_snapshot(update_core.snapshot())?;
-            ResultPayload::of::<medulla_protocol_types::result_contract::graph::ApplyMutation>(
-                medulla_protocol_types::result_contract::transactions::SparqlUpdateReport {
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::ApplyMutation>(
+                medulla_protocol_types_result_contract::result_contract::transactions::SparqlUpdateReport {
                     operations: report.operations as u64,
                     inserted: report.inserted as u64,
                     deleted: report.deleted as u64,
@@ -582,7 +582,7 @@ fn apply_run_datalog_reasoning(
 ) -> Result<ResultPayload, String> {
     let input = resolve_datalog_input(core, input)?;
     let (schema_digests, all_inferred) = collect_datalog_inferences(core, input)?;
-    ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::RunDatalogReasoning>(
+    ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::RunDatalogReasoning>(
         medulla_types::types::DatalogReasoningResult {
             schema_digests,
             inferred_count: all_inferred.len(),
@@ -678,7 +678,7 @@ fn apply_run_temporal_rules(
     let committed_version = graph_generation
         .checked_add(1)
         .ok_or_else(|| "RunTemporalRules: graph version overflow".to_string())?;
-    ResultPayload::of::<medulla_protocol_types::result_contract::reasoning::RunTemporalRules>(
+    ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::RunTemporalRules>(
         RunTemporalRulesResult {
             rule_digest,
             graph_generation,
@@ -1061,12 +1061,12 @@ fn apply_claim_next(
         Ok(m) => m,
         Err(_) => {
             return ResultPayload::of::<
-                medulla_protocol_types::result_contract::coordination::ClaimNext,
+                medulla_protocol_types_result_contract::result_contract::coordination::ClaimNext,
             >(None)
         }
     };
     let claimed = core.claim_next_fields(label, &updates);
-    ResultPayload::of::<medulla_protocol_types::result_contract::coordination::ClaimNext>(claimed)
+    ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::coordination::ClaimNext>(claimed)
 }
 
 /// `Batch`: the shared `medulla-core` application; a read fault aborts the staged commit, so
@@ -1077,7 +1077,7 @@ fn apply_batch(
 ) -> Result<ResultPayload, String> {
     let results = medulla_core::batch_apply::apply_batch_operations(core, operations)
         .map_err(|error| error.message())?;
-    ResultPayload::of::<medulla_protocol_types::result_contract::coordination::Batch>(
+    ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::coordination::Batch>(
         medulla_query_types::wire::BatchResult { results },
     )
 }
@@ -1094,7 +1094,7 @@ fn apply_add_scene_object(
     };
     let id = core.add_scene_object(&pose, parent);
     Ok(ResultPayload::scalar::<
-        medulla_protocol_types::result_contract::graph::AddSceneObject,
+        medulla_protocol_types_result_contract::result_contract::graph::AddSceneObject,
     >(id))
 }
 
@@ -1110,7 +1110,7 @@ fn apply_set_pose(
     };
     let ok = core.set_pose(node_id, &pose);
     Ok(ResultPayload::scalar::<
-        medulla_protocol_types::result_contract::graph::SetPose,
+        medulla_protocol_types_result_contract::result_contract::graph::SetPose,
     >(ok))
 }
 
@@ -1239,7 +1239,7 @@ fn apply_supersede_edge(
         input.tx_now,
     ) {
         Ok(()) => Ok(ResultPayload::scalar::<
-            medulla_protocol_types::result_contract::graph::SupersedeEdge,
+            medulla_protocol_types_result_contract::result_contract::graph::SupersedeEdge,
         >("ok".to_string())),
         Err(e) => Err(e),
     }
@@ -1252,9 +1252,9 @@ fn apply_batch_update(
     operations_msgpack: &[u8],
 ) -> Result<ResultPayload, String> {
     let summary = medulla_graph_algos::algorithms::batch_update(core, operations_msgpack)?;
-    medulla_protocol_types::result_contract::transactions::BatchUpdateReport::decode(&summary)
+    medulla_protocol_types_result_contract::result_contract::transactions::BatchUpdateReport::decode(&summary)
         .and_then(
-            ResultPayload::of::<medulla_protocol_types::result_contract::transactions::BatchUpdate>,
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::transactions::BatchUpdate>,
         )
 }
 

@@ -2,7 +2,8 @@
 //! handler tests: one provider stream (`jira` / `issues`, partition `project-a`)
 //! with a first position and bounded descriptor and mapping content.
 
-use crate::change_envelope::CursorPosition;
+// MEDULLA-CONTRACT-R076.3 row 8: the leaf items moved down with the result contract.
+use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
 use crate::storage_wire::{
     SqlSourceBatch, SqlSourceBatchRequest, SqlSourceCell, SqlSourceDescriptor, SqlSourceJson,
     SqlSourceMappingDescriptor, SqlSourceText,

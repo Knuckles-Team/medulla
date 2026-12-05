@@ -55,7 +55,7 @@ fn handle_read(ctx: GraphOpRouting<'_>, request: DataPrepDeclarationReadRequest)
         Ok(found) => Response::ok(
             req_id,
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::ingestion::DataPrepDeclarationRead,
+                medulla_protocol_types_result_contract::result_contract::ingestion::DataPrepDeclarationRead,
             >(found),
         ),
         Err(refusal) => Response::err(req_id, refusal.to_string()),
@@ -117,7 +117,7 @@ fn declare_ok(
 ) -> Response {
     Response::ok(
         id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::DataPrepDeclare>(
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::DataPrepDeclare>(
             DataPrepDeclareReceipt {
                 content_digest: Some(content_digest),
                 written,
@@ -134,7 +134,7 @@ fn declare_ok(
 fn declare_refused(id: u64, refusal: &prep::DataPrepRefusal) -> Response {
     Response::ok(
         id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::DataPrepDeclare>(
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::DataPrepDeclare>(
             DataPrepDeclareReceipt {
                 content_digest: None,
                 written: 0,

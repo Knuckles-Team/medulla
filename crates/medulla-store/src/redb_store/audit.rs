@@ -238,7 +238,7 @@ pub fn cold_seed_rows_touched_take() -> u64 {
 pub fn verify_audit(
     shard: &Shard,
     graph: &str,
-) -> Result<medulla_protocol_types::protocol::AuditReport, String> {
+) -> Result<medulla_protocol_types_result_contract::result_contract::security::AuditReport, String> {
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
     let audit = read.scoped_owner_table(AUDIT)?;
@@ -469,7 +469,7 @@ pub fn prove_inclusion(
     node_id: &str,
     anchor_seq: Option<u64>,
     crypto: DurableCrypto<'_>,
-) -> Result<medulla_protocol_types::protocol::MerkleInclusionReport, String> {
+) -> Result<medulla_protocol_types_result_contract::result_contract::security::MerkleInclusionReport, String> {
     let handle = shard.graph(graph)?;
     let read = shard.read(&handle)?;
     let anchor_members = read.scoped_owner_table(PROVENANCE_ANCHOR_MEMBERS)?;
@@ -522,7 +522,7 @@ pub fn prove_inclusion(
     let anchored_root_sha256 = hex::encode(anchored_root);
 
     let Some(index) = members.iter().position(|(id, _)| id == node_id) else {
-        return Ok(medulla_protocol_types::protocol::MerkleInclusionReport {
+        return Ok(medulla_protocol_types_result_contract::result_contract::security::MerkleInclusionReport {
             graph: graph.to_string(),
             node_id: node_id.to_string(),
             anchor_seq: seq,
@@ -568,7 +568,7 @@ pub fn prove_inclusion(
 
     let proof = path
         .into_iter()
-        .map(|step| medulla_protocol_types::protocol::MerkleProofStep {
+        .map(|step| medulla_protocol_types_result_contract::result_contract::security::MerkleProofStep {
             sibling_sha256: hex::encode(step.sibling),
             side: step.side,
         })
@@ -582,7 +582,7 @@ pub fn prove_inclusion(
         "TAMPER DETECTED: current durable content does not match the anchored leaf".to_string()
     };
 
-    Ok(medulla_protocol_types::protocol::MerkleInclusionReport {
+    Ok(medulla_protocol_types_result_contract::result_contract::security::MerkleInclusionReport {
         graph: graph.to_string(),
         node_id: node_id.to_string(),
         anchor_seq: seq,

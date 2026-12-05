@@ -109,7 +109,7 @@ pub(super) async fn placement_harness_with_floor(cpu_floor: u64) -> Harness {
         .registry
         .create_graph(
             GRAPH,
-            medulla_protocol_types::protocol::GraphType::Team,
+            medulla_protocol_types_result_contract::support_04::GraphType::Team,
             None,
         )
         .unwrap();

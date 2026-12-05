@@ -180,7 +180,7 @@ fn assert_tamper_rejected(tamper: fn(&mut SanitizedModalityRaftCommand)) {
 #[test]
 fn malformed_result_type_length_version_and_digest_fail_closed() {
     let wrong_type =
-        rmp_serde::to_vec_named(&medulla_protocol_types::protocol::ResultPayload::Bool(true))
+        rmp_serde::to_vec_named(&medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true))
             .unwrap();
     let oversized = vec![0u8; MAX_REPLICATED_MODALITY_RESULT_BYTES + 1];
     [wrong_type, oversized]

@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::state::ServerState;
 use medulla_server_api::walkthrough_readers::{BlobReader, RepositoryIndexReader};
 use medulla_server_blob::blob::BlobStateExt;

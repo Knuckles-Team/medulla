@@ -10,7 +10,8 @@ use crate::test_support;
 use std::sync::Arc;
 
 use medulla_graph_core::read_through::NodeReadOutcome;
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::api::persistence::PersistenceBackend;
 
 const SECRET: &str = "safe-eviction-read-through-secret";
@@ -272,7 +273,7 @@ async fn served_scope_body() {
         OTHER,
         Method::CreateGraph {
             graph_name: OTHER.to_string(),
-            graph_type: medulla_protocol_types::protocol::GraphType::Global,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         },
     )
     .await;
@@ -397,7 +398,7 @@ async fn unconfirmed_candidates_body() {
         registry
             .create_graph(
                 GRAPH,
-                medulla_protocol_types::protocol::GraphType::Global,
+                medulla_protocol_types_result_contract::support_04::GraphType::Global,
                 None,
             )
             .expect("create the in-memory graph");
@@ -545,7 +546,7 @@ async fn journey_body() {
         OTHER,
         Method::CreateGraph {
             graph_name: OTHER.to_string(),
-            graph_type: medulla_protocol_types::protocol::GraphType::Global,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         },
     )
     .await;

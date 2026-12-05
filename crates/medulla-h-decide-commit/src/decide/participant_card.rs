@@ -8,8 +8,8 @@
 use medulla_decision_types_decision_fixtures::decision::knob_families::participant::default_u64;
 use medulla_decision_types_decision_fixtures::participant_memory::ParticipantCard;
 use medulla_h_decide_base::decide::SharedState;
-use medulla_protocol_types::protocol::{Response, ResultPayload};
-use medulla_protocol_types::result_contract::coordination::ParticipantReadCard;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_protocol_types_result_contract::result_contract::coordination::ParticipantReadCard;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_work_types::participant::ParticipantId;
 use {

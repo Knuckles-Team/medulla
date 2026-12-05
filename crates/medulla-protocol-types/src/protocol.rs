@@ -6,16 +6,10 @@
 
 use serde::{Deserialize, Serialize};
 
-// Result-contract wire bodies retain their historical protocol paths.
-pub use crate::result_contract::observer::{
-    ObserverAppended, ObserverDraft, ObserverEvent, ObserverKind, ObserverPage,
-};
-pub use crate::result_contract::security::LedgerReadResult;
-#[cfg(feature = "security")]
-pub use crate::result_contract::security::{
-    AuditAppendReceipt, AuditChain, AuditEventProof, AuditListPage, AuditListRecord, AuditReport,
-    MerkleInclusionReport, MerkleProofStep, MerkleSide,
-};
+// MEDULLA-CONTRACT-R076.3 row 8: the result-contract wire bodies (observer /
+// security clusters) moved to medulla-protocol-types-result-contract; their
+// historical `protocol::*` paths are no longer re-exported here. Consumers
+// import them from the new crate directly.
 
 /// Deserialize an explicitly present nullable field.
 ///
@@ -339,19 +333,9 @@ pub const DEVELOPMENT_LANE_CLEANUP_KIND: &str = "lane.cleanup";
 mod support_00;
 #[cfg(feature = "mining")]
 pub use support_00::*;
-mod support_01;
-pub use support_01::*;
-#[cfg(feature = "query")]
-mod support_02;
-#[cfg(feature = "query")]
-pub use support_02::*;
-#[cfg(feature = "epistemic")]
-mod support_03;
-#[cfg(feature = "epistemic")]
-pub use support_03::*;
-mod support_04;
-pub use support_04::*;
-
+// MEDULLA-CONTRACT-R076.3 row 8: support_01..support_04 moved to
+// medulla-protocol-types-result-contract; their historical `protocol::*`
+// paths are no longer re-exported here.
 mod domain_scope;
 pub use domain_scope::{market_write_scope, run_completion_payload};
 mod method;

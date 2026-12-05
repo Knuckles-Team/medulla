@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphView;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::read_scope::{scope_view, ReadCaller, ScopedView};
 use medulla_types_contract::contract::ServerErrorCode;
 

@@ -1456,9 +1456,7 @@ mod tests {
     use medulla_mutation_types::mutation_scope::{
         DurabilityDomain, MutationSurface, MUTATION_BATCH_VERSION,
     };
-    use medulla_protocol_types::mutation_batch::{
-        authority_scope_for, MutationOperation, VersionExpectation,
-    };
+    use medulla_protocol_types::mutation_batch::{authority_scope_for, MutationOperation, VersionExpectation};
     use medulla_protocol_types::protocol::Method;
     use redb::ReadableTable;
 

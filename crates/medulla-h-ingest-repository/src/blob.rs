@@ -19,9 +19,9 @@ use tokio::sync::RwLock;
 
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_protocol_types::result_contract::storage as results;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_protocol_types_result_contract::result_contract::storage as results;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
 use medulla_server_blob::blob::media;
@@ -471,8 +471,8 @@ async fn handle_blob_ref_op<M>(
     change: fn(&str, &str) -> Result<store::HolderChange, String>,
 ) -> Result<Response, Method>
 where
-    M: medulla_protocol_types::result_contract::MethodResult<Body = u64>,
-    M::Encoding: medulla_protocol_types::result_contract::EncodeScalar<u64>,
+    M: medulla_protocol_types_result_contract::result_contract::MethodResult<Body = u64>,
+    M::Encoding: medulla_protocol_types_result_contract::result_contract::EncodeScalar<u64>,
 {
     let (change, batch, now) = match prepare_blob_ref_op(
         cursors,
@@ -709,8 +709,8 @@ fn ensure_blob_owner(cursors: &BlobCursors, digest: &str, owner_scope: &str) -> 
 /// declared result.
 async fn ref_op<M, F>(req_id: u64, f: F) -> Result<Response, Method>
 where
-    M: medulla_protocol_types::result_contract::MethodResult<Body = u64>,
-    M::Encoding: medulla_protocol_types::result_contract::EncodeScalar<u64>,
+    M: medulla_protocol_types_result_contract::result_contract::MethodResult<Body = u64>,
+    M::Encoding: medulla_protocol_types_result_contract::result_contract::EncodeScalar<u64>,
     F: FnOnce() -> Result<u64, String> + Send + 'static,
 {
     match run_blocking(req_id, f).await {

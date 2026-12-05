@@ -30,7 +30,7 @@ use crate::shard_migrate_tests::seed_at_k as seed;
 use medulla_persistence::redb_backend::RedbBackend;
 #[cfg(feature = "security")]
 use medulla_persistence::redb_backend::ENCRYPTION_CANARY;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_storage::{

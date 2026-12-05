@@ -1,6 +1,6 @@
 use medulla_capabilities::DurabilityDomain;
 use medulla_isolation::isolation::IsolationLayer;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
 
 /// The pre-authz identity/placement context a gateway call needs, captured by the

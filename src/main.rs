@@ -1607,7 +1607,7 @@ async fn recover_durable_catalog(
         p.register_graph(
             "__commons__",
             "__commons__",
-            medulla_protocol_types::protocol::GraphType::Commons,
+            medulla_protocol_types_result_contract::support_04::GraphType::Commons,
         )
         .await
         .map_err(|error| format!("failed to register the mandatory commons graph: {error}"))?;

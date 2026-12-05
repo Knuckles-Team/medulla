@@ -378,7 +378,7 @@ async fn missing_stale_and_mismatched_approval_refuse_without_write() {
     let good = approval(&assembled.record_id, &assembled.record_digest, now);
     let response = try_commit("approved", 4, Some(good.clone())).await;
     assert!(response.error.is_none(), "{:?}", response.error);
-    let Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) = response.result else {
+    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) = response.result else {
         panic!("commit result")
     };
     let committed: DecisionCommitResult = rmp_serde::from_slice(&bytes).unwrap();
@@ -397,7 +397,7 @@ async fn missing_stale_and_mismatched_approval_refuse_without_write() {
     // An approved retry (same approval, fresh request) answers replayed.
     let again = try_commit("approved", 4, Some(good)).await;
     assert!(again.error.is_none(), "{:?}", again.error);
-    let Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) = again.result else {
+    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) = again.result else {
         panic!("retry result")
     };
     let replayed: DecisionCommitResult = rmp_serde::from_slice(&bytes).unwrap();
@@ -407,7 +407,7 @@ async fn missing_stale_and_mismatched_approval_refuse_without_write() {
 // spec: MEDULLA-DECISION-ENGINE-R902
 #[tokio::test]
 async fn a_commit_emits_one_decision_event() {
-    use medulla_protocol_types::protocol::ObserverKind;
+    use medulla_protocol_types_result_contract::result_contract::observer::ObserverKind;
     use std::time::Duration;
 
     let h = Harness::new().await;

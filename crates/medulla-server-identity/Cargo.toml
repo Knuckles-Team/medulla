@@ -54,6 +54,8 @@ medulla-server-auth = { path = "../medulla-server-auth" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
+
 [features]
 ast = []
 test-support = ["medulla-server-graph/test-support", "medulla-identity-core-types/test-support", "medulla-identity-types/test-support", "medulla-kernel/test-support", "medulla-protocol-types/test-support", "medulla-server-api/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-server-auth/test-support"]

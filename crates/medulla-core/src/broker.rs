@@ -641,7 +641,7 @@ impl ReadFrom {
     }
 }
 
-use medulla_protocol_types::messaging_wire::ConfirmToken;
+use medulla_protocol_types_result_contract::messaging_wire::ConfirmToken;
 
 /// Ensure a stream's durable monotonic offset counter node exists (starting at 0),
 /// mirroring [`ensure_queue_seq`] (CONCEPT:MEDULLA-KG.compute.replayable-append-log). Called on declare + publish so a

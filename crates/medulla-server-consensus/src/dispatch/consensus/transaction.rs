@@ -10,7 +10,7 @@ struct TransactionSubmission<'a> {
     group_id: medulla_direct_state::direct_state::GroupId,
     placement_epoch: u64,
     fencing_token: Option<u64>,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     command: medulla_raft::raft::NativeMutationCommand,
 }
 
@@ -25,7 +25,7 @@ pub struct CarrierNativeCommand<'a> {
     pub attempt_nonce: Option<medulla_types_contract::contract::Nonce>,
     pub batch_id: String,
     pub graph_name: String,
-    pub graph_type: medulla_protocol_types::protocol::GraphType,
+    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     pub group_id: medulla_direct_state::direct_state::GroupId,
     pub placement_epoch: u64,
     pub fencing_token: Option<u64>,
@@ -164,7 +164,7 @@ struct TransactionPhaseSubmission<'a> {
     control_group: medulla_direct_state::direct_state::GroupId,
     control_epoch: u64,
     control_fence: Option<u64>,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     commit: bool,
 }
 
@@ -278,7 +278,7 @@ struct TransactionCoordination<'a> {
     control_group: medulla_direct_state::direct_state::GroupId,
     control_epoch: u64,
     control_fence: Option<u64>,
-    control_graph_type: medulla_protocol_types::protocol::GraphType,
+    control_graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
 }
 
 #[cfg(feature = "raft")]
@@ -474,7 +474,7 @@ pub struct TransactionExecution<'a> {
     pub server_secret: &'a str,
     pub multi: Arc<medulla_raft::raft::multi::MultiRaft>,
     pub control: medulla_raft::raft::multi::RoutedRaftHandle,
-    pub control_graph_type: medulla_protocol_types::protocol::GraphType,
+    pub control_graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     pub prepared_bytes: &'a [u8],
 }
 

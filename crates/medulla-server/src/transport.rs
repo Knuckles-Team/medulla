@@ -28,7 +28,7 @@ use tracing::{error, info};
 use super::ServerState;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::request_scope::{self, RequestCancel};
 use medulla_server_router::dispatch::request_boundary::dispatch_verified_request;
 

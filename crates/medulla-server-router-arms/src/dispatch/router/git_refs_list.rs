@@ -89,7 +89,7 @@ mod served {
     }
 
     fn refs_response(req_id: u64, refs: Vec<GitRef>) -> Response {
-        match ResultPayload::of::<medulla_protocol_types::result_contract::cluster::GitRefsList>(
+        match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::GitRefsList>(
             refs,
         ) {
             Ok(payload) => Response::ok(req_id, payload),

@@ -196,7 +196,7 @@ fn unknown_expired_and_cross_owner_requests_refuse() {
         memory_bytes: 8 * 1024 * 1024 * 1024,
         lanes_supported: ["general".to_string()].into(),
     };
-    let refusal = |response: medulla_protocol_types::protocol::Response| {
+    let refusal = |response: medulla_protocol_types_result_contract::support_04::Response| {
         response.refusal_text().expect("the call must be refused")
     };
 
@@ -291,7 +291,8 @@ use crate::test_support;
 mod admit_served {
     use super::*;
 
-    use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+    use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_work_types::worker_registry::WorkerRegistration;
 

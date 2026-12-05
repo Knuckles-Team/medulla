@@ -20,9 +20,7 @@ use medulla_plan::code_context::{
     code_context, diagnose, CodeContextError, CodeEdge, CodeIndex, OpsLink, OpsLinkKind, OpsNode,
     OPS_STAGE_BY_LABEL,
 };
-use medulla_protocol_types::result_contract::query::{
-    CodeContext, CodeHealthSweep, CodeNavigation, Diagnose,
-};
+use medulla_protocol_types::result_contract::query::{CodeContext, CodeHealthSweep, CodeNavigation, Diagnose};
 use medulla_types_contract::code_context::{
     CodeContextRequest, CodeLocation, CodeNavAction, CodeNavigationAnswer, CodeNavigationRequest,
     DiagnoseRequest,

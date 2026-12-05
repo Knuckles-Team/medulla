@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
 use super::{
@@ -16,7 +16,7 @@ use super::{
 pub(super) fn staged_commit_error(req_id: u64, error: &str) -> Response {
     Response::err(
         req_id,
-        medulla_protocol_types::error_registry::classify_refusal(
+        medulla_protocol_types_result_contract::error_registry::classify_refusal(
             "INTERNAL",
             "staged MutationBatch durable commit failed: ",
             error,
@@ -348,9 +348,9 @@ pub(super) fn prepublish_success(core: &GraphCore, method: &Method) -> Option<Re
                     return None;
                 }
             };
-            match medulla_protocol_types::result_contract::transactions::BatchUpdateReport::decode(&result)
+            match medulla_protocol_types_result_contract::result_contract::transactions::BatchUpdateReport::decode(&result)
                 .and_then(
-                    ResultPayload::of::<medulla_protocol_types::result_contract::transactions::BatchUpdate>,
+                    ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::transactions::BatchUpdate>,
                 ) {
                 Ok(payload) => Some(payload),
                 Err(error) => {

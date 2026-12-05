@@ -25,10 +25,7 @@ use medulla_identity_types::assistant_profile::{
 };
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_isolation::profile_access::{may, profile_unavailable, read_stored, Caller};
-use medulla_protocol_types::result_contract::coordination::{
-    AssistantProfileGetDocumentSet, AssistantProfileGetProfile, AssistantProfileListDocumentSets,
-    AssistantProfileListProfiles, AssistantProfilePutDocumentSet, AssistantProfilePutProfile,
-};
+use medulla_protocol_types_result_contract::result_contract::coordination::{AssistantProfileGetDocumentSet, AssistantProfileGetProfile, AssistantProfileListDocumentSets, AssistantProfileListProfiles, AssistantProfilePutDocumentSet, AssistantProfilePutProfile};
 use medulla_server_api_knob_config::knob_config::knobs;
 
 const PROFILE_PREFIX: &str = "assistant_profile:";

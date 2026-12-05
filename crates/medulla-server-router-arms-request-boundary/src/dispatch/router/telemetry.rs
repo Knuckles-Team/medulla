@@ -89,7 +89,7 @@ async fn dispatch_get_telemetry_snapshot(ctx: DispatchCtx<'_>, tenant: String) -
         .map_err(|_| "telemetry read worker failed".to_string())
         .and_then(|outcome| outcome);
         medulla_server_graph::dispatch::shared::typed_response::<
-            medulla_protocol_types::result_contract::ingestion::GetTelemetrySnapshot,
+            medulla_protocol_types_result_contract::result_contract::ingestion::GetTelemetrySnapshot,
         >(req_id, snapshot)
     }
     #[cfg(not(all(feature = "obs", feature = "promql")))]

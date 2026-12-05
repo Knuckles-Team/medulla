@@ -1278,7 +1278,7 @@ async fn route_graph_audit_and_modality(
                 ctx.req_id,
                 ctx.verified_context.tenant(),
                 ctx.persistence.clone(),
-                medulla_protocol_types::protocol::ObserverDraft {
+                medulla_protocol_types_result_contract::result_contract::observer::ObserverDraft {
                     kind,
                     subject,
                     state,

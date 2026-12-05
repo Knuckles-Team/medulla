@@ -12,7 +12,8 @@ use crate::test_support;
 
 use medulla_core::architecture_exchange::read::parse_exchange;
 use medulla_core::process_exchange::xml_tree::XmlLimits;
-use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_types::archimate_exchange::{
     sha256_hex, ArchitectureModelExported, ArchitectureModelImported,
 };

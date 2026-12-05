@@ -1,9 +1,11 @@
 //! One valid, validating `ChangeEnvelope`, shared by the envelope's own
 //! strictness tests and the method-body vectors.
 
-use crate::change_envelope::{
-    ChangeEnvelope, ContentVersion, ContentVersionPosition, MaterialOperation, PolicyRecord,
-    PrivacyAttestation, CHANGE_ENVELOPE_VERSION,
+use crate::change_envelope::{ChangeEnvelope, ContentVersionPosition, CHANGE_ENVELOPE_VERSION};
+// MEDULLA-CONTRACT-R076.3 row 8: the leaf items moved down with the result
+// contract; the fixtures stay and reach them through the dependency edge.
+use medulla_protocol_types_result_contract::change_envelope::{
+    ContentVersion, MaterialOperation, PolicyRecord, PrivacyAttestation,
 };
 
 /// The compiled-batch operation every fixture envelope carries: the batch

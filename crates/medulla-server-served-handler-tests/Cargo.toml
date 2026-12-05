@@ -84,6 +84,8 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
 medulla-persistence-object-store-backend = { path = "../medulla-persistence-object-store-backend" }
 medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract", features = ["sparql"] }
+
 [features]
 numeric = ["query", "medulla-server/numeric", "medulla-h-query-read/numeric", "medulla-exec/numeric", "medulla-served-test-harness/numeric"]
 obs = ["medulla-server-router/obs", "tsdb", "medulla-served-test-harness/obs"]

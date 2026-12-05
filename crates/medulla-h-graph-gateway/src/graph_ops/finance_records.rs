@@ -727,7 +727,7 @@ pub async fn handle_record_get(
     ControlFlow::Break(Response::ok(
         ctx.req_id,
         ResultPayload::of_encoded_or_null::<
-            medulla_protocol_types::result_contract::graph::FinanceRecordGet,
+            medulla_protocol_types_result_contract::result_contract::graph::FinanceRecordGet,
         >(props),
     ))
 }

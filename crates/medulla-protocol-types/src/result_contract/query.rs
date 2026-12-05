@@ -1,16 +1,27 @@
 //! Declared results of the `query` contract domain.
 
-use super::Dynamic;
-use crate::change_envelope::{ChangeCursor, ChangeEnvelopeRecord, ContentVersion};
+// MEDULLA-CONTRACT-R076.3 row 8: the result-contract machinery moved to
+// medulla-protocol-types-result-contract; this domain stays welded to the
+// registry (GetChangeEnvelope carries the envelope record) and reaches the
+// moved types through the dependency edge.
+use medulla_protocol_types_result_contract::method_results;
+use medulla_protocol_types_result_contract::result_contract::Dynamic;
+use crate::change_envelope::ChangeEnvelopeRecord;
+use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, ContentVersion};
 #[cfg(feature = "epistemic")]
-use crate::protocol::{
-    CausalCounterfactualResult, CausalEstimateResult, EpistemicStatusResult, ExplainBeliefResponse,
-    ExplainEvidenceResult, MaterializationStatusResult, RankByProvenanceResult,
-    RecomputeMaterializationResult, ResolveConflictResult, StaleMaterializationsResult,
-    WhatChangedResult,
+use medulla_protocol_types_result_contract::{
+    support_02::{EpistemicStatusResult, ExplainBeliefResponse, WhatChangedResult},
+    support_03::{
+        CausalCounterfactualResult, CausalEstimateResult, ExplainEvidenceResult,
+        MaterializationStatusResult, RecomputeMaterializationResult, ResolveConflictResult,
+        StaleMaterializationsResult,
+    },
+    support_04::RankByProvenanceResult,
 };
 #[cfg(feature = "query")]
-use crate::protocol::{ExplainPlanResult, ExplainPolicyResult};
+use medulla_protocol_types_result_contract::{
+    support_01::ExplainPlanResult, support_02::ExplainPolicyResult,
+};
 use medulla_decision_types::decision::statistical::DecisionBatch;
 use medulla_index_types::{managed_index::EdgeIndexStatusView, managed_index::EdgeSearchView};
 #[cfg(feature = "knowledge-batch")]

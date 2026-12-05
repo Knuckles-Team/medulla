@@ -8,7 +8,7 @@
 //! commit answers the refusal and never the reply, and an empty list commits
 //! nothing and answers the reply.
 
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 /// The batch a handler plans and the reply that follows its commit.
 #[derive(Debug)]

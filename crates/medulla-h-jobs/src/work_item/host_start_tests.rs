@@ -44,10 +44,10 @@ async fn call(
 fn decode(response: Response) -> ControlLeaseIssued {
     assert!(response.error.is_none(), "{:?}", response.error);
     match response.result.unwrap() {
-        medulla_protocol_types::protocol::ResultPayload::Json(value) => {
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => {
             serde_json::from_value(value).unwrap()
         }
-        medulla_protocol_types::protocol::ResultPayload::Raw(bytes) => {
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) => {
             rmp_serde::from_slice(&bytes).unwrap()
         }
         other => panic!("unexpected host-start payload {other:?}"),
@@ -77,7 +77,7 @@ async fn fixture() -> (
         "__commons__",
         Method::CreateGraph {
             graph_name: GRAPH.into(),
-            graph_type: medulla_protocol_types::protocol::GraphType::Global,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         },
         ScopedTestCaller {
             principal: ISSUER,
@@ -252,8 +252,8 @@ async fn signed_wrong_tenant_and_forged_provenance_refuse_without_mutation() {
 fn payload_json(response: Response) -> serde_json::Value {
     assert!(response.error.is_none(), "{:?}", response.error);
     match response.result.unwrap() {
-        medulla_protocol_types::protocol::ResultPayload::Json(value) => value,
-        medulla_protocol_types::protocol::ResultPayload::Raw(bytes) => {
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => value,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) => {
             rmp_serde::from_slice(&bytes).unwrap()
         }
         other => panic!("unexpected payload {other:?}"),

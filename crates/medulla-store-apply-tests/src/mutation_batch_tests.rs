@@ -9,21 +9,19 @@ use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
 use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_mutation_types::mutation_scope::ScopeTenantId;
 use medulla_mutation_types::mutation_scope::MUTATION_BATCH_VERSION;
-use medulla_protocol_types::change_envelope::ChangeCursor;
+use medulla_protocol_types_result_contract::change_envelope::ChangeCursor;
 use medulla_protocol_types::change_envelope::ChangeEnvelope;
-use medulla_protocol_types::change_envelope::ContentVersion;
+use medulla_protocol_types_result_contract::change_envelope::ContentVersion;
 use medulla_protocol_types::change_envelope::ContentVersionPosition;
-use medulla_protocol_types::change_envelope::CursorPosition;
-use medulla_protocol_types::change_envelope::PolicyRecord;
-use medulla_protocol_types::change_envelope::PrivacyAttestation;
+use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
+use medulla_protocol_types_result_contract::change_envelope::PolicyRecord;
+use medulla_protocol_types_result_contract::change_envelope::PrivacyAttestation;
 use medulla_protocol_types::change_envelope::CHANGE_ENVELOPE_VERSION;
-use medulla_protocol_types::change_envelope::{ChangeEnvelopeCommit, MaterialOperation};
+use medulla_protocol_types_result_contract::change_envelope::{ChangeEnvelopeCommit, MaterialOperation};
 use medulla_protocol_types::mutation_batch::MutationOperation;
-use medulla_protocol_types::mutation_batch::{
-    MutationBatch, MutationBatchCommit, MutationBatchRecord, MutationBatchStatus,
-    VersionExpectation,
-};
-use medulla_protocol_types::protocol::{GraphType, Method};
+use medulla_protocol_types::mutation_batch::{MutationBatch, MutationBatchCommit, MutationBatchRecord, MutationBatchStatus, VersionExpectation};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_result_types::epistemic_operations::{ClaimWorkItemResult, ClaimWorkItemResultReason};
 use medulla_result_types::{
     outcome_bundle::CommitOutcomeBundle, outcome_bundle::OutcomeCompleteness,
@@ -1990,7 +1988,7 @@ fn generic_work_item_claim_enforces_tenant_in_flight_limit() {
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("quota claim fixture reseals its final body");
     let committed = commit_at(&db, &claim, None).unwrap();
-    let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
+    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload = decode_durable(
         committed
             .record
             .result_msgpack
@@ -2000,7 +1998,7 @@ fn generic_work_item_claim_enforces_tenant_in_flight_limit() {
     .unwrap();
     // `Raw` is the one canonical MessagePack-bin result representation.
     let bytes = match payload {
-        medulla_protocol_types::protocol::ResultPayload::Raw(inner) => inner,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(inner) => inner,
         other => panic!("ClaimWorkItem must return a bin-encoded typed result, got {other:?}"),
     };
     let result: ClaimWorkItemResult = decode_durable(&bytes).unwrap();
@@ -2080,7 +2078,7 @@ fn exact_work_item_claim_cannot_bypass_tenant_in_flight_limit() {
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("exact quota claim fixture reseals its final body");
     let committed = commit_at(&db, &claim, None).unwrap();
-    let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
+    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload = decode_durable(
         committed
             .record
             .result_msgpack
@@ -2089,7 +2087,7 @@ fn exact_work_item_claim_cannot_bypass_tenant_in_flight_limit() {
     )
     .unwrap();
     let bytes = match payload {
-        medulla_protocol_types::protocol::ResultPayload::Raw(inner) => inner,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(inner) => inner,
         other => panic!("ClaimWorkItem must return a bin-encoded typed result, got {other:?}"),
     };
     let result: ClaimWorkItemResult = decode_durable(&bytes).unwrap();
@@ -2330,7 +2328,7 @@ fn renew_lease_on_a_missing_work_item_still_carries_changed_work_item_ids() {
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("missing renewal fixture reseals its final body");
     let committed = commit_at(&db, &renew, None).unwrap();
-    let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
+    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload = decode_durable(
         committed
             .record
             .result_msgpack
@@ -2339,7 +2337,7 @@ fn renew_lease_on_a_missing_work_item_still_carries_changed_work_item_ids() {
     )
     .unwrap();
     let value = match payload {
-        medulla_protocol_types::protocol::ResultPayload::Json(value) => value,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => value,
         other => panic!("RenewWorkItemLease must return a JSON result, got {other:?}"),
     };
     assert_eq!(value["renewed"], false);
@@ -2413,7 +2411,7 @@ fn renew_lease_that_is_fenced_still_carries_changed_work_item_ids() {
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("fenced renewal fixture reseals its final body");
     let committed = commit_at(&db, &renew, None).unwrap();
-    let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
+    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload = decode_durable(
         committed
             .record
             .result_msgpack
@@ -2422,7 +2420,7 @@ fn renew_lease_that_is_fenced_still_carries_changed_work_item_ids() {
     )
     .unwrap();
     let value = match payload {
-        medulla_protocol_types::protocol::ResultPayload::Json(value) => value,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => value,
         other => panic!("RenewWorkItemLease must return a JSON result, got {other:?}"),
     };
     assert_eq!(value["renewed"], false);
@@ -2607,7 +2605,7 @@ fn cas_work_item_metadata_deterministic_conflict_never_silently_overwrites() {
     };
 
     let decode_result = |committed: &MutationBatchCommit| -> CasWorkItemMetadataResult {
-        let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
+        let payload: medulla_protocol_types_result_contract::support_04::ResultPayload = decode_durable(
             committed
                 .record
                 .result_msgpack
@@ -2616,7 +2614,7 @@ fn cas_work_item_metadata_deterministic_conflict_never_silently_overwrites() {
         )
         .unwrap();
         let bytes = match payload {
-            medulla_protocol_types::protocol::ResultPayload::Raw(inner) => inner,
+            medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(inner) => inner,
             other => {
                 panic!("CasWorkItemMetadata must return a bin-encoded typed result, got {other:?}")
             }
@@ -2767,7 +2765,7 @@ fn cas_work_item_metadata_real_concurrent_race_has_exactly_one_winner() {
         .collect();
 
     let decode_result = |committed: &MutationBatchCommit| -> CasWorkItemMetadataResult {
-        let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
+        let payload: medulla_protocol_types_result_contract::support_04::ResultPayload = decode_durable(
             committed
                 .record
                 .result_msgpack
@@ -2776,7 +2774,7 @@ fn cas_work_item_metadata_real_concurrent_race_has_exactly_one_winner() {
         )
         .unwrap();
         let bytes = match payload {
-            medulla_protocol_types::protocol::ResultPayload::Raw(inner) => inner,
+            medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(inner) => inner,
             other => {
                 panic!("CasWorkItemMetadata must return a bin-encoded typed result, got {other:?}")
             }
@@ -2866,7 +2864,7 @@ fn cas_work_item_metadata_missing_row_is_not_found() {
     op.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("missing CAS fixture reseals its final body");
     let committed = commit_at(&db, &op, None).unwrap();
-    let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
+    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload = decode_durable(
         committed
             .record
             .result_msgpack
@@ -2875,7 +2873,7 @@ fn cas_work_item_metadata_missing_row_is_not_found() {
     )
     .unwrap();
     let bytes = match payload {
-        medulla_protocol_types::protocol::ResultPayload::Raw(inner) => inner,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(inner) => inner,
         other => {
             panic!("CasWorkItemMetadata must return a bin-encoded typed result, got {other:?}")
         }
@@ -4825,7 +4823,7 @@ fn defer_work_item_returns_leased_item_to_ready_with_bumped_epoch() {
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("defer fixture reseals its final body");
     let committed = commit_at(&db, &defer, None).unwrap();
-    let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
+    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload = decode_durable(
         committed
             .record
             .result_msgpack
@@ -4834,7 +4832,7 @@ fn defer_work_item_returns_leased_item_to_ready_with_bumped_epoch() {
     )
     .unwrap();
     let value = match payload {
-        medulla_protocol_types::protocol::ResultPayload::Json(value) => value,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => value,
         other => panic!("DeferWorkItem must return a JSON result, got {other:?}"),
     };
     assert_eq!(value["status"], "deferred");
@@ -4898,7 +4896,7 @@ fn cancel_work_item_marks_ready_item_cancelled_and_replay_is_a_noop() {
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("cancel fixture reseals its final body");
     let committed = commit_at(&db, &cancel, None).unwrap();
-    let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
+    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload = decode_durable(
         committed
             .record
             .result_msgpack
@@ -4907,7 +4905,7 @@ fn cancel_work_item_marks_ready_item_cancelled_and_replay_is_a_noop() {
     )
     .unwrap();
     let value = match payload {
-        medulla_protocol_types::protocol::ResultPayload::Json(value) => value,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => value,
         other => panic!("CancelWorkItem must return a JSON result, got {other:?}"),
     };
     assert_eq!(value["outcome"], "cancelled");
@@ -4943,7 +4941,7 @@ fn cancel_work_item_marks_ready_item_cancelled_and_replay_is_a_noop() {
         .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
         .expect("cancel replay fixture reseals its final body");
     let replay = commit_at(&db, &cancel_again, None).unwrap();
-    let payload: medulla_protocol_types::protocol::ResultPayload = decode_durable(
+    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload = decode_durable(
         replay
             .record
             .result_msgpack
@@ -4952,7 +4950,7 @@ fn cancel_work_item_marks_ready_item_cancelled_and_replay_is_a_noop() {
     )
     .unwrap();
     let value = match payload {
-        medulla_protocol_types::protocol::ResultPayload::Json(value) => value,
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => value,
         other => panic!("CancelWorkItem must return a JSON result, got {other:?}"),
     };
     assert_eq!(value["outcome"], "noop");
@@ -5515,10 +5513,10 @@ fn terminal_extension_negative_results_have_no_receipt_rows_or_run_event() {
             fixture.retryable,
         );
         let committed = commit_at(&db, &terminal, None).unwrap();
-        let result: medulla_protocol_types::protocol::ResultPayload =
+        let result: medulla_protocol_types_result_contract::support_04::ResultPayload =
             decode_durable(committed.record.result_msgpack.as_deref().unwrap()).unwrap();
         let result = match result {
-            medulla_protocol_types::protocol::ResultPayload::Json(value) => value,
+            medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) => value,
             other => panic!("terminal result must be JSON, got {other:?}"),
         };
         assert_eq!(result["outcome"], outcome_case);
@@ -5674,7 +5672,7 @@ fn every_commit_path_publishes_at_the_chokepoint_and_a_lost_fence_rolls_back() {
         &db,
         "graph-a",
         "graph-a",
-        medulla_protocol_types::protocol::GraphType::Global,
+        medulla_protocol_types_result_contract::support_04::GraphType::Global,
     )
     .unwrap();
     let publisher = std::sync::Arc::new(RecordingPublisher {
@@ -5801,7 +5799,7 @@ fn no_graph_version_bump_goes_unpublished() {
         &db,
         "graph-a",
         "graph-a",
-        medulla_protocol_types::protocol::GraphType::Global,
+        medulla_protocol_types_result_contract::support_04::GraphType::Global,
     )
     .unwrap();
     let publisher = std::sync::Arc::new(RecordingPublisher {
@@ -5996,7 +5994,7 @@ fn a_segmented_commit_on_a_publishing_shard_refuses_before_any_write() {
         &db,
         "graph-a",
         "graph-a",
-        medulla_protocol_types::protocol::GraphType::Global,
+        medulla_protocol_types_result_contract::support_04::GraphType::Global,
     )
     .unwrap();
     let publisher = std::sync::Arc::new(RecordingPublisher {

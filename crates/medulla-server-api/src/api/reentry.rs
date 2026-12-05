@@ -17,9 +17,9 @@ use crate::state::ServerState;
 #[cfg(feature = "raft")]
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(all(feature = "raft", feature = "jobs"))]
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 /// Refusal a seam implementation without the Raft handlers answers with: the trait is built with
 /// `raft` by a dependency whose own `raft` feature is off.
@@ -323,7 +323,7 @@ pub trait DispatchApi: Send + Sync {
             (
                 u64,
                 medulla_types_contract::contract::Digest256,
-                medulla_protocol_types::result_contract::cluster::RegisteredServerView,
+                medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerView,
             ),
             String,
         >,
@@ -488,7 +488,7 @@ pub async fn verified_served_registration(
     (
         u64,
         medulla_types_contract::contract::Digest256,
-        medulla_protocol_types::result_contract::cluster::RegisteredServerView,
+        medulla_protocol_types_result_contract::result_contract::cluster::RegisteredServerView,
     ),
     String,
 > {

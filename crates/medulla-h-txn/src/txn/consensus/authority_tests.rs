@@ -130,7 +130,7 @@ async fn parent_only_phases_reject_foreign_tenant_with_same_principal() {
         .registry
         .create_graph(
             "delegated-graph",
-            medulla_protocol_types::protocol::GraphType::Global,
+            medulla_protocol_types_result_contract::support_04::GraphType::Global,
             None,
         )
         .unwrap();
@@ -225,7 +225,7 @@ fn participant_plan(parent_id: &str, txn: &GraphTxnState) -> (u64, Vec<u8>) {
         coordinator_id: parent_id.into(),
         participant_id,
         graph_name: txn.graph.clone(),
-        graph_type: medulla_protocol_types::protocol::GraphType::Global,
+        graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         group_id: 0,
         placement_epoch: 0,
         fencing_token: None,

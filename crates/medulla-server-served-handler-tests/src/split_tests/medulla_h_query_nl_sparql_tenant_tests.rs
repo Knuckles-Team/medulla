@@ -18,9 +18,9 @@ use medulla_catalog_types::connector_pack::{
 use medulla_identity_core_types::acl::RequestContextClaims;
 use medulla_nlq::nl::context::{NlPlanStep, SchemaContext};
 use medulla_nlq::nl::NlQueryError;
-use medulla_protocol_types::protocol::{
-    GraphType, Method, Request, Response, ResultPayload, SparqlResult,
-};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
+use medulla_protocol_types_result_contract::support_01::SparqlResult;
 use medulla_query_types::nl_query::NlDialect;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::server_context::ServerContext;

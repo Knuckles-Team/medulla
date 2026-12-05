@@ -34,13 +34,13 @@ mod tests;
 use medulla_server_obs::obs::ObsStateExt;
 use std::sync::Arc;
 
-use medulla_protocol_types::result_contract::ingestion::TelemetryDerive as TelemetryDeriveResult;
+use medulla_protocol_types_result_contract::result_contract::ingestion::TelemetryDerive as TelemetryDeriveResult;
 use medulla_query_types::telemetry_derive::TelemetryDeriveReceipt;
 use medulla_stream::telemetry::{derive_facts, fact_graph, TelemetryFacts, TelemetryPolicy};
 use tokio::sync::RwLock;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;

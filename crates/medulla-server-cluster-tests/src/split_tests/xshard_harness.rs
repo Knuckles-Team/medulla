@@ -28,7 +28,7 @@ use std::time::Duration;
 use openraft::async_runtime::watch::WatchReceiver;
 use tokio::sync::RwLock;
 
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
 use medulla_raft::raft::multi::MultiRaft;
 use medulla_raft_xshard::cross_shard_txn::CrossShardCoordinator;
@@ -537,8 +537,8 @@ async fn recovery_aborts_in_doubt_txn_with_no_decision_record() {
 //    driven through the BeginTxn→stage→Commit HANDLER, is atomic.
 // ─────────────────────────────────────────────────────────────────────────
 
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 const XSHARD_HARNESS_TEST_AGENT: &str = "xshard-harness-agent";
 

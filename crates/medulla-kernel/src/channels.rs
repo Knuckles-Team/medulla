@@ -7,9 +7,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use medulla_protocol_types::protocol::ChannelType;
+use medulla_protocol_types_result_contract::support_04::ChannelType;
 
-use medulla_protocol_types::messaging_wire::{ChannelImprint, ChannelMessage};
+use medulla_protocol_types_result_contract::messaging_wire::{ChannelImprint, ChannelMessage};
 
 mod queries;
 

@@ -62,10 +62,7 @@ use medulla_mutation_types::{
 };
 use medulla_protocol_types::mutation_batch::MutationEnvelope;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::{
-    mutation_batch::MutationBatch, mutation_batch::MutationBatchStatus,
-    mutation_batch::MutationOperation, mutation_batch::VersionExpectation,
-};
+use medulla_protocol_types::{mutation_batch::MutationBatch, mutation_batch::MutationBatchStatus, mutation_batch::MutationOperation, mutation_batch::VersionExpectation};
 use medulla_storage::{
     decode_batch_record, decode_ledger_record, encode_bounded, ledger_scope_key, owner_table_names,
     LedgerRowScope, MutationClass, MutationClassRow, MutationOwnerAuthority, OwnedStoreHandle,

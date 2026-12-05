@@ -221,7 +221,7 @@ mod tests {
         use medulla_identity_core_types::acl::{
             AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
         };
-        use medulla_protocol_types::protocol::GraphType;
+        use medulla_protocol_types_result_contract::support_04::GraphType;
         let mut isolation = medulla_isolation::isolation::IsolationLayer::new();
         // The graph ACL admits only a provisioned reader: each agent holds a role granting
         // Read on its own graphs, so a graph it does not own stays denied.

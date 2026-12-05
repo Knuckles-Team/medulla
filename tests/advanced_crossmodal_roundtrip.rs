@@ -49,7 +49,8 @@ use std::sync::Arc;
 use serde_json::json;
 use tokio::sync::RwLock;
 
-use medulla_protocol_types::protocol::{Method, Request, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
 
 const SECRET: &str = "advanced-crossmodal-secret";
@@ -659,7 +660,7 @@ fn sql_first_column(response: &Response) -> Vec<String> {
         Some(ResultPayload::Raw(bytes)) => bytes,
         other => panic!("expected a Raw sql result, got {other:?}"),
     };
-    let result: medulla_protocol_types::protocol::QueryResult =
+    let result: medulla_protocol_types_result_contract::support_01::QueryResult =
         rmp_serde::from_slice(raw).expect("a QueryResult");
     result
         .rows
@@ -1854,7 +1855,7 @@ async fn explain_plan_surfaces_the_optimizer_rewrite() {
         Some(ResultPayload::Raw(b)) => b.clone(),
         other => panic!("expected Raw result, got {other:?}"),
     };
-    let result: medulla_protocol_types::protocol::ExplainPlanResult =
+    let result: medulla_protocol_types_result_contract::support_01::ExplainPlanResult =
         rmp_serde::from_slice(&bytes).expect("ExplainPlanResult decodes");
     assert_eq!(
         result.plan_digest,
@@ -2014,7 +2015,7 @@ async fn explain_plan_cost_estimate_respects_rls_eg_goc12() {
                 Some(ResultPayload::Raw(b)) => b.clone(),
                 other => panic!("expected Raw result for {agent}, got {other:?}"),
             };
-            let result: medulla_protocol_types::protocol::ExplainPlanResult =
+            let result: medulla_protocol_types_result_contract::support_01::ExplainPlanResult =
                 rmp_serde::from_slice(&bytes).expect("ExplainPlanResult decodes");
             result
                 .before
@@ -2094,7 +2095,7 @@ async fn explain_belief_returns_full_justification_tree() {
         Some(ResultPayload::Raw(b)) => b.clone(),
         other => panic!("expected Raw result, got {other:?}"),
     };
-    let result: medulla_protocol_types::protocol::ExplainBeliefResult =
+    let result: medulla_protocol_types_result_contract::support_02::ExplainBeliefResult =
         rmp_serde::from_slice(&bytes).expect("ExplainBeliefResult decodes");
     assert_eq!(result.root.claim, "claim1");
     assert!(
@@ -2114,7 +2115,7 @@ async fn explain_belief_returns_full_justification_tree() {
 #[tokio::test]
 async fn explain_belief_disclosure_level_returns_redacted_skeleton_over_rpc() {
     use medulla_identity_core_types::acl::AgentRole;
-    use medulla_protocol_types::protocol::{DisclosureLevelWire, ExplainBeliefRedactedResult};
+    use medulla_protocol_types_result_contract::support_02::{DisclosureLevelWire, ExplainBeliefRedactedResult};
 
     let state = state().await;
 
@@ -2283,7 +2284,7 @@ async fn explain_belief_disclosure_level_returns_redacted_skeleton_over_rpc() {
 #[cfg(feature = "epistemic-tms")]
 #[tokio::test]
 async fn epistemic_status_returns_every_facet_over_rpc() {
-    use medulla_protocol_types::protocol::EpistemicStatusResult;
+    use medulla_protocol_types_result_contract::support_02::EpistemicStatusResult;
 
     let state = state().await;
     ok(
@@ -2371,9 +2372,9 @@ async fn epistemic_status_returns_every_facet_over_rpc() {
 #[cfg(feature = "evidence-graph")]
 #[tokio::test]
 async fn explain_evidence_resolves_a_located_citation_over_rpc() {
-    use medulla_protocol_types::protocol::{
-        EvidenceAddressWire, EvidenceLocusWire, EvidenceResourceWire, ExplainEvidenceResult,
-    };
+    use medulla_protocol_types_result_contract::support_01::{EvidenceAddressWire, EvidenceResourceWire};
+use medulla_protocol_types_result_contract::support_02::EvidenceLocusWire;
+use medulla_protocol_types_result_contract::support_03::ExplainEvidenceResult;
 
     let state = state().await;
 
@@ -2484,7 +2485,7 @@ async fn explain_evidence_resolves_a_located_citation_over_rpc() {
 #[tokio::test]
 async fn explain_evidence_hides_other_agents_private_evidence_over_rpc() {
     use medulla_identity_core_types::acl::AgentRole;
-    use medulla_protocol_types::protocol::ExplainEvidenceResult;
+    use medulla_protocol_types_result_contract::support_03::ExplainEvidenceResult;
 
     let state = state().await;
     let locus = json!({
@@ -2659,9 +2660,7 @@ async fn explain_evidence_hides_other_agents_private_evidence_over_rpc() {
 #[cfg(feature = "epistemic-causal")]
 #[tokio::test]
 async fn causal_estimate_do_calculus_matches_hand_derivation_over_rpc() {
-    use medulla_protocol_types::protocol::{
-        CausalEstimateResult, CausalQueryModeWire, StructuralEquationWire,
-    };
+    use medulla_protocol_types_result_contract::support_03::{CausalEstimateResult, CausalQueryModeWire, StructuralEquationWire};
     use std::collections::BTreeMap;
 
     let state = state().await;
@@ -2746,9 +2745,8 @@ async fn causal_estimate_do_calculus_matches_hand_derivation_over_rpc() {
 #[cfg(feature = "epistemic-causal")]
 #[tokio::test]
 async fn rank_by_provenance_favors_corroborated_evidence_over_raw_similarity_over_rpc() {
-    use medulla_protocol_types::protocol::{
-        CalibrationWire, RankByProvenanceResult, RetrievalCandidateWire,
-    };
+    use medulla_protocol_types_result_contract::support_03::{CalibrationWire, RetrievalCandidateWire};
+use medulla_protocol_types_result_contract::support_04::RankByProvenanceResult;
 
     let state = state().await;
 
@@ -2818,7 +2816,7 @@ async fn rank_by_provenance_favors_corroborated_evidence_over_raw_similarity_ove
 #[cfg(feature = "epistemic-tms")]
 #[tokio::test]
 async fn resolve_conflict_matches_tms_crate_semantics_over_rpc() {
-    use medulla_protocol_types::protocol::ResolveConflictResult;
+    use medulla_protocol_types_result_contract::support_03::ResolveConflictResult;
 
     let state = state().await;
     let mut setup_id = 0u64;
@@ -2964,7 +2962,7 @@ async fn resolve_conflict_matches_tms_crate_semantics_over_rpc() {
 #[tokio::test]
 async fn resolve_conflict_hides_other_agents_private_argument_over_rpc() {
     use medulla_identity_core_types::acl::AgentRole;
-    use medulla_protocol_types::protocol::ResolveConflictResult;
+    use medulla_protocol_types_result_contract::support_03::ResolveConflictResult;
 
     let state = state().await;
     // `a`/`c` are meant PUBLIC (this test's own doc comment: the SAME textbook AF

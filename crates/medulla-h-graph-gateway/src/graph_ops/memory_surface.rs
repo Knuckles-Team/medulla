@@ -30,10 +30,7 @@ use medulla_decision_memory::memory::episodes::{
 use medulla_decision_stats_records::decision::memory as kernel;
 use medulla_kernel::kernel::dispatch_support::authoritative_now_ms;
 use medulla_modality::media_memory::match_derivation;
-use medulla_protocol_types::result_contract::graph::{
-    MemoryExport as MemoryExportResultKind, MemoryRecall as MemoryRecallResultKind,
-    MemoryRemember as MemoryRememberResultKind,
-};
+use medulla_protocol_types_result_contract::result_contract::graph::{MemoryExport as MemoryExportResultKind, MemoryRecall as MemoryRecallResultKind, MemoryRemember as MemoryRememberResultKind};
 use medulla_types_contract::contract::ResourceId;
 use medulla_work_types::memory::{
     Episode, EpisodeScope, EpisodeSpec, MemoryDriftReport, MemoryExportManifest,

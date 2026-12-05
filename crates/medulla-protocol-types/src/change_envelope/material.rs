@@ -204,7 +204,7 @@ mod tests {
             MaterialClass::RepositorySnapshot.value_rule()(address).unwrap_err(),
         ] {
             let (code, detail) = err.split_once(": ").unwrap();
-            assert!(crate::error_registry::declared_error_code(code), "{err}");
+            assert!(medulla_protocol_types_result_contract::error_registry::declared_error_code(code), "{err}");
             assert!(!detail.contains(address), "{err}");
         }
     }

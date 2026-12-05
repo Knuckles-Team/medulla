@@ -47,7 +47,7 @@ pub struct NativeRecordRequest<'args, 'table, 'crypto> {
 /// the work market. `None` for any method that is neither.
 pub fn apply_native_record_rows(
     request: NativeRecordRequest<'_, '_, '_>,
-) -> Result<Option<medulla_protocol_types::protocol::ResultPayload>, String> {
+) -> Result<Option<medulla_protocol_types_result_contract::support_04::ResultPayload>, String> {
     let lease = apply_control_lease_rows(
         request.graph,
         request.method,

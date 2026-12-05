@@ -21,13 +21,12 @@ use medulla_graph_algos::graphlearn::link_predict::{
 };
 use medulla_graph_core::graph::GraphCore;
 use medulla_mining::mining::classify;
-use medulla_protocol_types::protocol::GraphSource;
+use medulla_protocol_types_result_contract::support_01::GraphSource;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_protocol_types::{
-    result_contract::compute as results, result_contract::compute::MiningPipelinePredict,
-};
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_protocol_types_result_contract::result_contract::compute as results;
+use medulla_protocol_types_result_contract::result_contract::compute::MiningPipelinePredict;
 use medulla_query_types::wire::{FeatureStep, ModelSpec, PipelineSpec};
 use medulla_result_types::compute_result::graphlearn::PredictedLink;
 use medulla_result_types::{
@@ -912,7 +911,7 @@ fn now_secs() -> u64 {
 mod tests {
     use super::*;
     use medulla_isolation::isolation::IsolationLayer;
-    use medulla_protocol_types::protocol::GraphSource;
+    use medulla_protocol_types_result_contract::support_01::GraphSource;
     use medulla_query_types::wire::{FeatureStep, ModelSpec, SplitSpec};
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_server_api_knob_config::carrier::GraphReadAuthority;
@@ -920,7 +919,7 @@ mod tests {
     /// An uncoded refusal reaches the wire as `INTERNAL` with only the fixed
     /// head and its cause reference (MEDULLA-OBSERVE-R001.2): no refusal text.
     fn assert_opaque_internal(error: Option<&str>, detail: Option<&str>) {
-        use medulla_protocol_types::protocol::UNCLASSIFIED_DETAIL;
+        use medulla_protocol_types_result_contract::support_04::UNCLASSIFIED_DETAIL;
         assert_eq!(error, Some("INTERNAL"));
         let detail = detail.expect("an opaque refusal carries its cause reference");
         let cause = detail

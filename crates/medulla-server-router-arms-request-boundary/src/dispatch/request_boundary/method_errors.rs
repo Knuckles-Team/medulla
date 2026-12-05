@@ -1,6 +1,6 @@
 //! Enforce the exact method error set at the served response boundary.
 
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 
 pub fn enforce(method: &str, response: Response) -> Response {
     let Some(code) = response.error.as_deref() else {
@@ -23,7 +23,7 @@ pub fn enforce(method: &str, response: Response) -> Response {
 #[cfg(test)]
 mod tests {
     use super::enforce;
-    use medulla_protocol_types::protocol::Response;
+    use medulla_protocol_types_result_contract::support_04::Response;
 
     #[test]
     fn a_method_emits_only_its_declared_codes() {
@@ -77,7 +77,7 @@ mod tests {
         assert_eq!(denied.error.as_deref(), Some("INTERNAL"));
         let success = Response::ok(
             4,
-            medulla_protocol_types::protocol::ResultPayload::Json(serde_json::json!(1)),
+            medulla_protocol_types_result_contract::support_04::ResultPayload::Json(serde_json::json!(1)),
         );
         assert!(enforce("CreateGraph", success).error.is_none());
     }

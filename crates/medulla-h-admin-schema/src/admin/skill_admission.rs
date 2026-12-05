@@ -120,8 +120,8 @@ pub fn handle_admit_skill_upgrade(
     store: &medulla_persistence_records::agent_library::AgentLibraryStore,
     req_id: u64,
     request: SkillAdmissionRequest,
-) -> medulla_protocol_types::protocol::Response {
-    use medulla_protocol_types::protocol::{Response, ResultPayload};
+) -> medulla_protocol_types_result_contract::support_04::Response {
+    use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 
     let admitted = match request.held_admission_revision {
         Some(revision) => recheck(store, &request, revision),

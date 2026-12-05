@@ -29,7 +29,7 @@ struct GraphDispatchCapture<'a> {
     #[cfg(feature = "raft")]
     multi_raft: Option<Arc<medulla_raft::raft::multi::MultiRaft>>,
     #[cfg(feature = "raft")]
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     #[cfg(feature = "redb")]
     graph_incarnation_id: String,
     #[cfg(feature = "redb")]
@@ -278,7 +278,7 @@ pub struct GraphOpRouting<'a> {
     #[cfg(feature = "raft")]
     pub routed_raft: &'a Option<medulla_raft::raft::multi::RoutedRaftHandle>,
     #[cfg(feature = "raft")]
-    pub graph_type: medulla_protocol_types::protocol::GraphType,
+    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     #[cfg(feature = "raft")]
     pub multi_raft: &'a Option<Arc<medulla_raft::raft::multi::MultiRaft>>,
     #[cfg(feature = "redb")]

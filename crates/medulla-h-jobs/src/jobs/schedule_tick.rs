@@ -891,7 +891,8 @@ fn submitted_job_id(response: &Response) -> Option<String> {
 mod dashboard_purge_tick_tests {
     use super::*;
     use medulla_persistence::redb_backend::RedbBackend;
-    use medulla_protocol_types::protocol::{GraphType, Method};
+    use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_server_auth::auth::{
         dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
     };
@@ -1090,8 +1091,9 @@ mod schedule_lifecycle_tick_tests {
         authoritative_now_ms, with_engine_clock_offset,
     };
     use medulla_persistence::redb_backend::RedbBackend;
-    use medulla_protocol_types::protocol::{GraphType, Method};
-    use medulla_protocol_types::result_contract::coordination::ScheduleTickList;
+    use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::GraphType;
+    use medulla_protocol_types_result_contract::result_contract::coordination::ScheduleTickList;
     use medulla_server_auth::auth::{
         dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
     };
@@ -1389,7 +1391,7 @@ mod schedule_lifecycle_tick_tests {
     // spec: MEDULLA-PLACEMENT-R751.764
     #[tokio::test]
     async fn the_calendar_lists_enabled_windows_and_recorded_ticks_for_a_bounded_range() {
-        use medulla_protocol_types::result_contract::coordination::ScheduleCalendar;
+        use medulla_protocol_types_result_contract::result_contract::coordination::ScheduleCalendar;
 
         let dir = tempfile::tempdir().unwrap();
         let mut server = medulla_server::seams_install::new_state_for_test(

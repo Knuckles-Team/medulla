@@ -8,9 +8,9 @@
 use std::sync::Arc;
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
-use medulla_protocol_types::result_contract::coordination;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_protocol_types_result_contract::result_contract::coordination;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
 /// Already-authorized graph and placement context for one development-lane op.

@@ -2,7 +2,7 @@
 //! (MEDULLA-TYPED-PACKS-R809). Pure: the payload is the only input.
 
 use medulla_catalog_source_types::ontology_inspection::OntologyCanonicalHashResult;
-use medulla_protocol_types::protocol::{Response, ResultPayload};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 
 /// The most triples one payload may carry (the bound of a schema document).
 const MAX_TRIPLES: usize = 100_000;
@@ -14,7 +14,7 @@ pub(super) fn handle_ontology_canonical_hash(req_id: u64, turtle: &str) -> Respo
         Ok(hash) => Response::ok(
             req_id,
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::reasoning::OntologyCanonicalHash,
+                medulla_protocol_types_result_contract::result_contract::reasoning::OntologyCanonicalHash,
             >(OntologyCanonicalHashResult { hash }),
         ),
         Err(detail) => Response::err(

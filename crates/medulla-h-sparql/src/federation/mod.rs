@@ -356,7 +356,7 @@ async fn local_execute(
         return Err(refusal);
     }
     let bytes = match resp.result {
-        Some(medulla_protocol_types::protocol::ResultPayload::Raw(b)) => b,
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(b)) => b,
         _ => return Ok(Vec::new()),
     };
     Ok(decode_local_rows(&bytes, lang))
@@ -405,7 +405,7 @@ fn decode_local_rows(bytes: &[u8], lang: &str) -> Vec<FedRow> {
     #[cfg(feature = "sparql")]
     if lang == "sparql" {
         if let Ok(res) = medulla_types::msgpack::decode_bounded::<
-            medulla_protocol_types::protocol::SparqlResult,
+            medulla_protocol_types_result_contract::support_01::SparqlResult,
         >(
             bytes,
             medulla_types::msgpack::MsgpackLimits::new(MAX_RESPONSE_BYTES as usize, 1_000_000, 64),
@@ -440,7 +440,7 @@ fn decode_local_rows(bytes: &[u8], lang: &str) -> Vec<FedRow> {
     #[cfg(feature = "query")]
     if lang == "sql" {
         if let Ok(res) = medulla_types::msgpack::decode_bounded::<
-            medulla_protocol_types::protocol::QueryResult,
+            medulla_protocol_types_result_contract::support_01::QueryResult,
         >(
             bytes,
             medulla_types::msgpack::MsgpackLimits::new(MAX_RESPONSE_BYTES as usize, 1_000_000, 64),

@@ -48,6 +48,7 @@ medulla-query-cache = { path = "../medulla-query-cache" }
 medulla-mining = { path = "../medulla-mining", optional = true }
 medulla-index-types = { path = "../medulla-index-types" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [features]
 cypher = ["dep:petgraph"]

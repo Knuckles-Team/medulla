@@ -160,7 +160,7 @@ pub async fn apply_share_op(
     verified_context: &VerifiedRequestContext,
     op: RbacAdminOp,
 ) -> Response {
-    use medulla_protocol_types::result_contract::security as results;
+    use medulla_protocol_types_result_contract::result_contract::security as results;
     let granting = matches!(op, RbacAdminOp::ShareGrant(_));
     match share_op_outcome(state, req, verified_context, op).await {
         Ok(()) if granting => Response::ok(

@@ -52,7 +52,7 @@ fn retained_budget_allows(
 fn caller_has_authority(
     verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     isolation: &IsolationLayer,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     graph_owner: Option<&str>,
     proposal: &medulla_compute::parser::enrichment_reactivation::BudgetRevisionProposal,
 ) -> bool {
@@ -80,7 +80,7 @@ fn caller_has_authority(
 pub fn bind_top_up_identity(
     verified: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     isolation: &IsolationLayer,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     graph_owner: Option<&str>,
     retained: &medulla_store::redb_store::enrichment_budget::RepositoryEnrichmentPolicyRevision,
     proposal: &medulla_compute::parser::enrichment_reactivation::BudgetRevisionProposal,
@@ -135,7 +135,7 @@ mod tests {
     use medulla_identity_core_types::acl::ResourceSelector;
     use medulla_identity_core_types::acl::Role;
     use medulla_isolation::isolation::AccessLevel;
-    use medulla_protocol_types::protocol::GraphType;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
 
     #[test]
     fn top_up_identity_requires_exact_verified_scope_subject_and_key() {

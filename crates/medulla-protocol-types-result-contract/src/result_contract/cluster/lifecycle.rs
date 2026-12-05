@@ -2,7 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::protocol::GraphType;
+// MEDULLA-CONTRACT-R076.3 row 8: the support types moved into this crate.
+use crate::support_04::GraphType;
 
 /// `CreateGraph`: the created graph's name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

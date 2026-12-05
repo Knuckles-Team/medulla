@@ -94,7 +94,7 @@ pub async fn dispatch_op_resource_reservation_query(
                 Ok(result) => Response::ok(
                     req_id,
                     ResultPayload::of::<
-                        medulla_protocol_types::result_contract::coordination::QueryWorkItemReservation,
+                        medulla_protocol_types_result_contract::result_contract::coordination::QueryWorkItemReservation,
                     >(result),
                 ),
                 Err(error) => {
@@ -157,42 +157,42 @@ fn capacity_commit_result(method: &Method) -> fn(&[u8]) -> Result<ResultPayload,
     match method {
         Method::AcquireCapacity { .. } => {
             ResultPayload::of_receipt::<
-                medulla_protocol_types::result_contract::coordination::AcquireCapacity,
+                medulla_protocol_types_result_contract::result_contract::coordination::AcquireCapacity,
             >
         }
         Method::RenewCapacity { .. } => {
             ResultPayload::of_receipt::<
-                medulla_protocol_types::result_contract::coordination::RenewCapacity,
+                medulla_protocol_types_result_contract::result_contract::coordination::RenewCapacity,
             >
         }
         Method::ReleaseCapacity { .. } => {
             ResultPayload::of_receipt::<
-                medulla_protocol_types::result_contract::coordination::ReleaseCapacity,
+                medulla_protocol_types_result_contract::result_contract::coordination::ReleaseCapacity,
             >
         }
         Method::StartCapacity { .. } => {
             ResultPayload::of_receipt::<
-                medulla_protocol_types::result_contract::coordination::StartCapacity,
+                medulla_protocol_types_result_contract::result_contract::coordination::StartCapacity,
             >
         }
         Method::RevokeCapacity { .. } => {
             ResultPayload::of_receipt::<
-                medulla_protocol_types::result_contract::coordination::RevokeCapacity,
+                medulla_protocol_types_result_contract::result_contract::coordination::RevokeCapacity,
             >
         }
         Method::ReclaimExpiredCapacity { .. } => {
             ResultPayload::of_receipt::<
-                medulla_protocol_types::result_contract::coordination::ReclaimExpiredCapacity,
+                medulla_protocol_types_result_contract::result_contract::coordination::ReclaimExpiredCapacity,
             >
         }
         Method::UpdateCapacityCell { .. } => {
             ResultPayload::of_receipt::<
-                medulla_protocol_types::result_contract::coordination::UpdateCapacityCell,
+                medulla_protocol_types_result_contract::result_contract::coordination::UpdateCapacityCell,
             >
         }
         Method::ThrottleCapacityCell { .. } => {
             ResultPayload::of_receipt::<
-                medulla_protocol_types::result_contract::coordination::ThrottleCapacityCell,
+                medulla_protocol_types_result_contract::result_contract::coordination::ThrottleCapacityCell,
             >
         }
         _ => |_| Err("capacity commit receipt for a non-capacity method".to_string()),
@@ -290,11 +290,11 @@ fn capacity_status_result(
     match method {
         Method::ReconcileCapacity { .. } => {
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::coordination::ReconcileCapacity,
+                medulla_protocol_types_result_contract::result_contract::coordination::ReconcileCapacity,
             >
         }
         _ => {
-            ResultPayload::of::<medulla_protocol_types::result_contract::coordination::CapacityStatus>
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::coordination::CapacityStatus>
         }
     }
 }
@@ -417,7 +417,7 @@ pub async fn dispatch_op_workitem_claim_capability(
                     Response::ok(
                         req_id,
                         ResultPayload::of::<
-                            medulla_protocol_types::result_contract::coordination::MintWorkItemClaimCapability,
+                            medulla_protocol_types_result_contract::result_contract::coordination::MintWorkItemClaimCapability,
                         >(result),
                     )
                 })
@@ -442,7 +442,7 @@ pub async fn dispatch_op_workitem_claim_capability(
                     Response::ok(
                         req_id,
                         ResultPayload::of::<
-                            medulla_protocol_types::result_contract::coordination::VerifyWorkItemClaimCapability,
+                            medulla_protocol_types_result_contract::result_contract::coordination::VerifyWorkItemClaimCapability,
                         >(result),
                     )
                 })

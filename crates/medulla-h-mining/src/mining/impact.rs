@@ -12,7 +12,7 @@ use medulla_graph_algos::{
     graph_algos::impact::CascadeSpec, graph_algos::impact::ImpactGraph,
     graph_algos::impact::ImpactPath, graph_algos::impact::Seed, graph_algos::impact::Semantics,
 };
-use medulla_protocol_types::result_contract::compute as results;
+use medulla_protocol_types_result_contract::result_contract::compute as results;
 use medulla_query_types::solve_scalar::digest_text;
 use medulla_result_types::{
     compute_result::mining::EcosystemQuery, compute_result::mining::EcosystemSeverity,

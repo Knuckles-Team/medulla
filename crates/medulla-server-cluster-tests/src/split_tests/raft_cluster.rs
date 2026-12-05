@@ -29,7 +29,8 @@ use openraft::BasicNode;
 use tokio::sync::RwLock;
 
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_protocol_types::protocol::{GraphType, Method};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_raft::raft::config::RaftClusterConfig;
 use medulla_raft::raft::multi::MultiRaft;
 use medulla_raft::raft::node::{self, StartedNode};
@@ -214,7 +215,7 @@ fn dispatch_on_heap<'a>(
     state: &'a Arc<RwLock<ServerState>>,
     request: medulla_protocol_types::protocol::Request,
 ) -> std::pin::Pin<
-    Box<dyn std::future::Future<Output = medulla_protocol_types::protocol::Response> + Send + 'a>,
+    Box<dyn std::future::Future<Output = medulla_protocol_types_result_contract::support_04::Response> + Send + 'a>,
 > {
     let dispatched = medulla_server_router::dispatch::request_boundary::dispatch(state, request);
     Box::pin(dispatched)
@@ -391,7 +392,8 @@ async fn cluster_members_reports_topology_and_tracks_leader_failover() {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use medulla_protocol_types::protocol::{Request, ResultPayload};
+    use medulla_protocol_types::protocol::{Request};
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_server_auth::auth::compute_verified_envelope_token;
     use medulla_server_auth::auth::VerifiedEnvelopeParams;
     use {
@@ -890,7 +892,7 @@ async fn default_startup_stays_single_group_unchanged() {
 
 mod placement_admin_wire_rpc {
     use super::*;
-    use medulla_protocol_types::protocol::{Response, ResultPayload};
+    use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
     use {
         medulla_identity_core_types::acl::AgentIdentity,
         medulla_identity_core_types::acl::AgentRole,
@@ -1288,7 +1290,7 @@ mod placement_admin_wire_rpc {
         // A-W1.2-2: the route response is the ADR-1 wire superset (extra
         // `endpoints` key); the canonical deny_unknown_fields DTO rejects it,
         // so the wire type is the ONLY correct reader for a route response.
-        let route: medulla_protocol_types::result_contract::cluster::PlacementRouteWire =
+        let route: medulla_protocol_types_result_contract::result_contract::cluster::PlacementRouteWire =
             match route_resp.result {
                 Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice(&bytes).unwrap(),
                 other => panic!("expected a typed PlacementRouteWire, got {other:?}"),
@@ -2697,7 +2699,7 @@ async fn wire_raft_add_learner_and_change_membership_resolve_through_dispatch() 
     // this whole body. READ guard: it excludes only a key MUTATOR, never another
     // opener. See `medulla_kernel::crypto::acquire_test_env_read_lock`'s doc.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use {
         medulla_identity_core_types::acl::AgentIdentity,
         medulla_identity_core_types::acl::AgentRole,
@@ -2999,7 +3001,8 @@ async fn member_add_follows_the_current_leader_after_a_leader_change() {
 #[cfg(feature = "compute-dist")]
 mod dist_compute {
     use super::*;
-    use medulla_protocol_types::protocol::{DistAlgo, GraphType};
+    use medulla_protocol_types_result_contract::support_01::DistAlgo;
+use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_raft_xshard::pregel;
     use medulla_result_types::compute_result::distributed::DistResult;
     use medulla_server_api_knob_config::carrier::GraphReadAuthority;
@@ -3285,7 +3288,7 @@ mod dist_compute {
 #[cfg(feature = "compute-dist")]
 mod matview {
     use super::*;
-    use medulla_protocol_types::protocol::DistAlgo;
+    use medulla_protocol_types_result_contract::support_01::DistAlgo;
     use medulla_result_types::compute_result::distributed::DistResult;
     use medulla_server_api::api::persistence::MatView;
 

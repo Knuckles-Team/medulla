@@ -29,7 +29,7 @@ pub trait AdminApi: Send + Sync {
         plan: &medulla_server_mutation::mutation::MutationPlan,
         method: &medulla_protocol_types::protocol::Method,
         op: &medulla_catalog_types::graph_schema::GraphSchemaOp,
-    ) -> medulla_protocol_types::protocol::Response;
+    ) -> medulla_protocol_types_result_contract::support_04::Response;
 }
 
 /// Decide handler behaviour reachable from crates below `medulla-h-decide`.

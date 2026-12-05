@@ -3,8 +3,8 @@ use std::sync::Arc;
 use medulla_graph_core::graph::GraphCore;
 use medulla_isolation::isolation::IsolationLayer;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 use super::{
     advance_authoritative_manifest, commit_mutation, commit_mutation_body, MutationCtx,
@@ -211,7 +211,7 @@ fn apply_coalescable_add_node(
     txn.record_replaced_image(change, node_id);
     txn.add_node(node_id.to_string(), properties_msgpack.to_vec());
     Ok(ResultPayload::scalar::<
-        medulla_protocol_types::result_contract::graph::AddNode,
+        medulla_protocol_types_result_contract::result_contract::graph::AddNode,
     >("ok".to_string()))
 }
 
@@ -232,7 +232,7 @@ fn apply_coalescable_remove_node(
     txn.remove_node(node_id.to_string());
     core.semantic_store.write().remove_embedding(node_id);
     Ok(ResultPayload::scalar::<
-        medulla_protocol_types::result_contract::graph::RemoveNode,
+        medulla_protocol_types_result_contract::result_contract::graph::RemoveNode,
     >("ok".to_string()))
 }
 
@@ -269,7 +269,7 @@ fn apply_coalescable_remove_edge(
     );
     txn.remove_edge(source_id.to_string(), target_id.to_string());
     Ok(ResultPayload::scalar::<
-        medulla_protocol_types::result_contract::graph::RemoveEdge,
+        medulla_protocol_types_result_contract::result_contract::graph::RemoveEdge,
     >("ok".to_string()))
 }
 
@@ -407,7 +407,7 @@ struct OwnedMutationCtx {
     idempotency_key: String,
     tenant_scope: String,
     graph_name: String,
-    graph_type: medulla_protocol_types::protocol::GraphType,
+    graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     owner: Option<String>,
     importing: Option<String>,
     isolation: IsolationLayer,

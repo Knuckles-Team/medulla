@@ -10,7 +10,7 @@ use medulla_h_decide_base::decide::planned_write::PlannedWrite;
 use medulla_h_decide_learning_stat_adapter::decide::correction::handle_correction_record;
 use medulla_h_decide_stat_tests::decide::stat_tests::rule_promotion_tests::publish_invariant;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use serde_json::Value;
 use {
     medulla_decision_policy_types::correction::task_class_of,

@@ -5,7 +5,7 @@ use medulla_graph_algos::graphlearn::embeddings::{
     fastrp, l2_normalize_rows, node2vec, to_f64_rows, FastRpConfig, Node2VecConfig,
 };
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::GraphSource;
+use medulla_protocol_types_result_contract::support_01::GraphSource;
 use medulla_query_types::wire::FeatureStep;
 
 /// Build the `(node_id, row)` feature matrix by running the ordered feature steps.

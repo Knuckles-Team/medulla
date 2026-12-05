@@ -16,7 +16,7 @@ use medulla_server_api::state::ServerState;
 #[cfg(feature = "shacl")]
 type LiveGraphSnapshot = Vec<(
     String,
-    Option<(medulla_protocol_types::protocol::GraphType, Arc<GraphCore>)>,
+    Option<(medulla_protocol_types_result_contract::support_04::GraphType, Arc<GraphCore>)>,
 )>;
 
 /// Detached staging state threaded through one update's plan: pre-image bytes,
@@ -27,7 +27,7 @@ type StagedGraphState = (
     HashMap<String, Vec<u8>>,
     HashMap<String, Arc<GraphCore>>,
     HashMap<String, bool>,
-    HashMap<String, medulla_protocol_types::protocol::GraphType>,
+    HashMap<String, medulla_protocol_types_result_contract::support_04::GraphType>,
     HashMap<String, u64>,
 );
 
@@ -35,7 +35,7 @@ type StagedGraphState = (
 #[serde(deny_unknown_fields)]
 pub struct PlannedGraphUpdate {
     pub graph: String,
-    pub graph_type: medulla_protocol_types::protocol::GraphType,
+    pub graph_type: medulla_protocol_types_result_contract::support_04::GraphType,
     pub existed_before: bool,
     /// The graph version the update was planned on (`core.version()` at staging; 0 for a graph
     /// the update creates). The commit refuses `SPARQL_UPDATE_BASE_STALE` when the graph moved
@@ -178,7 +178,7 @@ fn stage_graphs(live: LiveGraphSnapshot) -> Result<StagedGraphState, String> {
         let (graph_type, core, existed_before) = match existing {
             Some((graph_type, core)) => (graph_type, core, true),
             None => (
-                medulla_protocol_types::protocol::GraphType::Global,
+                medulla_protocol_types_result_contract::support_04::GraphType::Global,
                 Arc::new(GraphCore::new()),
                 false,
             ),
@@ -205,7 +205,7 @@ fn collect_planned_updates(
     staged_by_name: HashMap<String, Arc<GraphCore>>,
     before: &mut HashMap<String, Vec<u8>>,
     existed: &mut HashMap<String, bool>,
-    graph_types: &mut HashMap<String, medulla_protocol_types::protocol::GraphType>,
+    graph_types: &mut HashMap<String, medulla_protocol_types_result_contract::support_04::GraphType>,
     base_versions: &mut HashMap<String, u64>,
 ) -> Result<Vec<PlannedGraphUpdate>, String> {
     let mut planned = Vec::new();

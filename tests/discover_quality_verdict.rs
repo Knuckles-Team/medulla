@@ -12,7 +12,8 @@ use serde_json::json;
 
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_stats::decision::drift::DriftThresholds;
-use medulla_protocol_types::protocol::{Method, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_router::dispatch::request_boundary::dispatch;
 
 const SECRET: &str = "discover-quality-verdict-secret";
@@ -195,7 +196,7 @@ async fn discover_raw(
     state: &test_support::SharedState,
     id: u64,
     policy: Option<&str>,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     let request = common::signed_request(
         SECRET,
         id,

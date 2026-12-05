@@ -253,7 +253,7 @@ mod tests {
                     .registry
                     .create_graph(
                         COMMONS_GRAPH,
-                        medulla_protocol_types::protocol::GraphType::Global,
+                        medulla_protocol_types_result_contract::support_04::GraphType::Global,
                         None,
                     )
                     .unwrap();

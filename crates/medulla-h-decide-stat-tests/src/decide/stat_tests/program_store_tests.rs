@@ -169,7 +169,7 @@ impl Fixture {
                 .registry
                 .create_graph(
                     GRAPH,
-                    medulla_protocol_types::protocol::GraphType::Team,
+                    medulla_protocol_types_result_contract::support_04::GraphType::Team,
                     None,
                 )
                 .unwrap();
@@ -208,7 +208,7 @@ impl Fixture {
                     node_id: id.clone(),
                     properties_msgpack: rmp_serde::to_vec_named(&props).unwrap(),
                 }],
-                &medulla_protocol_types::protocol::ResultPayload::Bool(true),
+                &medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true),
             ),
         )
         .await

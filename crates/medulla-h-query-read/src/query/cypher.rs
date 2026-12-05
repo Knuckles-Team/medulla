@@ -7,13 +7,13 @@ use super::*;
 #[cfg(feature = "cypher")]
 fn cypher_query_response(
     req_id: u64,
-    outcome: Result<Result<medulla_protocol_types::protocol::QueryResult, String>, Response>,
+    outcome: Result<Result<medulla_protocol_types_result_contract::support_01::QueryResult, String>, Response>,
 ) -> Response {
     match outcome {
         Ok(Ok(result)) => dynamic_response::<query_results::CypherQuery, _>(req_id, &result),
         Ok(Err(msg)) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INVALID_ARGUMENT",
                 "Cypher error: ",
                 &msg,
@@ -174,7 +174,7 @@ async fn view_read(ctx: &QueryHandlerCtx<'_>, query: String, name: String) -> Re
         Ok(Err(message)) => {
             return Response::err(
                 req_id,
-                medulla_protocol_types::error_registry::classify_refusal(
+                medulla_protocol_types_result_contract::error_registry::classify_refusal(
                     "INVALID_ARGUMENT",
                     "Cypher view error: ",
                     &message,
@@ -205,7 +205,7 @@ async fn view_read(ctx: &QueryHandlerCtx<'_>, query: String, name: String) -> Re
 fn view_rows_result(
     plan: &medulla_catalog_source_types::virtual_graph_view::ViewPlan,
     answer: &medulla_h_sparql::rdf::ViewAnswer,
-) -> Result<medulla_protocol_types::protocol::QueryResult, String> {
+) -> Result<medulla_protocol_types_result_contract::support_01::QueryResult, String> {
     let index: Vec<Option<usize>> = plan
         .projection
         .iter()
@@ -229,7 +229,7 @@ fn view_rows_result(
             .collect();
         rows.push(rmp_serde::to_vec(&cells).map_err(|e| format!("encode row: {e}"))?);
     }
-    Ok(medulla_protocol_types::protocol::QueryResult {
+    Ok(medulla_protocol_types_result_contract::support_01::QueryResult {
         columns,
         rows,
         warnings: Vec::new(),
@@ -257,7 +257,7 @@ fn lexical_cell(text: &str) -> serde_json::Value {
 fn view_explain_result(
     plan: &medulla_catalog_source_types::virtual_graph_view::ViewPlan,
     pushed: &[(String, String)],
-) -> Result<medulla_protocol_types::protocol::QueryResult, String> {
+) -> Result<medulla_protocol_types_result_contract::support_01::QueryResult, String> {
     use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
     use medulla_federation::federation_opt::{render_trace, FetchStrategy, FragmentTrace};
     let columns = vec![
@@ -286,7 +286,7 @@ fn view_explain_result(
         ];
         rows.push(rmp_serde::to_vec(&cells).map_err(|e| format!("encode row: {e}"))?);
     }
-    Ok(medulla_protocol_types::protocol::QueryResult {
+    Ok(medulla_protocol_types_result_contract::support_01::QueryResult {
         columns,
         rows,
         warnings: Vec::new(),
@@ -431,7 +431,7 @@ async fn handle_cypher_read(ctx: &QueryHandlerCtx<'_>, query: String) -> Respons
         },
         Ok(Err(msg)) => Response::err(
             req_id,
-            medulla_protocol_types::error_registry::classify_refusal(
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INVALID_ARGUMENT",
                 "Cypher error: ",
                 &msg,

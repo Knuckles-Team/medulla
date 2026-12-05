@@ -15,7 +15,8 @@ use crate::test_support;
 use medulla_finance_types::finance_receipt::{
     FinanceReceiptEvent, FinanceReceiptPage, FinanceReceiptState, FinanceReceiptView,
 };
-use medulla_protocol_types::protocol::{GraphType, Method, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use sha2::{Digest, Sha256};
 
 const SECRET: &str = "medulla-fin-r011-4-served-receipt-secret";

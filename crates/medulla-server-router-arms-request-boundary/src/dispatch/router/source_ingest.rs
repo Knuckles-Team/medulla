@@ -3,8 +3,8 @@ use super::*;
 #[cfg(feature = "jobs")]
 use medulla_ingestion_types::ingest_drain::DrainState;
 #[cfg(feature = "jobs")]
-use medulla_protocol_types::result_contract::coordination as coordination_results;
-use medulla_protocol_types::result_contract::ingestion as ingestion_results;
+use medulla_protocol_types_result_contract::result_contract::coordination as coordination_results;
+use medulla_protocol_types_result_contract::result_contract::ingestion as ingestion_results;
 
 /// Source ingestion: parse a file or a batch of files, index a repository,
 /// observe a screen. All are stateless parses that never touch `state`.

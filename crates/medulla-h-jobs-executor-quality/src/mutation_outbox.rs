@@ -25,7 +25,7 @@ use medulla_mutation_types::{
     mutation_outbox::OutboxTarget,
 };
 
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 
@@ -79,8 +79,8 @@ enum Answer {
 #[cfg(feature = "redb")]
 impl Answer {
     fn into_response(self, req_id: u64) -> Response {
-        use medulla_protocol_types::protocol::ResultPayload;
-        use medulla_protocol_types::result_contract::transactions as results;
+        use medulla_protocol_types_result_contract::support_04::ResultPayload;
+        use medulla_protocol_types_result_contract::result_contract::transactions as results;
 
         match self {
             Answer::View(OutboxViewAnswer::Status(view)) => Response::ok(

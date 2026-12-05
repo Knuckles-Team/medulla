@@ -12,10 +12,9 @@ use medulla_catalog_types::{
     fleet_catalog::FleetCatalogPage, fleet_catalog::FleetCatalogRow, fleet_catalog::SkillType,
     fleet_catalog::FLEET_CATALOG_SCHEMA_VERSION, fleet_catalog::MAX_FLEET_SNAPSHOT_ROWS,
 };
-use medulla_protocol_types::{
-    result_contract::cluster::FleetCatalogList, result_contract::cluster::FleetCatalogLookupRows,
-    result_contract::cluster::ServerDesiredState,
-};
+use medulla_protocol_types_result_contract::result_contract::cluster::FleetCatalogList;
+use medulla_protocol_types_result_contract::result_contract::cluster::FleetCatalogLookupRows;
+use medulla_protocol_types_result_contract::result_contract::cluster::ServerDesiredState;
 use medulla_types_contract::contract::{BoundedVec, Digest256};
 
 use super::super::registry::{live_desired_states, REGISTRY_GRAPH};

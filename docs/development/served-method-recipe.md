@@ -42,7 +42,7 @@ only through `medulla-compute`:
    `#[derive(Serialize, Deserialize, Debug, Clone)]` and
    `#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]`. Mirror the
    kernel struct; the kernel crate stays free of `schemars`. Render closed enums as `String`.
-3. Result contract: add one line to `crates/medulla-protocol-types/src/result_contract/compute.rs`:
+3. Result contract: add one line to `crates/medulla-protocol-types-result-contract/src/result_contract/compute.rs`:
    - scalar: `FinanceX(FinanceX) => Float<f64>;`, answered with
      `ResultPayload::scalar::<results::FinanceX>(v)`.
    - struct or list: `FinanceX(FinanceX) => Raw<finance::Body>;`, answered with

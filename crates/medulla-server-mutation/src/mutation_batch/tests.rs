@@ -5,7 +5,7 @@ use medulla_mutation_types::mutation_scope::MutationSurface;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::ResultPayload;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
 use super::commit::changed_work_item_ids;
@@ -296,9 +296,9 @@ fn transaction_compiler_preserves_order_and_fences() {
 #[test]
 fn change_envelope_projection_failure_never_partially_publishes() {
     use medulla_protocol_types::change_envelope::ChangeEnvelope;
-    use medulla_protocol_types::change_envelope::ContentVersion;
+    use medulla_protocol_types_result_contract::change_envelope::ContentVersion;
     use medulla_protocol_types::change_envelope::ContentVersionPosition;
-    use medulla_protocol_types::change_envelope::PrivacyAttestation;
+    use medulla_protocol_types_result_contract::change_envelope::PrivacyAttestation;
     use medulla_protocol_types::change_envelope::CHANGE_ENVELOPE_VERSION;
 
     let core = Arc::new(GraphCore::new());
@@ -389,10 +389,8 @@ fn change_envelope_projection_failure_never_partially_publishes() {
 #[test]
 fn change_envelope_projects_declare_embedding_space() {
     use medulla_index_types::embedding::EmbeddingSpaceRef;
-    use medulla_protocol_types::change_envelope::{
-        ChangeEnvelope, ContentVersion, ContentVersionPosition, MaterialClass, PrivacyAttestation,
-        CHANGE_ENVELOPE_VERSION,
-    };
+    use medulla_protocol_types::change_envelope::{ChangeEnvelope, ContentVersionPosition, MaterialClass, CHANGE_ENVELOPE_VERSION};
+use medulla_protocol_types_result_contract::change_envelope::{ContentVersion, PrivacyAttestation};
 
     let core = Arc::new(GraphCore::new());
     let source_version = core.version();
@@ -764,7 +762,7 @@ fn classifier_source_map_agrees_with_domain_for() {
     check(
         Method::CreateGraph {
             graph_name: "g".into(),
-            graph_type: medulla_protocol_types::protocol::GraphType::Global,
+            graph_type: medulla_protocol_types_result_contract::support_04::GraphType::Global,
         },
         DurabilityDomain::Lifecycle,
         "CreateGraph",

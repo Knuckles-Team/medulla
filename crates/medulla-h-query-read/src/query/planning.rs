@@ -1512,7 +1512,7 @@ mod tenant_scope_served_tests {
         tenant: &str,
     ) -> Result<
         Result<Vec<(String, Option<f32>)>, String>,
-        medulla_protocol_types::protocol::Response,
+        medulla_protocol_types_result_contract::support_04::Response,
     > {
         run_unified_off_lock_with(
             &state(),

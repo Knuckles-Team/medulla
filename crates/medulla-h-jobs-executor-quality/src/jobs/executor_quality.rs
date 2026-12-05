@@ -34,7 +34,7 @@ use medulla_core::quality::{
     compile_rule, evaluate_rule, track_failure, CompiledRule, Evaluation, IncidentSink,
     Measurement, QualityAnomaly,
 };
-use medulla_protocol_types::change_envelope::{ChangeCursor, CursorPosition};
+use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, CursorPosition};
 use medulla_stream::telemetry::incident_authority::IncidentAuthority;
 use medulla_stream::telemetry::incident_nodes::{
     incident_operations, incident_record, INCIDENT_TYPE,

@@ -531,7 +531,7 @@ async fn spec_proposal_start_before_approval_refuses() {
         authority: &CarrierAuthority,
         id: u64,
         op: StatechartOp,
-    ) -> medulla_protocol_types::protocol::Response {
+    ) -> medulla_protocol_types_result_contract::support_04::Response {
         medulla_h_jobs::statechart::handle(&h.state, id, authority, op).await
     }
     let def = medulla_store::loop_statechart::spec_proposal_statechart_def();

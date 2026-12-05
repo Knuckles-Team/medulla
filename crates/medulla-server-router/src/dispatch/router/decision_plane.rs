@@ -189,8 +189,8 @@ async fn queue_outbound(
     response: Response,
 ) -> Response {
     use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
-    use medulla_protocol_types::protocol::ResultPayload;
-    use medulla_protocol_types::result_contract::graph::SourceSync;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_protocol_types_result_contract::result_contract::graph::SourceSync;
     use medulla_source_types::source_sync::SyncReport;
     use {
         medulla_decision_program_types::decision::statistical::writeback::ProposalInput,
@@ -1138,7 +1138,7 @@ async fn triage_defect(
     request: medulla_decision_statistical_types::decision::defect_triage::TriageDefectRequest,
 ) -> Response {
     use medulla_decision_statistical_types::decision::defect_triage::TriageDefectReceipt;
-    use medulla_protocol_types::result_contract::ingestion::TriageDefect as TriageDefectResult;
+    use medulla_protocol_types_result_contract::result_contract::ingestion::TriageDefect as TriageDefectResult;
     let graph = request.graph.clone();
     let result = async {
         let outcome = medulla_h_decide::decide::triage::handle_triage_defect(

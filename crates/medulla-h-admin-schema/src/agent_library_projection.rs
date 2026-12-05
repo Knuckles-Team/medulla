@@ -176,11 +176,8 @@ pub fn draft_for_step(
     step: &ProjectionStep,
 ) -> Result<Option<medulla_protocol_types::change_envelope::ChangeEnvelopeDraft>, String> {
     use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
-    use medulla_protocol_types::change_envelope::{
-        ChangeCursor, ChangeEnvelopeDraft, ChangeMutationDraft, ContentVersion,
-        ContentVersionPosition, CursorPosition, MaterialClass, MaterialOperation, PolicyRecord,
-        PrivacyAttestation, CHANGE_ENVELOPE_VERSION,
-    };
+    use medulla_protocol_types::change_envelope::{ChangeEnvelopeDraft, ChangeMutationDraft, ContentVersionPosition, MaterialClass, CHANGE_ENVELOPE_VERSION};
+use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, ContentVersion, CursorPosition, MaterialOperation, PolicyRecord, PrivacyAttestation};
     use medulla_protocol_types::mutation_batch::MutationOperation;
     use medulla_protocol_types::protocol::Method;
     use sha2::{Digest, Sha256};
@@ -289,8 +286,9 @@ pub mod worker {
     use medulla_persistence_records::agent_library::{
         AgentLibraryStore, AGENT_LIBRARY_OUTBOX_TOPIC,
     };
-    use medulla_protocol_types::change_envelope::{ChangeCursor, CursorPosition};
-    use medulla_protocol_types::protocol::{Method, Request, ResultPayload};
+    use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, CursorPosition};
+    use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_server_api::state::ServerState;
     use medulla_transaction::OutboxWrite;
@@ -767,7 +765,7 @@ mod tests {
     use medulla_agent_types::agent_library::{
         AgentLibraryEntry, AgentLibraryLifecycle, AgentLibraryMutationKind,
     };
-    use medulla_protocol_types::change_envelope::CursorPosition;
+    use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
     use medulla_protocol_types::protocol::Method;
 
     fn pin(component_id: &str, kind: AgentComponentKind) -> ComponentDependency {

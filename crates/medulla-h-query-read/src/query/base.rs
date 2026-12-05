@@ -4,7 +4,7 @@ use super::*;
 /// and report free text as `INVALID_ARGUMENT` under the `SQL error: ` prefix.
 #[cfg(feature = "query")]
 pub fn sql_refusal(error: impl std::fmt::Display) -> String {
-    medulla_protocol_types::error_registry::classify_refusal(
+    medulla_protocol_types_result_contract::error_registry::classify_refusal(
         "INVALID_ARGUMENT",
         "SQL error: ",
         &error.to_string(),
@@ -35,7 +35,7 @@ pub fn validate_cypher_mode(method: &Method) -> Result<(), String> {
             medulla_protocol_types::protocol::CypherMode::Write
         }
         Err(message) => {
-            return Err(medulla_protocol_types::error_registry::classify_refusal(
+            return Err(medulla_protocol_types_result_contract::error_registry::classify_refusal(
                 "INVALID_ARGUMENT",
                 "Cypher error: ",
                 &message,

@@ -632,7 +632,7 @@ async fn commit_write(
 /// `FinanceOrderProposal.Stage`.
 #[cfg(feature = "finance")]
 async fn stage(ctx: &MutationCtx<'_>, method: &Method) -> Response {
-    use medulla_protocol_types::result_contract::graph::FinanceOrderStage;
+    use medulla_protocol_types_result_contract::result_contract::graph::FinanceOrderStage;
     match admit_stage(ctx.core, ctx.tenant_scope, method) {
         Err(error) => Response::err(ctx.req_id, error),
         Ok(Staged::Retry(result)) => {
@@ -658,7 +658,7 @@ async fn promote(
     tenant_id: &str,
     method: &Method,
 ) -> Response {
-    use medulla_protocol_types::result_contract::graph::FinanceOrderPromote;
+    use medulla_protocol_types_result_contract::result_contract::graph::FinanceOrderPromote;
     // Pre-read the bound decision, then run the pure admit. A snapshot that does not
     // re-stage is left to `admit_promote`, which refuses it with its own reason.
     let decision = match method {
@@ -791,7 +791,7 @@ pub async fn handle_receipt_get(
         Ok(result) => Response::ok(
             ctx.req_id,
             ResultPayload::of_ref::<
-                medulla_protocol_types::result_contract::graph::FinanceOrderReceiptGet,
+                medulla_protocol_types_result_contract::result_contract::graph::FinanceOrderReceiptGet,
             >(&result),
         ),
         Err((code, detail)) => Response::err(ctx.req_id, format!("{code}: {detail}")),

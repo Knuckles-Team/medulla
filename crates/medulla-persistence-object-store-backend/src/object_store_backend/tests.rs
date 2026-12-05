@@ -20,7 +20,7 @@ use sha2::{Digest as _, Sha256};
 
 // spec: MEDULLA-OBJECT-STORAGE-BACKEND-R003[.1]
 use crate::object_store_backend::ObjectStoreBackend;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_storage::object::commit::{CommitRefusal, GraphBootstrap};
 use medulla_storage::object::fetch::{ObjectHead, SegmentHeader, VersionManifest};
 use medulla_storage::{DurabilityClass, StorageBackendSpec};
@@ -718,9 +718,7 @@ fn node_batch(index: u64) -> medulla_protocol_types::mutation_batch::MutationBat
         DurabilityDomain, IncarnationId, LogicalName, MutationOutboxIntent, MutationScopeIdentity,
         MutationSurface, ScopeTenantId, MUTATION_BATCH_VERSION,
     };
-    use medulla_protocol_types::mutation_batch::{
-        MutationBatch, MutationOperation, VersionExpectation, MUTATION_ACTOR_HEADER,
-    };
+    use medulla_protocol_types::mutation_batch::{MutationBatch, MutationOperation, VersionExpectation, MUTATION_ACTOR_HEADER};
     use medulla_protocol_types::protocol::Method;
 
     let identity = MutationScopeIdentity::graph(

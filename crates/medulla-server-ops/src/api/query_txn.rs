@@ -121,7 +121,7 @@ pub trait QueryApi: Send + Sync {
         #[cfg(all(feature = "query", feature = "tsdb"))] tsdb_store: Option<
             &Arc<medulla_tsdb::store::SeriesStore>,
         >,
-    ) -> Option<medulla_protocol_types::protocol::Response> {
+    ) -> Option<medulla_protocol_types_result_contract::support_04::Response> {
         None
     }
 }
@@ -137,7 +137,7 @@ pub trait TxnApi: Send + Sync {
         caller: &str,
         verified_context: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
         method: medulla_protocol_types::protocol::Method,
-    ) -> Result<medulla_protocol_types::protocol::Response, medulla_protocol_types::protocol::Method>;
+    ) -> Result<medulla_protocol_types_result_contract::support_04::Response, medulla_protocol_types::protocol::Method>;
 
     /// Route one `Ts*` method through the time-series handler.
     #[cfg(feature = "tsdb")]
@@ -152,7 +152,7 @@ pub trait TxnApi: Send + Sync {
         placement_epoch: u64,
         fencing_token: Option<u64>,
         method: medulla_protocol_types::protocol::Method,
-    ) -> Result<medulla_protocol_types::protocol::Response, medulla_protocol_types::protocol::Method>
+    ) -> Result<medulla_protocol_types_result_contract::support_04::Response, medulla_protocol_types::protocol::Method>
     {
         Err(method)
     }
@@ -198,8 +198,8 @@ pub trait TxnApi: Send + Sync {
     fn finish_graphql_lifecycle(
         &self,
         token: txn_support::LifecycleToken,
-        result: medulla_protocol_types::protocol::ResultPayload,
-    ) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
+        result: medulla_protocol_types_result_contract::support_04::ResultPayload,
+    ) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
         Err("this seam method is not built into the installed implementation".to_string())
     }
 

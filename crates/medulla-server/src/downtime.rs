@@ -580,7 +580,7 @@ async fn record_selection(
             COMMONS,
             &batch_id,
             methods,
-            &medulla_protocol_types::protocol::ResultPayload::Bool(true),
+            &medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true),
         ),
     )
     .await;

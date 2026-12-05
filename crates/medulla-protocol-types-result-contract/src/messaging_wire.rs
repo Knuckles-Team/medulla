@@ -7,7 +7,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::protocol::ChannelType;
+// MEDULLA-CONTRACT-R076.3 row 8: the support types moved into this crate.
+use crate::support_04::ChannelType;
 
 /// A publisher-confirm token (CONCEPT:MEDULLA-KG.compute.publisher-confirms-consumer-qos): a
 /// broker-wide monotonic `delivery_tag` identifying the publish, plus whether the broker

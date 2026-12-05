@@ -18,9 +18,7 @@ use crate::tables::{
 };
 use crate::StorageKernel;
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
-use medulla_protocol_types::{
-    mutation_batch::MutationBatchRecord, mutation_batch::MutationBatchStatus,
-};
+use medulla_protocol_types::{mutation_batch::MutationBatchRecord, mutation_batch::MutationBatchStatus};
 use redb::{ReadOnlyDatabase, ReadTransaction, ReadableDatabase, ReadableTable, TableHandle};
 use std::path::Path;
 use std::sync::Arc;
@@ -782,10 +780,7 @@ mod replacement_parent_tests {
         mutation_scope::MutationScopeIdentity, mutation_scope::ScopeTenantId,
     };
     use medulla_protocol_types::mutation_batch::MutationBatch;
-    use medulla_protocol_types::{
-        mutation_batch::RepositoryEnrichmentTopUp,
-        mutation_batch::REPOSITORY_ENRICHMENT_PENDING_TOPIC,
-    };
+    use medulla_protocol_types::{mutation_batch::RepositoryEnrichmentTopUp, mutation_batch::REPOSITORY_ENRICHMENT_PENDING_TOPIC};
 
     #[test]
     fn replacement_outbox_is_bound_to_its_zero_operation_committed_parent() {

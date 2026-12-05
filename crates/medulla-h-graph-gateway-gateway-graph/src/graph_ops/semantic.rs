@@ -390,7 +390,7 @@ fn discover_pass(
     );
     let response = Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types::result_contract::ingestion::Discover>(
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::Discover>(
             medulla_query_types::wire::DiscoverResult {
                 hits: results,
                 verdict,
@@ -604,7 +604,7 @@ async fn handle_semantic_search(
         Ok(weighted_results) => Response::ok(
             req_id,
             ResultPayload::of_ref::<
-                medulla_protocol_types::result_contract::ingestion::SemanticSearch,
+                medulla_protocol_types_result_contract::result_contract::ingestion::SemanticSearch,
             >(&weighted_results),
         ),
         Err(resp) => resp,
@@ -843,7 +843,7 @@ pub async fn try_handle_semantic_compute(
                 Response::ok(
                     req_id,
                     ResultPayload::of::<
-                        medulla_protocol_types::result_contract::compute::BatchL2Normalize,
+                        medulla_protocol_types_result_contract::result_contract::compute::BatchL2Normalize,
                     >(out),
                 )
             }

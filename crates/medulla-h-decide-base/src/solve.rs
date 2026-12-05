@@ -7,7 +7,7 @@
 //! no float, so it takes neither the server state nor the verified context.
 
 use medulla_decision_policy_types::solve::SolveRequest;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 
 #[cfg(feature = "solve")]
 fn refuse(
@@ -23,7 +23,7 @@ fn refuse(
 pub async fn handle_solve(req_id: u64, request: SolveRequest) -> Response {
     use medulla_decision_policy::solve::{solve, verify, Model};
     use medulla_decision_policy_types::solve::certificate::SolverConfig;
-    use medulla_protocol_types::protocol::ResultPayload;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use {
         medulla_decision_policy_types::solve::SolveErrorCode,
         medulla_decision_policy_types::solve::SolveResult,
@@ -53,7 +53,7 @@ pub async fn handle_solve(req_id: u64, request: SolveRequest) -> Response {
             };
             Response::ok(
                 req_id,
-                ResultPayload::of_ref::<medulla_protocol_types::result_contract::compute::Solve>(
+                ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::compute::Solve>(
                     &result,
                 ),
             )
@@ -116,7 +116,7 @@ mod tests {
         )
         .await;
         assert!(response.error.is_none(), "{:?}", response.error);
-        let Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) = response.result
+        let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) = response.result
         else {
             panic!("Solve answers a raw typed result");
         };

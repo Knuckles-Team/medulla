@@ -5,10 +5,10 @@ use tokio::sync::oneshot;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_mutation_types::mutation_scope::MutationProjectionCursor;
 use medulla_protocol_types::change_envelope::ChangeEnvelope;
-use medulla_protocol_types::change_envelope::ChangeEnvelopeCommit;
+use medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::mutation_batch::MutationBatchCommit;
-use medulla_protocol_types::protocol::GraphType;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
 #[cfg(any(feature = "compute-dist", feature = "matview"))]
 use medulla_store::redb_store::MatViewScanResult;
@@ -227,7 +227,7 @@ pub enum Cmd {
     AuditVerify {
         graph: String,
         reply: std::sync::mpsc::SyncSender<
-            Result<medulla_protocol_types::protocol::AuditReport, String>,
+            Result<medulla_protocol_types_result_contract::result_contract::security::AuditReport, String>,
         >,
     },
     #[cfg(feature = "security")]
@@ -235,13 +235,13 @@ pub enum Cmd {
         graph: String,
         event: medulla_store::redb_store::OperationAuditEvent,
         reply: std::sync::mpsc::SyncSender<
-            Result<medulla_protocol_types::protocol::AuditAppendReceipt, String>,
+            Result<medulla_protocol_types_result_contract::result_contract::security::AuditAppendReceipt, String>,
         >,
     },
     /// Append one observer event to the log scope of its tenant (MEDULLA-IDENTITY-R023.16).
     ObserverAppend {
         tenant: String,
-        draft: medulla_protocol_types::protocol::ObserverDraft,
+        draft: medulla_protocol_types_result_contract::result_contract::observer::ObserverDraft,
         at_ms: u64,
         retention: usize,
         reply: std::sync::mpsc::SyncSender<Result<u64, String>>,
@@ -291,7 +291,7 @@ pub enum Cmd {
         node_id: String,
         anchor_seq: Option<u64>,
         reply: std::sync::mpsc::SyncSender<
-            Result<medulla_protocol_types::protocol::MerkleInclusionReport, String>,
+            Result<medulla_protocol_types_result_contract::result_contract::security::MerkleInclusionReport, String>,
         >,
     },
     /// **Cross-modal ACID commit (CONCEPT:MEDULLA-KG.txn.reader-never-sees-node).** Land a graph, vector, blob-ref,

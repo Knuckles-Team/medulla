@@ -244,10 +244,10 @@ pub(crate) mod tests {
 
     #[test]
     fn carriers_refuse_internal_and_native_kernel_methods_and_pass_graph_writes() {
-        assert!(crate::error_registry::declared_error_code(
+        assert!(medulla_protocol_types_result_contract::error_registry::declared_error_code(
             ENGINE_INTERNAL_CODE
         ));
-        assert!(crate::error_registry::declared_error_code(
+        assert!(medulla_protocol_types_result_contract::error_registry::declared_error_code(
             CARRIER_REFUSAL_CODE
         ));
         assert!(!policy_store().is_wire_callable());

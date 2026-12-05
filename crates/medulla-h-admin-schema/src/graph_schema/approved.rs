@@ -33,7 +33,7 @@ use medulla_mutation_types_harness_metrics::governed_change::{
 use serde::{Deserialize, Serialize};
 
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_mutation::mutation::MutationCtx;
 use medulla_server_mutation::mutation::MutationPlan;
 
@@ -292,7 +292,7 @@ fn validate(
     core: &medulla_graph_core::graph::GraphCore,
     graph_name: &str,
     op: &GraphSchemaOp,
-) -> Result<medulla_protocol_types::protocol::ResultPayload, String> {
+) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
     op.validate()?;
     let mut sources = (*core.schema_sources()).clone();
     super::check_expected_digest(&sources, op.expected_composed_digest())?;
@@ -301,8 +301,8 @@ fn validate(
     let report = shadow_ingest(core, op)?;
     store_report(core, &report)?;
     let current = core.schema_sources().composed_digest().to_hex();
-    medulla_protocol_types::protocol::ResultPayload::of::<
-        medulla_protocol_types::result_contract::reasoning::GraphSchema,
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema,
     >(medulla_catalog_types::graph_schema::GraphSchemaCommitted {
         schema_version: medulla_catalog_types::graph_schema::GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
         graph: graph_name.to_string(),

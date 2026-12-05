@@ -13,7 +13,8 @@ use medulla_catalog_types::connector_pack::{
 };
 use medulla_index_types::semantic_index::SEMANTIC_SOURCE_DIRTY_TOPIC;
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
-use medulla_protocol_types::protocol::{GraphType, Method, Request, Response, ResultPayload};
+use medulla_protocol_types::protocol::{Method, Request};
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_query_types::wire::UqlResult;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;

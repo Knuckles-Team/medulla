@@ -72,7 +72,8 @@ use parking_lot::{Mutex, RwLock};
 
 use medulla_core::registry::GraphRegistry;
 use medulla_graph_core::graph::{GraphCore, GraphView};
-use medulla_protocol_types::protocol::{GraphType, Method};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::GraphType;
 
 #[cfg(feature = "redb")]
 mod replay;
@@ -637,7 +638,7 @@ impl EmbeddedEngine {
         &self,
         graph: &str,
         sql: &str,
-    ) -> Result<medulla_protocol_types::protocol::QueryResult, String> {
+    ) -> Result<medulla_protocol_types_result_contract::support_01::QueryResult, String> {
         let snap = self.core(graph, false)?.analysis_snapshot();
         medulla_sql::sql::exec_sql(&snap, sql, &medulla_sql::sql::CancellationToken::new())
     }
@@ -650,7 +651,7 @@ impl EmbeddedEngine {
         &self,
         graph: &str,
         cypher: &str,
-    ) -> Result<medulla_protocol_types::protocol::QueryResult, String> {
+    ) -> Result<medulla_protocol_types_result_contract::support_01::QueryResult, String> {
         let snap = self.core(graph, false)?.analysis_snapshot();
         medulla_cypher::cypher::exec_cypher(&snap, cypher)
     }

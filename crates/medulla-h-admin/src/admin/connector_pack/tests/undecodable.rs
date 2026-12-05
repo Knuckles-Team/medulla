@@ -37,7 +37,7 @@ async fn plant(served: &Served, key: &str, nonce: u8, member_uri: Option<&str>) 
         .unwrap();
 }
 
-async fn status(served: &Served, key: &str) -> medulla_protocol_types::protocol::Response {
+async fn status(served: &Served, key: &str) -> medulla_protocol_types_result_contract::support_04::Response {
     served
         .pack(
             key,

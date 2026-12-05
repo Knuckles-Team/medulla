@@ -13,7 +13,7 @@ use tokio::sync::RwLock;
 
 use medulla_agent_types::agent_component::{SkillSourceEditRequest, SkillSourcePatch};
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_protocol_types::protocol::Response;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 

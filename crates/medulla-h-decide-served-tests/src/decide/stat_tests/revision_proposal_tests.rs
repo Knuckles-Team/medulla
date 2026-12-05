@@ -180,7 +180,7 @@ async fn rows_carry_runs_traces_progress_and_metric_keys() {
             .registry
             .create_graph(
                 EVIDENCE_GRAPH,
-                medulla_protocol_types::protocol::GraphType::Team,
+                medulla_protocol_types_result_contract::support_04::GraphType::Team,
                 None,
             )
             .unwrap();

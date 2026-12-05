@@ -3257,7 +3257,7 @@ mod tests {
         let mut undeclared = std::collections::BTreeSet::new();
         for descriptor in crate::method_descriptors() {
             for code in super::method_error_set(&descriptor) {
-                if !medulla_protocol_types::error_registry::declared_error_code(code) {
+                if !medulla_protocol_types_result_contract::error_registry::declared_error_code(code) {
                     undeclared.insert(code);
                 }
             }

@@ -191,7 +191,7 @@ async fn seed(state: &test_support::SharedState) {
 async fn dispatch_req(
     state: &test_support::SharedState,
     request: Request,
-) -> medulla_protocol_types::protocol::Response {
+) -> medulla_protocol_types_result_contract::support_04::Response {
     medulla_server_router::dispatch::request_boundary::dispatch(state, request).await
 }
 
@@ -260,7 +260,7 @@ async fn uql_header_as(
     use medulla_query_types::wire::UqlResult;
     let response = Box::pin(dispatch_req(state, request)).await;
     assert!(response.error.is_none(), "UQL failed: {:?}", response.error);
-    let Some(medulla_protocol_types::protocol::ResultPayload::Raw(bytes)) =
+    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) =
         response.result.as_ref()
     else {
         panic!("expected Raw result, got {:?}", response.result);

@@ -150,7 +150,7 @@ pub(super) fn serve_read_span(
     match read_span(core, blobs, request) {
         Ok(result) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types::result_contract::graph::ReadSpan>(result),
+            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::ReadSpan>(result),
         ),
         Err(refusal) => Response::err(req_id, refusal.text(request)),
     }

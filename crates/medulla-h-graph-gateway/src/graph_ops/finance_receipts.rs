@@ -167,7 +167,7 @@ pub async fn transition(ctx: &MutationCtx<'_>, method: &Method) -> Option<Respon
             let (blob, view) = admit_transition(core, &scope, &owned)?;
             core.add_node(view.receipt_id.clone(), blob);
             ResultPayload::of::<
-                medulla_protocol_types::result_contract::graph::FinanceReceiptTransition,
+                medulla_protocol_types_result_contract::result_contract::graph::FinanceReceiptTransition,
             >(view)
         })
         .await,
@@ -249,7 +249,7 @@ pub async fn handle_receipt_list(
     receipts.truncate(limit as usize);
     let page = FinanceReceiptPage { receipts };
     ControlFlow::Break(
-        match ResultPayload::of::<medulla_protocol_types::result_contract::graph::FinanceReceiptList>(
+        match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::FinanceReceiptList>(
             page,
         ) {
             Ok(payload) => Response::ok(ctx.req_id, payload),

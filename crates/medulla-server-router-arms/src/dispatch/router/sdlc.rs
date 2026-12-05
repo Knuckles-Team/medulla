@@ -10,17 +10,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::result_contract::ingestion::{
-    ConfigLayers as ConfigLayersResult, FileDefect as FileDefectResult,
-    GetDefect as GetDefectResult, GoalPut as GoalPutResult,
-    LandingPolicyPut as LandingPolicyPutResult, LifecycleTrace as LifecycleTraceResult,
-    ProjectModeGet as ProjectModeGetResult, ProjectModeSet as ProjectModeSetResult,
-    ProposalDecide as ProposalDecideResult, ProposalList as ProposalListResult,
-    ProposalPut as ProposalPutResult, PutObservation as PutObservationResult,
-    RecordDeployment as RecordDeploymentResult, RecordGateVerdict as RecordGateVerdictResult,
-    RecordRelease as RecordReleaseResult, SpecQuestion as SpecQuestionResult,
-    SpecStatus as SpecStatusResult, TransitionDefect as TransitionDefectResult,
-};
+use medulla_protocol_types_result_contract::result_contract::ingestion::{ConfigLayers as ConfigLayersResult, FileDefect as FileDefectResult, GetDefect as GetDefectResult, GoalPut as GoalPutResult, LandingPolicyPut as LandingPolicyPutResult, LifecycleTrace as LifecycleTraceResult, ProjectModeGet as ProjectModeGetResult, ProjectModeSet as ProjectModeSetResult, ProposalDecide as ProposalDecideResult, ProposalList as ProposalListResult, ProposalPut as ProposalPutResult, PutObservation as PutObservationResult, RecordDeployment as RecordDeploymentResult, RecordGateVerdict as RecordGateVerdictResult, RecordRelease as RecordReleaseResult, SpecQuestion as SpecQuestionResult, SpecStatus as SpecStatusResult, TransitionDefect as TransitionDefectResult};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;

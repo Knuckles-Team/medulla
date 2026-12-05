@@ -9,7 +9,8 @@ use crate::common;
 use crate::test_support;
 
 use medulla_mutation_types::retention_cleanup::RetentionCleanupRunRequest;
-use medulla_protocol_types::protocol::{Method, Response};
+use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::support_04::Response;
 
 const SECRET: &str = "r700-4-retention-cleanup-scope-secret";
 const GRAPH: &str = "__commons__";

@@ -22,6 +22,7 @@ medulla-storage = { path = "../medulla-storage" }
 medulla-store = { path = "../medulla-store", features = ["redb"] }
 medulla-store-apply = { path = "../medulla-store-apply", features = ["test-support"] }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-protocol-types-result-contract = { path = "../medulla-protocol-types-result-contract" }
 
 [dev-dependencies]
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
