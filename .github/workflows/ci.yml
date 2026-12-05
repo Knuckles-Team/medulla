@@ -2064,12 +2064,25 @@ jobs:
         run: |
           set -euo pipefail
           if command -v pg_dump >/dev/null 2>&1 && command -v pg_restore >/dev/null 2>&1; then exit 0; fi
-          # The runners grant no root: fetch the pinned client packages and unpack them into
-          # the job's temp directory, then put thin launchers on PATH.
+          # The warm runners grant no root and start with empty apt package lists, so
+          # apt-get download cannot resolve the client packages there. Fetch the pinned
+          # debs straight from the Ubuntu noble archive, verify their checksums, unpack
+          # them into the job's temp directory, and put thin launchers on PATH that carry
+          # the unpacked libpq.
           version=16
+          pkg_version=16.15-0ubuntu0.24.04.1
+          archive="http://archive.ubuntu.com/ubuntu/pool/main/p/postgresql-16"
+          client="postgresql-client-16_${pkg_version}_amd64.deb"
+          libpq="libpq5_${pkg_version}_amd64.deb"
           root="${RUNNER_TEMP}/pgclient"
           mkdir -p "${root}/debs" "${root}/bin"
-          (cd "${root}/debs" && apt-get download "postgresql-client-${version}" libpq5)
+          curl -fsSL --retry 3 -o "${root}/debs/${client}" "${archive}/${client}"
+          curl -fsSL --retry 3 -o "${root}/debs/${libpq}" "${archive}/${libpq}"
+          {
+            echo "4796f72e1a7270ad8c17b1ecb025cd453f692b42c10aaf89f6b476da61761eac  ${client}"
+            echo "3f96dd36bcd7841172c1ead4965da20a193bb9ccf9a93a3f5a3ac7f56369dbb1  ${libpq}"
+          } > "${root}/debs/SHA256SUMS"
+          (cd "${root}/debs" && sha256sum -c SHA256SUMS)
           for deb in "${root}"/debs/*.deb; do dpkg -x "${deb}" "${root}/root"; done
           real="${root}/root/usr/lib/postgresql/${version}/bin"
           for tool in pg_dump pg_restore; do
@@ -2078,6 +2091,10 @@ jobs:
             chmod +x "${root}/bin/${tool}"
           done
           echo "${root}/bin" >> "${GITHUB_PATH}"
+          # Self-check: a runner image missing one of the tools' shared libraries must
+          # fail here with the exact loader error, not later inside a database test.
+          "${root}/bin/pg_dump" --version
+          "${root}/bin/pg_restore" --version
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         if: runner.environment != 'self-hosted'
         with:
