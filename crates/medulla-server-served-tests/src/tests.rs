@@ -3457,7 +3457,7 @@ async fn test_discover_verdict_ratio_counts_only_the_callers_graph() {
                 request(
                     id,
                     graph,
-                    Some(graph),
+                    None,
                     Method::Discover {
                         keywords: vec!["known".into()],
                         query_embedding: vec![1.0, 1.0, 2.0],

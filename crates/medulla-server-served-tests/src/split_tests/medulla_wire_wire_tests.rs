@@ -1510,7 +1510,10 @@ pub mod wired_catalog_tests {
             .await
             .expect("seed row");
         owner
-            .execute("CREATE MATERIALIZED VIEW parts_mv AS SELECT id, sku FROM parts")
+            // `ORDER BY` is outside the incremental forms (MEDULLA-INCREMENTAL-VIEWS-R009.2), so
+            // this is the recompute view whose rows stay stored until a refresh; an incremental
+            // view is maintained on each commit and is never stale.
+            .execute("CREATE MATERIALIZED VIEW parts_mv AS SELECT id, sku FROM parts ORDER BY id")
             .await
             .expect("create the matview");
         let fresh = read_rows(&owner, "SELECT id FROM parts_mv")
