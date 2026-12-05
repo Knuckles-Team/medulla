@@ -64,7 +64,10 @@ pub fn work_item_identity_mismatch(
     medulla_store::redb_store::property_string(pre_props, "node_type") != "WorkItem"
         || medulla_store::redb_store::property_string(pre_props, "kind")
             != work_item_kind_name(DevelopmentLaneWorkItemKind::Lifecycle)
-        || medulla_store::redb_store::property_string(pre_props, "tenant") != hold.tenant_ref
+        || medulla_store::redb_store::property_string(
+            pre_props,
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
+        ) != hold.tenant_ref
         || !medulla_work_types::work_item_machine::WorkItemStatus::holds_lease_text(
             medulla_store::redb_store::property_string(pre_props, "status"),
         )

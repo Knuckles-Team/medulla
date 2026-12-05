@@ -167,7 +167,11 @@ pub fn is_gap_row(row: &Map<String, Value>) -> bool {
 
 /// Whether a stored node row is a Gap of `tenant`.
 pub fn is_tenant_gap(row: &Map<String, Value>, tenant: &str) -> bool {
-    is_gap_row(row) && row.get("tenant").and_then(Value::as_str) == Some(tenant)
+    is_gap_row(row)
+        && row
+            .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+            .and_then(Value::as_str)
+            == Some(tenant)
 }
 
 #[cfg(test)]

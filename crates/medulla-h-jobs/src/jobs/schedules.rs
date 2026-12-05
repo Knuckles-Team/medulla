@@ -369,7 +369,10 @@ pub(super) async fn ticks(
                 continue;
             };
             let ours = fields.get("schedule").and_then(Value::as_str) == Some(name.as_str())
-                && fields.get("tenant").and_then(Value::as_str) == Some(tenant.as_str());
+                && fields
+                    .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+                    .and_then(Value::as_str)
+                    == Some(tenant.as_str());
             if let Some(tick) = ours.then(|| tick_view(&fields)).flatten() {
                 found.push(tick);
             }
@@ -446,7 +449,10 @@ pub(super) async fn calendar(
                 };
                 let ours = fields.get("schedule").and_then(Value::as_str)
                     == Some(record.name.as_str())
-                    && fields.get("tenant").and_then(Value::as_str) == Some(tenant.as_str());
+                    && fields
+                        .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+                        .and_then(Value::as_str)
+                        == Some(tenant.as_str());
                 let Some(tick) = ours.then(|| tick_view(&fields)).flatten() else {
                     continue;
                 };

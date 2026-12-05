@@ -53,7 +53,8 @@ pub fn apply_renew_work_item_lease_row(
         .map(Some);
     };
     let mut props = decode(&bytes)?;
-    let valid = property_string(&props, "tenant") == tenant
+    let valid = property_string(&props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+        == tenant
         && property_string(&props, "lease_owner") == worker_id
         && super::machine::holds_lease_row(&props)
         && property_u64(&props, "lease_epoch") == lease_epoch
@@ -256,7 +257,8 @@ pub fn cas_work_item_metadata_preconditions_ok(
 }
 
 fn is_tenant_work_item(props: &serde_json::Map<String, serde_json::Value>, tenant: &str) -> bool {
-    property_string(props, "node_type") == "WorkItem" && property_string(props, "tenant") == tenant
+    property_string(props, "node_type") == "WorkItem"
+        && property_string(props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY) == tenant
 }
 
 /// Apply the one settable field of a metadata CAS to `props`, after checking its

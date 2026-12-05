@@ -462,7 +462,8 @@ pub fn resource_validate_work_item(
     allow_superseded: bool,
 ) -> Result<ResourceWorkItemFence, ResourceReservationResultDecision> {
     if property_string(props, "node_type") != "WorkItem"
-        || property_string(props, "tenant") != request.tenant_ref
+        || property_string(props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+            != request.tenant_ref
     {
         return Err(ResourceReservationResultDecision::NotFound);
     }

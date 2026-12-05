@@ -741,7 +741,7 @@ fn supersede_chunk_claims(
         node_id: record_id.clone(),
         properties_msgpack: encode(&serde_json::json!({
             "type": CHUNK_FACTS_NODE_TYPE,
-            "tenant": tenant,
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant,
             "chunk_id": chunk.chunk_id,
             "document_id": chunk.document_id,
             "content_hash": chunk.content_hash,
@@ -847,7 +847,7 @@ pub fn admit_facts(
         let atom_id = atom_node_id(&atom.atom_id);
         let mut claim_properties = serde_json::json!({
             "type": CANDIDATE_CLAIM_NODE_TYPE,
-            "tenant": tenant,
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant,
             "fact": claim.fact,
             "grounding": claim.grounding,
             "unit_hash": hash,
@@ -876,7 +876,7 @@ pub fn admit_facts(
                 "kind": atom.kind,
                 "text": atom.text,
                 "provenance_key": atom.provenance_key,
-                "tenant": atom.tenant,
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY: atom.tenant,
             }))?,
         });
         admission.methods.push(Method::AddEdge {
@@ -924,7 +924,7 @@ pub fn admit_facts(
                 "type": FACT_PAIR_NODE_TYPE,
                 "first": first,
                 "second": second,
-                "tenant": tenant,
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant,
                 "atoms": atoms,
             }))?,
         });
@@ -943,7 +943,7 @@ pub fn admit_facts(
                     properties_msgpack: encode(&serde_json::json!({
                         "type": FACT_ENTITY_NODE_TYPE,
                         "name": name,
-                        "tenant": tenant,
+                        medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant,
                     }))?,
                 });
                 admission.node_ids.push(id.clone());
@@ -1174,7 +1174,7 @@ pub fn admit_ontology_facts(
             node_id: id.clone(),
             properties_msgpack: encode(&serde_json::json!({
                 "type": FACT_PROVENANCE_NODE_TYPE,
-                "tenant": tenant,
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant,
                 "subject": main.subject.to_string(),
                 "predicate": main.predicate.as_str(),
                 "object": main.object.to_string(),
@@ -1200,7 +1200,7 @@ pub fn admit_ontology_facts(
             node_id: id.clone(),
             properties_msgpack: encode(&serde_json::json!({
                 "type": REJECTED_CANDIDATE_NODE_TYPE,
-                "tenant": tenant,
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY: tenant,
                 "reason_code": reason.code(),
                 "detail": reason.detail(),
                 "claim_id": claim_id,

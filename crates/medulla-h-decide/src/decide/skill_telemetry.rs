@@ -459,10 +459,13 @@ mod served {
         ) -> Option<String> {
             self.ids_where("run_id", run_id).into_iter().find(|id| {
                 self.visible_row(id).is_some_and(|row| {
-                    let same_tenant = ["tenant", "tenant_id"]
-                        .iter()
-                        .filter_map(|key| row.get(*key).and_then(Value::as_str))
-                        .all(|found| found == tenant);
+                    let same_tenant = [
+                        medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
+                        "tenant_id",
+                    ]
+                    .iter()
+                    .filter_map(|key| row.get(*key).and_then(Value::as_str))
+                    .all(|found| found == tenant);
                     let owned = owner.is_none_or(|owner| {
                         ["_owner", "_owner_id"]
                             .iter()

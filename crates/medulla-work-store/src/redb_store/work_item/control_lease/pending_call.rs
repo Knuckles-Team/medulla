@@ -58,7 +58,7 @@ pub fn work_item(
         .get("metadata")
         .cloned()
         .unwrap_or_else(|| serde_json::json!({}));
-    if property_string(&row, "tenant") != tenant
+    if property_string(&row, medulla_types::tenant_identity::NODE_TENANT_PROPERTY) != tenant
         || property_string(&row, "node_type") != "WorkItem"
         || property_u64(&row, "row_revision") != fence.expected_revision
         || metadata != serde_json::Value::Object(fence.expected_metadata.clone())
@@ -147,7 +147,8 @@ pub fn transition(
     } else {
         load_row(nodes, graph, work_id, crypto)?.ok_or("pending WorkItem unavailable")?
     };
-    if property_string(&work, "tenant") != request.tenant
+    if property_string(&work, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+        != request.tenant
         || property_string(&work, PENDING_REF) != request.lease_id
     {
         return Err("pending lease reference mismatch".into());

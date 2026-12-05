@@ -899,7 +899,7 @@ pub async fn breach_link(
             target_id: signal_iri.clone(),
             properties_msgpack: encode(serde_json::json!({
                 "relationship": "eg:breachOf",
-                "tenant": record.tenant_id,
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY: record.tenant_id,
             }))?,
         });
     }

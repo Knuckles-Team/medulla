@@ -319,7 +319,10 @@ async fn tick_pass(
             let mut fields = serde_json::Map::new();
             fields.insert("type".into(), TICK_NODE_TYPE.into());
             fields.insert("schedule".into(), record.name.clone().into());
-            fields.insert("tenant".into(), record.tenant.clone().into());
+            fields.insert(
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY.into(),
+                record.tenant.clone().into(),
+            );
             fields.insert("window_start_ms".into(), window.into());
             fields.insert("host".into(), host.into());
             fields.insert("outcome".into(), outcome.as_str().into());

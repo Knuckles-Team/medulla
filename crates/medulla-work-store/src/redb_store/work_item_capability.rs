@@ -391,7 +391,8 @@ pub fn record_native_claim(
         schema_version: 1,
         graph: graph.to_string(),
         work_item_id: work_item_id.to_string(),
-        tenant: property_string(props, "tenant").to_string(),
+        tenant: property_string(props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+            .to_string(),
         kind: property_string(props, "kind").to_string(),
         claimed_at_ms,
     };
@@ -454,7 +455,7 @@ const WORK_ITEM_AUTHORITY_KEYS: &[&str] = &[
     "node_type",
     "kind",
     "status",
-    "tenant",
+    medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
     "lease_owner",
     "last_lease_owner",
     "worker_ref",

@@ -1013,7 +1013,8 @@ async fn prepare_extension_batch(
                     ))
                     .and_then(|blob| medulla_types::msgpack::decode_property_value(&blob).ok())
                     .is_some_and(|node| {
-                        node.get("tenant").and_then(serde_json::Value::as_str)
+                        node.get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+                            .and_then(serde_json::Value::as_str)
                             == Some(ctx.tenant_scope)
                     });
                 if !held {
