@@ -155,7 +155,7 @@ pub async fn apply_cascade(
     ctx: GraphOpRouting<'_>,
     plan: medulla_document::cascade::CascadePlan,
 ) -> Response {
-    use medulla_h_ingest::document_delete as delete;
+    use medulla_h_ingest_transcript::document_delete as delete;
     let deleted_at = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let core = ctx.core.clone();
     let (record, mut receipt) = delete::deletion_record(&plan, deleted_at, ctx.verified_actor);

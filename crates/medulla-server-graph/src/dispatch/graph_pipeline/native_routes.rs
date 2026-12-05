@@ -603,7 +603,7 @@ async fn route_staging(
         );
     }
     let Some(proposal) = held(
-        medulla_h_ingest::source_ingestion::proposals::proposal_node_id(&target.proposal_id),
+        medulla_h_ingest_transcript::source_ingestion::proposals::proposal_node_id(&target.proposal_id),
     )
     .and_then(|node| node.get("proposal").cloned())
     .and_then(|value| {

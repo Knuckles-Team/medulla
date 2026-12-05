@@ -96,7 +96,7 @@ The reference is a managed document intelligence product. It parses PDF, office,
 ## Grounding
 
 - Entry point: `crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs:692` (`route_source_ingestion_request`).
-- Caller: `crates/medulla-h-ingest/src/source_ingestion.rs:367` (`prepare`) and `:821` (`prepare_extension_batch`).
+- Caller: `crates/medulla-h-ingest-transcript/src/source_ingestion.rs:367` (`prepare`) and `:821` (`prepare_extension_batch`).
 - Caller: `crates/medulla-h-ingest/src/source_ingestion/documents.rs:276` (`normalize_record`), which calls `chunk_text` at `:353`.
 - Data store: `crates/medulla-h-ingest-repository/src/source_ingestion/facts.rs:725` (`admit_facts`).
 - Existing code: `crates/medulla-document/src/fragment.rs:65` (`Fragment`), `:213` (`ReaderRegistry::read`); `crates/medulla-document/src/readers/mod.rs:53` (`ReaderLimits`), `:112` (`text_registry`).

@@ -120,7 +120,7 @@ pub async fn revise(ctx: GraphOpRouting<'_>, request: ProposalRevision) -> Respo
     }
     let Some(base) = held(
         &ctx,
-        &medulla_h_ingest::source_ingestion::proposals::proposal_node_id(&request.base_proposal_id),
+        &medulla_h_ingest_transcript::source_ingestion::proposals::proposal_node_id(&request.base_proposal_id),
     ) else {
         return refuse(
             &ctx,
@@ -129,7 +129,7 @@ pub async fn revise(ctx: GraphOpRouting<'_>, request: ProposalRevision) -> Respo
         );
     };
     let knobs = medulla_server_api::knob_config::knobs();
-    let revision = match medulla_h_ingest::source_ingestion::proposals::revise_proposal(
+    let revision = match medulla_h_ingest_transcript::source_ingestion::proposals::revise_proposal(
         &base,
         &request,
         &medulla_ingestion_types::ontology_proposal::ProposalThresholds {
@@ -164,7 +164,7 @@ pub async fn check(ctx: GraphOpRouting<'_>, request: CompetencyCheckRequest) -> 
         return refuse(&ctx, EngineErrorCode::InvalidArgument.as_str(), detail);
     }
     let proposal_node_id =
-        medulla_h_ingest::source_ingestion::proposals::proposal_node_id(&request.proposal_id);
+        medulla_h_ingest_transcript::source_ingestion::proposals::proposal_node_id(&request.proposal_id);
     let Some(node) = held(&ctx, &proposal_node_id) else {
         return refuse(
             &ctx,

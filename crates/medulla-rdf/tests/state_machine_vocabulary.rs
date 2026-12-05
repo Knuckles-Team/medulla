@@ -1105,7 +1105,7 @@ fn throughput_machine_classes_extend_core() {
 // spec: MEDULLA-INGEST-WORKER-R912.1
 #[test]
 fn enumeration_run_machine_matches_edge_table() {
-    sm::assert_matches(&medulla_h_ingest::source_ingestion::sweep::ENUMERATION_RUN_MACHINE);
+    sm::assert_matches(&medulla_h_ingest_transcript::source_ingestion::sweep::ENUMERATION_RUN_MACHINE);
 }
 // spec: MEDULLA-INGEST-WORKER-R912.1
 #[test]
