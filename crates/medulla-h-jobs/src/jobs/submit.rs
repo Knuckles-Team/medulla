@@ -24,6 +24,7 @@ fn build_submit_policy(
     policy_fingerprint: &str,
 ) -> JobPolicy {
     let (tenant, actor) = job_owner(authority, spec);
+    let job_authority = captured_authority(authority, &tenant);
     let purpose = medulla_server_api::batch_compile::opaque_coordinator_key(
         "job-purpose",
         "native",
@@ -55,7 +56,24 @@ fn build_submit_policy(
             region: worker_region,
             required_capabilities,
         },
+        authority: job_authority,
     }
+}
+
+/// The authority record of a submitted job (MEDULLA-PLACEMENT-R790.1): the verified submitter,
+/// its tenant, the scopes its verified context holds and the delegation digest chain. A
+/// submitter that holds no scope or no identity leaves the record absent, and the runner then
+/// refuses to run the job under any principal.
+fn captured_authority(
+    authority: &CarrierAuthority,
+    tenant: &str,
+) -> Option<medulla_jobs::JobAuthority> {
+    let held = authority.scopes();
+    let delegation = authority
+        .acting_host_scope()
+        .map(|host| vec![authority.actor_scope().to_string(), host.to_string()])
+        .unwrap_or_default();
+    medulla_jobs::JobAuthority::capture(authority.actor_scope(), tenant, held, held, delegation).ok()
 }
 
 /// The verified actor of the engine's own scheduler service.
