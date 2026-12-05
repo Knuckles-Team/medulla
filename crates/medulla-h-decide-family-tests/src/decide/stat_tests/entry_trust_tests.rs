@@ -164,7 +164,14 @@ async fn poisoned_only_required_fact_abstains() {
             None,
         )
         .unwrap();
-    let mut policy = medulla_decision_statistical_types::decision::DecisionPolicy::engine_default();
+    // With no head published an ordinary exploration policy supplies the typed choice, so a
+    // question whose entries are all admitted is not an abstention for want of a head.
+    let mut policy = ordinary_exploration_policy();
+    if let medulla_decision_statistical_types::decision::ColdStart::Explore { budget } =
+        &mut policy.cold_start
+    {
+        budget.questions = BoundedVec::new(vec!["au.retrieval-plan".to_string()]).unwrap();
+    }
     policy
         .entry_trust
         .known_source_digests
