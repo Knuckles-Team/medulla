@@ -45,7 +45,15 @@ impl IsolationLayer {
         }
         #[cfg(not(feature = "security"))]
         {
-            let _ = (agent_id, node_id, stored, shape, assignments, stewarded_assets, writes_only_approval_fields);
+            let _ = (
+                agent_id,
+                node_id,
+                stored,
+                shape,
+                assignments,
+                stewarded_assets,
+                writes_only_approval_fields,
+            );
             true
         }
     }
@@ -75,6 +83,12 @@ mod tests {
         assert!(layer.writer_sees_row("sam", "n", &row, WriteShape::Fields(&["_grants"]), with));
         assert!(!layer.writer_sees_row("sam", "n", &row, WriteShape::Fields(&["name"]), with));
         assert!(!layer.writer_sees_row("sam", "n", &row, WriteShape::Whole, with));
-        assert!(!layer.writer_sees_row("sam", "other", &row, WriteShape::Fields(&["_grants"]), with));
+        assert!(!layer.writer_sees_row(
+            "sam",
+            "other",
+            &row,
+            WriteShape::Fields(&["_grants"]),
+            with
+        ));
     }
 }

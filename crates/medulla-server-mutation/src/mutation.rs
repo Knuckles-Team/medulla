@@ -109,8 +109,8 @@ mod commit_paths;
 mod commit_replay;
 mod conditional;
 mod context;
-mod row_write_guard;
 pub mod plan;
+mod row_write_guard;
 
 use plan::consensus_apply_is_authorized;
 #[cfg(test)]

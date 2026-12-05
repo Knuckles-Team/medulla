@@ -119,7 +119,11 @@ mod tests {
 
     impl StoredNodeRows for Rows {
         fn stored(&self, node_id: &str) -> Result<Option<Vec<u8>>, String> {
-            Ok(self.0.iter().find(|(id, _)| *id == node_id).map(|(_, b)| b.clone()))
+            Ok(self
+                .0
+                .iter()
+                .find(|(id, _)| *id == node_id)
+                .map(|(_, b)| b.clone()))
         }
     }
 
@@ -136,13 +140,20 @@ mod tests {
 
     fn rows() -> Rows {
         Rows(vec![
-            ("ds", blob(serde_json::json!({"_owner_id": "owner", "_shared_scope": "private"}))),
+            (
+                "ds",
+                blob(serde_json::json!({"_owner_id": "owner", "_shared_scope": "private"})),
+            ),
             ("assign", assignment("alice")),
         ])
     }
 
     fn caller(agent_id: &str, privileged: bool) -> WriteCaller<'_> {
-        WriteCaller { agent_id, privileged, steward_may_change: &|_, _| false }
+        WriteCaller {
+            agent_id,
+            privileged,
+            steward_may_change: &|_, _| false,
+        }
     }
 
     fn replace_assignment(principal: &str) -> Method {
@@ -164,7 +175,9 @@ mod tests {
         };
         assert!(refuse_authority_forgery(&create, &rows(), caller("mallory", false)).is_err());
         refuse_authority_forgery(&create, &rows(), caller("owner", false)).unwrap();
-        let remove = Method::RemoveNode { node_id: "assign".into() };
+        let remove = Method::RemoveNode {
+            node_id: "assign".into(),
+        };
         assert!(refuse_authority_forgery(&remove, &rows(), caller("mallory", false)).is_err());
         refuse_authority_forgery(&forged, &rows(), caller("owner", false)).unwrap();
         refuse_authority_forgery(&forged, &rows(), caller("root", true)).unwrap();

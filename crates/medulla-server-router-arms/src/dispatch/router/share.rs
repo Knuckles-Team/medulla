@@ -213,16 +213,7 @@ async fn share_op_outcome(
         &next.grants,
     );
     record_share_event(state, req, verified_context, &event, SharePhase::Reserved).await?;
-    match commit_share(
-        state,
-        req,
-        verified_context,
-        &node_id,
-        &properties,
-        &next,
-    )
-    .await
-    {
+    match commit_share(state, req, verified_context, &node_id, &properties, &next).await {
         Ok(()) => {
             record_share_event(state, req, verified_context, &event, SharePhase::Ok).await?;
             Ok(())

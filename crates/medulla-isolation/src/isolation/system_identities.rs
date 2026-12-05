@@ -27,15 +27,23 @@ mod tests {
             .try_bootstrap_system_identity(identity("engine-root", AgentRole::System))
             .unwrap();
         assert_eq!(layer.system_agent_ids(), vec!["engine-root".to_string()]);
-        for service in ["engine:commons-reconcile", "service:product-steward-delegate"] {
-            let refused = layer.try_register_agent_from_request(identity(service, AgentRole::System));
+        for service in [
+            "engine:commons-reconcile",
+            "service:product-steward-delegate",
+        ] {
+            let refused =
+                layer.try_register_agent_from_request(identity(service, AgentRole::System));
             assert!(refused.is_err(), "{service} must not become System");
         }
         layer
             .try_register_agent_from_request(identity("worker", AgentRole::Agent))
             .unwrap();
-        let second = layer.try_bootstrap_system_identity(identity("engine:other", AgentRole::System));
-        assert!(second.is_err(), "the bootstrap creates one System identity once");
+        let second =
+            layer.try_bootstrap_system_identity(identity("engine:other", AgentRole::System));
+        assert!(
+            second.is_err(),
+            "the bootstrap creates one System identity once"
+        );
         assert_eq!(layer.system_agent_ids(), vec!["engine-root".to_string()]);
     }
 }

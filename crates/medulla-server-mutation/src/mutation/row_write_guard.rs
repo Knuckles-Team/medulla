@@ -6,11 +6,13 @@
 //! rule as a read of the node it changes. A node the caller cannot see answers exactly as an
 //! absent node does, so existence does not leak.
 
-use medulla_protocol_types::protocol::Method;
 use medulla_isolation::isolation::row_write::WriteShape;
-use medulla_isolation::isolation::steward_rows::{stewarded_assets, writes_only_approval_fields, ASSIGNMENT_LABEL};
+use medulla_isolation::isolation::steward_rows::{
+    stewarded_assets, writes_only_approval_fields, ASSIGNMENT_LABEL,
+};
 use medulla_kernel::authority_guard::{refuse_authority_forgery, WriteCaller};
 use medulla_kernel::sealed_guard::{written_nodes, StoredNodeRows};
+use medulla_protocol_types::protocol::Method;
 
 use super::MutationCtx;
 
@@ -45,7 +47,9 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
             Some(_) => WriteShape::Fields(&names),
             None => WriteShape::Whole,
         };
-        let sees = ctx.isolation.writer_sees_row(caller, &node_id, &stored, shape, &assignments);
+        let sees = ctx
+            .isolation
+            .writer_sees_row(caller, &node_id, &stored, shape, &assignments);
         if !sees || !tenant_admits_write(ctx, &stored) {
             return Err(format!("INVALID_ARGUMENT: node '{node_id}' does not exist"));
         }
@@ -54,7 +58,11 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
     refuse_authority_forgery(
         method,
         core as &dyn StoredNodeRows,
-        WriteCaller { agent_id: caller, privileged, steward_may_change: &steward_may_change },
+        WriteCaller {
+            agent_id: caller,
+            privileged,
+            steward_may_change: &steward_may_change,
+        },
     )?;
     Ok(())
 }
@@ -74,6 +82,9 @@ fn tenant_admits_write(ctx: &MutationCtx<'_>, stored: &[u8]) -> bool {
     if medulla_types::tenant_identity::same_tenant(&stamp, ctx.tenant_scope) {
         return true;
     }
-    let reach = medulla_server_api::read_scope::tenant_reach(&ctx.core.analysis_snapshot(), ctx.tenant_scope);
+    let reach = medulla_server_api::read_scope::tenant_reach(
+        &ctx.core.analysis_snapshot(),
+        ctx.tenant_scope,
+    );
     medulla_server_api::read_scope::tenant_admits(&stamp, ctx.tenant_scope, &reach)
 }

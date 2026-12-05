@@ -83,7 +83,9 @@ pub fn written_nodes(method: &Method) -> Result<Vec<(String, Option<Vec<String>>
         .into_iter()
         .map(|write| {
             let fields = match &write {
-                NodeWrite::Merge(_, updates) => decode_row(updates).map(|row| row.keys().cloned().collect()),
+                NodeWrite::Merge(_, updates) => {
+                    decode_row(updates).map(|row| row.keys().cloned().collect())
+                }
                 _ => None,
             };
             (write.node_id().to_string(), fields)
@@ -222,14 +224,20 @@ fn check_overwrite(stored: &[u8], write: &NodeWrite<'_>) -> Result<(), String> {
 /// The row a write onto an absent node would create; `None` for a removal.
 pub(crate) fn created_row(write: &NodeWrite<'_>) -> Option<NodeMap> {
     match write {
-        NodeWrite::Replace(_, properties) | NodeWrite::Merge(_, properties) => decode_row(properties),
+        NodeWrite::Replace(_, properties) | NodeWrite::Merge(_, properties) => {
+            decode_row(properties)
+        }
         NodeWrite::Upsert(_, properties) => decode_row(properties),
         NodeWrite::Remove(_) => None,
     }
 }
 
 /// The row a write would leave behind; `None` for a removal or an undecodable write.
-pub(crate) fn row_after(stored: &[u8], current: Option<NodeMap>, write: &NodeWrite<'_>) -> Option<NodeMap> {
+pub(crate) fn row_after(
+    stored: &[u8],
+    current: Option<NodeMap>,
+    write: &NodeWrite<'_>,
+) -> Option<NodeMap> {
     match write {
         NodeWrite::Replace(_, properties) => decode_row(properties),
         NodeWrite::Merge(_, updates) => {
