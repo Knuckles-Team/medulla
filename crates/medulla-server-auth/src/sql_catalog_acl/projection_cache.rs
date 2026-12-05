@@ -9,7 +9,8 @@
 //!
 //! The key is: the persistence directory and the caller's visibility (tenant, actor,
 //! ownership, admin and scope claims, identity actor), the tenant store's
-//! [`TableStore::projection_version`] (catalog fingerprint and SQL source epoch) and the
+//! [`TableStore::projection_version`] (catalog fingerprint and SQL source epoch), the same
+//! version of the source ACL catalog (a grant moves it) and the
 //! identity store's published generation. The caller's per-request parts (a narrowed table,
 //! a `NEAREST` probe, read-only relations) are never keyed: they are layered over a copy of
 //! the shared base by `overlay_projection`.
@@ -31,6 +32,9 @@ struct ProjectionKey {
     persist_dir: PathBuf,
     visibility: String,
     version: (u64, u64),
+    /// The version of the source ACL catalog: a grant or a revoke changes what a caller may
+    /// see without touching the tenant store's own version.
+    acl_version: (u64, u64),
     identity_generation: u64,
 }
 
@@ -115,6 +119,8 @@ pub(super) fn shared_base(
         persist_dir: persist_dir.to_path_buf(),
         visibility: authority.visibility_key(),
         version: tenant.projection_version()?,
+        acl_version: crate::sql_tables::tenant_acl_table_store(authority.tenant_scope(), persist_dir)?
+            .projection_version()?,
         identity_generation: identity_generation(persist_dir),
     };
     {
