@@ -790,50 +790,99 @@ async fn capacity_proposal_reuses_placement_headroom() {
 }
 
 // spec: MEDULLA-PLACEMENT-R001.13
-/// Verifies MEDULLA-PLACEMENT-R001.13: a deployment template whose tool component is
-/// absent from the tenant library abstains with the uncovered capability and holds no
-/// graph, instead of inventing a component.
+/// Verifies MEDULLA-PLACEMENT-R001.13: a deployment template whose step requires a
+/// capability that no published tool or agent provides abstains with the uncovered
+/// capability and holds no graph, instead of inventing a component. The same request
+/// solves once a tool providing the capability is published, so the abstention is the
+/// coverage and nothing else.
 #[tokio::test]
 async fn assemble_abstains_on_uncovered_component() {
+    // The deployment steps bind agents, and the seed library's tool fills every slot, so the
+    // gap is a capability the verify step requires: the request graph states it with
+    // `:requiresCapability`, and the library classifies no component under it. The task the
+    // steps belong to needs capabilities of its own, which a published tool does cover, so the
+    // verify capability is the only one left over.
+    const VERIFY: &str = "eg:capability/reasoning/verify";
+    const TASK: &str = "eg:task/communicate";
     let library = library::harness().await;
+    library::seed(&library.store, None);
+    library::publish_with(
+        &library.store,
+        40,
+        (
+            "tool-render-artifact",
+            medulla_agent_types::agent_component::AgentComponentKind::Tool,
+        ),
+        None,
+        |draft| {
+            draft.classification = medulla_agent_types::agent_ontology::capabilities_for_task(TASK)
+                .iter()
+                .map(|capability| capability.to_string())
+                .collect();
+        },
+    );
     let targets: Vec<&str> = PlacementTarget::ALL
         .iter()
         .map(|target| target.option_id().trim_start_matches("placement:"))
         .collect();
-    library::seed(&library.store, None);
-    // The verify step's tool is never published.
-    for (nonce, tool) in (40u8..).zip(["tool-render-artifact", "tool-apply"]) {
-        library::publish(
-            &library.store,
-            nonce,
-            (
-                tool,
-                medulla_agent_types::agent_component::AgentComponentKind::Tool,
-            ),
-            None,
-        );
-    }
     let templates = medulla_persistence_records::agent_graph::tests::publish_deployment_templates(
         &library.store,
         library::TENANT,
         &targets,
     );
-    let mut request = library::request(Vec::new());
-    request.templates = BoundedVec::new(vec![templates[0].clone()]).unwrap();
-    let result = library::assemble(&library, request)
+    super::assemble_vocabulary_tests::state_edges(
+        &library,
+        &[
+            (TASK, "hasStep", "urn:step:verify"),
+            ("urn:step:verify", "requiresCapability", VERIFY),
+        ],
+    )
+    .await;
+    let request = || {
+        let mut request = library::request(Vec::new());
+        request.requirements.tasks = BoundedVec::new(vec![TASK.to_string()]).unwrap();
+        request.templates = BoundedVec::new(vec![templates[0].clone()]).unwrap();
+        request
+    };
+
+    let result = library::assemble(&library, request())
         .await
-        .expect("an uncovered template is an abstention, not a refusal");
+        .expect("an uncovered capability is an abstention, not a refusal");
     let DecisionOutcome::Abstained { reasons } = &result.record.outcome else {
         panic!("expected an abstention, got {:?}", result.record.outcome);
     };
-    match reasons.as_slice().first() {
-        Some(AbstainReason::UncoveredCapability { capability }) => assert!(!capability.is_empty()),
-        other => panic!("expected the uncovered capability first, got {other:?}"),
-    }
+    assert_eq!(
+        reasons.as_slice().first(),
+        Some(&AbstainReason::UncoveredCapability {
+            capability: VERIFY.to_string()
+        }),
+        "the first reason names the uncovered capability: {reasons:?}"
+    );
     assert!(
         result.graph.is_none(),
         "an abstained assembly answers no graph"
     );
+
+    // Publish a tool that provides the capability: the same request now solves.
+    library::publish_with(
+        &library.store,
+        41,
+        (
+            "tool-verify",
+            medulla_agent_types::agent_component::AgentComponentKind::Tool,
+        ),
+        None,
+        |draft| draft.classification = vec![VERIFY.to_string()],
+    );
+    let covered = library::assemble(&library, request())
+        .await
+        .expect("a covered template assembles");
+    assert!(
+        matches!(covered.record.outcome, DecisionOutcome::Solved { .. }),
+        "{:?}",
+        covered.record.outcome
+    );
+    assert!(covered.graph.is_some(), "a solved assembly answers a graph");
 }
 
 // spec: MEDULLA-PLACEMENT-R001.11

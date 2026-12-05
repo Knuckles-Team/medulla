@@ -10,7 +10,7 @@ const TASK: &str = "eg:task/research";
 
 /// Add `(subject, predicate, object)` edges of the core vocabulary to the
 /// request graph, creating the graph when it does not exist yet.
-async fn state_edges(h: &Harness, edges: &[(&str, &str, &str)]) {
+pub(super) async fn state_edges(h: &Harness, edges: &[(&str, &str, &str)]) {
     let mut state = h.state.write().await;
     if state.registry.get("default").is_none() {
         state
