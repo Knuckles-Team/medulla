@@ -69,7 +69,7 @@ fn submit(tenant: &str, delegation_id: &str) -> Request {
         graph: "__commons__".to_string(),
         auth_token: String::new(),
         agent_id: Some(OWNER.to_string()),
-        method: Method::SubmitWorkItem { request },
+        method: Method::SubmitWorkItem { request: Box::new(request) },
         trace_id: None,
     }
 }

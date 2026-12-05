@@ -635,7 +635,7 @@ fn ordinary_completion_native_ledger_outbox_restart_atomicity() {
         let submitted = compile(
             &shard,
             "submit",
-            Method::SubmitWorkItem { request: original },
+            Method::SubmitWorkItem { request: Box::new(original) },
             1000,
         );
         commit(&shard, &submitted);
