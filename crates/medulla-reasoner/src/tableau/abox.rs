@@ -22,6 +22,7 @@ use std::sync::Arc;
 use oxrdf::{NamedOrBlankNode, Term, Triple};
 
 use super::decision_cache::DecisionCache;
+use super::engine::TableauReasoner;
 use super::module::{concept_symbols, Module, ModuleIndex};
 use super::{build_tbox, parse_dl_ontology, Completion, Dl, DlOntology, RoleInfo};
 use crate::owl::{BudgetExhausted, DerivationBudget};
@@ -125,7 +126,7 @@ pub(super) fn check_pack_ontology(
         None => {
             let ontology = parse_dl_ontology(triples);
             let prepared = reasoner.prepare(&ontology);
-            inconsistency_within(&ontology, budget, &reasoner.cache, &prepared).map_err(exceeded)?
+            inconsistency_within(budget, &reasoner.cache, &prepared).map_err(exceeded)?
         }
     };
     match witness {
@@ -723,7 +724,9 @@ impl Verdict {
                     let consistent = model.consistent;
                     if !meter.exhausted.get() {
                         let steps = meter.steps() - before;
-                        meter.cache.store_consistency(key.clone(), consistent, steps);
+                        meter
+                            .cache
+                            .store_consistency(key.clone(), consistent, steps);
                     }
                     let _ = decided.set(model);
                     consistent
@@ -967,20 +970,19 @@ pub(super) fn classify_with_consistency(
                 // no assertion names it: it is empty in some model of the group.
                 continue;
             }
-            let reuse = extended.members == group.members
-                && extended.module.same_axioms(&group.module);
+            let reuse =
+                extended.members == group.members && extended.module.same_axioms(&group.module);
             let extended_verdict;
             let verdict = if reuse {
                 verdict
             } else {
                 let extended_ontology = index.ontology(&extended);
-                extended_verdict =
-                    Verdict::decide(
-                        &extended_ontology,
-                        extended.module.digest(),
-                        index.independent(&extended),
-                        &meter,
-                    );
+                extended_verdict = Verdict::decide(
+                    &extended_ontology,
+                    extended.module.digest(),
+                    index.independent(&extended),
+                    &meter,
+                );
                 &extended_verdict
             };
             for piece in &verdict.pieces {
@@ -997,8 +999,7 @@ pub(super) fn classify_with_consistency(
                     continue;
                 }
                 if !piece.signature.contains(class.as_str()) {
-                    let mut seeds: Vec<&str> =
-                        piece.signature.iter().map(String::as_str).collect();
+                    let mut seeds: Vec<&str> = piece.signature.iter().map(String::as_str).collect();
                     seeds.push(class);
                     if concept != Dl::Top && !index.tbox.module(seeds).derives(class) {
                         continue;
@@ -1007,11 +1008,8 @@ pub(super) fn classify_with_consistency(
                 // The decision depends on the piece's content, the class and the
                 // individuals asked, and on nothing else.
                 let asked_names: Vec<&str> = decided_for.iter().map(|name| name.as_str()).collect();
-                let entailed_key = super::decision_cache::digest(&[
-                    &piece.key,
-                    class,
-                    &asked_names.join("\u{1}"),
-                ]);
+                let entailed_key =
+                    super::decision_cache::digest(&[&piece.key, class, &asked_names.join("\u{1}")]);
                 let entailed: Vec<&String> = match meter.cache.entailed(&entailed_key) {
                     Some((names, steps)) => {
                         meter.replay(steps);
@@ -1139,22 +1137,22 @@ mod tests {
             .unwrap()
         };
         let clean = ttl("ex:A rdfs:subClassOf ex:B . ex:x a ex:A .");
-        assert_eq!(check_pack_ontology(&clean, 10_000), Ok(()));
+        assert_eq!(super::super::check_pack_ontology(&clean, 10_000), Ok(()));
 
         let unsat = ttl("ex:A rdfs:subClassOf ex:B, ex:C . ex:B owl:disjointWith ex:C .");
         assert_eq!(
-            check_pack_ontology(&unsat, 10_000),
+            super::super::check_pack_ontology(&unsat, 10_000),
             Err(BoundedCheckRefusal::Inconsistent { witness: ind("A") })
         );
 
         let abox = ttl("ex:B owl:disjointWith ex:C . ex:y a ex:B, ex:C . ex:x a ex:B .");
         assert_eq!(
-            check_pack_ontology(&abox, 10_000),
+            super::super::check_pack_ontology(&abox, 10_000),
             Err(BoundedCheckRefusal::Inconsistent { witness: ind("y") })
         );
 
         assert_eq!(
-            check_pack_ontology(&clean, 1),
+            super::super::check_pack_ontology(&clean, 1),
             Err(BoundedCheckRefusal::BudgetExceeded { steps: 1 })
         );
     }
@@ -1169,7 +1167,7 @@ mod tests {
         assert!(explicit_subclass_pairs_exceed(&chain, 209));
         assert!(!explicit_subclass_pairs_exceed(&chain, 210));
         assert_eq!(
-            check_pack_ontology(&chain, 209),
+            super::super::check_pack_ontology(&chain, 209),
             Err(BoundedCheckRefusal::BudgetExceeded { steps: 209 })
         );
 
@@ -1260,10 +1258,11 @@ mod tests {
             ont.abox_types
                 .push((ind(&format!("i{i}")), atom(&format!("P{i}"))));
         }
-        let exhausted = is_consistent_within(&ont, DerivationBudget::new(3)).unwrap_err();
+        let exhausted =
+            super::super::is_consistent_within(&ont, DerivationBudget::new(3)).unwrap_err();
         assert_eq!(exhausted, BudgetExhausted { max_steps: 3 });
         assert_eq!(
-            is_consistent_within(&ont, DerivationBudget::new(1_000_000)),
+            super::super::is_consistent_within(&ont, DerivationBudget::new(1_000_000)),
             Ok(true)
         );
     }

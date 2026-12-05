@@ -163,10 +163,20 @@ mod tests {
     fn each_cache_keeps_its_own_decisions_and_zero_keeps_none() {
         let first = DecisionCache::new(4);
         let second = DecisionCache::new(4);
+        assert_eq!(
+            first.capacity(),
+            4,
+            "the configured bound is the cache's bound"
+        );
         first.store_consistency("k".into(), true, 7);
         assert_eq!(first.consistency("k"), Some((true, 7)));
-        assert_eq!(second.consistency("k"), None, "no state is shared between caches");
+        assert_eq!(
+            second.consistency("k"),
+            None,
+            "no state is shared between caches"
+        );
         let off = DecisionCache::new(0);
+        assert_eq!(off.capacity(), 0);
         off.store_entailed("k".into(), vec!["a".into()], 1);
         assert_eq!(off.entailed("k"), None);
     }

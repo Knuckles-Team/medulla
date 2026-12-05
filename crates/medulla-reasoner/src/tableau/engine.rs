@@ -105,7 +105,9 @@ impl<T> Default for Slot<T> {
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     // A poisoned lock means a build panicked; the memo holds only finished values.
-    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 impl<T> Slot<T> {
@@ -232,11 +234,14 @@ impl TableauReasoner {
 
     /// The ABox of `ont` cut into groups, over the shared index of its TBox.
     pub(super) fn prepare(&self, ont: &DlOntology) -> Prepared {
-        self.cores
-            .built
-            .partitions
-            .fetch_add(1, Ordering::Relaxed);
+        self.cores.built.partitions.fetch_add(1, Ordering::Relaxed);
         Prepared::build(ont, self.cores.tbox_index(ont))
+    }
+
+    /// The shared locality index of `ont`'s TBox: the one every call over this TBox
+    /// uses, whatever ABox it adds.
+    pub(super) fn tbox_index(&self, ont: &DlOntology) -> Arc<ModuleIndex> {
+        self.cores.tbox_index(ont)
     }
 
     /// The engine picker of [`super::reason_dl`], over this reasoner's cache and indexes.
@@ -255,9 +260,11 @@ impl TableauReasoner {
     /// classified once and the result shared by every later call over the same triples.
     pub fn reason_dl_terminology(&self, triples: &[Triple]) -> DlReasoningResult {
         let core = self.cores.core(triples);
-        let result = core.terminology.get_or_build(&self.cores.built.classifications, || {
-            terminology::classify(self, triples)
-        });
+        let result = core
+            .terminology
+            .get_or_build(&self.cores.built.classifications, || {
+                terminology::classify(self, triples)
+            });
         (*result).clone()
     }
 
