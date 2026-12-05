@@ -103,10 +103,41 @@ pub fn bootstrapped_state() -> Arc<RwLock<ServerState>> {
 /// test that dispatches as `principals` needs them registered; node-level ownership and
 /// visibility still apply to them as to any agent.
 pub fn provisioned_state(principals: &[&str]) -> Arc<RwLock<ServerState>> {
+    Arc::new(RwLock::new(new_state_for_test(
+        "dispatch-test-secret",
+        provisioned_layer(
+            medulla_isolation::isolation::IsolationLayer::new(),
+            principals,
+        ),
+    )))
+}
+
+/// [`provisioned_state`] over the durable RBAC policy store, for a test whose served operation
+/// writes a record the in-memory policy store does not hold (a data product, an access
+/// request). The store lives under a fresh temporary directory.
+pub fn durable_provisioned_state(principals: &[&str]) -> Arc<RwLock<ServerState>> {
+    let dir = medulla_server_api::api::dispatch_support::unique_temp_dir("medulla-rbac-dispatch");
+    let store = medulla_isolation::test_scope_grant::open_rbac_store(&dir)
+        .expect("open the durable RBAC policy store");
+    let layer = medulla_isolation::isolation::IsolationLayer::with_policy_store(
+        std::sync::Arc::new(store),
+    )
+    .expect("a fresh durable store loads");
+    Arc::new(RwLock::new(new_state_for_test(
+        "dispatch-test-secret",
+        provisioned_layer(layer, principals),
+    )))
+}
+
+/// Bootstrap the System identity on `layer` and register `principals` as ordinary agents
+/// holding a role that reads and writes the shared graph.
+fn provisioned_layer(
+    mut layer: medulla_isolation::isolation::IsolationLayer,
+    principals: &[&str],
+) -> medulla_isolation::isolation::IsolationLayer {
     use medulla_identity_core_types::acl::{
         AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
     };
-    let mut layer = medulla_isolation::isolation::IsolationLayer::new();
     layer
         .try_bootstrap_system_identity(AgentIdentity {
             agent_id: "engine-root".to_string(),
@@ -132,10 +163,7 @@ pub fn provisioned_state(principals: &[&str]) -> Arc<RwLock<ServerState>> {
             roles: vec!["shared-graph-member".to_string()],
         });
     }
-    Arc::new(RwLock::new(new_state_for_test(
-        "dispatch-test-secret",
-        layer,
-    )))
+    layer
 }
 
 /// Whether `response` was refused with `code`.
