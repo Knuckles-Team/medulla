@@ -116,6 +116,93 @@ pub struct JobPolicy {
     pub resources: ResourceBudget,
     #[serde(default)]
     pub placement: JobPlacement,
+    /// The authority of the principal whose action caused the job, captured at enqueue
+    /// (MEDULLA-PLACEMENT-R790.1). Absent only on a housekeeping job.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authority: Option<JobAuthority>,
+}
+
+/// The authority a job runs under: its originator, tenant, the scope set the job needs and the
+/// delegation chain, captured when the job is enqueued (MEDULLA-PLACEMENT-R790.1).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JobAuthority {
+    /// The verified principal whose action caused the job.
+    pub originator: String,
+    /// The originator's tenant.
+    pub tenant: String,
+    /// The scopes the job needs: a sorted subset of the originator's scopes.
+    pub scopes: Vec<String>,
+    /// The ordered delegation path from the originator to the acting agent.
+    pub delegation: Vec<String>,
+}
+
+/// Why a job authority could not be captured.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum JobAuthorityRefusal {
+    /// The originator or tenant is empty.
+    NoOriginator,
+    /// A needed scope is not one the originator holds (`ACCESS_DENIED`).
+    ScopeNotHeld(String),
+}
+
+impl JobAuthority {
+    /// Capture the authority of `originator` for a job that needs `needed` scopes out of the
+    /// `held` ones. The stored scope set is sorted and de-duplicated.
+    pub fn capture(
+        originator: &str,
+        tenant: &str,
+        held: &[String],
+        needed: &[String],
+        delegation: Vec<String>,
+    ) -> Result<Self, JobAuthorityRefusal> {
+        if originator.is_empty() || tenant.is_empty() {
+            return Err(JobAuthorityRefusal::NoOriginator);
+        }
+        if let Some(missing) = needed.iter().find(|scope| !held.contains(scope)) {
+            return Err(JobAuthorityRefusal::ScopeNotHeld(missing.clone()));
+        }
+        let mut scopes = needed.to_vec();
+        scopes.sort();
+        scopes.dedup();
+        Ok(Self {
+            originator: originator.to_string(),
+            tenant: tenant.to_string(),
+            scopes,
+            delegation,
+        })
+    }
+}
+
+#[cfg(test)]
+mod authority_tests {
+    use super::*;
+
+    fn held() -> Vec<String> {
+        ["node:read", "node:write", "work:submit"].map(String::from).to_vec()
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.1
+    #[test]
+    fn a_job_authority_is_a_subset_of_the_originators_scopes_and_round_trips() {
+        let needed = ["work:submit", "node:read", "node:read"].map(String::from).to_vec();
+        let authority = JobAuthority::capture("alice", "acme", &held(), &needed, vec![]).unwrap();
+        assert_eq!(authority.scopes, vec!["node:read", "work:submit"]);
+        let policy = JobPolicy { authority: Some(authority.clone()), ..JobPolicy::default() };
+        let bytes = serde_json::to_vec(&policy).unwrap();
+        let back: JobPolicy = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(back.authority, Some(authority));
+        let wider = ["kg:admin"].map(String::from).to_vec();
+        assert_eq!(
+            JobAuthority::capture("alice", "acme", &held(), &wider, vec![]),
+            Err(JobAuthorityRefusal::ScopeNotHeld("kg:admin".into()))
+        );
+        assert_eq!(
+            JobAuthority::capture("", "acme", &held(), &[], vec![]),
+            Err(JobAuthorityRefusal::NoOriginator)
+        );
+        let bare = serde_json::to_string(&JobPolicy::default()).unwrap();
+        assert!(!bare.contains("authority"), "an absent record leaves old bytes unchanged");
+    }
 }
 
 /// Renewable, fenced ownership of one durable job attempt.
