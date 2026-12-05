@@ -9,10 +9,10 @@
 //! event ring (key: the event's sequence number). Pure over
 //! `medulla_observe`: no durable substrate is read, so the method serves in every build.
 
-use medulla_observe::registry::tasks::{file_line, ProgressCursor, TaskRow};
+use medulla_observe::registry::tasks::{ProgressCursor, TaskRow, file_line};
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
 use medulla_types::introspect::{IntrospectPage, IntrospectSection};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// The default page size.
 const DEFAULT_PAGE_LIMIT: usize = 100;
@@ -249,7 +249,7 @@ fn knob_value_json(value: medulla_server_api::knob_config::KnobValue) -> Value {
 /// The resolved knobs of the running engine (MEDULLA-OBSERVE-R006.12), ascending by name.
 /// A cursor is the last knob name of the previous page.
 fn knobs_page(limit: usize, cursor: Option<&str>) -> IntrospectPage {
-    use medulla_server_api::knob_config::{knobs, KNOB_TABLE};
+    use medulla_server_api::knob_config::{KNOB_TABLE, knobs};
     let config = knobs();
     let mut specs: Vec<_> = KNOB_TABLE.iter().collect();
     specs.sort_by_key(|spec| spec.name);
@@ -280,10 +280,17 @@ fn knobs_page(limit: usize, cursor: Option<&str>) -> IntrospectPage {
 
 fn indexes_page(cursor: Option<&str>, text_space: Option<(String, usize)>) -> IntrospectPage {
     const KEY: &str = "bookmark_index";
-    let rows = if cursor.is_some_and(|last| last >= KEY) {
-        Vec::new()
+    const WORKER_KEY: &str = "semantic_worker";
+    let worker_state = if !medulla_server_api::knob_config::knobs().semantic_worker_enabled {
+        "disabled"
+    } else if text_space.is_none() {
+        "no_embedder"
     } else {
-        let row = match text_space {
+        "running"
+    };
+    let mut rows = Vec::new();
+    if cursor.is_none_or(|last| last < KEY) {
+        rows.push(match text_space {
             Some((space_id, dimensions)) => json!({
                 "key": KEY,
                 "state": "bound",
@@ -298,9 +305,23 @@ fn indexes_page(cursor: Option<&str>, text_space: Option<(String, usize)>) -> In
                 "space_id": null,
                 "dimensions": null,
             }),
-        };
-        vec![row]
-    };
+        });
+    }
+    if cursor.is_none_or(|last| last < WORKER_KEY) {
+        // MEDULLA-FEDERATED-QUERY-R756.8: what the engine's semantic stage worker has done.
+        let counts = medulla_kernel::metrics::semantic_worker::snapshot();
+        rows.push(json!({
+            "key": WORKER_KEY,
+            "state": worker_state,
+            "report": format!("{WORKER_KEY}: {worker_state}"),
+            "claimed": counts.claimed,
+            "completed": counts.completed,
+            "completed_s5": counts.completed_s5,
+            "refused": counts.refused,
+            "lag_ms": counts.lag_ms,
+            "in_flight": counts.in_flight,
+        }));
+    }
     IntrospectPage {
         section: IntrospectSection::Indexes,
         rows,

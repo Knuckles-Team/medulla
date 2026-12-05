@@ -28,10 +28,14 @@ pub mod commons_reconcile;
 pub mod delivery_recovery;
 #[cfg(feature = "redb")]
 pub mod observer_drain;
+
 /// The boot registration of the six-hourly paper intake schedule
 /// (MEDULLA-REPO-INGEST-R006.6).
 #[cfg(feature = "jobs")]
 pub mod paper_intake_schedule;
+/// The engine's own semantic index stage worker (MEDULLA-FEDERATED-QUERY-R756).
+#[cfg(all(feature = "redb", feature = "ann-redb", feature = "query"))]
+pub mod semantic_stage_worker;
 
 /// The downtime scheduler tick (MEDULLA-DURABLE-KERNEL-R101.3).
 #[cfg(all(feature = "jobs", feature = "sparql"))]
@@ -164,7 +168,7 @@ fn raw_result(response: &medulla_protocol_types::protocol::Response) -> &[u8] {
 
 #[cfg(test)]
 mod direct_wire_security_tests {
-    use super::{join_engine_driver, spawn_engine_driver, ENGINE_WORKER_STACK_BYTES};
+    use super::{ENGINE_WORKER_STACK_BYTES, join_engine_driver, spawn_engine_driver};
 
     #[test]
     fn engine_driver_uses_the_verified_stack_contract_and_joins_exactly() {

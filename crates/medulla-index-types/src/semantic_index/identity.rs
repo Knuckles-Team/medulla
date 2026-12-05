@@ -7,9 +7,9 @@ use super::config::{
     SemanticModelIdentity, SemanticVectorMetric,
 };
 use super::digest::{
-    cbor, domain_digest, SemanticDigest, SEMANTIC_ANN_INDEX_DIGEST_DOMAIN,
-    SEMANTIC_BINDING_DIGEST_DOMAIN, SEMANTIC_LEXICAL_INDEX_DIGEST_DOMAIN,
-    SEMANTIC_VECTOR_DIGEST_DOMAIN,
+    SEMANTIC_ANN_INDEX_DIGEST_DOMAIN, SEMANTIC_BINDING_DIGEST_DOMAIN,
+    SEMANTIC_LEXICAL_INDEX_DIGEST_DOMAIN, SEMANTIC_VECTOR_DIGEST_DOMAIN, SemanticDigest, cbor,
+    domain_digest,
 };
 use super::policy::{SemanticPolicyComponents, SemanticPolicyIdentity};
 use super::selector::SemanticSourceSelector;
@@ -420,6 +420,18 @@ impl SemanticBinding {
         Ok(updated)
     }
 
+    /// The pending successor of this binding pinned to `source_revision`: the next generation,
+    /// every other field unchanged (MEDULLA-FEDERATED-QUERY-R756.2).
+    pub fn pinned_successor(&self, source_revision: &str) -> Result<Self, SemanticIndexError> {
+        let mut draft = self.to_draft();
+        draft.source_revision = source_revision.to_string();
+        draft.generation = self
+            .generation
+            .checked_add(1)
+            .ok_or(SemanticIndexError::SourceManifestMismatch)?;
+        Self::create(draft)
+    }
+
     fn to_draft(&self) -> SemanticBindingDraft {
         SemanticBindingDraft {
             binding_id: self.binding_id.clone(),
@@ -741,7 +753,7 @@ impl SemanticVector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::semantic_index::{SemanticIndexMutation, SqlColumnRef, SEMANTIC_SQL_CATALOG_ID};
+    use crate::semantic_index::{SEMANTIC_SQL_CATALOG_ID, SemanticIndexMutation, SqlColumnRef};
 
     fn draft() -> SemanticBindingDraft {
         SemanticBindingDraft {
@@ -1062,9 +1074,11 @@ mod tests {
         );
         identity.validate().unwrap();
         identity.validate_against_binding(&binding).unwrap();
-        assert!(identity
-            .source_entity_id()
-            .starts_with("semantic-graph-source:sha256:"));
+        assert!(
+            identity
+                .source_entity_id()
+                .starts_with("semantic-graph-source:sha256:")
+        );
     }
 
     #[test]

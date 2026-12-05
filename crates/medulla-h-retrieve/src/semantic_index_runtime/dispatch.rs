@@ -18,6 +18,25 @@ impl SemanticIndexServerAdapter {
         now_ms: u64,
     ) -> Result<Option<medulla_ann_codes::semantic_ann_codes::SemanticMutationReceipt>, Response>
     {
+        let worker = authority.agent_id().to_string();
+        self.replay_sql_source_stage_as(req_id, &worker, authority, lease, expected_intent, now_ms)
+            .await
+    }
+
+    /// As [`Self::replay_sql_source_stage`] for the stage worker `worker` that holds the lease.
+    /// An external worker is its own authority; the engine's worker (MEDULLA-FEDERATED-QUERY-R756.7)
+    /// reads the source under the authority the binding was admitted under and still presents
+    /// only the leases of its own consumer.
+    pub async fn replay_sql_source_stage_as(
+        &self,
+        req_id: u64,
+        worker: &str,
+        authority: CarrierAuthority,
+        lease: MutationOutboxLease,
+        expected_intent: SemanticStageIntent,
+        now_ms: u64,
+    ) -> Result<Option<medulla_ann_codes::semantic_ann_codes::SemanticMutationReceipt>, Response>
+    {
         let binding_service = Arc::clone(&self.service);
         let binding = compute_off_lock(req_id, move || binding_service.binding())
             .await?
@@ -25,7 +44,7 @@ impl SemanticIndexServerAdapter {
             .ok_or_else(|| Response::err(req_id, "CONFLICT: semantic binding is unavailable"))?;
         self.authorize_binding_worker(&binding, &authority)
             .map_err(|error| Response::err(req_id, error))?;
-        crate::semantic_index::own_lease(&lease, &authority)
+        crate::semantic_index::own_lease_of(&lease, worker)
             .map_err(|error| Response::err(req_id, error))?;
         let service = Arc::clone(&self.service);
         compute_off_lock(req_id, move || {
@@ -126,6 +145,22 @@ impl SemanticIndexServerAdapter {
         completion: SqlSourceStageCompletion,
         now_ms: u64,
     ) -> Result<medulla_ann_codes::semantic_ann_codes::SemanticMutationReceipt, Response> {
+        let worker = port.authority().agent_id().to_string();
+        self.complete_sql_source_stage_as(req_id, &worker, port, binding, completion, now_ms)
+            .await
+    }
+
+    /// As [`Self::complete_sql_source_stage`] for the stage worker `worker` that holds the lease
+    /// (MEDULLA-FEDERATED-QUERY-R756.7).
+    pub async fn complete_sql_source_stage_as(
+        &self,
+        req_id: u64,
+        worker: &str,
+        port: AuthorizedSqlSourceReadPort,
+        binding: SemanticBinding,
+        completion: SqlSourceStageCompletion,
+        now_ms: u64,
+    ) -> Result<medulla_ann_codes::semantic_ann_codes::SemanticMutationReceipt, Response> {
         let SqlSourceStageCompletion {
             lease,
             transition,
@@ -133,8 +168,9 @@ impl SemanticIndexServerAdapter {
             successor,
         } = completion;
         let replay = self
-            .replay_sql_source_stage(
+            .replay_sql_source_stage_as(
                 req_id,
+                worker,
                 port.authority().clone(),
                 lease.clone(),
                 transition.intent.clone(),

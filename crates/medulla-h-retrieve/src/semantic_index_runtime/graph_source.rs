@@ -11,7 +11,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 use medulla_index_types::semantic_index::GraphTextPropertyRef;
-use medulla_index_types::semantic_index::{SemanticSourceKind, SEMANTIC_GRAPH_SOURCE_ACL_REVISION};
+use medulla_index_types::semantic_index::{SEMANTIC_GRAPH_SOURCE_ACL_REVISION, SemanticSourceKind};
 use sha2::{Digest, Sha256};
 
 use super::*;
@@ -34,6 +34,61 @@ pub struct GraphSourceSnapshot {
     pub graph_version: u64,
     /// `(node id, text)` ordered by node id; nodes without the text property are absent.
     pub nodes: Vec<(String, String)>,
+}
+
+/// Pin a pending graph-sourced binding to the source revision observed at S1 admission
+/// (MEDULLA-FEDERATED-QUERY-R756.2). A binding is authored before its source exists, so its head
+/// names the epoch of the authoring instant; when the graph is at `graph_epoch` and the head names
+/// another, the next generation at the observed revision becomes the head. Returns the new head,
+/// or `None` when the head already names the observed revision or is not pending.
+pub fn pin_pending_graph_binding(
+    service: &medulla_ann_codes::semantic_index_service::SemanticIndexService,
+    binding: &SemanticBinding,
+    graph_epoch: u64,
+    now_ms: u64,
+) -> Result<Option<SemanticBinding>, String> {
+    use medulla_index_types::semantic_index::{BuildableSelector, SemanticBindingState};
+    if binding.durable_state != SemanticBindingState::Pending {
+        return Ok(None);
+    }
+    let BuildableSelector::Graph(selector) = binding
+        .source_selector
+        .require_buildable()
+        .map_err(|error| format!("{error:?}"))?
+    else {
+        return Ok(None);
+    };
+    let observed = SemanticSourceKind::Graph
+        .revision_for_epoch(
+            selector.authority_digest(&binding.tenant_id),
+            graph_epoch.max(1),
+        )
+        .map_err(|error| format!("{error:?}"))?;
+    if observed == binding.source_revision {
+        return Ok(None);
+    }
+    let replacement = binding
+        .pinned_successor(&observed)
+        .map_err(|error| format!("{error:?}"))?;
+    let key = format!(
+        "engine-semantic-rebase:{}:{}",
+        binding.binding_id, replacement.binding_digest
+    );
+    service
+        .rebase_pending_binding_operation(
+            binding.generation,
+            &replacement,
+            now_ms,
+            "engine:semantic-index",
+            &key,
+            medulla_types::contract::Nonce::minted(),
+        )
+        .map_err(|error| error.to_string())?;
+    service
+        .binding()
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "binding_vanished".to_string())
+        .map(Some)
 }
 
 impl GraphSourceSnapshot {
@@ -73,6 +128,41 @@ impl AuthorizedSqlSourceReadPort {
     pub fn with_graph_source(mut self, snapshot: Option<Arc<GraphSourceSnapshot>>) -> Self {
         self.graph = snapshot;
         self
+    }
+
+    /// The cursor of the snapshot page that holds `source_entity_id`: `Some(None)` for the first
+    /// page, `Some(Some(cursor))` for a later one and `None` when no page holds it. The engine's
+    /// stage worker (MEDULLA-FEDERATED-QUERY-R756.4) claims an S1 lease against that page.
+    pub fn graph_page_cursor_of(
+        &self,
+        binding: &SemanticBinding,
+        source_entity_id: &str,
+    ) -> Result<Option<Option<Vec<u8>>>, SemanticIndexError> {
+        let selector = match binding.source_selector.require_buildable()? {
+            BuildableSelector::Graph(selector) => selector,
+            BuildableSelector::Sql(_) => return Ok(None),
+        };
+        let mut cursor: Option<[u8; 40]> = None;
+        loop {
+            let page = self.read_graph_snapshot(binding, selector, cursor)?;
+            if page
+                .page
+                .sources
+                .iter()
+                .any(|source| source.source_entity_id() == source_entity_id)
+            {
+                return Ok(Some(cursor.map(Vec::from)));
+            }
+            match page.page.next_cursor {
+                None => return Ok(None),
+                Some(next) => {
+                    cursor = Some(
+                        <[u8; 40]>::try_from(next.as_slice())
+                            .map_err(|_| SemanticIndexError::SourceManifestMismatch)?,
+                    );
+                }
+            }
+        }
     }
 
     fn graph_cursor_mac(&self, authority: SemanticDigest, epoch: u64, offset: u64) -> [u8; 32] {
@@ -226,7 +316,9 @@ mod tests {
             graph_source_entity_id(&selector, "a", "bookmark:1"),
             graph_source_entity_id(&selector, "b", "bookmark:1")
         );
-        assert!(graph_source_entity_id(&selector, "a", "bookmark:1")
-            .starts_with("semantic-graph-source:"));
+        assert!(
+            graph_source_entity_id(&selector, "a", "bookmark:1")
+                .starts_with("semantic-graph-source:")
+        );
     }
 }

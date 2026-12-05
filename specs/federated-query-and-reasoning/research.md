@@ -562,3 +562,18 @@ Decisions and rejected options.
 - Alternative refused: a fixed-interval poll of the outbox. It adds latency, wastes work when idle and has no bound on a burst.
 - Finding: of the three features named, only the bookmark reads the semantic index. Code explanation and design reads are stored lookups, so the engine declares no built-in binding for them (R756.10).
 - Alternative refused: leave S1 to S5 to external workers. No deployment runs them, so the arbora bookmark, code explanation and design operations would never find indexed content.
+
+## Decision: a generation is pinned to the revision observed at S1 admission (MEDULLA-FEDERATED-QUERY-R756.2)
+
+- Question: a stage manifest must carry one `source_revision` that equals the stage intent's and the index identity's, which is the binding head's. The bookmark binding was authored at a fixed epoch 1 while S1 reads pages at the live graph version, so no manifest could satisfy both.
+- Finding: `RefreshBinding` moves a head to a newer revision, but it needs a `Live` current binding and the old generation's completed receipt for the same entity (`refresh_proof`, `refresh_predecessor`). A first generation has neither.
+- Decision: the generation is pinned to the revision observed at S1 admission. A `Pending` head older than the observed revision is replaced by the next generation at that revision, by the same head move a refresh makes, without a predecessor to supersede. The built-in binding is authored at the graph's current version.
+- Alternative refused: relabel the S1 page with the binding's older epoch. It would state a revision the source never had.
+- Alternative refused: loosen the identity check to accept any epoch of the authority. The identity names the revision the index was built from; accepting any epoch would let a stale index pass as current.
+- Open: a wakeup at a newer revision than a `Live` generation starts a new generation through `RefreshBinding`, which still requires a per-entity predecessor; a new entity has none. Tracked in the lane report.
+
+## Decision: the wake is signalled at the persistence commit (MEDULLA-FEDERATED-QUERY-R756.4)
+
+- Finding: the first design signalled from two functions of the mutation layer. The served source ingest commits through another path, so a bookmark written through it never woke the worker; the proof test saw one boot pass and nothing after.
+- Decision: signal after the durable commit in the redb backend's four batch-commit methods, the one place every write reaches. The signal is one coalescing permit, so signalling from the chokepoint costs nothing on a batch with no source-dirty intent.
+- Alternative refused: signal from each write path. A new path would silently not wake the index.

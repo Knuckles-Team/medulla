@@ -70,8 +70,13 @@ macro_rules! persistence_mutations {
             };
             self.enqueue(graph_fname, cmd, "commit_mutation_batch")
                 .await?;
-            rx.await
-                .map_err(|_| "redb writer dropped MutationBatch completion".to_string())?
+            let committed = rx
+                .await
+                .map_err(|_| "redb writer dropped MutationBatch completion".to_string())?;
+            if committed.is_ok() {
+                medulla_server_api::state::SemanticWake::signal_for_batch(batch);
+            }
+            committed
         }
 
         async fn commit_mutation_batch_state(
@@ -99,8 +104,13 @@ macro_rules! persistence_mutations {
             };
             self.enqueue(graph_fname, cmd, "commit_mutation_batch_state")
                 .await?;
-            rx.await
-                .map_err(|_| "redb writer dropped staged MutationBatch completion".to_string())?
+            let committed = rx
+                .await
+                .map_err(|_| "redb writer dropped staged MutationBatch completion".to_string())?;
+            if committed.is_ok() {
+                medulla_server_api::state::SemanticWake::signal_for_batch(batch);
+            }
+            committed
         }
 
         async fn commit_mutation_batch_state_segments(
@@ -128,9 +138,13 @@ macro_rules! persistence_mutations {
             };
             self.enqueue(graph_fname, cmd, "commit_mutation_batch_state_segments")
                 .await?;
-            rx.await.map_err(|_| {
+            let committed = rx.await.map_err(|_| {
                 "redb writer dropped segmented MutationBatch completion".to_string()
-            })?
+            })?;
+            if committed.is_ok() {
+                medulla_server_api::state::SemanticWake::signal_for_batch(batch);
+            }
+            committed
         }
 
         async fn commit_mutation_batch_crossmodal(
@@ -155,9 +169,13 @@ macro_rules! persistence_mutations {
             };
             self.enqueue(graph_fname, cmd, "commit_mutation_batch_crossmodal")
                 .await?;
-            rx.await.map_err(|_| {
+            let committed = rx.await.map_err(|_| {
                 "redb writer dropped cross-modal MutationBatch completion".to_string()
-            })?
+            })?;
+            if committed.is_ok() {
+                medulla_server_api::state::SemanticWake::signal_for_batch(args.batch);
+            }
+            committed
         }
 
         async fn read_mutation_batch(

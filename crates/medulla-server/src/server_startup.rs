@@ -892,7 +892,7 @@ pub fn spawn_shutdown_signal_handler(coordinator: Arc<crate::transport::Shutdown
 
 #[cfg(unix)]
 async fn wait_for_shutdown_signal() -> bool {
-    use tokio::signal::unix::{signal, SignalKind};
+    use tokio::signal::unix::{SignalKind, signal};
     // Installed one after the other: a failed SIGTERM handler must leave SIGINT
     // at its default disposition.
     let mut term = match signal(SignalKind::terminate()) {
@@ -972,6 +972,8 @@ async fn spawn_post_bind_workers(state: SharedState) {
     // MEDULLA-IDENTITY-R023.16: the drain of the observer feed into the tenant observer log.
     #[cfg(feature = "redb")]
     crate::observer_drain::spawn(state.clone());
+    #[cfg(all(feature = "redb", feature = "ann-redb", feature = "query"))]
+    crate::semantic_stage_worker::spawn(state.clone());
     #[cfg(all(feature = "decide", feature = "redb"))]
     medulla_h_decide::decide::capability_feed::spawn(state);
     #[cfg(not(all(feature = "decide", feature = "redb")))]
@@ -1321,8 +1323,8 @@ pub async fn downtime_tick(state: SharedState) {
 pub async fn capacity_sweep_tick(state: SharedState) {
     use medulla_kernel::kernel::persistence::ResidentProjectionHost;
     use medulla_work_types::native_control::{
-        CapacityReclaimRequest, NativeControlSchemaVersion, CAPACITY_SWEEP_ALL_TENANTS,
-        MAX_CAPACITY_RECLAIM_BATCH,
+        CAPACITY_SWEEP_ALL_TENANTS, CapacityReclaimRequest, MAX_CAPACITY_RECLAIM_BATCH,
+        NativeControlSchemaVersion,
     };
     let (backend, graphs) = {
         let guard = state.read().await;
@@ -1542,7 +1544,7 @@ pub fn prepare_auth_store(mode: &str, dir: &str) -> Result<(), BoxError> {
 
 #[cfg(test)]
 mod anonymous_store_tests {
-    use super::{anonymous_env_conflicts, prepare_auth_store, validate_auth_mode, ServerArgs};
+    use super::{ServerArgs, anonymous_env_conflicts, prepare_auth_store, validate_auth_mode};
     use clap::Parser;
 
     #[test]

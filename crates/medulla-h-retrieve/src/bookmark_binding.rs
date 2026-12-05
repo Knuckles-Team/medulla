@@ -11,10 +11,10 @@ use std::sync::Arc;
 
 use medulla_index_types::embedding::EmbeddingSpaceRef;
 use medulla_index_types::semantic_index::{
-    GraphTextPropertyRef, SemanticAnnIndexMethod, SemanticAnnIndexSpec, SemanticBinding,
-    SemanticBindingDraft, SemanticLexicalIndexSpec, SemanticModelIdentity,
-    SemanticPolicyComponents, SemanticSourceKind, SemanticSourceSelector, SemanticVectorMetric,
-    SEMANTIC_GRAPH_SOURCE_ACL_REVISION,
+    GraphTextPropertyRef, SEMANTIC_GRAPH_SOURCE_ACL_REVISION, SemanticAnnIndexMethod,
+    SemanticAnnIndexSpec, SemanticBinding, SemanticBindingDraft, SemanticLexicalIndexSpec,
+    SemanticModelIdentity, SemanticPolicyComponents, SemanticSourceKind, SemanticSourceSelector,
+    SemanticVectorMetric,
 };
 use medulla_server_api::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
@@ -40,6 +40,9 @@ pub struct BookmarkBindingInputs {
     pub policy_revision: u64,
     /// The engine clock at authoring time.
     pub now_ms: u64,
+    /// The graph's version at authoring time: the binding head names this epoch of the source
+    /// (MEDULLA-FEDERATED-QUERY-R756.2).
+    pub graph_version: u64,
 }
 
 fn sha256_label(parts: &[&str]) -> String {
@@ -64,7 +67,10 @@ pub fn bookmark_binding(
     };
     let coordinates = selector.coordinates();
     let source_revision = SemanticSourceKind::Graph
-        .revision_for_epoch(selector.authority_digest(tenant), 1)
+        .revision_for_epoch(
+            selector.authority_digest(tenant),
+            inputs.graph_version.max(1),
+        )
         .map_err(|_| "ENGINE_UNAVAILABLE: bookmark source revision".to_string())?;
     let dimension = u32::try_from(inputs.space.dimensions)
         .map_err(|_| "INVALID_ARGUMENT: bookmark embedding dimension".to_string())?;
@@ -173,4 +179,27 @@ pub async fn author_bookmark_binding(
         medulla_index_types::semantic_index::bind_graph_source(&binding.tenant_id, selector);
     }
     Ok(created)
+}
+
+#[cfg(test)]
+mod tests {
+    // spec: MEDULLA-FEDERATED-QUERY-R756.10
+    #[test]
+    fn the_bookmark_binding_is_the_only_built_in_binding() {
+        // The engine declares a built-in binding only for a feature that reads the semantic
+        // index. The code explanation and design reads are stored lookups, so neither module
+        // authors a binding, and the bookmark module is the one place that does.
+        let src = |name: &str| {
+            std::fs::read_to_string(format!("{}/src/{name}", env!("CARGO_MANIFEST_DIR")))
+                .expect("source module is readable")
+        };
+        for stored_lookup in ["code_explanation.rs", "design_read.rs"] {
+            let text = src(stored_lookup);
+            assert!(
+                !text.contains("SemanticBindingDraft") && !text.contains("author_bookmark_binding"),
+                "{stored_lookup} must not declare a semantic binding"
+            );
+        }
+        assert!(src("bookmark_binding.rs").contains("SemanticBindingDraft"));
+    }
 }

@@ -38,8 +38,8 @@ use super::semantic_ann_codes::reconciliation::{
 };
 use super::semantic_ann_codes::semantic_source_reconciliation_machine::SemanticSourceReconciliationEvent;
 use super::semantic_ann_codes::{
-    semantic_contract_error, ExistingTenantOwnerOpen, OperationAttribution, SemanticCodeError,
-    SemanticCodeStore, SemanticMutationReceipt, SourceRefusal,
+    ExistingTenantOwnerOpen, OperationAttribution, SemanticCodeError, SemanticCodeStore,
+    SemanticMutationReceipt, SourceRefusal, semantic_contract_error,
 };
 use medulla_semantic_index::semantic::SemanticGenerationImage;
 
@@ -651,6 +651,29 @@ impl SemanticIndexService {
         )
     }
 
+    /// Pin a pending, unbuilt generation to the source revision observed at S1 admission
+    /// (MEDULLA-FEDERATED-QUERY-R756.2): the next generation at that revision becomes the head.
+    pub fn rebase_pending_binding_operation(
+        &self,
+        expected_generation: u64,
+        replacement: &SemanticBinding,
+        now_ms: u64,
+        actor: &str,
+        idempotency_key: &str,
+        nonce: Nonce,
+    ) -> Result<SemanticMutationReceipt, SemanticCodeError> {
+        self.store.rebase_pending_binding_operation(
+            expected_generation,
+            replacement,
+            now_ms,
+            OperationAttribution {
+                actor,
+                idempotency_key,
+                nonce,
+            },
+        )
+    }
+
     pub fn transition_binding_operation(
         &self,
         expected_generation: u64,
@@ -874,8 +897,13 @@ pub use source_contract::{
 };
 
 mod importance;
-pub use importance::{regularize, RegularizeError};
+pub use importance::{RegularizeError, regularize};
 
+mod engine_stages;
+pub use engine_stages::{
+    CumulativeCheckpoint, EngineStageArtifact, EngineStageBuild, EngineStageInput,
+    STAGE_FAILED as ENGINE_STAGE_FAILED,
+};
 mod operator;
 mod s6_worker;
 mod source_scan;

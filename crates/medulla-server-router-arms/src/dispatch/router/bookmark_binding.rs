@@ -11,7 +11,7 @@
 use std::sync::Arc;
 
 use medulla_h_retrieve::bookmark_binding::{
-    author_bookmark_binding, BookmarkBindingInputs, BOOKMARK_NODE_TYPE,
+    BOOKMARK_NODE_TYPE, BookmarkBindingInputs, author_bookmark_binding,
 };
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::carrier::CarrierAuthority;
@@ -60,11 +60,20 @@ pub async fn author_on_pack_activation(
         revision
     };
     let authority = CarrierAuthority::from_verified(verified)?;
+    // The binding head names the graph's version now (MEDULLA-FEDERATED-QUERY-R756.2).
+    medulla_server_graph::dispatch::shared::ensure_graph_resident(state, graph).await;
+    let graph_version = state
+        .read()
+        .await
+        .registry
+        .get(graph)
+        .map_or(0, |entry| entry.core.version());
     let inputs = BookmarkBindingInputs {
         graph_id: graph.to_string(),
         space: medulla_server_ops::api::query_txn::query_support::pin_embedding_space(&identity)?,
         policy_revision,
         now_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),
+        graph_version,
     };
     author_bookmark_binding(state, &authority, &inputs)
         .await

@@ -3,33 +3,30 @@
 //! stage worker does, and lets the engine's own S6 worker activate it.
 //!
 //! The caller admits the source and completes S1 for every entity of the generation first. The
-//! helper then completes S2 for each entity, S3 as one generation-level lexical checkpoint that
-//! each entity's completion advances, S4 as one vector coverage checkpoint (a deterministic unit
-//! vector per entity, [`entity_vector`]), and S5 as one ANN checkpoint. The completion that makes
-//! a checkpoint cover the whole entity set is the one that publishes the next stage; the store
-//! publishes the other entities' successors (MEDULLA-UNIFIED-DATA-PLANE-R040.3). The S5
-//! completion carries the S6 intent, and the engine's S6 worker (subscribed at `AdmitBinding`)
-//! activates the generation inside that same request, so the live generation is read back once
-//! the last completion returns.
+//! helper then completes S2 to S5 for each entity through the engine's own stage builder
+//! (`SemanticIndexService::build_engine_stage`, MEDULLA-FEDERATED-QUERY-R756.2), so it keeps no
+//! copy of the cumulative checkpoint: S4 embeds a deterministic unit vector per entity
+//! ([`entity_vector`]). The completion that makes a checkpoint cover the whole entity set is the
+//! one that publishes the next stage; the store publishes the other entities' successors
+//! (MEDULLA-UNIFIED-DATA-PLANE-R040.3). The S5 completion carries the S6 intent, and the
+//! engine's S6 worker (subscribed at `AdmitBinding`) activates the generation inside that same
+//! request, so the live generation is read back once the last completion returns.
 //!
 //! It is shared by the bookmark proofs and every served proof that needs a live semantic index.
 
-use crate::connector_pack_harness::{next_id, ok, Served, TENANT};
+use crate::connector_pack_harness::{Served, TENANT, next_id, ok};
+use medulla_ann_codes::semantic_index_service::{
+    EngineStageArtifact, EngineStageBuild, EngineStageInput, SemanticIndexService,
+};
 use medulla_identity_core_types::acl::RequestContextClaims;
 use medulla_index_types::semantic_index::{
-    SemanticAnnIndexManifest, SemanticBinding, SemanticBindingState, SemanticDigest,
-    SemanticExpectedEntity, SemanticGenerationAggregate, SemanticGenerationArtifact,
-    SemanticGenerationCheckpoint, SemanticGenerationCheckpointDraft,
-    SemanticGenerationCheckpointUpdate, SemanticGenerationDependency, SemanticGenerationMember,
-    SemanticGraphProjectionManifest, SemanticGraphProjectionManifestDraft, SemanticIndexOp,
-    SemanticLexicalIndexManifest, SemanticStage, SemanticStageArtifact, SemanticStageIntent,
-    SemanticStageIntentDraft, SemanticStageLeaseEntry, SemanticStageLeasePage,
-    SemanticStageOutcome, SemanticStagePredecessor, SemanticStageReceipt, SemanticStageScope,
-    SemanticStageTransition, SemanticVector,
+    SemanticBinding, SemanticBindingState, SemanticIndexOp, SemanticStage, SemanticStageIntent,
+    SemanticStageLeaseEntry, SemanticStageLeasePage, SemanticStageOutcome, SemanticStageReceipt,
+    SemanticStageTransition,
 };
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_server_auth::auth::{compute_verified_envelope_token, VerifiedEnvelopeParams};
+use medulla_server_auth::auth::{VerifiedEnvelopeParams, compute_verified_envelope_token};
 
 /// The consumer the helper claims its leases as.
 pub const DRIVER: &str = "live-generation-driver";
@@ -56,98 +53,6 @@ pub fn entity_vector(dimension: usize, source_entity_id: &str) -> Vec<f32> {
         *value /= norm;
     }
     values
-}
-
-fn digest_for(tag: u8, key: &str) -> SemanticDigest {
-    let mut bytes = [tag; 32];
-    for (at, byte) in key.bytes().enumerate() {
-        bytes[at % 32] = bytes[at % 32].wrapping_mul(31).wrapping_add(byte);
-    }
-    SemanticDigest::from_bytes(bytes)
-}
-
-fn completed_at(second: usize) -> String {
-    format!(
-        "2026-09-10T00:{:02}:{:02}Z",
-        (second / 60) % 60,
-        second % 60
-    )
-}
-
-/// The generation-level checkpoint one stage advances entity by entity.
-struct Cumulative {
-    stage: SemanticStage,
-    expected: Vec<SemanticExpectedEntity>,
-    members: Vec<SemanticGenerationMember>,
-    previous: Option<SemanticGenerationCheckpoint>,
-}
-
-impl Cumulative {
-    fn new(stage: SemanticStage, expected: &[SemanticExpectedEntity]) -> Self {
-        Self {
-            stage,
-            expected: expected.to_vec(),
-            members: Vec::new(),
-            previous: None,
-        }
-    }
-
-    /// Append `transition`'s entity and return the compare-and-swap update that advances the
-    /// checkpoint from the previous head to the one covering every member so far.
-    fn advance(
-        &mut self,
-        transition: &SemanticStageTransition,
-        dependency: SemanticGenerationDependency,
-    ) -> SemanticGenerationCheckpointUpdate {
-        let intent = &transition.intent;
-        let member = SemanticGenerationMember {
-            source_entity_id: intent
-                .scope
-                .source_entity_id()
-                .expect("an entity-scoped stage")
-                .to_string(),
-            source_revision: intent.source_revision.clone(),
-            receipt_digest: transition.receipt.receipt_digest(),
-            artifact_digest: transition.receipt.output_digest,
-        };
-        let expected_previous_completed_count = self.members.len() as u64;
-        let expected_previous_checkpoint_digest =
-            self.previous.as_ref().map(|head| head.checkpoint_digest);
-        self.members.push(member.clone());
-        let aggregate = SemanticGenerationAggregate::create(
-            &intent.binding_id,
-            intent.binding_digest,
-            intent.generation,
-            &intent.source_revision,
-            self.stage,
-            self.expected.clone(),
-            self.members.clone(),
-        )
-        .expect("the cumulative aggregate");
-        let successor = SemanticGenerationCheckpoint::create(SemanticGenerationCheckpointDraft {
-            binding_id: intent.binding_id.clone(),
-            binding_digest: intent.binding_digest,
-            generation: intent.generation,
-            source_revision: intent.source_revision.clone(),
-            stage: self.stage,
-            artifact_digest: aggregate.aggregate_artifact_digest,
-            aggregate,
-            dependency,
-            completed_at: transition.receipt.completed_at.clone(),
-        })
-        .expect("the cumulative checkpoint");
-        self.previous = Some(successor.clone());
-        SemanticGenerationCheckpointUpdate {
-            expected_previous_checkpoint_digest,
-            expected_previous_completed_count,
-            member,
-            successor,
-        }
-    }
-
-    fn head(&self) -> &SemanticGenerationCheckpoint {
-        self.previous.as_ref().expect("at least one completion")
-    }
 }
 
 /// Where the helper's dispatches go: the harness's own signing path, `Served::call_on`, the one
@@ -237,87 +142,75 @@ impl<'a> Driver<'a> {
         entries
     }
 
-    async fn complete(
-        &self,
-        entry: &SemanticStageLeaseEntry,
-        transition: SemanticStageTransition,
-        artifact: SemanticStageArtifact,
-        successor: Option<SemanticStageIntent>,
-    ) {
-        let _: serde_json::Value = self
-            .dispatch(
+    /// Complete one built stage through the op its artifact names.
+    async fn complete_built(&self, entry: &SemanticStageLeaseEntry, built: EngineStageBuild) {
+        let EngineStageBuild {
+            transition,
+            artifact,
+            successor,
+        } = built;
+        let tenant_id = TENANT.to_string();
+        let binding_id = self.binding_id.to_string();
+        let lease = Box::new(entry.lease.clone());
+        let transition = Box::new(transition);
+        let successor = successor.map(Box::new);
+        let (label, op) = match artifact {
+            EngineStageArtifact::Stage(artifact) => (
                 "CompleteStage",
                 SemanticIndexOp::CompleteStage {
-                    tenant_id: TENANT.to_string(),
-                    binding_id: self.binding_id.to_string(),
-                    lease: Box::new(entry.lease.clone()),
-                    transition: Box::new(transition),
+                    tenant_id,
+                    binding_id,
+                    lease,
+                    transition,
                     artifact: Box::new(artifact),
-                    successor: successor.map(Box::new),
+                    successor,
                 },
-            )
-            .await;
-    }
-
-    async fn complete_generation(
-        &self,
-        entry: &SemanticStageLeaseEntry,
-        transition: SemanticStageTransition,
-        artifact: SemanticGenerationArtifact,
-        successor: Option<SemanticStageIntent>,
-    ) {
-        let _: serde_json::Value = self
-            .dispatch(
+            ),
+            EngineStageArtifact::Generation(artifact) => (
                 "CompleteGenerationStage",
                 SemanticIndexOp::CompleteGenerationStage {
-                    tenant_id: TENANT.to_string(),
-                    binding_id: self.binding_id.to_string(),
-                    lease: Box::new(entry.lease.clone()),
-                    transition: Box::new(transition),
+                    tenant_id,
+                    binding_id,
+                    lease,
+                    transition,
                     artifact: Box::new(artifact),
-                    successor: successor.map(Box::new),
+                    successor,
                 },
-            )
-            .await;
+            ),
+        };
+        let _: serde_json::Value = self.dispatch(label, op).await;
+    }
+
+    /// The semantic owner of the binding, the one the engine's own worker builds stages from.
+    async fn service(&self) -> std::sync::Arc<SemanticIndexService> {
+        let binding = self.binding().await;
+        let persist_dir = match self.target {
+            Target::Served(served) => served.state().read().await.persist_dir.clone(),
+            Target::Signed(state) => state.read().await.persist_dir.clone(),
+        }
+        .expect("the served state has a persistence root");
+        medulla_h_retrieve::semantic_index_runtime::open_semantic_service(
+            std::path::Path::new(&persist_dir),
+            &binding.tenant_id,
+            self.binding_id,
+        )
+        .expect("the binding's semantic owner")
     }
 }
 
-fn transition_of(
-    intent: &SemanticStageIntent,
-    output_digest: SemanticDigest,
-    second: usize,
-) -> SemanticStageTransition {
+/// The S1 transition the harness completes a graph source with.
+fn s1_transition(intent: &SemanticStageIntent, completed_at: &str) -> SemanticStageTransition {
     SemanticStageTransition {
         intent: intent.clone(),
         receipt: SemanticStageReceipt {
             intent_digest: intent.intent_digest,
-            output_digest,
-            cursor: format!("cursor:{second}"),
-            completed_at: completed_at(second),
+            output_digest: intent.input_digest,
+            cursor: "cursor:s1".to_string(),
+            completed_at: completed_at.to_string(),
             outcome: SemanticStageOutcome::Completed,
         },
         generation_checkpoint: None,
     }
-}
-
-fn successor_of(
-    intent: &SemanticStageIntent,
-    stage: SemanticStage,
-    scope: SemanticStageScope,
-    predecessor: SemanticStagePredecessor,
-    input_digest: SemanticDigest,
-) -> SemanticStageIntent {
-    SemanticStageIntent::create(SemanticStageIntentDraft {
-        binding_id: intent.binding_id.clone(),
-        binding_digest: intent.binding_digest,
-        generation: intent.generation,
-        scope,
-        source_revision: intent.source_revision.clone(),
-        stage,
-        predecessor,
-        input_digest,
-    })
-    .expect("the successor intent")
 }
 
 /// The admitted binding `binding_id`.
@@ -334,7 +227,36 @@ pub async fn complete_graph_source_s1(
     dirty: &MutationOutboxRecord,
 ) {
     let driver = Driver::served(served, binding_id);
-    let binding = driver.binding().await;
+    let mut binding = driver.binding().await;
+    // The generation is pinned to the revision observed at S1 admission
+    // (MEDULLA-FEDERATED-QUERY-R756.2), by the production helper the engine worker calls.
+    let epoch = served
+        .state()
+        .read()
+        .await
+        .registry
+        .get(served.graph())
+        .map_or(1, |entry| entry.core.version())
+        .max(1);
+    let service = driver.service().await;
+    let pending = binding.clone();
+    if let Some(head) = tokio::task::spawn_blocking(move || {
+        medulla_h_retrieve::semantic_index_runtime::graph_source::pin_pending_graph_binding(
+            &service,
+            &pending,
+            epoch,
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("system clock")
+                .as_millis() as u64,
+        )
+    })
+    .await
+    .expect("the pin task runs")
+    .expect("the pending binding is pinned to the observed revision")
+    {
+        binding = head;
+    }
     let _: serde_json::Value = driver
         .dispatch(
             "TransitionBinding",
@@ -378,15 +300,8 @@ pub async fn complete_graph_source_s1(
             .as_millis() as u64
             + 60_000
     );
-    for (at, entry) in driver
-        .claim(SemanticStage::SourceCommit)
-        .await
-        .iter()
-        .enumerate()
-    {
-        let intent = &entry.intent;
-        let mut transition = transition_of(intent, intent.input_digest, at + 1);
-        transition.receipt.completed_at = completed_at.clone();
+    for entry in driver.claim(SemanticStage::SourceCommit).await.iter() {
+        let transition = s1_transition(&entry.intent, &completed_at);
         let _: serde_json::Value = driver
             .dispatch(
                 "CompleteSqlSourceStage",
@@ -433,200 +348,43 @@ async fn drive_stages_to_live(driver: Driver<'_>) -> u64 {
         )
         .await;
     let binding = driver.binding().await;
-    let mut second = 0usize;
-    let mut tick = || {
-        second += 1;
-        second
+    let service = driver.service().await;
+    let now_ms = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock")
+            .as_millis() as u64
     };
-
-    // S2: one graph projection per entity; the entity set of the generation is fixed here.
-    let mut expected = Vec::new();
-    for entry in driver.claim(SemanticStage::GraphProjection).await {
-        let intent = &entry.intent;
-        let entity = intent
-            .scope
-            .source_entity_id()
-            .expect("entity scope")
-            .to_string();
-        expected.push(SemanticExpectedEntity {
-            source_entity_id: entity.clone(),
-            source_revision: intent.source_revision.clone(),
-        });
-        let completed = transition_of(intent, digest_for(13, &entity), tick());
-        let manifest =
-            SemanticGraphProjectionManifest::create(SemanticGraphProjectionManifestDraft {
-                binding_id: intent.binding_id.clone(),
-                binding_digest: intent.binding_digest,
-                generation: intent.generation,
-                source_entity_id: entity.clone(),
-                source_revision: intent.source_revision.clone(),
-                source_manifest_digest: intent.input_digest,
-                projection_entity_digest: digest_for(14, &entity),
-                projection_content_digest: completed.receipt.output_digest,
-                completed_receipt_digest: completed.receipt.receipt_digest(),
-                completed_at: completed.receipt.completed_at.clone(),
-            })
-            .expect("the graph projection manifest");
-        driver
-            .complete(
-                &entry,
-                completed,
-                SemanticStageArtifact::GraphProjectionManifest {
-                    manifest: Box::new(manifest),
+    // Each stage is claimed whole and completed in claim order: the engine's builder reads what
+    // the store holds before every completion, so each one extends the checkpoint before it.
+    for (stage, label) in [
+        (SemanticStage::GraphProjection, "S2"),
+        (SemanticStage::LexicalIndex, "S3"),
+        (SemanticStage::Vector, "S4"),
+        (SemanticStage::AnnIndex, "S5"),
+    ] {
+        for entry in driver.claim(stage).await {
+            let entity = entry
+                .intent
+                .scope
+                .source_entity_id()
+                .expect("entity scope")
+                .to_string();
+            let input = match stage {
+                SemanticStage::GraphProjection => EngineStageInput::Projection {
+                    source_text_digest: entry.intent.input_digest,
                 },
-                None,
-            )
-            .await;
-    }
-
-    // S3: every entity appends to the one lexical checkpoint; the last one covers the set and
-    // makes the store derive the S4 intents.
-    let mut lexical = Cumulative::new(SemanticStage::LexicalIndex, &expected);
-    for entry in driver.claim(SemanticStage::LexicalIndex).await {
-        let intent = &entry.intent;
-        let entity = intent
-            .scope
-            .source_entity_id()
-            .expect("entity scope")
-            .to_string();
-        let mut completed = transition_of(intent, digest_for(15, &entity), tick());
-        let update = lexical.advance(&completed, SemanticGenerationDependency::None);
-        let checkpoint = &update.successor;
-        let manifest = SemanticLexicalIndexManifest {
-            binding_id: intent.binding_id.clone(),
-            binding_digest: intent.binding_digest,
-            generation: intent.generation,
-            source_revision: intent.source_revision.clone(),
-            identity: binding.lexical_index_identity.clone(),
-            artifact_digest: checkpoint.artifact_digest,
-            row_count: checkpoint.aggregate.completed_entity_count as _,
-            completed_receipt_digest: checkpoint.aggregate.aggregate_receipt_digest,
-            completed_at: checkpoint.completed_at.clone(),
-        };
-        completed.generation_checkpoint = Some(Box::new(update));
-        driver
-            .complete_generation(
-                &entry,
-                completed,
-                SemanticGenerationArtifact::LexicalIndexManifest {
-                    manifest: Box::new(manifest),
+                SemanticStage::LexicalIndex => EngineStageInput::Lexical,
+                SemanticStage::Vector => EngineStageInput::Vector {
+                    values: entity_vector(binding.dimension as usize, &entity),
                 },
-                None,
-            )
-            .await;
-    }
-    let lexical_digest = lexical.head().checkpoint_digest;
-
-    // S4: one deterministic vector per entity into the vector coverage checkpoint; the
-    // completion that covers the set carries the S5 intent naming that checkpoint.
-    let mut coverage = Cumulative::new(SemanticStage::Vector, &expected);
-    let entries = driver.claim(SemanticStage::Vector).await;
-    let last = entries.len() - 1;
-    for (at, entry) in entries.iter().enumerate() {
-        let intent = &entry.intent;
-        let entity = intent
-            .scope
-            .source_entity_id()
-            .expect("entity scope")
-            .to_string();
-        let vector = SemanticVector::create(
-            &binding,
-            entity.clone(),
-            intent.source_revision.clone(),
-            entity_vector(binding.dimension as usize, &entity),
-        )
-        .expect("the entity vector");
-        let completed = transition_of(intent, vector.values_digest, tick());
-        let checkpoint = coverage
-            .advance(
-                &completed,
-                SemanticGenerationDependency::Checkpoint {
-                    stage: SemanticStage::LexicalIndex,
-                    checkpoint_digest: lexical_digest,
-                },
-            )
-            .successor;
-        let successor = (at == last).then(|| {
-            successor_of(
-                intent,
-                SemanticStage::AnnIndex,
-                SemanticStageScope::Entity {
-                    source_entity_id: entity.clone(),
-                },
-                SemanticStagePredecessor::GenerationCoverage {
-                    checkpoint: Box::new(checkpoint),
-                },
-                completed.receipt.output_digest,
-            )
-        });
-        driver
-            .complete(
-                entry,
-                completed,
-                SemanticStageArtifact::Vector {
-                    vector: Box::new(vector),
-                },
-                successor,
-            )
-            .await;
-    }
-    let coverage_digest = coverage.head().checkpoint_digest;
-
-    // S5: every entity appends to the one ANN checkpoint; the last carries the S6 intent, and
-    // the engine's S6 worker activates the generation inside that request.
-    let mut ann = Cumulative::new(SemanticStage::AnnIndex, &expected);
-    let entries = driver.claim(SemanticStage::AnnIndex).await;
-    let last = entries.len() - 1;
-    for (at, entry) in entries.iter().enumerate() {
-        let intent = &entry.intent;
-        let entity = intent
-            .scope
-            .source_entity_id()
-            .expect("entity scope")
-            .to_string();
-        let mut completed = transition_of(intent, digest_for(17, &entity), tick());
-        let update = ann.advance(
-            &completed,
-            SemanticGenerationDependency::Checkpoint {
-                stage: SemanticStage::Vector,
-                checkpoint_digest: coverage_digest,
-            },
-        );
-        let checkpoint = update.successor.clone();
-        let manifest = SemanticAnnIndexManifest {
-            binding_id: intent.binding_id.clone(),
-            binding_digest: intent.binding_digest,
-            generation: intent.generation,
-            source_revision: intent.source_revision.clone(),
-            identity: binding.ann_index_identity.clone(),
-            artifact_digest: checkpoint.artifact_digest,
-            vector_count: checkpoint.aggregate.completed_entity_count as _,
-            completed_receipt_digest: checkpoint.aggregate.aggregate_receipt_digest,
-            completed_at: checkpoint.completed_at.clone(),
-        };
-        let successor = (at == last).then(|| {
-            successor_of(
-                intent,
-                SemanticStage::ReconcileAndActivate,
-                SemanticStageScope::Generation,
-                SemanticStagePredecessor::Activation {
-                    lexical_checkpoint_digest: lexical_digest,
-                    ann_checkpoint_digest: checkpoint.checkpoint_digest,
-                },
-                completed.receipt.output_digest,
-            )
-        });
-        completed.generation_checkpoint = Some(Box::new(update));
-        driver
-            .complete_generation(
-                entry,
-                completed,
-                SemanticGenerationArtifact::AnnIndexManifest {
-                    manifest: Box::new(manifest),
-                },
-                successor,
-            )
-            .await;
+                _ => EngineStageInput::Ann,
+            };
+            let built = service
+                .build_engine_stage(&entry.intent, input, now_ms())
+                .unwrap_or_else(|error| panic!("{label} build for {entity}: {error}"));
+            driver.complete_built(&entry, built).await;
+        }
     }
 
     driver
