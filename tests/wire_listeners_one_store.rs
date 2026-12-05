@@ -111,8 +111,10 @@ async fn s3_unsigned_put(addr: &str) -> String {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn unauthenticated_sessions_refuse() {
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    std::env::set_var(medulla_wire_msg::s3::S3_ACCESS_KEY_ENV, "wire-access");
-    std::env::set_var(medulla_wire_msg::s3::S3_SECRET_KEY_ENV, "wire-secret");
+    let s3_auth = medulla_wire_msg::s3::S3Auth {
+        access_key: "wire-access".to_string(),
+        secret_key: "wire-secret".to_string(),
+    };
     let state = test_support::seeded_wire_state(
         AUTH_SECRET,
         USER,
@@ -153,8 +155,10 @@ async fn unauthenticated_sessions_refuse() {
     assert!(resp_unauthenticated_set(&resp).await.starts_with("-NOAUTH"));
 
     let s3_state = state.clone();
-    let s3 =
-        spawn(move |addr| async move { medulla_wire_msg::s3::serve(&addr, s3_state).await }).await;
+    let s3 = spawn(move |addr| async move {
+        medulla_wire_msg::s3::serve_with_credentials(&addr, s3_state, s3_auth).await
+    })
+    .await;
     let s3_reply = s3_unsigned_put(&s3).await;
     assert!(
         s3_reply.contains("403") && s3_reply.contains("AccessDenied"),
@@ -173,9 +177,7 @@ async fn unauthenticated_sessions_refuse() {
     )
     .await
     .is_err());
-    std::env::remove_var(medulla_wire_msg::s3::S3_ACCESS_KEY_ENV);
-    std::env::remove_var(medulla_wire_msg::s3::S3_SECRET_KEY_ENV);
-    assert!(medulla_wire_msg::s3::validate_startup_policy(remote, "").is_err());
+    assert!(medulla_wire_msg::s3::credentials_from(&|_| None).is_err());
 
     assert_eq!(
         commons_node_count(&state),

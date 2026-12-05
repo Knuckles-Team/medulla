@@ -27,7 +27,7 @@ mod redb_fan_in;
 use std::sync::Arc;
 
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
-use medulla_persistence::redb_backend::RedbBackend;
+use medulla_persistence::redb_backend::{RedbBackend, RedbGroupCommitConfig};
 use medulla_server_api::api::persistence::PersistenceBackend;
 use redb_fan_in::fan_in;
 use tokio::runtime::Builder;
@@ -47,20 +47,26 @@ fn bench_group_commit(c: &mut Criterion) {
 
     // Sweep the linger knob: 0 = baseline (commit-on-drain), >0 = micro-linger on.
     for &linger_us in &[0u64, 500, 1000, 2000] {
-        // The writer reads the knob once at open, so set it BEFORE opening, and open a
-        // fresh backend (its own dir) per setting.
-        std::env::set_var("MEDULLA_REDB_GROUP_LINGER_US", linger_us.to_string());
-        std::env::set_var("MEDULLA_REDB_GROUP_SHALLOW", "512");
+        // The writer reads its knobs once at open, so hand them to the open and use a fresh
+        // backend (its own dir) per setting.
+        let group_commit = RedbGroupCommitConfig {
+            linger: std::time::Duration::from_micros(linger_us),
+            shallow_threshold: 512,
+            ..RedbGroupCommitConfig::default()
+        };
         let dir = std::env::temp_dir().join(format!(
             "medulla-redb-gc-bench-{}-{linger_us}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
         let backend = Arc::new(
-            RedbBackend::open(dir.to_string_lossy().to_string(), 4096).expect("open redb backend"),
+            RedbBackend::open_with_group_commit_config(
+                dir.to_string_lossy().to_string(),
+                4096,
+                group_commit,
+            )
+            .expect("open redb backend"),
         );
-        std::env::remove_var("MEDULLA_REDB_GROUP_LINGER_US");
-        std::env::remove_var("MEDULLA_REDB_GROUP_SHALLOW");
 
         let stats = backend.commit_stats();
         let counter = std::cell::Cell::new(0usize);

@@ -18,7 +18,6 @@ use aws_sigv4::http_request::{
     UriPathNormalizationMode,
 };
 use aws_sigv4::sign::v4;
-use medulla_wire_msg::s3::{S3_ACCESS_KEY_ENV, S3_SECRET_KEY_ENV};
 
 const ACCESS_KEY: &str = "medulla-s3-roundtrip-access";
 const SECRET_KEY: &str = "medulla-s3-roundtrip-secret";
@@ -72,8 +71,10 @@ impl SignedClient {
 }
 
 async fn spawn_s3() -> String {
-    std::env::set_var(S3_ACCESS_KEY_ENV, ACCESS_KEY);
-    std::env::set_var(S3_SECRET_KEY_ENV, SECRET_KEY);
+    let auth = medulla_wire_msg::s3::S3Auth {
+        access_key: ACCESS_KEY.to_string(),
+        secret_key: SECRET_KEY.to_string(),
+    };
     let dir = test_support::fresh_dir("medulla-s3-roundtrip");
     let state = test_support::seeded_wire_state(
         "test",
@@ -84,7 +85,7 @@ async fn spawn_s3() -> String {
     let addr = test_support::ephemeral_listener_addr().await;
     let serve_addr = addr.clone();
     tokio::spawn(async move {
-        let _ = medulla_wire_msg::s3::serve(&serve_addr, state).await;
+        let _ = medulla_wire_msg::s3::serve_with_credentials(&serve_addr, state, auth).await;
     });
     test_support::wait_for_listener_ready(&addr).await;
     format!("http://{addr}")

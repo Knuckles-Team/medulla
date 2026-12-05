@@ -81,18 +81,33 @@ fn configure_authority_once() {
     // unit tests' thread-local shield. These tests exercise the HMAC envelope
     // path deliberately; OIDC-enforcement coverage lives in the library's own
     // auth tests.
-    std::env::set_var("MEDULLA_REQUIRE_OIDC", "false");
-    std::env::set_var("MEDULLA_AUDIENCE", TEST_AUDIENCE);
-    std::env::set_var("MEDULLA_TENANT", TEST_TENANT);
-    std::env::set_var("MEDULLA_POLICY_VERSION", TEST_POLICY_VERSION);
-    // The one text embedder and reranker every module of this binary shares, bound here once so
-    // no module configures them for the others.
-    std::env::set_var("MEDULLA_UQL_TEXT_EMBEDDER", "hash");
-    std::env::set_var(
-        "MEDULLA_RETRIEVAL_RERANKER_MODEL",
-        "builtin:lexical-overlap",
-    );
-    std::env::set_var("MEDULLA_SECURITY_STATE_DIR", security_state_dir());
+    //
+    // Every process-wide latch below is bound ONCE, here, from one constant lookup the way the
+    // server's composition binds it from its configuration: the process environment is never
+    // written, and a latch that another module already resolved keeps its value.
+    let ambient = |name: &str| -> Option<String> {
+        match name {
+            "MEDULLA_REQUIRE_OIDC" => Some("false".to_string()),
+            "MEDULLA_AUDIENCE" => Some(TEST_AUDIENCE.to_string()),
+            "MEDULLA_TENANT" => Some(TEST_TENANT.to_string()),
+            "MEDULLA_POLICY_VERSION" => Some(TEST_POLICY_VERSION.to_string()),
+            // The one text embedder and reranker every module of this binary shares.
+            "MEDULLA_UQL_TEXT_EMBEDDER" => Some("hash".to_string()),
+            "MEDULLA_RETRIEVAL_RERANKER_MODEL" => Some("builtin:lexical-overlap".to_string()),
+            "MEDULLA_SECURITY_STATE_DIR" => Some(security_state_dir().to_string()),
+            "MEDULLA_SIGNER_KEYS_JSON" => Some(signer_keys_json()),
+            _ => None,
+        }
+    };
+    medulla_server_auth::auth::bind_require_oidc_from(&ambient);
+    medulla_server_api::server_context::ServerContext::bind_shared_for_tests_from(&ambient);
+    medulla_server_ops::api::query_txn::query_support::bind_text_embedder_from(&ambient);
+    medulla_h_query::query::bind_reranker_from(&ambient);
+    medulla_server_auth::auth::bind_signer_registry_from(&ambient);
+}
+
+/// The scoped signer registry the fixtures sign with.
+fn signer_keys_json() -> String {
     // Scoped signer registry (NE-065). The legacy flat `{"signer":"key"}` shape
     // still parses, but grants NO roles and NO System -- deliberately fail-closed,
     // because a flat entry predates the allowance concept and silence must not mean
@@ -121,12 +136,9 @@ fn configure_authority_once() {
     // operation. Neither signer carries `may_grant_system` any more -- `TEST_AGENT`
     // may grant only `ROOT_ADMIN_ROLE` (to `root`); `root` may grant only
     // `COMMONS_USER_ROLE` (to the ordinary peers it registers).
-    std::env::set_var(
-        "MEDULLA_SIGNER_KEYS_JSON",
-        format!(
+    format!(
             r#"{{"{TEST_AGENT}":{{"key":"{TEST_AGENT_SIGNER_KEY}","allowed_roles":["{ROOT_ADMIN_ROLE}"]}},"root":{{"key":"{ROOT_SIGNER_KEY}","allowed_roles":["{COMMONS_USER_ROLE}"]}}}}"#
-        ),
-    );
+    )
 }
 
 #[allow(dead_code)]
@@ -337,8 +349,12 @@ pub fn tempdir_persistence() -> (
     let dir_s = dir.to_string_lossy().into_owned();
     let backend: std::sync::Arc<dyn medulla_server_api::api::persistence::PersistenceBackend> =
         std::sync::Arc::new(
-            medulla_persistence::redb_backend::RedbBackend::open(dir_s.clone(), 4096)
-                .expect("open tempdir redb backend"),
+            medulla_persistence::redb_backend::RedbBackend::open_with_crypto(
+                dir_s.clone(),
+                4096,
+                &medulla_kernel::crypto::test_at_rest_config(),
+            )
+            .expect("open tempdir redb backend"),
         );
     (Some(dir_s), Some(backend))
 }

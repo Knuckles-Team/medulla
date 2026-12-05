@@ -332,14 +332,13 @@ fn bulk_batches_blob(graphs: &[String], tag: &str, nodes: usize) -> Vec<u8> {
 #[cfg(feature = "redb")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
 async fn cross_graph_writes_fan_across_shard_writers() {
-    // The shard count is read once when the backend opens; configure it first.
-    std::env::set_var("MEDULLA_REDB_SHARDS", HOT_SHARDS.to_string());
     common::configure_authority();
     let dir = test_support::fresh_dir("r099-6-fanout");
-    let (_backend, state) = test_support::redb_state_at(
+    let (_backend, state) = test_support::redb_state_at_sharded(
         HOT_SECRET,
         common::current_isolation(),
         dir.to_str().expect("utf-8 temp dir"),
+        HOT_SHARDS,
     );
     let graphs: Vec<String> = (0..HOT_GRAPHS).map(|i| format!("hot:g{i:02}")).collect();
     for graph in &graphs {
@@ -408,5 +407,4 @@ async fn cross_graph_writes_fan_across_shard_writers() {
         summed_us * 100 > wall_us * PARALLELISM_FACTOR_PERCENT,
         "no parallelism: summed commit {summed_us} us against wall {wall_us} us"
     );
-    std::env::remove_var("MEDULLA_REDB_SHARDS");
 }

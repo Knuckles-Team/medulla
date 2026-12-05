@@ -66,50 +66,14 @@ const SECRET: &str = "advanced-crossmodal-secret";
 /// adapter's owner-scoped catalog directory, so nothing is lost).
 ///
 /// The multi-op `BeginTxn`..`Commit` path additionally seals its transaction recovery
-/// plan (`medulla_h_txn::txn::seal_txn_recovery_plan`), which fail-closed REQUIRES
-/// `MEDULLA_ENCRYPTION_KEY` at the backend's `open()` call -- the same
-/// requirement `redb_backend::tests::cm_dir` provisions. Encryption is symmetric and
-/// transparent to every round-trip these tests make, so a keyed store behaves
-/// identically for their assertions.
-///
-/// This USED to provision the env var via a `std::sync::Once` -- set it a single time
-/// for the whole process and never touch it again. That was the ambient-process-state
-/// bug this fixture had: `Once` only guarantees the *set* runs once, not that the
-/// value *stays* set, and `encryption_at_rest_wrong_key_fails_eg394` (same file)
-/// legitimately mutates this SAME process-global env var (K1 -> K2-wrong -> restore)
-/// while it runs. Every call to `state()` opens its OWN fresh `RedbBackend`
-/// (`common::tempdir_persistence()`), and `RedbBackend::open` resolves + caches the
-/// cipher freshly, synchronously, EVERY time it is called -- so a `state()` call whose
-/// `open()` happened to land in the window after eg394 removed the var (but after
-/// `Once` had already fired for some earlier, unrelated test) saw no key configured at
-/// all and failed closed with "transaction durability requires
-/// MEDULLA_ENCRYPTION_KEY to be configured", regardless of what THIS test
-/// actually needed. On a highly parallel dev host that interleaving rarely landed on
-/// the removed window; on a 2-core CI runner it reliably did.
-///
-/// Fix: every call re-provisions the var (not just the first) AND does so under the
-/// SAME `ENC_ENV_LOCK` eg394 holds for its entire body, so the two participants that
-/// mutate this process-global never interleave. This still mutates a process-global
-/// (see the module doc on `RedbBackend::open` for why: `ValueCipher::from_env_checked` is the
-/// only key-provisioning seam that exists today -- there is no `RedbBackend::open`
-/// overload that accepts key material directly). A
-/// non-ambient fix would need a new constructor seam, e.g.
-/// `RedbBackend::open_with_cipher(persist_dir, capacity, Option<ValueCipher>)`,
-/// so a test could pass `ValueCipher::from_key_material(..)` straight in without
-/// touching `std::env` at all; see the CLAUDE.md / program notes for that as a
-/// follow-up rather than a silent scope-creep here.
+/// plan (`medulla_h_txn::txn::seal_txn_recovery_plan`), which fail-closed REQUIRES an at-rest
+/// key at the backend's `open()` call. `common::tempdir_persistence()` opens the store under
+/// `medulla_kernel::crypto::test_at_rest_config()`, injected into the store: the process
+/// environment is never touched, so no test here can change another test's key. Encryption is
+/// symmetric and transparent to every round-trip these tests make.
 async fn state() -> test_support::SharedState {
-    let (persist_dir, persistence) = {
-        #[cfg(all(feature = "security", feature = "redb"))]
-        let _guard = ENC_ENV_LOCK.lock().await;
-        #[cfg(feature = "redb")]
-        std::env::set_var(
-            medulla_kernel::crypto::ENCRYPTION_KEY_ENV,
-            "advanced-crossmodal-recovery-key",
-        );
-        common::configure_authority();
-        common::tempdir_persistence()
-    };
+    common::configure_authority();
+    let (persist_dir, persistence) = common::tempdir_persistence();
     test_support::state_with_tsdb(
         SECRET,
         commons_isolation(),
@@ -1171,30 +1135,21 @@ async fn pgwire_sparql_native_consistent_snapshot_eg393() {
     }
 
     // ── bind the /sparql listener on an ephemeral port over the SAME state. ──
-    // A18: `serve()` resolves its bearer/JWT read-leg credential from the
-    // environment ONCE at startup (mirroring `kvcache_http`), so the env var
-    // must be set before it is spawned. CORRECTION (found while fixing the
-    // `MEDULLA_ENCRYPTION_KEY` ambient-env defect elsewhere in this file):
-    // the previous comment here claimed "`--test-threads=1` (this crate's
-    // mandatory test-run mode)" makes this safe -- that is FALSE; this binary is
-    // run with the default parallel test-threads in CI (`cargo test --test
-    // advanced_crossmodal_roundtrip`, no `--test-threads=1` anywhere in this
-    // repo's CI config). What actually makes this one safe today is narrower and
-    // more fragile: `pgwire_sparql_native_consistent_snapshot_eg393` is the ONLY
-    // test in this binary that reads OR mutates `SPARQL_BEARER_TOKEN_ENV` (grep
-    // confirmed), so there is no second participant to race. That is exactly the
-    // same shape of false assumption ("this is the ONLY test that touches X")
-    // that made the `MEDULLA_ENCRYPTION_KEY` bug invisible — it holds only
-    // as long as nobody adds a second sparql-serving test to this file without
-    // also serializing it against this one (the `ENC_ENV_LOCK` pattern above is
-    // the template to copy if that happens).
-    std::env::set_var(sparql_http::SPARQL_BEARER_TOKEN_ENV, SPARQL_BEARER);
+    // A18: the read leg's static bearer credential is handed to the listener, not set in the
+    // process environment.
     let sparql_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let sparql_addr = sparql_listener.local_addr().unwrap().to_string();
     {
         let state = state.clone();
         tokio::spawn(async move {
-            sparql_http::serve(sparql_listener, state).await;
+            sparql_http::serve_with_credential(
+                sparql_listener,
+                state,
+                Ok(Some(medulla_server_auth::auth::BearerCredential::Static(
+                    SPARQL_BEARER.to_string(),
+                ))),
+            )
+            .await;
         });
     }
     // GOC-70: bounded-retry readiness probe instead of a fixed sleep. Only the
@@ -1415,17 +1370,6 @@ async fn pgwire_sparql_native_consistent_snapshot_eg393() {
 // MEDULLA-394 (test 7) — encryption-at-rest + cross-modal read; a wrong key FAILS
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Serialize the process-global `MEDULLA_ENCRYPTION_KEY` env toggle so the keyed
-/// open/reopen roundtrip below never races another test reading OR mutating it.
-/// **Not** this test's private lock: `state()` above (the fixture nearly every other
-/// test in this binary calls) ALSO provisions this same env var before opening its own
-/// `RedbBackend`, and must hold this SAME lock while doing so -- see `state()`'s doc for
-/// the ambient-process-state bug that shape produced (`plan_writeback_stages_and_commits_inferred_edges_atomically_d7`
-/// panicking on a low-core-count CI runner because this test's set/restore interleaved
-/// with `state()`'s stale one-time `Once` outside any lock).
-#[cfg(all(feature = "security", feature = "redb"))]
-static ENC_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
 /// MEDULLA-394 (test 7) — encryption-at-rest + cross-modal read; a wrong key FAILS (no silent
 /// plaintext). GREEN (CONCEPT:MEDULLA-KG.storage.encryption-reopen-roundtrip): a keyed `RedbBackend` (`MEDULLA_ENCRYPTION_KEY`
 /// = K1) takes a cross-modal commit (graph node + edge + a vector embedding, sealed with
@@ -1440,8 +1384,16 @@ async fn encryption_at_rest_wrong_key_fails_eg394() {
     use medulla_persistence::redb_backend::RedbBackend;
     use medulla_server_api::api::persistence::PersistenceBackend;
 
-    let _guard = ENC_ENV_LOCK.lock().await;
-    let prev = std::env::var(ENCRYPTION_KEY_ENV).ok();
+    // Each key is injected into the store it opens; the process environment is never touched.
+    let key = |material: &[u8]| {
+        medulla_kernel::crypto::AtRestConfig::sealed_under(
+            &medulla_kernel::crypto::EncryptionKeyConfig::new(
+                medulla_kernel::crypto::EncryptionKeyRef::legacy(),
+                material.to_vec(),
+            ),
+        )
+    };
+    let key_one = key(b"key-one-K1");
 
     let dir = std::env::temp_dir().join(format!("medulla-enc-xmodal-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -1449,8 +1401,7 @@ async fn encryption_at_rest_wrong_key_fails_eg394() {
 
     const SECRET_PROP: &str = "top-secret-serial-42";
     // ── K1: open a keyed backend, commit a cross-modal write (node + edge + embedding). ──
-    std::env::set_var(ENCRYPTION_KEY_ENV, "key-one-K1");
-    let backend = RedbBackend::open(dir_s.clone(), 64).expect("open K1");
+    let backend = RedbBackend::open_with_crypto(dir_s.clone(), 64, &key_one).expect("open K1");
     let methods = vec![
         Method::AddNode {
             node_id: "robot".into(),
@@ -1504,7 +1455,7 @@ async fn encryption_at_rest_wrong_key_fails_eg394() {
     // `JoinHandle` here to await directly), so use the shared bounded retry rather
     // than a flat sleep -- identical rationale to the redb_backend.rs reopen tests.
     let reopened = test_support::reopen_with_bounded_retry(
-        || RedbBackend::open(dir_s.clone(), 64),
+        || RedbBackend::open_with_crypto(dir_s.clone(), 64, &key_one),
         "reopen K1",
     )
     .await;
@@ -1546,14 +1497,14 @@ async fn encryption_at_rest_wrong_key_fails_eg394() {
     drop(reopened);
 
     // ── K2 reopen (WRONG key): the canary must reject the open itself. ──
-    std::env::set_var(ENCRYPTION_KEY_ENV, "key-two-WRONG");
-    let wrong_key_error = match RedbBackend::open(dir_s.clone(), 64) {
-        Ok(backend) => {
-            backend.shutdown();
-            panic!("reopening with the WRONG key must fail closed at RedbBackend::open")
-        }
-        Err(error) => error,
-    };
+    let wrong_key_error =
+        match RedbBackend::open_with_crypto(dir_s.clone(), 64, &key(b"key-two-WRONG")) {
+            Ok(backend) => {
+                backend.shutdown();
+                panic!("reopening with the WRONG key must fail closed at RedbBackend::open")
+            }
+            Err(error) => error,
+        };
     assert!(
         wrong_key_error.contains(ENCRYPTION_KEY_ENV)
             && wrong_key_error.contains("does not match")
@@ -1561,11 +1512,6 @@ async fn encryption_at_rest_wrong_key_fails_eg394() {
         "the fail-fast canary rejection must be bounded and key-free, got {wrong_key_error}"
     );
 
-    // Restore the env + clean up.
-    match prev {
-        Some(v) => std::env::set_var(ENCRYPTION_KEY_ENV, v),
-        None => std::env::remove_var(ENCRYPTION_KEY_ENV),
-    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -3143,16 +3089,6 @@ async fn resolve_conflict_hides_other_agents_private_argument_over_rpc() {
 async fn cross_shard_raft_2pc_single_decision_eg396() {
     // The proof below opens the SAME durable directory TWICE per scenario (it drops a
     // whole node + backend to simulate `kill -9`, then reopens to prove recovery), and
-    // `RedbBackend::open` resolves its at-rest cipher from the process-global
-    // `MEDULLA_ENCRYPTION_KEY` on EVERY open. `encryption_at_rest_wrong_key_
-    // fails_eg394` in this same binary legitimately drives that var K1 -> K2-wrong ->
-    // restore, and this test held NOTHING -- so a mutation could land between the two
-    // opens of one scenario and the reopen failed with "MEDULLA_ENCRYPTION_KEY
-    // does not match the key that previously encrypted this store (canary decryption
-    // failed)". Hold the binary's env lock for this whole body, the same way eg394
-    // holds it for its whole body; `state()` takes it for its provisioning window.
-    #[cfg(all(feature = "security", feature = "redb"))]
-    let _enc_env_guard = ENC_ENV_LOCK.lock().await;
     let report =
         medulla_raft_xshard::xshard_modality_harness::prove_crossshard_modality_2pc_single_decision()
             .await

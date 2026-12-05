@@ -24,7 +24,23 @@ pub type SharedState = Arc<RwLock<ServerState>>;
 /// need to retry an in-process reopen after shutdown.
 #[cfg(feature = "redb")]
 pub fn open_redb_backend(dir: String) -> Result<SharedPersistence, String> {
-    Ok(Arc::new(RedbBackend::open(dir, 8192)?))
+    Ok(Arc::new(RedbBackend::open_with_crypto(
+        dir,
+        8192,
+        &medulla_kernel::crypto::test_at_rest_config(),
+    )?))
+}
+
+/// [`open_redb_backend`] with an explicit shard count: the test passes the count it wants
+/// instead of setting a shard-count variable in the process environment.
+#[cfg(feature = "redb")]
+pub fn open_redb_backend_sharded(dir: String, shards: usize) -> Result<SharedPersistence, String> {
+    Ok(Arc::new(RedbBackend::open_with_shards_and_crypto(
+        dir,
+        8192,
+        shards,
+        &medulla_kernel::crypto::test_at_rest_config(),
+    )?))
 }
 
 /// Reopen a durable redb directory IN-PROCESS after proving this process holds
@@ -106,13 +122,6 @@ where
     unreachable!("bounded retry loop must return or panic")
 }
 
-/// Provision the process-wide data-at-rest key once before a redb backend opens.
-///
-/// Integration-test crates compile this module independently, so the key remains
-/// scoped to the one test process that owns its tempdir-backed stores. Keeping the
-/// `Once` here gives both the durable-wire fixtures and lifecycle fixtures the same
-/// GOC-70-safe environment discipline without making a caller-specific state helper.
-#[cfg(feature = "redb")]
 /// Installs the process-wide rustls crypto provider the `reqwest` test client needs (the
 /// workspace builds it with `rustls-no-provider`, so no provider is bundled). Another installer
 /// winning the race is fine: any installed provider serves.
@@ -121,24 +130,12 @@ pub fn install_tls_provider_once() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
-pub fn provision_encryption_key_once(encryption_key: &str) {
-    static ENCRYPTION_KEY: std::sync::Once = std::sync::Once::new();
-    ENCRYPTION_KEY.call_once(|| {
-        std::env::set_var(medulla_kernel::crypto::ENCRYPTION_KEY_ENV, encryption_key);
-    });
-}
-
-pub fn durable_persistence(encryption_key: &str) -> Option<SharedPersistence> {
-    #[cfg(feature = "redb")]
-    {
-        provision_encryption_key_once(encryption_key);
-        super::common::tempdir_persistence().1
-    }
-    #[cfg(not(feature = "redb"))]
-    {
-        let _ = encryption_key;
-        None
-    }
+/// A tempdir-backed durable store keyed through `medulla_kernel::crypto::test_at_rest_config()`
+/// (the transaction-recovery seal fails closed without a key). `label` names the fixture; the
+/// key is injected into the store, never placed in the process environment.
+pub fn durable_persistence(label: &str) -> Option<SharedPersistence> {
+    let _ = label;
+    super::common::tempdir_persistence().1
 }
 
 pub async fn ephemeral_listener_addr() -> String {
@@ -301,6 +298,24 @@ pub fn redb_state_at(
     persist_dir: &str,
 ) -> (SharedPersistence, SharedState) {
     let backend = open_redb_backend(persist_dir.to_string()).unwrap();
+    let state = state_with(
+        auth_secret,
+        isolation,
+        Some(persist_dir.to_string()),
+        Some(backend.clone()),
+    );
+    (backend, state)
+}
+
+/// [`redb_state_at`] over a store of exactly `shards` shards.
+#[cfg(feature = "redb")]
+pub fn redb_state_at_sharded(
+    auth_secret: &str,
+    isolation: IsolationLayer,
+    persist_dir: &str,
+    shards: usize,
+) -> (SharedPersistence, SharedState) {
+    let backend = open_redb_backend_sharded(persist_dir.to_string(), shards).unwrap();
     let state = state_with(
         auth_secret,
         isolation,
@@ -817,7 +832,7 @@ pub async fn durable_graph_state(
     isolation: IsolationLayer,
     graph: &str,
 ) -> (std::path::PathBuf, SharedPersistence, SharedState) {
-    provision_encryption_key_once(encryption_key);
+    let _ = encryption_key;
     let dir = fresh_dir(prefix);
     let dir_s = dir.to_string_lossy().to_string();
     let (backend, state) = redb_state_at(auth_secret, isolation, &dir_s);

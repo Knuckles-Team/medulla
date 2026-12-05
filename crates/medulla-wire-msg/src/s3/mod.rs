@@ -1215,8 +1215,19 @@ pub async fn serve_with_blob_store(
     state: Arc<RwLock<ServerState>>,
     selected_blob: Option<Arc<dyn ChunkStore>>,
 ) -> std::io::Result<()> {
-    let persist_dir = { state.read().await.persist_dir.clone() };
     let auth = resolve_auth()?;
+    serve_with_blob_store_and_auth(addr, state, selected_blob, auth).await
+}
+
+/// [`serve_with_blob_store`] under SigV4 credentials the composition already resolved (from
+/// [`credentials_from`]), so a caller that holds them serves without the process environment.
+pub async fn serve_with_blob_store_and_auth(
+    addr: &str,
+    state: Arc<RwLock<ServerState>>,
+    selected_blob: Option<Arc<dyn ChunkStore>>,
+    auth: S3Auth,
+) -> std::io::Result<()> {
+    let persist_dir = { state.read().await.persist_dir.clone() };
     let server = state.read().await.context.clone();
     let owner_scope = medulla_server_auth::auth::mint_fixed_service_carrier(
         &server,
@@ -1236,14 +1247,26 @@ pub async fn serve_with_blob_store(
 
 /// Serve using the blob authority already composed into `ServerState`.
 pub async fn serve(addr: &str, state: Arc<RwLock<ServerState>>) -> std::io::Result<()> {
-    let selected_blob = {
-        state
-            .read()
-            .await
-            .blob_cursors()
-            .map(|cursors| cursors.store.clone())
-    };
+    let selected_blob = composed_blob_store(&state).await;
     serve_with_blob_store(addr, state, selected_blob).await
+}
+
+/// [`serve`] under SigV4 credentials the composition already resolved.
+pub async fn serve_with_credentials(
+    addr: &str,
+    state: Arc<RwLock<ServerState>>,
+    auth: S3Auth,
+) -> std::io::Result<()> {
+    let selected_blob = composed_blob_store(&state).await;
+    serve_with_blob_store_and_auth(addr, state, selected_blob, auth).await
+}
+
+async fn composed_blob_store(state: &Arc<RwLock<ServerState>>) -> Option<Arc<dyn ChunkStore>> {
+    state
+        .read()
+        .await
+        .blob_cursors()
+        .map(|cursors| cursors.store.clone())
 }
 
 /// Fail-closed startup policy for the S3 listener (MEDULLA-DURABLE-KERNEL-R860.5),
@@ -1256,12 +1279,14 @@ pub fn validate_startup_policy(_addr: &str, _auth_secret: &str) -> std::io::Resu
 
 /// Resolve mandatory SigV4 credentials from the environment.
 fn resolve_auth() -> std::io::Result<S3Auth> {
-    let access = std::env::var(S3_ACCESS_KEY_ENV)
-        .ok()
-        .filter(|s| !s.is_empty());
-    let secret = std::env::var(S3_SECRET_KEY_ENV)
-        .ok()
-        .filter(|s| !s.is_empty());
+    credentials_from(&|name| std::env::var(name).ok())
+}
+
+/// Resolve mandatory SigV4 credentials from `lookup` (the composition's configuration source).
+/// Both must be present and non-empty, or the listener refuses to start.
+pub fn credentials_from(lookup: &dyn Fn(&str) -> Option<String>) -> std::io::Result<S3Auth> {
+    let access = lookup(S3_ACCESS_KEY_ENV).filter(|s| !s.is_empty());
+    let secret = lookup(S3_SECRET_KEY_ENV).filter(|s| !s.is_empty());
     match (access, secret) {
         (Some(access_key), Some(secret_key)) => Ok(S3Auth {
             access_key,

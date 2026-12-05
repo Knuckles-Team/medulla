@@ -109,8 +109,19 @@ fn resolve_bearer_credential() -> Result<Option<medulla_server_auth::auth::Beare
         .map(medulla_server_auth::auth::BearerCredential::Static))
 }
 
-/// Serve the SPARQL 1.1 HTTP protocol on `listener`, backed by the engine `state`.
+/// Serve the SPARQL 1.1 HTTP protocol on `listener`, backed by the engine `state`, with the read
+/// leg's credential resolved from the process environment.
 pub async fn serve(listener: TcpListener, state: Arc<RwLock<ServerState>>) {
+    serve_with_credential(listener, state, resolve_bearer_credential()).await;
+}
+
+/// [`serve`] with the read leg's credential the composition already resolved: a static bearer
+/// token wraps as `Some(BearerCredential::Static(..))`, no credential as `Ok(None)`.
+pub async fn serve_with_credential(
+    listener: TcpListener,
+    state: Arc<RwLock<ServerState>>,
+    credential: Result<Option<medulla_server_auth::auth::BearerCredential>, String>,
+) {
     if let Err(error) =
         medulla_server_api::api::dispatch_support::require_loopback_listener(&listener)
     {
@@ -123,7 +134,7 @@ pub async fn serve(listener: TcpListener, state: Arc<RwLock<ServerState>>) {
     // broken config logged below) means the SELECT/CONSTRUCT/ASK read leg
     // denies every request; SPARQL UPDATE and the Graph Store PUT/POST/DELETE
     // legs are unaffected (they authenticate via the `eg2.` envelope already).
-    let bearer = match resolve_bearer_credential() {
+    let bearer = match credential {
         Ok(credential) => credential,
         Err(error) => {
             tracing::error!(
