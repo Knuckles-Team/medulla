@@ -74,9 +74,17 @@ impl PgWireAuthMode {
     /// Resolve the sole secure mode. Empty key material and every legacy or
     /// unknown value are startup errors rather than compatibility fallbacks.
     pub fn resolve(auth_secret: &str) -> std::io::Result<Self> {
-        medulla_wire_core::sql_wire_auth::resolve_mode(
+        Self::resolve_with(auth_secret, std::env::var_os(PGWIRE_AUTH_ENV).as_deref())
+    }
+
+    /// [`Self::resolve`] over an already-read value of [`PGWIRE_AUTH_ENV`] (`None` = unset).
+    pub fn resolve_with(
+        auth_secret: &str,
+        configured: Option<&std::ffi::OsStr>,
+    ) -> std::io::Result<Self> {
+        medulla_wire_core::sql_wire_auth::resolve_mode_value(
             auth_secret,
-            PGWIRE_AUTH_ENV,
+            configured,
             "scram",
             "pgwire requires non-empty authentication key material",
             "pgwire authentication mode must be scram",
@@ -562,20 +570,17 @@ mod tests {
 
     #[test]
     fn mode_resolution_is_scram_only_and_fail_closed() {
-        std::env::remove_var(PGWIRE_AUTH_ENV);
+        let value = |raw: &'static str| Some(std::ffi::OsStr::new(raw));
         assert_eq!(
-            PgWireAuthMode::resolve("s3cret").unwrap(),
+            PgWireAuthMode::resolve_with("s3cret", None).unwrap(),
             PgWireAuthMode::Scram
         );
-        assert!(PgWireAuthMode::resolve("").is_err());
-        std::env::set_var(PGWIRE_AUTH_ENV, "trust");
-        assert!(PgWireAuthMode::resolve("s3cret").is_err());
-        std::env::set_var(PGWIRE_AUTH_ENV, "scram");
+        assert!(PgWireAuthMode::resolve_with("", None).is_err());
+        assert!(PgWireAuthMode::resolve_with("s3cret", value("trust")).is_err());
         assert_eq!(
-            PgWireAuthMode::resolve("s3cret").unwrap(),
+            PgWireAuthMode::resolve_with("s3cret", value("scram")).unwrap(),
             PgWireAuthMode::Scram
         );
-        std::env::remove_var(PGWIRE_AUTH_ENV);
     }
 
     #[test]

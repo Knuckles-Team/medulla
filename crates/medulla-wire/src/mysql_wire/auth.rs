@@ -47,9 +47,17 @@ impl MysqlAuthMode {
     /// Resolve the sole secure mode. Empty key material and every legacy or
     /// unknown value are startup errors rather than compatibility fallbacks.
     pub fn resolve(auth_secret: &str) -> std::io::Result<Self> {
-        medulla_wire_core::sql_wire_auth::resolve_mode(
+        Self::resolve_with(auth_secret, std::env::var_os(MYSQL_AUTH_ENV).as_deref())
+    }
+
+    /// [`Self::resolve`] over an already-read value of [`MYSQL_AUTH_ENV`] (`None` = unset).
+    pub fn resolve_with(
+        auth_secret: &str,
+        configured: Option<&std::ffi::OsStr>,
+    ) -> std::io::Result<Self> {
+        medulla_wire_core::sql_wire_auth::resolve_mode_value(
             auth_secret,
-            MYSQL_AUTH_ENV,
+            configured,
             "native",
             "mysql-wire requires non-empty authentication key material",
             "mysql-wire authentication mode must be native",
@@ -192,20 +200,17 @@ mod tests {
 
     #[test]
     fn mode_resolution_is_native_only_and_fail_closed() {
-        std::env::remove_var(MYSQL_AUTH_ENV);
+        let value = |raw: &'static str| Some(std::ffi::OsStr::new(raw));
         assert_eq!(
-            MysqlAuthMode::resolve("s3cret").unwrap(),
+            MysqlAuthMode::resolve_with("s3cret", None).unwrap(),
             MysqlAuthMode::Native
         );
-        assert!(MysqlAuthMode::resolve("").is_err());
-        std::env::set_var(MYSQL_AUTH_ENV, "trust");
-        assert!(MysqlAuthMode::resolve("s3cret").is_err());
-        std::env::set_var(MYSQL_AUTH_ENV, "native");
+        assert!(MysqlAuthMode::resolve_with("", None).is_err());
+        assert!(MysqlAuthMode::resolve_with("s3cret", value("trust")).is_err());
         assert_eq!(
-            MysqlAuthMode::resolve("s3cret").unwrap(),
+            MysqlAuthMode::resolve_with("s3cret", value("native")).unwrap(),
             MysqlAuthMode::Native
         );
-        std::env::remove_var(MYSQL_AUTH_ENV);
     }
 
     #[test]
