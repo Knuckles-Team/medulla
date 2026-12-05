@@ -167,6 +167,8 @@ Each leaf row binds the tests below. A test marked `(planned)` does not exist ye
 | `MEDULLA-IDENTITY-R753` | `crates/medulla-identity-core-types/src/credential_receipt.rs::tests::a_receipt_is_checked_and_its_node_id_follows_its_fields`; `tests/identity/test_credential_receipt_client.py::test_the_receipt_models_mirror_the_wire_shape` | L1 | planned |
 | `MEDULLA-IDENTITY-R760.1` | `crates/medulla-isolation/src/isolation/system_identities.rs::tests::only_engine_root_and_the_anonymous_owner_are_system` (planned) |
 | `MEDULLA-IDENTITY-R760.2` | `crates/medulla-isolation/src/isolation/steward_rows.rs::tests::a_steward_sees_only_the_assets_assigned_to_them`; `crates/medulla-server-router/src/dispatch/dispatch_e2e_tests/identity/data_product.rs::steward_approves_a_node_they_do_not_own` (planned) |
+| `MEDULLA-IDENTITY-R760.4` | `crates/medulla-kernel/src/authority_guard.rs::tests::a_non_owner_cannot_forge_a_stewardship_assignment_and_the_owner_can` (planned) |
+| `MEDULLA-IDENTITY-R760.5` | `crates/medulla-server-mutation/src/mutation/row_write_guard.rs::tests::a_principal_with_graph_write_cannot_change_or_remove_a_node_it_cannot_see` (planned) |
 | `MEDULLA-IDENTITY-R760.3` | `crates/medulla-isolation/src/isolation/maintenance.rs::tests::the_maintenance_principal_sees_no_user_row_and_is_not_system` (planned) |
 | `MEDULLA-IDENTITY-R761.1` | `crates/medulla-server-api/src/authority_context.rs::tests::a_job_context_is_the_originators_with_the_runner_recorded`; `crates/medulla-h-jobs/src/jobs/graph_tests.rs::a_revoked_originator_fails_the_job_with_a_typed_code` (planned) |
 | `MEDULLA-IDENTITY-R762` | `crates/medulla-server-api/tests/no_service_actor_minting.rs::service_identities_are_built_only_in_the_job_runner` (planned) |

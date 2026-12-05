@@ -76,3 +76,22 @@ These are not background actors. A shared credential (a SigV4 key pair, a bearer
 - A commons share is the node's own `_shared_scope = commons`. The copy in the commons graph had no reader (a search of the tree found none), the visibility rule already reads the source node's keys, and the copy made two writes that could diverge. Removing it removes the divergence and the sweep.
 - The steward rule belongs in the row filter, not in a service identity. The filter already decides what a caller sees, and the stewardship store already names who stewards which dataset.
 - Write-time row rules do not exist for node writes: a caller with graph write access can compare-and-set a node it cannot read. The steward rule limits only what a steward's elevated visibility allows. A general write-time row rule is out of scope and recorded as an open gap.
+
+## Write-time row checks (MEDULLA-IDENTITY-R760.5)
+
+Evidence on the revision where the spec landed.
+
+| Write path | Row check today |
+|---|---|
+| `CompareAndSetNodeFields`, `AddNode`, `CreateNodeIfAbsent`, `RemoveNode`, `BatchUpdate` through `commit_prepare` | None. `crates/medulla-server-mutation/src/mutation/commit_entry.rs:50-60` calls `check_graph_access` at the write level only; `:67` and `:76` judge sealed rows and sameAs edges, not visibility. |
+| The durable row applier | Judges sealed rows again in the write transaction (`crates/medulla-store/src/redb_store/sealed_rows.rs:44`); no visibility rule. |
+| Reads | `can_see_node` and `filter_view` in `crates/medulla-isolation/src/isolation/access_policy.rs`. |
+
+A principal with graph write can therefore change or remove a node it cannot read. The single function `node_writes` (`crates/medulla-kernel/src/sealed_guard.rs:81`) already lists the node rows a generic write touches, so one guard beside the sealed guard covers the five generic writers. This is why the row is current train. Typed methods that write nodes by another route are the residual; they are found by searching for callers of the store write that do not pass `commit_prepare`.
+
+## Nodes that confer authority (MEDULLA-IDENTITY-R760.4)
+
+- `cat:StewardshipAssignment` (constant `ASSIGNMENT_LABEL`): a steward row rule reads it as access, so a forged one is an escalation.
+- The row keys `_owner_id`, `_shared_scope` and `_grants`: `row_visibility` (`crates/medulla-graph-core/src/rls.rs`) reads them, so writing one is writing access.
+- Owner-bearing records read as authority by background jobs (a `Schedule`, an `ImpactWatch`, a `BundleImport`): their owner key is the originator of `MEDULLA-IDENTITY-R761.1`, so it is guarded as `_owner_id` is.
+- Roles, grants, delegations and tenant links live in the policy and identity stores, not as graph nodes, so no node class carries them.
