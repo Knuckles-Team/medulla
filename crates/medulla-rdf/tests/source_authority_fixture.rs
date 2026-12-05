@@ -334,10 +334,14 @@ fn workload_seed_passes_shape() {
     );
     assert_eq!(covered(&got, &image, None), first);
     assert_eq!(covered(&got, &host, None), first);
-    // Hardware facts come from systems-manager as a facet row.
+    // Hardware facts come from systems-manager as a facet row. The facet row beats the class
+    // rows (MEDULLA-SRC-AUTH-R005.2), which stay the verdict's alternates in rank order.
     assert_eq!(
         covered(&got, &host, Some(&temperature)),
-        ("systems-manager-mcp".into(), Vec::new())
+        (
+            "systems-manager-mcp".into(),
+            names(&["container-manager-mcp", "portainer-mcp"])
+        )
     );
     assert_pack_proposes_only(WORKLOAD_SEED, &classes);
 }
