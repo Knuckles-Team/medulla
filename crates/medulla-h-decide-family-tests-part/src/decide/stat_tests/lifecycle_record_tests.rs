@@ -13,7 +13,7 @@ use {
     medulla_decision_policy_types::decision::statistical::lifecycle_record::LifecycleRecordsFound,
 };
 
-use medulla_h_decide_stat_tests::decide::stat_tests::log_tests::log_op;
+use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::log_tests::log_op;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 
 fn run(phase: &str, commit: &str, result: ScenarioResult) -> ScenarioRun {

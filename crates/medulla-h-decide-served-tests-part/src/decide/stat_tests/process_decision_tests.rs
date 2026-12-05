@@ -4,12 +4,12 @@
 
 use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
-use medulla_h_decide_stat_tests::decide::stat_tests::kernel_family_support::kernel_request;
+use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::kernel_family_support::kernel_request;
 use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
-    medulla_h_decide_stat_tests::decide::stat_tests::task_plan_tests::request_with,
-    medulla_h_decide_stat_tests::decide::stat_tests::task_plan_tests::step,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::task_plan_tests::request_with,
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::task_plan_tests::step,
 };
 
 const GRAPH: &str = "dmn-graph";
@@ -185,7 +185,7 @@ async fn seal_branch_plan(h: &Harness) -> String {
         schema_version: DECISION_LOG_SCHEMA_VERSION,
         record: Box::new(record.clone()),
         committed_by:
-            medulla_h_decide_stat_tests::decide::stat_tests::retrieval_tests::principal_of(
+            medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::retrieval_tests::principal_of(
                 "decider",
             ),
         committed_at_ms: medulla_kernel::kernel::dispatch_support::authoritative_now_ms(),

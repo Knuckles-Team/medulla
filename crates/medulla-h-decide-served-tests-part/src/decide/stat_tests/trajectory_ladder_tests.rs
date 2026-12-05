@@ -189,7 +189,7 @@ fn width_head(h: &Harness) -> ComponentDependency {
         synthetic: false,
         scorer: None,
     };
-    medulla_h_decide_stat_tests::decide::stat_tests::resolve_entity_tests::publish_head_behind_receipt(
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::resolve_entity_tests::publish_head_behind_receipt(
         h,
         "head-ladder",
         "ladder head",
@@ -203,7 +203,7 @@ async fn write_verdict(h: &Harness, verdict: PairedVerdict) -> Result<RunRecordS
         record: RunRecord::PairedVerdict { verdict },
     };
     decode(
-        medulla_h_decide_stat_tests::decide::stat_tests::log_tests::log_op(h, "ladderer", op).await,
+        medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::log_tests::log_op(h, "ladderer", op).await,
     )
 }
 

@@ -57,7 +57,7 @@ pub fn publish_invariant(h: &Harness, tenant: &str, invariant: &RuleInvariant) {
 /// and return their ids.
 #[cfg(test)]
 async fn resolutions(h: &Harness, human: usize, model: usize) -> Vec<String> {
-    use super::consumer_tests::{logged_abstention, resolution, resolve};
+    use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::consumer_tests::{logged_abstention, resolution, resolve};
     use medulla_decision_types_decision_fixtures::decision::statistical::log::AbstentionResolver;
     let record_id = logged_abstention(h).await.record_id;
     let mut ids = Vec::new();
@@ -100,7 +100,7 @@ async fn promote(
     rule_id: &str,
     ids: &[String],
 ) -> Result<RulePromotionResult, String> {
-    decode(super::log_tests::log_op(h, "decider", promote_op(rule_id, ids)).await)
+    decode(medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::log_tests::log_op(h, "decider", promote_op(rule_id, ids)).await)
 }
 
 // spec: MEDULLA-DECISION-ENGINE-R129.1
@@ -170,7 +170,7 @@ async fn attach_point_reads_published_invariants() {
         resolution_ids: BoundedVec::default(),
     };
     assert!(
-        decode::<RulePromotionResult>(super::log_tests::log_op(&h, "decider", empty).await)
+        decode::<RulePromotionResult>(medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::log_tests::log_op(&h, "decider", empty).await)
             .is_err()
     );
 }
@@ -342,7 +342,7 @@ async fn rule_op(
     who: &str,
     op: DecisionLogOp,
 ) -> Result<medulla_agent_types::agent_guardrail::RuleVersion, String> {
-    decode(super::log_tests::log_op(h, who, op).await)
+    decode(medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::log_tests::log_op(h, who, op).await)
 }
 
 #[cfg(test)]

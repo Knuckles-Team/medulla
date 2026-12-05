@@ -42,7 +42,7 @@ async fn submit(h: &Harness, wire: serde_json::Value) -> Result<RunRecordStored,
         record: RunRecord::Insight { insight: wire },
     };
     decode(
-        medulla_h_decide_stat_tests::decide::stat_tests::log_tests::log_op(h, "recorder", op).await,
+        medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::log_tests::log_op(h, "recorder", op).await,
     )
 }
 

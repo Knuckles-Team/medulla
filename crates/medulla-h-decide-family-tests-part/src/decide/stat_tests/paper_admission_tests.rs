@@ -8,7 +8,7 @@
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_decision_types::decision::record::AbstainReason;
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
-use medulla_h_decide_stat_tests::decide::stat_tests::scorer_tests::evaluated;
+use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::scorer_tests::evaluated;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_decision_program_types::decision::statistical::features::FeatureKind,
@@ -205,7 +205,7 @@ fn paper(
 /// The staged-papers graph and the platform content graph, both in one space.
 /// Returns the staged graph's version.
 async fn graphs(h: &Harness, papers: &[(&str, &str, &str, &str, Vec<f32>)]) -> u64 {
-    let staged = medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::graph_with(
+    let staged = medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::graph_with(
         h,
         STAGED,
         "paper-m",
@@ -213,7 +213,7 @@ async fn graphs(h: &Harness, papers: &[(&str, &str, &str, &str, Vec<f32>)]) -> u
         Vec::new(),
     )
     .await;
-    medulla_h_decide_stat_tests::decide::stat_tests::learning_tests::graph_with(
+    medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::learning_tests::graph_with(
         h,
         CONTENT,
         "paper-m",

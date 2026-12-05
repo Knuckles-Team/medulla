@@ -6,7 +6,7 @@
 
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
-use medulla_h_decide_stat_tests::decide::stat_tests::kernel_family_support::decide_as_other_tenant;
+use medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::kernel_family_support::decide_as_other_tenant;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;

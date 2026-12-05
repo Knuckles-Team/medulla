@@ -30,7 +30,7 @@ async fn fit_with_importance_keeps_important_weights() {
     let fixture = route_fixture(&h).await;
     let data = dataset(&fixture.schema_digest, &fixture.ids, &fixture.values, 400);
     let DecisionFitOp::Submit { request } =
-        medulla_h_decide_stat_tests::decide::stat_tests::scorer_tests::scorer_fit(&fixture, &data)
+        medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::scorer_tests::scorer_fit(&fixture, &data)
     else {
         panic!("submit")
     };
@@ -109,7 +109,7 @@ async fn fit_with_importance_keeps_important_weights() {
         expected.as_slice(),
         "the receipt lists every weight"
     );
-    let eval = medulla_h_decide_stat_tests::decide::stat_tests::scorer_tests::evaluated(
+    let eval = medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::scorer_tests::evaluated(
         &h,
         5,
         (draft_sha256, draft_length),
@@ -129,7 +129,7 @@ fn penalised_request(
     importance_on_first: Option<i64>,
 ) -> DecisionFitRequest {
     let DecisionFitOp::Submit { request } =
-        medulla_h_decide_stat_tests::decide::stat_tests::scorer_tests::scorer_fit(fixture, data)
+        medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::scorer_tests::scorer_fit(fixture, data)
     else {
         panic!("submit")
     };
@@ -293,7 +293,7 @@ async fn penalty_evidence() {
 
     // The evaluation of the draft names the penalty as a premise; an
     // evaluation of an unpenalised draft names none.
-    let eval = medulla_h_decide_stat_tests::decide::stat_tests::scorer_tests::evaluated(
+    let eval = medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::scorer_tests::evaluated(
         &h,
         4,
         (draft_sha256, draft_length),
@@ -315,7 +315,7 @@ async fn penalty_evidence() {
     else {
         panic!("fit output")
     };
-    let plain_eval = medulla_h_decide_stat_tests::decide::stat_tests::scorer_tests::evaluated(
+    let plain_eval = medulla_h_decide_stat_tests_execution_answer_tests::decide::stat_tests::scorer_tests::evaluated(
         &h,
         6,
         (draft_sha256, draft_length),
