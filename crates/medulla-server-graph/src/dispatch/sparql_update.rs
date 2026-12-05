@@ -807,13 +807,14 @@ async fn try_sparql_forward_commit(
             finish_sparql_commit(coord, saga, plan).await,
         ));
     }
+    // The wire carries the code in `error` and the graph and versions in `error_detail`; the
+    // refusal text joins them, and `base_stale_graph` reads the stale graph out of it.
     if let Some(message) = forward
-        .error
-        .as_deref()
-        .filter(|error| error.starts_with("SPARQL_UPDATE_BASE_STALE"))
+        .refusal_text()
+        .filter(|text| text.starts_with("SPARQL_UPDATE_BASE_STALE"))
     {
         return SparqlForwardOutcome::Settled(Box::new(
-            settle_base_stale_update(coord, plan, saga, message).await,
+            settle_base_stale_update(coord, plan, saga, &message).await,
         ));
     }
     let marker_plan = SparqlRecoveryPlan {
@@ -845,7 +846,7 @@ async fn settle_base_stale_update(
     saga: medulla_server_ops::api::admin::saga::AdminSaga,
     message: &str,
 ) -> Response {
-    // The refusal text names the versions on both sides; the wire carries the code only.
+    // The refusal text names the graph and the versions on both sides.
     tracing::warn!(
         refusal = message,
         "guarded SPARQL update refused: its graph moved"
@@ -1679,7 +1680,7 @@ mod tests {
 
     const ACTOR: &str = "base-stale-actor";
     const GRAPH: &str = "release-pointer";
-    const GUARDED: &str = "DELETE { <http://ex/release> <http://ex/current> ?v } \
+    const GUARDED: &str = "DELETE { <http://ex/release> <http://ex/current> \"v1\" } \
          INSERT { <http://ex/release> <http://ex/current> \"{next}\" } \
          WHERE { <http://ex/release> <http://ex/current> \"v1\" }";
 

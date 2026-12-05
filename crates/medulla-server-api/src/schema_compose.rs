@@ -1211,8 +1211,19 @@ ex:parent a owl:ReflexiveProperty .
             // dropped by one home per class and the merges (R105.10.2, R105.10.3).
             // +6 (MEDULLA-ORCH-VOCAB-R815.6): the IncidentRecord machine's State,
             // TerminalState (two parents), Transition, Event and Guard classes.
-            // +425 (measured, 1398 -> 1823): the named subclass axioms of the vocabulary rows
-            // that landed after the last pin (the same corpus growth the total pins carry).
+            // +425 (measured, 1398 -> 1823), attributed by parsing every default core ontology
+            // module at the commit that set the 1398 pin (db7f6003ef) and at this tree:
+            // +57: the pin was already short at db7f6003ef (an independent RDF parse reads 1451
+            // there and 1819 here against the engine's 1823, so the parse is short by 4: 1455
+            // there). +368 since: the canonical machine vocabulary, state-machines-v1.ttl
+            // +235 (39 machines, six class edges each, plus one record class;
+            // MEDULLA-ORCH-VOCAB-R811.1),
+            // business_ops +33 (a module new since the pin), orchestration +23, bpmn +17,
+            // metadata_catalog +13, machine +13 (new), infrastructure +9, dmn +7 (new), and 18
+            // across worldview, software, core-foundation, action, media, downtime_work,
+            // placement, connector_seed, finance and sdd-spec. No class gained its parent
+            // twice: the composed set is deduplicated, and no new edge is declared in two
+            // modules.
             1823
         );
     }
