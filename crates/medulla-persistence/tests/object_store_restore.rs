@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use futures_util::TryStreamExt;
-use medulla_persistence::object_store_backend::{ObjectStoreBackend, OBJECT_ROOT_TENANT};
+use medulla_persistence::object_store_backend::ObjectStoreBackend;
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::GraphType;
 use medulla_server_api::api::persistence::PersistenceBackend;
@@ -86,13 +86,15 @@ async fn restore_materializes_head_into_an_empty_local_store() {
     );
 
     // A segment whose bytes changed no longer matches its digest.
-    let prefix = ObjPath::from(format!("{ROOT}/{OBJECT_ROOT_TENANT}/{GRAPH}/segments"));
+    // The root names a graph by its path segment, which is not the graph name, so the segment
+    // is found by listing the whole root.
     let mut keys: Vec<ObjPath> = store
-        .list(Some(&prefix))
+        .list(Some(&ObjPath::from(ROOT)))
         .map_ok(|meta| meta.location)
         .try_collect()
         .await
         .unwrap();
+    keys.retain(|key| key.as_ref().contains("/segments/"));
     keys.sort();
     let victim = keys.last().cloned().expect("the root holds a segment");
     store
