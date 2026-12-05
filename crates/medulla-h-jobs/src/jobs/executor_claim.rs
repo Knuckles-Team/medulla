@@ -21,6 +21,10 @@ pub(super) const FAILURE_CODES: &[&str] = &[
     "worker_execution_failed",
     "downtime_budget_exhausted",
     "downtime_body_missing",
+    // MEDULLA-IDENTITY-R761.1: the typed codes of an authority verdict, recorded verbatim
+    // as the wire tokens. A verdict is a fact about identity, never retried.
+    "JOB_AUTHORITY_REVOKED",
+    "JOB_AUTHORITY_NARROWED",
 ];
 
 /// Release a failed fenced attempt under one code of [`FAILURE_CODES`] at `now_ms`. The
@@ -42,6 +46,27 @@ pub(super) fn fail_attempt(
         .map_err(|error| error.to_string())
 }
 
+/// End a job failed under a typed authority verdict (MEDULLA-IDENTITY-R761.1). A verdict
+/// is a fact about the originator's identity, not a transient execution fault: the job ends
+/// failed at once through [`JobStore::fail_terminal_fenced`], never entering backoff. A code
+/// outside the closed set is refused before any write.
+pub(super) fn fail_authority_verdict(
+    store: &JobStore,
+    job_id: &str,
+    worker_ref: &str,
+    epoch: u64,
+    code: &str,
+    now_ms: i64,
+) -> Result<(), String> {
+    if !FAILURE_CODES.contains(&code) {
+        return Err(format!("failure code {code} is outside the closed set"));
+    }
+    store
+        .fail_terminal_fenced(job_id, worker_ref, epoch, code, now_ms)
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
 pub(super) async fn execute_claim(
     state: &Arc<RwLock<ServerState>>,
     store: &Arc<JobStore>,
@@ -53,6 +78,16 @@ pub(super) async fn execute_claim(
     let staged = if matches!(&claim.job.state, JobState::Publishing { .. }) {
         claim.job
     } else {
+        // MEDULLA-IDENTITY-R761.1: the runner re-checks the job's authority record before
+        // any execution. A revoked or narrowed originator ends the job failed under the
+        // typed code; a recordless job holds no authority to run under.
+        match super::job_authority::gate(state, &claim.job).await {
+            super::job_authority::JobAuthorityGate::Run => {}
+            super::job_authority::JobAuthorityGate::Fail(code) => {
+                fail_authority_verdict(store, &job_id, &worker_ref, epoch, code, unix_ms())?;
+                return Ok(());
+            }
+        }
         let payload = claim
             .job
             .input_payload

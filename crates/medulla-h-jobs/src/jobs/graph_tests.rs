@@ -774,6 +774,9 @@ mod colocated_executor_tests {
                 "worker_execution_failed",
                 "downtime_budget_exhausted",
                 "downtime_body_missing",
+                // MEDULLA-IDENTITY-R761.1: the typed codes of an authority verdict.
+                "JOB_AUTHORITY_REVOKED",
+                "JOB_AUTHORITY_NARROWED",
             ]
         );
 
@@ -880,6 +883,215 @@ mod colocated_executor_tests {
         // A code outside the closed set is refused before any write.
         assert!(fail_attempt(&store, &job.job_id, "worker-ref", 1, "lease_lost", t2).is_err());
         assert!(fail_attempt(&store, &job.job_id, "worker-ref", 1, secret_label, t2).is_err());
+    }
+
+    /// A job submitted straight to the store with one authority record: the served Submit
+    /// path records exactly this shape (the submitter's opaque persistence id as the
+    /// originator). The job carries `max_attempts` attempts, so any retryable failure would
+    /// show.
+    fn submitted_job(
+        store: &medulla_jobs::store::JobStore,
+        kind: JobKind,
+        authority: Option<medulla_jobs::JobAuthority>,
+        graph_ref: &str,
+        max_attempts: u32,
+    ) -> medulla_jobs::AnalyticsJob {
+        let payload = rmp_serde::to_vec_named(&kind).unwrap();
+        let digest = "e".repeat(64);
+        let (tenant, actor) = authority
+            .as_ref()
+            .map_or((String::new(), String::new()), |authority| {
+                (authority.tenant.clone(), authority.originator.clone())
+            });
+        store
+            .submit(medulla_jobs::store::SubmitSpec {
+                input_snapshot: medulla_jobs::model::InputSnapshotHandle::new(graph_ref, 1)
+                    .with_dataset(format!("eg:job_input:{digest}"), digest.clone()),
+                policy: medulla_jobs::model::JobPolicy {
+                    tenant,
+                    actor,
+                    purpose: "runner-authority".to_string(),
+                    authority,
+                    ..medulla_jobs::model::JobPolicy::default()
+                },
+                algo: medulla_jobs::model::AlgoVersion {
+                    family: "mining.association".to_string(),
+                    algorithm: "fpgrowth".to_string(),
+                    params_digest: "params".to_string(),
+                    code_version: "test".to_string(),
+                    env_version: "test".to_string(),
+                },
+                input_payload: Some(payload),
+                max_attempts,
+                backoff_ms: 1_000,
+            })
+            .unwrap()
+    }
+
+    /// The full colocated harness: a state with the graph resident and a persistence
+    /// backend (the job's publication commits through it), and a fresh job store the test
+    /// claims from by hand.
+    async fn harness_state_with_graph() -> (
+        tempfile::TempDir,
+        Arc<RwLock<ServerState>>,
+        std::sync::Arc<medulla_jobs::store::JobStore>,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut server = medulla_server::seams_install::new_state_for_test(
+            SECRET,
+            ServerState::test_isolation(ISSUER),
+        );
+        server.persist_dir = Some(dir.path().to_string_lossy().into_owned());
+        let backend =
+            RedbBackend::open(dir.path().join("graphs").to_string_lossy().into_owned(), 64)
+                .unwrap();
+        server.persistence = Some(Arc::new(backend));
+        let state = Arc::new(RwLock::new(server));
+        let created = call(
+            &state,
+            1,
+            Method::CreateGraph {
+                graph_name: GRAPH.into(),
+                graph_type: GraphType::Global,
+            },
+        )
+        .await;
+        assert!(created.error.is_none(), "{:?}", created.error);
+        let store = super::super::core::open_job_store(dir.path()).expect("job store opens");
+        (dir, state, store)
+    }
+
+    // spec: MEDULLA-IDENTITY-R761.1
+    #[tokio::test]
+    async fn the_runner_mints_a_job_whose_wire_originator_stands_its_record() {
+        use super::super::executor_claim::execute_claim;
+        use super::super::job_authority::{gate, JobAuthorityGate};
+        use medulla_jobs::model::JobState;
+        use medulla_jobs::store::TenantJobQuota;
+
+        let (_dir, state, store) = harness_state_with_graph().await;
+
+        // The originator every served Submit records: the submitter's opaque persistence id.
+        let originator = format!("principal:sha256:{}", "ab".repeat(32));
+        let job = submitted_job(
+            &store,
+            JobKind::MineAssociate {
+                transactions: vec![vec!["item-a".to_string(), "item-b".to_string()]],
+                min_support: 0.5,
+                min_confidence: 0.5,
+                algorithm: "fpgrowth".to_string(),
+            },
+            Some(medulla_jobs::JobAuthority {
+                originator: originator.clone(),
+                tenant: TENANT.to_string(),
+                scopes: vec!["work:submit".to_string()],
+                delegation: vec![],
+            }),
+            &super::super::helpers::native_opaque_ref("graph", GRAPH),
+            3,
+        );
+
+        let claim = store
+            .claim_next(
+                "worker-ref",
+                &[],
+                super::super::helpers::unix_ms(),
+                60_000,
+                TenantJobQuota::default(),
+            )
+            .unwrap()
+            .expect("the job is claimed");
+        assert_eq!(claim.job.job_id, job.job_id);
+        // The gate admits the claim: an opaque persistence id has no standing identity to
+        // lose, so the recorded authority is the originator's whole authority.
+        assert!(matches!(
+            gate(&state, &claim.job).await,
+            JobAuthorityGate::Run
+        ));
+        // The whole path then runs the job to success under the record.
+        execute_claim(&state, &store, claim).await.unwrap();
+        let ended = store.get(&job.job_id).unwrap();
+        assert!(
+            matches!(ended.state, JobState::Succeeded { .. }),
+            "the job succeeded under its recorded authority: {:?}",
+            ended.state
+        );
+    }
+
+    // spec: MEDULLA-IDENTITY-R761.1
+    #[cfg(feature = "security")]
+    #[tokio::test]
+    async fn a_revoked_originator_fails_the_job_with_a_typed_code() {
+        use super::super::executor_claim::execute_claim;
+        use medulla_jobs::model::JobState;
+        use medulla_jobs::store::TenantJobQuota;
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut server = medulla_server::seams_install::new_state_for_test(
+            SECRET,
+            ServerState::test_isolation(ISSUER),
+        );
+        server.persist_dir = Some(dir.path().to_string_lossy().into_owned());
+        let state = Arc::new(RwLock::new(server));
+        let store = super::super::core::open_job_store(dir.path()).expect("job store opens");
+
+        // A concrete engine identity the isolation plane never registered: the re-check
+        // reads the agent registry and finds no standing identity behind the record. The
+        // snapshot's graph ref is never resolved: the gate ends the job before any execution.
+        let job = submitted_job(
+            &store,
+            JobKind::MineAssociate {
+                transactions: vec![vec!["item-a".to_string(), "item-b".to_string()]],
+                min_support: 0.5,
+                min_confidence: 0.5,
+                algorithm: "fpgrowth".to_string(),
+            },
+            Some(medulla_jobs::JobAuthority {
+                originator: "service:ghost".to_string(),
+                tenant: "tenant-r761-revoked".to_string(),
+                scopes: vec!["work:submit".to_string()],
+                delegation: vec![],
+            }),
+            "eg:graph:r761-1",
+            3,
+        );
+
+        let claim = store
+            .claim_next(
+                "worker-ref",
+                &[],
+                super::super::helpers::unix_ms(),
+                60_000,
+                TenantJobQuota::default(),
+            )
+            .unwrap()
+            .expect("the job is claimed");
+        assert_eq!(claim.job.job_id, job.job_id);
+        execute_claim(&state, &store, claim).await.unwrap();
+
+        let ended = store.get(&job.job_id).unwrap();
+        let JobState::Failed { reason, .. } = &ended.state else {
+            panic!(
+                "a revoked originator ends the job failed: {:?}",
+                ended.state
+            );
+        };
+        assert_eq!(reason, "JOB_AUTHORITY_REVOKED");
+        // The verdict is terminal: the job never enters backoff, however many attempts it
+        // had left (the record left three).
+        assert!(
+            store
+                .claim_next(
+                    "worker-ref",
+                    &[],
+                    super::super::helpers::unix_ms() + 10_000,
+                    60_000,
+                    TenantJobQuota::default(),
+                )
+                .unwrap()
+                .is_none(),
+            "a revoked job is never claimed again"
+        );
     }
 }
 

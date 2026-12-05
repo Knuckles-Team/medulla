@@ -61,9 +61,17 @@ fn build_submit_policy(
 }
 
 /// The authority record of a submitted job (MEDULLA-PLACEMENT-R790.1): the verified submitter,
-/// its tenant, the scopes its verified context holds and the delegation digest chain. A
-/// submitter that holds no scope or no identity leaves the record absent, and the runner then
-/// refuses to run the job under any principal.
+/// its tenant, the scopes its verified context holds and the delegation digest chain.
+///
+/// STAGING (until MEDULLA-PLACEMENT-R790.3): the record captures the submitter's FULL held
+/// scope set, not the per-actor subset each job kind needs. R790.3 narrows every actor's
+/// capture to the scopes its row of `specs/engine-identity-and-scope/research.md` names.
+///
+/// A submitter that holds no identity leaves the record absent: `.ok()` swallows the one
+/// refusal `capture` can return here (`NoOriginator`; `needed == held` makes `ScopeNotHeld`
+/// unreachable). The absent record is inert until MEDULLA-IDENTITY-R761.1 lands and the
+/// runner re-checks it at execution: once it does, a job without an originator record (and
+/// without the housekeeping marker) ends `failed` and runs under no principal.
 fn captured_authority(
     authority: &CarrierAuthority,
     tenant: &str,
@@ -73,7 +81,8 @@ fn captured_authority(
         .acting_host_scope()
         .map(|host| vec![authority.actor_scope().to_string(), host.to_string()])
         .unwrap_or_default();
-    medulla_jobs::JobAuthority::capture(authority.actor_scope(), tenant, held, held, delegation).ok()
+    medulla_jobs::JobAuthority::capture(authority.actor_scope(), tenant, held, held, delegation)
+        .ok()
 }
 
 /// The verified actor of the engine's own scheduler service.

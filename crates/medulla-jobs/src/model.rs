@@ -171,38 +171,64 @@ impl JobAuthority {
             delegation,
         })
     }
+
+    /// Re-check the record against the originator's CURRENT grants (MEDULLA-IDENTITY-R761.1).
+    /// The runner reads what the originator holds now before minting the job context; this
+    /// verdict is the pure half of that check. `registered` says the originator is still
+    /// registered in the engine's identity plane, `held` the scopes its current identity
+    /// still substantiates. A job never runs with a scope the originator no longer holds:
+    /// unregistered or holding none of the recorded scopes is [`JobAuthorityVerdict::Revoked`],
+    /// holding some but not all is [`JobAuthorityVerdict::Narrowed`], and only a full hold
+    /// (or an empty recorded set) mints.
+    pub fn recheck(&self, registered: bool, held: &[String]) -> JobAuthorityVerdict {
+        if !registered {
+            return JobAuthorityVerdict::Revoked;
+        }
+        if self.scopes.is_empty() {
+            return JobAuthorityVerdict::Mint;
+        }
+        let covered = self
+            .scopes
+            .iter()
+            .filter(|scope| current_holds(held, scope))
+            .count();
+        if covered == 0 {
+            JobAuthorityVerdict::Revoked
+        } else if covered == self.scopes.len() {
+            JobAuthorityVerdict::Mint
+        } else {
+            JobAuthorityVerdict::Narrowed
+        }
+    }
 }
 
-#[cfg(test)]
-mod authority_tests {
-    use super::*;
+/// The verdict of the runner's re-check of a job's authority record
+/// (MEDULLA-IDENTITY-R761.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JobAuthorityVerdict {
+    /// The originator is registered and holds every recorded scope: mint the job context.
+    Mint,
+    /// The originator is no longer registered, or holds none of the recorded scopes: the job
+    /// ends failed with `JOB_AUTHORITY_REVOKED`.
+    Revoked,
+    /// The originator holds some but not all of the recorded scopes: the job ends failed with
+    /// `JOB_AUTHORITY_NARROWED`.
+    Narrowed,
+}
 
-    fn held() -> Vec<String> {
-        ["node:read", "node:write", "work:submit"].map(String::from).to_vec()
-    }
-
-    // spec: MEDULLA-PLACEMENT-R790.1
-    #[test]
-    fn a_job_authority_is_a_subset_of_the_originators_scopes_and_round_trips() {
-        let needed = ["work:submit", "node:read", "node:read"].map(String::from).to_vec();
-        let authority = JobAuthority::capture("alice", "acme", &held(), &needed, vec![]).unwrap();
-        assert_eq!(authority.scopes, vec!["node:read", "work:submit"]);
-        let policy = JobPolicy { authority: Some(authority.clone()), ..JobPolicy::default() };
-        let bytes = serde_json::to_vec(&policy).unwrap();
-        let back: JobPolicy = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(back.authority, Some(authority));
-        let wider = ["kg:admin"].map(String::from).to_vec();
-        assert_eq!(
-            JobAuthority::capture("alice", "acme", &held(), &wider, vec![]),
-            Err(JobAuthorityRefusal::ScopeNotHeld("kg:admin".into()))
-        );
-        assert_eq!(
-            JobAuthority::capture("", "acme", &held(), &[], vec![]),
-            Err(JobAuthorityRefusal::NoOriginator)
-        );
-        let bare = serde_json::to_string(&JobPolicy::default()).unwrap();
-        assert!(!bare.contains("authority"), "an absent record leaves old bytes unchanged");
-    }
+/// Whether the originator's current grants `held` cover one recorded scope, under the same
+/// scope vocabulary the dispatch gate uses (`*` global, an exact scope, a `domain:*` wildcard
+/// covering an exact scope of its domain). A recorded wildcard is covered only by the same
+/// wildcard or the global one: holding one exact scope of a domain does not restore the
+/// domain's whole wildcard.
+fn current_holds(held: &[String], scope: &str) -> bool {
+    held.iter().any(|current| {
+        current == "*"
+            || current == scope
+            || current.strip_suffix(":*").is_some_and(|domain| {
+                !domain.is_empty() && scope.starts_with(&format!("{domain}:"))
+            })
+    })
 }
 
 /// Renewable, fenced ownership of one durable job attempt.
@@ -479,4 +505,79 @@ pub fn digest_params(params: &serde_json::Value) -> String {
     hasher.update(params.to_string().as_bytes());
     let digest = hasher.finalize();
     hex::encode(&digest[..16])
+}
+
+#[cfg(test)]
+mod authority_tests {
+    use super::*;
+
+    fn held() -> Vec<String> {
+        ["node:read", "node:write", "work:submit"]
+            .map(String::from)
+            .to_vec()
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.1
+    #[test]
+    fn a_job_authority_is_a_subset_of_the_originators_scopes_and_round_trips() {
+        let needed = ["work:submit", "node:read", "node:read"]
+            .map(String::from)
+            .to_vec();
+        let authority = JobAuthority::capture("alice", "acme", &held(), &needed, vec![]).unwrap();
+        assert_eq!(authority.scopes, vec!["node:read", "work:submit"]);
+        let policy = JobPolicy {
+            authority: Some(authority.clone()),
+            ..JobPolicy::default()
+        };
+        let bytes = serde_json::to_vec(&policy).unwrap();
+        let back: JobPolicy = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(back.authority, Some(authority));
+        let wider = ["kg:admin"].map(String::from).to_vec();
+        assert_eq!(
+            JobAuthority::capture("alice", "acme", &held(), &wider, vec![]),
+            Err(JobAuthorityRefusal::ScopeNotHeld("kg:admin".into()))
+        );
+        assert_eq!(
+            JobAuthority::capture("", "acme", &held(), &[], vec![]),
+            Err(JobAuthorityRefusal::NoOriginator)
+        );
+        let bare = serde_json::to_string(&JobPolicy::default()).unwrap();
+        assert!(
+            !bare.contains("authority"),
+            "an absent record leaves old bytes unchanged"
+        );
+    }
+
+    // spec: MEDULLA-IDENTITY-R761.1
+    #[test]
+    fn a_recheck_verdicts_the_originators_current_grants() {
+        let recorded = ["node:read", "work:submit"].map(String::from).to_vec();
+        let authority = JobAuthority::capture("alice", "acme", &held(), &recorded, vec![]).unwrap();
+        // A full hold mints; an unregistered originator is revoked whatever it holds.
+        assert_eq!(authority.recheck(true, &held()), JobAuthorityVerdict::Mint);
+        assert_eq!(
+            authority.recheck(false, &held()),
+            JobAuthorityVerdict::Revoked
+        );
+        // Holding none of the recorded scopes is revoked; holding some is narrowed.
+        assert_eq!(authority.recheck(true, &[]), JobAuthorityVerdict::Revoked);
+        assert_eq!(
+            authority.recheck(true, &["node:read".to_string()]),
+            JobAuthorityVerdict::Narrowed
+        );
+        // The dispatch gate's wildcard vocabulary: `*` covers everything, `node:*` covers the
+        // node scope but not the work one.
+        assert_eq!(
+            authority.recheck(true, &["*".to_string()]),
+            JobAuthorityVerdict::Mint
+        );
+        assert_eq!(
+            authority.recheck(true, &["node:*".to_string()]),
+            JobAuthorityVerdict::Narrowed
+        );
+        // An empty recorded set has nothing to revoke: it mints while registered.
+        let bare = JobAuthority::capture("alice", "acme", &held(), &[], vec![]).unwrap();
+        assert_eq!(bare.recheck(true, &[]), JobAuthorityVerdict::Mint);
+        assert_eq!(bare.recheck(false, &[]), JobAuthorityVerdict::Revoked);
+    }
 }

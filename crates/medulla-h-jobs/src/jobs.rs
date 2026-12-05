@@ -103,6 +103,7 @@ mod executor_usage_cluster;
 mod graph_tests;
 mod helpers;
 mod host_capabilities;
+mod job_authority;
 #[cfg(feature = "knowledge-batch")]
 mod native_validation;
 mod prelude_jobs;

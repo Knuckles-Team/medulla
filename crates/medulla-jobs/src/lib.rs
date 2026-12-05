@@ -81,7 +81,8 @@ pub use claim::{
 pub use intent::{cold_offload_intent, JobIntent, Trigger};
 pub use model::{
     compute_result_ref, digest_params, AlgoVersion, AnalyticsJob, Checkpoint, InputSnapshotHandle,
-    JobAuthority, JobAuthorityRefusal, JobId, JobPlacement, JobPolicy, JobState, ResourceBudget, RetryPolicy, WorkerLease,
+    JobAuthority, JobAuthorityRefusal, JobAuthorityVerdict, JobId, JobPlacement, JobPolicy,
+    JobState, ResourceBudget, RetryPolicy, WorkerLease,
 };
 pub use result::{ReproducibilityManifest, ResultColumn, ResultUsage, TypedJobResult};
 pub use store::{
