@@ -363,3 +363,280 @@ pub fn inconsistency_witness_within(
 pub fn check_pack_ontology(triples: &[Triple], max_steps: u64) -> Result<(), BoundedCheckRefusal> {
     TableauReasoner::process().check_pack_ontology(triples, max_steps)
 }
+
+#[cfg(test)]
+mod tests {
+    use medulla_rdf::mapping::parse_turtle;
+
+    use super::super::DlReasoningResult;
+    use super::{CoreBuilds, ReasonerConfig, TableauReasoner};
+    use crate::owl::DerivationBudget;
+
+    const PRE: &str = r#"
+@prefix ex:  <http://example.org/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs:<http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+"#;
+
+    /// A TBox outside the EL⁺/RL envelope (a cardinality restriction), with a hierarchy
+    /// and a disjoint pair: every call over it takes the tableau path.
+    const TBOX: &str = r#"
+ex:Animal rdfs:subClassOf ex:LivingThing .
+ex:Dog rdfs:subClassOf ex:Animal .
+ex:Cat rdfs:subClassOf ex:Animal .
+ex:Dog owl:disjointWith ex:Cat .
+ex:Pet owl:equivalentClass [ owl:intersectionOf ( ex:Animal
+    [ a owl:Restriction ; owl:onProperty ex:ownedBy ;
+      owl:minCardinality "1"^^xsd:nonNegativeInteger ] ) ] .
+"#;
+
+    const ABOX: &str = r#"
+ex:rex a ex:Dog .
+ex:rex ex:ownedBy ex:ann .
+ex:tom a ex:Cat .
+"#;
+
+    /// A consistent addition over the same TBox: one more individual of a class.
+    const DELTA: &str = r#"
+ex:bob a ex:Dog .
+ex:bob ex:ownedBy ex:ann .
+"#;
+
+    /// `tom` is both a Cat and a Dog: the disjoint pair makes the set inconsistent.
+    const CLASH: &str = r#"
+ex:tom a ex:Dog .
+"#;
+
+    /// A budget every call in these tests completes inside.
+    const BUDGET: DerivationBudget = DerivationBudget::new(1_000_000);
+
+    /// The fixture triples: the shared TBox and ABox, plus the body appended.
+    fn fixture(body: &str) -> Vec<oxrdf::Triple> {
+        parse_turtle(&format!("{PRE}{TBOX}{ABOX}{body}")).expect("the fixture parses")
+    }
+
+    /// `DlReasoningResult` is clone-only, so the comparison names every field.
+    fn answers_alike(cold: &DlReasoningResult, warm: &DlReasoningResult) {
+        assert_eq!(cold.engine, warm.engine);
+        assert_eq!(cold.consistent, warm.consistent);
+        assert_eq!(cold.subsumers, warm.subsumers);
+        assert_eq!(cold.roles, warm.roles);
+        assert_eq!(cold.instances, warm.instances);
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R010.2
+    #[test]
+    fn repeated_calls_over_one_core_build_it_once() {
+        let triples = fixture("");
+        let reasoner = TableauReasoner::new(ReasonerConfig::default());
+
+        let term_cold = reasoner.reason_dl_terminology(&triples);
+        let term_built = reasoner.core_builds();
+        assert!(
+            term_built.classifications >= 1,
+            "the first terminology call classified the core"
+        );
+        let term_warm = reasoner.reason_dl_terminology(&triples);
+        assert_eq!(
+            reasoner.core_builds(),
+            term_built,
+            "a second terminology call rebuilt nothing"
+        );
+        answers_alike(&term_cold, &term_warm);
+
+        let cold = reasoner
+            .abox_consistency_within(&triples, BUDGET)
+            .expect("the search completes within the budget");
+        let abox_built = reasoner.core_builds();
+        assert!(
+            abox_built.ontologies >= 1 && abox_built.partitions >= 1,
+            "the first consistency call parsed and partitioned the core"
+        );
+        assert!(
+            reasoner.cache.consistency_len() > 0,
+            "the first call stored its decisions"
+        );
+        let warm = reasoner
+            .abox_consistency_within(&triples, BUDGET)
+            .expect("the search completes within the budget");
+        assert_eq!(
+            reasoner.core_builds(),
+            abox_built,
+            "a second consistency call rebuilt nothing"
+        );
+        assert_eq!(
+            warm, cold,
+            "the memoized core and the warm cache answer alike"
+        );
+
+        // A fresh reasoner builds its own cores and answers what this one answers.
+        let fresh = TableauReasoner::new(ReasonerConfig::default());
+        assert_eq!(fresh.core_builds(), CoreBuilds::default());
+        answers_alike(&term_cold, &fresh.reason_dl_terminology(&triples));
+        assert_eq!(
+            fresh
+                .abox_consistency_within(&triples, BUDGET)
+                .expect("the search completes within the budget"),
+            cold
+        );
+        assert!(fresh.core_builds().classifications >= 1);
+        assert_eq!(
+            reasoner.core_builds(),
+            abox_built,
+            "one reasoner's builds are another's none"
+        );
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R010.2
+    #[test]
+    fn an_abox_delta_reuses_the_tbox_module_index() {
+        let base = fixture("");
+        let delta = fixture(DELTA);
+        let clash = fixture(CLASH);
+        let reasoner = TableauReasoner::new(ReasonerConfig::default());
+
+        assert!(
+            reasoner
+                .abox_consistency_within(&base, BUDGET)
+                .expect("the search completes within the budget"),
+            "the base is consistent"
+        );
+        let built = reasoner.core_builds();
+        assert!(built.indexes >= 1, "the first call built the TBox index");
+
+        assert!(
+            reasoner
+                .abox_consistency_within(&delta, BUDGET)
+                .expect("the search completes within the budget"),
+            "the delta is consistent"
+        );
+        let built_delta = reasoner.core_builds();
+        assert_eq!(
+            built_delta.indexes, built.indexes,
+            "the delta reuses the TBox module index"
+        );
+        assert!(
+            built_delta.ontologies > built.ontologies,
+            "the delta's ontology is its own core"
+        );
+        assert!(
+            built_delta.partitions > built.partitions,
+            "the delta's ABox is partitioned anew"
+        );
+
+        assert!(
+            !reasoner
+                .abox_consistency_within(&clash, BUDGET)
+                .expect("the search completes within the budget"),
+            "the clash delta is reasoned, not ignored"
+        );
+        assert_eq!(
+            reasoner.core_builds().indexes,
+            built.indexes,
+            "the clash delta reuses the index too"
+        );
+        assert!(
+            reasoner
+                .abox_consistency_within(&base, BUDGET)
+                .expect("the search completes within the budget"),
+            "the base is still consistent after the clash"
+        );
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R010.3
+    #[test]
+    fn each_reasoner_keeps_its_own_decisions_and_zero_disables_its_cache() {
+        let triples = fixture("");
+        let first = TableauReasoner::new(ReasonerConfig::default());
+        let second = TableauReasoner::new(ReasonerConfig::default());
+        let off = TableauReasoner::new(ReasonerConfig {
+            decision_cache_entries: 0,
+        });
+
+        assert!(
+            first
+                .abox_consistency_within(&triples, BUDGET)
+                .expect("the search completes within the budget"),
+            "the first reasoner answers"
+        );
+        assert!(
+            first.cache.consistency_len() > 0,
+            "the first reasoner stored its decisions"
+        );
+        assert_eq!(
+            second.cache.consistency_len(),
+            0,
+            "no decision crosses reasoners"
+        );
+        assert!(
+            second
+                .abox_consistency_within(&triples, BUDGET)
+                .expect("the search completes within the budget"),
+            "the second reasoner answers"
+        );
+        assert!(
+            second.cache.consistency_len() > 0,
+            "the second reasoner decided for itself"
+        );
+
+        assert_eq!(
+            off.cache.capacity(),
+            0,
+            "the configured bound is the cache's bound"
+        );
+        assert!(
+            off.abox_consistency_within(&triples, BUDGET)
+                .expect("the search completes within the budget"),
+            "a disabled cache still answers"
+        );
+        assert_eq!(
+            off.cache.consistency_len(),
+            0,
+            "a zero capacity keeps nothing"
+        );
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R010.3
+    #[test]
+    fn the_built_once_core_answers_alike_cold_and_warm() {
+        let base = fixture("");
+        let clash = fixture(CLASH);
+        let reasoner = TableauReasoner::new(ReasonerConfig::default());
+
+        // Cold: the core is built here and every piece is decided by search.
+        let cold_term = reasoner.reason_dl_terminology(&base);
+        let cold = reasoner
+            .abox_consistency_within(&base, BUDGET)
+            .expect("the search completes within the budget");
+        assert!(
+            reasoner.cache.consistency_len() > 0,
+            "the cold run stored its decisions"
+        );
+
+        // Warm: the memoized core and the cached decisions answer alike.
+        answers_alike(&cold_term, &reasoner.reason_dl_terminology(&base));
+        let warm = reasoner
+            .abox_consistency_within(&base, BUDGET)
+            .expect("the search completes within the budget");
+        assert_eq!(
+            warm, cold,
+            "a warm cache answers what the cold search answered"
+        );
+
+        // A changed assertion is a different decision, not a stale hit: a cat that is
+        // also a dog is inconsistent, though every other piece is still cached.
+        assert!(
+            !reasoner
+                .abox_consistency_within(&clash, BUDGET)
+                .expect("the search completes within the budget"),
+            "the changed assertion is decided, not answered from a stale entry"
+        );
+        assert!(
+            reasoner
+                .abox_consistency_within(&base, BUDGET)
+                .expect("the search completes within the budget"),
+            "the original input is still consistent"
+        );
+    }
+}
