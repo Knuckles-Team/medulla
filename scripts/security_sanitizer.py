@@ -96,6 +96,7 @@ EXCLUDED_EXTENSIONS = {
     ".xz",
     ".pdf",
     ".docx",
+    ".epub",
     ".xlsx",
     ".pptx",
     ".bin",
