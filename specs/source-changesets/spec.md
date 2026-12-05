@@ -91,6 +91,25 @@ Independent test: the bound tests of `MEDULLA-SCM-R013.4` run this story through
 - A git export with a failing mid-stream tree read returns no partial pack.
 - A path with no grant is denied.
 
+### User Story 6 - Gates run inside the engine within a compute budget (Priority: P2)
+
+The user is a coding agent or a person landing a change. The outcome is that every declared gate runs against the changeset inside the engine: structural gates run over the graph with no working copy, tool gates run on a sparse tree, only affected gates run, identical inputs reuse their verdict, and no worker runs more heavy gates than its declared capacity.
+
+**Acceptance scenarios**
+
+1. **Given** a changeset that touches one crate, **When** it is submitted, **Then** the gates over that crate and its dependents run, every other gate records `NotApplicable` with a reason, and an unchanged gate input reuses its verdict.
+2. **Given** a worker that declared two build slots, **When** five compile gates are queued, **Then** at most two run at once and the rest wait without any budget raised.
+3. **Given** a required gate fails, **When** heavier gates of the same changeset are still queued, **Then** they are cancelled and the failure is recorded.
+
+### User Story 7 - Release from a changeset through the mirror (Priority: P3)
+
+The user is a release owner. The outcome is a release built by the engine from a green changeset, tagged through the git mirror and published by public CI, with the published artifact checked against the engine build.
+
+**Acceptance scenarios**
+
+1. **Given** a head with a failed required gate, **When** a release is requested, **Then** it refuses `RELEASE_GATES_UNMET`.
+2. **Given** a published artifact whose digest differs from the engine build, **When** the check runs, **Then** a defect record names both digests.
+
 ## Requirements
 
 - **FR-001**: Content-addressed blob store with refusals. Rows: `MEDULLA-SCM-R001`.
@@ -98,7 +117,7 @@ Independent test: the bound tests of `MEDULLA-SCM-R013.4` run this story through
 - **FR-003**: Path-set acceptance, shared disjoint check and server rebase. Rows: `MEDULLA-SCM-R003`, `MEDULLA-SCM-R003.1`.
 - **FR-004**: Tree materialization by query. Rows: `MEDULLA-SCM-R004`.
 - **FR-005**: Derived history indexes. Rows: `MEDULLA-SCM-R005`, `MEDULLA-SCM-R005.1`, `MEDULLA-SCM-R005.2`. `MEDULLA-SCM-R005.3` is retired.
-- **FR-006**: Code graph stays live with changesets. Rows: `MEDULLA-SCM-R006`.
+- **FR-006**: Code graph stays live with changesets, embeddings follow the changeset, and the stored footprint is bounded by source size. Rows: `MEDULLA-SCM-R006`, `MEDULLA-SCM-R006.1`, `MEDULLA-SCM-R006.2`.
 - **FR-007**: Path-scoped access control. Rows: `MEDULLA-SCM-R007`.
 - **FR-008**: Gate verdicts are records. Rows: `MEDULLA-SCM-R008`.
 - **FR-009**: Bisect and revert decisions. Rows: `MEDULLA-SCM-R009`.
@@ -106,6 +125,8 @@ Independent test: the bound tests of `MEDULLA-SCM-R013.4` run this story through
 - **FR-011**: Simulation harness over accept, rebase and replay. Rows: `MEDULLA-SCM-R011`.
 - **FR-012**: Agent principals and run provenance. Rows: `MEDULLA-SCM-R012`.
 - **FR-013**: Graph-native code edits. Rows: `MEDULLA-SCM-R013`.
+- **FR-014**: Gates run inside the engine within a declared compute budget. Rows: `MEDULLA-SCM-R015` and `.1` to `.9`.
+- **FR-015**: Builds and releases start from a changeset. Rows: `MEDULLA-SCM-R016` and `.1` to `.3`.
 
 ## Success Criteria
 
