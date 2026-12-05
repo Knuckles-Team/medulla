@@ -27,9 +27,9 @@ use medulla_protocol_types::protocol::Request;
 use medulla_types::clock::Clock;
 use serde_json::{json, Value};
 
-use super::prelude_jobs::*;
-use super::prelude_server::*;
-use super::prelude_std::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_server::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
 use super::*;
 
 const SERVICE: &str = "scheduler";
@@ -188,7 +188,7 @@ async fn tick_pass(
             // MEDULLA-DURABLE-KERNEL-R877.3: the graphs of a bundle import that stopped before
             // it was `ready` are deleted, and its record is set `aborted`.
             if let Err(error) =
-                crate::bundle_import_recovery::recover_bundle_imports(state, now_ms).await
+                medulla_h_jobs_executor_quality::bundle_import_recovery::recover_bundle_imports(state, now_ms).await
             {
                 eprintln!("BUNDLE_IMPORT_RECOVERY_FAILED: {error}");
             }
@@ -393,7 +393,7 @@ async fn recover_drains(
         let spec = medulla_jobs::TaskSubmit {
             tenant: page.tenant.clone(),
             actor: SERVICE.to_string(),
-            tenant_capability: crate::task_queue::tenant_capability(&page.tenant),
+            tenant_capability: medulla_h_jobs_executor_quality::task_queue::tenant_capability(&page.tenant),
             queue: page.lane().queue_name().to_string(),
             kind: page.kind.task_kind().to_string(),
             payload_ref: payload,
@@ -814,7 +814,7 @@ async fn enqueue_paper_intake(
     let spec = medulla_jobs::TaskSubmit {
         tenant: record.tenant.clone(),
         actor: record.owner.clone(),
-        tenant_capability: crate::task_queue::tenant_capability(&record.tenant),
+        tenant_capability: medulla_h_jobs_executor_quality::task_queue::tenant_capability(&record.tenant),
         queue: PAPER_INTAKE_QUEUE.to_string(),
         kind: medulla_jobs::schedule::PAPER_INTAKE_TASK_KIND.to_string(),
         payload_ref: payload,

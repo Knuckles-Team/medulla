@@ -17,7 +17,7 @@ use medulla_jobs::{RoutingCandidates, RoutingEvidence};
 use medulla_server_api::state::ServerState;
 use tokio::sync::RwLock;
 
-use super::helpers::opaque_worker_capability;
+use medulla_h_jobs_executor_quality::jobs::helpers::opaque_worker_capability;
 
 /// The most `placement:Host` nodes one declaration read scans.
 const MAX_DECLARED_HOSTS: usize = 512;

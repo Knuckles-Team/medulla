@@ -88,8 +88,8 @@ async fn route_native_lifecycle_ops(
     // Native development-lane hold/quota authority. The domain handler itself
     // enumerates all six writes and both reads, so dispatch owns no parallel
     // classifier and a future Method cannot fall into a wildcard commit.
-    let method = match medulla_h_jobs::development_lane::try_handle(
-        medulla_h_jobs::development_lane::HandleContext {
+    let method = match medulla_h_jobs_executor_quality::development_lane::try_handle(
+        medulla_h_jobs_executor_quality::development_lane::HandleContext {
             req_id,
             graph_name,
             persistence,
@@ -477,7 +477,7 @@ async fn answer_shard_writer_width(ctx: GraphOpRouting<'_>, tenant: String) -> R
     {
         return response;
     }
-    medulla_h_jobs::worker_admission::answer_shard_writer_width(
+    medulla_h_jobs_executor_quality::worker_admission::answer_shard_writer_width(
         ctx.req_id,
         &tenant,
         ctx.verified_context.tenant(),
@@ -491,7 +491,7 @@ async fn answer_shard_writer_width(ctx: GraphOpRouting<'_>, tenant: String) -> R
 /// applies were checked when proposed. A permitted write falls through
 /// (`None`).
 fn refuse_foreign_native_writes(ctx: GraphOpRouting<'_>, method: &Method) -> Option<Response> {
-    use medulla_h_jobs::native_write_authority::{
+    use medulla_h_jobs_executor_quality::native_write_authority::{
         refuse_foreign_native_write, FleetAuthority, FLEET_EVENT_ACTION,
     };
     if ctx.state_machine_authorized {

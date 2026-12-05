@@ -26,7 +26,7 @@ const FLEET_STREAM_PREFIX: &str = "fleet.";
 
 /// The request's tenant is a correlation, not an authority claim: it must be
 /// the tenant the verified carrier names.
-pub(crate) fn require_carrier_tenant(requested: &str, verified: &str) -> Result<(), String> {
+pub fn require_carrier_tenant(requested: &str, verified: &str) -> Result<(), String> {
     if verified.is_empty() || requested != verified {
         return Err("ACCESS_DENIED: request tenant must match verified request tenant".into());
     }

@@ -115,6 +115,10 @@ argon2 = { version = "0.5", optional = true, default-features = false, features 
 jsonwebtoken = { version = "12", optional = true, default-features = false, features = ["rust_crypto"] }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
+medulla-h-decide-learning-stat-adapter = { path = "../medulla-h-decide-learning-stat-adapter" }
+medulla-server-router-arms-request-boundary = { path = "../medulla-server-router-arms-request-boundary" }
+medulla-h-jobs-executor-quality = { path = "../medulla-h-jobs-executor-quality" }
 [features]
 amqp-wire = ["server", "medulla-server-api/amqp-wire", "medulla-server-router-arms/amqp-wire"]
 ann = ["medulla-server-graph/ann", "medulla-core/ann", "medulla-graph-core/ann", "medulla-h-decide/ann", "medulla-h-decide-base/ann", "medulla-h-decide-learning/ann", "medulla-h-decide-runlog/ann", "medulla-server-router-arms/ann"]
@@ -160,9 +164,6 @@ traces = ["medulla-server-obs/traces", "obs", "dep:medulla-tsdb", "medulla-tsdb/
 tsdb = ["medulla-server-graph/tsdb", "medulla-server-obs/tsdb", "redb", "dep:medulla-tsdb", "dep:medulla-plan", "medulla-tsdb/redb-store", "medulla-plan/timeseries", "server", "medulla-h-admin/tsdb", "medulla-h-admin-schema/tsdb", "medulla-h-decide/tsdb", "medulla-h-decide-base/tsdb", "medulla-h-decide-learning/tsdb", "medulla-h-decide-runlog/tsdb", "medulla-h-graph/tsdb", "medulla-h-graph-gateway/tsdb", "medulla-h-jobs/tsdb", "medulla-h-query/tsdb", "medulla-h-query-read/tsdb", "medulla-h-retrieve/tsdb", "medulla-h-txn/tsdb", "medulla-persistence/tsdb", "medulla-raft/tsdb", "medulla-server-api/tsdb", "medulla-server-ops/tsdb", "medulla-server-router-arms/tsdb"]
 viz-static-export = ["medulla-server-obs/viz-static-export", "server", "medulla-h-compute/viz-static-export", "medulla-server-api/viz-static-export", "medulla-server-router-arms/viz-static-export"]
 wasm-udf = ["medulla-server-graph/wasm-udf", "dep:medulla-plan", "medulla-plan?/wasm-udf", "server", "medulla-h-admin/wasm-udf", "medulla-h-admin-schema/wasm-udf", "medulla-h-compute/wasm-udf", "medulla-h-decide/wasm-udf", "medulla-h-decide-base/wasm-udf", "medulla-h-decide-learning/wasm-udf", "medulla-h-decide-runlog/wasm-udf", "medulla-h-jobs/wasm-udf", "medulla-h-query/wasm-udf", "medulla-h-query-read/wasm-udf", "medulla-h-txn/wasm-udf", "medulla-protocol-types/wasm-udf", "medulla-raft/wasm-udf", "medulla-server-api/wasm-udf", "medulla-server-auth/wasm-udf", "medulla-server-ops/wasm-udf", "medulla-types/wasm-udf", "medulla-query-types/wasm-udf", "medulla-server-router-arms/wasm-udf"]
-medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
-medulla-h-decide-learning-stat-adapter = { path = "../medulla-h-decide-learning-stat-adapter" }
-medulla-server-router-arms-request-boundary = { path = "../medulla-server-router-arms-request-boundary" }
 [dev-dependencies]
 medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["test-support"] }
 medulla-h-admin = { path = "../medulla-h-admin", features = ["test-support"] }

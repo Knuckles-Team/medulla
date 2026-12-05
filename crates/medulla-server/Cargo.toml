@@ -143,6 +143,9 @@ medulla-server-router-arms = { path = "../medulla-server-router-arms" }
 medulla-resource = { path = "../medulla-resource" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
+medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
+medulla-h-query-read-explain-handlers = { path = "../medulla-h-query-read-explain-handlers" }
+medulla-h-jobs-executor-quality = { path = "../medulla-h-jobs-executor-quality" }
 [features]
 test-support = ["medulla-server-auth/test-support", "medulla-agent-types/test-support", "medulla-catalog-source-types/test-support", "medulla-compute/test-support", "medulla-decision-policy-types/test-support", "medulla-decision-program-types/test-support", "medulla-decision-statistical-types/test-support", "medulla-decision-types/test-support", "medulla-h-admin/test-support", "medulla-h-admin-schema/test-support", "medulla-h-decide/test-support", "medulla-h-decide-base/test-support", "medulla-h-ingest/test-support", "medulla-h-ingest-repository/test-support", "medulla-h-query/test-support", "medulla-h-query-read/test-support", "medulla-h-txn/test-support", "medulla-identity-core-types/test-support", "medulla-kernel/test-support", "medulla-persistence/test-support", "medulla-protocol-types/test-support", "medulla-raft/test-support", "medulla-raft-xshard/test-support", "medulla-server-api/test-support", "medulla-store/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-wire/test-support", "medulla-direct-state/test-support", "medulla-decision-outcome-types/test-support", "medulla-source-types/test-support", "medulla-work-types/test-support", "medulla-store-apply/test-support", "medulla-work-store/test-support", "medulla-persistence-records/test-support", "medulla-server-ops/test-support", "medulla-server-blob/test-support", "medulla-server-mutation/test-support", "medulla-exec/test-support", "medulla-federation/test-support", "medulla-wire-core/test-support", "medulla-server-graph/test-support", "medulla-server-identity/test-support"]
 amqp-wire = ["medulla-server-router/amqp-wire", "medulla-server-lake/amqp-wire", "server", "medulla-server-api/amqp-wire", "medulla-wire/amqp-wire"]
@@ -243,8 +246,6 @@ sparql-star = ["dep:medulla-rdf", "medulla-rdf/sparql-star", "medulla-h-graph/sp
 geosparql = ["dep:medulla-rdf", "medulla-rdf/geosparql", "medulla-h-admin/geosparql", "medulla-h-admin-schema/geosparql", "medulla-h-decide/geosparql", "medulla-h-decide-base/geosparql", "medulla-h-graph/geosparql", "medulla-h-graph-gateway/geosparql", "medulla-h-query/geosparql", "medulla-h-query-read/geosparql", "medulla-h-txn/geosparql", "medulla-persistence/geosparql", "medulla-server-api/geosparql", "geo", "query", "rdf", "redb", "server", "sparql"]
 owl-dl = ["dep:medulla-rdf", "medulla-rdf/owl-dl", "medulla-h-admin/owl-dl", "medulla-h-admin-schema/owl-dl", "medulla-h-decide/owl-dl", "medulla-h-decide-base/owl-dl", "medulla-h-graph/owl-dl", "medulla-h-graph-gateway/owl-dl", "medulla-h-query/owl-dl", "medulla-h-query-read/owl-dl", "medulla-h-txn/owl-dl", "medulla-persistence/owl-dl", "medulla-reasoner/owl-dl", "medulla-server-api/owl-dl", "owl", "rdf", "server", "sparql"]
 mysql-wire = ["dep:sha1", "medulla-wire-core/mysql-wire", "medulla-wire/mysql-wire", "query", "redb", "server"]
-medulla-h-decide-commit = { path = "../medulla-h-decide-commit" }
-medulla-h-query-read-explain-handlers = { path = "../medulla-h-query-read-explain-handlers" }
 [dev-dependencies]
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types", features = ["test-support"] }

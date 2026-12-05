@@ -1,8 +1,8 @@
 //! Private implementation module for the analytics job handler.
 
-use super::prelude_jobs::*;
-use super::prelude_server::*;
-use super::prelude_std::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_server::*;
+use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
 use super::*;
 
 /// Maximum distinct items supported by the rule-enumeration mask width.
@@ -568,7 +568,7 @@ fn fill_corpus_from_scores(
             "INVALID_ARGUMENT: a request that names a score source carries no examples".to_string(),
         );
     }
-    let rows = super::score_source::corpus_rows(set, envelope)
+    let rows = medulla_h_jobs_executor_quality::jobs::score_source::corpus_rows(set, envelope)
         .map_err(|error| format!("INVALID_ARGUMENT: {error}"))?;
     let built = medulla_program::corpus::corpus_from_scores(
         &rows,

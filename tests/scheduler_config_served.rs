@@ -110,7 +110,7 @@ mod scheduler_settings {
     use std::collections::BTreeMap;
     use std::path::Path;
 
-    use medulla_h_jobs::scheduler_config::{effective_config, get, set};
+    use medulla_h_jobs_executor_quality::scheduler_config::{effective_config, get, set};
     use medulla_persistence::scheduler_config_store::SchedulerConfigStore;
     use medulla_protocol_types::protocol::{Response, ResultPayload};
     use medulla_work_types::scheduler_config::SchedulerConfig;

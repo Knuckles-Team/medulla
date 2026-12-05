@@ -19,8 +19,8 @@ use crate::test_support;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use medulla_h_jobs::task_queue::{ack, claim, enqueue, renew, TaskQueueCall};
-use medulla_h_jobs::worker_admission::AdmissionInputs;
+use medulla_h_jobs_executor_quality::task_queue::{ack, claim, enqueue, renew, TaskQueueCall};
+use medulla_h_jobs_executor_quality::worker_admission::AdmissionInputs;
 use medulla_jobs::JobStore;
 use medulla_protocol_types::protocol::{Method, Response, ResultPayload};
 use medulla_source_types_machine::ingest_job::IngestRetryPolicy;

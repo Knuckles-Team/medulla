@@ -70,49 +70,30 @@ use medulla_protocol_types::protocol::Response;
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
-
-/// The engine build that ran a job (CONCEPT:INT-P2-1 lineage): the engine release
-/// version from `medulla-version`.
 const CODE_VERSION: &str = medulla_version::VERSION;
-/// Stable runtime/feature contract recorded in result reproducibility lineage.
 const ENV_VERSION: &str = "eg-jobs-v1";
 const MAX_JOB_INPUT_BYTES: usize = 16 * 1024 * 1024;
 const MAX_JOB_INPUT_ITEMS: usize = 1_000_000;
-#[cfg(feature = "raft")]
 const JOB_PUBLICATION_PLAN_VERSION: u16 = 1;
-#[cfg(feature = "raft")]
 const MAX_JOB_PUBLICATION_PLAN_BYTES: usize = 16 * 1024 * 1024;
+
+/// The engine build that ran a job (CONCEPT:INT-P2-1 lineage): the engine release
+/// version from `medulla-version`.
+/// Stable runtime/feature contract recorded in result reproducibility lineage.
+#[cfg(feature = "raft")]
+#[cfg(feature = "raft")]
 
 #[cfg(test)]
 mod association_hash_tests;
 mod core;
-mod data_plane_write;
-mod dataset_profile;
-mod downtime_complete;
 mod downtime_worker;
-mod executor_analytical;
-mod executor_claim;
 mod executor_loop;
-mod executor_profile;
-#[cfg(feature = "program-optimization")]
-mod executor_program;
-mod executor_quality;
 mod executor_query_log;
-mod executor_usage_cluster;
 #[cfg(test)]
 mod graph_tests;
-mod helpers;
 mod host_capabilities;
 #[cfg(feature = "knowledge-batch")]
 mod native_validation;
-mod prelude_jobs;
-mod prelude_server;
-mod prelude_std;
-pub mod sensitive_claims;
-// The program-optimization handler, its result governance and its typed
-// results are built only behind program optimization.
-#[cfg(feature = "program-optimization")]
-mod program_validation;
 mod publication;
 mod results_association;
 #[cfg(feature = "program-optimization")]
@@ -120,24 +101,18 @@ mod results_program;
 mod schedule_tick;
 mod schedules;
 pub use schedules::schedule_node_operation;
-#[cfg(feature = "program-optimization")]
-mod score_source;
 mod submit;
 mod worker_publish;
 mod worker_requests;
-mod worker_validation;
-
-/// The tenant and actor of every downtime job.
 const DOWNTIME_TENANT: &str = "__engine__";
 const DOWNTIME_ACTOR: &str = "engine:downtime";
-/// The capability a worker names to lease downtime work.
 const DOWNTIME_CAPABILITY: &str = "downtime";
 
-pub use downtime_complete::downtime_output_result;
+/// The tenant and actor of every downtime job.
+/// The capability a worker names to lease downtime work.
 
-/// Jobs handler behaviour installed on the seam registry's `jobs` slot.
+pub use medulla_h_jobs_executor_quality::jobs::downtime_complete::downtime_output_result;
 pub struct JobsSeam;
-
 impl medulla_server_ops::api::ingest::JobsApi for JobsSeam {
     fn register_downtime_intents(&self, persist_dir: &Option<String>) -> Result<(), String> {
         let store = core::job_store(persist_dir.as_deref())?;
@@ -169,7 +144,7 @@ impl medulla_server_ops::api::ingest::JobsApi for JobsSeam {
         let spec = medulla_jobs::TaskSubmit {
             tenant: write.tenant.to_string(),
             actor: write.actor.to_string(),
-            tenant_capability: crate::task_queue::tenant_capability(write.tenant),
+            tenant_capability: medulla_h_jobs_executor_quality::task_queue::tenant_capability(write.tenant),
             queue: write.queue.to_string(),
             kind: write.kind.to_string(),
             payload_ref: write.payload.to_string(),
@@ -308,6 +283,9 @@ impl medulla_server_ops::api::ingest::JobsApi for JobsSeam {
         core::knowledge_stream_result(persist_dir, graph, job_id).map(|(_job, result)| result)
     }
 }
+
+/// Jobs handler behaviour installed on the seam registry's `jobs` slot.
+
 use core::{
     compile_job_batch, job_record, job_response, job_store, owned_job, parse_algorithm,
     reproducibility_manifest,
@@ -316,10 +294,8 @@ use executor_analytical::*;
 #[cfg(feature = "jobs")]
 use executor_claim::*;
 use executor_loop::*;
-use executor_profile::{check_profile_submit, execute_profile_claim, ProfileTarget};
 #[cfg(feature = "program-optimization")]
 use executor_program::*;
-use executor_quality::{execute_quality_claim, QualityTarget};
 use executor_query_log::*;
 use executor_usage_cluster::*;
 use helpers::*;
@@ -343,9 +319,6 @@ use submit::*;
 use worker_publish::*;
 use worker_requests::*;
 use worker_validation::*;
-
-/// Classify a job-store refusal: a lifecycle transition the job's state forbids
-/// is a conflict, an unknown job is invalid input, and a store fault is internal.
 pub(super) fn job_refusal(error: &medulla_jobs::JobError) -> String {
     // A machine refusal already names its own code: `TRANSITION_REFUSED: ...` (the response
     // envelope carries its four fields).
@@ -368,8 +341,6 @@ pub(super) fn job_refusal(error: &medulla_jobs::JobError) -> String {
     };
     format!("{code}: {error}")
 }
-
-/// The process's job store, for the `MutationOutbox` operator surface (X10).
 pub(crate) async fn outbox_job_store(
     state: &Arc<RwLock<ServerState>>,
 ) -> Result<Arc<JobStore>, String> {
@@ -377,10 +348,6 @@ pub(crate) async fn outbox_job_store(
         .await
         .map_err(|response| response.refusal_text().unwrap_or_default())
 }
-
-/// Handle `Method::AnalyticsJob { op }` (CONCEPT:INT-P2-1). Self-contained: resolves
-/// its own `JobStore` + (for `Submit`/`Resume`) the target `GraphCore` off `state`,
-/// so the dispatch shell can call this directly with no per-graph routing.
 pub async fn handle(
     state: &Arc<RwLock<ServerState>>,
     req_id: u64,
@@ -613,7 +580,6 @@ pub async fn handle(
     refresh_job_metrics(&store);
     response
 }
-
 fn handle_status_op(
     store: &JobStore,
     req_id: u64,
@@ -629,7 +595,6 @@ fn handle_status_op(
         Err(error) => Response::err(req_id, error),
     }
 }
-
 async fn resolve_core_ref(
     state: &Arc<RwLock<ServerState>>,
     graph_ref: &str,
@@ -641,44 +606,10 @@ async fn resolve_core_ref(
     let s = state.read().await;
     resolve_opaque_graph_ref(&s.registry, graph_ref)
 }
-
-/// Process-wide `native_opaque_ref("graph", name) -> name` reverse index for
-/// [`resolve_opaque_graph_ref`]. A small accessor (rather than an inline
-/// function-local `static`, the pattern this file's own `job_store` and
-/// `query.rs`'s `TENSOR_STORE` otherwise use) so the architecture test in
-/// `jobs_read_rls_architecture.rs`/`resolve_core_ref_tests` below can exercise
-/// cache-hit, cache-miss, and stale/poisoned-entry self-healing directly.
 fn opaque_graph_ref_index() -> &'static std::sync::RwLock<HashMap<String, String>> {
     static INDEX: OnceLock<std::sync::RwLock<HashMap<String, String>>> = OnceLock::new();
     INDEX.get_or_init(|| std::sync::RwLock::new(HashMap::new()))
 }
-
-/// [`resolve_core_ref`]'s actual lookup, decoupled from `ServerState`/
-/// `tokio::sync::RwLock` so it is directly unit-testable against a bare
-/// `GraphRegistry`.
-///
-/// This used to be a straight `all_entries().into_iter().find(...)` — an
-/// O(resident-graphs) SHA-256 digest + string-compare on EVERY call — and sits
-/// on the job-publication hot path (`prepare_consensus_job_publication`/
-/// `publish_staged_result` each call it once per completed job under the
-/// `raft` cluster tier), so cost scaled with (jobs completed) x (resident
-/// graphs). A cache HIT below costs one read-lock + one hashmap get + one
-/// direct-by-name `registry.get` (already O(1)) — no hashing, no scan.
-///
-/// A cache MISS (the first-ever lookup for this digest, or a stale hit whose
-/// cached name the live registry no longer backs with a matching digest)
-/// falls back to the original full scan — unchanged worst-case cost — but
-/// that scan now populates the index for EVERY entry it visits, not just the
-/// match, so any of those OTHER resident graphs' next lookup is also O(1)
-/// instead of paying its own O(n) scan later.
-///
-/// Correctness never depends on the cache being fresh: the entry returned
-/// always comes from a LIVE `registry.get(&name)` call, and its digest is
-/// re-verified against `graph_ref` before use, cache-hit or not — so a stale,
-/// deleted, renamed, or even directly-poisoned cache entry can only ever cost
-/// a wasted rescan, never resolve to the wrong graph (see
-/// `resolve_core_ref_tests::a_poisoned_cache_entry_can_only_waste_a_rescan_never_resolve_the_wrong_graph`
-/// and `..._a_deleted_graphs_stale_cache_entry_resolves_to_none_not_a_wrong_graph`).
 fn resolve_opaque_graph_ref(
     registry: &medulla_core::registry::GraphRegistry,
     graph_ref: &str,
@@ -719,38 +650,54 @@ fn resolve_opaque_graph_ref(
     found
 }
 
+/// Classify a job-store refusal: a lifecycle transition the job's state forbids
+/// is a conflict, an unknown job is invalid input, and a store fault is internal.
+
+/// The process's job store, for the `MutationOutbox` operator surface (X10).
+
+/// Handle `Method::AnalyticsJob { op }` (CONCEPT:INT-P2-1). Self-contained: resolves
+/// its own `JobStore` + (for `Submit`/`Resume`) the target `GraphCore` off `state`,
+/// so the dispatch shell can call this directly with no per-graph routing.
+
+
+
+/// Process-wide `native_opaque_ref("graph", name) -> name` reverse index for
+/// [`resolve_opaque_graph_ref`]. A small accessor (rather than an inline
+/// function-local `static`, the pattern this file's own `job_store` and
+/// `query.rs`'s `TENSOR_STORE` otherwise use) so the architecture test in
+/// `jobs_read_rls_architecture.rs`/`resolve_core_ref_tests` below can exercise
+/// cache-hit, cache-miss, and stale/poisoned-entry self-healing directly.
+
+/// [`resolve_core_ref`]'s actual lookup, decoupled from `ServerState`/
+/// `tokio::sync::RwLock` so it is directly unit-testable against a bare
+/// `GraphRegistry`.
+///
+/// This used to be a straight `all_entries().into_iter().find(...)` — an
+/// O(resident-graphs) SHA-256 digest + string-compare on EVERY call — and sits
+/// on the job-publication hot path (`prepare_consensus_job_publication`/
+/// `publish_staged_result` each call it once per completed job under the
+/// `raft` cluster tier), so cost scaled with (jobs completed) x (resident
+/// graphs). A cache HIT below costs one read-lock + one hashmap get + one
+/// direct-by-name `registry.get` (already O(1)) — no hashing, no scan.
+///
+/// A cache MISS (the first-ever lookup for this digest, or a stale hit whose
+/// cached name the live registry no longer backs with a matching digest)
+/// falls back to the original full scan — unchanged worst-case cost — but
+/// that scan now populates the index for EVERY entry it visits, not just the
+/// match, so any of those OTHER resident graphs' next lookup is also O(1)
+/// instead of paying its own O(n) scan later.
+///
+/// Correctness never depends on the cache being fresh: the entry returned
+/// always comes from a LIVE `registry.get(&name)` call, and its digest is
+/// re-verified against `graph_ref` before use, cache-hit or not — so a stale,
+/// deleted, renamed, or even directly-poisoned cache entry can only ever cost
+/// a wasted rescan, never resolve to the wrong graph (see
+/// `resolve_core_ref_tests::a_poisoned_cache_entry_can_only_waste_a_rescan_never_resolve_the_wrong_graph`
+/// and `..._a_deleted_graphs_stale_cache_entry_resolves_to_none_not_a_wrong_graph`).
+
 #[cfg(test)]
 #[path = "jobs_read_rls_architecture.rs"]
 mod jobs_read_rls_architecture;
-
-/// L-RLS-2 (§9 #10 next-level-analysis): does executing `kind` read graph
-/// node/edge property data server-side, and therefore need its `GraphCore`
-/// routed through [`GraphReadAuthority::project_core`]/`filter_view`
-/// (`medulla_server::access`, backed by
-/// `crates/medulla-core/src/isolation.rs::can_see_row`) before anything downstream
-/// inspects a row?
-///
-/// Exhaustive match, deliberately NO wildcard arm: a new `JobKind` variant
-/// that isn't given an arm here is a compile error (`E0004`), so a future
-/// graph-reading job kind cannot silently ship without an explicit decision.
-///
-/// Both current kinds read ZERO graph node/edge data server-side:
-/// - `MineAssociate` mines only the `transactions` the CALLER supplied inline
-///   in the request — each item is opaque-ref-hashed under the caller's own
-///   `owner_scope` before it ever reaches durable storage (see this file's
-///   `handle_submit`, the `JobKind::MineAssociate` arm).
-/// - `ProgramOptimize` submits an `OptimizationRequest` (its only row read is the
-///   projected `:Score` read of `score_source::program_score_rows`, which this
-///   classification does not govern); the actual
-///   optimization work is claimed and executed later by a remote worker under
-///   its OWN independently authenticated session (see the module doc's
-///   "Distributed execution contract") — this handler never reads graph rows
-///   on that worker's behalf.
-///
-/// `handle_submit` calls this BEFORE it does anything else with `kind`, and
-/// fails closed (an error response, not a debug-only assert) if a future
-/// variant is marked `true` here without also being wired through
-/// `project_core` — see that call site.
 fn reads_graph_rows_server_side(kind: &JobKind) -> bool {
     match kind {
         JobKind::MineAssociate { .. } => false,
@@ -773,7 +720,6 @@ fn reads_graph_rows_server_side(kind: &JobKind) -> bool {
         JobKind::AnalyticalQuery { .. } => false,
     }
 }
-
 async fn handle_submit(
     state: &Arc<RwLock<ServerState>>,
     store: &Arc<JobStore>,
@@ -859,8 +805,6 @@ async fn handle_submit(
     )
     .await
 }
-
-#[cfg(feature = "program-optimization")]
 fn staged_program_promotion(
     job: &medulla_jobs::AnalyticsJob,
 ) -> Result<Option<ProgramRevisionIdentity>, String> {
@@ -898,8 +842,6 @@ fn staged_program_promotion(
     }
     Ok(identity)
 }
-
-#[cfg(feature = "program-optimization")]
 fn staged_program_identity(
     row: &BTreeMap<String, serde_json::Value>,
     value: serde_json::Value,
@@ -937,9 +879,6 @@ fn staged_program_identity(
     }
     Ok(parsed)
 }
-/// What a governed submit binds besides its kind: the admitting policy, the
-/// declared purpose, and the worker capabilities the job requires (a job kind
-/// that needs more capabilities adds them here).
 pub struct JobGovernance<'a> {
     pub policy_fingerprint: &'a str,
     pub purpose: &'a str,
@@ -948,7 +887,6 @@ pub struct JobGovernance<'a> {
     pub score_rows: Option<&'a medulla_program::corpus::StoredScoreSet>,
     pub required_capabilities: &'a mut Vec<String>,
 }
-
 pub fn govern_job_kind(
     authority: &CarrierAuthority,
     req_id: u64,
@@ -1005,10 +943,6 @@ pub fn govern_job_kind(
         }
     }
 }
-
-/// The rest of a Submit, once the target graph/access and placement
-/// constraints have checked out: govern the job kind, encode/hash the input,
-/// build the durable SubmitSpec, and apply the batch.
 async fn finalize_submit(
     store: &Arc<JobStore>,
     req_id: u64,
@@ -1070,8 +1004,6 @@ async fn finalize_submit(
     );
     finish_job_submit(store, req_id, submit_spec, &batch, committed_at_ms)
 }
-
-/// Encode a submit's governed `JobKind` as the durable input payload.
 fn encode_job_input(governed_kind: &JobKind, req_id: u64) -> Result<Vec<u8>, Box<Response>> {
     rmp_serde::to_vec_named(governed_kind).map_err(|error| {
         Box::new(Response::err(
@@ -1080,8 +1012,6 @@ fn encode_job_input(governed_kind: &JobKind, req_id: u64) -> Result<Vec<u8>, Box
         ))
     })
 }
-
-/// Apply the durably-compiled submit batch and respond with the resulting job.
 fn finish_job_submit(
     store: &Arc<JobStore>,
     req_id: u64,
@@ -1096,7 +1026,6 @@ fn finish_job_submit(
         Err(e) => Response::err(req_id, job_refusal(&e)),
     }
 }
-
 async fn handle_resume(
     state: &Arc<RwLock<ServerState>>,
     store: &Arc<JobStore>,
@@ -1115,10 +1044,6 @@ async fn handle_resume(
 
     job_response::<medulla_protocol_types::result_contract::coordination::JobResume>(req_id, &job)
 }
-
-/// One downtime job as a read of a selection shows it (MEDULLA-DURABLE-KERNEL-R101.5 4a):
-/// its state, attempts, checkpoint stage, lease and CPU use. `None` when the job store or the
-/// job is absent.
 pub fn observe_downtime_job(
     persist_dir: Option<&str>,
     job_id: &str,
@@ -1165,8 +1090,6 @@ pub fn observe_downtime_job(
             .map(|usage| usage.cpu_ms),
     })
 }
-
-#[cfg(test)]
 mod read_rls_tests {
     use super::*;
 
@@ -1188,3 +1111,56 @@ mod read_rls_tests {
         }));
     }
 }
+
+/// L-RLS-2 (§9 #10 next-level-analysis): does executing `kind` read graph
+/// node/edge property data server-side, and therefore need its `GraphCore`
+/// routed through [`GraphReadAuthority::project_core`]/`filter_view`
+/// (`medulla_server::access`, backed by
+/// `crates/medulla-core/src/isolation.rs::can_see_row`) before anything downstream
+/// inspects a row?
+///
+/// Exhaustive match, deliberately NO wildcard arm: a new `JobKind` variant
+/// that isn't given an arm here is a compile error (`E0004`), so a future
+/// graph-reading job kind cannot silently ship without an explicit decision.
+///
+/// Both current kinds read ZERO graph node/edge data server-side:
+/// - `MineAssociate` mines only the `transactions` the CALLER supplied inline
+///   in the request — each item is opaque-ref-hashed under the caller's own
+///   `owner_scope` before it ever reaches durable storage (see this file's
+///   `handle_submit`, the `JobKind::MineAssociate` arm).
+/// - `ProgramOptimize` submits an `OptimizationRequest` (its only row read is the
+///   projected `:Score` read of `score_source::program_score_rows`, which this
+///   classification does not govern); the actual
+///   optimization work is claimed and executed later by a remote worker under
+///   its OWN independently authenticated session (see the module doc's
+///   "Distributed execution contract") — this handler never reads graph rows
+///   on that worker's behalf.
+///
+/// `handle_submit` calls this BEFORE it does anything else with `kind`, and
+/// fails closed (an error response, not a debug-only assert) if a future
+/// variant is marked `true` here without also being wired through
+/// `project_core` — see that call site.
+
+
+#[cfg(feature = "program-optimization")]
+
+#[cfg(feature = "program-optimization")]
+/// What a governed submit binds besides its kind: the admitting policy, the
+/// declared purpose, and the worker capabilities the job requires (a job kind
+/// that needs more capabilities adds them here).
+
+
+/// The rest of a Submit, once the target graph/access and placement
+/// constraints have checked out: govern the job kind, encode/hash the input,
+/// build the durable SubmitSpec, and apply the batch.
+
+/// Encode a submit's governed `JobKind` as the durable input payload.
+
+/// Apply the durably-compiled submit batch and respond with the resulting job.
+
+
+/// One downtime job as a read of a selection shows it (MEDULLA-DURABLE-KERNEL-R101.5 4a):
+/// its state, attempts, checkpoint stage, lease and CPU use. `None` when the job store or the
+/// job is absent.
+
+#[cfg(test)]

@@ -174,7 +174,7 @@ fn non_reserved_task_is_refused_when_only_reserved_capacity_remains() {
 fn unknown_expired_and_cross_owner_requests_refuse() {
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use medulla_h_jobs::worker_registry::{heartbeat, register};
+    use medulla_h_jobs_executor_quality::worker_registry::{heartbeat, register};
     use medulla_types::clock::Clock;
     use medulla_work_types::worker_registry::{OwnedWorkerRegistry, WorkerRegistration};
     use parking_lot::Mutex;
@@ -343,11 +343,11 @@ mod admit_served {
                 &current,
             )
             .expect("scheduler config store");
-            medulla_h_jobs::scheduler_config::apply_config(&store, sched(2, Some(1)))
+            medulla_h_jobs_executor_quality::scheduler_config::apply_config(&store, sched(2, Some(1)))
                 .expect("store the scheduler policy");
         }
 
-        let registered = medulla_h_jobs::worker_registry::try_handle(
+        let registered = medulla_h_jobs_executor_quality::worker_registry::try_handle(
             &state,
             1,
             &owner,
@@ -366,7 +366,7 @@ mod admit_served {
         assert!(registered.error.is_none(), "{:?}", registered.error);
 
         let first =
-            medulla_h_jobs::worker_registry::try_handle(&state, 2, &owner, admit("worker-1"))
+            medulla_h_jobs_executor_quality::worker_registry::try_handle(&state, 2, &owner, admit("worker-1"))
                 .await
                 .expect("worker registry method");
         let WorkerAdmission::Granted(grant) = admission(&first) else {
@@ -378,7 +378,7 @@ mod admit_served {
 
         // One task of queue `general` is enqueued and claimed: the lane has one
         // running worker and no queued work, so only reserved capacity remains.
-        let enqueued = medulla_h_jobs::task_queue::try_handle(
+        let enqueued = medulla_h_jobs_executor_quality::task_queue::try_handle(
             &state,
             3,
             &owner,
@@ -394,7 +394,7 @@ mod admit_served {
         .await
         .expect("task queue method");
         assert!(enqueued.error.is_none(), "{:?}", enqueued.error);
-        let claimed = medulla_h_jobs::task_queue::try_handle(
+        let claimed = medulla_h_jobs_executor_quality::task_queue::try_handle(
             &state,
             4,
             &owner,
@@ -409,7 +409,7 @@ mod admit_served {
         assert!(claimed.error.is_none(), "{:?}", claimed.error);
 
         let second =
-            medulla_h_jobs::worker_registry::try_handle(&state, 5, &owner, admit("worker-1"))
+            medulla_h_jobs_executor_quality::worker_registry::try_handle(&state, 5, &owner, admit("worker-1"))
                 .await
                 .expect("worker registry method");
         match admission(&second) {
@@ -421,7 +421,7 @@ mod admit_served {
 
         // Another principal's call for the same worker is refused.
         let denied =
-            medulla_h_jobs::worker_registry::try_handle(&state, 6, &other, admit("worker-1"))
+            medulla_h_jobs_executor_quality::worker_registry::try_handle(&state, 6, &other, admit("worker-1"))
                 .await
                 .expect("worker registry method");
         assert!(denied.result.is_none());

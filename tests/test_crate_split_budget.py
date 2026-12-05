@@ -1172,3 +1172,72 @@ def test_medulla_h_ingest_transcript_split_is_within_budget() -> None:
     assert "medulla-h-ingest-transcript/modality-serving" in origin_manifest["features"]["modality-serving"]
     assert "medulla-h-ingest-transcript/query" in origin_manifest["features"]["query"]
     assert "medulla-h-ingest-transcript/redb" in origin_manifest["features"]["redb"]
+
+
+def test_medulla_h_jobs_executor_quality_split_is_within_budget() -> None:
+    """The medulla-h-jobs split: moved partition in medulla-h-jobs-executor-quality (9465 lines incl. its lib.rs, within the 15,000-line budget); origin keeps 13232 lines, honestly recorded and not asserted. Hard cutover, no re-exports."""
+    new = REPO / "crates" / "medulla-h-jobs-executor-quality"
+    origin = REPO / "crates" / "medulla-h-jobs"
+    new_lines = _rust_lines("medulla-h-jobs-executor-quality")
+    assert 0 < new_lines <= 15_000, f"medulla-h-jobs-executor-quality holds 9465 lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'name = "medulla-h-jobs-executor-quality"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-h-jobs" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_h_jobs::" not in source.read_text(), source
+    assert not (origin / "src" / "bundle_import_recovery.rs").exists(), "bundle_import_recovery"
+    assert (new / "src" / "bundle_import_recovery.rs").exists(), "bundle_import_recovery"
+    assert not (origin / "src" / "development_lane.rs").exists(), "development_lane"
+    assert (new / "src" / "development_lane.rs").exists(), "development_lane"
+    assert not (origin / "src" / "mutation_outbox.rs").exists(), "mutation_outbox"
+    assert (new / "src" / "mutation_outbox.rs").exists(), "mutation_outbox"
+    assert not (origin / "src" / "native_write_authority.rs").exists(), "native_write_authority"
+    assert (new / "src" / "native_write_authority.rs").exists(), "native_write_authority"
+    assert not (origin / "src" / "quality_rule.rs").exists(), "quality_rule"
+    assert (new / "src" / "quality_rule.rs").exists(), "quality_rule"
+    assert not (origin / "src" / "scheduler_config.rs").exists(), "scheduler_config"
+    assert (new / "src" / "scheduler_config.rs").exists(), "scheduler_config"
+    assert not (origin / "src" / "task_queue.rs").exists(), "task_queue"
+    assert (new / "src" / "task_queue.rs").exists(), "task_queue"
+    assert not (origin / "src" / "worker_admission.rs").exists(), "worker_admission"
+    assert (new / "src" / "worker_admission.rs").exists(), "worker_admission"
+    assert not (origin / "src" / "worker_registry.rs").exists(), "worker_registry"
+    assert (new / "src" / "worker_registry.rs").exists(), "worker_registry"
+    assert (origin / "src" / "jobs.rs").exists(), "jobs"
+    assert (new / "src" / "jobs.rs").exists(), "jobs"
+    assert (new / "src" / "lib.rs").exists()
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    new_lib = (new / "src" / "lib.rs").read_text()
+    assert "mod bundle_import_recovery;" not in origin_lib, "bundle_import_recovery"
+    assert "mod bundle_import_recovery;" in new_lib, "bundle_import_recovery"
+    assert "mod development_lane;" not in origin_lib, "development_lane"
+    assert "mod development_lane;" in new_lib, "development_lane"
+    assert "mod mutation_outbox;" not in origin_lib, "mutation_outbox"
+    assert "mod mutation_outbox;" in new_lib, "mutation_outbox"
+    assert "mod native_write_authority;" not in origin_lib, "native_write_authority"
+    assert "mod native_write_authority;" in new_lib, "native_write_authority"
+    assert "mod quality_rule;" not in origin_lib, "quality_rule"
+    assert "mod quality_rule;" in new_lib, "quality_rule"
+    assert "mod scheduler_config;" not in origin_lib, "scheduler_config"
+    assert "mod scheduler_config;" in new_lib, "scheduler_config"
+    assert "mod task_queue;" not in origin_lib, "task_queue"
+    assert "mod task_queue;" in new_lib, "task_queue"
+    assert "mod worker_admission;" not in origin_lib, "worker_admission"
+    assert "mod worker_admission;" in new_lib, "worker_admission"
+    assert "mod worker_registry;" not in origin_lib, "worker_registry"
+    assert "mod worker_registry;" in new_lib, "worker_registry"
+    assert "mod jobs;" in origin_lib, "jobs"
+    assert "mod jobs;" in new_lib, "jobs"
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-h-jobs-executor-quality" in origin_manifest["dependencies"]
+    assert "medulla-h-jobs-executor-quality/security" in origin_manifest["features"]["security"]
+    assert "medulla-h-jobs-executor-quality/ann-redb" in origin_manifest["features"]["ann-redb"]
+    assert "medulla-h-jobs-executor-quality/jobs" in origin_manifest["features"]["jobs"]
+    assert "medulla-h-jobs-executor-quality/knowledge-batch" in origin_manifest["features"]["knowledge-batch"]
+    assert "medulla-h-jobs-executor-quality/program-optimization" in origin_manifest["features"]["program-optimization"]
+    assert "medulla-h-jobs-executor-quality/query" in origin_manifest["features"]["query"]
+    assert "medulla-h-jobs-executor-quality/raft" in origin_manifest["features"]["raft"]
+    assert "medulla-h-jobs-executor-quality/redb" in origin_manifest["features"]["redb"]
+    assert "medulla-h-jobs-executor-quality/shacl" in origin_manifest["features"]["shacl"]
+    assert "medulla-h-jobs-executor-quality/federation-sql" in origin_manifest["features"]["federation-sql"]
