@@ -298,11 +298,17 @@ async fn federated_reads_match_native_and_capture_is_refused() {
     common::configure_authority();
     medulla_plan::clickhouse_connection::register();
     let port = serve();
-    std::env::set_var(
-        medulla_federation::federation_ssrf::HTTP_JSON_FEDERATION_ALLOW_ENV,
-        format!("127.0.0.1:{port}"),
-    );
     let state = test_support::durable_state(SECRET, common::current_isolation());
+    // A port nothing listens on: the "server that is not there" leg registers against it.
+    let dead = TcpListener::bind("127.0.0.1:0").unwrap();
+    let dead_port = dead.local_addr().unwrap().port();
+    drop(dead);
+    // The destinations this journey may dial are injected on the state before the foreign
+    // catalog is first used (default deny; the catalog snapshots the allow-list once).
+    state.write().await.federation_allow = vec![
+        format!("127.0.0.1:{port}"),
+        format!("127.0.0.1:{dead_port}"),
+    ];
 
     let registered = register(
         &state,
@@ -399,13 +405,6 @@ async fn federated_reads_match_native_and_capture_is_refused() {
     assert!(message.contains("clickhouse_no_cdc"), "{message}");
 
     // A server that is not there is SOURCE_UNAVAILABLE, never an empty result.
-    let dead = TcpListener::bind("127.0.0.1:0").unwrap();
-    let dead_port = dead.local_addr().unwrap().port();
-    drop(dead);
-    std::env::set_var(
-        medulla_federation::federation_ssrf::HTTP_JSON_FEDERATION_ALLOW_ENV,
-        format!("127.0.0.1:{port},127.0.0.1:{dead_port}"),
-    );
     let registered = register(&state, 7, "ch_gone", clickhouse(dead_port, &["id"], None)).await;
     assert!(
         registered.error.is_none(),
