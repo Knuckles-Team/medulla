@@ -100,7 +100,15 @@ fn section(archive: &mut Vec<u8>, bytes: &[u8]) -> PackSection {
 /// A digest-honest pack of `connector` whose `streams` (name, ontology class) map to their class.
 /// A record's `body` is its document text: a record of a document class carries one,
 /// because the complete-document rule quarantines a document with no text.
-fn pack(connector: &str, streams: &[(&str, &str)]) -> (ConnectorPackIndex, Vec<u8>) {
+///
+/// `extra_fields` names, per stream, the payload fields the stream's mapping carries onto the
+/// class under the same name, beside `id`, `title` and `body`: a typed class whose record
+/// properties a read matches on maps them, as a real connector pack does.
+fn pack(
+    connector: &str,
+    streams: &[(&str, &str)],
+    extra_fields: &[(&str, &[&str])],
+) -> (ConnectorPackIndex, Vec<u8>) {
     let mut archive = Vec::new();
     let entry = |kind, uri: String, name: &str, body: PackSection| PackEntry {
         kind,
@@ -124,9 +132,20 @@ fn pack(connector: &str, streams: &[(&str, &str)]) -> (ConnectorPackIndex, Vec<u
     let mappings: serde_json::Map<String, Value> = streams
         .iter()
         .map(|(stream, class)| {
+            let mut fields = serde_json::Map::new();
+            fields.insert("id".into(), "identifier".into());
+            fields.insert("title".into(), "label".into());
+            fields.insert("body".into(), "body".into());
+            for (named, carried) in extra_fields {
+                if named == stream {
+                    for field in *carried {
+                        fields.insert((*field).into(), (*field).into());
+                    }
+                }
+            }
             (
                 (*stream).to_string(),
-                json!({"fields": {"id": "identifier", "title": "label", "body": "body"}, "ontology_class": class}),
+                json!({"fields": fields, "ontology_class": class}),
             )
         })
         .collect();
@@ -200,6 +219,17 @@ impl Served {
         Self::provisioned_activating(graph, connector, streams, COMMONS, None).await
     }
 
+    /// As [`Self::provisioned`], where each stream in `mapped_fields` also maps the named payload
+    /// fields onto the class's properties of the same name.
+    pub async fn provisioned_with_fields(
+        graph: &str,
+        connector: &str,
+        streams: &[(&str, &str)],
+        mapped_fields: &[(&str, &[&str])],
+    ) -> Self {
+        Self::provisioned_with(graph, connector, streams, mapped_fields, COMMONS, None).await
+    }
+
     /// As [`Self::provisioned`], with the pack imported on `activation_graph`: the graph a pack
     /// activation reads as its own, which a semantic index authored by the import is built from.
     /// `text_embedder` is injected into the state before the import, so the import's authored
@@ -208,6 +238,25 @@ impl Served {
         graph: &str,
         connector: &str,
         streams: &[(&str, &str)],
+        activation_graph: &str,
+        text_embedder: Option<TextEmbedderOverride>,
+    ) -> Self {
+        Self::provisioned_with(
+            graph,
+            connector,
+            streams,
+            &[],
+            activation_graph,
+            text_embedder,
+        )
+        .await
+    }
+
+    async fn provisioned_with(
+        graph: &str,
+        connector: &str,
+        streams: &[(&str, &str)],
+        mapped_fields: &[(&str, &[&str])],
         activation_graph: &str,
         text_embedder: Option<TextEmbedderOverride>,
     ) -> Self {
@@ -247,7 +296,9 @@ impl Served {
             graph: graph.to_string(),
             checkpoints: std::sync::Mutex::new(std::collections::BTreeMap::new()),
         };
-        served.provision(streams, activation_graph).await;
+        served
+            .provision(streams, mapped_fields, activation_graph)
+            .await;
         served
     }
 
@@ -481,7 +532,12 @@ impl Served {
         digest
     }
 
-    async fn provision(&self, streams: &[(&str, &str)], activation_graph: &str) {
+    async fn provision(
+        &self,
+        streams: &[(&str, &str)],
+        mapped_fields: &[(&str, &[&str])],
+        activation_graph: &str,
+    ) {
         let created = self
             .call_on(
                 &self.graph,
@@ -515,7 +571,7 @@ impl Served {
             )
             .await,
         );
-        let (mut index, archive) = pack(connector, streams);
+        let (mut index, archive) = pack(connector, streams, mapped_fields);
         index.archive.blob_digest = self.upload(&archive).await;
         let key = format!("connector-pack:{connector}:import:{}:0", index.pack_digest);
         let response = self
