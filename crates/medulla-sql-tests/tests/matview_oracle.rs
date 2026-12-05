@@ -562,12 +562,13 @@ impl OracleSubject for JoinSubject {
 // spec: MEDULLA-INCREMENTAL-VIEWS-R013.4
 #[test]
 fn join_agrees_after_every_commit() {
+    let shape = "inner equi-join with filter";
     for case in 0..case_count() {
         let seed = 0x7015_0000 + case;
         let mut subject = JoinSubject::new();
         let steps = join_steps(seed);
         if let Err(mismatch) = assert_incremental_equals_recompute(&mut subject, &steps) {
-            panic!("shape `inner equi-join with filter` seed {seed}: {mismatch}\nsteps: {steps:?}");
+            panic!("shape `{shape}` seed {seed}: {mismatch}\nsteps: {steps:?}");
         }
     }
 }
