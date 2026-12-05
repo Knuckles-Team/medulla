@@ -4,7 +4,7 @@
 use super::reconciliation::SEMANTIC_RECONCILIATION_CHECKPOINT_ENTITY;
 use super::record::{decode, row_bytes};
 use super::stage::{is_stage_receipt_index_key, is_terminal};
-use super::{corrupt, ensure, kernel_error, refused, semantic_contract_error, SemanticCodeError};
+use super::{SemanticCodeError, corrupt, ensure, kernel_error, refused, semantic_contract_error};
 use medulla_index_types::{
     semantic_index::SemanticDigest, semantic_index::SemanticExpectedEntity,
     semantic_index::SemanticGenerationAggregate, semantic_index::SemanticGenerationCheckpoint,
@@ -177,6 +177,31 @@ where
     )
     .map_err(semantic_contract_error)?;
     Ok((aggregate, members))
+}
+
+/// The entity set of a generation and the members already completed at `member_stage`, read
+/// as the durable store will read them when the next member completes
+/// (MEDULLA-FEDERATED-QUERY-R756.2).
+pub(super) fn generation_stage_progress<TP, TS>(
+    source_progress_table: &TP,
+    stage_table: &TS,
+    at: GenerationCoordinates<'_>,
+    member_stage: SemanticStage,
+) -> Result<(Vec<SemanticExpectedEntity>, Vec<SemanticGenerationMember>), SemanticCodeError>
+where
+    TP: redb::ReadableTable<ProgressKey, &'static [u8]>,
+    TS: redb::ReadableTable<StageKey, &'static [u8]>,
+{
+    let progress = progress_by_entity(source_progress_table, at)?;
+    let members = completed_members(stage_table, at, member_stage)?;
+    let expected = progress
+        .keys()
+        .map(|source_entity_id| SemanticExpectedEntity {
+            source_entity_id: source_entity_id.clone(),
+            source_revision: at.source_revision.to_string(),
+        })
+        .collect();
+    Ok((expected, members.into_values().collect()))
 }
 
 /// Every source entity's progress row in the generation, all at its current

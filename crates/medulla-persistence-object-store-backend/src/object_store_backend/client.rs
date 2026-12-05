@@ -21,14 +21,25 @@ use super::ObjectStoreOpenRefusal;
 fn resolve_secret(
     field: &'static str,
     reference: &Option<SecretRef>,
+    lookup: SecretLookup<'_>,
 ) -> Result<String, ObjectStoreOpenRefusal> {
     let Some(SecretRef(name)) = reference else {
         return Err(ObjectStoreOpenRefusal::SecretUnresolved { field });
     };
-    match std::env::var(name.trim()) {
-        Ok(value) if !value.trim().is_empty() => Ok(value),
+    match lookup(name.trim()) {
+        Some(value) if !value.trim().is_empty() => Ok(value),
         _ => Err(ObjectStoreOpenRefusal::SecretUnresolved { field }),
     }
+}
+
+/// Where a secret reference gets its value: the variable of that name in a deployed engine
+/// ([`process_env_secret`]), a fixed table in a test. The engine composes one lookup and hands it
+/// down; nothing below it reads the process environment, so a test never has to mutate it.
+pub type SecretLookup<'a> = &'a dyn Fn(&str) -> Option<String>;
+
+/// The deployed lookup: the environment variable named by the reference.
+pub fn process_env_secret(name: &str) -> Option<String> {
+    std::env::var(name).ok()
 }
 
 /// The scheme and host of an `http://` or `https://` endpoint.
@@ -58,6 +69,14 @@ fn is_loopback_host(host: &str) -> bool {
 pub fn resolve_object_store_client(
     spec: &StorageBackendSpec,
 ) -> Result<(Arc<dyn ObjectStore>, String), ObjectStoreOpenRefusal> {
+    resolve_object_store_client_with(spec, &process_env_secret)
+}
+
+/// [`resolve_object_store_client`] with the secret references resolved through `lookup`.
+pub fn resolve_object_store_client_with(
+    spec: &StorageBackendSpec,
+    lookup: SecretLookup<'_>,
+) -> Result<(Arc<dyn ObjectStore>, String), ObjectStoreOpenRefusal> {
     let StorageBackendSpec::ObjectStore {
         endpoint,
         bucket,
@@ -67,9 +86,9 @@ pub fn resolve_object_store_client(
     else {
         return Err(ObjectStoreOpenRefusal::WrongVariant);
     };
-    let endpoint = resolve_secret("endpoint", endpoint)?;
-    let bucket = resolve_secret("bucket", bucket)?;
-    let root = resolve_secret("root", root)?;
+    let endpoint = resolve_secret("endpoint", endpoint, lookup)?;
+    let bucket = resolve_secret("bucket", bucket, lookup)?;
+    let root = resolve_secret("root", root, lookup)?;
     spec.check_endpoint_scheme(&endpoint)
         .map_err(ObjectStoreOpenRefusal::Spec)?;
     let (scheme, host) =

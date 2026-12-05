@@ -16,11 +16,51 @@ use medulla_protocol_types_result_contract::support_01::QueryResult;
 use medulla_server_api::test_support::decode_raw_response as ok;
 
 use super::medulla_h_query_dispatch_pipeline_tests::{
-    provisioned_dispatch_state, drive_binding_to_live_generation, refused, signed_method, worker_authority,
-    TENANT,
+    TENANT, drive_binding_to_live_generation, provisioned_dispatch_state, refused, signed_method,
+    worker_authority,
 };
 use super::medulla_h_query_sql_source_read_tests::{binding_draft, dispatch_table_fixture};
 use medulla_served_test_harness::semantic_live_generation::entity_vector;
+
+/// The model the binding of this proof is pinned to.
+const MODEL: &str = "embedding-model";
+const MODEL_REVISION: &str = "revision-1";
+
+/// An embedder of the proof's one space: a fixed unit vector of the binding's width.
+struct StateEmbedder;
+
+impl TextEmbedder for StateEmbedder {
+    fn embed(&self, _text: &str) -> Result<Vec<f32>, String> {
+        Ok(vec![1.0, 0.0, 0.0])
+    }
+}
+
+/// Bind the state's text embedder to the proof's space and pin `draft` to that space, so the
+/// engine's S6 worker (which activates a generation only for the bound embedder's space) serves it.
+async fn bind_state_space(
+    state: &Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
+    draft: &mut medulla_index_types::semantic_index::SemanticBindingDraft,
+) {
+    let embedder = medulla_server_api::state::TextEmbedderOverride::new(
+        Arc::new(StateEmbedder),
+        MODEL,
+        MODEL,
+        MODEL_REVISION,
+    )
+    .expect("the proof embedder embeds text");
+    let identity = medulla_server_ops::api::query_txn::query_support::state_text_encoder_identity(
+        Some(&embedder),
+    )
+    .expect("the bound embedder has an identity");
+    let space = medulla_server_ops::api::query_txn::query_support::pin_embedding_space(&identity)
+        .expect("the embedder's space pins");
+    draft.model.model_id = space.id.clone();
+    draft.model.model_revision = space.revision.clone();
+    draft.model.preprocess_digest = space.preprocessing_hash.clone();
+    draft.model.model_digest = space.digest.clone();
+    draft.dimension = u32::try_from(space.dimensions).expect("a small width");
+    state.write().await.text_embedder_override = Some(embedder);
+}
 
 /// An encoder of the binding's space that answers the vector the live generation holds for one
 /// source entity, whatever the query text.
@@ -58,8 +98,9 @@ async fn sql(
 async fn bound_column_nearest_neighbour() {
     let worker = worker_authority();
     let fixture = dispatch_table_fixture(&worker, TENANT);
-    let draft = binding_draft(&worker, &fixture.snapshot);
+    let mut draft = binding_draft(&worker, &fixture.snapshot);
     let state = provisioned_dispatch_state(&fixture.persist_dir);
+    bind_state_space(&state, &mut draft).await;
 
     // Before the binding exists the column has nothing to probe.
     let unbound = refused(

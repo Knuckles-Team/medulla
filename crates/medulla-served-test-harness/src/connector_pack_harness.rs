@@ -419,17 +419,57 @@ impl Served {
         .await
     }
 
-    /// Register `agent_id` as a regular (non-System) identity with no team and no role, so the
-    /// row rules decide what its reads return.
+    /// One request as the ordinary, non-System reader of `tenant` (it holds only the read
+    /// grant of the ingest graph), through the chokepoint. The harness administrator is the
+    /// engine's own System principal and reads every tenant by design, so a check that one
+    /// tenant cannot read another's rows reads as this principal.
+    pub async fn verified_as_tenant_reader(
+        &self,
+        tenant: &str,
+        scopes: &[&str],
+        method: Method,
+    ) -> Response {
+        let reader =
+            crate::register_tenant_reader(&mut *self.state.write().await, &self.graph, tenant);
+        self.verified_as(&reader, tenant, scopes, method).await
+    }
+
+    /// `method` as the harness's own tenant ([`TENANT`], through the administrator) or, for any
+    /// other tenant, as that tenant's ordinary reader.
+    pub async fn verified_for_tenant(
+        &self,
+        tenant: &str,
+        scopes: &[&str],
+        method: Method,
+    ) -> Response {
+        if tenant == TENANT {
+            self.verified(tenant, scopes, method).await
+        } else {
+            self.verified_as_tenant_reader(tenant, scopes, method).await
+        }
+    }
+
+    /// Register `agent_id` as a regular (non-System) identity holding only the ingest graph's
+    /// read grant, so the row rules decide what its reads return.
     pub async fn register_reader(&self, agent_id: &str) {
-        self.state.write().await.isolation.register_agent(
-            medulla_identity_core_types::acl::AgentIdentity {
-                agent_id: agent_id.to_string(),
-                role: medulla_identity_core_types::acl::AgentRole::Agent,
-                teams: Vec::new(),
-                roles: Vec::new(),
-            },
-        );
+        use medulla_identity_core_types::acl::{
+            AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+        };
+        let role = format!("graph-reader-{agent_id}");
+        let mut state = self.state.write().await;
+        state.isolation.add_role(Role::new(&role));
+        state.isolation.add_grant(Grant {
+            role: role.clone(),
+            resource: ResourceSelector::Graph(self.graph.clone()),
+            action: RbacAction::Read,
+            effect: GrantEffect::Allow,
+        });
+        state.isolation.register_agent(AgentIdentity {
+            agent_id: agent_id.to_string(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles: vec![role],
+        });
     }
 
     /// Register `agent_id` as a regular (non-System) identity holding the ingest graph's

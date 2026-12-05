@@ -19,9 +19,9 @@ use medulla_types_contract::bookmark_query::{
     BookmarkEdge, BookmarkQueryLimitPolicy, BookmarkRelationsRequest, BookmarkRelationsResult,
     BookmarkSearchResult, BookmarkSemanticSearchRequest,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use medulla_served_test_harness::connector_pack_harness::{ok, Served, OTHER_TENANT, TENANT};
+use medulla_served_test_harness::connector_pack_harness::{OTHER_TENANT, Served, TENANT, ok};
 use medulla_served_test_harness::semantic_live_generation::{
     binding_of, complete_graph_source_s1, drive_generation_to_live, entity_vector,
 };
@@ -171,8 +171,11 @@ impl Journey {
         };
         assert_eq!(selector.graph_id, graph);
         let node_ids: Vec<String> = bookmarks.iter().map(node_id_of).collect();
-        let entities =
-            medulla_h_retrieve::bookmark::entity_node_map(selector, TENANT, node_ids.clone());
+        let entities = medulla_h_retrieve::bookmark::entity_node_map(
+            selector,
+            &binding.tenant_id,
+            node_ids.clone(),
+        );
         let nodes = node_ids
             .into_iter()
             .map(|node| {
@@ -306,9 +309,10 @@ fn refusal_of(label: &str, response: Response) -> String {
         response.result.is_none(),
         "{label} must not answer: {response:?}"
     );
-    response
+    let detail = response
         .error_detail
-        .unwrap_or_else(|| panic!("{label} was accepted but must be refused"))
+        .unwrap_or_else(|| panic!("{label} was accepted but must be refused"));
+    format!("{}: {detail}", response.error.unwrap_or_default())
 }
 
 /// `(source, target, relationship)` of each edge, sorted.
@@ -374,8 +378,9 @@ async fn search_pages_with_bound_cursor_and_unknown_metadata() {
         alpha.provenance["file_sha256"]
     );
     assert!(
-        !alpha.provenance.contains_key("mentions"),
-        "no key is defaulted"
+        alpha.provenance.get("mentions").map(String::as_str) == Some("[]"),
+        "the empty list is stored as written and reported unknown: {:?}",
+        alpha.provenance
     );
     let cursor = alpha
         .cursor
@@ -456,10 +461,11 @@ async fn relations_hide_denied_edges_and_counts() {
         expected_edges().len(),
         "no edge is repeated"
     );
-    assert!(all
-        .edges
-        .iter()
-        .all(|edge| edge.provenance.is_none() && edge.cursor.is_none()));
+    assert!(
+        all.edges
+            .iter()
+            .all(|edge| edge.provenance.is_none() && edge.cursor.is_none())
+    );
     assert_eq!(all.binding.index_revision, journey.live_generation);
 
     // A page of three holds exactly three edges, and the cursors walk the same set.
@@ -628,8 +634,13 @@ async fn ingest_search_and_relations_share_one_snapshot() {
     // Re-ingesting the same records writes the same nodes and edges: nothing is duplicated.
     journey.served.ingest(STREAM, &as_records(&bookmarks)).await;
     let again = journey
-        .relations(relations_request(hit_ids.clone(), WINDOW, None))
+        .relations_as(
+            TENANT,
+            &["kg:read"],
+            relations_request(hit_ids.clone(), WINDOW, None),
+        )
         .await;
+    let again: BookmarkRelationsResult = ok("BookmarkRelations after the re-ingest", again);
     assert_eq!(again.edges.len(), expected_edges().len());
     assert_eq!(edge_set(&again.edges), expected_edges());
     assert!(
@@ -778,9 +789,8 @@ async fn a_text_query_is_embedded_with_the_index_model_and_binds_the_embedder() 
             search_request(vec![0.5; journey.dimension + 1], 2, None),
         )
         .await;
-    assert!(
-        refusal_of("a vector of another width", narrow).contains("BOOKMARK_EMBEDDING_DIMENSION")
-    );
+    let narrow = refusal_of("a vector of another width", narrow);
+    assert!(narrow.contains("BOOKMARK_EMBEDDING_DIMENSION"), "{narrow}");
 
     // Both forms, neither form and an unusable text refuse as invalid arguments.
     let mut both = by_text.clone();

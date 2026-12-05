@@ -65,13 +65,19 @@ macro_rules! persistence_mutations {
                     // No authoritative_state -> audit is gated per-operation from the
                     // (identity-preserving) method itself downstream; this flag is inert.
                     audited: true,
+                    pre_bound: false,
                 }),
                 done,
             };
             self.enqueue(graph_fname, cmd, "commit_mutation_batch")
                 .await?;
-            rx.await
-                .map_err(|_| "redb writer dropped MutationBatch completion".to_string())?
+            let committed = rx
+                .await
+                .map_err(|_| "redb writer dropped MutationBatch completion".to_string())?;
+            if committed.is_ok() {
+                medulla_server_api::state::SemanticWake::signal_for_batch(batch);
+            }
+            committed
         }
 
         async fn commit_mutation_batch_state(
@@ -94,13 +100,19 @@ macro_rules! persistence_mutations {
                     committed_at_ms,
                     write_count: current_write_count(graph_fname),
                     audited,
+                    pre_bound: false,
                 }),
                 done,
             };
             self.enqueue(graph_fname, cmd, "commit_mutation_batch_state")
                 .await?;
-            rx.await
-                .map_err(|_| "redb writer dropped staged MutationBatch completion".to_string())?
+            let committed = rx
+                .await
+                .map_err(|_| "redb writer dropped staged MutationBatch completion".to_string())?;
+            if committed.is_ok() {
+                medulla_server_api::state::SemanticWake::signal_for_batch(batch);
+            }
+            committed
         }
 
         async fn commit_mutation_batch_state_segments(
@@ -123,14 +135,19 @@ macro_rules! persistence_mutations {
                     committed_at_ms,
                     write_count: current_write_count(graph_fname),
                     audited,
+                    pre_bound: false,
                 }),
                 done,
             };
             self.enqueue(graph_fname, cmd, "commit_mutation_batch_state_segments")
                 .await?;
-            rx.await.map_err(|_| {
+            let committed = rx.await.map_err(|_| {
                 "redb writer dropped segmented MutationBatch completion".to_string()
-            })?
+            })?;
+            if committed.is_ok() {
+                medulla_server_api::state::SemanticWake::signal_for_batch(batch);
+            }
+            committed
         }
 
         async fn commit_mutation_batch_crossmodal(
@@ -155,9 +172,13 @@ macro_rules! persistence_mutations {
             };
             self.enqueue(graph_fname, cmd, "commit_mutation_batch_crossmodal")
                 .await?;
-            rx.await.map_err(|_| {
+            let committed = rx.await.map_err(|_| {
                 "redb writer dropped cross-modal MutationBatch completion".to_string()
-            })?
+            })?;
+            if committed.is_ok() {
+                medulla_server_api::state::SemanticWake::signal_for_batch(args.batch);
+            }
+            committed
         }
 
         async fn read_mutation_batch(

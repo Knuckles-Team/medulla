@@ -1448,3 +1448,7 @@ Web-Algebra composes operations as JSON programs with variables, a per-row itera
 Decisions. Items run one at a time in item order. The project leaves cross-iteration order unspecified, but a sequential order makes the effect journal and replay exact. The cost is lower throughput, which a later measurement may justify changing. The bounds of 256 items per step and 1,024 per plan are starting defaults.
 
 Residual owner row. The harness that runs a plan lives in the meristem repository. Arbora runs the expansion inside its own step executor, so the harness sees one tool step. A harness-side iteration primitive is not needed for these rows.
+
+## MEDULLA-DECISION-ENGINE-R173.8: the stored `tenant_id` is the verified tenant's scope
+
+The gateway write path carries only the opaque tenant scope of the verified tenant, so the create op stamps that scope as `tenant_id`. The row said "verified tenant", which the served test read as the raw tenant string and failed on. The row now says scope. The concentration question carries the raw verified tenant, so it compares both sides as scopes (a scope maps to itself) and sees an edit created through the served op.

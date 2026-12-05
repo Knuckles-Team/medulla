@@ -163,6 +163,7 @@ pub mod connector_tool;
 #[cfg(feature = "query")]
 pub mod node_body;
 #[cfg(feature = "query")]
+#[cfg(all(feature = "query", feature = "federation"))]
 pub mod schema_context;
 #[cfg(feature = "query")]
 pub mod sql_nearest;
@@ -173,7 +174,26 @@ pub use code_context::{
 #[cfg(all(feature = "query", feature = "nl-query"))]
 pub mod expansion;
 #[cfg(feature = "query")]
+#[cfg(all(feature = "query", feature = "federation"))]
 pub use schema_context::handle_schema_context;
+
+/// Without the federation build no source can be registered, so no source resolves.
+#[cfg(all(feature = "query", not(feature = "federation")))]
+pub async fn handle_schema_context(
+    ctx: &QueryHandlerCtx<'_>,
+    source_id: String,
+    _schema: String,
+    _object: String,
+    _intent: medulla_catalog_types::schema_context::SchemaContextIntent,
+) -> Response {
+    Response::err(
+        ctx.req_id,
+        format!(
+            "{}: no source '{source_id}' is registered",
+            medulla_catalog_types::schema_context::SCHEMA_CONTEXT_SOURCE_UNKNOWN
+        ),
+    )
+}
 pub use explain_handlers::*;
 #[cfg(feature = "graphql")]
 pub use graphql::*;

@@ -2711,6 +2711,19 @@ debug = false
 opt-level = 1
 debug = false
 
+# medulla-numeric holds the clustering kernel (`cluster::distance::nearest_with_dist`, the
+# k-means assignment step) that medulla-ann's index training runs on. Measured on a loaded 24-core
+# host (load 41 to 124), `medulla-ann` lib test `train_add_search_self_retrieval` (5000 x 64):
+# 451 s at opt-level 1 and over 400 s at 0; 23 s at opt-level 3. `recall_at_10_meets_target`:
+# 532 s at 1, 34.7 s at 3. `ivfpq_kernel::emeans_meets_the_acceptance_thresholds`: 137 s at 1,
+# 5 s at 3. Level 1 does not vectorize the 8-lane distance loops; level 3 does.
+[profile.test.package.medulla-numeric]
+opt-level = 3
+
+# medulla-ann: the same measurement; its tests run the kernel above through `IvfPq::train`.
+[profile.test.package.medulla-ann]
+opt-level = 3
+
 # Private portable zstd RustSec remediation candidate; do not publish this path block.
 [patch.crates-io]
 apache-avro = { path = "vendor/zstd-parent-patches/apache-avro-0.21.0" }

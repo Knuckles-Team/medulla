@@ -31,6 +31,8 @@ pub mod clock;
 pub mod durable_unit_machine;
 pub mod glossary_term_machine;
 pub mod ontology_proposal_machine;
+pub mod tenant_identity;
+pub mod transition_refused;
 // MEDULLA-FEDERATED-QUERY-R005.700 — graph integrity shapes and their report.
 pub mod shape_report;
 // MEDULLA-INGEST-WORKER-R002.1/.2 — induced ontology proposals and admission scores.

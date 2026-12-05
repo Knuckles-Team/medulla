@@ -42,11 +42,11 @@ use medulla_index_types::{
 };
 use tokio::sync::RwLock;
 
+use crate::semantic_index_runtime::SemanticIndexServerAdapter;
 use crate::semantic_index_runtime::graph_source::{GraphSourceProvider, GraphSourceSnapshot};
 use crate::semantic_index_runtime::open_semantic_service;
 use crate::semantic_index_runtime::semantic_cursor_secret;
 use crate::semantic_index_runtime::semantic_failure_message;
-use crate::semantic_index_runtime::SemanticIndexServerAdapter;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
@@ -119,6 +119,16 @@ pub async fn handle_semantic_index(
     };
     let completes_generation = matches!(op, SemanticIndexOp::CompleteGenerationStage { .. });
     let admits_binding = matches!(op, SemanticIndexOp::AdmitBinding { .. });
+    // An external worker's progress can publish work the engine's own stage worker serves
+    // (MEDULLA-FEDERATED-QUERY-R756.4).
+    let wakes_engine_worker = matches!(
+        op,
+        SemanticIndexOp::AdmitSourceRecord { .. }
+            | SemanticIndexOp::AdmitSourcePage { .. }
+            | SemanticIndexOp::CompleteStage { .. }
+            | SemanticIndexOp::CompleteGenerationStage { .. }
+            | SemanticIndexOp::CompleteSqlSourceStage { .. }
+    );
     let response = dispatch::handle(&context, op).await;
     // The engine's S6 worker consumes the S6 intent that S5 publishes, so its consumer is
     // installed when the binding is admitted, before any stage can publish that intent.
@@ -130,6 +140,9 @@ pub async fn handle_semantic_index(
     }
     if completes_generation && response.error.is_none() {
         run_s6_worker(&bound_service, bound_space, now_ms).await;
+    }
+    if wakes_engine_worker && response.error.is_none() {
+        medulla_server_api::state::SemanticWake::process().signal();
     }
     if mutation {
         if let Err(failure) = register_graph_source(req_id, state, &bound_service).await {
@@ -144,7 +157,7 @@ pub async fn handle_semantic_index(
 /// space is the binding's model space (the one `pin_embedding_space` feeds the binding and the
 /// image). A refusal, a blocked promotion included, is logged: the stage completion that woke
 /// the worker has already committed, and the prior generation stays live.
-async fn run_s6_worker(
+pub async fn run_s6_worker(
     service: &Arc<SemanticIndexService>,
     bound_space: &(dyn Fn() -> Option<EmbeddingSpaceRef> + Sync),
     now_ms: u64,
@@ -350,9 +363,17 @@ pub(crate) fn own_lease(
     lease: &medulla_mutation_types::mutation_scope::MutationOutboxLease,
     authority: &CarrierAuthority,
 ) -> Result<(), String> {
+    own_lease_of(lease, authority.agent_id())
+}
+
+/// As [`own_lease`] for the worker id itself.
+pub(crate) fn own_lease_of(
+    lease: &medulla_mutation_types::mutation_scope::MutationOutboxLease,
+    worker: &str,
+) -> Result<(), String> {
     let owner = medulla_ann_codes::semantic_ann_codes::stage_consumer_parts(&lease.consumer)
         .map(|(worker, _)| worker);
-    if owner != Some(authority.agent_id()) {
+    if owner != Some(worker) {
         return Err(
             "ACCESS_DENIED: semantic lease owner does not match verified carrier".to_string(),
         );
@@ -479,11 +500,13 @@ mod error_contract_tests {
         ] {
             let response = semantic_failure_response(23, error);
             assert_eq!(response.error.as_deref(), Some(expected));
-            assert!(!response
-                .error_detail
-                .as_deref()
-                .unwrap_or_default()
-                .contains("private"));
+            assert!(
+                !response
+                    .error_detail
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains("private")
+            );
             assert!(medulla_capabilities::error_routing::method_allows_error(
                 "SemanticIndex",
                 expected

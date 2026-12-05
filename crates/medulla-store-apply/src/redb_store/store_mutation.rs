@@ -29,6 +29,10 @@ pub struct CompactCommitInput<'a> {
     pub result_msgpack: Option<&'a [u8]>,
     pub committed_at_ms: u64,
     pub write_count: Option<&'a medulla_store::redb_store::write_ledger::WriteCount>,
+    /// The batch is already bound to this store (an archived record replayed on restore,
+    /// MEDULLA-ENGINE-PARITY-R016.2): skip the caller-binding step, prove the binding
+    /// instead, and commit through the same admission as any other batch.
+    pub pre_bound: bool,
 }
 
 /// Atomically apply one canonical mutation batch to graph rows, durable status,
@@ -53,11 +57,13 @@ pub fn commit_mutation_batch(
         result_msgpack,
         committed_at_ms,
         write_count,
+        pre_bound,
     } = input;
+    let commit = BatchCommitInput::compact(graph_fname, batch, result_msgpack, committed_at_ms)
+        .with_write_count(write_count);
     commit_mutation_batch_inner(
         shard,
-        BatchCommitInput::compact(graph_fname, batch, result_msgpack, committed_at_ms)
-            .with_write_count(write_count),
+        if pre_bound { commit.already_bound() } else { commit },
         crypto,
         #[cfg(feature = "security")]
         audit_tail,
@@ -109,6 +115,7 @@ pub fn commit_mutation_batch_state(
             },
             crossmodal: None,
             result_msgpack: input.result_msgpack,
+            pre_bound: false,
         },
         crypto,
         #[cfg(feature = "security")]
@@ -168,6 +175,7 @@ pub fn commit_mutation_batch_state_segments(
             },
             crossmodal: None,
             result_msgpack: input.result_msgpack,
+            pre_bound: false,
         },
         crypto,
         #[cfg(feature = "security")]
@@ -270,6 +278,10 @@ pub struct BatchCommitInput<'a> {
     pub rows: BatchRowInput<'a>,
     pub crossmodal: Option<CrossModalBatchRows<'a>>,
     pub result_msgpack: Option<&'a [u8]>,
+    /// The batch already crossed the caller-binding step (a Raft top-up parent, an
+    /// archived record replayed on restore): admit it verbatim after proving it is
+    /// bound to this store, instead of binding it again.
+    pub pre_bound: bool,
 }
 
 impl<'a> BatchCommitInput<'a> {
@@ -296,7 +308,14 @@ impl<'a> BatchCommitInput<'a> {
             },
             crossmodal: None,
             result_msgpack,
+            pre_bound: false,
         }
+    }
+
+    /// Admit the batch as already bound to this store (see [`Self::pre_bound`]).
+    pub fn already_bound(mut self) -> Self {
+        self.pre_bound = true;
+        self
     }
 
     pub fn with_write_count(
@@ -429,7 +448,8 @@ pub fn commit_repository_enrichment_top_up(
             &transition.replacement_batch,
             Some(&receipt),
             committed_at_ms,
-        ),
+        )
+        .already_bound(),
         Some(OutboxBatchEffect {
             lease: None,
             top_up: Some(TopUpSourceEffect { transition }),
@@ -505,19 +525,21 @@ fn commit_mutation_batch_inner_with_effect(
     let committed_at_ms = input.rows.committed_at_ms;
     let result_msgpack = input.result_msgpack;
 
-    // Bind before admission: a cold graph opens its own transaction. Raft
-    // top-up already carries its sealed batch and must remain byte-identical.
+    // Bind before admission: a cold graph opens its own transaction. A batch that is
+    // already bound (a Raft top-up parent, an archived record replayed on restore)
+    // must remain byte-identical: the binding step is skipped and the binding is
+    // proved instead, so a batch bound to another store is refused, never rebound.
     let handle = shard.graph(graph_fname)?;
     #[cfg(feature = "raft")]
     let top_up = outbox_effect.as_ref().and_then(|effect| effect.top_up);
-    #[cfg(feature = "raft")]
-    let bound = if top_up.is_some() {
+    let bound = if input.pre_bound {
         batch.clone()
     } else {
         shard::bind_caller_batch(handle.as_ref(), graph_fname, batch)?
     };
-    #[cfg(not(feature = "raft"))]
-    let bound = shard::bind_caller_batch(handle.as_ref(), graph_fname, batch)?;
+    if input.pre_bound {
+        shard.ensure_batch_bound(graph_fname, &handle, &bound)?;
+    }
     if outbox_effect.is_some() && bound.outbox.is_empty() {
         return Err("CONFLICT: reactivation batch requires a replacement outbox intent".into());
     }
@@ -640,6 +662,7 @@ fn finish_fresh_batch(
         rows,
         crossmodal,
         result_msgpack,
+        pre_bound: _,
     } = input;
     // The cache advances only after commit, never when a row or callback fails.
     #[cfg(feature = "security")]

@@ -85,7 +85,9 @@ mod refresh;
 mod rows;
 mod s6_inputs;
 pub mod semantic_source_reconciliation_machine;
+mod stage_progress;
 pub use s6_inputs::S6Inputs;
+pub use stage_progress::StageProgress;
 mod serving;
 mod stage;
 mod tombstone;
@@ -207,11 +209,11 @@ pub(crate) fn corrupt(message: &str) -> SemanticCodeError {
 
 /// The stage-intent topics, one per queue class (see [`topics`]).
 pub use topics::{
-    is_stage_intent_topic, stage_consumer, stage_consumer_parts, stage_intent_topic,
-    SEMANTIC_QUEUE_CLASSES,
+    SEMANTIC_QUEUE_CLASSES, is_stage_intent_topic, stage_consumer, stage_consumer_parts,
+    stage_intent_topic,
 };
 
-pub use promotion::{PromotionBlocked, PROMOTION_BLOCKED};
+pub use promotion::{PROMOTION_BLOCKED, PromotionBlocked};
 
 pub const SEMANTIC_STAGE_RECEIPT_TOPIC: &str = "engine.semantic-index.stage-receipt.v1";
 

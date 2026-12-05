@@ -433,6 +433,53 @@ pub struct ServerState {
     /// (MEDULLA-MEDIA-VOCAB-R001.102.2). `None` leaves the process-wide resolution in force.
     #[cfg(feature = "query")]
     pub text_embedder_override: Option<TextEmbedderOverride>,
+    /// The wake of the engine's semantic index stage worker (MEDULLA-FEDERATED-QUERY-R756.4).
+    pub semantic_wake: SemanticWake,
+}
+
+/// The wake of the engine's semantic stage worker (MEDULLA-FEDERATED-QUERY-R756.4).
+///
+/// `Notify::notify_one` stores at most one permit, so a burst of commits is one wake and the
+/// wake queue has depth one. The wake is process-wide: a commit reaches it through
+/// [`SemanticWake::process`] from `MutationCtx`, which carries no server state, and a spurious
+/// wake costs one empty pass of the worker.
+#[derive(Clone, Debug)]
+pub struct SemanticWake(Arc<tokio::sync::Notify>);
+
+impl SemanticWake {
+    /// The process-wide wake.
+    pub fn process() -> Self {
+        static WAKE: std::sync::OnceLock<SemanticWake> = std::sync::OnceLock::new();
+        WAKE.get_or_init(|| Self(Arc::new(tokio::sync::Notify::new())))
+            .clone()
+    }
+
+    /// Store one permit; a worker waiting on [`Self::notified`] runs one pass.
+    /// Signal the process wake when `batch` holds a source-dirty wakeup. The durable commit
+    /// chokepoint of the persistence backend calls this after every successful commit, so every
+    /// write path wakes the engine's semantic stage worker (MEDULLA-FEDERATED-QUERY-R756.4).
+    pub fn signal_for_batch(batch: &medulla_protocol_types::mutation_batch::MutationBatch) {
+        if batch.outbox.iter().any(|intent| {
+            intent.topic == medulla_index_types::semantic_index::SEMANTIC_SOURCE_DIRTY_TOPIC
+        }) {
+            Self::process().signal();
+        }
+    }
+
+    pub fn signal(&self) {
+        self.0.notify_one();
+    }
+
+    /// Wait for a permit.
+    pub async fn notified(&self) {
+        self.0.notified().await;
+    }
+}
+
+impl Default for SemanticWake {
+    fn default() -> Self {
+        Self::process()
+    }
 }
 
 /// A text embedder bound to one [`ServerState`], with the registry identity its space is
@@ -495,7 +542,7 @@ impl ServerState {
 
 #[cfg(all(test, feature = "raft"))]
 mod placement_authority_tests {
-    use super::{placement_authority_kind, IsolationLayer, PlacementAuthorityKind, ServerState};
+    use super::{IsolationLayer, PlacementAuthorityKind, ServerState, placement_authority_kind};
 
     #[test]
     fn canonical_test_state_receives_local_authority() {
@@ -564,6 +611,7 @@ impl ServerState {
             write_conflict_strategy: Default::default(),
             #[cfg(feature = "query")]
             text_embedder_override: None,
+            semantic_wake: SemanticWake::process(),
             persist_dir: None,
             persistence: None,
             #[cfg(feature = "redb")]

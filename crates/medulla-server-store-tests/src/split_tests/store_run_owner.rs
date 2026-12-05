@@ -527,6 +527,7 @@ fn ordinary_completion_native_ledger_outbox_restart_atomicity() {
                 result_msgpack: None,
                 committed_at_ms: batch.created_at_ms,
                 write_count: None,
+                pre_bound: false,
             },
             DurableCrypto::none(),
             &mut medulla_store::redb_store::AuditTailCache::new(),

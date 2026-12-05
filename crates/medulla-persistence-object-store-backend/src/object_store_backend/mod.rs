@@ -24,7 +24,9 @@ use medulla_storage::{BackendSpecRefusal, DurabilityClass, StorageBackendSpec};
 use object_store::ObjectStore;
 
 mod client;
-pub use client::resolve_object_store_client;
+pub use client::{
+    process_env_secret, resolve_object_store_client, resolve_object_store_client_with, SecretLookup,
+};
 #[cfg(feature = "redb")]
 mod shard_publisher;
 #[cfg(feature = "redb")]
@@ -45,14 +47,26 @@ pub const ARCHIVE_BACKEND_ENV: &str = "MEDULLA_ARCHIVE_BACKEND";
 /// <detail>")` for a spec that does not parse or resolve.
 pub fn archive_from_env() -> Result<Option<medulla_storage::object::archive::ObjectArchive>, String>
 {
-    let raw = match std::env::var(ARCHIVE_BACKEND_ENV) {
-        Ok(raw) if !raw.trim().is_empty() => raw,
+    archive_from_setting(
+        std::env::var(ARCHIVE_BACKEND_ENV).ok().as_deref(),
+        &process_env_secret,
+    )
+}
+
+/// [`archive_from_env`] over an explicit setting and secret lookup: the one function that
+/// resolves the archive, so a caller that holds its configuration passes it in.
+pub fn archive_from_setting(
+    setting: Option<&str>,
+    lookup: SecretLookup<'_>,
+) -> Result<Option<medulla_storage::object::archive::ObjectArchive>, String> {
+    let raw = match setting {
+        Some(raw) if !raw.trim().is_empty() => raw,
         _ => return Ok(None),
     };
-    let spec: StorageBackendSpec = serde_json::from_str(&raw).map_err(|error| {
+    let spec: StorageBackendSpec = serde_json::from_str(raw).map_err(|error| {
         format!("OBJECT_STORE_CLIENT_INVALID: {ARCHIVE_BACKEND_ENV} is not a backend spec: {error}")
     })?;
-    let (store, root) = resolve_object_store_client(&spec)
+    let (store, root) = resolve_object_store_client_with(&spec, lookup)
         .map_err(|refusal| format!("{}: {refusal:?}", refusal.wire_code()))?;
     Ok(Some(medulla_storage::object::archive::ObjectArchive::new(
         store, root,
@@ -70,8 +84,18 @@ pub const STORAGE_BACKEND_ENV: &str = "MEDULLA_STORAGE_BACKEND";
 /// [`ObjectStoreBackend::open`], and `Err("<wire_code>: <detail>")` for a spec
 /// that does not parse, admit or open. Every refusal precedes any effect.
 pub fn open_from_env() -> Result<Option<ObjectStoreBackend>, String> {
-    let setting = std::env::var(STORAGE_BACKEND_ENV).ok();
-    let spec = StorageBackendSpec::from_setting(setting.as_deref())
+    open_from_setting(
+        std::env::var(STORAGE_BACKEND_ENV).ok().as_deref(),
+        &process_env_secret,
+    )
+}
+
+/// [`open_from_env`] over an explicit setting and secret lookup (see [`archive_from_setting`]).
+pub fn open_from_setting(
+    setting: Option<&str>,
+    lookup: SecretLookup<'_>,
+) -> Result<Option<ObjectStoreBackend>, String> {
+    let spec = StorageBackendSpec::from_setting(setting)
         .map_err(|refusal| format!("STORAGE_BACKEND_UNKNOWN: {refusal:?}"))?;
     spec.admit().map_err(|refusal| match refusal.wire_code() {
         Some(code) => format!("{code}: {refusal:?}"),
@@ -80,7 +104,7 @@ pub fn open_from_env() -> Result<Option<ObjectStoreBackend>, String> {
     if matches!(spec, StorageBackendSpec::Local) {
         return Ok(None);
     }
-    let (store, root) = resolve_object_store_client(&spec)
+    let (store, root) = resolve_object_store_client_with(&spec, lookup)
         .map_err(|refusal| format!("{}: {refusal:?}", refusal.wire_code()))?;
     ObjectStoreBackend::open(&spec, store, root)
         .map(Some)

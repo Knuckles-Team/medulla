@@ -91,6 +91,7 @@ async fn capture_graph_dispatch<'a>(
         verified_actor,
         gateway_authz_ctx,
     } = gate;
+    read_authority.attach_source(&entry.core);
     let capture = GraphDispatchCapture {
         state,
         graph_name,

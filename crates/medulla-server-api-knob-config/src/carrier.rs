@@ -302,13 +302,7 @@ impl CarrierAuthority {
 /// The opaque carrier tenant scope of `tenant`: the scope itself when `tenant`
 /// already is one (the replicated apply context carries only the scope), else
 /// its one-way digest.
-pub fn tenant_scope_of(tenant: &str) -> String {
-    if opaque_scope(tenant, "carrier-tenant") {
-        tenant.to_string()
-    } else {
-        crate::batch_compile::opaque_coordinator_key("carrier-tenant", "verified", tenant)
-    }
-}
+pub use medulla_types::tenant_identity::tenant_scope_of;
 
 /// The one owner scope every blob holder of a memory snapshot is registered
 /// under (MEDULLA-DURABLE-KERNEL-R085.4). It is the document owner's scope: the
@@ -370,6 +364,13 @@ pub struct GraphReadAuthority {
     actor: String,
     #[cfg(feature = "security")]
     isolation: Arc<IsolationLayer>,
+    /// The graph this authority reads, attached once per request so the tenant reach can be
+    /// resolved from the same stored tenant-tree rows for a point read as for a list.
+    #[cfg(feature = "security")]
+    source: Arc<std::sync::OnceLock<Arc<GraphCore>>>,
+    /// The graphs the reader's tenant may read, resolved once per request.
+    #[cfg(feature = "security")]
+    reach: Arc<std::sync::OnceLock<std::collections::BTreeSet<String>>>,
 }
 
 impl GraphReadAuthority {
@@ -395,6 +396,8 @@ impl GraphReadAuthority {
                 principal: context.principal().to_string(),
                 actor,
                 isolation: Arc::new(isolation.clone()),
+                source: Arc::default(),
+                reach: Arc::default(),
             })
         }
         #[cfg(not(feature = "security"))]
@@ -406,6 +409,17 @@ impl GraphReadAuthority {
             })
         }
     }
+
+    /// Attach the graph this authority reads, once per request, so a point read resolves the
+    /// tenant reach from the same stored tenant-tree rows a list does.
+    #[cfg(feature = "security")]
+    pub fn attach_source(&self, core: &Arc<GraphCore>) {
+        let _ = self.source.set(Arc::clone(core));
+    }
+
+    /// Without row-level security there is no tenant tree to attach.
+    #[cfg(not(feature = "security"))]
+    pub fn attach_source(&self, _core: &Arc<GraphCore>) {}
 
     /// The verified request principal (MEDULLA-IDENTITY-R023.3).
     pub fn verified_principal(&self) -> &str {
@@ -486,9 +500,33 @@ impl GraphReadAuthority {
     /// Apply the same lowest-level visibility predicate used by SQL/Cypher/RDF.
     pub fn filter_view(&self, view: &mut GraphView) {
         #[cfg(feature = "security")]
-        self.isolation.filter_view(&self.actor, view);
+        {
+            self.isolation.filter_view(&self.actor, view);
+            // The engine's own System principal reads every tenant; any other reader sees
+            // only its own tenant's rows and those its tenant tree reaches.
+            if !self.isolation.is_system(&self.actor) {
+                if let Some(carrier) = self.carrier.as_ref() {
+                    let tenant = carrier.log_owner().0;
+                    let reach = self
+                        .reach
+                        .get_or_init(|| crate::read_scope::tenant_reach(view, tenant));
+                    let hidden = crate::read_scope::foreign_tenant_nodes(view, tenant, reach);
+                    crate::read_scope::remove_nodes(view, &hidden);
+                }
+            }
+        }
         #[cfg(not(feature = "security"))]
         let _ = view;
+    }
+
+    /// The key a cached projection or filtered view is stored under: the actor and the tenant
+    /// it reads as, so two tenants never share one cached view.
+    #[cfg(feature = "security")]
+    pub fn view_cache_key(&self) -> String {
+        match self.carrier.as_ref() {
+            Some(carrier) => format!("{}\u{1f}{}", self.actor, carrier.tenant_scope()),
+            None => self.actor.clone(),
+        }
     }
 
     /// perf/row-visibility-index (B-sweep) — the `FilteredViewCache`-aware
@@ -516,14 +554,19 @@ impl GraphReadAuthority {
     #[cfg(feature = "security")]
     pub fn cached_filter_view(&self, core: &Arc<GraphCore>) -> Arc<GraphView> {
         let probe_version = core.version();
-        if let Some(cached) = core.cached_filtered_view(&self.actor, probe_version) {
+        if let Some(cached) = core.cached_filtered_view(&self.view_cache_key(), probe_version) {
             return cached;
         }
         let generation = core.filtered_view_cache_generation();
         let mut fresh = core.analysis_snapshot();
         self.filter_view(&mut fresh);
         let fresh = Arc::new(fresh);
-        core.put_cached_filtered_view(self.actor.clone(), probe_version, generation, fresh.clone());
+        core.put_cached_filtered_view(
+            self.view_cache_key(),
+            probe_version,
+            generation,
+            fresh.clone(),
+        );
         fresh
     }
 
@@ -554,6 +597,10 @@ impl GraphReadAuthority {
         #[cfg(feature = "security")]
         {
             self.isolation.can_see_node(&self.actor, &view, node_id)
+                && view
+                    .node_properties
+                    .get(node_id)
+                    .is_none_or(|blob| self.tenant_admits_blob(blob))
         }
         #[cfg(not(feature = "security"))]
         {
@@ -608,7 +655,7 @@ impl GraphReadAuthority {
     /// method's doc. Only ever called when `is_active()` is `true`.
     #[cfg(feature = "security")]
     fn project_core_active(&self, core: &Arc<GraphCore>) -> Arc<GraphCore> {
-        let actor = self.actor.clone();
+        let actor = self.view_cache_key();
         let current_version = core.version();
         if let Some(cached) = core.cached_projection(&actor, current_version) {
             medulla_kernel::metrics::process().projection_cache_hit();
@@ -663,7 +710,41 @@ impl GraphReadAuthority {
     pub fn can_see_node(&self, properties_msgpack: &[u8], is_schema: bool) -> bool {
         let mut vis = row_visibility(properties_msgpack);
         vis.schema = is_schema;
-        self.isolation.can_see_row(&self.actor, &vis)
+        self.isolation.can_see_row(&self.actor, &vis) && self.tenant_admits_blob(properties_msgpack)
+    }
+
+    /// The tenant leg of the point-read gate, the single-row sibling of the one in
+    /// [`Self::filter_view`]: a row stamped with another tenant is not readable by a
+    /// non-System reader, whichever spelling of the tenant the stamp carries. An unstamped
+    /// row is left to the row rules.
+    #[cfg(feature = "security")]
+    fn tenant_admits_blob(&self, properties_msgpack: &[u8]) -> bool {
+        if self.isolation.is_system(&self.actor) {
+            return true;
+        }
+        let Some(carrier) = self.carrier.as_ref() else {
+            return true;
+        };
+        let owner = medulla_types::msgpack::decode_property_value(properties_msgpack)
+            .ok()
+            .and_then(|value| {
+                value
+                    .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned)
+            });
+        let tenant = carrier.log_owner().0;
+        owner.is_none_or(|owner| {
+            let unresolved = std::collections::BTreeSet::new();
+            let reach = match (self.reach.get(), self.source.get()) {
+                (Some(reach), _) => reach,
+                (None, Some(core)) => self.reach.get_or_init(|| {
+                    crate::read_scope::tenant_reach(&core.analysis_snapshot(), tenant)
+                }),
+                (None, None) => &unresolved,
+            };
+            crate::read_scope::tenant_admits(&owner, tenant, reach)
+        })
     }
 
     /// Unreachable in practice (`is_active()` is always `false` without

@@ -2,13 +2,13 @@
 //! outbox consumer port and successor-intent validation.
 
 use super::batch::MetadataMutation;
-use super::checkpoint::{authoritative_generation_state, GenerationCoordinates};
+use super::checkpoint::{GenerationCoordinates, authoritative_generation_state};
 use super::reconciliation::compare_source_revision;
 use super::record::{decode, encode, encode_valid, row};
 use super::{
-    ensure, is_stage_intent_topic, kernel_error, refused, semantic_contract_error, stage_consumer,
-    stage_consumer_parts, stage_intent_topic, SemanticCodeError, SemanticCodeStore,
-    SemanticMutationReceipt, SEMANTIC_QUEUE_CLASSES, SEMANTIC_STAGE_RECEIPT_TOPIC,
+    SEMANTIC_QUEUE_CLASSES, SEMANTIC_STAGE_RECEIPT_TOPIC, SemanticCodeError, SemanticCodeStore,
+    SemanticMutationReceipt, ensure, is_stage_intent_topic, kernel_error, refused,
+    semantic_contract_error, stage_consumer, stage_consumer_parts, stage_intent_topic,
 };
 use medulla_index_types::{
     semantic_index::SemanticBindingState, semantic_index::SemanticDigest,
@@ -22,7 +22,7 @@ use medulla_index_types::{
 use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
-use medulla_storage::{ScopedRead, SemanticIndexOwner, SEMANTIC_SOURCE_PROGRESS, SEMANTIC_STAGES};
+use medulla_storage::{SEMANTIC_SOURCE_PROGRESS, SEMANTIC_STAGES, ScopedRead, SemanticIndexOwner};
 use medulla_transaction::{AdmittedMutation, OutboxClaimBudget, OutboxClaimOutcome};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -123,7 +123,7 @@ impl SemanticCodeStore {
     /// deliberately separate from predecessor validation so a retry can find
     /// an already-recorded transition and acknowledge a newly reclaimed lease
     /// without treating a completed stage as fresh work.
-    pub(super) fn parse_stage_lease(
+    pub(crate) fn parse_stage_lease(
         &self,
         lease: &MutationOutboxLease,
         consumer: &str,
