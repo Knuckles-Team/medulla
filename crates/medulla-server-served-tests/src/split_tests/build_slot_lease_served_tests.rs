@@ -136,6 +136,12 @@ async fn status(
 async fn two_lanes_one_slot_queue_grant_and_expire_in_order() {
     let served =
         Served::provisioned(GRAPH, "build-slot-source", &[("paper", "ResearchPaper")]).await;
+    // Each caller is a registered identity holding the graph's grants; an unregistered
+    // principal holds none, so its write is refused before the capacity handler runs.
+    for principal in ["operator", "lane-a", "lane-b", "land-gate", "sweeper"] {
+        served.register_writer(principal).await;
+    }
+    served.register_reader("reader").await;
     // The operator registers the host's pool: two slots, one reserved.
     let cell = CapacityCell {
         cell_id: CELL.to_string(),
