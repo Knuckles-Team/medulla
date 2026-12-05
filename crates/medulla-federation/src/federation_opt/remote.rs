@@ -6,8 +6,8 @@ use std::sync::Arc;
 use medulla_query_types::wire::ForeignSourceSpec;
 
 use medulla_federation_federation::federation_opt::capability::{KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities};
-use super::snapshot::{SnapshotBound, SnapshotConn};
-use super::stats::{fingerprint, short, Fingerprint};
+use medulla_federation_federation::federation_opt::snapshot::{SnapshotBound, SnapshotConn};
+use medulla_federation_federation::federation_opt::stats::{fingerprint, short, Fingerprint};
 use medulla_federation_federation::federation::{ForeignSource, ForeignSourceRegistry, SharedForeignSource};
 use medulla_catalog_source_types::consolidation_isolation::SourceQuota;
 use medulla_catalog_source_types::metadata_acceleration::AccelerationPolicy;
@@ -94,7 +94,7 @@ impl Identity {
             | ForeignSourceSpec::Cypher { .. }
             | ForeignSourceSpec::SparkBatch { .. }
             | ForeignSourceSpec::Metastore { .. }
-            | ForeignSourceSpec::BrainGuarded { .. } => medulla_federation_federation::federation_opt::oq2::kind(spec).unwrap(),
+            | ForeignSourceSpec::BrainGuarded { .. } => medulla_federation_federation::federation_opt::kind(spec).unwrap(),
             ForeignSourceSpec::Named { .. } => "named",
             ForeignSourceSpec::Api { .. } => "api",
             ForeignSourceSpec::Mcp { .. } => "mcp",
@@ -420,7 +420,7 @@ mod bound_driver_tests {
         assert_eq!(remote.identity().fingerprint, expected.fingerprint);
         assert_eq!(
             remote.capabilities(),
-            super::medulla_federation_federation::federation_opt::capability::SourceCapabilities::fetch_only(),
+            medulla_federation_federation::federation_opt::capability::SourceCapabilities::fetch_only(),
             "a bound callback must not advertise pushdown before it has effective capabilities"
         );
         assert_eq!(

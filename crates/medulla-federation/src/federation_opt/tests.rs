@@ -18,7 +18,7 @@ use medulla_federation_federation::federation_opt::capability::{
 };
 use super::remote::{Identity, RemoteFetch};
 use super::run::Fragment;
-use super::stats::fingerprint;
+use medulla_federation_federation::federation_opt::stats::fingerprint;
 use super::{FederationSession, FetchStrategy, BUDGET_EXCEEDED, REQUIRES_KEYS};
 use medulla_federation_federation::test_guard::MockHttpAllowGuard;
 use medulla_exec::budget::FederationBudget;
@@ -489,7 +489,7 @@ fn failing_key_lookups_fall_back_to_the_naive_fetch() {
         "(E) the naive rows"
     );
     let learned =
-        super::stats::lookup(&source.identity.fingerprint).expect("the failure is remembered");
+        medulla_federation_federation::federation_opt::stats::lookup(&source.identity.fingerprint).expect("the failure is remembered");
     assert_eq!(learned.key_lookup_failures, 1);
     assert_eq!(learned.full_samples, 1);
 }
@@ -630,7 +630,7 @@ fn a_failed_parallel_round_counts_every_request_and_row_it_made() {
 #[test]
 fn a_small_learned_source_is_fetched_whole_next_time() {
     let source = Scripted::new("learned-small-test", catalog(20), 1000);
-    super::stats::observe_full_fetch(&source.identity.fingerprint, 20);
+    medulla_federation_federation::federation_opt::stats::observe_full_fetch(&source.identity.fingerprint, 20);
     let session = FederationSession::from_env();
     let read = Fragment::new(&source, &session).join(&local(300)).unwrap();
     assert_eq!(
@@ -682,11 +682,11 @@ mod snapshot_reads {
     use medulla_query_types::wire::ForeignSourceSpec;
     use medulla_query_types::wire::Op;
 
-    use super::medulla_federation_federation::federation_opt::capability::{RemoteRequest, SourceCapabilities};
+    use medulla_federation_federation::federation_opt::capability::{RemoteRequest, SourceCapabilities};
     use super::super::remote::{Identity, RemoteFetch};
     use super::super::run::Fragment;
-    use super::super::snapshot::{Consistency, SnapshotBound, SnapshotConn};
-    use super::super::stats::fingerprint;
+    use medulla_federation_federation::federation_opt::snapshot::{Consistency, SnapshotBound, SnapshotConn};
+    use medulla_federation_federation::federation_opt::stats::fingerprint;
     use super::super::{
         render_trace, FederationSession, FetchStrategy, FragmentTrace, REPLICA_LAG_EXCEEDED,
         SNAPSHOT_UNAVAILABLE, SOURCE_WRITE_FORBIDDEN,
@@ -839,8 +839,8 @@ mod snapshot_reads {
         assert!(!SourceCapabilities::fetch_only().snapshot_reads);
         assert!(
             !SourceCapabilities::single_full_fetch(
-                super::medulla_federation_federation::federation_opt::capability::KeyLookup::Unsupported,
-                super::medulla_federation_federation::federation_opt::capability::LimitPushdown::Unsupported
+                medulla_federation_federation::federation_opt::capability::KeyLookup::Unsupported,
+                medulla_federation_federation::federation_opt::capability::LimitPushdown::Unsupported
             )
             .snapshot_reads
         );
@@ -1866,4 +1866,168 @@ fn registered_policy_reaches_the_resolved_remote() {
     let live = super::remote::resolve_named("without-policy", &registry)
         .expect("a registered source resolves");
     assert_eq!(live.acceleration(), None);
+}
+
+// MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): moved up from
+// medulla-federation-federation — the compose-oracle harnesses the origin-side
+// FederatedExec, which cannot move down (it drives the stayed run/remote/
+// plan_evolution dispatch).
+mod symmetric_scan_oracle {
+    //! Compose-oracle (CONCEPT:MEDULLA-KG.query.symmetric-foreign-scan): a `ForeignScan` leaf
+    //! composes through the executor's `Driver` seam EXACTLY like an internal `Scan` leaf.
+    //! Proof: register a foreign source returning EXACTLY the rows an internal
+    //! `Scan("Doc")` seeds, then run TWO plans that differ ONLY in the leaf op
+    //! (`Scan` vs `ForeignScan{join:false}`) under the SAME downstream
+    //! `Filter -> Rank -> Limit`. The two results MUST be byte-identical — the seam does
+    //! not distinguish a locally-scanned source from a foreign one.
+    use medulla_federation_federation::federation::ForeignSourceRegistry;
+    use medulla_exec::exec::{execute, PlanCtx};
+    use medulla_exec::rowset::Row;
+    use medulla_query_types::wire::Op;
+    use medulla_query_types::wire::Plan;
+    use medulla_query_types::wire::{ForeignSourceSpec, Pred};
+
+    /// The identical downstream applied to BOTH the internal and foreign leaf.
+    fn downstream() -> Vec<Op> {
+        vec![
+            Op::Filter {
+                preds: vec![Pred::GtNum {
+                    prop: "year".into(),
+                    n: 2023.0,
+                }],
+            },
+            Op::Rank {
+                query: medulla_exec::fixture::query_vec(),
+            },
+            Op::Limit { k: 10 },
+        ]
+    }
+
+    fn as_pairs(rows: &[Row]) -> Vec<(String, Option<f32>)> {
+        rows.iter().map(|r| (r.id.clone(), r.score)).collect()
+    }
+
+    #[test]
+    fn foreign_scan_composes_exactly_like_internal_scan() {
+        let fx = medulla_exec::fixture::build();
+
+        // Capture the EXACT RowSet an internal `Scan("Doc")` leaf seeds.
+        let ctx_plain = PlanCtx::new(&fx.view, &fx.semantic);
+        let scanned = execute(
+            &Plan::new(vec![Op::Scan {
+                label: "Doc".into(),
+            }]),
+            &ctx_plain,
+        )
+        .unwrap();
+        let scanned_rows = as_pairs(scanned.rows());
+
+        // A foreign source that returns EXACTLY those rows — the symmetric mirror of Scan.
+        let mut registry = ForeignSourceRegistry::new();
+        registry.register_table("mirror-doc", scanned_rows);
+
+        // Two plans, identical but for the leaf op.
+        let mut internal_ops = vec![Op::Scan {
+            label: "Doc".into(),
+        }];
+        internal_ops.extend(downstream());
+        let mut foreign_ops = vec![Op::ForeignScan {
+            source: Box::new(ForeignSourceSpec::Named {
+                name: "mirror-doc".into(),
+            }),
+            join: false,
+        }];
+        foreign_ops.extend(downstream());
+
+        let federated = crate::federation_opt::FederatedExec::with_registry(&registry);
+        let ctx = PlanCtx::new(&fx.view, &fx.semantic).with_foreign_executor(&federated);
+        let internal = execute(&Plan::new(internal_ops), &ctx).unwrap();
+        let foreign = execute(&Plan::new(foreign_ops), &ctx).unwrap();
+
+        assert_eq!(
+            as_pairs(foreign.rows()),
+            as_pairs(internal.rows()),
+            "a ForeignScan leaf composes byte-identically to an internal Scan leaf"
+        );
+        // And the composition actually did something (guards a vacuous pass).
+        assert!(!internal.ids().is_empty(), "downstream produced rows");
+    }
+}
+
+// MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): the OQ-2 proofs moved up
+// from medulla-federation-federation's oq2 — they pin the optimizer path against
+// the origin-side remote::resolve.
+mod oq2_tests {
+    use medulla_federation_federation::federation_opt::{kind, target_capabilities, Oq2ReadMode};
+    use medulla_query_types::wire::{ForeignCypherBackend, ForeignSourceSpec};
+
+    fn sources() -> Vec<(ForeignSourceSpec, &'static str)> {
+        let trino = ForeignSourceSpec::Trino {
+            endpoint: "https://trino.example.invalid".into(),
+            catalog: "lake".into(),
+            schema: "public".into(),
+            query: "SELECT id FROM objects".into(),
+            id_field: "id".into(),
+            score_field: None,
+        };
+        let cypher = |backend| ForeignSourceSpec::Cypher {
+            backend,
+            endpoint: "localhost:7687".into(),
+            graph: "objects".into(),
+            query: "MATCH (n) RETURN n.id AS id".into(),
+            id_field: "id".into(),
+            score_field: None,
+        };
+        vec![
+            (trino, "trino"),
+            (cypher(ForeignCypherBackend::Age), "age"),
+            (
+                ForeignSourceSpec::SparkBatch {
+                    artifact_ref: "sealed:fixture:1".into(),
+                    id_field: "id".into(),
+                    score_field: None,
+                },
+                "spark-batch",
+            ),
+        ]
+    }
+
+    #[test]
+    fn oq2_kind_rows_are_explicit_and_wire_round_trip() {
+        for (spec, label) in sources() {
+            let wire = rmp_serde::to_vec_named(&spec).unwrap();
+            let round_trip: ForeignSourceSpec = rmp_serde::from_slice(&wire).unwrap();
+            assert_eq!(round_trip, spec);
+            assert_eq!(kind(&spec), Some(label));
+            let row = target_capabilities(&spec).unwrap();
+            if label == "spark-batch" {
+                assert_eq!(row.read_mode, Oq2ReadMode::CompletedBatchOnly);
+                assert!(!row.batched_key_lookup);
+                assert!(!row.limit_offset);
+            } else {
+                assert_eq!(row.read_mode, Oq2ReadMode::Interactive);
+                assert!(row.projection && row.exact_filters && row.batched_key_lookup);
+            }
+        }
+    }
+
+    #[test]
+    fn unbound_oq2_kinds_fail_closed_in_both_execution_paths() {
+        use crate::federation_opt::remote;
+        for (spec, label) in sources() {
+            let naive_error = medulla_federation_federation::federation::source_for(&spec).fetch().unwrap_err();
+            assert!(naive_error.contains(label), "{naive_error}");
+            let optimized = remote::resolve(&spec, None).unwrap();
+            let caps = optimized.capabilities();
+            assert_eq!(
+                caps,
+                medulla_federation_federation::federation_opt::SourceCapabilities::fetch_only()
+            );
+            let optimized_error = optimized
+                .fetch(&medulla_federation_federation::federation_opt::RemoteRequest::full())
+                .unwrap_err();
+            assert!(optimized_error.contains(label), "{optimized_error}");
+            assert!(!naive_error.contains("example.invalid"));
+        }
+    }
 }

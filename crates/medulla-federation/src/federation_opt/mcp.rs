@@ -13,7 +13,7 @@ use medulla_exec::rowset::RowSet;
 use medulla_types_contract::contract::ServerErrorCode;
 use serde_json::{json, Value};
 
-use super::budget::RESULT_INCOMPLETE;
+use medulla_federation_federation::federation_opt::budget::RESULT_INCOMPLETE;
 use medulla_federation_federation::federation_opt::capability::{KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities, SourceRate};
 use super::remote::{Identity, RemoteFetch};
 use super::search::{SearchHit, SearchRemote};
@@ -236,7 +236,7 @@ impl McpRemote {
         &self.identity.label
     }
 
-    pub(super) fn fingerprint(&self) -> super::stats::Fingerprint {
+    pub(super) fn fingerprint(&self) -> medulla_federation_federation::federation_opt::stats::Fingerprint {
         self.identity.fingerprint
     }
 

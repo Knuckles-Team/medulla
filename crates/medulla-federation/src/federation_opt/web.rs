@@ -24,12 +24,12 @@ use {
     medulla_catalog_source_types::web_source::WebSearchCapability,
 };
 
-use super::budget::UNSUPPORTED_SEARCH_ARGUMENT;
+use medulla_federation_federation::federation_opt::budget::UNSUPPORTED_SEARCH_ARGUMENT;
 use super::mcp::McpRemote;
 use super::remote::Identity;
 use super::search::REMOTE_CHANNEL;
-use super::session::FederationSession;
-use super::trace::{FetchStrategy, FragmentTrace};
+use medulla_federation_federation::federation_opt::session::FederationSession;
+use medulla_federation_federation::federation_opt::trace::{FetchStrategy, FragmentTrace};
 use medulla_federation_federation::federation::ForeignSourceRegistry;
 use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
 
@@ -212,7 +212,7 @@ pub(crate) fn web_scan(
         &WebQuery::new(text),
         remote,
         session,
-        super::cache::now_ms(),
+        medulla_federation_federation::federation_opt::cache::now_ms(),
     )?;
     if join && !input.is_empty() {
         let keep = input.id_set();

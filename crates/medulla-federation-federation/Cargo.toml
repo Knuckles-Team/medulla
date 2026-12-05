@@ -61,6 +61,8 @@ medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-identity-core-types = { path = "../medulla-identity-core-types" }
 medulla-query-types = { path = "../medulla-query-types", features = ["test-support"] }
 medulla-exec = { path = "../medulla-exec", features = ["test-support"] }
+# lib.rs pins the ambient auth posture its tests run under (MEDULLA-CONTRACT-R056.18).
+medulla-test-ambient-auth = { path = "../medulla-test-ambient-auth" }
 
 [[bench]]
 name = "spark_submission_id"

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use medulla_federation_federation::federation_opt::capability::{RemoteRequest, SourceCapabilities, SourceRate};
 use super::remote::{Identity, RemoteFetch};
 use super::run::Fragment;
-use super::stats::fingerprint;
+use medulla_federation_federation::federation_opt::stats::fingerprint;
 use super::{FederationSession, BUDGET_EXCEEDED};
 use medulla_exec::budget::FederationBudget;
 use medulla_exec::rowset::RowSet;

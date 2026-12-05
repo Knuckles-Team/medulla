@@ -17,7 +17,7 @@
 
 use medulla_query_types::wire::{ForeignSourceSpec, HttpFieldMap};
 
-use super::budget::RESULT_INCOMPLETE;
+use medulla_federation_federation::federation_opt::budget::RESULT_INCOMPLETE;
 use medulla_federation_federation::federation_opt::capability::{
     FullFetch, KeyLookup, LimitPushdown, Paging, RemoteRequest, SourceCapabilities, SourceRate,
 };

@@ -105,7 +105,9 @@ impl FederationSession {
         self.lock().cache_scope = scope;
     }
 
-    pub(super) fn cache_scope(&self) -> Option<Arc<FragmentCacheScope>> {
+// MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): widened for
+// cross-crate use from medulla-federation.
+    pub fn cache_scope(&self) -> Option<Arc<FragmentCacheScope>> {
         self.lock().cache_scope.clone()
     }
 
@@ -132,17 +134,17 @@ impl FederationSession {
         self.lock().raw_scan_cost_per_kib = cost_per_kib;
     }
 
-    pub(super) fn raw_scan_cost_per_kib(&self) -> f64 {
+    pub fn raw_scan_cost_per_kib(&self) -> f64 {
         self.lock().raw_scan_cost_per_kib
     }
 
-    pub(super) fn copy_knobs(&self) -> CopyKnobs {
+    pub fn copy_knobs(&self) -> CopyKnobs {
         self.lock().copy_knobs
     }
 
     /// The quota one source runs under in this query: its own, else the default, narrowed by
     /// the query's budget so a request never widens it. `None` when neither exists.
-    pub(super) fn quota_for(&self, own: Option<SourceQuota>) -> Option<SourceQuota> {
+    pub fn quota_for(&self, own: Option<SourceQuota>) -> Option<SourceQuota> {
         let state = self.lock();
         let budget = state.meter.budget();
         own.or(state.default_quota).map(|quota| {
@@ -155,7 +157,7 @@ impl FederationSession {
 
     /// Account `rows` returned by the source `fingerprint` against its quota. A source over its
     /// own row bound refuses `SOURCE_QUOTA_EXCEEDED`, which names that source only.
-    pub(super) fn charge_source_rows(
+    pub fn charge_source_rows(
         &self,
         fingerprint: Fingerprint,
         label: &str,
@@ -180,7 +182,7 @@ impl FederationSession {
         self.lock().bound = bound;
     }
 
-    pub(super) fn snapshot_bound(&self) -> SnapshotBound {
+    pub fn snapshot_bound(&self) -> SnapshotBound {
         self.lock().bound
     }
 
@@ -195,7 +197,7 @@ impl FederationSession {
     }
 
     /// How many foreign fragments of `source` the prepared plan holds.
-    pub(super) fn fragments_of(&self, source: &ForeignSourceSpec) -> usize {
+    pub fn fragments_of(&self, source: &ForeignSourceSpec) -> usize {
         self.lock()
             .source_counts
             .iter()
@@ -204,11 +206,11 @@ impl FederationSession {
     }
 
     /// The snapshot already open for a source, if an earlier fragment opened it.
-    pub(super) fn snapshot_of(&self, fingerprint: &Fingerprint) -> Option<SnapshotHandle> {
+    pub fn snapshot_of(&self, fingerprint: &Fingerprint) -> Option<SnapshotHandle> {
         self.lock().snapshots.get(fingerprint).cloned()
     }
 
-    pub(super) fn hold_snapshot(&self, fingerprint: Fingerprint, handle: SnapshotHandle) {
+    pub fn hold_snapshot(&self, fingerprint: Fingerprint, handle: SnapshotHandle) {
         self.lock().snapshots.insert(fingerprint, handle);
     }
 
@@ -233,7 +235,7 @@ impl FederationSession {
     }
 
     /// The limit that may be pushed into `op`'s source.
-    pub(crate) fn limit_hint(&self, op: &Op) -> Option<usize> {
+    pub fn limit_hint(&self, op: &Op) -> Option<usize> {
         self.lock()
             .hints
             .iter()
@@ -244,7 +246,7 @@ impl FederationSession {
     /// Bind the text query a search or raw source `op` is fused with, as `prepare` does for the
     /// `RankText` branch of an enclosing `FuseRrf`.
     #[cfg(test)]
-    pub(crate) fn bind_search_text(&self, op: &Op, text: &str) {
+    pub fn bind_search_text(&self, op: &Op, text: &str) {
         self.lock()
             .search_texts
             .push((op.clone(), text.to_string()));
@@ -252,7 +254,7 @@ impl FederationSession {
 
     /// The full-text query pushed into the search source `op`: the `RankText` query of the
     /// `FuseRrf` that holds `op` as a branch (MEDULLA-UNIFIED-DATA-PLANE-R038.5.3).
-    pub(crate) fn search_text(&self, op: &Op) -> Option<String> {
+    pub fn search_text(&self, op: &Op) -> Option<String> {
         self.lock()
             .search_texts
             .iter()
@@ -261,7 +263,7 @@ impl FederationSession {
     }
 
     /// Run `f` against the budget meter.
-    pub(crate) fn with_meter<R>(&self, f: impl FnOnce(&mut BudgetMeter) -> R) -> R {
+    pub fn with_meter<R>(&self, f: impl FnOnce(&mut BudgetMeter) -> R) -> R {
         f(&mut self.lock().meter)
     }
 

@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 
-use crate::test_guard::MockHttpAllowGuard;
+use medulla_federation_federation::test_guard::MockHttpAllowGuard;
 use medulla_query_types::wire::{ForeignSourceSpec, HttpFieldMap};
 
 use medulla_exec::exec::{execute, PlanCtx};
@@ -56,7 +56,7 @@ fn foreign_scan_reads_an_http_json_source_as_a_rowset() {
             columns: Default::default(),
         },
     };
-    let rs = crate::federation::source_for(&spec).fetch().unwrap();
+    let rs = medulla_federation_federation::federation::source_for(&spec).fetch().unwrap();
     assert_eq!(
         rs.ids(),
         vec!["d2", "d4"],
@@ -68,8 +68,8 @@ fn foreign_scan_reads_an_http_json_source_as_a_rowset() {
 
 #[test]
 fn mapped_http_columns_filter_and_project_after_fetch() {
-    use crate::federation::ForeignSourceRegistry;
-    use crate::federation_opt::{ColumnPredicate, Comparison, FederationSession};
+    use medulla_federation_federation::federation::ForeignSourceRegistry;
+    use medulla_federation_federation::federation_opt::{ColumnPredicate, Comparison, FederationSession};
     use std::collections::BTreeMap;
 
     let addr = spawn_mock_json(

@@ -2,8 +2,8 @@
 
 use medulla_query_types::wire::{ForeignSourceSpec, KeptPlanReport};
 
-use super::session::FederationSession;
-use super::trace::{redacted_label, EstimateProvenance};
+use medulla_federation_federation::federation_opt::session::FederationSession;
+use medulla_federation_federation::federation_opt::trace::{redacted_label, EstimateProvenance};
 use medulla_federation_federation::federation::ForeignSourceRegistry;
 use medulla_exec::budget::FederationBudget;
 use medulla_exec::exec::foreign::{ForeignExecutor, ForeignFragmentReport};
@@ -154,7 +154,7 @@ impl ForeignExecutor for FederatedExec<'_> {
                         "REMOTE {source} strategy={:?} keys={} limit={:?} requests={} fetched={} kept={} estimate={estimate} mode={}{}",
                         fragment.strategy, fragment.keys_pushed, fragment.limit_pushed,
                         fragment.requests, fragment.rows_fetched, fragment.rows_kept,
-                        super::trace::mode_word(fragment.mode),
+                        medulla_federation_federation::federation_opt::trace::mode_word(fragment.mode),
                         // MEDULLA-FEDERATED-QUERY-R091.3: the digest of a kept plan that
                         // changed this fragment's choice.
                         fragment

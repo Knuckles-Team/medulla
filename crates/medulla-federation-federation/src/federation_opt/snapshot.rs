@@ -1,7 +1,7 @@
 //! One read-only snapshot per source per query (MEDULLA-UNIFIED-DATA-PLANE-R038.3.2).
 //!
 //! The first fragment of a transactional source opens the snapshot through
-//! [`RemoteFetch::open_snapshot`](super::remote::RemoteFetch::open_snapshot); the session keeps the
+//! `RemoteFetch::open_snapshot` (in `medulla-federation`'s `federation_opt::remote`); the session keeps the
 //! handle by source fingerprint and every later fragment of that source reads through it. The
 //! handle drops at query end, which rolls the transaction back.
 
@@ -51,7 +51,9 @@ pub trait SnapshotConn: Send + Sync {
 #[derive(Clone)]
 pub struct SnapshotHandle {
     pub semantics: SnapshotSemantics,
-    pub(crate) conn: Option<Arc<dyn SnapshotConn>>,
+// MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): widened for
+// cross-crate use from medulla-federation.
+    pub conn: Option<Arc<dyn SnapshotConn>>,
 }
 
 impl std::fmt::Debug for SnapshotHandle {

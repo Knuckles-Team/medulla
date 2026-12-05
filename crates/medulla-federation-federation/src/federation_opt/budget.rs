@@ -36,13 +36,15 @@ pub const SOURCE_QUOTA_EXCEEDED: &str = "SOURCE_QUOTA_EXCEEDED";
 pub const SOURCE_UNAVAILABLE: &str = "SOURCE_UNAVAILABLE";
 
 /// The typed refusal of one source over one quota dimension.
-pub(crate) fn quota_refusal(label: &str, dimension: &str, limit: impl std::fmt::Display) -> String {
+// MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): widened for
+// cross-crate use from medulla-federation.
+pub fn quota_refusal(label: &str, dimension: &str, limit: impl std::fmt::Display) -> String {
     format!("{SOURCE_QUOTA_EXCEEDED}:{dimension}: source {label} exceeded its quota of {limit}")
 }
 
 /// A source's failure as the typed `SOURCE_UNAVAILABLE`, unless it already carries a code
 /// (`CODE: detail`), which stays as it is.
-pub(crate) fn unavailable(label: &str, error: String) -> String {
+pub fn unavailable(label: &str, error: String) -> String {
     let coded = error.split_once(':').is_some_and(|(code, _)| {
         code.len() > 2
             && code
@@ -57,13 +59,13 @@ pub(crate) fn unavailable(label: &str, error: String) -> String {
 }
 
 /// The typed refusal for one exhausted dimension.
-pub(crate) fn refusal(dimension: &str, limit: impl std::fmt::Display) -> String {
+pub fn refusal(dimension: &str, limit: impl std::fmt::Display) -> String {
     format!("{BUDGET_EXCEEDED}:{dimension}: the federated query exceeded its limit of {limit}")
 }
 
 /// What one query has spent so far.
 #[derive(Debug)]
-pub(crate) struct BudgetMeter {
+pub struct BudgetMeter {
     budget: FederationBudget,
     requests: u32,
     rows: usize,
@@ -72,7 +74,7 @@ pub(crate) struct BudgetMeter {
 }
 
 impl BudgetMeter {
-    pub(crate) fn new(budget: FederationBudget) -> Self {
+    pub fn new(budget: FederationBudget) -> Self {
         Self {
             budget,
             requests: 0,
@@ -82,16 +84,16 @@ impl BudgetMeter {
         }
     }
 
-    pub(crate) fn budget(&self) -> FederationBudget {
+    pub fn budget(&self) -> FederationBudget {
         self.budget
     }
 
-    pub(crate) fn narrow(&mut self, requested: FederationBudget) {
+    pub fn narrow(&mut self, requested: FederationBudget) {
         self.budget = self.budget.narrowed(requested);
     }
 
     /// Account one round trip before it is sent.
-    pub(crate) fn charge_request(&mut self) -> Result<(), String> {
+    pub fn charge_request(&mut self) -> Result<(), String> {
         if self.requests >= self.budget.max_requests {
             return Err(refusal("requests", self.budget.max_requests));
         }
@@ -101,7 +103,7 @@ impl BudgetMeter {
     }
 
     /// The wall budget, checked when a request is charged.
-    pub(crate) fn check_wall(&self) -> Result<(), String> {
+    pub fn check_wall(&self) -> Result<(), String> {
         if self.started.elapsed().as_millis() > u128::from(self.budget.max_wall_ms) {
             return Err(refusal("wall_ms", self.budget.max_wall_ms));
         }
@@ -110,25 +112,25 @@ impl BudgetMeter {
 
     /// The instant the wall budget runs out: no wait for a source may outlast it. A budget
     /// too large to represent as an instant is a year away.
-    pub(crate) fn deadline(&self) -> Instant {
+    pub fn deadline(&self) -> Instant {
         self.started
             .checked_add(Duration::from_millis(self.budget.max_wall_ms))
             .unwrap_or_else(|| self.started + Duration::from_secs(365 * 24 * 60 * 60))
     }
 
     /// The refusal of a request that could not start before [`Self::deadline`].
-    pub(crate) fn wall_refusal(&self) -> String {
+    pub fn wall_refusal(&self) -> String {
         refusal("wall_ms", self.budget.max_wall_ms)
     }
 
     /// The bytes a raw-access source may still scan for this query
     /// (MEDULLA-FEDERATED-QUERY-R729).
-    pub(crate) fn remaining_scan_bytes(&self) -> u64 {
+    pub fn remaining_scan_bytes(&self) -> u64 {
         self.budget.max_scan_bytes.saturating_sub(self.scan_bytes)
     }
 
     /// Account the bytes a raw-access source reports it scanned.
-    pub(crate) fn charge_scan_bytes(&mut self, bytes: u64) -> Result<(), String> {
+    pub fn charge_scan_bytes(&mut self, bytes: u64) -> Result<(), String> {
         self.scan_bytes = self.scan_bytes.saturating_add(bytes);
         if self.scan_bytes > self.budget.max_scan_bytes {
             return Err(refusal("scan_bytes", self.budget.max_scan_bytes));
@@ -137,7 +139,7 @@ impl BudgetMeter {
     }
 
     /// Account rows received.
-    pub(crate) fn charge_rows(&mut self, rows: usize) -> Result<(), String> {
+    pub fn charge_rows(&mut self, rows: usize) -> Result<(), String> {
         self.rows = self.rows.saturating_add(rows);
         if self.rows > self.budget.max_rows {
             return Err(refusal("rows", self.budget.max_rows));

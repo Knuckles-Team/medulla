@@ -12,15 +12,15 @@ use medulla_query_types::wire::Op;
 use medulla_types_contract::contract::ServerErrorCode;
 use sha2::{Digest, Sha256};
 
-use super::budget::{EMBEDDING_SPACE_MISMATCH, REMOTE_SCORE_MISSING, RESULT_INCOMPLETE};
+use medulla_federation_federation::federation_opt::budget::{EMBEDDING_SPACE_MISMATCH, REMOTE_SCORE_MISSING, RESULT_INCOMPLETE};
 
 /// The score channel the remote relevance score lands in.
 pub const REMOTE_CHANNEL: &str = "remote";
 
 use medulla_federation_federation::federation_opt::capability::{PageRequest, RemoteRequest, SearchPush};
 use super::remote::Identity;
-use super::session::FederationSession;
-use super::trace::{FetchStrategy, FragmentTrace, SearchReceipt};
+use medulla_federation_federation::federation_opt::session::FederationSession;
+use medulla_federation_federation::federation_opt::trace::{FetchStrategy, FragmentTrace, SearchReceipt};
 use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
 use medulla_query_types::search_source::{ScoreKind, SearchIndexCapability};
 

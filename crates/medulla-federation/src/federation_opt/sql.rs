@@ -14,10 +14,10 @@ use std::sync::{Arc, Mutex};
 
 use medulla_query_types::wire::ForeignSourceSpec;
 
-use super::budget::SOURCE_WRITE_FORBIDDEN;
+use medulla_federation_federation::federation_opt::budget::SOURCE_WRITE_FORBIDDEN;
 use medulla_federation_federation::federation_opt::capability::{KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities};
 use super::remote::{Identity, RemoteFetch};
-use super::snapshot::{SnapshotBound, SnapshotConn};
+use medulla_federation_federation::federation_opt::snapshot::{SnapshotBound, SnapshotConn};
 use medulla_catalog_source_types::metadata_acceleration::SnapshotSemantics;
 use medulla_exec::rowset::RowSet;
 use medulla_exec::sql_text::{quote_identifier, render_literal, validate_identifier, SqlDialect};

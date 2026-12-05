@@ -20,46 +20,60 @@
 //! `MEDULLA_FEDERATION_OPT=0` restores the naive full-fetch path (the equivalence
 //! oracle).
 
-mod accel;
+// MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): accel is pub because the
+// origin's run::dispatch calls accel::copy_route / accel::LiveReason across crates.
+pub mod accel;
+// MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): budget, cache, session,
+// snapshot, stats and trace moved down from medulla-federation — the moved partition
+// (federation, columns, oq2) and their inline tests reference these items, and the
+// origin crate depends on this one, so the edge can only run downward.
+#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
+pub mod budget;
+#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
+pub mod cache;
 pub mod capability;
 mod columns;
 pub(crate) mod oq2;
-pub fn enabled() -> bool {
-    !matches!(
-        std::env::var("MEDULLA_FEDERATION_OPT").ok().as_deref(),
-        Some("0")
-    )
-}
-pub fn explain_source(op: &medulla_query_types::wire::Op) -> Option<String> {
-    let identity = match op {
-        medulla_query_types::wire::Op::Foreign { name } => {
-            remote::Identity::of_spec(&ForeignSourceSpec::Named { name: name.clone() }, None)
-        }
-        medulla_query_types::wire::Op::ForeignScan { source, .. } => {
-            remote::Identity::of_spec(source, None)
-        }
-        _ => return None,
-    };
-    Some(trace::redacted_label(&identity.label))
-}
-pub fn foreign_source_rows(
-    spec: &ForeignSourceSpec,
-    registry: Option<&ForeignSourceRegistry>,
-) -> Result<RowSet, String> {
-    match spec {
-        ForeignSourceSpec::Named { name } => {
-            let registry = registry.ok_or_else(|| {
-                format!(
-                    "federation: Op::ForeignScan names foreign source '{name}' but no \
-                     ForeignSourceRegistry is attached to the PlanCtx \
-                     (CONCEPT:MEDULLA-KG.query.symmetric-foreign-scan)"
-                )
-            })?;
-            registry.resolve(name)
-        }
-        other => crate::federation::source_for(other).fetch(),
-    }
-}
+#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
+pub mod session;
+#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
+pub mod snapshot;
+#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
+pub mod stats;
+#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
+pub mod trace;
+
+pub use accel::CopyKnobs;
+pub use budget::{
+    BUDGET_EXCEEDED, EMBEDDING_SPACE_MISMATCH, REMOTE_SCORE_MISSING, REPLICA_LAG_EXCEEDED,
+    REQUIRES_KEYS, RESULT_INCOMPLETE, SNAPSHOT_UNAVAILABLE, SOURCE_QUOTA_EXCEEDED,
+    SOURCE_UNAVAILABLE, SOURCE_WRITE_FORBIDDEN,
+};
+pub use cache::FragmentCacheScope;
+pub use capability::{
+    connection_protocol_row, in_matrix, require_in_matrix, ConnectionProtocol,
+    ForeignSourceCapability, FullFetch, KeyLookup, LimitPushdown, PageRequest, Paging,
+    ProtocolPushdownRow, ProtocolTransfer, PushdownKind, RemoteRequest, SearchPush,
+    SourceCapabilities, SourceCostModel, SourceRate, CONNECTION_PROTOCOL_MATRIX,
+    PUSHDOWN_NOT_IN_MATRIX,
+};
+#[cfg(feature = "federation-sql")]
+pub(crate) use columns::render_sql_columns;
+pub use columns::{
+    sql_filter_support, ColumnPlan, ColumnPredicate, Comparison, ForeignRow, ForeignRows,
+    PushdownSupport,
+};
+pub use oq2::{kind, target_capabilities, Oq2ReadMode, Oq2TargetCapabilities};
+pub use session::FederationSession;
+pub use snapshot::{Consistency, SnapshotBound, SnapshotConn, SnapshotHandle};
+
+use medulla_exec::rowset::RowSet;
+
+/// Fuse a foreign RowSet with the local candidate set the SAME way for EVERY foreign kind:
+/// `join=false` ⇒ the foreign rows REPLACE the input (a pure source); `join=true` ⇒
+/// intersect keyed on id, preserving the input's order (a foreign∩local JOIN). An empty
+/// input under `join=true` keeps the source behaviour (MEDULLA-405: an empty intermediate
+/// re-seeds).
 pub(crate) fn fuse_foreign(input: RowSet, foreign: RowSet, join: bool) -> RowSet {
     if join && !input.is_empty() {
         let keep = foreign.id_set();
@@ -68,19 +82,3 @@ pub(crate) fn fuse_foreign(input: RowSet, foreign: RowSet, join: bool) -> RowSet
         foreign
     }
 }
-
-/// Is the federation optimizer active? True unless `MEDULLA_FEDERATION_OPT=0`.
-
-/// The plan-only source identity for EXPLAIN. This uses the same fingerprint as
-/// execution while omitting registered names, URLs, DSNs and credentials.
-
-/// Resolve a foreign [`ForeignSourceSpec`] to ALL of its rows through the single leaf-source
-/// seam (CONCEPT:MEDULLA-KG.query.symmetric-foreign-scan) — the naive full fetch. A `Named` spec
-/// resolves through the `registry` on the `PlanCtx` (a clean typed error if none is
-/// attached); every self-describing spec resolves via [`crate::federation::source_for`].
-
-/// Fuse a foreign RowSet with the local candidate set the SAME way for EVERY foreign kind:
-/// `join=false` ⇒ the foreign rows REPLACE the input (a pure source); `join=true` ⇒
-/// intersect keyed on id, preserving the input's order (a foreign∩local JOIN). An empty
-/// input under `join=true` keeps the source behaviour (MEDULLA-405: an empty intermediate
-/// re-seeds).
