@@ -1783,7 +1783,8 @@ mod tests {
         // The second plan was made on the old snapshot: it refuses and the graph is untouched.
         match try_sparql_forward_commit(&second, &plan_b, saga_b).await {
             SparqlForwardOutcome::Settled(response) => {
-                let error = response.error.expect("the second commit must refuse");
+                // The wire carries the code in `error` and the versions in `error_detail`.
+                let error = response.refusal_text().expect("the second commit must refuse");
                 assert!(error.starts_with("SPARQL_UPDATE_BASE_STALE"), "{error}");
                 assert!(error.contains(GRAPH), "{error}");
             }

@@ -46,6 +46,8 @@ async fn dispatch_as(h: &Harness, tenant: &str, method: Method) -> Response {
                     "kg:write",
                     "agent:decision-write",
                     "agent:decision-read",
+                    // The activation moves a champion pointer (R130).
+                    "admin:decision-head",
                 ],
             ),
         ),
@@ -138,7 +140,8 @@ async fn activation_requires_a_matching_receipt() {
         )
         .await,
     );
-    assert!(missing.unwrap_err().starts_with("POLICY_REVIEW_MISSING"));
+    let missing = missing.unwrap_err();
+    assert!(missing.starts_with("POLICY_REVIEW_MISSING"), "{missing}");
 
     // The review is recorded once against the indexed candidates.
     let recorded: LearningRecorded = decode(

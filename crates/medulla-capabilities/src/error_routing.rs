@@ -521,7 +521,12 @@ const EXACT_METHOD_ERRORS: &[(&str, &[&str])] = &[
     // MEDULLA-DECISION-ENGINE-R702.3: an absent or unreadable graph, and a malformed correction.
     (
         "CorrectionRecord",
-        &["CANDIDATE_PLAN_REFUSED", "PARAMETER_INVALID"],
+        &[
+            "CANDIDATE_PLAN_REFUSED",
+            // A correction another tenant owns reads as absent.
+            "CORRECTION_NOT_FOUND",
+            "PARAMETER_INVALID",
+        ],
     ),
     // MEDULLA-DECISION-ENGINE-R701.3: an absent or unreadable graph, and a topic with no gap.
     (
@@ -2927,6 +2932,24 @@ fn add_owner_errors(d: &MethodDescriptor, codes: &mut BTreeSet<&'static str>) {
             HarnessVocabularyErrorCode::ALL,
             HarnessVocabularyErrorCode::as_str,
         ));
+    }
+    // MEDULLA-DECISION-ENGINE-R702.4: the correction table's own refusals.
+    if d.id.as_str() == "CorrectionRecord" {
+        codes.extend(
+            medulla_decision_policy_types::correction::REFUSALS
+                .iter()
+                .map(|code| code.as_str()),
+        );
+    }
+    // MEDULLA-DECISION-ENGINE-R811.4: the policy-evolution gate refuses with its typed
+    // `POLICY_*` family, registered in the shared decision table.
+    if d.id.as_str() == "PolicyEvolution" {
+        codes.extend(
+            medulla_decision_statistical_types::decision::codes::FOLDED
+                .iter()
+                .map(|code| code.as_str())
+                .filter(|code| code.starts_with("POLICY_")),
+        );
     }
     if d.domain == "security" {
         codes.insert("POLICY_NATIVE_AUTHORITY_REQUIRED");

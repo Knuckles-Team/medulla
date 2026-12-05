@@ -462,6 +462,16 @@ pub fn module_tables() -> Vec<(&'static str, Vec<RefusalCode>)> {
             medulla_work_types::search_task::REFUSALS.to_vec(),
         ),
         ("topology", medulla_query_types::topology::REFUSALS.to_vec()),
+        // The decision-read refusals of the `DecisionLog` read ops: an id the caller cannot
+        // read answers as absent, and a why-not option outside the record's candidates is
+        // refused (MEDULLA-DECISION-ENGINE-R870.1).
+        (
+            "decision_reads",
+            vec![
+                RefusalCode::new("DECISION_NOT_FOUND"),
+                RefusalCode::new("OPTION_NOT_VISIBLE"),
+            ],
+        ),
         // The standalone topology question's read refusal (R111.1).
         (
             "topology_question",

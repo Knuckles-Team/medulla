@@ -467,7 +467,14 @@ async fn tool_set_reuses_exact_subset() {
         param("context_budget_tokens", TypedValue::Int(cfg.budget)),
     ])
     .unwrap();
-    let expected = option_ids(&decided(&h, subset).await);
+    // The `tool_subset` question appends the always-on capabilities after the covering
+    // subset (MEDULLA-DECISION-ENGINE-R715.1); the harness part reuses the covering solve
+    // alone (R128.9), so the comparison is over the subset the solve chose.
+    let mut expected = option_ids(&decided(&h, subset).await);
+    expected.retain(|id| {
+        !medulla_decision_statistical_types::decision::promotion_tier::ALWAYS_ON_CAPABILITIES
+            .contains(&id.as_str())
+    });
     assert_eq!(value.as_slice(), expected.as_slice());
     assert_eq!(expected, vec!["tool-a".to_string(), "tool-b".to_string()]);
     assert!(option_ids(&record).contains(&"tool_subset:[tool-a,tool-b]".to_string()));
