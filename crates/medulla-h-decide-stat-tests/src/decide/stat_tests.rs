@@ -17,7 +17,7 @@ pub use medulla_decision_policy_types::decision::statistical::dataset::OutcomeFi
 pub use medulla_decision_program_types::decision::statistical::body::encode_body;
 pub use medulla_decision_types::decision::statistical::FeatureMatrixRef;
 pub use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
-pub use medulla_decision_types::{
+pub use medulla_decision_types_decision_fixtures::{
     decision::statistical::log::DecisionLogCommitted, decision::statistical::log::DecisionLogEntry,
     decision::statistical::log::DecisionLogOp,
     decision::statistical::log::DecisionOutcomeEvaluation, decision::statistical::log::EntryInputs,

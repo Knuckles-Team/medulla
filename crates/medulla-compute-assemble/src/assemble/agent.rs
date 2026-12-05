@@ -15,7 +15,7 @@
 use medulla_agent_types::{
     agent_component::AgentComponentKind, agent_component::ComponentDependency,
 };
-use medulla_agent_types::{
+use medulla_agent_types_agent_graph::{
     agent_graph::AgentGraphDraft, agent_graph::AgentGraphEdge, agent_graph::AgentGraphNode,
     agent_graph::AgentGraphNodeKind, agent_graph::AgentGraphShape,
 };

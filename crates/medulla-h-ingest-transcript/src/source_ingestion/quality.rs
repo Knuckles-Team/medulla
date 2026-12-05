@@ -394,7 +394,8 @@ pub(super) fn admit_outside_scores(
             slot.insert(stored);
         }
     }
-    let after = medulla_server_api_knob_config::knob_config::knobs().quality_incident_after_failures as u32;
+    let after =
+        medulla_server_api_knob_config::knob_config::knobs().quality_incident_after_failures as u32;
     let mut outcome = score_methods(tenant, agent, &mut rules, scores, after, now_ms)?;
     let (incidents, incident_ids) = incident_methods(core, tenant, agent, outcome.readings)?;
     outcome.methods.extend(incidents);

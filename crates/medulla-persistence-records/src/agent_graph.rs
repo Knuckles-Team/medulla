@@ -27,7 +27,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
-use medulla_agent_types::{
+use medulla_agent_types_agent_graph::{
     agent_graph::AgentGraphCommittedResult, agent_graph::AgentGraphEntry,
     agent_graph::AgentGraphMutationKind, agent_graph::AgentGraphOutboxEvent,
     agent_graph::AgentGraphPublishRequest, agent_graph::AgentGraphRetireRequest,

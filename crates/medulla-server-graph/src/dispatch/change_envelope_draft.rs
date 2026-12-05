@@ -12,7 +12,9 @@
 
 use crate::dispatch::shared::timed_read;
 use crate::dispatch::*;
-use medulla_protocol_types::{change_envelope::ChangeEnvelope, change_envelope::ChangeEnvelopeDraft};
+use medulla_protocol_types::{
+    change_envelope::ChangeEnvelope, change_envelope::ChangeEnvelopeDraft,
+};
 
 /// The verified facts every draft of one request is compiled under.
 struct DraftAuthority<'a> {
@@ -183,10 +185,11 @@ pub mod tests {
     use super::*;
     use medulla_mutation_types::mutation_scope::DurabilityDomain;
     use medulla_mutation_types::mutation_scope::MutationSurface;
+    use medulla_protocol_types::change_envelope::ChangeMutationDraft;
     use medulla_protocol_types::mutation_batch::MutationOperation;
-    use medulla_protocol_types::{change_envelope::ChangeMutationDraft, change_envelope::ContentVersionPosition};
-use medulla_protocol_types_result_contract::change_envelope::ContentVersion;
-use medulla_protocol_types_result_contract::change_envelope::PrivacyAttestation;
+    use medulla_protocol_types_result_contract::change_envelope::ContentVersion;
+    use medulla_protocol_types_result_contract::change_envelope::ContentVersionPosition;
+    use medulla_protocol_types_result_contract::change_envelope::PrivacyAttestation;
 
     #[cfg(test)]
     fn draft() -> ChangeEnvelopeDraft {

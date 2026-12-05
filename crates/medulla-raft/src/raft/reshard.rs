@@ -477,11 +477,12 @@ impl TenantManager {
             s.registry.get(graph_name).map(|e| e.core.clone())
         };
         let core = core.ok_or_else(|| format!("graph '{graph_name}' not found"))?;
-        let freed =
-            medulla_persistence_object_store_backend::cold_offload::offload_graph_core(&core, &self.backend, graph_name)
-                .ok_or_else(|| {
-                    format!("graph '{graph_name}' is not fully present in durable authority")
-                })?;
+        let freed = medulla_persistence_object_store_backend::cold_offload::offload_graph_core(
+            &core,
+            &self.backend,
+            graph_name,
+        )
+        .ok_or_else(|| format!("graph '{graph_name}' is not fully present in durable authority"))?;
         tracing::info!(freed, "graph hibernated after durable-presence gate");
         Ok(freed)
     }

@@ -26,7 +26,7 @@ use medulla_decision_stats::{
 };
 use medulla_decision_stats_records::decision::admission::Regime;
 use medulla_decision_stats_records::decision::refusal::RefusalResult;
-use medulla_decision_types::{
+use medulla_decision_types_decision_fixtures::{
     decision::replay::EvaluationRun, decision::replay::OptionContribution,
     decision::replay::ReplayEnvironment, decision::replay::ReplayEvent,
     decision::replay::ReplayFoldView, decision::replay::ReplayReceipt,

@@ -3,7 +3,7 @@
 //! template is explained with its own optimum.
 
 use medulla_agent_types_agent_graph::delegation::AgentGraphEntryRef;
-use medulla_agent_types::{
+use medulla_agent_types_agent_graph::{
     agent_graph::AgentGraphEdge, agent_graph::AgentGraphNode, agent_graph::AgentGraphNodeKind,
     agent_graph::AgentGraphShape,
 };

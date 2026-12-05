@@ -4,10 +4,18 @@
 // medulla-protocol-types-result-contract; this domain stays welded to the
 // registry (GetChangeEnvelope carries the envelope record) and reaches the
 // moved types through the dependency edge.
+use crate::change_envelope::ChangeEnvelopeRecord;
+use medulla_decision_types::decision::statistical::DecisionBatch;
+use medulla_index_types::{managed_index::EdgeIndexStatusView, managed_index::EdgeSearchView};
+#[cfg(feature = "knowledge-batch")]
+use medulla_ingestion_types::knowledge_stream::KnowledgeStreamBatch;
+use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, ContentVersion};
 use medulla_protocol_types_result_contract::method_results;
 use medulla_protocol_types_result_contract::result_contract::Dynamic;
-use crate::change_envelope::ChangeEnvelopeRecord;
-use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, ContentVersion};
+#[cfg(feature = "query")]
+use medulla_protocol_types_result_contract::{
+    support_01::ExplainPlanResult, support_02::ExplainPolicyResult,
+};
 #[cfg(feature = "epistemic")]
 use medulla_protocol_types_result_contract::{
     support_02::{EpistemicStatusResult, ExplainBeliefResponse, WhatChangedResult},
@@ -18,14 +26,6 @@ use medulla_protocol_types_result_contract::{
     },
     support_04::RankByProvenanceResult,
 };
-#[cfg(feature = "query")]
-use medulla_protocol_types_result_contract::{
-    support_01::ExplainPlanResult, support_02::ExplainPolicyResult,
-};
-use medulla_decision_types::decision::statistical::DecisionBatch;
-use medulla_index_types::{managed_index::EdgeIndexStatusView, managed_index::EdgeSearchView};
-#[cfg(feature = "knowledge-batch")]
-use medulla_ingestion_types::knowledge_stream::KnowledgeStreamBatch;
 use medulla_result_types::epistemic_operations::EvidenceBundle;
 use medulla_types::types::ContextView;
 

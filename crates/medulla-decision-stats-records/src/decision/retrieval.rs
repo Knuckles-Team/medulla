@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use medulla_decision_statistical_types::decision::TraceFidelityLevel;
 use medulla_decision_types_decision_fixtures::decision::statistical::log::StoredEvaluation;
-use medulla_decision_types::{
+use medulla_decision_types_decision_fixtures::{
     decision::statistical::retrieval::ClassUsage, decision::statistical::retrieval::HardNegative,
     decision::statistical::retrieval::ProvenPath,
     decision::statistical::retrieval::RetrievalOutcome,

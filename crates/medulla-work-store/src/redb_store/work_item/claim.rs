@@ -91,7 +91,7 @@ pub fn claim_reclaim_expired_lease(
     let facts = super::machine::row_facts(props, now_s, false);
     let next = super::machine::fire(
         props,
-        medulla_work_types::work_item_machine::WorkItemEvent::LeaseExpire,
+        medulla_work_types_orchestration::work_item_machine::WorkItemEvent::LeaseExpire,
         &facts,
     )?;
     if next.is_terminal() {
@@ -112,7 +112,7 @@ pub fn claim_candidate_is_excluded(
     now_s: f64,
 ) -> bool {
     super::machine::stored_status(props).ok()
-        != Some(medulla_work_types::work_item_machine::WorkItemStatus::Ready)
+        != Some(medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Ready)
         || request
             .queue_ref
             .as_deref()
@@ -130,9 +130,9 @@ pub fn claim_candidate_is_excluded(
                 property_string(props, "fairness_group") != fairness_group
             })
         || property_f64(props, "next_retry_at") > now_s
-        || medulla_work_types::work_item_machine::WorkItemStatus::Ready
+        || medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Ready
             .apply(
-                medulla_work_types::work_item_machine::WorkItemEvent::Claim,
+                medulla_work_types_orchestration::work_item_machine::WorkItemEvent::Claim,
                 &super::machine::row_facts(props, now_s, false),
             )
             .is_err()
@@ -302,7 +302,7 @@ pub fn claim_grant_lease(
     let facts = super::machine::row_facts(props, now_s, false);
     super::machine::fire(
         props,
-        medulla_work_types::work_item_machine::WorkItemEvent::Claim,
+        medulla_work_types_orchestration::work_item_machine::WorkItemEvent::Claim,
         &facts,
     )?;
     // A claim of a `Started` item continues the same attempt.

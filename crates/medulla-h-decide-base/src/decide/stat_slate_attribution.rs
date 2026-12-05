@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use medulla_decision_stats::decision::quant::q32;
 use medulla_decision_stats::{decision::aggregate::label_use, decision::aggregate::LabelUse};
 use medulla_decision_types_decision_fixtures::decision::jobs::RecordWindow;
-use medulla_decision_types::{
+use medulla_decision_types_decision_fixtures::{
     decision::statistical::log::ComponentContribution,
     decision::statistical::log::SlateAttribution,
     decision::statistical::log::SlateAttributionMethod,

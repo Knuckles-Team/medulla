@@ -189,6 +189,7 @@ impl RecordedOperation {
 /// hand-maintained per-function list anywhere: adding a table here adds it to
 /// all of them at once, which is exactly what format v2's two replay tables
 /// were missing when they were added to the census alone.
+#[macro_export]
 macro_rules! visit_ledger_tables {
     ($visit:ident) => {{
         $visit!($crate::tables::STORE_ROOT);
@@ -214,6 +215,7 @@ macro_rules! visit_ledger_tables {
 
 /// The same list minus the three physical-identity tables, which a backup
 /// re-anchors to the destination incarnation instead of copying byte for byte.
+#[macro_export]
 macro_rules! visit_ledger_content_tables {
     ($visit:ident) => {{
         $visit!($crate::tables::BATCHES);
@@ -238,6 +240,7 @@ macro_rules! visit_ledger_content_tables {
 /// `ledger_scope_key`. Only `mutation_store_root` and
 /// `mutation_owner_manifest` are outside it, because they are the file's
 /// identity rather than one scope's rows.
+#[macro_export]
 macro_rules! visit_scoped_ledger_tables {
     ($visit:ident) => {{
         $visit!($crate::tables::SCOPE_BINDINGS);
@@ -259,7 +262,6 @@ macro_rules! visit_scoped_ledger_tables {
     }};
 }
 
-pub use {visit_ledger_content_tables, visit_ledger_tables, visit_scoped_ledger_tables};
 
 /// Exact declared names of the ledger tables, in manifest order.
 pub fn ledger_table_names() -> Vec<&'static str> {

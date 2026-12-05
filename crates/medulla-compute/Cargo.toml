@@ -215,6 +215,7 @@ medulla-result-freshness = { path = "../medulla-result-freshness" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-work-types = { path = "../medulla-work-types" }
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 medulla-source-types = { path = "../medulla-source-types" }
 medulla-decision-outcome-types = { path = "../medulla-decision-outcome-types" }
 

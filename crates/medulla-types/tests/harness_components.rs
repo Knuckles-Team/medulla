@@ -3,7 +3,7 @@
 //! version becomes current only by a champion pointer move, R801.7), the typed
 //! refusals and the champion-chain evidence.
 
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     orchestration::register_version, orchestration::version_history,
     orchestration::HarnessComponentKind, orchestration::HarnessComponentRefusal,
     orchestration::HarnessComponentVersion,

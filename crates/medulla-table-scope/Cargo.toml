@@ -18,3 +18,4 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [dev-dependencies]
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+serde_json = "1.0"

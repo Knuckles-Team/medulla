@@ -504,14 +504,14 @@ fn validate_submission_properties(
     }
     // MEDULLA-ORCH-VOCAB-R812.6: the stored status is read as the WorkItem state; an
     // unknown text names no state and is refused like any lease-holding one.
-    let status = medulla_work_types::work_item_machine::WorkItemStatus::from_stored(
+    let status = medulla_work_types_orchestration::work_item_machine::WorkItemStatus::from_stored(
         property_string(props, "status"),
     );
     if !matches!(
         status,
         Some(
-            medulla_work_types::work_item_machine::WorkItemStatus::Submitted
-                | medulla_work_types::work_item_machine::WorkItemStatus::Ready
+            medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Submitted
+                | medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Ready
         )
     ) {
         return Err("native WorkItem authority required for active lease fields".to_string());

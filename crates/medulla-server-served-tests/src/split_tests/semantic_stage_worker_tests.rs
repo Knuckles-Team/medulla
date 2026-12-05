@@ -9,13 +9,13 @@ use medulla_exec::exec::HashEmbedder;
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::state::TextEmbedderOverride;
 use medulla_server_ops::api::query_txn::query_support::{HASH_ENCODER_ID, TEXT_ENCODER_REVISION};
-use medulla_types::bookmark_query::{
+use medulla_types_contract::bookmark_query::{
     BookmarkQueryLimitPolicy, BookmarkSearchResult, BookmarkSemanticSearchRequest,
 };
-use medulla_types::introspect::{IntrospectPage, IntrospectSection};
+use medulla_types_contract::introspect::{IntrospectPage, IntrospectSection};
 use serde_json::json;
 
-use medulla_served_test_harness::connector_pack_harness::{Served, TENANT, next_id, ok};
+use medulla_served_test_harness::connector_pack_harness::{next_id, ok, Served, TENANT};
 
 const CONNECTOR: &str = "bookmark-source";
 const STREAM: &str = "bookmarks";

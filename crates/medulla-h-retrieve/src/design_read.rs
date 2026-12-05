@@ -19,7 +19,7 @@ use medulla_types::design_read::{
 pub type Props = BTreeMap<String, String>;
 
 /// The refusal text `<CODE>: <reason>`.
-pub fn refusal(code: medulla_types::refusal_code::RefusalCode, reason: &str) -> String {
+pub fn refusal(code: medulla_types_contract::refusal_code::RefusalCode, reason: &str) -> String {
     format!("{}: {reason}", code.as_str())
 }
 

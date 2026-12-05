@@ -3,8 +3,6 @@
 // MEDULLA-CONTRACT-R076.3 row 8: the result-contract machinery moved to
 // medulla-protocol-types-result-contract; this domain stays welded to the
 // storage wire (its inline tests round-trip `Method::SqlSourceBatch`).
-use medulla_protocol_types_result_contract::method_results;
-use medulla_protocol_types_result_contract::result_contract::Dynamic;
 #[cfg(feature = "query")]
 use crate::storage_wire::SqlSourceBatchResult;
 use crate::storage_wire::{
@@ -20,8 +18,6 @@ use medulla_agent_types::agent_component::BlueprintProposalResult;
 use medulla_agent_types::agent_component::PromptReceiptVerdict;
 use medulla_agent_types::agent_component::PromptRenderResult;
 use medulla_agent_types::agent_component::SourceEffectRecordResult;
-use medulla_agent_types_agent_graph::agent_graph::AgentGraphCommittedResult;
-use medulla_agent_types_agent_graph::agent_graph::AgentGraphEntry;
 use medulla_agent_types::agent_guardrail::GuardrailEntailmentResult;
 use medulla_agent_types::agent_library::AgentLibraryEntry;
 use medulla_agent_types::agent_library::AgentLibraryEntryDraft;
@@ -29,7 +25,11 @@ use medulla_agent_types::agent_library::AgentLibraryPage;
 use medulla_agent_types::agent_library::AgentLibraryWriteResult;
 use medulla_agent_types::agent_template::AgentTemplateCommittedResult;
 use medulla_agent_types::agent_template::AgentTemplateEntry;
-use medulla_agent_types_agent_graph::concept_lineage::{ConceptEdgeRecord, ConceptReadResult, ConceptRecord};
+use medulla_agent_types_agent_graph::agent_graph::AgentGraphCommittedResult;
+use medulla_agent_types_agent_graph::agent_graph::AgentGraphEntry;
+use medulla_agent_types_agent_graph::concept_lineage::{
+    ConceptEdgeRecord, ConceptReadResult, ConceptRecord,
+};
 use medulla_catalog_source_types::skill_admission::SkillAdmission;
 use medulla_catalog_types::connector_pack::conformance_evidence::ConformanceEvidence;
 use medulla_catalog_types::connector_pack::ConnectorPackStatus as ConnectorPackStatusBody;
@@ -45,6 +45,8 @@ use medulla_mutation_types::{
     write_back::ReconciliationReceipt, write_back::SourceChangeSet, write_back::WriteBackReceipt,
     write_back::WriteBackReceiptPage,
 };
+use medulla_protocol_types_result_contract::method_results;
+use medulla_protocol_types_result_contract::result_contract::Dynamic;
 use medulla_query_types::series_expr::DerivedSeriesReceipt;
 use {
     medulla_decision_types::decision::request::AssemblyResult,

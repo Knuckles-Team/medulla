@@ -387,7 +387,7 @@ fn pending_fixture(shard: &Shard) -> IssueControlLeaseRequest {
 }
 
 fn pending_nodes_fixture(shard: &Shard) -> IssueControlLeaseRequest {
-    use medulla_work_types::{
+    use medulla_work_types_orchestration::{
         control_lease::PendingCallFence, control_lease::PendingCallRegistration,
         control_lease::PENDING_CALL_KIND,
     };
@@ -448,8 +448,8 @@ fn pending_consume(issue: &IssueControlLeaseRequest) -> TransitionControlLeaseRe
         .work_item
         .clone();
     work_item.expected_revision = 2;
-    request.pending_call_consumption =
-        Some(medulla_work_types_orchestration::control_lease::PendingCallConsumption {
+    request.pending_call_consumption = Some(
+        medulla_work_types_orchestration::control_lease::PendingCallConsumption {
             plan: issue
                 .pending_call_registration
                 .as_ref()
@@ -458,7 +458,8 @@ fn pending_consume(issue: &IssueControlLeaseRequest) -> TransitionControlLeaseRe
                 .clone(),
             work_item,
             expected_grant: issue.grant.clone(),
-        });
+        },
+    );
     request
 }
 

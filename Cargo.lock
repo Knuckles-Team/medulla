@@ -4884,6 +4884,7 @@ version = "0.1.0"
 dependencies = [
  "hex",
  "medulla-mutation-types",
+ "medulla-query-types",
  "medulla-types",
  "medulla-types-contract",
  "medulla-workspace-hack",
@@ -4904,6 +4905,7 @@ dependencies = [
  "medulla-mutation-types",
  "medulla-query-types",
  "medulla-result-types",
+ "medulla-types",
  "medulla-types-contract",
  "medulla-work-types-orchestration",
  "medulla-workspace-hack",
@@ -5121,6 +5123,7 @@ dependencies = [
  "medulla-types",
  "medulla-types-contract",
  "medulla-work-types",
+ "medulla-work-types-orchestration",
  "medulla-workspace-hack",
  "rayon",
  "rmp-serde",
@@ -5268,6 +5271,8 @@ dependencies = [
  "medulla-types",
  "medulla-types-contract",
  "medulla-workspace-hack",
+ "rmp-serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -5319,6 +5324,7 @@ name = "medulla-decision-adapter"
 version = "0.1.0"
 dependencies = [
  "medulla-decision-types",
+ "medulla-decision-types-decision-fixtures",
  "medulla-types",
  "medulla-types-contract",
  "medulla-workspace-hack",
@@ -6207,6 +6213,7 @@ dependencies = [
  "medulla-decision-statistical-types",
  "medulla-decision-types",
  "medulla-decision-types-decision-fixtures",
+ "medulla-graph-neighborhood",
  "medulla-index-types",
  "medulla-ingestion-types",
  "medulla-modality",
@@ -8535,7 +8542,7 @@ dependencies = [
  "medulla-store",
  "medulla-transaction",
  "medulla-types",
- "medulla-work-types",
+ "medulla-work-types-orchestration",
  "medulla-workspace-hack",
  "redb",
  "rmp-serde",
@@ -8690,6 +8697,7 @@ dependencies = [
  "medulla-types-contract",
  "medulla-version",
  "medulla-work-types",
+ "medulla-work-types-orchestration",
  "medulla-workspace-hack",
  "nalgebra",
  "ndarray 0.17.2",
@@ -11453,6 +11461,7 @@ dependencies = [
  "medulla-types-contract",
  "medulla-work-types",
  "medulla-workspace-hack",
+ "rmp-serde",
  "schemars 1.2.3",
  "serde",
  "serde_json",
@@ -11475,6 +11484,7 @@ dependencies = [
  "rmp-serde",
  "schemars 1.2.3",
  "serde",
+ "serde_bytes",
  "serde_json",
  "serde_yaml_ng",
  "sha2 0.10.9",
@@ -11691,12 +11701,16 @@ dependencies = [
  "medulla-mutation-types",
  "medulla-protocol-types",
  "medulla-protocol-types-result-contract",
+ "medulla-types",
  "medulla-types-contract",
  "medulla-workspace-hack",
  "object_store 0.14.2",
  "redb",
+ "rmp-serde",
  "serde",
+ "serde_json",
  "sha2 0.10.9",
+ "tokio",
 ]
 
 [[package]]
@@ -11858,6 +11872,7 @@ dependencies = [
  "medulla-query-types",
  "medulla-workspace-hack",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -12467,6 +12482,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

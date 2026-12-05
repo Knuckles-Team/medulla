@@ -12,7 +12,8 @@ use crate::owner::{copy_declared_owner_tables, prove_declared_owner_rows, valida
 use crate::physical::binding::ScopeBinding;
 use medulla_storage_recovery::physical::incarnation::{StoreIdentityDigest, StoreIncarnation};
 use crate::physical::root::PhysicalStore;
-use medulla_storage_recovery::tables::{visit_ledger_content_tables, OWNER_MANIFEST, SCOPE_BINDINGS};
+use medulla_storage_recovery::tables::{OWNER_MANIFEST, SCOPE_BINDINGS};
+use medulla_storage_recovery::visit_ledger_content_tables;
 use crate::{OwnerLayout, PhysicalStoreIdentity};
 use medulla_storage_recovery::physical::read_only::open_read_only;
 use redb::{

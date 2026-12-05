@@ -39,7 +39,6 @@ use openraft::BasicNode;
 use openraft::Config;
 use tokio::sync::RwLock;
 
-use medulla_raft_membership::raft::membership_shrink::MembershipShrinkJournal;
 use super::network::{self, RaftFrame, RaftFrameReply};
 use super::placement::{self, PlacementCatalog, PlacementRoute};
 use super::store::MedullaStore;
@@ -48,6 +47,7 @@ use super::{
 };
 use medulla_kernel::lock_recovery::LockRecovery;
 use medulla_protocol_types::protocol::Method;
+use medulla_raft_membership::raft::membership_shrink::MembershipShrinkJournal;
 
 mod leader_balance;
 mod membership_follow;

@@ -5,16 +5,18 @@
 //! the redb authority holds native WorkItem rows, and the handler reaches it
 //! through `PersistenceBackend::as_redb`, failing closed on any other backend.
 
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     control_lease::ControlLeasePage, control_lease::ControlLeaseView,
     control_lease::ListControlLeasesRequest,
 };
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     work_item_read::WorkItemListRequest, work_item_read::WorkItemOutcomeView,
     work_item_read::WorkItemPage, work_item_read::WorkItemTransitionPage,
     work_item_read::WorkItemView,
 };
-use medulla_work_types::{work_market::GapListRequest, work_market::GapPage, work_market::GapView};
+use medulla_work_types_orchestration::{
+    work_market::GapListRequest, work_market::GapPage, work_market::GapView,
+};
 
 use super::RedbBackend;
 
@@ -215,7 +217,8 @@ impl RedbBackend {
         tenant: &str,
         run_id: &str,
         actor: &str,
-    ) -> Result<Option<medulla_work_types_orchestration::work_item_read::RunWorkItemView>, String> {
+    ) -> Result<Option<medulla_work_types_orchestration::work_item_read::RunWorkItemView>, String>
+    {
         self.owner_point_read(
             graph_fname,
             tenant,
@@ -329,7 +332,8 @@ impl RedbBackend {
         &self,
         graph_fname: &str,
         key: medulla_work_types_orchestration::work_item_read::EffectRecordKey,
-    ) -> Result<Option<medulla_work_types_orchestration::work_item_read::EffectReceipt>, String> {
+    ) -> Result<Option<medulla_work_types_orchestration::work_item_read::EffectReceipt>, String>
+    {
         let graph = graph_fname.to_owned();
         self.read_snapshot(graph_fname, move |shard, crypto| {
             medulla_work_store::redb_store::work_item::effect::read_effect_receipt(
@@ -344,7 +348,10 @@ impl RedbBackend {
         &self,
         graph_fname: &str,
         key: medulla_work_types_orchestration::work_item_read::EffectRecordKey,
-    ) -> Result<Option<medulla_work_types_orchestration::work_item_read::AdmittedRequestRecord>, String> {
+    ) -> Result<
+        Option<medulla_work_types_orchestration::work_item_read::AdmittedRequestRecord>,
+        String,
+    > {
         let graph = graph_fname.to_owned();
         self.read_snapshot(graph_fname, move |shard, crypto| {
             medulla_work_store::redb_store::work_item::effect::read_admitted_request(

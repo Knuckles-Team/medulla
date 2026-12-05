@@ -18,6 +18,8 @@ medulla-decision-types-decision-fixtures = { path = "../medulla-decision-types-d
 
 [dependencies]
 medulla-types-contract = { path = "../medulla-types-contract" }
+# Bounded neighborhood walk split from here: graph-core implements its NeighborhoodSource trait.
+medulla-graph-neighborhood = { path = "../medulla-graph-neighborhood" }
 # The memory knob family: the importance cap reinforcement honours (MEDULLA-DECISION-ENGINE-R651.8).
 medulla-decision-policy-types = { path = "../medulla-decision-policy-types" }
 medulla-decision-statistical-types = { path = "../medulla-decision-statistical-types" }

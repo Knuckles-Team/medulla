@@ -3,6 +3,15 @@ use super::*;
 // medulla-protocol-types-result-contract; the registry tests reach them
 // through the dependency edge.
 use medulla_protocol_types_result_contract::support_04::{ChannelType, GraphType, ResultPayload};
+// Globs mirror the origin's former `pub use support_0X::*` re-exports the
+// tests globbed through `super::*` on main (globs, not explicit imports: the
+// per-type feature gates stay with the types themselves).
+use medulla_protocol_types_result_contract::support_01::*;
+#[cfg(feature = "query")]
+use medulla_protocol_types_result_contract::support_02::*;
+#[cfg(feature = "epistemic")]
+use medulla_protocol_types_result_contract::support_03::*;
+use medulla_protocol_types_result_contract::support_04::*;
 
 fn node_binding_fixture_claims() -> medulla_identity_core_types::acl::RequestContextClaims {
     medulla_identity_core_types::acl::RequestContextClaims {

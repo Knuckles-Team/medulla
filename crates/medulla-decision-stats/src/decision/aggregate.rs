@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
 use medulla_decision_statistical_types::decision::TraceFidelityLevel;
-use medulla_decision_types::{
+use medulla_decision_types_decision_fixtures::{
     decision::statistical::log::FidelityCounts, decision::statistical::log::OptionAggregate,
     decision::statistical::log::StoredEvaluation,
 };

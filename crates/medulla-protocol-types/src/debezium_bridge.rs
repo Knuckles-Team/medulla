@@ -22,18 +22,17 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::change_envelope::{
-    ChangeEnvelopeDraft, ChangeMutationDraft, ContentVersionPosition, CHANGE_ENVELOPE_VERSION,
-};
+use crate::change_envelope::{ChangeEnvelopeDraft, ChangeMutationDraft, CHANGE_ENVELOPE_VERSION};
 // MEDULLA-CONTRACT-R076.3 row 8: the leaf items moved down with the result
 // contract; the bridge stays and reaches them through the dependency edge.
-use medulla_protocol_types_result_contract::change_envelope::{
-    ChangeCursor, ContentVersion, CursorPosition, MaterialOperation, PolicyRecord, PrivacyAttestation,
-};
 use crate::mutation_batch::MutationOperation;
 use crate::protocol::Method;
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::MutationSurface;
+use medulla_protocol_types_result_contract::change_envelope::{
+    ChangeCursor, ContentVersion, ContentVersionPosition, CursorPosition, MaterialOperation,
+    PolicyRecord, PrivacyAttestation,
+};
 
 /// Debezium's `op` field: `c` (create), `u` (update), `d` (delete), `r` (read,
 /// the initial snapshot). Closed — an unrecognized code is refused, never guessed at.

@@ -240,10 +240,11 @@ fn node_info_is_typed_internal_and_sealed() {
     let info = medulla_persistence_object_store_backend::node_info_store::NodeInfo {
         cluster_id: "cluster-authority".to_string(),
         node_id: 7,
-        member_identity: medulla_persistence_object_store_backend::node_info_store::member_identity_for(
-            "cluster-authority",
-            7,
-        ),
+        member_identity:
+            medulla_persistence_object_store_backend::node_info_store::member_identity_for(
+                "cluster-authority",
+                7,
+            ),
         raft_addr: "127.0.0.1:9100".to_string(),
         advertised_client_addr: "tcp://127.0.0.1:9101".to_string(),
         tls_server_name: None,

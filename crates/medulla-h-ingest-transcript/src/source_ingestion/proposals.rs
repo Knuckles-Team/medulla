@@ -15,9 +15,11 @@ use medulla_ingestion_types::ontology_proposal::{
 };
 use medulla_ingestion_types::ontology_sample::sample_node_id;
 use medulla_protocol_types::protocol::Method;
-use medulla_source_types_machine::source_ingestion::{ProposalSubmission, SourceJson, MAX_OBSERVED_TERMS};
-use medulla_types_contract::contract::ServerErrorCode;
+use medulla_source_types_machine::source_ingestion::{
+    ProposalSubmission, SourceJson, MAX_OBSERVED_TERMS,
+};
 use medulla_types::ontology_proposal_machine::ProposalState;
+use medulla_types_contract::contract::ServerErrorCode;
 use serde::Serialize;
 
 /// Most submissions one batch carries.

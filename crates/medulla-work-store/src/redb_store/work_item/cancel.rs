@@ -35,7 +35,9 @@ pub struct CancelWorkItemInput<'args, 'table, 'crypto> {
 fn cancel_status_refusal(
     props: &serde_json::Map<String, serde_json::Value>,
     now_s: f64,
-) -> Option<medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCancelOutcome> {
+) -> Option<
+    medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCancelOutcome,
+> {
     if super::machine::is_terminal_row(props) {
         return Some(
             medulla_protocol_types_result_contract::result_contract::coordination::WorkItemCancelOutcome::Noop,
@@ -78,7 +80,7 @@ fn stamp_cancel_request(
     let facts = super::machine::row_facts(props, now_ms as f64 / 1000.0, true);
     super::machine::fire(
         props,
-        medulla_work_types::work_item_machine::WorkItemEvent::RequestCancel,
+        medulla_work_types_orchestration::work_item_machine::WorkItemEvent::RequestCancel,
         &facts,
     )?;
     props.insert(
@@ -138,7 +140,7 @@ fn apply_cancelled_work_item_props(
     let facts = super::machine::row_facts(props, now_s, false);
     super::machine::fire(
         props,
-        medulla_work_types::work_item_machine::WorkItemEvent::Cancel,
+        medulla_work_types_orchestration::work_item_machine::WorkItemEvent::Cancel,
         &facts,
     )?;
     props.insert("completed_at".into(), serde_json::Value::from(now_s));
@@ -289,13 +291,13 @@ fn apply_deferred_work_item_props(
     let attempts = property_u64(props, "attempt").saturating_sub(1);
     let defer_count = property_u64(props, "defer_count").saturating_add(1);
     // W21/W22 under the fence and live lease the caller validated.
-    let facts = medulla_work_types::work_item_machine::WorkItemFacts {
+    let facts = medulla_work_types_orchestration::work_item_machine::WorkItemFacts {
         fence_matches: true,
         ..super::machine::row_facts(props, now_s, true)
     };
     super::machine::fire(
         props,
-        medulla_work_types::work_item_machine::WorkItemEvent::Defer,
+        medulla_work_types_orchestration::work_item_machine::WorkItemEvent::Defer,
         &facts,
     )?;
     props.insert(

@@ -25,12 +25,12 @@ use medulla_decision_stats::{
 };
 use medulla_decision_stats::{decision::fit::fit, decision::fit::FitSpec};
 use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
-use medulla_decision_types::{
+use medulla_decision_types_decision_fixtures::{
     decision::jobs::DatasetSource, decision::jobs::DecisionReceiptPage,
     decision::jobs::DecisionReceiptTimelineEntry, decision::jobs::DecisionReceiptTimelinePage,
     decision::jobs::DecisionThresholdAssessment, decision::jobs::LabelRegime,
 };
-use medulla_decision_types::{decision::replay::EvalMode, decision::replay::ReplaySpec};
+use medulla_decision_types_decision_fixtures::{decision::replay::EvalMode, decision::replay::ReplaySpec};
 use medulla_query_types::solve_scalar::digest_text;
 use medulla_types_contract::contract::BoundedVec;
 use {
@@ -1286,7 +1286,7 @@ pub async fn handle_eval(
 
 #[cfg(test)]
 mod threshold_tests {
-    use medulla_decision_types::{
+    use medulla_decision_types_decision_fixtures::{
         decision::jobs::FullLabelMetrics, decision::jobs::LabelExclusions,
     };
     use medulla_types_contract::contract::BoundedVec;

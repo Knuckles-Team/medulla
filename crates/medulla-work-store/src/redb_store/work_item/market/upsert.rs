@@ -16,10 +16,10 @@ use medulla_result_types::{
     epistemic_operations::RequestContextSchemaVersion,
 };
 use medulla_work_types_orchestration::work_market::gap::GapMerge;
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     native_control::NativeControlSchemaVersion, native_control::SubmitWorkItemRequest,
 };
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     work_market::gap_row_key, work_market::gap_work_item_id, work_market::scoped_digest,
     work_market::GapUpsertOutcome, work_market::GapUpsertRequest, work_market::GapUpserted,
     work_market::GapView,
@@ -118,12 +118,14 @@ fn encode(
         outcome,
         GapUpsertOutcome::Created | GapUpsertOutcome::Reopened
     );
-    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<GapUpsert>(GapUpserted {
-        outcome,
-        gap,
-        work_item_created,
-        changed_work_item_ids,
-    })
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<GapUpsert>(
+        GapUpserted {
+            outcome,
+            gap,
+            work_item_created,
+            changed_work_item_ids,
+        },
+    )
 }
 
 /// The native submission of `gap`'s current-generation WorkItem. Every field

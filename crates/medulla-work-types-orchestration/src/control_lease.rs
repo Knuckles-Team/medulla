@@ -34,7 +34,9 @@ use serde_json::{Map, Value};
 
 use crate::work_item_read::WORK_ITEM_ROW_REVISION;
 use medulla_types::tenant_cursor::CursorFamily;
-use medulla_types::{keyset_page::matches_pairs, keyset_page::validate_pair_filter, keyset_page::KeysetListing};
+use medulla_types::{
+    keyset_page::matches_pairs, keyset_page::validate_pair_filter, keyset_page::KeysetListing,
+};
 use medulla_types::{lease_vocab::MAX_CONTROL_LEASE_SPAN_MS, lease_vocab::RBAC_ELEVATION_KIND};
 
 mod kind_policy;
@@ -409,10 +411,9 @@ impl IssueControlLeaseRequest {
                     .to_string(),
             );
         }
-        if self
-            .kind
-            .starts_with(medulla_mutation_types_harness_metrics::governed_change::GOVERNED_KIND_PREFIX)
-        {
+        if self.kind.starts_with(
+            medulla_mutation_types_harness_metrics::governed_change::GOVERNED_KIND_PREFIX,
+        ) {
             // EH-560: a governed change is proposed, approved (two-person)
             // and consumed only through `GovernedChange`; a generic lease of
             // a governed kind would be an approval nobody proved.

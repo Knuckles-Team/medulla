@@ -25,7 +25,7 @@ use medulla_decision_types::{
     decision::harness_contrast::CONTRAST_FEATURE_NAMES,
 };
 use medulla_work_types_orchestration::orchestration::is_harness_component_write;
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     orchestration::improvement::decode_harness_contrast_write,
     orchestration::improvement::decode_harness_probe_run_write,
     orchestration::improvement::HarnessContrast, orchestration::improvement::HarnessProbeRun,

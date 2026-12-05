@@ -16,7 +16,7 @@ use super::*;
 use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
 #[cfg(test)]
 use medulla_decision_statistical_types::decision::record::premise::PremiseProvenance;
-use medulla_decision_types::{
+use medulla_decision_types_decision_fixtures::{
     decision::statistical::retrieval::LearningRecorded,
     decision::statistical::retrieval::LearningWrite, decision::statistical::retrieval::PathEdge,
     decision::statistical::retrieval::PathRank, decision::statistical::retrieval::RetrievalOutcome,

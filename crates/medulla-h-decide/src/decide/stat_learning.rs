@@ -17,7 +17,7 @@ use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_c
 use medulla_decision_types::decision::statistical::retrieval_generation::GenerationCycleRequest;
 use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvalRequest;
 use medulla_decision_types::decision::statistical::retrieval_generation::IndexAdapterRef;
-use medulla_decision_types::{
+use medulla_decision_types_decision_fixtures::{
     decision::statistical::retrieval::LearningRecorded,
     decision::statistical::retrieval::LearningWrite,
     decision::statistical::retrieval::PointerMovement,

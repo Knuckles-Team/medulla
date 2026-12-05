@@ -176,10 +176,15 @@ pub fn draft_for_step(
     step: &ProjectionStep,
 ) -> Result<Option<medulla_protocol_types::change_envelope::ChangeEnvelopeDraft>, String> {
     use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
-    use medulla_protocol_types::change_envelope::{ChangeEnvelopeDraft, ChangeMutationDraft, ContentVersionPosition, MaterialClass, CHANGE_ENVELOPE_VERSION};
-use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, ContentVersion, CursorPosition, MaterialOperation, PolicyRecord, PrivacyAttestation};
+    use medulla_protocol_types::change_envelope::{
+        ChangeEnvelopeDraft, ChangeMutationDraft, MaterialClass, CHANGE_ENVELOPE_VERSION,
+    };
     use medulla_protocol_types::mutation_batch::MutationOperation;
     use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::change_envelope::{
+        ChangeCursor, ContentVersion, ContentVersionPosition, CursorPosition, MaterialOperation,
+        PolicyRecord, PrivacyAttestation,
+    };
     use sha2::{Digest, Sha256};
 
     let ProjectionStep::Commit {
@@ -286,11 +291,11 @@ pub mod worker {
     use medulla_persistence_records::agent_library::{
         AgentLibraryStore, AGENT_LIBRARY_OUTBOX_TOPIC,
     };
-    use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, CursorPosition};
     use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
-    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+    use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, CursorPosition};
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_server_api::state::ServerState;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_transaction::OutboxWrite;
     use medulla_transaction::{OutboxClaimBudget, OutboxClaimOutcome, OutboxRejectReason};
     use medulla_work_types::scheduler_config::{OrchestrationLimits, SchedulerConfig};
@@ -502,9 +507,9 @@ use medulla_protocol_types_result_contract::support_04::ResultPayload;
         // component stream. A row from another tenant is never read.
         let (event, component) = match stream {
             Stream::Entries => {
-                let Ok(event) = medulla_storage_recovery::codec::decode_ledger_record::<AgentLibraryOutboxEvent>(
-                    &lease.record.intent.payload,
-                ) else {
+                let Ok(event) = medulla_storage_recovery::codec::decode_ledger_record::<
+                    AgentLibraryOutboxEvent,
+                >(&lease.record.intent.payload) else {
                     return Ok(Some(OutboxRejectReason::InvalidEvent));
                 };
                 if event.validate().is_err() || event.entry.tenant_id != tenant {
@@ -513,9 +518,9 @@ use medulla_protocol_types_result_contract::support_04::ResultPayload;
                 (Some(event), None)
             }
             Stream::Components => {
-                let Ok(event) = medulla_storage_recovery::codec::decode_ledger_record::<AgentComponentOutboxEvent>(
-                    &lease.record.intent.payload,
-                ) else {
+                let Ok(event) = medulla_storage_recovery::codec::decode_ledger_record::<
+                    AgentComponentOutboxEvent,
+                >(&lease.record.intent.payload) else {
                     return Ok(Some(OutboxRejectReason::InvalidEvent));
                 };
                 if event.validate().is_err() || event.component.tenant_id != tenant {
@@ -765,8 +770,8 @@ mod tests {
     use medulla_agent_types::agent_library::{
         AgentLibraryEntry, AgentLibraryLifecycle, AgentLibraryMutationKind,
     };
-    use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
     use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
 
     fn pin(component_id: &str, kind: AgentComponentKind) -> ComponentDependency {
         ComponentDependency {

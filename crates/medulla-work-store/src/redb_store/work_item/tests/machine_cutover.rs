@@ -116,7 +116,7 @@ fn completed_literal_is_refused() {
     let facts = super::row_facts(&row, 0.0, false);
     assert!(super::fire(
         &mut fired,
-        medulla_work_types::work_item_machine::WorkItemEvent::Cancel,
+        medulla_work_types_orchestration::work_item_machine::WorkItemEvent::Cancel,
         &facts
     )
     .is_err());
@@ -131,7 +131,7 @@ fn fire_stores_the_state_apply_returned_and_refuses_illegal_events() {
     let facts = super::row_facts(&row, 0.0, false);
     let error = super::fire(
         &mut row,
-        medulla_work_types::work_item_machine::WorkItemEvent::Cancel,
+        medulla_work_types_orchestration::work_item_machine::WorkItemEvent::Cancel,
         &facts,
     )
     .unwrap_err();
@@ -141,7 +141,7 @@ fn fire_stores_the_state_apply_returned_and_refuses_illegal_events() {
         serde_json::from_value(serde_json::json!({"status": "ready"})).unwrap();
     super::fire(
         &mut row,
-        medulla_work_types::work_item_machine::WorkItemEvent::Cancel,
+        medulla_work_types_orchestration::work_item_machine::WorkItemEvent::Cancel,
         &facts,
     )
     .unwrap();
@@ -152,9 +152,11 @@ use super::*;
 use crate::redb_store::work_item::test_shard::{
     apply, open, run_request, submit_run_rows, with_write, GRAPH,
 };
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::result_contract::coordination::{
+    WorkItemCancelOutcome, WorkItemCommitOutcome, WorkItemTransition,
+};
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_protocol_types_result_contract::result_contract::coordination::{WorkItemCancelOutcome, WorkItemCommitOutcome, WorkItemTransition};
 use medulla_result_types::epistemic_operations::{
     ClaimWorkItemRequest, ClaimWorkItemRequestSchemaVersion, ClaimWorkItemResult,
 };

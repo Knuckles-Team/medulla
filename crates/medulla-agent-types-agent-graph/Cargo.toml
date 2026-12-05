@@ -13,6 +13,7 @@ path = "src/lib.rs"
 
 [dependencies]
 medulla-agent-types = { path = "../medulla-agent-types" }
+medulla-types = { path = "../medulla-types" }
 medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-mutation-types = { path = "../medulla-mutation-types" }
 medulla-query-types = { path = "../medulla-query-types" }

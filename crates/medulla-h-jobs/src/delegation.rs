@@ -15,11 +15,11 @@ use std::sync::Arc;
 #[cfg(feature = "redb")]
 use medulla_agent_types::agent_library::AgentLibraryEntry;
 #[cfg(feature = "redb")]
-use medulla_agent_types_agent_graph::delegation::AgentLibraryEntryRef;
-#[cfg(feature = "redb")]
 use medulla_agent_types::{
     delegation::KgDelegateDecision, delegation::KgDelegateRequest, delegation::KgDelegateResult,
 };
+#[cfg(feature = "redb")]
+use medulla_agent_types_agent_graph::delegation::AgentLibraryEntryRef;
 #[cfg(feature = "redb")]
 use medulla_protocol_types::mutation_batch::MutationBatchStatus;
 #[cfg(feature = "redb")]
@@ -29,7 +29,7 @@ use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_result_types::epistemic_operations::RequestContext;
 #[cfg(feature = "redb")]
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     native_control::NativeControlSchemaVersion, native_control::SubmitWorkItemRequest,
     native_control::SubmitWorkItemResult,
 };
@@ -437,7 +437,7 @@ mod tests {
         let result = SubmitWorkItemResult {
             schema_version: NativeControlSchemaVersion::V1,
             work_item_id: "workitem:1".into(),
-            status: medulla_work_types::work_item_machine::WorkItemStatus::Ready,
+            status: medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Ready,
             created: true,
             replayed: false,
             command_sequence: 1,
@@ -468,7 +468,7 @@ mod tests {
         let result = SubmitWorkItemResult {
             schema_version: NativeControlSchemaVersion::V1,
             work_item_id: "workitem:1".into(),
-            status: medulla_work_types::work_item_machine::WorkItemStatus::Ready,
+            status: medulla_work_types_orchestration::work_item_machine::WorkItemStatus::Ready,
             created: false,
             replayed: true,
             command_sequence: 1,
@@ -537,7 +537,9 @@ mod tests {
             trace_id: "trace:run:1".into(),
             target: medulla_agent_types_agent_graph::delegation::DelegationTarget::Graph {
                 graph: Box::new(
-                    medulla_agent_types_agent_graph::delegation::AgentGraphEntryRef::from_entry(graph),
+                    medulla_agent_types_agent_graph::delegation::AgentGraphEntryRef::from_entry(
+                        graph,
+                    ),
                 ),
             },
             input_ref: "cas:input:1".into(),
@@ -618,8 +620,9 @@ mod tests {
         let (_dir, store) = medulla_persistence_records::agent_fixtures::open_agent_store();
         let graph = nested_graph(&store);
         let mut request = graph_request(&graph);
-        let medulla_agent_types_agent_graph::delegation::DelegationTarget::Graph { graph: reference } =
-            &mut request.target
+        let medulla_agent_types_agent_graph::delegation::DelegationTarget::Graph {
+            graph: reference,
+        } = &mut request.target
         else {
             panic!("the fixture builds a graph target");
         };
@@ -647,8 +650,9 @@ mod tests {
         let graph = nested_graph(&store);
 
         let mut wrong_digest = graph_request(&graph);
-        if let medulla_agent_types_agent_graph::delegation::DelegationTarget::Graph { graph: reference } =
-            &mut wrong_digest.target
+        if let medulla_agent_types_agent_graph::delegation::DelegationTarget::Graph {
+            graph: reference,
+        } = &mut wrong_digest.target
         {
             reference.definition_digest = prefixed_digest('9');
         }
@@ -706,8 +710,9 @@ mod tests {
         let (_dir, store) = medulla_persistence_records::agent_fixtures::open_agent_store();
         let graph = nested_graph(&store);
         let mut unprefixed = graph_request(&graph);
-        if let medulla_agent_types_agent_graph::delegation::DelegationTarget::Graph { graph: reference } =
-            &mut unprefixed.target
+        if let medulla_agent_types_agent_graph::delegation::DelegationTarget::Graph {
+            graph: reference,
+        } = &mut unprefixed.target
         {
             reference.definition_digest = graph
                 .definition_digest

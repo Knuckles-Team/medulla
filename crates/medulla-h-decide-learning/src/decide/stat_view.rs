@@ -17,7 +17,7 @@
 //! (no user table, view or `COPY` can take them), and the relations live only in the
 //! caller's per-statement projection, so they are read-only by construction.
 
-use medulla_decision_types::{
+use medulla_decision_types_decision_fixtures::{
     decision::statistical::log::DecisionLogEntry, decision::statistical::log::StoredEvaluation,
     decision::statistical::log::StoredResolution,
 };

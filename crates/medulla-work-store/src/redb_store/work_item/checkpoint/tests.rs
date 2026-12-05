@@ -396,7 +396,8 @@ fn typed_admission(
     let mut request = admission(metadata);
     request.conversation = Some(Box::new(
         medulla_work_types_orchestration::native_control::ConversationTurnAdmission {
-            schema_version: medulla_work_types_orchestration::native_control::NativeControlSchemaVersion::V1,
+            schema_version:
+                medulla_work_types_orchestration::native_control::NativeControlSchemaVersion::V1,
             context_id: "context".into(),
             expected_revision: 0,
             predecessor_run_id: None,

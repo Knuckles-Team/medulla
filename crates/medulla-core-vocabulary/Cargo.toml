@@ -14,6 +14,8 @@ path = "src/lib.rs"
 [dependencies]
 medulla-types-contract = { path = "../medulla-types-contract" }
 medulla-types = { path = "../medulla-types" }
+rmp-serde = "1.3"
+serde_json = { workspace = true }
 medulla-catalog-source-types = { path = "../medulla-catalog-source-types" }
 medulla-graph-core = { path = "../medulla-graph-core" }
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }

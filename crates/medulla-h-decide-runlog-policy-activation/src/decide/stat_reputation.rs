@@ -34,7 +34,7 @@ use medulla_decision_stats::{
     decision::track_record::ResolvedForecast, decision::track_record::TrackRecord,
 };
 use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
-use medulla_decision_types::{
+use medulla_decision_types_decision_fixtures::{
     decision::statistical::log::DecisionLogEntry, decision::statistical::log::StoredEvaluation,
 };
 use medulla_h_decide_base::decide::stat_slate::evaluated_slates;

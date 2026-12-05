@@ -240,7 +240,9 @@ impl SanitizedModalityResult {
         })
     }
 
-    fn response_payload(&self) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
+    fn response_payload(
+        &self,
+    ) -> Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String> {
         match self.kind {
             SanitizedModalityResultKind::Single => {
                 encode_sanitized_modality_payload(&self.outcomes[0])
@@ -352,7 +354,10 @@ impl SanitizedModalityRaftCommand {
     pub fn new(
         server_secret: &str,
         authority: (&str, &str, &str),
-        kind: (medulla_types_contract::modality::ServedModalityKind, SanitizedModalityMutation),
+        kind: (
+            medulla_types_contract::modality::ServedModalityKind,
+            SanitizedModalityMutation,
+        ),
         node_id: String,
         sealed_runtime_state: Vec<u8>,
         receipt_query: String,
@@ -558,7 +563,9 @@ impl SanitizedModalityRaftCommand {
 }
 
 #[cfg(feature = "modality-serving")]
-fn sanitized_modality_name(modality: medulla_types_contract::modality::ServedModalityKind) -> &'static str {
+fn sanitized_modality_name(
+    modality: medulla_types_contract::modality::ServedModalityKind,
+) -> &'static str {
     match modality {
         medulla_types_contract::modality::ServedModalityKind::Document => "document",
         medulla_types_contract::modality::ServedModalityKind::Image => "image",

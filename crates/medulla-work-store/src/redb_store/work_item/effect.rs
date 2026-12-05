@@ -87,7 +87,7 @@ pub fn apply_mark_effect_started(
     let live = property_string(props, "node_type") == "WorkItem"
         && property_string(props, "tenant") == fence.tenant
         && property_string(props, "lease_owner") == fence.worker_id
-        && medulla_work_types::work_item_machine::WorkItemStatus::holds_lease_text(
+        && medulla_work_types_orchestration::work_item_machine::WorkItemStatus::holds_lease_text(
             property_string(props, "status"),
         )
         && property_u64(props, "lease_epoch") == fence.lease_epoch

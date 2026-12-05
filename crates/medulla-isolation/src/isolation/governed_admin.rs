@@ -3,7 +3,7 @@
 //! rolled back if the write fails -- the elevation discipline.
 #![cfg(feature = "security")]
 
-use medulla_mutation_types::{
+use medulla_mutation_types_harness_metrics::{
     governed_change::GovernedActor, governed_change::GovernedApproval,
     governed_change::GovernedChange, governed_change::GovernedConsumption,
     governed_change::GovernedLedger, governed_change::GovernedProposal,

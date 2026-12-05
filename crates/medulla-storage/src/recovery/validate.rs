@@ -12,10 +12,11 @@ use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePa
 use medulla_storage_recovery::physical::read_only::ReadOnlyStore;
 use crate::physical::root::{reject_prototype_names, PhysicalStore};
 use medulla_storage_recovery::tables::{
-    visit_scoped_ledger_tables, LedgerRowScope, MutationClassRow, OperationReplayRow,
-    RecordedOperation, ScopeFence, BATCHES, CLASSES, FENCES, MAINTENANCE, OUTBOX, PRIVATE_PAYLOADS,
-    REPLAY_NONCES, REPLAY_OPERATIONS, SCOPE_BINDINGS, STORE_ROOT, VERSIONS,
+    LedgerRowScope, MutationClassRow, OperationReplayRow, RecordedOperation, ScopeFence, BATCHES,
+    CLASSES, FENCES, MAINTENANCE, OUTBOX, PRIVATE_PAYLOADS, REPLAY_NONCES, REPLAY_OPERATIONS,
+    SCOPE_BINDINGS, STORE_ROOT, VERSIONS,
 };
+use medulla_storage_recovery::visit_scoped_ledger_tables;
 use crate::StorageKernel;
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use medulla_protocol_types::{mutation_batch::MutationBatchRecord, mutation_batch::MutationBatchStatus};

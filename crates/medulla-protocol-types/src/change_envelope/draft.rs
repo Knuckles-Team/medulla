@@ -12,13 +12,13 @@ use serde::{Deserialize, Serialize};
 use super::{ChangeEnvelope, MaterialClass};
 // MEDULLA-CONTRACT-R076.3 row 8: the leaf items moved down with the result
 // contract; the drafts stay and reach them through the dependency edge.
+use crate::mutation_batch::MutationBatch;
+use crate::mutation_batch::MutationOperation;
+use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 use medulla_protocol_types_result_contract::change_envelope::{
     BlobReference, ChangeCursor, ContentVersion, EvidenceRecord, FeatureRecord, LineageRecord,
     PolicyRecord, PrivacyAttestation,
 };
-use crate::mutation_batch::MutationBatch;
-use crate::mutation_batch::MutationOperation;
-use medulla_mutation_types::mutation_scope::MutationOutboxIntent;
 
 /// What a caller may author of an envelope's mutation.
 #[derive(Debug, Clone, Serialize, Deserialize)]

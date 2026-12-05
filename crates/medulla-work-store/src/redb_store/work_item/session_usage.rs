@@ -1,10 +1,10 @@
 //! Caller-context aggregation from the existing ordinary completion ledger.
 use super::*;
-use medulla_work_types_orchestration::native_control::SubmitWorkItemRequest;
 use medulla_work_types::{
     run_usage::aggregate_session_usage, run_usage::SessionUsage, run_usage::SessionUsageRecord,
     run_usage::MAX_SESSION_USAGE_RUNS,
 };
+use medulla_work_types_orchestration::native_control::SubmitWorkItemRequest;
 
 /// One graph snapshot supplies inventory, immutable admission, ledger and outbox.
 /// Bounds apply to examined node rows, not just matching or measured runs.
@@ -108,7 +108,9 @@ fn session_membership(
         return Ok(SessionMembership::Other);
     }
     // Missing original admission cannot be repaired with mutable metadata.
-    let Some(original) = row.get(medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST) else {
+    let Some(original) =
+        row.get(medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST)
+    else {
         return Ok(SessionMembership::Unavailable);
     };
     let admission: SubmitWorkItemRequest = serde_json::from_value(original.clone())

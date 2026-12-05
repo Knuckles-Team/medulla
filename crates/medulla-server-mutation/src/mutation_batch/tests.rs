@@ -11,8 +11,8 @@ use medulla_server_api::api::persistence::PersistenceBackend;
 use super::commit::changed_work_item_ids;
 use super::{commit_work_item, publish_change_envelope_projection, WorkItemCommitRequest};
 use medulla_server_api::batch_compile::digest::work_item_batch_identity;
-use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
 use medulla_server_api::{batch_compile::compile_methods, batch_compile::CompileBatch};
+use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
 
 struct LockProbePersistence {
     entered_commit: tokio::sync::Notify,
@@ -296,10 +296,10 @@ fn transaction_compiler_preserves_order_and_fences() {
 #[test]
 fn change_envelope_projection_failure_never_partially_publishes() {
     use medulla_protocol_types::change_envelope::ChangeEnvelope;
-    use medulla_protocol_types_result_contract::change_envelope::ContentVersion;
-    use medulla_protocol_types::change_envelope::ContentVersionPosition;
-    use medulla_protocol_types_result_contract::change_envelope::PrivacyAttestation;
     use medulla_protocol_types::change_envelope::CHANGE_ENVELOPE_VERSION;
+    use medulla_protocol_types_result_contract::change_envelope::ContentVersion;
+    use medulla_protocol_types_result_contract::change_envelope::ContentVersionPosition;
+    use medulla_protocol_types_result_contract::change_envelope::PrivacyAttestation;
 
     let core = Arc::new(GraphCore::new());
     core.add_node(
@@ -389,8 +389,12 @@ fn change_envelope_projection_failure_never_partially_publishes() {
 #[test]
 fn change_envelope_projects_declare_embedding_space() {
     use medulla_index_types::embedding::EmbeddingSpaceRef;
-    use medulla_protocol_types::change_envelope::{ChangeEnvelope, ContentVersionPosition, MaterialClass, CHANGE_ENVELOPE_VERSION};
-use medulla_protocol_types_result_contract::change_envelope::{ContentVersion, PrivacyAttestation};
+    use medulla_protocol_types::change_envelope::{
+        ChangeEnvelope, MaterialClass, CHANGE_ENVELOPE_VERSION,
+    };
+    use medulla_protocol_types_result_contract::change_envelope::{
+        ContentVersion, ContentVersionPosition, PrivacyAttestation,
+    };
 
     let core = Arc::new(GraphCore::new());
     let source_version = core.version();
@@ -1086,10 +1090,16 @@ fn compile_sql_source_dirty_batch(
 fn sql_catalog_compile_declares_one_retry_stable_typed_source_dirty_intent() {
     use sha2::Digest as _;
 
-    let (method, first) =
-        compile_sql_source_dirty_batch(11, medulla_types_contract::contract::Nonce::from_bytes([11; 32]), 0);
-    let (_, retry) =
-        compile_sql_source_dirty_batch(12, medulla_types_contract::contract::Nonce::from_bytes([12; 32]), 1);
+    let (method, first) = compile_sql_source_dirty_batch(
+        11,
+        medulla_types_contract::contract::Nonce::from_bytes([11; 32]),
+        0,
+    );
+    let (_, retry) = compile_sql_source_dirty_batch(
+        12,
+        medulla_types_contract::contract::Nonce::from_bytes([12; 32]),
+        1,
+    );
     let source_dirty = first
         .outbox
         .iter()
@@ -1209,8 +1219,11 @@ fn sql_source_rows_receipt_version_and_dirty_intent_commit_and_replay_atomically
     let error = store.commit_txn_batch(&txn, &consumed, 22).unwrap_err();
     assert!(error.contains("REPLAY_NONCE_CONSUMED"), "{error}");
 
-    let (_, retry) =
-        compile_sql_source_dirty_batch(23, medulla_types_contract::contract::Nonce::from_bytes([23; 32]), 1);
+    let (_, retry) = compile_sql_source_dirty_batch(
+        23,
+        medulla_types_contract::contract::Nonce::from_bytes([23; 32]),
+        1,
+    );
     let replayed = store.commit_txn_batch(&txn, &retry, 23).unwrap();
     assert!(replayed.replayed);
     assert_eq!(replayed.record.committed_version, dirty.committed_version);
@@ -1565,7 +1578,9 @@ fn session_usage_keeps_the_existing_read_only_domain_classification() {
         run_id: "run".into(),
     };
     assert!(usage.write_family().is_none());
-    assert!(medulla_server_api_knob_config::batch_compile::canonical::surface_for(&usage).is_none());
+    assert!(
+        medulla_server_api_knob_config::batch_compile::canonical::surface_for(&usage).is_none()
+    );
     for surface in [
         MutationSurface::Graph,
         MutationSurface::Transaction,
