@@ -617,10 +617,11 @@ mod tests {
         let wrapper = wrapper(&provider, 2, 0);
         let output = wrapper.embed_batch(&["a", "b", "c", "d", "e"]).unwrap();
         assert_eq!(output.len(), 5);
-        assert_eq!(
-            provider.batches().iter().map(Vec::len).collect::<Vec<_>>(),
-            vec![2, 2, 1]
-        );
+        // The batches of one wave run on parallel threads, so the order the provider saw them
+        // in is unspecified; the split itself is what is pinned.
+        let mut sizes = provider.batches().iter().map(Vec::len).collect::<Vec<_>>();
+        sizes.sort_unstable_by(|a, b| b.cmp(a));
+        assert_eq!(sizes, vec![2, 2, 1]);
         assert!(wrapper.embed_batch(&[]).unwrap().is_empty());
         assert!(wrapper
             .embed_batch(&[""])
