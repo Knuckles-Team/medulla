@@ -1130,8 +1130,7 @@ impl pgwire::api::copy::CopyHandler for EngineBackend {
     }
 
     /// Decode the accumulated copy body, durably ingest the rows, then complete the
-    /// command (CommandComplete `COPY n` + ReadyForQuery — the protocol makes this the
-    /// copy handler's responsibility once copy-in mode is entered).
+    /// command with CommandComplete `COPY n` (the server loop sends ReadyForQuery).
     async fn on_copy_done<C>(
         &self,
         client: &mut C,
@@ -1165,8 +1164,9 @@ impl pgwire::api::copy::CopyHandler for EngineBackend {
             .await
             .map_err(wire_err_to_pg)?;
 
-        // Complete the copy: CommandComplete then ReadyForQuery (the socket loop does
-        // not emit these while the connection is in copy-in mode).
+        // Complete the copy with CommandComplete and leave copy mode. The server loop owns
+        // ReadyForQuery: it sends it on CopyDone for a simple query and on Sync for an extended
+        // one, so a second one from here would desynchronise the client.
         let tag = Tag::new("COPY").with_rows(n);
         client
             .send(pgwire::messages::PgWireBackendMessage::CommandComplete(
@@ -1174,11 +1174,6 @@ impl pgwire::api::copy::CopyHandler for EngineBackend {
             ))
             .await?;
         client.set_state(pgwire::api::PgWireConnectionState::ReadyForQuery);
-        pgwire::api::query::send_ready_for_query(
-            client,
-            pgwire::messages::response::TransactionStatus::Idle,
-        )
-        .await?;
         Ok(())
     }
 }

@@ -123,19 +123,26 @@ pub async fn read_node(
     }
 }
 
+/// One durable write of a share. Every write of one share request is its own durable commit, and
+/// a commit's batch id is derived from the request's idempotency key, graph and caller; the
+/// writes share all three (a promotion's copy and its undo land in the commons graph, and a node
+/// that lives in the commons graph is committed there too). Each write therefore runs under its
+/// own derived attempt named by `purpose`, so no write replays another's committed batch.
 async fn write(
     state: &Arc<RwLock<ServerState>>,
     req: &DispatchHeader,
     verified_context: &VerifiedRequestContext,
+    purpose: &str,
     graph: &str,
     method: Method,
 ) -> Result<Response, String> {
+    let step_context = verified_context.with_derived_attempt(purpose);
     let response = dispatch_graph_op(
         state,
         graph,
         req.id,
         req.agent_id.as_deref(),
-        verified_context,
+        &step_context,
         method,
     )
     .await;
@@ -430,6 +437,7 @@ pub async fn commit_share(
             state,
             req,
             verified_context,
+            "share-commons-copy",
             COMMONS_GRAPH,
             Method::AddNode {
                 node_id: copy_id.clone(),
@@ -473,6 +481,7 @@ pub async fn commit_share(
         state,
         req,
         verified_context,
+        "share-node-commit",
         graph,
         Method::CompareAndSetNodeFields {
             node_id: node_id.clone(),
@@ -491,6 +500,7 @@ pub async fn commit_share(
                     state,
                     req,
                     verified_context,
+                    "share-commons-copy-undo",
                     COMMONS_GRAPH,
                     Method::RemoveNode {
                         node_id: copy_id.clone(),
@@ -507,6 +517,7 @@ pub async fn commit_share(
             state,
             req,
             verified_context,
+            "share-commons-copy-remove",
             COMMONS_GRAPH,
             Method::RemoveNode { node_id: copy_id },
         )

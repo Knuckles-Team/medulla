@@ -9732,6 +9732,7 @@ dependencies = [
  "medulla-decision-types",
  "medulla-document",
  "medulla-exec",
+ "medulla-federation",
  "medulla-graph-core",
  "medulla-h-admin",
  "medulla-h-decide",

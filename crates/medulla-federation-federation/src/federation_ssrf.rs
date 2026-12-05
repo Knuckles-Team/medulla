@@ -12,8 +12,35 @@
 /// that exact host on any port, preserving the established server-side configuration.
 pub const HTTP_JSON_FEDERATION_ALLOW_ENV: &str = "MEDULLA_FEDERATION_ALLOW";
 
+/// The operator's exact destination opt-ins, resolved once where an engine is composed and
+/// carried as declared configuration. The default is empty: every internal destination is
+/// refused. A test supplies its own list; nothing reads the process environment per call.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OutboundAllow(std::sync::Arc<[String]>);
+
+impl OutboundAllow {
+    /// The list of exact entries (bare hosts, `host:port` authorities or origins).
+    pub fn from_entries<I, S>(entries: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        Self(entries.into_iter().take(1024).map(Into::into).collect())
+    }
+
+    /// The entries.
+    pub fn entries(&self) -> &[String] {
+        &self.0
+    }
+}
+
+/// The list that admits nothing beyond public HTTPS.
+pub fn deny_all() -> &'static OutboundAllow {
+    static EMPTY: std::sync::OnceLock<OutboundAllow> = std::sync::OnceLock::new();
+    EMPTY.get_or_init(OutboundAllow::default)
+}
+
 const MAX_HTTP_JSON_URL_BYTES: usize = 2 * 1024;
-const MAX_HTTP_JSON_ALLOWLIST_BYTES: usize = 64 * 1024;
 const MAX_HTTP_JSON_ADDRESSES: usize = 8;
 
 /// The validated, DNS-pinned transport target. No URL/host is retained here, keeping it
@@ -40,13 +67,11 @@ pub enum OutboundAllowPolicy {
 /// when the exact host, authority, or origin is present in the established federation
 /// allowlist. Explicitly allowlisted internal endpoints may use HTTP for a local trusted
 /// tunnel/test service; HTTP to a public destination remains forbidden.
-pub fn validate_http_json_target(url: &str) -> Result<ValidatedHttpJsonTarget, String> {
-    let allow = std::env::var(HTTP_JSON_FEDERATION_ALLOW_ENV).unwrap_or_default();
-    if allow.len() > MAX_HTTP_JSON_ALLOWLIST_BYTES {
-        return Err("federation: destination allowlist is too large".to_string());
-    }
-    let allow: Vec<_> = allow.split(',').take(1024).map(str::to_string).collect();
-    validate_outbound_http_target(url, &allow, OutboundAllowPolicy::PublicHttps)
+pub(crate) fn validate_http_json_target(
+    url: &str,
+    allow: &OutboundAllow,
+) -> Result<ValidatedHttpJsonTarget, String> {
+    validate_outbound_http_target(url, allow.entries(), OutboundAllowPolicy::PublicHttps)
 }
 
 /// The shared destination gate for HTTP/JSON, SPARQL SERVICE, and peer fan-out.
@@ -249,15 +274,13 @@ fn normalize_http_host(host: &str) -> Result<String, String> {
 }
 
 /// Exact allowlist matching only: no substrings, suffixes, globs, regexes, or CIDRs.
-fn http_json_target_allowlisted(host: &str, port: u16, is_https: bool) -> bool {
-    let Ok(raw) = std::env::var(HTTP_JSON_FEDERATION_ALLOW_ENV) else {
-        return false;
-    };
-    if raw.len() > MAX_HTTP_JSON_ALLOWLIST_BYTES {
-        return false;
-    }
-    let allow: Vec<_> = raw.split(',').take(1024).map(str::to_string).collect();
-    target_allowlisted(host, port, is_https, &allow)
+fn http_json_target_allowlisted(
+    host: &str,
+    port: u16,
+    is_https: bool,
+    allow: &OutboundAllow,
+) -> bool {
+    target_allowlisted(host, port, is_https, allow.entries())
 }
 
 fn target_allowlisted(host: &str, port: u16, is_https: bool, allow: &[String]) -> bool {
@@ -374,12 +397,12 @@ fn sql_default_port(dsn: &str) -> Option<u16> {
 /// an HTTP destination: a public address, or an exact allow-list entry for an internal one.
 /// A DSN with no host (a local socket default) or a `host=`/`hostaddr=` override is refused.
 ///
-/// `pub` (not `pub`): also the registration-time gate for
+/// `pub` (not `pub(crate)`): also the registration-time gate for
 /// `MEDULLA-UNIFIED-DATA-PLANE-R002.1` — `medulla_server::foreign_catalog::ForeignSourceCatalog::register`
 /// calls this before a `ForeignSourceSpec::Sql` entry is persisted, so a disallowed
 /// destination is refused at `RegisterForeignSource` time, not only when the query later runs.
 #[cfg(feature = "federation-sql")]
-pub fn check_sql_dsn(dsn: &str) -> Result<(), String> {
+pub fn check_sql_dsn(dsn: &str, allow: &OutboundAllow) -> Result<(), String> {
     const REFUSED: &str = "federation: SQL destination is not allowed";
     let port = sql_default_port(dsn).ok_or_else(|| REFUSED.to_string())?;
     let rest = dsn
@@ -394,19 +417,19 @@ pub fn check_sql_dsn(dsn: &str) -> Result<(), String> {
     }
     hosts
         .split(',')
-        .try_for_each(|host| check_sql_host(host, port))
+        .try_for_each(|host| check_sql_host(host, port, allow))
         .map_err(|_| REFUSED.to_string())
 }
 
 /// Admit a metastore `host:port` endpoint through the same resolve, sensitive-range and exact
 /// allow-list gate as an HTTP destination (MEDULLA-UNIFIED-DATA-PLANE-R038.4.3). An endpoint
 /// with no host or a bad port is refused.
-pub fn check_metastore_endpoint(endpoint: &str) -> Result<(), String> {
+pub fn check_metastore_endpoint(endpoint: &str, allow: &OutboundAllow) -> Result<(), String> {
     const REFUSED: &str = "federation: metastore destination is not allowed";
     let (host, port) = parse_http_authority(endpoint, 9083).map_err(|_| REFUSED.to_string())?;
     let host = normalize_http_host(host).map_err(|_| REFUSED.to_string())?;
-    let allowlisted = http_json_target_allowlisted(&host, port, true)
-        || http_json_target_allowlisted(&host, port, false);
+    let allowlisted = http_json_target_allowlisted(&host, port, true, allow)
+        || http_json_target_allowlisted(&host, port, false, allow);
     let addresses = resolve_http_json_addresses(&host, port).map_err(|_| REFUSED.to_string())?;
     let sensitive = addresses.iter().any(|a| is_ssrf_sensitive_ip(a.ip()));
     if sensitive && !allowlisted {
@@ -417,11 +440,11 @@ pub fn check_metastore_endpoint(endpoint: &str) -> Result<(), String> {
 
 /// One `host[:port]` of a SQL DSN through the shared resolve + sensitive-range + allow-list gate.
 #[cfg(feature = "federation-sql")]
-fn check_sql_host(host_port: &str, default_port: u16) -> Result<(), String> {
+fn check_sql_host(host_port: &str, default_port: u16, allow: &OutboundAllow) -> Result<(), String> {
     let (host, port) = parse_http_authority(host_port, default_port)?;
     let host = normalize_http_host(host)?;
-    let allowlisted = http_json_target_allowlisted(&host, port, true)
-        || http_json_target_allowlisted(&host, port, false);
+    let allowlisted = http_json_target_allowlisted(&host, port, true, allow)
+        || http_json_target_allowlisted(&host, port, false, allow);
     let addresses = resolve_http_json_addresses(&host, port)?;
     let sensitive = addresses.iter().any(|a| is_ssrf_sensitive_ip(a.ip()));
     if sensitive && !allowlisted {
@@ -436,7 +459,7 @@ mod http_json_security_tests {
     use super::check_sql_dsn;
     use super::{
         is_ssrf_sensitive_ip, parse_http_authority, validate_http_json_target,
-        validate_outbound_http_target, OutboundAllowPolicy,
+        validate_outbound_http_target, OutboundAllow, OutboundAllowPolicy,
     };
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
@@ -467,9 +490,12 @@ mod http_json_security_tests {
     #[test]
     fn destination_errors_do_not_reflect_url_secrets() {
         let secret = "test-sensitive-token-value"; // sanitizer:ignore
-        let error = validate_http_json_target(&format!("ftp://example.invalid/?token={secret}"))
-            .err()
-            .expect("unsupported scheme must fail");
+        let error = validate_http_json_target(
+            &format!("ftp://example.invalid/?token={secret}"),
+            &OutboundAllow::default(),
+        )
+        .err()
+        .expect("unsupported scheme must fail");
         assert!(!error.contains(secret));
         assert!(!error.contains("example.invalid"));
     }
@@ -499,11 +525,26 @@ mod http_json_security_tests {
     }
 
     // spec: MEDULLA-FEDERATED-QUERY-R043
+    #[test]
+    fn an_empty_injected_list_refuses_every_non_public_destination() {
+        let empty = OutboundAllow::default();
+        let private = "http://10.255.255.1:8080/data";
+        assert!(validate_http_json_target(private, &empty).is_err());
+        assert!(validate_http_json_target("http://127.0.0.1:9/", &empty).is_err());
+        assert!(super::check_metastore_endpoint("10.255.255.1:9083", &empty).is_err());
+        // The same destination opens only when the injected list names it exactly.
+        let named = OutboundAllow::from_entries(["10.255.255.1:8080"]);
+        assert!(validate_http_json_target(private, &named).is_ok());
+        assert!(validate_http_json_target("http://10.255.255.1:8081/", &named).is_err());
+        #[cfg(feature = "federation-sql")]
+        assert!(check_sql_dsn("postgres://u@10.255.255.1:5432/db", &empty).is_err());
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R043
     #[cfg(feature = "federation-sql")]
     #[test]
     fn sql_dsn_hosts_are_vetted_like_http_destinations() {
-        // Holds the allow-list lock so a concurrent test cannot widen it mid-assertion.
-        let _guard = crate::test_guard::MockHttpAllowGuard::new("unused.invalid");
+        let allow = OutboundAllow::from_entries(["unused.invalid"]);
         for dsn in [
             "postgres://u:p@127.0.0.1:5432/db", // sanitizer:ignore
             "postgresql://u@[::1]/db",
@@ -512,9 +553,9 @@ mod http_json_security_tests {
             "postgres://u@db.invalid/db?host=/var/run/postgresql",
             "postgres://u@db.invalid:0/db",
         ] {
-            assert!(check_sql_dsn(dsn).is_err(), "{dsn}");
+            assert!(check_sql_dsn(dsn, &allow).is_err(), "{dsn}");
         }
-        let err = check_sql_dsn("postgres://user:hunter2@127.0.0.1/db").unwrap_err(); // sanitizer:ignore
+        let err = check_sql_dsn("postgres://user:hunter2@127.0.0.1/db", &allow).unwrap_err(); // sanitizer:ignore
         assert!(
             !err.contains("hunter2") && !err.contains("127.0.0.1"),
             "{err}"
@@ -525,9 +566,9 @@ mod http_json_security_tests {
     #[cfg(feature = "federation-sql")]
     #[test]
     fn an_allowlisted_internal_sql_host_is_accepted() {
-        let _guard = crate::test_guard::MockHttpAllowGuard::new("127.0.0.1:5432");
-        assert!(check_sql_dsn("postgres://u@127.0.0.1:5432/db").is_ok());
-        assert!(check_sql_dsn("postgres://u@127.0.0.1:5433/db").is_err());
+        let allow = OutboundAllow::from_entries(["127.0.0.1:5432"]);
+        assert!(check_sql_dsn("postgres://u@127.0.0.1:5432/db", &allow).is_ok());
+        assert!(check_sql_dsn("postgres://u@127.0.0.1:5433/db", &allow).is_err());
     }
 }
 

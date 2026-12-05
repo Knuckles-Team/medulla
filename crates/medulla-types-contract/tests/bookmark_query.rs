@@ -52,12 +52,19 @@ fn records_round_trip_and_reject_bad_limits() {
     let mut bytes_over = search();
     bytes_over.limit_policy.max_response_bytes = 1_048_577;
     assert_eq!(bytes_over.validate(), Err(BOOKMARK_POLICY_INVALID));
+    // The query itself is checked by `validate_query`, not by the limit-policy `validate`.
     let mut non_finite = search();
     non_finite.query_embedding = vec![f32::NAN];
-    assert_eq!(non_finite.validate(), Err(BOOKMARK_POLICY_INVALID));
+    assert!(non_finite
+        .validate_query()
+        .unwrap_err()
+        .starts_with("INVALID_ARGUMENT"));
     let mut empty = search();
     empty.query_embedding.clear();
-    assert_eq!(empty.validate(), Err(BOOKMARK_POLICY_INVALID));
+    assert!(empty
+        .validate_query()
+        .unwrap_err()
+        .starts_with("INVALID_ARGUMENT"));
 
     let mut too_many = relations.clone();
     too_many.limit_policy.max_hits = 1;

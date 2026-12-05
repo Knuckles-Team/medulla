@@ -331,10 +331,11 @@ impl Native {
         context: &medulla_identity_core_types::acl::RequestContextClaims,
         method: Method,
     ) -> Option<ResultPayload> {
+        let tag = method.tag_name();
         let response = self.call(graph, context, method, None).await;
         assert!(
             response.error.is_none(),
-            "served method refused: {response:?}"
+            "served method {tag} on `{graph}` refused: {response:?}"
         );
         response.result
     }

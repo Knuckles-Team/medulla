@@ -99,10 +99,9 @@ fn ids(response: &Response) -> Vec<String> {
 // spec: MEDULLA-UNIFIED-DATA-PLANE-R031.2
 #[tokio::test]
 async fn quota_breach_and_failure_do_not_degrade_other_source() {
-    let _allow =
-        medulla_server_api::test_support::FederationAllowGuard::acquire("127.0.0.1:9").await;
     register_connector_row_source(Arc::new(Port));
     let state = test_support::durable_state(SECRET, common::current_isolation());
+    state.write().await.federation_allow = vec!["127.0.0.1:9".to_string()];
     let quota = |max_concurrent, max_rows, max_wall_ms| SourceQuota {
         max_concurrent,
         max_rows,

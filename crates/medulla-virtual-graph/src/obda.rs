@@ -1936,7 +1936,7 @@ mod tests {
         let subjects: Vec<String> = res
             .solutions
             .iter()
-            .filter_map(|s| s.get("p").map(|b| b.value_text()))
+            .filter_map(|s| s.get("p").map(|b| b.display_text()))
             .collect();
         assert_eq!(subjects, vec!["<http://example.org/person/1>"]);
     }
@@ -1980,7 +1980,7 @@ mod tests {
     #[test]
     fn eg101_filter_over_virtual_graph() {
         let reg = people_registry();
-        let vg = people_vgraph();
+        let vg = people_typed_vgraph();
         let res = run_virtual(
             &vg,
             &reg,
@@ -2387,7 +2387,7 @@ mod tests {
         let subjects: Vec<String> = res
             .solutions
             .iter()
-            .filter_map(|s| s.get("p").map(|b| b.value_text()))
+            .filter_map(|s| s.get("p").map(|b| b.display_text()))
             .collect();
         assert_eq!(subjects, vec!["<http://example.org/person/1>"]);
     }
@@ -2523,7 +2523,7 @@ mod tests {
         let subjects: Vec<String> = res
             .solutions
             .iter()
-            .filter_map(|s| s.get("p").map(|b| b.value_text()))
+            .filter_map(|s| s.get("p").map(|b| b.display_text()))
             .collect();
         assert_eq!(subjects, vec!["<http://example.org/person/1>"]);
     }

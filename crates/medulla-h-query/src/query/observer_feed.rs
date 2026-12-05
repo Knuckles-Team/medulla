@@ -62,10 +62,12 @@ fn rows_of(payload: &ResultPayload) -> usize {
 }
 
 /// Whether an error is a declared refusal code (`ACCESS_DENIED`, `INVALID_ARGUMENT: ...`) and
-/// not an engine failure.
+/// not an engine failure. The wire answers an uncoded failure with `INTERNAL`, which is the
+/// engine failing, not a refusal.
 fn is_refusal(error: &str) -> bool {
     let code = error.split(':').next().unwrap_or("");
-    !code.is_empty()
+    code != "INTERNAL"
+        && !code.is_empty()
         && code
             .bytes()
             .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')

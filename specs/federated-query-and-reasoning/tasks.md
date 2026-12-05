@@ -550,3 +550,15 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T545 [US1] MEDULLA-FEDERATED-QUERY-R754 UQL finds the shortest path between two nodes and names every hop.
 - [ ] T546 [US1] MEDULLA-FEDERATED-QUERY-R737.1 UQL RETURN projects node properties as typed columns
 - [ ] T547 MEDULLA-FEDERATED-QUERY-R755 Node counts group by the connector that produced each node
+- [ ] T548 MEDULLA-FEDERATED-QUERY-R755.1 Behavior: the per-source count also answers the count by class
+- [ ] T549 MEDULLA-FEDERATED-QUERY-R756 The engine runs semantic index stages S1 to S5 itself, woken by the outbox (rollup)
+- [ ] T550 MEDULLA-FEDERATED-QUERY-R756.1 Model: worker settings, refusal codes and the phase machine
+- [ ] T551 MEDULLA-FEDERATED-QUERY-R756.2 Behavior: engine stage builders for S2 to S5
+- [ ] T552 MEDULLA-FEDERATED-QUERY-R756.3 Wiring: the server composition starts the worker at boot
+- [ ] T553 MEDULLA-FEDERATED-QUERY-R756.4 Behavior: a wake claims, completes and acknowledges S1 to S5, then hands off to S6
+- [ ] T554 MEDULLA-FEDERATED-QUERY-R756.5 Refusal: the worker is bounded and applies backpressure at its caps
+- [ ] T555 MEDULLA-FEDERATED-QUERY-R756.6 Behavior: a restart re-claims expired leases through the existing fence
+- [ ] T556 MEDULLA-FEDERATED-QUERY-R756.7 Behavior: engine and external workers share one lease fence and never double-process
+- [ ] T557 MEDULLA-FEDERATED-QUERY-R756.8 Evidence: the worker reports claimed, completed and refused counts and lag
+- [ ] T558 MEDULLA-FEDERATED-QUERY-R756.9 Hot-path proof: written bookmarks, code explanations and designs become searchable with no stage calls
+- [ ] T559 MEDULLA-FEDERATED-QUERY-R756.10 Decision: built-in semantic bindings are declared where the served write path registers them

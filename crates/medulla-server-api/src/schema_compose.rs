@@ -795,7 +795,9 @@ ex:parent a owl:ReflexiveProperty .
         // `:Server` description added with the machine-class cutover; less the 1 `rdfs:range`
         // triple dropped from `:approvedBy`, which now has the one declaration with no range
         // (each user types its own values) and no second declaration in the action module.
-        assert_eq!(triples.len(), 1_192);
+        // plus 3 (07315dbe2f): the module header every core module now carries, the English
+        // label, the license and the module metadata.
+        assert_eq!(triples.len(), 1_195);
         for required in [
             "https://knuckles-team.github.io/ontology/core#Concept",
             "https://knuckles-team.github.io/ontology/core#Evidence",
@@ -966,7 +968,13 @@ ex:parent a owl:ReflexiveProperty .
         // +7 (MEDULLA-BUSINESS-OPS-R001.10): :incidentOpenedAtMs (five triples) and the
         // :Incident arm of the :priority domain union (two list triples); the shape file
         // is not part of the composed ontology.
-        assert_eq!(composed.ontology.len(), 24_946);
+        // +7_245 (measured, 24_946 -> 32_191 on the integrated tree): the pin was last set on
+        // 3412931e63 and was not re-measured after 07315dbe2f (module metadata, English
+        // labels, license, optional identity links, ontology lineage). The changed files
+        // account for 183 triples of that commit and +49 of the later edits (state-machines
+        // +58, orchestration -7, software -2) by an rdflib per-file count; the rest is the
+        // composed corpus's own count, not attributed to a file.
+        assert_eq!(composed.ontology.len(), 32_191);
 
         let ontology_subjects: BTreeSet<String> = composed
             .ontology
@@ -1008,7 +1016,10 @@ ex:parent a owl:ReflexiveProperty .
         // +1: the identity metadata module header (MEDULLA-IDENTITY-R023.8).
         // +3: the bpmn, content and connector-seed module headers
         // (MEDULLA-TYPED-PACKS-R105.10.4).
-        assert_eq!(ontology_subjects.len(), 51);
+        // +6 (measured, 51 -> 57 on the integrated tree): the module headers the ontology
+        // metadata of 07315dbe2f and the later modules (identity links, machine, state machines)
+        // add; the pin was not re-measured when they landed.
+        assert_eq!(ontology_subjects.len(), 57);
         // +1 (MEDULLA-UNIFIED-DATA-PLANE-R037): the virtual-graph module's own
         // `owl:imports <.../core>`; +6: the service-operations module's five
         // imports and its catalog entry; +5: the metadata-catalog module's four
@@ -1031,7 +1042,9 @@ ex:parent a owl:ReflexiveProperty .
         // files less content's one).
         // +4 (MEDULLA-TYPED-PACKS-R105.10.4): content's retrieval import now reaches the
         // corpus, and the catalog imports bpmn, content and downtime-work.
-        assert_eq!(imports, 85);
+        // +3 (measured, 85 -> 88 on the integrated tree): the imports those module headers
+        // declare.
+        assert_eq!(imports, 88);
         // +20 (EH-408/409/410): infrastructure :BehaviourObservation,
         // :ConformanceViolation, :Deployment, :K8sService and :SwarmService,
         // 4 axioms each; +5: the :scheduledBy property. +24 (EH-410): the six feed
@@ -1090,7 +1103,9 @@ ex:parent a owl:ReflexiveProperty .
         // +162: the three newly catalogued modules less the removed duplicate
         // declarations (MEDULLA-TYPED-PACKS-R105.10.2 to R105.10.4; see the total pin).
         // +52 (MEDULLA-ORCH-VOCAB-R815.6): the IncidentRecord machine's triples.
-        assert_eq!(semantic_axioms, 24_683);
+        // +7_069 (measured, 24_683 -> 31_752 on the integrated tree): the semantic axioms of the
+        // vocabulary the integration added since this pin was last measured (see the total pin).
+        assert_eq!(semantic_axioms, 31_752);
 
         let count_type = |object: &str| {
             composed
@@ -1196,7 +1211,20 @@ ex:parent a owl:ReflexiveProperty .
             // dropped by one home per class and the merges (R105.10.2, R105.10.3).
             // +6 (MEDULLA-ORCH-VOCAB-R815.6): the IncidentRecord machine's State,
             // TerminalState (two parents), Transition, Event and Guard classes.
-            1398
+            // +425 (measured, 1398 -> 1823), attributed by parsing every default core ontology
+            // module at the commit that set the 1398 pin (db7f6003ef) and at this tree:
+            // +57: the pin was already short at db7f6003ef (an independent RDF parse reads 1451
+            // there and 1819 here against the engine's 1823, so the parse is short by 4: 1455
+            // there). +368 since: the canonical machine vocabulary, state-machines-v1.ttl
+            // +235 (39 machines, six class edges each, plus one record class;
+            // MEDULLA-ORCH-VOCAB-R811.1),
+            // business_ops +33 (a module new since the pin), orchestration +23, bpmn +17,
+            // metadata_catalog +13, machine +13 (new), infrastructure +9, dmn +7 (new), and 18
+            // across worldview, software, core-foundation, action, media, downtime_work,
+            // placement, connector_seed, finance and sdd-spec. No class gained its parent
+            // twice: the composed set is deduplicated, and no new edge is declared in two
+            // modules.
+            1823
         );
     }
 

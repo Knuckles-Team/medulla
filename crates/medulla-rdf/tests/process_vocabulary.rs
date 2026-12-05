@@ -347,13 +347,14 @@ fn step_binding_properties_resolve() {
             "{property}"
         );
     }
-    // The shared :usesTool carries no domain, and the lane names the agent kind.
+    // The shared :usesTool and :hasAgentKind carry no domain (MEDULLA-ORCH-VOCAB-R002.2): a lane
+    // names the agent kind of its steps through the holder, not through a typed domain.
     assert!(domain_and_range(&triples, &format!("{KG}usesTool"))
         .0
         .is_empty());
     assert!(domain_and_range(&triples, &format!("{KG}hasAgentKind"))
         .0
-        .contains(&format!("{KG}ProcessLane")));
+        .is_empty());
 }
 
 // spec: MEDULLA-ORCH-VOCAB-R014.9

@@ -694,11 +694,32 @@ pub fn admin_mutations_private_integrity(
             as Arc<dyn medulla_storage::PrivatePayloadIntegrity>
     })
 }
+
+/// [`admin_mutations_private_integrity`] under an explicit at-rest posture: the store opened
+/// under that posture authenticates its private payloads with the same recovery cipher.
+#[cfg(feature = "security")]
+pub fn admin_mutations_private_integrity_under(
+    crypto: &medulla_kernel::crypto::AtRestConfig,
+) -> Option<Arc<dyn medulla_storage::PrivatePayloadIntegrity>> {
+    crypto.txn_recovery_cipher().map(|cipher| {
+        Arc::new(TxnRecoveryPrivateIntegrity(cipher))
+            as Arc<dyn medulla_storage::PrivatePayloadIntegrity>
+    })
+}
+
 #[cfg(not(feature = "security"))]
 pub fn admin_mutations_private_integrity(
 ) -> Option<Arc<dyn medulla_storage::PrivatePayloadIntegrity>> {
     None
 }
+
+#[cfg(not(feature = "security"))]
+pub fn admin_mutations_private_integrity_under(
+    _crypto: &medulla_kernel::crypto::AtRestConfig,
+) -> Option<Arc<dyn medulla_storage::PrivatePayloadIntegrity>> {
+    None
+}
+
 /// Operator-facing identity of the ONE physical `admin-mutations.redb` owner file.
 pub(crate) const ADMIN_MUTATIONS_STORE: &str = "epistemic-graph:admin-mutations";
 /// The owner domain of `admin-mutations.redb`: it declares no owner tables of its own,
@@ -713,12 +734,15 @@ pub(crate) type AdminScopedRead<'a> = medulla_storage::ScopedRead<'a, AdminOwner
 /// at creation and no "ensure the table exists" bootstrap of ours remains.
 type AdminMutationStore = medulla_store::sidecar_store::SidecarStore<AdminOwner>;
 /// Open (creating if absent) the one admin-mutations owner file.
-fn open_admin_mutations(path: &std::path::Path) -> Result<AdminMutationStore, String> {
+fn open_admin_mutations(
+    path: &std::path::Path,
+    crypto: &medulla_kernel::crypto::AtRestConfig,
+) -> Result<AdminMutationStore, String> {
     AdminMutationStore::open_with(
         path,
         ADMIN_MUTATIONS_STORE,
         medulla_server_ops::api::admin::saga::cluster_admin_scope_identity()?,
-        admin_mutations_private_integrity(),
+        admin_mutations_private_integrity_under(crypto),
         medulla_kernel::store_authority::process_authority(),
     )
 }

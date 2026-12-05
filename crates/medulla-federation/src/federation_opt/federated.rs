@@ -19,6 +19,9 @@ pub struct FederatedExec<'a> {
     pub registry: Option<&'a ForeignSourceRegistry>,
     /// The per-query federation session, if one is bound.
     pub session: Option<&'a FederationSession>,
+    /// The destinations an inline source may dial beyond public HTTPS, when the builder
+    /// declares them; otherwise the registry's list, else none.
+    pub allow: Option<&'a medulla_federation_federation::federation_ssrf::OutboundAllow>,
 }
 
 impl<'a> FederatedExec<'a> {
@@ -27,7 +30,28 @@ impl<'a> FederatedExec<'a> {
         registry: Option<&'a ForeignSourceRegistry>,
         session: Option<&'a FederationSession>,
     ) -> Self {
-        Self { registry, session }
+        Self {
+            registry,
+            session,
+            allow: None,
+        }
+    }
+
+    /// This executor, whose inline sources may dial the destinations `allow` names.
+    pub fn with_allow(mut self, allow: &'a medulla_federation_federation::federation_ssrf::OutboundAllow) -> Self {
+        self.allow = Some(allow);
+        self
+    }
+
+    /// The destinations an inline source of this executor may dial beyond public HTTPS.
+    pub fn outbound_allow(&self) -> &'a medulla_federation_federation::federation_ssrf::OutboundAllow {
+        if let Some(allow) = self.allow {
+            return allow;
+        }
+        match self.registry {
+            Some(registry) => registry.allow(),
+            None => medulla_federation_federation::federation_ssrf::deny_all(),
+        }
     }
 
     /// An executor over a registry only (each foreign op runs under a fresh default budget).
@@ -56,7 +80,15 @@ impl ForeignExecutor for FederatedExec<'_> {
         join: bool,
         _ctx: &PlanCtx,
     ) -> Result<RowSet, String> {
-        super::run::foreign_scan(op, input, source, join, self.registry, self.session)
+        super::run::foreign_scan(
+            op,
+            input,
+            source,
+            join,
+            self.registry,
+            self.session,
+            self.outbound_allow(),
+        )
     }
 
     fn foreign_named(&self, op: &Op, name: &str, _ctx: &PlanCtx) -> Result<RowSet, String> {
@@ -85,7 +117,9 @@ impl ForeignExecutor for FederatedExec<'_> {
                 // Resolve exactly as `foreign_scan` and `foreign_named` do, so the shape
                 // digest is the key `kept_for` reads at run time.
                 let remote = match op {
-                    Op::ForeignScan { source, .. } => super::remote::resolve(source, self.registry),
+                    Op::ForeignScan { source, .. } => {
+                        super::remote::resolve(source, self.registry, self.outbound_allow())
+                    }
                     Op::Foreign { name } => self
                         .registry
                         .and_then(|registry| super::remote::resolve_named(name, registry)),
@@ -120,7 +154,9 @@ impl ForeignExecutor for FederatedExec<'_> {
         // while none is kept (MEDULLA-CQ-ORCH-R011.3).
         ops.iter().find_map(|op| {
             let remote = match op {
-                Op::ForeignScan { source, .. } => super::remote::resolve(source, self.registry),
+                Op::ForeignScan { source, .. } => {
+                    super::remote::resolve(source, self.registry, self.outbound_allow())
+                }
                 Op::Foreign { name } => self
                     .registry
                     .and_then(|registry| super::remote::resolve_named(name, registry)),

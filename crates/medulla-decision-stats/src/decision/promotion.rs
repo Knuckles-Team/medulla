@@ -463,6 +463,34 @@ pub fn paired_rollout_evidence(set: &RolloutSet, policy: &DecisionPolicy) -> Hel
     }
 }
 
+/// The score the champion lost between its promotion evidence and a later receipt over the same
+/// evaluation set, when it lost more than the regression margin on a full window; otherwise the
+/// reason no regression is shown. It does not ask whether a previous target exists: a canary
+/// reads a regression without a champion to fall back to.
+pub fn regression_drop(
+    promoted: &HeldOutEvidence,
+    latest: &HeldOutEvidence,
+    policy: &DecisionPolicy,
+) -> Result<i64, &'static str> {
+    if promoted.evaluation_set_digest != latest.evaluation_set_digest {
+        return Err("evaluation_set_mismatch");
+    }
+    if latest.case_count < integer_knob(policy, REGRESSION_WINDOW) {
+        return Err("window_not_reached");
+    }
+    let margin = match policy.knob(&PROMOTION_KNOBS[REGRESSION_MARGIN]) {
+        KnobValue::DecimalMicros(value) => value,
+        _ => i64::MAX,
+    };
+    let drop = promoted
+        .challenger_score_ppm
+        .saturating_sub(latest.challenger_score_ppm);
+    if drop <= margin {
+        return Err("within_margin");
+    }
+    Ok(drop)
+}
+
 /// MEDULLA-DECISION-ENGINE-R805.2: does a later measurement of the champion
 /// call for a rollback? `promoted` is the evidence the promotion won on and
 /// `latest` a later one on the same `evaluation_set_digest`. The champion
@@ -479,22 +507,10 @@ pub fn regression_rollback(
     let hold = |reason: &str| PromotionVerdict::Hold {
         reason: reason.to_owned(),
     };
-    if promoted.evaluation_set_digest != latest.evaluation_set_digest {
-        return hold("evaluation_set_mismatch");
-    }
-    if latest.case_count < integer_knob(policy, REGRESSION_WINDOW) {
-        return hold("window_not_reached");
-    }
-    let margin = match policy.knob(&PROMOTION_KNOBS[REGRESSION_MARGIN]) {
-        KnobValue::DecimalMicros(value) => value,
-        _ => i64::MAX,
+    let drop = match regression_drop(promoted, latest, policy) {
+        Ok(drop) => drop,
+        Err(reason) => return hold(reason),
     };
-    let drop = promoted
-        .challenger_score_ppm
-        .saturating_sub(latest.challenger_score_ppm);
-    if drop <= margin {
-        return hold("within_margin");
-    }
     let Some(previous) = pointer.parent_ref.clone() else {
         return hold("no_previous_target");
     };

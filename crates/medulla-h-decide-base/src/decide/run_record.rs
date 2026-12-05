@@ -137,11 +137,11 @@ pub async fn open_graph(
         AccessLevel::Write,
     )
     .await?;
-    Ok(Some(Arc::new(GraphVectors::from_parts(
-        core,
-        isolation,
-        verified.agent_id().to_string(),
-    ))))
+    Ok(Some(Arc::new(
+        GraphVectors::from_parts(core, isolation, verified.agent_id().to_string())
+            .with_embedder_of(state)
+            .await?,
+    )))
 }
 
 fn program_refusal(error: ProgramError) -> String {
@@ -441,18 +441,18 @@ fn commit(
             let mut index = build_match_index(&trace, &program, &trimmed, match_threshold_micros)
                 .map_err(program_refusal)?;
             if !trimmed.is_empty() {
-                let embedder = super::program_embedding::SpacedEmbedder::configured()
+                let embedder = view.embedder()
                     .map_err(|error| refusal(StatisticalErrorCode::ParameterInvalid, error))?;
-                if !view.admits_space(&embedder.space.digest) {
+                if !view.admits_space(&embedder.space().digest) {
                     return Err(refusal(
                         StatisticalErrorCode::ParameterInvalid,
                         "PROGRAM_EMBEDDING_SPACE_MISMATCH: the graph declares another embedding \
                          space than the configured one",
                     ));
                 }
-                view.ensure_space(&embedder.space)
+                view.ensure_space(embedder.space())
                     .map_err(|error| refusal(StatisticalErrorCode::ParameterInvalid, error))?;
-                index.space_digest = Some(embedder.space.digest.clone());
+                index.space_digest = Some(embedder.space().digest.clone());
                 let texts: Vec<String> = std::iter::once(program.task_signature.clone())
                     .chain(
                         trimmed
@@ -462,7 +462,7 @@ fn commit(
                     .collect();
                 let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
                 let (mut embedded, _calls) = super::program_embedding::embed_texts(
-                    &embedder,
+                    &*embedder,
                     ctx.tenant_id,
                     &resolved.digest,
                     &refs,

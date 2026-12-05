@@ -164,7 +164,10 @@ fn payload<T: serde::de::DeserializeOwned>(result: ResultPayload) -> T {
     match result {
         ResultPayload::Raw(bytes) => medulla_store::redb_store::decode_durable(&bytes)
             .expect("the work item row dispatch answers a durable result"),
-        other => panic!("expected a raw durable result, got {other:?}"),
+        // `CancelWorkItem` and `CommitWorkItemResult` declare a JSON-encoded typed outcome.
+        ResultPayload::Json(value) => serde_json::from_value(value)
+            .expect("the work item row dispatch answers a typed outcome"),
+        other => panic!("expected a raw durable or JSON result, got {other:?}"),
     }
 }
 

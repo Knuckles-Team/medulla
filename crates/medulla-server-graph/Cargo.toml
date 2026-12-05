@@ -1,5 +1,6 @@
 [package]
 name = "medulla-server-graph"
+autotests = false
 version = "0.1.0"
 edition = "2021"
 authors = ["Repository Maintainers <maintainers@example.invalid>"]
@@ -145,6 +146,11 @@ sparql-http = ["security", "sparql", "server", "shacl", "medulla-server-api/spar
 streaming = ["server", "medulla-h-graph/streaming", "medulla-h-graph-gateway/streaming", "medulla-h-jobs/streaming", "medulla-h-query/streaming", "medulla-h-query-read/streaming", "medulla-protocol-types/streaming", "medulla-raft/streaming", "medulla-server-api/streaming", "medulla-server-cdc/streaming", "medulla-server-mutation/streaming", "medulla-server-ops/streaming", "medulla-types/streaming", "medulla-query-types/streaming"]
 tsdb = ["redb", "dep:medulla-tsdb", "dep:medulla-plan", "medulla-tsdb/redb-store", "medulla-plan/timeseries", "server", "medulla-h-graph/tsdb", "medulla-h-graph-gateway/tsdb", "medulla-h-jobs/tsdb", "medulla-h-mining/tsdb", "medulla-h-query/tsdb", "medulla-h-query-read/tsdb", "medulla-h-txn/tsdb", "medulla-persistence/tsdb", "medulla-raft/tsdb", "medulla-server-api/tsdb", "medulla-server-ops/tsdb", "medulla-store-apply/tsdb", "medulla-store/tsdb"]
 wasm-udf = ["dep:medulla-plan", "medulla-plan?/wasm-udf", "server", "medulla-h-compute/wasm-udf", "medulla-h-jobs/wasm-udf", "medulla-h-query/wasm-udf", "medulla-h-query-read/wasm-udf", "medulla-h-txn/wasm-udf", "medulla-protocol-types/wasm-udf", "medulla-raft/wasm-udf", "medulla-server-api/wasm-udf", "medulla-server-auth/wasm-udf", "medulla-server-ops/wasm-udf", "medulla-types/wasm-udf", "medulla-query-types/wasm-udf"]
+# MEDULLA-CONTRACT-R074: one integration-test binary per package; every former target is a module of it.
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
 [dev-dependencies]
 medulla-compute = { path = "../medulla-compute", features = ["test-support"] }
 medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["test-support"] }

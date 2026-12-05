@@ -6,7 +6,7 @@
 //! one topic and one scope, so the stored consumer name is derived from the verified tenant, the
 //! caller's consumer name and the topic. Two consequences follow. A tenant cannot name another
 //! tenant's cursor, and a row that another tenant wrote into the same graph outbox is leased only
-//! to be acknowledged in this tenant's own cursor and never returned. A topic outside the three of
+//! to be resolved in this tenant's own cursor and never returned. A topic outside the three of
 //! R073.6 is `ACCESS_DENIED`.
 
 use std::sync::Arc;
@@ -17,7 +17,7 @@ use medulla_mutation_types::mutation_outbox::{OutboxAcked, OutboxPulled, OutboxT
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_transaction::OutboxClaimBudget;
+use medulla_transaction::{OutboxClaimBudget, OutboxRejectReason, OutboxWrite};
 
 /// The format identity of a pull answer.
 const PULL_SCHEMA_VERSION: u16 = 1;
@@ -79,6 +79,7 @@ pub(super) async fn pull(
             if outcome.claims.is_empty() {
                 break;
             }
+            let skipped_before = skipped;
             for lease in outcome.claims {
                 if lease
                     .record
@@ -91,15 +92,26 @@ pub(super) async fn pull(
                     taken += 1;
                     leases.push(lease);
                 } else {
-                    // Another tenant's row: acknowledged in this tenant's own cursor so the
-                    // ordered stream moves on, and never returned.
+                    // Another tenant's row: resolved in this tenant's own cursor so the
+                    // ordered stream moves on, and never returned. An acknowledgement would
+                    // refuse while an earlier row of the caller is still leased
+                    // (`OUTBOX_ORDER_GAP`); a rejection resolves the row without moving the
+                    // watermark, and the caller's own acknowledgements then advance it past.
                     skipped += 1;
                     persistence
-                        .ack_mutation_outbox(&graph, &lease, now_ms)
+                        .write_mutation_outbox(
+                            &graph,
+                            OutboxWrite::Reject {
+                                lease: Box::new(lease),
+                                reason: OutboxRejectReason::DomainRefused,
+                                now_ms,
+                            },
+                        )
                         .await?;
                 }
             }
-            if !outcome.more_available {
+            // Resolving a foreign row can make the rows behind it claimable.
+            if !outcome.more_available && skipped == skipped_before {
                 break;
             }
         }

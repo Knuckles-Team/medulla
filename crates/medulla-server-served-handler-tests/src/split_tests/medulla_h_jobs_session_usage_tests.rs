@@ -135,7 +135,7 @@ impl Served {
             self.call(
                 TENANT,
                 &format!("submit-{run_id}"),
-                Method::SubmitWorkItem { request: submit },
+                Method::SubmitWorkItem { request: Box::new(submit) },
             )
             .await,
         );

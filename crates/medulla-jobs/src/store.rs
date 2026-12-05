@@ -4596,3 +4596,17 @@ mod tests {
         assert!(!store.record_intent_tick("cold_offload", 1_000).unwrap());
     }
 }
+
+/// The one job store of this process, opened by the first caller and shared by every later one.
+///
+/// The slot lives here, in the crate that defines the store, so every copy of a crate that
+/// serves jobs (a library and the test build of the same crate are two copies in one process)
+/// shares it: two copies each keeping their own slot would open the one `jobs.redb` twice, and
+/// the second open is refused by the file lock.
+pub fn process_job_store(
+    open: impl FnOnce() -> std::result::Result<std::sync::Arc<JobStore>, String>,
+) -> std::result::Result<std::sync::Arc<JobStore>, String> {
+    static STORE: std::sync::OnceLock<std::result::Result<std::sync::Arc<JobStore>, String>> =
+        std::sync::OnceLock::new();
+    STORE.get_or_init(open).clone()
+}

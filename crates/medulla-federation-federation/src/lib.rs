@@ -29,9 +29,6 @@ pub mod federation_trino;
 #[cfg(feature = "federation")]
 pub mod sqlite_foreign;
 
-#[cfg(all(any(test, feature = "test-support"), feature = "federation"))]
-pub mod test_guard;
-
 #[cfg(feature = "federation")]
 pub mod warehouse_foreign;
 

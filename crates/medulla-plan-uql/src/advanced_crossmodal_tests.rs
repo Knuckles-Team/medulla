@@ -230,7 +230,7 @@ fn bitemporal_reason_vector_traverse_asof_eg384() {
 /// `validate_http_json_target`/`HTTP_JSON_FEDERATION_ALLOW_ENV` (this SAME crate, called
 /// from this SAME `HttpJsonSource` execution path), which unconditionally rejects an
 /// unallowlisted loopback/private destination. The caller below now opts its own mock
-/// server's exact origin in via `test_guard::MockHttpAllowGuard`, the same
+/// server's exact origin in through the allow-list its own executor declares, the same
 /// production allowlist mechanism (not a bypass), matching what every OTHER mock-HTTP
 /// federation test in this crate (`federation_tests.rs`) already does.
 #[cfg(feature = "federation")]
@@ -270,9 +270,11 @@ fn federation_sparql_local_vector_foreign_sql_one_plan_eg385() {
 
     // The foreign source returns {d2, d4} — the "SPARQL SERVICE / foreign SQL" result set.
     let addr = spawn_mock_json(r#"[{"k":"d2"},{"k":"d4"}]"#);
-    // Opt this test's own loopback mock server into the production SSRF allowlist —
+    // Opt this test's own loopback mock server into the SSRF allowlist of its own executor —
     // see the `spawn_mock_json` doc comment above for why this is required now.
-    let _allow = medulla_federation_federation::test_guard::MockHttpAllowGuard::new(&addr);
+    let allow = medulla_federation_federation::federation_ssrf::OutboundAllow::from_entries([addr
+        .trim_end_matches('/')
+        .to_string()]);
     let foreign = ForeignSourceSpec::HttpJson {
         url: addr,
         json_path: "".into(),
@@ -302,7 +304,7 @@ fn federation_sparql_local_vector_foreign_sql_one_plan_eg385() {
         },
         Op::Limit { k: 10 },
     ]);
-    let federated = medulla_federation::federation_opt::FederatedExec::default();
+    let federated = medulla_federation::federation_opt::FederatedExec::default().with_allow(&allow);
     let ctx = PlanCtx::new(&fx.view, &fx.semantic).with_foreign_executor(&federated);
     let fused = execute(&plan, &ctx).unwrap().ids();
 

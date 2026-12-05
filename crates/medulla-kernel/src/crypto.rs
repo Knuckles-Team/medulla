@@ -312,6 +312,88 @@ impl ValueCipher {
     }
 }
 
+/// The at-rest encryption posture of one durable store open, resolved ONCE by whoever composes
+/// the engine and handed to the store: the data-key cipher, the transaction-recovery cipher and
+/// the rollout posture for a missing key.
+///
+/// The store never reads the process environment for any of these. A deployed engine resolves
+/// its key from declared config or the secret store and passes it in; a test passes its own
+/// (`unencrypted()` or `sealed_under(..)`) and never mutates the process environment, so two
+/// tests that open stores concurrently can never disagree about the key.
+#[derive(Clone, Debug)]
+pub struct AtRestConfig {
+    data: Option<ValueCipher>,
+    txn_recovery: Option<ValueCipher>,
+    required: EncryptionRequiredMode,
+}
+
+impl AtRestConfig {
+    /// Resolve the posture from the declared environment variables (the data key and its
+    /// reference, the dedicated transaction-recovery key, the required-mode switch). Fails
+    /// closed on malformed key metadata. The one place the environment is read for this.
+    pub fn from_env() -> Result<Self, String> {
+        Ok(Self {
+            data: ValueCipher::from_env_checked()?,
+            txn_recovery: ValueCipher::from_env_for_txn_recovery(),
+            required: encryption_required_mode(),
+        })
+    }
+
+    /// No key: value blobs are stored in plaintext and no posture warning is logged.
+    pub fn unencrypted() -> Self {
+        Self {
+            data: None,
+            txn_recovery: None,
+            required: EncryptionRequiredMode::Off,
+        }
+    }
+
+    /// The data key `config` names; the transaction-recovery channel seals under the same key
+    /// material (no dedicated recovery key), as the environment resolution does.
+    pub fn sealed_under(config: &EncryptionKeyConfig) -> Self {
+        Self {
+            data: Some(ValueCipher::from_key_config(config)),
+            txn_recovery: Some(ValueCipher::from_key_material(&config.material)),
+            required: EncryptionRequiredMode::Off,
+        }
+    }
+
+    /// This posture with the posture for a missing key set to `required`.
+    pub fn with_required(mut self, required: EncryptionRequiredMode) -> Self {
+        self.required = required;
+        self
+    }
+
+    /// This posture with a dedicated transaction-recovery key, sealing only that channel.
+    pub fn with_txn_recovery_key(mut self, material: &[u8]) -> Self {
+        self.txn_recovery = Some(ValueCipher::from_key_material(material));
+        self
+    }
+
+    /// The data-at-rest cipher; `None` when encryption is off.
+    pub fn data_cipher(&self) -> Option<ValueCipher> {
+        self.data.clone()
+    }
+
+    /// The transaction-recovery-plan cipher; `None` when neither key is configured.
+    pub fn txn_recovery_cipher(&self) -> Option<ValueCipher> {
+        self.txn_recovery.clone()
+    }
+
+    /// The rollout posture for a missing data key.
+    pub fn required(&self) -> EncryptionRequiredMode {
+        self.required
+    }
+}
+
+impl EncryptionKeyConfig {
+    /// A key configuration from key material and its reference, for a composition that
+    /// fetched the key from a secret store rather than the environment.
+    pub fn new(key_ref: EncryptionKeyRef, material: Vec<u8>) -> Self {
+        Self { key_ref, material }
+    }
+}
+
 /// Is a stored value blob an encrypted (sealed) blob? (Begins with the magic byte and
 /// is large enough to carry the nonce + AEAD tag.)
 pub fn is_sealed(stored: &[u8]) -> bool {

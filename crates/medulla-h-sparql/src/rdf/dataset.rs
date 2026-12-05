@@ -218,15 +218,32 @@ mod tests {
 
     #[cfg(feature = "security")]
     fn served() -> Arc<RwLock<ServerState>> {
-        use medulla_identity_core_types::acl::{AgentIdentity, AgentRole};
+        use medulla_identity_core_types::acl::{
+            AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+        };
         use medulla_protocol_types::protocol::GraphType;
         let mut isolation = medulla_isolation::isolation::IsolationLayer::new();
-        for agent in ["reader", "other"] {
+        // The graph ACL admits only a provisioned reader: each agent holds a role granting
+        // Read on its own graphs, so a graph it does not own stays denied.
+        for (agent, graphs) in [
+            ("reader", ["mine", "mine-too"].as_slice()),
+            ("other", ["theirs"].as_slice()),
+        ] {
+            let role = format!("{agent}-dataset-reader");
+            isolation.add_role(Role::new(role.clone()));
+            for graph in graphs {
+                isolation.add_grant(Grant {
+                    role: role.clone(),
+                    resource: ResourceSelector::Graph((*graph).to_string()),
+                    action: RbacAction::Read,
+                    effect: GrantEffect::Allow,
+                });
+            }
             isolation.register_agent(AgentIdentity {
                 agent_id: agent.to_string(),
                 role: AgentRole::Agent,
                 teams: Vec::new(),
-                roles: Vec::new(),
+                roles: vec![role],
             });
         }
         let mut state =

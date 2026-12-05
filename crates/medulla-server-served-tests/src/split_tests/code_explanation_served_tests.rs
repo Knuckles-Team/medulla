@@ -21,12 +21,38 @@ fn key(revision: &str, digest: &str) -> CodeExplanationKey {
 }
 
 async fn journey() -> Served {
-    let served = Served::provisioned(
+    let served = Served::provisioned_with_fields(
         "explanations",
         CONNECTOR,
         &[
             ("explanations", "CodeExplanation"),
             ("notes", "CodeExplanationNote"),
+        ],
+        &[
+            (
+                "explanations",
+                &[
+                    "explanationRepositoryRevision",
+                    "explanationQueryDigest",
+                    "explanationText",
+                    "explanationAuthor",
+                    "explanationModel",
+                    "explanationCreatedAt",
+                    "explanationSteps",
+                    "explanationArtifactRef",
+                    "explanationArtifactDigest",
+                    "explanationArtifactManifest",
+                ],
+            ),
+            (
+                "notes",
+                &[
+                    "noteQueryDigest",
+                    "noteSequence",
+                    "noteText",
+                    "noteProvenanceRef",
+                ],
+            ),
         ],
     )
     .await;

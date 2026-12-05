@@ -56,6 +56,10 @@ mod medulla_wire_wire_tests;
 mod rdf_stage_served_tests;
 #[cfg(all(test, feature = "sparql", feature = "security", feature = "shacl"))]
 mod sparql_dataset_served_tests;
+// MEDULLA-CONTRACT-R076.3: stored_query_workspace_tests and tenant_separation_tests
+// moved to medulla-server-served-tests-observability's split_tests; only main's new
+// node_count_by_source_tests stays declared here.
+mod node_count_by_source_tests;
 #[cfg(test)]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 #[cfg(feature = "query")]

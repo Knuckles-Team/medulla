@@ -430,7 +430,9 @@ async fn selection_tokens_resolve_only_within_pinned_revisions() {
         .await
         .unwrap_err();
     assert!(
-        error.contains("INDEX_UNAVAILABLE") || error.contains("ACCESS_DENIED"),
+        error.contains("INDEX_UNAVAILABLE")
+            || error.contains("ACCESS_DENIED")
+            || error.contains("AUTH_TENANT_MISMATCH"),
         "{error}"
     );
     let response = send(

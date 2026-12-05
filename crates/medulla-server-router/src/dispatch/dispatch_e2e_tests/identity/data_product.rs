@@ -22,9 +22,11 @@ const TENANT: &str = "tenant-shared";
 const OWNER: &str = "usr:owner";
 const CONSUMER: &str = "usr:consumer";
 const STEWARD: &str = "usr:steward";
+/// An ordinary member: the scopes of the data product and node operations, never `kg:admin`.
+const MEMBER: &[&str] = &["kg:read", "kg:write", "node:*", "catalog:*", "stewardship:*"];
 
 async fn durable_state() -> Arc<RwLock<ServerState>> {
-    let state = provisioned_state(&[OWNER, CONSUMER, STEWARD]);
+    let state = durable_provisioned_state(&[OWNER, CONSUMER, STEWARD]);
     #[cfg(feature = "redb")]
     {
         state.write().await.persistence = Some(std::sync::Arc::new(
@@ -87,10 +89,12 @@ async fn add_node(state: &Arc<RwLock<ServerState>>, node_id: &str, value: serde_
     assert!(created.error.is_none(), "{:?}", created.error);
 }
 
+/// The grants a node names, read as the engine's own System identity: a regular principal reads
+/// only what row-level security lets it see, and these nodes are private to someone else.
 async fn grants_of(state: &Arc<RwLock<ServerState>>, node_id: &str) -> serde_json::Value {
     let response = send_method(
         state,
-        context(OWNER, &["*"]),
+        context("engine-root", &["*"]),
         Method::GetNodeProperties {
             node_id: node_id.to_string(),
         },
@@ -202,7 +206,7 @@ async fn request_grants_access_after_steward_approval() {
 
     // The product owner approves: the dataset's grants name the consumer.
     let approved = send_method(&state, context(OWNER, &["*"]), decide("revenue", true)).await;
-    assert!(approved.error.is_none(), "{:?}", approved.error);
+    assert!(approved.error.is_none(), "{:?}", approved.refusal_text());
     assert_eq!(
         grants_of(&state, "ds-owned").await,
         serde_json::json!([CONSUMER])
@@ -210,7 +214,7 @@ async fn request_grants_access_after_steward_approval() {
 
     // A steward of the dataset approves the other product.
     let approved = send_method(&state, context(STEWARD, &["*"]), decide("orders", true)).await;
-    assert!(approved.error.is_none(), "{:?}", approved.error);
+    assert!(approved.error.is_none(), "{:?}", approved.refusal_text());
     assert_eq!(
         grants_of(&state, "ds-stewarded").await,
         serde_json::json!([CONSUMER, STEWARD])
@@ -235,19 +239,29 @@ async fn a_steward_approves_over_a_private_node_owned_by_someone_else() {
     add_node(
         &state,
         "ds-private",
-        serde_json::json!({"type": "Dataset", "_owner_id": "usr:someone-else"}),
+        serde_json::json!({
+            "type": "Dataset",
+            "_owner_id": "usr:someone-else",
+            // An owned row with no scope reads as public; `private` is what hides it.
+            "_shared_scope": "private",
+        }),
     )
     .await;
     add_node(
         &state,
         "ds-other",
-        serde_json::json!({"type": "Dataset", "_owner_id": "usr:someone-else"}),
+        serde_json::json!({
+            "type": "Dataset",
+            "_owner_id": "usr:someone-else",
+            // An owned row with no scope reads as public; `private` is what hides it.
+            "_shared_scope": "private",
+        }),
     )
     .await;
     register(&state, "ledger", "ds-private").await;
     let assigned = send_method(
         &state,
-        context(OWNER, &["*"]),
+        context(OWNER, MEMBER),
         Method::Stewardship {
             op: Box::new(StewardshipOp::Assign {
                 assignment: StewardshipAssignment {
@@ -263,7 +277,7 @@ async fn a_steward_approves_over_a_private_node_owned_by_someone_else() {
     open(&state, "ledger").await;
 
     // The product owner does not own the node and holds no stewardship of it: still hidden.
-    let owner = send_method(&state, context(OWNER, &["*"]), decide("ledger", true)).await;
+    let owner = send_method(&state, context(OWNER, MEMBER), decide("ledger", true)).await;
     assert!(
         owner.error.is_some(),
         "the owner of the product is no steward of the node"
@@ -275,8 +289,8 @@ async fn a_steward_approves_over_a_private_node_owned_by_someone_else() {
 
     // The steward the store authorized for the node approves: the engine carries the read and
     // the write, and the node names the consumer.
-    let approved = send_method(&state, context(STEWARD, &["*"]), decide("ledger", true)).await;
-    assert!(approved.error.is_none(), "{:?}", approved.error);
+    let approved = send_method(&state, context(STEWARD, MEMBER), decide("ledger", true)).await;
+    assert!(approved.error.is_none(), "{:?}", approved.refusal_text());
     assert_eq!(
         grants_of(&state, "ds-private").await,
         serde_json::json!([CONSUMER])
@@ -411,7 +425,7 @@ async fn product_refusals() {
     let (held_product, held_contract) = product("revenue", "ds-owned");
     let stranger = send_method(
         &state,
-        context(CONSUMER, &["*"]),
+        context(CONSUMER, MEMBER),
         Method::DataProductRegister {
             tenant: TENANT.to_string(),
             product: held_product,

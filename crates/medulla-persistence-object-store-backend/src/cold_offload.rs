@@ -458,6 +458,16 @@ pub fn lazy_open_page_size() -> usize {
     )
 }
 
+/// The page size of a lazy open of `state`'s graphs: the size the state's builder injected, else
+/// [`lazy_open_page_size`]. A test injects the size on the state and never sets the process
+/// environment.
+pub fn lazy_open_page_size_of(state: &ServerState) -> usize {
+    state
+        .lazy_open_page_size
+        .filter(|size| *size > 0)
+        .unwrap_or_else(lazy_open_page_size)
+}
+
 /// Lazily materialize a catalog-known graph's resident `GraphCore` on first access
 /// (CONCEPT:MEDULLA-KG.sharding.lazy-graph-catalog). A no-op if the graph is ALREADY resident (the common
 /// case on the hot path — checked by the caller BEFORE taking the write lock this

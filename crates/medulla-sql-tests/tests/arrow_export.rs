@@ -101,20 +101,19 @@ fn exec_sql_arrow_returns_typed_record_batches_not_json_rows() {
 }
 
 #[test]
-fn exec_sql_arrow_empty_result_yields_zero_batches() {
+fn exec_sql_arrow_empty_result_yields_zero_rows_and_names_its_columns() {
     let core = graph_with_agents();
     let view = core.analysis_snapshot();
 
-    // Matches the same convention `batches_to_typed`/`batches_to_result` already use:
-    // when DataFusion's stream produces no batches at all, the schema falls back to
-    // empty (there is nothing to derive column types from) rather than fabricating
-    // one — the caller still gets an unambiguous "zero rows" result, never an error.
+    // A read that matches nothing answers zero rows and still names its columns: the collect
+    // keeps the plan's schema as one empty batch, never an error and never a column-less result.
     let (schema, batches) =
         exec_sql_arrow(&view, "SELECT id FROM nodes WHERE id = 'nonexistent'").expect("query");
 
     let total_rows: usize = batches.iter().map(|b| b.num_rows()).sum();
     assert_eq!(total_rows, 0);
-    assert!(schema.fields().is_empty() || batches.is_empty());
+    let names: Vec<&str> = schema.fields().iter().map(|f| f.name().as_str()).collect();
+    assert_eq!(names, vec!["id"]);
 }
 
 #[test]

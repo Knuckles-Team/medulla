@@ -85,6 +85,7 @@ pub(crate) struct HttpRemote<'a> {
     field_map: &'a HttpFieldMap,
     placeholders: Result<Placeholders, String>,
     identity: Identity,
+    allow: &'a medulla_federation_federation::federation_ssrf::OutboundAllow,
 }
 
 impl<'a> HttpRemote<'a> {
@@ -93,6 +94,7 @@ impl<'a> HttpRemote<'a> {
         json_path: &'a str,
         field_map: &'a HttpFieldMap,
         identity: Identity,
+        allow: &'a medulla_federation_federation::federation_ssrf::OutboundAllow,
     ) -> Self {
         Self {
             url,
@@ -100,6 +102,7 @@ impl<'a> HttpRemote<'a> {
             field_map,
             placeholders: Placeholders::of(url),
             identity,
+            allow,
         }
     }
 
@@ -127,7 +130,7 @@ impl<'a> HttpRemote<'a> {
             json_path: self.json_path.to_string(),
             field_map: self.field_map.clone(),
         };
-        let source = medulla_federation_federation::federation::source_for(&spec);
+        let source = medulla_federation_federation::federation::source_for(&spec, self.allow);
         source.fetch()
     }
 }

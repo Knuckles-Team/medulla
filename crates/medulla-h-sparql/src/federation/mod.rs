@@ -13,7 +13,7 @@
 //! * SSRF safety — every peer URL is vetted with the SAME allowlist + internal-range
 //!   guard the SPARQL `SERVICE` federation uses (CONCEPT:MEDULLA-KG.query.sparql-service-federation-client): a peer that
 //!   resolves to a loopback / link-local / RFC-1918 address is refused UNLESS the
-//!   operator opts it in via [`FEDERATION_ALLOW_ENV`]. Per-peer connect + read
+//!   operator opts it in through the state's declared federation allow-list. Per-peer connect + read
 //!   timeouts bound a slow/hostile peer.
 //! * Fan-out + merge — the query runs locally AND is POSTed concurrently to each
 //!   peer's `/federated?local=1` endpoint (the `local=1` flag makes the peer run
@@ -60,12 +60,6 @@ use medulla_server_api::state::ServerState;
 /// Comma-separated peer engine base-URLs, e.g.
 /// `https://medulla-eu.example:7900,https://medulla-us.example:7900` (CONCEPT:MEDULLA-KG.ontology.federation-client).
 pub const FEDERATION_PEERS_ENV: &str = "MEDULLA_FEDERATION_PEERS";
-
-/// SSRF allowlist for outbound peer fan-out (CONCEPT:MEDULLA-KG.ontology.federation-client, mirrors MEDULLA-052). A
-/// comma-separated list of bare hosts or `scheme://host:port` origins that may be
-/// contacted even though they resolve to an internal (loopback / RFC-1918 / link-local)
-/// address. Empty / unset ⇒ internal peers are refused (fail-closed default).
-pub const FEDERATION_ALLOW_ENV: &str = "MEDULLA_FEDERATION_ALLOW";
 
 /// Default graph a bare federated query resolves against (shared with the SPARQL surface).
 pub const DEFAULT_GRAPH_ENV: &str = "MEDULLA_SPARQL_DEFAULT_GRAPH";
@@ -202,7 +196,7 @@ impl PeerRegistry {
 
 // ── SSRF guard (mirrors CONCEPT:MEDULLA-KG.query.sparql-service-federation-client) ──────────────────────────────────
 
-/// The SSRF allowlist for peer fan-out (CONCEPT:MEDULLA-KG.ontology.federation-client). Built from [`FEDERATION_ALLOW_ENV`];
+/// The SSRF allowlist for peer fan-out (CONCEPT:MEDULLA-KG.ontology.federation-client). Built from the state's federation allow-list;
 /// an internal-range peer is only contacted when its host is named here.
 #[derive(Debug, Clone, Default)]
 pub struct PeerAllowlist {
@@ -210,18 +204,17 @@ pub struct PeerAllowlist {
 }
 
 impl PeerAllowlist {
-    /// Build from [`FEDERATION_ALLOW_ENV`] (empty / unset ⇒ no internal peers allowed).
-    pub fn from_env() -> Self {
-        let allow = std::env::var(FEDERATION_ALLOW_ENV)
-            .ok()
-            .map(|raw| {
-                raw.split(',')
-                    .map(|s| s.trim().to_ascii_lowercase())
-                    .filter(|s| !s.is_empty())
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        Self { allow }
+    /// Build from the state's declared federation allow-list, the one
+    /// `MEDULLA_FEDERATION_ALLOW` read made when the state was composed (empty ⇒ no internal
+    /// peers allowed).
+    pub fn from_entries(entries: &[String]) -> Self {
+        Self {
+            allow: entries
+                .iter()
+                .map(|entry| entry.trim().to_ascii_lowercase())
+                .filter(|entry| !entry.is_empty())
+                .collect(),
+        }
     }
 
     /// Build from an explicit list (test seam).
@@ -528,7 +521,7 @@ pub async fn collect_outcomes(
     if !local_only {
         let registry = PeerRegistry::from_env();
         if !registry.is_empty() {
-            let allow = PeerAllowlist::from_env();
+            let allow = PeerAllowlist::from_entries(&state.read().await.federation_allow);
             let mut peer_outcomes = fetch_peers(&registry, &allow, query, lang).await;
             outcomes.append(&mut peer_outcomes);
         }

@@ -28,7 +28,7 @@ fn state() -> Arc<RwLock<ServerState>> {
     // boot step then registers it, exactly as `compose_server_state` does.
     static BOOT: std::sync::Once = std::sync::Once::new();
     BOOT.call_once(|| {
-        std::env::set_var("MEDULLA_UQL_TEXT_EMBEDDER", "hash");
+        common::configure_authority();
         register_query_encoders().expect("the bound encoder registers at startup");
     });
     let (persist_dir, persistence) = common::tempdir_persistence();

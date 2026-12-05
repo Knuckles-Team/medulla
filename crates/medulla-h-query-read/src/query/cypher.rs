@@ -127,11 +127,12 @@ async fn view_read(ctx: &QueryHandlerCtx<'_>, query: String, name: String) -> Re
             "ACCESS_DENIED: a view read needs verified tenant authority".to_string(),
         );
     };
-    let (registered, persist_dir) = {
+    let (registered, persist_dir, federation_allow) = {
         let state = ctx.state.read().await;
         (
             state.foreign_sources().views().get(carrier, &name),
             state.persist_dir.clone(),
+            state.federation_allow.clone(),
         )
     };
     let Some(persist_dir) = persist_dir.map(std::path::PathBuf::from) else {
@@ -162,6 +163,7 @@ async fn view_read(ctx: &QueryHandlerCtx<'_>, query: String, name: String) -> Re
             tables: &registered.tables,
             sources: &registered.sources,
             plan: &plan,
+            allow: &federation_allow,
         };
         medulla_h_sparql::rdf::view_virtual(&authority, &persist_dir, &run)
             .map(|answer| (answer, plan.clone()))

@@ -416,7 +416,20 @@ mod tests {
     fn report_json(response: Response) -> serde_json::Value {
         assert!(response.error.is_none(), "{:?}", response.error);
         match response.result {
-            Some(ResultPayload::Json(report)) => report,
+            Some(ResultPayload::Json(mut report)) => {
+                // Every parsed document gets fresh blank-node identities, so the label of an
+                // anonymous source shape differs per document; the report equality is over
+                // the verdicts, with each blank-node label read as one placeholder.
+                for result in report["results"].as_array_mut().into_iter().flatten() {
+                    if result["source_shape"]
+                        .as_str()
+                        .is_some_and(|shape| shape.starts_with("_:"))
+                    {
+                        result["source_shape"] = serde_json::json!("_:anonymous");
+                    }
+                }
+                report
+            }
             other => panic!("expected a validation report, got {other:?}"),
         }
     }

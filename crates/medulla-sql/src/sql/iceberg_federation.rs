@@ -344,13 +344,32 @@ pub fn build_iceberg_provider(
     ident_str: &str,
     snapshot_id: Option<i64>,
 ) -> DfResult<Arc<IcebergTableProvider>> {
+    build_provider_with(IcebergCatalogConfig::from_env()?, ident_str, snapshot_id)
+}
+
+/// As [`build_iceberg_provider`], for the catalog the config `fields` name (`catalog_uri`, and
+/// optionally `warehouse`, `credential`, `scope`, `oauth2_uri`, `token`) instead of the process
+/// environment, so a caller never has to set process env to point at a catalog.
+pub fn build_iceberg_provider_for_catalog(
+    fields: &std::collections::BTreeMap<String, String>,
+    ident_str: &str,
+    snapshot_id: Option<i64>,
+) -> DfResult<Arc<IcebergTableProvider>> {
+    let config = IcebergCatalogConfig::from_fields(fields).map_err(DataFusionError::Execution)?;
+    build_provider_with(config, ident_str, snapshot_id)
+}
+
+fn build_provider_with(
+    config: IcebergCatalogConfig,
+    ident_str: &str,
+    snapshot_id: Option<i64>,
+) -> DfResult<Arc<IcebergTableProvider>> {
     let table_ident = TableIdent::from_strs(ident_str.split('.')).map_err(|e| {
         DataFusionError::Execution(format!(
             "iceberg(...): '{ident_str}' is not a valid `namespace.table` identifier: {e}"
         ))
     })?;
 
-    let config = IcebergCatalogConfig::from_env()?;
     let runtime = FederationRuntime::start()?;
     let loading = load_table(
         config,

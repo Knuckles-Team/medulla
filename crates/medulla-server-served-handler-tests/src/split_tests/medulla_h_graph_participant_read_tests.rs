@@ -36,7 +36,8 @@ mod served {
     fn turn(id: &str, speaker: &str, timestamp_ms: i64) -> MemoryRecord {
         MemoryRecord {
             memory_id: ResourceId::new(id).unwrap(),
-            tenant: TenantId::new(TENANT).unwrap(),
+            // A memory record carries the tenant scope the engine keys it under.
+            tenant: TenantId::new(medulla_server_api_knob_config::carrier::tenant_scope_of(TENANT)).unwrap(),
             kind: MemoryKind::ConversationTurn,
             tier: MemoryTier::Episodic,
             text: format!("{speaker} said {id}"),
@@ -187,10 +188,12 @@ mod served {
 
         // The method is classified as a read behind its own scope: without it the call is denied,
         // and a caller of another tenant reads nothing of this tenant.
+        // `kg:read` is the coarse read scope and carries every non-mutating read, so the
+        // caller that is denied holds an unrelated scope instead.
         let denied = served
             .pr_read(
                 TENANT,
-                &["kg:read"],
+                &["agent:decision-read"],
                 ParticipantReadOp::Status { memory_scope: None },
             )
             .await;

@@ -32,7 +32,7 @@ async fn dispatch(h: &Harness, tenant: &str, roles: &[&str], op: CorrectionOp) -
                 method,
                 trace_id: None,
             },
-            VerifiedRequestContext::verified_for_test_with_roles("decider", tenant, roles),
+            VerifiedRequestContext::verified_for_test_with_roles_unique("decider", tenant, roles),
         ),
     )
     .await

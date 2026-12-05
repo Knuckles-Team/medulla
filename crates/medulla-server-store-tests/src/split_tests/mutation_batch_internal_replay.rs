@@ -200,7 +200,6 @@ async fn promotion_replay_and_failed_cas_preserve_authority_and_restart_identity
         digest.update(program.policy.tenant_ref.as_str().as_bytes());
         digest.update(program.policy.access_policy_ref.as_str().as_bytes());
         digest.update(corpus_ref.as_str().as_bytes());
-        digest.update(result_input_snapshot_version.to_le_bytes());
         digest.update(
             medulla_program::OptimizerKind::LabeledFewShot
                 .as_str()

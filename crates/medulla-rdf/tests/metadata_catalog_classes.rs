@@ -252,6 +252,7 @@ const DIGEST: &str = "0000000000000000000000000000000000000000000000000000000000
 fn catalog_shapes_accept_a_complete_catalog() {
     let data = format!(
         "<urn:c:sn> a cp:Connector . \
+         :Incident a <http://www.w3.org/2002/07/owl#Class> . \
          <urn:a:incidents> a cat:DataResource ; cp:ofConnector <urn:c:sn> ; cp:digest \"{DIGEST}\" ; cp:servesClass :Incident ; \
              cat:hasField <urn:a:incidents#group> . \
          <urn:a:incidents#group> a cat:Field ; cp:ofConnector <urn:c:sn> ; cp:digest \"{DIGEST}\" ; cp:servesProperty cat:hasSteward ; cat:flag \"owner_missing\" . \
@@ -266,7 +267,8 @@ fn catalog_shapes_accept_a_complete_catalog() {
          <urn:a:get_incidents> cat:lineageTo <urn:a:incidents> . \
          <urn:t:incident> a cat:CatalogGlossaryTerm ; skos:prefLabel \"Incident\" ; cat:definesClass :Incident ."
     );
-    assert!(conforms(&data));
+    let report = medulla_shacl::validate_turtle(SHAPES, &format!("{PREFIXES}{data}")).unwrap();
+    assert!(report.conforms, "{:#?}", report.results);
 }
 
 // spec: MEDULLA-TYPED-PACKS-R106.1

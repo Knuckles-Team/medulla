@@ -1,10 +1,11 @@
 //! Real-model proofs. GOC-33 explicitly does NOT own model acquisition
-//! (GOC-36) and this crate never downloads a model, so these tests read an
-//! operator-supplied fixture from the environment. They never skip: when the
-//! fixture is not configured they FAIL with instructions. To run:
+//! (GOC-36) and this crate never downloads a model, so these tests read the
+//! fixture from the environment, or from the pinned, sha256-verified
+//! `scripts/fetch_whisper_test_fixture.sh` when it is not exported, as CI does. They never
+//! skip: when neither supplies it they FAIL. To pre-fetch:
 //!
 //! ```text
-//! export $(scripts/fetch_whisper_test_fixture.sh)   # pinned, sha256-verified
+//! export $(scripts/fetch_whisper_test_fixture.sh)
 //! cargo test -p medulla-asr-whisper -- --nocapture
 //! ```
 
@@ -19,21 +20,12 @@ struct Fixture {
     wav_path: String,
 }
 
-/// The operator-supplied model + speech fixture. Panics with how to provide it when
-/// either variable is unset.
+/// The model + speech fixture: the exported variables, else the pinned fetch script
+/// ([`crate::fixture_env`]), the way CI resolves them.
 fn fixture() -> Fixture {
-    let var = |name: &str| {
-        std::env::var(name).unwrap_or_else(|_| {
-            panic!(
-                "{name} is not set: the real-model tests need a whisper model and a 16 kHz \
-                 mono WAV. Run `export $(scripts/fetch_whisper_test_fixture.sh)` from the \
-                 repository root (pinned, sha256-verified download)."
-            )
-        })
-    };
     Fixture {
-        model_path: var("MEDULLA_ASR_TEST_MODEL_PATH"),
-        wav_path: var("MEDULLA_ASR_TEST_WAV_PATH"),
+        model_path: crate::fixture_env::resolve("MEDULLA_ASR_TEST_MODEL_PATH"),
+        wav_path: crate::fixture_env::resolve("MEDULLA_ASR_TEST_WAV_PATH"),
     }
 }
 

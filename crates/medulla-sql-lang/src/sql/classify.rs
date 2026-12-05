@@ -737,12 +737,16 @@ mod index_plan;
 /// append a `;` to satisfy its grammar (it then parses an EMPTY data block); the
 /// real rows arrive as `CopyData` frames. Every other statement parses as-is.
 fn parse_classify_stmts(sql: &str) -> Result<Vec<Statement>, String> {
+    // The client's schema-qualified spellings (`OPERATOR(pg_catalog.=)`, `COLLATE pg_catalog.default`,
+    // `pg_catalog.fn(..)`) are read bare, as the executor reads them, so a statement that
+    // classifies also plans (MEDULLA-ENGINE-PARITY-R008.2).
+    let bare = super::pg_qualifiers::strip_pg_catalog_fn_qualifier(sql);
     let owned;
-    let to_parse: &str = if is_copy_from_stdin(sql) {
-        owned = format!("{};", sql.trim_end().trim_end_matches(';'));
+    let to_parse: &str = if is_copy_from_stdin(&bare) {
+        owned = format!("{};", bare.trim_end().trim_end_matches(';'));
         &owned
     } else {
-        sql
+        &bare
     };
     Parser::parse_sql(&PostgreSqlDialect {}, to_parse).map_err(|e| format!("parse error: {e}"))
 }

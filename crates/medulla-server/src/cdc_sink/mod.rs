@@ -43,20 +43,8 @@ pub const ENV_SASL_PASSWORD: &str = "MEDULLA_CDC_KAFKA_SASL_PASSWORD";
 /// A no-op when [`ENV_BROKERS`] is unset. Never panics — a producer-creation
 /// failure is logged to stderr and the hub is left sink-less (ring-only).
 pub fn install_from_env(hub: &Arc<CdcHub>) {
-    let Ok(brokers) = std::env::var(ENV_BROKERS) else {
+    let Some(config) = kafka_config(&|name| std::env::var(name).ok()) else {
         return;
-    };
-    if brokers.trim().is_empty() {
-        return;
-    }
-    let config = KafkaConfig {
-        brokers,
-        topic_prefix: std::env::var(ENV_TOPIC_PREFIX)
-            .unwrap_or_else(|_| DEFAULT_TOPIC_PREFIX.to_string()),
-        security_protocol: std::env::var(ENV_SECURITY_PROTOCOL).ok(),
-        sasl_mechanism: std::env::var(ENV_SASL_MECHANISM).ok(),
-        sasl_username: std::env::var(ENV_SASL_USERNAME).ok(),
-        sasl_password: std::env::var(ENV_SASL_PASSWORD).ok(),
     };
     match KafkaCdcSink::new(&config) {
         Ok(sink) => {
@@ -71,6 +59,23 @@ pub fn install_from_env(hub: &Arc<CdcHub>) {
             );
         }
     }
+}
+
+/// The producer configuration `lookup` names, or `None` when no broker is configured (the sink
+/// is disabled). `lookup` is the process environment in production and a supplied map in a test.
+fn kafka_config(lookup: &dyn Fn(&str) -> Option<String>) -> Option<KafkaConfig> {
+    let brokers = lookup(ENV_BROKERS)?;
+    if brokers.trim().is_empty() {
+        return None;
+    }
+    Some(KafkaConfig {
+        brokers,
+        topic_prefix: lookup(ENV_TOPIC_PREFIX).unwrap_or_else(|| DEFAULT_TOPIC_PREFIX.to_string()),
+        security_protocol: lookup(ENV_SECURITY_PROTOCOL),
+        sasl_mechanism: lookup(ENV_SASL_MECHANISM),
+        sasl_username: lookup(ENV_SASL_USERNAME),
+        sasl_password: lookup(ENV_SASL_PASSWORD),
+    })
 }
 
 /// Adapts an `medulla_stream::sink::CdcSink` onto `cdc::ExternalCdcSink`,
@@ -214,14 +219,14 @@ mod tests {
     }
 
     #[test]
-    fn install_from_env_is_a_noop_without_the_brokers_var() {
-        std::env::remove_var(ENV_BROKERS);
-        let hub = Arc::new(CdcHub::new());
-        install_from_env(&hub);
-        // No public way to assert "no sink installed" from outside cdc.rs;
-        // this only proves it doesn't panic/short-circuit oddly on the
-        // documented no-op path. `emit_installs_and_is_reachable_end_to_end`
-        // in `tests/e2e_ca/cdc_kafka.rs` proves the installed path actually
-        // forwards events.
+    fn the_sink_is_disabled_without_the_brokers_var() {
+        // The configuration is read through an injected lookup; no test touches the process
+        // environment. The installed path is proven end to end in `tests/e2e_ca/cdc_kafka.rs`.
+        assert!(kafka_config(&|_| None).is_none());
+        assert!(kafka_config(&|name| (name == ENV_BROKERS).then(|| "  ".to_string())).is_none());
+        let config = kafka_config(&|name| (name == ENV_BROKERS).then(|| "broker:9092".to_string()))
+            .expect("a configured broker enables the sink");
+        assert_eq!(config.brokers, "broker:9092");
+        assert_eq!(config.topic_prefix, DEFAULT_TOPIC_PREFIX);
     }
 }

@@ -340,20 +340,31 @@ pub fn replay_feedback_loop(
 /// alone (a promotion, a placement plan) declares exactly the option ids it
 /// scored, so replay re-declares those ids and no other attribute.
 fn declared_options_of(
-    outcome: &StatisticalOutcome,
+    record: &StatisticalDecisionRecord,
 ) -> medulla_types_contract::contract::BoundedVec<
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption,
     64,
 > {
     use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
-    let StatisticalOutcome::Advisory { scores, .. } = outcome else {
-        return medulla_types_contract::contract::BoundedVec::default();
+    // An advisory answer names the options it scored. A conclusion a later stage withheld
+    // (a limit breach, a poisoned entry) scored none, so the options it declared are the
+    // candidates its sealed inputs name.
+    let ids: Vec<String> = match &record.outcome {
+        StatisticalOutcome::Advisory { scores, .. } => scores
+            .as_slice()
+            .iter()
+            .map(|scored| scored.option_id.clone())
+            .collect(),
+        StatisticalOutcome::Abstained { .. } => match &record.inputs.feature_matrix {
+            FeatureMatrixRef::Inline { candidate_ids, .. } => candidate_ids.as_slice().to_vec(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
     };
-    let options = scores
-        .as_slice()
-        .iter()
-        .map(|scored| DeclaredOption {
-            option_id: scored.option_id.clone(),
+    let options = ids
+        .into_iter()
+        .map(|option_id| DeclaredOption {
+            option_id,
             classification: medulla_types_contract::contract::BoundedVec::default(),
             numbers: medulla_types_contract::contract::BoundedVec::default(),
             texts: medulla_types_contract::contract::BoundedVec::default(),
@@ -375,7 +386,7 @@ pub fn replay_request(
         tenant_id: record.tenant_id.clone(),
         question: record.question.clone(),
         candidates: CandidateSource::Declared {
-            options: declared_options_of(&record.outcome),
+            options: declared_options_of(record),
         },
         feature_schema: inputs.feature_schema.clone(),
         head: inputs.head.clone(),

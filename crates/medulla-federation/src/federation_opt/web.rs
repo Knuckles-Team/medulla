@@ -113,8 +113,9 @@ pub(crate) struct WebRemote {
 pub(crate) fn resolve_web(
     spec: &ForeignSourceSpec,
     registry: Option<&ForeignSourceRegistry>,
+    allow: &medulla_federation_federation::federation_ssrf::OutboundAllow,
 ) -> Option<WebRemote> {
-    resolve_web_with(spec, registry, super::mcp::registered_port())
+    resolve_web_with(spec, registry, super::mcp::registered_port(allow))
 }
 
 /// [`resolve_web`] over an explicit connector port.
@@ -150,8 +151,12 @@ pub(crate) fn resolve_web_with(
 
 /// The entry TTL in milliseconds of a web source, or `None` when `spec` is not one. The served
 /// planner calls this for each named source it reads to build the fragment cache scope.
-pub fn web_entry_ttl_ms(spec: &ForeignSourceSpec, ttl_s: u64) -> Option<u64> {
-    resolve_web(spec, None).map(|_| ttl_s.saturating_mul(1000))
+pub fn web_entry_ttl_ms(
+    spec: &ForeignSourceSpec,
+    ttl_s: u64,
+    allow: &medulla_federation_federation::federation_ssrf::OutboundAllow,
+) -> Option<u64> {
+    resolve_web(spec, None, allow).map(|_| ttl_s.saturating_mul(1000))
 }
 
 /// Read one query through a registered web metasearch source
@@ -164,11 +169,12 @@ pub fn web_read(
     query: &str,
     session: &FederationSession,
     now_ms: u64,
+    allow: &medulla_federation_federation::federation_ssrf::OutboundAllow,
 ) -> Result<Option<medulla_catalog_source_types::web_source::WebCandidateSet>, String> {
     web_read_with(
         spec,
         registry,
-        super::mcp::registered_port(),
+        super::mcp::registered_port(allow),
         query,
         session,
         now_ms,

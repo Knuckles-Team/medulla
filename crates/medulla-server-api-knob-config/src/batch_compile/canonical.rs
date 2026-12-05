@@ -491,6 +491,7 @@ fn remaining_default_domain(method: &Method, surface: MutationSurface) -> Durabi
         | Method::SemanticSearch { .. }
         | Method::BetweennessCentrality
         | Method::NodeCount
+        | Method::NodeCountBySource
         | Method::GetPredecessors { .. }
         | Method::ReconcileCapacity { .. }
         | Method::GetNodes

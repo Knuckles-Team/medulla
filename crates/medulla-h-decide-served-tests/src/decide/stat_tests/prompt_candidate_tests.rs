@@ -177,11 +177,15 @@ async fn system_prompt_slot_narrows_to_the_selected_candidate() {
     // With no legal candidate the scope is unchanged: the plain prompt of the seed stays.
     let generic = assembled(&h, "eg:capability/generation/text").await;
     if let Ok(result) = generic {
-        let chosen = &result.agents.as_slice()[0].system_prompt.component_id;
-        assert!(
-            [PROMPT_A, PROMPT_B, "prompt-a"].contains(&chosen.as_str()),
-            "{chosen}"
-        );
+        // A capability no component declares is an abstention and answers no agent; a solved
+        // one keeps a prompt of the scope.
+        if let Some(agent) = result.agents.as_slice().first() {
+            let chosen = &agent.system_prompt.component_id;
+            assert!(
+                [PROMPT_A, PROMPT_B, "prompt-a"].contains(&chosen.as_str()),
+                "{chosen}"
+            );
+        }
         assert!(
             !facts_of(&result)
                 .iter()

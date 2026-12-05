@@ -7,6 +7,7 @@ pub mod classify;
 /// parameterized-view subquery in `FROM`; reuses the SQL exec path (no new evaluator).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod funcs;
+pub mod pg_qualifiers;
 /// Postgres-family extension parity: pgvector ANN index pushdown, TimescaleDB hypertables/continuous-aggregates, and
 /// ParadeDB `@@@` BM25 — the pure parse/plan/project layer.
 /// The incremental-view compiler (MEDULLA-INCREMENTAL-VIEWS-R009.2).

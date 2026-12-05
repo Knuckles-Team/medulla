@@ -22,6 +22,7 @@ mod served {
 
     const GRAPH: &str = "visual-observation";
     const RUN: &str = "run-visual-1";
+    const OTHER_PRINCIPAL: &str = "observation-other-tenant";
 
     fn observation(tenant: &str, run: &str, id: &str, digest: &str) -> VisualObservation {
         VisualObservation {
@@ -55,7 +56,12 @@ mod served {
                 .call_on(GRAPH, &format!("observation:{}", next_id()), method)
                 .await
         } else {
-            served.verified(tenant, &["*"], method).await
+            // The other tenant's caller is a regular identity: a System identity reads
+            // every row, so only a narrowed one proves the run is another tenant's.
+            served.register_graph_writer(OTHER_PRINCIPAL).await;
+            served
+                .verified_as(OTHER_PRINCIPAL, tenant, &["*"], method)
+                .await
         }
     }
 

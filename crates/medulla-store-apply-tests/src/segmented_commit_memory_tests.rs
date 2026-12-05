@@ -218,7 +218,7 @@ fn a_segmented_commit_survives_a_cut_at_every_segment_boundary() {
     const SEGMENTS: u32 = 8;
     const NODES: u32 = 4;
     let path = medulla_store::redb_store::temp_path("medulla-segmented-cut", "boundaries");
-    let db = open(&path);
+    let mut db = open(&path);
     let version_before = read_mutation_graph_version(&db, GRAPH).unwrap();
     let (digest, _) = digest_of(SEGMENTS, NODES, 16);
     let staged = segmented_batch("batch-segmented-cut", &digest, version_before);
@@ -229,7 +229,10 @@ fn a_segmented_commit_survives_a_cut_at_every_segment_boundary() {
     for cut in cuts {
         let error = commit(&db, &staged, &source(SEGMENTS, NODES, 16), Some(cut)).unwrap_err();
         assert!(error.contains("injected crash"), "{cut:?}: {error}");
-        drop(db_reopen(&path, version_before, SEGMENTS, NODES, cut));
+        // The store file is held exclusively, so the cut is a crash: the handle goes away and the
+        // store reopens from what is on disk.
+        drop(db);
+        db = db_reopen(&path, version_before, SEGMENTS, NODES, cut);
     }
 
     commit(&db, &staged, &source(SEGMENTS, NODES, 16), None).unwrap();

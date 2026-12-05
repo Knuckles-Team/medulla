@@ -5,7 +5,8 @@
 #   export $(scripts/fetch_whisper_test_fixture.sh)
 #   cargo test -p medulla-asr-whisper -- --nocapture
 #
-# When the variables are unset the tests FAIL; they never skip.
+# When the variables are unset the tests run this script themselves, as CI does; if it
+# cannot supply them the tests FAIL; they never skip.
 #
 # - Model: whisper.cpp's `ggml-tiny.en.bin` (English, ~75 MB), from a pinned
 #   Hugging Face revision of `ggerganov/whisper.cpp`.
@@ -33,9 +34,11 @@ fetch() {
   if [ -f "$path" ] && echo "$sha  $path" | sha256sum --check --quiet - 2>/dev/null; then
     return
   fi
-  curl -fsSL --retry 3 -o "$path.part" "$url"
-  echo "$sha  $path.part" | sha256sum --check --quiet -
-  mv "$path.part" "$path"
+  # A per-process part file: the tests run this script from several processes at once.
+  local part="$path.part.$$"
+  curl -fsSL --retry 3 -o "$part" "$url"
+  echo "$sha  $part" | sha256sum --check --quiet -
+  mv "$part" "$path"
 }
 
 model="$dest/ggml-tiny.en.bin"

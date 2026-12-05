@@ -1367,11 +1367,13 @@ async fn changed_or_revoked_approval_refuses() {
     let clock = medulla_types::clock::ManualClock::new(short.expires_at_ms - 1);
     let persistence = served.state.read().await.persistence.clone();
     let core = Arc::new(medulla_graph_core::graph::GraphCore::new());
+    // The verifier's authority equals the issuer's only for the same principal: the served
+    // requests carry the admin as their principal and the approval's scopes, so this context does too.
     let verified =
-        medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_with_scopes(
+        medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test_as_principal(
             ADMIN,
             TENANT,
-            &["*"],
+            &[APPROVE_SCOPE, READ_SCOPE],
         );
     let target = medulla_h_sparql::foreign_source_handlers::ContractWriteTarget {
         core: &core,

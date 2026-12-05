@@ -14,7 +14,7 @@ const OWNER: &str = "usr:owner";
 /// An engine with a durable redb backend: a share is refused without the audit
 /// chain it appends to (R023.13.5).
 async fn durable_state() -> Arc<RwLock<ServerState>> {
-    let state = provisioned_state(&[OWNER]);
+    let state = durable_provisioned_state(&[OWNER]);
     #[cfg(feature = "redb")]
     {
         state.write().await.persistence = Some(std::sync::Arc::new(
@@ -156,7 +156,7 @@ async fn reconcile_removes_orphan_copy_and_keeps_live_copy() {
         },
     )
     .await;
-    assert!(promoted.error.is_none(), "{:?}", promoted.error);
+    assert!(promoted.error.is_none(), "{:?}", promoted.refusal_text());
     assert!(has_node(&state, "commons:a").await);
 
     let now =

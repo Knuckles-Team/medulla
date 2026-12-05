@@ -1,6 +1,7 @@
 //! The replay entry points, split out above the family registry they call.
 
 use medulla_decision_types::decision::digest::statistical_record_digest;
+use medulla_decision_types::decision::statistical::FeatureMatrixRef;
 use medulla_graph_core::graph::GraphView;
 use medulla_h_decide_base::decide::stat_classes::current_rules;
 use medulla_h_decide_base::decide::stat_support::refusal;
@@ -82,6 +83,10 @@ pub(super) fn replay_family_conclusion(
         record.created_at_ms,
         replayed,
     )?;
+    // The limit and entry stages seal after the family concluded, so a conclusion they
+    // replaced with an abstention is re-derived through them as well.
+    let (replayed, _) = super::limit_stage::apply(&request, &policy.policy, replayed)?;
+    let (replayed, _) = super::entry_stage::apply(&request, &policy.policy, replayed)?;
     if replayed.ladder.outcome != record.outcome {
         return Err(mismatch(
             "re-running the family conclusion on its stored inputs gives another answer",
@@ -119,7 +124,14 @@ pub(super) fn replay_with_view(
     if record.question.kind == QuestionKind::HarnessConfig {
         return replay_harness_config(ctx, record);
     }
-    if matches!(record.outcome, StatisticalOutcome::Advisory { .. }) {
+    // A family conclusion a later stage turned into an abstention (a limit breach, a
+    // poisoned entry) stores no feature values either, so it replays the same way.
+    let withheld_family = matches!(record.outcome, StatisticalOutcome::Abstained { .. })
+        && matches!(
+            &record.inputs.feature_matrix,
+            FeatureMatrixRef::Inline { values, .. } if values.is_empty()
+        );
+    if matches!(record.outcome, StatisticalOutcome::Advisory { .. }) || withheld_family {
         return replay_family_conclusion(ctx, record, graph_view);
     }
     if !loggable(&record.outcome) {

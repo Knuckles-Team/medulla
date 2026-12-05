@@ -48,6 +48,22 @@ where
     medulla_types_contract::runtime_limit::positive_from_env(variable, default)
 }
 
+/// The federation destination allow-list `MEDULLA_FEDERATION_ALLOW` names (comma-separated
+/// exact entries), read once when a state is composed. An absent or oversized value names
+/// nothing.
+pub fn federation_allow_from_env() -> Vec<String> {
+    const MAX_BYTES: usize = 64 * 1024;
+    let raw = std::env::var("MEDULLA_FEDERATION_ALLOW").unwrap_or_default();
+    if raw.len() > MAX_BYTES {
+        return Vec::new();
+    }
+    raw.split(',')
+        .map(|entry| entry.trim().to_string())
+        .filter(|entry| !entry.is_empty())
+        .take(1024)
+        .collect()
+}
+
 /// Resolve the `GetNodes` full-dump node cap from `MEDULLA_MAX_RESPONSE_NODES`
 /// (CONCEPT:MEDULLA-KG.ingest.resets-socket-so-assimilation). [`ServerState::new`]
 /// reads it once into [`ServerState::max_response_nodes`]; the handlers read the
@@ -290,6 +306,15 @@ pub struct ServerState {
     /// Cap on a `GetNodes` full-graph dump, read from the environment when the
     /// state is built (`MEDULLA_MAX_RESPONSE_NODES`).
     pub max_response_nodes: usize,
+    /// The page size of a paged lazy open of this state's graphs, when the builder injects
+    /// one; `None` resolves `MEDULLA_LAZY_OPEN_PAGE_SIZE`, then the production default. A
+    /// test sets this field instead of the process environment.
+    pub lazy_open_page_size: Option<usize>,
+    /// The exact destinations (bare hosts, `host:port` authorities, origins) a federated
+    /// source may dial beyond public HTTPS, `MEDULLA_FEDERATION_ALLOW` read once when the
+    /// state is composed. Empty refuses every internal destination. A test sets this field
+    /// on its own state instead of the process environment, so it widens nothing else.
+    pub federation_allow: Vec<String>,
     /// Cap on a `GetEdges` full-graph dump (`MEDULLA_MAX_RESPONSE_EDGES`).
     pub max_response_edges: usize,
     /// Streamed content-addressed BLOB substrate (CONCEPT:MEDULLA-KG.storage.blob-namespace), feature `blob`.
@@ -574,6 +599,8 @@ impl ServerState {
             txn_max_per_graph: 256,
             txn_max_per_agent: 256,
             max_response_nodes: max_response_nodes_from_env(),
+            lazy_open_page_size: None,
+            federation_allow: federation_allow_from_env(),
             max_response_edges: max_response_edges_from_env(),
             #[cfg(feature = "blob")]
             blob: None,

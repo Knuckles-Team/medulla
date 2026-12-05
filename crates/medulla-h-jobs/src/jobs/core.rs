@@ -11,9 +11,8 @@ use medulla_mutation_types::mutation_scope::MutationSurface;
 /// served process must have the configured persistence root; there is no process-temp
 /// scheduler authority that can disappear or diverge during coordinator failover.
 pub(super) fn job_store(persist_dir: Option<&str>) -> Result<Arc<JobStore>, String> {
-    static STORE: OnceLock<Result<Arc<JobStore>, String>> = OnceLock::new();
     let persist_path = job_persistence_path(persist_dir)?;
-    STORE.get_or_init(|| open_job_store(persist_path)).clone()
+    medulla_jobs::store::process_job_store(|| open_job_store(persist_path))
 }
 
 fn job_persistence_path(persist_dir: Option<&str>) -> Result<&Path, String> {

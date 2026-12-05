@@ -15,7 +15,7 @@ use medulla_protocol_types::protocol::{Method, QueryResult};
 use medulla_server_api::test_support::decode_raw_response as ok;
 
 use super::medulla_h_query_dispatch_pipeline_tests::{
-    dispatch_state, drive_binding_to_live_generation, refused, signed_method, worker_authority,
+    provisioned_dispatch_state, drive_binding_to_live_generation, refused, signed_method, worker_authority,
     TENANT,
 };
 use super::medulla_h_query_sql_source_read_tests::{binding_draft, dispatch_table_fixture};
@@ -58,7 +58,7 @@ async fn bound_column_nearest_neighbour() {
     let worker = worker_authority();
     let fixture = dispatch_table_fixture(&worker, TENANT);
     let draft = binding_draft(&worker, &fixture.snapshot);
-    let state = dispatch_state(&fixture.persist_dir);
+    let state = provisioned_dispatch_state(&fixture.persist_dir);
 
     // Before the binding exists the column has nothing to probe.
     let unbound = refused(

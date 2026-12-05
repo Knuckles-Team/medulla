@@ -155,6 +155,36 @@ pub struct GraphMetrics {
 
 // ── Prune Stats ──────────────────────────────────────────────────────────
 
+/// One connector's share of a graph's readable nodes (MEDULLA-FEDERATED-QUERY-R755).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct SourceNodeCount {
+    /// The connector server key stamped on the node as `source_system`.
+    pub source: String,
+    pub node_count: u64,
+}
+
+/// One class's share of a graph's readable nodes (MEDULLA-FEDERATED-QUERY-R755.1).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct ClassNodeCount {
+    /// The class IRI the node carries as `type`.
+    pub class: String,
+    pub node_count: u64,
+}
+
+/// The answer of `NodeCountBySource` (MEDULLA-FEDERATED-QUERY-R755, R755.1): the readable node
+/// total, then the nodes grouped by producing connector and by class. Each list is ordered by
+/// count descending, then by name ascending; a node with no source or class counts only in
+/// `node_count`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]
+pub struct NodeCountBySourceResult {
+    pub node_count: u64,
+    pub by_source: Vec<SourceNodeCount>,
+    pub by_class: Vec<ClassNodeCount>,
+}
+
 /// Result of a lifecycle-aware pruning operation.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "contract-schema", derive(schemars::JsonSchema))]

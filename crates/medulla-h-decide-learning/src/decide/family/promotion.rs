@@ -17,7 +17,7 @@ use medulla_decision_outcome_types::decision::promotion::{ChampionPointer, Promo
 use medulla_decision_statistical_types::decision::record::outcome::refusal::DecisionRefusal;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_stats::decision::promotion::{
-    regression_rollback, subject_gate, PromotionGate,
+    regression_drop, regression_rollback, subject_gate, PromotionGate,
 };
 use medulla_decision_stats_records::decision::promotion_tier::tier_gate;
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
@@ -597,25 +597,7 @@ fn regressed(
         Ok(evidence) => evidence,
         Err(refusal) => return Ok(Err(refusal)),
     };
-    let pointer = ChampionPointer {
-        subject: ask.subject.clone(),
-        revision_ref: opaque(active.target.as_deref().unwrap_or_default())?,
-        parent_ref: match state
-            .stack
-            .as_slice()
-            .last()
-            .and_then(|event| event.target.as_deref())
-        {
-            Some(parent) => Some(opaque(parent)?),
-            None => None,
-        },
-        promoted_by_decision: opaque(&format!("decision:{promoted_by}"))?,
-        canary: None,
-    };
-    Ok(Ok(matches!(
-        regression_rollback(&pointer, &promoted, &latest, policy),
-        PromotionVerdict::Rollback(_)
-    )))
+    Ok(Ok(regression_drop(&promoted, &latest, policy).is_ok()))
 }
 
 /// The `canary` mode (MEDULLA-DECISION-ENGINE-R712.3): the challenger rollouts, the noise band of

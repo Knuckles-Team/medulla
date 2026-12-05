@@ -754,3 +754,94 @@ fn complete_snapshot_replays_s1_after_reopen_and_emits_cross_epoch_tombstone() {
 }
 
 mod validation;
+
+fn graph_binding(tenant: &str, graph: &str) -> SemanticBinding {
+    super::semantic_binding_test_fixture_over(
+        tenant,
+        "binding:graph-text",
+        medulla_index_types::semantic_index::SemanticSourceSelector::GraphTextPropertyRef(
+            medulla_index_types::semantic_index::GraphTextPropertyRef {
+                graph_id: graph.into(),
+                type_id: "Bookmark".into(),
+                property_id: "text".into(),
+            },
+        ),
+        "graph-source:r1",
+        "sha256:schema",
+        "sha256:field-set",
+        "2026-09-08T00:00:00Z",
+    )
+}
+
+/// A graph commit's outbox record as the store keeps it: under the shard tenant, with the wakeup
+/// minted for `wakeup_tenant`'s scope of `wakeup_graph`.
+fn graph_dirty_record(
+    stored_tenant: &str,
+    stored_graph: &str,
+    wakeup_tenant: &str,
+    wakeup_graph: &str,
+) -> MutationOutboxRecord {
+    let minted =
+        MutationScopeIdentity::fixed_graph(wakeup_tenant, wakeup_graph, "compiled").unwrap();
+    let identity =
+        MutationScopeIdentity::fixed_graph(stored_tenant, stored_graph, "compiled").unwrap();
+    let mut record = dirty_record(1, 1, 2);
+    record.identity = identity;
+    record.committed_version = CommittedVersion::Graph {
+        source: 1,
+        target: 2,
+    };
+    record.intent.payload = SemanticSourceDirtyIntent::new(
+        SemanticDigest::from_bytes(*minted.binding_digest().as_bytes()),
+        digest(1),
+    )
+    .to_canonical_cbor()
+    .unwrap();
+    record
+}
+
+// spec: MEDULLA-MEDIA-VOCAB-R001.102.2
+#[test]
+fn a_graph_wakeup_is_bound_to_the_binding_tenants_graph_scope() {
+    let binding = graph_binding("tenant-a", "notes");
+    let admit = |record: &MutationOutboxRecord| {
+        let scope = SemanticDigest::from_bytes(*record.identity.binding_digest().as_bytes());
+        super::validate_source_dirty_record(&binding, scope, record)
+    };
+    admit(&graph_dirty_record(
+        medulla_storage::GRAPH_SHARD_TENANT,
+        "notes",
+        "tenant-a",
+        "notes",
+    ))
+    .expect("the wakeup the binding's tenant minted for its graph is admitted");
+    // The wakeup was minted for another tenant's graph of the same name.
+    assert!(admit(&graph_dirty_record(
+        medulla_storage::GRAPH_SHARD_TENANT,
+        "notes",
+        "tenant-b",
+        "notes"
+    ))
+    .is_err());
+    // The wakeup was minted for another graph of the binding's tenant.
+    assert!(admit(&graph_dirty_record(
+        medulla_storage::GRAPH_SHARD_TENANT,
+        "notes",
+        "tenant-a",
+        "other"
+    ))
+    .is_err());
+    // The record is stored under a caller tenant, not the shard tenant.
+    assert!(admit(&graph_dirty_record(
+        "tenant-a", "notes", "tenant-a", "notes"
+    ))
+    .is_err());
+    // The record is stored for another graph than the binding selects.
+    assert!(admit(&graph_dirty_record(
+        medulla_storage::GRAPH_SHARD_TENANT,
+        "other",
+        "tenant-a",
+        "other"
+    ))
+    .is_err());
+}

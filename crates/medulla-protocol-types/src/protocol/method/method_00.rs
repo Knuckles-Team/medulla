@@ -309,7 +309,7 @@ macro_rules! __eg_method_chunk_0 {
 
     /// Idempotent WorkItem admission and command-log append.
     SubmitWorkItem {
-        request: medulla_work_types_orchestration::native_control::SubmitWorkItemRequest,
+        request: Box<medulla_work_types_orchestration::native_control::SubmitWorkItemRequest>,
     },
 
     /// Publish, retire, inspect, or reconcile one durable EG Agent Library

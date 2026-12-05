@@ -793,7 +793,9 @@ fn validate_outbox_record(record: &MutationOutboxRecord) -> Result<(), SemanticI
 
 fn validate_lease(lease: &MutationOutboxLease) -> Result<(), SemanticIndexError> {
     validate_text("lease.consumer", &lease.consumer)?;
-    if lease.lease_epoch == 0 || lease.attempt == 0 {
+    // `lease_epoch` is the issuance proof: it advances on every claim. `attempt` only advances
+    // for the head of a scope's queue, so a correctly issued successor lease carries attempt 0.
+    if lease.lease_epoch == 0 {
         return Err(SemanticIndexError::InvalidField {
             field: "lease".to_string(),
             reason: "an unissued lease names no durable claim".to_string(),
@@ -808,5 +810,62 @@ fn validate_successor(
     match successor {
         Some(intent) => intent.validate(),
         None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod lease_tests {
+    use std::collections::BTreeMap;
+
+    use medulla_mutation_types::mutation_scope::{
+        CommittedVersion, DurabilityDomain, MutationOutboxIntent, MutationOutboxLease,
+        MutationOutboxRecord, MutationScopeIdentity, MUTATION_BATCH_VERSION,
+    };
+
+    use super::validate_lease;
+
+    fn lease(lease_epoch: u64, attempt: u32) -> MutationOutboxLease {
+        let record = MutationOutboxRecord {
+            schema_version: MUTATION_BATCH_VERSION,
+            batch_id: "batch-1".into(),
+            ordinal: 0,
+            identity: MutationScopeIdentity::fixed_native(
+                "tenant-a",
+                DurabilityDomain::SqlCatalog,
+                "catalog",
+                "authority-a",
+            )
+            .unwrap(),
+            committed_version: CommittedVersion::Native {
+                source: 1,
+                target: 2,
+            },
+            commit_sequence: None,
+            intent: MutationOutboxIntent {
+                topic: "semantic.index.stage/v1".into(),
+                key: "batch-1".into(),
+                payload: vec![1],
+                headers: BTreeMap::new(),
+            },
+            created_at_ms: 1,
+        };
+        MutationOutboxLease {
+            record,
+            consumer: "consumer".into(),
+            lease_epoch,
+            lease_until_ms: 10,
+            attempt,
+        }
+    }
+
+    // spec: MEDULLA-MEDIA-VOCAB-R001.102.2
+    #[test]
+    fn a_lease_is_issued_by_its_epoch_and_not_by_its_attempt() {
+        // Never issued: no claim ever advanced its epoch.
+        assert!(validate_lease(&lease(0, 0)).is_err());
+        assert!(validate_lease(&lease(0, 3)).is_err());
+        // A successor in a claimed batch is issued and keeps attempt 0 until it becomes the head.
+        assert!(validate_lease(&lease(1, 0)).is_ok());
+        assert!(validate_lease(&lease(2, 1)).is_ok());
     }
 }

@@ -770,7 +770,7 @@ mod tests {
         TickKnobs {
             idle_max_rps: 1,
             idle_quiet_secs: 10,
-            window_cpu_permille: 250,
+            window_cpu_permille: 300,
             window_memory_bytes: 1 << 30,
             tick_secs: 1,
         }
@@ -895,8 +895,14 @@ mod tests {
         no_cpu.remove("cpu");
         let ok = type_row("dw:c", "plan_evolution", 1);
         let types = types_from_rows(&[bad_kind, no_cpu, ok], &[]);
-        assert_eq!(types.len(), 1);
-        assert_eq!(types[0].iri, "dw:c");
+        // A row with no window kind is no job type. A row with no number keeps its absent
+        // budget as `None` and `validate` refuses it, so it is never scheduled
+        // (MEDULLA-DURABLE-KERNEL-R101.4).
+        assert_eq!(types.len(), 2);
+        let (valid, budget_required) = split_refused(&types, &|_| true);
+        assert_eq!(valid.len(), 1);
+        assert_eq!(valid[0].iri, "dw:c");
+        assert_eq!(budget_required, ["dw:b"]);
     }
 
     /// Holds for every precondition except the literal `false`.

@@ -19,6 +19,7 @@ pub(super) async fn handle_sparql_virtual(
     mapping: String,
     tables: Vec<String>,
     external_sources: Vec<medulla_protocol_types::protocol::ObdaExternalSource>,
+    allow: Vec<String>,
 ) -> Response {
     let out = tokio::task::spawn_blocking(move || {
         sparql_virtual(
@@ -28,6 +29,7 @@ pub(super) async fn handle_sparql_virtual(
             &mapping,
             &tables,
             &external_sources,
+            &allow,
         )
     })
     .await;
@@ -179,11 +181,12 @@ fn sparql_virtual(
     mapping: &str,
     tables: &[String],
     external_sources: &[medulla_protocol_types::protocol::ObdaExternalSource],
+    allow: &[String],
 ) -> Result<medulla_protocol_types::protocol::SparqlResult, String> {
     let mut reg = medulla_virtual_graph::obda::ObdaSourceRegistry::new();
     // MEDULLA-UNIFIED-DATA-PLANE-R038.3.6 — one federation session per request: every scan of
     // one external source reads the snapshot its first scan opened.
-    let share = request_share();
+    let share = request_share(allow);
     for table in tables {
         let src = TableStoreSource::load(authority, persist_dir, table)?;
         reg.register(table.clone(), std::sync::Arc::new(src));
@@ -229,6 +232,9 @@ pub struct ViewRun<'a> {
     pub tables: &'a [String],
     pub sources: &'a [medulla_catalog_source_types::virtual_graph_view::ViewSource],
     pub plan: &'a medulla_catalog_source_types::virtual_graph_view::ViewPlan,
+    /// The destinations the view's sources may dial beyond public HTTPS (the state's declared
+    /// federation allow-list).
+    pub allow: &'a [String],
 }
 
 /// What one view read returned: the SPARQL variables and rows, and one pushed statement per
@@ -271,7 +277,7 @@ pub fn view_virtual(
     run: &ViewRun<'_>,
 ) -> Result<ViewAnswer, String> {
     let mut reg = medulla_virtual_graph::obda::ObdaSourceRegistry::new();
-    let share = request_share();
+    let share = request_share(run.allow);
     for table in run.tables {
         let src = TableStoreSource::load(authority, persist_dir, table)?;
         reg.register(table.clone(), std::sync::Arc::new(src));
@@ -392,7 +398,7 @@ impl SqlObdaSource {
         let dialect = obda_dialect(dsn)?;
         medulla_exec::sql_text::validate_identifier(table).map_err(|e| format!("obda: {e}"))?;
         #[cfg(feature = "federation-sql")]
-        medulla_federation_federation::federation_ssrf::check_sql_dsn(dsn)?;
+        medulla_federation_federation::federation_ssrf::check_sql_dsn(dsn, share.allow())?;
         let executor = federation_sql_executor(dsn, share)?;
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -796,7 +802,7 @@ type SnapshotShare = ();
 /// One federation session per `sparql_virtual` request, under the snapshot knobs, as
 /// `planning.rs` opens one for a `UnifiedQuery`.
 #[cfg(all(feature = "obda", feature = "federation-sql"))]
-fn request_share() -> SnapshotShare {
+fn request_share(allow: &[String]) -> SnapshotShare {
     let session = medulla_federation::federation_opt::FederationSession::from_env();
     let knobs = medulla_server_api_knob_config::knob_config::knobs();
     session.set_snapshot_bound(medulla_federation::federation_opt::SnapshotBound {
@@ -805,11 +811,12 @@ fn request_share() -> SnapshotShare {
     });
     std::sync::Arc::new(medulla_federation::federation_opt::ObdaSnapshotReader::new(
         std::sync::Arc::new(session),
+        medulla_federation_federation::federation_ssrf::OutboundAllow::from_entries(allow.iter().cloned()),
     ))
 }
 
 #[cfg(all(feature = "obda", not(feature = "federation-sql")))]
-fn request_share() -> SnapshotShare {}
+fn request_share(_allow: &[String]) -> SnapshotShare {}
 
 /// Build the LIVE `federation-sql` executor for `dsn`, or a clean "rebuild with federation-sql"
 /// error when the feature is off (the wire variant + rewrite still exist — only the driver is
@@ -868,13 +875,12 @@ mod outbound_verification_tests {
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R002.2
     #[test]
     fn a_disallowed_obda_destination_is_refused_before_registration() {
-        let _allow = medulla_server_api::test_support::FederationAllowGuard::blocking("");
         // Same fixture `crates/medulla-plan/src/federation_ssrf.rs` already proves is
         // refused: loopback on a non-default port, no allow-list entry.
         let Err(err) = SqlObdaSource::connect(
             "postgres://u@127.0.0.1:5433/db",
             "people",
-            &super::request_share(),
+            &super::request_share(&[]),
         ) else {
             panic!("a disallowed OBDA destination must be refused");
         };
@@ -883,15 +889,14 @@ mod outbound_verification_tests {
 
     #[test]
     fn an_allowed_obda_destination_still_connects() {
-        let _allow =
-            medulla_server_api::test_support::FederationAllowGuard::blocking("127.0.0.1:5432");
+        let allow = ["127.0.0.1:5432".to_string()];
         // Same fixture `crates/medulla-plan/src/federation_ssrf.rs` already proves is
         // admitted: loopback with an explicit exact allowlist entry. `connect` only
         // validates and stores the DSN here; it dials lazily inside `run_select`.
         SqlObdaSource::connect(
             "postgres://u@127.0.0.1:5432/db",
             "people",
-            &super::request_share(),
+            &super::request_share(&allow),
         )
         .expect("an allowed OBDA destination must still connect");
     }
@@ -899,8 +904,7 @@ mod outbound_verification_tests {
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R002.2
     #[test]
     fn a_refused_source_does_not_skip_later_allowed_registration() {
-        let _allow =
-            medulla_server_api::test_support::FederationAllowGuard::blocking("127.0.0.1:5432");
+        let allow = ["127.0.0.1:5432".to_string()];
         let mut registry = medulla_virtual_graph::obda::ObdaSourceRegistry::new();
         let sources = vec![
             medulla_protocol_types::protocol::ObdaExternalSource {
@@ -915,8 +919,8 @@ mod outbound_verification_tests {
             },
         ];
 
-        let error =
-            register_table_sources(&mut registry, &sources, &super::request_share()).unwrap_err();
+        let error = register_table_sources(&mut registry, &sources, &super::request_share(&allow))
+            .unwrap_err();
         assert!(error.contains("blocked"), "{error}");
         assert!(registry.get("blocked").is_none());
         assert!(registry.get("allowed").is_some());
