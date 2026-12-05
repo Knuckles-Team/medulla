@@ -76,4 +76,4 @@ None.
 
 ## Cross-repo seams
 
-- Recorded worker batches and the portable form: `SCION-SOURCE-INGEST-R921.6`, `SCION-CONNECTOR-CONTROL-R936.1` and `SCION-CONNECTOR-CONTROL-R936.7` provide, `MEDULLA-CQ-DOC-R001.2`, `MEDULLA-CQ-DOC-R004` and `MEDULLA-CQ-DOC-R011` consume. Contract: [scion-recorded-batches.md](contracts/scion-recorded-batches.md).
+- Recorded worker batches and the portable form: the pending scion-sdk row, the pending scion-sdk row and the pending scion-sdk row provide, `MEDULLA-CQ-DOC-R001.2`, `MEDULLA-CQ-DOC-R004` and `MEDULLA-CQ-DOC-R011` consume. Contract: [scion-recorded-batches.md](contracts/scion-recorded-batches.md).
