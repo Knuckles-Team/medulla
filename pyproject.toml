@@ -514,6 +514,7 @@ units = [
   "medulla-server-cluster-tests",
   "medulla-server-served-handler-tests",
   "medulla-server-served-tests",
+  "medulla-server-served-tests-observability",
   "medulla-served-test-harness",
   "medulla-server-store-tests",
   "medulla-sql-tests",
