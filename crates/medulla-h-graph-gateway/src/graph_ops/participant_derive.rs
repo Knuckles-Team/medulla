@@ -6,7 +6,7 @@
 //! derivation key. This file holds exactly those, so the queue side never decodes a stored node
 //! itself.
 
-use super::assistant_profile::node_blob;
+use medulla_h_graph_gateway_gateway_graph::graph_ops::assistant_profile::node_blob;
 use super::*;
 use medulla_decision_types_decision_fixtures::participant_memory::{DeriveInput, DeriveTurn};
 use medulla_isolation::profile_access::read_stored;

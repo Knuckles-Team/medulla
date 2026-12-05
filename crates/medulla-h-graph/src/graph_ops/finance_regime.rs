@@ -12,10 +12,10 @@
 
 use super::finance_regime_gate::{calibrate, digest_of, size, GateModel, Refusal};
 use super::*;
-use medulla_h_graph_gateway::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_gateway_gateway_graph::graph_ops::ops_context::GraphOpsContext;
 use {
-    medulla_h_graph_gateway::graph_ops::finance_accounting::datetime_ns,
-    medulla_h_graph_gateway::graph_ops::finance_accounting::literal,
+    medulla_h_graph_gateway_gateway_graph::graph_ops::finance_accounting::datetime_ns,
+    medulla_h_graph_gateway_gateway_graph::graph_ops::finance_accounting::literal,
 };
 
 use medulla_numeric::evaluation::regime_forecast::{forecast, RegimeForecastRefusal};

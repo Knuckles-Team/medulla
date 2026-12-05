@@ -11,7 +11,7 @@
 //! that is absent, is not a harness edit, or belongs to another tenant answers the one
 //! `HARNESS_EDIT_UNKNOWN` envelope, so a caller learns nothing about another tenant's edits.
 
-use super::ops_context::GraphOpsContext;
+use medulla_h_graph_gateway_gateway_graph::graph_ops::ops_context::GraphOpsContext;
 use super::*;
 use medulla_protocol_types::result_contract::coordination::{
     HarnessEditCreate, HarnessEditGet, HarnessEditTransition,
@@ -282,7 +282,7 @@ pub async fn handle_mutation(
     let plan = MutationPlan::for_method(&write);
     let (tenant, edit_id, owned) = (tenant.to_string(), edit_id.clone(), write.clone());
     Some(
-        super::gateway::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
+        medulla_h_graph_gateway_gateway_graph::graph_ops::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
             let current = status_of(&stored_properties(core, &tenant, &edit_id)?)?;
             if current != from {
                 return Err(refuse(

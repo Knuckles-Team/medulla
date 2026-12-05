@@ -86,6 +86,7 @@ members = ["tools/xtask", "crates/medulla-workspace-hack", "crates/medulla-types
 
 # One version for a dependency several members declare, so a bump is one edit.
 [workspace.dependencies]
+medulla-h-graph-gateway-gateway-graph = { path = "crates/medulla-h-graph-gateway-gateway-graph" }
 medulla-server-api-knob-config = { path = "crates/medulla-server-api-knob-config" }
 medulla-h-jobs-executor-quality = { path = "crates/medulla-h-jobs-executor-quality" }
 medulla-h-decide-commit = { path = "crates/medulla-h-decide-commit" }
@@ -1901,6 +1902,7 @@ medulla-server-router = { path = "crates/medulla-server-router" }
 medulla-workspace-hack = { version = "0.1", path = "crates/medulla-workspace-hack" }
 
 [dev-dependencies]
+medulla-h-graph-gateway-gateway-graph = { workspace = true }
 medulla-server-api-knob-config = { workspace = true }
 medulla-federation-federation = { workspace = true }
 medulla-persistence-object-store-backend = { workspace = true }

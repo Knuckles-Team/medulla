@@ -19,8 +19,8 @@
 //! written with `write_bpmn` or `write_dmn`; a stored workflow goes through `workflow_to_bpmn`
 //! and then `write_bpmn`.
 
-use super::ops_context::GraphOpsContext;
-use super::process_compile::{batch, commit_version, refuse, stored_workflow, Admitted};
+use medulla_h_graph_gateway_gateway_graph::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_gateway_gateway_graph::graph_ops::process_compile::{batch, commit_version, refuse, stored_workflow, Admitted};
 use super::*;
 use medulla_core::architecture_exchange::graph::ExchangeMutation;
 use medulla_core::process_exchange::bpmn_graph::{bpmn_document, bpmn_mutations};

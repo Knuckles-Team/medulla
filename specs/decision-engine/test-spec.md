@@ -1724,7 +1724,7 @@ Each entry names a test that does not exist yet, at its post-split path. The tes
 | `MEDULLA-DECISION-ENGINE-R174.8.2.1` | `crates/medulla-decision-stats/src/decision/drift.rs::tests::quality_decay_and_staleness_fire` | (planned) |
 | `MEDULLA-DECISION-ENGINE-R174.8.2.1` | `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/drift_refresh_tests.rs::vocabulary_drift_refreshes_changed_shards` | (planned) |
 | `MEDULLA-DECISION-ENGINE-R174.8.3` | `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/drift_refresh_tests.rs::monitor_update_schedules_one_plan` | (planned) |
-| `MEDULLA-DECISION-ENGINE-R174.8.3.1` | `crates/medulla-h-graph-gateway/src/graph_ops/discover_generation_tests.rs::concurrent_readers_see_one_generation` | (planned) |
+| `MEDULLA-DECISION-ENGINE-R174.8.3.1` | `crates/medulla-h-graph-gateway-gateway-graph/src/graph_ops/discover_generation_tests.rs::concurrent_readers_see_one_generation` | (planned) |
 | `MEDULLA-DECISION-ENGINE-R174.8.4` | `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/drift_refresh_tests.rs::refresh_refusals` | (planned) |
 | `MEDULLA-DECISION-ENGINE-R174.8.5` | `crates/medulla-h-decide-family-tests-part/src/decide/stat_tests/drift_refresh_tests.rs::signal_premises_and_refresh_receipt` | (planned) |
 | `MEDULLA-DECISION-ENGINE-R174.8.6` | `tests/decide/test_drift_refresh_served.py::test_vocabulary_drift_refreshes_changed_shards` | (planned) |

@@ -23,6 +23,8 @@ use super::*;
 use medulla_core::process_compile::{
     compile_process_view, CompiledProcess, ProcessCompilationError, ViewEdge, ViewNode,
 };
+use medulla_core::architecture_exchange::graph::ExchangeMutation;
+use medulla_core::process_exchange::bpmn_graph::bpmn_document;
 use medulla_core::process_exchange::bpmn_lower::bpmn_kind_annotations;
 use medulla_core::process_exchange::bpmn_write::write_bpmn;
 use medulla_core::process_exchange::workflow_bpmn::workflow_to_bpmn;
@@ -31,9 +33,11 @@ use medulla_protocol_types::result_contract::coordination::{
     ProcessCompile, ProcessModelExport, ProcessModelImport,
 };
 use medulla_server_api_knob_config::knob_config::knobs;
+use medulla_types::process_exchange::ProcessDocumentFormat;
 use medulla_types::process_import::{
     CanonicalWorkflow, ImportError, ProcessCompiled, ProcessModelExported, ProcessModelImported,
-    ProcessSourceSystem, PROCESS_EXPORT_NOT_DEPLOYABLE, WORKFLOW_VERSION_CONFLICT,
+    ProcessSourceSystem, PROCESS_EXPORT_NOT_DEPLOYABLE, PROCESS_IMPORT_UNKNOWN_MODEL,
+    WORKFLOW_VERSION_CONFLICT,
 };
 
 /// The id of the compiler recorded on every `compiledFromProcess` edge.
@@ -280,7 +284,7 @@ pub fn admit_compile(
     // A process an imported BPMN document wrote is read back from its model's element nodes and
     // lowered; every other process is the `hasStep` / `handsOffTo` view of the graph.
     let compiled =
-        match super::process_document::stored_bpmn_source_graph(core, tenant, process_iri)? {
+        match stored_bpmn_source_graph(core, tenant, process_iri)? {
             Some(graph) => {
                 medulla_core::process_compile::compile_source_graph(&graph, max_nodes, annotations)
             }
@@ -606,4 +610,167 @@ pub async fn try_handle_process_model_export(
         Err(error) => Response::err(ctx.req_id, error),
     };
     ControlFlow::Break(response)
+}
+
+/// The scope a version's element nodes are named under: `<model_iri>:v<version>`.
+pub fn version_scope(model_iri: &str, version: u32) -> String {
+    format!("{model_iri}:v{version}")
+}
+/// The id of version `version` of the model `model_iri`.
+pub fn model_node_id(model_iri: &str, version: u32) -> String {
+    format!("processmodel:{model_iri}:v{version}")
+}
+/// The stored version of the model `model_iri`: 0 when none is stored.
+pub fn stored_model_version(core: &GraphCore, model_iri: &str) -> u32 {
+    let mut version = 0u32;
+    while core.has_node(&model_node_id(model_iri, version + 1)) {
+        version += 1;
+    }
+    version
+}
+/// The wire refusal of a reader or writer error: its `PROCESS_DOC_*` code (or
+/// `PROCESS_EXPORT_NOT_DEPLOYABLE`) with the error text, which carries the line and column of a
+/// malformed document (MEDULLA-CQ-ORCH-R702.12).
+fn exchange_refusal(error: &ProcessExchangeError) -> String {
+    refuse(error.wire_code(), error)
+}
+/// The element node ids a stored model version records.
+fn recorded_elements(properties: &serde_json::Map<String, serde_json::Value>) -> Vec<String> {
+    properties
+        .get("elementIds")
+        .and_then(serde_json::Value::as_str)
+        .and_then(|text| serde_json::from_str::<Vec<String>>(text).ok())
+        .unwrap_or_default()
+}
+/// The decoded properties of one stored node.
+fn node_properties(
+    core: &GraphCore,
+    id: &str,
+) -> Option<serde_json::Map<String, serde_json::Value>> {
+    let blob = core.get_node_properties(id)?;
+    medulla_types::msgpack::decode_property_object(&blob).ok()
+}
+/// The version scope and the element writes that stored version `requested` (the latest when
+/// unset) of the model `model_iri`, read back from the graph; the model must be of the tenant
+/// and of `format`.
+fn stored_model_mutations(
+    core: &GraphCore,
+    tenant: &str,
+    model_iri: &str,
+    format: ProcessDocumentFormat,
+    requested: Option<u32>,
+) -> Result<(String, Vec<ExchangeMutation>), String> {
+    let unknown = || {
+        refuse(
+            PROCESS_IMPORT_UNKNOWN_MODEL,
+            format!("no model {model_iri} is available to the caller's tenant"),
+        )
+    };
+    let latest = stored_model_version(core, model_iri);
+    let version = requested.unwrap_or(latest);
+    if version == 0 || version > latest {
+        return Err(unknown());
+    }
+    let model = node_properties(core, &model_node_id(model_iri, version)).ok_or_else(unknown)?;
+    let text = |key: &str| model.get(key).and_then(serde_json::Value::as_str);
+    if text("type") != Some("ProcessModel") || text("tenant_id").is_some_and(|t| t != tenant) {
+        return Err(unknown());
+    }
+    let stored_format = serde_json::to_value(format)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_string))
+        .unwrap_or_default();
+    if text("format") != Some(stored_format.as_str()) {
+        return Err(refuse(
+            PROCESS_EXPORT_NOT_DEPLOYABLE,
+            format!(
+                "model {model_iri} was imported as {}, not {stored_format}",
+                text("format").unwrap_or_default()
+            ),
+        ));
+    }
+    let ids = recorded_elements(&model);
+    let mut out = Vec::new();
+    for id in &ids {
+        let Some(properties) = node_properties(core, id) else {
+            continue;
+        };
+        let strings: std::collections::BTreeMap<String, String> = properties
+            .iter()
+            .filter_map(|(key, value)| value.as_str().map(|v| (key.clone(), v.to_string())))
+            .collect();
+        out.push(ExchangeMutation::UpsertNode {
+            id: id.clone(),
+            label: strings.get("type").cloned().unwrap_or_default(),
+            properties: strings,
+        });
+    }
+    for from in &ids {
+        for to in core.get_successors(from).unwrap_or_default() {
+            if !ids.contains(&to) {
+                continue;
+            }
+            for blob in core.get_edge_properties(from, &to) {
+                let relationship = medulla_types::msgpack::decode_property_object(&blob)
+                    .ok()
+                    .and_then(|edge| {
+                        edge.get("relationship")
+                            .and_then(serde_json::Value::as_str)
+                            .map(str::to_string)
+                    });
+                if let Some(predicate) = relationship {
+                    out.push(ExchangeMutation::Link {
+                        source: from.clone(),
+                        target: to.clone(),
+                        predicate,
+                    });
+                }
+            }
+        }
+    }
+    Ok((version_scope(model_iri, version), out))
+}
+/// The source graph of the BPMN process `process_iri` (`process:<model_iri>:v<n>:<element>`),
+/// lowered from the element nodes of the stored model version that records it. `None` when no
+/// model of the caller's tenant records the process, so the caller compiles the graph's own
+/// `hasStep` view instead.
+pub fn stored_bpmn_source_graph(
+    core: &GraphCore,
+    tenant: &str,
+    process_iri: &str,
+) -> Result<Option<medulla_types::process_import::SourceGraph>, String> {
+    let model = core
+        .get_nodes_by_label("ProcessModel", 0)
+        .into_iter()
+        .filter_map(|(_, blob)| medulla_types::msgpack::decode_property_object(&blob).ok())
+        .find(|properties| {
+            let text = |key: &str| properties.get(key).and_then(serde_json::Value::as_str);
+            text("format") == Some("bpmn20")
+                && text("tenant_id").is_none_or(|owner| owner == tenant)
+                && recorded_elements(properties)
+                    .iter()
+                    .any(|element| element == process_iri)
+        });
+    let Some(model) = model else {
+        return Ok(None);
+    };
+    let model_iri = model
+        .get("modelIri")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default();
+    let version = model
+        .get("version")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|version| u32::try_from(version).ok());
+    let (scope, stored) = stored_model_mutations(
+        core,
+        tenant,
+        model_iri,
+        ProcessDocumentFormat::Bpmn20,
+        version,
+    )?;
+    let document = bpmn_document(&stored, &scope).map_err(|error| exchange_refusal(&error))?;
+    medulla_core::process_exchange::bpmn_lower::bpmn_source_graph(&document)
+        .map(Some)
+        .map_err(|error| refuse(error.code(), &error))
 }

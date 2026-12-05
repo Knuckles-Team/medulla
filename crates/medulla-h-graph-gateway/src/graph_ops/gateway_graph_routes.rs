@@ -1,6 +1,6 @@
 use super::*;
 
-use super::gateway::commit_gateway_coalescable;
+use medulla_h_graph_gateway_gateway_graph::graph_ops::commit_gateway_coalescable;
 use medulla_server_ops::api::ingest::graph::commit_gateway;
 
 #[derive(Clone, Copy)]
@@ -389,15 +389,15 @@ async fn try_handle_admin(
         Route::WorkflowRegistry => {
             super::super::workflow_registry::handle_workflow_register(ctx, tenant_id, method).await
         }
-        Route::ArgumentMap => super::super::argument_map::handle_put(ctx, tenant_id, method).await,
+        Route::ArgumentMap => medulla_h_graph_gateway_gateway_graph::graph_ops::argument_map::handle_put(ctx, tenant_id, method).await,
         Route::RetrievalFeedback => {
-            super::super::retrieval_feedback::handle_record(ctx, tenant_id, method).await
+            medulla_h_graph_gateway_gateway_graph::graph_ops::retrieval_feedback::handle_record(ctx, tenant_id, method).await
         }
         Route::ProcessCompile => {
-            super::super::process_compile::handle_process_compile(ctx, tenant_id, method).await
+            medulla_h_graph_gateway_gateway_graph::graph_ops::process_compile::handle_process_compile(ctx, tenant_id, method).await
         }
         Route::ProcessModelImport => {
-            super::super::process_compile::handle_process_model_import(ctx, tenant_id, method).await
+            medulla_h_graph_gateway_gateway_graph::graph_ops::process_compile::handle_process_model_import(ctx, tenant_id, method).await
         }
         Route::ProcessDocumentImport => {
             super::super::process_document::handle_process_document_import(ctx, tenant_id, method)
@@ -408,7 +408,7 @@ async fn try_handle_admin(
                 .await
         }
         Route::IndexHarnessSessionBatch => {
-            super::super::harness_session::handle_index_harness_session_batch(
+            medulla_h_graph_gateway_gateway_graph::graph_ops::harness_session::handle_index_harness_session_batch(
                 ctx, tenant_id, method,
             )
             .await
@@ -424,7 +424,7 @@ async fn try_handle_admin(
                 .await
         }
         Route::AssistantProfile => {
-            super::super::assistant_profile::handle_put(ctx, tenant_id, method).await
+            medulla_h_graph_gateway_gateway_graph::graph_ops::assistant_profile::handle_put(ctx, tenant_id, method).await
         }
         Route::NlCorrection => {
             super::super::nl_correction::handle_correct(ctx, tenant_id, method).await
@@ -433,12 +433,12 @@ async fn try_handle_admin(
             super::super::participant_surface::handle(ctx, tenant_id, method).await
         }
         Route::ArchitectureExchange => {
-            super::super::architecture_exchange::handle_import(ctx, tenant_id, method).await
+            medulla_h_graph_gateway_gateway_graph::graph_ops::architecture_exchange::handle_import(ctx, tenant_id, method).await
         }
         Route::SchemaProjections => {
             super::super::schema_boundary::handle_boundary_put(ctx, method).await
         }
-        Route::DomainPack => super::super::domain_pack::handle_run(ctx, method).await,
+        Route::DomainPack => medulla_h_graph_gateway_gateway_graph::graph_ops::domain_pack::handle_run(ctx, method).await,
         _ => None,
     }
 }
@@ -766,7 +766,7 @@ async fn try_handle_trajectory(
         }
         Method::AddEmbedding { node_id, embedding } => {
             let (node_id, embedding) = (node_id.clone(), embedding.clone());
-            let scope = super::gateway_graph::EmbeddingWriteScope {
+            let scope = medulla_h_graph_gateway_gateway_graph::graph_ops::gateway_graph::EmbeddingWriteScope {
                 tenant: ctx.tenant_scope.to_string(),
                 graph: ctx.graph_name.to_string(),
                 shard: ctx.persistence.map_or(0, |p| {
@@ -774,14 +774,14 @@ async fn try_handle_trajectory(
                 }) as u32,
             };
             commit_gateway(ctx, plan, method, move |core| {
-                super::gateway_graph::apply_add_embedding(core, node_id, embedding, &scope)
+                medulla_h_graph_gateway_gateway_graph::graph_ops::gateway_graph::apply_add_embedding(core, node_id, embedding, &scope)
             })
             .await
         }
         Method::DeclareEmbeddingSpace { .. } => {
             let declared = method.clone();
             commit_gateway(ctx, plan, method, move |core| {
-                super::gateway_graph::apply_declare_embedding_space(core, &declared)
+                medulla_h_graph_gateway_gateway_graph::graph_ops::gateway_graph::apply_declare_embedding_space(core, &declared)
             })
             .await
         }

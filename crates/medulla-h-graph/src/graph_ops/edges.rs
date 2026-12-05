@@ -1,6 +1,6 @@
 use super::*;
 
-use medulla_h_graph_gateway::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_gateway_gateway_graph::graph_ops::ops_context::GraphOpsContext;
 
 /// Intelligent overload backstop for the `GetEdges` full-graph dump — the
 /// edge-count sibling of [`oversize_dump_error`]. Given the graph's edge `count`

@@ -1,6 +1,6 @@
 use super::*;
 
-use medulla_h_graph_gateway::graph_ops::ops_context::GraphOpsContext;
+use medulla_h_graph_gateway_gateway_graph::graph_ops::ops_context::GraphOpsContext;
 
 pub(super) async fn try_handle_graph_domains(
     ctx: GraphOpsContext<'_>,
@@ -14,11 +14,11 @@ pub(super) async fn try_handle_graph_domains(
     method = super::read_span::try_handle_read_span(ctx, method).await?;
     method = super::atom_context::try_handle_atom_context(ctx, method).await?;
     method =
-        medulla_h_graph_gateway::graph_ops::architecture_exchange::try_handle_architecture_export(
+        medulla_h_graph_gateway_gateway_graph::graph_ops::architecture_exchange::try_handle_architecture_export(
             ctx, method,
         )
         .await?;
-    method = medulla_h_graph_gateway::graph_ops::process_compile::try_handle_process_model_export(
+    method = medulla_h_graph_gateway_gateway_graph::graph_ops::process_compile::try_handle_process_model_export(
         ctx, method,
     )
     .await?;
@@ -40,7 +40,7 @@ pub(super) async fn try_handle_graph_domains(
     method =
         medulla_h_graph_gateway::graph_ops::memory_surface::try_handle_memory_surface(ctx, method)
             .await?;
-    method = medulla_h_graph_gateway::graph_ops::assistant_profile::try_handle_assistant_profile(
+    method = medulla_h_graph_gateway_gateway_graph::graph_ops::assistant_profile::try_handle_assistant_profile(
         ctx, method,
     )
     .await?;
@@ -55,7 +55,7 @@ pub(super) async fn try_handle_graph_domains(
     method = super::memory::try_handle_scene_graph(ctx, method).await?;
     method = super::memory::try_handle_trajectory_memory(ctx, method).await?;
     method = super::nodes::try_handle_node_batch(ctx, method).await?;
-    method = medulla_h_graph_gateway::graph_ops::semantic::try_handle_semantic_compute(ctx, method)
+    method = medulla_h_graph_gateway_gateway_graph::graph_ops::semantic::try_handle_semantic_compute(ctx, method)
         .await?;
     method = super::edges::try_handle_edge_writes(ctx, method).await?;
     method = super::edges::try_handle_edge_reads(ctx, method).await?;
@@ -76,14 +76,14 @@ pub(super) async fn try_handle_graph_domains(
     #[cfg(feature = "finance")]
     {
         method =
-            medulla_h_graph_gateway::graph_ops::finance_accounting::handle_project(ctx, method)
+            medulla_h_graph_gateway_gateway_graph::graph_ops::finance_accounting::handle_project(ctx, method)
                 .await?;
-        method = medulla_h_graph_gateway::graph_ops::finance_performance::handle_performance(
+        method = medulla_h_graph_gateway_gateway_graph::graph_ops::finance_performance::handle_performance(
             ctx, method,
         )
         .await?;
         method = super::finance_regime::handle_regime(ctx, method).await?;
-        method = medulla_h_graph_gateway::graph_ops::finance_order_limit_check::handle_check(
+        method = medulla_h_graph_gateway_gateway_graph::graph_ops::finance_order_limit_check::handle_check(
             ctx, method,
         )
         .await?;
