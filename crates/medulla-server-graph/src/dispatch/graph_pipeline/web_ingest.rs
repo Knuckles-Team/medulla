@@ -116,7 +116,7 @@ fn slice_ontology(
                         ctx.req_id,
                         format!(
                             "{}: no proposal {proposal_id}",
-                            medulla_types::contract::ServerErrorCode::ProposalUnknown.as_str()
+                            medulla_types_contract::contract::ServerErrorCode::ProposalUnknown.as_str()
                         ),
                     )
                 }

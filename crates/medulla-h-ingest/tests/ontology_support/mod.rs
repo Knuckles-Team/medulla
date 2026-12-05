@@ -8,11 +8,11 @@ use std::sync::Arc;
 use medulla_graph_core::graph::{
     GraphCore, GraphSchemaSource, GraphSchemaSources, SchemaSourceOrigin,
 };
-use medulla_h_ingest_repository::source_ingestion::facts::{
+use medulla_h_ingest_source::source_ingestion::facts::{
     admit_ontology_facts, build_grounding_cache, focus_reader, ontology_inputs, DecodedFacts,
     FactAdmission, GroundingInputs, OntologyAdmit,
 };
-use medulla_h_ingest_repository::source_ingestion::ontology_admission::OntologyContext;
+use medulla_h_ingest_source::source_ingestion::ontology_admission::OntologyContext;
 use medulla_ingestion_types::extracted_fact::{
     AdmissionMode, ExtractedFact, ExtractionProvenance, FactBatch,
 };

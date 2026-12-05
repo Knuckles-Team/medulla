@@ -10,7 +10,7 @@ use medulla_document::structured::{
     StructuredChunking, CHUNK_UNIT_TOO_LARGE,
 };
 use medulla_modality::artifact::ModalityKind;
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 fn fixture(name: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

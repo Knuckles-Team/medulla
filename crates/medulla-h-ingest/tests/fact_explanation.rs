@@ -52,7 +52,7 @@ fn entailed_fact_proof_leaves_resolve_to_spans() {
 
     let sources = ontology_support::sources();
     let inputs =
-        medulla_h_ingest_repository::source_ingestion::facts::ontology_inputs(&sources, None)
+        medulla_h_ingest_source::source_ingestion::facts::ontology_inputs(&sources, None)
             .unwrap();
     let visible = |_: &str| true;
 

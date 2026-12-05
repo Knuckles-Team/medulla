@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_h_ingest_repository::source_ingestion::entity_resolve::{
+use medulla_h_ingest_source::source_ingestion::entity_resolve::{
     union_candidates, CandidateSource, CandidateSourceFactory, GeneratedCandidates, HeldNode,
 };
 use medulla_index_types::entity_resolution::{blocking_key, CandidateGenerator, Mention};

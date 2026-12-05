@@ -16,7 +16,7 @@ use medulla_ingestion_types::extracted_fact::StagingTarget;
 use medulla_ingestion_types::ontology_proposal::{OntologyProposal, ProposalRevision};
 use medulla_ingestion_types::ontology_sample::OntologySampleRequest;
 use medulla_query_types::fact_explanation::ExplainFactRequest;
-use medulla_types::contract::{Digest256, EngineErrorCode, ServerErrorCode};
+use medulla_types_contract::contract::{Digest256, EngineErrorCode, ServerErrorCode};
 
 const LABELS: EnvelopeLabels = EnvelopeLabels {
     version_type: "ontology-modelling-sha256",
@@ -293,12 +293,12 @@ pub fn explain(ctx: &GraphOpRouting<'_>, request: &ExplainFactRequest) -> Respon
     let staged = ctx
         .core
         .get_node_properties(
-            medulla_h_ingest_repository::source_ingestion::facts::STAGING_ONTOLOGY_NODE,
+            medulla_h_ingest_source::source_ingestion::facts::STAGING_ONTOLOGY_NODE,
         )
         .and_then(|blob| medulla_types::msgpack::decode_property_value(&blob).ok());
     let tbox = match staged {
         Some(node) => medulla_h_ingest_repository::fact_explanation::staged_tbox(&node),
-        None => medulla_h_ingest_repository::source_ingestion::facts::ontology_inputs(
+        None => medulla_h_ingest_source::source_ingestion::facts::ontology_inputs(
             ctx.core.schema_sources().as_ref(),
             None,
         )

@@ -25,6 +25,4 @@ use medulla_protocol_types::protocol::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::{timed_write, ServerState};
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod router;
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)

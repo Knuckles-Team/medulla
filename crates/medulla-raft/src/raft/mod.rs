@@ -50,8 +50,8 @@
 //! applied+acked — consensus is the replication barrier. Followers redirect the
 //! client to the leader. When Raft is NOT active the dispatch path is byte-for-byte
 //! unchanged (the `Option<RaftHandle>` is `None` and the normal apply path runs).
-#![cfg(feature = "raft")]
 
+#![cfg(feature = "raft")]
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -60,7 +60,9 @@ use openraft::BasicNode;
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 
-use medulla_server_api::api::persistence::deserialize_required_option;
+// MEDULLA-CONTRACT-R076.3 (row-23 reconstruction): deserialize_required_option and
+// RaftMutationContext live in medulla-server-api-knob-config since the row-19 split.
+use medulla_server_api_knob_config::deserialize_required_option;
 use medulla_server_api_knob_config::RaftMutationContext;
 use medulla_server_api::state::ServerState;
 
@@ -79,7 +81,23 @@ pub mod store;
 /// shared peer channel.  It reports independent per-group ReadIndex/version barriers
 /// and never misrepresents them as a global snapshot.
 pub mod xread;
+
+// The cross-shard 2PC atomicity + recovery gauntlet (CONCEPT:MEDULLA-KG.storage.lane-n-increment) — the nemesis
+// harness proving NO PARTIAL COMMIT under participant-kill + partition. Gated behind
+// the `harness` feature so the default `raft` test set is unchanged; run it with
+// `cargo test --features "raft harness"`.
+
+// The placement-catalog gauntlet (CONCEPT:MEDULLA-KG.sharding.placement-catalog, DIST-P2-1) — proves
+// assign→route, a stale-epoch redirect, persistence-across-restart, an online move
+// (snapshot→catch-up→fenced cutover) preserving data, and a tenant split spanning two
+// groups. Gated behind `harness` so a normal `raft` build links nothing.
+
+/// Raft node id — a small integer assigned per cluster member.
 pub type NodeId = u64;
+
+/// Typed access to the type-erased raft handles held by `ServerState`
+/// (MEDULLA-CONTRACT-R056.8): the state lives in a lower crate, the handle
+/// types live here.
 pub trait RaftStateExt {
     /// The default-group routing handle, when clustered.
     fn raft_handle(&self) -> Option<&RaftHandle>;
@@ -105,6 +123,7 @@ pub trait RaftStateExt {
     #[cfg(any(test, feature = "test-support"))]
     fn install_missing_placement_authority(&mut self, raft: RaftHandle);
 }
+
 impl RaftStateExt for ServerState {
     fn raft_handle(&self) -> Option<&RaftHandle> {
         self.raft
@@ -141,6 +160,19 @@ impl RaftStateExt for ServerState {
         self.set_multi_raft(None);
     }
 }
+
+/// A Raft GROUP id (CONCEPT:MEDULLA-KG.sharding.raft-resharding). One consensus group per keyspace; today one
+/// graph maps to one group via the [`multi::GroupRouter`]. It is the composite-key
+/// prefix the durable redb log + meta rows are keyed by, so ONE authoritative shard serves
+/// every group's log (the spike's FD-ceiling fix — no file per group).
+///
+/// Defined by `medulla_direct_state::direct_state`, not here: the direct-state whole-generation
+/// module inside the storage kernel is the other consumer of both, and the kernel may
+/// not depend on this binary. Imported here (not re-exported: a consumer outside this crate
+/// names `medulla_direct_state::direct_state`) so every `crate::raft::GroupId` /
+/// `crate::raft::DEFAULT_GROUP` path in this tree keeps naming the SAME type and
+/// constant rather than a second, silently-divergent pair.
+use medulla_direct_state::{direct_state::GroupId, direct_state::DEFAULT_GROUP};
 const RAFT_RESPONSE_SCHEMA_VERSION: u16 = 2;
 #[cfg(feature = "modality-serving")]
 mod modality;
@@ -153,6 +185,11 @@ pub mod command;
 pub use command::{
     NativeMutationCommand, ReplicatedMutation, SealedNativeMethod, NATIVE_CONSENSUS_METHODS,
 };
+
+/// The application request replicated through Raft: one typed command targeted at
+/// a named graph and bound to verified mutation authority.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RaftRequest {
     /// The SANITIZED graph file-name (the same key the persistence tier uses).
     pub graph_fname: String,
@@ -170,6 +207,7 @@ pub struct RaftRequest {
     /// an explicit engine-internal constructor. It is mandatory in every log entry.
     pub mutation: RaftMutationContext,
 }
+
 impl RaftRequest {
     pub fn validate(&self) -> Result<(), String> {
         if self.graph_fname.trim().is_empty() || self.graph_name.trim().is_empty() {
@@ -263,6 +301,8 @@ impl RaftRequest {
             .validate_graph_command(server_secret, self, group_id)
     }
 }
+
+#[cfg(test)]
 mod raft_authority_contract_tests {
     use super::*;
     use medulla_protocol_types::protocol::Method;
@@ -419,11 +459,21 @@ mod raft_authority_contract_tests {
         }
     }
 }
+
+/// openraft 0.10's `AppData` bound now requires `Display` (the log entry is
+/// `Display`). A terse graph-only form is sufficient for the trace/log lines
+/// openraft emits and avoids rendering command payloads.
 impl std::fmt::Display for RaftRequest {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "RaftRequest(graph={})", self.graph_name)
     }
 }
+
+/// The application response from applying a [`RaftRequest`]. The dispatch path only
+/// needs success/failure (the in-memory apply already produced the client-facing
+/// Response), so this is a thin ack.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RaftResponse {
     pub schema_version: u16,
     /// `true` when the committed typed command applied cleanly on this node.
@@ -456,6 +506,7 @@ pub struct RaftResponse {
     /// asynchronous repair from the transactional outbox.
     pub projection_pending: bool,
 }
+
 impl Default for RaftResponse {
     fn default() -> Self {
         Self {
@@ -469,6 +520,7 @@ impl Default for RaftResponse {
         }
     }
 }
+
 impl RaftResponse {
     pub fn validate(&self) -> Result<(), String> {
         if self.schema_version != RAFT_RESPONSE_SCHEMA_VERSION {
@@ -528,6 +580,8 @@ impl RaftResponse {
         Ok(())
     }
 }
+
+#[cfg(test)]
 mod raft_response_receipt_tests {
     use super::*;
 
@@ -701,16 +755,36 @@ mod raft_response_receipt_tests {
         ));
     }
 }
+
 openraft::declare_raft_types!(
+    /// The single Raft type configuration for the engine cluster.
+    ///
+    /// openraft 0.10 (CONCEPT:AU-KG.backend.authority-has-already-acked): the macro fills the absent associated types
+    /// with their defaults — `NodeId = u64` (= our [`NodeId`] alias), `Node =
+    /// BasicNode`, `Entry = openraft::Entry<…>`, `SnapshotData = Cursor<Vec<u8>>`,
+    /// `AsyncRuntime = TokioRuntime` — so only `D`/`R` need to be named here.
     pub TypeConfig:
         D = RaftRequest,
         R = RaftResponse,
 );
+
+/// A running Raft instance (`openraft::Raft`) for our [`TypeConfig`].
+///
+/// openraft 0.10's `Raft<C, SM = ()>` carries the state-machine type as a second
+/// generic; `Raft::new` returns it carrying the concrete SM. Our state machine is
+/// `Arc<MedullaStore>`, so the alias names it (CONCEPT:AU-KG.backend.authority-has-already-acked).
 pub type MedullaRaft = openraft::Raft<TypeConfig, Arc<store::MedullaStore>>;
+
+/// Cloneable handle the dispatch path uses to route writes through consensus.
+///
+/// Held in `ServerState` as `Option<RaftHandle>`: `None` ⇒ single-node (the normal
+/// path, unchanged); `Some` ⇒ the cluster path routes writes through Raft.
+#[derive(Clone)]
 pub struct RaftHandle {
     pub raft: MedullaRaft,
     pub node_id: NodeId,
 }
+
 impl RaftHandle {
     /// Route a durable mutation through Raft consensus. On the LEADER this awaits
     /// a quorum-committed + locally-applied write (the replication barrier). On a
@@ -733,7 +807,13 @@ impl RaftHandle {
         self.raft.current_leader().await
     }
 }
+
+/// Parsed peer set: node id → MessagePack-RPC address (`host:port`).
 pub type PeerMap = BTreeMap<NodeId, BasicNode>;
+
+/// Shared application context the state machine needs to APPLY a committed entry:
+/// the live `ServerState` (registry + persistence). Cloned into the store.
+#[derive(Clone)]
 pub struct AppCtx {
     pub state: Arc<RwLock<ServerState>>,
     /// The group router (CONCEPT:AU-KG.ingest.mirror-inbound), present when the store runs under a
@@ -742,51 +822,3 @@ pub struct AppCtx {
     /// single-store open dumps the whole registry (the unscoped scaffold behavior).
     pub router: Option<Arc<multi::GroupRouter>>,
 }
-
-/// The application request replicated through Raft: one typed command targeted at
-/// a named graph and bound to verified mutation authority.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-
-
-#[cfg(test)]
-
-/// openraft 0.10's `AppData` bound now requires `Display` (the log entry is
-/// `Display`). A terse graph-only form is sufficient for the trace/log lines
-/// openraft emits and avoids rendering command payloads.
-
-/// The application response from applying a [`RaftRequest`]. The dispatch path only
-/// needs success/failure (the in-memory apply already produced the client-facing
-/// Response), so this is a thin ack.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-
-
-
-#[cfg(test)]
-
-    /// The single Raft type configuration for the engine cluster.
-    ///
-    /// openraft 0.10 (CONCEPT:AU-KG.backend.authority-has-already-acked): the macro fills the absent associated types
-    /// with their defaults — `NodeId = u64` (= our [`NodeId`] alias), `Node =
-    /// BasicNode`, `Entry = openraft::Entry<…>`, `SnapshotData = Cursor<Vec<u8>>`,
-    /// `AsyncRuntime = TokioRuntime` — so only `D`/`R` need to be named here.
-
-/// A running Raft instance (`openraft::Raft`) for our [`TypeConfig`].
-///
-/// openraft 0.10's `Raft<C, SM = ()>` carries the state-machine type as a second
-/// generic; `Raft::new` returns it carrying the concrete SM. Our state machine is
-/// `Arc<MedullaStore>`, so the alias names it (CONCEPT:AU-KG.backend.authority-has-already-acked).
-
-/// Cloneable handle the dispatch path uses to route writes through consensus.
-///
-/// Held in `ServerState` as `Option<RaftHandle>`: `None` ⇒ single-node (the normal
-/// path, unchanged); `Some` ⇒ the cluster path routes writes through Raft.
-#[derive(Clone)]
-
-
-/// Parsed peer set: node id → MessagePack-RPC address (`host:port`).
-
-/// Shared application context the state machine needs to APPLY a committed entry:
-/// the live `ServerState` (registry + persistence). Cloned into the store.
-#[derive(Clone)]

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use medulla_decision_statistical_types::failure_patterns::FailureRecord;
 use medulla_epistemic::failure_patterns::{cluster, ClusterParams};
-use medulla_types::contract::BoundedVec;
+use medulla_types_contract::contract::BoundedVec;
 
 /// The budget of the row: 5 s per pass at the largest fixture.
 const CLUSTER_BUDGET: Duration = Duration::from_secs(5);

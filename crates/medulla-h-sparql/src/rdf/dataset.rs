@@ -124,7 +124,7 @@ async fn resolve_dataset_with(
     if u64::try_from(all.len()).unwrap_or(u64::MAX) > limit {
         return Err(format!(
             "{}: the dataset names {} graphs and the limit is {limit}",
-            medulla_types::contract::ServerErrorCode::SparqlDatasetLimitExceeded.as_str(),
+            medulla_types_contract::contract::ServerErrorCode::SparqlDatasetLimitExceeded.as_str(),
             all.len()
         ));
     }
@@ -139,7 +139,7 @@ async fn resolve_dataset_with(
     // Never answer from mixed graph versions: refuse with a typed, retryable code.
     Err(format!(
         "{}: the graphs of the dataset kept committing while they were read; retry",
-        medulla_types::contract::ServerErrorCode::SparqlDatasetSnapshotUnstable.as_str()
+        medulla_types_contract::contract::ServerErrorCode::SparqlDatasetSnapshotUnstable.as_str()
     ))
 }
 

@@ -107,7 +107,14 @@ use shard_writer::{PreparedShard, ShardWriter};
 #[cfg(feature = "security")]
 use writer_thread::in_control_write;
 use writer_thread::run;
+/// `(first, last)` present Raft log index for a group, or an error (CONCEPT:MEDULLA-KG.storage.one-fsync-covers-raft).
 type LogBoundsResult = Result<(Option<u64>, Option<u64>), String>;
+/// Per-ATTEMPT identity for one shard write this backend admits.
+///
+/// The kernel resolves a batch id that already carries a durable receipt to
+/// `Begin::Replay` and SKIPS it, so a reused id would silently drop a drain after
+/// a restart. Hence `(pid, one nonce per process, counter)` — never derived from
+/// `(raft_group, index)` or any caller key; see `redb_store::shard::drain_batch`.
 fn shard_write_attempt_id(label: &str) -> String {
     static SEQ: AtomicU64 = AtomicU64::new(0);
     static NONCE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
@@ -135,12 +142,33 @@ fn decode_durable_semantic(
     )
     .map_err(|_| "stored semantic index is invalid".to_string())
 }
+// Per-group Raft metadata (vote, applied-state pointers, last-purged), keyed by
+// `(group_id, key)`. Lives in the authoritative shard alongside the log; Raft-only, so it
+// stays here with the Raft helpers rather than in the shared graph store.
 pub const RAFT_META: TableDefinition<(u64, &str), &[u8]> = TableDefinition::new("raft_meta");
+/// Encryption-at-rest key-mismatch canary (GOC-16 / BUG-248). The table carries one
+/// AEAD-sealed canary row plus one non-secret, versioned key-binding row. The sealed
+/// plaintext includes the binding, so changing the plaintext metadata alone cannot
+/// make a different key reference appear valid. `ShardWriter::open` verifies both
+/// before spawning a writer thread or binding a listener.
+///
+/// The table is copied verbatim by online backup, offline shard migration, and
+/// restore. A backup therefore preserves the key identity/version boundary; restore
+/// never silently re-establishes a canary under whatever key happens to be present.
+/// A changed key reference is an explicit rotation boundary and fails closed until
+/// the documented offline re-encryption ceremony has completed.
 pub const ENCRYPTION_CANARY: TableDefinition<&str, &[u8]> =
     TableDefinition::new("encryption_canary");
+#[cfg(feature = "security")]
 const ENCRYPTION_CANARY_KEY: &str = "v1";
+#[cfg(feature = "security")]
 pub const ENCRYPTION_KEY_BINDING_KEY: &str = "key-binding-v1";
+#[cfg(feature = "security")]
 const ENCRYPTION_CANARY_PLAINTEXT: &[u8] = b"epistemic-graph-encryption-canary";
+/// What [`verify_or_establish_encryption_canary`] did, so the open path can log the
+/// TRUTH rather than one undifferentiated "ENABLED" line (BUG-PE-055).
+#[cfg(feature = "security")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CanaryOutcome {
     /// The store's existing canary decrypted under the configured key.
     Verified,
@@ -150,6 +178,25 @@ enum CanaryOutcome {
     /// that already held rows this is refused, not logged.
     Established,
 }
+/// Does this shard already hold durable rows (BUG-PE-055)?
+///
+/// The question the canary path could not previously ask. Establishing a canary is
+/// only safe on an EMPTY store: on a populated PLAINTEXT store it silently converts
+/// every subsequent write to sealed framing while every pre-existing value stays
+/// plaintext, so each of those reads then fails closed with
+/// `"encrypted durable value is missing sealed framing"`. `crypto`'s
+/// [`TXN_RECOVERY_KEY_ENV`](medulla_kernel::crypto::TXN_RECOVERY_KEY_ENV) doc already names that
+/// as "a destructive-read operation on a populated plaintext store, not a config
+/// toggle"; this is the probe that lets the open path refuse it.
+/// Asked of the file's CATALOG, which is the only reader class that exists before
+/// any graph scope is bound — and this runs at open, before one is. That is not a
+/// weakening: `graph_meta` is file-wide, and every graph that receives a row gets
+/// its catalog entry backfilled in the SAME admitted group as those rows
+/// (`redb_store::backfill_graph_meta_row`), so a shard with rows always has a
+/// catalog entry. The one direction this can be wrong — a registered graph that
+/// never received a row — refuses to establish a canary on a store that is empty
+/// in fact, which is the safe direction to be wrong in.
+#[cfg(feature = "security")]
 fn shard_holds_durable_rows(shard: &Shard) -> Result<bool, String> {
     let control = shard.control_read()?;
     let catalog = control.open_owner_table(medulla_store::redb_store::GRAPH_META)?;
@@ -165,6 +212,12 @@ fn shard_holds_durable_rows(shard: &Shard) -> Result<bool, String> {
     };
     Ok(has_rows)
 }
+/// Does this shard carry encryption-at-rest metadata (BUG-PE-055)?
+///
+/// Answered on the NO-KEY path, which previously never looked: a store whose values
+/// are sealed opened cleanly with no key at all and then failed per-read. Startup is
+/// where that belongs.
+#[cfg(feature = "security")]
 fn shard_carries_encryption_metadata(shard: &Shard) -> Result<bool, String> {
     let control = shard.control_read()?;
     let table = control.open_owner_table(ENCRYPTION_CANARY)?;
@@ -175,6 +228,15 @@ fn shard_carries_encryption_metadata(shard: &Shard) -> Result<bool, String> {
     }
     Ok(false)
 }
+/// Verify (or, on first use, establish) that `cipher` is the SAME key and stable
+/// identity/version that sealed this shard's previous data. Called from
+/// `ShardWriter::open` before any writer thread spawns or any listener binds.
+///
+/// A pre-key-lifecycle store may have only the original fixed plaintext canary. That
+/// legacy row is verified and upgraded atomically with the new binding record. A
+/// store with a binding row but no canary (or vice versa) is treated as tampered and
+/// fails closed; neither half is ever silently recreated.
+#[cfg(feature = "security")]
 fn plan_encryption_canary(
     shard: &Shard,
     cipher: &medulla_kernel::crypto::ValueCipher,
@@ -292,6 +354,28 @@ fn plan_encryption_canary(
         }
     }
 }
+/// What [`plan_encryption_canary`] decided this store needs, WITHOUT doing it.
+///
+/// The two halves are separate because the decision is per-STORE while the
+/// refusal is per-PERSIST-DIR. A dir holds K shard files, each with its own
+/// canary table and its own local view of "am I empty?", and `open` refuses the
+/// whole dir if ANY of them refuses. While establishing the canary happened
+/// inside the per-shard decision, a refusal on the one shard that held the data
+/// still left every OTHER shard — genuinely empty, and so genuinely eligible to
+/// have a canary established — durably converted to a key-required store.
+///
+/// The dir was then bricked in both directions: it would not open WITH the key
+/// (the data shard refuses "this store was written in PLAINTEXT") and would not
+/// open WITHOUT it (the converted shards refuse "this store carries
+/// encryption-at-rest metadata"), which makes the first refusal's own documented
+/// remediation -- "unset MEDULLA_ENCRYPTION_KEY to keep serving this
+/// store as it is" -- false. K is greater than one by default in a served
+/// process (`resolve_shard_count` autosizes from CPUs, and under Raft K == N
+/// groups), so this was the ordinary case, not an edge one.
+///
+/// Planning first makes the refusal byte-clean: the open path plans every shard,
+/// and only once every shard has agreed does it apply any plan.
+#[cfg(feature = "security")]
 enum CanaryPlan {
     /// This store already carries a canary this key verifies, or carries none
     /// and needs none. Nothing to write.
@@ -303,6 +387,8 @@ enum CanaryPlan {
         outcome: CanaryOutcome,
     },
 }
+/// Commit a [`CanaryPlan`], after every store in the persist dir has agreed.
+#[cfg(feature = "security")]
 fn apply_encryption_canary(shard: &Shard, plan: CanaryPlan) -> Result<CanaryOutcome, String> {
     match plan {
         CanaryPlan::Verified(outcome) => Ok(outcome),
@@ -316,6 +402,11 @@ fn apply_encryption_canary(shard: &Shard, plan: CanaryPlan) -> Result<CanaryOutc
         }
     }
 }
+/// Write the sealed canary and its key-binding row as ONE control-only commit, so
+/// a crash leaves the store's previous state or the complete new pair, never half.
+/// Control-only because `encryption_canary` is file-wide: it belongs to the file,
+/// not to any graph it hosts.
+#[cfg(feature = "security")]
 fn write_encryption_canary(
     shard: &Shard,
     sealed: &[u8],
@@ -332,10 +423,35 @@ fn write_encryption_canary(
             .map_err(|e| e.to_string())
     })
 }
+/// Adaptive group-commit micro-linger tuning for the redb writer (CONCEPT:MEDULLA-KG.backend.adaptive-linger-coalesce).
+///
+/// Live profiling of the `medulla-redb-writer` thread showed it pinned ~100% on ext4
+/// writeback (disk ~83% util, ~50ms write latency, queue depth 42) while every
+/// tokio worker sat idle — it is the ingestion write ceiling. The machinery already
+/// group-commits (many `Cmd::Mutation` fold into ONE `WriteTransaction`/fsync), but
+/// because every authoritative write carries a commit-before-ack `done` oneshot,
+/// `Pending::has_barrier()` is ALWAYS true, so the writer commits the instant the
+/// channel momentarily drains. With low in-flight write concurrency (serial awaits —
+/// the idle workers) the batch is whatever incidentally sat in the channel, i.e.
+/// ~1 op ⇒ ~1 fsync per write. The batching machinery was starved of a window.
+///
+/// This adds a bounded, adaptive linger: when about to commit a SHALLOW barrier
+/// batch, spend ONE `recv_timeout(linger)` letting more concurrent writers arrive,
+/// then drain again. "Shallow" counts both graph mutations and Raft log entries:
+/// both are rows in the same pending durable transaction, so excluding a raft-only
+/// append would restore the pathological one-append/one-fsync shape EH-290 measured.
+/// It MIRRORS the in-memory write-coalescer's `max_linger`
+/// (CONCEPT:MEDULLA-KG.sharding.per-graph-write-coalescer, `write_coalescer.rs`) but for the DURABLE tier — it does NOT
+/// touch the coalescer. Durability is unchanged: authoritative writes still commit
+/// `Durability::Immediate` BEFORE their `done` fires; we only widen the batch, never
+/// defer an ack past its commit. A crash before commit still loses only un-acked writes.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Debug)]
 pub struct RedbGroupCommitTestControl {
     entered: std::sync::mpsc::SyncSender<()>,
     release: std::sync::Mutex<Option<std::sync::mpsc::Receiver<()>>>,
 }
+#[cfg(any(test, feature = "test-support"))]
 impl RedbGroupCommitTestControl {
     pub fn new() -> (
         Arc<Self>,
@@ -369,7 +485,9 @@ impl RedbGroupCommitTestControl {
         }
     }
 }
+#[cfg(any(test, feature = "test-support"))]
 pub struct ReleaseOnDrop(Option<std::sync::mpsc::SyncSender<()>>);
+#[cfg(any(test, feature = "test-support"))]
 impl ReleaseOnDrop {
     pub fn new(sender: std::sync::mpsc::SyncSender<()>) -> Self {
         Self(Some(sender))
@@ -382,6 +500,7 @@ impl ReleaseOnDrop {
             .send(())
     }
 }
+#[cfg(any(test, feature = "test-support"))]
 impl Drop for ReleaseOnDrop {
     fn drop(&mut self) {
         if let Some(sender) = self.0.take() {
@@ -389,6 +508,7 @@ impl Drop for ReleaseOnDrop {
         }
     }
 }
+#[derive(Debug, Clone)]
 pub struct RedbGroupCommitConfig {
     /// Max time to linger for more concurrent writers before committing a shallow
     /// barrier batch. `Duration::ZERO` disables lingering entirely (commit-on-drain
@@ -462,6 +582,13 @@ impl Default for RedbGroupCommitConfig {
         Self::from_env()
     }
 }
+/// Group-commit observability for the redb writer (CONCEPT:MEDULLA-KG.backend.adaptive-linger-coalesce), mirroring
+/// `write_coalescer::BatchStats`. `ops / commits` is the average batch size = the
+/// fsyncs-saved ratio; `lingered` counts commits that paid a micro-linger window.
+/// `linger_waiting` exposes whether the writer is currently inside that bounded
+/// receive window, which makes operational probes and deterministic contention
+/// tests observe the mechanism instead of guessing from scheduler timing.
+#[derive(Debug, Default)]
 pub struct RedbCommitStats {
     /// Group-commit `WriteTransaction`s issued on the run-loop barrier/timeout path.
     pub commits: AtomicU64,
@@ -513,7 +640,18 @@ impl RedbCommitStats {
         }
     }
 }
+/// [`medulla_storage::PrivatePayloadIntegrity`] for the admin-mutations store, backed by the
+/// SAME transaction-recovery-plan cipher (D-ORC-50) that sealed the bytes in the first
+/// place (`medulla_h_txn::txn::seal_txn_recovery_plan`/`open_txn_recovery_plan`). The storage
+/// kernel enforces it on every private-payload read/write, so without a real authority
+/// here every 2PC recovery-plan write/read fails closed — not optional plumbing.
+#[cfg(feature = "security")]
 struct TxnRecoveryPrivateIntegrity(medulla_kernel::crypto::ValueCipher);
+/// Authenticate one sealed private payload against the binding carried by its
+/// parent receipt. SPARQL recovery binds the exact plaintext digest. Transaction
+/// recovery binds the stable semantic intent so a retry may carry fresh OCC
+/// observations without becoming a different operation.
+#[cfg(feature = "security")]
 pub fn authenticate_private_payload(
     cipher: &medulla_kernel::crypto::ValueCipher,
     sealed: &[u8],
@@ -537,11 +675,18 @@ pub fn authenticate_private_payload(
             "private recovery payload digest does not match its parent receipt".to_string()
         })
 }
+#[cfg(feature = "security")]
 impl medulla_storage::PrivatePayloadIntegrity for TxnRecoveryPrivateIntegrity {
     fn authenticate(&self, sealed: &[u8], expected_plaintext_digest: &str) -> Result<(), String> {
         authenticate_private_payload(&self.0, sealed, expected_plaintext_digest)
     }
 }
+/// Resolve the admin-mutations store's private-payload integrity authority. Reads the
+/// SAME `MEDULLA_TXN_RECOVERY_KEY` (falling back to the shared data key) as every
+/// [`ShardWriter`]'s own `txn_recovery_cipher`, but as a function of the environment
+/// rather than of any one shard (none is constructed yet at this call site). `None` without the
+/// `security` feature or the key: the write/read path already fails closed itself there.
+#[cfg(feature = "security")]
 pub fn admin_mutations_private_integrity(
 ) -> Option<Arc<dyn medulla_storage::PrivatePayloadIntegrity>> {
     medulla_kernel::crypto::ValueCipher::from_env_for_txn_recovery().map(|cipher| {
@@ -549,14 +694,25 @@ pub fn admin_mutations_private_integrity(
             as Arc<dyn medulla_storage::PrivatePayloadIntegrity>
     })
 }
+#[cfg(not(feature = "security"))]
 pub fn admin_mutations_private_integrity(
 ) -> Option<Arc<dyn medulla_storage::PrivatePayloadIntegrity>> {
     None
 }
+/// Operator-facing identity of the ONE physical `admin-mutations.redb` owner file.
 pub(crate) const ADMIN_MUTATIONS_STORE: &str = "epistemic-graph:admin-mutations";
+/// The owner domain of `admin-mutations.redb`: it declares no owner tables of its own,
+/// so `medulla_storage` materializes only the ledger census for it.
 pub(crate) type AdminOwner = medulla_storage::LedgerOnlyOwner;
+/// One kernel-issued scoped read over that store, as the consumers name it.
 pub(crate) type AdminScopedRead<'a> = medulla_storage::ScopedRead<'a, AdminOwner>;
+/// The kernel-owned admin-mutations coordinator store (RF-RULING-004): the storage
+/// kernel that owns the file, the one mutation kernel it issued, and the single bound
+/// serving scope. It hands no database back out. Every row the file holds is the
+/// ledger's own bookkeeping, so `create_owner` materializes the whole declared census
+/// at creation and no "ensure the table exists" bootstrap of ours remains.
 type AdminMutationStore = medulla_store::sidecar_store::SidecarStore<AdminOwner>;
+/// Open (creating if absent) the one admin-mutations owner file.
 fn open_admin_mutations(path: &std::path::Path) -> Result<AdminMutationStore, String> {
     AdminMutationStore::open_with(
         path,
@@ -566,6 +722,10 @@ fn open_admin_mutations(path: &std::path::Path) -> Result<AdminMutationStore, St
         medulla_kernel::store_authority::process_authority(),
     )
 }
+/// Handle to the redb write-through tier (CONCEPT:MEDULLA-KG.storage.kg-kg / MEDULLA-026). The dispatch
+/// path holds an `Arc` of this and calls `record`/`record_durable`; each routes by
+/// graph to one of K independent single-writer [`ShardWriter`]s, so K cores commit in
+/// parallel. K=1 holds exactly one shard backed by canonical `graph-0.redb`.
 pub struct RedbBackend {
     /// The K shards (len >= 1). Index `shard_index(graph_fname, K)` owns a graph.
     shards: Vec<ShardWriter>,
@@ -600,6 +760,10 @@ pub struct RedbBackend {
     /// rides graph nodes/edges.
     cluster_hierarchy: Arc<super::cluster_hierarchy_store::ClusterHierarchyStore>,
 }
+/// Rebuild a live [`GraphCore`] from a durable [`GraphDump`] (CONCEPT:MEDULLA-KG.storage.100m-tenant —
+/// tenant rehydration). Uses the SAME `add_node`/`add_edge`/semantic-restore path
+/// `load_into` uses, so a rehydrated graph is byte-identical to a freshly loaded one.
+/// The core is cleared first so a re-rehydrate is idempotent.
 pub fn rehydrate_core_from_dump(core: &GraphCore, dump: &GraphDump) -> Result<(), String> {
     // Validate the binary-reconciled core+dynamic set before clearing the live
     // projection.  Reshard/hibernate rehydration therefore has the same atomic
@@ -621,199 +785,3 @@ pub fn rehydrate_core_from_dump(core: &GraphCore, dump: &GraphDump) -> Result<()
     }
     Ok(())
 }
-/// `(first, last)` present Raft log index for a group, or an error (CONCEPT:MEDULLA-KG.storage.one-fsync-covers-raft).
-
-/// Per-ATTEMPT identity for one shard write this backend admits.
-///
-/// The kernel resolves a batch id that already carries a durable receipt to
-/// `Begin::Replay` and SKIPS it, so a reused id would silently drop a drain after
-/// a restart. Hence `(pid, one nonce per process, counter)` — never derived from
-/// `(raft_group, index)` or any caller key; see `redb_store::shard::drain_batch`.
-
-// Per-group Raft metadata (vote, applied-state pointers, last-purged), keyed by
-// `(group_id, key)`. Lives in the authoritative shard alongside the log; Raft-only, so it
-// stays here with the Raft helpers rather than in the shared graph store.
-
-/// Encryption-at-rest key-mismatch canary (GOC-16 / BUG-248). The table carries one
-/// AEAD-sealed canary row plus one non-secret, versioned key-binding row. The sealed
-/// plaintext includes the binding, so changing the plaintext metadata alone cannot
-/// make a different key reference appear valid. `ShardWriter::open` verifies both
-/// before spawning a writer thread or binding a listener.
-///
-/// The table is copied verbatim by online backup, offline shard migration, and
-/// restore. A backup therefore preserves the key identity/version boundary; restore
-/// never silently re-establishes a canary under whatever key happens to be present.
-/// A changed key reference is an explicit rotation boundary and fails closed until
-/// the documented offline re-encryption ceremony has completed.
-
-#[cfg(feature = "security")]
-#[cfg(feature = "security")]
-#[cfg(feature = "security")]
-
-/// What [`verify_or_establish_encryption_canary`] did, so the open path can log the
-/// TRUTH rather than one undifferentiated "ENABLED" line (BUG-PE-055).
-#[cfg(feature = "security")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-
-/// Does this shard already hold durable rows (BUG-PE-055)?
-///
-/// The question the canary path could not previously ask. Establishing a canary is
-/// only safe on an EMPTY store: on a populated PLAINTEXT store it silently converts
-/// every subsequent write to sealed framing while every pre-existing value stays
-/// plaintext, so each of those reads then fails closed with
-/// `"encrypted durable value is missing sealed framing"`. `crypto`'s
-/// [`TXN_RECOVERY_KEY_ENV`](medulla_kernel::crypto::TXN_RECOVERY_KEY_ENV) doc already names that
-/// as "a destructive-read operation on a populated plaintext store, not a config
-/// toggle"; this is the probe that lets the open path refuse it.
-/// Asked of the file's CATALOG, which is the only reader class that exists before
-/// any graph scope is bound — and this runs at open, before one is. That is not a
-/// weakening: `graph_meta` is file-wide, and every graph that receives a row gets
-/// its catalog entry backfilled in the SAME admitted group as those rows
-/// (`redb_store::backfill_graph_meta_row`), so a shard with rows always has a
-/// catalog entry. The one direction this can be wrong — a registered graph that
-/// never received a row — refuses to establish a canary on a store that is empty
-/// in fact, which is the safe direction to be wrong in.
-#[cfg(feature = "security")]
-
-/// Does this shard carry encryption-at-rest metadata (BUG-PE-055)?
-///
-/// Answered on the NO-KEY path, which previously never looked: a store whose values
-/// are sealed opened cleanly with no key at all and then failed per-read. Startup is
-/// where that belongs.
-#[cfg(feature = "security")]
-
-/// Verify (or, on first use, establish) that `cipher` is the SAME key and stable
-/// identity/version that sealed this shard's previous data. Called from
-/// `ShardWriter::open` before any writer thread spawns or any listener binds.
-///
-/// A pre-key-lifecycle store may have only the original fixed plaintext canary. That
-/// legacy row is verified and upgraded atomically with the new binding record. A
-/// store with a binding row but no canary (or vice versa) is treated as tampered and
-/// fails closed; neither half is ever silently recreated.
-#[cfg(feature = "security")]
-
-/// What [`plan_encryption_canary`] decided this store needs, WITHOUT doing it.
-///
-/// The two halves are separate because the decision is per-STORE while the
-/// refusal is per-PERSIST-DIR. A dir holds K shard files, each with its own
-/// canary table and its own local view of "am I empty?", and `open` refuses the
-/// whole dir if ANY of them refuses. While establishing the canary happened
-/// inside the per-shard decision, a refusal on the one shard that held the data
-/// still left every OTHER shard — genuinely empty, and so genuinely eligible to
-/// have a canary established — durably converted to a key-required store.
-///
-/// The dir was then bricked in both directions: it would not open WITH the key
-/// (the data shard refuses "this store was written in PLAINTEXT") and would not
-/// open WITHOUT it (the converted shards refuse "this store carries
-/// encryption-at-rest metadata"), which makes the first refusal's own documented
-/// remediation -- "unset MEDULLA_ENCRYPTION_KEY to keep serving this
-/// store as it is" -- false. K is greater than one by default in a served
-/// process (`resolve_shard_count` autosizes from CPUs, and under Raft K == N
-/// groups), so this was the ordinary case, not an edge one.
-///
-/// Planning first makes the refusal byte-clean: the open path plans every shard,
-/// and only once every shard has agreed does it apply any plan.
-#[cfg(feature = "security")]
-
-/// Commit a [`CanaryPlan`], after every store in the persist dir has agreed.
-#[cfg(feature = "security")]
-
-/// Write the sealed canary and its key-binding row as ONE control-only commit, so
-/// a crash leaves the store's previous state or the complete new pair, never half.
-/// Control-only because `encryption_canary` is file-wide: it belongs to the file,
-/// not to any graph it hosts.
-#[cfg(feature = "security")]
-
-/// Adaptive group-commit micro-linger tuning for the redb writer (CONCEPT:MEDULLA-KG.backend.adaptive-linger-coalesce).
-///
-/// Live profiling of the `medulla-redb-writer` thread showed it pinned ~100% on ext4
-/// writeback (disk ~83% util, ~50ms write latency, queue depth 42) while every
-/// tokio worker sat idle — it is the ingestion write ceiling. The machinery already
-/// group-commits (many `Cmd::Mutation` fold into ONE `WriteTransaction`/fsync), but
-/// because every authoritative write carries a commit-before-ack `done` oneshot,
-/// `Pending::has_barrier()` is ALWAYS true, so the writer commits the instant the
-/// channel momentarily drains. With low in-flight write concurrency (serial awaits —
-/// the idle workers) the batch is whatever incidentally sat in the channel, i.e.
-/// ~1 op ⇒ ~1 fsync per write. The batching machinery was starved of a window.
-///
-/// This adds a bounded, adaptive linger: when about to commit a SHALLOW barrier
-/// batch, spend ONE `recv_timeout(linger)` letting more concurrent writers arrive,
-/// then drain again. "Shallow" counts both graph mutations and Raft log entries:
-/// both are rows in the same pending durable transaction, so excluding a raft-only
-/// append would restore the pathological one-append/one-fsync shape EH-290 measured.
-/// It MIRRORS the in-memory write-coalescer's `max_linger`
-/// (CONCEPT:MEDULLA-KG.sharding.per-graph-write-coalescer, `write_coalescer.rs`) but for the DURABLE tier — it does NOT
-/// touch the coalescer. Durability is unchanged: authoritative writes still commit
-/// `Durability::Immediate` BEFORE their `done` fires; we only widen the batch, never
-/// defer an ack past its commit. A crash before commit still loses only un-acked writes.
-#[cfg(any(test, feature = "test-support"))]
-#[derive(Debug)]
-
-#[cfg(any(test, feature = "test-support"))]
-
-#[cfg(any(test, feature = "test-support"))]
-
-#[cfg(any(test, feature = "test-support"))]
-
-#[cfg(any(test, feature = "test-support"))]
-
-#[derive(Debug, Clone)]
-
-
-
-/// Group-commit observability for the redb writer (CONCEPT:MEDULLA-KG.backend.adaptive-linger-coalesce), mirroring
-/// `write_coalescer::BatchStats`. `ops / commits` is the average batch size = the
-/// fsyncs-saved ratio; `lingered` counts commits that paid a micro-linger window.
-/// `linger_waiting` exposes whether the writer is currently inside that bounded
-/// receive window, which makes operational probes and deterministic contention
-/// tests observe the mechanism instead of guessing from scheduler timing.
-#[derive(Debug, Default)]
-
-
-/// [`medulla_storage::PrivatePayloadIntegrity`] for the admin-mutations store, backed by the
-/// SAME transaction-recovery-plan cipher (D-ORC-50) that sealed the bytes in the first
-/// place (`medulla_h_txn::txn::seal_txn_recovery_plan`/`open_txn_recovery_plan`). The storage
-/// kernel enforces it on every private-payload read/write, so without a real authority
-/// here every 2PC recovery-plan write/read fails closed — not optional plumbing.
-#[cfg(feature = "security")]
-
-/// Authenticate one sealed private payload against the binding carried by its
-/// parent receipt. SPARQL recovery binds the exact plaintext digest. Transaction
-/// recovery binds the stable semantic intent so a retry may carry fresh OCC
-/// observations without becoming a different operation.
-#[cfg(feature = "security")]
-
-#[cfg(feature = "security")]
-
-/// Resolve the admin-mutations store's private-payload integrity authority. Reads the
-/// SAME `MEDULLA_TXN_RECOVERY_KEY` (falling back to the shared data key) as every
-/// [`ShardWriter`]'s own `txn_recovery_cipher`, but as a function of the environment
-/// rather than of any one shard (none is constructed yet at this call site). `None` without the
-/// `security` feature or the key: the write/read path already fails closed itself there.
-#[cfg(feature = "security")]
-
-#[cfg(not(feature = "security"))]
-
-/// Operator-facing identity of the ONE physical `admin-mutations.redb` owner file.
-
-/// The owner domain of `admin-mutations.redb`: it declares no owner tables of its own,
-/// so `medulla_storage` materializes only the ledger census for it.
-/// One kernel-issued scoped read over that store, as the consumers name it.
-
-/// The kernel-owned admin-mutations coordinator store (RF-RULING-004): the storage
-/// kernel that owns the file, the one mutation kernel it issued, and the single bound
-/// serving scope. It hands no database back out. Every row the file holds is the
-/// ledger's own bookkeeping, so `create_owner` materializes the whole declared census
-/// at creation and no "ensure the table exists" bootstrap of ours remains.
-
-/// Open (creating if absent) the one admin-mutations owner file.
-
-/// Handle to the redb write-through tier (CONCEPT:MEDULLA-KG.storage.kg-kg / MEDULLA-026). The dispatch
-/// path holds an `Arc` of this and calls `record`/`record_durable`; each routes by
-/// graph to one of K independent single-writer [`ShardWriter`]s, so K cores commit in
-/// parallel. K=1 holds exactly one shard backed by canonical `graph-0.redb`.
-
-/// Rebuild a live [`GraphCore`] from a durable [`GraphDump`] (CONCEPT:MEDULLA-KG.storage.100m-tenant —
-/// tenant rehydration). Uses the SAME `add_node`/`add_edge`/semantic-restore path
-/// `load_into` uses, so a rehydrated graph is byte-identical to a freshly loaded one.
-/// The core is cleared first so a re-rehydrate is idempotent.

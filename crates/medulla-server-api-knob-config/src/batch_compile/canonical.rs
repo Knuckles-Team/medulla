@@ -1156,7 +1156,9 @@ fn default_mutation_domain(surface: MutationSurface) -> DurabilityDomain {
 /// Safe one-to-one canonical operations lowered before persistence. More complex RDF
 /// additions/removals and query-language DML require their parser/planner to emit
 /// explicit graph-row methods; they are intentionally not guessed here.
-pub(super) fn lower_canonical_operation(method: Method) -> Method {
+// MEDULLA-CONTRACT-R076.3 (row-19 upward-ref resolution): widened for
+// cross-crate use from medulla-server-api's batch_compile::compile.
+pub fn lower_canonical_operation(method: Method) -> Method {
     match method {
         // Wire-unconditional, same reason as the `datascience`/`finance`/etc.
         // notes above: `full` does not list plain `rdf` (only `rdf-xml`/

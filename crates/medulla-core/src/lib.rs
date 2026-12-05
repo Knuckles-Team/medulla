@@ -44,7 +44,7 @@ pub mod freshness;
 /// owner and the server's durable commit-intent writer.
 pub mod fs;
 // MEDULLA-SDLC — derived lifecycle edges, defect intake, requirement state and trace.
-/pub mod lifecycle;
+pub mod lifecycle;
 pub mod materialization_machine;
 /// MEDULLA-MEDIA-VOCAB-R001.101.2 — the pure meeting transcript revision function.
 pub mod meeting_transcript;

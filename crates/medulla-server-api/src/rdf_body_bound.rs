@@ -23,7 +23,7 @@ pub fn oversized_body_refusal(kind: &str, bytes: usize, limit: u64, alternative:
     format!(
         "{}: the {kind} body holds {bytes} bytes and the limit is {limit} bytes \
          (knob rdf_stage_chunk_max_bytes); {alternative}",
-        medulla_types::contract::ServerErrorCode::RdfBodyTooLarge.as_str()
+        medulla_types_contract::contract::ServerErrorCode::RdfBodyTooLarge.as_str()
     )
 }
 

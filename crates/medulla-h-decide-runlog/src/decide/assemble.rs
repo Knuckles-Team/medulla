@@ -225,7 +225,9 @@ pub async fn assemble_for(
         Stage::Entailment,
         FAMILY,
         tenant,
-        super::steps_read::read(
+        // MEDULLA-CONTRACT-R076.3 (row-30 upward-ref resolution): steps_read moved down
+        // into medulla-h-decide-runlog-policy-activation.
+        medulla_h_decide_runlog_policy_activation::decide::steps_read::read(
             state,
             graph,
             verified,

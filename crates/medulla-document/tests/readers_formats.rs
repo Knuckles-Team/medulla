@@ -36,7 +36,7 @@ fn read_document(media_type: &str, bytes: &[u8]) -> ReadDocument {
 }
 
 fn sha256(bytes: &[u8]) -> String {
-    medulla_types::contract::Digest256::sha256(bytes).to_hex()
+    medulla_types_contract::contract::Digest256::sha256(bytes).to_hex()
 }
 
 /// The fixture `name`, after checking it is the committed file with `sha`.
@@ -538,7 +538,7 @@ fn pdf_and_docx_list_image_pages_and_figures() {
     let unit = &document.visual_units[0];
     assert_eq!(unit.kind, VisualKind::ImageOnlyPage);
     assert_eq!(unit.page, Some(1));
-    let digest = medulla_types::contract::Digest256::sha256(&scanned);
+    let digest = medulla_types_contract::contract::Digest256::sha256(&scanned);
     assert_eq!(unit.unit_id, visual_unit_id(digest, Some(1), 0));
 
     let figure = pinned("figure.docx", FIGURE_DOCX_SHA);

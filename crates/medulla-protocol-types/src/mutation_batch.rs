@@ -196,7 +196,7 @@ pub(crate) mod tests {
         state_backed.authoritative_state.as_mut().unwrap().algorithm =
             "row-delta-segmented-v1".into();
         state_backed
-            .reseal_envelope(medulla_types::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
             .expect("a fixture batch reseals its envelope over its final body");
         state_backed.validate().unwrap();
         state_backed.authoritative_state.as_mut().unwrap().algorithm =

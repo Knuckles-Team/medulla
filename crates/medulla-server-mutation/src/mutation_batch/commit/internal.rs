@@ -674,7 +674,7 @@ pub struct StagedGraphCommitRequest<'a> {
 /// Stored nodes read per page of the base read, and so the most base rows resident at once.
 pub const STAGED_BASE_PAGE_ROWS: usize = 4096;
 
-fn staged_refusal(code: medulla_types::contract::ServerErrorCode, detail: &str) -> String {
+fn staged_refusal(code: medulla_types_contract::contract::ServerErrorCode, detail: &str) -> String {
     format!("{}: {detail}", code.as_str())
 }
 
@@ -803,7 +803,7 @@ async fn spill_base_removals(
             digest.push(&segment)?;
             if digest.bytes() > max_total_bytes {
                 return Err(staged_refusal(
-                    medulla_types::contract::ServerErrorCode::StagedCommitTooLarge,
+                    medulla_types_contract::contract::ServerErrorCode::StagedCommitTooLarge,
                     "the stored graph removal alone passes the staged commit limit",
                 ));
             }
@@ -942,7 +942,7 @@ pub async fn commit_staged_graph_delta(
         digest.push(&segment)?;
         if digest.bytes() > request.max_total_bytes {
             return Err(staged_refusal(
-                medulla_types::contract::ServerErrorCode::StagedCommitTooLarge,
+                medulla_types_contract::contract::ServerErrorCode::StagedCommitTooLarge,
                 &format!(
                     "a staged commit may hold {} bytes (knob graph.staged_commit_max_bytes)",
                     request.max_total_bytes
@@ -955,7 +955,7 @@ pub async fn commit_staged_graph_delta(
         && digest.bytes() > medulla_mutation_types::mutation_scope::MAX_MUTATION_WRITE_BYTES as u64
     {
         return Err(staged_refusal(
-            medulla_types::contract::ServerErrorCode::RdfBulkCommitClusteredUnsupported,
+            medulla_types_contract::contract::ServerErrorCode::RdfBulkCommitClusteredUnsupported,
             "a clustered deployment does not replicate a staged commit over the single-write budget",
         ));
     }
