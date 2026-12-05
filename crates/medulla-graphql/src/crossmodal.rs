@@ -26,7 +26,7 @@
 //! LOWER primitives those wrappers are themselves built on:
 //!   * **in-txn read** (`unifiedQuery`) → `GraphView::overlay_*` (the exact overlay ops
 //!     the facade's `overlay_write_set` uses) + `medulla_semantic_index::semantic::semantic_overlay`
-//!     + `medulla_plan::StagedSeries`, then `medulla_plan::execute` over an `medulla_plan::uql`-parsed
+//!     + `medulla_plan::StagedSeries`, then `medulla_plan::execute` over an `medulla_plan_uql::uql`-parsed
 //!     plan — byte-for-byte the executor `run_unified` wraps. Read-your-own-writes off the
 //!     overlay; off-txn / another request reads the committed store (empty overlay).
 //!   * **CONSTRUCT / SPARQL-UPDATE lowering** → `medulla_rdf::sparql::execute` /

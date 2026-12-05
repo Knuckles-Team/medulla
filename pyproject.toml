@@ -419,6 +419,7 @@ units = [
   "medulla-enrich",
   "medulla-nlq",
   "medulla-plan",
+  "medulla-plan-uql",
   "medulla-quantum-jobs",
   "medulla-quantum-workloads",
   "medulla-rdf",

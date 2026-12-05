@@ -122,7 +122,7 @@ fn row_id(
 
 #[cfg(feature = "source-duckdb")]
 fn read_duckdb(request: &WarehouseRead<'_>) -> Result<ForeignRows, String> {
-    use crate::duckdb_foreign::{fetch, DuckdbReadError};
+    use medulla_plan_uql::duckdb_foreign::{fetch, DuckdbReadError};
     let path = request
         .config
         .fields

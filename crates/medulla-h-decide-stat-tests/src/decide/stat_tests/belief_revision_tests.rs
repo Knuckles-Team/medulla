@@ -273,7 +273,7 @@ fn contradicting(core: &medulla_graph_core::graph::GraphCore, right: &str) -> Ve
     let text = format!("CONTRADICTS '{right}'");
     let stmt = medulla_uql::parse_statement(&text, &medulla_uql::Params::new()).unwrap();
     let UqlResult::Rows { rows, .. } =
-        medulla_plan::uql::serve::run_statement(&stmt, &ctx).unwrap()
+        medulla_plan_uql::uql::serve::run_statement(&stmt, &ctx).unwrap()
     else {
         panic!("rows")
     };

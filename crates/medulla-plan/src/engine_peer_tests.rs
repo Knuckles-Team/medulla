@@ -117,7 +117,7 @@ impl Policy {
         match &request.method {
             Method::Uql { text, params, .. } if self.pushdown || text == BASE => {
                 let statement = medulla_uql::parse_statement(text, params).expect("peer UQL");
-                let result = crate::uql::serve::run_statement(&statement, ctx).expect("peer run");
+                let result = medulla_plan_uql::uql::serve::run_statement(&statement, ctx).expect("peer run");
                 self.serve(text, result)
             }
             _ => (Judged::Unsupported, None),
@@ -565,7 +565,7 @@ mod engine_remote_tests {
                 };
                 assert!(params.is_empty());
                 let statement = medulla_uql::parse_statement(&text, &params).unwrap();
-                let result = crate::uql::serve::run_statement(&statement, &ctx).unwrap();
+                let result = medulla_plan_uql::uql::serve::run_statement(&statement, &ctx).unwrap();
                 let medulla_query_types::wire::UqlResult::Rows { rows, .. } = &result else {
                     panic!("rows expected");
                 };

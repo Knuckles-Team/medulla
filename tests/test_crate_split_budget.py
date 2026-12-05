@@ -891,3 +891,60 @@ def test_h_decide_runlog_policy_activation_split_is_within_budget() -> None:
     new_host = (new / "src" / "decide" / "family" / "mod.rs").read_text()
     for m in moved_family:
         assert f"mod {m};" in new_host, m
+
+
+def test_plan_uql_split_is_within_budget() -> None:
+    """The UQL partition moved out of medulla-plan into the new sibling crate
+    medulla-plan-uql (20 top-level nodes, 10,329 moved lines: the `uql` serving tree,
+    `rules`, `hierarchy_source`, `duckdb_foreign`, `retrieval_clock`, `sqlite_capture`
+    and the 14 inline proof modules). medulla-plan sits ABOVE the new crate and depends
+    on it (warehouse_reader, retrieval_round and engine_peer_tests name the moved
+    modules through the edge); the origin keeps its stay-side modules + rewritten lib.rs,
+    13,308 lines honestly recorded and not asserted. The new crate is within the
+    15,000-line budget."""
+    new = REPO / "crates" / "medulla-plan-uql"
+    origin = REPO / "crates" / "medulla-plan"
+    new_lines = _rust_lines("medulla-plan-uql")
+    assert 0 < new_lines <= 15_000, f"medulla-plan-uql holds {new_lines} lines"
+    manifest = (new / "Cargo.toml").read_text()
+    assert 'name = "medulla-plan-uql"' in manifest
+    joined_deps = set(tomllib.loads(manifest)["dependencies"])
+    assert "medulla-plan" not in joined_deps
+    for source in new.rglob("*.rs"):
+        assert "medulla_plan::" not in source.read_text(), source
+    moved_files = [
+        "hierarchy_source.rs", "duckdb_foreign.rs", "retrieval_clock.rs",
+        "sqlite_capture.rs", "advanced_crossmodal_tests.rs", "tsdb_scan_tests.rs",
+        "cross_modal_seam_tests.rs", "sensor_fuse_tests.rs", "text_tests.rs",
+        "vector_rank_tests.rs", "geo_tests.rs", "epistemic_tests.rs",
+        "stream_tests.rs", "derive_tests.rs", "probabilistic_tests.rs",
+        "vector_reasoning_tests.rs", "embedder_tests.rs", "docjson_tests.rs",
+    ]
+    for m in moved_files:
+        assert not (origin / "src" / m).exists(), m
+        assert (new / "src" / m).exists(), m
+    for d in ("uql", "rules"):
+        assert not (origin / "src" / d).exists(), d
+        assert (new / "src" / d).exists(), d
+    assert (new / "src" / "lib.rs").exists()
+    assert (new / "src" / "uql" / "mod.rs").exists()
+    assert (new / "src" / "uql" / "serve.rs").exists()
+    assert (new / "src" / "rules" / "mod.rs").exists()
+    assert (new / "src" / "rules" / "temporal.rs").exists()
+    origin_lib = (origin / "src" / "lib.rs").read_text()
+    new_lib = (new / "src" / "lib.rs").read_text()
+    moved_mods = [
+        "duckdb_foreign", "hierarchy_source", "retrieval_clock", "uql", "rules",
+        "sqlite_capture", "embedder_tests", "vector_rank_tests", "text_tests",
+        "geo_tests", "docjson_tests", "stream_tests", "sensor_fuse_tests",
+        "cross_modal_seam_tests", "vector_reasoning_tests", "probabilistic_tests",
+        "epistemic_tests", "tsdb_scan_tests", "derive_tests", "advanced_crossmodal_tests",
+    ]
+    for m in moved_mods:
+        assert f"mod {m};" not in origin_lib, m
+        assert f"mod {m};" in new_lib, m
+    # the origin depends on the new crate and forwards its gates through it
+    origin_manifest = tomllib.loads((origin / "Cargo.toml").read_text())
+    assert "medulla-plan-uql" in origin_manifest["dependencies"]
+    assert "medulla-plan-uql/query" in origin_manifest["features"]["query"]
+    assert "medulla-plan-uql/source-duckdb" in origin_manifest["features"]["source-duckdb"]

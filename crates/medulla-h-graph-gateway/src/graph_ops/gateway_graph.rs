@@ -602,14 +602,14 @@ fn apply_run_temporal_rules(
     text: &str,
     may_write_derived: bool,
 ) -> Result<ResultPayload, String> {
-    use medulla_plan::rules::temporal::{derive, retraction, DeriveContext, TemporalRule};
+    use medulla_plan_uql::rules::temporal::{derive, retraction, DeriveContext, TemporalRule};
     use medulla_query_types::derived_fact::RunTemporalRulesResult;
 
-    let refusal = |refusal: medulla_plan::rules::temporal::DeriveRefusal| match refusal {
-        medulla_plan::rules::temporal::DeriveRefusal::Coded(code, detail) => {
+    let refusal = |refusal: medulla_plan_uql::rules::temporal::DeriveRefusal| match refusal {
+        medulla_plan_uql::rules::temporal::DeriveRefusal::Coded(code, detail) => {
             format!("{}: {detail}", code.as_str())
         }
-        medulla_plan::rules::temporal::DeriveRefusal::Invalid(detail) => format!(
+        medulla_plan_uql::rules::temporal::DeriveRefusal::Invalid(detail) => format!(
             "{}: {detail}",
             medulla_types_contract::contract::EngineErrorCode::InvalidArgument.as_str()
         ),
@@ -749,8 +749,8 @@ fn stored_derived_fact(
 fn temporal_premises(
     core: &GraphCore,
     body: &[String],
-) -> Result<Vec<medulla_plan::rules::temporal::Premise>, String> {
-    use medulla_plan::rules::temporal::{Premise, PremiseOrigin};
+) -> Result<Vec<medulla_plan_uql::rules::temporal::Premise>, String> {
+    use medulla_plan_uql::rules::temporal::{Premise, PremiseOrigin};
     use medulla_query_types::derived_fact::OriginKind;
 
     let malformed = |source: &str, target: &str, field: &str| {

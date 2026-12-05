@@ -33,7 +33,7 @@ Each row names its proving test. A shipped row is bound by a `// spec: <ID>` lin
 | `MEDULLA-INCREMENTAL-VIEWS-R001.5` | Maintenance cost follows the delta, not the view | `crates/medulla-plan/tests/incremental_o_delta.rs::maintenance_cost_is_o_delta_not_o_view` |
 | `MEDULLA-INCREMENTAL-VIEWS-R001.6` | Define, change and read are wired | `crates/medulla-server-cdc/src/matview/manager.rs::tests::apply_delta_maintains_incremental_view_end_to_end` |
 | `MEDULLA-INCREMENTAL-VIEWS-R001.7` | A fallback keeps a typed reason | `crates/medulla-server-cdc/src/matview/manager.rs::tests::note_fallback_records_queryable_reason` |
-| `MEDULLA-INCREMENTAL-VIEWS-R001.8` | EXPLAIN reports maintainability | `crates/medulla-plan/src/uql/tests/serve.rs::explain_reports_stages_estimates_and_incrementality` |
+| `MEDULLA-INCREMENTAL-VIEWS-R001.8` | EXPLAIN reports maintainability | `crates/medulla-plan-uql/src/uql/tests/serve.rs::explain_reports_stages_estimates_and_incrementality` |
 | `MEDULLA-INCREMENTAL-VIEWS-R001.9` | Continuous aggregate queries fold the change feed | `crates/medulla-server-served-tests/src/tests.rs::test_continuous_query_incremental_equals_full_rerun` |
 | `MEDULLA-INCREMENTAL-VIEWS-R001.10` | Served hot-path proof for plan views | `crates/medulla-server-served-tests/src/split_tests/incremental_views.rs::plan_view_served_define_write_get_equals_recompute` (planned) |
 | `MEDULLA-INCREMENTAL-VIEWS-R002` | One weighted delta type for every view family (rollup) | `crates/medulla-types/src/delta.rs::tests::consolidation_sums_weights_and_drops_zero` (planned) |
