@@ -319,7 +319,8 @@ async fn windows_drive_model_and_width_and_refuse_mid_run_widening() {
     let blind = decide(&h, adjustment(&pin, "blind", "m1", 4))
         .await
         .unwrap();
-    assert!(abstention_text(&blind).contains("RATE_UNKNOWN"));
+    let blind_text = abstention_text(&blind);
+    assert!(blind_text.contains("RATE_UNKNOWN"), "{blind_text}");
     // A request made mid-run may narrow or hold, never widen.
     let widen = decide(&h, adjustment_in(&pin, "fast", "m2", 4, true)).await;
     let refusal = widen.expect_err("a mid-run request may not widen");
