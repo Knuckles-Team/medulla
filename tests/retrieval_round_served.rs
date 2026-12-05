@@ -2391,8 +2391,8 @@ fn distilled_head_activates_only_above_threshold() {
 
 // ---- R081.10: clock basis and the bounded second pass ----
 
-fn clock(value_ms: i64, source: &str) -> medulla_plan::retrieval_clock::ClockValue {
-    medulla_plan::retrieval_clock::ClockValue {
+fn clock(value_ms: i64, source: &str) -> medulla_plan_uql::retrieval_clock::ClockValue {
+    medulla_plan_uql::retrieval_clock::ClockValue {
         value_ms,
         source: source.into(),
         provenance: format!("{source}-provenance"),
@@ -2402,7 +2402,7 @@ fn clock(value_ms: i64, source: &str) -> medulla_plan::retrieval_clock::ClockVal
 // spec: MEDULLA-FEDERATED-QUERY-R081.10
 #[test]
 fn clock_basis_and_second_pass_are_bounded() {
-    use medulla_plan::retrieval_clock::{
+    use medulla_plan_uql::retrieval_clock::{
         choose_clock, clock_premise, plan_second_pass, Clock, EvidenceClocks, RequestedSlot,
         CLOCK_POLICY_REVISION,
     };

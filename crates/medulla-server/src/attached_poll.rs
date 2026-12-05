@@ -3,7 +3,7 @@
 //!
 //! The periodic sweep (`server_startup::attached_poll_tick`) calls [`run`], which walks every
 //! registered `ForeignSourceSpec::SqliteFile` that declares a watermark column, polls it
-//! through `medulla_plan::sqlite_capture::poll_watermark` and commits what it saw as one
+//! through `medulla_plan_uql::sqlite_capture::poll_watermark` and commits what it saw as one
 //! governed change envelope per poll, as the fixed service principal
 //! `service:attached-poll`, through the same dispatch path as any caller's write
 //! (`ApplyChangeEnvelopeDraft`): the same authorization, durability, replay and audit.
@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use medulla_durable::change_envelope::ChangeEnvelope as CaptureEnvelope;
 use medulla_durable::idempotent_consumer::ConsumerCheckpoint;
-use medulla_plan::sqlite_capture::poll_watermark;
+use medulla_plan_uql::sqlite_capture::poll_watermark;
 use medulla_protocol_types::change_envelope::{
     ChangeCursor, ChangeEnvelopeDraft, ChangeMutationDraft, ContentVersion, ContentVersionPosition,
     CursorPosition, MaterialClass, MaterialOperation, PolicyRecord, PrivacyAttestation,
@@ -97,7 +97,7 @@ pub fn draft_for_poll(
         let rowid = record
             .key
             .as_ref()
-            .and_then(|key| key.get(medulla_plan::sqlite_capture::ROWID))
+            .and_then(|key| key.get(medulla_plan_uql::sqlite_capture::ROWID))
             .ok_or_else(|| "a captured row carries no rowid".to_string())?;
         let node = node_id(source, rowid);
         let properties = serde_json::json!({

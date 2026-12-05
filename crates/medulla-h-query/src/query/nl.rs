@@ -26,7 +26,7 @@ pub(crate) async fn handle_txn_uql(
         Err(response) => return Ok(response),
     };
     let result = run_unified_overlaid_with(txn, binding, move |_plan, plan_ctx| {
-        medulla_plan::uql::serve::run_statement(&stmt, plan_ctx)
+        medulla_plan_uql::uql::serve::run_statement(&stmt, plan_ctx)
     })
     .await;
     Ok(served_response::<query_results::TxnUql>(
@@ -650,7 +650,7 @@ fn plan_nl_only(
     let params = UqlParams::default();
     let statement = medulla_uql::parse_statement_at(&candidate.uql, &params, now_secs)
         .map_err(|e| Response::err(req_id, format!("{}: {}", e.code, e.render(&candidate.uql))))?;
-    let plan = medulla_plan::uql::serve::binding_plan(&statement);
+    let plan = medulla_plan_uql::uql::serve::binding_plan(&statement);
     Ok((candidate.uql, plan))
 }
 

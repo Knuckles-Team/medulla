@@ -1175,7 +1175,7 @@ fn external_join(rt: &tokio::runtime::Runtime) -> Record {
     use medulla_federation::federation::ForeignSourceRegistry;
     use medulla_federation::federation_opt::FederatedExec;
     use medulla_graph_core::graph::GraphCore;
-    use medulla_plan::uql::serve::run_statement;
+    use medulla_plan_uql::uql::serve::run_statement;
     use medulla_query_types::wire::{ForeignSourceSpec, UqlResult};
     use medulla_semantic_index::semantic::SemanticStore;
     use medulla_uql::{parse_statement, Params};

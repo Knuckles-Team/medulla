@@ -227,7 +227,7 @@ pub(crate) async fn handle_uql(
                 .with_interactive(true)
                 .with_snapshot_revision(version)
                 .with_snapshot_commit_ms(committed_at_ms);
-            let mut result = medulla_plan::uql::serve::run_statement(&stmt_for_run, &bound)?;
+            let mut result = medulla_plan_uql::uql::serve::run_statement(&stmt_for_run, &bound)?;
             if let medulla_query_types::wire::UqlResult::Rows {
                 snapshot_revision,
                 knowledge_revision: reported_knowledge_revision,
@@ -687,7 +687,7 @@ mod served_tests {
 
         let params = std::collections::BTreeMap::new();
         let statement = medulla_uql::parse_statement(text, &params).expect("parse explain");
-        let mut binding = medulla_plan::uql::serve::binding_plan(&statement);
+        let mut binding = medulla_plan_uql::uql::serve::binding_plan(&statement);
         // MEDULLA-FEDERATED-QUERY-R078.3: the pin covers the plan the served
         // path executes — the caller scope injected after binding (the test
         // request signs scopes ["*"] on the "__commons__" graph).
@@ -736,7 +736,7 @@ mod served_tests {
         };
         let params = std::collections::BTreeMap::new();
         let statement = medulla_uql::parse_statement(text, &params).expect("parse query");
-        let mut binding = medulla_plan::uql::serve::binding_plan(&statement);
+        let mut binding = medulla_plan_uql::uql::serve::binding_plan(&statement);
         // MEDULLA-FEDERATED-QUERY-R078.3: the pin covers the plan the served
         // path executes — the caller scope injected after binding (the test
         // request signs scopes ["*"] on the "__commons__" graph).

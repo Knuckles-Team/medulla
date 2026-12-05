@@ -108,7 +108,7 @@ async fn planned_statement_executes_only_with_predicate() {
     };
     let params = std::collections::BTreeMap::new();
     let statement = medulla_uql::parse_statement(text, &params).expect("parse explain");
-    let raw_binding = medulla_plan::uql::serve::binding_plan(&statement);
+    let raw_binding = medulla_plan_uql::uql::serve::binding_plan(&statement);
     let raw_digest =
         medulla_server_ops::api::query_txn::query_support::canonical_plan_digest(&raw_binding)
             .expect("raw plan digest");

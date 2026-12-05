@@ -32,7 +32,7 @@ use medulla_retrieval::retrieval_verdict::{
     SufficiencyRule,
 };
 
-use crate::hierarchy_source::{
+use medulla_plan_uql::hierarchy_source::{
     load_communities, section_refusal, GraphHierarchySource, GraphSectionTopology, CALLER_SCOPE,
 };
 

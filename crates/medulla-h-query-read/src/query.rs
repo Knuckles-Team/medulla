@@ -80,7 +80,7 @@ pub fn bind_served_statement(
     let statement = medulla_uql::parse_statement_at(text, params, now_secs).map_err(|error| {
         Response::err(req_id, format!("{}: {}", error.code, error.render(text)))
     })?;
-    let binding = medulla_plan::uql::serve::binding_plan(&statement);
+    let binding = medulla_plan_uql::uql::serve::binding_plan(&statement);
     Ok((statement, binding))
 }
 

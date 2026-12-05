@@ -18,7 +18,7 @@ use medulla_exec::exec::{execute, PlanCtx};
 use medulla_exec::rowset::RowSet;
 use medulla_graph_core::graph::GraphCore;
 use medulla_graph_core::graph::GraphView;
-use medulla_plan::uql::serve::run_statement;
+use medulla_plan_uql::uql::serve::run_statement;
 use medulla_query_types::wire::{Op, Plan};
 use medulla_query_types::wire::{TimeAxis, UqlResult, UqlRow};
 use medulla_retrieval::knowledge::KnowledgeSet;
