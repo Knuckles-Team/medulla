@@ -437,8 +437,9 @@ async fn node_properties(
         Some(ResultPayload::Raw(bytes)) => {
             Some(rmp_serde::from_slice(bytes).expect("property map"))
         }
-        None => None,
-        other => panic!("expected Raw or no result, got {other:?}"),
+        // `GetNodeProperties` answers `RawOrNull`: a node the caller may not read is JSON null.
+        None | Some(ResultPayload::Json(serde_json::Value::Null)) => None,
+        other => panic!("expected Raw or null, got {other:?}"),
     }
 }
 
