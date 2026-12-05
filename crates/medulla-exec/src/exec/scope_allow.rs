@@ -36,7 +36,13 @@ pub(crate) fn allows(ctx: &PlanCtx, leaf: PlanScopeLeaf, id: &str) -> bool {
         .get(TENANT_PROPERTY)
         .and_then(serde_json::Value::as_str)
     {
-        if !same_tenant(tenant, &scope.tenant) {
+        // The reader's own tenant, or a tenant its tenant tree reaches: the one rule the
+        // projection and the point read apply.
+        if !same_tenant(tenant, &scope.tenant)
+            && !scope
+                .tenant_reach
+                .contains(&medulla_types::tenant_identity::tenant_scope_of(tenant))
+        {
             return false;
         }
     }
@@ -90,6 +96,7 @@ mod tests {
             clearance_labels: vec!["internal".into()],
             verified,
             leaves: vec![PlanScopeLeaf::Graph, PlanScopeLeaf::Vector],
+            tenant_reach: Vec::new(),
         }
     }
 

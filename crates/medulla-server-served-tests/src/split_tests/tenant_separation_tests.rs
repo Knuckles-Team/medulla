@@ -131,6 +131,29 @@ impl Served {
         }
     }
 
+    /// One node with exactly `properties`, written as the admin.
+    async fn put(&self, id: &str, properties: serde_json::Value) {
+        let call_id = next_id();
+        let request = scoped_test_request_on(
+            SECRET,
+            call_id,
+            COMMONS,
+            Method::AddNode {
+                node_id: id.to_string(),
+                properties_msgpack: rmp_serde::to_vec_named(&properties).unwrap(),
+            },
+            ScopedTestCaller {
+                principal: ADMIN,
+                tenant: TENANT,
+                scopes: &["*"],
+                nonce: &format!("tenant-separation-put-nonce-{call_id}"),
+                idempotency_key: &format!("tenant-separation-put-{call_id}"),
+            },
+        );
+        let response = dispatch_test_on_heap(&self.state, request).await;
+        assert!(response.error.is_none(), "put failed: {:?}", response.error);
+    }
+
     /// `method` as `tenant`'s verified context, through the dispatch chokepoint.
     async fn read_as(&self, tenant: &str, method: Method) -> Response {
         let reader = medulla_served_test_harness::register_tenant_reader(
@@ -413,5 +436,121 @@ async fn raw_stamped_nodes_are_read_only_by_their_own_tenant() {
     let served = Served::new().await;
     for tenant in [TENANT, OTHER_TENANT] {
         assert_every_path_reads_only_own(&served, tenant).await;
+    }
+}
+
+/// Verifies MEDULLA-IDENTITY-R727.1: one reach decides every read. A child tenant whose parent
+/// shares its graph lists, queries by SPARQL and point-reads the parent's node (stamped with
+/// the raw tenant or the carrier tenant scope), and a sibling with no link to the parent is
+/// refused on all three.
+// spec: MEDULLA-IDENTITY-R727.1
+#[tokio::test(flavor = "multi_thread")]
+async fn a_list_and_a_point_read_agree_across_the_tenant_tree() {
+    const PARENT: &str = "tenant-parent";
+    const CHILD: &str = "tenant-child";
+    const SIBLING: &str = "tenant-sibling";
+    let served = Served::new().await;
+    served
+        .put(
+            "shared-parent-doc",
+            serde_json::json!({
+                "type": "Doc", "node_type": "Doc", "text": "shared-parent-doc",
+                "tenant": PARENT,
+            }),
+        )
+        .await;
+    served
+        .put(
+            "shared-parent-scope-doc",
+            serde_json::json!({
+                "type": "Doc", "node_type": "Doc", "text": "shared-parent-scope-doc",
+                "tenant": medulla_types::tenant_identity::tenant_scope_of(PARENT),
+            }),
+        )
+        .await;
+    served
+        .put(
+            "link-child-to-parent",
+            serde_json::json!({
+                "type": "TenantParent", "node_type": "TenantParent",
+                "tenant": CHILD, "parent": PARENT, "shared": true,
+            }),
+        )
+        .await;
+    for (tenant, sees) in [(CHILD, true), (SIBLING, false)] {
+        for id in ["shared-parent-doc", "shared-parent-scope-doc"] {
+            let listed = answer_text("Uql", served.read_as(tenant, uql("MATCH (:Doc)")).await);
+            let sparql = answer_text(
+                "Sparql",
+                served
+                    .read_as(
+                        tenant,
+                        wire(
+                            "Sparql",
+                            serde_json::json!({"query": "SELECT ?s WHERE { ?s ?p ?o }"}),
+                        ),
+                    )
+                    .await,
+            );
+            let record = served
+                .read_as(
+                    tenant,
+                    wire("GetNodeProperties", serde_json::json!({"node_id": id})),
+                )
+                .await;
+            let pointed = if record.error.is_some() {
+                String::new()
+            } else {
+                answer_text("GetNodeProperties", record)
+            };
+            for (path, answer) in [("list", &listed), ("sparql", &sparql), ("point", &pointed)] {
+                assert_eq!(
+                    answer.contains(id),
+                    sees,
+                    "{tenant} {path} read of {id}: {answer}"
+                );
+            }
+        }
+    }
+}
+
+/// Verifies MEDULLA-IDENTITY-R727.1: a node written with no tenant and no owner of its own is
+/// stamped at the commit with its verified writer's tenant, so the writer's tenant lists and
+/// point-reads it and another tenant does not, on every read path.
+// spec: MEDULLA-IDENTITY-R727.1
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unstamped_write_is_read_only_by_its_writers_tenant() {
+    let served = Served::new().await;
+    served
+        .put(
+            "ingested-doc",
+            serde_json::json!({
+                "type": "Doc", "node_type": "Doc", "text": "ingested-doc",
+            }),
+        )
+        .await;
+    for (tenant, sees) in [(TENANT, true), (OTHER_TENANT, false)] {
+        let listed = answer_text("Uql", served.read_as(tenant, uql("MATCH (:Doc)")).await);
+        let record = served
+            .read_as(
+                tenant,
+                wire(
+                    "GetNodeProperties",
+                    serde_json::json!({"node_id": "ingested-doc"}),
+                ),
+            )
+            .await;
+        let pointed = if record.error.is_some() {
+            String::new()
+        } else {
+            answer_text("GetNodeProperties", record)
+        };
+        for (path, answer) in [("list", &listed), ("point", &pointed)] {
+            assert_eq!(
+                answer.contains("ingested-doc"),
+                sees,
+                "{tenant} {path} read: {answer}"
+            );
+        }
     }
 }

@@ -119,6 +119,16 @@ pub async fn try_handle_gateway(
     #[cfg(feature = "security")]
     let method = super::gateway_graph::stamp_owner_id_if_applicable(method, caller, isolation);
 
+    // MEDULLA-IDENTITY-R727.1: a node a verified writer creates carries the writer's tenant and
+    // owner before it is applied, so the live graph and the durable batch agree on the stamp.
+    let method = medulla_server_api::mutation_batch::node_stamp::stamp_one(
+        method,
+        &medulla_server_api::mutation_batch::node_stamp::NodeWriter {
+            principal: caller,
+            tenant: tenant_scope,
+        },
+    );
+
     // MEDULLA-SRC-AUTH-R011.3: the trust mark is stamped (AddNode) or change-checked
     // (CompareAndSetNodeFields) at the same pre-commit point, so the persisted blob and the
     // applied one carry the same mark.
