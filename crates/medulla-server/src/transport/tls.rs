@@ -84,6 +84,7 @@ fn load_server_private_key(path: &str) -> std::io::Result<PrivateKeyDer<'static>
 #[cfg(feature = "server-tls")]
 fn load_client_verifier(
     path: &str,
+    provider: Arc<rustls::crypto::CryptoProvider>,
 ) -> std::io::Result<Arc<dyn rustls::server::danger::ClientCertVerifier>> {
     let file = std::fs::File::open(path)
         .map_err(|_| Error::new(ErrorKind::InvalidInput, "client CA bundle unavailable"))?;
@@ -101,19 +102,33 @@ fn load_client_verifier(
             "client CA bundle invalid",
         ));
     }
-    rustls::server::WebPkiClientVerifier::builder(Arc::new(roots))
+    rustls::server::WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider)
         .build()
         .map_err(|_| Error::new(ErrorKind::InvalidInput, "client CA bundle invalid"))
 }
 
+/// The crypto provider the native TCP TLS listener handshakes with:
+/// aws-lc-rs, whose default key exchange groups lead with the
+/// X25519MLKEM768 hybrid under the build's `prefer-post-quantum` feature.
+/// A peer that advertises the hybrid group negotiates it; a peer that does
+/// not negotiates the classical group that follows (X25519). The listener
+/// never depends on a process-wide default provider, which other listeners
+/// of the binary set to ring (MEDULLA-DURABLE-KERNEL-R860.7).
+#[cfg(feature = "server-tls")]
+pub(super) fn tls_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::aws_lc_rs::default_provider())
+}
+
 #[cfg(feature = "server-tls")]
 fn load_server_identity(config: TcpTlsConfig) -> std::io::Result<rustls::ServerConfig> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let provider = tls_provider();
     let certs = load_server_certificates(&config.cert_path)?;
     let key = load_server_private_key(&config.key_path)?;
-    let builder = rustls::ServerConfig::builder();
+    let builder = rustls::ServerConfig::builder_with_provider(provider.clone())
+        .with_safe_default_protocol_versions()
+        .map_err(|_| Error::new(ErrorKind::InvalidInput, "server TLS identity invalid"))?;
     let identity = if let Some(client_ca_path) = &config.client_ca_path {
-        let verifier = load_client_verifier(client_ca_path)?;
+        let verifier = load_client_verifier(client_ca_path, provider)?;
         builder
             .with_client_cert_verifier(verifier)
             .with_single_cert(certs, key)
