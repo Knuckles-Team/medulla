@@ -280,19 +280,29 @@ def main() -> None:
     )
     isolation, can_see_row = isolation_source()
     dispatch = served_dispatch_source()
-    # The graph_ops family is split: the gateway crate holds the mutation
-    # gateway, the graph crate holds the terminal primitive handlers.
+    # The graph_ops family is split across three compiler trees: the gateway
+    # crate holds the mutation gateway routes, the graph-ops crate holds the
+    # moved gateway handlers (the semantic/discover surfaces included), and the
+    # graph crate holds the terminal primitive handlers.
     graph_ops = "\n".join(
         read_module_tree(path, root_dir=ROOT)
         for path in (
             "crates/medulla-h-graph-gateway/src/graph_ops.rs",
+            "crates/medulla-h-graph-gateway-graph-ops/src/graph_ops.rs",
             "crates/medulla-h-graph/src/graph_ops.rs",
         )
     )
     knowledge = knowledge_stream_handler_source()
+    # The query-read split moved the explain-handler query modules (sql_catalog
+    # among them) to medulla-h-query-read-explain-handlers; the compiler-owned
+    # query family is the union of both trees.
     query = "\n".join(
         (
             read_module_tree("crates/medulla-h-query-read/src/query.rs", root_dir=ROOT),
+            read_module_tree(
+                "crates/medulla-h-query-read-explain-handlers/src/query.rs",
+                root_dir=ROOT,
+            ),
             read("crates/medulla-server-ops/src/api/query_txn/query_support.rs"),
         )
     )
