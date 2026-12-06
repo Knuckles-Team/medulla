@@ -54,11 +54,6 @@ versions = ["0.4.4", "0.5.2"]
 pinned_by = ["aes", "aes-gcm", "cbc", "chacha20", "chacha20poly1305", "ecb"]
 reason = "Older release is requested only by third-party releases (aes, aes-gcm, chacha20, chacha20poly1305, ...) that this repository cannot change; the entry leaves the list when they release against the newer version."
 
-[const-oid]
-versions = ["0.9.6", "0.10.2"]
-pinned_by = ["der", "digest", "rsa", "tokio-postgres-rustls"]
-reason = "Older release is requested only by third-party releases (der, digest, rsa, tokio-postgres-rustls, ...) that this repository cannot change; the entry leaves the list when they release against the newer version."
-
 [cpufeatures]
 versions = ["0.2.17", "0.3.1"]
 pinned_by = ["aes", "argon2", "chacha20", "curve25519-dalek", "sha1", "sha2"]
@@ -83,11 +78,6 @@ reason = "Older release is requested only by third-party releases (darling, darl
 versions = ["0.20.11", "0.24.1"]
 pinned_by = ["darling"]
 reason = "Older release is requested only by third-party releases (darling) that this repository cannot change; the entry leaves the list when they release against the newer version."
-
-[der]
-versions = ["0.7.10", "0.8.2"]
-pinned_by = ["ecdsa", "pkcs1", "pkcs8", "sec1", "ureq"]
-reason = "Older release is requested only by third-party releases (ecdsa, pkcs1, pkcs8, sec1, ...) that this repository cannot change; the entry leaves the list when they release against the newer version."
 
 [digest]
 versions = ["0.10.7", "0.11.3"]
