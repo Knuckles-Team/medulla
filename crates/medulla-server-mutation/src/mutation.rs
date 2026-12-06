@@ -110,6 +110,7 @@ mod commit_replay;
 mod conditional;
 mod context;
 pub mod plan;
+mod row_write_guard;
 
 use plan::consensus_apply_is_authorized;
 #[cfg(test)]

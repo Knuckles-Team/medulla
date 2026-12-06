@@ -485,12 +485,13 @@ fn portable_file_digests(
 fn shard_census(shard_files: &[PathBuf]) -> Result<Vec<RecoveryStoreCounts>, String> {
     let mut census = Vec::with_capacity(shard_files.len());
     for path in shard_files {
-        let store = medulla_storage_recovery::physical::read_only::open_read_only(path, None).map_err(|error| {
-            format!(
-                "shard {} is not a readable owner file: {error}",
-                path.display()
-            )
-        })?;
+        let store = medulla_storage_recovery::physical::read_only::open_read_only(path, None)
+            .map_err(|error| {
+                format!(
+                    "shard {} is not a readable owner file: {error}",
+                    path.display()
+                )
+            })?;
         census.push(medulla_storage::validate_recovery_store_read_only(&store)?);
     }
     Ok(census)
@@ -649,7 +650,7 @@ fn validate_bundled_store_declarations(manifest: &BackupManifest) -> Result<(), 
             _ => {
                 return Err(
                     "backup manifest declares a store this build does not bundle".to_string(),
-                )
+                );
             }
         }
         if manifest.excluded_stores.contains_key(name) {
@@ -977,9 +978,13 @@ pub fn restore_bundle(
     // [`archive_bounds_from_manifest`]; no second manifest read, no second
     // implementation of `replay_to`.
     if let Some(target) = target.as_ref() {
-        medulla_storage_recovery::recovery::archive::replay_to(target, &archive_bounds_from_manifest(&manifest)?).map_err(
-            |refusal| serde_json::to_string(&refusal).unwrap_or_else(|_| format!("{refusal:?}")),
-        )?;
+        medulla_storage_recovery::recovery::archive::replay_to(
+            target,
+            &archive_bounds_from_manifest(&manifest)?,
+        )
+        .map_err(|refusal| {
+            serde_json::to_string(&refusal).unwrap_or_else(|_| format!("{refusal:?}"))
+        })?;
     }
     #[cfg(feature = "security")]
     validate_restore_key(&manifest)?;
@@ -1010,7 +1015,9 @@ pub fn restore_bundle(
 fn adopt_bundled_store(
     path: &Path,
     file_name: &str,
-    private_integrity: Option<std::sync::Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>>,
+    private_integrity: Option<
+        std::sync::Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>,
+    >,
 ) -> Result<Option<medulla_storage::StorageKernel>, String> {
     let Some((physical_name, layout)) = super::durable_stores::bundled_store_authority(file_name)
     else {
@@ -1023,40 +1030,4 @@ fn adopt_bundled_store(
         private_integrity,
     )?;
     medulla_storage::adopt_staged_mutation_store(staged).map(Some)
-}
-
-/// Set one environment variable for the duration of a test and restore its
-/// previous value on drop — including on panic, which a bare set/remove pair
-/// would leak into every later test in the same process. Parameterised on the
-/// var name so both the at-rest encryption key (`crypto::ENCRYPTION_KEY_ENV`,
-/// this module's own coverage) and the transaction-recovery key
-/// (`crypto::TXN_RECOVERY_KEY_ENV`, `handlers::txn`'s keyed-recovery coverage)
-/// share the one guard: `Some(previous) => restore it`, `None => remove the
-/// var entirely`.
-#[cfg(any(test, feature = "test-support"))]
-pub struct EnvVarGuard {
-    key: &'static str,
-    // `OsString`, not `String`: an environment value that is not valid UTF-8 must
-    // still be restored exactly. Reading it through `var()` would drop such a
-    // value on the floor and the guard would silently unset it instead.
-    previous: Option<std::ffi::OsString>,
-}
-
-#[cfg(any(test, feature = "test-support"))]
-impl EnvVarGuard {
-    pub fn set(key: &'static str, value: &str) -> Self {
-        let previous = std::env::var_os(key);
-        std::env::set_var(key, value);
-        Self { key, previous }
-    }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-impl Drop for EnvVarGuard {
-    fn drop(&mut self) {
-        match self.previous.take() {
-            Some(value) => std::env::set_var(self.key, value),
-            None => std::env::remove_var(self.key),
-        }
-    }
 }

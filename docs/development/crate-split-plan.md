@@ -743,7 +743,7 @@ Each entry gives the measured size, the proposed cut, what moves and what stays 
 
 #### 40. `medulla-rdf`: 15,143 lines
 
-Missed by the R076.3 filing; added by the review. Measured now: 15,143 lines.
+Missed by the MEDULLA-CONTRACT-R076.3 filing; added by the review. Measured now: 15,143 lines.
 
 - 51 crates depend on it.
 - Proposed cut: move 12,506 lines to a new crate `medulla-rdf-sparql` (provisional name) that sits **below** `medulla-rdf` (`medulla-rdf` depends on it). `medulla-rdf` keeps its name, its `lib.rs` and the remaining 2,637 lines.

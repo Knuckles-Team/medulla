@@ -23,9 +23,11 @@ where
 
     let cancel = current();
     let worker = cancel.clone();
-    let job = tokio::task::spawn_blocking(medulla_kernel::kernel::dispatch_support::carry_engine_clock(
-        move || interruptible(&worker, f),
-    ));
+    let job = tokio::task::spawn_blocking(
+        medulla_kernel::kernel::dispatch_support::carry_engine_clock(move || {
+            interruptible(&worker, f)
+        }),
+    );
     let joined = tokio::select! {
         joined = job => joined,
         () = cancel.cancelled() => Ok(Err(crate::request_scope::CANCELLED.to_string())),

@@ -16,13 +16,17 @@ use medulla_jobs::schedule::{
 use medulla_jobs::schedule_run::ScheduleBudget;
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_types_contract::schedule_machine::ScheduleState;
 use tokio::sync::RwLock;
 
-/// The service actor the registration runs under.
-pub const PAPER_INTAKE_ACTOR: &str = "engine:paper-intake";
+/// The service name the registration runs under.
+pub const PAPER_INTAKE_SERVICE: &str = "paper-intake";
+
+/// The principal and agent id of the paper intake service (`service:<name>`).
+pub const PAPER_INTAKE_ACTOR: &str = "service:paper-intake";
 
 const COMMONS_GRAPH: &str = "__commons__";
 
@@ -66,12 +70,35 @@ pub async fn register(state: &Arc<RwLock<ServerState>>) -> Result<bool, String> 
     if !resident {
         return Ok(false);
     }
-    let context = crate::commons_reconcile::service_context(
-        anonymous,
-        &server,
-        PAPER_INTAKE_ACTOR,
-        format!("paper-intake:{}", CALLS.fetch_add(1, Ordering::Relaxed)),
-    )?;
+    let key = format!("paper-intake:{}", CALLS.fetch_add(1, Ordering::Relaxed));
+    let context = if anonymous {
+        VerifiedRequestContext::anonymous_local(Some(key))
+    } else {
+        // A registered service identity holding read and write on the commons graph alone, and
+        // exactly the two scopes its two calls need: it is not `System` and holds no admin scope.
+        #[cfg(feature = "security")]
+        medulla_server_api::service_grant::ServiceGraphGrant {
+            actor: PAPER_INTAKE_ACTOR,
+            role_prefix: PAPER_INTAKE_SERVICE,
+            unbootstrapped: "PAPER_INTAKE_POLICY_UNBOOTSTRAPPED",
+        }
+        .ensure(
+            &mut medulla_server_api::state::timed_write(state)
+                .await
+                .isolation,
+            COMMONS_GRAPH,
+        )?;
+        let service = VerifiedRequestContext::authenticated_fixed_service_actor(
+            &server,
+            PAPER_INTAKE_SERVICE,
+            &["node:read", "node:write"],
+        )?;
+        VerifiedRequestContext::from_verified_claims_with_nonce(
+            service.claims().clone(),
+            key,
+            Some(medulla_types::contract::Nonce::minted()),
+        )
+    };
     let owner = CarrierAuthority::from_verified(&context)?
         .actor_scope()
         .to_string();

@@ -3051,8 +3051,8 @@ fn job_operation_envelope(
     serving_principal: &str,
     batch_id: &str,
 ) -> Result<MutationEnvelope> {
-    let method =
-        medulla_types_contract::contract::MethodId::new("analytics_job_transition").map_err(codec_err)?;
+    let method = medulla_types_contract::contract::MethodId::new("analytics_job_transition")
+        .map_err(codec_err)?;
     MutationEnvelope::for_scope(
         medulla_protocol_types::mutation_batch::CompiledScope {
             identity,
@@ -3067,8 +3067,12 @@ fn job_operation_envelope(
             method_schema_id: medulla_protocol_types::mutation_batch::method_schema_id(&method)
                 .map_err(codec_err)?,
             method,
-            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
-            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
+            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                [0_u8; 32],
+            ),
+            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                [0_u8; 32],
+            ),
         },
     )
     .map_err(codec_err)
@@ -3123,7 +3127,9 @@ fn maintenance_batch(
         created_at_ms: 0,
     };
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [0_u8; 32],
+        ))
         .map_err(codec_err)?;
     batch.validate().map_err(codec_err)?;
     Ok(batch)
@@ -3200,7 +3206,9 @@ fn internal_job_batch(
         created_at_ms: job.updated_at_ms.max(0) as u64,
     };
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [0_u8; 32],
+        ))
         .map_err(codec_err)?;
     batch.validate().map_err(codec_err)?;
     Ok(batch)
@@ -3250,6 +3258,20 @@ fn record_routing(job: &mut AnalyticsJob, evidence: &RoutingEvidence) {
         let excess = job.routing.len() - MAX_ROUTING_HISTORY;
         job.routing.drain(..excess);
     }
+}
+
+/// The one job store of this process, opened by the first caller and shared by every later one.
+///
+/// The slot lives here, in the crate that defines the store, so every copy of a crate that
+/// serves jobs (a library and the test build of the same crate are two copies in one process)
+/// shares it: two copies each keeping their own slot would open the one `jobs.redb` twice, and
+/// the second open is refused by the file lock.
+pub fn process_job_store(
+    open: impl FnOnce() -> std::result::Result<std::sync::Arc<JobStore>, String>,
+) -> std::result::Result<std::sync::Arc<JobStore>, String> {
+    static STORE: std::sync::OnceLock<std::result::Result<std::sync::Arc<JobStore>, String>> =
+        std::sync::OnceLock::new();
+    STORE.get_or_init(open).clone()
 }
 
 // MEDULLA-CQ-ORCH-R811.3: the cutover proofs live beside the other crate tests and read the
@@ -3391,7 +3413,9 @@ mod tests {
         // with. Without it the envelope under-covers its own body, which
         // `validate_envelope_covers_this_batch` refuses at admission.
         batch
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [0_u8; 32],
+            ))
             .unwrap();
         batch.validate().unwrap();
         batch
@@ -4595,18 +4619,4 @@ mod tests {
         assert!(store.due_intents(1_000).unwrap().is_empty());
         assert!(!store.record_intent_tick("cold_offload", 1_000).unwrap());
     }
-}
-
-/// The one job store of this process, opened by the first caller and shared by every later one.
-///
-/// The slot lives here, in the crate that defines the store, so every copy of a crate that
-/// serves jobs (a library and the test build of the same crate are two copies in one process)
-/// shares it: two copies each keeping their own slot would open the one `jobs.redb` twice, and
-/// the second open is refused by the file lock.
-pub fn process_job_store(
-    open: impl FnOnce() -> std::result::Result<std::sync::Arc<JobStore>, String>,
-) -> std::result::Result<std::sync::Arc<JobStore>, String> {
-    static STORE: std::sync::OnceLock<std::result::Result<std::sync::Arc<JobStore>, String>> =
-        std::sync::OnceLock::new();
-    STORE.get_or_init(open).clone()
 }

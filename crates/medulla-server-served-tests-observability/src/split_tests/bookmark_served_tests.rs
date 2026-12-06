@@ -10,18 +10,18 @@ use std::sync::Arc;
 
 use medulla_exec::exec::HashEmbedder;
 use medulla_index_types::semantic_index::SemanticSourceSelector;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_server_api_knob_config::knob_config;
 use medulla_server_api::state::TextEmbedderOverride;
+use medulla_server_api_knob_config::knob_config;
 use medulla_server_ops::api::query_txn::query_support::{HASH_ENCODER_ID, TEXT_ENCODER_REVISION};
 use medulla_types_contract::bookmark_query::{
     BookmarkEdge, BookmarkQueryLimitPolicy, BookmarkRelationsRequest, BookmarkRelationsResult,
     BookmarkSearchResult, BookmarkSemanticSearchRequest,
 };
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
-use medulla_served_test_harness::connector_pack_harness::{OTHER_TENANT, Served, TENANT, ok};
+use medulla_served_test_harness::connector_pack_harness::{ok, Served, OTHER_TENANT, TENANT};
 use medulla_served_test_harness::semantic_live_generation::{
     binding_of, complete_graph_source_s1, drive_generation_to_live, entity_vector,
 };
@@ -461,11 +461,10 @@ async fn relations_hide_denied_edges_and_counts() {
         expected_edges().len(),
         "no edge is repeated"
     );
-    assert!(
-        all.edges
-            .iter()
-            .all(|edge| edge.provenance.is_none() && edge.cursor.is_none())
-    );
+    assert!(all
+        .edges
+        .iter()
+        .all(|edge| edge.provenance.is_none() && edge.cursor.is_none()));
     assert_eq!(all.binding.index_revision, journey.live_generation);
 
     // A page of three holds exactly three edges, and the cursors walk the same set.

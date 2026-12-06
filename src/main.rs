@@ -318,7 +318,9 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
 
     // MEDULLA-CONTRACT-R058: every knob is read and bounds-checked once, before
     // any listener binds; a refusal exits non-zero.
-    match medulla_server_api_knob_config::knob_config::load_knobs(&args.knob, |name| std::env::var(name).ok()) {
+    match medulla_server_api_knob_config::knob_config::load_knobs(&args.knob, |name| {
+        std::env::var(name).ok()
+    }) {
         Ok(knobs) => {
             #[cfg(feature = "federation")]
             medulla_federation_engine::sqlite_foreign::set_busy_timeout_ms(
@@ -340,10 +342,14 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     for key in medulla_server_api_knob_config::knob_config::ROOT_LIST_KEYS {
-        match medulla_server_api_knob_config::knob_config::load_allowed_roots(key, &args.knob, |name| {
-            std::env::var(name).ok()
-        }) {
-            Ok(roots) => medulla_server_api_knob_config::knob_config::install_allowed_roots(key, roots),
+        match medulla_server_api_knob_config::knob_config::load_allowed_roots(
+            key,
+            &args.knob,
+            |name| std::env::var(name).ok(),
+        ) {
+            Ok(roots) => {
+                medulla_server_api_knob_config::knob_config::install_allowed_roots(key, roots)
+            }
             Err(refusal) => {
                 eprintln!("error: {refusal}");
                 std::process::exit(2);
@@ -352,10 +358,14 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
     }
     // MEDULLA-ORCH-VOCAB-R820.3: the text of the usage limit; an unset one stays unset.
     for key in medulla_server_api_knob_config::knob_config::USAGE_TEXT_KEYS {
-        match medulla_server_api_knob_config::knob_config::load_usage_text(key, &args.knob, |name| {
-            std::env::var(name).ok()
-        }) {
-            Ok(Some(value)) => medulla_server_api_knob_config::knob_config::install_usage_text(key, value),
+        match medulla_server_api_knob_config::knob_config::load_usage_text(
+            key,
+            &args.knob,
+            |name| std::env::var(name).ok(),
+        ) {
+            Ok(Some(value)) => {
+                medulla_server_api_knob_config::knob_config::install_usage_text(key, value)
+            }
             Ok(None) => {}
             Err(refusal) => {
                 eprintln!("error: {refusal}");
@@ -364,10 +374,13 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     // MEDULLA-INGEST-WORKER-R605.2: the graph an ingest uses when no routing record names one.
-    match medulla_server_api_knob_config::knob_config::load_default_ingest_graph(&args.knob, |name| {
-        std::env::var(name).ok()
-    }) {
-        Ok(graph) => medulla_server_api_knob_config::knob_config::install_default_ingest_graph(graph),
+    match medulla_server_api_knob_config::knob_config::load_default_ingest_graph(
+        &args.knob,
+        |name| std::env::var(name).ok(),
+    ) {
+        Ok(graph) => {
+            medulla_server_api_knob_config::knob_config::install_default_ingest_graph(graph)
+        }
         Err(refusal) => {
             eprintln!("error: {refusal}");
             std::process::exit(2);
@@ -464,10 +477,12 @@ async fn run_inner() -> Result<(), Box<dyn std::error::Error>> {
     let persistence_shutdown = stores.persistence.clone();
     // MEDULLA-SDLC-R023: the process state is built once, here, from the
     // environment, and handed to every listener through the server state.
-    let server_context = Arc::new(medulla_server_api_knob_config::server_context::ServerContext::build(
-        args.persist_dir.as_deref(),
-        &|name| std::env::var(name).ok(),
-    ));
+    let server_context = Arc::new(
+        medulla_server_api_knob_config::server_context::ServerContext::build(
+            args.persist_dir.as_deref(),
+            &|name| std::env::var(name).ok(),
+        ),
+    );
     let isolation = server_startup::open_isolation_layer(
         &server_context,
         &args.auth_secret,
@@ -1613,7 +1628,9 @@ async fn recover_durable_catalog(
         .map_err(|error| format!("failed to register the mandatory commons graph: {error}"))?;
 
         let factory = std::sync::Arc::new(
-            medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(p.clone()),
+            medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(
+                p.clone(),
+            ),
         );
         state
             .write()
@@ -1621,7 +1638,9 @@ async fn recover_durable_catalog(
             .registry
             .set_read_through_factory(factory);
         let materializer = std::sync::Arc::new(
-            medulla_persistence_object_store_backend::read_through::BackendGraphMaterializer::new(p.clone()),
+            medulla_persistence_object_store_backend::read_through::BackendGraphMaterializer::new(
+                p.clone(),
+            ),
         );
         state.write().await.registry.set_materializer(materializer);
         info!("durable read-through and bounded lazy materialization enabled");
@@ -1914,8 +1933,8 @@ async fn spawn_memory_sweeps(
     // byte dimension on top).
     #[cfg(feature = "cost")]
     {
-        let cost_config =
-            medulla_persistence_object_store_backend::cost::CostConfig::from_env().unwrap_or_else(|error| {
+        let cost_config = medulla_persistence_object_store_backend::cost::CostConfig::from_env()
+            .unwrap_or_else(|error| {
                 eprintln!("error: {error}");
                 std::process::exit(2);
             });
@@ -1965,10 +1984,15 @@ async fn spawn_memory_sweeps(
 #[cfg(feature = "redb")]
 async fn cold_offload_tick(
     state: std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
-    tracker: std::sync::Arc<medulla_persistence_object_store_backend::cold_offload::ColdTenantTracker>,
+    tracker: std::sync::Arc<
+        medulla_persistence_object_store_backend::cold_offload::ColdTenantTracker,
+    >,
     window: std::time::Duration,
 ) {
-    let n = medulla_persistence_object_store_backend::cold_offload::offload_cold_tenants(&state, &tracker, window).await;
+    let n = medulla_persistence_object_store_backend::cold_offload::offload_cold_tenants(
+        &state, &tracker, window,
+    )
+    .await;
     if n > 0 {
         tracing::info!("Cold-tenant offload: hibernated {} idle graph(s)", n);
     }
@@ -2035,23 +2059,6 @@ fn spawn_lifecycle_sweeps(state: &Arc<tokio::sync::RwLock<ServerState>>, txn_ttl
         let cleanup_state = state.clone();
         spawn_periodic_sweep(interval, "retention_cleanup", move || {
             server_startup::retention_cleanup_tick(cleanup_state.clone())
-        });
-    }
-
-    // ── Commons reconcile (MEDULLA-IDENTITY-R023.13.7) ──────────────────────────────
-    // Armed by default (hourly); `MEDULLA_COMMONS_RECONCILE_SECS=0` turns it off.
-    let commons_reconcile_secs = match std::env::var("MEDULLA_COMMONS_RECONCILE_SECS") {
-        Ok(_) => server_startup::optional_sweep_secs("MEDULLA_COMMONS_RECONCILE_SECS"),
-        Err(_) => 3600,
-    };
-    if commons_reconcile_secs > 0 {
-        info!(
-            "Commons reconcile: sweeping every {}s (R023.13.7)",
-            commons_reconcile_secs
-        );
-        let reconcile_state = state.clone();
-        spawn_periodic_sweep(commons_reconcile_secs, "commons_reconcile", move || {
-            server_startup::commons_reconcile_tick(reconcile_state.clone())
         });
     }
 

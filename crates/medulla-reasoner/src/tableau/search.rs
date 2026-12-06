@@ -67,6 +67,23 @@ struct OpenChoice {
     failed: Deps,
 }
 
+/// Does adding this concept to a label make the `∃` / `≥` rule create a successor?
+fn generates_successor(concept: &Dl) -> bool {
+    match concept {
+        Dl::Some(..) => true,
+        Dl::Min(n, ..) => *n > 0,
+        Dl::And(parts) => parts.iter().any(generates_successor),
+        Dl::Or(_)
+        | Dl::Top
+        | Dl::Bottom
+        | Dl::Atom(_)
+        | Dl::Not(_)
+        | Dl::All(..)
+        | Dl::Max(..)
+        | Dl::Nominal(_) => false,
+    }
+}
+
 /// `≤n r.C` with a qualifying filler `C ≠ ⊤`.
 pub(super) fn is_qualified_max(concept: &Dl) -> bool {
     matches!(concept, Dl::Max(_, _, filler) if **filler != Dl::Top)
@@ -199,11 +216,20 @@ impl Completion {
     fn unresolved_or(&self, i: usize) -> Option<Vec<Branch>> {
         let label = &self.nodes[i].label;
         label.iter().find_map(|c| match c {
-            Dl::Or(ds) if !ds.iter().any(|d| label.contains(d)) => Some(
-                ds.iter()
-                    .map(|d| Branch::AddConcept(i, d.clone()))
-                    .collect(),
-            ),
+            Dl::Or(ds) if !ds.iter().any(|d| label.contains(d)) => {
+                // Try the disjuncts that create no successor first: the search is
+                // complete in any order, and a disjunct `∃r.C` or `≥n r.C` generates a
+                // node (and, through the TBox, a chain of them) that a plain class
+                // disjunct settles without.
+                let mut order: Vec<&Dl> = ds.iter().collect();
+                order.sort_by_key(|d| generates_successor(d));
+                Some(
+                    order
+                        .into_iter()
+                        .map(|d| Branch::AddConcept(i, d.clone()))
+                        .collect(),
+                )
+            }
             _ => None,
         })
     }

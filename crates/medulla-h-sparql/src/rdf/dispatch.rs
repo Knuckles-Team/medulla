@@ -6,8 +6,8 @@ use medulla_graph_core::graph::GraphCore;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::api::reentry::TryHandleContext;
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 
 /// Route the native RDF family while keeping each protocol surface in its own
 /// cohesive handler. An unmatched method is returned for the next dispatcher.
@@ -260,7 +260,8 @@ async fn try_handle_sparql(
                         req_id,
                         format!(
                             "{}: connector pack `{missing}` is not imported for this tenant",
-                            medulla_types_contract::contract::ServerErrorCode::PackNotImported.as_str()
+                            medulla_types_contract::contract::ServerErrorCode::PackNotImported
+                                .as_str()
                         ),
                     ))
                 }
@@ -569,13 +570,15 @@ async fn try_handle_obda(
     Some(
         super::obda::handle_sparql_virtual(
             req_id,
-            authority.clone(),
-            persist_dir,
-            query.clone(),
-            mapping.clone(),
-            tables.clone(),
-            external_sources.clone(),
-            federation_allow,
+            super::obda::SparqlVirtualRequest {
+                authority: authority.clone(),
+                persist_dir,
+                query: query.clone(),
+                mapping: mapping.clone(),
+                tables: tables.clone(),
+                external_sources: external_sources.clone(),
+                allow: federation_allow,
+            },
         )
         .await,
     )
@@ -617,7 +620,7 @@ async fn try_handle_rules(
             #[cfg(feature = "security")]
             rls,
             #[cfg(feature = "security")]
-            authority: authority,
+            authority,
         })
         .await,
     )

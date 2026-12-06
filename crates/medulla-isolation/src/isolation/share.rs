@@ -1,18 +1,15 @@
 //! The share transition of one node (MEDULLA-IDENTITY-R023.13.2).
 //!
 //! [`share_transition`] is the one pure function that decides how a `ShareGrant`
-//! or `ShareRevoke` changes the share keys of a node: `_shared_scope`, `_grants`
-//! and `_commons_copy`. It reads nothing but the node's current share state and
+//! or `ShareRevoke` changes the share keys of a node: `_shared_scope` and `_grants`. It reads nothing but the node's current share state and
 //! the acting principal, so its cost is O(g) in the grantee count and it never
 //! scans the graph. The committed keys are the only visibility store; row-level
 //! security reads them from the node (`row_visibility`).
 //!
 //! Only the owner (`_owner_id`), a `kg:admin` holder or a verified product delegate
 //! ([`ShareDelegation`], MEDULLA-TYPED-PACKS-R805.3) may change a scope.
-//! Promoting a node to the commons records the id of its `__commons__` copy in
-//! `_commons_copy`; the caller creates that copy in the same commit, and a
-//! revoke of a promoted node removes it in the same commit
-//! ([`commons_copy_change`] names which).
+//! A commons share is the node's own `_shared_scope = commons`: no second copy of the node
+//! exists, so nothing can diverge from it and nothing needs reconciling.
 
 use medulla_identity_core_types_relations::segment::ShareScope;
 use {medulla_identity_core_types::acl::ShareGrant, medulla_identity_core_types::acl::ShareRevoke};
@@ -21,8 +18,6 @@ use {medulla_identity_core_types::acl::ShareGrant, medulla_identity_core_types::
 pub const SHARED_SCOPE_KEY: &str = "_shared_scope";
 /// The node key of the named grantees.
 pub const GRANTS_KEY: &str = "_grants";
-/// The node key of the `__commons__` copy of a promoted node.
-pub const COMMONS_COPY_KEY: &str = "_commons_copy";
 /// The node key of the owner.
 pub const OWNER_ID_KEY: &str = "_owner_id";
 
@@ -59,8 +54,6 @@ pub struct ShareState {
     pub shared_scope: String,
     /// `_grants`: the named grantees, sorted.
     pub grants: Vec<String>,
-    /// `_commons_copy`: the id of the node's `__commons__` copy.
-    pub commons_copy: Option<String>,
 }
 
 impl ShareState {
@@ -71,7 +64,6 @@ impl ShareState {
             owner_id: owner_id.map(str::to_string),
             shared_scope: SCOPE_PRIVATE.to_string(),
             grants: Vec::new(),
-            commons_copy: None,
         }
     }
 }
@@ -178,38 +170,12 @@ impl std::fmt::Display for ShareRefusal {
     }
 }
 
-/// The `__commons__` node id of the copy of `node_id`.
-pub fn commons_copy_id(node_id: &str) -> String {
-    format!("commons:{node_id}")
-}
-
-/// What the commons copy needs when `current` becomes `next`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CommonsCopyChange {
-    /// The copy stays as it is (or never existed).
-    None,
-    /// Copy the node into `__commons__` under this id.
-    Create(String),
-    /// Remove this copy from `__commons__`.
-    Remove(String),
-}
-
-/// The change of the commons copy between two states of one node.
-pub fn commons_copy_change(current: &ShareState, next: &ShareState) -> CommonsCopyChange {
-    match (&current.commons_copy, &next.commons_copy) {
-        (None, Some(id)) => CommonsCopyChange::Create(id.clone()),
-        (Some(id), None) => CommonsCopyChange::Remove(id.clone()),
-        _ => CommonsCopyChange::None,
-    }
-}
-
 /// Decide the share state `op` leaves behind. A refusal changes nothing.
 ///
 /// A grant of `Private` scope clears the grantees; of `Tenant` scope writes
 /// `_shared_scope = org` with the named grantees (none means every member of the
-/// owner's tenant); with `commons` writes `_shared_scope = commons` and the id of
-/// the node's `__commons__` copy. A revoke clears `_grants`, sets `private` and
-/// drops the copy.
+/// owner's tenant); with `commons` writes `_shared_scope = commons`. A revoke clears `_grants`
+/// and sets `private`.
 pub fn share_transition(
     current: &ShareState,
     op: &ShareOp,
@@ -223,7 +189,6 @@ pub fn share_transition(
     }
     let mut next = ShareState {
         grants: Vec::new(),
-        commons_copy: None,
         shared_scope: SCOPE_PRIVATE.to_string(),
         ..current.clone()
     };
@@ -231,7 +196,6 @@ pub fn share_transition(
         match (grant.scope, grant.commons) {
             (ShareScope::Tenant, true) => {
                 next.shared_scope = SCOPE_COMMONS.to_string();
-                next.commons_copy = Some(commons_copy_id(&current.node_id));
             }
             (ShareScope::Tenant, false) => {
                 next.shared_scope = SCOPE_ORG.to_string();
@@ -317,34 +281,16 @@ mod tests {
 
     // spec: MEDULLA-IDENTITY-R023.13.2
     #[test]
-    fn commons_promotion_records_the_copy_and_revoke_removes_it() {
+    fn commons_promotion_is_the_nodes_own_scope_and_revoke_returns_it_private() {
         let promoted = share_transition(&state(), &commons(), &owner()).unwrap();
         assert_eq!(promoted.shared_scope, SCOPE_COMMONS);
-        let copy = commons_copy_id(NODE);
-        assert_eq!(promoted.commons_copy.as_deref(), Some(copy.as_str()));
-        assert_eq!(
-            commons_copy_change(&state(), &promoted),
-            CommonsCopyChange::Create(copy.clone())
-        );
+        assert!(promoted.grants.is_empty());
         let revoked = share_transition(&promoted, &revoke(), &owner()).unwrap();
-        assert_eq!(revoked.commons_copy, None);
-        assert_eq!(
-            commons_copy_change(&promoted, &revoked),
-            CommonsCopyChange::Remove(copy)
-        );
-        // Narrowing a promotion to the tenant also removes the copy.
+        assert_eq!(revoked.shared_scope, SCOPE_PRIVATE);
+        // Narrowing a promotion to the tenant leaves the tenant scope.
         let narrowed =
             share_transition(&promoted, &grant(ShareScope::Tenant, &[]), &owner()).unwrap();
-        assert!(matches!(
-            commons_copy_change(&promoted, &narrowed),
-            CommonsCopyChange::Remove(_)
-        ));
-        // Promoting a promoted node again changes no copy.
-        let again = share_transition(&promoted, &commons(), &owner()).unwrap();
-        assert_eq!(
-            commons_copy_change(&promoted, &again),
-            CommonsCopyChange::None
-        );
+        assert_eq!(narrowed.shared_scope, SCOPE_ORG);
     }
 
     // spec: MEDULLA-IDENTITY-R023.13.2

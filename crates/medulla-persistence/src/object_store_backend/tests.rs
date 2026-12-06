@@ -21,9 +21,9 @@ use sha2::{Digest as _, Sha256};
 // spec: MEDULLA-OBJECT-STORAGE-BACKEND-R003[.1]
 use crate::object_store_backend::ObjectStoreBackend;
 use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_storage::{DurabilityClass, StorageBackendSpec};
 use medulla_storage_recovery::object::commit::{CommitRefusal, GraphBootstrap};
 use medulla_storage_recovery::object::fetch::{ObjectHead, SegmentHeader, VersionManifest};
-use medulla_storage::{DurabilityClass, StorageBackendSpec};
 
 const TENANT: &str = "t";
 const GRAPH: &str = "g";
@@ -697,8 +697,7 @@ fn open_from_setting_refuses_before_the_listener() {
 
     // An unknown variant and an unreadable body are `STORAGE_BACKEND_UNKNOWN`.
     for setting in [r#"{"variant":"tape_library"}"#, "{"] {
-        let refusal =
-            open_from_setting(Some(setting), &none).expect_err("an unknown spec refuses");
+        let refusal = open_from_setting(Some(setting), &none).expect_err("an unknown spec refuses");
         assert!(refusal.starts_with("STORAGE_BACKEND_UNKNOWN"), "{refusal}");
     }
 
@@ -708,7 +707,9 @@ fn open_from_setting_refuses_before_the_listener() {
         ("R2_4_BUCKET", "bucket-a"),
         ("R2_4_ROOT", "root-a"),
     ]);
-    assert!(open_from_setting(Some(spec), &resolvable).unwrap().is_some());
+    assert!(open_from_setting(Some(spec), &resolvable)
+        .unwrap()
+        .is_some());
 }
 
 /// One single-node batch of graph `GRAPH_FNAME`, committing at graph version `index + 1`.
@@ -718,7 +719,9 @@ fn node_batch(index: u64) -> medulla_protocol_types::mutation_batch::MutationBat
         DurabilityDomain, IncarnationId, LogicalName, MutationOutboxIntent, MutationScopeIdentity,
         MutationSurface, ScopeTenantId, MUTATION_BATCH_VERSION,
     };
-    use medulla_protocol_types::mutation_batch::{MutationBatch, MutationOperation, VersionExpectation, MUTATION_ACTOR_HEADER};
+    use medulla_protocol_types::mutation_batch::{
+        MutationBatch, MutationOperation, VersionExpectation, MUTATION_ACTOR_HEADER,
+    };
     use medulla_protocol_types::protocol::Method;
 
     let identity = MutationScopeIdentity::graph(
@@ -951,8 +954,8 @@ fn open_from_setting_refuses_an_unset_secret_and_an_unknown_variant_before_the_l
         layout_digest: Some(pinned_digest()),
     };
     let setting = serde_json::to_string(&spec).unwrap();
-    let error = open_from_setting(Some(&setting), &without_bucket)
-        .expect_err("the unset secret refuses");
+    let error =
+        open_from_setting(Some(&setting), &without_bucket).expect_err("the unset secret refuses");
     assert!(
         error.starts_with("OBJECT_STORE_SECRET_UNRESOLVED:"),
         "{error}"

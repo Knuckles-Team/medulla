@@ -67,8 +67,14 @@ fn eval_bgp(
 ) -> Result<Vec<Solution>, String> {
     let mut accumulated = vec![init.clone()];
     for pattern in patterns {
-        let matches = match_triple_pattern(ctx.active, pattern);
-        accumulated = hash_join(&accumulated, &matches);
+        // Each row already binds some of the pattern's variables, so the graph is asked
+        // for the triples that agree with the row (through its subject, object or
+        // predicate index) and not scanned whole once per pattern.
+        let mut next = Vec::new();
+        for row in &accumulated {
+            match_with_bindings(ctx.active, pattern, row, &mut next);
+        }
+        accumulated = next;
     }
     Ok(accumulated)
 }
@@ -80,8 +86,31 @@ fn eval_join(
     init: &Solution,
 ) -> Result<Vec<Solution>, String> {
     let left_rows = eval_pattern(ctx, left, init)?;
+    if is_plain(right) {
+        // Each left row binds variables the right side shares, so the right side is
+        // matched under the row (through the graph's indexes) and not over the whole
+        // graph once and joined afterwards. A plain pattern has no filter or optional
+        // whose scope the substituted bindings could change.
+        let mut rows = Vec::new();
+        for row in &left_rows {
+            rows.extend(eval_pattern(ctx, right, row)?);
+        }
+        return Ok(rows);
+    }
     let right_rows = eval_pattern(ctx, right, init)?;
     Ok(hash_join(&left_rows, &right_rows))
+}
+
+/// A pattern made only of triple patterns, joins and unions of them: the same answer
+/// whether it is matched under a row's bindings or matched alone and joined with the row.
+fn is_plain(pattern: &GraphPattern) -> bool {
+    match pattern {
+        GraphPattern::Bgp { .. } => true,
+        GraphPattern::Join { left, right } | GraphPattern::Union { left, right } => {
+            is_plain(left) && is_plain(right)
+        }
+        _ => false,
+    }
 }
 
 fn eval_left_join(
@@ -92,14 +121,26 @@ fn eval_left_join(
     init: &Solution,
 ) -> Result<Vec<Solution>, String> {
     let left_rows = eval_pattern(ctx, left, init)?;
-    let right_rows = eval_pattern(ctx, right, init)?;
+    let plain = is_plain(right);
+    // A plain right side is matched under each left row's bindings; any other is matched
+    // once and merged with each row.
+    let right_rows = if plain {
+        Vec::new()
+    } else {
+        eval_pattern(ctx, right, init)?
+    };
     let mut output = Vec::new();
     for left_row in &left_rows {
         let mut matched = false;
-        for right_row in &right_rows {
-            let Some(merged) = merge(left_row, right_row) else {
-                continue;
-            };
+        let candidates: Vec<Solution> = if plain {
+            eval_pattern(ctx, right, left_row)?
+        } else {
+            right_rows
+                .iter()
+                .filter_map(|right_row| merge(left_row, right_row))
+                .collect()
+        };
+        for merged in candidates {
             if optional_match(ctx, expression, &merged)? {
                 matched = true;
                 output.push(merged);
@@ -367,31 +408,77 @@ fn dedup(rows: Vec<Solution>) -> Vec<Solution> {
     output
 }
 
-/// Every graph triple whose shape matches `pattern`.
-fn match_triple_pattern(graph: &Graph, pattern: &TriplePattern) -> Vec<Solution> {
-    let mut output = Vec::new();
-    for triple in graph.iter() {
-        let mut solution = Solution::new();
+/// The value a pattern position is fixed to under `row`: its constant, or its variable's
+/// binding. `None` when the position is free.
+fn fixed_term(pattern: &TermPattern, row: &Solution) -> Option<Term> {
+    if let TermPattern::Variable(variable) = pattern {
+        row.get(variable.as_str()).cloned()
+    } else if let TermPattern::BlankNode(blank) = pattern {
+        row.get(&format!("__bnode_{}", blank.as_str())).cloned()
+    } else if let TermPattern::NamedNode(node) = pattern {
+        Some(Term::NamedNode(node.clone()))
+    } else if let TermPattern::Literal(literal) = pattern {
+        Some(Term::Literal(literal.clone()))
+    } else {
+        None
+    }
+}
+
+/// Extend `row` with every triple of `graph` that matches `pattern` under it, appending
+/// each extended row to `output`. Equal to joining `row` with the pattern's matches over
+/// the whole graph, at the cost of the triples the fixed positions select.
+fn match_with_bindings(
+    graph: &Graph,
+    pattern: &TriplePattern,
+    row: &Solution,
+    output: &mut Vec<Solution>,
+) {
+    let subject = fixed_term(&pattern.subject, row);
+    let object = fixed_term(&pattern.object, row);
+    let predicate = match &pattern.predicate {
+        NamedNodePattern::NamedNode(node) => Some(node.clone()),
+        NamedNodePattern::Variable(variable) => match row.get(variable.as_str()) {
+            Some(Term::NamedNode(node)) => Some(node.clone()),
+            // A predicate variable bound to a non-IRI matches nothing.
+            Some(_) => return,
+            None => None,
+        },
+    };
+    let subject_ref: Option<NamedOrBlankNodeRef> = match &subject {
+        Some(Term::NamedNode(node)) => Some(node.as_ref().into()),
+        Some(Term::BlankNode(blank)) => Some(blank.as_ref().into()),
+        // A subject fixed to a literal matches nothing.
+        Some(_) => return,
+        None => None,
+    };
+    let mut consider = |triple: medulla_rdf::oxrdf::TripleRef| {
+        let mut solution = row.clone();
         let subject: Term = match triple.subject {
             NamedOrBlankNodeRef::NamedNode(node) => Term::NamedNode(node.into_owned()),
             NamedOrBlankNodeRef::BlankNode(blank) => Term::BlankNode(blank.into_owned()),
         };
-        if !bind_term(&pattern.subject, &subject, &mut solution) {
-            continue;
+        if bind_term(&pattern.subject, &subject, &mut solution)
+            && bind_pred(
+                &pattern.predicate,
+                triple.predicate.into_owned(),
+                &mut solution,
+            )
+            && bind_term(&pattern.object, &triple.object.into_owned(), &mut solution)
+        {
+            output.push(solution);
         }
-        if !bind_pred(
-            &pattern.predicate,
-            triple.predicate.into_owned(),
-            &mut solution,
-        ) {
-            continue;
-        }
-        if !bind_term(&pattern.object, &triple.object.into_owned(), &mut solution) {
-            continue;
-        }
-        output.push(solution);
+    };
+    if let Some(subject) = subject_ref {
+        graph.triples_for_subject(subject).for_each(&mut consider);
+    } else if let Some(object) = &object {
+        graph.triples_for_object(object).for_each(&mut consider);
+    } else if let Some(predicate) = &predicate {
+        graph
+            .triples_for_predicate(predicate)
+            .for_each(&mut consider);
+    } else {
+        graph.iter().for_each(&mut consider);
     }
-    output
 }
 
 fn bind_term(pattern: &TermPattern, actual: &Term, solution: &mut Solution) -> bool {
@@ -452,4 +539,83 @@ fn hash_join(left: &[Solution], right: &[Solution]) -> Vec<Solution> {
         }
     }
     output
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::validate_turtle;
+
+    const SHAPES: &str = r#"
+@prefix : <https://example.org/machine#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+:TransitionShape a sh:NodeShape ;
+    sh:targetSubjectsOf :fromState ;
+    sh:sparql [
+        sh:message "A transition leaves a terminal state." ;
+        sh:select """
+            PREFIX : <https://example.org/machine#>
+            PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+            SELECT $this WHERE {
+                $this :fromState ?state .
+                { ?state a :TerminalState . }
+                UNION { ?state a ?kind . ?kind rdfs:subClassOf :TerminalState . }
+            }
+        """
+    ] ;
+    sh:sparql [
+        sh:message "The two states of a transition do not belong to one machine." ;
+        sh:select """
+            PREFIX : <https://example.org/machine#>
+            SELECT $this WHERE {
+                $this :fromState ?from ; :toState ?to .
+                OPTIONAL { ?machine :hasState ?from . ?machine :hasState ?to . }
+                FILTER (!BOUND(?machine))
+            }
+        """
+    ] .
+"#;
+
+    const DATA: &str = r#"
+@prefix : <https://example.org/machine#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+:Done rdfs:subClassOf :TerminalState .
+:m1 :hasState :a, :b, :done .
+:m2 :hasState :c .
+:a a :Open . :b a :Open . :c a :Open . :done a :Done .
+:ok :fromState :a ; :toState :b .
+:leaves :fromState :done ; :toState :a .
+:crosses :fromState :b ; :toState :c .
+"#;
+
+    // spec: MEDULLA-DURABLE-KERNEL-R064.1
+    #[test]
+    fn indexed_matching_reports_what_a_full_scan_reports() {
+        let report = validate_turtle(SHAPES, DATA).expect("the fixture parses");
+        let mut found: Vec<(String, String)> = report
+            .results
+            .iter()
+            .map(|result| {
+                (
+                    result.focus_node.clone(),
+                    result.message.clone().unwrap_or_default(),
+                )
+            })
+            .collect();
+        found.sort();
+        assert_eq!(
+            found,
+            vec![
+                (
+                    "<https://example.org/machine#crosses>".to_string(),
+                    "The two states of a transition do not belong to one machine.".to_string()
+                ),
+                (
+                    "<https://example.org/machine#leaves>".to_string(),
+                    "A transition leaves a terminal state.".to_string()
+                ),
+            ],
+            "exactly the transition that leaves a terminal state and the one that crosses machines"
+        );
+        assert!(!report.conforms);
+    }
 }

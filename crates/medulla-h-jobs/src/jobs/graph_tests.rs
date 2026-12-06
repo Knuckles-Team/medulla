@@ -250,8 +250,8 @@ mod mine_associate_submission_tests {
 #[cfg(test)]
 mod colocated_executor_tests {
     use medulla_persistence::redb_backend::RedbBackend;
-    use medulla_protocol_types::protocol::{Method};
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
     use medulla_server_api::state::ServerState;
     use medulla_server_auth::auth::{
         dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
@@ -525,7 +525,10 @@ use medulla_protocol_types_result_contract::support_04::{GraphType, Response, Re
     }
 
     fn state_name(job: &serde_json::Value) -> String {
-        match job.get("state").unwrap_or_else(|| panic!("job state in {job}")) {
+        match job
+            .get("state")
+            .unwrap_or_else(|| panic!("job state in {job}"))
+        {
             serde_json::Value::String(name) => name.clone(),
             other => other
                 .as_object()
@@ -688,9 +691,18 @@ use medulla_protocol_types_result_contract::support_04::{GraphType, Response, Re
         let limit = Duration::from_secs(60);
 
         // The status tick follows the claim's lease: a third of it, never above 5 s.
-        assert_eq!(medulla_h_jobs_executor_quality::jobs::executor_claim::status_tick_ms(60_000), 5_000);
-        assert_eq!(medulla_h_jobs_executor_quality::jobs::executor_claim::status_tick_ms(9_000), 3_000);
-        assert_eq!(medulla_h_jobs_executor_quality::jobs::executor_claim::status_tick_ms(1), 1);
+        assert_eq!(
+            medulla_h_jobs_executor_quality::jobs::executor_claim::status_tick_ms(60_000),
+            5_000
+        );
+        assert_eq!(
+            medulla_h_jobs_executor_quality::jobs::executor_claim::status_tick_ms(9_000),
+            3_000
+        );
+        assert_eq!(
+            medulla_h_jobs_executor_quality::jobs::executor_claim::status_tick_ms(1),
+            1
+        );
 
         // A cancel request stops the running kernel and the job ends `Cancelled`.
         let job_id = submit_long(

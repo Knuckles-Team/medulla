@@ -21,15 +21,15 @@ use medulla_isolation::isolation::AccessLevel;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
 #[cfg(feature = "graphql")]
 use medulla_server_api::txn::IsolationLevel;
 #[cfg(feature = "tsdb")]
 use medulla_server_api::txn::StagedMeasurement;
 use medulla_server_api::txn::{now_ms, parse_isolation, GraphTxnState, NewTxnArgs};
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_auth::access::check_graph_access;
 use medulla_types_contract::contract::Nonce;
 
@@ -264,7 +264,6 @@ mod materialize_belief_tests {
 #[cfg(all(test, feature = "redb", feature = "security"))]
 mod keyed_recovery_window_tests {
     use super::*;
-    use medulla_persistence::backup::EnvVarGuard;
     use medulla_persistence::redb_backend::RedbBackend;
     use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_server_api::api::persistence::PersistenceBackend;
@@ -285,17 +284,30 @@ mod keyed_recovery_window_tests {
         dir
     }
 
+    /// The posture of a store whose transaction-recovery plans seal under a dedicated key,
+    /// injected into the store instead of set in the process environment.
+    fn recovery_posture() -> medulla_kernel::crypto::AtRestConfig {
+        medulla_kernel::crypto::AtRestConfig::unencrypted()
+            .with_txn_recovery_key(b"txn-handler-recovery-window-test-key")
+    }
+
     fn test_state(
         graph: &str,
         dir: &Path,
+        crypto: &medulla_kernel::crypto::AtRestConfig,
     ) -> (
         Arc<RwLock<ServerState>>,
         Arc<RedbBackend>,
         Arc<medulla_graph_core::graph::GraphCore>,
     ) {
         let backend = Arc::new(
-            RedbBackend::open_with_shards(dir.to_string_lossy().into_owned(), 64, 1)
-                .expect("open transaction recovery backend"),
+            RedbBackend::open_with_shards_and_crypto(
+                dir.to_string_lossy().into_owned(),
+                64,
+                1,
+                crypto,
+            )
+            .expect("open transaction recovery backend"),
         );
         let mut server = medulla_server::seams_install::new_state_for_test(
             "txn-recovery-test-secret",
@@ -405,12 +417,18 @@ mod keyed_recovery_window_tests {
         state: &Arc<RwLock<ServerState>>,
         backend: Arc<RedbBackend>,
         dir: &Path,
+        crypto: &medulla_kernel::crypto::AtRestConfig,
     ) -> Arc<RedbBackend> {
         backend.shutdown();
         state.write().await.persistence = None;
         drop(backend);
         for _ in 0..50 {
-            match RedbBackend::open_with_shards(dir.to_string_lossy().into_owned(), 64, 1) {
+            match RedbBackend::open_with_shards_and_crypto(
+                dir.to_string_lossy().into_owned(),
+                64,
+                1,
+                crypto,
+            ) {
                 Ok(reopened) => {
                     let reopened = Arc::new(reopened);
                     state.write().await.persistence = Some(reopened.clone());
@@ -422,16 +440,13 @@ mod keyed_recovery_window_tests {
         panic!("reopen transaction recovery backend");
     }
 
+    // spec: MEDULLA-DURABLE-KERNEL-R028.4.1
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn prepared_lifecycle_retry_refuses_ambiguous_volatile_effect() {
-        let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-        let _recovery_key = EnvVarGuard::set(
-            medulla_kernel::crypto::TXN_RECOVERY_KEY_ENV,
-            "txn-handler-recovery-window-test-key",
-        );
+        let crypto = recovery_posture();
         let graph = "prepared-lifecycle-graph";
         let dir = test_dir("txn-prepared-lifecycle");
-        let (state, backend, _core) = test_state(graph, &dir);
+        let (state, backend, _core) = test_state(graph, &dir, &crypto);
         let first = lifecycle_authority("prepared-lifecycle-key", [21; 32]);
         let begun = begin_txn(
             &state,
@@ -476,7 +491,7 @@ mod keyed_recovery_window_tests {
             staged.error
         );
         drop(receipt);
-        let backend = restart_test_backend(&state, backend, &dir).await;
+        let backend = restart_test_backend(&state, backend, &dir, &crypto).await;
         state.write().await.open_txns.clear();
 
         // A crash after the volatile stage effect but before finish leaves only the
@@ -527,16 +542,13 @@ mod keyed_recovery_window_tests {
         );
     }
 
+    // spec: MEDULLA-DURABLE-KERNEL-R028.4.1
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn keyed_prepared_parent_recovers_before_child_exists() {
-        let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-        let _recovery_key = EnvVarGuard::set(
-            medulla_kernel::crypto::TXN_RECOVERY_KEY_ENV,
-            "txn-handler-recovery-window-test-key",
-        );
+        let crypto = recovery_posture();
         let graph = "prepared-before-child-graph";
         let dir = test_dir("txn-prepared-before-child");
-        let (state, backend, core) = test_state(graph, &dir);
+        let (state, backend, core) = test_state(graph, &dir, &crypto);
         let txn = staged_cross_modal_txn(&core, graph);
         let txn_id = "prepared-before-child-txn";
         let tenant = Some(TENANT);
@@ -576,7 +588,7 @@ mod keyed_recovery_window_tests {
         // Reopen the durable tier before the child exists.  The in-memory
         // registry is deliberately retained only as the serving projection;
         // recovery must come from the encrypted Prepared parent on disk.
-        let backend = restart_test_backend(&state, backend, &dir).await;
+        let backend = restart_test_backend(&state, backend, &dir, &crypto).await;
 
         let first = commit(
             &state,
@@ -631,16 +643,13 @@ mod keyed_recovery_window_tests {
         close_test_state(state, backend, dir).await;
     }
 
+    // spec: MEDULLA-DURABLE-KERNEL-R028.4.1
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn keyed_child_before_parent_finish_reconciles_one_child() {
-        let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-        let _recovery_key = EnvVarGuard::set(
-            medulla_kernel::crypto::TXN_RECOVERY_KEY_ENV,
-            "txn-handler-recovery-window-test-key",
-        );
+        let crypto = recovery_posture();
         let graph = "child-before-parent-finish-graph";
         let dir = test_dir("txn-child-before-parent");
-        let (state, backend, core) = test_state(graph, &dir);
+        let (state, backend, core) = test_state(graph, &dir, &crypto);
         let txn = staged_cross_modal_txn(&core, graph);
         let txn_id = "child-before-parent-finish-txn";
         let tenant = Some(TENANT);
@@ -681,7 +690,7 @@ mod keyed_recovery_window_tests {
         // Reopen after the child fsync but before the parent finish.  This is
         // the acknowledgement-loss window: reconciliation must recover the
         // child and terminalize the same parent receipt exactly once.
-        let backend = restart_test_backend(&state, backend, &dir).await;
+        let backend = restart_test_backend(&state, backend, &dir, &crypto).await;
 
         let recovered = commit(
             &state,

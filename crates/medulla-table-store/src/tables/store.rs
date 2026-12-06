@@ -2482,11 +2482,12 @@ impl TableStore {
             // and before the commit point: a conflict returns here, the caller
             // aborts, and redb discards every staged row.
             if let Some(pinned) = &txn.footprint {
-                self.occ.validate(&medulla_transaction_occ::occ::TxnFootprint {
-                    snapshot_seq: pinned.snapshot_seq,
-                    reads: accum.reads,
-                    writes: accum.writes.clone(),
-                })?;
+                self.occ
+                    .validate(&medulla_transaction_occ::occ::TxnFootprint {
+                        snapshot_seq: pinned.snapshot_seq,
+                        reads: accum.reads,
+                        writes: accum.writes.clone(),
+                    })?;
             }
             // MEDULLA-INCREMENTAL-VIEWS-R009.3: the view rows change in this same write
             // transaction, so a rolled-back commit leaves every view unchanged.
@@ -4197,9 +4198,13 @@ fn put_hypertable_in(wtx: &SqlWrite<'_>, plan: &HypertablePlan) -> Result<(), St
             plan.time_column, plan.table
         )
     })?;
-    if !matches!(time_column.ty, ColumnType::Timestamp) {
+    // A hypertable partitions on a timestamp or on an integer time axis, as Timescale does.
+    if !matches!(
+        time_column.ty,
+        ColumnType::Timestamp | ColumnType::Int | ColumnType::BigInt
+    ) {
         return Err(format!(
-            "hypertable time column `{}.{}` must be a timestamp",
+            "hypertable time column `{}.{}` must be a timestamp or an integer",
             plan.table, plan.time_column
         ));
     }
@@ -7847,6 +7852,43 @@ mod tests {
         )
     }
 
+    /// A hypertable's time axis is a timestamp or an integer, as in Timescale; any other
+    /// column type is refused.
+    // spec: MEDULLA-ENGINE-PARITY-R009.3
+    #[test]
+    fn hypertable_time_column_is_a_timestamp_or_an_integer() {
+        let (store, _p) = TableStore::open_temp().unwrap();
+        for (table, ty) in [
+            ("ht_ts", ColumnType::Timestamp),
+            ("ht_int", ColumnType::Int),
+            ("ht_big", ColumnType::BigInt),
+        ] {
+            let schema = TableSchema::new(
+                table,
+                vec![col("t", ty, false), col("v", ColumnType::Double, true)],
+            );
+            store.create_table(&schema, false).unwrap();
+            store
+                .put_hypertable(&HypertablePlan {
+                    table: table.to_string(),
+                    time_column: "t".to_string(),
+                })
+                .unwrap_or_else(|e| panic!("{table}: {e}"));
+        }
+        let text = TableSchema::new("ht_text", vec![col("t", ColumnType::Text, false)]);
+        store.create_table(&text, false).unwrap();
+        let refused = store
+            .put_hypertable(&HypertablePlan {
+                table: "ht_text".to_string(),
+                time_column: "t".to_string(),
+            })
+            .unwrap_err();
+        assert!(
+            refused.contains("must be a timestamp or an integer"),
+            "{refused}"
+        );
+    }
+
     #[test]
     fn create_insert_scan_roundtrip() {
         let (store, _p) = TableStore::open_temp().unwrap();
@@ -8529,7 +8571,8 @@ mod tests {
     /// prove nothing about the identity rule.
     fn remint_sql_envelope(batch: &mut MutationBatch, actor: &str) {
         let key = batch.idempotency_key().to_string();
-        let method = medulla_types_contract::contract::MethodId::new("sql_catalog_operation").unwrap();
+        let method =
+            medulla_types_contract::contract::MethodId::new("sql_catalog_operation").unwrap();
         batch.envelope = MutationEnvelope::for_scope(
             medulla_protocol_types::mutation_batch::CompiledScope {
                 identity: &batch.identity,
@@ -8544,7 +8587,9 @@ mod tests {
                 method_schema_id: medulla_protocol_types::mutation_batch::method_schema_id(&method)
                     .unwrap(),
                 method,
-                method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
+                method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                    [0_u8; 32],
+                ),
                 canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
                     [0_u8; 32],
                 ),
@@ -8554,13 +8599,16 @@ mod tests {
         // Then bind it to the body it actually describes, through the one
         // function every producer mints with.
         batch
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [0_u8; 32],
+            ))
             .expect("a re-minted fixture envelope reseals");
     }
 
     fn sql_test_envelope(identity: &MutationScopeIdentity, batch_id: &str) -> MutationEnvelope {
         let actor = format!("principal:sha256:{}", "a".repeat(64));
-        let method = medulla_types_contract::contract::MethodId::new("sql_catalog_operation").unwrap();
+        let method =
+            medulla_types_contract::contract::MethodId::new("sql_catalog_operation").unwrap();
         MutationEnvelope::for_scope(
             medulla_protocol_types::mutation_batch::CompiledScope {
                 identity,
@@ -8575,7 +8623,9 @@ mod tests {
                 method_schema_id: medulla_protocol_types::mutation_batch::method_schema_id(&method)
                     .unwrap(),
                 method,
-                method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
+                method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                    [0_u8; 32],
+                ),
                 canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
                     [1_u8; 32],
                 ),
@@ -8621,7 +8671,9 @@ mod tests {
                 created_at_ms: 100,
             };
         batch
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [0_u8; 32],
+            ))
             .expect("a fixture SQL batch reseals its envelope");
         batch
     }
@@ -8652,7 +8704,9 @@ mod tests {
         // envelope against it -- otherwise the envelope-coverage rule refuses
         // the batch before it can reach the native-scope check under test.
         graph_scoped
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [0_u8; 32],
+            ))
             .expect("a re-scoped fixture batch reseals its envelope");
         let error = store
             .commit_txn_batch(&create_metrics_txn(), &graph_scoped, 101)
@@ -8668,7 +8722,9 @@ mod tests {
         // be re-minted from them before the domain-mismatch check can be the
         // thing that refuses this batch.
         wrong_domain
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [0_u8; 32],
+            ))
             .expect("a re-domained fixture batch reseals its envelope");
         // `MutationBatch::validate_write_budget` refuses it first: a native
         // scope's domain must equal every operation's.
@@ -9103,7 +9159,9 @@ mod tests {
             idempotency_key: None,
         };
         conflict
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [0_u8; 32],
+            ))
             .unwrap();
         let error = reopened
             .commit_txn_batch(&create_metrics_txn(), &conflict, 104)

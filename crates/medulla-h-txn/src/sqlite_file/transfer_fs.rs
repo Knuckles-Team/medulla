@@ -19,20 +19,32 @@ pub(super) struct ExportDestination {
     name: String,
 }
 
-pub(super) fn open_import(name: &str, max_bytes: u64) -> Result<Reader, String> {
+pub(super) fn open_import(
+    configured_root: Option<&Path>,
+    name: &str,
+    max_bytes: u64,
+) -> Result<Reader, String> {
     #[cfg(target_os = "linux")]
-    return open_import_at(&transfer_root()?, logical_filename(name)?, max_bytes);
+    return open_import_at(
+        &transfer_root(configured_root)?,
+        logical_filename(name)?,
+        max_bytes,
+    );
     #[cfg(not(target_os = "linux"))]
     {
+        let _configured_root = configured_root;
         let _name = name;
         let _max_bytes = max_bytes;
         Err("SQLite file import requires descriptor containment support".to_string())
     }
 }
 
-pub(super) fn export_destination(name: &str) -> Result<ExportDestination, String> {
+pub(super) fn export_destination(
+    configured_root: Option<&Path>,
+    name: &str,
+) -> Result<ExportDestination, String> {
     Ok(ExportDestination {
-        root: transfer_root()?,
+        root: transfer_root(configured_root)?,
         name: logical_filename(name)?.to_string(),
     })
 }
@@ -51,14 +63,13 @@ pub(super) fn write_export<T>(
     Ok(result)
 }
 
-fn transfer_root() -> Result<PinnedRoot, String> {
-    let configured = std::env::var_os(TRANSFER_ROOT_ENV)
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-        .ok_or_else(|| {
-            format!("SQLite file transfer is disabled; configure {TRANSFER_ROOT_ENV}")
-        })?;
-    open_root_path(&configured)
+/// Pin the transfer root the composition resolved (`ServerState::sqlite_transfer_root`); an
+/// unconfigured root disables transfer.
+fn transfer_root(configured: Option<&Path>) -> Result<PinnedRoot, String> {
+    let configured = configured.ok_or_else(|| {
+        format!("SQLite file transfer is disabled; configure {TRANSFER_ROOT_ENV}")
+    })?;
+    open_root_path(configured)
 }
 
 fn open_root_path(configured: &Path) -> Result<PinnedRoot, String> {

@@ -43,7 +43,7 @@ impl StoredNodeRows for GraphCore {
 }
 
 /// One generic write's effect on a single node row.
-enum NodeWrite<'a> {
+pub(crate) enum NodeWrite<'a> {
     /// The row becomes exactly these properties.
     Replace(Cow<'a, str>, Cow<'a, [u8]>),
     /// These fields are merged over the stored row (compare-and-set).
@@ -55,7 +55,7 @@ enum NodeWrite<'a> {
 }
 
 impl NodeWrite<'_> {
-    pub fn node_id(&self) -> &str {
+    pub(crate) fn node_id(&self) -> &str {
         match self {
             Self::Replace(id, _) | Self::Merge(id, _) | Self::Remove(id) => id,
             Self::Upsert(id, _) => id,
@@ -76,9 +76,26 @@ pub fn refuse_generic_sealed_write(
     Ok(())
 }
 
+/// The node ids `method` writes, each with the field names it sets when the write merges
+/// fields over the row (`None` for a write that replaces or removes the whole row).
+pub fn written_nodes(method: &Method) -> Result<Vec<(String, Option<Vec<String>>)>, String> {
+    Ok(node_writes(method)?
+        .into_iter()
+        .map(|write| {
+            let fields = match &write {
+                NodeWrite::Merge(_, updates) => {
+                    decode_row(updates).map(|row| row.keys().cloned().collect())
+                }
+                _ => None,
+            };
+            (write.node_id().to_string(), fields)
+        })
+        .collect())
+}
+
 /// The node rows `method` writes. A create-if-absent write never replaces a stored
 /// row, so only its creation is judged.
-fn node_writes(method: &Method) -> Result<Vec<NodeWrite<'_>>, String> {
+pub(crate) fn node_writes(method: &Method) -> Result<Vec<NodeWrite<'_>>, String> {
     let write = match method {
         Method::AddNode {
             node_id,
@@ -158,7 +175,7 @@ fn row_limits() -> medulla_types::msgpack::MsgpackLimits {
     )
 }
 
-fn decode_row(blob: &[u8]) -> Option<NodeMap> {
+pub(crate) fn decode_row(blob: &[u8]) -> Option<NodeMap> {
     medulla_types::msgpack::decode_property_object(blob).ok()
 }
 
@@ -204,8 +221,23 @@ fn check_overwrite(stored: &[u8], write: &NodeWrite<'_>) -> Result<(), String> {
     ))
 }
 
+/// The row a write onto an absent node would create; `None` for a removal.
+pub(crate) fn created_row(write: &NodeWrite<'_>) -> Option<NodeMap> {
+    match write {
+        NodeWrite::Replace(_, properties) | NodeWrite::Merge(_, properties) => {
+            decode_row(properties)
+        }
+        NodeWrite::Upsert(_, properties) => decode_row(properties),
+        NodeWrite::Remove(_) => None,
+    }
+}
+
 /// The row a write would leave behind; `None` for a removal or an undecodable write.
-fn row_after(stored: &[u8], current: Option<NodeMap>, write: &NodeWrite<'_>) -> Option<NodeMap> {
+pub(crate) fn row_after(
+    stored: &[u8],
+    current: Option<NodeMap>,
+    write: &NodeWrite<'_>,
+) -> Option<NodeMap> {
     match write {
         NodeWrite::Replace(_, properties) => decode_row(properties),
         NodeWrite::Merge(_, updates) => {

@@ -38,7 +38,8 @@ fn typed_rls_requires_explicit_matching_stamp_and_never_rewrites_cells() {
     let matching = fixture.request("bob");
     let omitted = change(&matching, |batch| {
         batch.columns =
-            medulla_types_contract::contract::BoundedVec::new(vec![id("id"), id("payload")]).unwrap();
+            medulla_types_contract::contract::BoundedVec::new(vec![id("id"), id("payload")])
+                .unwrap();
         batch.rows = medulla_types_contract::contract::BoundedVec::new(vec![
             medulla_types_contract::contract::BoundedVec::new(vec![
                 batch.rows.as_slice()[0].as_slice()[0].clone(),
@@ -122,7 +123,8 @@ fn fresh_nonce_replay_returns_original_typed_result_without_duplicate_publicatio
     assert!(submit(&fixture, &carrier, request.clone(), 2).is_err());
     let altered = change(&request, |batch| {
         batch.mapping_descriptor.content =
-            medulla_types_contract::contract::RecordBytes::new(b"different mapping".to_vec()).unwrap();
+            medulla_types_contract::contract::RecordBytes::new(b"different mapping".to_vec())
+                .unwrap();
     });
     assert!(submit(&fixture, &carrier, altered, 3)
         .unwrap_err()
@@ -168,7 +170,9 @@ async fn terminal_response_uses_raw_typed_result_and_verified_nonce() {
     let mut state = ServerState::new(
         "test",
         medulla_isolation::isolation::IsolationLayer::new(),
-        std::sync::Arc::new(medulla_server_api_knob_config::server_context::ServerContext::fixture()),
+        std::sync::Arc::new(
+            medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+        ),
     );
     state.persist_dir = Some(fixture.directory.to_str().unwrap().into());
     let state = Arc::new(RwLock::new(state));
@@ -179,7 +183,8 @@ async fn terminal_response_uses_raw_typed_result_and_verified_nonce() {
     let Some(ResultPayload::Raw(bytes)) = response.result else {
         panic!("result must be raw MessagePack")
     };
-    let result: SqlSourceBatchResult = medulla_storage_recovery::codec::decode_ledger_record(&bytes).unwrap();
+    let result: SqlSourceBatchResult =
+        medulla_storage_recovery::codec::decode_ledger_record(&bytes).unwrap();
     assert_eq!(
         result.canonical_digests,
         request.canonical_digests().unwrap()
@@ -213,6 +218,7 @@ async fn cancelling_publication_waiter_does_not_cancel_owned_commit() {
             request,
             &directory,
             100,
+            false,
         );
         let _ = done_tx.send(result.clone());
         result
@@ -232,15 +238,14 @@ async fn cancelling_publication_waiter_does_not_cancel_owned_commit() {
 }
 
 #[cfg(feature = "raft")]
+// spec: MEDULLA-CONTRACT-R076.1
 #[test]
 fn active_raft_refuses_local_sql_source_authority_before_publication() {
     let fixture = Fixture::new();
     fixture.grant_insert("bob");
     let carrier = authority("bob", "tenant-a", "raft", true);
     let request = fixture.request("bob");
-    let _environment_lock = medulla_kernel::crypto::acquire_test_env_lock_blocking();
-    let _environment = medulla_persistence::backup::EnvVarGuard::set("MEDULLA_RAFT_NODE_ID", "1");
-    assert!(submit(&fixture, &carrier, request, 1)
+    assert!(submit_under(&fixture, &carrier, request, 1, true)
         .unwrap_err()
         .contains("no replicated ordering"));
     assert!(fixture.store().scan("issues").unwrap().is_empty());

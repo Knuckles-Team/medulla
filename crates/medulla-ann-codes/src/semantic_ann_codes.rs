@@ -209,11 +209,11 @@ pub(crate) fn corrupt(message: &str) -> SemanticCodeError {
 
 /// The stage-intent topics, one per queue class (see [`topics`]).
 pub use topics::{
-    SEMANTIC_QUEUE_CLASSES, is_stage_intent_topic, stage_consumer, stage_consumer_parts,
-    stage_intent_topic,
+    is_stage_intent_topic, stage_consumer, stage_consumer_parts, stage_intent_topic,
+    SEMANTIC_QUEUE_CLASSES,
 };
 
-pub use promotion::{PROMOTION_BLOCKED, PromotionBlocked};
+pub use promotion::{PromotionBlocked, PROMOTION_BLOCKED};
 
 pub const SEMANTIC_STAGE_RECEIPT_TOPIC: &str = "engine.semantic-index.stage-receipt.v1";
 

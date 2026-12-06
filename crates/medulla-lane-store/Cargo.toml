@@ -20,7 +20,7 @@ hex = "0.4"
 medulla-kernel = { path = "../medulla-kernel" }
 medulla-storage = { path = "../medulla-storage" }
 medulla-types = { path = "../medulla-types" }
-# MEDULLA-ORCH-VOCAB-R812/R813: the lane work item reuses the WorkItem machine;
+# MEDULLA-ORCH-VOCAB-R812 and MEDULLA-ORCH-VOCAB-R813: the lane work item reuses the WorkItem machine;
 # the machine lives in orchestration, where WorkItemStatus's impls live with it.
 medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration" }
 redb = { workspace = true }

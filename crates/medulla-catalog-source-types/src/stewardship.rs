@@ -117,6 +117,9 @@ fn sha256_digest(field: &'static str, value: &str) -> Result<(), StewardshipFiel
     }
 }
 
+/// The node label (`type` property) of a stewardship assignment.
+pub const ASSIGNMENT_LABEL: &str = "cat:StewardshipAssignment";
+
 impl StewardshipAssignment {
     pub fn validate(&self) -> Result<(), StewardshipFieldError> {
         text("scope", self.scope.id())?;

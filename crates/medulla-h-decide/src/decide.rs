@@ -51,12 +51,12 @@ mod stat_nl;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(feature = "decide")]
 pub mod stat_replay_hi;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod statistical;
 #[cfg(feature = "decide")]
 pub(super) mod stat_retention_hi;
 #[cfg(feature = "decide")]
 mod stat_team;
+#[allow(missing_docs)] // docs pending: reached across the crate split
+pub mod statistical;
 // MEDULLA-DECISION-ENGINE-R824: capacity adjustment proposals.
 #[cfg(feature = "decide")]
 mod stat_capacity;
@@ -67,7 +67,11 @@ pub mod stat_run_credit;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(feature = "decide")]
 pub mod stat_session_note;
-#[cfg(all(any(test, feature = "test-support"), feature = "redb", feature = "decide"))]
+#[cfg(all(
+    any(test, feature = "test-support"),
+    feature = "redb",
+    feature = "decide"
+))]
 #[allow(missing_docs)]
 pub mod stat_test_support;
 #[allow(missing_docs)] // docs pending: reached across the crate split

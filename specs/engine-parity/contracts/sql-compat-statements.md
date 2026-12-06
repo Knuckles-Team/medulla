@@ -423,7 +423,7 @@ Contents of `tests/fixtures/sql_compat/statements.json`: one entry per `Supporte
   ],
   "sql": "CREATE MATERIALIZED VIEW cmp_daily WITH (timescaledb.continuous) AS SELECT time_bucket('1 day', ts) AS d, count(*) FROM cmp_ts GROUP BY 1",
   "cleanup": [
-   "DROP MATERIALIZED VIEW cmp_daily",
+   "DROP VIEW cmp_daily",
    "DROP TABLE cmp_ts"
   ]
  },

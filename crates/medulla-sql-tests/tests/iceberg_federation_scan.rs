@@ -58,11 +58,12 @@ fn runtime() -> tokio::runtime::Runtime {
 fn a_partitioned_table_is_scanned_through_the_provider_with_files_pruned() {
     let writer = runtime();
     let lake = Lake::serve(writer.block_on(write_fixture()));
-    let catalog = std::collections::BTreeMap::from([("catalog_uri".to_string(), lake.base.clone())]);
+    let catalog =
+        std::collections::BTreeMap::from([("catalog_uri".to_string(), lake.base.clone())]);
 
     // Built by a sync caller outside any runtime, as the table function is at plan time.
-    let provider = build_iceberg_provider_for_catalog(&catalog, "sales.facts", None)
-        .expect("load the table");
+    let provider =
+        build_iceberg_provider_for_catalog(&catalog, "sales.facts", None).expect("load the table");
     let before = provider.pushdown_stats();
     assert_eq!(before.total_data_files, 3, "one data file per region");
     assert_eq!(before.columns_total, 3);

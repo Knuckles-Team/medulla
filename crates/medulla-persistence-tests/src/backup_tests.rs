@@ -27,11 +27,12 @@ use crate::redb_backend_tests::seed_raw_row;
 use crate::shard_migrate_tests::assert_node_a_carries_graph_tag;
 use crate::shard_migrate_tests::props;
 use crate::shard_migrate_tests::seed_at_k as seed;
+use crate::shard_migrate_tests::seed_at_k_under;
 use medulla_persistence::redb_backend::RedbBackend;
 #[cfg(feature = "security")]
 use medulla_persistence::redb_backend::ENCRYPTION_CANARY;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_storage::{
     GraphShardOwner, OwnerLayout, PhysicalStoreIdentity, StorageKernel, StrictRecoveryEvidence,
@@ -40,6 +41,17 @@ use medulla_store::redb_store::shard::SHARD_PHYSICAL_STORE;
 #[cfg(feature = "security")]
 use redb::TableHandle;
 use redb::{Database, ReadableDatabase};
+
+/// An at-rest posture sealing under `material`, injected into every store a test opens so the
+/// encrypted path is exercised without touching the process environment.
+fn keyed_posture(material: &str) -> medulla_kernel::crypto::AtRestConfig {
+    medulla_kernel::crypto::AtRestConfig::sealed_under(
+        &medulla_kernel::crypto::EncryptionKeyConfig::new(
+            medulla_kernel::crypto::EncryptionKeyRef::legacy(),
+            material.as_bytes().to_vec(),
+        ),
+    )
+}
 
 /// Reopen ONE shard file as the kernel owner it is, for offline inspection.
 /// Only valid once nothing holds the file (redb's exclusive lock).
@@ -83,13 +95,8 @@ where
 /// nodes/edges/ledger survive identically.
 #[tokio::test(flavor = "multi_thread")]
 async fn backup_restore_roundtrip_preserves_everything() {
-    // Held for the whole test: it opens a `RedbBackend` (`src`), backs it up, then
-    // opens a SECOND `RedbBackend` (`restored`) and requires the restored data to
-    // read back identically — which only holds if `MEDULLA_ENCRYPTION_KEY`
-    // resolves the SAME way at both opens. See
-    // `medulla_kernel::crypto::acquire_test_env_lock`'s doc for the full mechanism.
-    #[cfg(feature = "security")]
-    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
+    // Both the source and the restored store open under the one injected posture, so the
+    // restored data reads back identically without any process-environment key.
     // Exercise the ENCRYPTED restore path deliberately, instead of whatever the
     // ambient environment happens to configure.
     //
@@ -98,11 +105,7 @@ async fn backup_restore_roundtrip_preserves_everything() {
     // present. That is backwards: the K>1 restore is exactly where the key-binding
     // comparison runs, so the interesting path was the one never covered. Pinning
     // a key here makes the encrypted multi-shard round trip the default assertion.
-    #[cfg(feature = "security")]
-    let _key_guard = EnvVarGuard::set(
-        medulla_kernel::crypto::ENCRYPTION_KEY_ENV,
-        "backup-roundtrip-key-material",
-    );
+    let crypto = keyed_posture("backup-roundtrip-key-material");
     let root = std::env::temp_dir().join(format!("medulla-backup-rt-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let src = root.join("live");
@@ -112,10 +115,11 @@ async fn backup_restore_roundtrip_preserves_everything() {
     let src_s = src.to_string_lossy().to_string();
 
     let graphs = ["alpha", "beta", "gamma", "delta", "epsilon"];
-    seed(&src_s, 3, &graphs).await;
+    seed_at_k_under(&src_s, 3, &graphs, &crypto).await;
 
     // ── ONLINE backup: reopen the SAME dir (K=3) and back it up while it is live ──
-    let backend = RedbBackend::open_with_shards(src_s.clone(), 256, 3).expect("reopen");
+    let backend =
+        RedbBackend::open_with_shards_and_crypto(src_s.clone(), 256, 3, &crypto).expect("reopen");
     assert_eq!(backend.shard_count(), 3);
     let report = backend
         .backup(&bundle, "test-engine", 1_700_000_000, "nightly", &[])
@@ -165,7 +169,7 @@ async fn backup_restore_roundtrip_preserves_everything() {
 
     // ── reopen the restored dir and verify every graph is intact ──
     let restored_s = restored.to_string_lossy().to_string();
-    let rb = RedbBackend::open_with_shards(restored_s, 256, 3).expect("reopen");
+    let rb = RedbBackend::open_with_shards_and_crypto(restored_s, 256, 3, &crypto).expect("reopen");
     assert_eq!(rb.shard_count(), 3);
     for g in &graphs {
         let dump = rb
@@ -525,15 +529,9 @@ fn rejects_future_format() {
 ///    row after a full backup + restore round trip.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_declared_census_is_what_a_backup_copies() {
-    #[cfg(feature = "security")]
-    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
     // A key is pinned so `encryption_canary` actually holds its sealed canary and
     // key-binding rows: an empty table would make assertion (2) vacuous.
-    #[cfg(feature = "security")]
-    let _key_guard = EnvVarGuard::set(
-        medulla_kernel::crypto::ENCRYPTION_KEY_ENV,
-        "backup-census-key-material",
-    );
+    let crypto = keyed_posture("backup-census-key-material");
     use medulla_lane_store::redb_store::development_lane;
     use medulla_resource_store::redb_store::capacity_lease;
     use medulla_store::redb_layout::shard_filename;
@@ -551,7 +549,8 @@ async fn the_declared_census_is_what_a_backup_copies() {
     std::fs::create_dir_all(&src).unwrap();
     let src_s = src.to_string_lossy().to_string();
 
-    let backend = RedbBackend::open_with_shards(src_s.clone(), 256, 1).expect("open backend");
+    let backend = RedbBackend::open_with_shards_and_crypto(src_s.clone(), 256, 1, &crypto)
+        .expect("open backend");
     backend
         .register_graph("g", "g", GraphType::Global)
         .await
@@ -617,7 +616,8 @@ async fn the_declared_census_is_what_a_backup_copies() {
     seed_raw_row(&shard0, MATVIEW_OPERATOR_STATE, "mv-1", b"operator-state");
 
     // ── ONLINE backup (live, reopened — matches every other test in this module) ──
-    let backend = RedbBackend::open_with_shards(src_s.clone(), 256, 1).expect("reopen");
+    let backend =
+        RedbBackend::open_with_shards_and_crypto(src_s.clone(), 256, 1, &crypto).expect("reopen");
     backend
         .backup(&bundle, "test-engine", 1, "census", &[])
         .expect("backup");

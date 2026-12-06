@@ -1,6 +1,20 @@
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
+/// The inputs of one OBDA virtual-graph query: the verified tenant authority, the persistence
+/// directory holding the owner-scoped SQL catalog, the query and mapping text, the SQL tables
+/// and live external sources it reads, and the federation allow-list.
+#[cfg(feature = "obda")]
+pub(super) struct SparqlVirtualRequest {
+    pub(super) authority: medulla_server_api_knob_config::carrier::CarrierAuthority,
+    pub(super) persist_dir: std::path::PathBuf,
+    pub(super) query: String,
+    pub(super) mapping: String,
+    pub(super) tables: Vec<String>,
+    pub(super) external_sources: Vec<medulla_protocol_types::protocol::ObdaExternalSource>,
+    pub(super) allow: Vec<String>,
+}
+
 /// OBDA / R2RML virtual-graph query (CONCEPT:MEDULLA-KG.query.r2rml-virtual-graph /
 /// CONCEPT:MEDULLA-KG.query.obda-query-rewrite). Registers each of `tables` as a foreign
 /// [`medulla_virtual_graph::obda::ObdaSource`] backed by the engine's own SQL user-table store
@@ -11,25 +25,16 @@ use medulla_protocol_types_result_contract::support_04::ResultPayload;
 /// the user table itself is never mutated, and nothing is persisted into any graph.
 /// Read-only. Gated `obda` (implies `sparql` + `query`).
 #[cfg(feature = "obda")]
-pub(super) async fn handle_sparql_virtual(
-    req_id: u64,
-    authority: medulla_server_api_knob_config::carrier::CarrierAuthority,
-    persist_dir: std::path::PathBuf,
-    query: String,
-    mapping: String,
-    tables: Vec<String>,
-    external_sources: Vec<medulla_protocol_types::protocol::ObdaExternalSource>,
-    allow: Vec<String>,
-) -> Response {
+pub(super) async fn handle_sparql_virtual(req_id: u64, request: SparqlVirtualRequest) -> Response {
     let out = tokio::task::spawn_blocking(move || {
         sparql_virtual(
-            &authority,
-            &persist_dir,
-            &query,
-            &mapping,
-            &tables,
-            &external_sources,
-            &allow,
+            &request.authority,
+            &request.persist_dir,
+            &request.query,
+            &request.mapping,
+            &request.tables,
+            &request.external_sources,
+            &request.allow,
         )
     })
     .await;
@@ -216,13 +221,15 @@ fn sparql_virtual(
     };
     // OBDA answers are rewritten scans over foreign tables, not graph triples, so
     // there is no graph witness to attach (EH-197 proofs are `Sparql`-only).
-    Ok(medulla_protocol_types_result_contract::support_01::SparqlResult {
-        vars,
-        rows: super::sparql::wire_rows(rows),
-        proofs: Vec::new(),
-        spatial: Vec::new(),
-        graph_body: None,
-    })
+    Ok(
+        medulla_protocol_types_result_contract::support_01::SparqlResult {
+            vars,
+            rows: super::sparql::wire_rows(rows),
+            proofs: Vec::new(),
+            spatial: Vec::new(),
+            graph_body: None,
+        },
+    )
 }
 
 /// One registered view's sources and mapping, ready to run (MEDULLA-UNIFIED-DATA-PLANE-R038.6.3).
@@ -811,7 +818,9 @@ fn request_share(allow: &[String]) -> SnapshotShare {
     });
     std::sync::Arc::new(medulla_federation::federation_opt::ObdaSnapshotReader::new(
         std::sync::Arc::new(session),
-        medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries(allow.iter().cloned()),
+        medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries(
+            allow.iter().cloned(),
+        ),
     ))
 }
 

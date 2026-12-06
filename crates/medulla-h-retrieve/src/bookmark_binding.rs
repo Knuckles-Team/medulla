@@ -11,13 +11,13 @@ use std::sync::Arc;
 
 use medulla_index_types::embedding::EmbeddingSpaceRef;
 use medulla_index_types::semantic_index::{
-    GraphTextPropertyRef, SEMANTIC_GRAPH_SOURCE_ACL_REVISION, SemanticAnnIndexMethod,
-    SemanticAnnIndexSpec, SemanticBinding, SemanticBindingDraft, SemanticLexicalIndexSpec,
-    SemanticModelIdentity, SemanticPolicyComponents, SemanticSourceKind, SemanticSourceSelector,
-    SemanticVectorMetric,
+    GraphTextPropertyRef, SemanticAnnIndexMethod, SemanticAnnIndexSpec, SemanticBinding,
+    SemanticBindingDraft, SemanticLexicalIndexSpec, SemanticModelIdentity,
+    SemanticPolicyComponents, SemanticSourceKind, SemanticSourceSelector, SemanticVectorMetric,
+    SEMANTIC_GRAPH_SOURCE_ACL_REVISION,
 };
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
 

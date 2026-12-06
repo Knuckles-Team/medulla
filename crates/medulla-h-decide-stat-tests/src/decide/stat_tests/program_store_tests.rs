@@ -95,6 +95,12 @@ pub struct LexicalEmbedder {
     space: medulla_index_types::embedding::EmbeddingSpaceRef,
 }
 
+impl Default for LexicalEmbedder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl LexicalEmbedder {
     const DIMS: usize = 128;
 
@@ -126,9 +132,12 @@ impl medulla_semantic_index::semantic::EmbeddingProvider for LexicalEmbedder {
                     .split(|c: char| !c.is_alphanumeric())
                     .filter(|word| !word.is_empty())
                 {
-                    let hash = word.to_lowercase().bytes().fold(0xcbf29ce484222325_u64, |h, b| {
-                        (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
-                    });
+                    let hash = word
+                        .to_lowercase()
+                        .bytes()
+                        .fold(0xcbf29ce484222325_u64, |h, b| {
+                            (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
+                        });
                     vector[(hash % Self::DIMS as u64) as usize] += 1.0;
                 }
                 let norm = vector.iter().map(|v| v * v).sum::<f32>().sqrt().max(1.0);
@@ -285,7 +294,12 @@ fn program_of(stored: &RunRecordStored) -> CompiledProgram {
 }
 
 pub async fn commit_op(f: &Fixture, op: DecisionLogOp) -> Result<RunRecordStored, String> {
-    decode(medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(&f.h, "recorder", op).await)
+    decode(
+        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(
+            &f.h, "recorder", op,
+        )
+        .await,
+    )
 }
 
 /// Commit `trace` after its receipt node is in the graph, as the terminal
@@ -692,7 +706,8 @@ mod preplan {
     /// blob-put port before the commit; the manifest digest it answers.
     async fn put_manifest(h: &Harness, tenant: &str, body: &[u8]) -> String {
         let cursors = h.state.read().await.blob_cursors().cloned().unwrap();
-        let sha256 = medulla_types_contract::contract::Digest256::from_bytes(Sha256::digest(body).into());
+        let sha256 =
+            medulla_types_contract::contract::Digest256::from_bytes(Sha256::digest(body).into());
         let stored = cursors
             .store
             .put_engine_bodies(
@@ -755,7 +770,12 @@ mod preplan {
                 match_threshold_micros: None,
             },
         };
-        decode(medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(h, "recorder", op).await)
+        decode(
+            medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(
+                h, "recorder", op,
+            )
+            .await,
+        )
     }
 
     // spec: MEDULLA-DECISION-ENGINE-R135.7

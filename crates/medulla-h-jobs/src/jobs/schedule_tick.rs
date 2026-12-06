@@ -27,10 +27,10 @@ use medulla_protocol_types::protocol::Request;
 use medulla_types::clock::Clock;
 use serde_json::{json, Value};
 
+use super::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_server::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
-use super::*;
 
 const SERVICE: &str = "scheduler";
 pub(super) const TICK_NODE_TYPE: &str = "ScheduleTick";
@@ -126,7 +126,14 @@ fn spawn_schedule_tick(state: Arc<RwLock<ServerState>>, clock: Arc<dyn Clock>) {
             let poll_s = medulla_server_api_knob_config::knob_config::knobs().jobs_schedule_poll_s;
             tokio::time::sleep(Duration::from_secs(poll_s)).await;
             // A composition that drives the tick on its own clock owns it: this task stands down.
-            if state.read().await.seams.external_schedule_tick.get().is_some() {
+            if state
+                .read()
+                .await
+                .seams
+                .external_schedule_tick
+                .get()
+                .is_some()
+            {
                 continue;
             }
             tick_once(
@@ -203,7 +210,10 @@ async fn tick_pass(
             // MEDULLA-DURABLE-KERNEL-R877.3: the graphs of a bundle import that stopped before
             // it was `ready` are deleted, and its record is set `aborted`.
             if let Err(error) =
-                medulla_h_jobs_executor_quality::bundle_import_recovery::recover_bundle_imports(state, now_ms).await
+                medulla_h_jobs_executor_quality::bundle_import_recovery::recover_bundle_imports(
+                    state, now_ms,
+                )
+                .await
             {
                 eprintln!("BUNDLE_IMPORT_RECOVERY_FAILED: {error}");
             }
@@ -266,8 +276,7 @@ async fn tick_pass(
                 let fields = LeaseRecord::default().to_fields();
                 commit(state, &graph, vec![upsert(LEASE_NODE_ID, fields)]).await?;
             }
-            let Some(fence) =
-                contend(&cell, host, now_ms, ttl_ms).map_err(|e| format!("{e:?}"))?
+            let Some(fence) = contend(&cell, host, now_ms, ttl_ms).map_err(|e| format!("{e:?}"))?
             else {
                 cache.followed.remove(&graph);
                 break;
@@ -364,7 +373,8 @@ fn missing_drain_pages(
         if now.saturating_sub(record.updated_at_ms) < grace_ms {
             continue;
         }
-        let Ok(Some(page)) = medulla_source_types_machine::ingest_job::recovery_page(&record) else {
+        let Ok(Some(page)) = medulla_source_types_machine::ingest_job::recovery_page(&record)
+        else {
             continue;
         };
         if matches!(
@@ -420,7 +430,9 @@ async fn recover_drains(
         let spec = medulla_jobs::TaskSubmit {
             tenant: page.tenant.clone(),
             actor: SERVICE.to_string(),
-            tenant_capability: medulla_h_jobs_executor_quality::task_queue::tenant_capability(&page.tenant),
+            tenant_capability: medulla_h_jobs_executor_quality::task_queue::tenant_capability(
+                &page.tenant,
+            ),
             queue: page.lane().queue_name().to_string(),
             kind: page.kind.task_kind().to_string(),
             payload_ref: payload,
@@ -452,11 +464,14 @@ async fn purge_due_dashboards(
     retention_override: Option<u64>,
 ) -> Result<(), String> {
     use medulla_core::dashboard::{purge_due, purge_operations, state_from_properties};
-    let retention_days =
-        retention_override.unwrap_or_else(medulla_types_contract::dashboard::dashboard_retention_days);
+    let retention_days = retention_override
+        .unwrap_or_else(medulla_types_contract::dashboard::dashboard_retention_days);
     let mut operations = Vec::new();
     for id in core
-        .nodes_by_property("type", medulla_types_contract::dashboard::DASHBOARD_ASSET_LABEL)
+        .nodes_by_property(
+            "type",
+            medulla_types_contract::dashboard::DASHBOARD_ASSET_LABEL,
+        )
         .unwrap_or_default()
     {
         let Some(Value::Object(properties)) = decode_node(core, &id) else {
@@ -852,7 +867,9 @@ async fn enqueue_paper_intake(
     let spec = medulla_jobs::TaskSubmit {
         tenant: record.tenant.clone(),
         actor: record.owner.clone(),
-        tenant_capability: medulla_h_jobs_executor_quality::task_queue::tenant_capability(&record.tenant),
+        tenant_capability: medulla_h_jobs_executor_quality::task_queue::tenant_capability(
+            &record.tenant,
+        ),
         queue: PAPER_INTAKE_QUEUE.to_string(),
         kind: medulla_jobs::schedule::PAPER_INTAKE_TASK_KIND.to_string(),
         payload_ref: payload,
@@ -891,8 +908,8 @@ fn submitted_job_id(response: &Response) -> Option<String> {
 mod dashboard_purge_tick_tests {
     use super::*;
     use medulla_persistence::redb_backend::RedbBackend;
-    use medulla_protocol_types::protocol::{Method};
-use medulla_protocol_types_result_contract::support_04::GraphType;
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_server_auth::auth::{
         dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
     };
@@ -1091,9 +1108,9 @@ mod schedule_lifecycle_tick_tests {
         authoritative_now_ms, with_engine_clock_offset,
     };
     use medulla_persistence::redb_backend::RedbBackend;
-    use medulla_protocol_types::protocol::{Method};
-use medulla_protocol_types_result_contract::support_04::GraphType;
+    use medulla_protocol_types::protocol::Method;
     use medulla_protocol_types_result_contract::result_contract::coordination::ScheduleTickList;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_server_auth::auth::{
         dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,
     };
@@ -1213,7 +1230,14 @@ use medulla_protocol_types_result_contract::support_04::GraphType;
             .rev()
             .find_map(|tick| tick.work_item_id.clone())
             .expect("a fired tick links its work item");
-        let cancelled = job_op(state, clock, JobOp::Cancel { job_id: job_id.clone() }).await;
+        let cancelled = job_op(
+            state,
+            clock,
+            JobOp::Cancel {
+                job_id: job_id.clone(),
+            },
+        )
+        .await;
         assert!(
             cancelled.error.is_none(),
             "cancel {job_id} of {name}: {:?} among {:?}",
@@ -1276,7 +1300,12 @@ use medulla_protocol_types_result_contract::support_04::GraphType;
         let mut policy: medulla_work_types::scheduler_config::SchedulerConfig =
             body(call(&state, &clock, Method::GetSchedulerConfig).await);
         policy.analytics_workers = 0;
-        let stored = call(&state, &clock, Method::SetSchedulerConfig { config: policy }).await;
+        let stored = call(
+            &state,
+            &clock,
+            Method::SetSchedulerConfig { config: policy },
+        )
+        .await;
         assert!(stored.error.is_none(), "{:?}", stored.refusal_text());
         create(&state, &clock, "runs", "association.refresh", None).await;
         create(

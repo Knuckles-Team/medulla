@@ -7,15 +7,15 @@
 //! re-proves every field inside the admitted write.
 
 use super::checkpoint::{
-    GenerationCoordinates, current_checkpoint_from_tables, generation_stage_progress,
+    current_checkpoint_from_tables, generation_stage_progress, GenerationCoordinates,
 };
-use super::{SemanticCodeError, SemanticCodeStore, kernel_error, refused};
+use super::{kernel_error, refused, SemanticCodeError, SemanticCodeStore};
 use medulla_index_types::semantic_index::{
     SemanticExpectedEntity, SemanticGenerationCheckpoint, SemanticGenerationMember, SemanticStage,
     SemanticStageIntent,
 };
 use medulla_storage::{
-    SEMANTIC_CHECKPOINT_HEADS, SEMANTIC_CHECKPOINTS, SEMANTIC_SOURCE_PROGRESS, SEMANTIC_STAGES,
+    SEMANTIC_CHECKPOINTS, SEMANTIC_CHECKPOINT_HEADS, SEMANTIC_SOURCE_PROGRESS, SEMANTIC_STAGES,
 };
 
 /// What the store holds for the generation of a leased stage intent.

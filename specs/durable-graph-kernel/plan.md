@@ -428,7 +428,7 @@ Preserve a contradictory interleaving as a failure for a separate runtime change
 
 #### Existing evidence candidates, not execution receipts
 
-[redb_backend.rs](../../crates/medulla-persistence-object-store-backend/src/redb_backend.rs) contains
+[redb_backend_tests.rs](../../crates/medulla-persistence-tests/src/redb_backend_tests.rs) contains
 `authoritative_eviction_bounds_memory_and_reads_through`,
 `authoritative_eviction_never_drops_undurable_node` and
 `read_through_snapshot_triggers_no_writer_commit`.

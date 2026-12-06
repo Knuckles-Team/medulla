@@ -24,9 +24,12 @@ use medulla_core::stewardship::{
     authorize_review, certify, governing, open_change_request, reviewers, transition,
     ReviewRefusal, TargetScopes, CERTIFICATION_TTL_DAYS_DEFAULT,
 };
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::result_contract::ingestion::{
+    StewardshipApply, StewardshipAssign, StewardshipCertify, StewardshipMarkCritical,
+    StewardshipOpenChangeRequest, StewardshipReview, StewardshipRevoke, StewardshipSetTrustFlag,
+};
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
-use medulla_protocol_types_result_contract::result_contract::ingestion::{StewardshipApply, StewardshipAssign, StewardshipCertify, StewardshipMarkCritical, StewardshipOpenChangeRequest, StewardshipReview, StewardshipRevoke, StewardshipSetTrustFlag};
 use medulla_server_api::state::ServerState;
 use medulla_types::change_request_machine::ChangeRequestState;
 use medulla_types_contract::contract::ServerErrorCode;
@@ -47,7 +50,7 @@ use super::graph_client::{
 use super::shared::typed_response;
 
 /// Node label of an assignment.
-pub const ASSIGNMENT_LABEL: &str = "cat:StewardshipAssignment";
+pub use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
 /// Node label of a change request.
 pub const CHANGE_REQUEST_LABEL: &str = "cat:ChangeRequest";
 /// Node label of a certification.

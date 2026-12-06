@@ -49,7 +49,9 @@ impl GraphVectors {
     ) -> Result<Arc<dyn medulla_semantic_index::semantic::EmbeddingProvider>, String> {
         match &self.embedder {
             Some(held) => Ok(held.clone()),
-            None => Ok(Arc::new(super::program_embedding::SpacedEmbedder::configured()?)),
+            None => Ok(Arc::new(
+                super::program_embedding::SpacedEmbedder::configured()?,
+            )),
         }
     }
 
