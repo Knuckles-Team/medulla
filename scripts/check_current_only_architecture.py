@@ -132,11 +132,25 @@ def tree(relative: str) -> str:
 
 
 def protocol_source() -> str:
-    """The complete compiler-declared protocol family (production view)."""
+    """The complete compiler-declared protocol family (production view).
 
-    return read_compiler_family(
-        "crates/medulla-protocol-types/src/protocol.rs", ROOT
-    ).production
+    The result-contract wire bodies (observer / security clusters) are a
+    split sibling crate -- medulla-protocol-types-result-contract -- so the
+    family is the union of both compiler trees. The inventory proof sees the
+    whole protocol surface, and every item it pins is declared exactly once
+    across the union.
+    """
+
+    return "\n".join(
+        (
+            read_compiler_family(
+                "crates/medulla-protocol-types/src/protocol.rs", ROOT
+            ).production,
+            read_compiler_family(
+                "crates/medulla-protocol-types-result-contract/src/lib.rs", ROOT
+            ).production,
+        )
+    )
 
 
 def rdf_update_source() -> str:
