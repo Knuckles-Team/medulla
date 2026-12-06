@@ -125,7 +125,9 @@ def test_graph_ops_gateway_families_contribute_real_method_arms() -> None:
     for filename, required in markers.items():
         source = module._rust_code_mask(
             module.read(
-                os.path.normpath(f"crates/medulla-h-graph/src/graph_ops/{filename}")
+                os.path.normpath(
+                    f"crates/medulla-h-graph-gateway/src/graph_ops/{filename}"
+                )
             )
         )
         assert all(marker in source for marker in required)

@@ -1165,14 +1165,17 @@ def check_served_carrier_mutations(sources: Mapping[str, str]) -> None:
 
 
 _GRAPH_GATEWAY_DIR = "crates/medulla-h-graph-gateway/src/graph_ops"
+_GRAPH_GATEWAY_GRAPH_OPS_DIR = "crates/medulla-h-graph-gateway-graph-ops/src/graph_ops"
 _MINING_GATEWAY_DIR = "crates/medulla-h-mining/src/mining"
-#: The reviewed gateway family: the graph-ops gateway files in `medulla-h-graph`
-#: and the mining gateway files in `medulla-h-mining` (its `gateway.rs` is the
-#: mining router, `gateway_derived.rs` the derived-mining router).
+#: The reviewed gateway family: the graph-ops gateway files in
+#: `medulla-h-graph-gateway`, the moved gateway handlers in
+#: `medulla-h-graph-gateway-graph-ops`, and the mining gateway files in
+#: `medulla-h-mining` (its `gateway.rs` is the mining router,
+#: `gateway_derived.rs` the derived-mining router).
 _GRAPH_GATEWAY_FILES = (
     f"{_GRAPH_GATEWAY_DIR}/gateway.rs",
     f"{_GRAPH_GATEWAY_DIR}/gateway_broker.rs",
-    f"{_GRAPH_GATEWAY_DIR}/gateway_graph.rs",
+    f"{_GRAPH_GATEWAY_GRAPH_OPS_DIR}/gateway_graph.rs",
     f"{_GRAPH_GATEWAY_DIR}/gateway_graph_routes.rs",
     f"{_MINING_GATEWAY_DIR}/gateway.rs",
     f"{_MINING_GATEWAY_DIR}/gateway_derived.rs",
@@ -1181,7 +1184,7 @@ _GRAPH_GATEWAY_FILES = (
 _GRAPH_GATEWAY_ROUTER_FILES = (
     # gateway.rs routes SourceSync itself, before the carrier-less route table.
     f"{_GRAPH_GATEWAY_DIR}/gateway.rs",
-    f"{_GRAPH_GATEWAY_DIR}/gateway_graph.rs",
+    f"{_GRAPH_GATEWAY_GRAPH_OPS_DIR}/gateway_graph.rs",
     f"{_GRAPH_GATEWAY_DIR}/gateway_graph_routes.rs",
     f"{_GRAPH_GATEWAY_DIR}/gateway_broker.rs",
     f"{_GRAPH_GATEWAY_DIR}/gateway_mining_ml.rs",
@@ -1195,6 +1198,7 @@ def _graph_gateway_sources(declared_paths: set[Path]) -> tuple[str, str]:
     expected = {(ROOT / relative).resolve() for relative in _GRAPH_GATEWAY_FILES}
     gateway_dirs = {
         (ROOT / _GRAPH_GATEWAY_DIR).resolve(),
+        (ROOT / _GRAPH_GATEWAY_GRAPH_OPS_DIR).resolve(),
         (ROOT / _MINING_GATEWAY_DIR).resolve(),
     }
     discovered = {
@@ -1249,13 +1253,23 @@ def mutation_inventory_sources() -> dict[str, str]:
     mutation_batch = read_compiler_family(
         "crates/medulla-server-mutation/src/mutation_batch.rs"
     )
-    batch_compile = read_compiler_family(
-        "crates/medulla-server-api/src/batch_compile.rs"
+    # The batch compiler's canonical lowering moved to
+    # medulla-server-api-knob-config with the api split; medulla-server-api
+    # keeps a re-export facade over it. The proof spans both compiler
+    # families so the classified-inventory markers are read where the
+    # compiler declares them.
+    batch_compile = _FamilyUnion(
+        "crates/medulla-server-api/src/batch_compile.rs",
+        "crates/medulla-server-api-knob-config/src/batch_compile.rs",
     )
     graph_ops = read_compiler_family("crates/medulla-h-graph-gateway/src/graph_ops.rs")
     graph_gateway, graph_gateway_routes = _graph_gateway_sources(
         read_module_paths(
             "crates/medulla-h-graph-gateway/src/graph_ops.rs", include_tests=False
+        )
+        | read_module_paths(
+            "crates/medulla-h-graph-gateway-graph-ops/src/graph_ops.rs",
+            include_tests=False,
         )
         | read_module_paths(
             "crates/medulla-h-mining/src/mining.rs", include_tests=False
@@ -1309,8 +1323,10 @@ def mutation_inventory_sources() -> dict[str, str]:
                 ),
             )
         ),
-        # The batch compiler lives in `medulla-server-api`; the committing
-        # runtime stays in `medulla-server-mutation`. The proof spans both.
+        # The batch compiler's canonical lowering lives in
+        # `medulla-server-api-knob-config` (the `medulla-server-api` side is a
+        # re-export facade); the committing runtime stays in
+        # `medulla-server-mutation`. The proof spans all three families.
         "mutation_batch": "\n".join(
             (mutation_batch.production, batch_compile.production)
         ),
@@ -1591,6 +1607,11 @@ _STORAGE_KERNEL_MODULE_ROOTS: tuple[str, ...] = (
     "crates/medulla-storage-recovery/src/tables.rs",
     "crates/medulla-storage/src/owner/mod.rs",
     "crates/medulla-storage/src/physical/mod.rs",
+    # The physical identity/integrity/read-only/write-authority seams moved to
+    # medulla-storage-recovery with the storage split; the store-contract
+    # markers (schema version, root digest domain, StoreIncarnation) are
+    # declared in that tree now.
+    "crates/medulla-storage-recovery/src/physical/mod.rs",
     "crates/medulla-storage/src/recovery/mod.rs",
 )
 _TRANSACTION_KERNEL_MODULE_ROOTS: tuple[str, ...] = (
@@ -1615,7 +1636,9 @@ def _write_path_source() -> str:
     non-mutation records and are outside the "one unbounded serialization site"
     invariant; counting them made the check measure a different universe."""
 
-    roots = ("crates/medulla-storage-recovery/src/codec.rs",) + _TRANSACTION_KERNEL_MODULE_ROOTS
+    roots = (
+        "crates/medulla-storage-recovery/src/codec.rs",
+    ) + _TRANSACTION_KERNEL_MODULE_ROOTS
     return "\n".join(read_module_tree(root, include_tests=False) for root in roots)
 
 
