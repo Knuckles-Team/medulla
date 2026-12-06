@@ -458,7 +458,9 @@ impl WorkItemView {
         row: &Map<String, Value>,
         tenant: &str,
     ) -> Result<Option<Self>, String> {
-        if text(row, "node_type") != "WorkItem" || text(row, "tenant") != tenant {
+        if text(row, "node_type") != "WorkItem"
+            || text(row, medulla_types::tenant_identity::NODE_TENANT_PROPERTY) != tenant
+        {
             return Ok(None);
         }
         let stored = text(row, "status");

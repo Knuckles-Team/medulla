@@ -39,7 +39,9 @@ pub fn read_trace_critique(
         };
         let row: serde_json::Map<String, serde_json::Value> =
             decode_durable(&crypto.unseal(bytes.value())?)?;
-        let ours = row.get("tenant").and_then(serde_json::Value::as_str)
+        let ours = row
+            .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+            .and_then(serde_json::Value::as_str)
             == Some(query.tenant.as_str())
             && row.get("node_type").and_then(serde_json::Value::as_str)
                 == Some(RECURSIVE_TRACE_CLASS);

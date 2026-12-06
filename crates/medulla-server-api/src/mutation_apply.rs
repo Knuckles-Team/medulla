@@ -85,6 +85,9 @@ pub fn is_durable_mutation(m: &Method) -> bool {
 /// MEDULLA-DURABLE-KERNEL-R078: stamp transaction time on a served edge mutation
 /// before it is logged, and check the valid interval.
 ///
+/// A node write (`AddNode`, `CreateNodeIfAbsent`) gets `tx_from` set to the engine clock, so
+/// the transaction time a node was recorded at is the engine's, never the caller's.
+///
 /// `tx_now` is the engine clock, never the caller's: it overwrites the `tx_now`
 /// field of `InvalidateEdge` / `SupersedeEdge` and becomes `tx_from` of every added
 /// edge blob (`AddEdge`, and the successor of `SupersedeEdge`). A caller's
@@ -106,6 +109,26 @@ pub fn stamp_transaction_time(m: &Method, tx_now: u64) -> Result<Option<Method>,
                 Method::AddEdge {
                     source_id: source_id.clone(),
                     target_id: target_id.clone(),
+                    properties_msgpack,
+                }
+            }),
+        ),
+        Method::AddNode {
+            node_id,
+            properties_msgpack,
+        } => Ok(
+            stamp_node_blob(properties_msgpack, tx_now).map(|properties_msgpack| Method::AddNode {
+                node_id: node_id.clone(),
+                properties_msgpack,
+            }),
+        ),
+        Method::CreateNodeIfAbsent {
+            node_id,
+            properties_msgpack,
+        } => Ok(
+            stamp_node_blob(properties_msgpack, tx_now).map(|properties_msgpack| {
+                Method::CreateNodeIfAbsent {
+                    node_id: node_id.clone(),
                     properties_msgpack,
                 }
             }),
@@ -148,6 +171,14 @@ pub fn stamp_transaction_time(m: &Method, tx_now: u64) -> Result<Option<Method>,
         }
         _ => Ok(None),
     }
+}
+
+/// The node blob with `tx_from` set to the engine clock: the transaction time the node was
+/// recorded at, which a caller never chooses. `None` for a blob that is not a property map.
+fn stamp_node_blob(blob: &[u8], tx_now: u64) -> Option<Vec<u8>> {
+    let mut object = medulla_types::msgpack::decode_property_object(blob).ok()?;
+    object.insert("tx_from".into(), serde_json::json!(tx_now));
+    rmp_serde::to_vec_named(&object).ok()
 }
 
 fn stamp_edge_blob(

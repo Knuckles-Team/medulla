@@ -354,6 +354,7 @@ async fn apply_authorized_slices(
                     medulla_server_mutation::mutation_batch::CommitOrigin {
                         request_id: req_id,
                         principal: Some(principal),
+                        tenant: None,
                     },
                     &slice.graph_name,
                     &child_id,

@@ -34,7 +34,7 @@ pub fn commit_work_item_result_precheck(
         medulla_protocol_types::result_contract::coordination::WorkItemCommitOutcome,
     >,
 > {
-    if property_string(props, "tenant") != tenant {
+    if property_string(props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY) != tenant {
         return Some(unchanged_transition(
             medulla_protocol_types::result_contract::coordination::WorkItemCommitOutcome::Missing,
             None,
@@ -758,7 +758,7 @@ fn apply_receipt_rows(
         for edge in &projection.edges {
             let props = rmp_serde::to_vec_named(&serde_json::json!({
                 "relationship": edge.edge_type,
-                "tenant": input.tenant,
+                medulla_types::tenant_identity::NODE_TENANT_PROPERTY: input.tenant,
             }))
             .map_err(|error| error.to_string())?;
             let sealed = crypto.seal(&props);
@@ -779,7 +779,10 @@ fn stamp_class(properties_msgpack: &[u8], tenant: &str, class: &str) -> Result<V
     let mut properties: std::collections::BTreeMap<String, serde_json::Value> =
         rmp_serde::from_slice(properties_msgpack).map_err(|error| error.to_string())?;
     properties.insert("node_type".into(), class.into());
-    properties.insert("tenant".into(), tenant.into());
+    properties.insert(
+        medulla_types::tenant_identity::NODE_TENANT_PROPERTY.into(),
+        tenant.into(),
+    );
     rmp_serde::to_vec_named(&properties).map_err(|error| error.to_string())
 }
 
@@ -843,7 +846,7 @@ fn write_child_of_edge(
     };
     let props = rmp_serde::to_vec_named(&serde_json::json!({
         "relationship": "child_of",
-        "tenant": input.tenant,
+        medulla_types::tenant_identity::NODE_TENANT_PROPERTY: input.tenant,
     }))
     .map_err(|error| error.to_string())?;
     let sealed = crypto.seal(&props);

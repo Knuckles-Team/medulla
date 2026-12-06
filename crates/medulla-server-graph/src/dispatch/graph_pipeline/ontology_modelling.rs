@@ -177,7 +177,10 @@ pub async fn check(ctx: GraphOpRouting<'_>, request: CompetencyCheckRequest) -> 
         &medulla_ingestion_types::ontology_sample::sample_node_id(&request.sample_id),
     )
     .is_some_and(|sample| {
-        sample.get("tenant").and_then(serde_json::Value::as_str) == Some(ctx.tenant_scope)
+        sample
+            .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+            .and_then(serde_json::Value::as_str)
+            == Some(ctx.tenant_scope)
     });
     if !sample_known {
         return refuse(

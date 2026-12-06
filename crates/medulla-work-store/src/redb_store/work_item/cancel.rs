@@ -185,7 +185,7 @@ pub fn apply_cancel_work_item_row(
         .map(Some);
     };
     let pre_props = props.clone();
-    if property_string(&props, "tenant") != tenant {
+    if property_string(&props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY) != tenant {
         return cancel_transition_result(unchanged_transition(
             medulla_protocol_types::result_contract::coordination::WorkItemCancelOutcome::Missing,
             None,
@@ -264,7 +264,7 @@ fn defer_lease_is_valid(
     fencing_token: u64,
     now_s: f64,
 ) -> bool {
-    property_string(props, "tenant") == tenant
+    property_string(props, medulla_types::tenant_identity::NODE_TENANT_PROPERTY) == tenant
         && property_string(props, "lease_owner") == worker_id
         && super::machine::holds_lease_row(props)
         && property_u64(props, "lease_epoch") == lease_epoch

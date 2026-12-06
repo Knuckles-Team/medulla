@@ -119,6 +119,17 @@ pub async fn try_handle_gateway(
     #[cfg(feature = "security")]
     let method = super::gateway_graph::stamp_owner_id_if_applicable(method, caller, isolation);
 
+    // MEDULLA-IDENTITY-R727.1: a node a verified writer creates carries the writer's tenant and
+    // owner before it is applied, so the live graph and the durable batch agree on the stamp.
+    let method = medulla_server_api::mutation_batch::node_stamp::stamp_one(
+        method,
+        &medulla_server_api::mutation_batch::node_stamp::NodeWriter {
+            principal: caller,
+            tenant: tenant_scope,
+            owner: gateway_owner_stamp(caller, isolation),
+        },
+    );
+
     // MEDULLA-SRC-AUTH-R011.3: the trust mark is stamped (AddNode) or change-checked
     // (CompareAndSetNodeFields) at the same pre-commit point, so the persisted blob and the
     // applied one carry the same mark.
@@ -354,4 +365,19 @@ fn admit_metadata_write(
     // The first method is the node write itself; the interaction edges an
     // `InteractionNetwork` adds are compiled from it again at commit.
     Ok(admitted.swap_remove(0))
+}
+
+/// Whether a gateway write names its writer as owner: not a `System` writer (BUG-193).
+fn gateway_owner_stamp(
+    caller: Option<&str>,
+    isolation: &medulla_isolation::isolation::IsolationLayer,
+) -> medulla_server_api::mutation_batch::node_stamp::OwnerStamp {
+    use medulla_server_api::mutation_batch::node_stamp::OwnerStamp;
+    #[cfg(feature = "security")]
+    if caller.is_some_and(|agent| isolation.is_system(agent)) {
+        return OwnerStamp::Never;
+    }
+    #[cfg(not(feature = "security"))]
+    let _ = (caller, isolation);
+    OwnerStamp::Always
 }

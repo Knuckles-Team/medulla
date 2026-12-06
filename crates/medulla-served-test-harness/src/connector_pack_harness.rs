@@ -448,6 +448,32 @@ impl Served {
         }
     }
 
+    /// Register `agent_id` as a regular (non-System) identity holding the ingest graph's read
+    /// and write grants, so a write it makes passes the graph check and is judged by the
+    /// engine's own row rules rather than by a missing registration.
+    pub async fn register_writer(&self, agent_id: &str) {
+        use medulla_identity_core_types::acl::{
+            AgentIdentity, AgentRole, Grant, GrantEffect, RbacAction, ResourceSelector, Role,
+        };
+        let role = format!("graph-writer-{agent_id}");
+        let mut state = self.state.write().await;
+        state.isolation.add_role(Role::new(&role));
+        for action in [RbacAction::Read, RbacAction::Write] {
+            state.isolation.add_grant(Grant {
+                role: role.clone(),
+                resource: ResourceSelector::Graph(self.graph.clone()),
+                action,
+                effect: GrantEffect::Allow,
+            });
+        }
+        state.isolation.register_agent(AgentIdentity {
+            agent_id: agent_id.to_string(),
+            role: AgentRole::Agent,
+            teams: Vec::new(),
+            roles: vec![role],
+        });
+    }
+
     /// Register `agent_id` as a regular (non-System) identity holding only the ingest graph's
     /// read grant, so the row rules decide what its reads return.
     pub async fn register_reader(&self, agent_id: &str) {

@@ -96,7 +96,7 @@ impl Served {
             OTHER_READER
         };
         let mut properties = serde_json::json!({
-            "owner_tenant": tenant, "_tenant": tenant,
+            "owner_tenant": tenant, "tenant": tenant,
             "_owner_id": owner, "_shared_scope": "private",
         });
         let object = properties.as_object_mut().unwrap();

@@ -66,7 +66,13 @@ fn run_trace(core: &GraphCore, tenant: &str, id: &str) -> Option<Map<String, Val
     if !classes.contains(&"RunTrace") {
         return None;
     }
-    let owners = [text(&properties, "tenant"), text(&properties, "tenant_id")];
+    let owners = [
+        text(
+            &properties,
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY,
+        ),
+        text(&properties, "tenant_id"),
+    ];
     if owners
         .iter()
         .any(|owner| !owner.is_empty() && *owner != tenant)

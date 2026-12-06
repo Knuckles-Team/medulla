@@ -7,3 +7,4 @@
 - Alternative refused: one served method per question. It breaks the rule that the graph answers questions and it multiplies wire methods.
 - Alternative refused: rules inside the ontology as inference rules. The recurrence, matching and reorder kinds need ordered arithmetic that the entailment engine does not provide.
 - Determinism: the caller supplies the as-of time; no rule reads a clock or a random source.
+- Digest changed-in-a-window (R003.2) selects by the node `type` property, not a `label` column: the SQL `nodes` table's columns are the property keys nodes carry, and no node carries `label`. The window reads the node `tx_from`, which the engine stamps at the transaction-time chokepoint of R078 on every served node write.

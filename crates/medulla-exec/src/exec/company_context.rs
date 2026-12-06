@@ -261,6 +261,7 @@ mod tests {
             clearance_labels: labels.iter().map(|l| l.to_string()).collect(),
             verified: true,
             leaves: Vec::new(),
+            tenant_reach: Vec::new(),
         }
     }
 

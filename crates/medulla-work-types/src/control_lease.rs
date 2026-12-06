@@ -464,7 +464,10 @@ impl IssueControlLeaseRequest {
     pub fn row(&self) -> Map<String, Value> {
         let mut row = Map::new();
         row.insert("node_type".into(), CONTROL_LEASE_NODE_TYPE.into());
-        row.insert("tenant".into(), self.tenant.clone().into());
+        row.insert(
+            medulla_types::tenant_identity::NODE_TENANT_PROPERTY.into(),
+            self.tenant.clone().into(),
+        );
         row.insert("kind".into(), self.kind.clone().into());
         row.insert(
             "status".into(),
@@ -505,7 +508,11 @@ impl TransitionControlLeaseRequest {
 
 /// Whether a stored node row is a control lease of `tenant`.
 pub fn is_tenant_control_lease(row: &Map<String, Value>, tenant: &str) -> bool {
-    is_control_lease_row(row) && row.get("tenant").and_then(Value::as_str) == Some(tenant)
+    is_control_lease_row(row)
+        && row
+            .get(medulla_types::tenant_identity::NODE_TENANT_PROPERTY)
+            .and_then(Value::as_str)
+            == Some(tenant)
 }
 
 /// Whether a stored node row is a control lease of any tenant. Generic node
