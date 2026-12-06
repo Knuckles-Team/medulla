@@ -92,7 +92,8 @@ impl GraphLifecycleRequest {
         verified: &VerifiedRequestContext,
         idempotency_key: String,
     ) -> Result<Self, String> {
-        let carrier = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
+        let carrier =
+            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
         Ok(Self {
             req_id,
             req_agent_id,
@@ -173,7 +174,9 @@ pub async fn create_graph(
     if let Err(reserved) = medulla_core::registry::validate_graph_name(&graph_name) {
         return Response::err(req_id, reserved);
     }
-    match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::CreateGraph>(
+    match ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::cluster::CreateGraph,
+    >(
         medulla_protocol_types_result_contract::result_contract::cluster::GraphCreated {
             created: graph_name.clone(),
         },
@@ -226,7 +229,8 @@ async fn create_declared_graph(
     // Lifecycle shares the same per-graph serialization lane as ordinary
     // MutationBatch/txn writes.  The durable identity must land before the
     // registry publishes this incarnation.
-    let _mutation_guard = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&graph_name).await;
+    let _mutation_guard =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&graph_name).await;
     let (backend, already_exists) = {
         let s = timed_read(state).await;
         (s.persistence.clone(), s.registry.exists(&graph_name))
@@ -347,7 +351,12 @@ async fn create_declared_graph(
     {
         let cap = medulla_persistence_object_store_backend::cold_offload::max_resident_graphs();
         let tracker = s.ensure_cold_tracker();
-        medulla_persistence_object_store_backend::cold_offload::admit_capacity(&mut s, &tracker, &graph_name, cap);
+        medulla_persistence_object_store_backend::cold_offload::admit_capacity(
+            &mut s,
+            &tracker,
+            &graph_name,
+            cap,
+        );
         // `s`: &mut ServerState via RwLockWriteGuard's DerefMut
     }
     // The creator (when identified) becomes the graph owner, which is
@@ -434,7 +443,9 @@ pub async fn delete_graph(
     graph_name: &str,
 ) -> Response {
     let req_id = request.req_id;
-    match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::DeleteGraph>(
+    match ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::cluster::DeleteGraph,
+    >(
         medulla_protocol_types_result_contract::result_contract::cluster::GraphDeleted {
             deleted: graph_name.to_string(),
         },
@@ -474,7 +485,8 @@ async fn delete_declared_graph(
     // Fence gateway/txn writes for this graph across durable purge and RAM
     // teardown.  A retry after a crash at that boundary reconciles from the
     // durable batch record.
-    let _mutation_guard = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
+    let _mutation_guard =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
     let (backend, exists, denied) = {
         let s = timed_read(state).await;
         let record = s.registry.catalog_record(graph_name);
@@ -678,9 +690,9 @@ pub async fn dispatch_get_identity(
             drop(s);
             Response::ok(
                 req_id,
-                ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::security::GetIdentity>(
-                    identity,
-                ),
+                ResultPayload::of::<
+                    medulla_protocol_types_result_contract::result_contract::security::GetIdentity,
+                >(identity),
             )
         }
         Err(error) => Response::err(req_id, error),

@@ -25,14 +25,14 @@ pub use medulla_decision_types_decision_fixtures::{
     decision::statistical::log::OutcomeAggregateRequest,
     decision::statistical::log::StoredEvaluation,
 };
-pub use medulla_types_contract::contract::BoundedVec;
 pub use medulla_types::evidence_class::EvidenceClass;
+pub use medulla_types_contract::contract::BoundedVec;
 
 pub use medulla_h_decide::decide::stat_test_support::*;
 pub use medulla_persistence_records::agent_component::test_component_draft;
 pub use medulla_persistence_records::agent_fixtures::mutation_context;
-pub use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 pub use medulla_server_api::state::ServerState;
+pub use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 pub fn verified() -> VerifiedRequestContext {
     VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT)
 }
@@ -978,18 +978,8 @@ pub async fn graph_log_record(h: &Harness) -> StatisticalDecisionRecord {
     batch.records.as_slice()[0].clone()
 }
 
-
-
-
-
-
-
-
-
 /// Gold items that are noisy copies of the live matrix, gold = the option the
 /// query matches best (row 0 after sorting by id).
-
-
 
 /// A caller can mark its inline labels Human and non-synthetic, but the
 /// server has no independent gold-set authority for those bytes. Even with
@@ -1003,10 +993,8 @@ pub async fn graph_log_record(h: &Harness) -> StatisticalDecisionRecord {
 
 // spec: MEDULLA-DECISION-ENGINE-R122
 #[tokio::test]
-
 // spec: MEDULLA-DECISION-ENGINE-R020
 #[tokio::test]
-
 #[tokio::test]
 
 /// The executor's visibility step runs before the candidate source is even
@@ -1032,14 +1020,13 @@ pub async fn graph_log_record(h: &Harness) -> StatisticalDecisionRecord {
 #[cfg(feature = "query")]
 // spec: MEDULLA-DECISION-ENGINE-R058
 #[tokio::test]
-
 #[cfg(feature = "query")]
-
 // MEDULLA-DECISION-ENGINE-R815: the model media capability on the assembly answer.
 #[cfg(feature = "redb")]
 #[cfg(test)]
 mod assemble_size_tests;
-#[allow(missing_docs)] // docs pending: reached across the crate split
+#[allow(missing_docs)]
+// docs pending: reached across the crate split
 // MEDULLA-ORCH-VOCAB-R007: the orchestration vocabulary consumed by assembly.
 #[cfg(feature = "redb")]
 #[cfg(test)]
@@ -1047,13 +1034,14 @@ mod assemble_vocabulary_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op;
 
-#[cfg(test)]
-mod classes_tests;
-#[allow(missing_docs)] // docs pending: reached across the crate split
+#[allow(missing_docs)]
+// docs pending: reached across the crate split
 
 // MEDULLA-DECISION-ENGINE-R044.2.2: the served A2A routing family.
 #[cfg(test)]
 mod a2a_route_tests;
+#[cfg(test)]
+mod classes_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 
 // MEDULLA-DECISION-ENGINE-R135.3: the served run-record commit and program lookup.
@@ -1072,7 +1060,8 @@ mod answer_ranking_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
+#[allow(missing_docs)]
+// docs pending: reached across the crate split
 
 // MEDULLA-DECISION-ENGINE-R822: the rerank calibration head.
 #[cfg(feature = "query")]
@@ -1082,7 +1071,8 @@ mod calibration_tests;
 // EH-523: the served per-component slate split.
 #[cfg(test)]
 mod attribution_tests;
-#[allow(missing_docs)] // docs pending: reached across the crate split
+#[allow(missing_docs)]
+// docs pending: reached across the crate split
 
 // MEDULLA-DECISION-ENGINE-R819, MEDULLA-DECISION-ENGINE-R820 and
 // MEDULLA-DECISION-ENGINE-R826: the serving, process and ingest families.
@@ -1090,19 +1080,17 @@ mod attribution_tests;
 #[cfg(test)]
 mod capacity_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-
-// MEDULLA-DECISION-ENGINE-R129.1: rule promotion attach point.
-pub mod rule_promotion_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-
+#[cfg(all(feature = "query", feature = "ann"))]
+pub mod generation_cycle_tests;
+#[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod rank_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod registry_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
 
-#[cfg(all(feature = "query", feature = "ann"))]
-pub mod generation_cycle_tests;
+// MEDULLA-DECISION-ENGINE-R129.1: rule promotion attach point.
+pub mod rule_promotion_tests;
 
 // MEDULLA-DECISION-ENGINE-R652: research claims, evidence and sealed artifacts.
 #[cfg(feature = "statechart")]
@@ -1121,5 +1109,4 @@ pub mod path_preference_tests;
 mod autonomy_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
-
 pub mod trajectory_join_tests;

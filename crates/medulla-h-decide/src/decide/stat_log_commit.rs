@@ -30,7 +30,9 @@ pub(super) fn commit(
     ctx: &ExecutionContext,
     reader: &LogReader,
     record: &StatisticalDecisionRecord,
-    evaluator: Option<&medulla_decision_types_decision_fixtures::decision::statistical::log::NamedEvaluator>,
+    evaluator: Option<
+        &medulla_decision_types_decision_fixtures::decision::statistical::log::NamedEvaluator,
+    >,
     approval: Option<&medulla_decision_policy_types::decision::approval::RecommendationApproval>,
     replay_graph: Option<&medulla_graph_core::graph::GraphView>,
     graphs: &GraphSnapshots,

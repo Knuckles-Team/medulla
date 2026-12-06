@@ -31,13 +31,13 @@ mod connector_toolchoice_tests;
 mod connector_writeback_tests;
 mod ingest_shortfall_tests;
 // MEDULLA-DECISION-ENGINE-R151.1: feature-importance model on the fit request.
-mod importance_penalty_tests;
 mod concentration_tests;
 mod defect_triage_tests;
 mod exploration_pool_tests;
-mod merge_arming_tests;
+mod importance_penalty_tests;
 #[cfg(feature = "statechart")]
 mod loops_tests;
+mod merge_arming_tests;
 // MEDULLA-DECISION-ENGINE-R100.101.3: served grounded evaluation.
 mod grounded_eval_tests;
 // MEDULLA-DECISION-ENGINE-R161.3: correction admission, served.

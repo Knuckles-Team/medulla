@@ -340,7 +340,10 @@ fn handle_ecosystem_impact(req_id: u64, core: &GraphCore, query: &EcosystemQuery
                 format!("{ECOSYSTEM_DEPTH_OUT_OF_RANGE}: max_depth {depth} is outside [1, 64]"),
             )
         }
-        None => medulla_server_api_knob_config::knob_config::knobs().ecosystem_max_dependency_depth as u32,
+        None => {
+            medulla_server_api_knob_config::knob_config::knobs().ecosystem_max_dependency_depth
+                as u32
+        }
     };
     let finding = medulla_core_vocabulary::ecosystem::PackageFinding {
         id: query.finding_id.clone(),

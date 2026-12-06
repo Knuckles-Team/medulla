@@ -366,8 +366,10 @@ fn event_request(
     request.candidates = CandidateSource::Declared {
         options: medulla_types_contract::contract::BoundedVec::new(vec![DeclaredOption {
             option_id: SET.to_string(),
-            classification: medulla_types_contract::contract::BoundedVec::new(vec![class.to_string()])
-                .unwrap(),
+            classification: medulla_types_contract::contract::BoundedVec::new(vec![
+                class.to_string()
+            ])
+            .unwrap(),
             numbers: medulla_types_contract::contract::BoundedVec::default(),
             texts: medulla_types_contract::contract::BoundedVec::new(
                 instructions

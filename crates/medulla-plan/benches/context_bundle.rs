@@ -7,10 +7,10 @@
 //! Run: `cargo bench -p medulla-plan --bench context_bundle`.
 
 use criterion::{criterion_group, criterion_main, Criterion};
+use medulla_decision_types::decision::context_package::ContextPackageBudget;
 use medulla_decision_types_decision_fixtures::decision::context_bundle::{
     Citation, ContextBundleRequest, ContextMode,
 };
-use medulla_decision_types::decision::context_package::ContextPackageBudget;
 use medulla_plan::context_bundle::{
     compile, CompileInputs, ContextKnobs, ResolutionSpan, SourceHit, SourceRanking,
 };

@@ -7,10 +7,6 @@
 pub mod compile;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod digest;
-pub use medulla_server_api_knob_config::batch_compile::canonical::{
-    domain_for, is_capacity_method, is_resource_reservation_method,
-    is_resource_reservation_query_method, is_work_item_mutation_method,
-};
 #[cfg(feature = "redb")]
 pub use compile::compile_opaque_digest;
 #[cfg(feature = "redb")]
@@ -39,6 +35,10 @@ pub use digest::work_item_batch_identity;
 pub use digest::{
     batch_actor, branch_batch_id, lifecycle_batch_id, opaque_coordinator_key,
     opaque_idempotency_key_for_context, principal_fingerprint,
+};
+pub use medulla_server_api_knob_config::batch_compile::canonical::{
+    domain_for, is_capacity_method, is_resource_reservation_method,
+    is_resource_reservation_query_method, is_work_item_mutation_method,
 };
 /// The verified coordinates one governed graph-row write is compiled under:
 /// the request, the verified caller, the tenant/graph it targets and the
@@ -93,4 +93,3 @@ impl GraphWriteScope<'_> {
         )
     }
 }
-

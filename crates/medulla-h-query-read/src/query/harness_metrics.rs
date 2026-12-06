@@ -129,7 +129,8 @@ fn handle_run_trace_usage(
     query: &HarnessQuery,
     params: &UqlParams,
 ) -> Response {
-    let page_size_max = medulla_server_api_knob_config::knob_config::knobs().orchestration_limits_page_size_max;
+    let page_size_max =
+        medulla_server_api_knob_config::knob_config::knobs().orchestration_limits_page_size_max;
     let usage = match RunTraceUsageQuery::from_params(
         |name| text_param(params, name),
         |name| number_param(params, name),
@@ -362,7 +363,8 @@ fn handle_capability_gaps(
     query: &HarnessQuery,
     params: &UqlParams,
 ) -> Response {
-    let page_size_max = medulla_server_api_knob_config::knob_config::knobs().orchestration_limits_page_size_max;
+    let page_size_max =
+        medulla_server_api_knob_config::knob_config::knobs().orchestration_limits_page_size_max;
     let request = match CapabilityGapQuery::from_params(
         |name| text_param(params, name),
         |name| number_param(params, name),
@@ -474,7 +476,8 @@ fn handle_harness_session_search(
     query: &HarnessQuery,
     params: &UqlParams,
 ) -> Response {
-    let page_size_max = medulla_server_api_knob_config::knob_config::knobs().orchestration_limits_page_size_max;
+    let page_size_max =
+        medulla_server_api_knob_config::knob_config::knobs().orchestration_limits_page_size_max;
     let request = match SessionSearchQuery::from_params(
         |name| text_param(params, name),
         |name| number_param(params, name),

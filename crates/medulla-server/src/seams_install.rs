@@ -25,9 +25,11 @@ pub fn install_freshness_search_port(state: &ServerState) {
     #[cfg(all(feature = "decide", feature = "federation"))]
     {
         use medulla_server_ops::api::query_txn::ForeignStateExt;
-        medulla_h_decide_commit::decide::stat_freshness::register_search_source_port(std::sync::Arc::new(
-            crate::freshness_search_port::FederationSearchPort::new(state.foreign_sources()),
-        ));
+        medulla_h_decide_commit::decide::stat_freshness::register_search_source_port(
+            std::sync::Arc::new(crate::freshness_search_port::FederationSearchPort::new(
+                state.foreign_sources(),
+            )),
+        );
     }
 }
 

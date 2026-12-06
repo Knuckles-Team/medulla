@@ -15,8 +15,8 @@ use medulla_decision_outcome_types::decision::concentration::{
 };
 use medulla_decision_stats::decision::ladder::LadderResult;
 use medulla_graph_core::graph::GraphView;
-use medulla_types_contract::contract::BoundedVec;
 use medulla_types::edit_machine::EditStatus;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::codes::MIXED_POLICY_REVISION,
     medulla_decision_statistical_types::decision::codes::NO_CONCENTRATION_POLICY,

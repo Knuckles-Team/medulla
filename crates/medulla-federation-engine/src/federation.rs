@@ -563,21 +563,24 @@ fn read_remote_response(stream: &mut std::net::TcpStream) -> Result<Vec<u8>, Str
     stream
         .read_exact(&mut resp_buf)
         .map_err(|_| "federation: remote engine response body failed".to_string())?;
-    let resp: medulla_protocol_types_result_contract::support_04::Response = medulla_types::msgpack::decode_bounded(
-        &resp_buf,
-        medulla_types::msgpack::MsgpackLimits::new(
-            MAX_REMOTE_ENGINE_FRAME_BYTES,
-            MAX_REMOTE_ENGINE_ITEMS,
-            medulla_types::msgpack::DEFAULT_MAX_DEPTH,
-        ),
-    )
-    .map_err(|_| "federation: invalid remote engine response".to_string())?;
+    let resp: medulla_protocol_types_result_contract::support_04::Response =
+        medulla_types::msgpack::decode_bounded(
+            &resp_buf,
+            medulla_types::msgpack::MsgpackLimits::new(
+                MAX_REMOTE_ENGINE_FRAME_BYTES,
+                MAX_REMOTE_ENGINE_ITEMS,
+                medulla_types::msgpack::DEFAULT_MAX_DEPTH,
+            ),
+        )
+        .map_err(|_| "federation: invalid remote engine response".to_string())?;
     if resp.error.is_some() {
         return Err("federation: remote engine returned an error".to_string());
     }
     // `ResultPayload::raw()` is the one MessagePack-bin result representation.
     match resp.result {
-        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => Ok(bytes),
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
+            Ok(bytes)
+        }
         _ => Err("federation: remote engine returned an unexpected result".to_string()),
     }
 }
@@ -2251,10 +2254,7 @@ impl ForeignSourceRegistry {
     ///
     /// Keeping this distinction separate from `spec()` preserves normal optimizer pushdown for
     /// `register_spec` while allowing a verified request-scoped callback to take precedence.
-    pub fn bound_entry(
-        &self,
-        name: &str,
-    ) -> Option<(&ForeignSourceSpec, &SharedForeignSource)> {
+    pub fn bound_entry(&self, name: &str) -> Option<(&ForeignSourceSpec, &SharedForeignSource)> {
         if !self.bound_names.contains(name) {
             return None;
         }

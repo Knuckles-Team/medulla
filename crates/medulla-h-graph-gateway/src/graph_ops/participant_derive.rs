@@ -6,9 +6,9 @@
 //! derivation key. This file holds exactly those, so the queue side never decodes a stored node
 //! itself.
 
-use medulla_h_graph_gateway_graph_ops::graph_ops::assistant_profile::node_blob;
 use super::*;
 use medulla_decision_types_decision_fixtures::participant_memory::{DeriveInput, DeriveTurn};
+use medulla_h_graph_gateway_graph_ops::graph_ops::assistant_profile::node_blob;
 use medulla_isolation::profile_access::read_stored;
 use medulla_work_types::memory_scope::ObservationConfig;
 use medulla_work_types::memory_scope::{scope_node_id, MemoryScope};
@@ -157,8 +157,10 @@ fn still_a_target(core: &GraphCore, tenant: &str, key: &DeriveKey, turns: &[Deri
 
 /// `memory.derive_max_conclusions` as a count.
 fn max_conclusions() -> u32 {
-    u32::try_from(medulla_server_api_knob_config::knob_config::knobs().memory_derive_max_conclusions)
-        .unwrap_or(u32::MAX)
+    u32::try_from(
+        medulla_server_api_knob_config::knob_config::knobs().memory_derive_max_conclusions,
+    )
+    .unwrap_or(u32::MAX)
 }
 
 /// What a derive worker reads for the task whose payload is `payload_ref`

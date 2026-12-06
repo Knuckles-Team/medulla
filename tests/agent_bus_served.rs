@@ -12,7 +12,7 @@ use crate::test_support;
 
 use std::collections::BTreeSet;
 
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_work_types::agent_bus::{BusParticipant, BusRoster, MAX_SESSION_REF_BYTES};
 

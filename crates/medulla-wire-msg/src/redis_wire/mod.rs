@@ -53,8 +53,8 @@ use tokio::sync::mpsc;
 use tokio::sync::RwLock;
 
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_protocol_types::storage_wire::{KvCasOutcome, KvEntry};
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::state::ServerState;
 use medulla_wire_core::broker_wire;
 use medulla_wire_core::broker_wire::BrokerProtocol;

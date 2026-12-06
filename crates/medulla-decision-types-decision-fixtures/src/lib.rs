@@ -8,6 +8,10 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+/// Decision-fixtures decision module: the two admin jobs, knob families,
+/// context bundles, replays and statistical outcome records.
+#[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
+pub mod decision;
 /// Decision fixtures shared by tests (`test-support`).
 #[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
 #[cfg(any(test, feature = "test-support"))]
@@ -19,7 +23,3 @@ pub mod ontology;
 /// Participant memory record types.
 #[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
 pub mod participant_memory;
-/// Decision-fixtures decision module: the two admin jobs, knob families,
-/// context bundles, replays and statistical outcome records.
-#[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
-pub mod decision;

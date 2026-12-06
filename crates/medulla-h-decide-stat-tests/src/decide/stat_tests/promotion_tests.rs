@@ -3,18 +3,11 @@
 //! decision judges it, and a champion pointer moves only on a committed
 //! `promote` record of the same subject and target.
 
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::kernel_request;
-#[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::activate;
-#[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::pointer_state;
 use super::path_preference_tests::context;
 #[cfg(test)]
 use super::path_preference_tests::pins;
 #[cfg(test)]
 use super::path_preference_tests::OTHER;
-#[cfg(test)]
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn;
 use super::*;
 #[cfg(test)]
 use medulla_decision_outcome_types::policy_evolution::EvaluationMetrics;
@@ -50,12 +43,19 @@ use medulla_decision_stats::decision::promotion::paired_rollout_evidence;
 #[cfg(test)]
 use medulla_decision_stats::decision::promotion::rollout_set_digest;
 #[cfg(test)]
+use medulla_decision_types::decision::statistical::CalibrationMethod;
+#[cfg(test)]
+use medulla_decision_types::decision::statistical::CalibrationStatement;
+use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
+#[cfg(test)]
 use medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt;
 #[cfg(test)]
 use medulla_decision_types_decision_fixtures::decision::jobs::FullLabelMetrics;
 #[cfg(test)]
 use medulla_decision_types_decision_fixtures::decision::jobs::LabelExclusions;
-use medulla_decision_types_decision_fixtures::decision::statistical::log::{DecisionLogCommitted, DecisionLogOp};
+use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+    DecisionLogCommitted, DecisionLogOp,
+};
 #[cfg(test)]
 use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::LearningRecorded;
 #[cfg(test)]
@@ -63,12 +63,14 @@ use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::
 #[cfg(test)]
 use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerRef;
 #[cfg(test)]
-use medulla_decision_types::decision::statistical::CalibrationMethod;
-#[cfg(test)]
-use medulla_decision_types::decision::statistical::CalibrationStatement;
-use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
-#[cfg(test)]
 use medulla_graph_core::graph::GraphView;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::kernel_request;
+#[cfg(test)]
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::activate;
+#[cfg(test)]
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::pointer_state;
+#[cfg(test)]
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn;
 #[cfg(test)]
 use medulla_persistence_records::decision_jobs::encode_artifact;
 #[cfg(test)]
@@ -1340,9 +1342,9 @@ async fn pointer_read_returns_champion_and_refuses_unknown_key() {
 // spec: MEDULLA-DECISION-ENGINE-R805.6
 #[tokio::test]
 async fn served_promotion_journey() {
-    use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::decide_contrast;
     use medulla_decision_outcome_types::decision::promotion::ChampionPointer;
     use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerMovement;
+    use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::harness_contrast_tests::decide_contrast;
 
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let pins = pins(&h, TENANT);
@@ -1500,12 +1502,13 @@ async fn served_promotion_journey() {
     // subjects, two each, and the one review rollback.
     #[cfg(feature = "query")]
     {
-        let rows = medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::sql(
-            &h,
-            "decider",
-            "SELECT pointer_key, transition FROM decision_pointers ORDER BY seq",
-        )
-        .await;
+        let rows =
+            medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::sql(
+                &h,
+                "decider",
+                "SELECT pointer_key, transition FROM decision_pointers ORDER BY seq",
+            )
+            .await;
         let count = |transition: &str| {
             rows.iter()
                 .filter(|row| row[1] == serde_json::json!(transition))

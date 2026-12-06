@@ -72,7 +72,7 @@ use parking_lot::{Mutex, RwLock};
 
 use medulla_core::registry::GraphRegistry;
 use medulla_graph_core::graph::{GraphCore, GraphView};
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 
 #[cfg(feature = "redb")]
@@ -244,7 +244,8 @@ impl EmbeddedEngine {
             Ok(None | Some(DeploymentProfile::Embedded)) => Ok(()),
             Ok(Some(DeploymentProfile::Served)) => Err(format!(
                 "{}: an in-process engine serves the embedded profile",
-                medulla_types_contract::contract::ServerErrorCode::DeploymentProfileUnknown.as_str()
+                medulla_types_contract::contract::ServerErrorCode::DeploymentProfileUnknown
+                    .as_str()
             )),
             Err(unknown) => Err(unknown.to_string()),
         }

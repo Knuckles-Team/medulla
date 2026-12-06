@@ -103,7 +103,8 @@ impl ReadyPlan {
             components: self.components,
             members: self.members,
             holders,
-            evidence_ttl_ms: medulla_server_api_knob_config::knob_config::knobs().conformance_evidence_ttl_ms,
+            evidence_ttl_ms: medulla_server_api_knob_config::knob_config::knobs()
+                .conformance_evidence_ttl_ms,
             release: Some(applied.release),
             release_evidence: Some(applied.evidence),
             conformance: self.conformance,
@@ -595,8 +596,10 @@ impl<'a> PlanCollector<'a> {
                 seed,
             },
         )?;
-        let record_bytes =
-            medulla_storage_recovery::codec::encode_bounded(&record, "connector pack import record")?;
+        let record_bytes = medulla_storage_recovery::codec::encode_bounded(
+            &record,
+            "connector pack import record",
+        )?;
         if record_bytes.len() > medulla_catalog_types::connector_pack::MAX_PACK_RECORD_BYTES {
             return rejected(
                 self.request,

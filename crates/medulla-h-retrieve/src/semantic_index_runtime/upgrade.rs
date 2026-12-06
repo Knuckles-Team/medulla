@@ -15,13 +15,9 @@ use medulla_storage::{
     prove_scope_bindings_reanchored_read_only, strict_recovery_evidence,
 };
 use medulla_storage::{
-    layout_digest_hex,
-    prove_semantic_owner_partition_read_only,
-    prove_semantic_owner_union_read_only,
-    strict_recovery_evidence_read_only,
-    OwnerLayout,
-    PhysicalStoreIdentity,
-    StrictRecoveryEvidence,
+    layout_digest_hex, prove_semantic_owner_partition_read_only,
+    prove_semantic_owner_union_read_only, strict_recovery_evidence_read_only, OwnerLayout,
+    PhysicalStoreIdentity, StrictRecoveryEvidence,
 };
 use medulla_storage_recovery::physical::read_only::open_read_only;
 use medulla_types_contract::transition_refused::{

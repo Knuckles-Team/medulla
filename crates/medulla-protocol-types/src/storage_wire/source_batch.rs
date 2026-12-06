@@ -7,7 +7,9 @@ mod values;
 
 // MEDULLA-CONTRACT-R076.3 row 8: the leaf items moved down with the result contract.
 use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
-use medulla_types_contract::{contract::BoundedVec, contract::Digest256, contract::RecordBytes, contract::ResourceId};
+use medulla_types_contract::{
+    contract::BoundedVec, contract::Digest256, contract::RecordBytes, contract::ResourceId,
+};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeSet;
 use std::num::NonZeroU64;
@@ -18,7 +20,8 @@ pub use values::{
 
 pub const MAX_SQL_SOURCE_ROWS: usize = 1_024;
 pub const MAX_SQL_SOURCE_COLUMNS: usize = 256;
-pub const MAX_SQL_SOURCE_BATCH_BYTES: usize = medulla_types_contract::contract::MAX_MUTATION_ENVELOPE_BYTES;
+pub const MAX_SQL_SOURCE_BATCH_BYTES: usize =
+    medulla_types_contract::contract::MAX_MUTATION_ENVELOPE_BYTES;
 
 /// A closed cell vocabulary; bytes and canonical JSON ride as MessagePack bin,
 /// integers/timestamps stay i64, and embeddings stay finite f32 values.

@@ -23,8 +23,8 @@ use medulla_decision_types::decision::statistical::{
     CandidateSource, DecideRequest, QuestionSafety, ScoredOption, StatisticalOutcome,
 };
 use medulla_graph_core::graph::GraphView;
-use medulla_types_contract::contract::{BoundedVec, Digest256};
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::{BoundedVec, Digest256};
 use {
     medulla_decision_statistical_types::decision::feature_match::match_option_id,
     medulla_decision_statistical_types::decision::feature_match::plan_option_id,

@@ -46,13 +46,16 @@ impl OwnerScopedCall<'_> {
     pub fn owner(
         &self,
         method: &str,
-    ) -> Result<CarrierAuthority, Box<medulla_protocol_types_result_contract::support_04::Response>> {
+    ) -> Result<CarrierAuthority, Box<medulla_protocol_types_result_contract::support_04::Response>>
+    {
         self.carrier.cloned().ok_or_else(|| {
             medulla_kernel::metrics::process().access_denied();
-            Box::new(medulla_protocol_types_result_contract::support_04::Response::err(
-                self.req_id,
-                format!("ACCESS_DENIED: {method} requires a verified tenant carrier"),
-            ))
+            Box::new(
+                medulla_protocol_types_result_contract::support_04::Response::err(
+                    self.req_id,
+                    format!("ACCESS_DENIED: {method} requires a verified tenant carrier"),
+                ),
+            )
         })
     }
 }

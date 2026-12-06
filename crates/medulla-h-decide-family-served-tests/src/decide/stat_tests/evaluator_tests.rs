@@ -4,8 +4,8 @@
 //! widens.
 
 use medulla_decision_types_decision_fixtures::decision::statistical::log::NamedEvaluator;
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::consumer_tests::declared_abstention;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::consumer_tests::declared_abstention;
 use serde_json::json;
 use {
     medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::clone_record,

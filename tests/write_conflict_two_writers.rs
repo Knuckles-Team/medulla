@@ -13,7 +13,7 @@ use crate::test_support;
 use std::collections::BTreeMap;
 
 use medulla_mutation_types::write_conflict::MergeStrategy;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use serde_json::{json, Value};
 

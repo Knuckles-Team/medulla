@@ -14,7 +14,8 @@ pub struct DispatchPipelineCtx<'a> {
     pub read_authority: Option<GraphReadAuthority>,
     pub verified_actor: &'a str,
     pub tenant_id: String,
-    pub verified_context: &'a medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+    pub verified_context:
+        &'a medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     pub tenant_scope: String,
     pub gateway_authz_ctx: Option<medulla_server_mutation::mutation::GatewayAuthzCtx>,
     pub core: Arc<medulla_graph_core::graph::GraphCore>,

@@ -12,7 +12,7 @@ use medulla_persistence::redb_backend::commands::Cmd;
 use medulla_persistence::redb_backend::{
     RedbBackend, RedbGroupCommitConfig, RedbGroupCommitTestControl, ReleaseOnDrop,
 };
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use tokio::sync::oneshot;

@@ -225,7 +225,8 @@ mod worker {
         };
         let context =
             service_context(anonymous, &server, format!("memory-snapshot:{graph}:{key}"))?;
-        let authority = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&context)?;
+        let authority =
+            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&context)?;
         // The holder is registered under the document owner's scope, the row the
         // router registered, never under the service actor's own scope.
         let owner_scope = medulla_server_api_knob_config::carrier::memory_snapshot_owner_scope(

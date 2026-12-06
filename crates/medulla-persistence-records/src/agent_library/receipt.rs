@@ -153,8 +153,10 @@ pub(super) fn agent_library_effect_digest(
     payload: &[u8],
     headers: &BTreeMap<String, String>,
 ) -> Result<medulla_types_contract::contract::Digest256, String> {
-    let mut header_digest =
-        medulla_types_contract::contract::Digest256::framed(b"eg/agent-library-effect-headers/v1", &[])?;
+    let mut header_digest = medulla_types_contract::contract::Digest256::framed(
+        b"eg/agent-library-effect-headers/v1",
+        &[],
+    )?;
     for (header, value) in headers {
         header_digest = medulla_types_contract::contract::Digest256::framed(
             b"eg/agent-library-effect-header/v1",

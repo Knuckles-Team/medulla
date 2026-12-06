@@ -9,7 +9,10 @@
 
 use super::*;
 
-use medulla_protocol_types_result_contract::result_contract::ingestion::{ApprovalGateResolve as ApprovalGateResolveResult, DeployRecordGet as DeployRecordGetResult, DeployRecordList as DeployRecordListResult, DeployRecordPut as DeployRecordPutResult};
+use medulla_protocol_types_result_contract::result_contract::ingestion::{
+    ApprovalGateResolve as ApprovalGateResolveResult, DeployRecordGet as DeployRecordGetResult,
+    DeployRecordList as DeployRecordListResult, DeployRecordPut as DeployRecordPutResult,
+};
 use medulla_source_types::approval_gate::{
     resolve_approval_gate, ApprovalGateRequest, ApprovalRule, APPROVAL_RULE_TYPE,
     MAX_APPROVAL_RULES,

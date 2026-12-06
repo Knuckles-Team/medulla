@@ -32,9 +32,9 @@ use medulla_result_types::{
 };
 
 use medulla_graph_core::graph::GraphCore;
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_01::GraphLearnParams;
 use medulla_protocol_types_result_contract::support_01::GraphSource;
-use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 

@@ -13,7 +13,7 @@ use medulla_mutation_types::memory_sync::{
     DocId, MemorySnapshotRead, RequestId, Resolution, SyncAction, SyncOutcome, SyncReceipt,
     SyncRequest, SyncStanding,
 };
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_types_contract::contract::Digest256;
 

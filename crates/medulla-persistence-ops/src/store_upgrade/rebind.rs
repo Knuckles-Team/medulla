@@ -11,9 +11,7 @@
 use std::path::{Path, PathBuf};
 
 use medulla_storage::{
-    rebind_copied_store,
-    recovery_store_data_fingerprint,
-    store_root_is_current,
+    rebind_copied_store, recovery_store_data_fingerprint, store_root_is_current,
     validate_recovery_store_read_only,
 };
 use medulla_storage_recovery::physical::read_only::open_read_only;

@@ -43,11 +43,11 @@ pub async fn ensure_graph_resident(state: &Arc<RwLock<ServerState>>, graph: &str
     {
         let page_size = {
             let current = timed_read(state).await;
-            current
-                .registry
-                .get(graph)
-                .is_none()
-                .then(|| medulla_persistence_object_store_backend::cold_offload::lazy_open_page_size_of(&current))
+            current.registry.get(graph).is_none().then(|| {
+                medulla_persistence_object_store_backend::cold_offload::lazy_open_page_size_of(
+                    &current,
+                )
+            })
         };
         if let Some(page_size) = page_size {
             medulla_persistence_object_store_backend::cold_offload::lazy_open(
@@ -476,8 +476,8 @@ pub const MAX_REGISTER_SERVER_TTL_SECS: u64 = 24 * 60 * 60;
 #[cfg(all(test, feature = "redb"))]
 mod internal_global_graph_residency_tests {
     use super::{ensure_catalog_graph_resident, CATALOG_GRAPH_OPEN_REFUSED};
-    use medulla_protocol_types::protocol::{Method};
-use medulla_protocol_types_result_contract::support_04::GraphType;
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_server_api::state::ServerState;
     use medulla_server_auth::auth::build_current_test_request;
     use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;

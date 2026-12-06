@@ -11,19 +11,19 @@ use std::time::Duration;
 
 use medulla_query_types::wire::{ForeignSourceSpec, HttpFieldMap};
 
+use super::remote::{Identity, RemoteFetch};
+use super::run::Fragment;
+use super::{FederationSession, FetchStrategy, BUDGET_EXCEEDED, REQUIRES_KEYS};
+use medulla_exec::budget::FederationBudget;
+use medulla_exec::exec::{execute, PlanCtx};
+use medulla_exec::rowset::RowSet;
 use medulla_federation_engine::federation_opt::capability::{
     connection_protocol_row, in_matrix, require_in_matrix, ConnectionProtocol,
     ForeignSourceCapability, KeyLookup, LimitPushdown, PushdownKind, RemoteRequest,
     SourceCapabilities, SourceCostModel, SourceRate, CONNECTION_PROTOCOL_MATRIX,
 };
-use super::remote::{Identity, RemoteFetch};
-use super::run::Fragment;
 use medulla_federation_engine::federation_opt::stats::fingerprint;
-use super::{FederationSession, FetchStrategy, BUDGET_EXCEEDED, REQUIRES_KEYS};
 use medulla_federation_engine::federation_ssrf::OutboundAllow;
-use medulla_exec::budget::FederationBudget;
-use medulla_exec::exec::{execute, PlanCtx};
-use medulla_exec::rowset::RowSet;
 use medulla_query_types::wire::Op;
 use medulla_query_types::wire::Plan;
 
@@ -490,7 +490,8 @@ fn failing_key_lookups_fall_back_to_the_naive_fetch() {
         "(E) the naive rows"
     );
     let learned =
-        medulla_federation_engine::federation_opt::stats::lookup(&source.identity.fingerprint).expect("the failure is remembered");
+        medulla_federation_engine::federation_opt::stats::lookup(&source.identity.fingerprint)
+            .expect("the failure is remembered");
     assert_eq!(learned.key_lookup_failures, 1);
     assert_eq!(learned.full_samples, 1);
 }
@@ -631,7 +632,10 @@ fn a_failed_parallel_round_counts_every_request_and_row_it_made() {
 #[test]
 fn a_small_learned_source_is_fetched_whole_next_time() {
     let source = Scripted::new("learned-small-test", catalog(20), 1000);
-    medulla_federation_engine::federation_opt::stats::observe_full_fetch(&source.identity.fingerprint, 20);
+    medulla_federation_engine::federation_opt::stats::observe_full_fetch(
+        &source.identity.fingerprint,
+        20,
+    );
     let session = FederationSession::from_env();
     let read = Fragment::new(&source, &session).join(&local(300)).unwrap();
     assert_eq!(
@@ -683,16 +687,20 @@ mod snapshot_reads {
     use medulla_query_types::wire::ForeignSourceSpec;
     use medulla_query_types::wire::Op;
 
-    use medulla_federation_engine::federation_opt::capability::{RemoteRequest, SourceCapabilities};
     use super::super::remote::{Identity, RemoteFetch};
     use super::super::run::Fragment;
-    use medulla_federation_engine::federation_opt::snapshot::{Consistency, SnapshotBound, SnapshotConn};
-    use medulla_federation_engine::federation_opt::stats::fingerprint;
     use super::super::{
         render_trace, FederationSession, FetchStrategy, FragmentTrace, REPLICA_LAG_EXCEEDED,
         SNAPSHOT_UNAVAILABLE, SOURCE_WRITE_FORBIDDEN,
     };
     use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
+    use medulla_federation_engine::federation_opt::capability::{
+        RemoteRequest, SourceCapabilities,
+    };
+    use medulla_federation_engine::federation_opt::snapshot::{
+        Consistency, SnapshotBound, SnapshotConn,
+    };
+    use medulla_federation_engine::federation_opt::stats::fingerprint;
     use {
         medulla_catalog_source_types::metadata_acceleration::SnapshotIsolation,
         medulla_catalog_source_types::metadata_acceleration::SnapshotSemantics,
@@ -1439,8 +1447,13 @@ mod search_fusion {
             k: 0.0,
         }]);
         session.prepare(&scan_plan.ops);
-        let rows = execute_federated(&fx, &session, scan_plan, medulla_federation_engine::federation_ssrf::deny_all())
-            .unwrap();
+        let rows = execute_federated(
+            &fx,
+            &session,
+            scan_plan,
+            medulla_federation_engine::federation_ssrf::deny_all(),
+        )
+        .unwrap();
         assert_eq!(rows.ids(), ["r-a", "r-b", "d4"], "score desc, ties by id");
     }
 }
@@ -1452,11 +1465,11 @@ pub(super) static PORT_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(()
 
 mod web_metasearch {
     use super::*;
-    use medulla_federation_engine::federation::ForeignSourceRegistry;
     use crate::federation_opt::web::{resolve_web, resolve_web_with, web_scan_at, WebQuery};
     use crate::federation_opt::{web_candidates, FragmentCacheScope, SourceWatermark};
     use medulla_catalog_source_types::web_source::WebSearchCapability;
     use medulla_exec::rowset::{TextChannels, ValueChannels};
+    use medulla_federation_engine::federation::ForeignSourceRegistry;
     use std::collections::{BTreeMap, HashMap};
     use std::sync::atomic::AtomicBool;
 
@@ -1715,7 +1728,12 @@ mod web_metasearch {
         // Another owner never shares an entry.
         run("b", &session("owner-b-served", 60_000));
         assert_eq!(port.count(), 2, "the owner salt keeps tenants apart");
-        assert!(resolve_web(&spec(), None, medulla_federation_engine::federation_ssrf::deny_all()).is_some());
+        assert!(resolve_web(
+            &spec(),
+            None,
+            medulla_federation_engine::federation_ssrf::deny_all()
+        )
+        .is_some());
     }
 
     // spec: MEDULLA-UNIFIED-DATA-PLANE-R038.7.4
@@ -1846,8 +1864,8 @@ mod web_metasearch {
 // spec: MEDULLA-UNIFIED-DATA-PLANE-R038.2.2.3
 #[test]
 fn registered_policy_reaches_the_resolved_remote() {
-    use medulla_federation_engine::federation::ForeignSourceRegistry;
     use medulla_catalog_source_types::metadata_acceleration::AccelerationPolicy;
+    use medulla_federation_engine::federation::ForeignSourceRegistry;
 
     let spec = ForeignSourceSpec::Api {
         operation: "list_objects".into(),
@@ -1883,9 +1901,9 @@ mod symmetric_scan_oracle {
     //! (`Scan` vs `ForeignScan{join:false}`) under the SAME downstream
     //! `Filter -> Rank -> Limit`. The two results MUST be byte-identical — the seam does
     //! not distinguish a locally-scanned source from a foreign one.
-    use medulla_federation_engine::federation::ForeignSourceRegistry;
     use medulla_exec::exec::{execute, PlanCtx};
     use medulla_exec::rowset::Row;
+    use medulla_federation_engine::federation::ForeignSourceRegistry;
     use medulla_query_types::wire::Op;
     use medulla_query_types::wire::Plan;
     use medulla_query_types::wire::{ForeignSourceSpec, Pred};

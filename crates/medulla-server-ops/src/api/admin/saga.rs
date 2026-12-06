@@ -372,7 +372,8 @@ const PUBLIC_ADMIN_EVENT_PREFIX: &str = "cluster_admin_operation/";
 fn validate_sparql_recovery_outcome(
     result: &medulla_protocol_types_result_contract::support_04::ResultPayload,
 ) -> Result<(), String> {
-    let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) = result else {
+    let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) = result
+    else {
         return Err("SPARQL recovery replay requires a JSON body".to_string());
     };
     let Some(body) = value.as_object() else {
@@ -553,7 +554,8 @@ pub fn begin_authenticated_admin_saga(
 fn validate_admin_json<T: serde::de::DeserializeOwned>(
     result: &medulla_protocol_types_result_contract::support_04::ResultPayload,
 ) -> Result<(), String> {
-    let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) = result else {
+    let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value) = result
+    else {
         return Err("admin saga replay requires a JSON body".to_string());
     };
     serde_json::from_value::<T>(value.clone())
@@ -885,7 +887,9 @@ pub fn decode_admin_result(
             match (result_contract, legacy) {
                 (
                     AdminSagaResultContract::ChannelDeparture,
-                    medulla_protocol_types_result_contract::support_04::ResultPayload::String(value),
+                    medulla_protocol_types_result_contract::support_04::ResultPayload::String(
+                        value,
+                    ),
                 ) => medulla_protocol_types_result_contract::support_04::ResultPayload::Json(
                     serde_json::Value::String(value),
                 ),

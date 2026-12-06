@@ -80,8 +80,8 @@ pub mod worker {
     use medulla_transaction::{OutboxClaimBudget, OutboxClaimOutcome, OutboxRejectReason};
 
     use medulla_persistence_records::agent_library::AgentLibraryStore;
-    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_server_api::state::ServerState;
+    use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_transaction::OutboxWrite;
 
     pub(crate) mod native;

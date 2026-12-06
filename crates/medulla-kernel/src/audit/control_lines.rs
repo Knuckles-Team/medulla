@@ -614,26 +614,37 @@ fn write_back_operation(op: &medulla_mutation_types::write_back::WriteBackOp) ->
 #[cfg(feature = "modality-serving")]
 fn modality_operation_name(
     op: &medulla_types_contract::modality::ServedModalityOp,
-) -> Option<(&'static str, medulla_types_contract::modality::ServedModalityKind)> {
+) -> Option<(
+    &'static str,
+    medulla_types_contract::modality::ServedModalityKind,
+)> {
     match op {
-        medulla_types_contract::modality::ServedModalityOp::Ingest { modality, .. } => Some(("INGEST", *modality)),
+        medulla_types_contract::modality::ServedModalityOp::Ingest { modality, .. } => {
+            Some(("INGEST", *modality))
+        }
         medulla_types_contract::modality::ServedModalityOp::IngestStream { modality, .. } => {
             Some(("INGEST_STREAM", *modality))
         }
-        medulla_types_contract::modality::ServedModalityOp::Delete { modality, .. } => Some(("DELETE", *modality)),
+        medulla_types_contract::modality::ServedModalityOp::Delete { modality, .. } => {
+            Some(("DELETE", *modality))
+        }
         medulla_types_contract::modality::ServedModalityOp::MoveToCold { modality, .. } => {
             Some(("MOVE_TO_COLD", *modality))
         }
-        medulla_types_contract::modality::ServedModalityOp::Restore { modality, .. } => Some(("RESTORE", *modality)),
-        medulla_types_contract::modality::ServedModalityOp::CollectTombstones { modality, .. } => {
-            Some(("COLLECT_TOMBSTONES", *modality))
+        medulla_types_contract::modality::ServedModalityOp::Restore { modality, .. } => {
+            Some(("RESTORE", *modality))
         }
+        medulla_types_contract::modality::ServedModalityOp::CollectTombstones {
+            modality, ..
+        } => Some(("COLLECT_TOMBSTONES", *modality)),
         _ => None,
     }
 }
 
 #[cfg(feature = "modality-serving")]
-fn modality_kind_name(modality: medulla_types_contract::modality::ServedModalityKind) -> &'static str {
+fn modality_kind_name(
+    modality: medulla_types_contract::modality::ServedModalityKind,
+) -> &'static str {
     match modality {
         medulla_types_contract::modality::ServedModalityKind::Document => "DOCUMENT",
         medulla_types_contract::modality::ServedModalityKind::Image => "IMAGE",

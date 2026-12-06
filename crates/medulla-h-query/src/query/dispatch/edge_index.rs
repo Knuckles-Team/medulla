@@ -130,7 +130,9 @@ fn edge_spec(tenant: &str, definition: wire::EdgeIndexDefinition) -> EdgeIndexSp
 
 fn status_view(core: &GraphCore) -> Result<EdgeIndexStatusView, String> {
     Ok(EdgeIndexStatusView {
-        indexes: medulla_types_contract::contract::BoundedVec::new(core.indexes().managed_statuses())?,
+        indexes: medulla_types_contract::contract::BoundedVec::new(
+            core.indexes().managed_statuses(),
+        )?,
     })
 }
 

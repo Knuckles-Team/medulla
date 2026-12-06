@@ -11,7 +11,9 @@ use medulla_decision_types::decision::package_validation::{
     PublishSkillPackageRequest, RunHistoryEntry, RUN_HISTORY_DIGEST_DOMAIN,
 };
 use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{LearningRecorded, LearningWrite};
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
+    LearningRecorded, LearningWrite,
+};
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_protocol_types::protocol::Method;

@@ -6,8 +6,8 @@
 
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_types::decision::record::AbstainReason;
-use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,

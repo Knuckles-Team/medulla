@@ -12,7 +12,9 @@ pub fn decode_raw_response<T: serde::de::DeserializeOwned>(
         response.error,
         response.error_detail
     );
-    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) = response.result else {
+    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) =
+        response.result
+    else {
         panic!("{label} did not return a raw typed result");
     };
     rmp_serde::from_slice(&bytes).expect("decode raw typed server response")

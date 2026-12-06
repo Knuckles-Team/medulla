@@ -175,7 +175,10 @@ async fn compact_with(
 pub async fn verify_log(
     h: &Harness,
     record_id: &str,
-) -> Result<medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogVerification, String> {
+) -> Result<
+    medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogVerification,
+    String,
+> {
     let op = DecisionLogOp::Verify {
         tenant_id: TENANT.to_string(),
         record_id: record_id.to_string(),
@@ -229,7 +232,8 @@ fn tampered_blob(
         values: BoundedVec::new(forged).unwrap(),
     };
     let body = serde_json::to_vec(&matrix).unwrap();
-    let sha256 = medulla_types_contract::contract::Digest256::from_bytes(Sha256::digest(&body).into());
+    let sha256 =
+        medulla_types_contract::contract::Digest256::from_bytes(Sha256::digest(&body).into());
     let blob = h.state.try_read().unwrap().blob_cursors().cloned().unwrap();
     let stored = blob
         .store
@@ -520,7 +524,8 @@ async fn assert_reputation_origin(
     assert_eq!(counts, expected);
     let verified = verified();
     let authority =
-        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified).unwrap();
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified)
+            .unwrap();
     let views = medulla_h_decide_learning::decide::stat_view::DecisionViews::of(
         h.store.clone(),
         &authority,

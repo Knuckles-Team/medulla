@@ -1,8 +1,10 @@
-use medulla_storage_recovery::codec::encode_bounded;
 use crate::owner::validate_manifest_write;
 use crate::physical::binding::decode_binding;
-use medulla_storage_recovery::physical::incarnation::{require_persisted_root, StoreIncarnation, STORE_ROOT_KEY};
 use crate::physical::manifest::OwnerManifest;
+use medulla_storage_recovery::codec::encode_bounded;
+use medulla_storage_recovery::physical::incarnation::{
+    require_persisted_root, StoreIncarnation, STORE_ROOT_KEY,
+};
 use medulla_storage_recovery::tables::{OWNER_MANIFEST, SCOPE_BINDINGS, STORE_ROOT};
 use redb::{ReadableDatabase, ReadableTable, WriteTransaction};
 use std::ops::Bound;

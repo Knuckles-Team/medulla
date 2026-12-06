@@ -7,16 +7,16 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+#[cfg(any(test, feature = "test-support"))]
+#[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
+pub mod agent_fixtures;
 #[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
 pub mod agent_graph;
 #[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
 pub mod agent_topology;
 #[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
+pub mod concept_lineage;
+#[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
 pub mod delegation;
 #[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
 pub mod policy_document;
-#[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
-pub mod concept_lineage;
-#[cfg(any(test, feature = "test-support"))]
-#[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
-pub mod agent_fixtures;

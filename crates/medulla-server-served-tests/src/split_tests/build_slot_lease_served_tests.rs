@@ -12,7 +12,7 @@ use medulla_mutation_types::capacity_lease::{
     CapacityCell, CapacityLease, CapacityLeaseEvent, CapacityLeaseState, CapacityResourceClass,
     LeasePriority,
 };
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_work_types_orchestration::native_control::{

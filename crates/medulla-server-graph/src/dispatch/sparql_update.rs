@@ -743,22 +743,24 @@ fn finish_sparql_parent_saga(
     saga: medulla_server_ops::api::admin::saga::AdminSaga,
     plan: &SparqlRecoveryPlan,
 ) -> Result<ResultPayload, String> {
-    let report = medulla_protocol_types_result_contract::result_contract::transactions::SparqlUpdateReport {
-        operations: plan.counts.operations as u64,
-        inserted: plan.counts.inserted as u64,
-        deleted: plan.counts.deleted as u64,
-        updated_graphs: plan.graphs.len() as u64,
-        created_graphs: plan
-            .graphs
-            .iter()
-            .filter(|graph| !graph.existed_before)
-            .count() as u64,
-        request_sha256: plan.request_sha256.clone(),
-        batch_id: saga.batch.batch_id.clone(),
-        replayed: false,
-    };
-    let result =
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::ApplyMutation>(report)?;
+    let report =
+        medulla_protocol_types_result_contract::result_contract::transactions::SparqlUpdateReport {
+            operations: plan.counts.operations as u64,
+            inserted: plan.counts.inserted as u64,
+            deleted: plan.counts.deleted as u64,
+            updated_graphs: plan.graphs.len() as u64,
+            created_graphs: plan
+                .graphs
+                .iter()
+                .filter(|graph| !graph.existed_before)
+                .count() as u64,
+            request_sha256: plan.request_sha256.clone(),
+            batch_id: saga.batch.batch_id.clone(),
+            replayed: false,
+        };
+    let result = ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::graph::ApplyMutation,
+    >(report)?;
     medulla_server_ops::api::admin::saga::finish_admin_saga(
         redb,
         saga.batch,
@@ -1287,13 +1289,14 @@ pub async fn coordinated_dataset_add_triples(
     // write creates has none yet, so it is guarded against an empty one).
     {
         let current = timed_read(state).await;
-        let authority = match medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(
-            verified_context,
-            &current.isolation,
-        ) {
-            Ok(authority) => authority,
-            Err(error) => return Some(Response::err(req_id, error)),
-        };
+        let authority =
+            match medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(
+                verified_context,
+                &current.isolation,
+            ) {
+                Ok(authority) => authority,
+                Err(error) => return Some(Response::err(req_id, error)),
+            };
         for (target, triples) in groups.iter_mut() {
             let name = target.as_deref().unwrap_or(graph);
             let core = match current.registry.get(name) {
@@ -1343,9 +1346,9 @@ pub async fn coordinated_dataset_add_triples(
     };
     Some(Response::ok(
         req_id,
-        ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::graph::AddTriples>(
-            &report,
-        ),
+        ResultPayload::of_ref::<
+            medulla_protocol_types_result_contract::result_contract::graph::AddTriples,
+        >(&report),
     ))
 }
 
@@ -1394,7 +1397,9 @@ mod coordinator_restart_tests {
     /// authentication these tests exist to exercise.
     struct TestPrivateIntegrity(medulla_kernel::crypto::ValueCipher);
 
-    impl medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity for TestPrivateIntegrity {
+    impl medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity
+        for TestPrivateIntegrity
+    {
         fn authenticate(
             &self,
             sealed: &[u8],
@@ -1448,8 +1453,9 @@ mod coordinator_restart_tests {
         medulla_storage::OwnedStoreHandle<Owner>,
     ) {
         let physical = medulla_storage::PhysicalStoreIdentity::new(TEST_PHYSICAL_STORE).unwrap();
-        let integrity: Option<Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>> =
-            Some(Arc::new(TestPrivateIntegrity(cipher.clone())));
+        let integrity: Option<
+            Arc<dyn medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity>,
+        > = Some(Arc::new(TestPrivateIntegrity(cipher.clone())));
         let kernel = if path.exists() {
             medulla_storage::StorageKernel::open_owner::<Owner>(path, physical, integrity)
         } else {
@@ -1609,19 +1615,19 @@ mod coordinator_restart_tests {
 mod tests {
     use super::*;
     use medulla_persistence::AsRedb;
-    use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_protocol_types_result_contract::result_contract::transactions::SparqlUpdateReport;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
 
     fn first_report(text: &str) -> ResultPayload {
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::ApplyMutation>(
-            SparqlUpdateReport {
-                operations: 1,
-                inserted: 2,
-                request_sha256: sparql_request_sha256(text),
-                batch_id: "first".to_string(),
-                ..SparqlUpdateReport::default()
-            },
-        )
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::graph::ApplyMutation,
+        >(SparqlUpdateReport {
+            operations: 1,
+            inserted: 2,
+            request_sha256: sparql_request_sha256(text),
+            batch_id: "first".to_string(),
+            ..SparqlUpdateReport::default()
+        })
         .unwrap()
     }
 

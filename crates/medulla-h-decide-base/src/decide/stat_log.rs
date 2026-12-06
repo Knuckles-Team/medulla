@@ -60,8 +60,8 @@ use {
 };
 use {
     medulla_decision_statistical_types::decision::QuantScaleTag,
-    medulla_decision_types_decision_fixtures::decision::jobs::RecordWindow,
     medulla_decision_types::decision::record::CandidateSourceRecord,
+    medulla_decision_types_decision_fixtures::decision::jobs::RecordWindow,
 };
 use {
     medulla_decision_types_decision_fixtures::decision::statistical::log::CorrectionLabel,
@@ -955,9 +955,9 @@ pub async fn commit_run_record(
             )
         })?;
     }
-    ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogRunRecord>(
-        staged.stored,
-    )
+    ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogRunRecord,
+    >(staged.stored)
 }
 
 /// The numeric fact a route option's observed cost is filed under (R039.2).

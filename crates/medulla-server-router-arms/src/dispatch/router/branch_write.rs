@@ -123,10 +123,11 @@ pub async fn handle_branch_write(
     );
     match target.replayed(&batch_id).await {
         Ok(Some(commit)) => {
-            let appended = medulla_persistence_object_store_backend::branch_registry_store::AppendedCommit {
-                commit,
-                replayed: true,
-            };
+            let appended =
+                medulla_persistence_object_store_backend::branch_registry_store::AppendedCommit {
+                    commit,
+                    replayed: true,
+                };
             return ops::receipt_response(req.id, target.receipt(appended));
         }
         Ok(None) => {}
@@ -158,19 +159,20 @@ pub async fn handle_branch_write(
         .get(&target.target_graph)
         .map(|entry| entry.core.version())
         .unwrap_or(0);
-    let input = medulla_persistence_object_store_backend::branch_registry_store::BranchCommitInput {
-        batch_id,
-        engine_version,
-        manifest_digest,
-        actor: verified.principal().to_string(),
-        created_at_ms: std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|elapsed| elapsed.as_millis() as u64)
-            .unwrap_or(0),
-        // The mutation is the commit's payload, so every version of the chain
-        // reads and diffs (MEDULLA-BRANCH-MERGE-R006).
-        payload: Some(payload),
-    };
+    let input =
+        medulla_persistence_object_store_backend::branch_registry_store::BranchCommitInput {
+            batch_id,
+            engine_version,
+            manifest_digest,
+            actor: verified.principal().to_string(),
+            created_at_ms: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|elapsed| elapsed.as_millis() as u64)
+                .unwrap_or(0),
+            // The mutation is the commit's payload, so every version of the chain
+            // reads and diffs (MEDULLA-BRANCH-MERGE-R006).
+            payload: Some(payload),
+        };
     match target.append(verified.tenant(), input).await {
         Ok(appended) => ops::receipt_response(req.id, target.receipt(appended)),
         Err(error) => ops::append_error_response(req.id, error),

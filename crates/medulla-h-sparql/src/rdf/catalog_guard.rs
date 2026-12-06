@@ -23,7 +23,8 @@ const CATALOG_ONTOLOGY: &str =
     include_str!("../../../medulla-core/ontology/metadata_catalog-v1.ttl");
 const RDFS_SUBCLASS_OF: &str = "http://www.w3.org/2000/01/rdf-schema#subClassOf";
 /// The scope prefix that grants one marking to a writer.
-pub(super) const MARKING_SCOPE_PREFIX: &str = medulla_server_api_knob_config::read_scope::MARKING_SCOPE_PREFIX;
+pub(super) const MARKING_SCOPE_PREFIX: &str =
+    medulla_server_api_knob_config::read_scope::MARKING_SCOPE_PREFIX;
 
 /// What the embedded catalog ontology says about classes and field markings.
 struct CatalogRules {
@@ -155,7 +156,8 @@ pub(super) fn guard_catalog_write(
     let rules = rules();
     let held = held_markings(authority);
     let catalog = catalog_triples(triples);
-    let max = medulla_server_api_knob_config::knob_config::knobs().catalog_onboard_batch_max_triples as usize;
+    let max = medulla_server_api_knob_config::knob_config::knobs().catalog_onboard_batch_max_triples
+        as usize;
     check_batch_size(&catalog, max)?;
     let is_asset_class = |class: &str| rules.asset_classes.contains(class);
     let field_marking = |predicate: &str| rules.field_markings.get(predicate).cloned();

@@ -453,7 +453,7 @@ pub fn read_calibration(
 ) -> Result<
     Option<medulla_decision_types_decision_fixtures::decision::statistical::retrieval_calibration::CalibrationFitted>,
     String,
-> {
+>{
     store
         .decision_artifact(tenant, &calibration_key(curve_digest))?
         .map(|bytes| decode_artifact(&bytes, "calibration curve"))
@@ -471,7 +471,7 @@ pub fn champion_calibration(
 ) -> Result<
     Option<medulla_decision_types_decision_fixtures::decision::statistical::retrieval_calibration::CalibrationFitted>,
     String,
-> {
+>{
     use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_calibration::champion_pointer_key;
     let (_, state) = read_pointer(store, tenant, &champion_pointer_key(scorer_version))?;
     let Some(digest) = state.target() else {

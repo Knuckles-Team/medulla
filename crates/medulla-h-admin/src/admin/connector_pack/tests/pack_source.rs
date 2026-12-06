@@ -17,7 +17,7 @@ use medulla_catalog_types::foreign_read::{
 };
 #[cfg(feature = "redb")]
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_types_contract::contract::{Digest256, ResourceId};
 

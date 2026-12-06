@@ -528,7 +528,9 @@ pub fn canonical_plan_digest(
 ) -> Result<medulla_types_contract::contract::Digest256, String> {
     let plan_bytes = rmp_serde::to_vec_named(plan)
         .map_err(|error| format!("INTERNAL: plan digest serialization failed: {error}"))?;
-    Ok(medulla_types_contract::contract::Digest256::sha256(&plan_bytes))
+    Ok(medulla_types_contract::contract::Digest256::sha256(
+        &plan_bytes,
+    ))
 }
 
 #[cfg(all(test, feature = "query"))]

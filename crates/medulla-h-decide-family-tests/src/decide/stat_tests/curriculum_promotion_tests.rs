@@ -16,16 +16,16 @@ use {
     medulla_decision_statistical_types::decision::numeric::QuantisedValue,
 };
 use {
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::decide_as_other_tenant,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::facts,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::kernel_request,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::persisted_files,
-};
-use {
     medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins,
     medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::run,
     medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::seed,
     medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::OTHER,
+};
+use {
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::decide_as_other_tenant,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::facts,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::kernel_request,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::persisted_files,
 };
 
 fn request(schema: &ComponentDependency, stage_id: &str) -> DecideRequest {

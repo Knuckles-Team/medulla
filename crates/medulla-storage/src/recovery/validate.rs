@@ -1,25 +1,27 @@
 //! The one recovery-invariant content check for a physical owner file.
 
+use crate::physical::binding::{ledger_scope_key, ScopeBinding};
+use crate::physical::root::{reject_prototype_names, PhysicalStore};
+use crate::StorageKernel;
+use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
+use medulla_protocol_types::{
+    mutation_batch::MutationBatchRecord, mutation_batch::MutationBatchStatus,
+};
 use medulla_storage_recovery::codec::{
     decode_batch_record, decode_ledger_record, decode_outbox_record, encode_bounded,
 };
 use medulla_storage_recovery::payload::recovery_plan_digest;
-use crate::physical::binding::{ledger_scope_key, ScopeBinding};
 use medulla_storage_recovery::physical::incarnation::{
     require_persisted_root, StoreIncarnation, STORAGE_KERNEL_SCHEMA_VERSION,
 };
 use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
 use medulla_storage_recovery::physical::read_only::ReadOnlyStore;
-use crate::physical::root::{reject_prototype_names, PhysicalStore};
 use medulla_storage_recovery::tables::{
     LedgerRowScope, MutationClassRow, OperationReplayRow, RecordedOperation, ScopeFence, BATCHES,
     CLASSES, FENCES, MAINTENANCE, OUTBOX, PRIVATE_PAYLOADS, REPLAY_NONCES, REPLAY_OPERATIONS,
     SCOPE_BINDINGS, STORE_ROOT, VERSIONS,
 };
 use medulla_storage_recovery::visit_scoped_ledger_tables;
-use crate::StorageKernel;
-use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
-use medulla_protocol_types::{mutation_batch::MutationBatchRecord, mutation_batch::MutationBatchStatus};
 use redb::{ReadOnlyDatabase, ReadTransaction, ReadableDatabase, ReadableTable, TableHandle};
 use std::path::Path;
 use std::sync::Arc;
@@ -781,7 +783,10 @@ mod replacement_parent_tests {
         mutation_scope::MutationScopeIdentity, mutation_scope::ScopeTenantId,
     };
     use medulla_protocol_types::mutation_batch::MutationBatch;
-    use medulla_protocol_types::{mutation_batch::RepositoryEnrichmentTopUp, mutation_batch::REPOSITORY_ENRICHMENT_PENDING_TOPIC};
+    use medulla_protocol_types::{
+        mutation_batch::RepositoryEnrichmentTopUp,
+        mutation_batch::REPOSITORY_ENRICHMENT_PENDING_TOPIC,
+    };
 
     #[test]
     fn replacement_outbox_is_bound_to_its_zero_operation_committed_parent() {

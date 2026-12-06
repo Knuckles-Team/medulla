@@ -1869,21 +1869,22 @@ async fn assert_strict_admission_recovery(
             "{case} must not mutate receipt, outbox, version or row"
         );
     }
-    let found: Option<medulla_work_types_orchestration::work_item_read::RunWorkItemView> = decode_raw(
-        &test_support::dispatch(
-            state,
-            signed_run_request(
-                first_id + 20,
-                Method::GetRunWorkItem {
-                    tenant: TENANT.into(),
-                    run_id: "run-owner-admission".into(),
-                },
-                "strict-owner-read",
-            ),
-        )
-        .await,
-        "owner recovery after refused changed submissions",
-    );
+    let found: Option<medulla_work_types_orchestration::work_item_read::RunWorkItemView> =
+        decode_raw(
+            &test_support::dispatch(
+                state,
+                signed_run_request(
+                    first_id + 20,
+                    Method::GetRunWorkItem {
+                        tenant: TENANT.into(),
+                        run_id: "run-owner-admission".into(),
+                    },
+                    "strict-owner-read",
+                ),
+            )
+            .await,
+            "owner recovery after refused changed submissions",
+        );
     let Method::SubmitWorkItem { request: original } = run_submit_method() else {
         unreachable!()
     };

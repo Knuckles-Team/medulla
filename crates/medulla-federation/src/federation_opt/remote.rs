@@ -5,15 +5,19 @@ use std::sync::Arc;
 
 use medulla_query_types::wire::ForeignSourceSpec;
 
-use medulla_federation_engine::federation_opt::capability::{KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities};
-use medulla_federation_engine::federation_opt::snapshot::{SnapshotBound, SnapshotConn};
-use medulla_federation_engine::federation_opt::stats::{fingerprint, short, Fingerprint};
-use medulla_federation_engine::federation::{ForeignSource, ForeignSourceRegistry, SharedForeignSource};
 use medulla_catalog_source_types::consolidation_isolation::SourceQuota;
 use medulla_catalog_source_types::metadata_acceleration::AccelerationPolicy;
 use medulla_catalog_source_types::metadata_acceleration::SnapshotSemantics;
 use medulla_exec::budget::FederationBudget;
 use medulla_exec::rowset::RowSet;
+use medulla_federation_engine::federation::{
+    ForeignSource, ForeignSourceRegistry, SharedForeignSource,
+};
+use medulla_federation_engine::federation_opt::capability::{
+    KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities,
+};
+use medulla_federation_engine::federation_opt::snapshot::{SnapshotBound, SnapshotConn};
+use medulla_federation_engine::federation_opt::stats::{fingerprint, short, Fingerprint};
 
 /// A foreign source that can answer a [`RemoteRequest`]. `fetch` must return a SUPERSET of
 /// the rows the request selects: every row whose id is in `keys` (when keys are given), the
@@ -31,7 +35,9 @@ pub trait RemoteFetch {
     fn fetch(&self, request: &RemoteRequest) -> Result<RowSet, String>;
     /// The connection protocol this source speaks, whose matrix row bounds what the planner
     /// pushes into it (MEDULLA-FEDERATED-QUERY-R073.2). `None` when the spec names none.
-    fn protocol(&self) -> Option<medulla_federation_engine::federation_opt::capability::ConnectionProtocol> {
+    fn protocol(
+        &self,
+    ) -> Option<medulla_federation_engine::federation_opt::capability::ConnectionProtocol> {
         None
     }
     /// The quota this source was registered under (MEDULLA-UNIFIED-DATA-PLANE-R031.2);
@@ -94,7 +100,9 @@ impl Identity {
             | ForeignSourceSpec::Cypher { .. }
             | ForeignSourceSpec::SparkBatch { .. }
             | ForeignSourceSpec::Metastore { .. }
-            | ForeignSourceSpec::BrainGuarded { .. } => medulla_federation_engine::federation_opt::kind(spec).unwrap(),
+            | ForeignSourceSpec::BrainGuarded { .. } => {
+                medulla_federation_engine::federation_opt::kind(spec).unwrap()
+            }
             ForeignSourceSpec::Named { .. } => "named",
             ForeignSourceSpec::Api { .. } => "api",
             ForeignSourceSpec::Mcp { .. } => "mcp",
@@ -226,7 +234,9 @@ impl RemoteFetch for Quoted<'_> {
     fn fetch(&self, request: &RemoteRequest) -> Result<RowSet, String> {
         self.inner.fetch(request)
     }
-    fn protocol(&self) -> Option<medulla_federation_engine::federation_opt::capability::ConnectionProtocol> {
+    fn protocol(
+        &self,
+    ) -> Option<medulla_federation_engine::federation_opt::capability::ConnectionProtocol> {
         self.inner.protocol()
     }
     fn quota(&self) -> Option<SourceQuota> {
@@ -376,7 +386,9 @@ fn from_spec<'a>(
             .with_quota(quota),
         ),
         other => Box::new(Opaque {
-            source: OpaqueSource::Spec(medulla_federation_engine::federation::source_for(other, allow)),
+            source: OpaqueSource::Spec(medulla_federation_engine::federation::source_for(
+                other, allow,
+            )),
             identity,
             key_pushdown: declared_key_pushdown(other),
         }),
@@ -386,8 +398,8 @@ fn from_spec<'a>(
 #[cfg(test)]
 mod bound_driver_tests {
     use super::{resolve_named, Identity, RemoteRequest};
-    use medulla_federation_engine::federation::{ForeignSource, ForeignSourceRegistry};
     use medulla_exec::rowset::RowSet;
+    use medulla_federation_engine::federation::{ForeignSource, ForeignSourceRegistry};
     use medulla_query_types::wire::{ForeignOperationCapabilities, ForeignSourceSpec};
     use std::sync::Arc;
 

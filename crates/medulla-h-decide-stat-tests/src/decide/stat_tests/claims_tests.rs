@@ -1065,8 +1065,10 @@ async fn planned(
     op: ClaimOp,
 ) -> medulla_h_decide_commit::decide::claims::ClaimsServed {
     let verified = VerifiedRequestContext::verified_for_test_in_tenant(who, TENANT);
-    medulla_h_decide_commit::decide::claims::handle_claims_planned(&h.state, 3, "default", &verified, op)
-        .await
+    medulla_h_decide_commit::decide::claims::handle_claims_planned(
+        &h.state, 3, "default", &verified, op,
+    )
+    .await
 }
 
 // spec: MEDULLA-DECISION-ENGINE-R073.6
@@ -1268,7 +1270,8 @@ async fn ask_as(
     subject: &str,
     observer: ObserverRef,
     text: &str,
-) -> Result<medulla_decision_types_decision_fixtures::participant_memory::ParticipantAnswer, String> {
+) -> Result<medulla_decision_types_decision_fixtures::participant_memory::ParticipantAnswer, String>
+{
     use medulla_decision_types_decision_fixtures::participant_memory::ParticipantQuestion;
     let verified = VerifiedRequestContext::verified_for_test_in_tenant(who, tenant);
     let question = ParticipantQuestion {

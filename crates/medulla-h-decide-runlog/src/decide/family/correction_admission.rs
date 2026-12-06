@@ -14,8 +14,8 @@ use medulla_decision_types::decision::trace_fix_binding::{
     check_receipt_pattern, CorrectionBinding, RevisionOutcome,
 };
 use medulla_graph_core::graph::GraphView;
-use medulla_types_contract::contract::Digest256;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseRef,

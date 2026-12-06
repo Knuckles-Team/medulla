@@ -67,9 +67,9 @@ use medulla_program::ProgramRevisionIdentity;
 
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
-use medulla_server_api::state::ServerState;
 /// The engine build that ran a job (CONCEPT:INT-P2-1 lineage): the engine release
 /// version from `medulla-version`.
 const CODE_VERSION: &str = medulla_version::VERSION;
@@ -111,7 +111,6 @@ const DOWNTIME_CAPABILITY: &str = "downtime";
 
 /// The tenant and actor of every downtime job.
 /// The capability a worker names to lease downtime work.
-
 pub use medulla_h_jobs_executor_quality::jobs::downtime_complete::downtime_output_result;
 /// Jobs handler behaviour installed on the seam registry's `jobs` slot.
 pub struct JobsSeam;
@@ -146,7 +145,9 @@ impl medulla_server_ops::api::ingest::JobsApi for JobsSeam {
         let spec = medulla_jobs::TaskSubmit {
             tenant: write.tenant.to_string(),
             actor: write.actor.to_string(),
-            tenant_capability: medulla_h_jobs_executor_quality::task_queue::tenant_capability(write.tenant),
+            tenant_capability: medulla_h_jobs_executor_quality::task_queue::tenant_capability(
+                write.tenant,
+            ),
             queue: write.queue.to_string(),
             kind: write.kind.to_string(),
             payload_ref: write.payload.to_string(),
@@ -287,7 +288,6 @@ impl medulla_server_ops::api::ingest::JobsApi for JobsSeam {
 }
 
 /// Jobs handler behaviour installed on the seam registry's `jobs` slot.
-
 use core::{
     compile_job_batch, job_record, job_response, job_store, owned_job, parse_algorithm,
     reproducibility_manifest,
@@ -595,11 +595,9 @@ fn handle_status_op(
     job_id: &str,
 ) -> Response {
     match owned_job(store, authority, job_id) {
-        Ok(job) => {
-            job_response::<medulla_protocol_types_result_contract::result_contract::coordination::JobStatus>(
-                req_id, &job,
-            )
-        }
+        Ok(job) => job_response::<
+            medulla_protocol_types_result_contract::result_contract::coordination::JobStatus,
+        >(req_id, &job),
         Err(error) => Response::err(req_id, error),
     }
 }
@@ -698,8 +696,6 @@ fn resolve_opaque_graph_ref(
 /// Handle `Method::AnalyticsJob { op }` (CONCEPT:INT-P2-1). Self-contained: resolves
 /// its own `JobStore` + (for `Submit`/`Resume`) the target `GraphCore` off `state`,
 /// so the dispatch shell can call this directly with no per-graph routing.
-
-
 
 /// Process-wide `native_opaque_ref("graph", name) -> name` reverse index for
 /// [`resolve_opaque_graph_ref`]. A small accessor (rather than an inline
@@ -1120,7 +1116,9 @@ async fn handle_resume(
     let _ = (state, store);
     let _replayed = replayed;
 
-    job_response::<medulla_protocol_types_result_contract::result_contract::coordination::JobResume>(req_id, &job)
+    job_response::<medulla_protocol_types_result_contract::result_contract::coordination::JobResume>(
+        req_id, &job,
+    )
 }
 /// One downtime job as a read of a selection shows it (MEDULLA-DURABLE-KERNEL-R101.5 4a):
 /// its state, attempts, checkpoint stage, lease and CPU use. `None` when the job store or the

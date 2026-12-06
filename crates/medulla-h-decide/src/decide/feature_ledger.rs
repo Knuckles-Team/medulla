@@ -103,8 +103,10 @@ pub(super) mod served {
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
+    use medulla_protocol_types_result_contract::result_contract::coordination::{
+        FeatureLedgerClose, FeatureLedgerGet, FeatureLedgerOpen, FeatureLedgerPlan,
+    };
     use medulla_protocol_types_result_contract::support_04::ResultPayload;
-    use medulla_protocol_types_result_contract::result_contract::coordination::{FeatureLedgerClose, FeatureLedgerGet, FeatureLedgerOpen, FeatureLedgerPlan};
     use medulla_statechart::{
         instance_id_for_request, Context, EventInput, MachineInstance, StatechartError,
         StatechartStore,

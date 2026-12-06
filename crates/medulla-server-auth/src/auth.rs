@@ -670,7 +670,12 @@ pub fn dispatch_test_on_heap<'a>(
     state: &'a std::sync::Arc<tokio::sync::RwLock<medulla_server_api::state::ServerState>>,
     request: Request,
 ) -> std::pin::Pin<
-    Box<dyn std::future::Future<Output = medulla_protocol_types_result_contract::support_04::Response> + Send + 'a>,
+    Box<
+        dyn std::future::Future<
+                Output = medulla_protocol_types_result_contract::support_04::Response,
+            > + Send
+            + 'a,
+    >,
 > {
     Box::pin(medulla_server_api::api::reentry::dispatch(state, request))
 }
@@ -823,9 +828,12 @@ fn primary_oidc_validator(
 #[cfg(all(feature = "oidc", not(test)))]
 fn primary_oidc_validator(
 ) -> Result<Option<&'static medulla_server_api_knob_config::oidc::JwtValidator>, String> {
-    static VALIDATOR: OnceLock<Result<Option<medulla_server_api_knob_config::oidc::JwtValidator>, String>> =
-        OnceLock::new();
-    match VALIDATOR.get_or_init(medulla_server_api_knob_config::oidc::JwtValidator::from_env_primary) {
+    static VALIDATOR: OnceLock<
+        Result<Option<medulla_server_api_knob_config::oidc::JwtValidator>, String>,
+    > = OnceLock::new();
+    match VALIDATOR
+        .get_or_init(medulla_server_api_knob_config::oidc::JwtValidator::from_env_primary)
+    {
         Ok(Some(v)) => Ok(Some(v)),
         Ok(None) => Ok(None),
         Err(message) => Err(message.clone()),
@@ -2313,7 +2321,10 @@ mod tests {
         let refused = |req: &Request, secret: &str| {
             let error = verify_envelope_v2_with(secret, req, &verified_policy(), &memory_replay())
                 .unwrap_err();
-            medulla_protocol_types_result_contract::support_04::Response::err(req.id, authentication_refusal(&error))
+            medulla_protocol_types_result_contract::support_04::Response::err(
+                req.id,
+                authentication_refusal(&error),
+            )
         };
 
         let mut claims = verified_claims();
@@ -2367,8 +2378,10 @@ mod tests {
                 "AUTH_AUDIENCE_MISMATCH",
             ),
         ] {
-            let response =
-                medulla_protocol_types_result_contract::support_04::Response::err(1, authentication_refusal(error));
+            let response = medulla_protocol_types_result_contract::support_04::Response::err(
+                1,
+                authentication_refusal(error),
+            );
             assert_eq!(response.error.as_deref(), Some(code), "{error}");
         }
         // Redacted classes never echo request values back.
@@ -3239,13 +3252,14 @@ mod tests {
                 OIDC_KID.to_string(),
                 jsonwebtoken::DecodingKey::from_rsa_raw_components(&n, &e),
             );
-            let validator: &'static medulla_server_api_knob_config::oidc::JwtValidator = Box::leak(Box::new(
-                medulla_server_api_knob_config::oidc::JwtValidator::from_parts(
-                    OIDC_ISSUER,
-                    OIDC_AUDIENCE,
-                    keys,
-                ),
-            ));
+            let validator: &'static medulla_server_api_knob_config::oidc::JwtValidator =
+                Box::leak(Box::new(
+                    medulla_server_api_knob_config::oidc::JwtValidator::from_parts(
+                        OIDC_ISSUER,
+                        OIDC_AUDIENCE,
+                        keys,
+                    ),
+                ));
             TEST_OIDC_VALIDATOR.with(|cell| cell.set(Some(validator)));
             OidcTestGuard
         }
@@ -3694,7 +3708,11 @@ mod tests {
                 carrier.is_some(),
                 "a bearer whose verified tenant matches this deployment must mint a carrier"
             );
-            assert!(!medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(carrier.as_ref()));
+            assert!(
+                !medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(
+                    carrier.as_ref()
+                )
+            );
         }
 
         #[test]
@@ -3711,9 +3729,11 @@ mod tests {
                 carrier.is_none(),
                 "a cross-tenant bearer must never mint a carrier"
             );
-            assert!(medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(
-                carrier.as_ref()
-            ));
+            assert!(
+                medulla_server_api_knob_config::carrier::unauthenticated_carrier_denied(
+                    carrier.as_ref()
+                )
+            );
         }
 
         #[test]
@@ -3988,7 +4008,9 @@ mod default_state_authority_tests {
         let state = medulla_server_api::state::ServerState::new(
             "synthetic-test-secret",
             medulla_isolation::isolation::IsolationLayer::new(),
-            std::sync::Arc::new(medulla_server_api_knob_config::server_context::ServerContext::fixture()),
+            std::sync::Arc::new(
+                medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+            ),
         );
         let request = Request {
             id: 1,
@@ -4007,7 +4029,9 @@ mod default_state_authority_tests {
         let state = medulla_server_api::state::ServerState::new(
             "synthetic-test-secret",
             medulla_isolation::isolation::IsolationLayer::new(),
-            std::sync::Arc::new(medulla_server_api_knob_config::server_context::ServerContext::fixture()),
+            std::sync::Arc::new(
+                medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+            ),
         );
         assert!(!state.local_anonymous);
         let sandbox = |tenant: &str| Request {
@@ -4042,7 +4066,9 @@ mod default_state_authority_tests {
         let mut anonymous = medulla_server_api::state::ServerState::new(
             "",
             medulla_isolation::isolation::IsolationLayer::new(),
-            std::sync::Arc::new(medulla_server_api_knob_config::server_context::ServerContext::fixture()),
+            std::sync::Arc::new(
+                medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+            ),
         );
         anonymous.local_anonymous = true;
         let admitted = anonymous.request_authority(&sandbox("sandbox:t1")).unwrap();

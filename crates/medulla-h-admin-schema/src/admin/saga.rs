@@ -123,23 +123,23 @@ pub fn rebalance_plan_report(
         moves: plan
             .moves
             .iter()
-            .map(
-                |planned| medulla_protocol_types_result_contract::result_contract::cluster::RebalanceMove {
+            .map(|planned| {
+                medulla_protocol_types_result_contract::result_contract::cluster::RebalanceMove {
                     graph: planned.graph.clone(),
                     from_shard: planned.from_shard,
                     to_shard: planned.to_shard,
-                },
-            )
+                }
+            })
             .collect(),
         shards: shards
             .iter()
-            .map(
-                |shard| medulla_protocol_types_result_contract::result_contract::cluster::ShardLoadSummary {
+            .map(|shard| {
+                medulla_protocol_types_result_contract::result_contract::cluster::ShardLoadSummary {
                     shard: shard.shard,
                     total: shard.total(),
                     graphs: shard.graphs.len() as u64,
-                },
-            )
+                }
+            })
             .collect(),
     }
 }

@@ -63,11 +63,11 @@ use medulla_mutation_types::capacity_lease::LeasePriority;
 use medulla_persistence_records::decision_jobs::encode_artifact;
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_types_contract::contract::BoundedVec;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types::edit_machine::EditStatus;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 use std::hint::black_box;
 use tokio::runtime::{Builder, Runtime};
 use {
@@ -1757,7 +1757,8 @@ fn designation_record(
     }
     CapabilityRecord {
         tenant_id: Some(tenant.clone()),
-        entity_id: medulla_types_contract::contract::OpaqueId::new(format!("agent-{index}")).unwrap(),
+        entity_id: medulla_types_contract::contract::OpaqueId::new(format!("agent-{index}"))
+            .unwrap(),
         entity_kind: EntityKind::Agent,
         capabilities,
         ontology_type: None,
@@ -3085,7 +3086,9 @@ async fn dispatch_policy_json(h: &Harness, method: serde_json::Value) -> serde_j
         Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
             rmp_serde::from_slice(&bytes).expect("a msgpack result")
         }
-        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value)) => value,
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value)) => {
+            value
+        }
         other => panic!("policy bench answered {other:?}"),
     }
 }

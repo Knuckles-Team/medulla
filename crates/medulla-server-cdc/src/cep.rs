@@ -82,8 +82,8 @@ use medulla_query_types::wire::CepMatcherSpec;
 use medulla_query_types::wire::CepNodeSpec;
 use medulla_query_types::wire::CepPatternSpec;
 use medulla_query_types::wire::CepWindowSpec;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 /// Bounded capacity of the CDC → CEP event bus. A CEP engine that falls this far behind
 /// the write firehose drops the OLDEST events (and `spawn_source` records the lag via
@@ -533,9 +533,9 @@ async fn cep_subscribe(
     forward_to_broker_if_configured(state, &surface, id).await;
     Ok(Response::ok(
         req_id,
-        ResultPayload::scalar::<medulla_protocol_types_result_contract::result_contract::messaging::CepSubscribe>(
-            id,
-        ),
+        ResultPayload::scalar::<
+            medulla_protocol_types_result_contract::result_contract::messaging::CepSubscribe,
+        >(id),
     ))
 }
 
@@ -583,9 +583,9 @@ async fn cep_unsubscribe(
     let surface = surface_of(state, req_id).await?;
     Ok(Response::ok(
         req_id,
-        ResultPayload::scalar::<medulla_protocol_types_result_contract::result_contract::messaging::CepUnsubscribe>(
-            surface.unsubscribe(sub_id),
-        ),
+        ResultPayload::scalar::<
+            medulla_protocol_types_result_contract::result_contract::messaging::CepUnsubscribe,
+        >(surface.unsubscribe(sub_id)),
     ))
 }
 

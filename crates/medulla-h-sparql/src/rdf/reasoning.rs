@@ -10,10 +10,10 @@ use medulla_isolation::isolation::AccessLevel;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::compute::compute_off_lock;
 #[cfg(feature = "owl")]
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 #[cfg(feature = "owl")]
 use medulla_server_auth::access::check_graph_access;
 
@@ -119,9 +119,9 @@ pub(super) async fn handle_run_rules(request: RunRulesRequest<'_>) -> Response {
             span.record("complete", response.complete);
             Response::ok(
                 req_id,
-                ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::reasoning::RunRules>(
-                    &response,
-                ),
+                ResultPayload::of_ref::<
+                    medulla_protocol_types_result_contract::result_contract::reasoning::RunRules,
+                >(&response),
             )
         }
         Ok(Err(msg)) => Response::err(req_id, format!("RunRules error: {msg}")),
@@ -216,9 +216,9 @@ pub(super) async fn handle_owl_reason(
     {
         Ok(Ok(result)) => Response::ok(
             req_id,
-            ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::reasoning::OwlReason>(
-                &result,
-            ),
+            ResultPayload::of_ref::<
+                medulla_protocol_types_result_contract::result_contract::reasoning::OwlReason,
+            >(&result),
         ),
         Ok(Err(msg)) => Response::err(req_id, format!("OwlReason error: {msg}")),
         Err(resp) => resp,
@@ -385,28 +385,32 @@ fn owl_reason(
     let property_facts = res
         .property_facts
         .into_iter()
-        .map(|fact| medulla_protocol_types_result_contract::support_01::OwlPropertyFact {
-            subject: fact.subject,
-            predicate: fact.predicate,
-            object: fact.object,
-            asserted: fact.asserted,
-            rule: fact.rule,
-            axiom: fact.axiom,
-            premises: fact.premises,
-        })
+        .map(
+            |fact| medulla_protocol_types_result_contract::support_01::OwlPropertyFact {
+                subject: fact.subject,
+                predicate: fact.predicate,
+                object: fact.object,
+                asserted: fact.asserted,
+                rule: fact.rule,
+                axiom: fact.axiom,
+                premises: fact.premises,
+            },
+        )
         .collect();
 
-    Ok(medulla_protocol_types_result_contract::support_01::OwlReasonResult {
-        schema_digests,
-        direct_subclasses,
-        subclasses,
-        subclass_conf,
-        instances,
-        instance_conf,
-        property_facts,
-        consistent: res.consistent,
-        unsatisfiable: res.unsatisfiable,
-    })
+    Ok(
+        medulla_protocol_types_result_contract::support_01::OwlReasonResult {
+            schema_digests,
+            direct_subclasses,
+            subclasses,
+            subclass_conf,
+            instances,
+            instance_conf,
+            property_facts,
+            consistent: res.consistent,
+            unsatisfiable: res.unsatisfiable,
+        },
+    )
 }
 
 fn validated_schema_digests(
@@ -510,13 +514,15 @@ fn owl_explain(
     let tree = cls
         .explain(&sub, &sup)
         .map(medulla_reasoner::owl_wire::proof_node_to_wire);
-    Ok(medulla_protocol_types_result_contract::support_01::OwlExplainResult {
-        schema_digests: vec![view.schema_sources.composed_digest().to_hex()],
-        found: tree.is_some(),
-        tree,
-        consistent: cls.consistent,
-        unsatisfiable: cls.unsatisfiable.into_iter().collect(),
-    })
+    Ok(
+        medulla_protocol_types_result_contract::support_01::OwlExplainResult {
+            schema_digests: vec![view.schema_sources.composed_digest().to_hex()],
+            found: tree.is_some(),
+            tree,
+            consistent: cls.consistent,
+            unsatisfiable: cls.unsatisfiable.into_iter().collect(),
+        },
+    )
 }
 
 #[cfg(all(test, feature = "owl", feature = "shacl"))]

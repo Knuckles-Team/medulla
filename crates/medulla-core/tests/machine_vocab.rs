@@ -949,7 +949,9 @@ const RECORDS_FIXTURE: &str = include_str!("../../../tests/fixtures/machine/reco
 
 /// The stored form of a record set: one typed node per entity, one triple per relationship, one
 /// triple per property value.
-fn stored_graph(set: &medulla_source_types_machine::machine::records::InventoryRecordSet) -> String {
+fn stored_graph(
+    set: &medulla_source_types_machine::machine::records::InventoryRecordSet,
+) -> String {
     use medulla_source_types_machine::machine::records::PropertyValue;
     let quote = |text: &str| format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""));
     let mut out = String::new();
@@ -1002,7 +1004,9 @@ fn the_graph_after_ingest_conforms_to_the_machine_shapes() {
                     .unwrap();
                 machine.properties.insert(
                     "machineLifecycleState".into(),
-                    medulla_source_types_machine::machine::records::PropertyValue::Text("asleep".into()),
+                    medulla_source_types_machine::machine::records::PropertyValue::Text(
+                        "asleep".into(),
+                    ),
                 );
             },
             ":machineLifecycleState",

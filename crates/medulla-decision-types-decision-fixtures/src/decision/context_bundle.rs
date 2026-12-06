@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use medulla_decision_types::decision::context_package::{ContextPackageBudget, ContextPackageSelection};
+use medulla_decision_types::decision::context_package::{
+    ContextPackageBudget, ContextPackageSelection,
+};
 
 /// Why a rerank fell back to the input order. Closed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

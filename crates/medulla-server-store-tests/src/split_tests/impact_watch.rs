@@ -10,7 +10,7 @@ use medulla_graph_core::graph::GraphCore;
 use serde_json::json;
 use tokio::sync::RwLock;
 
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::state::ServerState;
 use medulla_server_cdc::impact_watch::*;

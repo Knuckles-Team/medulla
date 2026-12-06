@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use tokio::sync::RwLock;
 
 #[cfg(not(feature = "redb"))]
@@ -337,7 +337,8 @@ pub async fn admit_catalog_write(
     observed: ObservedRegistration<'_>,
 ) -> Result<CatalogWriteAdmission, String> {
     medulla_server_api::api::reentry::ensure_graph_resident(state, "__commons__").await;
-    let guard = medulla_server_api_knob_config::routed_write_coalescer::lock_graph("__commons__").await;
+    let guard =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph("__commons__").await;
     let context = observed.context.clone();
     verify_observed_registration(state, verified, observed).await?;
     let store = medulla_persistence_records::agent_library::shared_agent_library(state).await?;

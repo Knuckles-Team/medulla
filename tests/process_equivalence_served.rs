@@ -15,11 +15,11 @@ use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_program_types::decision::statistical::body::encode_body;
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
-use medulla_types_contract::contract::BoundedVec;
 use medulla_types::process_exchange::{ProcessDocument, ProcessDocumentFormat};
 use medulla_types::process_import::{CanonicalWorkflow, ProcessCompiled, ProcessModelImported};
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::statistical::features::FeatureKind,
     medulla_decision_program_types::decision::statistical::features::FeatureSchemaBody,

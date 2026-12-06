@@ -12,8 +12,8 @@
 //! Pure data and decisions; the served handler reads the stored nodes the caller can see, calls
 //! the `handle_*` functions below and writes the nodes.
 
-use medulla_types_contract::refusal_code::RefusalCode;
 use medulla_types::tenant_cursor::CursorFamily;
+use medulla_types_contract::refusal_code::RefusalCode;
 use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };

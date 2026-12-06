@@ -244,7 +244,9 @@ mod tests {
     #[test]
     fn absent_lookup_returns_a_terminal_refusal_before_any_later_registration() {
         use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-        use medulla_work_types_orchestration::control_lease::{ControlLeaseKindPolicy, PENDING_CALL_KIND};
+        use medulla_work_types_orchestration::control_lease::{
+            ControlLeaseKindPolicy, PENDING_CALL_KIND,
+        };
         let verified = VerifiedRequestContext::verified_for_test_with_scopes(
             "worker-a",
             "tenant-a",

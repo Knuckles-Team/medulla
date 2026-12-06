@@ -833,12 +833,15 @@ async fn p4_restore_and_p5_schema() {
         )
         .await;
     assert!(probe.error.is_none(), "schema context: {:?}", probe.error);
-    let answer = |response: medulla_protocol_types_result_contract::support_04::Response| match response.result {
-        Some(ResultPayload::Raw(bytes)) => {
-            rmp_serde::from_slice::<SchemaContextAnswer>(&bytes).expect("schema context answer")
-        }
-        other => panic!("SchemaContext answered {other:?} / {:?}", response.error),
-    };
+    let answer =
+        |response: medulla_protocol_types_result_contract::support_04::Response| match response
+            .result
+        {
+            Some(ResultPayload::Raw(bytes)) => {
+                rmp_serde::from_slice::<SchemaContextAnswer>(&bytes).expect("schema context answer")
+            }
+            other => panic!("SchemaContext answered {other:?} / {:?}", response.error),
+        };
     let definition = answer(
         native
             .call(

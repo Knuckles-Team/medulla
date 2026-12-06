@@ -1,5 +1,5 @@
 use super::*;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_store::redb_store::commit_publish::CommitMaterial;
 use medulla_store::redb_store::shard::DrainCommit;

@@ -33,7 +33,6 @@ use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_api::state::{timed_write, ServerState};
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-
 pub mod request_boundary;
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod router;
@@ -43,7 +42,8 @@ pub mod router;
 pub mod incident;
 // MEDULLA-UNIFIED-DATA-PLANE-R762.3: the served quality rule write.
 pub mod quality;
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
+#[allow(missing_docs)]
+// docs pending: moved facade module (doc-fill lane removes this)
 // EH-408 / EH-409: stored telemetry -> ontology-bound facts. Needs the
 // observability store (`obs`) and the schema reasoner (`shacl`).
 #[cfg(all(feature = "obs", feature = "shacl"))]

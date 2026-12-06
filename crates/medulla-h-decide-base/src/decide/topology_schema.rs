@@ -69,7 +69,8 @@ pub(super) fn ontology(
     let mut authority = SchemaAuthority::Admin;
     let mut keys = BTreeSet::new();
     for (source_id, document) in sources.ontologies() {
-        let scope = medulla_types_contract::contract::Digest256::sha256(source_id.as_bytes()).to_hex();
+        let scope =
+            medulla_types_contract::contract::Digest256::sha256(source_id.as_bytes()).to_hex();
         if document.contains("admits") {
             keys.insert(source_id.to_string());
             authority = authority.max(authority_of(source_id));

@@ -198,7 +198,8 @@ where
         &GraphCore,
     ) -> Result<medulla_catalog_types::graph_schema::GraphSchemaCommitted, String>,
 {
-    let authority = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
+    let authority =
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
     let (entry, isolation, persistence, materialization_manifest, write_coalescer) = {
         let state = state.read().await;
         let entry = state
@@ -250,9 +251,9 @@ where
     };
     let response =
         medulla_server_ops::api::ingest::graph::commit_gateway(&ctx, &plan, &method, move |core| {
-            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema>(
-                apply(core)?,
-            )
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema,
+            >(apply(core)?)
         })
         .await;
     if let Some(refusal) = response.refusal_text() {
@@ -360,7 +361,9 @@ async fn handle_diff_gateway(
     let graph_name = ctx.graph_name.to_string();
     medulla_server_ops::api::ingest::graph::commit_gateway(ctx, plan, method, move |core| {
         ontology_diff_serve::diff_ontology(core, &graph_name, &tenant, &op).and_then(
-            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema>,
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema,
+            >,
         )
     })
     .await
@@ -407,7 +410,9 @@ async fn handle_ontology_gateway(
             _ => ontology_import::import_ontology(core, &graph_name, &op, &authority),
         };
         committed.and_then(
-            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema>,
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema,
+            >,
         )
     })
     .await
@@ -453,7 +458,9 @@ async fn handle_attach_pack_gateway(
             expected_digest.as_deref(),
         )
         .and_then(
-            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema>,
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema,
+            >,
         )
     })
     .await
@@ -803,7 +810,8 @@ pub fn compose_pack_documents(
                 medulla_catalog_types::graph_schema::MAX_SCHEMA_DOCUMENT_BYTES
             ));
         }
-        let scope = medulla_types_contract::contract::Digest256::sha256(document.uri.as_bytes()).to_hex();
+        let scope =
+            medulla_types_contract::contract::Digest256::sha256(document.uri.as_bytes()).to_hex();
         let triples = medulla_rdf::mapping::parse_turtle_for_composition(&document.body).map_err(
             |error| {
                 format!(
@@ -885,18 +893,18 @@ pub fn apply(
         core.install_schema_sources(Arc::new(sources));
     }
     let edit_head = edits::after_attach(core, op, before, changed)?;
-    ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema>(
-        GraphSchemaCommitted {
-            schema_version: medulla_catalog_types::graph_schema::GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
-            graph: graph_name.to_string(),
-            composed_digest,
-            graph_version: core.version().saturating_add(u64::from(changed)),
-            changed,
-            edit_head,
-            ontology_diff: None,
-            revision: None,
-        },
-    )
+    ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchema,
+    >(GraphSchemaCommitted {
+        schema_version: medulla_catalog_types::graph_schema::GRAPH_SCHEMA_RESULT_SCHEMA_VERSION,
+        graph: graph_name.to_string(),
+        composed_digest,
+        graph_version: core.version().saturating_add(u64::from(changed)),
+        changed,
+        edit_head,
+        ontology_diff: None,
+        revision: None,
+    })
 }
 
 /// The compare-and-set fence: the composed digest the caller last saw.

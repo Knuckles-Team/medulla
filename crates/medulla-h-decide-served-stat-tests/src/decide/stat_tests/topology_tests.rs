@@ -17,8 +17,8 @@ use medulla_agent_types_agent_graph::delegation::AgentGraphEntryRef;
 use medulla_mutation_types::capacity_lease::CapacityResourceClass;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_record::tests::{decided, seed_library, TENANT};
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::BoundedVec;
 use tokio::sync::RwLock;
 use {
@@ -179,9 +179,10 @@ async fn admission_enforces_caps_and_replays() {
     // Each breach is refused with its code; the cap boundary itself is admitted.
     let width = plan.slots.as_slice().iter().map(|s| s.width).max().unwrap();
     assert!(admit_topology(&plan, 1, &caps(width, 1, 8, None)).is_ok());
-    let refused = |result: Result<_, medulla_agent_types_agent_graph::agent_topology::TopologyRefusal>| {
-        result.expect_err("breach").code().as_str().to_string()
-    };
+    let refused = |result: Result<
+        _,
+        medulla_agent_types_agent_graph::agent_topology::TopologyRefusal,
+    >| { result.expect_err("breach").code().as_str().to_string() };
     assert_eq!(
         refused(admit_topology(&plan, 1, &caps(width - 1, 8, 8, None))),
         "TOPOLOGY_WIDTH_EXCEEDS_CAP"

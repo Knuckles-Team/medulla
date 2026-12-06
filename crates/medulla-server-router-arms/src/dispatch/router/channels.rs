@@ -1,8 +1,11 @@
 use super::*;
 use medulla_server_graph::dispatch::shared::timed_read;
 
+use medulla_protocol_types_result_contract::messaging_wire::{
+    messaging_wire::ChannelCreated, messaging_wire::ChannelDeparture,
+    messaging_wire::ChannelDepartureStatus, messaging_wire::ChannelSummary,
+};
 use medulla_protocol_types_result_contract::result_contract::messaging as results;
-use medulla_protocol_types_result_contract::messaging_wire::{messaging_wire::ChannelCreated, messaging_wire::ChannelDeparture, messaging_wire::ChannelDepartureStatus, messaging_wire::ChannelSummary};
 
 /// Channel and messaging operations: channel lifecycle, membership and message
 /// send/read.

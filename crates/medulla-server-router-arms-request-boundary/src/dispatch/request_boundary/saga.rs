@@ -146,9 +146,9 @@ fn validate_session_control_result(method: &Method, result: &ResultPayload) -> R
             medulla_protocol_types_result_contract::messaging_wire::ChannelCreated,
         >(method, result),
         Method::LeaveChannel { .. } | Method::CloseChannel { .. } => {
-            validate_session_control_json::<medulla_protocol_types_result_contract::messaging_wire::ChannelDeparture>(
-                method, result,
-            )
+            validate_session_control_json::<
+                medulla_protocol_types_result_contract::messaging_wire::ChannelDeparture,
+            >(method, result)
         }
         Method::JoinChannel { .. } | Method::SendMessage { .. } => {
             require_session_control_variant(method, result, "String", |value| {

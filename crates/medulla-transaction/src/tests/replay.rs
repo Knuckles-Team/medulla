@@ -39,7 +39,8 @@ fn record_attempt(
         .record_replay(&write, operation, nonce, receipt)
         .unwrap();
     let result_msgpack =
-        medulla_storage_recovery::codec::encode_bounded(&receipt.result, "typed replay result").unwrap();
+        medulla_storage_recovery::codec::encode_bounded(&receipt.result, "typed replay result")
+            .unwrap();
     fixture
         .mutations
         .finish(&write, batch, Some(result_msgpack), 2, source_version)
@@ -488,7 +489,8 @@ fn finalize_replay_receipt_rejects_persisted_operation_row_tampering() {
             _ => unreachable!(),
         }
         let encoded =
-            medulla_storage_recovery::codec::encode_bounded(&row, "tampered operation replay row").unwrap();
+            medulla_storage_recovery::codec::encode_bounded(&row, "tampered operation replay row")
+                .unwrap();
         operations
             .insert(
                 (scope_key.as_str(), operation.idempotency_key.as_str()),
@@ -532,7 +534,9 @@ fn replay_evidence_rejects_a_persisted_outbox_key_mismatch() {
     // `validate` refuses (and what it refused here, before this test ever
     // reached the kernel it means to exercise).
     candidate
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("a fixture batch reseals its envelope over its final body");
     candidate.validate().unwrap();
     apply_batch(&fixture, &owner, &candidate);

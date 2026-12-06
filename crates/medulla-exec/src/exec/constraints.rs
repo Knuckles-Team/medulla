@@ -17,8 +17,8 @@ use medulla_query_types::wire::{
     RetrievalConstraints,
 };
 
-use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 use medulla_types::retrieval::{PredicateOutcome, TraceConstraint};
+use medulla_types_contract::contract::{Digest256, ServerErrorCode};
 
 use crate::exec::expand::{admitted_edges, EdgeFilter};
 

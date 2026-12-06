@@ -12,7 +12,9 @@ pub async fn dispatch_quality_methods(
     let Method::QualityRulePut { rule } = method else {
         return ControlFlow::Continue(method);
     };
-    use medulla_server_router_arms_request_boundary::dispatch::quality::{handle_quality_rule_put, QualityTarget};
+    use medulla_server_router_arms_request_boundary::dispatch::quality::{
+        handle_quality_rule_put, QualityTarget,
+    };
 
     let target = QualityTarget {
         graph: &ctx.req.graph,

@@ -6,25 +6,25 @@
 use medulla_agent_types::agent_guardrail::RuleInvariant;
 use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_decision_stats::decision::promotion::{subject_gate, PromotionGate};
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerRef;
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::PointerRef;
 use medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins;
 use medulla_h_decide_stat_tests::decide::stat_tests::rule_promotion_tests::publish_invariant;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_persistence_records::decision_jobs::read_pointer;
-use medulla_types_contract::contract::Digest256;
 use medulla_types::policy_document::{PolicyBinding, PolicyReview};
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_decision_policy_types::decision::held_out::ReceiptKind,
     medulla_decision_policy_types::decision::held_out::RevisionSubject,
 };
 use {
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::activate,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::pointer_state,
-};
-use {
     medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::commit,
     medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::promotion_request,
+};
+use {
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::activate,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::pointer_state,
 };
 
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;

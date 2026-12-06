@@ -164,8 +164,8 @@ pub fn spawn_shadow_checks(state: Arc<RwLock<ServerState>>) -> tokio::task::Join
 mod tests {
     use super::*;
     use medulla_persistence::redb_backend::RedbBackend;
-    use medulla_protocol_types::protocol::{Method};
-use medulla_protocol_types_result_contract::support_04::GraphType;
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_query_types::wire::{Op, Plan};
     use medulla_server_auth::auth::{
         dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller,

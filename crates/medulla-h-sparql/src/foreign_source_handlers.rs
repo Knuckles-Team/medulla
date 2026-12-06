@@ -48,7 +48,8 @@ pub struct ContractWriteTarget<'a> {
     /// The verified request context: its tenant keys the approval lease a source-query
     /// verification reads, and its authority is recomputed against the stored grant
     /// (MEDULLA-FEDERATED-QUERY-R085.3).
-    pub verified_context: &'a medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+    pub verified_context:
+        &'a medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     /// The engine clock a lease's liveness is judged on (MEDULLA-FEDERATED-QUERY-R085.3); a
     /// proof hands a manual clock, production hands the engine clock.
     pub clock: &'a dyn medulla_types::clock::Clock,
@@ -210,7 +211,9 @@ pub async fn try_handle(
                 Ok(owner) => owner,
                 Err(refusal) => return Ok(*refusal),
             };
-            if let Err(error) = medulla_federation_engine::federation::validate_column_mapping(&source) {
+            if let Err(error) =
+                medulla_federation_engine::federation::validate_column_mapping(&source)
+            {
                 return Ok(Response::err(req_id, error));
             }
             // MEDULLA-UNIFIED-DATA-PLANE-R038.2.2: the policy is validated before anything is
@@ -226,9 +229,10 @@ pub async fn try_handle(
             // before anything is registered, so an unreachable source leaves no catalog entry.
             let node_id = contract_node_id(owner.owner_scope(), &name);
             let stored = stored_contract(target.core, &node_id);
-            let discovery_allow = medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries(
-                call.state.read().await.federation_allow.iter().cloned(),
-            );
+            let discovery_allow =
+                medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries(
+                    call.state.read().await.federation_allow.iter().cloned(),
+                );
             let contract =
                 match medulla_server_ops::api::query_txn::foreign_discovery::discover_source(
                     &name,

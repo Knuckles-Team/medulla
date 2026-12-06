@@ -315,7 +315,9 @@ fn render_prompts(
     definitions: &super::definitions_read::ReadDefinitions,
     agents: usize,
 ) -> Result<Vec<medulla_decision_types::decision::request::RenderedPrompt>, String> {
-    use medulla_work_types_orchestration::orchestration::definitions::{render_digest, render_template};
+    use medulla_work_types_orchestration::orchestration::definitions::{
+        render_digest, render_template,
+    };
     prompts
         .iter()
         .zip(&definitions.templates)

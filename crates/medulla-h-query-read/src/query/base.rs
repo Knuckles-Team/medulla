@@ -35,11 +35,13 @@ pub fn validate_cypher_mode(method: &Method) -> Result<(), String> {
             medulla_protocol_types::protocol::CypherMode::Write
         }
         Err(message) => {
-            return Err(medulla_protocol_types_result_contract::error_registry::classify_refusal(
-                "INVALID_ARGUMENT",
-                "Cypher error: ",
-                &message,
-            ))
+            return Err(
+                medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                    "INVALID_ARGUMENT",
+                    "Cypher error: ",
+                    &message,
+                ),
+            )
         }
     };
     if &parsed_mode != mode {

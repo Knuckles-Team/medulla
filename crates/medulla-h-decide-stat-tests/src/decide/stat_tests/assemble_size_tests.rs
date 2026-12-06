@@ -28,7 +28,9 @@ use {
     medulla_decision_types::decision::record::DecisionOutcome,
 };
 
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::{assemble, harness, publish_with, request, seed_with, TENANT};
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::assemble_tests::{
+    assemble, harness, publish_with, request, seed_with, TENANT,
+};
 
 /// Declare the size and, when `adequate` is known, the evaluation that judged it.
 fn declare_size_and_adequacy(

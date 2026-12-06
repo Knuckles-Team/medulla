@@ -52,7 +52,8 @@ async fn read(dsn: &str) -> MysqlCatalogRead {
         .split(['/', '?'])
         .next()
         .unwrap_or_default();
-    let allow = medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries([authority]);
+    let allow =
+        medulla_federation_engine::federation_ssrf::OutboundAllow::from_entries([authority]);
     read_catalog(dsn, &[SCHEMA.to_string()], 4, &allow)
         .await
         .expect("live catalog read")

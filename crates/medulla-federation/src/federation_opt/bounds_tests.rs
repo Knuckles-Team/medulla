@@ -5,13 +5,15 @@ use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use medulla_federation_engine::federation_opt::capability::{RemoteRequest, SourceCapabilities, SourceRate};
 use super::remote::{Identity, RemoteFetch};
 use super::run::Fragment;
-use medulla_federation_engine::federation_opt::stats::fingerprint;
 use super::{FederationSession, BUDGET_EXCEEDED};
 use medulla_exec::budget::FederationBudget;
 use medulla_exec::rowset::RowSet;
+use medulla_federation_engine::federation_opt::capability::{
+    RemoteRequest, SourceCapabilities, SourceRate,
+};
+use medulla_federation_engine::federation_opt::stats::fingerprint;
 
 fn identity(tag: &str) -> Identity {
     Identity {

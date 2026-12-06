@@ -251,8 +251,7 @@ const NATIVE_ROUTES: &str =
 // the pin names the partition the router arms live in: the split kept the route
 // table in the upper crate (where the compiler declares it from graph_ops)
 // while the apply-helpers moved down to the graph-ops crate.
-const GATEWAY_GRAPH: &str =
-    "crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs";
+const GATEWAY_GRAPH: &str = "crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs";
 const MUTATION: &str = "crates/medulla-server-mutation/src/mutation.rs";
 const CONSENSUS_ROUTING: &str = "crates/medulla-server-consensus/src/dispatch/consensus/routing.rs";
 

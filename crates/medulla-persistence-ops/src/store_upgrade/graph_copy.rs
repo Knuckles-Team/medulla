@@ -15,8 +15,8 @@ use std::sync::Arc;
 
 use futures_util::TryStreamExt;
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_storage_recovery::object::fetch::{ObjectHead, SegmentHeader, VersionManifest};
 use medulla_storage::object::rows::{table_row_pages, RowBatch, BATCH_ROWS};
+use medulla_storage_recovery::object::fetch::{ObjectHead, SegmentHeader, VersionManifest};
 use object_store::path::Path as ObjPath;
 use object_store::{ObjectStore, ObjectStoreExt, PutMode, PutOptions};
 use sha2::{Digest, Sha256};

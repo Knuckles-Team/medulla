@@ -81,7 +81,8 @@ impl BranchRegistry {
     /// The registry row of `branch`, if one exists.
     pub fn get(&self, branch: &BranchRef) -> Result<Option<Branch>, String> {
         let read = self.durable.read()?;
-        let table = read.open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
+        let table = read
+            .open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
         let row = table
             .get(branch.registry_key().as_str())
             .map_err(|error| error.to_string())?;
@@ -100,7 +101,8 @@ impl BranchRegistry {
         let bytes = encode(branch)?;
         let mut exists = false;
         let outcome = self.durable.maintain("branch_create", |owner| {
-            let mut table = owner.open_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
+            let mut table = owner
+                .open_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
             if table
                 .get(key.as_str())
                 .map_err(|error| error.to_string())?
@@ -315,7 +317,8 @@ impl BranchRegistry {
     /// prefix, which no other row kind shares.
     pub fn live_branches_of(&self, tenant: &str, graph: &str) -> Result<Vec<Branch>, String> {
         let read = self.durable.read()?;
-        let table = read.open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
+        let table = read
+            .open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
         let low = format!("{}:{tenant}/{}:{graph}/", tenant.len(), graph.len());
         let mut branches = Vec::new();
         for entry in table
@@ -342,7 +345,8 @@ impl BranchRegistry {
         batch_id: &str,
     ) -> Result<Option<BranchCommit>, String> {
         let read = self.durable.read()?;
-        let table = read.open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
+        let table = read
+            .open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
         let Some(id) = table
             .get(batch_row_key(branch, batch_id).as_str())
             .map_err(|error| error.to_string())?
@@ -365,7 +369,8 @@ impl BranchRegistry {
             return Ok(Vec::new());
         };
         let read = self.durable.read()?;
-        let table = read.open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
+        let table = read
+            .open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
         let mut commits = Vec::new();
         let mut cursor = row.head_commit;
         loop {
@@ -424,7 +429,8 @@ impl BranchRegistry {
             Err(refusal) => return Ok(Err(refusal)),
         };
         let read = self.durable.read()?;
-        let table = read.open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
+        let table = read
+            .open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
         let mut commits: Vec<BranchCommit> = Vec::new();
         let mut seen = std::collections::BTreeSet::new();
         let mut stack = vec![row.head_commit.clone()];
@@ -476,7 +482,8 @@ impl BranchRegistry {
         let mut refused: Option<HeadMoveError> = None;
         let mut appended: Option<AppendedCommit> = None;
         let outcome = self.durable.maintain("branch_merge_publish", |owner| {
-            let mut table = owner.open_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
+            let mut table = owner
+                .open_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
             let mut rows = Vec::with_capacity(2);
             for key in [&target_key, &source_key] {
                 let existing = table
@@ -666,7 +673,8 @@ impl BranchRegistry {
         commit_id: &str,
     ) -> Result<Option<Vec<u8>>, String> {
         let read = self.durable.read()?;
-        let table = read.open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
+        let table = read
+            .open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
         let found = table
             .get(payload_row_key(branch, commit_id).as_str())
             .map_err(|error| error.to_string())?
@@ -682,7 +690,8 @@ impl BranchRegistry {
         commit_id: &str,
     ) -> Result<Option<Vec<u8>>, String> {
         let read = self.durable.read()?;
-        let table = read.open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
+        let table = read
+            .open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
         let found = table
             .get(checkpoint_row_key(branch, commit_id).as_str())
             .map_err(|error| error.to_string())?
@@ -699,7 +708,8 @@ impl BranchRegistry {
         principal: &str,
     ) -> Result<Vec<PathGrant>, String> {
         let read = self.durable.read()?;
-        let table = read.open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
+        let table = read
+            .open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
         let low = format!(
             "{}{}:",
             grant_row_prefix(tenant, repo),
@@ -733,7 +743,8 @@ impl BranchRegistry {
         repo: Option<&str>,
     ) -> Result<Vec<PathGrant>, String> {
         let read = self.durable.read()?;
-        let table = read.open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
+        let table = read
+            .open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
         let low = format!("grant:{}:{tenant}/", tenant.len());
         let mut grants = Vec::new();
         for entry in table
@@ -764,7 +775,9 @@ impl BranchRegistry {
         let bytes = rmp_serde::to_vec_named(grant).map_err(|error| error.to_string())?;
         self.durable
             .maintain("path_grant", |owner| {
-                let mut table = owner.open_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
+                let mut table = owner.open_table(
+                    medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY,
+                )?;
                 table
                     .insert(key.as_str(), bytes.as_slice())
                     .map(|_| ())
@@ -776,7 +789,8 @@ impl BranchRegistry {
     /// One history index row of `branch` by relative key (MEDULLA-SCM-R005.1).
     pub fn history_row(&self, branch: &BranchRef, key: &str) -> Result<Option<Vec<u8>>, String> {
         let read = self.durable.read()?;
-        let table = read.open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
+        let table = read
+            .open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
         let found = table
             .get(history_row_key(branch, key).as_str())
             .map_err(|error| error.to_string())?
@@ -795,7 +809,8 @@ impl BranchRegistry {
         limit: usize,
     ) -> Result<Vec<(String, Vec<u8>)>, String> {
         let read = self.durable.read()?;
-        let table = read.open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
+        let table = read
+            .open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
         let low = history_row_key(branch, prefix);
         let high = history_row_key(branch, upper);
         let strip = history_row_key(branch, "").len();
@@ -841,7 +856,8 @@ impl BranchRegistry {
         let mut appended: Option<AppendedCommit> = None;
         let mut build = Some(build);
         let outcome = self.durable.maintain("branch_commit", |owner| {
-            let mut table = owner.open_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
+            let mut table = owner
+                .open_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?;
             let existing = table
                 .get(key.as_str())
                 .map_err(|error| error.to_string())?
@@ -984,9 +1000,11 @@ impl medulla_server_api::api::persistence::BundledStoreSource for BranchRegistry
     fn copy_into(&self, destination: &Path) -> Result<u64, String> {
         let rows = {
             let read = self.durable.read()?;
-            read.open_owner_table(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)?
-                .len()
-                .map_err(|error| error.to_string())?
+            read.open_owner_table(
+                medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY,
+            )?
+            .len()
+            .map_err(|error| error.to_string())?
         };
         let counts = medulla_storage::backup_recovery_store(self.durable.kernel(), destination)?;
         Ok(rows.saturating_add(counts.batches))

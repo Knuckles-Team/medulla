@@ -146,9 +146,9 @@ async fn handle_reshard(call: AdminSagaCall<'_>, graph: String, to_shard: u32) -
         Ok(report) => report,
         Err(e) => return Response::err(call.req_id, format!("Reshard failed: {e}")),
     };
-    match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::Reshard>(
-        reshard_report(&report),
-    )
+    match ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::cluster::Reshard,
+    >(reshard_report(&report))
     .and_then(|result| finish_admin_saga(call.backend, saga.batch, saga.created_at_ms, result))
     {
         Ok(result) => Response::ok(call.req_id, result),
@@ -177,8 +177,12 @@ fn handle_catalog_list(
         .collect();
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::CatalogList>(
-            medulla_protocol_types_result_contract::result_contract::cluster::CatalogListing { placements },
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::cluster::CatalogList,
+        >(
+            medulla_protocol_types_result_contract::result_contract::cluster::CatalogListing {
+                placements,
+            },
         ),
     )
 }
@@ -212,9 +216,9 @@ async fn handle_rebalance_plan(
     let plan = plan_rebalance(&shards, rebalance_opts(tolerance, max_moves));
     Ok(Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::RebalancePlan>(
-            rebalance_plan_report(&plan, &shards),
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::cluster::RebalancePlan,
+        >(rebalance_plan_report(&plan, &shards)),
     ))
 }
 

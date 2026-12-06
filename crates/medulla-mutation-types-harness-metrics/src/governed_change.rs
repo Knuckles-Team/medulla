@@ -446,19 +446,28 @@ impl GovernedRefusal {
             Self::NotAuthorized => {
                 medulla_types_contract::contract::ServerErrorCode::GovernedNotAuthorized.as_str()
             }
-            Self::Collision => medulla_types_contract::contract::ServerErrorCode::GovernedCollision.as_str(),
-            Self::Full => medulla_types_contract::contract::ServerErrorCode::GovernedLedgerFull.as_str(),
-            Self::NotFound => medulla_types_contract::contract::ServerErrorCode::GovernedNotFound.as_str(),
+            Self::Collision => {
+                medulla_types_contract::contract::ServerErrorCode::GovernedCollision.as_str()
+            }
+            Self::Full => {
+                medulla_types_contract::contract::ServerErrorCode::GovernedLedgerFull.as_str()
+            }
+            Self::NotFound => {
+                medulla_types_contract::contract::ServerErrorCode::GovernedNotFound.as_str()
+            }
             Self::SelfApproval => {
                 medulla_types_contract::contract::ServerErrorCode::GovernedSelfApproval.as_str()
             }
             Self::DelegatedApprover => {
-                medulla_types_contract::contract::ServerErrorCode::GovernedDelegatedApprover.as_str()
+                medulla_types_contract::contract::ServerErrorCode::GovernedDelegatedApprover
+                    .as_str()
             }
             Self::DigestMismatch => {
                 medulla_types_contract::contract::ServerErrorCode::GovernedDigestMismatch.as_str()
             }
-            Self::Conflict => medulla_types_contract::contract::ServerErrorCode::GovernedConflict.as_str(),
+            Self::Conflict => {
+                medulla_types_contract::contract::ServerErrorCode::GovernedConflict.as_str()
+            }
         }
     }
 }

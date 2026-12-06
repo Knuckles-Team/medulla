@@ -91,8 +91,12 @@ pub fn fixture_operation_envelope(
             method_schema_id: medulla_protocol_types::mutation_batch::method_schema_id(&method)
                 .expect("a reserved batch method has a derived schema id"),
             method,
-            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
-            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]),
+            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                [0_u8; 32],
+            ),
+            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ),
         },
     )
     .expect("a fixture scope mints a valid operation envelope")

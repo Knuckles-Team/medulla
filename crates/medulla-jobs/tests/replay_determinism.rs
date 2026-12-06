@@ -124,8 +124,12 @@ fn submit_envelope(batch_id: &str) -> MutationEnvelope {
             method_schema_id: medulla_protocol_types::mutation_batch::method_schema_id(&method)
                 .unwrap(),
             method,
-            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
-            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
+            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                [0_u8; 32],
+            ),
+            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                [0_u8; 32],
+            ),
         },
     )
     .unwrap()
@@ -164,7 +168,9 @@ fn submit_batch(batch_id: &str, committed_at_ms: u64, native_version: u64) -> Mu
     // envelope must be re-minted from the final content before it can cover
     // its own body.
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [0_u8; 32],
+        ))
         .expect("hand-built submit batch must reseal");
     batch
         .validate()

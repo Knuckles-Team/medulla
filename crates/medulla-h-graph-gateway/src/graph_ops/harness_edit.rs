@@ -11,9 +11,11 @@
 //! that is absent, is not a harness edit, or belongs to another tenant answers the one
 //! `HARNESS_EDIT_UNKNOWN` envelope, so a caller learns nothing about another tenant's edits.
 
-use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
 use super::*;
-use medulla_protocol_types_result_contract::result_contract::coordination::{HarnessEditCreate, HarnessEditGet, HarnessEditTransition};
+use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
+use medulla_protocol_types_result_contract::result_contract::coordination::{
+    HarnessEditCreate, HarnessEditGet, HarnessEditTransition,
+};
 use medulla_types::edit_machine::{EditEvent, EditStatus, StatusWriter, EDIT_MACHINE};
 use medulla_types_contract::transition_refused::MachineState;
 use medulla_work_types::harness_edit::{
@@ -280,21 +282,26 @@ pub async fn handle_mutation(
     let plan = MutationPlan::for_method(&write);
     let (tenant, edit_id, owned) = (tenant.to_string(), edit_id.clone(), write.clone());
     Some(
-        medulla_h_graph_gateway_graph_ops::graph_ops::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
-            let current = status_of(&stored_properties(core, &tenant, &edit_id)?)?;
-            if current != from {
-                return Err(refuse(
-                    "REVISION_CONFLICT",
-                    format!(
-                        "harness edit {edit_id} moved to {} while its event was applied to {}",
-                        current.stored(),
-                        from.stored()
-                    ),
-                ));
-            }
-            medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
-            ResultPayload::of::<HarnessEditTransition>(record)
-        })
+        medulla_h_graph_gateway_graph_ops::graph_ops::commit_gateway_coalescable(
+            ctx,
+            &plan,
+            &write,
+            move |core| {
+                let current = status_of(&stored_properties(core, &tenant, &edit_id)?)?;
+                if current != from {
+                    return Err(refuse(
+                        "REVISION_CONFLICT",
+                        format!(
+                            "harness edit {edit_id} moved to {} while its event was applied to {}",
+                            current.stored(),
+                            from.stored()
+                        ),
+                    ));
+                }
+                medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
+                ResultPayload::of::<HarnessEditTransition>(record)
+            },
+        )
         .await,
     )
 }

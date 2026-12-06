@@ -12,7 +12,6 @@ use std::sync::Arc;
 
 use tokio::sync::RwLock;
 
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use crate::state::ServerState;
 #[cfg(feature = "raft")]
 use medulla_protocol_types::protocol::Method;
@@ -20,6 +19,7 @@ use medulla_protocol_types::protocol::Request;
 use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(all(feature = "raft", feature = "jobs"))]
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// What a feature-gated seam item answers when the installed implementation was built without
 /// that feature: every gated item has a default, so an implementation compiles under any

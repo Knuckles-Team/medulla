@@ -12,9 +12,9 @@ use std::sync::Arc;
 
 use medulla_query_types::wire::{ForeignSourceSpec, Pred};
 
-use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_exec::exec::{execute, PlanCtx};
 use medulla_exec::rowset::RowSet;
+use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_query_types::wire::Op;
 use medulla_query_types::wire::Plan;
 

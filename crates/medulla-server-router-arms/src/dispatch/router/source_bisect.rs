@@ -117,9 +117,10 @@ mod served {
     }
 
     fn typed_response_of(req_id: u64, receipt: BisectStepReceipt) -> Response {
-        match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::BisectStep>(
-            receipt,
-        ) {
+        match ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::cluster::BisectStep,
+        >(receipt)
+        {
             Ok(payload) => Response::ok(req_id, payload),
             Err(error) => Response::err(req_id, error),
         }

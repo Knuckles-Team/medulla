@@ -68,7 +68,10 @@ const STOP: &str = "stop";
 /// The family of the `feedback_loop` question kind.
 pub struct FeedbackLoopFamily;
 
-fn coded(code: medulla_types_contract::refusal_code::RefusalCode, detail: impl std::fmt::Display) -> String {
+fn coded(
+    code: medulla_types_contract::refusal_code::RefusalCode,
+    detail: impl std::fmt::Display,
+) -> String {
     format!("{}: {detail}", code.as_str())
 }
 

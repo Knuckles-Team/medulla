@@ -15,7 +15,9 @@ use medulla_agent_types_agent_graph::agent_graph::AgentGraphEdgeKind;
 use medulla_agent_types_agent_graph::agent_topology::SlotRole;
 use medulla_agent_types_agent_graph::agent_topology::StopRule;
 use medulla_agent_types_agent_graph::agent_topology::TopologyFacts;
-use medulla_agent_types_agent_graph::{agent_graph::AgentGraphDraft, agent_graph::AgentGraphNodeKind};
+use medulla_agent_types_agent_graph::{
+    agent_graph::AgentGraphDraft, agent_graph::AgentGraphNodeKind,
+};
 
 /// The refusal prefix a caller branches on.
 pub(crate) const TOPOLOGY_SHAPE_INVALID: &str = "TOPOLOGY_SHAPE_INVALID";

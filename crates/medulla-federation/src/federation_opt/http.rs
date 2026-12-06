@@ -17,12 +17,12 @@
 
 use medulla_query_types::wire::{ForeignSourceSpec, HttpFieldMap};
 
+use super::remote::{Identity, RemoteFetch};
+use medulla_exec::rowset::RowSet;
 use medulla_federation_engine::federation_opt::budget::RESULT_INCOMPLETE;
 use medulla_federation_engine::federation_opt::capability::{
     FullFetch, KeyLookup, LimitPushdown, Paging, RemoteRequest, SourceCapabilities, SourceRate,
 };
-use super::remote::{Identity, RemoteFetch};
-use medulla_exec::rowset::RowSet;
 
 /// The longest concrete URL (mirrors the HTTP/JSON source's own cap).
 const MAX_URL_BYTES: usize = 2 * 1024;
@@ -115,11 +115,13 @@ impl<'a> HttpRemote<'a> {
         if p.limit {
             url = url.replace(LIMIT, &limit_value(p, request).to_string());
         }
-        let page = request.page.unwrap_or(medulla_federation_engine::federation_opt::capability::PageRequest {
-            index: 0,
-            offset: 0,
-            size: PAGE_SIZE,
-        });
+        let page = request.page.unwrap_or(
+            medulla_federation_engine::federation_opt::capability::PageRequest {
+                index: 0,
+                offset: 0,
+                size: PAGE_SIZE,
+            },
+        );
         url.replace(OFFSET, &page.offset.to_string())
             .replace(PAGE, &(page.index + 1).to_string())
     }
@@ -179,7 +181,9 @@ impl RemoteFetch for HttpRemote<'_> {
         }
     }
 
-    fn protocol(&self) -> Option<medulla_federation_engine::federation_opt::capability::ConnectionProtocol> {
+    fn protocol(
+        &self,
+    ) -> Option<medulla_federation_engine::federation_opt::capability::ConnectionProtocol> {
         Some(medulla_federation_engine::federation_opt::capability::ConnectionProtocol::RestOpenApi)
     }
 

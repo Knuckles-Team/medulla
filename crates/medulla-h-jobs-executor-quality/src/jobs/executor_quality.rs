@@ -326,7 +326,9 @@ fn measure_shape(
         .map(|(node_id, _)| node_id)
         .collect();
     labelled.sort_unstable();
-    labelled.truncate(medulla_server_api_knob_config::knob_config::knobs().quality_max_focus_nodes as usize);
+    labelled.truncate(
+        medulla_server_api_knob_config::knob_config::knobs().quality_max_focus_nodes as usize,
+    );
     let mut focus = Vec::with_capacity(labelled.len());
     for node_id in labelled {
         let projected = projection.node_iri(node_id);
@@ -517,7 +519,8 @@ fn latest_score(
     if let Some(evaluation) = evaluations.iter().find(|e| e.score.rule == rule) {
         return Some(evaluation.score.clone());
     }
-    let limit = medulla_server_api_knob_config::knob_config::knobs().quality_max_focus_nodes as usize;
+    let limit =
+        medulla_server_api_knob_config::knob_config::knobs().quality_max_focus_nodes as usize;
     core.get_nodes_by_label(QUALITY_SCORE_LABEL, limit)
         .into_iter()
         .filter_map(|(_, properties)| {

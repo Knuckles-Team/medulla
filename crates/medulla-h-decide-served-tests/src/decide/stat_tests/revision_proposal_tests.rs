@@ -136,7 +136,8 @@ async fn new_champion_retires_the_previous_one() {
 #[tokio::test]
 async fn limit_is_held_to_the_registry_ceiling() {
     let h = Harness::new().await;
-    let ceiling = medulla_server_api_knob_config::knob_config::knobs().revision_proposals_page_limit;
+    let ceiling =
+        medulla_server_api_knob_config::knob_config::knobs().revision_proposals_page_limit;
     for at in 1..=(ceiling + 1) {
         record_revision(
             &h.store,

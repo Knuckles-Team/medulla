@@ -10,7 +10,10 @@ impl RedbBackend {
         graph_fname: &str,
         verified_tenant: &str,
         seq: u64,
-    ) -> Result<medulla_protocol_types_result_contract::result_contract::security::AuditEventProof, String> {
+    ) -> Result<
+        medulla_protocol_types_result_contract::result_contract::security::AuditEventProof,
+        String,
+    > {
         let graph = graph_fname.to_string();
         let tenant = verified_tenant.to_string();
         self.read_snapshot(graph_fname, move |shard, _| {
@@ -28,7 +31,10 @@ impl RedbBackend {
         request_id: Option<String>,
         after_seq: Option<u64>,
         limit: usize,
-    ) -> Result<medulla_protocol_types_result_contract::result_contract::security::AuditListPage, String> {
+    ) -> Result<
+        medulla_protocol_types_result_contract::result_contract::security::AuditListPage,
+        String,
+    > {
         let graph = graph_fname.to_string();
         let tenant = verified_tenant.to_string();
         self.read_snapshot(graph_fname, move |shard, _| {
@@ -57,7 +63,10 @@ impl RedbBackend {
         &self,
         graph_fname: &str,
         event: medulla_store::redb_store::OperationAuditEvent,
-    ) -> Result<medulla_protocol_types_result_contract::result_contract::security::AuditAppendReceipt, String> {
+    ) -> Result<
+        medulla_protocol_types_result_contract::result_contract::security::AuditAppendReceipt,
+        String,
+    > {
         let (reply, rx) = std::sync::mpsc::sync_channel(1);
         self.enqueue(
             graph_fname,
@@ -99,7 +108,10 @@ impl RedbBackend {
     pub fn audit_verify_blocking(
         &self,
         graph_fname: &str,
-    ) -> Result<medulla_protocol_types_result_contract::result_contract::security::AuditReport, String> {
+    ) -> Result<
+        medulla_protocol_types_result_contract::result_contract::security::AuditReport,
+        String,
+    > {
         let (reply, rx) = std::sync::mpsc::sync_channel(1);
         self.shard_for(graph_fname)
             .tx
@@ -163,7 +175,10 @@ impl RedbBackend {
         graph_fname: &str,
         node_id: &str,
         anchor_seq: Option<u64>,
-    ) -> Result<medulla_protocol_types_result_contract::result_contract::security::MerkleInclusionReport, String> {
+    ) -> Result<
+        medulla_protocol_types_result_contract::result_contract::security::MerkleInclusionReport,
+        String,
+    > {
         let (reply, rx) = std::sync::mpsc::sync_channel(1);
         self.shard_for(graph_fname)
             .tx

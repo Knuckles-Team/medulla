@@ -99,7 +99,9 @@ async fn branch_changesets(
     use medulla_source_types::source_changeset::decode_changeset;
     let registry = {
         let guard = ctx.state.read().await;
-        medulla_persistence_object_store_backend::branch_registry_store::shared_branch_registry(&guard)?
+        medulla_persistence_object_store_backend::branch_registry_store::shared_branch_registry(
+            &guard,
+        )?
     };
     let reference = medulla_mutation_types::branch::BranchRef {
         tenant: ctx.tenant_scope.to_string(),
@@ -553,10 +555,11 @@ async fn accept_followers(
         .blob_cursors()
         .map(|cursors| std::sync::Arc::clone(&cursors.store));
     if let (Some(source), Some(store)) = (follow.source, store) {
-        let owner =
-            medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(ctx.verified_context)?
-                .owner_scope()
-                .to_string();
+        let owner = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
+            ctx.verified_context,
+        )?
+        .owner_scope()
+        .to_string();
         for (changeset, seq) in &follow.delta {
             Box::pin(accept_edges(
                 ctx.state,

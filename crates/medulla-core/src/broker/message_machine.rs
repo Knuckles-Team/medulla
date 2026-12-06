@@ -323,7 +323,9 @@ impl MessageState {
 #[cfg(test)]
 mod tests {
     use super::{MessageEvent, MessageState, BROKER_MESSAGE_MACHINE};
-    use medulla_types_contract::transition_refused::{MachineEvent, MachineState, TransitionRefusalReason};
+    use medulla_types_contract::transition_refused::{
+        MachineEvent, MachineState, TransitionRefusalReason,
+    };
 
     fn edge_case(id: &str, from: MessageState, event: MessageEvent, to: MessageState) {
         let edge = BROKER_MESSAGE_MACHINE

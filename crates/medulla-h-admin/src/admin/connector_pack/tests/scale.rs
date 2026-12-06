@@ -13,8 +13,8 @@ use medulla_source_types_machine::{
 use medulla_types_contract::contract::{BoundedVec, ResourceId};
 
 use super::{bind, build_pack, imported, tool, Content, Served, ADMIN, TENANT};
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 
 const CONNECTOR: &str = "demo-connector";
 const GRAPH: &str = "packingest";

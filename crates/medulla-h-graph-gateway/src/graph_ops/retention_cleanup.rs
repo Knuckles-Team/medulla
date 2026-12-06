@@ -20,7 +20,7 @@ use medulla_mutation_types::retention_cleanup::{
 use medulla_mutation_types::retention_policy::{
     RetentionPolicy, RETENTION_HOLD_CHECK_REQUIRED, RETENTION_POLICY_INVALID,
 };
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_mutation::mutation::{MutationCtx, MutationPlan};
 use serde::{Deserialize, Serialize};

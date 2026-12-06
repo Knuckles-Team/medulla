@@ -20,16 +20,18 @@
 
 use super::ops_context::GraphOpsContext;
 use super::*;
+use medulla_core::architecture_exchange::graph::ExchangeMutation;
 use medulla_core::process_compile::{
     compile_process_view, CompiledProcess, ProcessCompilationError, ViewEdge, ViewNode,
 };
-use medulla_core::architecture_exchange::graph::ExchangeMutation;
 use medulla_core::process_exchange::bpmn_graph::bpmn_document;
 use medulla_core::process_exchange::bpmn_lower::bpmn_kind_annotations;
 use medulla_core::process_exchange::bpmn_write::write_bpmn;
 use medulla_core::process_exchange::workflow_bpmn::workflow_to_bpmn;
 use medulla_core::process_import::{admit_canonical_with_limit, export_canonical_strict};
-use medulla_protocol_types_result_contract::result_contract::coordination::{ProcessCompile, ProcessModelExport, ProcessModelImport};
+use medulla_protocol_types_result_contract::result_contract::coordination::{
+    ProcessCompile, ProcessModelExport, ProcessModelImport,
+};
 use medulla_server_api_knob_config::knob_config::knobs;
 use medulla_types::process_exchange::ProcessDocumentFormat;
 use medulla_types::process_import::{
@@ -281,16 +283,15 @@ pub fn admit_compile(
     let max_nodes = knobs().scheduler_process_compile_max_nodes;
     // A process an imported BPMN document wrote is read back from its model's element nodes and
     // lowered; every other process is the `hasStep` / `handsOffTo` view of the graph.
-    let compiled =
-        match stored_bpmn_source_graph(core, tenant, process_iri)? {
-            Some(graph) => {
-                medulla_core::process_compile::compile_source_graph(&graph, max_nodes, annotations)
-            }
-            None => {
-                let (nodes, edges) = read_view(core, tenant);
-                compile_process_view(process_iri, &nodes, &edges, max_nodes, annotations)
-            }
-        };
+    let compiled = match stored_bpmn_source_graph(core, tenant, process_iri)? {
+        Some(graph) => {
+            medulla_core::process_compile::compile_source_graph(&graph, max_nodes, annotations)
+        }
+        None => {
+            let (nodes, edges) = read_view(core, tenant);
+            compile_process_view(process_iri, &nodes, &edges, max_nodes, annotations)
+        }
+    };
     let CompiledProcess {
         workflow,
         process_revision,

@@ -620,7 +620,9 @@ pub(crate) fn seed_component_for_test(
                             request_id: 80_000 + u64::from(nonce_index),
                             principal: store.owner_principal().to_string(),
                             caller_principal: format!("principal:sha256:{}", "a".repeat(64)),
-                            attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes(nonce_bytes),
+                            attempt_nonce: medulla_types_contract::contract::Nonce::from_bytes(
+                                nonce_bytes,
+                            ),
                             tenant_id: tenant_id.to_string(),
                             actor_scope: "action-scope:component-seed".to_string(),
                             purpose_id: "agent-component:publish".to_string(),

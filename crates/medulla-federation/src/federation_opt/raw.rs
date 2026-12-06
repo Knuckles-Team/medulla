@@ -19,14 +19,16 @@ use medulla_query_types::wire::Op;
 use medulla_types_contract::contract::ServerErrorCode;
 use serde_json::{json, Value};
 
-use medulla_federation_engine::federation_opt::budget::refusal;
 use super::mcp::{registered_port, RawToolCall, SharedPort};
 use super::remote::Identity;
 use super::search::REMOTE_CHANNEL;
-use medulla_federation_engine::federation_opt::session::FederationSession;
-use medulla_federation_engine::federation_opt::trace::{FetchStrategy, FragmentTrace, RawScanReceipt};
-use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
+use medulla_federation_engine::federation::ForeignSourceRegistry;
+use medulla_federation_engine::federation_opt::budget::refusal;
+use medulla_federation_engine::federation_opt::session::FederationSession;
+use medulla_federation_engine::federation_opt::trace::{
+    FetchStrategy, FragmentTrace, RawScanReceipt,
+};
 
 /// The tool that finds candidate ids for a text query.
 pub const RAW_SEARCH: &str = "raw_search";

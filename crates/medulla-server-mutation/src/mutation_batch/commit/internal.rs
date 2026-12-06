@@ -1051,7 +1051,9 @@ mod tests {
     use medulla_kernel::graph_delta::{
         GraphRowDelta, SegmentDigest, StagedDeltaSource, ROW_DELTA_SEGMENTED_ALGORITHM,
     };
-    use medulla_protocol_types::mutation_batch::{MutationBatch, MutationBatchCommit, MutationBatchRecord, MutationBatchStatus};
+    use medulla_protocol_types::mutation_batch::{
+        MutationBatch, MutationBatchCommit, MutationBatchRecord, MutationBatchStatus,
+    };
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex as StdMutex;
 

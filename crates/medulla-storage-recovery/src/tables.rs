@@ -41,17 +41,12 @@ pub const BATCHES: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("ledger_batches");
 pub const MAINTENANCE: TableDefinition<'static, (&str, &str), &str> =
     TableDefinition::new("ledger_maintenance");
-pub const VERSIONS: TableDefinition<'static, &str, u64> =
-    TableDefinition::new("ledger_versions");
-pub const FENCES: TableDefinition<'static, &str, &[u8]> =
-    TableDefinition::new("ledger_fences");
+pub const VERSIONS: TableDefinition<'static, &str, u64> = TableDefinition::new("ledger_versions");
+pub const FENCES: TableDefinition<'static, &str, &[u8]> = TableDefinition::new("ledger_fences");
 pub const OUTBOX: TableDefinition<'static, (&str, &str, u32), &[u8]> =
     TableDefinition::new("ledger_outbox");
-pub const OUTBOX_TOPIC_INDEX: TableDefinition<
-    'static,
-    (&str, &str, u64, u64, &str, u32),
-    (),
-> = TableDefinition::new("mutation_outbox_topic_index");
+pub const OUTBOX_TOPIC_INDEX: TableDefinition<'static, (&str, &str, u64, u64, &str, u32), ()> =
+    TableDefinition::new("mutation_outbox_topic_index");
 pub const PRIVATE_PAYLOADS: TableDefinition<'static, (&str, &str), &[u8]> =
     TableDefinition::new("ledger_private_payloads");
 pub const OUTBOX_CONSUMERS: TableDefinition<'static, (&str, &str), &str> =
@@ -261,7 +256,6 @@ macro_rules! visit_scoped_ledger_tables {
         $visit!($crate::tables::CLASSES);
     }};
 }
-
 
 /// Exact declared names of the ledger tables, in manifest order.
 pub fn ledger_table_names() -> Vec<&'static str> {

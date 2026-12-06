@@ -5,8 +5,8 @@
 //! none. A fit that names a [`PenaltyObjective`] pulls each weighted
 //! coordinate toward the parent head, in proportion to its importance.
 
-use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 

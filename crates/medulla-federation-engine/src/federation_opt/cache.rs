@@ -68,8 +68,8 @@ impl FragmentCacheScope {
     }
 
     /// The verified owner this scope's cache entries belong to.
-// MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): widened for
-// cross-crate use from medulla-federation.
+    // MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): widened for
+    // cross-crate use from medulla-federation.
     pub fn owner_salt(&self) -> &str {
         &self.owner_salt
     }

@@ -36,9 +36,9 @@ use medulla_mutation_types::graph_change_feed::{
 use medulla_mutation_types::pg_replication::{
     slot_key, ReplicationSlotRow, REPLICATION_SLOT_NAMESPACE, REPLICATION_SLOT_SERVICE,
 };
-use medulla_protocol_types::protocol::{Method};
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::storage_wire::{KvCasOutcome, KvEntry};
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_wire_core::wire::WireSession;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::time::{Duration, Instant};

@@ -10,7 +10,12 @@
 use super::deploy::{verified_tenant, visible_nodes_of};
 use super::*;
 
-use medulla_protocol_types_result_contract::result_contract::ingestion::{SourceConnectionControl as SourceConnectionControlResult, SourceConnectionGet as SourceConnectionGetResult, SourceConnectionList as SourceConnectionListResult, SourceMappingControl as SourceMappingControlResult, SourceMappingGet as SourceMappingGetResult};
+use medulla_protocol_types_result_contract::result_contract::ingestion::{
+    SourceConnectionControl as SourceConnectionControlResult,
+    SourceConnectionGet as SourceConnectionGetResult,
+    SourceConnectionList as SourceConnectionListResult,
+    SourceMappingControl as SourceMappingControlResult, SourceMappingGet as SourceMappingGetResult,
+};
 use medulla_source_types::source_connection::{
     connection_node_id, handle_connection_control, handle_connection_get, handle_connection_list,
     handle_mapping_control, handle_mapping_get, mapping_node_id, validate_connection_id,

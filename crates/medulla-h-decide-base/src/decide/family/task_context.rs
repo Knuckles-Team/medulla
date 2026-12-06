@@ -275,9 +275,10 @@ pub async fn with_task_context(
         .ok_or_else(|| {
             invalid_parameter(format!("{ROW_PARAM} needs the text param {REPO_PARAM}"))
         })?;
-    let max_bytes =
-        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().sdlc_task_context_max_bytes)
-            .unwrap_or(usize::MAX);
+    let max_bytes = usize::try_from(
+        medulla_server_api_knob_config::knob_config::knobs().sdlc_task_context_max_bytes,
+    )
+    .unwrap_or(usize::MAX);
     let graph = text_param(&request, GRAPH_PARAM)
         .map(str::to_string)
         .ok_or_else(|| {

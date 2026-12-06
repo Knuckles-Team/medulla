@@ -65,7 +65,8 @@ fn list_page(
             "PROPOSAL_CURSOR_INVALID: the cursor is not a revision page cursor".to_string()
         })?),
     };
-    let ceiling = medulla_server_api_knob_config::knob_config::knobs().revision_proposals_page_limit;
+    let ceiling =
+        medulla_server_api_knob_config::knob_config::knobs().revision_proposals_page_limit;
     let limit = request
         .limit
         .map_or(ceiling, |asked| u64::from(asked).clamp(1, ceiling)) as usize;

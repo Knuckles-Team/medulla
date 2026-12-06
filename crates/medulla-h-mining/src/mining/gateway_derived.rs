@@ -5,7 +5,7 @@ use super::{
 };
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 /// Generate the uniform method-destructure → mining-handler → response-result

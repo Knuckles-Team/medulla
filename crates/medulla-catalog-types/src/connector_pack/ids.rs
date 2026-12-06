@@ -76,7 +76,9 @@ pub fn escape_pack_name(name: &str) -> String {
 /// connector cannot itself contain the separator. A grant-scoped probe that
 /// sees a different tool set is its own connector
 /// (`<server>@grant-<16 hex of the grant digest>`).
-pub fn validate_connector(connector: &medulla_types_contract::contract::ResourceId) -> Result<(), String> {
+pub fn validate_connector(
+    connector: &medulla_types_contract::contract::ResourceId,
+) -> Result<(), String> {
     if connector.as_str().contains('/') {
         return Err("MALFORMED_INDEX: a connector id must not contain '/'".to_string());
     }

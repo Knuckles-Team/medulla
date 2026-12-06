@@ -1,4 +1,3 @@
-use medulla_storage_recovery::codec::encode_bounded;
 use crate::kernel::{
     authenticate_scope_in, bind_serving_scope_in, create_physical, current_owner_manifest,
     open_physical,
@@ -13,9 +12,7 @@ use crate::owner::layout::OwnerLayout;
 use crate::owner::table_api::{owner_table_access, OwnerTableAccess};
 use crate::owner::validate_manifest_write;
 use crate::physical::binding::{bind_scope_in, binding_for_read, ScopeBinding};
-use medulla_storage_recovery::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
 use crate::physical::manifest::OwnerManifestDigest;
-use medulla_storage_recovery::physical::read_only::open_read_only;
 use crate::physical::root::PhysicalStore;
 use crate::recovery::adopt::{
     adopt_recovery, adopt_staged_mutation_store, inspect_staged_mutation_store, open_recovery,
@@ -23,12 +20,15 @@ use crate::recovery::adopt::{
 use crate::recovery::evidence::strict_recovery_evidence;
 use crate::recovery::evidence::{backup_strict_recovery_store_of, strict_evidence_of};
 use crate::recovery::validate::{validate_live_recovery_store, validate_recovery_store_read_only};
-use medulla_storage_recovery::tables::{OWNER_MANIFEST, SCOPE_BINDINGS, STORE_ROOT, VERSIONS};
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::IncarnationId;
 use medulla_mutation_types::mutation_scope::LogicalName;
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
 use medulla_mutation_types::mutation_scope::ScopeTenantId;
+use medulla_storage_recovery::codec::encode_bounded;
+use medulla_storage_recovery::physical::incarnation::STORAGE_KERNEL_SCHEMA_VERSION;
+use medulla_storage_recovery::physical::read_only::open_read_only;
+use medulla_storage_recovery::tables::{OWNER_MANIFEST, SCOPE_BINDINGS, STORE_ROOT, VERSIONS};
 use medulla_types::durability_class::{DurabilityClass, DurabilityWritePlan};
 use redb::{
     Database, ReadableDatabase, ReadableTable, ReadableTableMetadata, TableDefinition, TableHandle,
@@ -830,7 +830,8 @@ fn an_aborted_write_keeps_the_marker_valid() {
     create_and_close(&path);
     let store = reopen_store(&path).unwrap();
     store.begin_write().unwrap().abort().unwrap();
-    let (incarnation, _) = medulla_storage_recovery::physical::incarnation::StoreIncarnation::derive(&path).unwrap();
+    let (incarnation, _) =
+        medulla_storage_recovery::physical::incarnation::StoreIncarnation::derive(&path).unwrap();
     let name = PhysicalStoreIdentity::new(TEST_PHYSICAL)
         .unwrap()
         .name()
@@ -884,7 +885,9 @@ fn a_skipped_scan_still_refuses_a_foreign_fence() {
         let store = open_store(&path, &identity);
         let write = store.begin_write().unwrap();
         {
-            let mut fences = write.open_table(medulla_storage_recovery::tables::FENCES).unwrap();
+            let mut fences = write
+                .open_table(medulla_storage_recovery::tables::FENCES)
+                .unwrap();
             let forged = medulla_storage_recovery::tables::ScopeFence {
                 identity: foreign,
                 placement_epoch: 0,
@@ -902,7 +905,8 @@ fn a_skipped_scan_still_refuses_a_foreign_fence() {
     );
     // Forge a marker that matches the file, as if the close had vouched for it:
     // the skipped open must still run the identity, binding and fence checks.
-    let (incarnation, _) = medulla_storage_recovery::physical::incarnation::StoreIncarnation::derive(&path).unwrap();
+    let (incarnation, _) =
+        medulla_storage_recovery::physical::incarnation::StoreIncarnation::derive(&path).unwrap();
     let name = PhysicalStoreIdentity::new(TEST_PHYSICAL)
         .unwrap()
         .name()

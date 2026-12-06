@@ -11,7 +11,9 @@
 use std::collections::BTreeSet;
 
 use medulla_agent_types::agent_library::AgentLibraryMutationContext;
-use medulla_agent_types_agent_graph::concept_lineage::{ConceptEdgeRecord, ConceptReadResult, ConceptRecord};
+use medulla_agent_types_agent_graph::concept_lineage::{
+    ConceptEdgeRecord, ConceptReadResult, ConceptRecord,
+};
 use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
 use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::protocol::Method;
@@ -262,7 +264,8 @@ impl AgentLibraryStore {
                     repository: repository.to_string(),
                     admitted_at_ms: context.created_at_ms,
                 };
-                let bytes = medulla_storage_recovery::codec::encode_bounded(&edge, "concept lineage edge")?;
+                let bytes =
+                    medulla_storage_recovery::codec::encode_bounded(&edge, "concept lineage edge")?;
                 write
                     .open_table(medulla_storage::CONCEPT_LINEAGE_EDGES)?
                     .insert((tenant, from.as_str(), to.as_str()), bytes.as_slice())
@@ -293,7 +296,8 @@ impl AgentLibraryStore {
         // `concept_lineage.read_max_successors`); a concept with more reports
         // `truncated` so a caller never mistakes a page for the whole set.
         let max_successors = usize::try_from(
-            medulla_server_api_knob_config::knob_config::knobs().concept_lineage_read_max_successors,
+            medulla_server_api_knob_config::knob_config::knobs()
+                .concept_lineage_read_max_successors,
         )
         .unwrap_or(usize::MAX);
         let mut successors = Vec::new();

@@ -14,13 +14,15 @@ use std::sync::{Arc, Mutex};
 
 use medulla_query_types::wire::ForeignSourceSpec;
 
-use medulla_federation_engine::federation_opt::budget::SOURCE_WRITE_FORBIDDEN;
-use medulla_federation_engine::federation_opt::capability::{KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities};
 use super::remote::{Identity, RemoteFetch};
-use medulla_federation_engine::federation_opt::snapshot::{SnapshotBound, SnapshotConn};
 use medulla_catalog_source_types::metadata_acceleration::SnapshotSemantics;
 use medulla_exec::rowset::RowSet;
 use medulla_exec::sql_text::{quote_identifier, render_literal, validate_identifier, SqlDialect};
+use medulla_federation_engine::federation_opt::budget::SOURCE_WRITE_FORBIDDEN;
+use medulla_federation_engine::federation_opt::capability::{
+    KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities,
+};
+use medulla_federation_engine::federation_opt::snapshot::{SnapshotBound, SnapshotConn};
 
 /// Keys per `IN` list (well under every driver's bind/statement limits).
 const MAX_SQL_KEYS: usize = 1000;
@@ -156,7 +158,9 @@ impl RemoteFetch for SqlRemote<'_> {
         }
     }
 
-    fn protocol(&self) -> Option<medulla_federation_engine::federation_opt::capability::ConnectionProtocol> {
+    fn protocol(
+        &self,
+    ) -> Option<medulla_federation_engine::federation_opt::capability::ConnectionProtocol> {
         Some(medulla_federation_engine::federation_opt::capability::ConnectionProtocol::Sql)
     }
 

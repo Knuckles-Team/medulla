@@ -27,8 +27,8 @@ use tokio::sync::RwLock;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -78,7 +78,10 @@ fn signed_snapshot(
     placement_epoch: u64,
     context: &VerifiedRequestContext,
     projections: SnapshotProjections,
-) -> Result<medulla_protocol_types_result_contract::result_contract::cluster::ClusterDiscoverySnapshot, String> {
+) -> Result<
+    medulla_protocol_types_result_contract::result_contract::cluster::ClusterDiscoverySnapshot,
+    String,
+> {
     let SnapshotProjections {
         groups,
         canonical_groups,
@@ -293,7 +296,10 @@ async fn collect_group_projection(
         },
         canonical: serde_json::json!([group_id, leader_id, projected_members.canonical_members,]),
         leader: leader_id.map(|node_id| {
-            medulla_protocol_types_result_contract::result_contract::cluster::ClusterLeader { group_id, node_id }
+            medulla_protocol_types_result_contract::result_contract::cluster::ClusterLeader {
+                group_id,
+                node_id,
+            }
         }),
         member_count: voters.len() + learners.len(),
     })
@@ -392,9 +398,9 @@ async fn handle_cluster_members(
     ) {
         Ok(snapshot) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::ClusterMembers>(
-                snapshot,
-            ),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::cluster::ClusterMembers,
+            >(snapshot),
         ),
         Err(error) => Response::err(req_id, error),
     }

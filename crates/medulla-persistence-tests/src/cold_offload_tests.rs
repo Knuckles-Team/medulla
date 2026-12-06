@@ -142,12 +142,12 @@ mod admission_tests {
     use medulla_identity_core_types::acl::AgentIdentity;
     use medulla_identity_core_types::acl::AgentRole;
     use medulla_isolation::isolation::IsolationLayer;
+    use medulla_persistence::redb_backend::RedbBackend;
     use medulla_persistence_object_store_backend::read_through::BackendGraphMaterializer;
     use medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory;
-    use medulla_persistence::redb_backend::RedbBackend;
-    use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_protocol_types::protocol::Method;
     use medulla_protocol_types::protocol::Request;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_server_api::api::persistence::PersistenceBackend;
     use medulla_server_api::state::ServerState;
     use medulla_server_auth::auth::build_current_test_request;
@@ -310,9 +310,13 @@ mod admission_tests {
     }
 
     #[cfg(feature = "security")]
-    fn raw_result(response: &medulla_protocol_types_result_contract::support_04::Response) -> Vec<u8> {
+    fn raw_result(
+        response: &medulla_protocol_types_result_contract::support_04::Response,
+    ) -> Vec<u8> {
         match &response.result {
-            Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => bytes.clone(),
+            Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
+                bytes.clone()
+            }
             other => panic!("expected a raw result, got {other:?}"),
         }
     }
@@ -1049,9 +1053,11 @@ mod admission_tests {
         assert!(
             matches!(
                 bob_private.result,
-                Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Json(
-                    serde_json::Value::Null
-                ))
+                Some(
+                    medulla_protocol_types_result_contract::support_04::ResultPayload::Json(
+                        serde_json::Value::Null
+                    )
+                )
             ),
             "same-tenant peer must not point-read the private row: {bob_private:?}"
         );

@@ -164,9 +164,13 @@ pub(super) async fn handle_shacl_validate(
     };
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::ShaclValidate>(
-            shacl_report_wire(report, shapes.schema_digests, shapes.composed_digest),
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::reasoning::ShaclValidate,
+        >(shacl_report_wire(
+            report,
+            shapes.schema_digests,
+            shapes.composed_digest,
+        )),
     )
 }
 
@@ -357,9 +361,9 @@ pub(super) async fn handle_shex_validate(
     let report = medulla_shex::validate(&schema, &data, &map);
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::ShexValidate>(
-            shex_report_wire(report),
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::reasoning::ShexValidate,
+        >(shex_report_wire(report)),
     )
 }
 

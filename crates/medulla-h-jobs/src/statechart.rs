@@ -38,8 +38,8 @@ use medulla_work_types::statechart::StatechartOp;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 /// Bounded decode limits for a submitted `StatechartDef` MessagePack blob — the same
 /// belt-and-braces shape `jobs.rs` applies to `ProgramOptimize` request payloads.
@@ -206,7 +206,8 @@ fn op_instantiate(
         .map_err(|error| match error {
             StatechartError::NotFound(_) => format!(
                 "{}: statechart definition '{def_id}' is not registered",
-                medulla_types_contract::contract::ServerErrorCode::InstanceDefinitionUnregistered.as_str()
+                medulla_types_contract::contract::ServerErrorCode::InstanceDefinitionUnregistered
+                    .as_str()
             ),
             other => other.to_string(),
         })?;

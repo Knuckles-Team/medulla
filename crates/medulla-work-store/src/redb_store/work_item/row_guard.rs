@@ -154,9 +154,13 @@ impl RowGuard<'_, '_> {
 fn refuse_stored_lease(stored: Option<&NodeMap>) -> Result<(), String> {
     if stored.is_some_and(|row| {
         row.contains_key(medulla_work_types_orchestration::run_completion::RUN_COMPLETION_BATCH)
-            || row.contains_key(medulla_work_types_orchestration::run_completion::RUN_COMPLETION_DIGEST)
+            || row.contains_key(
+                medulla_work_types_orchestration::run_completion::RUN_COMPLETION_DIGEST,
+            )
             || row.contains_key("run_owner_binding")
-            || row.contains_key(medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST)
+            || row.contains_key(
+                medulla_work_types_orchestration::work_item_read::RUN_ADMISSION_REQUEST,
+            )
     }) {
         return Err(NATIVE_KEY_AUTHORITY.to_string());
     }

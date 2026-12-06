@@ -29,7 +29,7 @@ use openraft::BasicNode;
 use tokio::sync::RwLock;
 
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_raft::raft::config::RaftClusterConfig;
 use medulla_raft::raft::multi::MultiRaft;
@@ -215,7 +215,12 @@ fn dispatch_on_heap<'a>(
     state: &'a Arc<RwLock<ServerState>>,
     request: medulla_protocol_types::protocol::Request,
 ) -> std::pin::Pin<
-    Box<dyn std::future::Future<Output = medulla_protocol_types_result_contract::support_04::Response> + Send + 'a>,
+    Box<
+        dyn std::future::Future<
+                Output = medulla_protocol_types_result_contract::support_04::Response,
+            > + Send
+            + 'a,
+    >,
 > {
     let dispatched = medulla_server_router::dispatch::request_boundary::dispatch(state, request);
     Box::pin(dispatched)
@@ -392,8 +397,8 @@ async fn cluster_members_reports_topology_and_tracks_leader_failover() {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use medulla_protocol_types::protocol::{Request};
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
+    use medulla_protocol_types::protocol::Request;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_server_auth::auth::compute_verified_envelope_token;
     use medulla_server_auth::auth::VerifiedEnvelopeParams;
     use {
@@ -3002,7 +3007,7 @@ async fn member_add_follows_the_current_leader_after_a_leader_change() {
 mod dist_compute {
     use super::*;
     use medulla_protocol_types_result_contract::support_01::DistAlgo;
-use medulla_protocol_types_result_contract::support_04::GraphType;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_raft_xshard::pregel;
     use medulla_result_types::compute_result::distributed::DistResult;
     use medulla_server_api_knob_config::carrier::GraphReadAuthority;

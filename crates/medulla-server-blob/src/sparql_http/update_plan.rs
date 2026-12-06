@@ -16,7 +16,10 @@ use medulla_server_api::state::ServerState;
 #[cfg(feature = "shacl")]
 type LiveGraphSnapshot = Vec<(
     String,
-    Option<(medulla_protocol_types_result_contract::support_04::GraphType, Arc<GraphCore>)>,
+    Option<(
+        medulla_protocol_types_result_contract::support_04::GraphType,
+        Arc<GraphCore>,
+    )>,
 )>;
 
 /// Detached staging state threaded through one update's plan: pre-image bytes,
@@ -205,7 +208,10 @@ fn collect_planned_updates(
     staged_by_name: HashMap<String, Arc<GraphCore>>,
     before: &mut HashMap<String, Vec<u8>>,
     existed: &mut HashMap<String, bool>,
-    graph_types: &mut HashMap<String, medulla_protocol_types_result_contract::support_04::GraphType>,
+    graph_types: &mut HashMap<
+        String,
+        medulla_protocol_types_result_contract::support_04::GraphType,
+    >,
     base_versions: &mut HashMap<String, u64>,
 ) -> Result<Vec<PlannedGraphUpdate>, String> {
     let mut planned = Vec::new();

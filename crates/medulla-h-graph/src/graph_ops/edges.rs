@@ -133,9 +133,9 @@ pub(super) async fn try_handle_edge_reads(
             let edges = g.get_edges_page(after_ref, limit);
             Response::ok(
                 req_id,
-                ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::graph::GetEdgesPage>(
-                    &edges,
-                ),
+                ResultPayload::of_ref::<
+                    medulla_protocol_types_result_contract::result_contract::graph::GetEdgesPage,
+                >(&edges),
             )
         }
         Method::GetEdgeProperties {

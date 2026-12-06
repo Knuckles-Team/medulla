@@ -19,14 +19,14 @@ use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
 use medulla_decision_statistical_types::decision::record::premise::PremiseProvenance;
 use medulla_decision_stats::decision::evaluate::seal_receipt;
 #[cfg(test)]
-use medulla_decision_types_decision_fixtures::decision::jobs::GoldGuarantee;
-#[cfg(test)]
 use medulla_decision_types::decision::record::AbstainReason;
 use medulla_decision_types::decision::statistical::head::{
     DecisionHeadBody, FeatureStandardisation, FittedRegime, HeadCalibration,
     DECISION_HEAD_SCHEMA_VERSION,
 };
 use medulla_decision_types::decision::statistical::{RiskMethod, RiskStatement};
+#[cfg(test)]
+use medulla_decision_types_decision_fixtures::decision::jobs::GoldGuarantee;
 use medulla_persistence_records::decision_jobs::{encode_artifact, receipt_key};
 use {
     medulla_decision_statistical_types::decision::statistical::declared::DeclaredNumber,

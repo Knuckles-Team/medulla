@@ -194,7 +194,9 @@ impl StateMachineApply for DefectStatus {
 #[cfg(test)]
 mod tests {
     use super::{DefectEvent, DefectFacts, DefectStatus, DEFECT_MACHINE};
-    use medulla_types_contract::transition_refused::{MachineEvent, MachineState, TransitionRefusalReason};
+    use medulla_types_contract::transition_refused::{
+        MachineEvent, MachineState, TransitionRefusalReason,
+    };
 
     const ALL: DefectFacts = DefectFacts {
         fix_reference_recorded: true,

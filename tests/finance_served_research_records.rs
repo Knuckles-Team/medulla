@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use medulla_finance_types::wire_finance::{
     FinanceRecord, FinanceRecordKind, FINANCE_V1_SCHEMA_VERSION,
 };
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 
 const SECRET: &str = "medulla-fin-r751-served-research-records-secret";

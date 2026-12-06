@@ -1,7 +1,9 @@
 use medulla_audio::AudioData;
 use medulla_document::DocumentData;
 use medulla_image::ImageData;
-use medulla_types_contract::{modality::ServedModalityIngestItem, modality::ServedModalityKind, modality::ServedModalityOp};
+use medulla_types_contract::{
+    modality::ServedModalityIngestItem, modality::ServedModalityKind, modality::ServedModalityOp,
+};
 use medulla_video::VideoData;
 
 use super::{

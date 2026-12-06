@@ -177,49 +177,67 @@ mod tests {
             super::super::authority_scope_for_physical_graph(&hashed_physical).unwrap();
         let escaped_hash_scope =
             super::super::authority_scope_for_physical_graph(&escaped_hash_physical).unwrap();
-        let external_alias_scope = medulla_identity_core_types_relations::authority::AuthorityScope {
-            kind: medulla_types_contract::contract::ScopeKind::new("graph").unwrap(),
-            scope_id: medulla_types_contract::contract::ResourceId::new("tenant/3ascope").unwrap(),
-            tenant: Some(medulla_types_contract::contract::TenantId::new("tenant-a").unwrap()),
-            parent_scope_ids: medulla_types_contract::contract::BoundedVec::new(vec![
-                medulla_types_contract::contract::ResourceId::new("tenant-a").unwrap(),
-            ])
-            .unwrap(),
-            graph_incarnation: None,
-        };
-        let replay_digest = |scope: medulla_identity_core_types_relations::authority::AuthorityScope,
-                             tenant: &str| {
-            medulla_identity_core_types_relations::authority::OperationReplayIdentity {
-                schema_version: medulla_types_contract::contract::ResourceId::new(
-                    "operation-replay-identity.v1",
-                )
-                .unwrap(),
-                protocol_id: medulla_types_contract::contract::ProtocolId::new(
-                    medulla_identity_core_types_relations::authority::AUTHORITY_PROTOCOL_V1,
-                )
-                .unwrap(),
-                catalog_digest: medulla_types_contract::contract::Digest256::from_bytes([0; 32]),
-                tenant: medulla_types_contract::contract::TenantId::new(tenant).unwrap(),
-                actor: medulla_types_contract::contract::ActorId::new("actor-a").unwrap(),
-                audience: medulla_types_contract::contract::AudienceId::new("eg").unwrap(),
-                purpose_resource: Some(scope.scope_id.clone()),
-                authority_scope: scope,
-                operation: medulla_types_contract::contract::Operation::new("mutation").unwrap(),
-                purpose_kind: medulla_types_contract::contract::PurposeKind::new("graph_write").unwrap(),
-                method: medulla_types_contract::contract::MethodId::new("mutation.apply").unwrap(),
-                method_schema_id: medulla_types_contract::contract::SchemaId::new("mutation-envelope.v1")
+        let external_alias_scope =
+            medulla_identity_core_types_relations::authority::AuthorityScope {
+                kind: medulla_types_contract::contract::ScopeKind::new("graph").unwrap(),
+                scope_id: medulla_types_contract::contract::ResourceId::new("tenant/3ascope")
                     .unwrap(),
-                method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes([1; 32]),
-                canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes([2; 32]),
-                policy_revision: medulla_types_contract::contract::PolicyRevision::new("policy:1").unwrap(),
-                policy_epoch: 0,
-                policy_digest: medulla_types_contract::contract::Digest256::from_bytes([3; 32]),
-                idempotency_key: medulla_types_contract::contract::IdempotencyKey::new("idem:stable")
+                tenant: Some(medulla_types_contract::contract::TenantId::new("tenant-a").unwrap()),
+                parent_scope_ids: medulla_types_contract::contract::BoundedVec::new(vec![
+                    medulla_types_contract::contract::ResourceId::new("tenant-a").unwrap(),
+                ])
+                .unwrap(),
+                graph_incarnation: None,
+            };
+        let replay_digest =
+            |scope: medulla_identity_core_types_relations::authority::AuthorityScope,
+             tenant: &str| {
+                medulla_identity_core_types_relations::authority::OperationReplayIdentity {
+                    schema_version: medulla_types_contract::contract::ResourceId::new(
+                        "operation-replay-identity.v1",
+                    )
                     .unwrap(),
-            }
-            .digest()
-            .unwrap()
-        };
+                    protocol_id: medulla_types_contract::contract::ProtocolId::new(
+                        medulla_identity_core_types_relations::authority::AUTHORITY_PROTOCOL_V1,
+                    )
+                    .unwrap(),
+                    catalog_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                        [0; 32],
+                    ),
+                    tenant: medulla_types_contract::contract::TenantId::new(tenant).unwrap(),
+                    actor: medulla_types_contract::contract::ActorId::new("actor-a").unwrap(),
+                    audience: medulla_types_contract::contract::AudienceId::new("eg").unwrap(),
+                    purpose_resource: Some(scope.scope_id.clone()),
+                    authority_scope: scope,
+                    operation: medulla_types_contract::contract::Operation::new("mutation")
+                        .unwrap(),
+                    purpose_kind: medulla_types_contract::contract::PurposeKind::new("graph_write")
+                        .unwrap(),
+                    method: medulla_types_contract::contract::MethodId::new("mutation.apply")
+                        .unwrap(),
+                    method_schema_id: medulla_types_contract::contract::SchemaId::new(
+                        "mutation-envelope.v1",
+                    )
+                    .unwrap(),
+                    method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                        [1; 32],
+                    ),
+                    canonical_payload_digest:
+                        medulla_types_contract::contract::Digest256::from_bytes([2; 32]),
+                    policy_revision: medulla_types_contract::contract::PolicyRevision::new(
+                        "policy:1",
+                    )
+                    .unwrap(),
+                    policy_epoch: 0,
+                    policy_digest: medulla_types_contract::contract::Digest256::from_bytes([3; 32]),
+                    idempotency_key: medulla_types_contract::contract::IdempotencyKey::new(
+                        "idem:stable",
+                    )
+                    .unwrap(),
+                }
+                .digest()
+                .unwrap()
+            };
 
         assert_eq!(logical_scope.scope_id.as_str(), "tenant:scope");
         assert!(physical_scope.scope_id.as_str().starts_with("physical:"));

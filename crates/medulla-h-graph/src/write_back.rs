@@ -14,8 +14,8 @@ use medulla_mutation_types::write_back::{SourceChangeSet, WriteBackOp};
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 pub async fn handle_write_back(
     state: &Arc<RwLock<ServerState>>,

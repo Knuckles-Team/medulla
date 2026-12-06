@@ -134,7 +134,8 @@ impl AgentLibraryStore {
                 return Err("PACK_HEAD_CONFLICT: connector pack head changed".to_string());
             }
             head.pending_release = Some(pending.clone());
-            let bytes = medulla_storage_recovery::codec::encode_bounded(&head, "connector pack head")?;
+            let bytes =
+                medulla_storage_recovery::codec::encode_bounded(&head, "connector pack head")?;
             heads
                 .insert((tenant.as_str(), connector.as_str()), bytes.as_slice())
                 .map_err(|error| error.to_string())?;

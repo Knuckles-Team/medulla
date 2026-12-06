@@ -2,10 +2,10 @@
 
 #[cfg(all(feature = "jobs", feature = "raft"))]
 use super::core::job_result_payload;
+use super::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_server::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
-use super::*;
 #[cfg(feature = "raft")]
 #[cfg(test)]
 use medulla_mutation_types::mutation_scope::MutationSurface;
@@ -510,9 +510,9 @@ pub async fn apply_consensus_job_publication_finalize(
             committed_at_ms,
         )
         .map_err(|error| error.to_string())?;
-    job_result_payload::<medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerPublish>(
-        &job,
-    )
+    job_result_payload::<
+        medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerPublish,
+    >(&job)
 }
 
 /// One analytics publication's durable graph write: where it commits, who it

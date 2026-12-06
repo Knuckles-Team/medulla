@@ -1,9 +1,9 @@
 //! Private implementation module for the analytics job handler.
 
+use super::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_server::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
-use super::*;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn handle_worker_stage(
@@ -33,9 +33,9 @@ pub(super) fn handle_worker_stage(
         return Response::err(req_id, error);
     }
     if worker_stage_already_matches(&current, &worker_ref, lease_epoch, &result) {
-        return job_response::<medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerStage>(
-            req_id, &current,
-        );
+        return job_response::<
+            medulla_protocol_types_result_contract::result_contract::coordination::JobWorkerStage,
+        >(req_id, &current);
     }
     match store.stage_result_fenced(job_id, &worker_ref, lease_epoch, result, unix_ms()) {
         Ok(job) => job_response::<
@@ -225,7 +225,8 @@ pub(super) fn handle_worker_fail(
         Ok(value) => value,
         Err(error) => return Response::err(req_id, error),
     };
-    if !medulla_h_jobs_executor_quality::jobs::executor_claim::FAILURE_CODES.contains(&reason_code) {
+    if !medulla_h_jobs_executor_quality::jobs::executor_claim::FAILURE_CODES.contains(&reason_code)
+    {
         return Response::err(req_id, "analytics worker failure code is invalid");
     }
     if let Ok(job) = store.get(job_id) {

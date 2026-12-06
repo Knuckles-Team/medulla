@@ -5,7 +5,9 @@ use super::super::{
     fill_omitted_insert_cells, get_schema_in, resolve_targets, schema_version_in,
     validate_column_checks_in, Cell, Column, ColumnType, RowAlloc, SqlWrite, TableSchema,
 };
-use medulla_protocol_types::{storage_wire::SqlSourceBatchRequest, storage_wire::SqlSourceCell, storage_wire::SqlSourceVector};
+use medulla_protocol_types::{
+    storage_wire::SqlSourceBatchRequest, storage_wire::SqlSourceCell, storage_wire::SqlSourceVector,
+};
 
 pub(super) fn apply(
     write: &SqlWrite<'_>,

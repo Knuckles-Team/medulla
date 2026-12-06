@@ -338,8 +338,10 @@ impl WriteGuard for CoreIcvGuard<'_> {
                     ),
                     details: serde_json::json!({"reason": "integrity_policy_unevaluable"}),
                 })?;
-            let max = usize::try_from(medulla_server_api_knob_config::knob_config::knobs().icv_violation_log_max)
-                .unwrap_or(usize::MAX);
+            let max = usize::try_from(
+                medulla_server_api_knob_config::knob_config::knobs().icv_violation_log_max,
+            )
+            .unwrap_or(usize::MAX);
             record_violations(core, &policy, &check.introduced, max);
             return Ok(());
         }
@@ -634,7 +636,9 @@ pub fn object_model_refusal(rejection: GuardRejection) -> GuardRejection {
         let value_digest = violation
             .get("value")
             .and_then(serde_json::Value::as_str)
-            .map(|value| medulla_types_contract::contract::Digest256::sha256(value.as_bytes()).to_hex());
+            .map(|value| {
+                medulla_types_contract::contract::Digest256::sha256(value.as_bytes()).to_hex()
+            });
         typed.push(serde_json::json!({
             "code": code,
             "rule": rule,
@@ -896,8 +900,10 @@ fn check_native_write_gated(
                 ),
                 details: serde_json::json!({"reason": "integrity_policy_unevaluable"}),
             })?;
-        let max = usize::try_from(medulla_server_api_knob_config::knob_config::knobs().icv_violation_log_max)
-            .unwrap_or(usize::MAX);
+        let max = usize::try_from(
+            medulla_server_api_knob_config::knob_config::knobs().icv_violation_log_max,
+        )
+        .unwrap_or(usize::MAX);
         record_violations(before, &icv_policy, &check.introduced, max);
         return Ok(());
     }

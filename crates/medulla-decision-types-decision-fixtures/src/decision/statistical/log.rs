@@ -18,13 +18,13 @@
 use serde::{Deserialize, Serialize};
 
 use super::super::jobs::RecordWindow;
-use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_agent_types::agent_guardrail::{GuardrailRule, RulePromotionVerdict};
 use medulla_decision_policy_types::decision::statistical::dataset::OutcomeFidelity;
 use medulla_decision_statistical_types::decision::numeric::QuantisedValue;
-use medulla_types_contract::contract::BoundedVec;
+use medulla_decision_types::decision::statistical::StatisticalDecisionRecord;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 
 /// Format identity of a decision-log body.
 pub const DECISION_LOG_SCHEMA_VERSION: u16 = 1;
@@ -856,7 +856,8 @@ pub struct HarnessAdoptionWrite {
     pub adopted_version_ref: String,
     pub deficiency: String,
     pub situation: String,
-    pub changed_component_kind: medulla_work_types_orchestration::orchestration::HarnessComponentKind,
+    pub changed_component_kind:
+        medulla_work_types_orchestration::orchestration::HarnessComponentKind,
     pub what_changed: String,
     #[serde(default)]
     pub applicability: BoundedVec<String, 64>,

@@ -9,17 +9,11 @@ use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use medulla_protocol_types::mutation_batch::MutationBatchRecord;
 use medulla_storage::{ledger_scope_key, OwnerDomain, ScopedRead};
 use medulla_storage_recovery::codec::{
-    decode_batch_record,
-    decode_ledger_record,
-    decode_outbox_record,
-    CollectionBudget,
+    decode_batch_record, decode_ledger_record, decode_outbox_record, CollectionBudget,
 };
 use medulla_storage_recovery::payload::private_payload_digest;
 use medulla_storage_recovery::tables::{
-    MutationClass,
-    MutationClassRow,
-    OperationReplayRow,
-    ScopeFence,
+    MutationClass, MutationClassRow, OperationReplayRow, ScopeFence,
 };
 
 /// Authoritative version of the read's bound scope.

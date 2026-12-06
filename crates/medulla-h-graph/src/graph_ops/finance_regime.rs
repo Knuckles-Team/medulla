@@ -242,9 +242,9 @@ fn handle_forecast(ctx: GraphOpsContext<'_>, request: &RegimeForecastRequest) ->
     match run_forecast(ctx.core, &scope, request) {
         Ok(forecasted) => Response::ok(
             ctx.req_id,
-            ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::graph::RegimeForecast>(
-                &forecasted.result,
-            ),
+            ResultPayload::of_ref::<
+                medulla_protocol_types_result_contract::result_contract::graph::RegimeForecast,
+            >(&forecasted.result),
         ),
         Err(("INVALID_ARGUMENT", detail)) => invalid(ctx.req_id, detail),
         Err(refusal) => refuse(ctx.req_id, refusal),
@@ -322,9 +322,9 @@ fn handle_sizing(
     };
     Response::ok(
         ctx.req_id,
-        ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::graph::RegimeSizingInput>(
-            &sized,
-        ),
+        ResultPayload::of_ref::<
+            medulla_protocol_types_result_contract::result_contract::graph::RegimeSizingInput,
+        >(&sized),
     )
 }
 

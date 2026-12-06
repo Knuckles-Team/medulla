@@ -82,8 +82,11 @@ pub(super) async fn holds_live_lease(
 pub mod served {
     use std::sync::Arc;
 
+    use medulla_protocol_types_result_contract::result_contract::coordination::{
+        LoopsBeacon, LoopsClaim, LoopsFileGap, LoopsGet, LoopsMine, LoopsOffer, LoopsRatchet,
+        LoopsRecordSample, LoopsRelease, LoopsSettle,
+    };
     use medulla_protocol_types_result_contract::support_04::ResultPayload;
-    use medulla_protocol_types_result_contract::result_contract::coordination::{LoopsBeacon, LoopsClaim, LoopsFileGap, LoopsGet, LoopsMine, LoopsOffer, LoopsRatchet, LoopsRecordSample, LoopsRelease, LoopsSettle};
     use medulla_statechart::loops::{
         check_epoch, claim_loop, mine_patterns, offer_rate, ratchet_verdict, saturation_ppm,
         settle_gap, LoopError, LoopKnobs,
@@ -95,9 +98,9 @@ pub mod served {
     use medulla_store::loop_statechart::{
         loop_record_statechart_def, loop_statechart_def, LOOP_RECORD_KEY,
     };
-    use medulla_types_contract::contract::ServerErrorCode;
     use medulla_types::gap_machine::GapEvent;
     use medulla_types::gap_machine::GapState;
+    use medulla_types_contract::contract::ServerErrorCode;
     use medulla_types_contract::transition_refused::{TransitionRefusalReason, TransitionRefused};
     use {
         medulla_decision_policy_types::loops::Gap,

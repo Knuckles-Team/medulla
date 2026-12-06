@@ -2,7 +2,9 @@
 //! retention trim, an expired cursor, tenant isolation, the bounds of one event and the feed
 //! (MEDULLA-IDENTITY-R023.16).
 
-use medulla_protocol_types_result_contract::result_contract::observer::{ObserverDraft, ObserverKind};
+use medulla_protocol_types_result_contract::result_contract::observer::{
+    ObserverDraft, ObserverKind,
+};
 use medulla_store::redb_store::observer_log::{
     append_committed, list, ObserverFeed, CURSOR_EXPIRED,
 };

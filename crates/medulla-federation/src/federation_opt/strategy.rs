@@ -55,7 +55,10 @@ pub(crate) fn choose_join(inputs: &JoinInputs<'_>) -> (JoinStrategy, EstimatePro
 
 fn refusal(inputs: &JoinInputs<'_>) -> String {
     if inputs.keys > inputs.max_bind_keys {
-        return medulla_federation_engine::federation_opt::budget::refusal("bind_keys", inputs.max_bind_keys);
+        return medulla_federation_engine::federation_opt::budget::refusal(
+            "bind_keys",
+            inputs.max_bind_keys,
+        );
     }
     format!(
         "{}: some local ids cannot be expressed as keys of this source",
@@ -135,7 +138,9 @@ impl BatchSizer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use medulla_federation_engine::federation_opt::capability::{KeyLookup, LimitPushdown, Paging, SourceRate};
+    use medulla_federation_engine::federation_opt::capability::{
+        KeyLookup, LimitPushdown, Paging, SourceRate,
+    };
 
     fn caps(full_fetch: FullFetch) -> SourceCapabilities {
         SourceCapabilities {

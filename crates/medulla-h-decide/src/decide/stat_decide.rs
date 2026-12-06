@@ -20,8 +20,8 @@ use medulla_decision_types::{
     decision::statistical::nl::NlBinding, decision::statistical::nl::NlChoiceSource,
 };
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseProvenance,
@@ -51,8 +51,8 @@ use super::stat_nl::binding;
 use medulla_h_decide_base::decide::telemetry;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use {
     medulla_h_decide_base::decide::candidates::read_candidates,
     medulla_h_decide_base::decide::candidates::ReadCandidates,
@@ -756,7 +756,10 @@ pub fn decide_blocking(
     // A trajectory query rides on the plan: its facts are the policy knobs, the
     // clock and the outcome records this reader may see (R140.104).
     let (task_plan, trajectory_premises) = match task_plan {
-        Some(medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned::Plan(mut plan, notes)) => {
+        Some(medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned::Plan(
+            mut plan,
+            notes,
+        )) => {
             // The run context the question named rides in the sealed plan (R015.3).
             plan.context = medulla_h_decide_base::decide::family::task_context::body_of(request)?;
             match medulla_h_decide_commit::decide::stat_trajectory::query_of(request) {
@@ -846,9 +849,12 @@ pub fn decide_blocking(
     let mut executed = telemetry::stage(Stage::Solve, family, tenant, || {
         // A rank question that names a distilled scorer ranks from stored
         // scores alone (R147.3): no head reading, so nothing to refine.
-        if let Some(ranked) =
-            medulla_h_decide_commit::decide::stat_distilled::rank(ctx, request, &policy.policy, &candidates.views)?
-        {
+        if let Some(ranked) = medulla_h_decide_commit::decide::stat_distilled::rank(
+            ctx,
+            request,
+            &policy.policy,
+            &candidates.views,
+        )? {
             return Ok(ranked);
         }
         let executed =
@@ -889,18 +895,23 @@ pub fn decide_blocking(
     )?;
     // The policy's limits are checked against the proposed action next
     // (MEDULLA-DECISION-ENGINE-R131.3).
-    let (executed, limit_premises) = medulla_h_decide_commit::decide::limit_stage::apply(request, &policy.policy, executed)?;
+    let (executed, limit_premises) =
+        medulla_h_decide_commit::decide::limit_stage::apply(request, &policy.policy, executed)?;
     // Admitted retrieved entries enter as premises, and a poisoned required fact
     // abstains (MEDULLA-DECISION-ENGINE-R132.3, R132.4).
-    let (executed, entries) = medulla_h_decide_commit::decide::entry_stage::apply(request, &policy.policy, executed)?;
+    let (executed, entries) =
+        medulla_h_decide_commit::decide::entry_stage::apply(request, &policy.policy, executed)?;
     let mut trajectory_premises = trajectory_premises;
     trajectory_premises.extend(safety_premises);
     trajectory_premises.extend(limit_premises);
     trajectory_premises.extend(entries.premises);
     // A decision that loads the active repository policy records its revision and its
     // candidate-set digest (MEDULLA-ORCH-VOCAB-R012.7.4).
-    trajectory_premises
-        .extend(medulla_h_decide_runlog_policy_activation::decide::policy_activation::policy_premises(ctx, request)?);
+    trajectory_premises.extend(
+        medulla_h_decide_runlog_policy_activation::decide::policy_activation::policy_premises(
+            ctx, request,
+        )?,
+    );
     let slices = telemetry::stage(Stage::Entailment, family, tenant, || {
         live_slices(ctx, request, &pinned, &candidates.views, graph_view)
     })?;
@@ -1518,15 +1529,23 @@ fn seal(
     );
     let mut premise_list = premises(&sealing, nl.as_ref());
     let task_plan = match task_plan {
-        Some(medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned::Plan(plan, notes)) => {
-            premise_list.extend(medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::premises(
-                &plan, &notes,
-            ));
+        Some(medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned::Plan(
+            plan,
+            notes,
+        )) => {
+            premise_list.extend(
+                medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::premises(
+                    &plan, &notes,
+                ),
+            );
             Some(plan)
         }
-        Some(medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned::Abstain {
-            premise, ..
-        }) => {
+        Some(
+            medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::Planned::Abstain {
+                premise,
+                ..
+            },
+        ) => {
             premise_list.push(premise);
             None
         }

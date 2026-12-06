@@ -118,7 +118,9 @@ pub(super) fn instance_batch(
     // they join the transition's own transaction, so they exist exactly when it committed.
     batch.outbox.extend(extra_outbox.iter().cloned());
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [0_u8; 32],
+        ))
         .map_err(codec_err)?;
     batch.validate().map_err(codec_err)?;
     Ok(batch)
@@ -163,8 +165,12 @@ fn operation_envelope(
             method_schema_id: medulla_protocol_types::mutation_batch::method_schema_id(&method)
                 .map_err(codec_err)?,
             method,
-            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
-            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
+            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                [0_u8; 32],
+            ),
+            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                [0_u8; 32],
+            ),
         },
     )
     .map_err(codec_err)
@@ -215,7 +221,9 @@ pub(super) fn definition_batch(
         created_at_ms: 0,
     };
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [0_u8; 32],
+        ))
         .map_err(codec_err)?;
     batch.validate().map_err(codec_err)?;
     Ok(batch)
@@ -291,7 +299,9 @@ pub(super) fn creation_batch(
         created_at_ms: instance.updated_at_ms.max(0) as u64,
     };
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [0_u8; 32],
+        ))
         .map_err(codec_err)?;
     batch.validate().map_err(codec_err)?;
     Ok(batch)

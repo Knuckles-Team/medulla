@@ -27,9 +27,12 @@ use medulla_core::dashboard::{
     delete, grant, node_properties, restore, retention_ends_ms, revoke, save, share,
     state_from_properties, view, Caller, DashboardRefusal, DashboardState,
 };
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::result_contract::ingestion::{
+    DashboardAssetDelete, DashboardAssetGet, DashboardAssetGrant, DashboardAssetRestore,
+    DashboardAssetRevoke, DashboardAssetSave, DashboardAssetShare,
+};
 use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::result_contract::ingestion::{DashboardAssetDelete, DashboardAssetGet, DashboardAssetGrant, DashboardAssetRestore, DashboardAssetRevoke, DashboardAssetSave, DashboardAssetShare};
 use medulla_server_api::state::ServerState;
 use medulla_types_contract::contract::ServerErrorCode;
 use medulla_types_contract::dashboard::{
@@ -370,7 +373,9 @@ async fn save_dashboard(
     for term in &plan.links.terms {
         if let Ok(Some((stored_term, _))) = super::glossary::stored_term(state, target, term).await
         {
-            if let Ok(link) = medulla_core_vocabulary::glossary::bind(term, &stored_term, &asset_node) {
+            if let Ok(link) =
+                medulla_core_vocabulary::glossary::bind(term, &stored_term, &asset_node)
+            {
                 linked_terms.push(term.clone());
                 term_edges.push((link.term, link.predicate));
             }

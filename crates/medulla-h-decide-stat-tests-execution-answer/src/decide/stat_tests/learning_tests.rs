@@ -8,13 +8,13 @@ use super::retrieval_tests::sql;
 use super::*;
 use medulla_decision_policy_types::decision::statistical::retrieval_pointer::PointerState;
 #[cfg(test)]
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::AdapterFitted;
-#[cfg(test)]
 use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvalItem;
 #[cfg(test)]
 use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvalRequest;
 #[cfg(test)]
 use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvaluated;
+#[cfg(test)]
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::AdapterFitted;
 use medulla_decision_types_decision_fixtures::{
     decision::statistical::retrieval::LearningRecorded,
     decision::statistical::retrieval::LearningWrite,
@@ -201,10 +201,11 @@ async fn an_adapter_is_served_only_after_its_passing_receipt_and_rolls_back() {
     assert!(receipt.adapted_mrr_q16 > receipt.base_mrr_q16);
     assert_eq!(receipt.n_training + receipt.n_eval, 40);
 
-    let tenant = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified())
-        .unwrap()
-        .tenant_scope()
-        .to_string();
+    let tenant =
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified())
+            .unwrap()
+            .tenant_scope()
+            .to_string();
     let served = || {
         medulla_h_decide_base::decide::served_adapter::served_for(
             &h.state,

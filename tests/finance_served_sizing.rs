@@ -6,7 +6,7 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 
 const SECRET: &str = "medulla-fin-r900-3-served-sizing-secret";
@@ -163,12 +163,14 @@ mod forecast_served {
         McpCatalogSnapshotBinding, PackAnnotations, PackArchiveRef, PackEntry, PackEntryKind,
         PackImportResult, PackProducer, PackSection, CONNECTOR_PACK_SCHEMA_VERSION,
     };
-    use medulla_protocol_types::protocol::{Method};
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
     #[allow(unused_imports)]
     use medulla_server_blob::blob::store::{ChunkStore, RedbChunkStore};
     use medulla_server_blob::blob::{BlobCursors, BlobStateExt};
-    use medulla_source_types_machine::source_ingestion::{SourceIngestionReceipt, SourceIngestionRequest};
+    use medulla_source_types_machine::source_ingestion::{
+        SourceIngestionReceipt, SourceIngestionRequest,
+    };
     use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
 
     use super::{common, test_support};

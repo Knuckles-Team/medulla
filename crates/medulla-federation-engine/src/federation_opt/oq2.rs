@@ -91,4 +91,3 @@ pub fn kind(spec: &ForeignSourceSpec) -> Option<&'static str> {
         | ForeignSourceSpec::Named { .. } => None,
     }
 }
-

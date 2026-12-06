@@ -30,14 +30,14 @@ pub use medulla_decision_types_decision_fixtures::decision::statistical::log::{
     DecisionLogCommitted, DecisionLogEntry, DecisionLogOp, DecisionOutcomeEvaluation, EntryInputs,
     OutcomeAggregate, OutcomeAggregateRequest, StoredEvaluation,
 };
-pub use medulla_types_contract::contract::BoundedVec;
 pub use medulla_types::evidence_class::EvidenceClass;
+pub use medulla_types_contract::contract::BoundedVec;
 
 pub use medulla_h_decide::decide::stat_test_support::*;
 pub use medulla_persistence_records::agent_component::test_component_draft;
 pub use medulla_persistence_records::agent_fixtures::mutation_context;
-pub use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 pub use medulla_server_api::state::ServerState;
+pub use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 pub fn verified() -> VerifiedRequestContext {
     VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT)
 }
@@ -986,7 +986,6 @@ pub async fn graph_log_record(h: &Harness) -> StatisticalDecisionRecord {
 #[cfg(feature = "redb")]
 pub mod assemble_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-
 pub mod log_tests;
 #[cfg(test)]
 pub use log_tests::decision_log_round_trip;
@@ -1000,33 +999,41 @@ pub use log_tests::retention_compacts_and_verifies;
 #[cfg(test)]
 pub use log_tests::retention_retires;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-
-pub mod resolve_entity_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
-
 pub mod consumer_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-
 pub mod harness_contrast_tests;
+#[allow(missing_docs)] // docs pending: reached across the crate split
+pub mod resolve_entity_tests;
 
 // MEDULLA-PLACEMENT-R001.7: the served placement question.
+#[allow(missing_docs)] // docs pending: reached across the crate split
+#[cfg(feature = "query")]
+pub mod learning_tests;
 #[cfg(all(feature = "decide", feature = "redb"))]
 #[cfg(test)]
 mod placement_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
-
 #[cfg(feature = "query")]
 pub mod retrieval_tests;
-#[allow(missing_docs)] // docs pending: reached across the crate split
 
-#[cfg(feature = "query")]
-pub mod learning_tests;
+#[allow(missing_docs)]
+// docs pending: reached across the crate split
 
+// MEDULLA-DECISION-ENGINE-R700: belief revision, retraction proposals and
+// tracked contradictions.
+#[cfg(feature = "statechart")]
+#[cfg(test)]
+mod belief_revision_tests;
 #[cfg(all(feature = "query", feature = "epistemic"))]
 #[cfg(test)]
 mod belief_tests;
+#[allow(missing_docs)] // docs pending: reached across the crate split
+#[allow(missing_docs)] // docs pending: reached across the crate split
+
+// MEDULLA-ORCH-VOCAB-R750.751: recruit, allocate, twin replay and the instance chart.
+pub mod kernel_family_support;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod scorer_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
@@ -1034,18 +1041,6 @@ pub mod scorer_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod task_plan_tests;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-
-// MEDULLA-DECISION-ENGINE-R700: belief revision, retraction proposals and
-// tracked contradictions.
-#[cfg(feature = "statechart")]
-#[cfg(test)]
-mod belief_revision_tests;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
-
-// MEDULLA-ORCH-VOCAB-R750.751: recruit, allocate, twin replay and the instance chart.
-pub mod kernel_family_support;
 // MEDULLA-DECISION-ENGINE-R142.101: the served local-skill certification.
 #[cfg(test)]
 mod certification_tests;

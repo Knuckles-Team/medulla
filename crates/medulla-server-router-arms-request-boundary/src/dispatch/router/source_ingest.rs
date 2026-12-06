@@ -143,10 +143,11 @@ async fn handle_ingest_enqueue(
         };
         (guard.persist_dir.clone(), store)
     };
-    let config = match medulla_h_jobs_executor_quality::scheduler_config::effective_config(&config_store) {
-        Ok(config) => config,
-        Err(error) => return Response::err(req_id, error),
-    };
+    let config =
+        match medulla_h_jobs_executor_quality::scheduler_config::effective_config(&config_store) {
+            Ok(config) => config,
+            Err(error) => return Response::err(req_id, error),
+        };
     let jobs = medulla_server_ops::api::ingest::jobs_seam(ctx.state).await;
     let tenant = ctx.verified_context.tenant();
     let queue = envelope.lane().queue_name();
@@ -162,8 +163,9 @@ async fn handle_ingest_enqueue(
         tenant: tenant.to_string(),
         principal: ctx.verified_context.principal().to_string(),
     };
-    let policy =
-        medulla_source_types_machine::ingest_job::IngestRetryPolicy::from_limits(&config.ingest_retry);
+    let policy = medulla_source_types_machine::ingest_job::IngestRetryPolicy::from_limits(
+        &config.ingest_retry,
+    );
     match medulla_h_ingest_repository::ingest_queue::enqueue_ingest_job(
         jobs,
         &caller,
@@ -517,19 +519,23 @@ pub async fn ack_drain_page(ctx: DispatchCtx<'_>, method: Method) -> Response {
         drain: None,
     };
     let tenant = ctx.verified_context.tenant();
-    let payload = match medulla_h_jobs_executor_quality::task_queue::task_payload(ctx.state, tenant, &task_id).await
+    let payload = match medulla_h_jobs_executor_quality::task_queue::task_payload(
+        ctx.state, tenant, &task_id,
+    )
+    .await
     {
         Ok(Some((payload, _))) => payload,
         // An unknown or foreign task acks as any other and is refused as not claimed.
         Ok(None) => return ack_plain(ctx, plain).await,
         Err(error) => return Response::err(req_id, error),
     };
-    let page =
-        match serde_json::from_str::<medulla_source_types_machine::ingest_job::IngestJobEnvelope>(&payload)
-        {
-            Ok(envelope) => envelope.page,
-            Err(_) => None,
-        };
+    let page = match serde_json::from_str::<
+        medulla_source_types_machine::ingest_job::IngestJobEnvelope,
+    >(&payload)
+    {
+        Ok(envelope) => envelope.page,
+        Err(_) => None,
+    };
     let Some(page) = page else {
         return invalid("the task is not a drain page".to_string());
     };
@@ -541,7 +547,10 @@ pub async fn ack_drain_page(ctx: DispatchCtx<'_>, method: Method) -> Response {
         let acked = ack_plain(ctx, plain).await;
         if acked.refusal_text().is_none() && record.state == DrainState::Running {
             let failed = matches!(
-                medulla_h_jobs_executor_quality::task_queue::task_payload(ctx.state, tenant, &task_id).await,
+                medulla_h_jobs_executor_quality::task_queue::task_payload(
+                    ctx.state, tenant, &task_id
+                )
+                .await,
                 Ok(Some((_, true)))
             );
             if failed {

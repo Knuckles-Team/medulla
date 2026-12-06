@@ -285,7 +285,9 @@ impl FamilyAnswer {
     }
 
     /// The topology plan this answer carries.
-    pub fn topology_plan(&self) -> Option<&medulla_agent_types_agent_graph::agent_topology::TopologyPlan> {
+    pub fn topology_plan(
+        &self,
+    ) -> Option<&medulla_agent_types_agent_graph::agent_topology::TopologyPlan> {
         match self {
             Self::Topology(plan) => Some(plan),
             _ => None,

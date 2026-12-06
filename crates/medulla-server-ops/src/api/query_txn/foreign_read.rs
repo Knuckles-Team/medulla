@@ -766,7 +766,9 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
         .with_texts(texts))
     }
 
-    fn fetch_columns(&self) -> Result<medulla_federation_engine::federation_opt::ForeignRows, String> {
+    fn fetch_columns(
+        &self,
+    ) -> Result<medulla_federation_engine::federation_opt::ForeignRows, String> {
         let record = self
             .record
             .upgrade()
@@ -834,9 +836,7 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
-        Ok(medulla_federation_engine::federation_opt::ForeignRows::from_rows(
-            rows,
-        ))
+        Ok(medulla_federation_engine::federation_opt::ForeignRows::from_rows(rows))
     }
 
     fn fetch_projected(

@@ -22,7 +22,9 @@ use medulla_decision_policy_types::decision::held_out::{ReceiptKind, ReviewAppro
 use medulla_decision_statistical_types::decision::codes::{
     REVIEW_SELF_APPROVAL, REVISION_DIGEST_MISMATCH, REVISION_NOT_FOUND,
 };
-use medulla_decision_types_decision_fixtures::decision::statistical::log::{ReviewDecision, RevisionReview};
+use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+    ReviewDecision, RevisionReview,
+};
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
 use medulla_types_contract::contract::Digest256;
 use medulla_types_contract::transition_refused::{

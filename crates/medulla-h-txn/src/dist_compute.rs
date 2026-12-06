@@ -15,8 +15,8 @@ use tokio::sync::RwLock;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 // The algo-only Pregel matview lives behind `compute-dist` (it runs cross-shard
 // supersteps over multi-Raft groups). The plan-backed matview path below shares this
 // module but touches NONE of it.
@@ -125,7 +125,9 @@ impl<'a> DistributedRequest<'a> {
             algo,
             result,
         };
-        persist_and_index::<medulla_protocol_types_result_contract::result_contract::cluster::CreateMatView>(
+        persist_and_index::<
+            medulla_protocol_types_result_contract::result_contract::cluster::CreateMatView,
+        >(
             self.state,
             self.req_id,
             self.caller,
@@ -146,9 +148,9 @@ impl<'a> DistributedRequest<'a> {
         match self.load_matview(&name).await {
             Some(view) => Response::ok(
                 self.req_id,
-                ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::cluster::GetMatView>(
-                    &view.result,
-                ),
+                ResultPayload::of_ref::<
+                    medulla_protocol_types_result_contract::result_contract::cluster::GetMatView,
+                >(&view.result),
             ),
             None => Response::err(self.req_id, format!("no materialized view '{name}'")),
         }
@@ -185,7 +187,9 @@ impl<'a> DistributedRequest<'a> {
                 Err(error) => return Response::err(self.req_id, error),
             };
         view.result = refreshed;
-        persist_and_index::<medulla_protocol_types_result_contract::result_contract::cluster::RefreshMatView>(
+        persist_and_index::<
+            medulla_protocol_types_result_contract::result_contract::cluster::RefreshMatView,
+        >(
             self.state,
             self.req_id,
             self.caller,

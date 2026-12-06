@@ -459,7 +459,9 @@ pub fn install() -> bool {
 mod tests {
     use super::*;
     use medulla_decision_policy_types::decision::statistical::shard_monitor::SHARD_MONITOR_MACHINE;
-    use medulla_types_contract::transition_refused::{MachineEvent, MachineState, TransitionRefusalReason};
+    use medulla_types_contract::transition_refused::{
+        MachineEvent, MachineState, TransitionRefusalReason,
+    };
 
     const DIM: usize = 2;
 

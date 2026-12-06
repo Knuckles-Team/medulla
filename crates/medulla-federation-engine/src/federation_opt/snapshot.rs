@@ -51,8 +51,8 @@ pub trait SnapshotConn: Send + Sync {
 #[derive(Clone)]
 pub struct SnapshotHandle {
     pub semantics: SnapshotSemantics,
-// MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): widened for
-// cross-crate use from medulla-federation.
+    // MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): widened for
+    // cross-crate use from medulla-federation.
     pub conn: Option<Arc<dyn SnapshotConn>>,
 }
 

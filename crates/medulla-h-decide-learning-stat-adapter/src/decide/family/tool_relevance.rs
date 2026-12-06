@@ -17,8 +17,8 @@ use medulla_decision_types::decision::tool_relevance::{
     ToolRankingKnobs, ToolRelevanceRefusal, CATALOG_TOO_LARGE, UNKNOWN_ROLE,
 };
 use medulla_graph_core::graph::GraphView;
-use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use {

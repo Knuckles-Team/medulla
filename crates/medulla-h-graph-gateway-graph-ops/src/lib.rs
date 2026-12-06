@@ -7,10 +7,10 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod harness_admission;
 
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod graph_ops;
 
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).

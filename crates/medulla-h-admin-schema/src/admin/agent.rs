@@ -937,8 +937,12 @@ fn graph_status(
     mut request: medulla_agent_types_agent_graph::agent_graph::AgentGraphStatusRequest,
 ) -> Response {
     let purpose = match request.kind {
-        medulla_agent_types_agent_graph::agent_graph::AgentGraphMutationKind::Publish => "agent-graph:publish",
-        medulla_agent_types_agent_graph::agent_graph::AgentGraphMutationKind::Retire => "agent-graph:retire",
+        medulla_agent_types_agent_graph::agent_graph::AgentGraphMutationKind::Publish => {
+            "agent-graph:publish"
+        }
+        medulla_agent_types_agent_graph::agent_graph::AgentGraphMutationKind::Retire => {
+            "agent-graph:retire"
+        }
     };
     request.context = match bind_status_context(store, req_id, verified, request.context, purpose) {
         Ok(context) => context,

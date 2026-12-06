@@ -11,8 +11,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::RetrievalOutcome;
 use medulla_decision_types::decision::statistical::run_credit::StepRecord;
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::RetrievalOutcome;
 use medulla_types_contract::contract::BoundedVec;
 
 use super::retrieval::hard_negatives;

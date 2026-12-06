@@ -336,7 +336,8 @@ pub(super) struct DurableReadLease {
     pub(super) isolation: medulla_isolation::isolation::IsolationLayer,
     pub(super) claims: RequestContextClaims,
     pub(super) carrier: CarrierAuthority,
-    pub(super) verified_context: medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
+    pub(super) verified_context:
+        medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
     pub(super) lease: std::sync::Arc<medulla_isolation::isolation::PolicyDecisionLease>,
     pub(super) policy_store: std::sync::Arc<dyn medulla_isolation::rbac_persist::RbacPolicyStore>,
 }
@@ -494,11 +495,12 @@ async fn knowledge_stream_sql_lists_the_request_graph_edge_indexes() {
     let tenant = fixture.carrier.tenant_scope();
     let store = medulla_server_auth::sql_tables::tenant_table_store(tenant, &persist_dir).unwrap();
     register_detached_edge_index(&store, "tenant-graph", tenant);
-    let read_authority = medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(
-        &fixture.verified_context,
-        &fixture.isolation,
-    )
-    .unwrap();
+    let read_authority =
+        medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(
+            &fixture.verified_context,
+            &fixture.isolation,
+        )
+        .unwrap();
     let rls = std::sync::Arc::new(fixture.isolation.clone());
 
     let response = try_handle_with_policy(

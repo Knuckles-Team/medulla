@@ -3,10 +3,12 @@
 
 use medulla_query_types::wire::{ForeignSourceSpec, Op, Plan, Pred, PredLiteral};
 
-use medulla_federation_engine::federation_opt::capability::{KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities};
 use super::remote::{Identity, RemoteFetch};
-use medulla_federation_engine::federation::{ForeignSource, RemoteEngineSource};
 use medulla_exec::rowset::RowSet;
+use medulla_federation_engine::federation::{ForeignSource, RemoteEngineSource};
+use medulla_federation_engine::federation_opt::capability::{
+    KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities,
+};
 
 const MAX_KEYS: usize = 100;
 const MAX_QUERY_BYTES: usize = 1024 * 1024;

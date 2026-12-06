@@ -6,8 +6,8 @@ use medulla_graph_algos::graph_algos::{
     TopologyKernelError,
 };
 use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
-use medulla_protocol_types_result_contract::support_01::CommunityQualityFunction;
 use medulla_protocol_types_result_contract::result_contract::compute as results;
+use medulla_protocol_types_result_contract::support_01::CommunityQualityFunction;
 use medulla_query_types::topology::{
     AnalogyMatch, HyperedgeScore, Partition, SynergyBridge, TopologyAnalytic, TopologyEvidence,
     TopologyResult, TOPOLOGY_K_MAX, TOPOLOGY_K_MIN,
@@ -66,7 +66,11 @@ fn scoped_topology(
 /// A graph-algorithm refusal names the caller's input (an unknown node id, a
 /// cyclic graph); keep any code the inner error already carries.
 fn invalid_argument(error: &str) -> String {
-    medulla_protocol_types_result_contract::error_registry::classify_refusal("INVALID_ARGUMENT", "", error)
+    medulla_protocol_types_result_contract::error_registry::classify_refusal(
+        "INVALID_ARGUMENT",
+        "",
+        error,
+    )
 }
 
 /// `InDegree`: pure extract-method from `try_handle`'s match arm, byte-identical
@@ -155,9 +159,9 @@ fn handle_get_neighbors_batch(
     let out = g.get_neighbors_batch(node_ids);
     Response::ok(
         req_id,
-        ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::graph::GetNeighborsBatch>(
-            &out,
-        ),
+        ResultPayload::of_ref::<
+            medulla_protocol_types_result_contract::result_contract::graph::GetNeighborsBatch,
+        >(&out),
     )
 }
 
@@ -393,7 +397,9 @@ async fn handle_metrics(req_id: u64, core: &Arc<GraphCore>, raw_ledger_len: u64)
     };
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::Metrics>(m),
+        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::Metrics>(
+            m,
+        ),
     )
 }
 

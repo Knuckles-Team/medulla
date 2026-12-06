@@ -2,8 +2,8 @@
 //! placement request may only tighten. The pinned policy supplies them; a
 //! knob left unpinned is no cap at all.
 
-use medulla_decision_types::decision::statistical::placement::{PlacementPolicy, PlacementTarget};
 use medulla_decision_statistical_types::decision::policy::DecisionPolicy;
+use medulla_decision_types::decision::statistical::placement::{PlacementPolicy, PlacementTarget};
 use {
     medulla_decision_statistical_types::decision::knobs::KnobSafety,
     medulla_decision_statistical_types::decision::knobs::KnobSpec,

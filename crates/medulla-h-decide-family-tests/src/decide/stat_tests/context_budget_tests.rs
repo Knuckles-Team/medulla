@@ -151,13 +151,14 @@ async fn promoted_head(h: &Harness, fixture: &RouteFixture) -> ComponentDependen
     else {
         panic!("fit output")
     };
-    let passed = medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::scorer_tests::evaluated(
-        h,
-        4,
-        (draft_sha256, draft_length),
-        data,
-    )
-    .await;
+    let passed =
+        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::scorer_tests::evaluated(
+            h,
+            4,
+            (draft_sha256, draft_length),
+            data,
+        )
+        .await;
     assert!(passed.passed, "gates: {:?}", passed.failed_gates.as_slice());
     h.publish_test_component(
         "head-context",

@@ -9,18 +9,18 @@
 
 use serde::{Deserialize, Serialize};
 
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod authority_context;
 
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod carrier;
 
 pub mod client_session;
 
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod http1;
 
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod identity_view;
 
 pub mod knob_config;
@@ -28,14 +28,14 @@ pub mod knob_config;
 pub mod mutation_batch;
 
 #[cfg(feature = "oidc")]
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod oidc;
 
 #[cfg(feature = "redb")]
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod outbox_operator;
 
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod request_replay;
 
 /// Read scope: visible knowledge units and tenant placement (MEDULLA-IDENTITY-R023.3).
@@ -45,16 +45,16 @@ pub mod request_replay;
 #[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
 pub mod read_scope;
 
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod routed_write_coalescer;
 
 pub mod server_context;
 
 #[cfg(feature = "security")]
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod service_grant;
 
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod batch_compile;
 
 /// Deserializes a field that must be present (an explicit `null` is allowed).

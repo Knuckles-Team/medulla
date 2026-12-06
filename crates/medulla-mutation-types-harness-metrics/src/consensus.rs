@@ -7,7 +7,10 @@ use serde::{Deserialize, Serialize};
 use crate::parent_transaction_machine::ParentTransactionEvent;
 use crate::participant_transaction_machine::ParticipantTransactionEvent;
 use medulla_identity_core_types_relations::authority::AuthorityScope;
-use medulla_types_contract::{contract::BoundedVec, contract::Digest256, contract::OpaqueId, contract::ResourceId, contract::UtcUnixNanos, contract::MAX_PARTICIPANTS};
+use medulla_types_contract::{
+    contract::BoundedVec, contract::Digest256, contract::OpaqueId, contract::ResourceId,
+    contract::UtcUnixNanos, contract::MAX_PARTICIPANTS,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

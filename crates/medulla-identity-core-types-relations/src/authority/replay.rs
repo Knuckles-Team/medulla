@@ -6,7 +6,13 @@ use super::context::{
     digest_purpose, is_recorded_authority_protocol, validate_operation_purpose, AuthorityContext,
     AuthorityScope,
 };
-use medulla_types_contract::{contract::ActorId, contract::AudienceId, contract::Digest256, contract::EffectState, contract::IdempotencyKey, contract::MethodId, contract::Nonce, contract::OpaqueId, contract::Operation, contract::PolicyRevision, contract::ProtocolId, contract::PurposeKind, contract::ReplayOutcome, contract::ResourceId, contract::SchemaId, contract::TenantId, contract::UtcUnixNanos};
+use medulla_types_contract::{
+    contract::ActorId, contract::AudienceId, contract::Digest256, contract::EffectState,
+    contract::IdempotencyKey, contract::MethodId, contract::Nonce, contract::OpaqueId,
+    contract::Operation, contract::PolicyRevision, contract::ProtocolId, contract::PurposeKind,
+    contract::ReplayOutcome, contract::ResourceId, contract::SchemaId, contract::TenantId,
+    contract::UtcUnixNanos,
+};
 
 /// Stable effect identity. The type cannot contain nonce, request/trace IDs, or
 /// timestamps. A fresh attempt reconstructs the same value from its admitted

@@ -11,8 +11,8 @@ use medulla_agent_types::agent_component::AgentComponentEntry;
 use medulla_decision_stats::decision::ladder::LadderResult;
 use medulla_decision_stats_records::decision::comparative_analysis::plan_comparative_analysis;
 use medulla_graph_core::graph::GraphView;
-use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::comparative_analysis::ComparativeAnalysisPlan,

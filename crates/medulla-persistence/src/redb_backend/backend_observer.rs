@@ -5,7 +5,9 @@
 
 use super::*;
 use crate::writer_reply::await_writer_reply;
-use medulla_protocol_types_result_contract::result_contract::observer::{ObserverDraft, ObserverKind, ObserverPage};
+use medulla_protocol_types_result_contract::result_contract::observer::{
+    ObserverDraft, ObserverKind, ObserverPage,
+};
 use medulla_store::redb_store::observer_log;
 
 impl RedbBackend {

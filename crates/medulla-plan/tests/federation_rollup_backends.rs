@@ -11,10 +11,10 @@
 //! children (R024.1 / R024.7); this rollup test covers exactly what can be
 //! exercised without a live backend, offline.
 
-use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_federation::federation_brain_guarded::register_brain_guarded;
 use medulla_federation::federation_spark::register_spark;
 use medulla_federation::{mirror_target::target_for, mirror_target::MirrorTargetRegistry};
+use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_query_types::wire::{ForeignCypherBackend, ForeignSourceSpec, MirrorTargetSpec};
 
 /// The reader a test registers in place of a live graph connection.

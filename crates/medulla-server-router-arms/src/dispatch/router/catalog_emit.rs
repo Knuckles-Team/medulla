@@ -174,7 +174,8 @@ pub struct RunTraceAsset {
     pub run_id: String,
     pub tenant: String,
     pub work_item_id: String,
-    pub definition: Option<medulla_work_types_orchestration::orchestration::workflows::WorkflowIdentity>,
+    pub definition:
+        Option<medulla_work_types_orchestration::orchestration::workflows::WorkflowIdentity>,
 }
 
 /// The runs a terminal commit records: one per `RunTrace` receipt node of its outcome

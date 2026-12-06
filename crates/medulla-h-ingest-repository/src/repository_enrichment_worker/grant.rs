@@ -163,19 +163,20 @@ mod tests {
             verified_action: TOP_UP_ACTION.into(),
             idempotency_key: verified.idempotency_key().into(),
         };
-        let checkpoint = medulla_work_types_orchestration::native_control::EnrichmentBudgetCheckpoint {
-            schema_version: 1,
-            tenant_id: "tenant-a".into(),
-            snapshot_digest: "d".repeat(64),
-            source_envelope: "source-two".into(),
-            next_index: 1,
-            page_number: 1,
-            reserved_units: 6,
-            spent_units: 0,
-            remaining_units: 8,
-            total_budget_units: 14,
-            last_page_key: String::new(),
-        };
+        let checkpoint =
+            medulla_work_types_orchestration::native_control::EnrichmentBudgetCheckpoint {
+                schema_version: 1,
+                tenant_id: "tenant-a".into(),
+                snapshot_digest: "d".repeat(64),
+                source_envelope: "source-two".into(),
+                next_index: 1,
+                page_number: 1,
+                reserved_units: 6,
+                spent_units: 0,
+                remaining_units: 8,
+                total_budget_units: 14,
+                last_page_key: String::new(),
+            };
         let retained =
             medulla_store::redb_store::enrichment_budget::RepositoryEnrichmentPolicyRevision {
                 schema_version: 1,

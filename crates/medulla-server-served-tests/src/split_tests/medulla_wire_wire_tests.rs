@@ -6,8 +6,8 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_protocol_types::protocol::Request;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_sql_lang::sql::typed_result::TypedQueryResult;
 use medulla_table_store::tables::TableStore;
 use medulla_table_store::tables::TableTxn;
@@ -29,8 +29,8 @@ mod ne_004_ne_005_tests {
     //! is the SAME native-SQL-identity seam `sqlite_wire`/`mysql_wire` use;
     //! it is not a test-only shortcut.
     use super::*;
-    use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
 
     const SECRET: &str = "medulla-txn-atomicity-test-secret";
     const AGENT: &str = "txn-test-agent";
@@ -777,8 +777,8 @@ pub mod wired_catalog_tests {
     //! path (`run_read` / `authorized_read_store`) — to prove the ACL is
     //! actually ENFORCED at those sites now, not merely correct on its own.
     use super::*;
-    use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_server_auth::sql_catalog_acl;
     use medulla_server_auth::sql_catalog_acl::SqlPrivilege;

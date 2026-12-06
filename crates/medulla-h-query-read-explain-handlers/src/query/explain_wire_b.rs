@@ -33,16 +33,18 @@ pub fn resolve_conflict_wire(
     // keeps the extension's SET MEMBERSHIP semantics for the queried arguments intact
     // (an id here really is in that extension) while not describing arguments the
     // caller never asked about.
-    Ok(medulla_protocol_types_result_contract::support_03::ResolveConflictResult {
-        semantics: semantics.to_string(),
-        surviving,
-        defeated,
-        undecided,
-        extension_sets: extension_sets
-            .into_iter()
-            .map(|e| e.into_iter().filter(|id| node_ids.contains(id)).collect())
-            .collect(),
-    })
+    Ok(
+        medulla_protocol_types_result_contract::support_03::ResolveConflictResult {
+            semantics: semantics.to_string(),
+            surviving,
+            defeated,
+            undecided,
+            extension_sets: extension_sets
+                .into_iter()
+                .map(|e| e.into_iter().filter(|id| node_ids.contains(id)).collect())
+                .collect(),
+        },
+    )
 }
 
 /// The `"grounded"` arm of [`resolve_conflict_wire`]: each queried id is
@@ -193,16 +195,18 @@ pub fn what_changed_wire(
     medulla_protocol_types_result_contract::support_02::WhatChangedResult {
         changed: changed
             .iter()
-            .map(|c| medulla_protocol_types_result_contract::support_02::ChangedBeliefWire {
-                id: c.id.clone(),
-                believed_before: c.believed_before,
-                believed_after: c.believed_after,
-                confidence_before: c.confidence_before,
-                confidence_after: c.confidence_after,
-                evidence_added: c.evidence_added.clone(),
-                evidence_removed: c.evidence_removed.clone(),
-                reason: c.reason.clone(),
-            })
+            .map(
+                |c| medulla_protocol_types_result_contract::support_02::ChangedBeliefWire {
+                    id: c.id.clone(),
+                    believed_before: c.believed_before,
+                    believed_after: c.believed_after,
+                    confidence_before: c.confidence_before,
+                    confidence_after: c.confidence_after,
+                    evidence_added: c.evidence_added.clone(),
+                    evidence_removed: c.evidence_removed.clone(),
+                    reason: c.reason.clone(),
+                },
+            )
             .collect(),
     }
 }
@@ -427,8 +431,12 @@ pub fn causal_estimate_wire(
     let values: std::collections::HashMap<String, f64> =
         do_values.iter().map(|(k, v)| (k.clone(), *v)).collect();
     let estimates = match mode {
-        medulla_protocol_types_result_contract::support_03::CausalQueryModeWire::Intervene => g.intervene(&values)?,
-        medulla_protocol_types_result_contract::support_03::CausalQueryModeWire::Observe => g.observe(&values)?,
+        medulla_protocol_types_result_contract::support_03::CausalQueryModeWire::Intervene => {
+            g.intervene(&values)?
+        }
+        medulla_protocol_types_result_contract::support_03::CausalQueryModeWire::Observe => {
+            g.observe(&values)?
+        }
     };
 
     let ordered = variables
@@ -448,7 +456,11 @@ pub fn causal_estimate_wire(
             )
         })
         .collect();
-    Ok(medulla_protocol_types_result_contract::support_03::CausalEstimateResult { estimates: ordered })
+    Ok(
+        medulla_protocol_types_result_contract::support_03::CausalEstimateResult {
+            estimates: ordered,
+        },
+    )
 }
 
 /// `Method::CausalVerify` (MEDULLA-FEDERATED-QUERY-R608.3) — build the
@@ -489,7 +501,8 @@ pub fn causal_counterfactual_wire(
     variables: &[medulla_protocol_types_result_contract::support_03::StructuralEquationWire],
     actual: &std::collections::BTreeMap<String, f64>,
     do_values: &std::collections::BTreeMap<String, f64>,
-) -> Result<medulla_protocol_types_result_contract::support_03::CausalCounterfactualResult, String> {
+) -> Result<medulla_protocol_types_result_contract::support_03::CausalCounterfactualResult, String>
+{
     let mut g = medulla_epistemic::CausalGraph::new();
     for v in variables {
         let parents: Vec<(&str, f64)> = v.parents.iter().map(|(p, w)| (p.as_str(), *w)).collect();
@@ -510,7 +523,11 @@ pub fn causal_counterfactual_wire(
             (v.id.clone(), val)
         })
         .collect();
-    Ok(medulla_protocol_types_result_contract::support_03::CausalCounterfactualResult { values: ordered })
+    Ok(
+        medulla_protocol_types_result_contract::support_03::CausalCounterfactualResult {
+            values: ordered,
+        },
+    )
 }
 
 /// `Method::RankByProvenance` (EPI-P3-3) — resolve each candidate's source through the
@@ -563,18 +580,22 @@ pub fn rank_by_provenance_wire(
         evidence_quality: weights.evidence_quality,
     };
     let ranked = medulla_epistemic::rank(&candidates, weights);
-    Ok(medulla_protocol_types_result_contract::support_04::RankByProvenanceResult {
-        ranked: ranked
-            .into_iter()
-            .map(|r| medulla_protocol_types_result_contract::support_04::RankedResultWire {
-                source_reliability: read_of(by_id[r.id.as_str()]),
-                id: r.id,
-                score: r.score,
-                similarity: r.similarity,
-                evidence_quality: r.evidence_quality,
-            })
-            .collect(),
-    })
+    Ok(
+        medulla_protocol_types_result_contract::support_04::RankByProvenanceResult {
+            ranked: ranked
+                .into_iter()
+                .map(
+                    |r| medulla_protocol_types_result_contract::support_04::RankedResultWire {
+                        source_reliability: read_of(by_id[r.id.as_str()]),
+                        id: r.id,
+                        score: r.score,
+                        similarity: r.similarity,
+                        evidence_quality: r.evidence_quality,
+                    },
+                )
+                .collect(),
+        },
+    )
 }
 
 #[cfg(all(test, feature = "epistemic-causal"))]

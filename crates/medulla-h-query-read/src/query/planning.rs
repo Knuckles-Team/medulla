@@ -705,7 +705,8 @@ pub fn run_unified_bind_retrieval<'a>(
         let policy =
             medulla_exec::exec::topic::TopicRankingPolicy::new(top_topics, topic.min_weight)?
                 .with_weight(
-                    medulla_server_api_knob_config::knob_config::knobs().retrieval_topic_weight as f32,
+                    medulla_server_api_knob_config::knob_config::knobs().retrieval_topic_weight
+                        as f32,
                 )?;
         ctx = ctx.with_topic_policy(policy);
         // MEDULLA-FEDERATED-QUERY-R040.2.3: the one served backend reads the centroid nodes of
@@ -898,7 +899,8 @@ impl ServedPlanLegs {
         self.watermarks = ForeignWatermarks::for_ops(core, &plan.ops);
         #[cfg(feature = "federation")]
         if let Some(foreign) = self.foreign.as_mut() {
-            let ttl_s = medulla_server_api_knob_config::knob_config::knobs().federation_web_cache_ttl_s;
+            let ttl_s =
+                medulla_server_api_knob_config::knob_config::knobs().federation_web_cache_ttl_s;
             let web_ttl_ms = |name: &str| {
                 let spec = foreign.registry().spec(name)?;
                 medulla_federation::federation_opt::web_entry_ttl_ms(
@@ -1429,13 +1431,13 @@ mod tensor_served_round_trip_tests {
 #[cfg(all(test, feature = "query"))]
 mod tenant_scope_served_tests {
     use super::{run_unified_off_lock_with, ServedPlanLegs, UnifiedRead};
-    use medulla_h_query_read_explain_handlers::query::segment_filter::ReadScope;
     use medulla_graph_core::graph::{GraphCore, GraphView};
+    use medulla_h_query_read_explain_handlers::query::segment_filter::ReadScope;
     use medulla_identity_core_types_relations::segment::UnitPrincipal;
     use medulla_identity_core_types_relations::tenancy::TenantId;
     use medulla_query_types::wire::{Op, Plan};
-    use medulla_server_api_knob_config::read_scope::{bound_variables, ReadCaller};
     use medulla_server_api::state::ServerState;
+    use medulla_server_api_knob_config::read_scope::{bound_variables, ReadCaller};
     use medulla_server_ops::api::query_txn::query_support::execute_rows;
     use std::sync::Arc;
     use tokio::sync::RwLock;
@@ -1788,7 +1790,8 @@ mod tests {
                 medulla_exec::exec::topic::TopicRankingPolicy::new(3, 0.25)
                     .unwrap()
                     .with_weight(
-                        medulla_server_api_knob_config::knob_config::knobs().retrieval_topic_weight as f32
+                        medulla_server_api_knob_config::knob_config::knobs().retrieval_topic_weight
+                            as f32
                     )
                     .unwrap()
             )

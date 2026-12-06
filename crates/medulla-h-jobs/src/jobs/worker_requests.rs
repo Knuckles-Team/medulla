@@ -1,8 +1,8 @@
 //! Private implementation module for the analytics job handler.
 
+use super::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_server::*;
-use super::*;
 
 /// The verified worker-identity fields shared by the `handle_worker_*` request
 /// handlers, bundled so functions with several additional parameters of their

@@ -15,8 +15,8 @@ use medulla_decision_stats::decision::usage_guidance::{
 };
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
 use medulla_graph_core::graph::GraphView;
-use medulla_types_contract::contract::{BoundedVec, OpaqueId, TenantId};
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::{BoundedVec, OpaqueId, TenantId};
 use {
     medulla_decision_program_types::decision::usage_guidance::UsageGuidance,
     medulla_decision_program_types::decision::usage_guidance::UsageStep,

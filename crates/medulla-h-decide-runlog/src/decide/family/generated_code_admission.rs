@@ -19,8 +19,8 @@ use medulla_decision_stats::decision::verifier_receipt::{check_verifier_receipt,
 use medulla_decision_types::decision::context_package::is_sha256_hex;
 use medulla_decision_types::decision::digest::verifier_receipt_digest;
 use medulla_graph_core::graph::GraphView;
-use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,

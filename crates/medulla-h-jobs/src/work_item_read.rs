@@ -122,7 +122,10 @@ pub async fn answer(
     read: WorkItemRead,
 ) -> Response {
     if let Err(denied) =
-        medulla_h_jobs_executor_quality::native_write_authority::require_carrier_tenant(read.tenant(), verified_tenant)
+        medulla_h_jobs_executor_quality::native_write_authority::require_carrier_tenant(
+            read.tenant(),
+            verified_tenant,
+        )
     {
         medulla_kernel::metrics::process().access_denied();
         return Response::err(req_id, denied);
@@ -135,12 +138,14 @@ pub async fn answer(
         limit,
     } = &read
     {
-        if let Err(invalid) = medulla_work_types_orchestration::work_item_read::validate_work_item_transitions(
-            tenant,
-            work_item_id,
-            cursor.as_deref(),
-            *limit,
-        ) {
+        if let Err(invalid) =
+            medulla_work_types_orchestration::work_item_read::validate_work_item_transitions(
+                tenant,
+                work_item_id,
+                cursor.as_deref(),
+                *limit,
+            )
+        {
             return Response::err(req_id, invalid);
         }
     }
@@ -161,7 +166,8 @@ pub async fn answer(
 fn preserves_native_refusal(error: &str, checkpoint: bool, critique: bool) -> bool {
     error.split_once(": ").is_some_and(|(code, _)| {
         code == medulla_types_contract::contract::ServerErrorCode::RunAdmissionUnavailable.as_str()
-            || (checkpoint && code == medulla_types_contract::contract::EngineErrorCode::Conflict.as_str())
+            || (checkpoint
+                && code == medulla_types_contract::contract::EngineErrorCode::Conflict.as_str())
             || (critique && TRACE_CRITIQUE_CODES.contains(&code))
     })
 }
@@ -182,13 +188,13 @@ async fn serve_native(
     read: WorkItemRead,
 ) -> Result<ResultPayload, String> {
     use medulla_protocol_types_result_contract::result_contract::coordination::GapGet;
-use medulla_protocol_types_result_contract::result_contract::coordination::GapList;
-use medulla_protocol_types_result_contract::result_contract::coordination::GetControlLease;
-use medulla_protocol_types_result_contract::result_contract::coordination::GetWorkItem;
-use medulla_protocol_types_result_contract::result_contract::coordination::GetWorkItemOutcome;
-use medulla_protocol_types_result_contract::result_contract::coordination::ListControlLeases;
-use medulla_protocol_types_result_contract::result_contract::coordination::ListWorkItemTransitions;
-use medulla_protocol_types_result_contract::result_contract::coordination::ListWorkItems;
+    use medulla_protocol_types_result_contract::result_contract::coordination::GapList;
+    use medulla_protocol_types_result_contract::result_contract::coordination::GetControlLease;
+    use medulla_protocol_types_result_contract::result_contract::coordination::GetWorkItem;
+    use medulla_protocol_types_result_contract::result_contract::coordination::GetWorkItemOutcome;
+    use medulla_protocol_types_result_contract::result_contract::coordination::ListControlLeases;
+    use medulla_protocol_types_result_contract::result_contract::coordination::ListWorkItemTransitions;
+    use medulla_protocol_types_result_contract::result_contract::coordination::ListWorkItems;
     let backend = persistence
         .as_ref()
         .and_then(|backend| backend.as_redb())

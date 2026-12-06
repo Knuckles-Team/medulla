@@ -3,8 +3,8 @@
 //! The legacy `auth_token` wire slot is an envelope slot. `anon1.` contains
 //! correlation metadata only, never a credential or proof of identity. Only
 //! ServerState's explicit isolated anonymous mode calls this parser.
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_protocol_types::protocol::Request;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use serde::Deserialize;
 
 #[derive(Deserialize)]

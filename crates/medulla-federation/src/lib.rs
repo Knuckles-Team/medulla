@@ -27,8 +27,6 @@ pub mod source_query_log;
 pub mod sql_analysis;
 // MEDULLA-UNIFIED-DATA-PLANE-R007 — named pushdown operations and a dialect's
 // declared capability set, refusing an unknown operation name.
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod federation_capabilities;
 /// AGE graph reads bound to the existing guarded PostgreSQL federation transport
 /// (MEDULLA-DURABLE-KERNEL-R024.1).
 #[cfg(feature = "federation-sql")]
@@ -40,6 +38,8 @@ pub mod federation_age;
 #[cfg(feature = "federation")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod federation_brain_guarded;
+#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
+pub mod federation_capabilities;
 /// The one quoting rule for generated `Cypher` property keys
 /// (MEDULLA-FEDERATED-QUERY-R053.100). The Cypher source is bound for the AGE
 /// backend only (MEDULLA-DURABLE-KERNEL-R024.3, `federation_age`).

@@ -85,12 +85,12 @@ use medulla_viz_export::ColumnStoreExportBackend;
 
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
 use medulla_server_api::viz_engine::render_cache_key;
 use medulla_server_api::viz_engine::CachedRender;
 use medulla_server_api::viz_engine::VizEngineState;
 use medulla_server_api::viz_provenance::VizProvenanceRecord;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 const MIN_CANVAS_PX: u32 = 16;
 const MAX_CANVAS_PX: u32 = 8192;
@@ -226,7 +226,9 @@ fn capability_entry_result(
 fn capability_status_text<T: serde::Serialize>(status: &T) -> Result<String, String> {
     let text = enum_wire_name(status)?;
     medulla_types::capability_machine::CapabilityStatusKind::from_stored(&text)
-        .map(|kind| medulla_types_contract::transition_refused::MachineState::stored(kind).to_string())
+        .map(|kind| {
+            medulla_types_contract::transition_refused::MachineState::stored(kind).to_string()
+        })
         .ok_or_else(|| format!("viz capability status '{text}' is not a CapabilityMachine state"))
 }
 

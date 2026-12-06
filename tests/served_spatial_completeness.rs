@@ -17,7 +17,7 @@ use std::sync::Arc;
 use serde_json::json;
 
 use medulla_core::registry::{GraphMaterial, GraphMaterializer, GraphRegistry};
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_query_types::wire::{Op, Plan};
 use medulla_server_router::dispatch::request_boundary::dispatch;

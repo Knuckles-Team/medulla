@@ -182,8 +182,11 @@ pub fn processed_document_id(document_id: &str, digest_hex: &str) -> String {
 pub fn link_target_id(target: &str) -> Result<String, String> {
     Ok(format!(
         "link-target:{}",
-        medulla_types_contract::contract::Digest256::framed(LINK_TARGET_DOMAIN, &[target.as_bytes()])?
-            .to_hex()
+        medulla_types_contract::contract::Digest256::framed(
+            LINK_TARGET_DOMAIN,
+            &[target.as_bytes()]
+        )?
+        .to_hex()
     ))
 }
 

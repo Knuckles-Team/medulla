@@ -220,7 +220,8 @@ pub(crate) async fn commit_cross_modal_txn_with_nonce(
 ) -> Result<bool, String> {
     let (core, persistence) = resolve_cross_modal_target(state, caller, &txn).await?;
 
-    let _mutation_guard = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&txn.graph).await;
+    let _mutation_guard =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&txn.graph).await;
     {
         let gtxn = core.txn();
         let valid = txn.validate(&core);

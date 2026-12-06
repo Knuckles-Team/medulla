@@ -17,6 +17,6 @@ pub mod agent_library;
 pub mod agent_template;
 // Ontology and policy guardrail vocabulary (MEDULLA-ORCH-VOCAB-R007/R811).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-pub mod agent_ontology;
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod agent_guardrail;
+#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
+pub mod agent_ontology;

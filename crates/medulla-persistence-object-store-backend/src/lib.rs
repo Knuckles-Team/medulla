@@ -11,18 +11,18 @@
 pub mod branch_registry_store;
 
 #[cfg(feature = "redb")]
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod cluster_hierarchy_store;
 
 #[cfg(feature = "redb")]
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod cold_offload;
 
 #[cfg(feature = "cost")]
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod cost;
 
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod read_through;
 
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).

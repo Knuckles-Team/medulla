@@ -718,7 +718,9 @@ fn refuse_form(form: &str, detail: &str) -> String {
             medulla_mutation_types_harness_metrics::pg_operational_surface::PgCompatibilityMatrix::with_served_forms,
         )
         .resolve_form(form);
-    if state == medulla_mutation_types_harness_metrics::pg_operational_surface::SqlFormState::Refused {
+    if state
+        == medulla_mutation_types_harness_metrics::pg_operational_surface::SqlFormState::Refused
+    {
         format!("FEATURE_NOT_SUPPORTED: {form} is not supported")
     } else {
         format!("FEATURE_NOT_SUPPORTED: {form}: unsupported statement shape: {detail}")

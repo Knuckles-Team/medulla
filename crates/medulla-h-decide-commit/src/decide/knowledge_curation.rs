@@ -48,8 +48,11 @@ mod served {
     use medulla_graph_core::graph::GraphView;
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
     use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact};
+    use medulla_protocol_types_result_contract::result_contract::coordination::{
+        KnowledgeCurationInputs, KnowledgeCurationMetrics, KnowledgeCurationPropose,
+        KnowledgeCurationStatus,
+    };
     use medulla_protocol_types_result_contract::support_04::ResultPayload;
-    use medulla_protocol_types_result_contract::result_contract::coordination::{KnowledgeCurationInputs, KnowledgeCurationMetrics, KnowledgeCurationPropose, KnowledgeCurationStatus};
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_types_contract::contract::Digest256;
     use serde::{Deserialize, Serialize};
@@ -161,7 +164,8 @@ mod served {
             } => {
                 require_lease(state, verified, &loop_id, epoch).await?;
                 let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-                let cadence = medulla_server_api_knob_config::knob_config::knobs().curation_cadence_seconds;
+                let cadence =
+                    medulla_server_api_knob_config::knob_config::knobs().curation_cadence_seconds;
                 let due = is_due(last_cycle_ms(&store, tenant)?, now_ms, cadence);
                 if !due && !force {
                     return Err(refuse(

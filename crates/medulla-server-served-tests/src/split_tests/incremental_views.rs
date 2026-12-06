@@ -241,7 +241,9 @@ async fn send(
 #[cfg(all(feature = "matview", feature = "redb"))]
 async fn served_rows(state: &Arc<RwLock<ServerState>>, id: u64) -> Vec<(String, Option<f32>)> {
     let reply = send(state, id, Method::PlanMatViewGet { name: VIEW.into() }).await;
-    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) = reply.result else {
+    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) =
+        reply.result
+    else {
         panic!("PlanMatViewGet returned a non-raw payload");
     };
     let mut rows: Vec<(String, Option<f32>)> = rmp_serde::from_slice(&bytes).expect("view rows");
@@ -405,7 +407,9 @@ async fn served_and_recomputed(
         Method::PlanMatViewGet { name: view.into() },
     )
     .await;
-    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) = reply.result else {
+    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) =
+        reply.result
+    else {
         panic!("PlanMatViewGet returned a non-raw payload");
     };
     let mut served: Vec<(String, Option<f32>)> = rmp_serde::from_slice(&bytes).expect("view rows");
@@ -582,7 +586,9 @@ async fn read_feed(
         },
     )
     .await;
-    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) = reply.result else {
+    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) =
+        reply.result
+    else {
         panic!("CdcRead returned a non-raw payload");
     };
     rmp_serde::from_slice(&bytes).expect("CdcRead result")
@@ -636,7 +642,9 @@ async fn view_feed_gap_then_snapshot_resume() {
         },
     )
     .await;
-    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) = snapshot.result else {
+    let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) =
+        snapshot.result
+    else {
         panic!("PlanMatViewGet returned a non-raw payload");
     };
     let rows: Vec<(String, Option<f32>)> = rmp_serde::from_slice(&bytes).expect("view rows");
@@ -759,7 +767,8 @@ async fn view_delta_feed_matches_result_difference() {
             },
         )
         .await;
-        let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) = snapshot.result
+        let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) =
+            snapshot.result
         else {
             panic!("PlanMatViewGet returned a non-raw payload");
         };

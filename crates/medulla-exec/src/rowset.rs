@@ -563,8 +563,9 @@ impl RowSet {
         #[allow(clippy::disallowed_methods)]
         let bytes = rmp_serde::to_vec(&rows).expect("row tuples always encode");
         #[allow(clippy::disallowed_methods)]
-        let digest = medulla_types_contract::contract::Digest256::framed(b"eg/plan-result/v1", &[&bytes])
-            .expect("the plan-result domain is non-empty");
+        let digest =
+            medulla_types_contract::contract::Digest256::framed(b"eg/plan-result/v1", &[&bytes])
+                .expect("the plan-result domain is non-empty");
         digest
     }
 

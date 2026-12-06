@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
-use medulla_types_contract::contract::{BoundedVec, Digest256};
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::{BoundedVec, Digest256};
 use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_statistical_types::decision::knobs::KnobSafety,

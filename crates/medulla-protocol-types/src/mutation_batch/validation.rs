@@ -310,7 +310,9 @@ mod commit_tests {
             created_at_ms: 10,
         };
         batch
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("a fixture batch reseals its envelope over its final body");
         batch
     }

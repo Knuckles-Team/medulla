@@ -127,7 +127,8 @@ fn merged_abstention(outcomes: Vec<(usize, Decided)>) -> Decided {
         .next()
         .expect("a template request names at least one template");
     first.outcome = DecisionOutcome::Abstained {
-        reasons: medulla_types_contract::contract::BoundedVec::new(reasons).expect("truncated to the bound"),
+        reasons: medulla_types_contract::contract::BoundedVec::new(reasons)
+            .expect("truncated to the bound"),
     };
     first
 }

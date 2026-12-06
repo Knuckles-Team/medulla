@@ -94,7 +94,9 @@ pub(crate) mod tests {
         // Mint the envelope over the FINAL body, exactly as the compile path
         // does: `validate` refuses an envelope that covers other bytes.
         batch
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("a fixture batch reseals");
         batch
     }
@@ -105,7 +107,9 @@ pub(crate) mod tests {
         let mut invalid = batch();
         invalid.operations[0].ordinal = 1;
         invalid
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("a fixture batch reseals its envelope over its final body");
         assert!(invalid.validate().unwrap_err().contains("not contiguous"));
     }
@@ -158,7 +162,9 @@ pub(crate) mod tests {
             target_graph_version: 11,
         });
         state_backed
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("a fixture batch reseals its envelope over its final body");
         assert!(state_backed
             .validate()
@@ -170,7 +176,9 @@ pub(crate) mod tests {
         state.target_graph_version = u64::MAX;
         state_backed.version_expectation = VersionExpectation::Graph(u64::MAX);
         state_backed
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("a fixture batch reseals its envelope over its final body");
         assert!(state_backed.validate().unwrap_err().contains("overflow"));
     }
@@ -185,25 +193,33 @@ pub(crate) mod tests {
             target_graph_version: 10,
         });
         state_backed
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("a fixture batch reseals its envelope over its final body");
         state_backed.validate().unwrap();
         state_backed.authoritative_state.as_mut().unwrap().algorithm = "sha256-row-delta-v2".into();
         state_backed
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("a fixture batch reseals its envelope over its final body");
         state_backed.validate().unwrap();
         // The staged-commit digest chain of MEDULLA-DURABLE-KERNEL-R879.1.
         state_backed.authoritative_state.as_mut().unwrap().algorithm =
             "row-delta-segmented-v1".into();
         state_backed
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("a fixture batch reseals its envelope over its final body");
         state_backed.validate().unwrap();
         state_backed.authoritative_state.as_mut().unwrap().algorithm =
             "sha256-row-delta-prototype".into();
         state_backed
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("a fixture batch reseals its envelope over its final body");
         assert!(state_backed.validate().is_err());
     }
@@ -236,7 +252,9 @@ pub(crate) mod tests {
             let mut accepted = batch();
             accepted.operations[0].domain = domain;
             accepted
-                .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+                .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                    [1_u8; 32],
+                ))
                 .expect("a fixture batch reseals its envelope over its final body");
             assert!(
                 accepted.validate().is_ok(),
@@ -253,7 +271,9 @@ pub(crate) mod tests {
             let mut rejected = batch();
             rejected.operations[0].domain = domain;
             rejected
-                .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+                .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                    [1_u8; 32],
+                ))
                 .expect("a fixture batch reseals its envelope over its final body");
             let error = rejected
                 .validate()
@@ -287,7 +307,9 @@ pub(crate) mod tests {
         semantic.version_expectation = VersionExpectation::Native(9);
         semantic.operations[0].domain = DurabilityDomain::SemanticIndex;
         semantic
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("a fixture batch reseals its envelope over its final body");
         semantic.validate().unwrap();
     }
@@ -308,7 +330,9 @@ pub(crate) mod tests {
         let mut graph_scoped = batch();
         graph_scoped.operations[0].domain = DurabilityDomain::SemanticIndex;
         graph_scoped
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("a fixture batch reseals its envelope over its final body");
         assert!(graph_scoped
             .validate()
@@ -326,7 +350,9 @@ pub(crate) mod tests {
         foreign_native.version_expectation = VersionExpectation::Native(9);
         foreign_native.operations[0].domain = DurabilityDomain::SemanticIndex;
         foreign_native
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("a fixture batch reseals its envelope over its final body");
         assert!(foreign_native
             .validate()
@@ -346,7 +372,9 @@ pub(crate) mod tests {
         .unwrap();
         unversioned.operations[0].domain = DurabilityDomain::ControlPlane;
         unversioned
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("a fixture batch reseals its envelope over its final body");
         unversioned.version_expectation = VersionExpectation::Unversioned;
         assert!(unversioned

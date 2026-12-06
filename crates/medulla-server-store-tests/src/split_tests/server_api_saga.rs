@@ -76,8 +76,9 @@ fn saga_keys_separate_tenant_principal_and_authenticated_idempotency() {
 
 #[test]
 fn channel_departure_receipt_keeps_json_string_variant() {
-    let departure =
-        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(serde_json::json!("left"));
+    let departure = medulla_protocol_types_result_contract::support_04::ResultPayload::Json(
+        serde_json::json!("left"),
+    );
     let encoded =
         rmp_serde::to_vec_named(&DurableAdminResult::from_result(&departure).unwrap()).unwrap();
     let decoded = decode_admin_result(&encoded, AdminSagaResultContract::ChannelDeparture).unwrap();
@@ -235,9 +236,11 @@ fn admin_replay_rejects_wrong_json_body_and_scalar_arm() {
     };
     let contract = AdminSagaResultContract::for_method(&method).unwrap();
     assert!(contract
-        .validate(&medulla_protocol_types_result_contract::support_04::ResultPayload::Json(
-            serde_json::json!({"unrelated": true}),
-        ))
+        .validate(
+            &medulla_protocol_types_result_contract::support_04::ResultPayload::Json(
+                serde_json::json!({"unrelated": true}),
+            )
+        )
         .is_err());
     assert!(contract
         .validate(&medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true))
@@ -288,7 +291,9 @@ fn result_contract_mapping_and_private_sagas_fail_closed() {
     assert!(AdminSagaResultContract::for_private_event("unregistered-private-saga").is_err());
 }
 
-fn sparql_result(operations: u64) -> medulla_protocol_types_result_contract::support_04::ResultPayload {
+fn sparql_result(
+    operations: u64,
+) -> medulla_protocol_types_result_contract::support_04::ResultPayload {
     medulla_protocol_types_result_contract::support_04::ResultPayload::Json(serde_json::json!({
         "operations": operations,
         "inserted": 2,
@@ -440,9 +445,10 @@ fn recovery_rejects_unknown_prepared_and_committed_events_but_replays_known_priv
             .unwrap(),
         medulla_transaction::SagaBegin::Execute
     ));
-    let encoded =
-        rmp_serde::to_vec_named(&medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true))
-            .unwrap();
+    let encoded = rmp_serde::to_vec_named(
+        &medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true),
+    )
+    .unwrap();
     backend.admin_saga_end(&committed, encoded, 91).unwrap();
     let Err(error) =
         resume_named_admin_saga(&backend, "unknown-committed", Some("contract-test-actor"))
@@ -516,19 +522,23 @@ fn sparql_recovery_rejects_untyped_results_while_prepared_and_replays_exact_outc
         medulla_protocol_types_result_contract::support_04::ResultPayload::Json(
             serde_json::json!({"unrelated": true}),
         ),
-        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(serde_json::json!({
-            "operations": 1,
-            "inserted": 2,
-            "deleted": 1,
-            "updated_graphs": 1,
-            "created_graphs": 0,
-            "extra": true,
-        })),
-        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(serde_json::json!({
-            "outcome": "compensated",
-            "updated_graphs": 1,
-            "created_graphs": 0,
-        })),
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(
+            serde_json::json!({
+                "operations": 1,
+                "inserted": 2,
+                "deleted": 1,
+                "updated_graphs": 1,
+                "created_graphs": 0,
+                "extra": true,
+            }),
+        ),
+        medulla_protocol_types_result_contract::support_04::ResultPayload::Json(
+            serde_json::json!({
+                "outcome": "compensated",
+                "updated_graphs": 1,
+                "created_graphs": 0,
+            }),
+        ),
         medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true),
     ] {
         let recovered =
@@ -562,11 +572,14 @@ fn sparql_recovery_rejects_untyped_results_while_prepared_and_replays_exact_outc
     let replay = resume_named_admin_saga(&backend, "sparql-success", Some("contract-test-actor"))
         .unwrap()
         .unwrap();
-    let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(body) = replay.replayed.unwrap()
+    let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(body) =
+        replay.replayed.unwrap()
     else {
         panic!("typed SPARQL success replay lost its JSON result");
     };
-    let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(expected) = sparql_result(1) else {
+    let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(expected) =
+        sparql_result(1)
+    else {
         unreachable!();
     };
     assert_eq!(body, expected);
@@ -587,11 +600,13 @@ fn sparql_recovery_rejects_untyped_results_while_prepared_and_replays_exact_outc
         },
     )
     .unwrap();
-    let outcome = medulla_protocol_types_result_contract::support_04::ResultPayload::Json(serde_json::json!({
-        "outcome": "compensated",
-        "updated_graphs": 0,
-        "created_graphs": 0,
-    }));
+    let outcome = medulla_protocol_types_result_contract::support_04::ResultPayload::Json(
+        serde_json::json!({
+            "outcome": "compensated",
+            "updated_graphs": 0,
+            "created_graphs": 0,
+        }),
+    );
     finish_admin_saga(
         &backend,
         compensated.batch,
@@ -603,11 +618,13 @@ fn sparql_recovery_rejects_untyped_results_while_prepared_and_replays_exact_outc
         resume_named_admin_saga(&backend, "sparql-compensated", Some("contract-test-actor"))
             .unwrap()
             .unwrap();
-    let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(body) = replay.replayed.unwrap()
+    let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(body) =
+        replay.replayed.unwrap()
     else {
         panic!("typed SPARQL compensation replay lost its JSON result");
     };
-    let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(expected) = outcome else {
+    let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(expected) = outcome
+    else {
         unreachable!();
     };
     assert_eq!(body, expected);
@@ -697,7 +714,8 @@ fn method_bearing_retry_recovers_legacy_public_sagas_but_direct_resume_refuses()
         None,
     )
     .unwrap();
-    let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(body) = recovered.replayed.unwrap()
+    let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(body) =
+        recovered.replayed.unwrap()
     else {
         panic!("method-bearing legacy public recovery lost its typed result");
     };
@@ -719,9 +737,10 @@ fn method_bearing_retry_recovers_legacy_public_sagas_but_direct_resume_refuses()
         None,
     )
     .unwrap();
-    let encoded =
-        rmp_serde::to_vec_named(&medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true))
-            .unwrap();
+    let encoded = rmp_serde::to_vec_named(
+        &medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(true),
+    )
+    .unwrap();
     backend
         .admin_saga_end(&discriminated.batch, encoded, 106)
         .unwrap();
@@ -836,7 +855,8 @@ fn durable_reshard_saga_rejects_wrong_result_then_replays_typed_result() {
         None,
     )
     .unwrap();
-    let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(body) = replay.replayed.unwrap()
+    let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(body) =
+        replay.replayed.unwrap()
     else {
         panic!("reshard replay lost its typed JSON result");
     };

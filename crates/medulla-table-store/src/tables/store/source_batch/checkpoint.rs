@@ -1,8 +1,8 @@
 //! Provider stream continuity and terminal publication inside one SQL owner gate.
 
 use super::{Invocation, MutationBatch, SqlWrite};
-use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
 use medulla_protocol_types::{storage_wire::SqlSourceBatchResult, storage_wire::SqlSourceText};
+use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
 use medulla_storage::SQL_SOURCE_CHECKPOINTS;
 use medulla_types_contract::contract::{BoundedVec, Digest256, ResourceId};
 use redb::ReadableTable;
@@ -47,7 +47,8 @@ pub(super) fn validate_previous(
         }
         return Ok(());
     };
-    let previous: Checkpoint = medulla_storage_recovery::codec::decode_ledger_record(value.value())?;
+    let previous: Checkpoint =
+        medulla_storage_recovery::codec::decode_ledger_record(value.value())?;
     validate_binding(&previous, invocation)?;
     validate_cursor_cas(
         &previous.result.accepted_position,
@@ -126,7 +127,8 @@ pub(super) fn finalize(
         batch_id: batch.batch_id.clone(),
         result: result.clone(),
     };
-    let encoded = medulla_storage_recovery::codec::encode_bounded(&checkpoint, "SQL source checkpoint")?;
+    let encoded =
+        medulla_storage_recovery::codec::encode_bounded(&checkpoint, "SQL source checkpoint")?;
     write
         .open_table(SQL_SOURCE_CHECKPOINTS)?
         .insert(

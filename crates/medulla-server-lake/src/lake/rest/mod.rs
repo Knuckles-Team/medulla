@@ -50,13 +50,13 @@ use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::RwLock;
 
+use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api_knob_config::http1;
 use medulla_server_api_knob_config::http1::HttpMessage;
 use medulla_server_api_knob_config::http1::RequestLimits;
 use medulla_server_api_knob_config::oidc::JwtValidator;
 use medulla_server_api_knob_config::oidc::VerifiedTokenClaims;
-use medulla_server_api::state::ServerState;
 use medulla_server_blob::blob::store::ChunkStore;
 
 use super::{LakeManager, LakeVisibility};
@@ -2005,7 +2005,9 @@ mod tests {
             );
             IcebergCredential {
                 validator: JwtValidator::from_parts(ISSUER, AUDIENCE, keys),
-                server: Arc::new(medulla_server_api_knob_config::server_context::ServerContext::fixture()),
+                server: Arc::new(
+                    medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+                ),
             }
         }
 

@@ -116,7 +116,8 @@ impl AgentLibraryStore {
                 .apply(ConformanceEvidenceEvent::Revoke, at_ms)
                 .map_err(|_| absent("the evidence is already revoked"))?;
             head.conformance_evidence = Some(evidence.clone());
-            let bytes = medulla_storage_recovery::codec::encode_bounded(&head, "connector pack head")?;
+            let bytes =
+                medulla_storage_recovery::codec::encode_bounded(&head, "connector pack head")?;
             heads
                 .insert((tenant.as_str(), connector.as_str()), bytes.as_slice())
                 .map_err(|error| error.to_string())?;

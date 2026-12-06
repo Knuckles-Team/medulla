@@ -235,7 +235,8 @@ pub async fn dispatch_op_capacity_ops(
         return Response::err(req_id, "ACCESS_DENIED: capacity owner digest mismatch");
     }
     let fname = medulla_kernel::persist::sanitize(graph_name);
-    let _mutation_guard = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
+    let _mutation_guard =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
     match method {
         Method::CapacityStatus { ref request } | Method::ReconcileCapacity { ref request } => {
             capacity_status_response(
@@ -286,7 +287,9 @@ fn apply_capacity_knob_defaults(method: &mut Method) {
 /// The declared result a capacity status read answers `method` with.
 fn capacity_status_result(
     method: &Method,
-) -> fn(medulla_work_types_orchestration::native_control::CapacityStatusResult) -> Result<ResultPayload, String> {
+) -> fn(
+    medulla_work_types_orchestration::native_control::CapacityStatusResult,
+) -> Result<ResultPayload, String> {
     match method {
         Method::ReconcileCapacity { .. } => {
             ResultPayload::of::<

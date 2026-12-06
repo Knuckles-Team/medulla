@@ -146,7 +146,9 @@ mod schema_migration_tests {
             0,
         )
         .unwrap();
-        forged.shapes_sha256 = Some(medulla_types_contract::contract::Digest256::sha256(b"different"));
+        forged.shapes_sha256 = Some(medulla_types_contract::contract::Digest256::sha256(
+            b"different",
+        ));
         sources.dynamic.insert("admin:forged".to_string(), forged);
         snapshot.schema_sources = Arc::new(sources);
 

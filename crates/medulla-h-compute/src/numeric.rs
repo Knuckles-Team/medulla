@@ -9,9 +9,9 @@
 #![allow(clippy::result_large_err)]
 
 use medulla_numeric::evaluation::registry;
-use medulla_protocol_types::protocol::{Method};
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::result_contract::compute as results;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_types::numeric_kernel::{NumericEvaluateOp as Op, NumericKernelOutput as Out};
 
 fn mismatch(req_id: u64, op: &Op) -> Response {

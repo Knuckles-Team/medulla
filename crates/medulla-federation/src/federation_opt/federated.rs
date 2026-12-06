@@ -2,13 +2,13 @@
 
 use medulla_query_types::wire::{ForeignSourceSpec, KeptPlanReport};
 
-use medulla_federation_engine::federation_opt::session::FederationSession;
-use medulla_federation_engine::federation_opt::trace::{redacted_label, EstimateProvenance};
-use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_exec::budget::FederationBudget;
 use medulla_exec::exec::foreign::{ForeignExecutor, ForeignFragmentReport};
 use medulla_exec::exec::PlanCtx;
 use medulla_exec::rowset::RowSet;
+use medulla_federation_engine::federation::ForeignSourceRegistry;
+use medulla_federation_engine::federation_opt::session::FederationSession;
+use medulla_federation_engine::federation_opt::trace::{redacted_label, EstimateProvenance};
 use medulla_query_types::wire::Op;
 
 /// What one query binds to reach foreign sources: the owner's registry and the per-query
@@ -38,7 +38,10 @@ impl<'a> FederatedExec<'a> {
     }
 
     /// This executor, whose inline sources may dial the destinations `allow` names.
-    pub fn with_allow(mut self, allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow) -> Self {
+    pub fn with_allow(
+        mut self,
+        allow: &'a medulla_federation_engine::federation_ssrf::OutboundAllow,
+    ) -> Self {
         self.allow = Some(allow);
         self
     }

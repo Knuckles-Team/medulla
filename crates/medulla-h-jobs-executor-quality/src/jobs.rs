@@ -69,9 +69,9 @@ use medulla_program::ProgramRevisionIdentity;
 
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
-use medulla_server_api::state::ServerState;
 /// The engine build that ran a job (CONCEPT:INT-P2-1 lineage): the engine release
 /// version from `medulla-version`.
 const CODE_VERSION: &str = medulla_version::VERSION;
@@ -579,11 +579,9 @@ fn handle_status_op(
     job_id: &str,
 ) -> Response {
     match owned_job(store, authority, job_id) {
-        Ok(job) => {
-            job_response::<medulla_protocol_types_result_contract::result_contract::coordination::JobStatus>(
-                req_id, &job,
-            )
-        }
+        Ok(job) => job_response::<
+            medulla_protocol_types_result_contract::result_contract::coordination::JobStatus,
+        >(req_id, &job),
         Err(error) => Response::err(req_id, error),
     }
 }
@@ -1055,7 +1053,9 @@ async fn handle_resume(
     let _ = (state, store);
     let _replayed = replayed;
 
-    job_response::<medulla_protocol_types_result_contract::result_contract::coordination::JobResume>(req_id, &job)
+    job_response::<medulla_protocol_types_result_contract::result_contract::coordination::JobResume>(
+        req_id, &job,
+    )
 }
 /// One downtime job as a read of a selection shows it (MEDULLA-DURABLE-KERNEL-R101.5 4a):
 /// its state, attempts, checkpoint stage, lease and CPU use. `None` when the job store or the

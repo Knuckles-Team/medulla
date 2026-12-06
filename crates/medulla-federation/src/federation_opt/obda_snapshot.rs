@@ -62,14 +62,21 @@ impl ObdaSnapshotReader {
         if medulla_exec::sql_text::SqlDialect::from_dsn(dsn)
             == Some(medulla_exec::sql_text::SqlDialect::Postgres)
         {
-            use medulla_federation_engine::federation_opt::snapshot::{SnapshotConn, SnapshotHandle};
+            use medulla_federation_engine::federation_opt::snapshot::{
+                SnapshotConn, SnapshotHandle,
+            };
             use {
                 medulla_catalog_source_types::metadata_acceleration::SnapshotIsolation,
                 medulla_catalog_source_types::metadata_acceleration::SnapshotSemantics,
             };
             let bound = self.session.snapshot_bound();
-            let (conn, token) =
-                medulla_federation_engine::federation::PgSnapshot::open(dsn, "id", None, &bound, &self.allow)?;
+            let (conn, token) = medulla_federation_engine::federation::PgSnapshot::open(
+                dsn,
+                "id",
+                None,
+                &bound,
+                &self.allow,
+            )?;
             let conn: Arc<dyn SnapshotConn> = Arc::new(conn);
             self.session.hold_snapshot(
                 key,

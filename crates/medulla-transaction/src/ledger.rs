@@ -3,7 +3,10 @@
 use crate::admitted::AdmittedMutation;
 use crate::tables::{BATCHES, MAINTENANCE, PRIVATE_PAYLOADS, VERSIONS};
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
-use medulla_protocol_types::{mutation_batch::MutationBatch, mutation_batch::MutationBatchRecord, mutation_batch::VersionExpectation};
+use medulla_protocol_types::{
+    mutation_batch::MutationBatch, mutation_batch::MutationBatchRecord,
+    mutation_batch::VersionExpectation,
+};
 use medulla_storage::{ledger_scope_key, OwnerDomain};
 use medulla_storage_recovery::codec::{decode_batch_record, encode_bounded};
 use medulla_storage_recovery::payload::private_payload_digest;

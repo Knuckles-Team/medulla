@@ -7,7 +7,10 @@ use super::*;
 #[cfg(feature = "cypher")]
 fn cypher_query_response(
     req_id: u64,
-    outcome: Result<Result<medulla_protocol_types_result_contract::support_01::QueryResult, String>, Response>,
+    outcome: Result<
+        Result<medulla_protocol_types_result_contract::support_01::QueryResult, String>,
+        Response,
+    >,
 ) -> Response {
     match outcome {
         Ok(Ok(result)) => dynamic_response::<query_results::CypherQuery, _>(req_id, &result),
@@ -142,9 +145,10 @@ async fn view_read(ctx: &QueryHandlerCtx<'_>, query: String, name: String) -> Re
         );
     };
     let (explain, text) = medulla_cypher::cypher::split_explain(&query);
-    let depth =
-        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().federation_cypher_max_path_depth)
-            .unwrap_or(usize::MAX);
+    let depth = usize::try_from(
+        medulla_server_api_knob_config::knob_config::knobs().federation_cypher_max_path_depth,
+    )
+    .unwrap_or(usize::MAX);
     let resolver = OneView(
         name.clone(),
         registered.as_ref().map(|entry| entry.view.clone()),
@@ -229,11 +233,13 @@ fn view_rows_result(
             .collect();
         rows.push(rmp_serde::to_vec(&cells).map_err(|e| format!("encode row: {e}"))?);
     }
-    Ok(medulla_protocol_types_result_contract::support_01::QueryResult {
-        columns,
-        rows,
-        warnings: Vec::new(),
-    })
+    Ok(
+        medulla_protocol_types_result_contract::support_01::QueryResult {
+            columns,
+            rows,
+            warnings: Vec::new(),
+        },
+    )
 }
 
 #[cfg(all(feature = "cypher", feature = "obda", feature = "federation"))]
@@ -286,11 +292,13 @@ fn view_explain_result(
         ];
         rows.push(rmp_serde::to_vec(&cells).map_err(|e| format!("encode row: {e}"))?);
     }
-    Ok(medulla_protocol_types_result_contract::support_01::QueryResult {
-        columns,
-        rows,
-        warnings: Vec::new(),
-    })
+    Ok(
+        medulla_protocol_types_result_contract::support_01::QueryResult {
+            columns,
+            rows,
+            warnings: Vec::new(),
+        },
+    )
 }
 
 /// The 8-hex fingerprint of a source name, the label shape `FragmentTrace` expects.

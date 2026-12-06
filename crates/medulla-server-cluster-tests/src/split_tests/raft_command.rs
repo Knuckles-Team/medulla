@@ -277,7 +277,8 @@ fn ordinary_graph_command_is_bound_to_request_group_and_authenticated_authority(
     wrong_nonce
         .bind_graph_command("cluster-test-key", 2)
         .unwrap();
-    wrong_nonce.mutation.attempt_nonce = Some(medulla_types_contract::contract::Nonce::from_bytes([4; 32]));
+    wrong_nonce.mutation.attempt_nonce =
+        Some(medulla_types_contract::contract::Nonce::from_bytes([4; 32]));
     assert!(wrong_nonce
         .validate_graph_command("cluster-test-key", 2)
         .is_err());

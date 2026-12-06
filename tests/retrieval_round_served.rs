@@ -12,7 +12,7 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_exec::exec::{HashEmbedder, TextEmbedder};
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::wire::{Op, Plan};
 use medulla_result_types::retrieval_arbitration::{
@@ -1793,8 +1793,10 @@ async fn feedback_continuation_is_validated_and_bounded() {
 }
 
 fn bounded_ids(ids: &[&str]) -> medulla_types_contract::contract::BoundedVec<String, 4096> {
-    medulla_types_contract::contract::BoundedVec::new(ids.iter().map(|id| (*id).to_string()).collect())
-        .expect("ids fit")
+    medulla_types_contract::contract::BoundedVec::new(
+        ids.iter().map(|id| (*id).to_string()).collect(),
+    )
+    .expect("ids fit")
 }
 
 // spec: MEDULLA-FEDERATED-QUERY-R081.8.4

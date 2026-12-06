@@ -542,7 +542,10 @@ async fn route_source_ingestion_or_resources(
             SourceIngestionRoute::Ingest(request)
         }
         Method::SourceIngestStatus { connector, stream } => SourceIngestionRoute::Status(
-            medulla_source_types_machine::source_ingestion::SourceIngestStatusRequest { connector, stream },
+            medulla_source_types_machine::source_ingestion::SourceIngestStatusRequest {
+                connector,
+                stream,
+            },
         ),
         Method::IndexRepository {
             files_msgpack,
@@ -603,7 +606,9 @@ async fn route_staging(
         );
     }
     let Some(proposal) = held(
-        medulla_h_ingest_transcript::source_ingestion::proposals::proposal_node_id(&target.proposal_id),
+        medulla_h_ingest_transcript::source_ingestion::proposals::proposal_node_id(
+            &target.proposal_id,
+        ),
     )
     .and_then(|node| node.get("proposal").cloned())
     .and_then(|value| {
@@ -1312,12 +1317,13 @@ async fn route_graph_audit_and_modality(
             policy_iri,
             evidence,
         } => {
-            let authority = match medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
-                ctx.verified_context,
-            ) {
-                Ok(authority) => authority,
-                Err(error) => return Ok(Response::err(ctx.req_id, error)),
-            };
+            let authority =
+                match medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
+                    ctx.verified_context,
+                ) {
+                    Ok(authority) => authority,
+                    Err(error) => return Ok(Response::err(ctx.req_id, error)),
+                };
             let status = match medulla_store::redb_store::audit_status::AuditStatus::parse(&status)
             {
                 Ok(status) => status,

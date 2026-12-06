@@ -15,16 +15,16 @@ use crate::owner::{
     write_new_manifest,
 };
 use crate::physical::binding::{bind_scope_in, scope_binding_is_current};
-use medulla_storage_recovery::physical::incarnation::StoreIncarnation;
-use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
 use crate::physical::manifest::{OwnerManifest, OwnerManifestDigest};
 use crate::physical::root::{
     initialize_strict_in, store_handle, validate_incarnation_read, PhysicalStore,
 };
-use medulla_storage_recovery::physical::write_authority::{TxnAuthority, WriteValidationCounts};
 use crate::recovery::validate::{validate_recovery_content, validate_recovery_identity};
-use medulla_storage_recovery::tables::SCOPE_BINDINGS;
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
+use medulla_storage_recovery::physical::incarnation::StoreIncarnation;
+use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
+use medulla_storage_recovery::physical::write_authority::{TxnAuthority, WriteValidationCounts};
+use medulla_storage_recovery::tables::SCOPE_BINDINGS;
 use medulla_types::durability_class::{DurabilityClass, DurabilityWritePlan};
 use redb::{Database, ReadableDatabase};
 use std::collections::BTreeSet;

@@ -3,10 +3,6 @@
 //! curve is monotone with at most 64 knots, it serves only after a champion
 //! pointer move with its own passing receipt, and a thin fit is refused.
 
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::{activate, pointer_state};
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::{
-    attest, clone_executed, evaluate_by, executed_template, learn, outcome,
-};
 use super::*;
 use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::ReturnedEvidence;
 use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
@@ -16,6 +12,12 @@ use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_c
     CalibrationFitRequest, CalibrationFitted, MAX_CALIBRATION_KNOTS, PPM,
 };
 use medulla_h_decide::decide::stat_calibration::fit_isotonic;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::{
+    activate, pointer_state,
+};
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::{
+    attest, clone_executed, evaluate_by, executed_template, learn, outcome,
+};
 use medulla_persistence_records::decision_jobs::champion_calibration;
 use medulla_types_contract::contract::BoundedVec;
 
@@ -115,10 +117,11 @@ async fn isotonic_fit_is_monotone_and_promoted() {
     assert!(curve.calibrate(900_000) > curve.calibrate(300_000));
 
     // Nothing serves before the pointer moves, and only with its own receipt.
-    let tenant = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified())
-        .unwrap()
-        .tenant_scope()
-        .to_string();
+    let tenant =
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified())
+            .unwrap()
+            .tenant_scope()
+            .to_string();
     let champion = || champion_calibration(&h.store, &tenant, SCORER).unwrap();
     assert!(champion().is_none(), "a fitted curve is not the champion");
     let zeros = format!("sha256:{}", "0".repeat(64));

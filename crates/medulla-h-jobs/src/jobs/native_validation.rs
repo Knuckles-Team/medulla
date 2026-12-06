@@ -1,8 +1,8 @@
 //! Private implementation module for the analytics job handler.
 
+use super::*;
 #[cfg(all(feature = "jobs", feature = "knowledge-batch"))]
 use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
-use super::*;
 
 #[cfg(feature = "knowledge-batch")]
 pub(super) fn validate_native_job_result(

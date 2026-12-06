@@ -34,11 +34,7 @@ use medulla_mutation_types::{
     mutation_scope::MutationScopeIdentity, mutation_scope::MUTATION_BATCH_VERSION,
 };
 use medulla_storage::{
-    ledger_scope_key,
-    MutationOwnerAuthority,
-    OwnedStoreHandle,
-    OwnerDomain,
-    ScopedRead,
+    ledger_scope_key, MutationOwnerAuthority, OwnedStoreHandle, OwnerDomain, ScopedRead,
 };
 use medulla_storage_recovery::codec::decode_outbox_record;
 

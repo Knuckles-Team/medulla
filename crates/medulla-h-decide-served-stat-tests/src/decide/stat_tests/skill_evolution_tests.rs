@@ -705,12 +705,12 @@ async fn served_skill_evolution_journey() {
         medulla_decision_policy_types::decision::skill_evolution::ROLLOUT_SET_SCHEMA_VERSION,
     };
     use {
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::activate,
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::pointer_state,
-    };
-    use {
         medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::commit,
         medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::promotion_request,
+    };
+    use {
+        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::activate,
+        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::pointer_state,
     };
 
     const PAIRS: u64 = 200;

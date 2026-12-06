@@ -1,12 +1,12 @@
-use medulla_storage_recovery::codec::encode_bounded;
 use crate::kernel::StoreOpenOptions;
 use crate::owner::{validate_declared_tables_write, validate_manifest_write};
 use crate::physical::clean_marker::CleanMarker;
+use crate::physical::manifest::OwnerManifest;
+use medulla_storage_recovery::codec::encode_bounded;
 use medulla_storage_recovery::physical::incarnation::{
     persisted_root, require_persisted_root, StoreIncarnation, STORE_ROOT_KEY,
 };
 use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity};
-use crate::physical::manifest::OwnerManifest;
 use medulla_storage_recovery::physical::write_authority::WriteValidationCounters;
 use medulla_storage_recovery::tables::{open_declared_ledger_tables, STORE_ROOT};
 use redb::{Database, ReadTransaction, ReadableDatabase, TableHandle, WriteTransaction};

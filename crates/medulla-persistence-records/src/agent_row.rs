@@ -110,8 +110,10 @@ pub(super) fn domain_result<T: serde::Serialize>(
     schema_id: &str,
     what: &str,
 ) -> Result<medulla_mutation_types::mutation::MutationResult, String> {
-    let payload =
-        medulla_storage_recovery::codec::encode_bounded(result, &format!("{what} domain result payload"))?;
+    let payload = medulla_storage_recovery::codec::encode_bounded(
+        result,
+        &format!("{what} domain result payload"),
+    )?;
     let payload = medulla_types_contract::contract::RecordBytes::new(payload)?;
     Ok(
         medulla_mutation_types::mutation::MutationResult::DomainResult {

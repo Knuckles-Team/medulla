@@ -207,7 +207,10 @@ fn sql_source_collection_and_aggregate_byte_bounds_are_enforced() {
     );
     let row = BoundedVec::new(vec![SqlSourceCell::Null]).unwrap();
     assert!(SqlSourceRows::new(vec![row; MAX_SQL_SOURCE_ROWS + 1]).is_err());
-    assert!(SqlSourceText::new("x".repeat(medulla_types_contract::contract::MAX_RECORD_BYTES + 1)).is_err());
+    assert!(
+        SqlSourceText::new("x".repeat(medulla_types_contract::contract::MAX_RECORD_BYTES + 1))
+            .is_err()
+    );
     let mut input = batch(vec![SqlSourceCell::Text(
         SqlSourceText::new("x".repeat(medulla_types_contract::contract::MAX_RECORD_BYTES)).unwrap(),
     )]);

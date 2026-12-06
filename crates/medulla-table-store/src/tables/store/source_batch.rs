@@ -11,7 +11,10 @@ use super::{
     SqlMutationCrashpoint, SqlWrite, TableStore,
 };
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::{storage_wire::SqlSourceBatchDigests, storage_wire::SqlSourceBatchRequest, storage_wire::SqlSourceBatchResult};
+use medulla_protocol_types::{
+    storage_wire::SqlSourceBatchDigests, storage_wire::SqlSourceBatchRequest,
+    storage_wire::SqlSourceBatchResult,
+};
 use medulla_transaction::Begin;
 use medulla_types_contract::contract::Digest256;
 
@@ -132,7 +135,8 @@ fn validate_terminal_result(
         .result_msgpack
         .as_deref()
         .ok_or_else(|| "SQL source receipt has no terminal result".to_string())?;
-    let result: SqlSourceBatchResult = medulla_storage_recovery::codec::decode_ledger_record(bytes)?;
+    let result: SqlSourceBatchResult =
+        medulla_storage_recovery::codec::decode_ledger_record(bytes)?;
     let submitted = invocation.request.as_batch();
     if result.canonical_digests != invocation.digests
         || result.accepted_position != submitted.position

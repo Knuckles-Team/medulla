@@ -20,8 +20,8 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// How long one sweep's verdict stays useful: the reconciler runs on its own
 /// at most this often per tenant stripe, and reports this horizon.
@@ -128,7 +128,8 @@ pub(super) async fn reconcile_locked(
         .blob_cursors()
         .cloned()
         .ok_or_else(|| "BODY_MISSING: Blob substrate disabled".to_string())?;
-    let authority = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
+    let authority =
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
     let (batch, now_ms) = medulla_server_ops::api::ingest::compile_blob_batch(
         blob.store.as_ref(),
         req_id,

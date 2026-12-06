@@ -44,8 +44,10 @@ mod served {
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
     use medulla_persistence_records::usage_ledger::UsageRefusal;
     use medulla_persistence_records::usage_ledger::{DAY_MS, USAGE_READ_PAGE};
+    use medulla_protocol_types_result_contract::result_contract::coordination::{
+        UsageAppend, UsagePutPrice, UsageRead,
+    };
     use medulla_protocol_types_result_contract::support_04::ResultPayload;
-    use medulla_protocol_types_result_contract::result_contract::coordination::{UsageAppend, UsagePutPrice, UsageRead};
     use {
         medulla_decision_policy_types::usage::PriceCatalog,
         medulla_decision_policy_types::usage::UsageAppended,

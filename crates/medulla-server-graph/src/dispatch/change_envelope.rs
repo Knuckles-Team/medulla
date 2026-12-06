@@ -376,31 +376,30 @@ async fn try_replicate_change_envelope(
         .operation()
         .and_then(|operation| operation.nonce_replay_key().ok())
         .map(|key| key.nonce);
-    let mutation =
-        match medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
-            envelope.mutation.batch_id.clone(),
-            // The dispatch request number the batch was compiled for, read back
-            // through the one encoder rather than from a second field.
-            medulla_protocol_types::mutation_batch::batch_request_number(&envelope.mutation)
-                .unwrap_or(req_id),
-            attempt_nonce,
-            tenant_scope,
-            // The CALLER, which under RF-RULING-004's application note is the outbox
-            // `actor` header -- never the serving principal, which is this engine's
-            // own and would compare equal for every caller.
-            medulla_server_api::batch_compile::batch_actor(&envelope.mutation)
-                .unwrap_or_default()
-                .to_string(),
-            false,
-            medulla_server_api_knob_config::RaftMutationTiming {
-                placement_epoch: envelope.mutation.placement_epoch,
-                fencing_token: envelope.mutation.fencing_token,
-                created_at_ms: envelope.mutation.created_at_ms,
-            },
-        ) {
-            Ok(context) => context,
-            Err(error) => return Some(Response::err(req_id, error)),
-        };
+    let mutation = match medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
+        envelope.mutation.batch_id.clone(),
+        // The dispatch request number the batch was compiled for, read back
+        // through the one encoder rather than from a second field.
+        medulla_protocol_types::mutation_batch::batch_request_number(&envelope.mutation)
+            .unwrap_or(req_id),
+        attempt_nonce,
+        tenant_scope,
+        // The CALLER, which under RF-RULING-004's application note is the outbox
+        // `actor` header -- never the serving principal, which is this engine's
+        // own and would compare equal for every caller.
+        medulla_server_api::batch_compile::batch_actor(&envelope.mutation)
+            .unwrap_or_default()
+            .to_string(),
+        false,
+        medulla_server_api_knob_config::RaftMutationTiming {
+            placement_epoch: envelope.mutation.placement_epoch,
+            fencing_token: envelope.mutation.fencing_token,
+            created_at_ms: envelope.mutation.created_at_ms,
+        },
+    ) {
+        Ok(context) => context,
+        Err(error) => return Some(Response::err(req_id, error)),
+    };
     let server_secret = timed_read(state).await.auth_secret.clone();
     let command = match medulla_raft::raft::ReplicatedMutation::change_envelope_with_budget(
         envelope,
@@ -584,7 +583,8 @@ fn harness_boundary_envelope(
     envelope: &medulla_protocol_types::change_envelope::ChangeEnvelope,
     core: &Arc<medulla_graph_core::graph::GraphCore>,
 ) -> Result<(), String> {
-    let mut state = medulla_h_graph_gateway_graph_ops::harness_admission::HarnessBoundaryState::default();
+    let mut state =
+        medulla_h_graph_gateway_graph_ops::harness_admission::HarnessBoundaryState::default();
     state.check_envelope(envelope, core)
 }
 
@@ -691,7 +691,9 @@ async fn apply_one_change_envelope_inner(
 
     let _mutation_guard = match held {
         Some(guard) => guard,
-        None => medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await,
+        None => {
+            medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await
+        }
     };
     // MEDULLA-ORCH-VOCAB-R801.3: the harness-component writes of this envelope are
     // graph-relative (a supersession must name the CURRENT version, a
@@ -1079,7 +1081,8 @@ async fn apply_change_envelope_batch(
             "CHANGE_BATCH_UNAVAILABLE_UNDER_PLACEMENT: use per-envelope ApplyChangeEnvelope",
         );
     }
-    let _mutation_guard = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
+    let _mutation_guard =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(graph_name).await;
     for envelope in &envelopes {
         if envelope.mutation.placement_epoch != 0 || envelope.mutation.fencing_token.is_some() {
             return Response::err(
@@ -1093,7 +1096,8 @@ async fn apply_change_envelope_batch(
     // atomic commit. ONE boundary state spans the batch, in envelope order,
     // so a supersession may name a version written by an earlier envelope of
     // the same write.
-    let mut harness = medulla_h_graph_gateway_graph_ops::harness_admission::HarnessBoundaryState::default();
+    let mut harness =
+        medulla_h_graph_gateway_graph_ops::harness_admission::HarnessBoundaryState::default();
     for (index, envelope) in envelopes.iter().enumerate() {
         if let Err(error) = harness.check_envelope(envelope, &core) {
             // The check error already carries its declared refusal code

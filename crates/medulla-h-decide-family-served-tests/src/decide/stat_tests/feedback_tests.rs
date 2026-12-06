@@ -6,7 +6,9 @@
 use medulla_decision_types::decision::statistical::feedback::{
     FeedbackEvent, FeedbackOutcome, FEEDBACK_SCHEMA_VERSION,
 };
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{LearningRecorded, LearningWrite};
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
+    LearningRecorded, LearningWrite,
+};
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use {
     medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::attest,
@@ -194,7 +196,10 @@ async fn feedback_labels_reach_the_adapter_fit() {
     // Two runs that train the fit (not held out): one `Ok`, one `Error` event.
     let training: Vec<usize> = (0..40)
         .filter(|i| {
-            !medulla_h_decide_learning_stat_adapter::decide::stat_adapter::held_out(&format!("rec-{i:02}"), 300)
+            !medulla_h_decide_learning_stat_adapter::decide::stat_adapter::held_out(
+                &format!("rec-{i:02}"),
+                300,
+            )
         })
         .take(2)
         .collect();

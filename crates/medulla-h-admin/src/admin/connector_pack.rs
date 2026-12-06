@@ -17,10 +17,10 @@ use tokio::sync::RwLock;
 use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(feature = "redb")]
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 #[cfg(all(feature = "redb", feature = "blob"))]
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
-use medulla_server_api::state::ServerState;
 
 use medulla_h_admin_schema::admin::connector_pack::catalog_authority;
 #[cfg(all(feature = "redb", feature = "blob"))]
@@ -393,7 +393,8 @@ fn validate_import_identity(
     {
         return Err("PACK_TOO_LARGE: connector pack archive exceeds the served bound".to_string());
     }
-    let encoded = medulla_storage_recovery::codec::encode_bounded(&request.index, "connector pack index")?;
+    let encoded =
+        medulla_storage_recovery::codec::encode_bounded(&request.index, "connector pack index")?;
     if encoded.len() > medulla_catalog_types::connector_pack::MAX_PACK_INDEX_BYTES {
         return Err("PACK_TOO_LARGE: connector pack index exceeds the served bound".to_string());
     }
@@ -494,7 +495,8 @@ async fn read_import_archive(
             hasher.update(&bytes);
             archive.extend_from_slice(&bytes);
         }
-        let actual = medulla_types_contract::contract::Digest256::from_bytes(hasher.finalize().into());
+        let actual =
+            medulla_types_contract::contract::Digest256::from_bytes(hasher.finalize().into());
         if actual != expected_sha {
             return Err("ARCHIVE_DIGEST_MISMATCH: archive SHA-256 differs".to_string());
         }

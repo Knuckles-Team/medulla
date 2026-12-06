@@ -74,9 +74,11 @@ fn stamp_new(node_id: &str, tenant_scope: &str, props: &mut Properties) -> Resul
         ));
     }
     let starts_due = props.get("receiptState").and_then(|v| v.as_str())
-        == Some(medulla_types_contract::transition_refused::MachineState::stored(
-            FINANCE_RECEIPT_MACHINE.initial,
-        ))
+        == Some(
+            medulla_types_contract::transition_refused::MachineState::stored(
+                FINANCE_RECEIPT_MACHINE.initial,
+            ),
+        )
         && props.get("receiptAttempt").and_then(|v| v.as_u64()) == Some(1);
     if !starts_due {
         return Err(refuse(
@@ -249,9 +251,10 @@ pub async fn handle_receipt_list(
     receipts.truncate(limit as usize);
     let page = FinanceReceiptPage { receipts };
     ControlFlow::Break(
-        match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::FinanceReceiptList>(
-            page,
-        ) {
+        match ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::graph::FinanceReceiptList,
+        >(page)
+        {
             Ok(payload) => Response::ok(ctx.req_id, payload),
             Err(error) => Response::err(ctx.req_id, error),
         },

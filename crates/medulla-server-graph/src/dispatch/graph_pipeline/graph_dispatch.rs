@@ -33,7 +33,8 @@ struct GraphDispatchCapture<'a> {
     #[cfg(feature = "redb")]
     graph_incarnation_id: String,
     #[cfg(feature = "redb")]
-    cold_tracker: Option<Arc<medulla_persistence_object_store_backend::cold_offload::ColdTenantTracker>>,
+    cold_tracker:
+        Option<Arc<medulla_persistence_object_store_backend::cold_offload::ColdTenantTracker>>,
     #[cfg(feature = "security")]
     rls: std::sync::Arc<medulla_isolation::isolation::IsolationLayer>,
     #[cfg(all(feature = "mining", feature = "query", feature = "tsdb"))]
@@ -131,9 +132,12 @@ async fn capture_graph_dispatch<'a>(
 
 /// MEDULLA-IDENTITY-R705: a `ClientSession` node write must name the verified caller.
 fn refuse_client_session(capture: &GraphDispatchCapture<'_>, method: &Method) -> Option<Response> {
-    medulla_server_api_knob_config::client_session::admit_node_write(method, capture.verified_context)
-        .err()
-        .map(|code| Response::err(capture.req_id, code.as_str()))
+    medulla_server_api_knob_config::client_session::admit_node_write(
+        method,
+        capture.verified_context,
+    )
+    .err()
+    .map(|code| Response::err(capture.req_id, code.as_str()))
 }
 
 pub async fn dispatch_graph_op_inner(

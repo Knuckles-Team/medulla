@@ -112,10 +112,8 @@ async fn paired_run_adopts_and_refuses() {
     // not is refused with `ADOPTION_NOT_PROVEN`, and another tenant has no such run.
     use medulla_decision_policy_types::decision::skill_evolution::RolloutSet;
     use medulla_decision_stats::decision::promotion::rollout_set_digest;
-    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{LearningWrite, PointerRef};
-    use {
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::activate,
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::pointer_state,
+    use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
+        LearningWrite, PointerRef,
     };
     use {
         medulla_h_decide_stat_tests::decide::stat_tests::path_preference_tests::pins,
@@ -125,6 +123,10 @@ async fn paired_run_adopts_and_refuses() {
         medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::commit,
         medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::promotion_request,
         medulla_h_decide_stat_tests::decide::stat_tests::promotion_tests::rollout_set,
+    };
+    use {
+        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::activate,
+        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::pointer_state,
     };
     let pinned = pins(&h, TENANT);
     let adopted = RolloutSet {

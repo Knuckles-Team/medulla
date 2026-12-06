@@ -13,11 +13,11 @@ use medulla_catalog_source_types::consolidation_isolation::SourceQuota;
 use medulla_exec::rowset::RowSet;
 use serde_json::{json, Value};
 
+use super::mcp::{McpRemote, SharedPort};
+use super::remote::{Identity, RemoteFetch};
 use medulla_federation_engine::federation_opt::capability::{
     ConnectionProtocol, KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities,
 };
-use super::mcp::{McpRemote, SharedPort};
-use super::remote::{Identity, RemoteFetch};
 
 /// An event-stream source resolved to the connector port.
 pub(crate) struct StreamRemote {

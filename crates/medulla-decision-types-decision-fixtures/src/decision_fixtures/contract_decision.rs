@@ -5,27 +5,17 @@
 //! against a value that no longer has the shape it claims.
 
 use medulla_agent_types::agent_component::DecisionPolicyRef;
-use medulla_agent_types_agent_graph::agent_fixtures::agent_library::mutation_context;
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_agent_types::{
     agent_component::AgentComponentFacts, agent_component::AgentComponentKind,
     agent_component::ComponentDependency,
 };
+use medulla_agent_types_agent_graph::agent_fixtures::agent_library::mutation_context;
 use medulla_decision_policy_types::solve::Algorithm;
 use medulla_decision_statistical_types::solve::objective::ObjectiveValue;
 use medulla_query_types::solve_scalar::Scalar;
 use medulla_types::evidence_class::EvidenceClass;
 use {
-    medulla_decision_types::decision::record::AbstainReason, medulla_decision_types::decision::record::CandidateFacts,
-    medulla_decision_types::decision::record::CandidateSourceRecord, medulla_decision_types::decision::record::DecisionInputs,
-    medulla_decision_types::decision::record::DecisionOutcome, medulla_decision_types::decision::record::DecisionQuestion,
-    medulla_decision_types::decision::record::DecisionRecord, medulla_decision_types::decision::record::DerivationClass,
-    medulla_decision_types::decision::record::ResolutionKind, medulla_decision_types::decision::record::SlotAssignment,
-    medulla_decision_types::decision::record::SolverIdentity, medulla_decision_types::decision::record::TraceFidelity,
-    medulla_decision_types::decision::record::WhyNot, medulla_decision_types::decision::request::AssemblyConstraints,
-    medulla_decision_types::decision::request::AssemblyRequest, medulla_decision_types::decision::request::AssemblyRequirements,
-    medulla_decision_types::decision::request::DecisionCommitRequest,
-    medulla_decision_types::decision::request::LibraryCandidateScope, medulla_decision_types::decision::statistical::DecideRequest,
     medulla_decision_statistical_types::decision::record::premise::CoverageDerivation,
     medulla_decision_statistical_types::decision::record::premise::DerivationEdge,
     medulla_decision_statistical_types::decision::record::premise::EdgeSource,
@@ -42,6 +32,25 @@ use {
     medulla_decision_statistical_types::decision::UnknownCostRule,
     medulla_decision_statistical_types::decision::DECISION_POLICY_SCHEMA_VERSION,
     medulla_decision_statistical_types::decision::DECISION_RECORD_SCHEMA_VERSION,
+    medulla_decision_types::decision::record::AbstainReason,
+    medulla_decision_types::decision::record::CandidateFacts,
+    medulla_decision_types::decision::record::CandidateSourceRecord,
+    medulla_decision_types::decision::record::DecisionInputs,
+    medulla_decision_types::decision::record::DecisionOutcome,
+    medulla_decision_types::decision::record::DecisionQuestion,
+    medulla_decision_types::decision::record::DecisionRecord,
+    medulla_decision_types::decision::record::DerivationClass,
+    medulla_decision_types::decision::record::ResolutionKind,
+    medulla_decision_types::decision::record::SlotAssignment,
+    medulla_decision_types::decision::record::SolverIdentity,
+    medulla_decision_types::decision::record::TraceFidelity,
+    medulla_decision_types::decision::record::WhyNot,
+    medulla_decision_types::decision::request::AssemblyConstraints,
+    medulla_decision_types::decision::request::AssemblyRequest,
+    medulla_decision_types::decision::request::AssemblyRequirements,
+    medulla_decision_types::decision::request::DecisionCommitRequest,
+    medulla_decision_types::decision::request::LibraryCandidateScope,
+    medulla_decision_types::decision::statistical::DecideRequest,
 };
 
 use medulla_decision_policy_types::decision_fixtures::contract_solver as solver;

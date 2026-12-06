@@ -38,7 +38,8 @@ async fn installed_readers_confirm_a_current_revision_and_refuse_another_tenant(
         Arc::clone(&store),
     ))));
     let graph_a = medulla_identity_core_types_relations::tenancy::tenant_graph(
-        &medulla_identity_core_types_relations::tenancy::TenantId::new(TENANT_A).expect("tenant id"),
+        &medulla_identity_core_types_relations::tenancy::TenantId::new(TENANT_A)
+            .expect("tenant id"),
     );
     state
         .registry

@@ -7,8 +7,8 @@
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseProvenance,
@@ -26,12 +26,12 @@ use {
     medulla_decision_statistical_types::decision::safety::SAFETY_UNIT_MISMATCH,
 };
 use {
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::decide_as_other_tenant,
-    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::facts,
-};
-use {
     medulla_h_decide_stat_tests::decide::stat_tests::trajectory_join_tests::entry,
     medulla_h_decide_stat_tests::decide::stat_tests::trajectory_join_tests::join,
+};
+use {
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::decide_as_other_tenant,
+    medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::facts,
 };
 
 const BOUND: &str = "latency-p95";

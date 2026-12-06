@@ -21,8 +21,8 @@ use medulla_finance_quant::execution::AlmgrenChriss;
 use medulla_finance_quant::execution::Ident;
 use medulla_finance_quant::factor;
 use medulla_finance_quant::factor::FactorInput;
-use medulla_protocol_types_result_contract::support_04::IntoResponsePayload;
 use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::IntoResponsePayload;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 

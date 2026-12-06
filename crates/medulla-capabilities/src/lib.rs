@@ -109,7 +109,9 @@ fn agent_library_policy(op: &medulla_agent_types::agent_library::AgentLibraryOp)
 /// the authz action: composing agents into a runnable graph is a distinct
 /// privilege from publishing one agent, and collapsing them would mean anyone
 /// who can publish an agent can also wire arbitrary agents together.
-fn agent_graph_policy(op: &medulla_agent_types_agent_graph::agent_graph::AgentGraphOp) -> MethodPolicy {
+fn agent_graph_policy(
+    op: &medulla_agent_types_agent_graph::agent_graph::AgentGraphOp,
+) -> MethodPolicy {
     let mutates = op.is_mutation();
     native_owner_policy(
         mutates,

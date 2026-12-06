@@ -86,7 +86,8 @@ fn reliability(h: &Harness, who: &str) -> (Option<f64>, Option<f64>, Option<f64>
     use medulla_query_types::wire::UqlResult;
     let verified = VerifiedRequestContext::verified_for_test_in_tenant(who, TENANT);
     let authority =
-        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified).unwrap();
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified)
+            .unwrap();
     let views = medulla_h_decide_learning::decide::stat_view::DecisionViews::of(
         h.store.clone(),
         &authority,
@@ -249,7 +250,8 @@ fn uql_read(h: &Harness, subject: &str, prior: f64) -> (Option<f64>, Option<f64>
     use medulla_query_types::wire::UqlResult;
     let verified = VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT);
     let authority =
-        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified).unwrap();
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified)
+            .unwrap();
     let views = medulla_h_decide_learning::decide::stat_view::DecisionViews::of(
         h.store.clone(),
         &authority,
@@ -297,7 +299,8 @@ async fn served_query(
     let verified = VerifiedRequestContext::verified_for_test_in_tenant("decider", TENANT);
     let rls = std::sync::Arc::new(ServerState::test_isolation("decider"));
     let read_authority =
-        medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(&verified, &rls).unwrap();
+        medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(&verified, &rls)
+            .unwrap();
     medulla_h_query::query::try_handle(
         &h.state,
         medulla_server_api::api::reentry::TryHandleContext {
@@ -322,10 +325,10 @@ async fn read_pool(
     prior: f64,
     weights: medulla_protocol_types_result_contract::support_03::RankWeightsWire,
 ) -> PoolReads {
-    use medulla_protocol_types::protocol::{Method};
-use medulla_protocol_types_result_contract::support_02::EpistemicStatusResult;
-use medulla_protocol_types_result_contract::support_04::RankByProvenanceResult;
-use medulla_protocol_types_result_contract::support_03::RetrievalCandidateWire;
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_02::EpistemicStatusResult;
+    use medulla_protocol_types_result_contract::support_03::RetrievalCandidateWire;
+    use medulla_protocol_types_result_contract::support_04::RankByProvenanceResult;
     let relation = sql(
         h,
         "decider",

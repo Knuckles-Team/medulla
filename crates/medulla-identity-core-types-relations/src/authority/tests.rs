@@ -3,7 +3,12 @@ use medulla_types_contract::contract::{
     AdmissionOutcome, DecisionOutcome, EffectState, IngressSurface, Operation, PurposeKind,
     ReplayOutcome, ScopeKind, VerificationStatus,
 };
-use medulla_types_contract::{contract::ActorId, contract::AudienceId, contract::BoundedVec, contract::Digest256, contract::Ed25519Signature, contract::IdempotencyKey, contract::MethodId, contract::Nonce, contract::OpaqueId, contract::PolicyRevision, contract::ProtocolId, contract::ResourceId, contract::SchemaId, contract::TenantId, contract::UtcUnixNanos};
+use medulla_types_contract::{
+    contract::ActorId, contract::AudienceId, contract::BoundedVec, contract::Digest256,
+    contract::Ed25519Signature, contract::IdempotencyKey, contract::MethodId, contract::Nonce,
+    contract::OpaqueId, contract::PolicyRevision, contract::ProtocolId, contract::ResourceId,
+    contract::SchemaId, contract::TenantId, contract::UtcUnixNanos,
+};
 
 fn digest(byte: u8) -> Digest256 {
     Digest256::from_bytes([byte; 32])

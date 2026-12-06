@@ -34,7 +34,8 @@ fn evidence(store: &AgentLibraryStore, batch_id: &str) -> (MutationBatchRecord, 
         .unwrap();
     assert_eq!(replay.batch_id, batch_id);
     assert_eq!(replay.identity, record.identity);
-    let medulla_storage_recovery::tables::RecordedOperation::Receipt(receipt) = replay.recorded else {
+    let medulla_storage_recovery::tables::RecordedOperation::Receipt(receipt) = replay.recorded
+    else {
         panic!("import must commit a typed receipt");
     };
     receipt.validate().unwrap();
@@ -44,8 +45,10 @@ fn evidence(store: &AgentLibraryStore, batch_id: &str) -> (MutationBatchRecord, 
         replay.operation_replay_digest
     );
     assert_eq!(receipt.envelope_digest, envelope.authority.context_digest);
-    let result: MutationResult =
-        medulla_storage_recovery::codec::decode_ledger_record(record.result_msgpack.as_ref().unwrap()).unwrap();
+    let result: MutationResult = medulla_storage_recovery::codec::decode_ledger_record(
+        record.result_msgpack.as_ref().unwrap(),
+    )
+    .unwrap();
     assert_eq!(receipt.result, result);
     let rows = medulla_transaction::read_outbox(&read, batch_id).unwrap();
     assert_eq!(rows.len(), record.batch.outbox.len());

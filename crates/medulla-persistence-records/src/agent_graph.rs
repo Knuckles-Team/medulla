@@ -309,11 +309,13 @@ impl AgentLibraryStore {
             }
             let entry = decode_revision::<GraphLayer>(value.value())?;
             if entry.shape_digest == shape_digest {
-                return Ok(medulla_agent_types_agent_graph::agent_graph::ResolvedGraph {
-                    shape: entry.shape,
-                    lifecycle: head_lifecycle,
-                    tenant_id: entry.tenant_id,
-                });
+                return Ok(
+                    medulla_agent_types_agent_graph::agent_graph::ResolvedGraph {
+                        shape: entry.shape,
+                        lifecycle: head_lifecycle,
+                        tenant_id: entry.tenant_id,
+                    },
+                );
             }
         }
         Err("no retained revision of that graph matches the pinned shape digest".to_string())
