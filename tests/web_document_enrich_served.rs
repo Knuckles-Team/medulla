@@ -1408,3 +1408,45 @@ async fn demotion_run() {
     assert_eq!(third.embedded_units, third.chunk_count);
     assert!(third.chunk_count > 0);
 }
+
+// spec: MEDULLA-DECISION-ENGINE-R079.5
+#[test]
+fn retrieval_feedback_fresh_install_ensures_an_empty_library() {
+    test_support::on_engine(fresh_install_run);
+}
+
+async fn fresh_install_run() {
+    use medulla_persistence_records::agent_library::AgentLibraryStateExt;
+
+    let (_dir, _backend, state) = durable_graph().await;
+    // A fresh install has never opened an Agent Library.
+    assert!(
+        state.read().await.agent_library().is_none(),
+        "the harness pre-opened the Agent Library"
+    );
+
+    add_document(
+        &state,
+        2,
+        "doc:f1",
+        &distinct_page("fresh", 150),
+        "https://example.org/f1",
+        NOW,
+        "sha256:f1",
+    )
+    .await;
+    let receipt = enrich_wide(&state, 3, "doc:f1").await;
+    // Fresh install: empty usage, so nothing is demoted and the spans embed.
+    assert!(
+        receipt.demoted_classes.is_empty(),
+        "{:?}",
+        receipt.demoted_classes
+    );
+    assert!(receipt.embedded_units >= 100, "{}", receipt.embedded_units);
+    // The access ensured the empty library: the handle now exists, so "no
+    // library" is not a distinct path through the demotion logic.
+    assert!(
+        state.read().await.agent_library().is_some(),
+        "enrich did not ensure an Agent Library"
+    );
+}
