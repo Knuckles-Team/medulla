@@ -1,11 +1,11 @@
 # Seam: research evidence door
 
-Provider: arbora ARBORA-FLEET-R052.1
+Provider: arbora ARBORA-FLEET-R052.6
 Consumer: medulla MEDULLA-CQ-RESEARCH-R010
 
 ## Wire shape
 
-Arbora registers the operation `report.research_evidence` beside `report.supply_chain_impact` (`ARBORA-FLEET-R052.1`), served through the intent tools over MCP and REST. The operation takes the research question, calls the engine method `Method::ResearchEvidence` (`MEDULLA-CQ-RESEARCH-R003`), and passes the engine's typed `ResearchEvidenceReport` through unchanged. It adds no tool beyond the six intent tools and composes no part of the report. The connected sources it reports come from `Method::SourceCoverage` (`MEDULLA-SRC-AUTH-R004.6.1`).
+Arbora registers the operation `report.research_evidence` beside `report.supply_chain_impact` (`ARBORA-FLEET-R052.6`), served through the intent tools over MCP and REST. The operation takes the research question, calls the engine method `Method::ResearchEvidence` (`MEDULLA-CQ-RESEARCH-R003`), and passes the engine's typed `ResearchEvidenceReport` through unchanged. It adds no tool beyond the six intent tools and composes no part of the report. The connected sources it reports come from `Method::SourceCoverage` (`MEDULLA-SRC-AUTH-R004.6.1`).
 
 ## Refusal codes
 
@@ -13,7 +13,7 @@ When the engine contract lacks the method, the operation returns `ENGINE_METHOD_
 
 ## Authoritative types
 
-The report types in `crates/medulla-source-types/src/research_report.rs` and the question enum of `MEDULLA-CQ-RESEARCH-R003`. The operation registration belongs to the arbora spec `ARBORA-FLEET-R052.1`; the reply mirrors its `{ report, sources_used[], abstentions[] }` shape.
+The report types in `crates/medulla-source-types/src/research_report.rs` and the question enum of `MEDULLA-CQ-RESEARCH-R003`. The operation registration belongs to the arbora spec `ARBORA-FLEET-R052.6`; the reply mirrors its `{ report, sources_used[], abstentions[] }` shape.
 
 ## Test vectors
 

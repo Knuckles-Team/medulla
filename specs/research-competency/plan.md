@@ -148,7 +148,7 @@ module grows a research variant.
 
 ## Cross-repo seams
 
-- Research evidence door: `ARBORA-FLEET-R052.1` provides, `MEDULLA-CQ-RESEARCH-R010`
+- Research evidence door: `ARBORA-FLEET-R052.6` provides, `MEDULLA-CQ-RESEARCH-R010`
   consumes. Contract: [arbora-research-door.md](contracts/arbora-research-door.md).
 
 Integration references (not seams: this spec defines no new wire contract with them): the

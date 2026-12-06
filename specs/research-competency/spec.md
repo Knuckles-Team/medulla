@@ -1,6 +1,6 @@
 # MEDULLA-CQ-RESEARCH — Research-evidence competency questions
 
-Owner: medulla. Cross-repo IDs: ARBORA-FLEET-R052.1 (the served intent door for the same
+Owner: medulla. Cross-repo IDs: ARBORA-FLEET-R052.6 (the served intent door for the same
 questions), MEDULLA-CQ-DOC-R001 (document ingestion upstream), SCION-SOURCE-INGEST-R921.6
 (recorded worker batches).
 

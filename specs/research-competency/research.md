@@ -66,7 +66,7 @@ asked which of them it holds.
   `EngineUnavailable` abstention of `MEDULLA-CQ-RESEARCH-R004`.
 - Authority seed rows attach through the operator path and are effective only after approval
   (`MEDULLA-SRC-AUTH-R003.4`).
-- The served intent door belongs to Arbora (`ARBORA-FLEET-R052.1`); this repository supplies
+- The served intent door belongs to Arbora (`ARBORA-FLEET-R052.6`); this repository supplies
   the engine method.
 
 ## Gap sweep
