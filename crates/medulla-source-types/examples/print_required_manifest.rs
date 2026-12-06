@@ -1,10 +1,12 @@
 //! Print the required pre-merge test-module manifest as JSON
 //! (MEDULLA-DURABLE-KERNEL-R011.3).
 //!
-//! The pull-request job `required-runtime` passes this document to the shared gate, which
-//! runs each module and fails on a failed test or on `ZERO_SELECTED_TESTS`. The document is
-//! `required_test_modules()` and nothing else: one object per module with its category, its
-//! package, its libtest filter, its features and the exact `cargo` arguments that select it.
+//! The pull-request job `required-runtime` runs the shared gate over the committed
+//! `.config/required-runtime.toml` rendering of this document, which runs each module and
+//! fails on a failed test or on `ZERO_SELECTED_TESTS`. This example prints the same
+//! `required_test_modules()` declaration as JSON for inspection: one object per module with
+//! its category, its package, its libtest filter, its features and the exact `cargo` arguments
+//! that select it.
 
 use medulla_source_types::pre_merge_test_module::required_test_modules;
 

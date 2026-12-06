@@ -596,19 +596,22 @@ async fn dispatch_txn_query_method(
     method: Method,
 ) -> Result<Response, Method> {
     match method {
-        Method::TxnUnifiedQuery { txn_id, plan } => {
-            Ok(run_unified_overlaid::<query_results::TxnUnifiedQuery>(
-                ctx.state,
-                ctx.req_id,
-                &txn_id,
-                plan,
-                ctx.read_authority,
-                ctx.caller,
-                #[cfg(feature = "security")]
-                ctx.rls,
-            )
-            .await)
-        }
+        Method::TxnUnifiedQuery {
+            txn_id,
+            plan,
+            latency_class,
+        } => Ok(run_unified_overlaid::<query_results::TxnUnifiedQuery>(
+            ctx.state,
+            ctx.req_id,
+            &txn_id,
+            plan,
+            latency_class,
+            ctx.read_authority,
+            ctx.caller,
+            #[cfg(feature = "security")]
+            ctx.rls,
+        )
+        .await),
         Method::TxnUql {
             txn_id,
             text,

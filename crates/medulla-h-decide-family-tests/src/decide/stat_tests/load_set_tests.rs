@@ -4,16 +4,32 @@
 //! for the asking tenant only, every refusal is typed and names what is
 //! missing, and every chosen component carries its own premise.
 
-use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use {medulla_h_decide_base::decide::stat_designation::shared_capability_index, medulla_h_decide_base::decide::stat_designation::DesignationRuntime};
-use medulla_h_decide_base::decide::stat_load_set::LoadSetRead;
 use medulla_decision_outcome_types::decision::load_set::AgentCandidate;
-use {medulla_decision_policy_types::decision::capability_designation::CapabilityRecord, medulla_decision_policy_types::decision::capability_designation::EntityKind, medulla_decision_policy_types::decision::capability_designation::PackOrigin, medulla_decision_policy_types::decision::capability_designation::SchemaProjection};
-use {medulla_decision_policy_types::decision::load_set::LoadSetAnswer, medulla_decision_policy_types::decision::load_set::LoadSetQuestion, medulla_decision_policy_types::decision::load_set::LOAD_SET_PARAM};
 use medulla_decision_types::decision::load_set_knobs::KNOBS as LOAD_SET_KNOBS;
-use {medulla_decision_statistical_types::decision::record::premise::PremiseClass, medulla_decision_statistical_types::decision::record::premise::PremiseProvenance, medulla_decision_types::decision::record::ResolutionKind};
+use medulla_h_decide_base::decide::stat_load_set::LoadSetRead;
+use medulla_h_decide_stat_tests::decide::stat_tests::*;
 use medulla_types::contract::{OpaqueId, TenantId};
 use std::collections::BTreeSet;
+use {
+    medulla_decision_policy_types::decision::capability_designation::CapabilityRecord,
+    medulla_decision_policy_types::decision::capability_designation::EntityKind,
+    medulla_decision_policy_types::decision::capability_designation::PackOrigin,
+    medulla_decision_policy_types::decision::capability_designation::SchemaProjection,
+};
+use {
+    medulla_decision_policy_types::decision::load_set::LoadSetAnswer,
+    medulla_decision_policy_types::decision::load_set::LoadSetQuestion,
+    medulla_decision_policy_types::decision::load_set::LOAD_SET_PARAM,
+};
+use {
+    medulla_decision_statistical_types::decision::record::premise::PremiseClass,
+    medulla_decision_statistical_types::decision::record::premise::PremiseProvenance,
+    medulla_decision_types::decision::record::ResolutionKind,
+};
+use {
+    medulla_h_decide_base::decide::stat_designation::shared_capability_index,
+    medulla_h_decide_base::decide::stat_designation::DesignationRuntime,
+};
 
 const VERSION: &str = "emb-v1";
 const OTHER_TENANT: &str = "tenant-other";
@@ -276,7 +292,13 @@ async fn served_decide_reaches_load_set() {
     // which would rank first, is never read.
     assert_eq!(
         answer.tools,
-        vec!["tool-a", "tool-b", "tool-c", "knowledge.flag", "skills.friction"]
+        vec![
+            "tool-a",
+            "tool-b",
+            "tool-c",
+            "knowledge.flag",
+            "skills.friction"
+        ]
     );
     assert_eq!(answer.skills, vec!["skill-a"]);
     assert!(answer.agents.is_empty(), "the commons graph holds no agent");
@@ -502,7 +524,12 @@ fn runtime_with_personas(
     if let Some(read) = runtime.load_set.as_mut() {
         read.personas = personas
             .iter()
-            .map(|(id, skills)| (id.to_string(), skills.iter().map(|s| s.to_string()).collect()))
+            .map(|(id, skills)| {
+                (
+                    id.to_string(),
+                    skills.iter().map(|s| s.to_string()).collect(),
+                )
+            })
             .collect();
     }
     runtime
@@ -521,7 +548,8 @@ async fn a_persona_set_follows_the_always_on_skills_with_its_tiers() {
         ("skill:refund", SkillTier::Core),
         ("skill:macros", SkillTier::Domain),
     ] {
-        medulla_h_decide_base::decide::stat_skill_tier::write_tier(&h.store, TENANT, skill, tier).unwrap();
+        medulla_h_decide_base::decide::stat_skill_tier::write_tier(&h.store, TENANT, skill, tier)
+            .unwrap();
     }
     let personas: &[(&str, &[&str])] = &[("support", &["skill:macros", "skill:refund"])];
     let mut question = load_question(&[], 32);
@@ -546,8 +574,16 @@ async fn a_persona_set_follows_the_always_on_skills_with_its_tiers() {
             ("skill:refund", Some(SkillTier::Core)),
         ]
     );
-    assert_eq!(&answer.skills[..3], ["skill:greet", "skill:macros", "skill:refund"]);
-    let facts: Vec<&str> = sealed.premises.as_slice().iter().map(|p| p.fact.as_str()).collect();
+    assert_eq!(
+        &answer.skills[..3],
+        ["skill:greet", "skill:macros", "skill:refund"]
+    );
+    let facts: Vec<&str> = sealed
+        .premises
+        .as_slice()
+        .iter()
+        .map(|p| p.fact.as_str())
+        .collect();
     assert!(facts.contains(&"persona:support"), "{facts:?}");
     assert!(facts.contains(&"tier:always_on=1/100"), "{facts:?}");
 
