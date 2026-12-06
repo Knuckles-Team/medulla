@@ -722,6 +722,7 @@ Each entry names a test that does not exist yet. The path is the exact post-spli
 | `MEDULLA-DURABLE-KERNEL-R861.2` | `tests/protocol_method_routing.rs::list_graphs_after_restart_uses_catalog_record` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R860.3` | `tests/resp_roundtrip.rs::set_get_maps_to_kv_methods` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R860.4` | `tests/s3_roundtrip.rs::put_get_list_delete` (planned) |
+| `MEDULLA-DURABLE-KERNEL-R880` | `crates/medulla-raft/src/raft/network.rs::wire_limit_tests::an_ecdh_handshake_round_trips_and_a_v1_peer_still_connects` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R101`, `MEDULLA-DURABLE-KERNEL-R101.6` | `tests/scheduler/test_downtime_scheduler_served.py::test_idle_window_runs_priority_jobs_and_preempts` (planned) |
 | `MEDULLA-DURABLE-KERNEL-R866` | Retired; see MEDULLA-DURABLE-KERNEL-R072. |
 | `MEDULLA-DURABLE-KERNEL-R871` | `tests/test_agent_loop_batch_served.py::test_batch_commits_once_and_refuses_oversize`, `tests/test_agent_loop_batch_served.py::test_batch_with_a_denied_inner_operation_writes_nothing`, `crates/medulla-core/src/batch_apply.rs::tests::replay_applies_the_same_state_as_the_live_run`, `crates/medulla-core/src/batch_apply.rs::tests::size_and_blob_checks_refuse_before_anything_runs`, `crates/medulla-core/src/batch_apply.rs::tests::a_read_fault_on_replay_is_a_replay_divergence`, `crates/medulla-server-api/src/knob_config.rs::tests::batch_max_operations_knob_bounds`, bench group `decide/agent_loop` in `benches/decide_budgets.rs` |
