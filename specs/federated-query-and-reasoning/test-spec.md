@@ -424,15 +424,15 @@ Hot-path proof for `MEDULLA-FEDERATED-QUERY-R091`: `tests/federation/test_plan_e
 | `MEDULLA-FEDERATED-QUERY-R703.6` | `cargo bench -p medulla-plan --bench access_check` |
 | `MEDULLA-FEDERATED-QUERY-R703.100` | `scripts/tests/test_bench_gate_p99.py::test_p99_over_ceiling_fails_and_missing_sample_fails` |
 | `MEDULLA-FEDERATED-QUERY-R704` | See each child. |
-| `MEDULLA-FEDERATED-QUERY-R704.1` | `crates/medulla-plan/tests/knowledge_scope.rs::scope_round_trips` |
-| `MEDULLA-FEDERATED-QUERY-R704.2` | `crates/medulla-plan/tests/knowledge_scope.rs::scope_prefilters_before_truncation` |
+| `MEDULLA-FEDERATED-QUERY-R704.1` | `crates/medulla-retrieval/src/knowledge_scope.rs::scope_round_trips` |
+| `MEDULLA-FEDERATED-QUERY-R704.2` | `crates/medulla-retrieval/src/knowledge_scope.rs::scope_prefilters_before_truncation` |
 | `MEDULLA-FEDERATED-QUERY-R704.3` | `tests/retrieval/test_knowledge_scope_served.py::test_agent_sees_only_scoped_sources` |
 | `MEDULLA-FEDERATED-QUERY-R704.4` | `tests/retrieval/test_knowledge_scope_served.py::test_scope_refusals` |
 | `MEDULLA-FEDERATED-QUERY-R704.5` | `tests/retrieval/test_knowledge_scope_served.py::test_scope_digest_recorded` |
 | `MEDULLA-FEDERATED-QUERY-R704.6` | `cargo bench -p medulla-plan --bench knowledge_scope` |
 | `MEDULLA-FEDERATED-QUERY-R705` | See each child. |
-| `MEDULLA-FEDERATED-QUERY-R705.1` | `crates/medulla-plan/tests/feedback_boost.rs::feedback_round_trips` |
-| `MEDULLA-FEDERATED-QUERY-R705.2` | `crates/medulla-plan/tests/feedback_boost.rs::boost_decays_and_clamps` |
+| `MEDULLA-FEDERATED-QUERY-R705.1` | `crates/medulla-retrieval/src/feedback_boost.rs::feedback_round_trips` |
+| `MEDULLA-FEDERATED-QUERY-R705.2` | `crates/medulla-retrieval/src/feedback_boost.rs::boost_decays_and_clamps` |
 | `MEDULLA-FEDERATED-QUERY-R705.3` | `tests/retrieval/test_feedback_boost_served.py::test_upvote_raises_rank` |
 | `MEDULLA-FEDERATED-QUERY-R705.3` | `crates/medulla-retrieval/src/feedback_boost.rs::tests::implicit_events_map_cited_and_uncited_returned_rows` |
 | `MEDULLA-FEDERATED-QUERY-R705.3` | `crates/medulla-h-graph-gateway-graph-ops/src/graph_ops/retrieval_feedback.rs::tests::wire_stamp_is_replaced_and_implicit_kinds_refused` |
@@ -550,7 +550,7 @@ prove any of these rows.
 
 | Case | Requirement | Planned proving test | Required observation |
 |---|---|---|---|
-| Registry identity and precedence | R722.9.1 (used by R722.3) | `crates/medulla-federation-engine/src/federation_registry_tests.rs::eg722_bound_driver_resolves_naively_and_retains_spec`; `crates/medulla-federation/src/federation_opt/remote.rs::bound_driver_tests::bound_driver_precedes_spec_and_preserves_identity` | The bound driver retains the registered source kind, operation and fingerprint. Naive and optimized resolution select the same bound source; the spec fallback is never used. |
+| Registry identity and precedence | R722.9.1 (used by R722.3) | `crates/medulla-federation/src/federation_registry_tests.rs::eg722_bound_driver_resolves_naively_and_retains_spec`; `crates/medulla-federation/src/federation_opt/remote.rs::bound_driver_tests::bound_driver_precedes_spec_and_preserves_identity` | The bound driver retains the registered source kind, operation and fingerprint. Naive and optimized resolution select the same bound source; the spec fallback is never used. |
 | Registration and context binding | R722.3/R042/R085 | `crates/medulla-server-ops/src/api/query_txn/foreign_catalog.rs::binding_requires_verified_owner_tenant_and_current_registration` | Verified context supplies tenant, owner, actor and delegation. Wrong tenant/owner, missing approval, stale head, changed body or contract digest refuse before a driver call. Revoked authority and changed plan/query digest also refuse. |
 | Four-phase lifecycle | R722.3/R043.7; SDK-SOURCE-INGEST-R004.7-.10 invariants mapped by the SDK owner | `tests/federated/test_pack_source_served.py::test_approved_source_open_chunk_complete_abort_is_bounded` | `ForeignReadOpen` issues one opaque bound handle. Chunks use monotone sequence and finite row/byte/deadline caps. Complete or Abort is the only terminal transition. Replay, expiry, cancellation and over-limit cases return named errors. Existing R004.7-.10 alone do not prove a generic pack receiver. |
 | Governed source call | R043.7/R722.3 | `tests/federated/test_pack_source_served.py::test_approved_source_reaches_fleet_call_once` | The served path calls `FleetSourceExecutor` through `fleet.call` with read effect and never opens a direct URL or second transport. (planned) |
@@ -640,7 +640,7 @@ Each row below names the test that proves it as `path::name`. State `exists` mea
 | MEDULLA-FEDERATED-QUERY-R046 | `crates/medulla-virtual-graph/src/obda.rs::eh573_direct_ordered_slice_matches_materialized_results_and_ships_less` | exists |
 | MEDULLA-FEDERATED-QUERY-R047 | `crates/medulla-federation/src/federation_opt/tests.rs::parallel_batches_share_a_source_cap_across_queries` | exists |
 | MEDULLA-FEDERATED-QUERY-R048.1 | `crates/medulla-federation/src/federation_stats.rs::rejects_statistic_without_provenance` | exists |
-| MEDULLA-FEDERATED-QUERY-R049 | `crates/medulla-federation/src/federation_opt/cache.rs::hit_miss_watermark_expiry_and_owner_are_isolated` | exists |
+| MEDULLA-FEDERATED-QUERY-R049 | `crates/medulla-federation-engine/src/federation_opt/cache.rs::hit_miss_watermark_expiry_and_owner_are_isolated` | exists |
 | MEDULLA-FEDERATED-QUERY-R050 | `crates/medulla-rdf/src/sparql/service_tests.rs::a_bind_join_ships_the_distinct_local_keys_and_matches_the_full_fetch` | exists |
 | MEDULLA-FEDERATED-QUERY-R051 | `crates/medulla-sql-tests/tests/iceberg_federation_scan.rs::a_partitioned_table_is_scanned_through_the_provider_with_files_pruned` | exists |
 | MEDULLA-FEDERATED-QUERY-R052 | `crates/medulla-plan/src/engine_peer_tests.rs::a_verified_pushdown_narrows_the_transfer_without_changing_the_answer` | exists |
@@ -672,7 +672,7 @@ Each row below names the test that proves it as `path::name`. State `exists` mea
 | MEDULLA-FEDERATED-QUERY-R073.2 | `crates/medulla-federation/src/federation_opt/tests.rs::protocol_matrix_bounds_pushdown` | exists |
 | MEDULLA-FEDERATED-QUERY-R077.1 | `crates/medulla-sql/src/sql/ann.rs::r0771_column_vector_binding_round_trips_and_rejects_zero_dimension` | exists |
 | MEDULLA-FEDERATED-QUERY-R077.2 | `tests/retrieval/test_column_vector_served.py::test_bind_text_refuse_integer` | exists |
-| MEDULLA-FEDERATED-QUERY-R077.5 | `crates/medulla-server-served-tests/src/split_tests/medulla_h_query_column_vector_tests.rs::bound_column_nearest_neighbour` | exists |
+| MEDULLA-FEDERATED-QUERY-R077.5 | `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_query_column_vector_tests.rs::bound_column_nearest_neighbour` | exists |
 | MEDULLA-FEDERATED-QUERY-R078.1 | `crates/medulla-table-scope/src/plan_scope.rs::plan_scope_round_trips_and_rejects_empty_tenant` | exists |
 | MEDULLA-FEDERATED-QUERY-R078.2 | `crates/medulla-table-scope/src/plan_scope.rs::three_leaf_plan_all_scoped` | planned |
 | MEDULLA-FEDERATED-QUERY-R078.3 | `tests/plan_scope_tenant.rs::planned_statement_executes_only_with_predicate` | planned |
@@ -715,7 +715,7 @@ Each test below is planned: its path is the post-split location and its name is 
 | `MEDULLA-FEDERATED-QUERY-R081.7.6` | `tests/retrieval/test_adaptive_selection_served.py::test_rescue_and_dual_low_refusal` | L4 |
 | `MEDULLA-FEDERATED-QUERY-R081.7.6` | `tests/retrieval_round_served.rs::adaptive_selection_rescues_low_embedding_chunk` | L3 |
 | `MEDULLA-FEDERATED-QUERY-R081.8` | `tests/retrieval_round_served.rs::feedback_continuation_is_validated_and_bounded` | L3 |
-| `MEDULLA-FEDERATED-QUERY-R081.8` | `crates/medulla-server-served-tests/src/split_tests/medulla_h_query_retrieval_round_two_tenant_tests.rs::feedback_reads_only_the_callers_tenant_in_one_store` | L3 |
+| `MEDULLA-FEDERATED-QUERY-R081.8` | `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_query_retrieval_round_two_tenant_tests.rs::feedback_reads_only_the_callers_tenant_in_one_store` | L3 |
 | `MEDULLA-FEDERATED-QUERY-R081.8.1` | `crates/medulla-result-types/src/retrieval_round.rs::tests::round_feedback_round_trips_and_clamps_limits` | L1 |
 | `MEDULLA-FEDERATED-QUERY-R081.8.1` | `tests/retrieval_round_served.rs::feedback_continuation_is_validated_and_bounded` | L3 |
 | `MEDULLA-FEDERATED-QUERY-R081.8.2` | `crates/medulla-plan/src/retrieval_feedback.rs::tests::terms_reinforce_suppress_and_critique_cannot_promote` | L1 |
@@ -742,7 +742,7 @@ Each test below is planned: its path is the post-split location and its name is 
 | `MEDULLA-FEDERATED-QUERY-R083.1` | `crates/medulla-result-types/src/retrieval_arbitration.rs::tests::verdict_carries_both_candidates_and_support` | L1 |
 | `MEDULLA-FEDERATED-QUERY-R083.2` | `crates/medulla-plan/src/retrieval_arbitration.rs::tests::support_precedence_precedes_confidence_margin` | L1 |
 | `MEDULLA-FEDERATED-QUERY-R083.3` | `tests/retrieval_round_served.rs::arbitration_part_returns_verdict_or_none` | L3 |
-| `MEDULLA-FEDERATED-QUERY-R083.3` | `crates/medulla-server-served-tests/src/split_tests/medulla_h_query_retrieval_round_two_tenant_tests.rs::arbitration_verifies_only_the_callers_tenant_in_one_store` | L3 |
+| `MEDULLA-FEDERATED-QUERY-R083.3` | `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_query_retrieval_round_two_tenant_tests.rs::arbitration_verifies_only_the_callers_tenant_in_one_store` | L3 |
 | `MEDULLA-FEDERATED-QUERY-R083.4` | `tests/retrieval_round_served.rs::abstain_returns_both_candidates` | L3 |
 | `MEDULLA-FEDERATED-QUERY-R083.5` | `tests/retrieval_round_served.rs::arbitration_premise_lists_both_origins` | L3 |
 | `MEDULLA-FEDERATED-QUERY-R083.6` | `tests/retrieval/test_arbitration_served.py::test_small_gap_abstains_with_both` | L4 |
@@ -867,7 +867,7 @@ Proving targets for rows `MEDULLA-FEDERATED-QUERY-R058.4.2` to `MEDULLA-FEDERATE
 - **MEDULLA-FEDERATED-QUERY-R058.4.7.2:** `tests/nl_query_grounding.rs::source_native_identifiers_grounded` (planned). Source-native identifier grounding (rollup). The child acceptance criteria apply. Root journey test.
 - **MEDULLA-FEDERATED-QUERY-R058.4.9:** `tests/nl_query_grounding.rs::inline_adapter_refused_named_source_grounds`. Inline foreign adapter grounding. It asserts the refusal for an inline HTTP adapter and success for a registered source.
 - **MEDULLA-FEDERATED-QUERY-R058.4.10:** `crates/medulla-nlq/src/nl/sql_planner.rs::tests::select_grounds_and_mutation_refuses` (L1) and `tests/nl_query_sql_served.rs::sql_dialect_plans_and_runs_a_select` (L3). Natural-language to SQL planner.
-- **MEDULLA-FEDERATED-QUERY-R058.4.11:** `crates/medulla-nlq/src/nl/sparql_planner.rs::tests::select_grounds_and_update_refuses` (L1) and `tests/nl_query_sparql_served.rs::sparql_dialect_plans_and_runs_a_select` (L3) and `crates/medulla-server-served-tests/src/split_tests/medulla_h_query_nl_sparql_tenant_tests.rs::nl_sparql_returns_only_the_callers_tenant_rows` (L3, two tenants in one store). Natural-language to SPARQL planner.
+- **MEDULLA-FEDERATED-QUERY-R058.4.11:** `crates/medulla-nlq/src/nl/sparql_planner.rs::tests::select_grounds_and_update_refuses` (L1) and `tests/nl_query_sparql_served.rs::sparql_dialect_plans_and_runs_a_select` (L3) and `crates/medulla-server-served-handler-tests/src/split_tests/medulla_h_query_nl_sparql_tenant_tests.rs::nl_sparql_returns_only_the_callers_tenant_rows` (L3, two tenants in one store). Natural-language to SPARQL planner.
 - **MEDULLA-FEDERATED-QUERY-R088:** `tests/uql_governed_summary.rs::governed_rows_carry_knowledge_and_header` (planned). UQL rows apply visibility before limits and carry a snapshot header (rollup). The fixture and expected result are stated in the row's Test cell.
 - **MEDULLA-FEDERATED-QUERY-R088.1:** `crates/medulla-query-types/src/wire_query_core.rs::tests::uql_header_round_trips_with_defaults` (planned). Model. The fixture and expected result are stated in the row's Test cell.
 - **MEDULLA-FEDERATED-QUERY-R088.2:** `tests/uql_governed_summary.rs::hidden_rows_do_not_displace_visible_rows` (planned). Behavior. Runs through Method::Uql with two principals and LIMIT 5.
@@ -1095,7 +1095,7 @@ Each entry names the test the row binds once its code lands; the path is the pos
 | Planned | `MEDULLA-FEDERATED-QUERY-R708.10` | `tests/federated/test_stored_query_served.py::test_sql_and_sparql_stored_queries_call` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R720.7` | `crates/medulla-plan/tests/uql_epistemic_stages.rs::require_nonempty_refuses_with_code` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R722.9` | `tests/test_uql_foreign_execution.py::test_driver_binding_rejects_payload_authority` |
-| Behavior | `MEDULLA-FEDERATED-QUERY-R722.9.1` | `crates/medulla-federation-engine/src/federation_registry_tests.rs::eg722_bound_driver_resolves_naively_and_retains_spec`; `crates/medulla-federation-engine/src/federation_registry_tests.rs::eg722_unbound_operation_spec_refuses_in_naive_path`; `crates/medulla-federation/src/federation_opt/remote.rs::bound_driver_tests::bound_driver_precedes_spec_and_preserves_identity` |
+| Behavior | `MEDULLA-FEDERATED-QUERY-R722.9.1` | `crates/medulla-federation/src/federation_registry_tests.rs::eg722_bound_driver_resolves_naively_and_retains_spec`; `crates/medulla-federation/src/federation_registry_tests.rs::eg722_unbound_operation_spec_refuses_in_naive_path`; `crates/medulla-federation/src/federation_opt/remote.rs::bound_driver_tests::bound_driver_precedes_spec_and_preserves_identity` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R722.10` | `tests/test_uql_foreign_execution.py::test_lifecycle_sequence_replay_expiry_and_terminal` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R722.11` | `tests/test_uql_foreign_execution.py::test_uql_forwards_many_server_issued_foreign_executions` |
 | Planned | `MEDULLA-FEDERATED-QUERY-R722.11` | `crates/medulla-h-admin/src/admin/connector_pack/tests/source_approval.rs::uql_joins_two_approved_sources_in_one_query` |
