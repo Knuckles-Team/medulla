@@ -67,7 +67,7 @@ pub enum OutboundAllowPolicy {
 /// when the exact host, authority, or origin is present in the established federation
 /// allowlist. Explicitly allowlisted internal endpoints may use HTTP for a local trusted
 /// tunnel/test service; HTTP to a public destination remains forbidden.
-pub(crate) fn validate_http_json_target(
+pub fn validate_http_json_target(
     url: &str,
     allow: &OutboundAllow,
 ) -> Result<ValidatedHttpJsonTarget, String> {

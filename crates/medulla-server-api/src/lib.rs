@@ -64,20 +64,12 @@ pub mod mutation_apply;
 /// The read and claim audit sink (MEDULLA-IDENTITY-R610.5).
 pub mod read_audit;
 
-/// Read scope: visible knowledge units and tenant placement (MEDULLA-IDENTITY-R023.3).
-pub mod read_scope;
-
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod request_scope;
 
-/// Moved from the facade (MEDULLA-CONTRACT-R056).
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
-/// Moved from the facade (MEDULLA-CONTRACT-R056).
-#[cfg(feature = "security")]
-#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 /// Moved from the facade (MEDULLA-CONTRACT-R056).
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 pub mod state;

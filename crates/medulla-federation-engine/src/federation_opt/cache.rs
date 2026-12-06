@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
-use medulla_federation_engine::federation_opt::capability::RemoteRequest;
+use super::capability::RemoteRequest;
 use super::stats::Fingerprint;
 use medulla_exec::rowset::RowSet;
 

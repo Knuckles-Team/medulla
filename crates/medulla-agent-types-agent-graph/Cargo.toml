@@ -33,3 +33,4 @@ test-support = ["medulla-types-contract/test-support"]
 
 [dev-dependencies]
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-types-contract = { path = "../medulla-types-contract", features = ["test-support"] }

@@ -65,7 +65,7 @@ use medulla_catalog_types::{
     connector_pack::ConnectorPackSourceApprovalResult, connector_pack::PackSourceApproval,
     connector_pack::PackSourceRegistration,
 };
-use medulla_federation::{federation::ForeignSourceRegistry, federation::SharedForeignSource};
+use medulla_federation_engine::federation::{ForeignSourceRegistry, SharedForeignSource};
 use medulla_query_types::wire::ForeignSourceSpec;
 use medulla_types_contract::contract::Digest256;
 use {

@@ -20,7 +20,7 @@ use std::collections::BTreeMap;
 
 use medulla_identity_core_types_relations::segment::UnitPrincipal;
 use medulla_query_types::wire::{UqlParam, UqlResult, UqlRow};
-use medulla_server_api::read_scope::ReadCaller;
+use medulla_server_api_knob_config::read_scope::ReadCaller;
 use medulla_source_types::stored_query::{
     args_digest, decode_list_cursor, encode_list_cursor, lint_stored_query, needs_run, refuse,
     serve_materialized, staleness_s, Served, StoredCall, StoredParamType, StoredQuery,
@@ -70,7 +70,7 @@ pub(crate) async fn dispatch_stored_query(
     ctx: &QueryHandlerCtx<'_>,
     method: Method,
 ) -> Result<Response, Method> {
-    use medulla_protocol_types_result_contract::result_contract::query as results;
+    use medulla_protocol_types::result_contract::query as results;
     match method {
         Method::StoredQueryPut { query } => Ok(reply::<results::StoredQueryPut>(
             ctx.req_id,
@@ -866,7 +866,7 @@ pub(crate) async fn handle_call_stored_statement(
     ctx: &QueryHandlerCtx<'_>,
     call: medulla_uql::CallStored,
 ) -> Response {
-    use medulla_protocol_types_result_contract::result_contract::query as results;
+    use medulla_protocol_types::result_contract::query as results;
     let args = call
         .args
         .into_iter()

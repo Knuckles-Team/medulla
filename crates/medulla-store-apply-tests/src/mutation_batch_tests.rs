@@ -12,7 +12,7 @@ use medulla_mutation_types::mutation_scope::MUTATION_BATCH_VERSION;
 use medulla_protocol_types_result_contract::change_envelope::ChangeCursor;
 use medulla_protocol_types::change_envelope::ChangeEnvelope;
 use medulla_protocol_types_result_contract::change_envelope::ContentVersion;
-use medulla_protocol_types::change_envelope::ContentVersionPosition;
+use medulla_protocol_types_result_contract::change_envelope::ContentVersionPosition;
 use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
 use medulla_protocol_types_result_contract::change_envelope::PolicyRecord;
 use medulla_protocol_types_result_contract::change_envelope::PrivacyAttestation;

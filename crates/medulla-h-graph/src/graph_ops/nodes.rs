@@ -174,8 +174,8 @@ fn handle_get_node_properties(
     // unit id only. The caller comes from the verified read authority.
     if let Some(blob) = props.as_ref() {
         let caller =
-            medulla_server_api::read_scope::ReadCaller::from_authority(Some(read_authority), "");
-        if let Err(refusal) = medulla_server_api::read_scope::check_unit_read(
+            medulla_server_api_knob_config::read_scope::ReadCaller::from_authority(Some(read_authority), "");
+        if let Err(refusal) = medulla_server_api_knob_config::read_scope::check_unit_read(
             node_id,
             blob,
             || Arc::new(g.analysis_snapshot()),

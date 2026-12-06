@@ -1,6 +1,6 @@
 use std::sync::{Arc, OnceLock};
 
-use medulla_server_api::{
+use medulla_server_api_knob_config::{
     routed_write_coalescer::lock_graph, routed_write_coalescer::striped_lock,
 };
 
@@ -1018,7 +1018,7 @@ pub async fn commit_staged_graph_delta(
 #[cfg(test)]
 mod lane_tests {
     use super::lock_txn_coordinator;
-    use medulla_server_api::{
+    use medulla_server_api_knob_config::{
         routed_write_coalescer::lock_graph, routed_write_coalescer::lock_stripe,
     };
 

@@ -534,7 +534,7 @@ pub fn check_load_sources(_query: &str, _allow: &[String]) -> Result<(), String>
 #[cfg(feature = "sparql-service")]
 impl medulla_rdf::sparql::RemoteSparql for ServiceClient {
     fn select(&self, endpoint: &str, query: &str) -> Result<SparqlResult, String> {
-        use medulla_federation::{
+        use medulla_federation_engine::{
             federation_ssrf::pinned_agent, federation_ssrf::validate_outbound_http_target,
             federation_ssrf::OutboundAllowPolicy,
         };

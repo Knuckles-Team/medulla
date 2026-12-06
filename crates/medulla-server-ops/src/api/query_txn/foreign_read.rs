@@ -766,7 +766,7 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
         .with_texts(texts))
     }
 
-    fn fetch_columns(&self) -> Result<medulla_federation::federation_opt::ForeignRows, String> {
+    fn fetch_columns(&self) -> Result<medulla_federation_engine::federation_opt::ForeignRows, String> {
         let record = self
             .record
             .upgrade()
@@ -827,22 +827,22 @@ impl medulla_federation_engine::federation::ForeignSource for PageBackedSource {
                         ));
                     }
                 }
-                Ok(medulla_federation::federation_opt::ForeignRow {
+                Ok(medulla_federation_engine::federation_opt::ForeignRow {
                     id: row.id.clone(),
                     score: row.score,
                     columns,
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
-        Ok(medulla_federation::federation_opt::ForeignRows::from_rows(
+        Ok(medulla_federation_engine::federation_opt::ForeignRows::from_rows(
             rows,
         ))
     }
 
     fn fetch_projected(
         &self,
-        plan: &medulla_federation::federation_opt::ColumnPlan,
-    ) -> Result<medulla_federation::federation_opt::ForeignRows, String> {
+        plan: &medulla_federation_engine::federation_opt::ColumnPlan,
+    ) -> Result<medulla_federation_engine::federation_opt::ForeignRows, String> {
         // Reuse the same mapped-cell currency and local residual semantics as
         // SQL/HTTP foreign sources. The host has already supplied cells that
         // the approved connector mapping permits; this step only filters and
@@ -1264,9 +1264,8 @@ mod tests {
 
     #[test]
     fn mapped_cells_use_existing_foreign_rows_residual_and_projection() {
-        use medulla_federation::{
-            federation_opt::ColumnPlan, federation_opt::ColumnPredicate,
-            federation_opt::Comparison, federation_opt::PushdownSupport,
+        use medulla_federation_engine::federation_opt::{
+            ColumnPlan, ColumnPredicate, Comparison, PushdownSupport,
         };
 
         let sessions = ForeignReadSessions::default();

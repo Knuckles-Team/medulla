@@ -560,6 +560,7 @@ harness = false
 name = "rerank"
 path = "benches/rerank.rs"
 harness = false
+required-features = ["query"]
 
 # ── Context bundle compile bench (MEDULLA-FEDERATED-QUERY-R650.6) ─────────────────────
 # 256 ranked hits per source in an 8,000-token budget; the key `context_bundle_compile` in
@@ -568,6 +569,7 @@ harness = false
 name = "context_bundle"
 path = "benches/context_bundle.rs"
 harness = false
+required-features = ["query"]
 
 # ── Corpus grep bench (MEDULLA-FEDERATED-QUERY-R653.6) ────────────────────────────────
 # One grep over a 1,000,000-token corpus; the key `corpus_grep_1m` in `thresholds.json`
@@ -633,6 +635,7 @@ harness = false
 name = "code_context"
 path = "benches/code_context.rs"
 harness = false
+required-features = ["query"]
 
 # ── Query-understanding bench (MEDULLA-FEDERATED-QUERY-R651.6) ────────────────────────
 # A 20-token query analysed; the key `query_understanding_plan` in `thresholds.json` caps

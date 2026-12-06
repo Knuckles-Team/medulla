@@ -187,8 +187,10 @@ viz-columnstore = ["dep:medulla-viz-columnstore", "viz"]
 [[test]]
 name = "integration"
 path = "tests/integration.rs"
+required-features = ["test-support"]
 
 [dev-dependencies]
+medulla-server-api-knob-config = { path = "../medulla-server-api-knob-config", features = ["test-support"] }
 medulla-compute-assemble = { path = "../medulla-compute-assemble", features = ["test-support"] }
 medulla-kernel = { path = "../medulla-kernel", features = ["test-support"] }
 medulla-federation = { path = "../medulla-federation", features = ["test-support"] }

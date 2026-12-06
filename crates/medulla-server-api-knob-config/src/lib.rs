@@ -38,6 +38,13 @@ pub mod outbox_operator;
 #[allow(missing_docs)] 
 pub mod request_replay;
 
+/// Read scope: visible knowledge units and tenant placement (MEDULLA-IDENTITY-R023.3).
+/// Moved down from medulla-server-api: the carrier's security read path consumes it
+/// across the crate seam, and the knob/config split that moved the carrier left
+/// this module behind (MEDULLA-CONTRACT-R076.3 crate-isolation repair).
+#[allow(missing_docs)] // docs pending: moved module (doc-fill lane removes this)
+pub mod read_scope;
+
 #[allow(missing_docs)] 
 pub mod routed_write_coalescer;
 
@@ -65,7 +72,9 @@ where
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RaftMutationContext {
+    /// Identifier of the replicated mutation batch carrying this context.
     pub batch_id: String,
+    /// Identifier of the originating request inside the batch.
     pub request_id: u64,
     /// Authenticated transport nonce carried into the mutation envelope on the
     /// state-machine apply path. Internal control-plane entries leave this
@@ -74,14 +83,22 @@ pub struct RaftMutationContext {
     /// Opaque tenant scope derived from the verified carrier. Raw tenant names are
     /// never copied into consensus or MutationBatch authority.
     pub tenant_scope: String,
+    /// One-way fingerprint of the verified caller principal. Raw caller
+    /// identity is never copied into the consensus log or durable mutation
+    /// ledger; internal control-plane entries carry the opaque fingerprint
+    /// from [`RaftMutationContext::internal_principal_fingerprint`].
     pub principal_fingerprint: String,
     /// True only when the verified leader boundary admitted the exact one-time
     /// identity bootstrap. Followers use this mandatory bit to apply the same
     /// atomic bootstrap transition rather than re-authorizing from opaque claims.
     pub identity_bootstrap: bool,
+    /// Epoch of the placement fence this mutation was verified against.
     pub placement_epoch: u64,
+    /// Durable fencing token gating the apply, serialized as an explicitly
+    /// present value (`deserialize_required_option` rejects a null).
     #[serde(deserialize_with = "deserialize_required_option")]
     pub fencing_token: Option<u64>,
+    /// Wall-clock creation time in milliseconds, recorded for replay audits.
     pub created_at_ms: u64,
     /// The verified principal of the counted write this entry replicates
     /// (MEDULLA-IDENTITY-R700.7). The proposer fills it; every replica applies the entry
@@ -95,8 +112,11 @@ pub struct RaftMutationContext {
 /// Grouping these adjacent fields keeps the request-boundary constructor small
 /// without changing the serialized authority shape.
 pub struct RaftMutationTiming {
+    /// Epoch of the placement fence attached to the verified mutation.
     pub placement_epoch: u64,
+    /// Durable fencing token gating the apply (`None` when unguarded).
     pub fencing_token: Option<u64>,
+    /// Wall-clock creation time in milliseconds.
     pub created_at_ms: u64,
 }
 
@@ -167,6 +187,8 @@ impl RaftMutationContext {
         self
     }
 
+    /// Opaque tenant scope of the internal control-plane authority; matches
+    /// only replicated entries the engine itself proposes.
     pub fn internal_tenant_scope() -> String {
         crate::batch_compile::opaque_coordinator_key(
             "raft-internal-tenant",
@@ -175,6 +197,7 @@ impl RaftMutationContext {
         )
     }
 
+    /// Opaque principal fingerprint of the internal control-plane authority.
     pub fn internal_principal_fingerprint() -> String {
         crate::batch_compile::opaque_coordinator_key(
             "principal:sha256",
@@ -183,6 +206,9 @@ impl RaftMutationContext {
         )
     }
 
+    /// True when this context is the internal control-plane authority: the
+    /// opaque tenant scope and principal fingerprint both match, no caller
+    /// nonce is carried and the identity-bootstrap bit is clear.
     pub fn is_internal(&self) -> bool {
         self.tenant_scope == Self::internal_tenant_scope()
             && self.principal_fingerprint == Self::internal_principal_fingerprint()
@@ -190,6 +216,9 @@ impl RaftMutationContext {
             && !self.identity_bootstrap
     }
 
+    /// Verify that this context carries a well-formed authority shape (a
+    /// non-empty batch id and an opaque tenant scope), returning the first
+    /// refusal reason as `Err`.
     pub fn validate(&self) -> Result<(), String> {
         if self.batch_id.trim().is_empty() {
             return Err("Raft mutation batch authority must not be empty".to_string());

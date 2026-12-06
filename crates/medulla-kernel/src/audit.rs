@@ -36,7 +36,11 @@
 
 use sha2::{Digest, Sha256};
 
-use crate::protocol::{AuditReport, Method};
+use crate::protocol::Method;
+// MEDULLA-CONTRACT-R076.3 row 8: the security wire bodies moved to
+// medulla-protocol-types-result-contract; the historical `protocol::*`
+// re-export is gone, so AuditReport is imported from the new crate directly.
+use medulla_protocol_types_result_contract::result_contract::security::AuditReport;
 
 /// A 32-byte chain hash.
 pub type Hash = [u8; 32];
@@ -238,8 +242,10 @@ pub const MISSING_NODE_SENTINEL: &[u8] = b"EG-PROVENANCE-ANCHOR-MISSING-NODE";
 /// Which side of its parent a Merkle audit-path sibling hash sits on — the
 /// verifier needs this to fold `(running_hash, sibling)` in the right order.
 /// Also the wire `MerkleSide` the served `Method::AuditProveInclusion` surface
-/// returns (re-exported via `crate::protocol`).
-pub use crate::protocol::MerkleSide;
+/// returns (imported from medulla-protocol-types-result-contract directly; the
+/// historical `crate::protocol` re-export went away with row 8 of
+/// MEDULLA-CONTRACT-R076.3).
+pub use medulla_protocol_types_result_contract::result_contract::security::MerkleSide;
 
 /// One step of a Merkle audit path: a sibling subtree hash plus which side it
 /// sits on relative to the path being verified.

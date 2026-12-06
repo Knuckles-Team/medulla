@@ -44,7 +44,7 @@ use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
 use medulla_server_api_knob_config::request_replay::PresentedNonce;
 use medulla_server_api_knob_config::request_replay::ReplayLedger;
-use medulla_server_api::{
+use medulla_server_api_knob_config::{
     authority_context::RequestContextPolicy, authority_context::VerifiedRequestContext,
     server_context::ServerContext,
 };

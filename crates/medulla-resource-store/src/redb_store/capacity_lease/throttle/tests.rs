@@ -3,7 +3,7 @@
 //! window once.
 
 use medulla_mutation_types::{capacity_lease::CapacityCell, capacity_lease::CapacityResourceClass};
-use medulla_mutation_types::{
+use medulla_mutation_types_harness_metrics::{
     capacity_throttle::CapacityThrottle, capacity_throttle::CapacityThrottlePolicy,
     capacity_throttle::ErrorBudgetSample, capacity_throttle::ThrottleAction,
 };
