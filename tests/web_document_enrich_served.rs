@@ -1269,7 +1269,7 @@ async fn committed_executed_retrieval_record(state: &test_support::SharedState) 
     };
     let bytes = medulla_persistence_records::decision_jobs::encode_artifact(&entry).unwrap();
     store
-        .put_decision_artifacts(tenant, &[(key, bytes)])
+        .replace_decision_artifact(tenant, &key, bytes)
         .unwrap();
     committed.record_id
 }
