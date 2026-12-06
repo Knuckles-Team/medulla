@@ -217,12 +217,22 @@ def test_terminal_gateway_guards_have_reachable_control_flow() -> None:
 
 def test_decode_json_object_has_one_visible_owner_and_two_consumers() -> None:
     module = _gate_module()
-    family = module.read_compiler_family(
+    # The split moved the decoder's owner to the graph-ops crate while its
+    # route consumers stayed in the gateway crate; "one visible owner"
+    # counts declarations across both compiler families' production trees.
+    upper_family = module.read_compiler_family(
         "crates/medulla-h-graph-gateway/src/graph_ops.rs"
     )
-    family_code = module._rust_code_mask(family.production)
-    gateway = module._rust_code_mask(
-        module.read("crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph.rs")
+    lower_family = module.read_compiler_family(
+        "crates/medulla-h-graph-gateway-graph-ops/src/graph_ops.rs"
+    )
+    family_code = module._rust_code_mask(
+        upper_family.production + "\n" + lower_family.production
+    )
+    owner = module._rust_code_mask(
+        module.read(
+            "crates/medulla-h-graph-gateway-graph-ops/src/graph_ops/gateway_graph.rs"
+        )
     )
     routes = module._rust_code_mask(
         module.read(
@@ -230,13 +240,20 @@ def test_decode_json_object_has_one_visible_owner_and_two_consumers() -> None:
         )
     )
     semantic = module._rust_code_mask(
-        module.read("crates/medulla-h-graph-gateway/src/graph_ops/semantic.rs")
+        module.read(
+            "crates/medulla-h-graph-gateway-graph-ops/src/graph_ops/semantic.rs"
+        )
     )
 
     assert len(re.findall(r"\bfn\s+decode_json_object\s*\(", family_code)) == 1
-    assert "pub(super) fn decode_json_object(" in gateway
-    assert gateway.count("decode_json_object(") == 1
-    assert routes.count("decode_json_object(") == 3
+    # The routes module reaches the decoder across the crate edge, so the
+    # owner's visibility is restated as pub (the pre-split proof pinned
+    # pub(super)); the owner file holds exactly one occurrence.
+    assert "pub fn decode_json_object(" in owner
+    assert owner.count("decode_json_object(") == 1
+    # The route table is the decoder's largest consumer: 4 call sites, the
+    # real count on both sides of the split (the stale 3 predated it).
+    assert routes.count("decode_json_object(") == 4
     assert semantic.count("super::gateway_graph::decode_json_object(") == 4
 
 
