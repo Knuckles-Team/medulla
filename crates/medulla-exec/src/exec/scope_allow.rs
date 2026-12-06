@@ -139,6 +139,33 @@ mod tests {
 
     // spec: MEDULLA-FEDERATED-QUERY-R078.6
     #[test]
+    fn a_tenant_in_the_scope_reach_is_read_like_the_readers_own() {
+        let core = GraphCore::new();
+        core.add_node(
+            "reached".into(),
+            blob(serde_json::json!({ "type": "Doc", "tenant": "tenant-child" })),
+        );
+        core.add_node(
+            "unreached".into(),
+            blob(serde_json::json!({ "type": "Doc", "tenant": "tenant-other" })),
+        );
+        let view = core.analysis_snapshot();
+        let semantic = SemanticStore::new();
+        let mut scope = scope(true);
+        // The sharing ancestor's canonical scope: a row whose tenant canonicalizes into
+        // the reach is admitted exactly like the reader's own tenant (R727.1's tree rule
+        // at the leaf), and one outside it is not.
+        scope.tenant_reach = vec![medulla_types::tenant_identity::tenant_scope_of(
+            "tenant-child",
+        )];
+        let ctx = PlanCtx::new(&view, &semantic).with_plan_scope(scope);
+        let rows = RowSet::from_ids(["reached".to_string(), "unreached".to_string()]);
+        let kept = scope_leaf(&ctx, PlanScopeLeaf::Graph, rows).expect("scoped scan");
+        assert_eq!(kept.ids(), vec!["reached"]);
+    }
+
+    // spec: MEDULLA-FEDERATED-QUERY-R078.6
+    #[test]
     fn an_unverified_scope_fails_closed_at_every_leaf() {
         let core = GraphCore::new();
         core.add_node("open".into(), blob(serde_json::json!({ "type": "Doc" })));
