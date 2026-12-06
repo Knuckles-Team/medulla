@@ -2,10 +2,11 @@
 
 Provider: arbora ARBORA-FLEET-R052.6
 Consumer: medulla MEDULLA-CQ-RESEARCH-R010
+Consumer: medulla MEDULLA-CQ-RESEARCH-R011
 
 ## Wire shape
 
-Arbora registers the operation `report.research_evidence` beside `report.supply_chain_impact` (`ARBORA-FLEET-R052.6`), served through the intent tools over MCP and REST. The operation takes the research question, calls the engine method `Method::ResearchEvidence` (`MEDULLA-CQ-RESEARCH-R003`), and passes the engine's typed `ResearchEvidenceReport` through unchanged. It adds no tool beyond the six intent tools and composes no part of the report. The connected sources it reports come from `Method::SourceCoverage` (`MEDULLA-SRC-AUTH-R004.6.1`).
+Arbora registers the operation `report.research_evidence` beside `report.supply_chain_impact` (`ARBORA-FLEET-R052.6`), served through the intent tools over MCP and REST. The operation takes the research question, calls the engine method `Method::ResearchEvidence` (`MEDULLA-CQ-RESEARCH-R003`), and passes the engine's typed `ResearchEvidenceReport` through unchanged. It adds no tool beyond the six intent tools and composes no part of the report. The connected sources it reports come from `Method::SourceCoverage` (`MEDULLA-SRC-AUTH-R004.6.1`). The reporting clause of `MEDULLA-CQ-RESEARCH-R011` rides the same door: report rows carry their evidence status unchanged and the operation composes nothing.
 
 ## Refusal codes
 

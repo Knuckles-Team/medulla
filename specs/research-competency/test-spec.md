@@ -37,6 +37,7 @@ implementation of their row.
 - `MEDULLA-CQ-RESEARCH-R008`: `tests/research_competency/test_competency_served.py::test_machine_checked_projection_matches_proven_claims` (planned) (L3): proves the projection equals the served `ProvenClaims` answer.
 - `MEDULLA-CQ-RESEARCH-R009`: `tests/research_competency/test_competency_served.py::research_journey` (planned) (L3): proves the ingest → claims → receipts → five questions journey, the malformed-receipt refusal, the admission refusal and tenant isolation.
 - `MEDULLA-CQ-RESEARCH-R009`: `tests/research_competency/test_competency_client.py::test_journey_over_client` (planned) (L4): proves the journey over the client.
+- `MEDULLA-CQ-RESEARCH-R011`: `tests/research_competency/test_competency_served.py::test_status_gates_entry_and_promotion` (planned) (L3): proves the `R007` recorded corpus ingests one claim per status, the report groups rows by status, a frontier row reads proposed and never accepted, and promotion follows the receipt leg.
 
 ## Door
 

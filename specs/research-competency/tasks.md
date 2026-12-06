@@ -14,3 +14,4 @@
 - [ ] T012 [US1] MEDULLA-CQ-RESEARCH-R009 Hot-path proof for the research questions (depends T010, T011)
 - [ ] T013 [US1] MEDULLA-CQ-RESEARCH-R010 The served door through Arbora (depends T008)
 - [ ] T014 [US1] MEDULLA-CQ-RESEARCH-R001 Register the spec in specs/README.md and run the public-spec gate
+- [ ] T015 [US2] MEDULLA-CQ-RESEARCH-R011 Status gates entry, promotion and reporting (depends T002, T005, T010)
