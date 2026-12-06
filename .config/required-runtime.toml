@@ -7,9 +7,9 @@
 # gate's schema; tests/test_required_runtime_gate.py compares the two so they
 # cannot drift.
 [[entry]]
-crate = "medulla"
+crate = "medulla-raft"
 filter = "raft::"
-features = ["cluster"]
+features = ["raft"]
 
 [[entry]]
 crate = "medulla-transaction"
@@ -17,6 +17,6 @@ filter = "tests::backup_replay::"
 features = []
 
 [[entry]]
-crate = "medulla"
-filter = "medulla_server::persistence::"
-features = ["full"]
+crate = "medulla-persistence-tests"
+filter = "redb_backend_tests::"
+features = ["redb"]
