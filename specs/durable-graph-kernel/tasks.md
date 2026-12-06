@@ -327,3 +327,4 @@ One task per active leaf row of `requirements.md`, producer first. Each task nam
 - [ ] T335 [US6] MEDULLA-DURABLE-KERNEL-R083.9.7 Evidence: rendition and promotion counters, stats and trace
 - [ ] T336 [US6] MEDULLA-DURABLE-KERNEL-R083.9.8 Hot-path proof: two renditions, one report and one promotion over the served listener
 - [ ] T337 [US6] MEDULLA-DURABLE-KERNEL-R042.8 Mixed-precision promotion benchmark
+- [ ] T340 MEDULLA-DURABLE-KERNEL-R880 PSK-authenticated X25519 raft transport handshake
