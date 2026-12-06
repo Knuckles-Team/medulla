@@ -24,8 +24,8 @@ use medulla_index_types::embedding::{
     DocumentAggregation, DocumentEncodingPolicy, DocumentPositionMode, EmbeddingSpaceRef, Modality,
     DOCUMENT_ENCODING_POLICY_REVISION,
 };
-use medulla_protocol_types_result_contract::result_contract::query as results;
-use medulla_server_api::read_scope::ReadCaller;
+use medulla_protocol_types::result_contract::query as results;
+use medulla_server_api_knob_config::read_scope::ReadCaller;
 use medulla_types_contract::contract::ServerErrorCode;
 use medulla_types::retrieval::{
     sha256_hex, EncodedDocument, EncodedHit, EncodedSearchRequest, EncodedSearchResult,

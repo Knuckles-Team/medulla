@@ -1184,7 +1184,7 @@ where
         req_id,
         core.version(),
         snap,
-        &medulla_server_api::read_scope::bound_variables(&plan),
+        &medulla_server_api_knob_config::read_scope::bound_variables(&plan),
     )?;
     let core_for_ctx = core.clone();
     let ServedPlanLegs {
@@ -1434,7 +1434,7 @@ mod tenant_scope_served_tests {
     use medulla_identity_core_types_relations::segment::UnitPrincipal;
     use medulla_identity_core_types_relations::tenancy::TenantId;
     use medulla_query_types::wire::{Op, Plan};
-    use medulla_server_api::read_scope::{bound_variables, ReadCaller};
+    use medulla_server_api_knob_config::read_scope::{bound_variables, ReadCaller};
     use medulla_server_api::state::ServerState;
     use medulla_server_ops::api::query_txn::query_support::execute_rows;
     use std::sync::Arc;

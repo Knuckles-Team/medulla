@@ -31,7 +31,10 @@ medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]
 contract-schema = ["dep:schemars", "medulla-decision-types/contract-schema", "medulla-agent-types/contract-schema", "medulla-agent-types-agent-graph/contract-schema", "medulla-decision-policy-types/contract-schema", "medulla-decision-program-types/contract-schema", "medulla-decision-statistical-types/contract-schema", "medulla-types/contract-schema", "medulla-types-contract/contract-schema", "medulla-query-types/contract-schema", "medulla-work-types/contract-schema", "medulla-work-types-orchestration/contract-schema"]
-test-support = ["medulla-types-contract/test-support", "medulla-agent-types-agent-graph/test-support", "medulla-decision-types/test-support"]
+test-support = ["medulla-types-contract/test-support", "medulla-agent-types-agent-graph/test-support", "medulla-decision-policy-types/test-support", "medulla-decision-types/test-support"]
 
 [dev-dependencies]
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+medulla-types-contract = { path = "../medulla-types-contract", features = ["test-support"] }
+medulla-agent-types-agent-graph = { path = "../medulla-agent-types-agent-graph", features = ["test-support"] }
+medulla-decision-policy-types = { path = "../medulla-decision-policy-types", features = ["test-support"] }

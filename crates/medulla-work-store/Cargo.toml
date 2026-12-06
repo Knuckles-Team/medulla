@@ -52,6 +52,7 @@ security = ["medulla-store/security", "medulla-lane-store/security", "medulla-ke
 statechart = ["dep:medulla-statechart", "medulla-store/statechart", "medulla-protocol-types/statechart", "medulla-work-types/statechart"]
 test-support = ["dep:tempfile", "medulla-store/test-support", "medulla-protocol-types/test-support", "medulla-decision-program-types/test-support", "medulla-decision-statistical-types/test-support", "medulla-kernel/test-support", "medulla-types/test-support", "medulla-query-types/test-support", "medulla-work-types/test-support", "medulla-decision-outcome-types/test-support"]
 [dev-dependencies]
+medulla-work-types-orchestration = { path = "../medulla-work-types-orchestration", features = ["test-support"] }
 medulla-store = { path = "../medulla-store", features = ["test-support"] }
 medulla-protocol-types = { path = "../medulla-protocol-types", features = ["test-support"] }
 medulla-decision-program-types = { path = "../medulla-decision-program-types", features = ["test-support"] }

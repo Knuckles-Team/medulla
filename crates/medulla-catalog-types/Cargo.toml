@@ -41,6 +41,7 @@ contract-schema = ["dep:schemars", "medulla-types/contract-schema", "medulla-que
 test-support = ["medulla-types/test-support", "medulla-query-types/test-support", "medulla-agent-types/test-support", "medulla-work-types/test-support", "medulla-catalog-source-types/test-support", "medulla-agent-types-agent-graph/test-support"]
 
 [dev-dependencies]
+medulla-agent-types-agent-graph = { path = "../medulla-agent-types-agent-graph", features = ["test-support"] }
 medulla-types = { path = "../medulla-types", features = ["test-support"] }
 medulla-agent-types = { path = "../medulla-agent-types", features = ["test-support"] }
 medulla-work-types = { path = "../medulla-work-types", features = ["test-support"] }

@@ -10153,6 +10153,7 @@ dependencies = [
  "medulla-graph-core",
  "medulla-graphql",
  "medulla-identity-core-types",
+ "medulla-identity-core-types-relations",
  "medulla-identity-types",
  "medulla-index-types",
  "medulla-isolation",
@@ -10181,6 +10182,7 @@ dependencies = [
  "medulla-stream",
  "medulla-table-store",
  "medulla-tables",
+ "medulla-test-ambient-auth",
  "medulla-transaction",
  "medulla-tsdb",
  "medulla-types",
@@ -11834,6 +11836,8 @@ dependencies = [
 name = "medulla-store-apply-tests-development-lane"
 version = "0.1.0"
 dependencies = [
+ "hex",
+ "medulla-graph-core",
  "medulla-kernel",
  "medulla-lane-store",
  "medulla-mutation-types",
@@ -11844,7 +11848,14 @@ dependencies = [
  "medulla-storage",
  "medulla-store",
  "medulla-store-apply",
+ "medulla-transaction",
+ "medulla-types-contract",
  "medulla-workspace-hack",
+ "redb",
+ "rmp-serde",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

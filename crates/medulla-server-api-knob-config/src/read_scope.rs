@@ -28,7 +28,7 @@ use {
     medulla_identity_core_types_relations::tenancy::TenantTree,
 };
 
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
+use crate::carrier::GraphReadAuthority;
 
 /// The node key that holds the markings a promoted classification claim stamped
 /// (MEDULLA-TYPED-PACKS-R652.3). The one definition; the claim handler writes it.
@@ -222,8 +222,8 @@ fn hidden_metadata(view: &GraphView, caller: &ReadCaller) -> BTreeSet<String> {
     // Metadata rows hold the owner's hashed identity and its tenant scope
     // (MEDULLA-IDENTITY-R023.10), so the reader is compared in that domain.
     let reader =
-        medulla_server_api_knob_config::mutation_batch::identity_metadata::principal_persistence_id(&caller.principal.id);
-    let reader_tenant = medulla_server_api_knob_config::carrier::tenant_scope_of(&caller.principal.tenant);
+        crate::mutation_batch::identity_metadata::principal_persistence_id(&caller.principal.id);
+    let reader_tenant = crate::carrier::tenant_scope_of(&caller.principal.tenant);
     let mut hidden = BTreeSet::new();
     for label in METADATA_LABELS {
         for (id, map) in nodes_with(view, label.as_bytes()) {

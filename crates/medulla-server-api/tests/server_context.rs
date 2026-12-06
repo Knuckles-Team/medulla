@@ -4,8 +4,8 @@
 #![cfg(feature = "security")]
 
 use medulla_server_api_knob_config::authority_context::RequestContextPolicy;
-use medulla_server_api::request_replay::PresentedNonce;
-use medulla_server_api::server_context::ServerContext;
+use medulla_server_api_knob_config::request_replay::PresentedNonce;
+use medulla_server_api_knob_config::server_context::ServerContext;
 
 fn policy(tenant: &str) -> RequestContextPolicy {
     RequestContextPolicy {

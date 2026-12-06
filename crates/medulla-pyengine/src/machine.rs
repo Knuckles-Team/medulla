@@ -219,7 +219,7 @@ pub fn machine_transition_id(machine_iri: &str, edge_id: &str, evidence_digest: 
 mod tests {
     use super::*;
 
-    const VECTORS: &str = include_str!("../../medulla-source-types/tests/vectors/machine_iri.json");
+    const VECTORS: &str = include_str!("../../medulla-source-types-machine/tests/vectors/machine_iri.json");
 
     fn vectors() -> serde_json::Value {
         serde_json::from_str(VECTORS).unwrap()

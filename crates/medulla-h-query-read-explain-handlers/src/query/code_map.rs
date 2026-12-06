@@ -413,7 +413,7 @@ fn build(
 
 /// The digest of the verified reader the page was cut for.
 fn auth_scope_digest(ctx: &QueryHandlerCtx<'_>) -> String {
-    let caller = medulla_server_api::read_scope::ReadCaller::from_authority(
+    let caller = medulla_server_api_knob_config::read_scope::ReadCaller::from_authority(
         ctx.read_authority,
         ctx.graph_name,
     );

@@ -93,7 +93,7 @@ fn rebuild(
 }
 
 pub fn handle_approve(ctx: &QueryHandlerCtx<'_>, left: EntityRef, right: EntityRef) -> Response {
-    use medulla_protocol_types_result_contract::result_contract::query as results;
+    use medulla_protocol_types::result_contract::query as results;
     let req_id = ctx.req_id;
     let reply = |code: &str, detail: String| Response::err(req_id, format!("{code}: {detail}"));
     let caller = ctx.caller.to_string();

@@ -469,7 +469,7 @@ async fn loop_evidence_reads_back_through_a_second_principal() {
 // spec: MEDULLA-DECISION-ENGINE-R830.6
 #[test]
 fn no_writer_sets_state_outside_view_of() {
-    let source = include_str!("../../../../medulla-h-decide/src/decide/loops.rs");
+    let source = include_str!("../../../../medulla-h-decide-commit/src/decide/loops.rs");
     let production = source.split("#[cfg(test)]").next().unwrap();
     let assignments = production.matches("instance.state =").count();
     assert_eq!(

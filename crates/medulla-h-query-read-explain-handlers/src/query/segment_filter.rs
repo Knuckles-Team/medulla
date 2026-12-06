@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphView;
 use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_server_api::read_scope::{scope_view, ReadCaller, ScopedView};
+use medulla_server_api_knob_config::read_scope::{scope_view, ReadCaller, ScopedView};
 use medulla_types_contract::contract::ServerErrorCode;
 
 /// The verified reader of one served read plus where its audit line goes.

@@ -96,6 +96,7 @@ pub mod retrieval_feedback;
 #[cfg(feature = "query")]
 pub mod retrieval_arbitration;
 // MEDULLA-FEDERATED-QUERY-R650.1: context bundle model and certified compile.
+#[cfg(feature = "query")]
 pub mod context_bundle;
 // MEDULLA-FEDERATED-QUERY-R653.1: serde-stable `CorpusRetrieve` request and row types.
 pub mod corpus_retrieval;
@@ -109,8 +110,10 @@ pub mod search_task;
 // MEDULLA-FEDERATED-QUERY-R651.1 — query understanding model (filters, intent, expansion port types).
 pub mod query_understanding;
 // MEDULLA-FEDERATED-QUERY-R039.1.3 — the engine-local modality encoder registry.
+#[cfg(feature = "query")]
 pub mod embed_registry;
 // MEDULLA-FEDERATED-QUERY-R652.1 — rerank scorer port, calibration curve and receipt types.
+#[cfg(feature = "query")]
 pub mod rerank;
 
 // The natural-language → query planning seam (CONCEPT:MEDULLA-KG.query.core-query-input) + the concrete standalone

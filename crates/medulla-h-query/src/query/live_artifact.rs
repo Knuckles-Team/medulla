@@ -66,7 +66,7 @@ pub(crate) async fn dispatch_live_artifact(
     ctx: &QueryHandlerCtx<'_>,
     method: Method,
 ) -> Result<Response, Method> {
-    use medulla_protocol_types_result_contract::result_contract::query as results;
+    use medulla_protocol_types::result_contract::query as results;
     let req_id = ctx.req_id;
     match method {
         Method::LiveArtifactPut { artifact } => Ok(reply::<results::LiveArtifactPut>(

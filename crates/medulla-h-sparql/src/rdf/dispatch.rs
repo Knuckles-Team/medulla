@@ -375,7 +375,7 @@ async fn try_handle_sparql(
                         #[cfg(all(feature = "security", feature = "redb"))]
                         if let Some(evaluations) = evaluations {
                             let persistence = state.read().await.persistence.clone();
-                            let reader = medulla_server_api::read_scope::ReadCaller::from_authority(
+                            let reader = medulla_server_api_knob_config::read_scope::ReadCaller::from_authority(
                                 read_authority,
                                 graph_name,
                             );

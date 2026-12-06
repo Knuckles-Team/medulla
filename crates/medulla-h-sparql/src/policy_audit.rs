@@ -15,7 +15,7 @@ pub fn append_policy_evaluation(
     persistence: Option<
         std::sync::Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>,
     >,
-    caller: &medulla_server_api::read_scope::ReadCaller,
+    caller: &medulla_server_api_knob_config::read_scope::ReadCaller,
     graph_name: &str,
     req_id: u64,
     evaluation: &PolicyEvaluation,

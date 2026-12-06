@@ -64,7 +64,7 @@ medulla-video = { path = "../medulla-video", features = ["contract", "serving", 
 medulla-plan = { path = "../medulla-plan" }
 medulla-graph-core = { path = "../medulla-graph-core", features = ["contract"] }
 medulla-ann = { path = "../medulla-ann", features = ["contract"] }
-medulla-table-store = { path = "../medulla-table-store", features = ["contract"] }
+medulla-table-store = { path = "../medulla-table-store", features = ["contract", "sql"] }
 medulla-rdf = { path = "../medulla-rdf", features = ["contract"] }
 medulla-tsdb = { path = "../medulla-tsdb", features = ["contract"] }
 medulla-kvcache = { path = "../medulla-kvcache", features = ["contract"] }

@@ -401,11 +401,11 @@ impl medulla_federation_engine::clickhouse_foreign::ClickHouseReader for EngineC
     fn read(
         &self,
         request: &medulla_federation_engine::clickhouse_foreign::ClickHouseRead<'_>,
-    ) -> Result<medulla_federation::federation_opt::ForeignRows, String> {
+    ) -> Result<medulla_federation_engine::federation_opt::ForeignRows, String> {
         use medulla_exec::sql_text::{
             render_columnar_select, ClickHouseFilter, ClickHouseParamKind,
         };
-        use medulla_federation::federation_opt::{Comparison, ForeignRow, ForeignRows};
+        use medulla_federation_engine::federation_opt::{Comparison, ForeignRow, ForeignRows};
         let config = ClickHouseDriverConfig::build(
             request.host,
             request.port,

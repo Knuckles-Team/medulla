@@ -191,7 +191,7 @@ pub(crate) async fn handle_uql(
             req_id,
             ctx.core.version(),
             snap,
-            &medulla_server_api::read_scope::bound_variables(&binding),
+            &medulla_server_api_knob_config::read_scope::bound_variables(&binding),
         ) {
             return Ok(refused);
         }

@@ -1,3 +1,4 @@
+#![cfg(feature = "query")]
 //! Code-context impact bench (MEDULLA-FEDERATED-QUERY-R654.6).
 //!
 //! One `code_context` call asks the impact question at depth 3 over a symbol index of

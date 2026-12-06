@@ -7,6 +7,7 @@
 #![deny(missing_docs)]
 
 #[cfg(feature = "contract")]
+#[cfg(feature = "sql")]
 mod contract;
 /// Arbitrary user-defined relational tables (CONCEPT:MEDULLA-KG.query.register-user-tables-alongside) — the durable redb
 /// table store + DataFusion materialization. Behind `sql` (needs Arrow/DataFusion/redb).
