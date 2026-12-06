@@ -151,6 +151,7 @@ pub(crate) async fn commit_verified_work_item(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: ctx.req_id,
                 principal,
+                tenant: None,
             },
             Some(ctx.verified_context.idempotency_key()),
             ctx.graph_name,

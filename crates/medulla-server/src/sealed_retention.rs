@@ -179,6 +179,7 @@ async fn retire(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 0,
                 principal: Some(RETENTION_ACTOR),
+                tenant: None,
             },
             Some(&key),
             graph,

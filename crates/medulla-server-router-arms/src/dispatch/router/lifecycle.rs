@@ -268,6 +268,7 @@ async fn create_declared_graph(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: req_id,
                 principal: req_agent_id.as_deref(),
+                tenant: None,
             },
             &idempotency_key,
             &graph_name,
@@ -530,6 +531,7 @@ async fn delete_declared_graph(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: req_id,
                 principal: req_agent_id.as_deref(),
+                tenant: None,
             },
             &idempotency_key,
             graph_name,

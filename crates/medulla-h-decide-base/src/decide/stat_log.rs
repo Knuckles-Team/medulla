@@ -792,6 +792,7 @@ pub async fn commit_staged_link(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: req_id,
                 principal: Some(verified.agent_id()),
+                tenant: None,
             },
             &link.graph,
             &batch_id,
@@ -936,6 +937,7 @@ pub async fn commit_run_record(
                 medulla_server_mutation::mutation_batch::CommitOrigin {
                     request_id: req_id,
                     principal: Some(verified.agent_id()),
+                    tenant: None,
                 },
                 &link.graph,
                 &batch_id,
