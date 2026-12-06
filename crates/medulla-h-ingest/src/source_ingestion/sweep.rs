@@ -573,6 +573,7 @@ pub async fn reconcile_sweep(state: &Arc<RwLock<ServerState>>, now_ms: u64) -> R
                     medulla_server_mutation::mutation_batch::CommitOrigin {
                         request_id: 0,
                         principal: Some("engine:reconcile-sweep"),
+                        tenant: None,
                     },
                     &graph,
                     &batch_id,

@@ -539,6 +539,7 @@ pub async fn dispatch_op_workitem_submission_or_resources(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: req_id,
                 principal,
+                tenant: None,
             },
             Some(verified_context.idempotency_key()),
             graph_name,

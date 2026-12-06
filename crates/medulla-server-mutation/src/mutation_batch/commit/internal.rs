@@ -73,7 +73,7 @@ impl<'a> InternalGraphCommitRequest<'a> {
             result,
             attempt_nonce: None,
             strict_promotion: false,
-            tenant: None,
+            tenant: origin.tenant,
             expected_source_version: None,
         }
     }
@@ -111,7 +111,9 @@ struct InternalGraphCommit<'a> {
     request_id: u64,
     principal: &'a str,
     graph: &'a str,
-    tenant: &'a str,
+    /// The verified tenant when the request plumbs one; `None` for an engine-internal
+    /// caller, which keeps its existing graph-scoped default at the compile consumption.
+    tenant: Option<&'a str>,
     batch_id: &'a str,
     methods: Vec<Method>,
     result: &'a ResultPayload,
@@ -168,7 +170,7 @@ pub(super) async fn commit_internal_graph_methods_with_nonce_mode(
         request_id: request.request_id,
         principal,
         graph: request.graph,
-        tenant: request.tenant.unwrap_or(request.graph),
+        tenant: request.tenant,
         batch_id: request.batch_id,
         methods: request.methods,
         result: request.result,
@@ -201,6 +203,9 @@ async fn replay_internal_graph(
         graph_fname,
         ..
     } = input;
+    // The replay probe must ask for the same tenant scope the fresh commit attributed
+    // the batch to: the plumbed tenant, else the engine-internal graph-scoped default.
+    let tenant = tenant.unwrap_or(graph);
     validate_internal_replay_tenant(&record, tenant)?;
     let mut descriptor = record
         .batch
@@ -272,6 +277,7 @@ fn stage_internal_graph(
     source_version: u64,
     methods: Vec<Method>,
     strict_promotion: bool,
+    writer: Option<&medulla_server_api::mutation_batch::node_stamp::NodeWriter<'_>>,
 ) -> Result<
     (
         medulla_kernel::graph_delta::GraphRowDelta,
@@ -292,6 +298,25 @@ fn stage_internal_graph(
         } else {
             apply_projectable_method(&staged, method)?;
         }
+    }
+    // MEDULLA-IDENTITY-R760.6, staged residual: an internal commit applies its methods
+    // to the isolated core WITHOUT the method stamp the compile chokepoint applies to
+    // the batch record, so the durable image this function diffs would carry the
+    // creates unstamped. When the request plumbs its verified tenant, stamp them here
+    // with the writer the compile attributes the commit to; the created set is
+    // `staged − base`, so a base node is never retro-stamped. An engine-internal
+    // caller that plumbs no tenant keeps its existing unstamped image: the tenant leg
+    // never hides an unstamped node, while stamping the graph-name fallback would
+    // hide those rows from every tenant reader — a visibility change no row asks for.
+    if let Some(writer) = writer {
+        let base_ids: std::collections::HashSet<String> = base_snapshot_for_delta
+            .nodes
+            .iter()
+            .map(|(node_id, _)| node_id.clone())
+            .collect();
+        medulla_server_api::mutation_batch::node_stamp::stamp_staged_nodes(
+            &staged, &base_ids, writer,
+        )?;
     }
     let staged_snapshot = staged.snapshot();
     let row_delta = medulla_kernel::graph_delta::GraphRowDelta::between(
@@ -367,15 +392,28 @@ async fn commit_fresh_internal_graph(
             ));
         }
     }
-    let (row_delta, descriptor, methods, state_msgpack) =
-        stage_internal_graph(base_snapshot, source_version, methods, strict_promotion)?;
+    let staged_writer =
+        tenant.map(
+            |tenant| medulla_server_api::mutation_batch::node_stamp::NodeWriter {
+                principal: Some(principal),
+                tenant,
+                owner: medulla_server_api::mutation_batch::node_stamp::OwnerStamp::WithTenant,
+            },
+        );
+    let (row_delta, descriptor, methods, state_msgpack) = stage_internal_graph(
+        base_snapshot,
+        source_version,
+        methods,
+        strict_promotion,
+        staged_writer.as_ref(),
+    )?;
     commit_prepared_internal_graph(PreparedInternalGraphCommit {
         persistence,
         core,
         request_id,
         principal,
         graph,
-        tenant,
+        tenant: tenant.unwrap_or(graph),
         batch_id,
         methods,
         result,
@@ -1269,6 +1307,7 @@ mod tests {
             origin: super::super::CommitOrigin {
                 request_id: 1,
                 principal: Some("agent:staged-test"),
+                tenant: None,
             },
             graph: "staged-graph",
             tenant: Some("tenant-staged"),

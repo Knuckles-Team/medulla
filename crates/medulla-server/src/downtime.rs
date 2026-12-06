@@ -576,6 +576,7 @@ async fn record_selection(
             medulla_server_mutation::mutation_batch::CommitOrigin {
                 request_id: 0,
                 principal: Some(&principal),
+                tenant: None,
             },
             COMMONS,
             &batch_id,
