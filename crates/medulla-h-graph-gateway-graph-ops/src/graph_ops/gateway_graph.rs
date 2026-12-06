@@ -579,13 +579,13 @@ pub fn apply_run_datalog_reasoning(
 ) -> Result<ResultPayload, String> {
     let input = resolve_datalog_input(core, input)?;
     let (schema_digests, all_inferred) = collect_datalog_inferences(core, input)?;
-    ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::RunDatalogReasoning>(
-        medulla_types::types::DatalogReasoningResult {
-            schema_digests,
-            inferred_count: all_inferred.len(),
-            inferred_triples: all_inferred,
-        },
-    )
+    ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::reasoning::RunDatalogReasoning,
+    >(medulla_types::types::DatalogReasoningResult {
+        schema_digests,
+        inferred_count: all_inferred.len(),
+        inferred_triples: all_inferred,
+    })
 }
 
 /// `RunTemporalRules` (MEDULLA-FEDERATED-QUERY-R006.1): temporal forward chaining
@@ -675,15 +675,15 @@ pub fn apply_run_temporal_rules(
     let committed_version = graph_generation
         .checked_add(1)
         .ok_or_else(|| "RunTemporalRules: graph version overflow".to_string())?;
-    ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::RunTemporalRules>(
-        RunTemporalRulesResult {
-            rule_digest,
-            graph_generation,
-            committed_version,
-            facts: derivation.facts,
-            trace: derivation.trace,
-        },
-    )
+    ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::reasoning::RunTemporalRules,
+    >(RunTemporalRulesResult {
+        rule_digest,
+        graph_generation,
+        committed_version,
+        facts: derivation.facts,
+        trace: derivation.trace,
+    })
 }
 
 /// A build without the query planner has no temporal derivation.
@@ -1054,16 +1054,17 @@ pub fn apply_claim_next(
     label: &str,
     updates_msgpack: &[u8],
 ) -> Result<ResultPayload, String> {
-    let updates = match medulla_types::msgpack::decode_property_object(updates_msgpack) {
-        Ok(m) => m,
-        Err(_) => {
-            return ResultPayload::of::<
+    let updates =
+        match medulla_types::msgpack::decode_property_object(updates_msgpack) {
+            Ok(m) => m,
+            Err(_) => return ResultPayload::of::<
                 medulla_protocol_types_result_contract::result_contract::coordination::ClaimNext,
-            >(None)
-        }
-    };
+            >(None),
+        };
     let claimed = core.claim_next_fields(label, &updates);
-    ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::coordination::ClaimNext>(claimed)
+    ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::coordination::ClaimNext,
+    >(claimed)
 }
 
 /// `Batch`: the shared `medulla-core` application; a read fault aborts the staged commit, so
@@ -1330,7 +1331,8 @@ mod tests {
         use medulla_work_types_orchestration::orchestration::HarnessComponentVersion;
         let version = HarnessComponentVersion {
             component_id: "comp:gateway-prompt".into(),
-            kind: medulla_work_types_orchestration::orchestration::HarnessComponentKind::SystemPrompt,
+            kind:
+                medulla_work_types_orchestration::orchestration::HarnessComponentKind::SystemPrompt,
             content_ref: content_ref.into(),
             content_digest: HarnessComponentVersion::content_digest(content_ref),
             valid_from,
@@ -1873,8 +1875,10 @@ mod tests {
 
         // An unresolved or tampered artifact.
         let mut tampered = walkthrough();
-        tampered["artifact_digest"] =
-            serde_json::to_value(medulla_types_contract::contract::Digest256::sha256(b"other")).unwrap();
+        tampered["artifact_digest"] = serde_json::to_value(
+            medulla_types_contract::contract::Digest256::sha256(b"other"),
+        )
+        .unwrap();
         let refusal = admit(&walkthrough_write(tampered), "tenant-a").unwrap_err();
         assert!(
             refusal.starts_with("WALKTHROUGH_ARTIFACT_UNRESOLVED"),

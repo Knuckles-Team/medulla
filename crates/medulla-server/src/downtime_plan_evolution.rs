@@ -11,11 +11,11 @@
 
 use std::sync::{Arc, Weak};
 
-use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_federation::federation_opt::plan_evolution::{
     self, Decision, EvolutionPolicy, EvolutionWork, KeptPlan, PlanEvolutionRefusal,
     PlanObservation, ReplayMeasure, RevertReason,
 };
+use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_server_api::downtime::{DowntimeBody, DowntimeStep, DowntimeStepInput};
 use medulla_server_api::state::ServerState;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
@@ -333,9 +333,10 @@ impl PlannerEvolutionBody {
 
 impl DowntimeBody for PlannerEvolutionBody {
     fn step(&self, input: DowntimeStepInput<'_>) -> Result<DowntimeStep, String> {
-        let min =
-            usize::try_from(medulla_server_api_knob_config::knob_config::knobs().query_planner_min_records)
-                .unwrap_or(usize::MAX);
+        let min = usize::try_from(
+            medulla_server_api_knob_config::knob_config::knobs().query_planner_min_records,
+        )
+        .unwrap_or(usize::MAX);
         let state = self
             .state
             .upgrade()

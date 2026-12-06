@@ -7,7 +7,7 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 
 const SECRET: &str = "shex-served-secret";

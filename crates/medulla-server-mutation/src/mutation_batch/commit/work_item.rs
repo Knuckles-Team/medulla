@@ -9,11 +9,11 @@ use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_types_contract::contract::Nonce;
 
-use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
 use medulla_server_api::{
     batch_compile::compile::authoritative_graph_version, batch_compile::compile::compile_methods,
     batch_compile::compile::CompileBatch,
 };
+use medulla_server_api_knob_config::routed_write_coalescer::lock_graph;
 
 fn derive_work_item_identity(
     graph: &str,
@@ -416,9 +416,9 @@ fn replayed_submit_batch(result: ResultPayload) -> Result<ResultPayload, String>
         child.created = false;
         child.replayed = true;
     }
-    ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::coordination::SubmitWorkItems>(
-        body,
-    )
+    ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::coordination::SubmitWorkItems,
+    >(body)
 }
 
 fn replayed_submit(result: ResultPayload) -> Result<ResultPayload, String> {
@@ -426,7 +426,9 @@ fn replayed_submit(result: ResultPayload) -> Result<ResultPayload, String> {
         decode_submit_receipt(result)?;
     body.created = false;
     body.replayed = true;
-    ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::coordination::SubmitWorkItem>(body)
+    ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::coordination::SubmitWorkItem,
+    >(body)
 }
 
 /// Decode a durably committed WorkItem batch's terminal result and publish its

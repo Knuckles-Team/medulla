@@ -11,10 +11,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use medulla_types_contract::contract::BoundedVec;
 use medulla_types::process_import::{
     workflow_digest_hex, CanonicalStep, CanonicalWorkflow, GateKind, StepKind,
 };
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_program_types::decision::task_plan::ApprovalSpec,
     medulla_decision_program_types::decision::task_plan::BranchArm,

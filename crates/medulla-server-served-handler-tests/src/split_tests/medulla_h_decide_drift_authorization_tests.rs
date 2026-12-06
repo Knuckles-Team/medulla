@@ -8,8 +8,8 @@ use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::
 use medulla_h_decide::decide::stat_test_support::{Harness, TENANT};
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 async fn evaluate_as(h: &Harness, who: &str, scopes: &[&str]) -> Response {
     let method = Method::DecisionLog {

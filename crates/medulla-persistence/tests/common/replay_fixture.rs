@@ -8,7 +8,9 @@ use medulla_mutation_types::mutation_scope::{
     MutationSurface, ScopeTenantId, MUTATION_BATCH_VERSION,
 };
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_protocol_types::mutation_batch::{MutationBatch, MutationOperation, VersionExpectation, MUTATION_ACTOR_HEADER};
+use medulla_protocol_types::mutation_batch::{
+    MutationBatch, MutationOperation, VersionExpectation, MUTATION_ACTOR_HEADER,
+};
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::api::persistence::PersistenceBackend;
 

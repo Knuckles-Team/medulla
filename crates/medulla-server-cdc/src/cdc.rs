@@ -974,7 +974,9 @@ pub fn emit_served_modality(
     modality: medulla_types_contract::modality::ServedModalityKind,
 ) {
     let node_id = match modality {
-        medulla_types_contract::modality::ServedModalityKind::Document => "__served_modality_document",
+        medulla_types_contract::modality::ServedModalityKind::Document => {
+            "__served_modality_document"
+        }
         medulla_types_contract::modality::ServedModalityKind::Image => "__served_modality_image",
         medulla_types_contract::modality::ServedModalityKind::Audio => "__served_modality_audio",
         medulla_types_contract::modality::ServedModalityKind::Video => "__served_modality_video",
@@ -1670,7 +1672,9 @@ mod state_ext_tests {
         let state = ServerState::new(
             "secret",
             IsolationLayer::new(),
-            std::sync::Arc::new(medulla_server_api_knob_config::server_context::ServerContext::fixture()),
+            std::sync::Arc::new(
+                medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+            ),
         );
         assert!(state.cdc_hub().is_some());
     }

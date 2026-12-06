@@ -10,8 +10,8 @@
 
 use criterion::{criterion_group, criterion_main, Criterion};
 use medulla_decision_policy::solve::placement::{plan_services, PlanOutcome};
-use medulla_decision_types_decision_fixtures::decision::knob_families::placement::PlanKnobs;
 use medulla_decision_types::decision::statistical::placement_plan::{HostBudget, ServiceSpec};
+use medulla_decision_types_decision_fixtures::decision::knob_families::placement::PlanKnobs;
 use std::hint::black_box;
 
 const HOSTS: usize = 100;

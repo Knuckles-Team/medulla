@@ -31,7 +31,9 @@ mod served {
     };
     use medulla_h_ingest::source_history::index_rows;
     use medulla_h_ingest::source_tree::checkpoint_after;
-    use medulla_persistence_object_store_backend::branch_registry_store::{AppendError, CommitPlan, PayloadReader};
+    use medulla_persistence_object_store_backend::branch_registry_store::{
+        AppendError, CommitPlan, PayloadReader,
+    };
     use medulla_server_auth::access::path_grant;
     use medulla_server_blob::blob::store::ChunkStore;
     use medulla_server_blob::blob::BlobStateExt;
@@ -151,7 +153,10 @@ mod served {
         tenant: &str,
         batch_id: &str,
         input: ChangesetAppend,
-    ) -> Result<medulla_persistence_object_store_backend::branch_registry_store::AppendedCommit, AppendError> {
+    ) -> Result<
+        medulla_persistence_object_store_backend::branch_registry_store::AppendedCommit,
+        AppendError,
+    > {
         let ChangesetAppend {
             request,
             store,
@@ -215,9 +220,10 @@ mod served {
     }
 
     fn receipt_response(req_id: u64, receipt: SubmitChangesetReceipt) -> Response {
-        match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::SubmitChangeset>(
-            receipt,
-        ) {
+        match ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::cluster::SubmitChangeset,
+        >(receipt)
+        {
             Ok(payload) => Response::ok(req_id, payload),
             Err(error) => Response::err(req_id, error),
         }
@@ -370,7 +376,8 @@ mod served {
         // A merged blob lands under the submitter's blob owner scope, the scope its
         // own fetch of the landed bytes reads (MEDULLA-BRANCH-MERGE-R010).
         let merge_owner =
-            match medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified) {
+            match medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)
+            {
                 Ok(authority) => authority.owner_scope().to_string(),
                 Err(error) => return Response::err(req.id, error),
             };

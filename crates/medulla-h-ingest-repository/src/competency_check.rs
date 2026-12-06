@@ -15,8 +15,8 @@ use medulla_ingestion_types::competency_check::{
 };
 use medulla_ingestion_types::extracted_fact::{TripleWire, FACT_PROVENANCE_NODE_TYPE};
 use medulla_rdf::sparql::{execute, query_shape, Dataset, Projection, QueryForm, ShapeError};
-use medulla_types_contract::contract::{Digest256, EngineErrorCode, ServerErrorCode};
 use medulla_types::ontology_base::CORE_NAMESPACE;
+use medulla_types_contract::contract::{Digest256, EngineErrorCode, ServerErrorCode};
 
 const VOCABULARIES: [&str; 5] = [
     "http://www.w3.org/1999/02/22-rdf-syntax-ns#",

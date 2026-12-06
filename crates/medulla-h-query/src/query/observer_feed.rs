@@ -7,8 +7,10 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-use medulla_protocol_types::protocol::{Method};
-use medulla_protocol_types_result_contract::result_contract::observer::{ObserverDraft, ObserverKind};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::result_contract::observer::{
+    ObserverDraft, ObserverKind,
+};
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ObserverFeed;
 use sha2::{Digest, Sha256};

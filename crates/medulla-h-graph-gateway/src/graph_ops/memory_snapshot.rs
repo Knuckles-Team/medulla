@@ -21,9 +21,9 @@ use medulla_mutation_types::memory_sync::{
     SearchStateEvidence, SnapshotPlan, SnapshotProvenance, SnapshotRowWrite, SyncAction,
     SyncOutcome, SyncReceipt, SyncRequest, SyncStamp, SyncStanding,
 };
-use medulla_protocol_types::protocol::{Method};
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::result_contract::graph as results;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_mutation::mutation::{MutationCtx, MutationPlan};
 use medulla_server_ops::api::ingest::graph::commit_gateway;
 use medulla_types_contract::contract::Digest256;

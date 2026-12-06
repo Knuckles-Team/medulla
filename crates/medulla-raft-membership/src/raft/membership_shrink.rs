@@ -723,7 +723,9 @@ fn is_valid_phase_step(phase: MembershipShrinkPhase, next: MembershipShrinkPhase
 mod tests {
     // MEDULLA-PLACEMENT-R783.2 — the membership shrink machine.
     use super::{MembershipShrinkEvent, MembershipShrinkPhase, MEMBERSHIP_SHRINK_MACHINE};
-    use medulla_types_contract::transition_refused::{MachineEvent, MachineState, TransitionRefusalReason};
+    use medulla_types_contract::transition_refused::{
+        MachineEvent, MachineState, TransitionRefusalReason,
+    };
 
     fn shrink_edge_case(
         id: &str,

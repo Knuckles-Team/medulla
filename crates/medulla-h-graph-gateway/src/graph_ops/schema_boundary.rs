@@ -110,10 +110,15 @@ pub async fn handle_boundary_put(ctx: &MutationCtx<'_>, method: &Method) -> Opti
     let owned = write.clone();
     let stored = boundary.clone();
     Some(
-        medulla_h_graph_gateway_graph_ops::graph_ops::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
-            medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
-            ResultPayload::of::<SchemaProjectionsPut>(stored)
-        })
+        medulla_h_graph_gateway_graph_ops::graph_ops::commit_gateway_coalescable(
+            ctx,
+            &plan,
+            &write,
+            move |core| {
+                medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
+                ResultPayload::of::<SchemaProjectionsPut>(stored)
+            },
+        )
         .await,
     )
 }

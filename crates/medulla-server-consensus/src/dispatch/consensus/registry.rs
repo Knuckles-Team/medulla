@@ -460,9 +460,9 @@ fn register_server_response(response: Response) -> Response {
             ..
         } => Response::ok(
             id,
-            ResultPayload::scalar::<medulla_protocol_types_result_contract::result_contract::cluster::RegisterServer>(
-                acknowledgement,
-            ),
+            ResultPayload::scalar::<
+                medulla_protocol_types_result_contract::result_contract::cluster::RegisterServer,
+            >(acknowledgement),
         ),
         Response { id, .. } => Response::err(
             id,

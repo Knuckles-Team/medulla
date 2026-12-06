@@ -51,8 +51,8 @@ use tokio::sync::RwLock;
 
 use medulla_isolation::isolation::AccessLevel;
 use medulla_protocol_types_result_contract::support_01::DistAlgo;
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_auth::access::check_graph_access;
 
 /// A single vertex's identity: its global id. Vertices are addressed by their string

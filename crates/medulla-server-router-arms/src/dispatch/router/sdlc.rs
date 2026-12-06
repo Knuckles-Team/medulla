@@ -10,9 +10,19 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types_result_contract::result_contract::ingestion::{ConfigLayers as ConfigLayersResult, FileDefect as FileDefectResult, GetDefect as GetDefectResult, GoalPut as GoalPutResult, LandingPolicyPut as LandingPolicyPutResult, LifecycleTrace as LifecycleTraceResult, ProjectModeGet as ProjectModeGetResult, ProjectModeSet as ProjectModeSetResult, ProposalDecide as ProposalDecideResult, ProposalList as ProposalListResult, ProposalPut as ProposalPutResult, PutObservation as PutObservationResult, RecordDeployment as RecordDeploymentResult, RecordGateVerdict as RecordGateVerdictResult, RecordRelease as RecordReleaseResult, SpecQuestion as SpecQuestionResult, SpecStatus as SpecStatusResult, TransitionDefect as TransitionDefectResult};
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_protocol_types_result_contract::result_contract::ingestion::{
+    ConfigLayers as ConfigLayersResult, FileDefect as FileDefectResult,
+    GetDefect as GetDefectResult, GoalPut as GoalPutResult,
+    LandingPolicyPut as LandingPolicyPutResult, LifecycleTrace as LifecycleTraceResult,
+    ProjectModeGet as ProjectModeGetResult, ProjectModeSet as ProjectModeSetResult,
+    ProposalDecide as ProposalDecideResult, ProposalList as ProposalListResult,
+    ProposalPut as ProposalPutResult, PutObservation as PutObservationResult,
+    RecordDeployment as RecordDeploymentResult, RecordGateVerdict as RecordGateVerdictResult,
+    RecordRelease as RecordReleaseResult, SpecQuestion as SpecQuestionResult,
+    SpecStatus as SpecStatusResult, TransitionDefect as TransitionDefectResult,
+};
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
 use medulla_server_graph::dispatch::shared::{
     authorized_graph_read, ensure_graph_resident, timed_read, typed_response,
@@ -44,11 +54,11 @@ use medulla_source_types::lifecycle::{
     OPEN_PULL_REQUEST_TOOL, REPOSITORY_NODE_TYPE,
 };
 use medulla_source_types::source_changeset::{commit_node_id, COMMIT_TYPE};
+use medulla_work_types::step_verdict::VerificationVerdict;
 use medulla_work_types_orchestration::orchestration::visual_observation::{
     ObservationRefusal, VisualObservation, VisualObservationReceipt, VISUAL_OBSERVATION_NODE_TYPE,
     VISUAL_OBSERVATION_RECORD_PROPERTY,
 };
-use medulla_work_types::step_verdict::VerificationVerdict;
 use serde_json::{json, Map, Value};
 use tokio::sync::RwLock;
 
@@ -1110,7 +1120,9 @@ async fn changeset_tree_digest(
     use medulla_mutation_types::branch::BranchRef;
     let registry = {
         let guard = state.read().await;
-        medulla_persistence_object_store_backend::branch_registry_store::shared_branch_registry(&guard)?
+        medulla_persistence_object_store_backend::branch_registry_store::shared_branch_registry(
+            &guard,
+        )?
     };
     let reference = BranchRef {
         tenant: target.verified.tenant().to_string(),
@@ -1755,7 +1767,8 @@ async fn project_mode_set(
         let write = handle_project_mode_set(
             request,
             previous,
-            medulla_server_api_knob_config::knob_config::knobs().sdlc_mode_evolving_requires_approval,
+            medulla_server_api_knob_config::knob_config::knobs()
+                .sdlc_mode_evolving_requires_approval,
         )
         .map_err(|e| e.to_string())?;
         let operations = project_mode_operations(&write, &target)?;

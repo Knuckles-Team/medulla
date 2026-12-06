@@ -20,7 +20,7 @@ use medulla_finance::golden_fixture::{compare_broker_statement_figure, GoldenFix
 use medulla_finance_types::wire_finance::{
     FinanceRecord, FinanceRecordKind, FINANCE_V1_SCHEMA_VERSION,
 };
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use serde_json::Value;
 use sha2::{Digest, Sha256};

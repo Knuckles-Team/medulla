@@ -77,7 +77,9 @@ mod tests {
         assert_eq!(denied.error.as_deref(), Some("INTERNAL"));
         let success = Response::ok(
             4,
-            medulla_protocol_types_result_contract::support_04::ResultPayload::Json(serde_json::json!(1)),
+            medulla_protocol_types_result_contract::support_04::ResultPayload::Json(
+                serde_json::json!(1),
+            ),
         );
         assert!(enforce("CreateGraph", success).error.is_none());
     }

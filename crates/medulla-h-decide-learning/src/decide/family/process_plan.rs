@@ -17,9 +17,9 @@ use medulla_decision_types::decision::tool_relevance::{
     AssignedTool, ToolAssignmentRequest, MAX_TOP_K, TOOL_RELEVANCE_SCHEMA_VERSION,
 };
 use medulla_graph_core::graph::GraphView;
-use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
 use medulla_types::process_import::{workflow_node_id, CanonicalWorkflow};
+use medulla_types_contract::contract::BoundedVec;
 use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_compute_assemble::process_plan::bind::registered_contract,
@@ -158,7 +158,11 @@ impl Binder<'_> {
             context_budget_tokens: u32::MAX,
             required_capabilities: BoundedVec::default(),
         };
-        match medulla_h_decide_learning_stat_adapter::decide::family::tool_relevance::fused_ranking(self.ctx, self.policy, &asked) {
+        match medulla_h_decide_learning_stat_adapter::decide::family::tool_relevance::fused_ranking(
+            self.ctx,
+            self.policy,
+            &asked,
+        ) {
             Ok((_, ranked)) => ranked,
             Err(detail) => {
                 self.failure.borrow_mut().get_or_insert(detail);
@@ -396,7 +400,9 @@ impl DecisionFamily for ProcessPlanFamily {
                 // observation.
                 Planned::Plan(plan, notes) => {
                     let mut done = executed(
-                        medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::outcome(&plan),
+                        medulla_h_decide_runlog_policy_activation::decide::stat_task_plan::outcome(
+                            &plan,
+                        ),
                     );
                     done.family = Some(FamilyExecuted {
                         answer: None,

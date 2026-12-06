@@ -683,7 +683,8 @@ mod http {
             tracing::error!("policy-export listener refused: {error}");
             return;
         }
-        let validator = match medulla_server_api_knob_config::oidc::JwtValidator::from_env_primary() {
+        let validator = match medulla_server_api_knob_config::oidc::JwtValidator::from_env_primary()
+        {
             Ok(Some(v)) => Some(Arc::new(v)),
             Ok(None) => {
                 tracing::warn!(

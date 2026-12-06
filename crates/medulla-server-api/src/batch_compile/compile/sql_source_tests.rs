@@ -1,9 +1,12 @@
 //! Regression coverage for typed SQL-owner compilation before envelope issuance.
 
 use super::*;
-use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
 use medulla_protocol_types::mutation_batch::VersionExpectation;
-use medulla_protocol_types::storage_wire::{SqlSourceBatch, SqlSourceBatchRequest, SqlSourceCell, SqlSourceDescriptor, SqlSourceJson, SqlSourceMappingDescriptor, SqlSourceText};
+use medulla_protocol_types::storage_wire::{
+    SqlSourceBatch, SqlSourceBatchRequest, SqlSourceCell, SqlSourceDescriptor, SqlSourceJson,
+    SqlSourceMappingDescriptor, SqlSourceText,
+};
+use medulla_protocol_types_result_contract::change_envelope::CursorPosition;
 use medulla_types_contract::contract::{BoundedVec, Digest256, Nonce, RecordBytes, ResourceId};
 
 const ROW_MARKER: &str = "row-content-private-marker";

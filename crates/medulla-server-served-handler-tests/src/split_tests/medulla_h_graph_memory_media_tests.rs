@@ -48,8 +48,8 @@ fn media_derivation_feature_wire_contract() {
     feature = "security"
 ))]
 mod served {
-    use medulla_protocol_types::protocol::{Method};
-use medulla_protocol_types_result_contract::support_04::Response;
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::Response;
     use medulla_types_contract::contract::{ResourceId, TenantId};
     use medulla_types_contract::media_derivation::MediaDerivationValue;
     use medulla_work_types::memory::{
@@ -208,7 +208,10 @@ use medulla_protocol_types_result_contract::support_04::Response;
         MemoryRecord {
             memory_id: ResourceId::new(id).unwrap(),
             // The engine keys a record on the tenant's carrier scope, not the raw tenant name.
-            tenant: TenantId::new(medulla_server_api_knob_config::carrier::tenant_scope_of(tenant)).unwrap(),
+            tenant: TenantId::new(medulla_server_api_knob_config::carrier::tenant_scope_of(
+                tenant,
+            ))
+            .unwrap(),
             kind: MemoryKind::Episode,
             tier: MemoryTier::Episodic,
             text: "a photo from the trip".into(),

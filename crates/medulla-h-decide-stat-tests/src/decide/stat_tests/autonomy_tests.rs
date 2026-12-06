@@ -4,10 +4,12 @@
 //! failure resets it, an irreversible class never clears, and another tenant's
 //! outcomes never raise trust.
 
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::{facts, kernel_request};
 use super::path_preference_tests::{pins, run, seed, seed_as, OTHER};
 use super::*;
 use medulla_decision_types::decision::record::ResolutionKind;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::{
+    facts, kernel_request,
+};
 use {
     medulla_decision_statistical_types::decision::autonomy::AutonomyReading,
     medulla_decision_statistical_types::decision::autonomy::AutonomyRequest,

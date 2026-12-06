@@ -28,9 +28,9 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::result_contract::cluster::PlacementRouteWire;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_protocol_types_result_contract::result_contract::cluster::PlacementRouteWire;
 use medulla_result_types::epistemic_operations::PlacementRouteSchemaVersion;
 use medulla_server_api::state::ServerState;
 
@@ -75,22 +75,22 @@ fn route_response(
     }
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::PlacementRoute>(
-            PlacementRouteWire {
-                schema_version: PlacementRouteSchemaVersion::V1,
-                route_id: format!("request:{req_id}"),
-                tenant_ref,
-                partition_ref,
-                authoritative: true,
-                placed,
-                group,
-                epoch,
-                fencing_token: group,
-                stale: client_epoch < epoch,
-                leader_ref: None,
-                endpoints,
-            },
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::cluster::PlacementRoute,
+        >(PlacementRouteWire {
+            schema_version: PlacementRouteSchemaVersion::V1,
+            route_id: format!("request:{req_id}"),
+            tenant_ref,
+            partition_ref,
+            authoritative: true,
+            placed,
+            group,
+            epoch,
+            fencing_token: group,
+            stale: client_epoch < epoch,
+            leader_ref: None,
+            endpoints,
+        }),
     )
 }
 
@@ -259,8 +259,12 @@ async fn handle_assign(
     match multi.placement_assign(&tenant, group).await {
         Ok(epoch) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::PlacementAssign>(
-                medulla_protocol_types_result_contract::result_contract::cluster::PlacementEpoch { epoch },
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::cluster::PlacementAssign,
+            >(
+                medulla_protocol_types_result_contract::result_contract::cluster::PlacementEpoch {
+                    epoch,
+                },
             ),
         ),
         Err(error) => Response::err(req_id, error),
@@ -336,9 +340,9 @@ async fn handle_move(
     {
         Ok(report) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::PlacementMove>(
-                placement_move_result(&report),
-            ),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::cluster::PlacementMove,
+            >(placement_move_result(&report)),
         ),
         Err(error) => Response::err(req_id, error),
     }

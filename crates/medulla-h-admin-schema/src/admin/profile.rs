@@ -6,7 +6,7 @@
 //! `observe:profile` and the call is audited by its capability row.
 
 use medulla_observe::profile::{self, ProfileError};
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_types_contract::introspect::ProfileKind;
 
@@ -37,7 +37,9 @@ pub async fn handle(req_id: u64, method: Method) -> Response {
     match report {
         Ok(report) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::security::Profile>(report),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::security::Profile,
+            >(report),
         ),
         Err(error) => Response::err(req_id, error.to_string()),
     }

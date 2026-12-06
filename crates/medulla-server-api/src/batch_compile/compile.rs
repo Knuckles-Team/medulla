@@ -17,10 +17,12 @@ use medulla_protocol_types::mutation_batch::MutationOperation;
 use medulla_protocol_types::mutation_batch::MutationStateDescriptor;
 use medulla_protocol_types::protocol::Method;
 
-use medulla_server_api_knob_config::batch_compile::canonical::{domain_for, lower_canonical_operation, surface_for};
 use super::digest::principal_fingerprint;
-use medulla_server_api_knob_config::batch_compile::terminal_outcome::lower_terminal_outcome_extensions;
 use medulla_kernel::kernel::persistence::ENGINE_LEDGER_PRINCIPAL;
+use medulla_server_api_knob_config::batch_compile::canonical::{
+    domain_for, lower_canonical_operation, surface_for,
+};
+use medulla_server_api_knob_config::batch_compile::terminal_outcome::lower_terminal_outcome_extensions;
 
 mod finish_helpers;
 mod graph_source_dirty;
@@ -165,7 +167,10 @@ pub fn compile_methods_with_source_dirty(
 ) -> Result<MutationBatch, String> {
     // MEDULLA-DECISION-ENGINE-R173.8: a caller's write of `editStatus` is refused before
     // any operation is compiled.
-    medulla_server_api_knob_config::mutation_batch::edit_status::refuse_direct_edit_status_all(&methods, ctx.status_writer)?;
+    medulla_server_api_knob_config::mutation_batch::edit_status::refuse_direct_edit_status_all(
+        &methods,
+        ctx.status_writer,
+    )?;
     // MEDULLA-IDENTITY-R023.9: typed principal metadata is admitted, owner-stamped and
     // refused here, before any operation is compiled or committed.
     let methods = medulla_server_api_knob_config::mutation_batch::identity_metadata::admit_all(
@@ -729,15 +734,19 @@ fn method_schema_digest(
     method: &medulla_types_contract::contract::MethodId,
 ) -> Result<medulla_types_contract::contract::Digest256, String> {
     match medulla_capabilities::method_schema(method.as_str()) {
-        Some((_, digest)) => Ok(medulla_types_contract::contract::Digest256::from_bytes(digest)),
+        Some((_, digest)) => Ok(medulla_types_contract::contract::Digest256::from_bytes(
+            digest,
+        )),
         None => medulla_protocol_types::mutation_batch::reserved_method_schema_digest(method),
     }
 }
 
 /// The contract catalog digest every identity minted by this engine binds.
 fn contract_catalog_digest() -> Result<medulla_types_contract::contract::Digest256, String> {
-    medulla_types_contract::contract::Digest256::parse(medulla_capabilities::contract_catalog_digest())
-        .map_err(|_| "the compiled-in contract catalog digest is not a sha256 value".to_string())
+    medulla_types_contract::contract::Digest256::parse(
+        medulla_capabilities::contract_catalog_digest(),
+    )
+    .map_err(|_| "the compiled-in contract catalog digest is not a sha256 value".to_string())
 }
 
 /// The digest of the policy this batch was admitted under.

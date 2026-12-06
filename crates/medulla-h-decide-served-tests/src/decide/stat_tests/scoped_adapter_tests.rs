@@ -9,8 +9,8 @@ use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::
 use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::{
     AdapterFitted, AdapterScope,
 };
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn;
 use medulla_server_ops::api::admin::served_adapter::{adapted_query, resolve_served, salt};
 use {
     medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::activate,
@@ -50,10 +50,11 @@ async fn discover_applies_the_resolved_adapter() {
     };
     assert!(fitted.receipt.passed, "{:?}", fitted.receipt);
 
-    let tenant = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified())
-        .unwrap()
-        .tenant_scope()
-        .to_string();
+    let tenant =
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified())
+            .unwrap()
+            .tenant_scope()
+            .to_string();
     let query = vec![1.0_f32, 0.9, 0.0];
     let served_query = || {
         adapted_query(
@@ -315,7 +316,7 @@ async fn monitor_rolls_back_a_degrading_adapter_through_the_pointer() {
     .unwrap();
     async fn monitor(
         h: &Harness,
-    ) -> medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::AdapterMonitored {
+    ) -> medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::AdapterMonitored{
         let request = AdapterMonitorRequest {
             graph: GRAPH.to_string(),
             scope: corpus(),
@@ -408,7 +409,9 @@ async fn scoped_adapter_refusals() {
     let wide_space = space_of("1", 1400);
     let wide_rows = vec![(
         "w".to_string(),
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::axis(1400, 0, 1.0),
+        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::axis(
+            1400, 0, 1.0,
+        ),
     )];
     medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::learning_tests::graph_with(
         &h, "kg-wide", "1", 1400, wide_rows,
@@ -731,7 +734,7 @@ async fn index_adapter_materializes_without_an_endpoint_call() {
 
 use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::AdapterMonitored;
 use medulla_persistence_records::decision_jobs::decode_artifact;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 /// Serve `Discover` through the graph operations and return the verdict's adapter digest.

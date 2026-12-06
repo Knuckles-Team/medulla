@@ -13,13 +13,13 @@ use crate::physical::binding::{
     binding_for_read, binding_for_write, ledger_scope_key, retire_scope_in,
 };
 use crate::physical::root::{PhysicalStore, ValidatedWrite};
-use medulla_storage_recovery::physical::write_authority::{BindingProof, TxnAuthority};
 use crate::recovery::evidence::{strict_snapshot_read, StrictRecoveryEvidence};
 use crate::scoped::{
     OwnerReadTable, ScopedOwnerTable, ScopedOwnerTableMut, ScopedTable, ScopedTableMut,
 };
-use medulla_storage_recovery::tables::LedgerRowScope;
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
+use medulla_storage_recovery::physical::write_authority::{BindingProof, TxnAuthority};
+use medulla_storage_recovery::tables::LedgerRowScope;
 use redb::{ReadOnlyTable, ReadTransaction, Table, TableDefinition, TableHandle};
 use std::marker::PhantomData;
 use std::sync::Arc;

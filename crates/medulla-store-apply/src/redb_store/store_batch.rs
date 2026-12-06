@@ -1,8 +1,8 @@
 use super::*;
 use medulla_protocol_types::change_envelope::{ChangeEnvelope, ChangeEnvelopeRecord};
-use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, MaterialOperation};
 use medulla_protocol_types::mutation_batch::MutationBatch;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, MaterialOperation};
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_store::redb_store::store_prelude::*;
 

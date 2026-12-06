@@ -678,7 +678,8 @@ fn attach_validates_its_own_writes_and_never_scans_existing_data() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn pack_projection_prevalidation_memoizes_the_entering_schema_verdict() {
     let core = Arc::new(GraphCore::new());
-    let connector = medulla_types_contract::contract::ResourceId::new("bug009-prevalidate").unwrap();
+    let connector =
+        medulla_types_contract::contract::ResourceId::new("bug009-prevalidate").unwrap();
     let ontology = Arc::<str>::from(
         "@prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix ex: <http://example/bug009/> . ex:Prevalidated a owl:Class .",
     );

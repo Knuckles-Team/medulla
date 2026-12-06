@@ -164,8 +164,9 @@ async fn run_program_kernel(
     let kernel_token = cancellation.clone();
     // The reflective front is bounded by registry knob `front.max_size`
     // (MEDULLA-DECISION-ENGINE-R800.3); the kernel crate carries no knob.
-    let front_max_size = usize::try_from(medulla_server_api_knob_config::knob_config::knobs().front_max_size)
-        .unwrap_or(usize::MAX);
+    let front_max_size =
+        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().front_max_size)
+            .unwrap_or(usize::MAX);
     let mut kernel = tokio::task::spawn_blocking(move || {
         NativeCompiler::compile_with_front_bound(&request, &kernel_token, front_max_size)
     });

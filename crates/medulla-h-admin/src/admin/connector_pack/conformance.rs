@@ -7,8 +7,8 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// Read the connector's current evidence under the verified tenant.
 pub(crate) async fn serve_read(
@@ -103,8 +103,10 @@ fn respond(
     >,
     revoked: bool,
 ) -> Response {
+    use medulla_protocol_types::result_contract::storage::{
+        ConnectorPackConformanceEvidence, ConnectorPackRevokeConformanceEvidence,
+    };
     use medulla_protocol_types_result_contract::support_04::ResultPayload;
-    use medulla_protocol_types::result_contract::storage::{ConnectorPackConformanceEvidence, ConnectorPackRevokeConformanceEvidence};
 
     let payload = evidence.and_then(|evidence| {
         if revoked {

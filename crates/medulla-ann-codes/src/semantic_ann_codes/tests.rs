@@ -527,7 +527,8 @@ fn tenant_owner_merge_preserves_populated_binding_replay_and_outbox_rows() {
         let path = directory.join(&name);
         let physical =
             PhysicalStoreIdentity::new(format!("eg-core:semantic-index:v2:{name}")).unwrap();
-        let source = medulla_storage_recovery::physical::read_only::open_read_only(&path, None).unwrap();
+        let source =
+            medulla_storage_recovery::physical::read_only::open_read_only(&path, None).unwrap();
         let evidence =
             strict_recovery_evidence_read_only(&source, &physical, OwnerLayout::SemanticIndex)
                 .unwrap();

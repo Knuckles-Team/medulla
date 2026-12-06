@@ -13,8 +13,8 @@
 
 use std::collections::BTreeMap;
 
-use medulla_types_contract::refusal_code::RefusalCode;
 use medulla_types::tenant_cursor::CursorFamily;
+use medulla_types_contract::refusal_code::RefusalCode;
 use medulla_types_contract::transition_refused::{
     transition, Edge, MachineDef, MachineEvent, MachineState, TransitionRefused,
 };

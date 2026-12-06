@@ -419,7 +419,9 @@ async fn list_graphs(
         Ok(authority) => authority,
         Err(denied) => return Response::err(req_id, denied),
     };
-    let graphs: Vec<medulla_protocol_types_result_contract::result_contract::cluster::GraphListing> = s
+    let graphs: Vec<
+        medulla_protocol_types_result_contract::result_contract::cluster::GraphListing,
+    > = s
         .registry
         .list()
         .iter()
@@ -462,7 +464,9 @@ async fn list_graphs(
         .collect();
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::ListGraphs>(graphs),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::cluster::ListGraphs,
+        >(graphs),
     )
 }
 
@@ -535,11 +539,12 @@ fn index_manifest_listing(
         kind: index_kind_label(kind).to_string(),
         source_snapshot_version: manifest.source_snapshot_version,
         build_version: manifest.build_version,
-        completeness_cursor: medulla_protocol_types_result_contract::result_contract::cluster::IndexCompleteness {
-            nodes: manifest.completeness.nodes,
-            edges: manifest.completeness.edges,
-            complete: manifest.completeness.complete,
-        },
+        completeness_cursor:
+            medulla_protocol_types_result_contract::result_contract::cluster::IndexCompleteness {
+                nodes: manifest.completeness.nodes,
+                edges: manifest.completeness.edges,
+                complete: manifest.completeness.complete,
+            },
         validity: index_validity_label(manifest.validity).to_string(),
     }
 }

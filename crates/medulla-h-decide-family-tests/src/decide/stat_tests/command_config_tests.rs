@@ -507,9 +507,10 @@ async fn config_evidence_binds_schema() {
             .unwrap_or_else(|| panic!("no premise named {subject}: {:?}", record.premises))
     };
 
-    let schema_digest =
-        medulla_types_contract::contract::Digest256::sha256(&serde_json::to_vec(&schema()).unwrap())
-            .to_hex();
+    let schema_digest = medulla_types_contract::contract::Digest256::sha256(
+        &serde_json::to_vec(&schema()).unwrap(),
+    )
+    .to_hex();
     let schema_premise = by_subject("command_config.schema");
     assert_eq!(
         schema_premise.fact,

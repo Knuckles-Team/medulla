@@ -579,9 +579,10 @@ pub(super) fn check_program_request(request: &OptimizationRequest) -> Result<(),
         }
     }
     // MEDULLA-DECISION-ENGINE-R800.4: a reflective job's front inputs.
-    let min_eval_examples =
-        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().front_min_eval_examples)
-            .unwrap_or(usize::MAX);
+    let min_eval_examples = usize::try_from(
+        medulla_server_api_knob_config::knob_config::knobs().front_min_eval_examples,
+    )
+    .unwrap_or(usize::MAX);
     match medulla_program::check_front_inputs(request, min_eval_examples) {
         Ok(()) => Ok(()),
         Err(medulla_program::FrontRefusal::EvalTooSmall {

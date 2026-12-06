@@ -1048,7 +1048,8 @@ impl ForeignSourceCatalog {
                 )
             })?;
         }
-        let pool_size = medulla_server_api_knob_config::knob_config::knobs().foreign_mysql_pool_size as u32;
+        let pool_size =
+            medulla_server_api_knob_config::knob_config::knobs().foreign_mysql_pool_size as u32;
         let read = if postgres.is_some() {
             medulla_plan::postgres_catalog::read_catalog(&dsn, &[], pool_size, &self.allow).await
         } else {
@@ -1161,7 +1162,9 @@ fn verify_outbound_before_register(
                 );
             }
         }
-        return medulla_federation_engine::clickhouse_foreign::check_outbound(host, *port, *tls, allow);
+        return medulla_federation_engine::clickhouse_foreign::check_outbound(
+            host, *port, *tls, allow,
+        );
     }
     #[cfg(feature = "federation-sql")]
     if let ForeignSourceSpec::Sql { dsn, .. } = spec {

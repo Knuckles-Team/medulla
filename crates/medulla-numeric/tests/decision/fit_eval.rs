@@ -4,9 +4,11 @@
 use medulla_decision_stats::{decision::evaluate::evaluate, decision::evaluate::EvalSpec};
 use medulla_decision_stats::{decision::fit::fit, decision::fit::FitSpec};
 use medulla_decision_types::decision::statistical::CalibrationMethod;
-use medulla_decision_types_decision_fixtures::{decision::jobs::OpeEstimatorKind, decision::jobs::OptimiserSpec};
 use medulla_decision_types::{
     decision::statistical::head::DecisionHeadBody, decision::statistical::head::HeadKind,
+};
+use medulla_decision_types_decision_fixtures::{
+    decision::jobs::OpeEstimatorKind, decision::jobs::OptimiserSpec,
 };
 use {
     medulla_decision_policy_types::decision::statistical::dataset::ItemLabel,

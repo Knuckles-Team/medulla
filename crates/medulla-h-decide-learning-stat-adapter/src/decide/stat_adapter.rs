@@ -15,7 +15,6 @@ use medulla_decision_statistical_types::decision::statistical::errors::Statistic
 use medulla_decision_types::decision::statistical::feedback::{
     FeedbackEvent, StoredFeedback, FEEDBACK_PREFIX,
 };
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::RetrievalOutcome;
 use medulla_decision_types::decision::statistical::run_credit::RunCreditReceipt;
 use medulla_decision_types::{
     decision::statistical::retrieval_adapter::AdapterEvalReceipt,
@@ -31,6 +30,7 @@ use medulla_decision_types::{
     },
     decision::statistical::retrieval_generation::IndexAdapterRef,
 };
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::RetrievalOutcome;
 use medulla_h_decide_base::decide::stat_adapter_lo::scoped_adapter_pointer;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::stat_log_reader::LogReader;
@@ -629,7 +629,8 @@ pub fn monitor(
         })
         .collect();
     let directions = directions_of(&fitted.body);
-    let min_outcomes = medulla_server_api_knob_config::knob_config::knobs().adapter_monitor_min_outcomes;
+    let min_outcomes =
+        medulla_server_api_knob_config::knob_config::knobs().adapter_monitor_min_outcomes;
     let side = fitted.body.side;
     let verdict = monitor_adapter_for(side, &items, &directions, min_outcomes);
     let evaluation = evaluate_for(side, &items, &directions);

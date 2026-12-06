@@ -245,8 +245,10 @@ fn every_policy_operation_and_receipt_round_trips() {
         capability_id: id("polcap:1"),
         work_item_id: id("work:1"),
         base_version_id: id("polver:base"),
-        input_capture_ids: medulla_types_contract::contract::BoundedVec::new(vec![id("polcapture:1")])
-            .unwrap(),
+        input_capture_ids: medulla_types_contract::contract::BoundedVec::new(vec![id(
+            "polcapture:1",
+        )])
+        .unwrap(),
         method: TrainingMethod::Klpo {
             estimator: KlEstimator::SampledToken,
         },

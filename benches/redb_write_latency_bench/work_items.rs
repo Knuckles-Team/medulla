@@ -18,7 +18,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_store::redb_store::DurableCrypto;
 use medulla_work_store::redb_store::work_item::test_shard::{self, run_fixture, GRAPH};

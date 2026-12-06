@@ -115,7 +115,8 @@ pub(super) async fn hold_staged(
             None => return Ok(()),
         }
     };
-    let authority = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
+    let authority =
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
     let holder = HolderChange::acquire(
         &staged.digest,
         HolderId::new(&staged.slot.holder_id(&request.doc_id))?,

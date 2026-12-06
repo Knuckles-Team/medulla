@@ -80,15 +80,15 @@ pub(super) mod served {
         run_pass, BeliefKnobs, ClaimInput, EvidenceInput, TokenIndex,
     };
     use medulla_isolation::isolation::AccessLevel;
-    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_protocol_types_result_contract::result_contract::coordination::BeliefRevise;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_statechart::{
         instance_id_for_request, Context, EventInput, MachineInstance, StatechartError,
         StatechartStore,
     };
     use medulla_store::belief_statechart::belief_statechart_def;
-    use medulla_types_contract::contract::ServerErrorCode;
     use medulla_types::evidence_class::EvidenceClass;
+    use medulla_types_contract::contract::ServerErrorCode;
     use sha2::{Digest, Sha256};
     use {
         medulla_decision_statistical_types::belief_revision::BeliefPassResult,

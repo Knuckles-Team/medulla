@@ -211,7 +211,10 @@ async fn prepare_private_publication(
 }
 
 fn verified_publication_key(ctx: &HandleContext<'_>, tenant: &str) -> Result<String, String> {
-    medulla_h_jobs_executor_quality::native_write_authority::require_carrier_tenant(tenant, ctx.verified_context.tenant())?;
+    medulla_h_jobs_executor_quality::native_write_authority::require_carrier_tenant(
+        tenant,
+        ctx.verified_context.tenant(),
+    )?;
     Ok(ctx.verified_context.idempotency_key().to_string())
 }
 

@@ -72,7 +72,10 @@ impl Retention {
             #[cfg(feature = "blob")]
             blob: state.blob_cursors().cloned(),
             #[cfg(feature = "blob")]
-            authority: medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified).ok(),
+            authority: medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
+                verified,
+            )
+            .ok(),
         }
     }
 }
@@ -109,7 +112,8 @@ fn store_inputs(
 ) -> Result<InputsBlob, String> {
     use sha2::{Digest, Sha256};
     let blob = retention.blob.as_ref().ok_or_else(unavailable)?;
-    let sha256 = medulla_types_contract::contract::Digest256::from_bytes(Sha256::digest(&body).into());
+    let sha256 =
+        medulla_types_contract::contract::Digest256::from_bytes(Sha256::digest(&body).into());
     let engine_body = medulla_server_blob::blob::engine_bodies::EngineBody { sha256, body };
     let stored = blob
         .store
@@ -130,8 +134,9 @@ fn load_inputs(
     pin: &InputsBlob,
 ) -> Result<Vec<u8>, String> {
     let blob = retention.blob.as_ref().ok_or_else(unavailable)?;
-    let sha256 =
-        medulla_types_contract::contract::Digest256::parse(pin.sha256.trim_start_matches("sha256:"))?;
+    let sha256 = medulla_types_contract::contract::Digest256::parse(
+        pin.sha256.trim_start_matches("sha256:"),
+    )?;
     medulla_server_blob::blob::engine_bodies::read_engine_body(
         blob.store.as_ref(),
         tenant_id,

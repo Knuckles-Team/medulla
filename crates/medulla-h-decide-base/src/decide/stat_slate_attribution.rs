@@ -29,8 +29,8 @@ use medulla_finance::{
     attribution::LoggedGame,
 };
 use medulla_query_types::solve_scalar::digest_text;
-use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 
 use super::stat_slate::{evaluated_slates, Slate, SLATE_QUESTION};
 use super::stat_support::default_statistical_policy;

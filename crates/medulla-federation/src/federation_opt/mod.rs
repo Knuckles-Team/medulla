@@ -61,11 +61,6 @@ pub use medulla_federation_engine::federation_opt::capability::{
     SourceCapabilities, SourceCostModel, SourceRate, CONNECTION_PROTOCOL_MATRIX,
     PUSHDOWN_NOT_IN_MATRIX,
 };
-#[cfg(feature = "federation-sql")]
-pub use obda_snapshot::ObdaSnapshotReader;
-pub use search::{
-    fetch_top_k, pushed_k, query_digest, SearchHit, SearchOutcome, SearchRemote, Shortfall,
-};
 pub use medulla_federation_engine::federation_opt::session::FederationSession;
 pub use medulla_federation_engine::federation_opt::snapshot::{
     Consistency, SnapshotBound, SnapshotConn, SnapshotHandle,
@@ -74,13 +69,18 @@ pub use medulla_federation_engine::federation_opt::stats::{stats_snapshot, Sourc
 pub use medulla_federation_engine::federation_opt::trace::{
     render_trace, EstimateProvenance, FetchStrategy, FragmentTrace, RawScanReceipt, SearchReceipt,
 };
+#[cfg(feature = "federation-sql")]
+pub use obda_snapshot::ObdaSnapshotReader;
+pub use search::{
+    fetch_top_k, pushed_k, query_digest, SearchHit, SearchOutcome, SearchRemote, Shortfall,
+};
 pub use web::{web_candidates, web_entry_ttl_ms, web_read, WebQuery};
 
 mod federated;
 pub use federated::FederatedExec;
 
-use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_exec::rowset::RowSet;
+use medulla_federation_engine::federation::ForeignSourceRegistry;
 use medulla_query_types::wire::ForeignSourceSpec;
 
 /// Is the federation optimizer active? True unless `MEDULLA_FEDERATION_OPT=0`.
@@ -103,9 +103,7 @@ pub fn explain_source(op: &medulla_query_types::wire::Op) -> Option<String> {
         }
         _ => return None,
     };
-    Some(medulla_federation_engine::federation_opt::trace::redacted_label(
-        &identity.label,
-    ))
+    Some(medulla_federation_engine::federation_opt::trace::redacted_label(&identity.label))
 }
 
 /// Resolve a foreign [`ForeignSourceSpec`] to ALL of its rows through the single leaf-source

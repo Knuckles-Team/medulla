@@ -196,7 +196,8 @@ fn a_bounded_collection_refuses_one_item_past_its_maximum() {
         "33 tasks must be refused by the bound"
     );
     request.requirements.tasks =
-        medulla_types_contract::contract::BoundedVec::new(too_many[..32].to_vec()).expect("32 tasks fit");
+        medulla_types_contract::contract::BoundedVec::new(too_many[..32].to_vec())
+            .expect("32 tasks fit");
     let mut encoded = serde_json::to_value(&request).expect("the request encodes");
     encoded["requirements"]["tasks"]
         .as_array_mut()
@@ -345,7 +346,8 @@ fn the_pack_digest_layout_depends_on_every_rule_it_states() {
         "a pack digest must bind the exact served catalog generation"
     );
     index.catalog.catalog_generation -= 1;
-    index.catalog.snapshot_digest = medulla_types_contract::contract::Digest256::from_bytes([0x5a; 32]);
+    index.catalog.snapshot_digest =
+        medulla_types_contract::contract::Digest256::from_bytes([0x5a; 32]);
     assert_ne!(
         original,
         pack_digests::pack_digest(&index).expect("digests"),

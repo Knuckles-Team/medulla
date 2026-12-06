@@ -2115,7 +2115,9 @@ async fn explain_belief_returns_full_justification_tree() {
 #[tokio::test]
 async fn explain_belief_disclosure_level_returns_redacted_skeleton_over_rpc() {
     use medulla_identity_core_types::acl::AgentRole;
-    use medulla_protocol_types_result_contract::support_02::{DisclosureLevelWire, ExplainBeliefRedactedResult};
+    use medulla_protocol_types_result_contract::support_02::{
+        DisclosureLevelWire, ExplainBeliefRedactedResult,
+    };
 
     let state = state().await;
 
@@ -2372,9 +2374,11 @@ async fn epistemic_status_returns_every_facet_over_rpc() {
 #[cfg(feature = "evidence-graph")]
 #[tokio::test]
 async fn explain_evidence_resolves_a_located_citation_over_rpc() {
-    use medulla_protocol_types_result_contract::support_01::{EvidenceAddressWire, EvidenceResourceWire};
-use medulla_protocol_types_result_contract::support_02::EvidenceLocusWire;
-use medulla_protocol_types_result_contract::support_03::ExplainEvidenceResult;
+    use medulla_protocol_types_result_contract::support_01::{
+        EvidenceAddressWire, EvidenceResourceWire,
+    };
+    use medulla_protocol_types_result_contract::support_02::EvidenceLocusWire;
+    use medulla_protocol_types_result_contract::support_03::ExplainEvidenceResult;
 
     let state = state().await;
 
@@ -2660,7 +2664,9 @@ async fn explain_evidence_hides_other_agents_private_evidence_over_rpc() {
 #[cfg(feature = "epistemic-causal")]
 #[tokio::test]
 async fn causal_estimate_do_calculus_matches_hand_derivation_over_rpc() {
-    use medulla_protocol_types_result_contract::support_03::{CausalEstimateResult, CausalQueryModeWire, StructuralEquationWire};
+    use medulla_protocol_types_result_contract::support_03::{
+        CausalEstimateResult, CausalQueryModeWire, StructuralEquationWire,
+    };
     use std::collections::BTreeMap;
 
     let state = state().await;
@@ -2745,8 +2751,10 @@ async fn causal_estimate_do_calculus_matches_hand_derivation_over_rpc() {
 #[cfg(feature = "epistemic-causal")]
 #[tokio::test]
 async fn rank_by_provenance_favors_corroborated_evidence_over_raw_similarity_over_rpc() {
-    use medulla_protocol_types_result_contract::support_03::{CalibrationWire, RetrievalCandidateWire};
-use medulla_protocol_types_result_contract::support_04::RankByProvenanceResult;
+    use medulla_protocol_types_result_contract::support_03::{
+        CalibrationWire, RetrievalCandidateWire,
+    };
+    use medulla_protocol_types_result_contract::support_04::RankByProvenanceResult;
 
     let state = state().await;
 

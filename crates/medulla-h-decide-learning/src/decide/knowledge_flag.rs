@@ -42,8 +42,10 @@ pub mod served {
     use std::collections::BTreeMap;
 
     use medulla_graph_core::graph::GraphView;
+    use medulla_protocol_types_result_contract::result_contract::coordination::{
+        KnowledgeFlagGet, KnowledgeFlagListFlags, KnowledgeFlagRaise, KnowledgeFlagResolve,
+    };
     use medulla_protocol_types_result_contract::support_04::ResultPayload;
-    use medulla_protocol_types_result_contract::result_contract::coordination::{KnowledgeFlagGet, KnowledgeFlagListFlags, KnowledgeFlagRaise, KnowledgeFlagResolve};
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_types_contract::contract::Digest256;
     use medulla_types_contract::transition_refused::MachineState;
@@ -298,7 +300,8 @@ pub mod served {
             .filter(|flag| flag.run_id == candidate.run_id && flag.state == FlagState::Open)
             .count() as u64;
         let knobs = FlagKnobs {
-            max_open_per_run: medulla_server_api_knob_config::knob_config::knobs().flag_max_open_per_run,
+            max_open_per_run: medulla_server_api_knob_config::knob_config::knobs()
+                .flag_max_open_per_run,
         };
         let decision = raise(&candidate, existing.as_ref(), run_open, &knobs).map_err(refused)?;
         let flag = decision.flag;

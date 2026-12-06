@@ -26,11 +26,11 @@ use medulla_index_types::embedding::{
 };
 use medulla_protocol_types::result_contract::query as results;
 use medulla_server_api_knob_config::read_scope::ReadCaller;
-use medulla_types_contract::contract::ServerErrorCode;
 use medulla_types::retrieval::{
     sha256_hex, EncodedDocument, EncodedHit, EncodedSearchRequest, EncodedSearchResult,
     EncodingReceipt,
 };
+use medulla_types_contract::contract::ServerErrorCode;
 use serde_json::{json, Value};
 
 use super::*;
@@ -322,9 +322,10 @@ fn encode(
     policy
         .validate()
         .map_err(|error| refuse(ServerErrorCode::EncodePolicyStale, error))?;
-    let budget =
-        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().retrieval_encode_budget_chunks)
-            .unwrap_or(usize::MAX);
+    let budget = usize::try_from(
+        medulla_server_api_knob_config::knob_config::knobs().retrieval_encode_budget_chunks,
+    )
+    .unwrap_or(usize::MAX);
     if windows.len() > budget {
         return Err(refuse(
             ServerErrorCode::EncodeBudgetExhausted,

@@ -12,8 +12,8 @@ mod served {
     use medulla_identity_types::assistant_profile::{
         DocumentSet, DocumentSetKind, ProfileOp, ProfileShare, ASSISTANT_PROFILE_SCHEMA_VERSION,
     };
-    use medulla_protocol_types::protocol::{Method};
-use medulla_protocol_types_result_contract::support_04::Response;
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::Response;
     use medulla_types_contract::contract::{ResourceId, TenantId};
     use medulla_work_types::memory::{
         MemoryKind, MemoryRecallRequest, MemoryRecallResult, MemoryRecord, MemoryRememberRequest,
@@ -52,7 +52,10 @@ use medulla_protocol_types_result_contract::support_04::Response;
         MemoryRecord {
             memory_id: ResourceId::new(id).unwrap(),
             // The engine keys a record on the tenant's carrier scope, not the raw tenant name.
-            tenant: TenantId::new(medulla_server_api_knob_config::carrier::tenant_scope_of(TENANT)).unwrap(),
+            tenant: TenantId::new(medulla_server_api_knob_config::carrier::tenant_scope_of(
+                TENANT,
+            ))
+            .unwrap(),
             kind: MemoryKind::Episode,
             tier: MemoryTier::Episodic,
             text: format!("note about {document}"),

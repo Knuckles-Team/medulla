@@ -13,13 +13,13 @@
 
 use medulla_decision_program_types::decision::statistical::body::content_digest_of;
 use medulla_decision_statistical_types::decision::StatisticalPolicy;
-use medulla_decision_types_decision_fixtures::decision::jobs::OptimiserSpec;
 use medulla_decision_types::{
     decision::statistical::head::DecisionHeadBody,
     decision::statistical::head::FeatureStandardisation, decision::statistical::head::FittedRegime,
     decision::statistical::head::HeadCalibration, decision::statistical::head::HeadKind,
     decision::statistical::head::DECISION_HEAD_SCHEMA_VERSION,
 };
+use medulla_decision_types_decision_fixtures::decision::jobs::OptimiserSpec;
 use medulla_query_types::solve_scalar::digest_text;
 use {
     medulla_decision_policy_types::decision::statistical::dataset::LabelledDataset,

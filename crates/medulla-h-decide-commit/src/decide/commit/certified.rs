@@ -120,8 +120,9 @@ impl Coordinator {
             expected_catalog_digest,
             &record.record_digest,
         ]);
-        let deadline_ms = request_now_ms()
-            .saturating_add(medulla_server_api_knob_config::knob_config::knobs().xshard_decision_deadline_ms);
+        let deadline_ms = request_now_ms().saturating_add(
+            medulla_server_api_knob_config::knob_config::knobs().xshard_decision_deadline_ms,
+        );
         let request = DecisionCertificateRequest {
             txn_id,
             coordinator_scope: format!("decision-commit:{tenant}"),

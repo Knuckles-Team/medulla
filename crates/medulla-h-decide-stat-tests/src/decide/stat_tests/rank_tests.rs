@@ -3,7 +3,6 @@
 //! codes by the caller's item score; an option without a calibrated probability
 //! leaves the ranked list; the sealed record names the ranking premises.
 
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::scorer_tests::evaluated;
 use super::*;
 #[cfg(test)]
 use medulla_decision_statistical_types::decision::record::premise::PremiseClass;
@@ -15,6 +14,7 @@ use medulla_decision_statistical_types::decision::statistical::declared::Declare
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredText;
 #[cfg(test)]
 use medulla_decision_types::decision::record::AbstainReason;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::scorer_tests::evaluated;
 
 const IDS: [&str; 3] = ["opt-a", "opt-b", "opt-c"];
 

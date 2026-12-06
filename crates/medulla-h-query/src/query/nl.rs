@@ -248,8 +248,9 @@ pub(crate) fn handle_nl_query_plan(
         &corrections,
     )
     .map_err(|e| Response::err(req_id, nl_refusal(&e)))?;
-    let context_digest = medulla_types_contract::contract::Digest256::parse(&context.compute_digest())
-        .map_err(|e| Response::err(req_id, format!("INTERNAL: NlQuery: {e}")))?;
+    let context_digest =
+        medulla_types_contract::contract::Digest256::parse(&context.compute_digest())
+            .map_err(|e| Response::err(req_id, format!("INTERNAL: NlQuery: {e}")))?;
     let evidence = NlPlanEvidence {
         steps: candidate
             .steps
@@ -436,11 +437,13 @@ async fn nl_source_catalogs(
 pub(crate) fn nl_refusal(error: &medulla_nlq::nl::NlQueryError) -> String {
     use medulla_nlq::nl::NlQueryError as E;
     match error {
-        E::Planner(message) => medulla_protocol_types_result_contract::error_registry::classify_refusal(
-            "INVALID_ARGUMENT",
-            "",
-            message,
-        ),
+        E::Planner(message) => {
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                "INVALID_ARGUMENT",
+                "",
+                message,
+            )
+        }
         E::BudgetExceeded { .. } => format!(
             "{}: {error}",
             medulla_types_contract::contract::EngineErrorCode::UqlBudgetExceeded.as_str()
@@ -767,7 +770,11 @@ async fn run_nl_query(
         }),
         Err(msg) => Err(Response::err(
             req_id,
-            medulla_protocol_types_result_contract::error_registry::classify_refusal("INVALID_ARGUMENT", "", &msg),
+            medulla_protocol_types_result_contract::error_registry::classify_refusal(
+                "INVALID_ARGUMENT",
+                "",
+                &msg,
+            ),
         )),
     }
 }

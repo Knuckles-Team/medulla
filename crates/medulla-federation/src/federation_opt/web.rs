@@ -24,14 +24,14 @@ use {
     medulla_catalog_source_types::web_source::WebSearchCapability,
 };
 
-use medulla_federation_engine::federation_opt::budget::UNSUPPORTED_SEARCH_ARGUMENT;
 use super::mcp::McpRemote;
 use super::remote::Identity;
 use super::search::REMOTE_CHANNEL;
+use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
+use medulla_federation_engine::federation::ForeignSourceRegistry;
+use medulla_federation_engine::federation_opt::budget::UNSUPPORTED_SEARCH_ARGUMENT;
 use medulla_federation_engine::federation_opt::session::FederationSession;
 use medulla_federation_engine::federation_opt::trace::{FetchStrategy, FragmentTrace};
-use medulla_federation_engine::federation::ForeignSourceRegistry;
-use medulla_catalog_source_types::metadata_acceleration::FragmentExecutionMode;
 
 /// The arguments of one web query: the text and the optional narrowing the tool declares.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

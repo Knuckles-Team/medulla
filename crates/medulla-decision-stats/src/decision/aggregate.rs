@@ -18,8 +18,8 @@ use medulla_decision_types_decision_fixtures::{
     decision::statistical::log::FidelityCounts, decision::statistical::log::OptionAggregate,
     decision::statistical::log::StoredEvaluation,
 };
-use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 
 use super::quant::q32;
 use medulla_numeric::{

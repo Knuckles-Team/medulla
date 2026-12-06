@@ -3,8 +3,8 @@
 //! the creation and ticket proposals through the real dispatch, under the
 //! verified request tenant.
 
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op;
 use std::collections::BTreeMap;
 use {
     medulla_decision_program_types::decision::statistical::writeback::InventoryItemInput,

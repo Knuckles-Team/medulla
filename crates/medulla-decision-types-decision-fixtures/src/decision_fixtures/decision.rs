@@ -1,7 +1,6 @@
 //! Decide-layer fixtures shared by medulla-types' own derivation tests and
 //! medulla-compute's assembly tests.
 
-use medulla_decision_types::decision::record::CandidateFacts;
 use medulla_agent_types::agent_library::AgentLibraryLifecycle;
 use medulla_agent_types::{
     agent_component::AgentComponentEntry, agent_component::AgentComponentFacts,
@@ -10,6 +9,7 @@ use medulla_agent_types::{
     agent_component::FactQuality, agent_component::PriceSource, agent_component::ToolEffect,
     agent_component::AGENT_COMPONENT_SCHEMA_VERSION,
 };
+use medulla_decision_types::decision::record::CandidateFacts;
 use medulla_types_contract::contract::BoundedVec;
 
 /// A published candidate with opaque facts, classified under

@@ -16,9 +16,9 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::{GraphCore, GraphView};
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
-use medulla_server_api::state::ServerState;
 use medulla_server_blob::blob::engine_bodies::read_owned_blob;
 use medulla_server_blob::blob::store::ChunkStore;
 use medulla_server_blob::blob::stream::stream_blob_put_owned;
@@ -237,9 +237,10 @@ pub async fn handle_bundle_export(
     .await
     {
         Ok(receipt) => {
-            match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::BundleExport>(
-                receipt,
-            ) {
+            match ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::cluster::BundleExport,
+            >(receipt)
+            {
                 Ok(payload) => Response::ok(req_id, payload),
                 Err(error) => Response::err(req_id, error),
             }

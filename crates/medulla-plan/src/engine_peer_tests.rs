@@ -117,7 +117,8 @@ impl Policy {
         match &request.method {
             Method::Uql { text, params, .. } if self.pushdown || text == BASE => {
                 let statement = medulla_uql::parse_statement(text, params).expect("peer UQL");
-                let result = medulla_plan_uql::uql::serve::run_statement(&statement, ctx).expect("peer run");
+                let result =
+                    medulla_plan_uql::uql::serve::run_statement(&statement, ctx).expect("peer run");
                 self.serve(text, result)
             }
             _ => (Judged::Unsupported, None),
@@ -453,10 +454,10 @@ mod engine_remote_tests {
 
     use super::verified_claims;
     use medulla_exec::exec::{execute, PlanCtx};
-    use medulla_federation_engine::federation_opt::capability::RemoteRequest;
     use medulla_federation::federation_opt::engine::EngineRemote;
     use medulla_federation::federation_opt::remote::Identity;
     use medulla_federation::federation_opt::remote::RemoteFetch;
+    use medulla_federation_engine::federation_opt::capability::RemoteRequest;
 
     fn remote(query: &str) -> ForeignSourceSpec {
         ForeignSourceSpec::RemoteEngine {
@@ -532,8 +533,8 @@ mod engine_remote_tests {
     #[test]
     fn framed_peer_serves_equivalent_rows_with_less_transfer() {
         use medulla_protocol_types::{protocol::Method, protocol::Request};
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
+        use medulla_protocol_types_result_contract::support_04::Response;
+        use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let endpoint = listener.local_addr().unwrap().to_string();

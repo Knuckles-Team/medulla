@@ -18,8 +18,8 @@ use medulla_decision_types::decision::held_item::{
     ROW_ITEM_KIND,
 };
 use medulla_graph_core::graph::GraphView;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalHeldItemCritique;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use serde_json::{json, Value};
 

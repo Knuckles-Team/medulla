@@ -167,7 +167,8 @@ mod consensus_admin_route_tests {
             },
             Method::CreateChannel {
                 channel_id: "opaque-channel".to_string(),
-                channel_type: medulla_protocol_types_result_contract::support_04::ChannelType::PeerToPeer,
+                channel_type:
+                    medulla_protocol_types_result_contract::support_04::ChannelType::PeerToPeer,
                 creator: "opaque-creator".to_string(),
                 initial_members: Vec::new(),
             },
@@ -395,23 +396,22 @@ fn build_native_raft_request(
         Some(proposal.authority.actor_scope()),
         proposal.authority.idempotency_key(),
     );
-    let mutation =
-        match medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
-            batch_id,
-            proposal.request_id,
-            proposal.attempt_nonce,
-            proposal.authority.tenant_scope(),
-            proposal.authority.actor_scope().to_string(),
-            identity_bootstrap,
-            medulla_server_api_knob_config::RaftMutationTiming {
-                placement_epoch: routed.epoch,
-                fencing_token: routed.placed.then_some(routed.group_id),
-                created_at_ms: committed_at_ms,
-            },
-        ) {
-            Ok(mutation) => mutation,
-            Err(error) => return Err(Box::new(Response::err(proposal.request_id, error))),
-        };
+    let mutation = match medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
+        batch_id,
+        proposal.request_id,
+        proposal.attempt_nonce,
+        proposal.authority.tenant_scope(),
+        proposal.authority.actor_scope().to_string(),
+        identity_bootstrap,
+        medulla_server_api_knob_config::RaftMutationTiming {
+            placement_epoch: routed.epoch,
+            fencing_token: routed.placed.then_some(routed.group_id),
+            created_at_ms: committed_at_ms,
+        },
+    ) {
+        Ok(mutation) => mutation,
+        Err(error) => return Err(Box::new(Response::err(proposal.request_id, error))),
+    };
     Ok(medulla_raft::raft::RaftRequest {
         graph_fname,
         graph_name: proposal.graph_name.to_string(),

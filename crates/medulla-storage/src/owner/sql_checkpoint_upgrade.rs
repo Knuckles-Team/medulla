@@ -18,15 +18,17 @@ use super::registry::{
     SQL_SEQUENCES, SQL_SOURCE_CHECKPOINTS, SQL_TRIGGER_REACTIONS,
 };
 use super::validate_declared_tables_write;
-use medulla_storage_recovery::codec::encode_bounded;
-use medulla_storage_recovery::physical::incarnation::StoreIncarnation;
-use medulla_storage_recovery::physical::integrity::{authenticate_with, PrivatePayloadIntegrity, StoredRowCipher};
 use crate::physical::manifest::OwnerManifest;
 use crate::physical::root::{store_handle, validate_handle_write, validate_incarnation_read};
 use crate::recovery::evidence::{HashSnapshot, StrictRecoveryEvidence};
 use crate::recovery::validate::validate_recovery_content;
-use medulla_storage_recovery::tables::OWNER_MANIFEST;
 use crate::{StorageKernel, StoreOpenOptions};
+use medulla_storage_recovery::codec::encode_bounded;
+use medulla_storage_recovery::physical::incarnation::StoreIncarnation;
+use medulla_storage_recovery::physical::integrity::{
+    authenticate_with, PrivatePayloadIntegrity, StoredRowCipher,
+};
+use medulla_storage_recovery::tables::OWNER_MANIFEST;
 use redb::{
     Database, MultimapTableHandle, ReadTransaction, ReadableDatabase, TableHandle, WriteTransaction,
 };

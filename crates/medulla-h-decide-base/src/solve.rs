@@ -53,9 +53,9 @@ pub async fn handle_solve(req_id: u64, request: SolveRequest) -> Response {
             };
             Response::ok(
                 req_id,
-                ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::compute::Solve>(
-                    &result,
-                ),
+                ResultPayload::of_ref::<
+                    medulla_protocol_types_result_contract::result_contract::compute::Solve,
+                >(&result),
             )
         }
         Ok(Err(error)) => refuse(req_id, SolveErrorCode::CertificateRejected, error),
@@ -116,7 +116,8 @@ mod tests {
         )
         .await;
         assert!(response.error.is_none(), "{:?}", response.error);
-        let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) = response.result
+        let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) =
+            response.result
         else {
             panic!("Solve answers a raw typed result");
         };

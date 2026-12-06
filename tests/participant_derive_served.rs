@@ -12,7 +12,7 @@ use crate::common;
 use crate::test_support;
 
 use medulla_decision_statistical_types::claims::ObserverRef;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api_knob_config::knob_config;
 use medulla_server_ops::api::ingest::jobs_seam;

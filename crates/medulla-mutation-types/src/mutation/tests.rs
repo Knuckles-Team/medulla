@@ -2,7 +2,9 @@ use super::budget::{BudgetedVecSeed, StructuralBudget};
 use super::payload::recompute_egress_authorization_digest;
 use super::receipt::result_matches_request;
 use super::*;
-use medulla_types_contract::contract::{MutationDisposition, MutationDomain, RequestedMutationResult};
+use medulla_types_contract::contract::{
+    MutationDisposition, MutationDomain, RequestedMutationResult,
+};
 use serde::de::DeserializeSeed;
 use serde::ser::SerializeMap;
 use serde::Serialize;
@@ -12,7 +14,14 @@ use medulla_types_contract::contract::{
     AdmissionOutcome, DecisionOutcome, EffectState, IngressSurface, Operation, ReplayOutcome,
     ScopeKind, VerificationStatus,
 };
-use medulla_types_contract::{contract::ActorId, contract::AudienceId, contract::BoundedVec, contract::Digest256, contract::Ed25519Signature, contract::IdempotencyKey, contract::MethodId, contract::Nonce, contract::OpaqueId, contract::PolicyRevision, contract::ProtocolId, contract::RecordBytes, contract::ResourceId, contract::SchemaId, contract::TenantId, contract::UtcUnixNanos, contract::MAX_MUTATION_EFFECTS, contract::MAX_MUTATION_ENVELOPE_BYTES, contract::MAX_OUTBOX_INTENTS, contract::MAX_SCOPE_COMPONENTS};
+use medulla_types_contract::{
+    contract::ActorId, contract::AudienceId, contract::BoundedVec, contract::Digest256,
+    contract::Ed25519Signature, contract::IdempotencyKey, contract::MethodId, contract::Nonce,
+    contract::OpaqueId, contract::PolicyRevision, contract::ProtocolId, contract::RecordBytes,
+    contract::ResourceId, contract::SchemaId, contract::TenantId, contract::UtcUnixNanos,
+    contract::MAX_MUTATION_EFFECTS, contract::MAX_MUTATION_ENVELOPE_BYTES,
+    contract::MAX_OUTBOX_INTENTS, contract::MAX_SCOPE_COMPONENTS,
+};
 use {
     medulla_identity_core_types_relations::authority::AuthorityContext,
     medulla_identity_core_types_relations::authority::AuthorityScope,
@@ -378,7 +387,11 @@ fn egress_destination_must_match_the_authority_decision() {
 #[test]
 fn record_payload_is_bounded_before_envelope_admission() {
     assert!(RecordBytes::new(vec![0; medulla_types_contract::contract::MAX_RECORD_BYTES]).is_ok());
-    assert!(RecordBytes::new(vec![0; medulla_types_contract::contract::MAX_RECORD_BYTES + 1]).is_err());
+    assert!(RecordBytes::new(vec![
+        0;
+        medulla_types_contract::contract::MAX_RECORD_BYTES + 1
+    ])
+    .is_err());
 }
 
 #[test]

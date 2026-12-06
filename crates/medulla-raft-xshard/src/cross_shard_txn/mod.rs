@@ -204,8 +204,8 @@ use prepare_record::{decode_prepared_slices, encode_prepared_slices};
 
 use medulla_direct_state::direct_state::GroupId;
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_raft::raft::multi::MultiRaft;
 #[cfg(any(feature = "calvin", test, feature = "harness"))]
 use medulla_raft::raft::NodeId;
@@ -821,7 +821,9 @@ impl CrossShardCoordinator {
                         medulla_types::msgpack::MsgpackLimits::new(64 * 1024 * 1024, 1_000_000, 64),
                     )
                     .map_err(|_| "transaction parent has an invalid result".to_string())?;
-                let medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(parent_outcome) = result
+                let medulla_protocol_types_result_contract::support_04::ResultPayload::Bool(
+                    parent_outcome,
+                ) = result
                 else {
                     return Err("transaction parent has the wrong result type".to_string());
                 };

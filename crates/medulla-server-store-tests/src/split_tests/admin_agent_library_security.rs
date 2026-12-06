@@ -561,7 +561,8 @@ async fn signed_public_dispatch_persists_publish_retire_action_and_receipts() {
         .expect("published batch in copied owner")
         .value()
         .to_vec();
-    let publish_batch = medulla_storage_recovery::codec::decode_batch_record(&publish_batch).unwrap();
+    let publish_batch =
+        medulla_storage_recovery::codec::decode_batch_record(&publish_batch).unwrap();
     assert!(publish_batch.result_msgpack.is_some());
     let result =
         medulla_types::msgpack::decode_bounded::<medulla_mutation_types::mutation::MutationResult>(
@@ -584,11 +585,10 @@ async fn signed_public_dispatch_persists_publish_retire_action_and_receipts() {
         .expect("published typed replay receipt")
         .value()
         .to_vec();
-    let publish_replay =
-        medulla_storage_recovery::codec::decode_ledger_record::<medulla_storage_recovery::tables::OperationReplayRow>(
-            &publish_replay,
-        )
-        .unwrap();
+    let publish_replay = medulla_storage_recovery::codec::decode_ledger_record::<
+        medulla_storage_recovery::tables::OperationReplayRow,
+    >(&publish_replay)
+    .unwrap();
     assert!(matches!(
         publish_replay.recorded,
         medulla_storage_recovery::tables::RecordedOperation::Receipt(_)
@@ -604,7 +604,8 @@ async fn signed_public_dispatch_persists_publish_retire_action_and_receipts() {
         .expect("published outbox row in copied owner")
         .value()
         .to_vec();
-    let publish_outbox = medulla_storage_recovery::codec::decode_outbox_record(&publish_outbox).unwrap();
+    let publish_outbox =
+        medulla_storage_recovery::codec::decode_outbox_record(&publish_outbox).unwrap();
     assert_eq!(
         publish_outbox.intent.headers.get("actor"),
         Some(&expected_publish_actor)
@@ -639,11 +640,10 @@ async fn signed_public_dispatch_persists_publish_retire_action_and_receipts() {
         .expect("retire typed replay receipt")
         .value()
         .to_vec();
-    let retire_replay =
-        medulla_storage_recovery::codec::decode_ledger_record::<medulla_storage_recovery::tables::OperationReplayRow>(
-            &retire_replay,
-        )
-        .unwrap();
+    let retire_replay = medulla_storage_recovery::codec::decode_ledger_record::<
+        medulla_storage_recovery::tables::OperationReplayRow,
+    >(&retire_replay)
+    .unwrap();
     assert!(matches!(
         retire_replay.recorded,
         medulla_storage_recovery::tables::RecordedOperation::Receipt(_)
@@ -658,7 +658,8 @@ async fn signed_public_dispatch_persists_publish_retire_action_and_receipts() {
         .expect("retire outbox row in copied owner")
         .value()
         .to_vec();
-    let retire_outbox = medulla_storage_recovery::codec::decode_outbox_record(&retire_outbox).unwrap();
+    let retire_outbox =
+        medulla_storage_recovery::codec::decode_outbox_record(&retire_outbox).unwrap();
     assert_eq!(
         retire_outbox.intent.headers.get("actor"),
         Some(&expected_retire_actor)

@@ -11,10 +11,10 @@ use super::*;
 use crate::admitted::AdmittedMutation;
 use crate::tables::REPLAY_NONCES;
 use crate::ReplayResolution;
-use medulla_storage_recovery::tables::RecordedOperation;
 use medulla_storage::{
     backup_recovery_store, backup_strict_recovery_store, recovery_store_fingerprint, BlobOwner,
 };
+use medulla_storage_recovery::tables::RecordedOperation;
 use redb::TableDefinition;
 
 struct Attempt {
@@ -63,9 +63,11 @@ fn commit_with_replay(
     // batch's durable result, which is what `finish_with_replay` checks at
     // commit time and recovery validation re-checks on reopen. Passing `None`
     // here would record a receipt that disagrees with its own batch.
-    let result_msgpack =
-        medulla_storage_recovery::codec::encode_bounded(&attempt.receipt.result, "mutation receipt result")
-            .unwrap();
+    let result_msgpack = medulla_storage_recovery::codec::encode_bounded(
+        &attempt.receipt.result,
+        "mutation receipt result",
+    )
+    .unwrap();
     fixture
         .mutations
         .finish(&write, batch, Some(result_msgpack), 2, source_version)

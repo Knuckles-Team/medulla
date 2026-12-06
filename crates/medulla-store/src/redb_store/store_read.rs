@@ -1,11 +1,11 @@
 use super::store_prelude::*;
 use super::*;
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
-use medulla_protocol_types::change_envelope::{ChangeEnvelopeRecord};
-use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, ContentVersion};
+use medulla_protocol_types::change_envelope::ChangeEnvelopeRecord;
 use medulla_protocol_types::mutation_batch::MutationBatchRecord;
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::MethodWriteFamily;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types_result_contract::change_envelope::{ChangeCursor, ContentVersion};
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_storage::ScopedOwnerTableMut;
 
@@ -688,7 +688,8 @@ fn undecodable_meta_error(graph: &str, blob: &[u8], current_error: &str) -> Stri
         {
             format!(
                 "{}: graph metadata for {graph} has unsupported schema version {schema_version}",
-                medulla_types_contract::contract::ServerErrorCode::GraphMetaVersionUnsupported.as_str(),
+                medulla_types_contract::contract::ServerErrorCode::GraphMetaVersionUnsupported
+                    .as_str(),
             )
         }
         _ => format!("decode graph metadata for {graph}: {current_error}"),
@@ -783,12 +784,14 @@ impl<'de> serde::Deserialize<'de> for GraphMetaRecord {
             }),
             GraphMetaRecordWire::Current(value) => Err(D::Error::custom(format!(
                 "{}: unsupported graph metadata schema version {}",
-                medulla_types_contract::contract::ServerErrorCode::GraphMetaVersionUnsupported.as_str(),
+                medulla_types_contract::contract::ServerErrorCode::GraphMetaVersionUnsupported
+                    .as_str(),
                 value.schema_version
             ))),
             GraphMetaRecordWire::V2(value) => Err(D::Error::custom(format!(
                 "{}: unsupported legacy graph metadata schema version {}",
-                medulla_types_contract::contract::ServerErrorCode::GraphMetaVersionUnsupported.as_str(),
+                medulla_types_contract::contract::ServerErrorCode::GraphMetaVersionUnsupported
+                    .as_str(),
                 value.schema_version
             ))),
         }

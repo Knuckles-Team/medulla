@@ -4,7 +4,7 @@
 //! `Method::StoredQueryPut` and called with `Method::StoredQueryCall` through the real
 //! signed dispatch. The row id of each answer is the supporting node.
 
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_source_types::business_digest::{
     digest_queries, DIGEST_CHANGED_SINCE, DIGEST_OVERDUE, DIGEST_PENDING_APPROVALS,

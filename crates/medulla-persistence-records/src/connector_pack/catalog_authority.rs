@@ -389,8 +389,12 @@ fn write_catalog_rows(
     let mut scoped =
         reconcile_catalog_authority(previous_scope.as_ref(), &configuration, candidate)?;
     scoped.issued_at_ms = issued_at_ms;
-    let config_bytes = medulla_storage_recovery::codec::encode_bounded(&configuration, "MCP joined configuration")?;
-    let scope_bytes = medulla_storage_recovery::codec::encode_bounded(&scoped, "MCP scoped catalog")?;
+    let config_bytes = medulla_storage_recovery::codec::encode_bounded(
+        &configuration,
+        "MCP joined configuration",
+    )?;
+    let scope_bytes =
+        medulla_storage_recovery::codec::encode_bounded(&scoped, "MCP scoped catalog")?;
     write
         .open_table(medulla_storage::MCP_CATALOG_CONFIGS)?
         .insert(config_key, config_bytes.as_slice())

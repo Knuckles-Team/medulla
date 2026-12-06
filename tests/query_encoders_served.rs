@@ -13,7 +13,7 @@ use tokio::sync::RwLock;
 
 use medulla_index_types::embedding::{EmbeddingSpaceRef, Modality, ModalityBinding};
 use medulla_index_types::retrieval_request::{ModalityPair, RetrievalRequest};
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{GraphType, Response};
 use medulla_query_types::wire::{Op, Plan};
 use medulla_server::query_encoders::register_query_encoders;

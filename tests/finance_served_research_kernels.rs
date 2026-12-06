@@ -7,7 +7,7 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_result_types::compute_result::finance::GroupInput;
 use serde_json::Value;

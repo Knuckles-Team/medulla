@@ -1,13 +1,13 @@
-use medulla_storage_recovery::codec::{decode_ledger_record, encode_bounded};
 use crate::owner::{validate_cached_manifest_read, validate_declared_owner_tables};
-use medulla_storage_recovery::physical::incarnation::{
-    require_persisted_root, StoreIdentityDigest, STORAGE_KERNEL_SCHEMA_VERSION,
-};
 use crate::physical::root::{
     reject_prototype_names, validate_handle_write, PhysicalStore, StoreHandle, ValidatedWrite,
 };
-use medulla_storage_recovery::tables::{SCOPE_BINDINGS, STORE_ROOT, VERSIONS};
 use medulla_mutation_types::mutation_scope::MutationScopeIdentity;
+use medulla_storage_recovery::codec::{decode_ledger_record, encode_bounded};
+use medulla_storage_recovery::physical::incarnation::{
+    require_persisted_root, StoreIdentityDigest, STORAGE_KERNEL_SCHEMA_VERSION,
+};
+use medulla_storage_recovery::tables::{SCOPE_BINDINGS, STORE_ROOT, VERSIONS};
 use redb::{ReadTransaction, ReadableTable, TableHandle, WriteTransaction};
 use serde::{Deserialize, Serialize};
 

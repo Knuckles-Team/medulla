@@ -11,8 +11,8 @@ use std::sync::Arc;
 use medulla_catalog_source_types::catalog_relevance::UsageIndex;
 use tokio::sync::RwLock;
 
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use crate::state::ServerState;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 /// The reads per asset name in the caller's tenant and graph. A deployment without a series
 /// store, or a caller without verified tenant authority, has none.

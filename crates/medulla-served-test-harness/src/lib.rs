@@ -70,7 +70,9 @@ pub mod refusal_tap {
     use std::collections::BTreeSet;
     use std::sync::Mutex;
 
-    use medulla_protocol_types_result_contract::support_04::{unclassified_refusals, CauseRef, UnclassifiedRefusal};
+    use medulla_protocol_types_result_contract::support_04::{
+        unclassified_refusals, CauseRef, UnclassifiedRefusal,
+    };
 
     /// The tap of one test.
     #[derive(Default)]

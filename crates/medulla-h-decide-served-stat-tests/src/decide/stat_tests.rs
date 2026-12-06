@@ -1,6 +1,5 @@
 //! Modules moved here from `medulla-h-decide-served-tests` (hard cutover, no re-exports).
 
-
 mod reasoning_paradigm_tests;
 mod retention_tests;
 mod route_tests;
@@ -31,22 +30,22 @@ mod retrieval_adoption_tests;
 mod run_adjustment_tests;
 // EH-525: the learned reputation relation and SOURCE RELIABILITY.
 mod pretool_risk_tests;
+mod probe_selection_tests;
+mod probe_verdict_tests;
 mod process_decision_tests;
 mod process_remediation_tests;
 #[cfg(feature = "query")]
 mod reputation_tests;
+mod revert_family_tests;
 mod serving_technique_tests;
 mod writeback_queue_tests;
-mod probe_selection_tests;
-mod probe_verdict_tests;
-mod revert_family_tests;
 // MEDULLA-DECISION-ENGINE-R072.100: one span per pipeline stage.
 mod run_observation_tests;
 // MEDULLA-DECISION-ENGINE-R146.3: temporal basis, served.
-mod temporal_basis_tests;
 mod retrieval_eval_tests;
 mod reward_decomposition_tests;
 mod step_verification_tests;
+mod temporal_basis_tests;
 // MEDULLA-DECISION-ENGINE-R703.3: skill gaps, neologisms and merges, served.
 mod skill_evolution_tests;
 // MEDULLA-DECISION-ENGINE-R704.3: playbook triage, served.

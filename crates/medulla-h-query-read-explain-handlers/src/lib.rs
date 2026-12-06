@@ -8,7 +8,7 @@
 #![deny(missing_docs)]
 
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod query;
 
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).

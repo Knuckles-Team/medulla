@@ -26,7 +26,9 @@ use crate::test_support;
 
 use medulla_identity_core_types::acl::AgentRole;
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::{ChannelType, GraphType, Response, ResultPayload};
+use medulla_protocol_types_result_contract::support_04::{
+    ChannelType, GraphType, Response, ResultPayload,
+};
 
 const SECRET: &str = "cx-medulla-06-dispatch-inner-secret";
 

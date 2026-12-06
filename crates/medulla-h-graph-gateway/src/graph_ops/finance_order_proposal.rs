@@ -14,12 +14,6 @@
 use super::*;
 
 #[cfg(feature = "finance")]
-use medulla_h_graph_gateway_graph_ops::graph_ops::finance_order_limit_check::{
-    payload_sha256, reasons_of, verify_proposal, Refusal, TENANT_SCOPE_KEY,
-};
-#[cfg(feature = "finance")]
-use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
-#[cfg(feature = "finance")]
 use medulla_finance_market::market::digest;
 #[cfg(feature = "finance")]
 use medulla_finance_types::finance_order::{
@@ -30,6 +24,12 @@ use medulla_finance_types::finance_order::{
     PROMOTE_WRITE_FAILED, PROPOSAL_EVIDENCE_MISSING, PROPOSAL_HEAD_STALE,
     PROPOSAL_REVISION_CONFLICT,
 };
+#[cfg(feature = "finance")]
+use medulla_h_graph_gateway_graph_ops::graph_ops::finance_order_limit_check::{
+    payload_sha256, reasons_of, verify_proposal, Refusal, TENANT_SCOPE_KEY,
+};
+#[cfg(feature = "finance")]
+use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
 
 #[cfg(feature = "finance")]
 const SNAPSHOT_DOMAIN: &str = "finance.order_proposal_snapshot.v1";

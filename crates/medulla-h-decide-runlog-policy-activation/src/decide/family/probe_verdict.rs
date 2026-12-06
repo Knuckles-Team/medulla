@@ -20,8 +20,8 @@ use medulla_decision_statistical_types::decision::record::outcome::refusal::Deci
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_decision_statistical_types::decision::trajectory_verdict::ProbeVerdict;
 use medulla_graph_core::graph::GraphView;
-use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_statistical_types::decision::record::premise::PremiseClass,
     medulla_decision_statistical_types::decision::record::premise::PremiseRef,

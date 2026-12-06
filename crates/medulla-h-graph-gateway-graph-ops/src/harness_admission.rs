@@ -1058,8 +1058,8 @@ fn validate_durable_unit(
     node_id: &str,
     props: &Props,
 ) -> Result<Option<Admission>, String> {
-    use medulla_types_contract::contract::ServerErrorCode;
     use medulla_types::durable_unit::DurableUnit;
+    use medulla_types_contract::contract::ServerErrorCode;
     if node_type(props) != Some("DurableUnit") {
         return Ok(None);
     }

@@ -52,7 +52,10 @@ pub(crate) struct HttpConnectorGateway {
 
 impl HttpConnectorGateway {
     fn post(&self, body: &Value) -> Result<Value, String> {
-        let target = medulla_federation_engine::federation_ssrf::validate_http_json_target(&self.url, &self.allow)?;
+        let target = medulla_federation_engine::federation_ssrf::validate_http_json_target(
+            &self.url,
+            &self.allow,
+        )?;
         let builder = ureq::Agent::config_builder().timeout_global(Some(IO_TIMEOUT));
         let agent = medulla_federation_engine::federation_ssrf::pinned_agent(&target, builder);
         let response = agent

@@ -390,19 +390,19 @@ fn discover_pass(
     );
     let response = Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::Discover>(
-            medulla_query_types::wire::DiscoverResult {
-                hits: results,
-                verdict,
-                plan: DiscoverPlan {
-                    expansions: deep.evidence,
-                    degraded: deep.degraded,
-                    analysis: deep.analysis,
-                    unchecked_excluded,
-                },
-                scope_digest: call.scope_digest.to_string(),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::ingestion::Discover,
+        >(medulla_query_types::wire::DiscoverResult {
+            hits: results,
+            verdict,
+            plan: DiscoverPlan {
+                expansions: deep.evidence,
+                degraded: deep.degraded,
+                analysis: deep.analysis,
+                unchecked_excluded,
             },
-        ),
+            scope_digest: call.scope_digest.to_string(),
+        }),
     );
     (response, Some(index_generation))
 }
@@ -503,7 +503,8 @@ async fn handle_discover(
         seed_ids: seed_ids.clone(),
         hop_filter: hop_filter.clone(),
     };
-    let expansions = medulla_server_api_knob_config::knob_config::knobs().discover_expansions as usize;
+    let expansions =
+        medulla_server_api_knob_config::knob_config::knobs().discover_expansions as usize;
     let planned_core = Arc::clone(core);
     let planned = match compute_off_lock(req_id, move || {
         // Only a `deep` request reads the vocabulary; `standard` plans nothing.

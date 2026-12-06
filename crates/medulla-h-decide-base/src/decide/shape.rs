@@ -153,7 +153,8 @@ mod tests {
         let mut record = solved();
         let mut eliminated = record.eliminated.as_slice().to_vec();
         eliminated[0].component_id = "component-a".to_string();
-        record.eliminated = medulla_types_contract::contract::BoundedVec::new(eliminated).expect("bounded");
+        record.eliminated =
+            medulla_types_contract::contract::BoundedVec::new(eliminated).expect("bounded");
         assert!(check_decision_shape(&record).is_err());
     }
 }

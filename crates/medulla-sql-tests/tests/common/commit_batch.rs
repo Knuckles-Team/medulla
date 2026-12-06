@@ -7,7 +7,9 @@ use medulla_mutation_types::mutation_scope::{
     DurabilityDomain, IncarnationId, LogicalName, MutationOutboxIntent, MutationScopeIdentity,
     MutationSurface, ScopeTenantId, COMPILED_BATCH_INCARNATION, MUTATION_BATCH_VERSION,
 };
-use medulla_protocol_types::mutation_batch::{MutationBatch, MutationEnvelope, MutationOperation, VersionExpectation};
+use medulla_protocol_types::mutation_batch::{
+    MutationBatch, MutationEnvelope, MutationOperation, VersionExpectation,
+};
 use medulla_table_store::tables::TableStore;
 
 pub const TENANT: &str = "tenant-commit-batch";
@@ -61,7 +63,9 @@ pub fn batch(store: &TableStore, batch_id: &str, idempotency_key: &str) -> Mutat
         created_at_ms: 100,
     };
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [0_u8; 32],
+        ))
         .expect("a fixture batch reseals its envelope over its final body");
     batch
 }
@@ -87,8 +91,12 @@ fn fixture_envelope(
             method_schema_id: medulla_protocol_types::mutation_batch::method_schema_id(&method)
                 .unwrap(),
             method,
-            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes([0_u8; 32]),
-            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]),
+            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                [0_u8; 32],
+            ),
+            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ),
         },
     )
     .unwrap()

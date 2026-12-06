@@ -135,7 +135,8 @@ pub(super) async fn commit_prepared(
     // Serialize with ordinary graph/query/RDF gateway mutations for the entire
     // validate → durable commit → RAM publish interval.  No lock is held during
     // client think-time; it begins only after Commit consumes the staged txn.
-    let mutation_guard = medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&graph_name).await;
+    let mutation_guard =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(&graph_name).await;
 
     // Validate under the topology write barrier, but do not publish yet.  The
     // authoritative path below commits the batch first.

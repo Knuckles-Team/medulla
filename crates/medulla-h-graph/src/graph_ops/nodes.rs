@@ -78,9 +78,9 @@ fn handle_has_nodes_batch(req_id: u64, core: &Arc<GraphCore>, node_ids: &[String
     let out: Vec<bool> = node_ids.iter().map(|id| g.has_node(id)).collect();
     Response::ok(
         req_id,
-        ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::graph::HasNodesBatch>(
-            &out,
-        ),
+        ResultPayload::of_ref::<
+            medulla_protocol_types_result_contract::result_contract::graph::HasNodesBatch,
+        >(&out),
     )
 }
 
@@ -173,8 +173,10 @@ fn handle_get_node_properties(
     // MEDULLA-IDENTITY-R023.4: a knowledge unit the caller may not see refuses with the
     // unit id only. The caller comes from the verified read authority.
     if let Some(blob) = props.as_ref() {
-        let caller =
-            medulla_server_api_knob_config::read_scope::ReadCaller::from_authority(Some(read_authority), "");
+        let caller = medulla_server_api_knob_config::read_scope::ReadCaller::from_authority(
+            Some(read_authority),
+            "",
+        );
         if let Err(refusal) = medulla_server_api_knob_config::read_scope::check_unit_read(
             node_id,
             blob,
@@ -381,9 +383,9 @@ pub(super) async fn try_handle_node_batch(
         // counts cover only nodes the caller may read.
         Method::NodeCountBySource => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::NodeCountBySource>(
-                node_count_by_source(core),
-            ),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::graph::NodeCountBySource,
+            >(node_count_by_source(core)),
         ),
         Method::NodeIds => {
             let g = core;

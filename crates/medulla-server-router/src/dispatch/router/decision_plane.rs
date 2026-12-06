@@ -189,8 +189,8 @@ async fn queue_outbound(
     response: Response,
 ) -> Response {
     use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
-    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_protocol_types_result_contract::result_contract::graph::SourceSync;
+    use medulla_protocol_types_result_contract::support_04::ResultPayload;
     use medulla_source_types::source_sync::SyncReport;
     use {
         medulla_decision_program_types::decision::statistical::writeback::ProposalInput,

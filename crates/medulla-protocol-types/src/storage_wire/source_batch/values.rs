@@ -1,6 +1,8 @@
 //! Scalar fidelity and bounded structured content for SQL source submissions.
 
-use medulla_types_contract::{contract::BoundedVec, contract::BoundedWriter, contract::MAX_RECORD_BYTES};
+use medulla_types_contract::{
+    contract::BoundedVec, contract::BoundedWriter, contract::MAX_RECORD_BYTES,
+};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
@@ -77,7 +79,9 @@ impl SqlSourceJson {
         Self::from_bytes(medulla_types_contract::contract::RecordBytes::new(encoded)?)
     }
 
-    pub fn from_bytes(bytes: medulla_types_contract::contract::RecordBytes) -> Result<Self, String> {
+    pub fn from_bytes(
+        bytes: medulla_types_contract::contract::RecordBytes,
+    ) -> Result<Self, String> {
         // Parsing is bounded by RecordBytes, and serde_json's default recursion
         // guard stays enabled. The lower shared wire depth is checked below.
         let value =
@@ -87,7 +91,9 @@ impl SqlSourceJson {
         validate_json_depth(&value, 0)?;
         let canonical = canonical_json(value);
         let bytes = bounded_json(&canonical)?;
-        Ok(Self(medulla_types_contract::contract::RecordBytes::new(bytes)?))
+        Ok(Self(medulla_types_contract::contract::RecordBytes::new(
+            bytes,
+        )?))
     }
 
     pub fn canonical_bytes(&self) -> &[u8] {

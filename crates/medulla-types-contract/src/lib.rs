@@ -35,9 +35,9 @@ pub mod policy_source;
 #[allow(missing_docs)]
 pub mod readiness_report;
 #[allow(missing_docs)]
-pub mod regime_forecast;
-#[allow(missing_docs)]
 pub mod refusal_code;
+#[allow(missing_docs)]
+pub mod regime_forecast;
 #[allow(missing_docs)]
 pub mod run_metrics;
 #[allow(missing_docs)]

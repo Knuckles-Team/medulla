@@ -261,9 +261,9 @@ pub async fn dispatch_op_audit_list(
         {
             Ok(page) => Response::ok(
                 req_id,
-                ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::security::AuditList>(
-                    page,
-                ),
+                ResultPayload::of::<
+                    medulla_protocol_types_result_contract::result_contract::security::AuditList,
+                >(page),
             ),
             Err(error) => Response::err(req_id, format!("AuditList error: {error}")),
         },
@@ -303,12 +303,16 @@ pub async fn dispatch_op_observer_list(
     tenant: &str,
     persistence: Option<Arc<dyn medulla_server_api::api::persistence::PersistenceBackend>>,
     filter: (
-        Option<Vec<medulla_protocol_types_result_contract::result_contract::observer::ObserverKind>>,
+        Option<
+            Vec<medulla_protocol_types_result_contract::result_contract::observer::ObserverKind>,
+        >,
         Option<u64>,
         Option<u32>,
     ),
 ) -> Response {
-    use medulla_protocol_types_result_contract::result_contract::observer::{OBSERVER_LIST_DEFAULT_LIMIT, OBSERVER_LIST_MAX_LIMIT};
+    use medulla_protocol_types_result_contract::result_contract::observer::{
+        OBSERVER_LIST_DEFAULT_LIMIT, OBSERVER_LIST_MAX_LIMIT,
+    };
     let (kinds, after_seq, limit) = filter;
     let limit = limit.unwrap_or(OBSERVER_LIST_DEFAULT_LIMIT);
     if !(1..=OBSERVER_LIST_MAX_LIMIT).contains(&limit) {
@@ -324,9 +328,9 @@ pub async fn dispatch_op_observer_list(
         {
             Ok(page) => Response::ok(
                 req_id,
-                ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::security::ObserverList>(
-                    page,
-                ),
+                ResultPayload::of::<
+                    medulla_protocol_types_result_contract::result_contract::security::ObserverList,
+                >(page),
             ),
             // `CURSOR_EXPIRED: ...` stays a declared code, so it is not prefixed.
             Err(error) if error.starts_with("CURSOR_EXPIRED") => Response::err(req_id, error),
@@ -689,23 +693,22 @@ pub async fn dispatch_op_raft_write_routing_barrier(
         &principal_fingerprint,
         verified_context.idempotency_key(),
     );
-    let mutation =
-        match medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
-            batch_id,
-            req_id,
-            verified_context.attempt_nonce(),
-            tenant_scope,
-            principal_fingerprint,
-            false,
-            medulla_server_api_knob_config::RaftMutationTiming {
-                placement_epoch: routed.epoch,
-                fencing_token: Some(routed.group_id),
-                created_at_ms,
-            },
-        ) {
-            Ok(context) => context,
-            Err(error) => return Response::err(req_id, error),
-        };
+    let mutation = match medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
+        batch_id,
+        req_id,
+        verified_context.attempt_nonce(),
+        tenant_scope,
+        principal_fingerprint,
+        false,
+        medulla_server_api_knob_config::RaftMutationTiming {
+            placement_epoch: routed.epoch,
+            fencing_token: Some(routed.group_id),
+            created_at_ms,
+        },
+    ) {
+        Ok(context) => context,
+        Err(error) => return Response::err(req_id, error),
+    };
     let server_secret = timed_read(state).await.auth_secret.clone();
     let req = match build_bound_graph_request(BoundGraphRequest {
         graph_name,
@@ -869,7 +872,9 @@ mod tests {
         // Re-mint the envelope's method identity and canonical payload digest
         // from the batch's current operations (the fixture's cover its own).
         mutation
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .expect("reseal");
         envelope
     }

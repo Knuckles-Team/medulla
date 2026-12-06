@@ -563,7 +563,9 @@ macro_rules! visit_owner_tables {
                 $visit!(CAPABILITY_REWARD);
                 $visit!(DECISION_RETRY_ALLOWANCES);
             }
-            OwnerLayout::BranchRegistry => $visit!(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY),
+            OwnerLayout::BranchRegistry => {
+                $visit!(medulla_storage_recovery::owner::branch_registry::BRANCH_REGISTRY)
+            }
             OwnerLayout::RetrievalState => $visit!(crate::owner::retrieval_state::DOC_STATE),
             OwnerLayout::SchedulerConfig => {
                 $visit!(crate::owner::scheduler_config::SCHEDULER_CONFIG)

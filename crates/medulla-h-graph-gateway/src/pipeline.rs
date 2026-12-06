@@ -21,12 +21,12 @@ use medulla_graph_algos::graphlearn::link_predict::{
 };
 use medulla_graph_core::graph::GraphCore;
 use medulla_mining::mining::classify;
-use medulla_protocol_types_result_contract::support_01::GraphSource;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_protocol_types_result_contract::result_contract::compute as results;
 use medulla_protocol_types_result_contract::result_contract::compute::MiningPipelinePredict;
+use medulla_protocol_types_result_contract::support_01::GraphSource;
+use medulla_protocol_types_result_contract::support_04::Response;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_query_types::wire::{FeatureStep, ModelSpec, PipelineSpec};
 use medulla_result_types::compute_result::graphlearn::PredictedLink;
 use medulla_result_types::{

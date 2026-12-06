@@ -137,7 +137,10 @@ pub trait TxnApi: Send + Sync {
         caller: &str,
         verified_context: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
         method: medulla_protocol_types::protocol::Method,
-    ) -> Result<medulla_protocol_types_result_contract::support_04::Response, medulla_protocol_types::protocol::Method>;
+    ) -> Result<
+        medulla_protocol_types_result_contract::support_04::Response,
+        medulla_protocol_types::protocol::Method,
+    >;
 
     /// Route one `Ts*` method through the time-series handler.
     #[cfg(feature = "tsdb")]
@@ -152,8 +155,10 @@ pub trait TxnApi: Send + Sync {
         placement_epoch: u64,
         fencing_token: Option<u64>,
         method: medulla_protocol_types::protocol::Method,
-    ) -> Result<medulla_protocol_types_result_contract::support_04::Response, medulla_protocol_types::protocol::Method>
-    {
+    ) -> Result<
+        medulla_protocol_types_result_contract::support_04::Response,
+        medulla_protocol_types::protocol::Method,
+    > {
         Err(method)
     }
 
@@ -374,7 +379,9 @@ mod foreign_state_tests {
         let state = ServerState::new(
             "secret",
             IsolationLayer::new(),
-            std::sync::Arc::new(medulla_server_api_knob_config::server_context::ServerContext::fixture()),
+            std::sync::Arc::new(
+                medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+            ),
         );
         assert!(state.foreign_sources().is_empty());
     }

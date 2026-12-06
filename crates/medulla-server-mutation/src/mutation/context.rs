@@ -4,8 +4,8 @@ use medulla_capabilities::DurabilityDomain;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_isolation::isolation::IsolationLayer;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
@@ -59,8 +59,11 @@ pub struct MutationCtx<'a> {
     /// `commit_coalescable_mutation`'s doc for the invariant this preserves.
     /// `None` ⇒ [`commit_coalescable_mutation`] falls back to the ordinary
     /// [`commit_mutation`] single-call path, unchanged.
-    pub write_coalescer:
-        Option<&'a Arc<medulla_server_api_knob_config::routed_write_coalescer::RoutedWriteCoalescerRegistry>>,
+    pub write_coalescer: Option<
+        &'a Arc<
+            medulla_server_api_knob_config::routed_write_coalescer::RoutedWriteCoalescerRegistry,
+        >,
+    >,
     /// Who writes this mutation: `HarnessEdit` commits under
     /// [`StatusWriter::EditMachine`](medulla_types::edit_machine::StatusWriter), every other
     /// route under `Caller` (MEDULLA-DECISION-ENGINE-R173.8).
@@ -301,7 +304,9 @@ pub(super) fn idempotency_key(graph_name: &str, method: &Method, req_id: u64) ->
 
 /// The `modality`/discriminator half of every `ServedModality` idempotency key.
 #[cfg(feature = "modality-serving")]
-fn modality_discriminator(value: &medulla_types_contract::modality::ServedModalityKind) -> &'static str {
+fn modality_discriminator(
+    value: &medulla_types_contract::modality::ServedModalityKind,
+) -> &'static str {
     match value {
         medulla_types_contract::modality::ServedModalityKind::Document => "document",
         medulla_types_contract::modality::ServedModalityKind::Image => "image",
@@ -391,7 +396,9 @@ pub fn durable_receipt_method(method: &Method) -> Method {
 }
 
 #[cfg(feature = "modality-serving")]
-fn served_modality_receipt_digest(op: &medulla_types_contract::modality::ServedModalityOp) -> Option<String> {
+fn served_modality_receipt_digest(
+    op: &medulla_types_contract::modality::ServedModalityOp,
+) -> Option<String> {
     use sha2::{Digest, Sha256};
 
     let mut digest = Sha256::new();

@@ -291,8 +291,8 @@ use crate::test_support;
 mod admit_served {
     use super::*;
 
-    use medulla_protocol_types::protocol::{Method};
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_work_types::worker_registry::WorkerRegistration;
 
@@ -344,8 +344,11 @@ use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload
                 &current,
             )
             .expect("scheduler config store");
-            medulla_h_jobs_executor_quality::scheduler_config::apply_config(&store, sched(2, Some(1)))
-                .expect("store the scheduler policy");
+            medulla_h_jobs_executor_quality::scheduler_config::apply_config(
+                &store,
+                sched(2, Some(1)),
+            )
+            .expect("store the scheduler policy");
         }
 
         let registered = medulla_h_jobs_executor_quality::worker_registry::try_handle(
@@ -366,10 +369,14 @@ use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload
         .expect("worker registry method");
         assert!(registered.error.is_none(), "{:?}", registered.error);
 
-        let first =
-            medulla_h_jobs_executor_quality::worker_registry::try_handle(&state, 2, &owner, admit("worker-1"))
-                .await
-                .expect("worker registry method");
+        let first = medulla_h_jobs_executor_quality::worker_registry::try_handle(
+            &state,
+            2,
+            &owner,
+            admit("worker-1"),
+        )
+        .await
+        .expect("worker registry method");
         let WorkerAdmission::Granted(grant) = admission(&first) else {
             panic!("a one-worker pool was refused")
         };
@@ -409,10 +416,14 @@ use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload
         .expect("task queue method");
         assert!(claimed.error.is_none(), "{:?}", claimed.error);
 
-        let second =
-            medulla_h_jobs_executor_quality::worker_registry::try_handle(&state, 5, &owner, admit("worker-1"))
-                .await
-                .expect("worker registry method");
+        let second = medulla_h_jobs_executor_quality::worker_registry::try_handle(
+            &state,
+            5,
+            &owner,
+            admit("worker-1"),
+        )
+        .await
+        .expect("worker registry method");
         match admission(&second) {
             WorkerAdmission::Refused(WorkerAdmissionRefusal::AdmitHeldForReserve { lane }) => {
                 assert_eq!(lane, "general")
@@ -421,10 +432,14 @@ use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload
         }
 
         // Another principal's call for the same worker is refused.
-        let denied =
-            medulla_h_jobs_executor_quality::worker_registry::try_handle(&state, 6, &other, admit("worker-1"))
-                .await
-                .expect("worker registry method");
+        let denied = medulla_h_jobs_executor_quality::worker_registry::try_handle(
+            &state,
+            6,
+            &other,
+            admit("worker-1"),
+        )
+        .await
+        .expect("worker registry method");
         assert!(denied.result.is_none());
         assert!(denied
             .error

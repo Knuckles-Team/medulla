@@ -44,9 +44,9 @@ async fn register_udf(call: OwnerScopedCall<'_>, id: String, wasm: Vec<u8>) -> R
     match res {
         Ok(Ok(())) => Response::ok(
             req_id,
-            ResultPayload::scalar::<medulla_protocol_types_result_contract::result_contract::cluster::RegisterUdf>(
-                id,
-            ),
+            ResultPayload::scalar::<
+                medulla_protocol_types_result_contract::result_contract::cluster::RegisterUdf,
+            >(id),
         ),
         Ok(Err(e)) => Response::err(req_id, format!("INVALID_ARGUMENT: {e}")),
         Err(join) => Response::err(req_id, format!("INTERNAL: RegisterUdf task error: {join}")),
@@ -67,9 +67,9 @@ async fn run_udf(call: OwnerScopedCall<'_>, id: String, input: Vec<u8>) -> Respo
     match res {
         Ok(Ok(out)) => Response::ok(
             req_id,
-            ResultPayload::of_encoded::<medulla_protocol_types_result_contract::result_contract::compute::RunUdf>(
-                out,
-            ),
+            ResultPayload::of_encoded::<
+                medulla_protocol_types_result_contract::result_contract::compute::RunUdf,
+            >(out),
         ),
         Ok(Err(e)) => Response::err(req_id, format!("INVALID_ARGUMENT: {e}")),
         Err(join) => Response::err(req_id, format!("INTERNAL: RunUdf task error: {join}")),

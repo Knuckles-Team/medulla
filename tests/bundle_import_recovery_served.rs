@@ -12,9 +12,9 @@ use crate::test_support;
 
 use medulla_h_jobs_executor_quality::bundle_import_recovery::recover_bundle_imports;
 use medulla_persistence_object_store_backend::AsRedb;
-use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::GraphType;
+use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_auth::access::importing;
 use medulla_types::knowledge_bundle::{ImportRecord, ImportState, IMPORT_GRACE_MS};
 

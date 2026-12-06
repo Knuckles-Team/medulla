@@ -3,19 +3,19 @@
 
 use medulla_agent_types::agent_component::AgentComponentKind;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
-use medulla_decision_types_decision_fixtures::decision::statistical::log::{
-    DecisionLogCommitted, DecisionLogList, DecisionLogOp, DecisionProvenance,
-};
 use medulla_decision_types::decision::statistical::{
     DecideRequest, DecisionBatch, QuestionSafety, StatisticalDecisionRecord,
+};
+use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+    DecisionLogCommitted, DecisionLogList, DecisionLogOp, DecisionProvenance,
 };
 use medulla_h_decide::decide::stat_test_support::{
     decode, publish_route_schema, request, Harness, TENANT,
 };
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 const OTHER_TENANT: &str = "tenant-other";
 
@@ -274,7 +274,9 @@ async fn why_not(
 // spec: MEDULLA-DECISION-ENGINE-R870.3
 #[tokio::test]
 async fn why_not_is_bounded_read_only_and_refuses_retired_inputs() {
-    use medulla_decision_types_decision_fixtures::decision::statistical::log::{DecisionWhyNot, WhyNotVerdict};
+    use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+        DecisionWhyNot, WhyNotVerdict,
+    };
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
     let h = Harness::with_isolation(ServerState::test_isolation("decider")).await;
     let record = commit_assembly(&h);

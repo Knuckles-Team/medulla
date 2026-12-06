@@ -1,8 +1,8 @@
 //! Private implementation module for the analytics job handler.
 
+use super::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
-use super::*;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct AnalyticsWorkerTiming {

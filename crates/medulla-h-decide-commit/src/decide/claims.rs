@@ -207,8 +207,11 @@ pub mod served {
         verify_seal, ClaimKnobs, ReaderView,
     };
     use medulla_kernel::lock_recovery::LockRecovery;
+    use medulla_protocol_types_result_contract::result_contract::coordination::{
+        ClaimsAdvance, ClaimsCompileArtifact, ClaimsGet, ClaimsPropose, ClaimsProvenClaims,
+        ClaimsRecordEvidence,
+    };
     use medulla_protocol_types_result_contract::support_04::ResultPayload;
-    use medulla_protocol_types_result_contract::result_contract::coordination::{ClaimsAdvance, ClaimsCompileArtifact, ClaimsGet, ClaimsPropose, ClaimsProvenClaims, ClaimsRecordEvidence};
     use medulla_statechart::{
         instance_id_for_request, Context, EventInput, MachineInstance, StatechartError,
         StatechartStore,

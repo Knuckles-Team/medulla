@@ -22,8 +22,8 @@ use medulla_decision_types::decision::context_package::{
 };
 use medulla_decision_types::decision::record::AbstainReason;
 use medulla_graph_core::graph::GraphView;
-use medulla_types_contract::contract::BoundedVec;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 use {
     medulla_decision_policy_types::solve::certificate::Certificate,
     medulla_decision_policy_types::solve::certificate::SolverConfig,

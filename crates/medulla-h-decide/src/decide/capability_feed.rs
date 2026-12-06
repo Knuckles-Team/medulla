@@ -127,15 +127,16 @@ async fn active_generation(
         )
     };
     let scope = medulla_server_api_knob_config::carrier::tenant_scope_of(tenant);
-    let space = medulla_h_decide_runlog_policy_activation::decide::stat_generation_space::active_space(
-        state,
-        store,
-        &scope,
-        COMMONS_GRAPH,
-    )
-    .await
-    .map_err(|error| unavailable(&error))?
-    .ok_or_else(|| unavailable("the commons generation declares no embedding space"))?;
+    let space =
+        medulla_h_decide_runlog_policy_activation::decide::stat_generation_space::active_space(
+            state,
+            store,
+            &scope,
+            COMMONS_GRAPH,
+        )
+        .await
+        .map_err(|error| unavailable(&error))?
+        .ok_or_else(|| unavailable("the commons generation declares no embedding space"))?;
     let dim = u16::try_from(space.dimensions)
         .map_err(|_| unavailable("the declared dimension does not fit a record"))?;
     Ok((space.space_digest, dim))
@@ -478,8 +479,9 @@ fn component_row(
     generation: &(String, u16),
     embedder: &dyn Reembedder,
 ) -> Result<(), Settle> {
-    let event: AgentComponentOutboxEvent = medulla_storage_recovery::codec::decode_ledger_record(payload)
-        .map_err(|error| Settle::Reject(OutboxRejectReason::InvalidEvent, error.to_string()))?;
+    let event: AgentComponentOutboxEvent =
+        medulla_storage_recovery::codec::decode_ledger_record(payload)
+            .map_err(|error| Settle::Reject(OutboxRejectReason::InvalidEvent, error.to_string()))?;
     let component = &event.component;
     if component.tenant_id != tenant {
         return Err(Settle::Reject(

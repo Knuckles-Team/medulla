@@ -26,9 +26,9 @@ use tokio::sync::{Barrier, RwLock};
 use medulla_identity_core_types::acl::AgentIdentity;
 use medulla_identity_core_types::acl::AgentRole;
 use medulla_identity_core_types::acl::RequestContextClaims;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_raft::raft::NodeId;
 use medulla_raft_xshard::harness::cluster::Cluster;
@@ -989,7 +989,8 @@ fn restart_delegate_method(
 ) -> Method {
     let raw_digest = |seed: char| seed.to_string().repeat(64);
     let now_ms = unix_ms();
-    let agent_entry = medulla_agent_types_agent_graph::delegation::AgentLibraryEntryRef::from_entry(entry);
+    let agent_entry =
+        medulla_agent_types_agent_graph::delegation::AgentLibraryEntryRef::from_entry(entry);
     let unprefixed = |digest: &str| digest.strip_prefix("sha256:").unwrap().to_string();
     Method::KgDelegate {
         request: Box::new(medulla_agent_types_agent_graph::delegation::KgDelegateRequest {
@@ -1232,8 +1233,13 @@ fn state_for(
 fn dispatch_on_heap<'a>(
     state: &'a Arc<RwLock<medulla_server_api::state::ServerState>>,
     request: Request,
-) -> std::pin::Pin<Box<dyn Future<Output = medulla_protocol_types_result_contract::support_04::Response> + Send + 'a>>
-{
+) -> std::pin::Pin<
+    Box<
+        dyn Future<Output = medulla_protocol_types_result_contract::support_04::Response>
+            + Send
+            + 'a,
+    >,
+> {
     Box::pin(medulla_server_router::dispatch::request_boundary::dispatch(
         state, request,
     ))
@@ -1630,7 +1636,10 @@ fn assert_released_status(status: &ResourceReservationStatusResult) {
     }));
 }
 
-fn assert_redirect(response: medulla_protocol_types_result_contract::support_04::Response, expected_leader: NodeId) {
+fn assert_redirect(
+    response: medulla_protocol_types_result_contract::support_04::Response,
+    expected_leader: NodeId,
+) {
     assert_eq!(response.error.as_deref(), Some("OPERATION_REDIRECTED"));
     let bytes = match response.result.as_ref() {
         Some(ResultPayload::Raw(bytes)) => bytes,
@@ -2674,17 +2683,18 @@ async fn kg_delegate_public_dispatch_replicates_and_replays_after_failover_scena
         medulla_types::msgpack::MsgpackLimits::new(64 * 1024, 10_000, 32),
     )
     .expect("decode reopened native result envelope");
-    let native: medulla_work_types_orchestration::native_control::SubmitWorkItemResult = match native_payload {
-        ResultPayload::Raw(bytes) => medulla_types::msgpack::decode_bounded(
-            &bytes,
-            medulla_types::msgpack::MsgpackLimits::new(64 * 1024, 10_000, 32),
-        )
-        .expect("decode reopened native delegation receipt"),
-        ResultPayload::Json(value) => {
-            serde_json::from_value(value).expect("decode reopened native JSON receipt")
-        }
-        other => panic!("reopened native result has unexpected shape: {other:?}"),
-    };
+    let native: medulla_work_types_orchestration::native_control::SubmitWorkItemResult =
+        match native_payload {
+            ResultPayload::Raw(bytes) => medulla_types::msgpack::decode_bounded(
+                &bytes,
+                medulla_types::msgpack::MsgpackLimits::new(64 * 1024, 10_000, 32),
+            )
+            .expect("decode reopened native delegation receipt"),
+            ResultPayload::Json(value) => {
+                serde_json::from_value(value).expect("decode reopened native JSON receipt")
+            }
+            other => panic!("reopened native result has unexpected shape: {other:?}"),
+        };
     assert_eq!(native.work_item_id, accepted.work_item_id);
     assert_eq!(native.outbox_id, accepted.outbox_id);
     assert_eq!(native.command_digest, accepted.command_digest);
@@ -2779,7 +2789,9 @@ async fn kg_delegate_public_dispatch_first_request_after_restart_scenario() {
     assert_eq!(
         result.target,
         medulla_agent_types_agent_graph::delegation::DelegationTarget::Agent {
-            entry: medulla_agent_types_agent_graph::delegation::AgentLibraryEntryRef::from_entry(&entry),
+            entry: medulla_agent_types_agent_graph::delegation::AgentLibraryEntryRef::from_entry(
+                &entry
+            ),
         }
     );
     assert!(

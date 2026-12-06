@@ -185,10 +185,10 @@ mod why_chain {
     use medulla_identity_core_types_relations::segment::ShareScope;
     use medulla_protocol_types::protocol::Method;
     use medulla_served_test_harness::connector_pack_harness::{next_id, ok, Served, GRAPH, TENANT};
-    use medulla_source_types_machine::source_ingestion::SourceIngestionRequest;
     use medulla_source_types::stored_query::{
         RefreshPolicy, StoredCall, StoredParamType, StoredQuery, StoredQueryLanguage,
     };
+    use medulla_source_types_machine::source_ingestion::SourceIngestionRequest;
     use serde_json::{json, Value};
     use sha2::{Digest, Sha256};
 

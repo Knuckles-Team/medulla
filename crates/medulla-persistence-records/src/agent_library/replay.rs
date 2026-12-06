@@ -132,7 +132,8 @@ fn build_replay_effect(
     kind: AgentLibraryMutationKind,
 ) -> Result<ReplayEffect, String> {
     let event = AgentLibraryOutboxEvent::new(kind, stable_result.entry.clone(), context)?;
-    let event_bytes = medulla_storage_recovery::codec::encode_bounded(&event, "agent library replay event")?;
+    let event_bytes =
+        medulla_storage_recovery::codec::encode_bounded(&event, "agent library replay event")?;
     let expected_key = format!(
         "{}:{}:{}",
         stable_result.entry.tenant_id,
@@ -265,16 +266,20 @@ fn validate_replay_operation(
         &record.batch.operations[0],
         "Agent Library replay operation",
     )?;
-    let expected_operation_bytes =
-        medulla_storage_recovery::codec::encode_bounded(&expected_operation, "Agent Library expected operation")?;
+    let expected_operation_bytes = medulla_storage_recovery::codec::encode_bounded(
+        &expected_operation,
+        "Agent Library expected operation",
+    )?;
     if actual_operation_bytes != expected_operation_bytes {
         return Err(
             "CORRUPT_MUTATION_LEDGER: Agent Library replay operation differs from its receipt"
                 .to_string(),
         );
     }
-    let receipt_result_bytes =
-        medulla_storage_recovery::codec::encode_bounded(&receipt.result, "mutation receipt result")?;
+    let receipt_result_bytes = medulla_storage_recovery::codec::encode_bounded(
+        &receipt.result,
+        "mutation receipt result",
+    )?;
     if record.result_msgpack.as_deref() != Some(receipt_result_bytes.as_slice()) {
         return Err(
             "CORRUPT_MUTATION_LEDGER: Agent Library replay result bytes differ from its receipt"

@@ -126,8 +126,8 @@ use medulla_sql_lang::sql::classify::WhereEq;
 
 use medulla_isolation::isolation::AccessLevel;
 use medulla_protocol_types::protocol::Request;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 pub mod activity;
 mod seam;
@@ -1053,7 +1053,8 @@ fn commit_table_txn_under_source(
         committed_sql_replay_receipt(store, source.authority(), &batch)?.is_some();
     let created_tables =
         authorize_table_txn(source, store, txn, committed_replay).map_err(|error| error.message)?;
-    let max_retries = medulla_server_api_knob_config::knob_config::knobs().tables_occ_max_retries as u32;
+    let max_retries =
+        medulla_server_api_knob_config::knob_config::knobs().tables_occ_max_retries as u32;
     let committed = match store.commit_txn_batch_retrying(txn, &batch, created_at_ms, max_retries) {
         Ok(committed) => committed.record,
         Err(message) if message.contains("IDEMPOTENCY_CONFLICT") => {

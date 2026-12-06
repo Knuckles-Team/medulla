@@ -32,7 +32,8 @@ pub mod stat_replay;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(feature = "decide")]
 pub mod stat_task_plan_hi;
-#[allow(missing_docs)] // docs pending: reached across the crate split
+#[allow(missing_docs)]
+// docs pending: reached across the crate split
 // EH-528: walk-forward replay evaluation (its validation kernels are finance's).
 #[cfg(all(feature = "decide", feature = "finance"))]
 mod stat_walk_forward;
@@ -42,7 +43,8 @@ mod stat_retrieval_views;
 // EH-525: the learned reputation relation of the decision views.
 #[cfg(all(feature = "decide", feature = "query"))]
 pub(super) mod stat_reputation_hi;
-#[allow(missing_docs)] // docs pending: reached across the crate split
+#[allow(missing_docs)]
+// docs pending: reached across the crate split
 // EH-066 — the decision record views (SQL catalog relations + the UQL `DECISIONS` source).
 #[cfg(all(feature = "decide", feature = "query"))]
 pub mod stat_view;

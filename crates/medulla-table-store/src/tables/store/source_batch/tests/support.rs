@@ -290,7 +290,10 @@ pub(super) fn batch_in_tenant(
 }
 
 pub(super) fn result(commit: &MutationBatchCommit) -> SqlSourceBatchResult {
-    medulla_storage_recovery::codec::decode_ledger_record(commit.record.result_msgpack.as_ref().unwrap()).unwrap()
+    medulla_storage_recovery::codec::decode_ledger_record(
+        commit.record.result_msgpack.as_ref().unwrap(),
+    )
+    .unwrap()
 }
 
 pub(super) fn epoch(store: &TableStore) -> u64 {

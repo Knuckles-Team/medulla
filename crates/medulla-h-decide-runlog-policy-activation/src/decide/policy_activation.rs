@@ -21,12 +21,12 @@ use medulla_agent_types::agent_guardrail::{
 use medulla_decision_stats::decision::promotion::{subject_gate, PromotionGate};
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::{decode_artifact, encode_artifact, read_pointer};
-use medulla_types_contract::contract::Digest256;
 use medulla_types::policy_document::{
     candidate_set_digest_of, policy_scope_ref, PolicyActivated, PolicyBinding, PolicyChange,
     PolicyEntityRef, PolicyReview, POLICY_CLAUSE_UNSUPPORTED, POLICY_CONTRADICTS_INVARIANT,
     POLICY_REVIEW_MISMATCH, POLICY_REVIEW_MISSING, POLICY_REVIEW_STALE, POLICY_SCOPE_PREFIX,
 };
+use medulla_types_contract::contract::Digest256;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use {

@@ -24,14 +24,17 @@
 
 use std::collections::BTreeSet;
 
-use medulla_h_graph_gateway_graph_ops::graph_ops::assistant_profile::node_blob;
 use super::*;
 use medulla_decision_statistical_types::claims::ObserverRef;
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_decision_types_decision_fixtures::decision::knob_families::participant::KNOBS as PARTICIPANT_KNOBS;
+use medulla_h_graph_gateway_graph_ops::graph_ops::assistant_profile::node_blob;
 use medulla_isolation::profile_access::read_stored;
 use medulla_kernel::kernel::dispatch_support::authoritative_now_ms;
-use medulla_protocol_types_result_contract::result_contract::coordination::{ParticipantAddMember, ParticipantCompleteDerivation, ParticipantPut, ParticipantPutScope, ParticipantSetObservation};
+use medulla_protocol_types_result_contract::result_contract::coordination::{
+    ParticipantAddMember, ParticipantCompleteDerivation, ParticipantPut, ParticipantPutScope,
+    ParticipantSetObservation,
+};
 use medulla_types_contract::contract::ResourceId;
 use medulla_work_types::memory::ThreadAnchor;
 use medulla_work_types::memory_scope::{
@@ -665,10 +668,15 @@ pub async fn handle(ctx: &MutationCtx<'_>, _tenant_id: &str, method: &Method) ->
         );
     }
     Some(
-        medulla_h_graph_gateway_graph_ops::graph_ops::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
-            medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
-            payload(out)
-        })
+        medulla_h_graph_gateway_graph_ops::graph_ops::commit_gateway_coalescable(
+            ctx,
+            &plan,
+            &write,
+            move |core| {
+                medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
+                payload(out)
+            },
+        )
         .await,
     )
 }

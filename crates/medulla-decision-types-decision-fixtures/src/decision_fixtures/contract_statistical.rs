@@ -8,20 +8,27 @@ use {
     crate::decision::jobs::DecisionJobStatusRequest, crate::decision::jobs::EvalCandidate,
     crate::decision::jobs::HeadKind, crate::decision::jobs::LabelRegime,
     crate::decision::jobs::OpeEstimatorKind, crate::decision::jobs::OptimiserSpec,
-    crate::decision::jobs::RecordWindow, medulla_decision_types::decision::request::LibraryCandidateScope,
-    medulla_decision_types::decision::statistical::CalibrationMethod,
-    medulla_decision_types::decision::statistical::CalibrationStatement,
-    medulla_decision_types::decision::statistical::CandidatePool, medulla_decision_types::decision::statistical::CandidateSource,
-    medulla_decision_types::decision::statistical::DecideRequest, medulla_decision_types::decision::statistical::ExplorationRecord,
-    medulla_decision_types::decision::statistical::FeatureMatrixRef, medulla_decision_types::decision::statistical::QuestionSafety,
-    medulla_decision_types::decision::statistical::RiskMethod, medulla_decision_types::decision::statistical::RiskStatement,
-    medulla_decision_types::decision::statistical::ScoredOption, medulla_decision_types::decision::statistical::ShortlistProvenance,
-    medulla_decision_types::decision::statistical::StatisticalOutcome,
-    medulla_decision_types::decision::statistical::StatisticalQuestion, medulla_decision_types::decision::statistical::TypedParam,
-    medulla_decision_types::decision::statistical::TypedValue,
+    crate::decision::jobs::RecordWindow,
     medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind,
     medulla_decision_statistical_types::decision::QuantScaleTag,
     medulla_decision_statistical_types::decision::QuantisedValue,
+    medulla_decision_types::decision::request::LibraryCandidateScope,
+    medulla_decision_types::decision::statistical::CalibrationMethod,
+    medulla_decision_types::decision::statistical::CalibrationStatement,
+    medulla_decision_types::decision::statistical::CandidatePool,
+    medulla_decision_types::decision::statistical::CandidateSource,
+    medulla_decision_types::decision::statistical::DecideRequest,
+    medulla_decision_types::decision::statistical::ExplorationRecord,
+    medulla_decision_types::decision::statistical::FeatureMatrixRef,
+    medulla_decision_types::decision::statistical::QuestionSafety,
+    medulla_decision_types::decision::statistical::RiskMethod,
+    medulla_decision_types::decision::statistical::RiskStatement,
+    medulla_decision_types::decision::statistical::ScoredOption,
+    medulla_decision_types::decision::statistical::ShortlistProvenance,
+    medulla_decision_types::decision::statistical::StatisticalOutcome,
+    medulla_decision_types::decision::statistical::StatisticalQuestion,
+    medulla_decision_types::decision::statistical::TypedParam,
+    medulla_decision_types::decision::statistical::TypedValue,
 };
 
 use crate::decision::jobs::DatasetSource;
@@ -331,12 +338,13 @@ fn pinned_set(
 }
 
 /// An atomic local-skill certification submission.
-fn certification_request() -> medulla_decision_types::decision::local_certification::LocalCertificationRequest {
+fn certification_request(
+) -> medulla_decision_types::decision::local_certification::LocalCertificationRequest {
+    use medulla_agent_types::agent_component::{AgentComponentKind, ComponentDependency};
     use medulla_decision_types::decision::local_certification::{
         CriterionResult, LocalCertificationRequest, LocalSkillPins, RunReceipt,
         SkillClassification, LOCAL_CERTIFICATION_SCHEMA_VERSION,
     };
-    use medulla_agent_types::agent_component::{AgentComponentKind, ComponentDependency};
     let pin = |id: &str, kind: AgentComponentKind, byte: u8| ComponentDependency {
         component_id: id.to_string(),
         kind,

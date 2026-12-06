@@ -9,7 +9,9 @@
 use medulla_agent_types::agent_library::AgentLibraryEntry;
 use medulla_source_types::stored_query::{StoredQuery, StoredQueryLanguage};
 use medulla_work_types_orchestration::orchestration::org::OrgChart;
-use medulla_work_types_orchestration::orchestration::workflows::{WorkflowIdentity, WorkflowRegistrationEntry};
+use medulla_work_types_orchestration::orchestration::workflows::{
+    WorkflowIdentity, WorkflowRegistrationEntry,
+};
 
 /// Catalog vocabulary namespace.
 pub const CAT: &str = "https://knuckles-team.github.io/ontology/catalog#";

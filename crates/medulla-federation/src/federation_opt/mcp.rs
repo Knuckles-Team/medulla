@@ -13,12 +13,14 @@ use medulla_exec::rowset::RowSet;
 use medulla_types_contract::contract::ServerErrorCode;
 use serde_json::{json, Value};
 
-use medulla_federation_engine::federation_opt::budget::RESULT_INCOMPLETE;
-use medulla_federation_engine::federation_opt::capability::{KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities, SourceRate};
 use super::remote::{Identity, RemoteFetch};
 use super::search::{SearchHit, SearchRemote};
 use medulla_catalog_source_types::consolidation_isolation::SourceQuota;
 use medulla_catalog_source_types::web_source::WebSearchCapability;
+use medulla_federation_engine::federation_opt::budget::RESULT_INCOMPLETE;
+use medulla_federation_engine::federation_opt::capability::{
+    KeyLookup, LimitPushdown, RemoteRequest, SourceCapabilities, SourceRate,
+};
 use medulla_query_types::search_source::SearchIndexCapability;
 
 /// Keys per request when the registration declares key-filter pushdown.
@@ -173,7 +175,9 @@ pub fn register_connector_row_source(port: SharedPort) {
 
 /// The registered port: the one the host bound, else the HTTP gateway named by
 /// `MEDULLA_CONNECTOR_GATEWAY_URL` (see [`super::gateway`]), else none.
-pub fn registered_port(allow: &medulla_federation_engine::federation_ssrf::OutboundAllow) -> Option<SharedPort> {
+pub fn registered_port(
+    allow: &medulla_federation_engine::federation_ssrf::OutboundAllow,
+) -> Option<SharedPort> {
     PORT.read()
         .ok()
         .and_then(|slot| slot.clone())
@@ -236,7 +240,9 @@ impl McpRemote {
         &self.identity.label
     }
 
-    pub(super) fn fingerprint(&self) -> medulla_federation_engine::federation_opt::stats::Fingerprint {
+    pub(super) fn fingerprint(
+        &self,
+    ) -> medulla_federation_engine::federation_opt::stats::Fingerprint {
         self.identity.fingerprint
     }
 
@@ -320,7 +326,9 @@ impl RemoteFetch for McpRemote {
         }
     }
 
-    fn protocol(&self) -> Option<medulla_federation_engine::federation_opt::capability::ConnectionProtocol> {
+    fn protocol(
+        &self,
+    ) -> Option<medulla_federation_engine::federation_opt::capability::ConnectionProtocol> {
         Some(medulla_federation_engine::federation_opt::capability::ConnectionProtocol::Mcp)
     }
 

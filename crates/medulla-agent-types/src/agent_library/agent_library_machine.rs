@@ -248,7 +248,10 @@ mod tests {
         // result of `AgentLibraryLifecycle::apply`.
         let files = [
             ("agent_component.rs", include_str!("../agent_component.rs")),
-            ("agent_graph.rs", include_str!("../../../medulla-agent-types-agent-graph/src/agent_graph.rs")),
+            (
+                "agent_graph.rs",
+                include_str!("../../../medulla-agent-types-agent-graph/src/agent_graph.rs"),
+            ),
             ("agent_library.rs", include_str!("../agent_library.rs")),
             ("agent_template.rs", include_str!("../agent_template.rs")),
             (

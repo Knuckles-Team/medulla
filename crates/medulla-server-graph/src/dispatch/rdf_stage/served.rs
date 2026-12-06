@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use medulla_isolation::isolation::AccessLevel;
-use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_protocol_types_result_contract::result_contract::transactions::SparqlUpdateReport;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_auth::access::check_graph_access;
 use medulla_server_mutation::mutation_batch::{
     commit_staged_graph_delta, CommitOrigin, StagedGraphCommitRequest,
@@ -147,9 +147,10 @@ pub async fn handle_rdf_stage_chunk(
                 chunks: held.chunks,
                 bytes: held.bytes,
             };
-            match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::RdfStageChunk>(
-                ack,
-            ) {
+            match ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::graph::RdfStageChunk,
+            >(ack)
+            {
                 Ok(payload) => Response::ok(req_id, payload),
                 Err(error) => Response::err(req_id, error),
             }
@@ -367,9 +368,10 @@ async fn commit_sealed(
             is_clustered(&current),
         )
     };
-    let max_triples =
-        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().rdf_commit_max_triples)
-            .unwrap_or(usize::MAX);
+    let max_triples = usize::try_from(
+        medulla_server_api_knob_config::knob_config::knobs().rdf_commit_max_triples,
+    )
+    .unwrap_or(usize::MAX);
     if sealed.triples as usize > max_triples {
         return Err(format!(
             "RDF_BODY_TOO_LARGE: a staged commit may hold {max_triples} triples (knob rdf_commit_max_triples)"
@@ -377,7 +379,8 @@ async fn commit_sealed(
     }
     let rows = {
         let (base, batches, graph) = (base.clone(), sealed.batches.clone(), graph.to_string());
-        let max_bytes = medulla_server_api_knob_config::knob_config::knobs().graph_staged_commit_max_bytes;
+        let max_bytes =
+            medulla_server_api_knob_config::knob_config::knobs().graph_staged_commit_max_bytes;
         tokio::task::spawn_blocking(move || build_rows(&base, &batches, &graph, replace, max_bytes))
             .await
             .map_err(|error| error.to_string())??
@@ -407,7 +410,8 @@ async fn commit_sealed(
         segments: &rows,
         replace,
         clustered,
-        max_total_bytes: medulla_server_api_knob_config::knob_config::knobs().graph_staged_commit_max_bytes,
+        max_total_bytes: medulla_server_api_knob_config::knob_config::knobs()
+            .graph_staged_commit_max_bytes,
     })
     .await?;
     Ok(payload)

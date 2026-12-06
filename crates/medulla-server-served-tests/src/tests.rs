@@ -9,9 +9,9 @@ use medulla_server_ops::api::query_txn::ForeignStateExt;
 use medulla_identity_core_types::acl::AgentIdentity;
 use medulla_identity_core_types::acl::AgentRole;
 use medulla_identity_core_types::acl::RequestContextClaims;
-use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::protocol::Request;
+use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_query_types::wire::{Op, Pred};
@@ -581,7 +581,8 @@ async fn test_sql_select_returns_rows() {
         Some(ResultPayload::Raw(bytes)) => bytes,
         other => panic!("expected Raw(QueryResult), got {:?}", other),
     };
-    let qr: medulla_protocol_types_result_contract::support_01::QueryResult = rmp_serde::from_slice(&raw).unwrap();
+    let qr: medulla_protocol_types_result_contract::support_01::QueryResult =
+        rmp_serde::from_slice(&raw).unwrap();
     assert_eq!(qr.columns, vec!["id".to_string()]);
     let ids: Vec<String> = qr
         .rows
@@ -771,7 +772,9 @@ async fn test_unified_query_matches_separate_surfaces_oracle() {
 /// Gated exactly like its callers (`query` + `tsdb`): a `query`-only build compiles no
 /// test that needs the scores, and an unused helper there would be dead code.
 #[cfg(all(feature = "query", feature = "tsdb"))]
-fn unified_rows(resp: &medulla_protocol_types_result_contract::support_04::Response) -> Vec<(String, Option<f32>)> {
+fn unified_rows(
+    resp: &medulla_protocol_types_result_contract::support_04::Response,
+) -> Vec<(String, Option<f32>)> {
     let raw = match &resp.result {
         Some(ResultPayload::Raw(bytes)) => bytes,
         other => panic!("expected Raw rows, got {:?}", other),
@@ -1878,9 +1881,10 @@ async fn test_cypher_match_returns_rows() {
     .await;
     assert_ok(&resp);
     let qr = match resp.result {
-        Some(ResultPayload::Raw(bytes)) => {
-            rmp_serde::from_slice::<medulla_protocol_types_result_contract::support_01::QueryResult>(&bytes).unwrap()
-        }
+        Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice::<
+            medulla_protocol_types_result_contract::support_01::QueryResult,
+        >(&bytes)
+        .unwrap(),
         other => panic!("expected Raw(QueryResult), got {:?}", other),
     };
     assert_eq!(qr.columns, vec!["a".to_string()]);
@@ -1907,9 +1911,10 @@ async fn test_cypher_match_returns_rows() {
     .await;
     assert_ok(&resp2);
     let qr2 = match resp2.result {
-        Some(ResultPayload::Raw(bytes)) => {
-            rmp_serde::from_slice::<medulla_protocol_types_result_contract::support_01::QueryResult>(&bytes).unwrap()
-        }
+        Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice::<
+            medulla_protocol_types_result_contract::support_01::QueryResult,
+        >(&bytes)
+        .unwrap(),
         other => panic!("expected Raw(QueryResult), got {:?}", other),
     };
     assert_eq!(qr2.columns, vec!["a".to_string(), "b".to_string()]);
@@ -2066,10 +2071,10 @@ async fn test_graphql_routes_and_equals_cypher() {
         .await;
         assert_ok(&cy);
         let qr = match cy.result {
-            Some(ResultPayload::Raw(bytes)) => {
-                rmp_serde::from_slice::<medulla_protocol_types_result_contract::support_01::QueryResult>(&bytes)
-                    .unwrap()
-            }
+            Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice::<
+                medulla_protocol_types_result_contract::support_01::QueryResult,
+            >(&bytes)
+            .unwrap(),
             other => panic!("expected Raw(QueryResult), got {:?}", other),
         };
         let cy_knows: Vec<String> = qr
@@ -2619,9 +2624,10 @@ async fn bug193_native_write_is_owner_stamped_and_visible_legacy_shape_stays_hid
 
     let context =
         medulla_server_api_knob_config::authority_context::VerifiedRequestContext::verified_for_test("worker1");
-    let authority =
-        medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(&context, &isolation)
-            .expect("worker1 is a registered non-System identity");
+    let authority = medulla_server_api_knob_config::carrier::GraphReadAuthority::from_verified(
+        &context, &isolation,
+    )
+    .expect("worker1 is a registered non-System identity");
     let projected = authority.project_core(&core);
     assert!(
         projected.has_node("native-write"),
@@ -2982,7 +2988,8 @@ async fn test_channel_operations_unaffected_by_rules() {
             Some("worker1"),
             Method::CreateChannel {
                 channel_id: "channel:p2p:worker1:worker2".to_string(),
-                channel_type: medulla_protocol_types_result_contract::support_04::ChannelType::PeerToPeer,
+                channel_type:
+                    medulla_protocol_types_result_contract::support_04::ChannelType::PeerToPeer,
                 creator: "worker1".to_string(),
                 initial_members: vec!["worker1".to_string(), "worker2".to_string()],
             },
@@ -3767,7 +3774,8 @@ async fn dispatch_coalesces_concurrent_writes_to_one_graph() {
     // Force genuine contention deterministically (see doc above): hold the
     // per-graph lock every landing path needs before any of the N writers
     // can be spawned.
-    let hold = medulla_server_api_knob_config::routed_write_coalescer::lock_graph("__commons__").await;
+    let hold =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph("__commons__").await;
 
     let started = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
     let mut handles = Vec::with_capacity(N as usize);
@@ -5640,7 +5648,8 @@ async fn test_owl_reason_empty_target_class_uses_explicit_class_base() {
     )
     .await;
     assert_ok(&r2);
-    let res2: medulla_protocol_types_result_contract::support_01::OwlReasonResult = match r2.result {
+    let res2: medulla_protocol_types_result_contract::support_01::OwlReasonResult = match r2.result
+    {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlReasonResult), got {other:?}"),
     };
@@ -5739,7 +5748,8 @@ ex:Animal rdfs:subClassOf ex:LivingThing .
     )
     .await;
     assert_ok(&r2);
-    let res2: medulla_protocol_types_result_contract::support_01::OwlExplainResult = match r2.result {
+    let res2: medulla_protocol_types_result_contract::support_01::OwlExplainResult = match r2.result
+    {
         Some(ResultPayload::Raw(b)) => rmp_serde::from_slice(&b).unwrap(),
         other => panic!("expected Raw(OwlExplainResult), got {other:?}"),
     };

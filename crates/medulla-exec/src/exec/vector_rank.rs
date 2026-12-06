@@ -24,8 +24,8 @@ use std::collections::HashSet;
 use medulla_index_types::embedding::{EmbeddingSpaceRef, Modality};
 use medulla_query_types::wire::PlanScopeLeaf;
 use medulla_semantic_index::semantic::SemanticStore;
-use medulla_types_contract::contract::ServerErrorCode;
 use medulla_types::retrieval::{Shortfall, ShortfallReason};
+use medulla_types_contract::contract::ServerErrorCode;
 
 use crate::exec::PlanCtx;
 use crate::rowset::RowSet;

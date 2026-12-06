@@ -15,9 +15,9 @@ use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::compute::{compute_off_lock, weight_semantic_results};
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_auth::access::check_graph_access;
 use medulla_server_auth::access::requires_write;
 use medulla_server_mutation::{
@@ -49,7 +49,6 @@ where
 }
 
 #[allow(missing_docs)] // docs pending: reached across the crate split
-
 pub mod architecture_exchange;
 pub mod argument_map;
 #[allow(missing_docs)] // docs pending: reached across the crate split
@@ -63,9 +62,6 @@ pub mod run_failure_defect;
 // MEDULLA-ORCH-VOCAB-R009.101.1: the harness session index write.
 #[cfg(all(test, feature = "query"))]
 pub mod discover_generation_tests;
-#[cfg(all(test, feature = "query"))]
-pub mod discover_seed_tests;
-pub mod harness_session;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
@@ -73,6 +69,8 @@ pub mod harness_session;
 pub mod discover_plan;
 #[cfg(feature = "query")]
 pub mod discover_quality;
+#[cfg(all(test, feature = "query"))]
+pub mod discover_seed_tests;
 pub mod domain_pack;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(feature = "finance")]
@@ -89,6 +87,7 @@ pub mod finance_performance;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod gateway_graph;
+pub mod harness_session;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[allow(missing_docs)] // docs pending: reached across the crate split

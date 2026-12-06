@@ -22,10 +22,10 @@ use crate::owner::sql_checkpoint_upgrade::{
     begin_immediate_upgrade_write, read_upgrade_write_manifest, stage_upgrade_manifest,
 };
 use crate::owner::{validate_declared_tables_write, validate_manifest_write};
-use medulla_storage_recovery::physical::integrity::StoredRowCipher;
 use crate::physical::manifest::OwnerManifest;
 use crate::physical::root::{store_handle, validate_handle_write};
 use crate::recovery::evidence::HashSnapshot;
+use medulla_storage_recovery::physical::integrity::StoredRowCipher;
 use redb::{Database, WriteTransaction};
 use std::fs::File;
 

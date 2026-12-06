@@ -59,8 +59,8 @@ mod validate;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod why_not;
 
-use medulla_agent_types_agent_graph::agent_graph::AgentGraphDraft;
 use medulla_agent_types::agent_library::AgentLibraryEntryDraft;
+use medulla_agent_types_agent_graph::agent_graph::AgentGraphDraft;
 use medulla_decision_policy_types::solve::ModelSpec;
 use {
     medulla_decision_statistical_types::decision::DecisionErrorCode,
@@ -143,9 +143,9 @@ pub fn inputs(
     Ok(DecisionInputs {
         request,
         catalog_digest: digest::candidates_catalog_digest(&candidates),
-        candidates: medulla_types_contract::contract::BoundedVec::new(candidates).map_err(|error| {
-            AssembleError::new(DecisionErrorCode::CandidateScopeTooLarge, error)
-        })?,
+        candidates: medulla_types_contract::contract::BoundedVec::new(candidates).map_err(
+            |error| AssembleError::new(DecisionErrorCode::CandidateScopeTooLarge, error),
+        )?,
         ontology_digest: medulla_agent_types::agent_ontology::ontology_digest(),
         policy_digest:
             medulla_decision_statistical_types::decision::digest::policy_part::policy_digest(

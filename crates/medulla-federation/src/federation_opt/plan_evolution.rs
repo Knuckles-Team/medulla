@@ -372,7 +372,9 @@ impl PlanEvolutionRefusal {
     /// The registered refusal code.
     pub fn code(self) -> medulla_types_contract::contract::ServerErrorCode {
         match self {
-            Self::ResultMismatch => medulla_types_contract::contract::ServerErrorCode::PlanResultMismatch,
+            Self::ResultMismatch => {
+                medulla_types_contract::contract::ServerErrorCode::PlanResultMismatch
+            }
             Self::AuthorityExpired => {
                 medulla_types_contract::contract::ServerErrorCode::PlanAuthorityExpired
             }

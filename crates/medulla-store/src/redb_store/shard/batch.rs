@@ -11,7 +11,10 @@ use medulla_mutation_types::{
 };
 use medulla_protocol_types::mutation_batch::authority_scope_for;
 use medulla_protocol_types::protocol::Method;
-use medulla_protocol_types::{mutation_batch::MutationBatch, mutation_batch::MutationEnvelope, mutation_batch::MutationOperation, mutation_batch::VersionExpectation};
+use medulla_protocol_types::{
+    mutation_batch::MutationBatch, mutation_batch::MutationEnvelope,
+    mutation_batch::MutationOperation, mutation_batch::VersionExpectation,
+};
 use medulla_storage::{GraphShardOwner, OwnedStoreHandle, GRAPH_SHARD_TENANT};
 
 use super::graph_scope_identity;

@@ -275,7 +275,8 @@ fn apply_source_approval(
     if registration.approval == PackSourceApproval::Held {
         registration.approval = PackSourceApproval::Approved;
         member.source_registrations[registration_index] = registration.clone();
-        let bytes = medulla_storage_recovery::codec::encode_bounded(&member, "connector pack member")?;
+        let bytes =
+            medulla_storage_recovery::codec::encode_bounded(&member, "connector pack member")?;
         members
             .insert(
                 (tenant, connector.as_str(), member.uri.as_str()),

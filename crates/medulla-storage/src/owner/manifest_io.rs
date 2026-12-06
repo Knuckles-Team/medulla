@@ -1,7 +1,7 @@
-use medulla_storage_recovery::codec::{decode_ledger_record, encode_bounded};
 use crate::owner::identity::PhysicalStoreIdentity;
 use crate::owner::layout::OwnerLayout;
 use crate::physical::manifest::OwnerManifest;
+use medulla_storage_recovery::codec::{decode_ledger_record, encode_bounded};
 use medulla_storage_recovery::tables::OWNER_MANIFEST;
 use redb::{ReadTransaction, ReadableTable, WriteTransaction};
 

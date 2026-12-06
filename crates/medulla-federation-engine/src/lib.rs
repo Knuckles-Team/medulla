@@ -11,19 +11,19 @@
 pub mod clickhouse_foreign;
 
 #[cfg(feature = "federation")]
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod federation;
 
 #[cfg(all(test, feature = "federation-sql"))]
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 mod federation_sql_tests;
 
 #[cfg(feature = "federation")]
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod federation_ssrf;
 
 #[cfg(feature = "federation-sql")]
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod federation_trino;
 
 #[cfg(feature = "federation")]
@@ -33,7 +33,7 @@ pub mod sqlite_foreign;
 pub mod warehouse_foreign;
 
 #[cfg(feature = "federation")]
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod federation_opt;
 
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).

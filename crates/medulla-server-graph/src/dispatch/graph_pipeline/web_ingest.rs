@@ -94,7 +94,9 @@ fn slice_ontology(
     let sliced = match request.proposal_id.as_deref() {
         Some(proposal_id) => {
             let node_id =
-                medulla_h_ingest_transcript::source_ingestion::proposals::proposal_node_id(proposal_id);
+                medulla_h_ingest_transcript::source_ingestion::proposals::proposal_node_id(
+                    proposal_id,
+                );
             let proposal = ctx
                 .core
                 .get_node_properties(&node_id)
@@ -116,7 +118,8 @@ fn slice_ontology(
                         ctx.req_id,
                         format!(
                             "{}: no proposal {proposal_id}",
-                            medulla_types_contract::contract::ServerErrorCode::ProposalUnknown.as_str()
+                            medulla_types_contract::contract::ServerErrorCode::ProposalUnknown
+                                .as_str()
                         ),
                     )
                 }
@@ -131,9 +134,9 @@ fn slice_ontology(
     match sliced {
         Ok(slice) => Response::ok(
             ctx.req_id,
-            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::OntologySlice>(
-                slice,
-            ),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::ingestion::OntologySlice,
+            >(slice),
         ),
         Err(refusal) => Response::err(ctx.req_id, refusal.message()),
     }
@@ -231,7 +234,8 @@ async fn enrich(
         .iter()
         .map(|class| medulla_h_ingest_repository::ingestion_admission::class_label(*class))
         .collect();
-    let max_bytes = medulla_server_api_knob_config::knob_config::knobs().scheduler_document_max_bytes;
+    let max_bytes =
+        medulla_server_api_knob_config::knob_config::knobs().scheduler_document_max_bytes;
     let embedded = medulla_server_api::compute::compute_off_lock(req_id, move || {
         web::check_document_size(&document, max_bytes)?;
         let spans = web::chunks(&document, &config)?;
@@ -297,7 +301,9 @@ async fn enrich(
     // (MEDULLA-TYPED-PACKS-R803.7). The detector set is validated before the first chunk.
     let claims = {
         use medulla_core::sensitive_scan::{scan_chunks, NoResources};
-        use medulla_h_jobs_executor_quality::jobs::sensitive_claims::{claim_methods, load_detectors};
+        use medulla_h_jobs_executor_quality::jobs::sensitive_claims::{
+            claim_methods, load_detectors,
+        };
         let (detectors, limits) = match load_detectors(ctx.core, ctx.verified_context.tenant()) {
             Ok(loaded) => loaded,
             Err(refusal) => {
@@ -518,7 +524,9 @@ pub(super) async fn enqueue_extraction(
     digest_hex: &str,
     chunks: &[String],
 ) -> Vec<String> {
-    use medulla_source_types_machine::ingest_job::{IngestJobEnvelope, IngestJobKind, IngestRetryPolicy};
+    use medulla_source_types_machine::ingest_job::{
+        IngestJobEnvelope, IngestJobKind, IngestRetryPolicy,
+    };
     if chunks.is_empty() {
         return Vec::new();
     }
@@ -533,13 +541,15 @@ pub(super) async fn enqueue_extraction(
         };
         (guard.persist_dir.clone(), store)
     };
-    let config = match medulla_h_jobs_executor_quality::scheduler_config::effective_config(&config_store) {
-        Ok(config) => config,
-        Err(error) => return unavailable(error),
-    };
+    let config =
+        match medulla_h_jobs_executor_quality::scheduler_config::effective_config(&config_store) {
+            Ok(config) => config,
+            Err(error) => return unavailable(error),
+        };
     let jobs = medulla_server_ops::api::ingest::jobs_seam(ctx.state).await;
     let tenant = ctx.verified_context.tenant();
-    let queue = medulla_source_types_machine::ingest_job::lane_for(IngestJobKind::Extraction).queue_name();
+    let queue =
+        medulla_source_types_machine::ingest_job::lane_for(IngestJobKind::Extraction).queue_name();
     let mut depth = match jobs.as_ref() {
         Some(jobs) => match jobs.task_queue_load(&persist_dir, tenant, queue) {
             Ok((queued, running, _)) => queued.saturating_add(running),
@@ -611,9 +621,9 @@ fn respond(
 ) -> Response {
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::EnrichDocument>(
-            receipt,
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::ingestion::EnrichDocument,
+        >(receipt),
     )
 }
 

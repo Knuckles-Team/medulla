@@ -18,9 +18,10 @@ pub async fn serve_claims_and_publish(
     verified: &VerifiedRequestContext,
     op: medulla_decision_statistical_types::claims::ClaimOp,
 ) -> Response {
-    let served =
-        medulla_h_decide_commit::decide::claims::handle_claims_planned(state, req_id, graph, verified, op)
-            .await;
+    let served = medulla_h_decide_commit::decide::claims::handle_claims_planned(
+        state, req_id, graph, verified, op,
+    )
+    .await;
     if served.response.refusal_text().is_none() {
         #[cfg(feature = "statechart")]
         if !served.events.is_empty() {

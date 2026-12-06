@@ -33,8 +33,10 @@ fn terminal_work_item_retry_replays_and_conflicting_payload_fails_closed() {
         domain: DurabilityDomain::GraphRows,
         method: ready_work_item_method("work-1", 3),
     }];
-    seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
-        .expect("terminal seed fixture reseals its final body");
+    seed.reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+        [1_u8; 32],
+    ))
+    .expect("terminal seed fixture reseals its final body");
     commit_at(&db, &seed, None).unwrap();
     let claimed = commit_native_claim(
         &db,
@@ -72,7 +74,8 @@ fn terminal_work_item_retry_replays_and_conflicting_payload_fails_closed() {
         else {
             panic!("authenticated replay fixture must carry an operation envelope");
         };
-        operation.authority.nonce = medulla_types_contract::contract::Nonce::from_bytes([nonce_byte; 32]);
+        operation.authority.nonce =
+            medulla_types_contract::contract::Nonce::from_bytes([nonce_byte; 32]);
         operation.authority.context_digest = operation
             .authority
             .recompute_context_digest()
@@ -95,7 +98,9 @@ fn terminal_work_item_retry_replays_and_conflicting_payload_fails_closed() {
     }];
     terminal.outbox[0].key = terminal.batch_id.clone();
     terminal
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("terminal fixture reseals its final body");
 
     let first = commit_at(&db, &terminal, None).unwrap();
@@ -119,7 +124,9 @@ fn terminal_work_item_retry_replays_and_conflicting_payload_fails_closed() {
         "work-idem:terminal-stable-key",
     );
     retry
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("terminal retry fixture reseals its final body");
     assert_ne!(
         retry
@@ -150,7 +157,9 @@ fn terminal_work_item_retry_replays_and_conflicting_payload_fails_closed() {
     *result_ref = Some("result:sha256:different".into());
     remint_attempt(&mut conflicting_payload, 0x43, 300);
     conflicting_payload
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .unwrap();
     let error = commit_at(&db, &conflicting_payload, None).unwrap_err();
     assert!(error.contains("IDEMPOTENCY_CONFLICT"));
@@ -169,7 +178,9 @@ fn terminal_work_item_retry_replays_and_conflicting_payload_fails_closed() {
         &key,
     );
     conflicting_authority
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("conflicting authority fixture reseals its final body");
     let error = commit_at(&db, &conflicting_authority, None).unwrap_err();
     assert!(error.contains("IDEMPOTENCY_CONFLICT"));

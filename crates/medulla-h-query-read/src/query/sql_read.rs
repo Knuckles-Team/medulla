@@ -603,9 +603,10 @@ pub async fn handle_unified_query(
     let scope = ReadScope::resolve(state, ctx.read_authority, ctx.graph_name).await;
     // MEDULLA-FEDERATED-QUERY-R731: an interactive query runs within the node budget of the
     // knob `query.interactive_node_budget` and refuses `QUERY_BUDGET_EXCEEDED` past it.
-    let max_nodes =
-        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().query_interactive_node_budget)
-            .unwrap_or(usize::MAX);
+    let max_nodes = usize::try_from(
+        medulla_server_api_knob_config::knob_config::knobs().query_interactive_node_budget,
+    )
+    .unwrap_or(usize::MAX);
     if report_shortfall {
         let result = run_unified_off_lock_with(
             state,

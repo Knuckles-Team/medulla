@@ -377,7 +377,8 @@ where
             M::METHOD
         ));
     }
-    let payload = medulla_protocol_types_result_contract::support_04::ResultPayload::of::<M>(result)?;
+    let payload =
+        medulla_protocol_types_result_contract::support_04::ResultPayload::of::<M>(result)?;
     *generated_result = Some(rmp_serde::to_vec_named(&payload).map_err(|e| e.to_string())?);
     Ok(())
 }
@@ -806,7 +807,9 @@ fn validate_ordinary_completion_shape(batch: &MutationBatch) -> Result<(), Strin
     let intents: Vec<_> = batch
         .outbox
         .iter()
-        .filter(|i| i.topic == medulla_work_types_orchestration::run_completion::RUN_COMPLETION_TOPIC)
+        .filter(|i| {
+            i.topic == medulla_work_types_orchestration::run_completion::RUN_COMPLETION_TOPIC
+        })
         .collect();
     if let Some(payload) = ordinary.into_iter().flatten().next() {
         if batch.operations.len() != 1

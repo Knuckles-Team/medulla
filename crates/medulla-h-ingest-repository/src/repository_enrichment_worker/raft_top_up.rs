@@ -11,10 +11,10 @@ use tokio::sync::RwLock;
 use medulla_compute::parser::enrichment_reactivation::plan_reactivation;
 use medulla_compute::parser::enrichment_reactivation::BudgetRevisionProposal;
 use medulla_server_api::api::persistence::PersistenceBackend;
+use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::RaftMutationContext;
 use medulla_server_api_knob_config::RaftMutationTiming;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api::state::ServerState;
 use medulla_store::redb_store::enrichment_budget::RepositoryEnrichmentPolicyRevision;
 use medulla_store::redb_store::enrichment_top_up::EnrichmentTopUpTransition;
 
@@ -347,7 +347,8 @@ pub async fn propose_top_up(
     let attempt_nonce = verified
         .attempt_nonce()
         .ok_or("ACCESS_DENIED: repository enrichment top-up needs transport nonce")?;
-    let access = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
+    let access =
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
     let mutation = RaftMutationContext::from_verified_request(
         prepared.transition.replacement_batch.batch_id.clone(),
         request_id,

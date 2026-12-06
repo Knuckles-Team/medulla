@@ -363,7 +363,9 @@ pub async fn durable_state_read_through_only(
         .await
         .expect("recover the durable catalog");
     let factory = Arc::new(
-        medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(backend.clone()),
+        medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(
+            backend.clone(),
+        ),
     );
     state
         .write()
@@ -379,11 +381,15 @@ pub async fn durable_state_read_through_only(
 #[cfg(feature = "redb")]
 pub async fn install_read_through(state: &SharedState, backend: SharedPersistence) {
     let factory = Arc::new(
-        medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(backend.clone()),
+        medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(
+            backend.clone(),
+        ),
     );
     let mut guard = state.write().await;
     guard.registry.set_materializer(Arc::new(
-        medulla_persistence_object_store_backend::read_through::BackendGraphMaterializer::new(backend),
+        medulla_persistence_object_store_backend::read_through::BackendGraphMaterializer::new(
+            backend,
+        ),
     ));
     guard.registry.set_read_through_factory(factory);
 }

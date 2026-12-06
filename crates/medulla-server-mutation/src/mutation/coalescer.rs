@@ -479,7 +479,9 @@ async fn commit_via_coalescer<F>(
     plan: &MutationPlan,
     method: &Method,
     apply: F,
-    coalescer: &Arc<medulla_server_api_knob_config::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
+    coalescer: &Arc<
+        medulla_server_api_knob_config::routed_write_coalescer::RoutedWriteCoalescerRegistry,
+    >,
 ) -> Response
 where
     F: FnOnce(&GraphCore) -> Result<ResultPayload, String> + Send + 'static,
@@ -507,8 +509,9 @@ where
 
     let (reply, reply_rx) = tokio::sync::oneshot::channel();
     let writer = coalescer.writer_for(ctx.graph_name);
-    let job = medulla_server_api_knob_config::routed_write_coalescer::RoutedCommitJob::new(run, reply)
-        .with_request_id(req_id);
+    let job =
+        medulla_server_api_knob_config::routed_write_coalescer::RoutedCommitJob::new(run, reply)
+            .with_request_id(req_id);
     match writer.try_enqueue(job) {
         Ok(()) => reply_rx.await.unwrap_or_else(|_| {
             Response::err(

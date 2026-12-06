@@ -9,13 +9,13 @@ use std::sync::Arc;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_result_types::source_query::SourceQueryError;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::source_query_authority::source_query_authority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
 use medulla_types_contract::contract::Digest256;
 use medulla_work_types::scheduler_config::source_query_knobs;

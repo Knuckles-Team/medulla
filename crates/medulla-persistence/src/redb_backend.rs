@@ -687,7 +687,9 @@ pub fn authenticate_private_payload(
         })
 }
 #[cfg(feature = "security")]
-impl medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity for TxnRecoveryPrivateIntegrity {
+impl medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity
+    for TxnRecoveryPrivateIntegrity
+{
     fn authenticate(&self, sealed: &[u8], expected_plaintext_digest: &str) -> Result<(), String> {
         authenticate_private_payload(&self.0, sealed, expected_plaintext_digest)
     }

@@ -9,7 +9,10 @@
 use super::deploy::{verified_tenant, visible_nodes_of};
 use super::*;
 
-use medulla_protocol_types_result_contract::result_contract::ingestion::{ConnectorRunGet as ConnectorRunGetResult, ConnectorRunRecord as ConnectorRunRecordResult, ConnectorRuns as ConnectorRunsResult};
+use medulla_protocol_types_result_contract::result_contract::ingestion::{
+    ConnectorRunGet as ConnectorRunGetResult, ConnectorRunRecord as ConnectorRunRecordResult,
+    ConnectorRuns as ConnectorRunsResult,
+};
 use medulla_source_types::connector_run::{
     connector_run_node_id, handle_connector_run_get, handle_connector_run_record,
     handle_connector_runs, ConnectorRun, ConnectorRunInput, RunState,

@@ -101,10 +101,10 @@ use medulla_kvcache::{
     KvTierError, PromoteKnobs, PromotionPlan, PromotionPredictor, ReleaseOutcome, SharedKvBackend,
     SharedKvIndex, SnapshotId,
 };
+use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::http1;
 use medulla_server_api_knob_config::http1::HttpMessage;
 use medulla_server_api_knob_config::http1::RequestLimits;
-use medulla_server_api::state::ServerState;
 
 #[cfg(feature = "kv")]
 mod cold_namespace;

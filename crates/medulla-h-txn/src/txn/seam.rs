@@ -22,8 +22,10 @@ impl medulla_server_ops::api::query_txn::TxnApi for TxnSeam {
         placement_epoch: u64,
         fencing_token: Option<u64>,
         method: medulla_protocol_types::protocol::Method,
-    ) -> Result<medulla_protocol_types_result_contract::support_04::Response, medulla_protocol_types::protocol::Method>
-    {
+    ) -> Result<
+        medulla_protocol_types_result_contract::support_04::Response,
+        medulla_protocol_types::protocol::Method,
+    > {
         crate::timeseries::try_handle(
             state,
             req_id,
@@ -43,8 +45,10 @@ impl medulla_server_ops::api::query_txn::TxnApi for TxnSeam {
         caller: &str,
         verified_context: &medulla_server_api_knob_config::authority_context::VerifiedRequestContext,
         method: medulla_protocol_types::protocol::Method,
-    ) -> Result<medulla_protocol_types_result_contract::support_04::Response, medulla_protocol_types::protocol::Method>
-    {
+    ) -> Result<
+        medulla_protocol_types_result_contract::support_04::Response,
+        medulla_protocol_types::protocol::Method,
+    > {
         super::dispatch::try_handle(state, req_id, caller, verified_context, method).await
     }
 

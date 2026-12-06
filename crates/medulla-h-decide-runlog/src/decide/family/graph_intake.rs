@@ -14,8 +14,8 @@
 
 use medulla_decision_statistical_types::decision::statistical::declared::DeclaredOption;
 use medulla_graph_core::graph::GraphView;
-use medulla_types_contract::contract::Digest256;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_decision_policy_types::decision::graph_intake::GraphReference,
     medulla_decision_policy_types::decision::graph_intake::GraphResolutionError,

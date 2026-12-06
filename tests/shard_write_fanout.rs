@@ -9,10 +9,10 @@ use crate::test_support;
 
 use serde_json::json;
 
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::fanout::ShardFanoutOutcome;
-use medulla_protocol_types::protocol::{Method};
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_protocol_types_result_contract::result_contract::transactions::MultiGraphBatchReport;
+use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_router::dispatch::request_boundary::{dispatch, dispatch_verified_request};
 

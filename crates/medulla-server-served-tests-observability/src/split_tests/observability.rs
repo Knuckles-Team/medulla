@@ -9,11 +9,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use medulla_identity_core_types::acl::RequestContextClaims;
-use medulla_persistence_object_store_backend::cold_offload::{lazy_open, DEFAULT_PRODUCTION_MAX_RESIDENT_GRAPHS};
+use medulla_persistence_object_store_backend::cold_offload::{
+    lazy_open, DEFAULT_PRODUCTION_MAX_RESIDENT_GRAPHS,
+};
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::Nonce;
 use medulla_types_contract::introspect::{IntrospectPage, IntrospectSection};
 use tokio::sync::RwLock;
@@ -60,10 +62,14 @@ impl Served {
         // Lazy startup: the registry reads a cold graph's durable material back through the
         // backend, as the engine installs it when lazy startup is on.
         state.registry.set_materializer(Arc::new(
-            medulla_persistence_object_store_backend::read_through::BackendGraphMaterializer::new(backend.clone()),
+            medulla_persistence_object_store_backend::read_through::BackendGraphMaterializer::new(
+                backend.clone(),
+            ),
         ));
         state.registry.set_read_through_factory(Arc::new(
-            medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(backend),
+            medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(
+                backend,
+            ),
         ));
         let state = Arc::new(RwLock::new(state));
         medulla_server::seams_install::install_seams_on(&state).await;
@@ -523,7 +529,9 @@ async fn held_graph_lock_shows_holder_and_waiter() {
 }
 
 /// The readiness report `Health` answers.
-async fn health(served: &Served) -> medulla_protocol_types_result_contract::result_contract::cluster::HealthReport {
+async fn health(
+    served: &Served,
+) -> medulla_protocol_types_result_contract::result_contract::cluster::HealthReport {
     decoded("Health", served.call("__commons__", Method::Health).await)
 }
 
@@ -573,7 +581,9 @@ async fn health_names_the_blocking_graph_and_reason() {
         .graphs
         .iter()
         .any(|row| row.graph == degraded && row.reason_code.as_deref() == Some("NO_PROGRESS")));
-    assert!(readiness.blockers.len() <= medulla_types_contract::readiness_report::MAX_HEALTH_BLOCKERS);
+    assert!(
+        readiness.blockers.len() <= medulla_types_contract::readiness_report::MAX_HEALTH_BLOCKERS
+    );
 
     // A graph that finished materializing no longer blocks.
     medulla_observe::readiness()
@@ -897,9 +907,13 @@ async fn collapsed_refusal_fails_the_harness() {
     tap.expect_unclassified(text);
     assert!(tap.collapsed().is_empty());
     // The series counts the collapse by the reporting crate.
-    assert!(medulla_protocol_types_result_contract::support_04::unclassified_by_module()
-        .iter()
-        .any(|(module, count)| module.starts_with("medulla-server-served-tests") && *count >= 2));
+    assert!(
+        medulla_protocol_types_result_contract::support_04::unclassified_by_module()
+            .iter()
+            .any(
+                |(module, count)| module.starts_with("medulla-server-served-tests") && *count >= 2
+            )
+    );
 }
 
 const TRACE_HEX: &str = "0af7651916cd43dd8448eb211c80319c";
@@ -1397,7 +1411,10 @@ async fn previous_boot_report_is_queryable_after_restart() {
 }
 
 /// The report a `Profile` call answered.
-fn profile_report(label: &str, response: Response) -> medulla_types_contract::introspect::ProfileReport {
+fn profile_report(
+    label: &str,
+    response: Response,
+) -> medulla_types_contract::introspect::ProfileReport {
     decoded(label, response)
 }
 
@@ -1538,7 +1555,9 @@ async fn task_dump_is_one_consistent_snapshot() {
         owner: "test".to_string(),
         kind: TaskKind::External,
     });
-    let held = medulla_server_api_knob_config::routed_write_coalescer::lock_graph("observe:dump-lock").await;
+    let held =
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph("observe:dump-lock")
+            .await;
     let dump = || {
         served.call(
             "__commons__",

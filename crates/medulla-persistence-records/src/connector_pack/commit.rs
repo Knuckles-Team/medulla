@@ -200,7 +200,10 @@ fn pack_effects(
         },
     });
     renumber(&mut operations)?;
-    let payload = medulla_storage_recovery::codec::encode_bounded(&plan.record, "connector pack import record")?;
+    let payload = medulla_storage_recovery::codec::encode_bounded(
+        &plan.record,
+        "connector pack import record",
+    )?;
     outbox.push(MutationOutboxIntent {
         topic: CONNECTOR_PACK_IMPORT_TOPIC.to_string(),
         key: format!(
@@ -336,7 +339,10 @@ pub(super) fn apply_catalog_rows(
     rows: &PackCatalogRows<'_>,
 ) -> Result<(), String> {
     for component in rows.components {
-        let bytes = medulla_storage_recovery::codec::encode_bounded(&component.entry, "agent component revision")?;
+        let bytes = medulla_storage_recovery::codec::encode_bounded(
+            &component.entry,
+            "agent component revision",
+        )?;
         apply_revision_rows::<ComponentLayer>(
             write,
             component_tables(),
@@ -349,7 +355,8 @@ pub(super) fn apply_catalog_rows(
     let tenant = rows.context.tenant_id.as_str();
     let mut members = write.open_table(medulla_storage::CONNECTOR_PACK_MEMBERS)?;
     for member in rows.members {
-        let bytes = medulla_storage_recovery::codec::encode_bounded(member, "connector pack member")?;
+        let bytes =
+            medulla_storage_recovery::codec::encode_bounded(member, "connector pack member")?;
         members
             .insert(
                 (tenant, rows.connector, member.uri.as_str()),
@@ -374,7 +381,10 @@ pub(crate) fn apply_holders(
             holder.component_id.as_str(),
             holder.entry_revision,
         );
-        let bytes = medulla_storage_recovery::codec::encode_bounded(&holder.row, "connector pack body holder")?;
+        let bytes = medulla_storage_recovery::codec::encode_bounded(
+            &holder.row,
+            "connector pack body holder",
+        )?;
         let existing = holders
             .get(key)
             .map_err(|error| error.to_string())?
@@ -403,8 +413,10 @@ fn apply_import_record(
     let tenant = plan.record.tenant_id.as_str();
     let connector = plan.record.connector.as_str();
     let mut imports = write.open_table(medulla_storage::CONNECTOR_PACK_IMPORTS)?;
-    let record_bytes =
-        medulla_storage_recovery::codec::encode_bounded(&plan.record, "connector pack import record")?;
+    let record_bytes = medulla_storage_recovery::codec::encode_bounded(
+        &plan.record,
+        "connector pack import record",
+    )?;
     if imports
         .get((tenant, connector, plan.record.binding_revision))
         .map_err(|error| error.to_string())?

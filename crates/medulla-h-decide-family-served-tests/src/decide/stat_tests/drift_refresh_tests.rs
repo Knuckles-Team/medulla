@@ -11,16 +11,20 @@ use {
     medulla_decision_policy_types::decision::statistical::retrieval_drift::RegionRef,
 };
 
-use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{LearningRecorded, LearningWrite};
+use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
+    LearningRecorded, LearningWrite,
+};
 use medulla_h_decide_base::decide::drift_registry::install;
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::retrieval_tests::learn;
 use medulla_mutation_types::{capacity_lease::CapacityCell, capacity_lease::CapacityResourceClass};
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types::protocol::Method;
 use medulla_retrieval::discover_signals::{discover_signals, WrittenVector};
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_work_types_orchestration::native_control::{CapacityCellUpdateRequest, NativeControlSchemaVersion};
+use medulla_work_types_orchestration::native_control::{
+    CapacityCellUpdateRequest, NativeControlSchemaVersion,
+};
 use {
     medulla_decision_policy_types::decision::statistical::retrieval_drift::drift_refresh_receipt_node_id,
     medulla_decision_policy_types::decision::statistical::retrieval_drift::shard_generation_node_id,
@@ -297,10 +301,11 @@ async fn monitor_update_schedules_one_plan() {
     let h = Harness::new().await;
     let ledger = tempfile::tempdir().unwrap();
     with_ledger(&h, ledger.path()).await;
-    let tenant = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified())
-        .unwrap()
-        .tenant_scope()
-        .to_string();
+    let tenant =
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified())
+            .unwrap()
+            .tenant_scope()
+            .to_string();
     let policy = DecisionPolicy::engine_default();
     let window = medulla_h_decide_base::decide::drift_registry::reference_vectors(&policy) as u32;
 

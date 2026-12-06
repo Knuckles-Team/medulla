@@ -53,14 +53,17 @@ pub(crate) fn writer_from_header(
 /// The listener's writer validator, built once from the environment.
 #[cfg(feature = "oidc")]
 fn obs_validator() -> Option<&'static medulla_server_api_knob_config::oidc::JwtValidator> {
-    static VALIDATOR: std::sync::OnceLock<Option<medulla_server_api_knob_config::oidc::JwtValidator>> =
-        std::sync::OnceLock::new();
+    static VALIDATOR: std::sync::OnceLock<
+        Option<medulla_server_api_knob_config::oidc::JwtValidator>,
+    > = std::sync::OnceLock::new();
     VALIDATOR
         .get_or_init(|| {
-            medulla_server_api_knob_config::oidc::JwtValidator::from_env_obs().unwrap_or_else(|error| {
-                tracing::warn!(%error, "observability writer JWT configuration is invalid");
-                None
-            })
+            medulla_server_api_knob_config::oidc::JwtValidator::from_env_obs().unwrap_or_else(
+                |error| {
+                    tracing::warn!(%error, "observability writer JWT configuration is invalid");
+                    None
+                },
+            )
         })
         .as_ref()
 }

@@ -128,7 +128,10 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
 
     // Exactly one target (MEDULLA-DURABLE-KERNEL-R007.1): both absent or both
     // present refuse at parse time, typed, before the destination is touched.
-    let target = match medulla_storage_recovery::recovery::archive::parse_replay_target(args.to_seq, args.to_time) {
+    let target = match medulla_storage_recovery::recovery::archive::parse_replay_target(
+        args.to_seq,
+        args.to_time,
+    ) {
         Ok(t) => t,
         Err(refusal) => refuse_typed(&refusal),
     };
@@ -185,7 +188,9 @@ pub(crate) fn run(argv: Vec<std::ffi::OsString>) {
                     Ok(bounds) => bounds,
                     Err(e) => refuse_text(&e),
                 };
-                if let Err(refusal) = medulla_storage_recovery::recovery::archive::replay_to(&target, &bounds) {
+                if let Err(refusal) =
+                    medulla_storage_recovery::recovery::archive::replay_to(&target, &bounds)
+                {
                     refuse_typed(
                         &medulla_storage_recovery::recovery::archive::ArchiveRefusal::RecoveryTargetUnavailable {
                             detail: format!("{refusal:?}"),

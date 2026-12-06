@@ -6,9 +6,9 @@
 //! when its budget is spent and hands it back at a step boundary while foreground load asks
 //! for the machine.
 
+use super::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
-use super::*;
 use medulla_jobs::downtime::preempt_requested;
 use medulla_server_api::downtime::{
     downtime_body, DowntimeStep, DowntimeStepInput, FOREGROUND_ACTIVITY,
@@ -57,8 +57,9 @@ pub(super) async fn downtime_worker_loop(
             Ok(Some(claim)) => {
                 let job_id = claim.job.job_id.clone();
                 let lease = claim.lease.clone();
-                let step_deadline_ms =
-                    medulla_server_api_knob_config::knob_config::knobs().downtime_preempt_deadline_ms / 2;
+                let step_deadline_ms = medulla_server_api_knob_config::knob_config::knobs()
+                    .downtime_preempt_deadline_ms
+                    / 2;
                 if run_downtime_claim(
                     &store,
                     claim,

@@ -8,7 +8,7 @@ use crate::common;
 use crate::span_capture;
 use crate::test_support;
 
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_03::StructuralEquationWire;
 
 const SECRET: &str = "reasoning-evidence-served-secret";
@@ -61,9 +61,9 @@ async fn rules_span_carries_the_response_counters() {
             Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
                 rmp_serde::from_slice(&bytes).expect("typed rule response")
             }
-            Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Json(value)) => {
-                serde_json::from_value(value).expect("typed rule response")
-            }
+            Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Json(
+                value,
+            )) => serde_json::from_value(value).expect("typed rule response"),
             other => panic!("unexpected payload {other:?}"),
         };
         let matching = span_capture::spans_with_field(

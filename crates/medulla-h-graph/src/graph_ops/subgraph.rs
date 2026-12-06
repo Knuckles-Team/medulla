@@ -44,13 +44,16 @@ fn handle_get_subgraph(req_id: u64, core: &Arc<GraphCore>, node_ids: &[String]) 
         .collect();
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::GetSubgraph>(
-            medulla_types::types::SubgraphResult { nodes, edges },
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::graph::GetSubgraph,
+        >(medulla_types::types::SubgraphResult { nodes, edges }),
     )
 }
 
-fn neighborhood_refusal(code: medulla_types_contract::contract::ServerErrorCode, detail: &str) -> String {
+fn neighborhood_refusal(
+    code: medulla_types_contract::contract::ServerErrorCode,
+    detail: &str,
+) -> String {
     format!("{}: {detail}", code.as_str())
 }
 
@@ -167,9 +170,9 @@ fn handle_get_neighborhood(
     );
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::GetNeighborhood>(
-            result,
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::graph::GetNeighborhood,
+        >(result),
     )
 }
 
@@ -215,9 +218,10 @@ fn handle_fork(req_id: u64, core: &Arc<GraphCore>) -> Response {
 
     Response::ok(
         req_id,
-        ResultPayload::of_dynamic::<medulla_protocol_types_result_contract::result_contract::graph::Fork, _>(
-            &value,
-        ),
+        ResultPayload::of_dynamic::<
+            medulla_protocol_types_result_contract::result_contract::graph::Fork,
+            _,
+        >(&value),
     )
 }
 

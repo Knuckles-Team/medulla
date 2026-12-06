@@ -9,8 +9,8 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
-use medulla_types_contract::contract::ServerErrorCode;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::ServerErrorCode;
 use medulla_types_contract::refusal_code::RefusalCode;
 
 /// Schema version carried by every `ContextFacts` type.

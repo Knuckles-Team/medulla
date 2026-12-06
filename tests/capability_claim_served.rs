@@ -14,7 +14,7 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{GraphType, ResultPayload};
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
@@ -182,10 +182,13 @@ async fn claim_uses_declared_host_capability() {
             .await
         }
     };
-    let claimed = |response: &medulla_protocol_types_result_contract::support_04::Response| match &response.result {
-        Some(ResultPayload::Json(value)) => !value.is_null(),
-        _ => false,
-    };
+    let claimed =
+        |response: &medulla_protocol_types_result_contract::support_04::Response| match &response
+            .result
+        {
+            Some(ResultPayload::Json(value)) => !value.is_null(),
+            _ => false,
+        };
 
     // The worker on the host that declares nothing is not offered the job.
     let beta = claim(4, "worker-beta", Vec::new()).await;

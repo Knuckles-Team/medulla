@@ -93,7 +93,9 @@ fn sorted_ids(resp: &medulla_protocol_types_result_contract::support_04::Respons
 }
 
 /// [`sorted_ids`] of a `Method::Uql` response.
-fn sorted_uql_ids(resp: &medulla_protocol_types_result_contract::support_04::Response) -> Vec<String> {
+fn sorted_uql_ids(
+    resp: &medulla_protocol_types_result_contract::support_04::Response,
+) -> Vec<String> {
     let mut ids = medulla_server::decode_uql_ids(resp);
     ids.sort();
     ids
@@ -458,7 +460,8 @@ async fn shared_source_needs_an_explicit_grant() {
     };
     let not_found =
         format!("no foreign source registered under name '{qualified}' (registered: [])");
-    let assert_refused = |resp: &medulla_protocol_types_result_contract::support_04::Response, stage: &str| {
+    let assert_refused = |resp: &medulla_protocol_types_result_contract::support_04::Response,
+                          stage: &str| {
         let err = resp
             .error_detail
             .as_deref()

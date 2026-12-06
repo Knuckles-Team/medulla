@@ -13,13 +13,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
 use medulla_protocol_types_result_contract::result_contract::coordination::RunTraceExport;
-use medulla_types_contract::contract::Digest256;
 use medulla_types::run_trace_export::{
     RedactionProfile, RunTraceExportPage, RunTraceExportRequest, RunTraceRecord,
     RunTraceRecordKind, CHILD_EDGES, EDGE_HAS_CHILD_RUN, EDGE_HAS_SPAN, EDGE_HAS_TOOL_CALL,
     EXPORT_CHILD_MISSING, EXPORT_CURSOR_STALE, EXPORT_SPAN_DUPLICATE,
     RUN_TRACE_EXPORT_SCHEMA_VERSION, RUN_TRACE_NOT_FOUND,
 };
+use medulla_types_contract::contract::Digest256;
 
 type Props = serde_json::Map<String, serde_json::Value>;
 
@@ -360,7 +360,8 @@ pub fn handle_run_trace_export(
         );
     };
     let projected = authority.project_core(ctx.core);
-    let page_size_max = medulla_server_api_knob_config::knob_config::knobs().orchestration_limits_page_size_max;
+    let page_size_max =
+        medulla_server_api_knob_config::knob_config::knobs().orchestration_limits_page_size_max;
     match export_page(&projected, ctx.caller, &request, page_size_max) {
         Ok(page) => Response::ok(ctx.req_id, ResultPayload::of::<RunTraceExport>(page)),
         Err(message) => Response::err(ctx.req_id, message),

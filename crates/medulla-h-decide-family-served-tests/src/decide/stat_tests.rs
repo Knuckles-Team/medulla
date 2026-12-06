@@ -1,6 +1,5 @@
 //! Modules moved here from `medulla-h-decide-family-tests` (hard cutover, no re-exports).
 
-
 mod commit_tests;
 // MEDULLA-DECISION-ENGINE-R100.1.1: feedback events recorded through DecisionLog learn.
 mod feedback_tests;
@@ -25,13 +24,13 @@ mod fanout_tests;
 // MEDULLA-DECISION-ENGINE-R803.8: adoption, contrast and lesson stored in one write, served.
 mod harness_adoption_tests;
 // MEDULLA-DECISION-ENGINE-R805.15: an operator reviews an evaluated revision, served.
-mod review_tests;
 mod connector_triage_tests;
 #[cfg(feature = "query")]
 mod evaluator_tests;
 mod knob_tests;
 mod lifecycle_record_tests;
 mod nl_tests;
+mod review_tests;
 // MEDULLA-DECISION-ENGINE-R031.100: paper relevance admission.
 #[cfg(feature = "query")]
 mod paper_admission_tests;

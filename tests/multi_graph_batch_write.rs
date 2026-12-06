@@ -27,7 +27,7 @@ use crate::test_support;
 
 use serde_json::json;
 
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_server_router::dispatch::request_boundary::dispatch;
 

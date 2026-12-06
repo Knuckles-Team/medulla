@@ -37,9 +37,9 @@ use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 #[cfg(feature = "result-cache")]
 use medulla_query_cache::result_cache::ResultCache;
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::compute::compute_off_lock;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 #[cfg(feature = "federation")]
 use medulla_server_ops::api::query_txn::foreign_catalog::bound_registry;
 #[cfg(feature = "query")]
@@ -52,12 +52,12 @@ use medulla_server_ops::api::query_txn::query_support::uql_text_embedder;
 use medulla_server_ops::api::query_txn::query_support::TsdbLegBind;
 use medulla_server_ops::api::query_txn::query_support::{execute_ranked, execute_rows};
 
-#[cfg(feature = "query")]
-use medulla_protocol_types_result_contract::result_contract::EncodeRef;
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
-use medulla_protocol_types::{result_contract::query as query_results};
+use medulla_protocol_types::result_contract::query as query_results;
 use medulla_protocol_types_result_contract::result_contract::encoding;
 use medulla_protocol_types_result_contract::result_contract::Dynamic;
+#[cfg(feature = "query")]
+use medulla_protocol_types_result_contract::result_contract::EncodeRef;
 use medulla_protocol_types_result_contract::result_contract::MethodResult;
 pub type UqlParams = std::collections::BTreeMap<String, medulla_query_types::wire::UqlParam>;
 pub fn msgpack_bytes<T: serde::Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, String> {
@@ -164,10 +164,10 @@ pub use explain_handlers::*;
 
 #[cfg(feature = "graphql")]
 pub mod graphql;
-#[cfg(feature = "graphql")]
-pub use graphql::*;
 #[cfg(feature = "cypher")]
 pub use cypher::*;
+#[cfg(feature = "graphql")]
+pub use graphql::*;
 pub use planning::*;
 #[cfg(feature = "query")]
 pub mod segment_filter;
@@ -175,11 +175,11 @@ pub mod segment_filter;
 pub use segment_filter::*;
 #[cfg(all(feature = "query", feature = "result-cache"))]
 pub mod foreign_watermarks;
+pub use explain_wire_a::*;
 #[cfg(all(feature = "query", feature = "result-cache"))]
 pub use foreign_watermarks::*;
 #[cfg(all(feature = "query", feature = "result-cache"))]
 pub use freshness_feed::*;
-pub use explain_wire_a::*;
 #[cfg(any(
     feature = "epistemic-tms",
     feature = "evidence-graph",

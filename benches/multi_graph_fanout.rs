@@ -20,9 +20,9 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use criterion::{criterion_group, criterion_main, Criterion};
-use medulla_protocol_types::protocol::{Method};
-use medulla_protocol_types_result_contract::support_04::{GraphType, ResultPayload};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::result_contract::transactions::MultiGraphBatchReport;
+use medulla_protocol_types_result_contract::support_04::{GraphType, ResultPayload};
 use serde_json::json;
 use tokio::runtime::Builder;
 

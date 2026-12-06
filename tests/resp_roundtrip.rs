@@ -20,8 +20,8 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 
 use medulla_protocol_types::protocol::{Method, Request};
-use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_protocol_types::storage_wire::KvEntry;
+use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_blob::kv::{KvStateExt, KvStore};
 
 const AUTH_SECRET: &str = "resp-roundtrip-secret";

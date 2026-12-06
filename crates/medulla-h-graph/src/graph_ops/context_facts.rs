@@ -43,9 +43,9 @@ pub(super) fn serve_context_facts(
     match select_facts(core, request) {
         Ok(result) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::ContextFacts>(
-                result,
-            ),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::graph::ContextFacts,
+            >(result),
         ),
         Err(refusal) => Response::err(req_id, refusal.to_string()),
     }
@@ -84,7 +84,8 @@ fn node_facts(core: &GraphCore, node_id: &str) -> Vec<RawFact> {
     let Some(blob) = core.get_node_properties(node_id) else {
         return Vec::new();
     };
-    let properties = medulla_h_graph_gateway_graph_ops::graph_ops::gateway_graph::decode_json_object(&blob);
+    let properties =
+        medulla_h_graph_gateway_graph_ops::graph_ops::gateway_graph::decode_json_object(&blob);
     let node_source = text(&properties, SOURCE_KEY);
     let node_authority = authority(&properties);
     let mut facts = Vec::new();
@@ -106,7 +107,9 @@ fn node_facts(core: &GraphCore, node_id: &str) -> Vec<RawFact> {
     for target in core.get_successors(node_id).unwrap_or_default() {
         for (relation, edge_blob) in core.typed_edges_between(node_id, &target) {
             let edge =
-                medulla_h_graph_gateway_graph_ops::graph_ops::gateway_graph::decode_json_object(&edge_blob);
+                medulla_h_graph_gateway_graph_ops::graph_ops::gateway_graph::decode_json_object(
+                    &edge_blob,
+                );
             facts.push(RawFact {
                 subject: node_id.to_string(),
                 predicate: relation,

@@ -26,8 +26,8 @@ use medulla_mutation_types::{
 };
 
 use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// Read one consumer's standing, its dead letters, or rewind its cursor.
 pub async fn handle_mutation_outbox(
@@ -79,8 +79,8 @@ enum Answer {
 #[cfg(feature = "redb")]
 impl Answer {
     fn into_response(self, req_id: u64) -> Response {
-        use medulla_protocol_types_result_contract::support_04::ResultPayload;
         use medulla_protocol_types_result_contract::result_contract::transactions as results;
+        use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
         match self {
             Answer::View(OutboxViewAnswer::Status(view)) => Response::ok(
@@ -287,7 +287,8 @@ async fn semantic_owner(
     verified: &VerifiedRequestContext,
     binding_id: &str,
 ) -> Result<Owner, String> {
-    let authority = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
+    let authority =
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
     let persist_dir = persist_dir(state).await?;
     let query = medulla_server_ops::api::query_txn::query_seam(state)
         .await
@@ -312,7 +313,8 @@ async fn sql_owner(
     verified: &VerifiedRequestContext,
     resource: &str,
 ) -> Result<Owner, String> {
-    let authority = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
+    let authority =
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified)?;
     let tenant_scope = authority.tenant_scope().to_string();
     let store = medulla_server_auth::sql_tables::tenant_table_store(
         &tenant_scope,

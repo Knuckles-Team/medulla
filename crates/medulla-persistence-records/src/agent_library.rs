@@ -651,7 +651,10 @@ fn encode_domain_result(result: &AgentLibraryCommittedResult) -> Result<Vec<u8>,
 
 fn domain_result_for(result: &AgentLibraryCommittedResult) -> Result<MutationResult, String> {
     result.validate()?;
-    let payload = medulla_storage_recovery::codec::encode_bounded(result, "agent library domain result payload")?;
+    let payload = medulla_storage_recovery::codec::encode_bounded(
+        result,
+        "agent library domain result payload",
+    )?;
     let payload = medulla_types_contract::contract::RecordBytes::new(payload)?;
     Ok(MutationResult::DomainResult {
         schema_id: medulla_types_contract::contract::SchemaId::new(AGENT_LIBRARY_RESULT_SCHEMA_ID)?,
@@ -1188,13 +1191,19 @@ pub mod tests {
         );
         assert_eq!(
             first_outbox[0].intent.payload,
-            medulla_storage_recovery::codec::encode_bounded(&first_event, "agent library test outbox event")
-                .unwrap()
+            medulla_storage_recovery::codec::encode_bounded(
+                &first_event,
+                "agent library test outbox event"
+            )
+            .unwrap()
         );
         let mut legacy_record = first_record.clone();
         legacy_record.result_msgpack = Some(
-            medulla_storage_recovery::codec::encode_bounded(&first_event, "legacy agent library test result")
-                .unwrap(),
+            medulla_storage_recovery::codec::encode_bounded(
+                &first_event,
+                "legacy agent library test result",
+            )
+            .unwrap(),
         );
         assert_eq!(record_result(&legacy_record).unwrap(), first_result);
         let mut misdirected = first_record.clone();
@@ -1998,8 +2007,11 @@ pub mod tests {
             .to_vec();
         let mut record = medulla_storage_recovery::codec::decode_batch_record(&bytes).unwrap();
         record.result_msgpack = Some(vec![0]);
-        let encoded =
-            medulla_storage_recovery::codec::encode_bounded(&record, "tampered Agent Library batch").unwrap();
+        let encoded = medulla_storage_recovery::codec::encode_bounded(
+            &record,
+            "tampered Agent Library batch",
+        )
+        .unwrap();
         batches
             .insert(
                 (scope_key.as_str(), persisted_batch_id.as_str()),
@@ -2064,7 +2076,8 @@ pub mod tests {
         let mut row: medulla_storage_recovery::tables::OperationReplayRow =
             medulla_storage_recovery::codec::decode_ledger_record(&row_bytes).unwrap();
         row.batch_id = "redirected-status-batch".to_string();
-        let encoded = medulla_storage_recovery::codec::encode_bounded(&row, "redirected replay row").unwrap();
+        let encoded =
+            medulla_storage_recovery::codec::encode_bounded(&row, "redirected replay row").unwrap();
         operations
             .insert(
                 (scope_key.as_str(), "redirected-status-link"),

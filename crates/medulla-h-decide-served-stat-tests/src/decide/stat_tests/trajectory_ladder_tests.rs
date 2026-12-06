@@ -203,7 +203,10 @@ async fn write_verdict(h: &Harness, verdict: PairedVerdict) -> Result<RunRecordS
         record: RunRecord::PairedVerdict { verdict },
     };
     decode(
-        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(h, "ladderer", op).await,
+        medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::log_tests::log_op(
+            h, "ladderer", op,
+        )
+        .await,
     )
 }
 
@@ -443,11 +446,12 @@ async fn fit_reads_stored_verdicts_as_the_ladder_dataset() {
     let (pin, schema_digest) = ladder_schema(&h);
 
     // With no stored verdict there is nothing to fit.
-    let none = medulla_h_decide_learning_stat_adapter::decide::stat_verdict_dataset::verdict_dataset(
-        h.store.as_ref(),
-        TENANT,
-        &schema_digest,
-    );
+    let none =
+        medulla_h_decide_learning_stat_adapter::decide::stat_verdict_dataset::verdict_dataset(
+            h.store.as_ref(),
+            TENANT,
+            &schema_digest,
+        );
     assert!(none.unwrap_err().contains("NO_ADMISSIBLE_LABELS"));
 
     // Eight ladder decisions, each with three verdicts: the wider rung wins
@@ -472,12 +476,13 @@ async fn fit_reads_stored_verdicts_as_the_ladder_dataset() {
         .await
         .is_err());
 
-    let dataset = medulla_h_decide_learning_stat_adapter::decide::stat_verdict_dataset::verdict_dataset(
-        h.store.as_ref(),
-        TENANT,
-        &schema_digest,
-    )
-    .unwrap();
+    let dataset =
+        medulla_h_decide_learning_stat_adapter::decide::stat_verdict_dataset::verdict_dataset(
+            h.store.as_ref(),
+            TENANT,
+            &schema_digest,
+        )
+        .unwrap();
     assert_eq!(dataset.items.len(), 24, "one item per stored verdict");
     assert_eq!(
         dataset.feature_names.as_slice(),
@@ -511,8 +516,10 @@ async fn fit_reads_stored_verdicts_as_the_ladder_dataset() {
     let digest = medulla_h_decide_learning::decide::stat_jobs::dataset_digest(&dataset).unwrap();
     let job: DecisionJobRecord =
         decode(submit(&h, verdict_fit(&pin, "fit-verdicts", digest.clone())).await).unwrap();
-    let medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobOutput::Fit { draft, .. } =
-        succeeded(&job)
+    let medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobOutput::Fit {
+        draft,
+        ..
+    } = succeeded(&job)
     else {
         panic!("fit output")
     };
@@ -544,18 +551,21 @@ async fn fit_reads_stored_verdicts_as_the_ladder_dataset() {
     write_verdict(&h, verdict(&decision, "w2d1", Winner::Arm))
         .await
         .unwrap();
-    let grown = medulla_h_decide_learning_stat_adapter::decide::stat_verdict_dataset::verdict_dataset(
-        h.store.as_ref(),
-        TENANT,
-        &schema_digest,
-    )
-    .unwrap();
+    let grown =
+        medulla_h_decide_learning_stat_adapter::decide::stat_verdict_dataset::verdict_dataset(
+            h.store.as_ref(),
+            TENANT,
+            &schema_digest,
+        )
+        .unwrap();
     assert_eq!(grown.items.len(), 25);
     let digest = medulla_h_decide_learning::decide::stat_jobs::dataset_digest(&grown).unwrap();
     let job: DecisionJobRecord =
         decode(submit(&h, verdict_fit(&pin, "fit-verdicts-grown", digest)).await).unwrap();
-    let medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobOutput::Fit { draft, .. } =
-        succeeded(&job)
+    let medulla_decision_types_decision_fixtures::decision::jobs::DecisionJobOutput::Fit {
+        draft,
+        ..
+    } = succeeded(&job)
     else {
         panic!("fit output")
     };

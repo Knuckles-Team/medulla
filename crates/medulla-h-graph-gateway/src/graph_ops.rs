@@ -15,32 +15,13 @@ use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_auth::access::check_graph_access;
 use medulla_server_auth::access::requires_write;
 use medulla_server_mutation::{
     mutation, mutation::GatewayAuthzCtx, mutation::MutationCtx, mutation::MutationPlan,
 };
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod harness_edit;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod process_document;
-#[cfg(test)]
-pub mod harness_edit_tests;
-#[cfg(test)]
-pub mod memory_snapshot_tests;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod observation_state;
-#[cfg(test)]
-pub mod observation_state_tests;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod participant_derive;
-#[allow(missing_docs)] // docs pending: reached across the crate split
-pub mod participant_surface;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 // MEDULLA-DURABLE-KERNEL-R095.1001 — served agent bus roster.
 pub mod bus;
@@ -64,12 +45,31 @@ pub mod gateway_graph_routes;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(any(feature = "graphlearn", feature = "ml-pipeline"))]
 pub mod gateway_mining_ml;
+#[allow(missing_docs)] // docs pending: reached across the crate split
+#[allow(missing_docs)] // docs pending: reached across the crate split
+#[allow(missing_docs)] // docs pending: reached across the crate split
+pub mod harness_edit;
+#[cfg(test)]
+pub mod harness_edit_tests;
 pub mod memory_cursor;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod memory_snapshot;
+#[cfg(test)]
+pub mod memory_snapshot_tests;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod memory_surface;
 pub mod nl_correction;
+#[allow(missing_docs)] // docs pending: reached across the crate split
+pub mod observation_state;
+#[cfg(test)]
+pub mod observation_state_tests;
+#[allow(missing_docs)] // docs pending: reached across the crate split
+pub mod participant_derive;
+#[allow(missing_docs)] // docs pending: reached across the crate split
+pub mod participant_surface;
+#[allow(missing_docs)] // docs pending: reached across the crate split
+#[allow(missing_docs)] // docs pending: reached across the crate split
+pub mod process_document;
 #[allow(missing_docs)] // docs pending: reached across the crate split
 pub mod retention_cleanup;
 pub mod schema_boundary;
@@ -84,7 +84,6 @@ pub mod workflow_registry_tests;
     feature = "graphql",
     feature = "rdf"
 ))]
-
 pub use finance_records::precheck_replicated_put;
 #[cfg(any(
     feature = "query",

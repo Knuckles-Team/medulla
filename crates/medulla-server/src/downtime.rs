@@ -951,7 +951,8 @@ mod tests {
 
         let first = tick(1_000_000).await;
         record_selection(&core, &backend, &first, &catalog).await;
-        let page = medulla_h_jobs_executor_quality::scheduler_config::selection_page(&core, None, 1);
+        let page =
+            medulla_h_jobs_executor_quality::scheduler_config::selection_page(&core, None, 1);
         assert_eq!(page.next_after, None);
         assert_eq!(page.selections.len(), 1);
         let selection = &page.selections[0];

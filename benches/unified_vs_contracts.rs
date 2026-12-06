@@ -74,7 +74,10 @@ fn claim_id(i: usize) -> String {
     format!("claim-{i:06}")
 }
 
-async fn call(state: &SharedState, method: Method) -> medulla_protocol_types_result_contract::support_04::Response {
+async fn call(
+    state: &SharedState,
+    method: Method,
+) -> medulla_protocol_types_result_contract::support_04::Response {
     let response = test_support::dispatch(
         state,
         test_support::commons_request(SECRET, next_id(), method),

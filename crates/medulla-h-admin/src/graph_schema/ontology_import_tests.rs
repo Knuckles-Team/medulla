@@ -252,8 +252,8 @@ mod served {
     use medulla_catalog_types::graph_schema::{
         GraphSchemaClassesView, GraphSchemaOp, GraphSchemaSourcesView, SchemaSourceOriginView,
     };
-    use medulla_protocol_types::protocol::{Method};
-use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
+    use medulla_protocol_types::protocol::Method;
+    use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
     use medulla_server_api::state::ServerState;
     use medulla_server_auth::auth::{build_current_test_request, dispatch_test_on_heap};
 

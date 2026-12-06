@@ -169,8 +169,10 @@ mod tests {
         let text = serde_json::to_string(&graph).unwrap();
         assert_eq!(serde_json::from_str::<GraphSource>(&text).unwrap(), graph);
         assert!(serde_json::from_str::<IntakeSource>(r#"{"kind":"ftp","path":"x"}"#).is_err());
-        let bounded: Result<medulla_types_contract::contract::BoundedVec<IntakeSource, 64>, String> =
-            medulla_types_contract::contract::BoundedVec::new(vec![sources[0].clone(); 65]);
+        let bounded: Result<
+            medulla_types_contract::contract::BoundedVec<IntakeSource, 64>,
+            String,
+        > = medulla_types_contract::contract::BoundedVec::new(vec![sources[0].clone(); 65]);
         assert!(bounded.is_err());
     }
 

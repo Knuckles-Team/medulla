@@ -30,7 +30,9 @@ use medulla_decision_types_decision_fixtures::{
     decision::jobs::DecisionReceiptTimelineEntry, decision::jobs::DecisionReceiptTimelinePage,
     decision::jobs::DecisionThresholdAssessment, decision::jobs::LabelRegime,
 };
-use medulla_decision_types_decision_fixtures::{decision::replay::EvalMode, decision::replay::ReplaySpec};
+use medulla_decision_types_decision_fixtures::{
+    decision::replay::EvalMode, decision::replay::ReplaySpec,
+};
 use medulla_query_types::solve_scalar::digest_text;
 use medulla_types_contract::contract::BoundedVec;
 use {
@@ -58,10 +60,12 @@ use {
     medulla_decision_stats_records::decision::admission::Regime,
 };
 
-use medulla_h_decide_learning_stat_adapter::decide::stat_penalty::{draft_premises, precheck_importance, resolve_penalty};
-use medulla_h_decide_learning_stat_adapter::decide::stat_verdict_dataset::verdict_dataset;
 use medulla_h_decide_base::decide::telemetry;
 use medulla_h_decide_base::decide::SharedState;
+use medulla_h_decide_learning_stat_adapter::decide::stat_penalty::{
+    draft_premises, precheck_importance, resolve_penalty,
+};
+use medulla_h_decide_learning_stat_adapter::decide::stat_verdict_dataset::verdict_dataset;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
 use medulla_persistence_records::decision_jobs::decode_artifact;
 use medulla_persistence_records::decision_jobs::draft_key;
@@ -723,7 +727,7 @@ async fn serve_fit(
     op: DecisionFitOp,
 ) -> Result<ResultPayload, String> {
     use medulla_protocol_types_result_contract::result_contract::coordination::DecisionFitStatus;
-use medulla_protocol_types_result_contract::result_contract::coordination::DecisionFitSubmit;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionFitSubmit;
     let (store, now_ms) = store_and_now(state).await?;
     match op {
         DecisionFitOp::Submit { request } => {
@@ -760,11 +764,11 @@ async fn serve_eval(
     op: DecisionEvalOp,
 ) -> Result<ResultPayload, String> {
     use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalCertifyLocalSkill;
-use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalDelegationQuality;
-use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalGroundedAnswerSubmit;
-use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalRetrievalRankingSubmit;
-use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalStatus;
-use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalSubmit;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalDelegationQuality;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalGroundedAnswerSubmit;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalRetrievalRankingSubmit;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalStatus;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionEvalSubmit;
     let (store, now_ms) = store_and_now(state).await?;
     match op {
         DecisionEvalOp::Submit { request } => {
@@ -935,7 +939,11 @@ use medulla_protocol_types_result_contract::result_contract::coordination::Decis
         DecisionEvalOp::DelegationQuality { request } => {
             let outcome = medulla_server_api::api::dispatch_support::blocking_task(
                 BLOCKING_TASK,
-                move || medulla_h_decide_learning_stat_adapter::decide::stat_delegation::seal(&store, now_ms, &request),
+                move || {
+                    medulla_h_decide_learning_stat_adapter::decide::stat_delegation::seal(
+                        &store, now_ms, &request,
+                    )
+                },
             )
             .await?;
             ResultPayload::of::<DecisionEvalDelegationQuality>(outcome)
@@ -1257,7 +1265,9 @@ pub async fn plan_held_item_critique(
         )
         .await?;
         let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-        medulla_h_decide_learning_stat_adapter::decide::stat_held_item_critique::plan(&view, verified, &request, now_ms)
+        medulla_h_decide_learning_stat_adapter::decide::stat_held_item_critique::plan(
+            &view, verified, &request, now_ms,
+        )
     }
     .instrument(span)
     .await
@@ -1294,9 +1304,9 @@ mod threshold_tests {
         medulla_decision_statistical_types::decision::QuantScaleTag,
         medulla_decision_statistical_types::decision::QuantisedValue,
         medulla_decision_statistical_types::decision::UnitRationalWire,
-        medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt,
         medulla_decision_types::decision::statistical::CalibrationMethod,
         medulla_decision_types::decision::statistical::CalibrationStatement,
+        medulla_decision_types_decision_fixtures::decision::jobs::DecisionEvalReceipt,
     };
 
     use super::threshold_assessment;

@@ -55,9 +55,10 @@ mod served {
     }
 
     fn receipt_response(req_id: u64, receipt: GitExportPackReceipt) -> Response {
-        match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::GitExportPack>(
-            receipt,
-        ) {
+        match ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::cluster::GitExportPack,
+        >(receipt)
+        {
             Ok(payload) => Response::ok(req_id, payload),
             Err(error) => Response::err(req_id, error),
         }
@@ -98,7 +99,9 @@ mod served {
         );
         // The pack lands under the caller's blob owner scope, the scope the caller's own
         // blob read of `pack_ref` uses.
-        let owner = match medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified) {
+        let owner = match medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
+            verified,
+        ) {
             Ok(authority) => authority.owner_scope().to_string(),
             Err(error) => return Response::err(req.id, error),
         };

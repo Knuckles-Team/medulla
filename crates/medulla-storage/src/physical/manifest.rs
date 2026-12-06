@@ -1,10 +1,12 @@
-use medulla_storage_recovery::codec::encode_bounded;
 use crate::owner::contract::expected_table_contracts;
 use crate::owner::identity::PhysicalStoreIdentity;
 use crate::owner::layout::{layout_domain_tag, OwnerLayout};
-use medulla_storage_recovery::physical::incarnation::{StoreIncarnation, STORAGE_KERNEL_SCHEMA_VERSION};
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
 use medulla_mutation_types::mutation_scope::IncarnationId;
+use medulla_storage_recovery::codec::encode_bounded;
+use medulla_storage_recovery::physical::incarnation::{
+    StoreIncarnation, STORAGE_KERNEL_SCHEMA_VERSION,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 

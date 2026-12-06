@@ -18,13 +18,13 @@ mod tool_relevance_tests;
 mod scope_bound_tests;
 mod sub_call_admission_tests;
 // MEDULLA-DECISION-ENGINE-R817: the revision proposal list, tenant scoped and paged.
-mod revision_proposal_tests;
-#[cfg(feature = "query")]
-mod retrieval_plan_tests;
-mod run_credit_tests;
-mod session_note_tests;
 mod process_plan_tests;
 mod prompt_candidate_tests;
+#[cfg(feature = "query")]
+mod retrieval_plan_tests;
+mod revision_proposal_tests;
+mod run_credit_tests;
+mod session_note_tests;
 #[cfg(test)]
 mod transfer_tests;
 // MEDULLA-DECISION-ENGINE-R174.7.3.1: serve the scoped adapter.
@@ -37,8 +37,8 @@ mod replay_tests;
 mod schema_mapping_tests;
 mod skill_upgrade_tests;
 mod team_coordination_tests;
-mod trajectory_tests;
 mod telemetry_tests;
+mod trajectory_tests;
 // MEDULLA-DECISION-ENGINE-R750: bounded multi-step reasoning search, served.
 mod thought_search_tests;
 // MEDULLA-DECISION-ENGINE-R100.100.2: served pinned ranking evaluation.

@@ -1,9 +1,9 @@
 //! Private implementation module for the analytics job handler.
 
+use super::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_jobs::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_server::*;
 use medulla_h_jobs_executor_quality::jobs::prelude_std::*;
-use super::*;
 
 /// Maximum distinct items supported by the rule-enumeration mask width.
 const MAX_ASSOCIATION_DISTINCT_ITEMS: usize = (u32::BITS - 1) as usize;
@@ -444,7 +444,8 @@ pub(super) fn submit_job_profile(
             "INVALID_ARGUMENT: the dataset must be a plain name of 1 to 256 characters",
         )));
     }
-    let max_columns = medulla_server_api_knob_config::knob_config::knobs().profile_max_columns as usize;
+    let max_columns =
+        medulla_server_api_knob_config::knob_config::knobs().profile_max_columns as usize;
     if columns.len() > max_columns || !columns.iter().all(|column| plain_identifier(column)) {
         return Err(Box::new(Response::err(
             req_id,

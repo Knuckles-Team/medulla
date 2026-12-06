@@ -46,12 +46,12 @@ pub(super) fn dispatch(
     read: &ReadGraphs<'_>,
 ) -> Result<ResultPayload, String> {
     use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogAggregate;
-use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogCommit;
-use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogCompact;
-use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogEvaluate;
-use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogGet;
-use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogResolve;
-use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogVerify;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogCommit;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogCompact;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogEvaluate;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogGet;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogResolve;
+    use medulla_protocol_types_result_contract::result_contract::coordination::DecisionLogVerify;
     match op {
         DecisionLogOp::Commit {
             record,
@@ -354,7 +354,9 @@ async fn replay_triage_facts(
 /// the record's IRI as the subject, `committed` or, when the record holds no chosen option,
 /// `abstained`, and the decision id, option count and policy id as attributes. It holds no
 /// option text and no evidence.
-fn commit_event(op: &DecisionLogOp) -> Option<medulla_protocol_types_result_contract::result_contract::observer::ObserverDraft> {
+fn commit_event(
+    op: &DecisionLogOp,
+) -> Option<medulla_protocol_types_result_contract::result_contract::observer::ObserverDraft> {
     use medulla_agent_types::agent_component::DecisionPolicyRef;
     use medulla_decision_types::decision::statistical::outcome::StatisticalOutcome;
     use medulla_decision_types::decision::statistical::FeatureMatrixRef;

@@ -1,4 +1,3 @@
-use medulla_storage_recovery::codec::{decode_ledger_record, encode_bounded};
 use crate::kernel::{create_physical, open_physical};
 use crate::owner::identity::PhysicalStoreIdentity;
 use crate::owner::layout::OwnerLayout;
@@ -7,14 +6,15 @@ use crate::owner::{
     validate_declared_tables_write, validate_manifest_read,
 };
 use crate::physical::binding::ScopeBinding;
-use medulla_storage_recovery::physical::incarnation::{StoreIdentityDigest, StoreIncarnation};
 use crate::physical::manifest::OwnerManifest;
-use medulla_storage_recovery::physical::read_only::ReadOnlyStore;
 use crate::physical::root::PhysicalStore;
 use crate::recovery::validate::validate_recovery_content;
+use crate::StorageKernel;
+use medulla_storage_recovery::codec::{decode_ledger_record, encode_bounded};
+use medulla_storage_recovery::physical::incarnation::{StoreIdentityDigest, StoreIncarnation};
+use medulla_storage_recovery::physical::read_only::ReadOnlyStore;
 use medulla_storage_recovery::tables::{OWNER_MANIFEST, SCOPE_BINDINGS};
 use medulla_storage_recovery::{visit_ledger_content_tables, visit_ledger_tables};
-use crate::StorageKernel;
 use redb::{
     Key, ReadTransaction, ReadableDatabase, ReadableTable, TableDefinition, TableHandle, Value,
     WriteTransaction,

@@ -4,7 +4,11 @@ use serde::{Deserialize, Serialize};
 
 use super::context::{is_recorded_authority_protocol, AuthorityContext};
 use super::replay::{NonceReplayKey, OperationReplayIdentity, ReplayReceipt};
-use medulla_types_contract::{contract::AdmissionOutcome, contract::DecisionOutcome, contract::Digest256, contract::Ed25519Signature, contract::MethodId, contract::OpaqueId, contract::ResourceId, contract::SchemaId, contract::UtcUnixNanos, contract::VerificationStatus};
+use medulla_types_contract::{
+    contract::AdmissionOutcome, contract::DecisionOutcome, contract::Digest256,
+    contract::Ed25519Signature, contract::MethodId, contract::OpaqueId, contract::ResourceId,
+    contract::SchemaId, contract::UtcUnixNanos, contract::VerificationStatus,
+};
 
 /// Immutable signed-envelope evidence. Validation proves only canonical field
 /// binding; signature verification, key-registry status, and trusted time are

@@ -105,8 +105,8 @@ impl FederationSession {
         self.lock().cache_scope = scope;
     }
 
-// MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): widened for
-// cross-crate use from medulla-federation.
+    // MEDULLA-CONTRACT-R076.3 (row-17 upward-ref resolution): widened for
+    // cross-crate use from medulla-federation.
     pub fn cache_scope(&self) -> Option<Arc<FragmentCacheScope>> {
         self.lock().cache_scope.clone()
     }

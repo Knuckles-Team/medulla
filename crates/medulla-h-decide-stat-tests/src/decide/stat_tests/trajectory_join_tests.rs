@@ -3,6 +3,9 @@
 //! the derivation names every source, and the record rests on the weakest
 //! evidence among them.
 
+use super::*;
+#[cfg(test)]
+use medulla_decision_types::decision::record::ResolutionKind;
 #[cfg(test)]
 use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::decide_as_other_tenant;
 #[cfg(test)]
@@ -10,9 +13,6 @@ use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_fam
 use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::kernel_request;
 #[cfg(test)]
 use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::kernel_family_support::persisted_files;
-use super::*;
-#[cfg(test)]
-use medulla_decision_types::decision::record::ResolutionKind;
 use {
     medulla_decision_statistical_types::decision::trajectory_verdict::JoinRequest,
     medulla_decision_statistical_types::decision::trajectory_verdict::TrajectoryEntry,

@@ -22,7 +22,6 @@
 //! "not available in this build" catch-all (never a panic, never a mis-route).
 #![allow(clippy::result_large_err)]
 
-
 use std::sync::Arc;
 
 use tokio::sync::RwLock;
@@ -34,9 +33,9 @@ use medulla_protocol_types::protocol::Method;
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::compute::compute_off_lock;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 #[cfg(feature = "federation")]
 use medulla_server_ops::api::query_txn::foreign_catalog::bound_registry;
 #[cfg(feature = "query")]
@@ -49,12 +48,12 @@ use medulla_server_ops::api::query_txn::query_support::uql_text_embedder;
 use medulla_server_ops::api::query_txn::query_support::TsdbLegBind;
 use medulla_server_ops::api::query_txn::query_support::{execute_ranked, execute_rows};
 
-#[cfg(feature = "query")]
-use medulla_protocol_types_result_contract::result_contract::EncodeRef;
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
-use medulla_protocol_types::{result_contract::query as query_results};
+use medulla_protocol_types::result_contract::query as query_results;
 use medulla_protocol_types_result_contract::result_contract::encoding;
 use medulla_protocol_types_result_contract::result_contract::Dynamic;
+#[cfg(feature = "query")]
+use medulla_protocol_types_result_contract::result_contract::EncodeRef;
 use medulla_protocol_types_result_contract::result_contract::MethodResult;
 pub type UqlParams = std::collections::BTreeMap<String, medulla_query_types::wire::UqlParam>;
 pub fn msgpack_bytes<T: serde::Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, String> {
@@ -123,9 +122,7 @@ where
 /// MessagePack bytes of a value that is not itself a result: a result-cache key, or one
 /// row of a SQL result.
 #[cfg(feature = "query")]
-
 #[cfg(feature = "query")]
-
 #[cfg(all(feature = "query", feature = "result-cache"))]
 
 /// Encode a [`medulla_sql::sql::TypedQueryResult`] as the wire `Sql` response:
@@ -141,7 +138,6 @@ where
 
 /// Answer with a caller-shaped `body` encoded as `M`'s declared `Raw` result.
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
-
 pub mod base;
 pub use base::*;
 #[cfg(feature = "federation")]
@@ -202,11 +198,11 @@ pub mod cypher;
 #[cfg(feature = "cypher")]
 pub use cypher::*;
 pub mod planning;
+#[cfg(all(feature = "query", feature = "result-cache"))]
+pub use foreign_watermarks::*;
 pub use planning::*;
 #[cfg(feature = "query")]
 pub use segment_filter::*;
-#[cfg(all(feature = "query", feature = "result-cache"))]
-pub use foreign_watermarks::*;
 #[cfg(all(feature = "query", feature = "result-cache"))]
 pub mod freshness_feed;
 #[cfg(all(feature = "query", feature = "result-cache"))]
@@ -229,8 +225,8 @@ pub use overlay::*;
 pub mod sql_write;
 pub use sql_write::*;
 pub mod sql_dispatch;
-pub use sql_dispatch::*;
 pub use sql_catalog::*;
+pub use sql_dispatch::*;
 #[cfg(feature = "query")]
 pub mod argument_map;
 #[cfg(feature = "query")]

@@ -140,10 +140,12 @@ fn composing_a_retired_child_is_refused_while_it_stays_resolvable() {
         1,
     );
     store
-        .retire_graph(medulla_agent_types_agent_graph::agent_graph::AgentGraphRetireRequest {
-            context: context(&store, "tenant-a", "key-retire", 2, 1, "agent-graph:retire"),
-            graph_id: "graph:child".to_string(),
-        })
+        .retire_graph(
+            medulla_agent_types_agent_graph::agent_graph::AgentGraphRetireRequest {
+                context: context(&store, "tenant-a", "key-retire", 2, 1, "agent-graph:retire"),
+                graph_id: "graph:child".to_string(),
+            },
+        )
         .unwrap();
     let mut graph = draft(&store, "tenant-a", "graph:parent");
     graph.shape = parent_shape(&store, "tenant-a", ("graph:child", &child.shape_digest), 3);

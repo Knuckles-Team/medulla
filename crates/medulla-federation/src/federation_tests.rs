@@ -93,7 +93,9 @@ fn foreign_scan_reads_an_http_json_source_as_a_rowset() {
 #[test]
 fn mapped_http_columns_filter_and_project_after_fetch() {
     use medulla_federation_engine::federation::ForeignSourceRegistry;
-    use medulla_federation_engine::federation_opt::{ColumnPredicate, Comparison, FederationSession};
+    use medulla_federation_engine::federation_opt::{
+        ColumnPredicate, Comparison, FederationSession,
+    };
     use std::collections::BTreeMap;
 
     let addr = spawn_mock_json(

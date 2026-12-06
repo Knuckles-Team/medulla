@@ -17,10 +17,10 @@ use medulla_decision_stats::decision::quant::q32;
 use medulla_decision_stats_records::decision::candidate::CandidateView;
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
 use medulla_persistence_records::agent_library::AgentLibraryStore;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
-use medulla_types_contract::contract::BoundedVec;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::BoundedVec;
 use tokio::sync::RwLock;
 use {
     medulla_decision_statistical_types::decision::paper_admission::nearest_neighbour_param,

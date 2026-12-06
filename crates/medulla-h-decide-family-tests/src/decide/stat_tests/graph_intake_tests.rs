@@ -5,8 +5,8 @@
 //! a node of another owner resolves as failed.
 
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
-use medulla_types_contract::contract::Digest256;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::Digest256;
 use {
     medulla_decision_policy_types::decision::graph_intake::GraphReference,
     medulla_decision_policy_types::decision::graph_intake::IntakeSource,

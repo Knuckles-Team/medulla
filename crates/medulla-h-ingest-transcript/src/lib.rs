@@ -11,7 +11,7 @@
 #[allow(missing_docs)]
 pub mod document_delete;
 
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod source_ingestion;
 
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).

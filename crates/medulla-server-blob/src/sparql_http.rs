@@ -32,10 +32,10 @@ use tokio::sync::RwLock;
 
 use medulla_graph_core::graph::GraphCore;
 use medulla_rdf::sparql::{Binding, Dataset, Projection, QueryOutcome, SparqlResult};
+use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::http1;
 use medulla_server_api_knob_config::http1::HttpMessage;
 use medulla_server_api_knob_config::http1::RequestLimits;
-use medulla_server_api::state::ServerState;
 
 mod graph_store;
 mod negotiation;

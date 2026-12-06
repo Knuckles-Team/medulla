@@ -2203,7 +2203,8 @@ pub async fn serve_prepared(
         auth_mode.as_str()
     );
     let startup_timeout = Duration::from_millis(
-        medulla_server_api_knob_config::knob_config::KnobConfig::default().pgwire_startup_timeout_ms,
+        medulla_server_api_knob_config::knob_config::KnobConfig::default()
+            .pgwire_startup_timeout_ms,
     );
     // MEDULLA-DURABLE-KERNEL-R035.5: one registry of live connections per listener.
     let connections = Arc::new(pgwire::api::ConnectionManager::new());

@@ -171,8 +171,11 @@ fn a_committed_typed_receipt_reopens_and_replays_by_fresh_nonce() {
             Begin::Apply { source_version } => source_version,
             Begin::Replay(_) => panic!("unexpected replay"),
         };
-        let result_msgpack =
-            medulla_storage_recovery::codec::encode_bounded(&recorded.result, "typed replay result").unwrap();
+        let result_msgpack = medulla_storage_recovery::codec::encode_bounded(
+            &recorded.result,
+            "typed replay result",
+        )
+        .unwrap();
         fixture
             .mutations
             .finish_with_replay(
@@ -266,8 +269,11 @@ fn a_typed_replay_row_without_a_durable_result_refuses_reopen() {
             Begin::Apply { source_version } => source_version,
             Begin::Replay(_) => panic!("unexpected replay"),
         };
-        let result_msgpack =
-            medulla_storage_recovery::codec::encode_bounded(&recorded.result, "typed replay result").unwrap();
+        let result_msgpack = medulla_storage_recovery::codec::encode_bounded(
+            &recorded.result,
+            "typed replay result",
+        )
+        .unwrap();
         fixture
             .mutations
             .finish_with_replay(
@@ -293,7 +299,9 @@ fn a_typed_replay_row_without_a_durable_result_refuses_reopen() {
         .to_vec();
     let mut record = medulla_storage_recovery::codec::decode_batch_record(&bytes).unwrap();
     record.result_msgpack = None;
-    let encoded = medulla_storage_recovery::codec::encode_bounded(&record, "missing typed replay result").unwrap();
+    let encoded =
+        medulla_storage_recovery::codec::encode_bounded(&record, "missing typed replay result")
+            .unwrap();
     batches
         .insert(
             (scope_key.as_str(), batch.batch_id.as_str()),
@@ -537,8 +545,11 @@ fn a_maintenance_batch_carrying_an_operation_identity_fails_to_reopen() {
         // matching result so the ONE contradiction under test -- a maintenance
         // label carrying an operation replay identity -- is what refuses the
         // reopen, rather than an incidental result mismatch masking it.
-        let result_msgpack =
-            medulla_storage_recovery::codec::encode_bounded(&recorded.result, "mutation receipt result").unwrap();
+        let result_msgpack = medulla_storage_recovery::codec::encode_bounded(
+            &recorded.result,
+            "mutation receipt result",
+        )
+        .unwrap();
         fixture
             .mutations
             .finish(
@@ -561,7 +572,8 @@ fn a_maintenance_batch_carrying_an_operation_identity_fails_to_reopen() {
             batch_id: maintenance.batch_id.clone(),
             recorded: RecordedOperation::Receipt(Box::new(recorded)),
         };
-        let bytes = medulla_storage_recovery::codec::encode_bounded(&row, "planted replay row").unwrap();
+        let bytes =
+            medulla_storage_recovery::codec::encode_bounded(&row, "planted replay row").unwrap();
         let scope = medulla_storage::ledger_scope_key(&identity);
         write
             .scoped_table(crate::tables::REPLAY_OPERATIONS)

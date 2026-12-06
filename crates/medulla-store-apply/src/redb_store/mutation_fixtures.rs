@@ -8,7 +8,9 @@ use medulla_mutation_types::mutation_scope::{
     MutationSurface, ScopeTenantId, MUTATION_BATCH_VERSION,
 };
 use medulla_protocol_types::mutation_batch::MutationOperation;
-use medulla_protocol_types::mutation_batch::{MutationBatch, MutationBatchCommit, VersionExpectation};
+use medulla_protocol_types::mutation_batch::{
+    MutationBatch, MutationBatchCommit, VersionExpectation,
+};
 use medulla_protocol_types::protocol::Method;
 use medulla_result_types::epistemic_operations::ClaimWorkItemResult;
 
@@ -107,7 +109,9 @@ pub fn batch(batch_id: &str, key: &str) -> MutationBatch {
         created_at_ms: 100,
     };
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("a fixture batch reseals its envelope over its final body");
     batch
 }
@@ -161,7 +165,9 @@ pub fn native_claim_batch(
         },
     }];
     claim
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("native claim fixture reseals its final body");
     claim
 }
@@ -195,14 +201,15 @@ pub fn commit_native_claim(
         None,
     )
     .unwrap();
-    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload = decode_durable(
-        committed
-            .record
-            .result_msgpack
-            .as_deref()
-            .expect("claim result"),
-    )
-    .unwrap();
+    let payload: medulla_protocol_types_result_contract::support_04::ResultPayload =
+        decode_durable(
+            committed
+                .record
+                .result_msgpack
+                .as_deref()
+                .expect("claim result"),
+        )
+        .unwrap();
     let bytes = match payload {
         medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(inner) => inner,
         other => panic!("ClaimWorkItem must return a bin-encoded typed result, got {other:?}"),

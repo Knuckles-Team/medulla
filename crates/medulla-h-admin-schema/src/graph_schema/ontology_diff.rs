@@ -290,8 +290,10 @@ pub fn impact(
     };
     // MEDULLA-TYPED-PACKS-R804.5: the counts above are exact; only the listed
     // ids are cut, after sorting, to `ontology_diff.max_listed` each.
-    let listed = usize::try_from(medulla_server_api_knob_config::knob_config::knobs().ontology_diff_max_listed)
-        .unwrap_or(usize::MAX);
+    let listed = usize::try_from(
+        medulla_server_api_knob_config::knob_config::knobs().ontology_diff_max_listed,
+    )
+    .unwrap_or(usize::MAX);
     let cut = |mut ids: Vec<String>| {
         ids.truncate(listed);
         ids

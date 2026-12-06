@@ -14,8 +14,6 @@ pub struct SubmitSymbolEditFields {
 
 #[cfg(all(feature = "redb", feature = "blob"))]
 mod served {
-    use medulla_server_router_arms_request_boundary::dispatch::router::read_tree::RegistryTree;
-    use medulla_server_router_arms_request_boundary::dispatch::router::submit_changeset::{submit_changeset_with, SubmitChangesetFields};
     use super::*;
     use medulla_h_graph::graph_ops::branch as ops;
     use medulla_h_ingest::source_changeset::ChunkStoreBlobs;
@@ -26,6 +24,10 @@ mod served {
     use medulla_server_blob::blob::BlobStateExt;
     use medulla_server_graph::dispatch::shared::{
         authorized_graph_read, ensure_graph_resident, timed_read,
+    };
+    use medulla_server_router_arms_request_boundary::dispatch::router::read_tree::RegistryTree;
+    use medulla_server_router_arms_request_boundary::dispatch::router::submit_changeset::{
+        submit_changeset_with, SubmitChangesetFields,
     };
     use medulla_source_types::source_changeset::ReadTreeRequest;
     use medulla_source_types_machine::source_path_grant::PathAccess;
@@ -186,7 +188,9 @@ mod served {
                 }
             }
         };
-        let owner = match medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified) {
+        let owner = match medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
+            verified,
+        ) {
             Ok(authority) => authority.owner_scope().to_string(),
             Err(error) => return Response::err(req.id, error),
         };

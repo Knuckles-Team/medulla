@@ -17,12 +17,14 @@ use medulla_protocol_types::protocol::{Method, Request};
 use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_query_types::wire::UqlResult;
 use medulla_server_api::api::persistence::PersistenceBackend;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::{ServerState, TextEmbedderOverride};
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_auth::auth::{dispatch_test_on_heap, scoped_test_request_on, ScopedTestCaller};
 use medulla_server_blob::blob::BlobStateExt;
 use medulla_source_types_machine::source_document::SourceIngestionOutcome;
-use medulla_source_types_machine::source_ingestion::{SourceIngestionReceipt, SourceIngestionRequest};
+use medulla_source_types_machine::source_ingestion::{
+    SourceIngestionReceipt, SourceIngestionRequest,
+};
 use medulla_types_contract::contract::{BoundedVec, Digest256, Nonce, ResourceId};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};

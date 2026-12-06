@@ -103,9 +103,9 @@ use medulla_ann_codes::semantic_index_service::{
 #[cfg(feature = "query")]
 use medulla_protocol_types_result_contract::support_04::Response;
 #[cfg(feature = "query")]
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
-#[cfg(feature = "query")]
 use medulla_server_api::compute::compute_off_lock;
+#[cfg(feature = "query")]
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 #[cfg(feature = "query")]
 use medulla_server_auth::{
     sql_catalog_acl::open_authorized_table, sql_catalog_acl::SemanticTextSnapshot,
@@ -143,7 +143,11 @@ pub(crate) fn semantic_failure_message(
 fn kernel_cause_message(cause: &str) -> String {
     match cause.split_once(": ") {
         Some(("OUTBOX_ORDER_GAP", _)) => format!("CONFLICT: {cause}"),
-        Some((code, _)) if medulla_protocol_types_result_contract::error_registry::declared_error_code(code) => {
+        Some((code, _))
+            if medulla_protocol_types_result_contract::error_registry::declared_error_code(
+                code,
+            ) =>
+        {
             cause.to_string()
         }
         _ => "ENGINE_UNAVAILABLE: semantic index storage is unavailable".to_string(),

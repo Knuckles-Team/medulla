@@ -8,8 +8,8 @@
 use medulla_decision_statistical_types::decision::knobs::KnobValue;
 use medulla_decision_types::decision::record::AbstainReason;
 use medulla_decision_types::decision::statistical::{TypedParam, TypedValue};
-use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::scorer_tests::evaluated;
 use medulla_h_decide_stat_tests::decide::stat_tests::*;
+use medulla_h_decide_stat_tests_execution_answer::decide::stat_tests::scorer_tests::evaluated;
 use {
     medulla_decision_program_types::decision::statistical::features::FeatureKind,
     medulla_decision_program_types::decision::statistical::features::FeatureSpec,

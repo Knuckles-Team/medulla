@@ -11,8 +11,8 @@ use medulla_protocol_types::protocol::Request;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_server_api::api::reentry::DispatchApi;
 use medulla_server_api::api::reentry::SeamFuture;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 
 /// Routes lower-crate re-entry calls to the real method router and its consensus callbacks.
 pub struct DispatchSeam;
@@ -77,7 +77,7 @@ impl DispatchApi for DispatchSeam {
             ),
             String,
         >,
-    > {
+    >{
         Box::pin(
             medulla_server_consensus::dispatch::consensus::verified_served_registration(
                 state,
@@ -293,7 +293,10 @@ impl DispatchApi for DispatchSeam {
         authority: &'a medulla_server_api_knob_config::RaftMutationContext,
         coordinator_id: &'a str,
         receipt: &'a [u8],
-    ) -> SeamFuture<'a, Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String>> {
+    ) -> SeamFuture<
+        'a,
+        Result<medulla_protocol_types_result_contract::support_04::ResultPayload, String>,
+    > {
         Box::pin(medulla_server_consensus::dispatch::consensus::apply_replicated_job_publication_finalize(
             state,
             committed_at_ms,

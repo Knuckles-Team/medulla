@@ -418,7 +418,9 @@ fn sparql_cache_hit(core: &GraphCore, req_id: u64, hash: u128) -> Option<Respons
     core.result_cache().get(hash, core.version()).map(|bytes| {
         Response::ok(
             req_id,
-            ResultPayload::of_cache_hit::<medulla_protocol_types_result_contract::result_contract::reasoning::Sparql>(bytes),
+            ResultPayload::of_cache_hit::<
+                medulla_protocol_types_result_contract::result_contract::reasoning::Sparql,
+            >(bytes),
         )
     })
 }
@@ -549,9 +551,10 @@ async fn evaluate_sparql(
     .await
     {
         Ok(Ok(wire)) => {
-            match ResultPayload::of_ref::<medulla_protocol_types_result_contract::result_contract::reasoning::Sparql>(
-                &wire,
-            ) {
+            match ResultPayload::of_ref::<
+                medulla_protocol_types_result_contract::result_contract::reasoning::Sparql,
+            >(&wire)
+            {
                 Ok(payload) => {
                     #[cfg(feature = "result-cache")]
                     if !has_shapes {
@@ -576,9 +579,9 @@ async fn evaluate_sparql(
 /// `GEO_LITERAL_INVALID`) keeps its registered code on the wire; any other evaluation
 /// error is a SPARQL error (MEDULLA-FEDERATED-QUERY-R709.4).
 fn sparql_refusal(msg: String) -> String {
-    let coded = msg
-        .split_once(": ")
-        .is_some_and(|(code, _)| medulla_protocol_types_result_contract::error_registry::declared_error_code(code));
+    let coded = msg.split_once(": ").is_some_and(|(code, _)| {
+        medulla_protocol_types_result_contract::error_registry::declared_error_code(code)
+    });
     if coded {
         msg
     } else {
@@ -642,13 +645,15 @@ fn run_sparql(
         SparqlProofMode::Rows => Vec::new(),
         SparqlProofMode::RowsWithProofs => medulla_rdf::sparql::spatial_functions(query),
     };
-    Ok(medulla_protocol_types_result_contract::support_01::SparqlResult {
-        vars,
-        rows: wire_rows(rows),
-        proofs,
-        spatial,
-        graph_body,
-    })
+    Ok(
+        medulla_protocol_types_result_contract::support_01::SparqlResult {
+            vars,
+            rows: wire_rows(rows),
+            proofs,
+            spatial,
+            graph_body,
+        },
+    )
 }
 
 /// The caller's row filter at the one chokepoint: the verified read authority's projection

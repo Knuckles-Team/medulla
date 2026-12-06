@@ -12,8 +12,10 @@ use std::sync::Arc;
 
 use medulla_query_types::wire::{ForeignCypherBackend, ForeignSourceSpec};
 
-use medulla_federation_engine::federation::{fetch_sql_columns, ForeignSource, ForeignSourceRegistry};
 use medulla_exec::rowset::RowSet;
+use medulla_federation_engine::federation::{
+    fetch_sql_columns, ForeignSource, ForeignSourceRegistry,
+};
 
 type Rows = Vec<HashMap<String, String>>;
 type Reader = dyn Fn(&str, &str) -> Result<Rows, String> + Send + Sync;

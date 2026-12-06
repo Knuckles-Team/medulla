@@ -149,8 +149,10 @@ pub(crate) async fn handle_retrieval_round(
         None
     };
     let policy_revision = segment_policy(
-        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().retrieval_state_segment_bytes)
-            .unwrap_or(usize::MAX),
+        usize::try_from(
+            medulla_server_api_knob_config::knob_config::knobs().retrieval_state_segment_bytes,
+        )
+        .unwrap_or(usize::MAX),
     );
     let read = UnifiedRead {
         snap,

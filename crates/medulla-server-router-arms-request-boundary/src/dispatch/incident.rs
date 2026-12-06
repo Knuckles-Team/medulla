@@ -15,12 +15,17 @@ use medulla_catalog_types::incident::{
     AnomalyReading, IncidentRecord, IncidentRelatedClaim, IncidentStatus, IncidentWriteReceipt,
 };
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::result_contract::ingestion::{
+    IncidentCorrelate as IncidentCorrelateResult, IncidentEvidence as IncidentEvidenceResult,
+    IncidentRecordAnomaly as IncidentRecordAnomalyResult,
+    IncidentRelatedClaims as IncidentRelatedClaimsResult,
+    IncidentSetStatus as IncidentSetStatusResult,
+};
 use medulla_protocol_types_result_contract::support_04::Response;
-use medulla_protocol_types_result_contract::result_contract::ingestion::{IncidentCorrelate as IncidentCorrelateResult, IncidentEvidence as IncidentEvidenceResult, IncidentRecordAnomaly as IncidentRecordAnomalyResult, IncidentRelatedClaims as IncidentRelatedClaimsResult, IncidentSetStatus as IncidentSetStatusResult};
+use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::GraphReadAuthority;
-use medulla_server_api::state::ServerState;
 use medulla_server_graph::dispatch::graph_pipeline::dispatch_graph_op;
 use medulla_server_graph::dispatch::shared::{timed_read, typed_response};
 use medulla_stream::telemetry::incident_authority::{IncidentAuthority, IncidentRefusal};

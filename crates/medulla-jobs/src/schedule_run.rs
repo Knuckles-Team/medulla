@@ -271,7 +271,9 @@ pub fn validate_group(group: Option<&str>, min_spacing_s: u64) -> Result<(), Sch
 #[cfg(test)]
 mod tests {
     use medulla_types_contract::schedule_machine::{ScheduleState, SCHEDULE_MACHINE};
-    use medulla_types_contract::transition_refused::{MachineEvent, MachineState, TransitionRefusalReason};
+    use medulla_types_contract::transition_refused::{
+        MachineEvent, MachineState, TransitionRefusalReason,
+    };
 
     use super::ScheduleBudget;
     use crate::schedule::{ScheduleRecord, ScheduleSpec};

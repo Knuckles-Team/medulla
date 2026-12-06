@@ -593,10 +593,11 @@ async fn item_delegation(
     let Some(ResultPayload::Raw(bytes)) = response.result else {
         return None;
     };
-    let view =
-        rmp_serde::from_slice::<Option<medulla_work_types_orchestration::work_item_read::WorkItemView>>(&bytes)
-            .ok()
-            .flatten()?;
+    let view = rmp_serde::from_slice::<
+        Option<medulla_work_types_orchestration::work_item_read::WorkItemView>,
+    >(&bytes)
+    .ok()
+    .flatten()?;
     let delegation_id = view.metadata.get("delegation_id")?.as_str()?.to_string();
     Some((tenant.to_string(), delegation_id))
 }

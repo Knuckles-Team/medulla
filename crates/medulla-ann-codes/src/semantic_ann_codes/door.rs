@@ -21,11 +21,7 @@ use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::mutation_batch::MutationEnvelope;
 use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_storage::{
-    OwnedStoreHandle,
-    PhysicalStoreIdentity,
-    ScopeGrantVerifier,
-    ScopedRead,
-    SemanticIndexOwner,
+    OwnedStoreHandle, PhysicalStoreIdentity, ScopeGrantVerifier, ScopedRead, SemanticIndexOwner,
     StorageKernel,
 };
 use medulla_storage_recovery::tables::RecordedOperation;

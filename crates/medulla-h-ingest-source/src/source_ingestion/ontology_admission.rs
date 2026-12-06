@@ -16,8 +16,8 @@ use medulla_rdf::oxrdf::{Graph, Literal, NamedNode, NamedOrBlankNode, Term, Trip
 use medulla_reasoner::owl::DerivationBudget;
 use medulla_reasoner::tableau::inconsistency_witness_within;
 use medulla_shacl::policy::IcvPolicy;
-use medulla_types_contract::contract::Digest256;
 use medulla_types::ontology_base::CORE_NAMESPACE;
+use medulla_types_contract::contract::Digest256;
 
 const RDF_TYPE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const RDFS_LABEL: &str = "http://www.w3.org/2000/01/rdf-schema#label";

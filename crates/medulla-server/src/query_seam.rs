@@ -116,7 +116,8 @@ impl medulla_server_ops::api::query_txn::QueryApi for QuerySeam {
                 None => error,
             });
         }
-        let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) = response.result
+        let Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) =
+            response.result
         else {
             return Err("INTERNAL: a saved query answered no rows payload".to_string());
         };

@@ -52,10 +52,10 @@ use tokio::io::AsyncWriteExt;
 use tokio::net::TcpListener;
 use tokio::sync::RwLock;
 
+use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::http1;
 use medulla_server_api_knob_config::http1::HttpMessage;
 use medulla_server_api_knob_config::http1::RequestLimits;
-use medulla_server_api::state::ServerState;
 
 /// Comma-separated peer engine base-URLs, e.g.
 /// `https://medulla-eu.example:7900,https://medulla-us.example:7900` (CONCEPT:MEDULLA-KG.ontology.federation-client).

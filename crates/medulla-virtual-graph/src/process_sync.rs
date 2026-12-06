@@ -25,12 +25,12 @@ use medulla_core::process_exchange::workflow_bpmn::workflow_to_bpmn;
 use medulla_core::process_exchange::xml_tree::XmlLimits;
 use medulla_core::process_import::{admit_canonical, compile_process, export_canonical};
 use medulla_source_types::source_sync::{OutboundDraft, SyncReport};
-use medulla_types_contract::contract::Digest256;
-use medulla_types_contract::contract::ServerErrorCode;
 use medulla_types::process_exchange::{
     ProcessDocumentExported, PROCESS_MODEL_CLASS_IRI, PROCESS_SYNC_SOURCE_NOT_SECONDARY,
 };
 use medulla_types::process_import::{CanonicalWorkflow, ProcessSourceSystem};
+use medulla_types_contract::contract::Digest256;
+use medulla_types_contract::contract::ServerErrorCode;
 use serde_json::{json, Map, Value};
 
 use crate::source_sync::{

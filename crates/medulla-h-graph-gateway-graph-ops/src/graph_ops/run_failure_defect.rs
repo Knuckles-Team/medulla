@@ -5,7 +5,7 @@
 //! a committed trace is never reported as a failure and never lacks its defect. The symptom text carries the reason and the task class, so equal
 //! failures of one kind land on one defect; the source record is the run-trace id.
 
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
 use medulla_server_mutation::mutation::MutationCtx;

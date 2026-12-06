@@ -435,7 +435,9 @@ async fn foreign_read_four_phase_uses_authenticated_dispatch() {
         )
         .await;
     let raw = match &response.result {
-        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => bytes,
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
+            bytes
+        }
         other => panic!("expected foreign rows, got {other:?}"),
     };
     let rows: Vec<medulla_types::unified_row::UnifiedRow> = rmp_serde::from_slice(raw).unwrap();
@@ -992,7 +994,9 @@ async fn two_approved_sources_join_once_and_duplicate_refuses_atomically() {
         )
         .await;
     let raw = match &result.result {
-        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => bytes,
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
+            bytes
+        }
         other => panic!("expected joined rows, got {other:?}"),
     };
     let rows: Vec<medulla_types::unified_row::UnifiedRow> = rmp_serde::from_slice(raw).unwrap();
@@ -1385,8 +1389,9 @@ async fn changed_or_revoked_approval_refuses() {
         clock: &clock,
     };
     // The verification is the verified owner's read: it needs the tenant carrier.
-    let carrier = medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified)
-        .expect("the verified context carries a tenant carrier");
+    let carrier =
+        medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(&verified)
+            .expect("the verified context carries a tenant carrier");
     let verify_at_clock = || async {
         let call = medulla_server_auth::access::OwnerScopedCall {
             state: &served.state,

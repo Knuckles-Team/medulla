@@ -9,8 +9,8 @@
 
 use hmac::{Hmac, Mac};
 use medulla_mutation_types::memory_sync::MemorySyncRefusal;
-use medulla_types_contract::contract::Digest256;
 use medulla_types::tenant_cursor::CursorFamily;
+use medulla_types_contract::contract::Digest256;
 use sha2::Sha256;
 
 const FAMILY: CursorFamily = CursorFamily {

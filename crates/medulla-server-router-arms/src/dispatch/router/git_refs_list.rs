@@ -18,16 +18,18 @@ pub struct GitRefsListFields {
 
 #[cfg(all(feature = "redb", feature = "blob"))]
 mod served {
-    use medulla_server_router_arms_request_boundary::dispatch::router::read_tree::RegistryTree;
     use super::*;
     use medulla_compute_assemble::source_tree::TreeChain;
     use medulla_h_ingest::source_changeset::git::head_commit_id;
     use medulla_h_ingest::source_changeset::ChunkStoreBlobs;
     use medulla_mutation_types::branch::BranchRef;
-    use medulla_persistence_object_store_backend::branch_registry_store::{shared_branch_registry, BranchRegistry};
+    use medulla_persistence_object_store_backend::branch_registry_store::{
+        shared_branch_registry, BranchRegistry,
+    };
     use medulla_server_auth::access::path_grant;
     use medulla_server_blob::blob::store::ChunkStore;
     use medulla_server_blob::blob::BlobStateExt;
+    use medulla_server_router_arms_request_boundary::dispatch::router::read_tree::RegistryTree;
     use medulla_source_types::source_changeset::{git_ref_name, GitRef, GitRefsListRequest};
     use medulla_source_types_machine::source_path_grant::{PathAccess, PathGrant};
 
@@ -89,9 +91,10 @@ mod served {
     }
 
     fn refs_response(req_id: u64, refs: Vec<GitRef>) -> Response {
-        match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::cluster::GitRefsList>(
-            refs,
-        ) {
+        match ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::cluster::GitRefsList,
+        >(refs)
+        {
             Ok(payload) => Response::ok(req_id, payload),
             Err(error) => Response::err(req_id, error),
         }
@@ -125,7 +128,9 @@ mod served {
             verified.tenant().to_string(),
             verified.agent_id().to_string(),
         );
-        let owner = match medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(verified) {
+        let owner = match medulla_server_api_knob_config::carrier::CarrierAuthority::from_verified(
+            verified,
+        ) {
             Ok(authority) => authority.owner_scope().to_string(),
             Err(error) => return Response::err(req.id, error),
         };

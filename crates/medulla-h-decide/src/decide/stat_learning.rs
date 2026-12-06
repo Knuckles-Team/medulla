@@ -9,14 +9,14 @@
 //! a generation evaluation probes.
 
 use medulla_decision_adapter::adapter::AdapterKernel;
+use medulla_decision_types::decision::statistical::retrieval_generation::GenerationCycleRequest;
+use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvalRequest;
+use medulla_decision_types::decision::statistical::retrieval_generation::IndexAdapterRef;
 use medulla_decision_types_decision_fixtures::decision::statistical::log::DecisionLogOp;
 use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_adapter::{
     AdapterFitRequest, AdapterMonitorRequest, AdapterScope,
 };
 use medulla_decision_types_decision_fixtures::decision::statistical::retrieval_calibration::CalibrationFitRequest;
-use medulla_decision_types::decision::statistical::retrieval_generation::GenerationCycleRequest;
-use medulla_decision_types::decision::statistical::retrieval_generation::GenerationEvalRequest;
-use medulla_decision_types::decision::statistical::retrieval_generation::IndexAdapterRef;
 use medulla_decision_types_decision_fixtures::{
     decision::statistical::retrieval::LearningRecorded,
     decision::statistical::retrieval::LearningWrite,
@@ -25,7 +25,6 @@ use medulla_decision_types_decision_fixtures::{
 };
 
 use super::stat_calibration::{calibration_pointer, fit_calibration, qualified_calibration};
-use medulla_h_decide_commit::decide::stat_distilled::upload_scores;
 use super::stat_run_credit::record_run;
 use medulla_decision_policy_types::decision::held_out::RevisionSubject;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
@@ -34,6 +33,7 @@ use medulla_decision_stats::decision::drift::DriftThresholds;
 use medulla_h_decide_base::decide::drift_registry::registry;
 use medulla_h_decide_base::decide::stat_executor::ExecutionContext;
 use medulla_h_decide_base::decide::SharedState;
+use medulla_h_decide_commit::decide::stat_distilled::upload_scores;
 use medulla_h_decide_runlog_policy_activation::decide::stat_retrieval::record_outcome;
 use medulla_mutation_types::capacity_lease::{CapacityResourceClass, LeasePriority};
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
@@ -247,7 +247,8 @@ impl Serving<'_> {
             index: support.index.as_ref(),
             tenant: self.tenant(),
             lease_id: Some(&support.lease_id),
-            batch_nodes: medulla_server_api_knob_config::knob_config::knobs().generation_batch_nodes as usize,
+            batch_nodes: medulla_server_api_knob_config::knob_config::knobs().generation_batch_nodes
+                as usize,
         };
         run_cycle(&run, request)
     }
@@ -481,8 +482,9 @@ impl Serving<'_> {
                 nodes.push((id, region.shard_id));
             }
         }
-        let batch =
-            (medulla_server_api_knob_config::knob_config::knobs().generation_batch_nodes as usize).max(1);
+        let batch = (medulla_server_api_knob_config::knob_config::knobs().generation_batch_nodes
+            as usize)
+            .max(1);
         for chunk in nodes.chunks(batch) {
             let texts: Vec<String> = chunk.iter().map(|(id, _)| graph.node_text(id)).collect();
             let vectors = embedder.embed(&texts)?;
@@ -1046,7 +1048,8 @@ pub(super) async fn prepare(
     };
     let refresh_graph = match write {
         LearningWrite::RefreshFreshness { request } => {
-            medulla_h_decide_commit::decide::stat_freshness::open_graph(state, verified, request).await?
+            medulla_h_decide_commit::decide::stat_freshness::open_graph(state, verified, request)
+                .await?
         }
         _ => None,
     };

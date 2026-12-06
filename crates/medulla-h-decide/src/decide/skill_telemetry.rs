@@ -48,8 +48,11 @@ mod served {
     };
     use medulla_graph_core::graph::{GraphCore, GraphView};
     use medulla_persistence_records::agent_library::AgentLibraryStateExt;
+    use medulla_protocol_types_result_contract::result_contract::coordination::{
+        SkillTelemetryIngest, SkillTelemetryMeasures, SkillTelemetryPeers, SkillTelemetryRank,
+        SkillTelemetryTraces,
+    };
     use medulla_protocol_types_result_contract::support_04::ResultPayload;
-    use medulla_protocol_types_result_contract::result_contract::coordination::{SkillTelemetryIngest, SkillTelemetryMeasures, SkillTelemetryPeers, SkillTelemetryRank, SkillTelemetryTraces};
     use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
     use medulla_types_contract::contract::Digest256;
     use medulla_types_contract::refusal_code::RefusalCode;
@@ -191,7 +194,8 @@ mod served {
                         measures: measures_of(&store, &tenant, skill_ref, rows, window)?,
                     });
                 }
-                let prior = medulla_server_api_knob_config::knob_config::knobs().skill_quality_prior_runs;
+                let prior =
+                    medulla_server_api_knob_config::knob_config::knobs().skill_quality_prior_runs;
                 let mut skills = rank_skills(&inputs, prior);
                 skills.truncate(limit.map_or(DEFAULT_RANK_LIMIT, |n| n as usize));
                 Ok(read_only(

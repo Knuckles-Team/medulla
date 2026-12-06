@@ -14,12 +14,12 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use medulla_types_contract::contract::Digest256;
 use medulla_types::process_import::{
     CanonicalWorkflow, ImportError, KindAnnotation, LoweredFlow, ProcessSourceSystem, SourceGraph,
     SourceNode, StepKind, PROCESS_CYCLE_WITHOUT_GATE, PROCESS_TASK_UNBOUND, PROCESS_TOO_LARGE,
     PROCESS_UNKNOWN,
 };
+use medulla_types_contract::contract::Digest256;
 
 use crate::process_import::{canonical_json, compile_process};
 

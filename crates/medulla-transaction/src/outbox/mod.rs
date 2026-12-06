@@ -138,7 +138,9 @@ pub(crate) fn ensure_not_graft_fenced<D: OwnerDomain>(
     let table = write.scoped_table(FENCES)?;
     let fence = table
         .get(scope.as_str())?
-        .map(|value| decode_ledger_record::<medulla_storage_recovery::tables::ScopeFence>(value.value()))
+        .map(|value| {
+            decode_ledger_record::<medulla_storage_recovery::tables::ScopeFence>(value.value())
+        })
         .transpose()?;
     if let Some(fence) = fence {
         if fence.identity != *identity {

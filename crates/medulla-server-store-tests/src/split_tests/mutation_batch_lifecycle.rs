@@ -3,7 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use medulla_persistence::redb_backend::RedbBackend;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{GraphType, ResultPayload};
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_types_contract::contract::Nonce;

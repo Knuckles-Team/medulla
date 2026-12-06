@@ -10,15 +10,15 @@ use crate::state::ServerState;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_mutation_types::mutation_scope::MutationOutboxRecord;
 use medulla_mutation_types::mutation_scope::MutationProjectionCursor;
-use medulla_protocol_types_result_contract::change_envelope::ChangeCursor;
 use medulla_protocol_types::change_envelope::ChangeEnvelope;
-use medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit;
 use medulla_protocol_types::change_envelope::ChangeEnvelopeRecord;
-use medulla_protocol_types_result_contract::change_envelope::ContentVersion;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types::mutation_batch::MutationBatchCommit;
 use medulla_protocol_types::mutation_batch::MutationBatchRecord;
 use medulla_protocol_types::protocol::Method;
+use medulla_protocol_types_result_contract::change_envelope::ChangeCursor;
+use medulla_protocol_types_result_contract::change_envelope::ChangeEnvelopeCommit;
+use medulla_protocol_types_result_contract::change_envelope::ContentVersion;
 use medulla_result_types::epistemic_operations::DevelopmentLaneQueryRequest;
 use medulla_result_types::epistemic_operations::DevelopmentLaneQueryResult;
 use medulla_result_types::epistemic_operations::DevelopmentLaneStatusRequest;
@@ -139,7 +139,8 @@ pub trait PersistenceBackend: Send + Sync {
         _graph_fname: &str,
         _cells: &[String],
         _priority: medulla_mutation_types::capacity_lease::LeasePriority,
-    ) -> Result<Vec<medulla_agent_types_agent_graph::agent_topology::CapacityHeadroom>, String> {
+    ) -> Result<Vec<medulla_agent_types_agent_graph::agent_topology::CapacityHeadroom>, String>
+    {
         Err("persistence backend does not support native capacity headroom".to_string())
     }
 
@@ -150,8 +151,10 @@ pub trait PersistenceBackend: Send + Sync {
         &self,
         _graph_fname: &str,
         _source_envelope: &str,
-    ) -> Result<Option<medulla_work_types_orchestration::native_control::EnrichmentBudgetCheckpoint>, String>
-    {
+    ) -> Result<
+        Option<medulla_work_types_orchestration::native_control::EnrichmentBudgetCheckpoint>,
+        String,
+    > {
         Err("persistence backend does not support enrichment budget reads".to_string())
     }
 
@@ -173,7 +176,10 @@ pub trait PersistenceBackend: Send + Sync {
     async fn read_enrichment_budget_park(
         &self,
         _graph_fname: &str,
-    ) -> Result<Option<medulla_work_types_orchestration::native_control::EnrichmentBudgetPark>, String> {
+    ) -> Result<
+        Option<medulla_work_types_orchestration::native_control::EnrichmentBudgetPark>,
+        String,
+    > {
         Err("persistence backend does not support enrichment park reads".to_string())
     }
 
@@ -874,7 +880,10 @@ pub trait PersistenceBackend: Send + Sync {
     fn audit_verify_blocking(
         &self,
         _graph_fname: &str,
-    ) -> Result<medulla_protocol_types_result_contract::result_contract::security::AuditReport, String> {
+    ) -> Result<
+        medulla_protocol_types_result_contract::result_contract::security::AuditReport,
+        String,
+    > {
         Err("audit verification is not supported by this backend".to_string())
     }
 }

@@ -9,15 +9,17 @@ use medulla_protocol_types::protocol::Method;
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 use medulla_server_api::compute::compute_off_lock;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::GraphReadAuthority;
 #[cfg(feature = "query")]
 use medulla_server_ops::api::query_txn::query_support::bind_sql_text_embedder;
 use medulla_server_ops::api::query_txn::query_support::uql_text_embedder;
 
 #[cfg(any(feature = "query", feature = "cypher", feature = "graphql"))]
-use medulla_protocol_types_result_contract::result_contract::{query as query_results, MethodResult};
+use medulla_protocol_types_result_contract::result_contract::{
+    query as query_results, MethodResult,
+};
 
 use medulla_h_query_read::query::*;
 

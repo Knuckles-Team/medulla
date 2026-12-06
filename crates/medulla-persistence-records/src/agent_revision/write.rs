@@ -311,7 +311,8 @@ fn build_commit_plan<L: RevisionLayer>(
     let admitted_context =
         policy_admitted_context(context, &revision_operations::<L>(kind, &entry))?;
     let event_bytes = L::encode_outbox_event(kind, &entry, &admitted_context)?;
-    let entry_bytes = medulla_storage_recovery::codec::encode_bounded(&entry, &format!("{} revision", L::NOUN))?;
+    let entry_bytes =
+        medulla_storage_recovery::codec::encode_bounded(&entry, &format!("{} revision", L::NOUN))?;
     let (batch_id, staged) = stage_batch(
         store,
         txn,

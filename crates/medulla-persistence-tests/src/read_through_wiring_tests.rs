@@ -53,9 +53,7 @@ async fn production_factory_reads_durable_rows_for_existing_and_future_graphs() 
     registry
         .create_graph("recovered:graph", GraphType::Global, None)
         .unwrap();
-    registry.set_read_through_factory(Arc::new(BackendReadThroughFactory::new(
-        backend.clone(),
-    )));
+    registry.set_read_through_factory(Arc::new(BackendReadThroughFactory::new(backend.clone())));
     registry
         .create_graph("future:graph", GraphType::Global, None)
         .unwrap();

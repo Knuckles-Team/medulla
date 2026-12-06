@@ -13,10 +13,12 @@
 //! envelope, so it does not disclose whether another tenant holds it. A
 //! stored record read after its `expires_at_ms` answers `VISUAL_STATE_STALE`.
 
-use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
 use super::*;
+use medulla_h_graph_gateway_graph_ops::graph_ops::ops_context::GraphOpsContext;
 use medulla_kernel::kernel::dispatch_support::authoritative_now_ms;
-use medulla_protocol_types_result_contract::result_contract::coordination::{ObservationStateGet, ObservationStatePut};
+use medulla_protocol_types_result_contract::result_contract::coordination::{
+    ObservationStateGet, ObservationStatePut,
+};
 use medulla_work_types_orchestration::observation_state::{
     ObservationInput, ObservationKey, ObservationRecord, ObservationStateOp,
 };
@@ -166,10 +168,15 @@ pub async fn handle_put(
             let plan = MutationPlan::for_method(&write);
             let owned = write.as_ref().clone();
             Some(
-                medulla_h_graph_gateway_graph_ops::graph_ops::commit_gateway_coalescable(ctx, &plan, &write, move |core| {
-                    medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
-                    ResultPayload::of::<ObservationStatePut>(stored)
-                })
+                medulla_h_graph_gateway_graph_ops::graph_ops::commit_gateway_coalescable(
+                    ctx,
+                    &plan,
+                    &write,
+                    move |core| {
+                        medulla_server_mutation::mutation::apply_coalescable_write(core, &owned)?;
+                        ResultPayload::of::<ObservationStatePut>(stored)
+                    },
+                )
                 .await,
             )
         }

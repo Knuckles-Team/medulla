@@ -446,8 +446,10 @@ mod tests {
                 match step {
                     DrainAckStep::WriteNode(record) => self.node = record.clone(),
                     DrainAckStep::AckTask => {
-                        self.tasks
-                            .insert(medulla_source_types_machine::ingest_job::task_id(page), true);
+                        self.tasks.insert(
+                            medulla_source_types_machine::ingest_job::task_id(page),
+                            true,
+                        );
                     }
                     DrainAckStep::EnqueuePage(next) => {
                         self.tasks
@@ -524,9 +526,9 @@ mod tests {
                     world.recover();
                     if let Some(waiting) = recovery_page(&world.node).unwrap() {
                         page = waiting;
-                        assert!(world
-                            .tasks
-                            .contains_key(&medulla_source_types_machine::ingest_job::task_id(&page)));
+                        assert!(world.tasks.contains_key(
+                            &medulla_source_types_machine::ingest_job::task_id(&page)
+                        ));
                     }
                 }
                 assert_eq!(world.node.state, DrainState::Complete, "crash {crash_at}");

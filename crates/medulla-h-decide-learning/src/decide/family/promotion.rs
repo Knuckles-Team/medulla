@@ -22,8 +22,8 @@ use medulla_decision_stats::decision::promotion::{
 use medulla_decision_stats_records::decision::promotion_tier::tier_gate;
 use medulla_decision_types::decision::statistical::outcome::FamilyAnswer;
 use medulla_graph_core::graph::GraphView;
-use medulla_types_contract::contract::OpaqueId;
 use medulla_types::evidence_class::EvidenceClass;
+use medulla_types_contract::contract::OpaqueId;
 use medulla_types_contract::refusal_code::RefusalCode;
 use {
     medulla_decision_policy_types::decision::held_out::HeldOutEvidence,
@@ -75,17 +75,17 @@ use {
 use medulla_h_decide_base::decide::SharedState;
 use medulla_persistence_records::decision_jobs::read_pointer;
 use {
-    medulla_h_decide_learning_stat_adapter::decide::stat_promotion_hi::held_out_evidence,
-    medulla_h_decide_base::decide::stat_promotion::EvidenceError,
-    medulla_h_decide_base::decide::stat_promotion::EvidenceSources,
-    medulla_h_decide_base::decide::stat_promotion::PREMISE_PREFIX,
-};
-use {
     medulla_h_decide_base::decide::stat_executor::Executed,
     medulla_h_decide_base::decide::stat_executor::ExecutionContext,
     medulla_h_decide_base::decide::stat_executor::FamilyExecuted,
     medulla_h_decide_base::decide::stat_executor::FamilyPremise,
     medulla_h_decide_base::decide::stat_executor::FamilyPremiseSource,
+};
+use {
+    medulla_h_decide_base::decide::stat_promotion::EvidenceError,
+    medulla_h_decide_base::decide::stat_promotion::EvidenceSources,
+    medulla_h_decide_base::decide::stat_promotion::PREMISE_PREFIX,
+    medulla_h_decide_learning_stat_adapter::decide::stat_promotion_hi::held_out_evidence,
 };
 
 use medulla_h_decide_base::decide::family::DecisionFamily;

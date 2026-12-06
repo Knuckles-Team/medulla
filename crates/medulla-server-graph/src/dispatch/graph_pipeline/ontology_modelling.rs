@@ -107,9 +107,9 @@ pub async fn sample(ctx: GraphOpRouting<'_>, request: OntologySampleRequest) -> 
     }
     Response::ok(
         ctx.req_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::OntologySample>(
-            sample,
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::ingestion::OntologySample,
+        >(sample),
     )
 }
 
@@ -120,7 +120,9 @@ pub async fn revise(ctx: GraphOpRouting<'_>, request: ProposalRevision) -> Respo
     }
     let Some(base) = held(
         &ctx,
-        &medulla_h_ingest_transcript::source_ingestion::proposals::proposal_node_id(&request.base_proposal_id),
+        &medulla_h_ingest_transcript::source_ingestion::proposals::proposal_node_id(
+            &request.base_proposal_id,
+        ),
     ) else {
         return refuse(
             &ctx,
@@ -145,9 +147,9 @@ pub async fn revise(ctx: GraphOpRouting<'_>, request: ProposalRevision) -> Respo
     }
     Response::ok(
         ctx.req_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::ProposalRevise>(
-            revision.receipt,
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::ingestion::ProposalRevise,
+        >(revision.receipt),
     )
 }
 
@@ -164,7 +166,9 @@ pub async fn check(ctx: GraphOpRouting<'_>, request: CompetencyCheckRequest) -> 
         return refuse(&ctx, EngineErrorCode::InvalidArgument.as_str(), detail);
     }
     let proposal_node_id =
-        medulla_h_ingest_transcript::source_ingestion::proposals::proposal_node_id(&request.proposal_id);
+        medulla_h_ingest_transcript::source_ingestion::proposals::proposal_node_id(
+            &request.proposal_id,
+        );
     let Some(node) = held(&ctx, &proposal_node_id) else {
         return refuse(
             &ctx,
@@ -278,7 +282,9 @@ pub async fn check(ctx: GraphOpRouting<'_>, request: CompetencyCheckRequest) -> 
     };
     Response::ok(
         ctx.req_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::CompetencyCheck>(
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::ingestion::CompetencyCheck,
+        >(
             medulla_ingestion_types::competency_check::CompetencyCheckReport {
                 proposal_id: request.proposal_id,
                 sample_id: request.sample_id,
@@ -314,9 +320,9 @@ pub fn explain(ctx: &GraphOpRouting<'_>, request: &ExplainFactRequest) -> Respon
     ) {
         Ok(explanation) => Response::ok(
             ctx.req_id,
-            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::ingestion::ExplainFact>(
-                explanation,
-            ),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::ingestion::ExplainFact,
+            >(explanation),
         ),
         Err(refusal) => Response::err(ctx.req_id, refusal.message()),
     }

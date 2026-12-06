@@ -181,7 +181,9 @@ pub async fn handle_explain_policy(
 pub async fn handle_explain_belief(
     ctx: &QueryHandlerCtx<'_>,
     node_id: String,
-    disclosure_level: Option<medulla_protocol_types_result_contract::support_02::DisclosureLevelWire>,
+    disclosure_level: Option<
+        medulla_protocol_types_result_contract::support_02::DisclosureLevelWire,
+    >,
 ) -> Result<Response, Method> {
     let req_id = ctx.req_id;
     let caller = ctx.caller;
@@ -195,7 +197,9 @@ pub async fn handle_explain_belief(
         None => match compute_off_lock(req_id, move || explain_belief(&node_id, &snap)).await {
             Ok(result) => result_response::<query_results::ExplainBelief>(
                 req_id,
-                &medulla_protocol_types_result_contract::support_02::ExplainBeliefResponse::Classic(result),
+                &medulla_protocol_types_result_contract::support_02::ExplainBeliefResponse::Classic(
+                    result,
+                ),
             ),
             Err(resp) => resp,
         },
@@ -224,7 +228,9 @@ pub async fn handle_explain_belief(
 pub async fn handle_explain_belief(
     ctx: &QueryHandlerCtx<'_>,
     node_id: String,
-    disclosure_level: Option<medulla_protocol_types_result_contract::support_02::DisclosureLevelWire>,
+    disclosure_level: Option<
+        medulla_protocol_types_result_contract::support_02::DisclosureLevelWire,
+    >,
 ) -> Result<Response, Method> {
     let req_id = ctx.req_id;
     let core = ctx.core.clone();
@@ -240,7 +246,9 @@ pub async fn handle_explain_belief(
     let resp = match compute_off_lock(req_id, move || explain_belief(&node_id, &snap)).await {
         Ok(result) => result_response::<query_results::ExplainBelief>(
             req_id,
-            &medulla_protocol_types_result_contract::support_02::ExplainBeliefResponse::Classic(result),
+            &medulla_protocol_types_result_contract::support_02::ExplainBeliefResponse::Classic(
+                result,
+            ),
         ),
         Err(resp) => resp,
     };
@@ -370,15 +378,17 @@ pub async fn handle_recompute_materialization(
                 "reasoning recompute graph version exhausted",
             ));
         };
-        let result = medulla_protocol_types_result_contract::support_03::RecomputeMaterializationResult {
-            id: medulla_epistemic::projection_identity(&derived_id),
-            depends_on: Vec::new(),
-            generating_activity: None,
-            status: medulla_protocol_types_result_contract::support_03::RECOMPUTE_QUEUED_STATUS.to_string(),
-            source_graph_version: target_graph_version,
-            fence_epoch: 0,
-            projection_pending: true,
-        };
+        let result =
+            medulla_protocol_types_result_contract::support_03::RecomputeMaterializationResult {
+                id: medulla_epistemic::projection_identity(&derived_id),
+                depends_on: Vec::new(),
+                generating_activity: None,
+                status: medulla_protocol_types_result_contract::support_03::RECOMPUTE_QUEUED_STATUS
+                    .to_string(),
+                source_graph_version: target_graph_version,
+                fence_epoch: 0,
+                projection_pending: true,
+            };
         let payload =
             match ResultPayload::of_ref::<query_results::RecomputeMaterialization>(&result) {
                 Ok(payload) => payload,
@@ -427,15 +437,16 @@ pub async fn handle_recompute_materialization(
             Ok(value) => value,
             Err(error) => return Ok(Response::err(req_id, error)),
         };
-    let result = medulla_protocol_types_result_contract::support_03::RecomputeMaterializationResult {
-        id: materialization.materialization_ref,
-        depends_on: materialization.dependency_refs,
-        generating_activity: materialization.generator_ref,
-        status: materialization.status.result_text().to_string(),
-        source_graph_version: materialization.source_graph_version,
-        fence_epoch,
-        projection_pending: false,
-    };
+    let result =
+        medulla_protocol_types_result_contract::support_03::RecomputeMaterializationResult {
+            id: materialization.materialization_ref,
+            depends_on: materialization.dependency_refs,
+            generating_activity: materialization.generator_ref,
+            status: materialization.status.result_text().to_string(),
+            source_graph_version: materialization.source_graph_version,
+            fence_epoch,
+            projection_pending: false,
+        };
     Ok(result_response::<query_results::RecomputeMaterialization>(
         req_id, &result,
     ))

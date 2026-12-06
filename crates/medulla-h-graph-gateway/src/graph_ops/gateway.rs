@@ -1,6 +1,5 @@
 use super::*;
 
-
 /// Shared conversion tail for graph, query, and RDF gateway closures
 /// (CONCEPT:MEDULLA-KG.mining.tsdb-typed-absent): a handler `Response` carries its own
 /// refusal/result, so folding it into the
@@ -93,7 +92,10 @@ pub async fn try_handle_gateway(
     );
 
     #[cfg(feature = "security")]
-    let method = medulla_h_graph_gateway_graph_ops::graph_ops::gateway_graph::stamp_owner_id_if_applicable(method, caller, isolation);
+    let method =
+        medulla_h_graph_gateway_graph_ops::graph_ops::gateway_graph::stamp_owner_id_if_applicable(
+            method, caller, isolation,
+        );
 
     // MEDULLA-SRC-AUTH-R011.3: the trust mark is stamped (AddNode) or change-checked
     // (CompareAndSetNodeFields) at the same pre-commit point, so the persisted blob and the
@@ -128,7 +130,10 @@ pub async fn try_handle_gateway(
             readers.as_ref(),
         )
     };
-    if let medulla_h_graph_gateway_graph_ops::harness_admission::WalkthroughChecks::Refused(refusal) = walkthrough_checks {
+    if let medulla_h_graph_gateway_graph_ops::harness_admission::WalkthroughChecks::Refused(
+        refusal,
+    ) = walkthrough_checks
+    {
         return Ok(Response::err(
             req_id,
             format!(
@@ -203,10 +208,12 @@ pub async fn try_handle_gateway(
     // MEDULLA-SRC-AUTH-R801: a policy source bind reads the head component of its
     // tenant and commits the one activation node.
     if matches!(method, Method::PolicySourceBind { .. }) {
-        return Ok(medulla_h_graph_gateway_graph_ops::graph_ops::policy_source::handle_policy_source_bind(
-            state, &ctx, tenant_id, &method,
-        )
-        .await);
+        return Ok(
+            medulla_h_graph_gateway_graph_ops::graph_ops::policy_source::handle_policy_source_bind(
+                state, &ctx, tenant_id, &method,
+            )
+            .await,
+        );
     }
     // MEDULLA-DURABLE-KERNEL-R700.3: a cleanup step removes under the engine actor,
     // never under the caller that asked for it.
@@ -238,8 +245,10 @@ pub async fn try_handle_gateway(
     // written in the same batch, so the trace and its defect commit together or not at all.
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let (method, plan, folded) =
-        match medulla_h_graph_gateway_graph_ops::graph_ops::run_failure_defect::plan_failed_run(state, tenant_id, &ctx, &method, now_ms)
-            .await
+        match medulla_h_graph_gateway_graph_ops::graph_ops::run_failure_defect::plan_failed_run(
+            state, tenant_id, &ctx, &method, now_ms,
+        )
+        .await
         {
             Ok(Some(batch)) => {
                 let batch_plan = MutationPlan::for_method(&batch);
@@ -248,12 +257,20 @@ pub async fn try_handle_gateway(
             Ok(None) => (method, plan, false),
             Err(error) => return Ok(Response::err(req_id, error)),
         };
-    if let Some(resp) =
-        crate::graph_ops::gateway_graph_routes::try_handle(state, tenant_id, &ctx, &plan, &method, &known_digests)
-            .await
+    if let Some(resp) = crate::graph_ops::gateway_graph_routes::try_handle(
+        state,
+        tenant_id,
+        &ctx,
+        &plan,
+        &method,
+        &known_digests,
+    )
+    .await
     {
         return Ok(if folded {
-            medulla_h_graph_gateway_graph_ops::graph_ops::run_failure_defect::answer_as_add_node(resp)
+            medulla_h_graph_gateway_graph_ops::graph_ops::run_failure_defect::answer_as_add_node(
+                resp,
+            )
         } else {
             resp
         });

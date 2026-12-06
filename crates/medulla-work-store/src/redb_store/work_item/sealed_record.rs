@@ -33,8 +33,10 @@ pub fn apply_retire_sealed_record_row(
             )
             .map_err(|error| error.to_string())?;
     }
-    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<RetireSealedRecord>(resolution.result())
-        .map(Some)
+    medulla_protocol_types_result_contract::support_04::ResultPayload::of::<RetireSealedRecord>(
+        resolution.result(),
+    )
+    .map(Some)
 }
 
 #[cfg(test)]

@@ -15,14 +15,14 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use medulla_graph_core::graph::{GraphSchemaSource, GraphSchemaSources, SchemaSourceOrigin};
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_source_types::source_sync::SyncReport;
-use medulla_types_contract::contract::Digest256;
 use medulla_types::process_exchange::{
     ExportSource, ProcessDocument, ProcessDocumentExported, ProcessDocumentFormat,
     ProcessDocumentImported, PROCESS_MODEL_CLASS_IRI,
 };
+use medulla_types_contract::contract::Digest256;
 
 const SECRET: &str = "process-sync-served-secret";
 const ENCRYPTION_KEY: &str = "process-sync-served-key-0123456789abcd";

@@ -105,7 +105,9 @@ async fn handle_diff_against(
     match serde_json::from_str::<medulla_types::types::GraphDiff>(&diff_str) {
         Ok(diff) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::DiffAgainst>(diff),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::graph::DiffAgainst,
+            >(diff),
         ),
         Err(e) => Response::err(req_id, e.to_string()),
     }
@@ -128,9 +130,9 @@ async fn handle_union_get_nodes_by_label(
     let nodes = union_dedup_nodes_by_label(&cores, &label, limit);
     Response::ok(
         req_id,
-        ResultPayload::scalar::<medulla_protocol_types_result_contract::result_contract::graph::UnionGetNodesByLabel>(
-            nodes,
-        ),
+        ResultPayload::scalar::<
+            medulla_protocol_types_result_contract::result_contract::graph::UnionGetNodesByLabel,
+        >(nodes),
     )
 }
 

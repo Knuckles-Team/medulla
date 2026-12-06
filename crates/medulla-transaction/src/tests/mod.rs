@@ -30,15 +30,8 @@ use medulla_protocol_types::mutation_batch::VersionExpectation;
 use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types::{mutation_batch::MutationBatch, mutation_batch::MutationOperation};
 use medulla_storage::{
-    strict_recovery_evidence,
-    BlobOwner,
-    LedgerOnlyOwner,
-    OwnedStoreHandle,
-    OwnerDomain,
-    OwnerLayout,
-    PhysicalStoreIdentity,
-    ScopeGrantVerifier,
-    StorageKernel,
+    strict_recovery_evidence, BlobOwner, LedgerOnlyOwner, OwnedStoreHandle, OwnerDomain,
+    OwnerLayout, PhysicalStoreIdentity, ScopeGrantVerifier, StorageKernel,
 };
 use medulla_storage_recovery::physical::integrity::PrivatePayloadIntegrity;
 use medulla_types_contract::contract::{
@@ -162,8 +155,12 @@ fn operation_envelope(
             method_schema_id: medulla_protocol_types::mutation_batch::method_schema_id(&method)
                 .unwrap(),
             method,
-            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]),
-            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes([2_u8; 32]),
+            method_schema_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ),
+            canonical_payload_digest: medulla_types_contract::contract::Digest256::from_bytes(
+                [2_u8; 32],
+            ),
         },
     )
     .unwrap()
@@ -180,7 +177,9 @@ fn retry_of(batch: &MutationBatch) -> MutationBatch {
     let mut retried = batch.clone();
     retried.envelope = operation_envelope(&retried.identity, &retried.batch_id);
     retried
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("a retried fixture batch reseals its envelope");
     retried
 }
@@ -228,7 +227,9 @@ fn batch(identity: MutationScopeIdentity, batch_id: &str) -> MutationBatch {
         created_at_ms: 1,
     };
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("a fixture batch reseals its envelope over its final body");
     batch
 }
@@ -257,7 +258,9 @@ fn recovery_batch(identity: MutationScopeIdentity, batch_id: &str) -> (MutationB
         idempotency_key: None,
     };
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("a fixture batch reseals its envelope over its final body");
     (batch, format!("sealed:{digest}").into_bytes())
 }

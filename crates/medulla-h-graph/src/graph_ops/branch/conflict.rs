@@ -23,8 +23,8 @@ use medulla_mutation_types::branch::{
     ConflictOutcome, ConflictRecord, ConflictSide, CONFLICT_PROVENANCE_KEYS,
 };
 use medulla_server_api::api::conflict_decider::decide_conflict;
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::{BoundedVec, ServerErrorCode};
 use tokio::sync::RwLock;
 use {

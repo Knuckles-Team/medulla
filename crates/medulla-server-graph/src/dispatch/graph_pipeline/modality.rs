@@ -77,7 +77,13 @@ pub async fn modality_leader_fence(ctx: &ModalityReplication<'_>) -> Option<Resp
 pub fn decode_modality_replication_inputs(
     req_id: u64,
     method: Method,
-) -> Result<(medulla_types_contract::modality::ServedModalityOp, ModalityMutationInputs), Box<Response>> {
+) -> Result<
+    (
+        medulla_types_contract::modality::ServedModalityOp,
+        ModalityMutationInputs,
+    ),
+    Box<Response>,
+> {
     let safe_method = medulla_server_mutation::mutation::durable_receipt_method(&method);
     let Method::ServedModality { op } = method else {
         return Err(Box::new(Response::err(
@@ -416,23 +422,22 @@ pub async fn submit_modality_replication(
     payload: ResultPayload,
 ) -> Response {
     let created_at_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
-    let mutation =
-        match medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
-            batch_id,
-            ctx.req_id,
-            ctx.attempt_nonce,
-            ctx.tenant_scope,
-            ctx.principal_fingerprint.to_string(),
-            false,
-            medulla_server_api_knob_config::RaftMutationTiming {
-                placement_epoch: ctx.placement_epoch,
-                fencing_token: ctx.fencing_token,
-                created_at_ms,
-            },
-        ) {
-            Ok(context) => context,
-            Err(error) => return Response::err(ctx.req_id, error),
-        };
+    let mutation = match medulla_server_api_knob_config::RaftMutationContext::from_verified_request(
+        batch_id,
+        ctx.req_id,
+        ctx.attempt_nonce,
+        ctx.tenant_scope,
+        ctx.principal_fingerprint.to_string(),
+        false,
+        medulla_server_api_knob_config::RaftMutationTiming {
+            placement_epoch: ctx.placement_epoch,
+            fencing_token: ctx.fencing_token,
+            created_at_ms,
+        },
+    ) {
+        Ok(context) => context,
+        Err(error) => return Response::err(ctx.req_id, error),
+    };
     let request = medulla_raft::raft::RaftRequest {
         graph_fname,
         graph_name: ctx.graph_name.to_string(),
@@ -485,7 +490,8 @@ pub async fn replicate_served_modality(request: ModalityReplicationRequest<'_>) 
     }
 
     let _mutation_guard =
-        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(request.graph_name).await;
+        medulla_server_api_knob_config::routed_write_coalescer::lock_graph(request.graph_name)
+            .await;
     let (op, inputs) = match decode_modality_replication_inputs(request.req_id, method) {
         Ok(decoded) => decoded,
         Err(response) => return *response,

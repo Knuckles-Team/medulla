@@ -7,7 +7,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
-#[allow(missing_docs)] 
+#[allow(missing_docs)]
 pub mod decide;
 
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).

@@ -8,14 +8,14 @@
 
 use serde::{Deserialize, Serialize};
 
-use medulla_decision_types::decision::rapid_r015::{HeadKindRefusal, StatisticalHeadKind};
 use super::replay::{EvalMode, EvaluationRun};
-use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
-use medulla_decision_types::decision::statistical::CalibrationMethod;
-use medulla_decision_types::decision::statistical::CalibrationStatement;
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_policy_types::decision::delegation_quality::DelegationQualityRequest;
 use medulla_decision_policy_types::decision::statistical::dataset::LabelledDataset;
+use medulla_decision_types::decision::rapid_r015::{HeadKindRefusal, StatisticalHeadKind};
+use medulla_decision_types::decision::statistical::head::DecisionHeadBody;
+use medulla_decision_types::decision::statistical::CalibrationMethod;
+use medulla_decision_types::decision::statistical::CalibrationStatement;
 use {
     medulla_decision_policy_types::decision::importance_penalty::ImportanceFeatures,
     medulla_decision_policy_types::decision::importance_penalty::PenaltyObjective,
@@ -34,8 +34,8 @@ use {
     medulla_decision_statistical_types::decision::numeric::UnitRationalWire,
 };
 
-pub use medulla_decision_types::decision::statistical::head::HeadKind;
 use medulla_agent_types::agent_component::ComponentDependency;
+pub use medulla_decision_types::decision::statistical::head::HeadKind;
 use medulla_types_contract::contract::BoundedVec;
 
 /// What kind of labels the training records carry.
@@ -557,7 +557,9 @@ pub enum DecisionJobOutput {
     GroundedEval { receipt: Box<GroundedEvalReceipt> },
     /// A local-model skill certification's attestation (R142.101).
     Certification {
-        attestation: Box<medulla_decision_types::decision::local_certification::LocalCertificationAttestation>,
+        attestation: Box<
+            medulla_decision_types::decision::local_certification::LocalCertificationAttestation,
+        >,
     },
 }
 

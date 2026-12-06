@@ -2148,7 +2148,9 @@ async fn seed_authoritative(
         let _ = s.registry.create_graph("g1", GraphType::Global, None);
         // Wire read-through exactly like startup (attaches to g1 + __commons__).
         let factory = Arc::new(
-            medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(backend.clone()),
+            medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(
+                backend.clone(),
+            ),
         );
         s.registry.set_read_through_factory(factory);
     }
@@ -2264,7 +2266,9 @@ async fn authoritative_eviction_never_drops_undurable_node() {
         s.persistence = Some(backend.clone());
         let _ = s.registry.create_graph("g1", GraphType::Global, None);
         let factory = Arc::new(
-            medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(backend.clone()),
+            medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(
+                backend.clone(),
+            ),
         );
         s.registry.set_read_through_factory(factory);
         s.registry.get("g1").map(|e| e.core.clone()).unwrap()
@@ -2494,12 +2498,13 @@ async fn get_ledger_dispatch_returns_real_committed_mutations() {
         assert!(r.error.is_none(), "add failed: {:?}", r.error);
     }
 
-    let decode = |r: medulla_protocol_types_result_contract::support_04::Response| -> LedgerReadResult {
-        match r.result {
-            Some(ResultPayload::Json(v)) => serde_json::from_value(v).unwrap(),
-            other => panic!("expected a typed LedgerReadResult, got {other:?}"),
-        }
-    };
+    let decode =
+        |r: medulla_protocol_types_result_contract::support_04::Response| -> LedgerReadResult {
+            match r.result {
+                Some(ResultPayload::Json(v)) => serde_json::from_value(v).unwrap(),
+                other => panic!("expected a typed LedgerReadResult, got {other:?}"),
+            }
+        };
     let ledger = decode(dispatch_on_heap(&state, req(4, Method::GetLedger)).await);
     assert!(
         ledger.populated,
@@ -2547,12 +2552,13 @@ async fn get_ledger_dispatch_types_a_genuinely_empty_ledger_distinctly() {
     }
     let req = |id: u64, method: Method| current_request(SECRET, id, "__commons__", method);
 
-    let decode = |r: medulla_protocol_types_result_contract::support_04::Response| -> LedgerReadResult {
-        match r.result {
-            Some(ResultPayload::Json(v)) => serde_json::from_value(v).unwrap(),
-            other => panic!("expected a typed LedgerReadResult, got {other:?}"),
-        }
-    };
+    let decode =
+        |r: medulla_protocol_types_result_contract::support_04::Response| -> LedgerReadResult {
+            match r.result {
+                Some(ResultPayload::Json(v)) => serde_json::from_value(v).unwrap(),
+                other => panic!("expected a typed LedgerReadResult, got {other:?}"),
+            }
+        };
     let ledger = decode(dispatch_on_heap(&state, req(1, Method::GetLedger)).await);
     assert!(
         ledger.populated,
@@ -2674,12 +2680,13 @@ async fn provenance_anchor_inclusion_proof_detects_tamper() {
         "idle sweep must not bump authority"
     );
 
-    let decode_report = |r: medulla_protocol_types_result_contract::support_04::Response| -> MerkleInclusionReport {
-        match r.result {
-            Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice(&bytes).unwrap(),
-            other => panic!("expected raw MerkleInclusionReport, got {other:?}"),
-        }
-    };
+    let decode_report =
+        |r: medulla_protocol_types_result_contract::support_04::Response| -> MerkleInclusionReport {
+            match r.result {
+                Some(ResultPayload::Raw(bytes)) => rmp_serde::from_slice(&bytes).unwrap(),
+                other => panic!("expected raw MerkleInclusionReport, got {other:?}"),
+            }
+        };
 
     // A clean, freshly-anchored ToolCall node verifies.
     let clean = decode_report(

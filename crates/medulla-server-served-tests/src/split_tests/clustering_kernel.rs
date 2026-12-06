@@ -1,6 +1,6 @@
 //! Served proofs of the clustering kernel (MEDULLA-CLUSTER).
 
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 
 use super::medulla_wire_wire_tests::wired_catalog_tests::create_test_graph;

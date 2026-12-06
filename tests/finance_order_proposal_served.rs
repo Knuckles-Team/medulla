@@ -28,7 +28,7 @@ use medulla_finance_types::wire_finance::{
 };
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
 use medulla_persistence_records::decision_record::tests as decision_fixture;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};

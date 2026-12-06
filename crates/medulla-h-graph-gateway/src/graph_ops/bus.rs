@@ -12,7 +12,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use medulla_graph_core::graph::GraphCore;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_mutation::mutation::{MutationCtx, MutationPlan};
 use medulla_server_ops::api::ingest::graph::commit_gateway;
@@ -190,9 +190,10 @@ pub fn roster(req_id: u64, core: &GraphCore, tenant: &str, now_ms: u64) -> Respo
             principal,
         })
         .collect();
-    match ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::graph::BusRoster>(
-        BusRoster { participants },
-    ) {
+    match ResultPayload::of::<
+        medulla_protocol_types_result_contract::result_contract::graph::BusRoster,
+    >(BusRoster { participants })
+    {
         Ok(payload) => Response::ok(req_id, payload),
         Err(error) => Response::err(req_id, error),
     }

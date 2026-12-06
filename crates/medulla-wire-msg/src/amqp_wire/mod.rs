@@ -777,8 +777,9 @@ async fn pump_consumers(
 /// non-`Raw` / undecodable result fails closed and is negatively acknowledged.
 fn decode_confirmed(result: &ResultPayload) -> bool {
     if let ResultPayload::Raw(bytes) = result {
-        if let Some(ip) =
-            decode_broker_result::<medulla_protocol_types_result_contract::messaging_wire::IdempotentPublish>(bytes)
+        if let Some(ip) = decode_broker_result::<
+            medulla_protocol_types_result_contract::messaging_wire::IdempotentPublish,
+        >(bytes)
         {
             return ip.confirmed;
         }
@@ -987,20 +988,24 @@ mod tests {
     fn eg314_decode_confirmed_reads_idempotent_publish_flag() {
         let confirmed = ResultPayload::of_ref::<
             medulla_protocol_types_result_contract::result_contract::messaging::PublishIdempotent,
-        >(&medulla_protocol_types_result_contract::messaging_wire::IdempotentPublish {
-            confirmed: true,
-            duplicate: false,
-            delivered: 1,
-        })
+        >(
+            &medulla_protocol_types_result_contract::messaging_wire::IdempotentPublish {
+                confirmed: true,
+                duplicate: false,
+                delivered: 1,
+            },
+        )
         .unwrap();
         assert!(decode_confirmed(&confirmed));
         let nacked = ResultPayload::of_ref::<
             medulla_protocol_types_result_contract::result_contract::messaging::PublishIdempotent,
-        >(&medulla_protocol_types_result_contract::messaging_wire::IdempotentPublish {
-            confirmed: false,
-            duplicate: false,
-            delivered: 0,
-        })
+        >(
+            &medulla_protocol_types_result_contract::messaging_wire::IdempotentPublish {
+                confirmed: false,
+                duplicate: false,
+                delivered: 0,
+            },
+        )
         .unwrap();
         assert!(!decode_confirmed(&nacked));
     }
