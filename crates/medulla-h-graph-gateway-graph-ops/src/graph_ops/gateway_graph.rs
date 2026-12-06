@@ -1,8 +1,5 @@
 use super::*;
 
-#[path = "gateway_graph_routes.rs"]
-pub mod gateway_graph_routes;
-
 /// Decode a MessagePack-encoded JSON object blob (the `props_msgpack` /
 /// `semantic_props_msgpack` wire fields) into a `serde_json` object map
 /// (CONCEPT:MEDULLA-KG.memory.medulla-batch-decay-caller). A missing/undecodable/non-object blob yields an empty map, so
@@ -468,7 +465,7 @@ fn hex_sha256(text: &str) -> String {
 
 /// `ApplyMutation` (SPARQL UPDATE): pure extract-method from `try_handle_gateway`'s
 /// closure, byte-identical behaviour, no signature change.
-fn apply_apply_mutation(
+pub fn apply_apply_mutation(
     core: &GraphCore,
     event_type: String,
     query: String,
@@ -545,16 +542,16 @@ fn apply_apply_mutation(
 /// --no-default-features --features server` fails E0433 on every `crate::reasoning::*`
 /// call in this body, even though the function is unreachable in that build.
 #[cfg(feature = "reasoning")]
-struct DatalogReasoningInput {
-    schema_digests: Vec<String>,
-    subclass_relations: Vec<(String, String)>,
-    subproperty_relations: Vec<(String, String)>,
-    symmetric_properties: Vec<String>,
-    transitive_properties: Vec<String>,
-    inverse_properties: Vec<(String, String)>,
-    domain_rules: Vec<(String, String)>,
-    range_rules: Vec<(String, String)>,
-    property_chains: Vec<(Vec<String>, String)>,
+pub struct DatalogReasoningInput {
+    pub schema_digests: Vec<String>,
+    pub subclass_relations: Vec<(String, String)>,
+    pub subproperty_relations: Vec<(String, String)>,
+    pub symmetric_properties: Vec<String>,
+    pub transitive_properties: Vec<String>,
+    pub inverse_properties: Vec<(String, String)>,
+    pub domain_rules: Vec<(String, String)>,
+    pub range_rules: Vec<(String, String)>,
+    pub property_chains: Vec<(Vec<String>, String)>,
 }
 
 #[cfg(feature = "reasoning")]
@@ -576,7 +573,7 @@ impl DatalogReasoningInput {
 }
 
 #[cfg(feature = "reasoning")]
-fn apply_run_datalog_reasoning(
+pub fn apply_run_datalog_reasoning(
     core: &GraphCore,
     input: DatalogReasoningInput,
 ) -> Result<ResultPayload, String> {
@@ -598,7 +595,7 @@ fn apply_run_datalog_reasoning(
 /// a stored fact the run derives again is left unchanged, and a stored fact of
 /// the same rule the run no longer derives gets its retraction revision.
 #[cfg(all(feature = "reasoning", feature = "query"))]
-fn apply_run_temporal_rules(
+pub fn apply_run_temporal_rules(
     core: &GraphCore,
     text: &str,
     may_write_derived: bool,
@@ -691,7 +688,7 @@ fn apply_run_temporal_rules(
 
 /// A build without the query planner has no temporal derivation.
 #[cfg(all(feature = "reasoning", not(feature = "query")))]
-fn apply_run_temporal_rules(
+pub fn apply_run_temporal_rules(
     _core: &GraphCore,
     _text: &str,
     _may_write_derived: bool,
@@ -1052,7 +1049,7 @@ fn datalog_class(value: &str) -> Option<String> {
 
 /// `ClaimNext`: pure extract-method from `try_handle_gateway`'s closure,
 /// byte-identical behaviour, no signature change.
-fn apply_claim_next(
+pub fn apply_claim_next(
     core: &GraphCore,
     label: &str,
     updates_msgpack: &[u8],
@@ -1071,7 +1068,7 @@ fn apply_claim_next(
 
 /// `Batch`: the shared `medulla-core` application; a read fault aborts the staged commit, so
 /// nothing the batch wrote is committed.
-fn apply_batch(
+pub fn apply_batch(
     core: &GraphCore,
     operations: &[medulla_query_types::wire::BatchOperation],
 ) -> Result<ResultPayload, String> {
@@ -1084,7 +1081,7 @@ fn apply_batch(
 
 /// `AddSceneObject`: pure extract-method from `try_handle_gateway`'s closure,
 /// byte-identical behaviour, no signature change.
-fn apply_add_scene_object(
+pub fn apply_add_scene_object(
     core: &GraphCore,
     pose_msgpack: &[u8],
     parent: Option<&str>,
@@ -1100,7 +1097,7 @@ fn apply_add_scene_object(
 
 /// `SetPose`: pure extract-method from `try_handle_gateway`'s closure,
 /// byte-identical behaviour, no signature change.
-fn apply_set_pose(
+pub fn apply_set_pose(
     core: &GraphCore,
     node_id: &str,
     pose_msgpack: &[u8],
@@ -1207,18 +1204,18 @@ fn report_embedding_write(
 
 /// `SupersedeEdge`: pure extract-method from `try_handle_gateway`'s closure,
 /// byte-identical behaviour.
-struct SupersedeEdgeInput {
-    source_id: String,
-    target_id: String,
-    properties_msgpack: Vec<u8>,
-    prior_source: String,
-    prior_target: String,
-    prior_relationship: String,
-    valid_at: u64,
-    tx_now: u64,
+pub struct SupersedeEdgeInput {
+    pub source_id: String,
+    pub target_id: String,
+    pub properties_msgpack: Vec<u8>,
+    pub prior_source: String,
+    pub prior_target: String,
+    pub prior_relationship: String,
+    pub valid_at: u64,
+    pub tx_now: u64,
 }
 
-fn apply_supersede_edge(
+pub fn apply_supersede_edge(
     core: &GraphCore,
     input: SupersedeEdgeInput,
 ) -> Result<ResultPayload, String> {
@@ -1247,7 +1244,7 @@ fn apply_supersede_edge(
 
 /// `BatchUpdate`: pure extract-method from `try_handle_gateway`'s closure,
 /// byte-identical behaviour, no signature change.
-fn apply_batch_update(
+pub fn apply_batch_update(
     core: &GraphCore,
     operations_msgpack: &[u8],
 ) -> Result<ResultPayload, String> {
@@ -1267,17 +1264,6 @@ fn apply_batch_update(
 fn decode_pose(blob: &[u8]) -> Option<medulla_graph_core::scene::Pose> {
     let val = medulla_types::msgpack::decode_property_value(blob).ok()?;
     medulla_graph_core::scene::Pose::from_json(&val)
-}
-
-pub async fn try_handle(
-    state: &Arc<RwLock<ServerState>>,
-    tenant_id: &str,
-    ctx: &MutationCtx<'_>,
-    plan: &MutationPlan,
-    method: &Method,
-    known_digests: &std::collections::BTreeSet<String>,
-) -> Option<Response> {
-    gateway_graph_routes::try_handle(state, tenant_id, ctx, plan, method, known_digests).await
 }
 
 #[cfg(all(test, feature = "reasoning", feature = "owl", feature = "shacl"))]

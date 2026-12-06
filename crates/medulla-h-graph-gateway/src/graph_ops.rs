@@ -60,6 +60,8 @@ pub mod gateway;
 #[cfg(feature = "broker")]
 pub mod gateway_broker;
 #[allow(missing_docs)] // docs pending: reached across the crate split
+pub mod gateway_graph_routes;
+#[allow(missing_docs)] // docs pending: reached across the crate split
 #[cfg(any(feature = "graphlearn", feature = "ml-pipeline"))]
 pub mod gateway_mining_ml;
 pub mod memory_cursor;

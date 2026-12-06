@@ -137,7 +137,7 @@ def test_graph_ops_domain_router_order_is_pinned() -> None:
         module.read("crates/medulla-h-graph-gateway/src/graph_ops/gateway.rs")
     )
     gateway_order = (
-        "gateway_graph::try_handle",
+        "gateway_graph_routes::try_handle",
         "gateway_broker::try_handle",
         "gateway_mining_ml::try_handle",
         "mining_gateway_try_handle",
