@@ -286,7 +286,7 @@ fn stored_tenant_tree(view: &GraphView) -> TenantTree {
         if !is_label(&map, TENANT_PARENT_LABEL) {
             continue;
         }
-        let (Some(tenant), Some(parent)) = (text(&map, "tenant"), text(&map, "parent")) else {
+        let (Some(tenant), Some(parent)) = (text(&map, TENANT_KEY), text(&map, "parent")) else {
             continue;
         };
         if let Ok(link) = TenantParent::new(tenant, parent) {

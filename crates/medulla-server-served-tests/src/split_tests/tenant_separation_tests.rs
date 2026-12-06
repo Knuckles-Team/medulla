@@ -236,6 +236,29 @@ fn uql(text: &str) -> Method {
     wire("Uql", serde_json::json!({"text": text}))
 }
 
+/// The rows of a `{columns, rows}` query answer (Cypher, SQL) as JSON text: each
+/// row is its own MessagePack array of the statement's cells, decoded and
+/// re-serialized so the row values are readable text. (The GraphQL answer is
+/// already a JSON tree and goes through [`answer_text`] unchanged.)
+fn query_rows_text(label: &str, response: Response) -> String {
+    assert!(
+        response.error.is_none(),
+        "{label} failed: {:?}",
+        response.refusal_text()
+    );
+    let Some(ResultPayload::Raw(bytes)) = response.result else {
+        panic!("{label} returned a non-raw answer");
+    };
+    let result: medulla_protocol_types::protocol::QueryResult =
+        rmp_serde::from_slice(&bytes).expect("a typed query answer");
+    let rows: Vec<Vec<serde_json::Value>> = result
+        .rows
+        .iter()
+        .map(|row| rmp_serde::from_slice(row).expect("a query row"))
+        .collect();
+    serde_json::to_string(&rows).expect("a serializable answer")
+}
+
 /// The answer of `response` as JSON text, whichever payload form carries it.
 fn answer_text(label: &str, response: Response) -> String {
     assert!(
@@ -346,7 +369,9 @@ async fn foreign_tenant_context_is_refused_at_the_door() {
     assert!(refused.result.is_none(), "no row leaks past the door");
 }
 
-/// Every read path of `tenant` names only its own nodes and all three of them.
+/// Every read path of `tenant` names only its own nodes and all three of them: UQL,
+/// SPARQL, rule reasoning, neighborhood and record read alike, plus the Cypher,
+/// GraphQL and SQL query surfaces each build carries.
 async fn assert_every_path_reads_only_own(served: &Served, tenant: &str) {
     let own = prefix(tenant);
     let foreign = if tenant == TENANT {
@@ -440,6 +465,76 @@ async fn assert_every_path_reads_only_own(served: &Served, tenant: &str) {
         !foreign_answer.contains(foreign),
         "a record read returned another tenant's node: {foreign_answer}"
     );
+
+    // The three query-surface reads the audit confirmed bypassed the tenant leg: each
+    // names only its own nodes, all three of them. Each leg is cfg-gated because its
+    // surface only exists in that build (a slim build answers not-built, and the
+    // `GraphQl` variant itself is feature-gated).
+    #[cfg(feature = "cypher")]
+    {
+        let cypher = query_rows_text(
+            "Cypher",
+            served
+                .read_as(
+                    tenant,
+                    wire(
+                        "CypherQuery",
+                        serde_json::json!({
+                            "query": "MATCH (n) RETURN n LIMIT 10",
+                            "mode": "read"
+                        }),
+                    ),
+                )
+                .await,
+        );
+        assert_only_own("Cypher rows", tenant, &cypher);
+        for index in 0..3 {
+            assert!(cypher.contains(&format!("{own}{index}")), "{cypher}");
+        }
+    }
+    #[cfg(feature = "graphql")]
+    {
+        let graphql = answer_text(
+            "GraphQL",
+            served
+                .read_as(
+                    tenant,
+                    wire(
+                        "GraphQl",
+                        serde_json::json!({
+                            "query": "{ Doc(first: 10) { text } }",
+                            "variables": null
+                        }),
+                    ),
+                )
+                .await,
+        );
+        assert_only_own("GraphQL rows", tenant, &graphql);
+        for index in 0..3 {
+            assert!(graphql.contains(&format!("{own}{index}")), "{graphql}");
+        }
+    }
+    #[cfg(feature = "query")]
+    {
+        let sql = query_rows_text(
+            "SQL",
+            served
+                .read_as(
+                    tenant,
+                    wire(
+                        "Sql",
+                        serde_json::json!({
+                            "query": "SELECT id FROM nodes WHERE type = 'Doc' ORDER BY id"
+                        }),
+                    ),
+                )
+                .await,
+        );
+        assert_only_own("SQL rows", tenant, &sql);
+        for index in 0..3 {
+            assert!(sql.contains(&format!("{own}{index}")), "{sql}");
+        }
+    }
 }
 
 /// Verifies MEDULLA-IDENTITY-R727.1: a node stamped with the carrier tenant scope, the form
