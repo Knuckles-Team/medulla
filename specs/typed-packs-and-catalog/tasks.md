@@ -264,13 +264,13 @@ One task per leaf row of `requirements.md`, producer first. Each task names its 
 - [x] T248 [US5] MEDULLA-TYPED-PACKS-R652.4 Refusal
 - [x] T249 [US5] MEDULLA-TYPED-PACKS-R652.5 Evidence
 - [x] T250 [US5] MEDULLA-TYPED-PACKS-R652.6 Hot-path proof
-- [ ] T251 [US6] MEDULLA-TYPED-PACKS-R700.1 Model
-- [ ] T252 [US6] MEDULLA-TYPED-PACKS-R700.2 Behavior
+- [x] T251 [US6] MEDULLA-TYPED-PACKS-R700.1 Model
+- [x] T252 [US6] MEDULLA-TYPED-PACKS-R700.2 Behavior
 - [x] T253 [US6] MEDULLA-TYPED-PACKS-R700.3 Wiring
 - [x] T254 [US6] MEDULLA-TYPED-PACKS-R700.4 Refusal
 - [x] T255 [US6] MEDULLA-TYPED-PACKS-R700.5 Evidence
 - [x] T256 [US6] MEDULLA-TYPED-PACKS-R700.6 Hot-path proof
-- [ ] T257 [US6] MEDULLA-TYPED-PACKS-R700.7 Declared skill type key
+- [x] T257 [US6] MEDULLA-TYPED-PACKS-R700.7 Declared skill type key
 - [x] T258 [US6] MEDULLA-TYPED-PACKS-R700.8 Graph reference files import as skill files
 - [ ] T259 [US6] MEDULLA-TYPED-PACKS-R700.9 RETIRED: distill a source set into a skill-graph bundle
 - [x] T260 [US6] MEDULLA-TYPED-PACKS-R701.1 Model
