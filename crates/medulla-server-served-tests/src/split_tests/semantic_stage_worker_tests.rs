@@ -8,6 +8,10 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use medulla_exec::exec::TextEmbedder;
+use medulla_h_retrieve::semantic_index::search::search_live;
+use medulla_h_retrieve::semantic_index_runtime::{
+    existing_semantic_service, graph_source::graph_source_entity_id,
+};
 use medulla_kernel::kernel::dispatch_support::{
     authoritative_now_ms, with_engine_clock_frozen_at, with_engine_clock_offset,
 };
@@ -15,17 +19,27 @@ use medulla_kernel::metrics::semantic_worker::{refused_count, snapshot};
 use medulla_protocol_types::protocol::Method;
 use medulla_server_api::knob_config;
 use medulla_server_api::state::TextEmbedderOverride;
-use medulla_server_ops::api::query_txn::query_support::{HASH_ENCODER_ID, TEXT_ENCODER_REVISION};
+use medulla_server_ops::api::query_txn::query_support::{
+    pin_embedding_space, state_text_encoder_identity, HASH_ENCODER_ID, TEXT_ENCODER_REVISION,
+};
 use medulla_types::bookmark_query::{
     BookmarkQueryLimitPolicy, BookmarkSearchResult, BookmarkSemanticSearchRequest,
 };
 use medulla_types::introspect::{IntrospectPage, IntrospectSection};
-use serde_json::{Value, json};
+use medulla_types::tenant_identity::tenant_scope_of;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
-use medulla_index_types::semantic_index::SemanticStage;
+use medulla_index_types::embedding::EmbeddingSpaceRef;
+use medulla_index_types::semantic_index::{
+    GraphTextPropertyRef, SemanticAnnIndexMethod, SemanticAnnIndexSpec, SemanticBindingDraft,
+    SemanticIndexOp, SemanticLexicalIndexSpec, SemanticModelIdentity, SemanticPolicyComponents,
+    SemanticSourceKind, SemanticSourceSelector, SemanticStage, SemanticVectorMetric,
+    SEMANTIC_GRAPH_SOURCE_ACL_REVISION,
+};
 use medulla_served_test_harness::connector_pack_harness::{next_id, ok, Served, TENANT};
 use medulla_served_test_harness::semantic_live_generation::{
-    claim_stage_leases_as, complete_graph_source_s1, complete_projection_as,
+    binding_of, claim_stage_leases_as, complete_graph_source_s1, complete_projection_as,
 };
 
 const CONNECTOR: &str = "bookmark-source";
@@ -558,12 +572,10 @@ async fn a_restart_reclaims_an_expired_lease_and_finishes_the_generation() {
         .expect("the embedder reports the text");
     assert!(TEXTS.contains(&entered_first.as_str()), "{entered_first}");
     first.abort();
-    assert!(
-        first
-            .await
-            .expect_err("the worker was killed")
-            .is_cancelled()
-    );
+    assert!(first
+        .await
+        .expect_err("the worker was killed")
+        .is_cancelled());
     gate.open();
     let before = snapshot();
     assert_eq!(
@@ -855,7 +867,10 @@ async fn a_commit_wake_claims_in_outbox_order_and_acks_in_claim_order() {
     let mut written: Vec<String> = THREE.iter().map(|(_, text)| (*text).to_string()).collect();
     written.sort();
     assert_eq!(embedded, written, "each lease is claimed and worked once");
-    search_until(&served, THREE[0].1, 5, |found| found.hits.len() == THREE.len()).await;
+    search_until(&served, THREE[0].1, 5, |found| {
+        found.hits.len() == THREE.len()
+    })
+    .await;
     // Acknowledgements are made in claim order: an acknowledgement past a released or skipped
     // lease is refused as an outbox gap, so a single refusal of any code would show it. Every
     // claimed lease completed once: five stages of three bookmarks.
@@ -896,7 +911,10 @@ async fn s5_completion_hands_off_to_s6_and_activates() {
 #[tokio::test(flavor = "multi_thread")]
 async fn counts_and_lag_show_in_introspect_and_metrics() {
     let (served, _order) = three_bookmarks_through_s5("semantic-worker-introspect").await;
-    search_until(&served, THREE[0].1, 5, |found| found.hits.len() == THREE.len()).await;
+    search_until(&served, THREE[0].1, 5, |found| {
+        found.hits.len() == THREE.len()
+    })
+    .await;
     let row = worker_row(&served).await;
     let counts = snapshot();
     assert_eq!(row["state"], "running", "{row}");
@@ -917,7 +935,10 @@ async fn counts_and_lag_show_in_introspect_and_metrics() {
     assert_eq!(counts.completed_s5, 3, "{counts:?}");
     assert_eq!(counts.refused, 0, "{counts:?}");
     assert_eq!(counts.in_flight, 0, "{counts:?}");
-    assert!(row["passes"].as_u64().is_some_and(|passes| passes >= 1), "{row}");
+    assert!(
+        row["passes"].as_u64().is_some_and(|passes| passes >= 1),
+        "{row}"
+    );
     assert!(row["lag_ms"].is_u64(), "the lag is reported: {row}");
 }
 
@@ -1027,4 +1048,364 @@ async fn a_disabled_knob_starts_nothing() {
     );
     let row = worker_row(&served).await;
     assert_eq!(row["state"], "disabled", "{row}");
+}
+
+// ── R756.9: the served kinds beyond the bookmark, and the unbound-type wake ───────────────
+
+/// The sha256-labelled digest of the proof's policy parts, in the shape the built-in binding
+/// uses (MEDULLA-MEDIA-VOCAB-R001.102.2).
+fn sha256_label(parts: &[&str]) -> String {
+    let mut hasher = Sha256::new();
+    for part in parts {
+        hasher.update((part.len() as u64).to_be_bytes());
+        hasher.update(part.as_bytes());
+    }
+    format!("sha256:{}", hex::encode(hasher.finalize()))
+}
+
+/// The selector of a test-local binding: the `text` property of `type_id` nodes of `graph`.
+fn local_selector(graph: &str, type_id: &str) -> GraphTextPropertyRef {
+    GraphTextPropertyRef {
+        graph_id: graph.to_string(),
+        type_id: type_id.to_string(),
+        property_id: "text".to_string(),
+    }
+}
+
+/// The space the state's bound text embedder pins: the one `pin_embedding_space` feeds both the
+/// binding and the S6 image, so a draft built from it is the space the worker activates in.
+fn pinned_space_of(embedder: &TextEmbedderOverride) -> EmbeddingSpaceRef {
+    let identity =
+        state_text_encoder_identity(Some(embedder)).expect("the bound embedder has an identity");
+    pin_embedding_space(&identity).expect("the embedder's space pins")
+}
+
+/// The test-local binding draft of R756.9: the built-in binding's shape over `type_id`'s `text`
+/// property, authored before its source exists (epoch one), which the worker re-pins to the
+/// revision the first admission observes (MEDULLA-FEDERATED-QUERY-R756.2). The identity fields
+/// are claims: the engine stamps them from its verified carrier and never takes them as truth.
+fn local_binding_draft(
+    binding_id: &str,
+    type_id: &str,
+    graph: &str,
+    space: &EmbeddingSpaceRef,
+) -> SemanticBindingDraft {
+    let tenant = tenant_scope_of(TENANT);
+    let selector = local_selector(graph, type_id);
+    let coordinates = selector.coordinates();
+    let source_revision = SemanticSourceKind::Graph
+        .revision_for_epoch(selector.authority_digest(&tenant), 1)
+        .expect("the source revision forms");
+    let revision_text = 1_u64.to_string();
+    SemanticBindingDraft {
+        binding_id: binding_id.to_string(),
+        tenant_id: tenant.clone(),
+        actor_scope: String::new(),
+        effective_actor_scope: String::new(),
+        purpose_id: "retrieval".to_string(),
+        policy: SemanticPolicyComponents {
+            rbac_policy_revision: 1,
+            rbac_policy_digest: sha256_label(&["isolation-rbac-policy", &tenant, &revision_text]),
+            row_policy_revision: 1,
+            row_policy_digest: sha256_label(&["isolation-row-policy", &tenant, &revision_text]),
+            source_acl_revision: SEMANTIC_GRAPH_SOURCE_ACL_REVISION,
+            source_acl_digest: coordinates.acl_digest,
+        },
+        source_selector: SemanticSourceSelector::GraphTextPropertyRef(selector),
+        source_schema_digest: coordinates.schema_digest,
+        source_revision,
+        source_field_set_digest: coordinates.field_set_digest,
+        dimension: u32::try_from(space.dimensions).expect("the width fits a binding dimension"),
+        metric: SemanticVectorMetric::Cosine,
+        model: SemanticModelIdentity {
+            model_id: space.id.clone(),
+            model_revision: space.revision.clone(),
+            preprocess_digest: space.preprocessing_hash.clone(),
+            model_digest: space.digest.clone(),
+        },
+        generation: 1,
+        maintenance_policy_id: "semantic-maintenance".to_string(),
+        lexical_index: SemanticLexicalIndexSpec {
+            analyzer_id: "standard".to_string(),
+            analyzer_revision: "1".to_string(),
+            analyzer_config_digest: sha256_label(&["lexical-analyzer", "standard", "1"]),
+        },
+        ann_index: SemanticAnnIndexSpec {
+            method: SemanticAnnIndexMethod::IvfPq,
+            parameters_digest: sha256_label(&["ann-parameters", "ivf_pq", "default"]),
+        },
+        created_at: format!("epoch-ms:{}", authoritative_now_ms()),
+    }
+}
+
+/// Admits the test-local binding through the wire op the row names. The engine stamps the
+/// draft's identity from its verified carrier, registers the binding in the graph-source
+/// registry and installs the engine's S6 consumer, so the commit that writes its node is what
+/// wakes the worker.
+async fn admit_local_binding(
+    served: &Served,
+    binding_id: &str,
+    type_id: &str,
+    graph: &str,
+    space: &EmbeddingSpaceRef,
+) {
+    let response = served
+        .call_on(
+            graph,
+            &format!("admit-{binding_id}-{}", next_id()),
+            Method::SemanticIndex {
+                op: Box::new(SemanticIndexOp::AdmitBinding {
+                    tenant_id: TENANT.to_string(),
+                    binding_id: binding_id.to_string(),
+                    draft: Box::new(local_binding_draft(binding_id, type_id, graph, space)),
+                    idempotency_key: format!("semantic-worker-{binding_id}-admit"),
+                }),
+            },
+        )
+        .await;
+    assert!(
+        response.error.is_none(),
+        "the admission of {binding_id} was refused: {:?}",
+        response.refusal_text()
+    );
+}
+
+/// One node of `type_id` written through the served write path the row names: `Method::AddNode`
+/// carrying the node's `type` and its `text`.
+async fn add_typed_node(served: &Served, graph: &str, node_id: &str, type_id: &str, text: &str) {
+    let response = served
+        .call_on(
+            graph,
+            &format!("add-{node_id}-{}", next_id()),
+            Method::AddNode {
+                node_id: node_id.to_string(),
+                properties_msgpack: rmp_serde::to_vec(&json!({
+                    "type": type_id,
+                    "text": text,
+                }))
+                .expect("the node properties encode"),
+            },
+        )
+        .await;
+    assert!(
+        response.error.is_none(),
+        "the {type_id} write was refused: {:?}",
+        response.refusal_text()
+    );
+}
+
+/// The live generation of `binding_id`, waited for until it moves past `past`. The S6
+/// activation lands in the pass that completes S5, so the wait is taken on the worker's pass
+/// channel, never a sleep.
+async fn wait_for_live_generation(
+    served: &Served,
+    graph: &str,
+    binding_id: &str,
+    past: u64,
+) -> u64 {
+    let wake = served.state().read().await.semantic_wake.clone();
+    let mut passes = wake.subscribe_passes();
+    loop {
+        let response = served
+            .call_on(
+                graph,
+                &format!("live-generation-{binding_id}-{}", next_id()),
+                Method::SemanticIndex {
+                    op: Box::new(SemanticIndexOp::LiveGeneration {
+                        tenant_id: TENANT.to_string(),
+                        binding_id: binding_id.to_string(),
+                    }),
+                },
+            )
+            .await;
+        if let Some(generation) =
+            ok::<Option<u64>>("LiveGeneration", response).filter(|generation| *generation > past)
+        {
+            return generation;
+        }
+        tokio::time::timeout(BOUND, passes.changed())
+            .await
+            .unwrap_or_else(|_| {
+                panic!(
+                    "the live generation of {binding_id} never moved past {past}: {:?}",
+                    snapshot()
+                )
+            })
+            .expect("the worker's pass channel stays open");
+    }
+}
+
+/// One kind the R756.9 proof runs over: the served pack's graph and stream, the test-local
+/// binding id and node type, and the encoder id the proof registers for the live search.
+struct KindProof {
+    graph: &'static str,
+    connector: &'static str,
+    stream: (&'static str, &'static str),
+    binding_id: &'static str,
+    type_id: &'static str,
+    node_id: &'static str,
+    encoder_id: &'static str,
+}
+
+/// R756.9's proof for one kind. The test calls no semantic-index stage op: it admits one
+/// binding through `SemanticIndexOp::AdmitBinding`, writes one node through `Method::AddNode`,
+/// waits on the `semantic_worker` indexes row, reads `SemanticIndexOp::LiveGeneration`, opens
+/// the binding with `existing_semantic_service` and answers the node's text with `search_live`
+/// — the written node's entity id is the first hit. A second write of changed text is indexed
+/// again: the live generation advances.
+async fn written_node_becomes_searchable_with_no_stage_calls(proof: KindProof) {
+    const TEXT: &str = "ownership borrow lifetimes";
+    const EDITED: &str = "graph traversal paths";
+
+    let embedder = override_of(Arc::new(WordEmbedder));
+    let space = pinned_space_of(&embedder);
+    let served = Served::provisioned_activating(
+        proof.graph,
+        proof.connector,
+        &[proof.stream],
+        proof.graph,
+        Some(embedder),
+    )
+    .await;
+    let before = snapshot().completed_s5;
+    admit_local_binding(
+        &served,
+        proof.binding_id,
+        proof.type_id,
+        proof.graph,
+        &space,
+    )
+    .await;
+    // The live search embeds the query text through the engine-local encoder registry at the
+    // binding's space tuple; the proof's encoder is the same bag-of-words embedder the worker
+    // embeds the source text with, so the written node answers its own text at distance zero.
+    medulla_plan::embed_registry::modality_encoders()
+        .register(
+            proof.encoder_id,
+            &space.id,
+            space.dimensions,
+            &space.revision,
+            Box::new(WordEmbedder),
+        )
+        .expect("the proof's encoder registers once");
+    medulla_server::semantic_stage_worker::spawn(Arc::clone(served.state()));
+    add_typed_node(&served, proof.graph, proof.node_id, proof.type_id, TEXT).await;
+    wait_until(&served, "S5 of the first generation", || {
+        snapshot().completed_s5 > before
+    })
+    .await;
+    let generation = wait_for_live_generation(&served, proof.graph, proof.binding_id, 0).await;
+
+    let binding = binding_of(&served, proof.binding_id).await;
+    let persist_dir = {
+        let guard = served.state().read().await;
+        std::path::PathBuf::from(
+            guard
+                .persist_dir
+                .as_deref()
+                .expect("the harness state has a persistence root"),
+        )
+    };
+    let service = existing_semantic_service(&persist_dir, &binding.tenant_id, proof.binding_id)
+        .unwrap_or_else(|error| panic!("the admitted binding has a semantic owner: {error}"));
+    let found = search_live(&service, &binding, TEXT, 1)
+        .unwrap_or_else(|error| panic!("the live generation answers the search: {error}"));
+    let expected = graph_source_entity_id(
+        &local_selector(proof.graph, proof.type_id),
+        &binding.tenant_id,
+        proof.node_id,
+    );
+    assert_eq!(
+        found.hits.first().map(|hit| hit.0.as_str()),
+        Some(expected.as_str()),
+        "the written {} is the first hit: {found:?}",
+        proof.type_id
+    );
+
+    // A second write of changed text is indexed again at the revision it observes: the live
+    // generation moves past the one the first write activated. The counter is read before the
+    // write, so a generation that finishes before the test looks again still moves it.
+    let settled = snapshot().completed_s5;
+    add_typed_node(&served, proof.graph, proof.node_id, proof.type_id, EDITED).await;
+    wait_until(&served, "S5 of the second generation", || {
+        snapshot().completed_s5 > settled
+    })
+    .await;
+    let advanced =
+        wait_for_live_generation(&served, proof.graph, proof.binding_id, generation).await;
+    assert!(
+        advanced > generation,
+        "the edited write advanced the live generation: {generation}, then {advanced}"
+    );
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R756.9
+#[tokio::test(flavor = "multi_thread")]
+async fn code_explanation_becomes_searchable_with_no_stage_calls() {
+    written_node_becomes_searchable_with_no_stage_calls(KindProof {
+        graph: "semantic-worker-explanation",
+        connector: "explanation-source",
+        stream: ("explanations", "CodeExplanation"),
+        binding_id: "code-explanation",
+        type_id: "CodeExplanation",
+        node_id: "explanation-1",
+        encoder_id: "r756-9-code-explanation",
+    })
+    .await;
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R756.9
+#[tokio::test(flavor = "multi_thread")]
+async fn design_becomes_searchable_with_no_stage_calls() {
+    written_node_becomes_searchable_with_no_stage_calls(KindProof {
+        graph: "semantic-worker-design",
+        connector: "design-source",
+        stream: ("designs", "Design"),
+        binding_id: "design",
+        type_id: "Design",
+        node_id: "design-1",
+        encoder_id: "r756-9-design",
+    })
+    .await;
+}
+
+// spec: MEDULLA-FEDERATED-QUERY-R756.9
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unbound_type_wakes_nothing() {
+    const GRAPH: &str = "semantic-worker-unbound";
+    const TEXT: &str = "ownership borrow lifetimes";
+    let served =
+        Served::provisioned_activating(GRAPH, "note-source", &[("notes", "Note")], GRAPH, None)
+            .await;
+    served.subscribe_source_dirty().await;
+
+    // The node is committed and durable, and the commit wakes nothing: no binding covers
+    // `Note`, so the commit writes no bound `(type, property)` node and the source-dirty
+    // derivation records no intent for it. No worker runs here: the record is the wakeup the
+    // commit would have signalled.
+    add_typed_node(&served, GRAPH, "note-1", "Note", TEXT).await;
+    assert_eq!(
+        served
+            .properties("note-1")
+            .await
+            .expect("the node is durable")["text"],
+        TEXT
+    );
+    assert!(
+        served.source_dirty_records().await.is_empty(),
+        "a node of an unbound type woke nothing"
+    );
+
+    // The control: once a binding covers the type, the next write of it emits exactly one
+    // wakeup — so the empty claim above was the missing binding, not a derivation that never
+    // fires.
+    let embedder = override_of(Arc::new(WordEmbedder));
+    let space = pinned_space_of(&embedder);
+    admit_local_binding(&served, "note-index", "Note", GRAPH, &space).await;
+    add_typed_node(&served, GRAPH, "note-2", "Note", TEXT).await;
+    assert_eq!(
+        served.source_dirty_records().await.len(),
+        1,
+        "the bound control write woke the source once"
+    );
 }
