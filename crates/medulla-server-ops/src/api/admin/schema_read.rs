@@ -32,8 +32,9 @@ pub fn provenance_view_of(
 ) -> ProvenanceView {
     match authority
         .and_then(medulla_server_api_knob_config::carrier::GraphReadAuthority::carrier)
-        .is_some_and(medulla_server_api_knob_config::carrier::CarrierAuthority::reads_schema_provenance)
-    {
+        .is_some_and(
+            medulla_server_api_knob_config::carrier::CarrierAuthority::reads_schema_provenance,
+        ) {
         true => ProvenanceView::Full,
         false => ProvenanceView::Redacted,
     }
@@ -56,9 +57,9 @@ fn list_response(
     match result {
         Ok(body) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchemaList>(
-                body,
-            ),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchemaList,
+            >(body),
         ),
         Err(error) => Response::err(req_id, error),
     }
@@ -162,9 +163,9 @@ pub async fn handle_get(
     match get(graph_name, core, source_id, view) {
         Ok(body) => Response::ok(
             req_id,
-            ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchemaGet>(
-                body,
-            ),
+            ResultPayload::of::<
+                medulla_protocol_types_result_contract::result_contract::reasoning::GraphSchemaGet,
+            >(body),
         ),
         Err(error) => Response::err(req_id, error),
     }
@@ -312,7 +313,9 @@ mod get_tests {
                 approval_lease_id: "action_approval:lease-1".to_string(),
                 shadow_report_digest: Some("sha256:ab".to_string()),
             },
-            Some(std::sync::Arc::from("@prefix sh: <http://www.w3.org/ns/shacl#> .")),
+            Some(std::sync::Arc::from(
+                "@prefix sh: <http://www.w3.org/ns/shacl#> .",
+            )),
             None,
             3,
         )
@@ -332,7 +335,9 @@ mod get_tests {
                 }],
             },
             None,
-            Some(std::sync::Arc::from("@prefix owl: <http://www.w3.org/2002/07/owl#> .")),
+            Some(std::sync::Arc::from(
+                "@prefix owl: <http://www.w3.org/2002/07/owl#> .",
+            )),
             4,
         )
         .expect("a bounded ontology source");

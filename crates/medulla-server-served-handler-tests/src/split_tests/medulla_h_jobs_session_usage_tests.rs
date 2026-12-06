@@ -13,12 +13,16 @@ use medulla_identity_core_types::acl::RequestContextClaims;
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_protocol_types_result_contract::support_04::{GraphType, Response, ResultPayload};
 use medulla_result_types::epistemic_operations::{ClaimWorkItemRequest, ClaimWorkItemResult};
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_types_contract::contract::Nonce;
-use medulla_work_types_orchestration::native_control::{SubmitWorkItemRequest, SubmitWorkItemResult};
-use medulla_work_types_orchestration::run_completion::{PhaseTiming, RunCompletionInput, TimingPhase};
 use medulla_work_types::run_usage::{SessionTimingRecord, SessionUsage};
+use medulla_work_types_orchestration::native_control::{
+    SubmitWorkItemRequest, SubmitWorkItemResult,
+};
+use medulla_work_types_orchestration::run_completion::{
+    PhaseTiming, RunCompletionInput, TimingPhase,
+};
 use serde::de::DeserializeOwned;
 use tokio::sync::RwLock;
 
@@ -136,7 +140,9 @@ impl Served {
             self.call(
                 TENANT,
                 &format!("submit-{run_id}"),
-                Method::SubmitWorkItem { request: Box::new(submit) },
+                Method::SubmitWorkItem {
+                    request: Box::new(submit),
+                },
             )
             .await,
         );

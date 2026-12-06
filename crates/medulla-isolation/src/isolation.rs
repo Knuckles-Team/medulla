@@ -125,7 +125,9 @@ pub struct IsolationLayer {
     /// (MEDULLA-SDLC-R023). Clones of one layer share it; two layers built
     /// apart share nothing.
     #[cfg(feature = "security")]
-    denials: std::sync::Arc<std::sync::Mutex<medulla_identity_core_types_relations::denials::DenialSampler>>,
+    denials: std::sync::Arc<
+        std::sync::Mutex<medulla_identity_core_types_relations::denials::DenialSampler>,
+    >,
     /// The R002 audit annotation (tenant + authorization digest change)
     /// staged to commit in this layer's next policy store save.
     #[cfg(feature = "security")]
@@ -190,7 +192,10 @@ mod layer_store;
 /// MEDULLA-IDENTITY-R700.2: graph ownership plan, apply and rollback.
 pub mod ownership;
 // MEDULLA-IDENTITY-R023.13.2: the share transition of one node.
+pub mod row_write;
 pub mod share;
+pub mod steward_rows;
+pub mod system_identities;
 // MEDULLA-TYPED-PACKS-R652.2: marking propagation along lineage.
 pub mod marking_propagation;
 mod policy_admin;

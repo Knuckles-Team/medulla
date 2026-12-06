@@ -12,11 +12,17 @@
 use crate::common;
 use crate::test_support;
 
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::wire::UqlResult;
 
 const SECRET: &str = "plan-scope-tenant-secret";
+
+/// The verified carrier tenant scope of the caller every request here is signed as: the one
+/// tenant identity the plan scope carries, never a graph name.
+fn caller_scope() -> String {
+    medulla_types::tenant_identity::tenant_scope_of(common::TEST_TENANT)
+}
 
 fn state() -> test_support::SharedState {
     let (persist_dir, persistence) = common::tempdir_persistence();
@@ -197,13 +203,14 @@ async fn trace_and_explain_show_scope() {
     else {
         panic!("EXPLAIN result expected: {explain:?}")
     };
-    assert_eq!(plan_scope_tenant.as_deref(), Some("__commons__"));
+    let scope = caller_scope();
+    assert_eq!(plan_scope_tenant.as_deref(), Some(scope.as_str()));
     assert_eq!(
         plan_scope_predicates.len(),
         2,
         "the tenant equality and the clearance-label set: {plan_scope_predicates:?}"
     );
-    assert!(plan_scope_predicates[0].contains("__commons__"));
+    assert!(plan_scope_predicates[0].contains(&scope));
 
     let profile = uql(&state, 3, "PROFILE MATCH (:Doc)").await;
     assert!(profile.error.is_none(), "{:?}", profile.error);
@@ -215,7 +222,7 @@ async fn trace_and_explain_show_scope() {
     else {
         panic!("PROFILE result expected: {profile:?}")
     };
-    assert_eq!(traced_tenant.as_deref(), Some("__commons__"));
+    assert_eq!(traced_tenant.as_deref(), Some(scope.as_str()));
     assert_eq!(traced_predicates, plan_scope_predicates);
 }
 
@@ -278,7 +285,7 @@ fn row_ids(response: &Response) -> Vec<String> {
 #[tokio::test]
 async fn only_own_rows_return() {
     let state = state();
-    // A graph exists only once it is created; the two tenant graphs are registered first.
+    // A graph exists only once it is created; the two graphs are registered first.
     for graph in ["plan-scope-a", "plan-scope-b"] {
         state
             .write()
@@ -291,8 +298,8 @@ async fn only_own_rows_return() {
             )
             .expect("create the tenant graph");
     }
-    // Two tenants hold the same label and near-identical vectors; each statement is
-    // answered with its own tenant's rows only, on the graph scan and on the vector leaf.
+    // Two graphs hold the same label and near-identical vectors; each statement is
+    // answered with its own graph's rows only, on the graph scan and on the vector leaf.
     seed_vector_doc(&state, "plan-scope-a", 10, "a-1", vec![1.0, 0.0]).await;
     seed_vector_doc(&state, "plan-scope-a", 20, "a-2", vec![0.9, 0.1]).await;
     seed_vector_doc(&state, "plan-scope-b", 30, "b-1", vec![1.0, 0.0]).await;
@@ -332,6 +339,8 @@ async fn only_own_rows_return() {
         else {
             panic!("EXPLAIN result expected: {explain:?}")
         };
-        assert_eq!(plan_scope_tenant.as_deref(), Some(graph));
+        // The scope is the caller's verified tenant, the same for both graphs: a graph name
+        // is a storage address and never the tenant.
+        assert_eq!(plan_scope_tenant.as_deref(), Some(caller_scope().as_str()));
     }
 }

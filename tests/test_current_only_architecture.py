@@ -48,13 +48,14 @@ def test_current_only_architecture_gate(gate) -> None:
             "crates/medulla-federation/src/federation_opt/run.rs",
             "return Ok(fuse_foreign(\n"
             "            input,\n"
-            "            super::foreign_source_rows(source, registry)?,\n"
+            "            super::foreign_source_rows(source, registry, allow)?,\n"
             "            join,\n"
             "        ));",
             "return match registry {\n"
             "    Some(registry) => Ok(fuse_foreign(\n"
             "        input,\n"
-            "        super::foreign_source_rows(source, Some(registry))?, join,\n"
+            "        super::foreign_source_rows(source, Some(registry), allow)?,\n"
+            "        join,\n"
             "    )),\n"
             "    None => Ok(input),\n"
             "};",

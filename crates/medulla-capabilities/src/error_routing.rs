@@ -6,8 +6,8 @@ use std::sync::OnceLock;
 use medulla_catalog_types::connector_pack::result::PackWriteErrorCode;
 use medulla_catalog_types::graph_schema::GraphSchemaErrorCode;
 use medulla_decision_policy_types::solve::SolveErrorCode;
-use medulla_decision_statistical_types::decision::DecisionErrorCode;
 use medulla_decision_statistical_types::decision::statistical::errors::StatisticalErrorCode;
+use medulla_decision_statistical_types::decision::DecisionErrorCode;
 use medulla_decision_types::decision::harness_contrast::HarnessContrastErrorCode;
 use medulla_types_contract::contract::{EngineErrorCode, ServerErrorCode, UqlCode};
 use medulla_work_types_orchestration::orchestration::HarnessVocabularyErrorCode;
@@ -3268,7 +3268,9 @@ mod tests {
         let mut undeclared = std::collections::BTreeSet::new();
         for descriptor in crate::method_descriptors() {
             for code in super::method_error_set(&descriptor) {
-                if !medulla_protocol_types_result_contract::error_registry::declared_error_code(code) {
+                if !medulla_protocol_types_result_contract::error_registry::declared_error_code(
+                    code,
+                ) {
                     undeclared.insert(code);
                 }
             }

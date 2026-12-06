@@ -525,7 +525,8 @@ impl Shard {
         }
         if batch.serving_principal() != handle.principal() {
             return Err(
-                "BATCH_NOT_BOUND_TO_STORE: the batch serving principal is not this store's".to_string(),
+                "BATCH_NOT_BOUND_TO_STORE: the batch serving principal is not this store's"
+                    .to_string(),
             );
         }
         batch.validate()
@@ -1079,7 +1080,8 @@ impl Shard {
             crate::redb_store::store_read::read_graph_identity(self, graph)?.ok_or_else(|| {
                 format!(
                     "{}: graph {graph} has no durable identity row to publish under",
-                    medulla_types_contract::contract::ServerErrorCode::ObjectGraphIdentityMissing.as_str()
+                    medulla_types_contract::contract::ServerErrorCode::ObjectGraphIdentityMissing
+                        .as_str()
                 )
             })?;
         let prior_graph_version =
@@ -1482,7 +1484,9 @@ mod tests {
     use medulla_mutation_types::mutation_scope::{
         DurabilityDomain, MutationSurface, MUTATION_BATCH_VERSION,
     };
-    use medulla_protocol_types::mutation_batch::{authority_scope_for, MutationOperation, VersionExpectation};
+    use medulla_protocol_types::mutation_batch::{
+        authority_scope_for, MutationOperation, VersionExpectation,
+    };
     use medulla_protocol_types::protocol::Method;
     use redb::ReadableTable;
 
@@ -1698,7 +1702,9 @@ mod tests {
             created_at_ms: 1,
         };
         batch
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .unwrap();
 
         let error = bind_caller_batch(handle.as_ref(), "graph-a", &batch).unwrap_err();
@@ -1755,7 +1761,9 @@ mod tests {
             created_at_ms: 1,
         };
         batch
-            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+            .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+                [1_u8; 32],
+            ))
             .unwrap();
         batch.identity = malformed_identity;
 

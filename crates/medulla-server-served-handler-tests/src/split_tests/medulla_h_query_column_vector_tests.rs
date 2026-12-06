@@ -11,13 +11,13 @@
 use std::sync::Arc;
 
 use medulla_exec::exec::TextEmbedder;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_01::QueryResult;
 use medulla_server_api::test_support::decode_raw_response as ok;
 
 use super::medulla_h_query_dispatch_pipeline_tests::{
-    TENANT, drive_binding_to_live_generation, provisioned_dispatch_state, refused, signed_method,
-    worker_authority,
+    drive_binding_to_live_generation, provisioned_dispatch_state, refused, signed_method,
+    worker_authority, TENANT,
 };
 use super::medulla_h_query_sql_source_read_tests::{binding_draft, dispatch_table_fixture};
 use medulla_served_test_harness::semantic_live_generation::entity_vector;

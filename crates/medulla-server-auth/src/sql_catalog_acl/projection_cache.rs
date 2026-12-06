@@ -75,9 +75,11 @@ fn cache() -> MutexGuard<'static, Cache> {
 }
 
 fn capacity() -> usize {
-    usize::try_from(medulla_server_api_knob_config::knob_config::knobs().sql_projection_cache_entries)
-        .unwrap_or(usize::MAX)
-        .max(1)
+    usize::try_from(
+        medulla_server_api_knob_config::knob_config::knobs().sql_projection_cache_entries,
+    )
+    .unwrap_or(usize::MAX)
+    .max(1)
 }
 
 #[cfg(feature = "security")]
@@ -119,8 +121,11 @@ pub(super) fn shared_base(
         persist_dir: persist_dir.to_path_buf(),
         visibility: authority.visibility_key(),
         version: tenant.projection_version()?,
-        acl_version: crate::sql_tables::tenant_acl_table_store(authority.tenant_scope(), persist_dir)?
-            .projection_version()?,
+        acl_version: crate::sql_tables::tenant_acl_table_store(
+            authority.tenant_scope(),
+            persist_dir,
+        )?
+        .projection_version()?,
         identity_generation: identity_generation(persist_dir),
     };
     {

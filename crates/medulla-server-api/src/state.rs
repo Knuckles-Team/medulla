@@ -64,6 +64,20 @@ pub fn federation_allow_from_env() -> Vec<String> {
         .collect()
 }
 
+/// Whether this process is configured as a Raft cluster node (`MEDULLA_RAFT_NODE_ID` is set),
+/// read once when a state is composed.
+pub fn raft_node_configured_from_env() -> bool {
+    std::env::var_os("MEDULLA_RAFT_NODE_ID").is_some()
+}
+
+/// The directory SQLite file transfer is confined to (`MEDULLA_SQLITE_TRANSFER_ROOT`), read
+/// once when a state is composed. Absent or empty disables file transfer.
+pub fn sqlite_transfer_root_from_env() -> Option<std::path::PathBuf> {
+    std::env::var_os("MEDULLA_SQLITE_TRANSFER_ROOT")
+        .filter(|value| !value.is_empty())
+        .map(std::path::PathBuf::from)
+}
+
 /// Resolve the `GetNodes` full-dump node cap from `MEDULLA_MAX_RESPONSE_NODES`
 /// (CONCEPT:MEDULLA-KG.ingest.resets-socket-so-assimilation). [`ServerState::new`]
 /// reads it once into [`ServerState::max_response_nodes`]; the handlers read the
@@ -281,7 +295,8 @@ pub struct ServerState {
     /// this is a SEPARATE registry from `write_coalescer`: its worker queues
     /// the WHOLE prepare→durable-commit→RAM-publish sequence, not just the RAM
     /// apply, and needs no `core` handle (each queued job carries its own).
-    pub routed_write_coalescer: Arc<medulla_server_api_knob_config::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
+    pub routed_write_coalescer:
+        Arc<medulla_server_api_knob_config::routed_write_coalescer::RoutedWriteCoalescerRegistry>,
     /// Open server-staged OCC transactions (CONCEPT:MEDULLA-KG.txn.multi-op-occ-acid), keyed by the
     /// server-issued `txn_id`. A staged txn holds its write-set + read-set off the
     /// graph lock; the lock is taken only at commit. Each entry is behind a `Mutex`
@@ -315,6 +330,14 @@ pub struct ServerState {
     /// state is composed. Empty refuses every internal destination. A test sets this field
     /// on its own state instead of the process environment, so it widens nothing else.
     pub federation_allow: Vec<String>,
+    /// Whether this node is configured as a Raft cluster member, `MEDULLA_RAFT_NODE_ID` read
+    /// once when the state is composed. A clustered build refuses SQL source authority that
+    /// has no replicated ordering. A test sets this field instead of the process environment.
+    pub raft_node_configured: bool,
+    /// The directory SQLite file import and export are confined to,
+    /// `MEDULLA_SQLITE_TRANSFER_ROOT` read once when the state is composed; `None` disables
+    /// file transfer. A test sets this field instead of the process environment.
+    pub sqlite_transfer_root: Option<std::path::PathBuf>,
     /// Cap on a `GetEdges` full-graph dump (`MEDULLA_MAX_RESPONSE_EDGES`).
     pub max_response_edges: usize,
     /// Streamed content-addressed BLOB substrate (CONCEPT:MEDULLA-KG.storage.blob-namespace), feature `blob`.
@@ -542,7 +565,7 @@ impl ServerState {
 
 #[cfg(all(test, feature = "raft"))]
 mod placement_authority_tests {
-    use super::{IsolationLayer, PlacementAuthorityKind, ServerState, placement_authority_kind};
+    use super::{placement_authority_kind, IsolationLayer, PlacementAuthorityKind, ServerState};
 
     #[test]
     fn canonical_test_state_receives_local_authority() {
@@ -649,6 +672,8 @@ impl ServerState {
             max_response_nodes: max_response_nodes_from_env(),
             lazy_open_page_size: None,
             federation_allow: federation_allow_from_env(),
+            raft_node_configured: raft_node_configured_from_env(),
+            sqlite_transfer_root: sqlite_transfer_root_from_env(),
             max_response_edges: max_response_edges_from_env(),
             #[cfg(feature = "blob")]
             blob: None,
@@ -787,7 +812,9 @@ mod construction_tests {
         let state = ServerState::new(
             "secret",
             IsolationLayer::new(),
-            std::sync::Arc::new(medulla_server_api_knob_config::server_context::ServerContext::fixture()),
+            std::sync::Arc::new(
+                medulla_server_api_knob_config::server_context::ServerContext::fixture(),
+            ),
         );
         assert_eq!(state.auth_secret, "secret");
         assert_eq!(state.max_in_flight.available_permits(), 16);

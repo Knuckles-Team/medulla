@@ -4,7 +4,7 @@
 use super::reconciliation::SEMANTIC_RECONCILIATION_CHECKPOINT_ENTITY;
 use super::record::{decode, row_bytes};
 use super::stage::{is_stage_receipt_index_key, is_terminal};
-use super::{SemanticCodeError, corrupt, ensure, kernel_error, refused, semantic_contract_error};
+use super::{corrupt, ensure, kernel_error, refused, semantic_contract_error, SemanticCodeError};
 use medulla_index_types::{
     semantic_index::SemanticDigest, semantic_index::SemanticExpectedEntity,
     semantic_index::SemanticGenerationAggregate, semantic_index::SemanticGenerationCheckpoint,

@@ -1,6 +1,7 @@
 //! Competency checks over a sample extraction (MEDULLA-INGEST-WORKER-R002.13).
 #![cfg(all(feature = "blob", feature = "decide"))]
 
+#[path = "ontology_support/mod.rs"]
 mod ontology_support;
 
 use std::collections::BTreeMap;
@@ -34,8 +35,7 @@ fn request(questions: Vec<CompetencyQuestion>) -> CompetencyCheckRequest {
 fn proposal() -> Vec<TripleWire> {
     let sources = ontology_support::sources();
     let inputs =
-        medulla_h_ingest_source::source_ingestion::facts::ontology_inputs(&sources, None)
-            .unwrap();
+        medulla_h_ingest_source::source_ingestion::facts::ontology_inputs(&sources, None).unwrap();
     inputs
         .ontology
         .iter()

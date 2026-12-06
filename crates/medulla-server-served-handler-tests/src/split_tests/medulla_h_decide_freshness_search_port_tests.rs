@@ -6,9 +6,9 @@ use medulla_h_decide::decide::stat_test_support::Harness;
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_query_types::wire::ForeignSourceSpec;
 use medulla_server::freshness_search_port::FederationSearchPort;
+use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
-use medulla_server_api::state::ServerState;
 use medulla_server_ops::api::query_txn::ForeignStateExt;
 
 /// The connector port that tells the federation which tool is a web metasearch tool.
@@ -29,11 +29,13 @@ impl medulla_federation::federation_opt::mcp::ConnectorRowSource for WebPort {
         _server: &str,
         tool: &str,
     ) -> Option<medulla_catalog_source_types::web_source::WebSearchCapability> {
-        (tool == "web_search").then(|| medulla_catalog_source_types::web_source::WebSearchCapability {
-            categories: vec!["general".into()],
-            engines: vec!["duckduckgo".into()],
-            languages: vec!["en".into()],
-            max_results: 3,
+        (tool == "web_search").then(|| {
+            medulla_catalog_source_types::web_source::WebSearchCapability {
+                categories: vec!["general".into()],
+                engines: vec!["duckduckgo".into()],
+                languages: vec!["en".into()],
+                max_results: 3,
+            }
         })
     }
 }

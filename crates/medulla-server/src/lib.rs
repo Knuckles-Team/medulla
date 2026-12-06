@@ -23,7 +23,6 @@ pub mod retention_cleanup;
 pub mod memory_snapshot_consumer;
 
 /// The commons reconcile sweep (MEDULLA-IDENTITY-R023.13.7).
-pub mod commons_reconcile;
 /// The boot recovery of deliveries whose assignment lost its lease (MEDULLA-SDLC-R019.13).
 pub mod delivery_recovery;
 #[cfg(feature = "redb")]
@@ -132,7 +131,9 @@ pub fn join_engine_driver<T>(driver: std::thread::JoinHandle<T>) -> std::io::Res
 /// contract. It is hidden from generated API documentation but remains public
 /// so Cargo's integration-test crates can share the assertion semantics.
 #[doc(hidden)]
-pub fn decode_unified_ids(response: &medulla_protocol_types_result_contract::support_04::Response) -> Vec<String> {
+pub fn decode_unified_ids(
+    response: &medulla_protocol_types_result_contract::support_04::Response,
+) -> Vec<String> {
     // A row is a `UnifiedRow`: `[id, score]`, or `[id, score, {texts, values}]` when its
     // source attached field values (a `TsScan` point carries its values).
     let rows: Vec<medulla_types::unified_row::UnifiedRow> =
@@ -144,7 +145,9 @@ pub fn decode_unified_ids(response: &medulla_protocol_types_result_contract::sup
 /// result) — the `decode_unified_ids` of the one query-text surface (EH-434).
 #[cfg(feature = "query")]
 #[doc(hidden)]
-pub fn decode_uql_ids(response: &medulla_protocol_types_result_contract::support_04::Response) -> Vec<String> {
+pub fn decode_uql_ids(
+    response: &medulla_protocol_types_result_contract::support_04::Response,
+) -> Vec<String> {
     use medulla_query_types::wire::UqlResult;
     let rows = match rmp_serde::from_slice(raw_result(response)).unwrap() {
         UqlResult::Rows { rows, .. } | UqlResult::Profile { rows, .. } => rows,
@@ -161,14 +164,16 @@ fn raw_result(response: &medulla_protocol_types_result_contract::support_04::Res
         response.error
     );
     match response.result.as_ref() {
-        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => bytes,
+        Some(medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes)) => {
+            bytes
+        }
         other => panic!("expected Raw result, got {other:?}"),
     }
 }
 
 #[cfg(test)]
 mod direct_wire_security_tests {
-    use super::{ENGINE_WORKER_STACK_BYTES, join_engine_driver, spawn_engine_driver};
+    use super::{join_engine_driver, spawn_engine_driver, ENGINE_WORKER_STACK_BYTES};
 
     #[test]
     fn engine_driver_uses_the_verified_stack_contract_and_joins_exactly() {

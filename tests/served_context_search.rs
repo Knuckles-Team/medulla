@@ -23,7 +23,7 @@ use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_persistence_records::agent_component::test_component_draft;
 use medulla_persistence_records::agent_fixtures::mutation_context;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::state::ServerState;
 use {
@@ -340,7 +340,7 @@ async fn a_denied_document_answers_as_an_absent_one() {
     let denied = serde_json::json!({
         "type": "Document",
         "text": "secret caf\u{e9} caf\u{e9} caf\u{e9}",
-        "_tenant": "tenant-other",
+        "tenant": "tenant-other",
     });
     let absent = serde_json::json!({ "type": "Note", "text": "secret caf\u{e9}" });
     let (a, b) = (state(), state());

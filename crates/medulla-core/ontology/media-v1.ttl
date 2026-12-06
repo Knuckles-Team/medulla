@@ -14,7 +14,7 @@
     dcterms:license <https://opensource.org/licenses/MIT> ;
     rdfs:label "Media and Content Ontology"@en ;
     rdfs:comment "Media and content concepts aligned to schema.org media types (MediaObject, VideoObject, AudioObject, ImageObject, Book, Audiobook, MusicAlbum, TVSeries, TVSeason, Episode, Playlist, BroadcastChannel, BroadcastEvent), the W3C Ontology for Media Resources and EBUCore, IFLA LRM for work and collection structure, and ActivityStreams 2.0 for audience. Reuses CreativeWork, Collection, Rendition, Category, Policy and WorkItem from the core (MEDULLA-TYPED-PACKS-R105.8)."@en ;
-    dcterms:source "schema.org media types; W3C Ontology for Media Resources; EBUCore; IFLA LRM; W3C ActivityStreams 2.0" ;
+    dcterms:references "schema.org media types; W3C Ontology for Media Resources; EBUCore; IFLA LRM; W3C ActivityStreams 2.0" ;
     owl:imports <https://knuckles-team.github.io/ontology/service_operations> .
 
 :MediaItem a owl:Class ;

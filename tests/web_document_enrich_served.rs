@@ -22,7 +22,7 @@ use medulla_decision_outcome_types::decision::web_fetch_selection::SelectWebPage
 use medulla_decision_outcome_types::decision::web_fetch_selection::SkipReason;
 use medulla_decision_outcome_types::decision::web_fetch_selection::WebCandidate;
 use medulla_exec::exec::TextEmbedder;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_source_types_machine::source_ingestion::web_document::AdmissionOutcome;
 use medulla_source_types_machine::source_ingestion::web_document::EnrichDocumentReceipt;
@@ -624,18 +624,27 @@ async fn sections_and_links_run() {
     }
 }
 
+/// The document size bound the oversized journey configures (the knob's floor).
+const DOCUMENT_BOUND: u64 = 1_048_576;
+
 // proves R652.4: Refusal
 // spec: MEDULLA-REPO-INGEST-R652.4
 #[test]
 fn oversized_and_invalid_tree_refuse_without_writes() {
+    // The document bound is a knob; a document above the nested payload bound (64 MiB) cannot be
+    // stored as a node property at all, so the enrich refusal is exercised at the knob's floor.
+    medulla_server_api::knob_config::install(medulla_server_api::knob_config::KnobConfig {
+        scheduler_document_max_bytes: DOCUMENT_BOUND,
+        ..medulla_server_api::knob_config::KnobConfig::default()
+    });
     test_support::on_engine(oversized_and_invalid_tree_run);
 }
 
 async fn oversized_and_invalid_tree_run() {
     use medulla_document::processing::SectionTreeCheck;
     let (_dir, _backend, state) = durable_graph().await;
-    // One byte above the default `document_max_bytes` of 64 MiB.
-    let text = "a".repeat(67_108_864 + 1);
+    // One byte above the configured `document_max_bytes`.
+    let text = "a".repeat(DOCUMENT_BOUND as usize + 1);
     add_document(
         &state,
         2,
@@ -668,6 +677,32 @@ async fn oversized_and_invalid_tree_run() {
     .await;
     assert!(format!("{:?}", refused.error).contains("DOCUMENT_TOO_LARGE"));
     assert_eq!(graph_version(&state), version, "a refusal writes nothing");
+
+    // A property above the nested payload bound is a coded refusal of the write, never INTERNAL.
+    let properties = serde_json::json!({"type": "Document", "text": "a".repeat(67_108_864 + 1)});
+    let refused = test_support::dispatch(
+        &state,
+        test_support::request(
+            SECRET,
+            4,
+            GRAPH,
+            Method::AddNode {
+                node_id: "doc:over-the-wire".into(),
+                properties_msgpack: rmp_serde::to_vec_named(&properties).unwrap(),
+            },
+        ),
+    )
+    .await;
+    assert_eq!(
+        refused.error.as_deref(),
+        Some("INVALID_ARGUMENT"),
+        "{refused:?}"
+    );
+    assert_eq!(
+        graph_version(&state),
+        version,
+        "a refused write changes nothing"
+    );
 
     // Anything but `Valid` refuses before `lower`.
     assert!(medulla_h_ingest::web_ingest::check_tree(SectionTreeCheck::Valid).is_ok());
@@ -1066,7 +1101,9 @@ fn distinct_page(tag: &str, sections: usize) -> String {
         "knoll", "larch", "marsh", "nook", "oasis", "pine", "quarry", "ridge", "spruce", "tarn",
     ];
     // The title opens a section of its own: with no body it is a unit too short to embed.
-    let mut text = format!("# Notes {tag}\n\nA page of numbered entries, each with distinct remarks about {tag}.\n\n");
+    let mut text = format!(
+        "# Notes {tag}\n\nA page of numbered entries, each with distinct remarks about {tag}.\n\n"
+    );
     for section in 0..sections {
         text.push_str(&format!("## Entry {tag} {section}\n\n"));
         for n in 0..9 {

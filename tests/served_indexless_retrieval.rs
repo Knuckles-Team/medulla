@@ -24,7 +24,7 @@ use medulla_decision_statistical_types::decision::DecisionPolicy;
 use medulla_persistence_records::agent_component::test_component_draft;
 use medulla_persistence_records::agent_fixtures::mutation_context;
 use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-use medulla_protocol_types::protocol::{Method};
+use medulla_protocol_types::protocol::Method;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_query_types::indexless_cost::{CostReport, IndexlessBudget};
 use medulla_server_api::state::ServerState;
@@ -105,7 +105,7 @@ fn foreign_document() -> serde_json::Value {
     serde_json::json!({
         "type": "Document",
         "text": "another tenant's text",
-        "_tenant": "tenant-other",
+        "tenant": "tenant-other",
     })
 }
 

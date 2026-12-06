@@ -28,11 +28,13 @@ pub mod enrichment_top_up;
 pub mod store_prelude;
 #[cfg(any(test, feature = "test-support"))]
 use medulla_mutation_types::mutation_scope::MUTATION_BATCH_VERSION;
-#[cfg(any(test, feature = "test-support", feature = "security"))]
+#[cfg(any(test, feature = "test-support"))]
 use medulla_mutation_types::mutation_scope::{DurabilityDomain, MutationSurface};
-#[cfg(any(test, feature = "test-support", feature = "security"))]
-use medulla_protocol_types::mutation_batch::{MutationBatch, MutationOperation, VersionExpectation};
-#[cfg(any(test, feature = "test-support", feature = "security"))]
+#[cfg(any(test, feature = "test-support"))]
+use medulla_protocol_types::mutation_batch::{
+    MutationBatch, MutationOperation, VersionExpectation,
+};
+#[cfg(any(test, feature = "test-support"))]
 use medulla_protocol_types::protocol::Method;
 
 /// Durable rows are outside the native RPC frame validator and may be supplied
@@ -99,7 +101,9 @@ pub fn control_fixture_batch(input: ControlFixtureBatch) -> MutationBatch {
         created_at_ms: input.created_at_ms,
     };
     batch
-        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes([1_u8; 32]))
+        .reseal_envelope(medulla_types_contract::contract::Digest256::from_bytes(
+            [1_u8; 32],
+        ))
         .expect("a fixture batch reseals its envelope over its final body");
     batch
 }

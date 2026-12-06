@@ -12,7 +12,7 @@
     dcterms:license <https://opensource.org/licenses/MIT> ;
     rdfs:label "Data Platform and Machine Learning Ontology"@en ;
     rdfs:comment "Data platform and machine-learning concepts aligned to the W3C Data Catalog Vocabulary (catalog, dataset, distribution, data service), PROV-O (entity, activity, derivation) and the ML-Schema community vocabulary (experiment, run, model evaluation, hyperparameter setting, implementation). Reuses Dataset, Model, Metric, Artifact and Collection from the core (MEDULLA-TYPED-PACKS-R105.7)."@en ;
-    dcterms:source "W3C DCAT; W3C PROV-O; W3C ML-Schema" ;
+    dcterms:references "W3C DCAT; W3C PROV-O; W3C ML-Schema" ;
     owl:imports <https://knuckles-team.github.io/ontology/orchestration>, <https://knuckles-team.github.io/ontology/service_operations> .
 
 :DataCatalog a owl:Class ;

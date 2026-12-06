@@ -4,7 +4,9 @@
 
 use medulla_agent_types::agent_component::DecisionPolicyRef;
 use medulla_decision_policy_types::decision::held_out::RevisionSubject;
-use medulla_decision_types_decision_fixtures::decision::statistical::log::{DecisionLogCommitted, DecisionLogOp};
+use medulla_decision_types_decision_fixtures::decision::statistical::log::{
+    DecisionLogCommitted, DecisionLogOp,
+};
 use medulla_decision_types_decision_fixtures::decision::statistical::retrieval::{
     LearningRecorded, LearningWrite, PointerMovement, PointerRef,
 };
@@ -13,8 +15,8 @@ use medulla_h_decide::decide::stat_test_support::{
 };
 use medulla_protocol_types::protocol::{Method, Request};
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
-use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use serde_json::{json, Value};
 use {
     medulla_decision_statistical_types::decision::statistical::question_kind::QuestionKind,
@@ -493,7 +495,10 @@ async fn decider(h: &Harness, method: Method) -> Response {
 // spec: MEDULLA-DECISION-ENGINE-R811.6
 #[tokio::test]
 async fn served_policy_evolution_journey() {
-    let h = Harness::with_isolation(ServerState::test_isolation_for([WRITER, "decider"].map(String::from))).await;
+    let h = Harness::with_isolation(ServerState::test_isolation_for(
+        [WRITER, "decider"].map(String::from),
+    ))
+    .await;
     let capability = json!({
         "provider": "vllm", "endpoint_ref": "endpoint:gb10", "base_checkpoint_digest": hex(1),
         "tokenizer_digest": hex(2), "decode_params_digest": hex(3),

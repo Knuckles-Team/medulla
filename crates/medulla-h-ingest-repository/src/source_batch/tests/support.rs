@@ -142,6 +142,18 @@ pub fn submit(
     request: SqlSourceBatchRequest,
     nonce: u8,
 ) -> Result<SqlSourceBatchResult, String> {
+    submit_under(fixture, carrier, request, nonce, false)
+}
+
+/// [`submit`] with the cluster posture injected: `cluster_active` is a clustered build
+/// configured as a Raft node.
+pub fn submit_under(
+    fixture: &Fixture,
+    carrier: &CarrierAuthority,
+    request: SqlSourceBatchRequest,
+    nonce: u8,
+    cluster_active: bool,
+) -> Result<SqlSourceBatchResult, String> {
     publish(
         10,
         carrier,
@@ -149,5 +161,6 @@ pub fn submit(
         request,
         &fixture.directory,
         100,
+        cluster_active,
     )
 }

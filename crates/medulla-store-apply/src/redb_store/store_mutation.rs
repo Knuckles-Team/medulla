@@ -63,7 +63,11 @@ pub fn commit_mutation_batch(
         .with_write_count(write_count);
     commit_mutation_batch_inner(
         shard,
-        if pre_bound { commit.already_bound() } else { commit },
+        if pre_bound {
+            commit.already_bound()
+        } else {
+            commit
+        },
         crypto,
         #[cfg(feature = "security")]
         audit_tail,

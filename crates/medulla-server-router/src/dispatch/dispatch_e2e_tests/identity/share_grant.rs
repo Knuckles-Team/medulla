@@ -139,12 +139,11 @@ async fn add_node(state: &Arc<RwLock<ServerState>>, node_id: &str, value: serde_
 
 // spec: MEDULLA-IDENTITY-R023.13.7
 #[tokio::test(flavor = "multi_thread")]
-async fn reconcile_removes_orphan_copy_and_keeps_live_copy() {
-    use medulla_server::commons_reconcile::{run_tick_at, RECONCILE_GRACE_MS};
+async fn a_commons_share_writes_no_copy_graph_node() {
     let state = durable_state().await;
     add_node(
         &state,
-        "a",
+        NODE,
         serde_json::json!({"type": "Note", "_owner_id": OWNER}),
     )
     .await;
@@ -152,45 +151,15 @@ async fn reconcile_removes_orphan_copy_and_keeps_live_copy() {
         &state,
         owner(),
         Method::RbacAdmin {
-            op: RbacAdminOp::ShareGrant(ShareGrant::commons("a".to_string()).expect("a grant")),
+            op: RbacAdminOp::ShareGrant(ShareGrant::commons(NODE.to_string()).expect("a grant")),
         },
     )
     .await;
     assert!(promoted.error.is_none(), "{:?}", promoted.refusal_text());
-    assert!(has_node(&state, "commons:a").await);
-
-    let now =
-        medulla_kernel::kernel::dispatch_support::authoritative_now_ms() + 2 * RECONCILE_GRACE_MS;
-    add_node(
-        &state,
-        "commons:b",
-        serde_json::json!({
-            "type": "Note",
-            "_commons_source_graph": "__commons__",
-            "_created_at_ms": 1u64,
-        }),
-    )
-    .await;
-    assert_eq!(run_tick_at(&state, now).await, 1);
-    assert!(!has_node(&state, "commons:b").await);
-    assert!(has_node(&state, "commons:a").await);
-
-    // A young orphan survives until the grace period has passed.
-    add_node(
-        &state,
-        "commons:c",
-        serde_json::json!({
-            "type": "Note",
-            "_commons_source_graph": "__commons__",
-            "_created_at_ms": now,
-        }),
-    )
-    .await;
-    assert_eq!(run_tick_at(&state, now).await, 0);
-    assert!(has_node(&state, "commons:c").await);
-    assert_eq!(run_tick_at(&state, now + RECONCILE_GRACE_MS + 1).await, 1);
-    assert!(!has_node(&state, "commons:c").await);
-    assert!(has_node(&state, "commons:a").await);
+    assert!(!has_node(&state, &format!("commons:{NODE}")).await);
+    let shared = properties(&state).await;
+    assert_eq!(shared["_shared_scope"], "commons");
+    assert!(shared.get("_commons_copy").is_none());
 }
 
 // spec: MEDULLA-IDENTITY-R023.13.5

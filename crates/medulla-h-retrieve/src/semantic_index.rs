@@ -42,15 +42,15 @@ use medulla_index_types::{
 };
 use tokio::sync::RwLock;
 
-use crate::semantic_index_runtime::SemanticIndexServerAdapter;
 use crate::semantic_index_runtime::graph_source::{GraphSourceProvider, GraphSourceSnapshot};
 use crate::semantic_index_runtime::open_semantic_service;
 use crate::semantic_index_runtime::semantic_cursor_secret;
 use crate::semantic_index_runtime::semantic_failure_message;
+use crate::semantic_index_runtime::SemanticIndexServerAdapter;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
-use medulla_server_api_knob_config::carrier::CarrierAuthority;
 use medulla_server_api::state::ServerState;
+use medulla_server_api_knob_config::carrier::CarrierAuthority;
 
 pub(super) struct SemanticIndexContext<'a> {
     pub(super) req_id: u64,
@@ -500,13 +500,11 @@ mod error_contract_tests {
         ] {
             let response = semantic_failure_response(23, error);
             assert_eq!(response.error.as_deref(), Some(expected));
-            assert!(
-                !response
-                    .error_detail
-                    .as_deref()
-                    .unwrap_or_default()
-                    .contains("private")
-            );
+            assert!(!response
+                .error_detail
+                .as_deref()
+                .unwrap_or_default()
+                .contains("private"));
             assert!(medulla_capabilities::error_routing::method_allows_error(
                 "SemanticIndex",
                 expected

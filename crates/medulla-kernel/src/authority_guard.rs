@@ -1,0 +1,215 @@
+//! Generic writers may not forge a node that confers authority (MEDULLA-IDENTITY-R760.4).
+//!
+//! Two kinds of stored row are read as access: a `cat:StewardshipAssignment` node (the
+//! stewardship row rule turns it into read access to the asset it names) and the row keys
+//! `_owner_id`, `_shared_scope` and `_grants` of any node. A write that creates, changes or
+//! removes an assignment, or changes those keys on a stored row, is judged here against the
+//! CURRENT stored rows, at the same chokepoint and in the same places as the sealed-row guard.
+//! It is allowed only for the owner of the asset the assignment names (the stored
+//! `_owner_id` of that asset), for the owner of the row whose keys change, and for a caller
+//! that holds the governance admin capability or is `System`. Creating a new row is not a
+//! change to an existing one, so a new row may carry any keys.
+
+use std::collections::BTreeSet;
+
+use medulla_catalog_source_types::stewardship::ASSIGNMENT_LABEL;
+
+use crate::protocol::Method;
+use crate::sealed_guard::{created_row, decode_row, node_writes, row_after, StoredNodeRows};
+
+/// The row keys whose change is a change of access.
+pub const ACCESS_KEYS: [&str; 3] = ["_owner_id", "_shared_scope", "_grants"];
+
+/// Who is writing, as the commit chokepoint knows it.
+#[derive(Clone, Copy)]
+pub struct WriteCaller<'a> {
+    /// The verified agent id.
+    pub agent_id: &'a str,
+    /// The caller is `System` or holds the governance admin capability.
+    pub privileged: bool,
+    /// Whether the caller stewards the node and the changed access keys are only the fields
+    /// an approval sets (MEDULLA-IDENTITY-R760.2). Consulted only when the owner rule refuses.
+    pub steward_may_change: &'a dyn Fn(&str, &[&str]) -> bool,
+}
+
+/// Refuse a generic node write that forges an authority-conferring row.
+pub fn refuse_authority_forgery(
+    method: &Method,
+    rows: &dyn StoredNodeRows,
+    caller: WriteCaller<'_>,
+) -> Result<(), String> {
+    if caller.privileged {
+        return Ok(());
+    }
+    for write in node_writes(method)? {
+        let stored = rows.stored(write.node_id())?;
+        let current = stored.as_deref().and_then(decode_row);
+        let after = match stored.as_deref() {
+            Some(stored) => row_after(stored, current.clone(), &write),
+            None => created_row(&write),
+        };
+        let denied = |why: &str| {
+            Err(format!(
+                "ACCESS_DENIED: node '{}' confers authority: {why}",
+                write.node_id()
+            ))
+        };
+        let assets = assignment_assets([current.as_ref(), after.as_ref()]);
+        if !assets.is_empty() {
+            for asset in assets {
+                if !owns(rows, &asset, caller.agent_id)? {
+                    return denied("only the owner of the named asset may write it");
+                }
+            }
+            continue;
+        }
+        if stored.is_none() {
+            continue;
+        }
+        let changed: Vec<&str> = ACCESS_KEYS
+            .iter()
+            .copied()
+            .filter(|key| {
+                current.as_ref().and_then(|row| row.get(*key))
+                    != after.as_ref().and_then(|row| row.get(*key))
+            })
+            .collect();
+        if !changed.is_empty()
+            && owner_of(current.as_ref()) != Some(caller.agent_id)
+            && !(caller.steward_may_change)(write.node_id(), &changed)
+        {
+            return denied("only its owner may change its access keys");
+        }
+    }
+    Ok(())
+}
+
+type Row = serde_json::Map<String, serde_json::Value>;
+
+/// The asset ids named by the assignment rows among `rows`, empty when none is an assignment.
+fn assignment_assets(rows: [Option<&Row>; 2]) -> BTreeSet<String> {
+    rows.into_iter()
+        .flatten()
+        .filter(|row| row.get("type").and_then(|v| v.as_str()) == Some(ASSIGNMENT_LABEL))
+        .map(|row| {
+            row.get("scope_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string()
+        })
+        .collect()
+}
+
+fn owner_of(row: Option<&Row>) -> Option<&str> {
+    row?.get("_owner_id")?.as_str()
+}
+
+fn owns(rows: &dyn StoredNodeRows, asset: &str, agent_id: &str) -> Result<bool, String> {
+    let Some(blob) = rows.stored(asset)? else {
+        return Ok(false);
+    };
+    Ok(owner_of(decode_row(&blob).as_ref()) == Some(agent_id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Rows(Vec<(&'static str, Vec<u8>)>);
+
+    impl StoredNodeRows for Rows {
+        fn stored(&self, node_id: &str) -> Result<Option<Vec<u8>>, String> {
+            Ok(self
+                .0
+                .iter()
+                .find(|(id, _)| *id == node_id)
+                .map(|(_, b)| b.clone()))
+        }
+    }
+
+    fn blob(value: serde_json::Value) -> Vec<u8> {
+        rmp_serde::to_vec_named(&value).unwrap()
+    }
+
+    fn assignment(principal: &str) -> Vec<u8> {
+        blob(serde_json::json!({
+            "type": ASSIGNMENT_LABEL, "scope_kind": "asset", "scope_id": "ds",
+            "role": "steward", "principal": principal, "_owner_id": "owner"
+        }))
+    }
+
+    fn rows() -> Rows {
+        Rows(vec![
+            (
+                "ds",
+                blob(serde_json::json!({"_owner_id": "owner", "_shared_scope": "private"})),
+            ),
+            ("assign", assignment("alice")),
+        ])
+    }
+
+    fn caller(agent_id: &str, privileged: bool) -> WriteCaller<'_> {
+        WriteCaller {
+            agent_id,
+            privileged,
+            steward_may_change: &|_, _| false,
+        }
+    }
+
+    fn replace_assignment(principal: &str) -> Method {
+        Method::AddNode {
+            node_id: "assign".into(),
+            properties_msgpack: assignment(principal),
+        }
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.4
+    #[test]
+    fn a_non_owner_cannot_forge_a_stewardship_assignment_and_the_owner_can() {
+        let forged = replace_assignment("mallory");
+        let refusal = refuse_authority_forgery(&forged, &rows(), caller("mallory", false));
+        assert!(refusal.unwrap_err().starts_with("ACCESS_DENIED"));
+        let create = Method::AddNode {
+            node_id: "fresh".into(),
+            properties_msgpack: assignment("mallory"),
+        };
+        assert!(refuse_authority_forgery(&create, &rows(), caller("mallory", false)).is_err());
+        refuse_authority_forgery(&create, &rows(), caller("owner", false)).unwrap();
+        let remove = Method::RemoveNode {
+            node_id: "assign".into(),
+        };
+        assert!(refuse_authority_forgery(&remove, &rows(), caller("mallory", false)).is_err());
+        refuse_authority_forgery(&forged, &rows(), caller("owner", false)).unwrap();
+        refuse_authority_forgery(&forged, &rows(), caller("root", true)).unwrap();
+    }
+
+    // spec: MEDULLA-IDENTITY-R760.4
+    #[test]
+    fn only_the_owner_changes_the_access_keys_of_a_stored_row() {
+        let widen = Method::CompareAndSetNodeFields {
+            node_id: "ds".into(),
+            conditions_msgpack: Vec::new(),
+            updates_msgpack: blob(serde_json::json!({"_grants": ["mallory"]})),
+        };
+        assert!(refuse_authority_forgery(&widen, &rows(), caller("mallory", false)).is_err());
+        refuse_authority_forgery(&widen, &rows(), caller("owner", false)).unwrap();
+        let other = Method::CompareAndSetNodeFields {
+            node_id: "ds".into(),
+            conditions_msgpack: Vec::new(),
+            updates_msgpack: blob(serde_json::json!({"name": "x"})),
+        };
+        refuse_authority_forgery(&other, &rows(), caller("mallory", false)).unwrap();
+        let steward = WriteCaller {
+            agent_id: "sam",
+            privileged: false,
+            steward_may_change: &|node, keys| node == "ds" && keys == ["_grants"],
+        };
+        refuse_authority_forgery(&widen, &rows(), steward).unwrap();
+        let take = Method::CompareAndSetNodeFields {
+            node_id: "ds".into(),
+            conditions_msgpack: Vec::new(),
+            updates_msgpack: blob(serde_json::json!({"_owner_id": "sam"})),
+        };
+        assert!(refuse_authority_forgery(&take, &rows(), steward).is_err());
+    }
+}

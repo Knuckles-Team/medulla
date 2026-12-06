@@ -494,9 +494,10 @@ pub fn open_persistence(
     #[cfg(not(feature = "object-store"))]
     open_configured_object_store();
     info!("Persistence: authoritative redb (queue {})", queue);
-    let cache_bytes =
-        usize::try_from(medulla_server_api_knob_config::knob_config::knobs().store_redb_cache_bytes)
-            .unwrap_or(usize::MAX);
+    let cache_bytes = usize::try_from(
+        medulla_server_api_knob_config::knob_config::knobs().store_redb_cache_bytes,
+    )
+    .unwrap_or(usize::MAX);
     let store_options = medulla_storage::StoreOpenOptions::default()
         .with_cache_bytes(cache_bytes)
         .unwrap_or_else(|error| exit_with(format_args!("store.redb_cache_bytes: {error}"), 1));
@@ -857,13 +858,6 @@ pub fn open_isolation_layer(
         info!(
             "Identity policy is empty: only a signer-backed current-envelope System identity bootstrap is admitted"
         );
-    } else if let Err(error) =
-        medulla_server_api_knob_config::service_grant::ensure_engine_service_identities(&mut isolation)
-    {
-        exit_with(
-            format_args!("could not register the engine service identities: {error}"),
-            1,
-        );
     }
     isolation
 }
@@ -1220,9 +1214,13 @@ pub async fn memcap_tick(state: SharedState, max_nodes_per_graph: usize) {
 }
 
 #[cfg(feature = "cost")]
-pub async fn budget_tick(state: SharedState, config: medulla_persistence_object_store_backend::cost::CostConfig) {
+pub async fn budget_tick(
+    state: SharedState,
+    config: medulla_persistence_object_store_backend::cost::CostConfig,
+) {
     let (evicted, hibernated) =
-        medulla_persistence_object_store_backend::cost::enforce_memory_budgets(&state, config).await;
+        medulla_persistence_object_store_backend::cost::enforce_memory_budgets(&state, config)
+            .await;
     if evicted > 0 || hibernated > 0 {
         tracing::info!(
             "Memory budget: evicted {} node(s), hibernated {} graph(s) to keep \
@@ -1273,18 +1271,6 @@ pub async fn retention_cleanup_tick(state: SharedState) {
         crate::retention_cleanup::run_tick(&state, medulla_server_api::txn::now_ms()).await;
     if removed > 0 {
         tracing::info!(removed, "Retention cleanup: removed aged node(s) (R700.3)");
-    }
-}
-
-/// One commons reconcile sweep (MEDULLA-IDENTITY-R023.13.7): removes every
-/// `__commons__` copy whose source node no longer holds the commons share.
-pub async fn commons_reconcile_tick(state: SharedState) {
-    let removed = crate::commons_reconcile::run_tick(&state).await;
-    if removed > 0 {
-        tracing::info!(
-            removed,
-            "Commons reconcile: removed orphan copy(ies) (R023.13.7)"
-        );
     }
 }
 

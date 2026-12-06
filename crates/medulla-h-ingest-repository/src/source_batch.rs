@@ -11,7 +11,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use medulla_protocol_types::{storage_wire::SqlSourceBatchRequest, storage_wire::SqlSourceBatchResult};
+use medulla_protocol_types::{
+    storage_wire::SqlSourceBatchRequest, storage_wire::SqlSourceBatchResult,
+};
 use medulla_table_store::tables::TableStore;
 use medulla_types_contract::contract::{Digest256, Nonce};
 use tokio::sync::RwLock;
@@ -19,9 +21,9 @@ use tokio::sync::RwLock;
 use medulla_protocol_types::mutation_batch::MutationBatch;
 use medulla_protocol_types_result_contract::support_04::Response;
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
+use medulla_server_api::state::ServerState;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;
 use medulla_server_api_knob_config::carrier::CarrierAuthority;
-use medulla_server_api::state::ServerState;
 
 mod authorization;
 #[cfg(test)]
@@ -49,6 +51,9 @@ pub async fn handle(
     };
     let attempt_nonce = verified.attempt_nonce();
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
+    let cluster_active = medulla_server_auth::sql_catalog_acl::source_ordering_cluster_active(
+        state.read().await.raft_node_configured,
+    );
     let result = run_publication_job(move || {
         publish(
             req_id,
@@ -57,6 +62,7 @@ pub async fn handle(
             request,
             &persist_dir,
             now_ms,
+            cluster_active,
         )
     })
     .await;
@@ -103,12 +109,14 @@ fn publish(
     request: SqlSourceBatchRequest,
     persist_dir: &Path,
     now_ms: u64,
+    cluster_active: bool,
 ) -> Result<SqlSourceBatchResult, String> {
     if !authority.can_write() {
         return Err("ACCESS_DENIED: SQL source publication requires kg:write".into());
     }
     // LocalOnly is refused before opening or mutating a SQL owner in active Raft.
-    medulla_server_auth::sql_catalog_acl::with_source_authority_write(
+    medulla_server_auth::sql_catalog_acl::with_source_authority_write_under(
+        cluster_active,
         persist_dir,
         authority,
         |source| {

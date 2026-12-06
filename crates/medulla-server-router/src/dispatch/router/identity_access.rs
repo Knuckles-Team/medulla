@@ -280,9 +280,9 @@ async fn dispatch_check_access(
     };
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::security::CheckAccess>(
-            decision,
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::security::CheckAccess,
+        >(decision),
     )
 }
 
@@ -309,9 +309,9 @@ async fn dispatch_check_resource_access(
     drop(s);
     Response::ok(
         req_id,
-        ResultPayload::of::<medulla_protocol_types_result_contract::result_contract::security::CheckResourceAccess>(
-            decision,
-        ),
+        ResultPayload::of::<
+            medulla_protocol_types_result_contract::result_contract::security::CheckResourceAccess,
+        >(decision),
     )
 }
 
@@ -330,11 +330,7 @@ fn register_identity(
     if mode.bootstrap
         || (mode.state_machine_authorized && replicated_identity_bootstrap_authorized())
     {
-        state.isolation.try_bootstrap_system_identity(identity)?;
-        // The engine's own service identities join the policy the bootstrap just opened.
-        return medulla_server_api_knob_config::service_grant::ensure_engine_service_identities(
-            &mut state.isolation,
-        );
+        return state.isolation.try_bootstrap_system_identity(identity);
     }
     #[cfg(feature = "security")]
     {

@@ -783,7 +783,11 @@ mod eg318_dispatch_tests {
         // with none named the wire answer is the refusal and no semantic node exists. The
         // admitted path, which returns the deterministic semantic id, is proved beside the gate
         // in `consolidate_requires_a_current_admit_receipt`.
-        assert!(r.result.is_none(), "an ungated consolidation committed: {:?}", r.result);
+        assert!(
+            r.result.is_none(),
+            "an ungated consolidation committed: {:?}",
+            r.result
+        );
         assert!(
             r.error
                 .as_deref()
@@ -832,8 +836,12 @@ mod eg318_dispatch_tests {
             Some(ResultPayload::Raw(b)) => b,
             other => panic!("Maintain: {:?} / {:?}", other, r.error),
         };
-        let (_decayed, pruned, _live_referenced, _held): (usize, Vec<String>, Vec<String>, Vec<String>) =
-            rmp_serde::from_slice(&raw).unwrap();
+        let (_decayed, pruned, _live_referenced, _held): (
+            usize,
+            Vec<String>,
+            Vec<String>,
+            Vec<String>,
+        ) = rmp_serde::from_slice(&raw).unwrap();
         assert_eq!(pruned, vec!["low"]);
     }
 

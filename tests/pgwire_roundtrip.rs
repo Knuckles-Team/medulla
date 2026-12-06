@@ -4261,7 +4261,7 @@ async fn graph_table_read_by_a_non_owner_follows_the_graph_grant() {
     let graph = format!("{table}_g");
     for statement in [
         format!("CREATE TABLE {table} (customer_id BIGINT PRIMARY KEY, name TEXT)"),
-        format!("INSERT INTO {table} VALUES (1, 'Ada')"),
+        format!("INSERT INTO {table} (customer_id, name) VALUES (1, 'Ada')"),
         format!("CREATE PROPERTY GRAPH {graph} VERTEX TABLES ({table} KEY (customer_id))"),
     ] {
         administrator
@@ -4357,12 +4357,15 @@ fn stamp_before_insert_machine() -> medulla_statechart::StatechartDef {
 async fn compat_matrix_entries_replay_over_pgwire() {
     use bytes::Bytes;
     use futures_util::{SinkExt, TryStreamExt};
-    use medulla_mutation_types_harness_metrics::pg_operational_surface::{PgCompatibilityMatrix, SqlFormState};
+    use medulla_mutation_types_harness_metrics::pg_operational_surface::{
+        PgCompatibilityMatrix, SqlFormState,
+    };
 
     const STATEMENTS: &str = include_str!("fixtures/sql_compat/statements.json");
     /// The forms of catalog-wide DDL (`kg:admin`): the replay runs them as an administrator.
-    const ADMIN_FORMS: [&str; 11] = [
+    const ADMIN_FORMS: [&str; 12] = [
         "create_view",
+        "create_continuous_aggregate",
         "drop_view",
         "create_extension",
         "drop_extension",
@@ -4491,9 +4494,14 @@ async fn compat_matrix_entries_replay_over_pgwire() {
         // form the entry replays.
         let catalog_client_for = |statement: &str| {
             let head = statement.trim_start().to_ascii_uppercase();
-            let catalog_wide = ["CREATE EXTENSION", "DROP EXTENSION", "CREATE VIEW", "DROP VIEW"]
-                .iter()
-                .any(|prefix| head.starts_with(prefix));
+            let catalog_wide = [
+                "CREATE EXTENSION",
+                "DROP EXTENSION",
+                "CREATE VIEW",
+                "DROP VIEW",
+            ]
+            .iter()
+            .any(|prefix| head.starts_with(prefix));
             if catalog_wide {
                 &administrator
             } else {

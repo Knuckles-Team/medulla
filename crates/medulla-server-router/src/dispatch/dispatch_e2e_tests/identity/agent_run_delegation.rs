@@ -11,7 +11,9 @@ use medulla_server_identity::dispatch::identity_store::resolution_context::recor
 use medulla_server_router_arms_request_boundary::dispatch::request_boundary::authorization::{
     check_agent_run_delegation, DispatchAuthority,
 };
-use medulla_work_types_orchestration::native_control::{NativeControlSchemaVersion, SubmitWorkItemRequest};
+use medulla_work_types_orchestration::native_control::{
+    NativeControlSchemaVersion, SubmitWorkItemRequest,
+};
 use std::collections::BTreeMap;
 
 const OWNER: &str = "usr:owner";
@@ -69,7 +71,9 @@ fn submit(tenant: &str, delegation_id: &str) -> Request {
         graph: "__commons__".to_string(),
         auth_token: String::new(),
         agent_id: Some(OWNER.to_string()),
-        method: Method::SubmitWorkItem { request: Box::new(request) },
+        method: Method::SubmitWorkItem {
+            request: Box::new(request),
+        },
         trace_id: None,
     }
 }

@@ -428,7 +428,9 @@ fn ordinary_completion_native_fence_and_terminal_noop_preserve_binding() {
             if tag == "expired" { 62_001 } else { 3000 },
         )
         .unwrap();
-        let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(refusal) = response else {
+        let medulla_protocol_types_result_contract::support_04::ResultPayload::Json(refusal) =
+            response
+        else {
             panic!("expected a typed commit refusal");
         };
         assert_eq!(refusal["outcome"], "fenced", "{tag} must be fenced");
@@ -535,8 +537,10 @@ fn ordinary_completion_native_ledger_outbox_restart_atomicity() {
         .unwrap()
     };
     let decode_result = |bytes: &[u8]| -> serde_json::Value {
-        match rmp_serde::from_slice::<medulla_protocol_types_result_contract::support_04::ResultPayload>(bytes)
-            .unwrap()
+        match rmp_serde::from_slice::<
+            medulla_protocol_types_result_contract::support_04::ResultPayload,
+        >(bytes)
+        .unwrap()
         {
             medulla_protocol_types_result_contract::support_04::ResultPayload::Raw(bytes) => {
                 rmp_serde::from_slice(&bytes).unwrap()
@@ -627,7 +631,9 @@ fn ordinary_completion_native_ledger_outbox_restart_atomicity() {
         let submitted = compile(
             &shard,
             "submit",
-            Method::SubmitWorkItem { request: Box::new(original) },
+            Method::SubmitWorkItem {
+                request: Box::new(original),
+            },
             1000,
         );
         commit(&shard, &submitted);

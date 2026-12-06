@@ -61,5 +61,9 @@ contract = ["dep:medulla-modality", "medulla-rdf/contract"]
 name = "integration"
 path = "tests/integration.rs"
 
+[[bench]]
+name = "sparql_constraint_latency"
+harness = false
+
 [dev-dependencies]
 serde_json = "1"

@@ -1,7 +1,6 @@
 //! Parent-only phases must authenticate the durable tenant even without a plan.
 
 use super::*;
-use medulla_persistence::backup::EnvVarGuard;
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_server_api::api::persistence::PersistenceBackend;
 
@@ -108,18 +107,21 @@ async fn check_parent_only_phases(
 
 #[tokio::test]
 async fn parent_only_phases_reject_foreign_tenant_with_same_principal() {
-    let _env_lock = medulla_kernel::crypto::acquire_test_env_lock().await;
-    let _key = EnvVarGuard::set(
-        medulla_kernel::crypto::TXN_RECOVERY_KEY_ENV,
-        "parent-tenant-test-key",
-    );
+    let crypto = medulla_kernel::crypto::AtRestConfig::unencrypted()
+        .with_txn_recovery_key(b"parent-tenant-test-key");
     let directory = std::env::temp_dir().join(format!(
         "medulla-parent-tenant-{}",
         uuid::Uuid::new_v4().simple()
     ));
     std::fs::create_dir_all(&directory).unwrap();
     let backend = Arc::new(
-        RedbBackend::open_with_shards(directory.to_string_lossy().into_owned(), 64, 1).unwrap(),
+        RedbBackend::open_with_shards_and_crypto(
+            directory.to_string_lossy().into_owned(),
+            64,
+            1,
+            &crypto,
+        )
+        .unwrap(),
     );
     let mut server = medulla_server::seams_install::new_state_for_test(
         "parent-tenant-test",

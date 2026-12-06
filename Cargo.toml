@@ -2151,6 +2151,13 @@ name = "ingest_source_governance"
 path = "benches/ingest_source_governance.rs"
 harness = false
 
+# Cold read of an evicted node through the served durable read-through (MEDULLA-DURABLE-KERNEL-R086.9).
+[[bench]]
+name = "safe_eviction_cold_read"
+path = "benches/safe_eviction_cold_read.rs"
+harness = false
+required-features = ["server", "security", "redb"]
+
 # Change-envelope commit at 1,000 records (MEDULLA-REPO-INGEST-R002.655): nightly budget.
 [[bench]]
 name = "change_envelope_commit"
