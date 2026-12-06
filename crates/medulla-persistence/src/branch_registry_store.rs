@@ -1204,6 +1204,45 @@ mod tests {
         assert!(!deny.read && !deny.write);
     }
 
+    // spec: MEDULLA-SCM-R007
+    #[test]
+    fn both_false_grant_is_stored_as_deny() {
+        let dir = tempfile::tempdir().unwrap();
+        let persist = dir.path().to_str().unwrap();
+        let deny = PathGrant {
+            repo: "r".into(),
+            principal: "alice".into(),
+            prefix: "".into(),
+            read: false,
+            write: false,
+        };
+        {
+            let registry = BranchRegistry::open(persist).unwrap();
+            // The first write of a both-bits-false row on a fresh registry
+            // stores it as an explicit deny, whatever the bits.
+            registry.set_path_grant("t", &deny).unwrap();
+            let grants = registry.path_grants("t", "r", "alice").unwrap();
+            assert_eq!(grants.len(), 1);
+            assert_eq!(grants[0], deny);
+        }
+        // The deny survives a reopen: it is a stored row, never an absent one.
+        let registry = BranchRegistry::open(persist).unwrap();
+        assert_eq!(
+            registry.path_grants("t", "r", "alice").unwrap(),
+            vec![deny.clone()]
+        );
+        // A second write on the same key replaces the row: the principal still
+        // has exactly one grant, and the deny was replaceable, not deleted.
+        let widened = PathGrant {
+            read: true,
+            ..deny.clone()
+        };
+        registry.set_path_grant("t", &widened).unwrap();
+        let grants = registry.path_grants("t", "r", "alice").unwrap();
+        assert_eq!(grants.len(), 1);
+        assert_eq!(grants[0], widened);
+    }
+
     // spec: MEDULLA-SCM-R007.1
     #[test]
     fn principal_path_grants_span_repositories_inside_one_tenant_only() {
