@@ -109,3 +109,4 @@ One task per leaf row of `requirements.md`, producers first: issuer trust and RB
 - [ ] T103 [US6] MEDULLA-IDENTITY-R760.3 Engine housekeeping runs under one maintenance principal (next train, after T102)
 - [ ] T106 [US6] MEDULLA-IDENTITY-R762 No code mints a fixed service actor outside the job runner (next train, last, after T105)
 - [ ] T098 MEDULLA-IDENTITY-R023.16 Tenant observer event log
+- [ ] T109 [US7] MEDULLA-IDENTITY-R707.1 TOTP verification honours the SHA-1, SHA-256 and SHA-512 hash variants
