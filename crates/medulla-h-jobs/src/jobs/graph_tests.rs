@@ -1226,6 +1226,296 @@ mod colocated_executor_tests {
             "the maintenance principal's refused dispatch wrote nothing"
         );
     }
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[test]
+    fn every_background_actor_runs_as_a_job_with_its_originator() {
+        use medulla_jobs::actor_authority::{
+            actor_authority, BUNDLE_IMPORT_RECOVERY_SCOPES, PAPER_INTAKE_SCOPES,
+            PLANNER_PROMOTION_SCOPES, SCHEDULE_TICK_SCOPES,
+        };
+
+        // ---- The Schedule-tick row ----
+        //
+        // The tick submits the fired window under the scheduler service's own context with
+        // the owner named on the spec (`schedule_tick.rs`); the served Submit path
+        // substitutes the schedule owner's captured record for the scheduler's: the
+        // originator is the owner and the scope set is exactly the tick's row, with no
+        // delegation. The substitution is the scheduler's alone — every other submitter's
+        // record still captures the submitter's own held set.
+        let owner = format!("principal:sha256:{}", "a".repeat(64));
+        let scheduler_context = VerifiedRequestContext::verified_for_test(
+            super::super::submit::SCHEDULER_SERVICE_ACTOR,
+        );
+        let scheduler = CarrierAuthority::from_verified(&scheduler_context)
+            .expect("the scheduler service holds a verified carrier");
+        assert_eq!(
+            scheduler.agent_id(),
+            super::super::submit::SCHEDULER_SERVICE_ACTOR
+        );
+        let build_for = |spec: SubmitJobSpec| super::super::submit::SubmitBuild {
+            spec,
+            input_snapshot: InputSnapshotHandle::new(GRAPH, 1),
+            algorithm_family: "mining.association".to_string(),
+            algorithm: "fpgrowth".to_string(),
+            params_digest: "params".to_string(),
+            input_payload: Vec::new(),
+            policy_fingerprint: "policy-fingerprint".to_string(),
+        };
+        let tick_spec = SubmitJobSpec {
+            graph: GRAPH.to_string(),
+            tenant: "tenant-tick".to_string(),
+            actor: owner.clone(),
+            purpose: "schedule:paper_intake".to_string(),
+            priority: 0,
+            deadline_unix_ms: None,
+            quota_cpu_ms: None,
+            memory_bytes: None,
+            io_bytes: None,
+            output_bytes: None,
+            worker_pool: String::new(),
+            worker_region: String::new(),
+            required_capabilities: Vec::new(),
+            max_attempts: 1,
+            backoff_ms: 0,
+            kind: JobKind::MineAssociate {
+                transactions: Vec::new(),
+                min_support: 0.01,
+                min_confidence: 0.5,
+                algorithm: "fpgrowth".to_string(),
+            },
+        };
+        let submitted = super::super::submit::build_submit_spec(&scheduler, build_for(tick_spec));
+        let record = submitted
+            .policy
+            .authority
+            .expect("the tick's job records the schedule owner's authority");
+        assert_eq!(
+            record.originator, owner,
+            "the record names the schedule owner"
+        );
+        assert_eq!(
+            record.tenant,
+            medulla_server_api::carrier::tenant_scope_of("tenant-tick")
+        );
+        let mut tick_scopes: Vec<String> = SCHEDULE_TICK_SCOPES
+            .iter()
+            .map(|scope| (*scope).to_string())
+            .collect();
+        tick_scopes.sort();
+        assert_eq!(
+            record.scopes, tick_scopes,
+            "the record holds the tick's row set"
+        );
+        assert!(record.delegation.is_empty(), "the owner is not delegated");
+        assert_eq!(
+            submitted.policy.actor, owner,
+            "the owner owns the fired job"
+        );
+
+        // The substitution does not leak: a plain submitter naming someone else in the
+        // spec still records its own held set.
+        let plain_context = VerifiedRequestContext::verified_for_test("agent:plain");
+        let plain = CarrierAuthority::from_verified(&plain_context)
+            .expect("the plain submitter holds a carrier");
+        let plain_spec = SubmitJobSpec {
+            graph: GRAPH.to_string(),
+            tenant: "tenant-tick".to_string(),
+            actor: "agent:other".to_string(),
+            purpose: "manual".to_string(),
+            priority: 0,
+            deadline_unix_ms: None,
+            quota_cpu_ms: None,
+            memory_bytes: None,
+            io_bytes: None,
+            output_bytes: None,
+            worker_pool: String::new(),
+            worker_region: String::new(),
+            required_capabilities: Vec::new(),
+            max_attempts: 1,
+            backoff_ms: 0,
+            kind: JobKind::MineAssociate {
+                transactions: Vec::new(),
+                min_support: 0.01,
+                min_confidence: 0.5,
+                algorithm: "fpgrowth".to_string(),
+            },
+        };
+        let plain_submitted =
+            super::super::submit::build_submit_spec(&plain, build_for(plain_spec));
+        let plain_record = plain_submitted
+            .policy
+            .authority
+            .expect("the plain submitter's job records its own authority");
+        assert_eq!(
+            plain_record.originator,
+            plain.actor_scope(),
+            "a plain submitter never records the spec's actor"
+        );
+        let mut held = plain.scopes().to_vec();
+        held.sort();
+        assert_eq!(
+            plain_record.scopes, held,
+            "the plain record holds the full held set"
+        );
+
+        // ---- The Paper-intake row ----
+        //
+        // The registration (medulla-server) acts under the registered identity the
+        // recorded owner persists to: the originator is that identity and the scope set is
+        // exactly the two scopes its two calls need. The record captures and the runner's
+        // mint gives the identity its own context — principal and agent id the originator,
+        // the runner kept as the acting host.
+        let intake = actor_authority(
+            medulla_server::paper_intake_schedule::PAPER_INTAKE_ACTOR,
+            "tenant-intake",
+            PAPER_INTAKE_SCOPES,
+        )
+        .expect("the paper intake row captures");
+        assert_eq!(intake.scopes.len(), 2, "the row holds its two scopes");
+        let intake_context = VerifiedRequestContext::acting_for_job(
+            &intake,
+            medulla_server::paper_intake_schedule::PAPER_INTAKE_ACTOR,
+        );
+        assert_eq!(
+            intake_context.principal(),
+            medulla_server::paper_intake_schedule::PAPER_INTAKE_ACTOR
+        );
+        assert_eq!(intake_context.agent_id(), intake_context.principal());
+        assert_eq!(intake_context.tenant(), "tenant-intake");
+        assert_eq!(intake_context.claims().scopes, intake.scopes);
+        assert_eq!(
+            intake_context.claims().delegation,
+            vec![
+                medulla_server::paper_intake_schedule::PAPER_INTAKE_ACTOR.to_string(),
+                medulla_server::paper_intake_schedule::PAPER_INTAKE_ACTOR.to_string()
+            ]
+        );
+        assert_eq!(
+            intake_context
+                .acting_host()
+                .map(|host| host.principal.as_str()),
+            Some(medulla_server::paper_intake_schedule::PAPER_INTAKE_ACTOR)
+        );
+
+        // ---- The Planner-promotion row ----
+        //
+        // The promotion runs as the principal that enabled the planner policy evolution —
+        // the downtime job's own originator — under the record captured for it: the served
+        // calls carry the originator as principal and agent id, the policy-evolution scopes
+        // of the shared registry (the one source the actor's own constant reads), and the
+        // planner actor as the acting host. No fixed service actor is minted.
+        let evolution_originator = "agent:evolution-enabler";
+        let planner_authority = actor_authority(
+            evolution_originator,
+            "tenant-planner",
+            PLANNER_PROMOTION_SCOPES,
+        )
+        .expect("the planner row captures");
+        let mut registry_scopes: Vec<String> = PLANNER_PROMOTION_SCOPES
+            .iter()
+            .map(|scope| (*scope).to_string())
+            .collect();
+        registry_scopes.sort();
+        assert_eq!(
+            planner_authority.scopes, registry_scopes,
+            "the record holds the sorted row set"
+        );
+        let mut actor_scopes: Vec<String> = medulla_server::planner_promotion::PLANNER_SCOPES
+            .iter()
+            .map(|scope| (*scope).to_string())
+            .collect();
+        actor_scopes.sort();
+        assert_eq!(
+            planner_authority.scopes, actor_scopes,
+            "the actor's own constant reads the one registry source"
+        );
+        let planner_context = VerifiedRequestContext::acting_for_job(
+            &planner_authority,
+            medulla_server::planner_promotion::PLANNER_ACTOR,
+        );
+        assert_eq!(
+            planner_context.principal(),
+            evolution_originator,
+            "the served calls run as the originator, never as the planner actor"
+        );
+        assert_eq!(planner_context.agent_id(), evolution_originator);
+        assert_eq!(planner_context.tenant(), "tenant-planner");
+        assert_eq!(planner_context.claims().scopes, planner_authority.scopes);
+        assert_eq!(
+            planner_context.claims().delegation,
+            vec![
+                medulla_server::planner_promotion::PLANNER_ACTOR.to_string(),
+                evolution_originator.to_string()
+            ]
+        );
+        assert_eq!(
+            planner_context
+                .acting_host()
+                .map(|host| host.principal.as_str()),
+            Some(medulla_server::planner_promotion::PLANNER_ACTOR)
+        );
+
+        // ---- The Bundle-import-recovery row ----
+        //
+        // The recovery acts as the importer whose import never finished: the principal the
+        // production writer records on the BundleImport record is the originator, and a
+        // record written before the field landed names no originator — the pass leaves it
+        // alone. The captured record holds the row's scope set and the mint gives the
+        // importer its own context with the recovery runner as acting host.
+        let importer = "agent:importer";
+        let import = medulla_types::knowledge_bundle::ImportRecord::begin(
+            "tenant-bundle",
+            importer,
+            "cas:sha256:aa",
+            "copy-",
+            "k",
+            vec!["copy-g".to_string()],
+            1_000,
+        );
+        let node = import.node_operation("agent:importer");
+        let stored =
+            medulla_types::knowledge_bundle::ImportRecord::from_properties(&node["properties"])
+                .expect("the stored record holds the principal");
+        assert_eq!(
+            stored.principal, importer,
+            "the record carries the originator"
+        );
+        let mut legacy = serde_json::to_value(&import).unwrap();
+        legacy
+            .as_object_mut()
+            .expect("the record is an object")
+            .remove("principal");
+        let legacy: medulla_types::knowledge_bundle::ImportRecord =
+            serde_json::from_value(legacy).unwrap();
+        assert!(
+            legacy.principal.is_empty(),
+            "a record written before the field landed names no originator"
+        );
+        let recovery_authority = actor_authority(
+            &stored.principal,
+            &stored.tenant_id,
+            BUNDLE_IMPORT_RECOVERY_SCOPES,
+        )
+        .expect("the bundle row captures");
+        let recovery_context =
+            VerifiedRequestContext::acting_for_job(&recovery_authority, "engine:bundle-recovery");
+        assert_eq!(recovery_context.principal(), importer);
+        assert_eq!(recovery_context.agent_id(), importer);
+        assert_eq!(recovery_context.tenant(), "tenant-bundle");
+        assert_eq!(recovery_context.claims().scopes, recovery_authority.scopes);
+        assert!(recovery_authority.scopes.contains(&"kg:write".to_string()));
+        assert_eq!(
+            recovery_context.claims().delegation,
+            vec!["engine:bundle-recovery".to_string(), importer.to_string()]
+        );
+        assert_eq!(
+            recovery_context
+                .acting_host()
+                .map(|host| host.principal.as_str()),
+            Some("engine:bundle-recovery")
+        );
+    }
 }
 
 /// The staged association result of the job plane (MEDULLA-DURABLE-KERNEL-R082.5).
