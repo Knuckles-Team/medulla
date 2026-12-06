@@ -79,7 +79,7 @@
 
 ## Proving tests per row
 
-Each entry marked planned names a test or file that does not exist in the tree yet; the owning change adds it at this exact path. The two entries marked existing run today.
+Each entry marked planned names a test or file that does not exist in the tree yet; the owning change adds it at this exact path. The entries marked existing run today.
 
 | Row | Proving test | Level | State |
 |---|---|---|---|
@@ -94,32 +94,33 @@ Each entry marked planned names a test or file that does not exist in the tree y
 | `MEDULLA-SCM-R003.1` | `tests/test_scm_disjoint_served.py::test_disjoint_changesets_land_in_parallel` | L4 | planned |
 | `MEDULLA-SCM-R004` | `tests/test_scm_tree.py::test_tree_at_revision_matches_full_replay` | L3 | existing |
 | `MEDULLA-SCM-R004` | `crates/medulla-compute-assemble/src/source_tree.rs::tests::tree_at_revision_matches_full_replay` | L2 | existing |
-| `MEDULLA-SCM-R005` | `crates/medulla-compute-assemble/src/source_history.rs::tests::incremental_rows_equal_rebuild` | L2 | planned |
+| `MEDULLA-SCM-R005` | `crates/medulla-compute-assemble/src/source_history.rs::tests::incremental_rows_equal_rebuild` | L2 | existing |
 | `MEDULLA-SCM-R005` | `tests/test_scm_history.py::test_incremental_indexes_equal_rebuild` | L3 | planned |
-| `MEDULLA-SCM-R005.1` | `crates/medulla-compute-assemble/src/source_history.rs::tests::path_history_lists_newest_first_up_to_rev` | L2 | planned |
-| `MEDULLA-SCM-R005.1` | `tests/test_scm_history.py::test_path_history_lists_touching_changesets` | L3 | planned |
-| `MEDULLA-SCM-R005.2` | `crates/medulla-compute-assemble/src/source_history.rs::tests::blame_keeps_origins_across_modify_and_rename` | L2 | planned |
-| `MEDULLA-SCM-R005.2` | `tests/test_scm_history.py::test_blame_attributes_lines_across_rename` | L3 | planned |
-| `MEDULLA-SCM-R006` | `tests/test_scm_code_graph.py::test_one_file_change_updates_only_its_symbols` | L3 | planned |
-| `MEDULLA-SCM-R007` | `crates/medulla-source-types/src/source_path_grant.rs::tests::longest_segment_prefix_wins_and_no_match_denies` | L2 | planned |
-| `MEDULLA-SCM-R007` | `tests/test_scm_path_access.py::test_prefix_grant_filters_reads_and_refuses_writes` | L3 | planned |
+| `MEDULLA-SCM-R005.1` | `crates/medulla-compute-assemble/src/source_history.rs::tests::path_history_lists_newest_first_up_to_rev` | L2 | existing |
+| `MEDULLA-SCM-R005.1` | `tests/test_scm_history.py::test_path_history_lists_touching_changesets` | L3 | existing |
+| `MEDULLA-SCM-R005.2` | `crates/medulla-compute-assemble/src/source_history.rs::tests::blame_keeps_origins_across_modify_and_rename` | L2 | existing |
+| `MEDULLA-SCM-R005.2` | `tests/test_scm_history.py::test_blame_attributes_lines_across_rename` | L3 | existing |
+| `MEDULLA-SCM-R006` | `tests/test_scm_code_graph.py::test_one_file_change_updates_only_its_symbols` | L3 | existing |
+| `MEDULLA-SCM-R007` | `crates/medulla-source-types/src/source_path_grant.rs::tests::longest_segment_prefix_wins_and_no_match_denies` | L2 | existing |
+| `MEDULLA-SCM-R007` | `tests/test_scm_path_access.py::test_prefix_grant_filters_reads_and_refuses_writes` | L3 | existing |
 | `MEDULLA-SCM-R007` | `crates/medulla-persistence/src/branch_registry_store.rs::tests::both_false_grant_is_stored_as_deny` | L2 | planned |
-| `MEDULLA-SCM-R008` | `tests/test_scm_gate_verdict.py::test_verdict_records_are_sealed_and_read_back` | L3 | planned |
-| `MEDULLA-SCM-R009` | `tests/test_scm_bisect.py::test_bisect_finds_culprit_and_replays_decision` | L3 | planned |
-| `MEDULLA-SCM-R010` | `crates/medulla-h-ingest/src/source_changeset/git.rs::tests::export_import_preserves_commit_and_tree_ids`; `crates/medulla-compute-assemble/src/source_git_objects.rs::tests::pack_round_trips_and_ids_match_git_vectors` | L3 | planned |
-| `MEDULLA-SCM-R011` | `tests/simulation/source_changesets.rs::simulate_concurrent_accept_crash_and_replay` | L3 | planned |
-| `MEDULLA-SCM-R012` | `crates/medulla-h-ingest/src/source_changeset/provenance.rs::tests::agent_needs_a_visible_run_trace` | L2 | planned |
-| `MEDULLA-SCM-R012` | `tests/test_scm_provenance.py::test_changeset_links_to_run_trace` | L3 | planned |
-| `MEDULLA-SCM-R013.3` | `crates/medulla-enrich/tests/symbol_edit_verify.rs::reparse_confirms_edit_and_untouched_symbols` | L2 | planned |
-| `MEDULLA-SCM-R013.4` | `tests/test_scm_symbol_edit_served.py::test_symbol_edit_lands_and_reindexes` | L4 | planned |
-| `MEDULLA-SCM-R013.5` | `tests/test_scm_symbol_edit_served.py::test_symbol_edit_refusals` | L4 | planned |
-| `MEDULLA-SCM-R013.6` | `tests/test_scm_symbol_edit_served.py::test_symbol_edit_evidence_reads_back` | L4 | planned |
+| `MEDULLA-SCM-R008` | `tests/test_scm_gate_verdict.py::test_verdict_records_are_sealed_and_read_back` | L3 | existing |
+| `MEDULLA-SCM-R009` | `tests/test_scm_bisect.py::test_bisect_finds_culprit_and_replays_decision` | L3 | existing |
+| `MEDULLA-SCM-R009.1` | `crates/medulla-h-ingest/src/source_revert.rs::tests::the_inverse_restores_what_changed_and_removes_what_was_added`; `::tests::a_later_changeset_on_the_same_paths_refuses_and_an_existing_revert_is_found`; `tests/test_scm_revert_served.py::test_revert_changeset_restores_the_tree_and_is_idempotent` | L3 | existing |
+| `MEDULLA-SCM-R010` | `crates/medulla-h-ingest/src/source_changeset/git.rs::tests::export_import_preserves_commit_and_tree_ids`; `crates/medulla-compute-assemble/src/source_git_objects.rs::tests::pack_round_trips_and_ids_match_git_vectors` | L3 | existing |
+| `MEDULLA-SCM-R011` | `tests/simulation/source_changesets.rs::simulate_concurrent_accept_crash_and_replay` | L3 | existing |
+| `MEDULLA-SCM-R012` | `crates/medulla-h-ingest/src/source_changeset/provenance.rs::tests::agent_needs_a_visible_run_trace` | L2 | existing |
+| `MEDULLA-SCM-R012` | `tests/test_scm_provenance.py::test_changeset_links_to_run_trace` | L3 | existing |
+| `MEDULLA-SCM-R013.3` | `crates/medulla-enrich/tests/symbol_edit_verify.rs::reparse_confirms_edit_and_untouched_symbols` | L2 | existing |
+| `MEDULLA-SCM-R013.4` | `tests/test_scm_symbol_edit_served.py::test_symbol_edit_lands_and_reindexes` | L4 | existing |
+| `MEDULLA-SCM-R013.5` | `tests/test_scm_symbol_edit_served.py::test_symbol_edit_refusals` | L4 | existing |
+| `MEDULLA-SCM-R013.6` | `tests/test_scm_symbol_edit_served.py::test_symbol_edit_evidence_reads_back` | L4 | existing |
 | `MEDULLA-SCM-R013.7` | `benches/source_symbol_edit.rs::edit_one_symbol_in_5000_lines` | L6 | bound |
 | `MEDULLA-SCM-R013.1` | `crates/medulla-types/tests/source_symbol_edit.rs::edit_round_trips_and_kinds_are_closed` | L2 | existing |
 | `MEDULLA-SCM-R013.2` | `crates/medulla-compute/tests/source_symbol_edit.rs::bytes_outside_spans_are_unchanged` | L2 | existing |
-| `MEDULLA-SCM-R013.4` | `tests/scm_symbol_edit_served.rs::accept_path_runs_after_projection` | L3 | planned |
-| `MEDULLA-SCM-R014` | `tests/test_scm_git_export_pack.py::test_clone_matches_tree_hash_and_denied_path_refuses`; `crates/medulla-server-router/src/dispatch/router/git_export_pack.rs::tests::receipt_carries_a_blob_ref_not_hex`; `crates/medulla-source-types/src/source_changeset.rs::tests::gitlink_mode_valid_only_on_import` | L3 | planned |
-| `MEDULLA-SCM-R851` | `tests/test_scm_git_refs_list.py::test_refs_list_names_each_head_and_a_denied_path_refuses`; `crates/medulla-persistence/src/branch_registry_store.rs::tests::live_branches_of_one_graph_exclude_deleted_and_foreign_rows` | L3 | planned |
+| `MEDULLA-SCM-R013.4` | `crates/medulla-h-ingest/src/source_symbol_edit.rs::tests::accept_path_runs_after_projection` | L3 | existing |
+| `MEDULLA-SCM-R014` | `tests/test_scm_git_export_pack.py::test_clone_matches_tree_hash_and_denied_path_refuses`; `crates/medulla-server-router-arms/src/dispatch/router/git_export_pack.rs::tests::receipt_carries_a_blob_ref_not_hex`; `crates/medulla-source-types/src/source_changeset.rs::tests::gitlink_mode_valid_only_on_import` | L3 | existing |
+| `MEDULLA-SCM-R851` | `tests/test_scm_git_refs_list.py::test_refs_list_names_each_head_and_a_denied_path_refuses`; `crates/medulla-persistence/src/branch_registry_store.rs::tests::live_branches_of_one_graph_exclude_deleted_and_foreign_rows` | L3 | existing |
 | `MEDULLA-SCM-R006.1` | `crates/medulla-h-ingest-repository/src/repository_index/changeset.rs::tests::only_changed_bodies_re_embed`; `tests/test_scm_embedding_freshness.py::test_pending_symbol_reads_as_pending_not_stale` | L3 | planned |
 | `MEDULLA-SCM-R006.2` | `benches/source_footprint.rs`; `crates/medulla-h-ingest/src/source_changeset/git.rs::tests::import_over_bound_refuses_before_write` | L2 | planned |
 | `MEDULLA-SCM-R015.1` | `crates/medulla-h-ingest/src/source_ingestion/gate_projection.rs::tests::hook_config_projects_one_definition_per_gate`; `tests/test_scm_gate_verdict.py::test_unknown_gate_refuses` | L3 | planned |
