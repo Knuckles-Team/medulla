@@ -92,7 +92,6 @@ use medulla_protocol_types::mutation_batch::MUTATION_ACTOR_HEADER;
 use medulla_protocol_types::protocol::Request;
 use medulla_server_auth::auth::build_shared_test_request;
 use medulla_server_auth::auth::dispatch_test_on_heap as dispatch_on_heap;
-#[cfg(feature = "tsdb")]
 const TEST_AGENT: &str = "unit-test-agent";
 
 fn current_request(secret: &str, id: u64, graph: &str, method: Method) -> Request {
