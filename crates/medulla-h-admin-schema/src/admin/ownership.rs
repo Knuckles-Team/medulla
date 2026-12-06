@@ -9,7 +9,7 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use medulla_isolation::isolation::ownership::{plan, OwnershipWriterShare};
-use medulla_persistence_object_store_backend::AsRedb;
+use medulla_persistence::AsRedb;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_protocol_types_result_contract::result_contract::security::GraphOwnershipPlan;
 use medulla_server_api_knob_config::authority_context::VerifiedRequestContext;

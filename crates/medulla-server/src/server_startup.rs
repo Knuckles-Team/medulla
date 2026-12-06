@@ -532,7 +532,7 @@ pub fn open_persistence(
 /// startup with its wire code.
 #[cfg(all(feature = "redb", feature = "object-store"))]
 fn attach_configured_object_store(backend: &mut medulla_persistence::redb_backend::RedbBackend) {
-    match medulla_persistence_object_store_backend::object_store_backend::attach_from_env(backend) {
+    match medulla_persistence::object_store_backend::attach_from_env(backend) {
         Ok(None) => {}
         Ok(Some(restored)) => info!(
             "Persistence: object-store backend attached, {restored} batches restored from the root"
@@ -990,7 +990,7 @@ const ARCHIVE_TENANT: &str = "engine";
 /// logged with its code and retried at the next interval.
 #[cfg(all(feature = "redb", feature = "object-store"))]
 fn spawn_archiver(state: SharedState) {
-    let archive = match medulla_persistence_object_store_backend::object_store_backend::archive_from_env() {
+    let archive = match medulla_persistence::object_store_backend::archive_from_env() {
         Ok(None) => return,
         Ok(Some(archive)) => archive,
         Err(error) => exit_with(format_args!("invalid archive backend: {error}"), 1),
@@ -1026,7 +1026,7 @@ async fn archive_loop(
     archive: medulla_storage::object::archive::ObjectArchive,
     policy: medulla_storage::ArchivePolicy,
 ) {
-    use medulla_persistence_object_store_backend::AsRedb;
+    use medulla_persistence::AsRedb;
     loop {
         let persistence = state.read().await.persistence.clone();
         if let Some(redb) = persistence.as_ref().and_then(|backend| backend.as_redb()) {

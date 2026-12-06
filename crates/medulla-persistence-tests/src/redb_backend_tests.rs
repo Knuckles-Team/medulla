@@ -17,7 +17,7 @@ use medulla_persistence::redb_backend::shard_writer::{
 use medulla_persistence::redb_backend::shard_writer::{PreparedShard, ShardWriter};
 #[cfg(feature = "tsdb")]
 #[allow(unused_imports)]
-use medulla_persistence_object_store_backend::redb_backend::timeseries::TsReconcileReport;
+use medulla_persistence::redb_backend::timeseries::TsReconcileReport;
 #[cfg(feature = "security")]
 #[allow(unused_imports)]
 use medulla_persistence::redb_backend::writer_thread::in_control_write;
@@ -3112,7 +3112,7 @@ async fn catalog_auto_attach_gate_and_empty_is_fnv1a() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence_object_store_backend::tenant_catalog::TenantCatalog;
+    use medulla_persistence::tenant_catalog::TenantCatalog;
     let root = std::env::temp_dir().join(format!("medulla-r5-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
 
@@ -3166,7 +3166,7 @@ async fn online_reshard_moves_graph_live_no_loss() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence_object_store_backend::tenant_catalog::TenantCatalog;
+    use medulla_persistence::tenant_catalog::TenantCatalog;
     const K: usize = 4;
     let dir = std::env::temp_dir().join(format!("medulla-r1-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -3509,7 +3509,7 @@ async fn rebalance_execute_balances_and_preserves_data() {
     use medulla_persistence::rebalance::plan_rebalance;
     use medulla_persistence::rebalance::shard_loads_from_catalog;
     use medulla_persistence::rebalance::RebalanceOptions;
-    use medulla_persistence_object_store_backend::tenant_catalog::TenantCatalog;
+    use medulla_persistence::tenant_catalog::TenantCatalog;
     const K: usize = 4;
     let dir = std::env::temp_dir().join(format!("medulla-r3-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -3576,7 +3576,7 @@ async fn online_reshard_delta_is_small_for_idle_graph() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence_object_store_backend::tenant_catalog::TenantCatalog;
+    use medulla_persistence::tenant_catalog::TenantCatalog;
     const K: usize = 4;
     let dir = std::env::temp_dir().join(format!("medulla-r1-delta-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -3671,7 +3671,7 @@ async fn online_reshard_preserves_resource_lane_capacity_and_provenance_tables()
     #[cfg(feature = "security")]
     let _enc_guard = EncryptionRequiredEnvGuard::set(None, "off");
     use medulla_lane_store::redb_store::development_lane;
-    use medulla_persistence_object_store_backend::tenant_catalog::TenantCatalog;
+    use medulla_persistence::tenant_catalog::TenantCatalog;
     use medulla_resource_store::redb_store::capacity_lease;
     #[cfg(feature = "security")]
     use medulla_store::redb_store::PROVENANCE_ANCHOR_MEMBERS;
@@ -3812,7 +3812,7 @@ async fn admin_rpc_dispatch_roundtrip() {
     // check. A READ guard, so these tests still run concurrently with each
     // other -- only a key MUTATOR is excluded.
     let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
-    use medulla_persistence_object_store_backend::tenant_catalog::TenantCatalog;
+    use medulla_persistence::tenant_catalog::TenantCatalog;
     use medulla_protocol_types_result_contract::support_04::ResultPayload;
     const SECRET: &str = "admin-rpc";
     const K: usize = 4;

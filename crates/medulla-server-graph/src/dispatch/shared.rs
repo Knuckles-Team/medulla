@@ -491,7 +491,7 @@ use medulla_protocol_types_result_contract::support_04::GraphType;
         let _env_read_lock = medulla_kernel::crypto::acquire_test_env_read_lock().await;
         let dir = tempfile::tempdir().expect("tempdir");
         let dir_s = dir.path().to_string_lossy().to_string();
-        let state = medulla_persistence_object_store_backend::cold_offload::test_redb_state(
+        let state = medulla_persistence::test_redb_state(
             SECRET,
             &dir_s,
             ServerState::test_isolation(AGENT),

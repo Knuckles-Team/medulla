@@ -260,7 +260,7 @@ async fn audit_chunk(
     stage_id: &str,
     seq: u32,
 ) -> Result<(), String> {
-    use medulla_persistence_object_store_backend::AsRedb;
+    use medulla_persistence::AsRedb;
     use medulla_store::redb_store::audit_machine::AuditEvent;
     use medulla_store::redb_store::audit_status::AuditStatus;
     let line = medulla_kernel::audit::audit_line(

@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use medulla_persistence_object_store_backend::AsRedb;
+use medulla_persistence::AsRedb;
 use medulla_protocol_types_result_contract::support_04::{Response, ResultPayload};
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_work_types::worker_registry::ShardWriterWidth;

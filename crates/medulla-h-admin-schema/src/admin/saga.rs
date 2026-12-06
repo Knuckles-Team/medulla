@@ -3,7 +3,7 @@
 
 #[cfg(feature = "redb")]
 use medulla_mutation_types::mutation_scope::DurabilityDomain;
-use medulla_persistence_object_store_backend::AsRedb;
+use medulla_persistence::AsRedb;
 use std::sync::Arc;
 
 use tokio::sync::RwLock;
@@ -54,7 +54,7 @@ pub fn catalog_saga<M>(
     backend: &medulla_persistence::redb_backend::RedbBackend,
     method: &Method,
     attempt_nonce: Option<Nonce>,
-    apply: impl FnOnce(&medulla_persistence_object_store_backend::tenant_catalog::TenantCatalog) -> Result<(), String>,
+    apply: impl FnOnce(&medulla_persistence::tenant_catalog::TenantCatalog) -> Result<(), String>,
 ) -> Response
 where
     M: medulla_protocol_types_result_contract::result_contract::MethodResult<

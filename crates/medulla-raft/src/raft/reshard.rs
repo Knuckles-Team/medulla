@@ -45,7 +45,7 @@
 //! the next access. Proof: a hibernated graph rehydrates with every node intact.
 
 #[cfg(feature = "redb")]
-use medulla_persistence_object_store_backend::AsRedb;
+use medulla_persistence::AsRedb;
 use std::sync::Arc;
 
 use super::multi::MultiRaft;

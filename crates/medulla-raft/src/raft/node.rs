@@ -27,7 +27,7 @@
 #[cfg(feature = "raft")]
 use crate::raft::RaftStateExt;
 #[cfg(feature = "redb")]
-use medulla_persistence_object_store_backend::AsRedb;
+use medulla_persistence::AsRedb;
 use std::sync::Arc;
 
 use tokio::sync::RwLock;
@@ -191,7 +191,7 @@ pub async fn start(
         let cluster_id = cfg.cluster_id.clone();
         let node_id = cfg.node_id;
         let member_identity =
-            medulla_persistence_object_store_backend::node_info_store::member_identity_for(
+            medulla_persistence::node_info_store::member_identity_for(
                 &cluster_id,
                 node_id,
             );

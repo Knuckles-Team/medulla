@@ -143,7 +143,7 @@ pub async fn mark_graph_ready(
     state: &Arc<RwLock<ServerState>>,
     graph_name: &str,
 ) -> Result<(), String> {
-    use medulla_persistence_object_store_backend::AsRedb;
+    use medulla_persistence::AsRedb;
     let backend = timed_read(state).await.persistence.clone();
     let Some(backend) = backend else {
         return Err(
@@ -296,7 +296,7 @@ async fn create_declared_graph(
     // commit in the graph's scope, and the registry must publish the version that includes it.
     #[cfg(feature = "redb")]
     {
-        use medulla_persistence_object_store_backend::AsRedb;
+        use medulla_persistence::AsRedb;
         if let Some(redb) = backend.as_redb() {
             if let Err(error) = redb.record_graph_creator(&graph_fname, &principal).await {
                 return Response::err(
@@ -314,7 +314,7 @@ async fn create_declared_graph(
     // the graph, so no reader and no restart ever sees it unmarked.
     #[cfg(feature = "redb")]
     if let Some(import_id) = importing.as_deref() {
-        use medulla_persistence_object_store_backend::AsRedb;
+        use medulla_persistence::AsRedb;
         if let Some(redb) = backend.as_redb() {
             if let Err(error) = redb
                 .set_graph_importing(&graph_fname, Some(import_id))

@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use futures_util::TryStreamExt;
-use medulla_persistence_object_store_backend::object_store_backend::ObjectStoreBackend;
+use medulla_persistence::object_store_backend::ObjectStoreBackend;
 use medulla_persistence::redb_backend::RedbBackend;
 use medulla_protocol_types_result_contract::support_04::GraphType;
 use medulla_server_api::api::persistence::PersistenceBackend;

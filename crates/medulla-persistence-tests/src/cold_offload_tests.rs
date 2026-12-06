@@ -4,6 +4,7 @@
 use medulla_core::registry::GraphHandle;
 #[allow(unused_imports)]
 use medulla_graph_core::graph::GraphCore;
+use medulla_persistence::test_redb_state;
 #[allow(unused_imports)]
 use medulla_persistence_object_store_backend::cold_offload::*;
 #[allow(unused_imports)]

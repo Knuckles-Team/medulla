@@ -66,10 +66,15 @@ pub use backend_effect_audit::EffectAudit;
 
 #[cfg(all(any(test, feature = "test-support"), feature = "security"))]
 pub mod audit_append_tests;
+#[cfg(feature = "object-store")]
+mod backend_archive;
 mod backend_audit;
 mod backend_backup;
 mod backend_effect_audit;
+mod backend_load;
+mod backend_object_root;
 mod backend_observer;
+mod backend_open;
 mod backend_routing;
 mod backend_shard_routes;
 mod backend_write_ledger;
@@ -83,7 +88,11 @@ mod raft_api;
 #[cfg(all(test, feature = "raft"))]
 mod raft_linger_tests;
 mod scrub_api;
+#[cfg(test)]
+mod scrub_api_tests;
 pub mod shard_writer;
+#[cfg(feature = "tsdb")]
+pub mod timeseries;
 mod trait_capabilities;
 mod trait_envelopes;
 mod trait_graph;
@@ -92,10 +101,12 @@ mod trait_impl;
 mod trait_mutations;
 mod trait_native;
 mod trait_outbox;
+mod work_item_read;
 mod writer_commands;
 pub mod writer_thread;
 #[cfg(feature = "raft")]
 mod xshard_api;
+pub mod xshard_certificate;
 
 pub use commands::{
     ChangeEnvelopePayload, ChangeEnvelopesPayload, Cmd, CrossModalBatchPayload, CrossModalPayload,
@@ -759,7 +770,7 @@ pub struct RedbBackend {
     /// (enabling rebalanceable / resharded placement); a graph with no entry STILL
     /// falls back to FNV-1a inside `TenantCatalog::resolve_shard`. So an empty catalog
     /// is indistinguishable from no catalog — the seam never destabilizes MEDULLA-026.
-    catalog: Option<Arc<medulla_persistence_object_store_backend::tenant_catalog::TenantCatalog>>,
+    catalog: Option<Arc<crate::tenant_catalog::TenantCatalog>>,
     /// Routing quiesce barrier for online resharding (CONCEPT:MEDULLA-KG.backend.catalog-shard-resolve). Catalog-attached
     /// durable writes resolve their shard + enqueue their op while holding a SHARED READ
     /// guard; [`RedbBackend::reshard_graph`] holds the EXCLUSIVE WRITE guard across a

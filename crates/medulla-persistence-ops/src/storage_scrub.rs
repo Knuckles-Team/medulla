@@ -13,7 +13,7 @@
 //!   shard. Zero, absent or unparsable values mean [`DEFAULT_ROWS_PER_PASS`].
 
 #[cfg(feature = "redb")]
-use medulla_persistence_object_store_backend::AsRedb;
+use medulla_persistence::AsRedb;
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_store_apply::redb_store::scrub::ScrubBudget;
 

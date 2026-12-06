@@ -25,7 +25,7 @@ pub fn spawn(state: Arc<RwLock<ServerState>>) {
 }
 
 async fn drain_loop(state: Arc<RwLock<ServerState>>) {
-    use medulla_persistence_object_store_backend::AsRedb;
+    use medulla_persistence::AsRedb;
     loop {
         let (feed, persistence) = {
             let current = state.read().await;

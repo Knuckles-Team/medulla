@@ -210,7 +210,7 @@ pub fn bundled_store_authority(
             medulla_storage::OwnerLayout::LedgerOnly,
         )),
         "catalog.redb" => Some((
-            medulla_persistence_object_store_backend::tenant_catalog::CATALOG_PHYSICAL_STORE,
+            crate::tenant_catalog::CATALOG_PHYSICAL_STORE,
             medulla_storage::OwnerLayout::TenantCatalog,
         )),
         #[cfg(feature = "kv")]
@@ -219,7 +219,7 @@ pub fn bundled_store_authority(
             medulla_storage::OwnerLayout::Kv,
         )),
         "node_info.redb" => Some((
-            medulla_persistence_object_store_backend::node_info_store::NODE_INFO_PHYSICAL_STORE,
+            crate::node_info_store::NODE_INFO_PHYSICAL_STORE,
             medulla_storage::OwnerLayout::NodeInfo,
         )),
         "agent_library.redb" => Some((

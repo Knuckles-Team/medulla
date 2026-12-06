@@ -168,7 +168,7 @@ async fn audit_acting(
         &medulla_kernel::persist::sanitize(&req.graph),
     );
     medulla_server_api::read_audit::ReadAuditSink::global().enqueue(Box::pin(async move {
-        use medulla_persistence_object_store_backend::AsRedb;
+        use medulla_persistence::AsRedb;
         match persistence.as_redb() {
             Some(redb) => redb.audit_append(&chain, event).await.map(|_| ()),
             None => Err("AUDIT_WRITER_UNAVAILABLE: no durable audit writer".to_string()),

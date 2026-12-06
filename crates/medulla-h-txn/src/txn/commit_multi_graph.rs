@@ -3,7 +3,7 @@
 use super::*;
 #[cfg(feature = "redb")]
 #[cfg(feature = "raft")]
-use medulla_persistence_object_store_backend::AsRedb;
+use medulla_persistence::AsRedb;
 #[cfg(feature = "raft")]
 use medulla_raft::raft::RaftStateExt;
 

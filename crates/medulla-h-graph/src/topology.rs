@@ -14,7 +14,7 @@
 
 #[cfg(feature = "redb")]
 #[cfg(feature = "raft")]
-use medulla_persistence_object_store_backend::AsRedb;
+use medulla_persistence::AsRedb;
 #[cfg(feature = "raft")]
 use medulla_raft::raft::RaftStateExt;
 use std::sync::Arc;
@@ -143,7 +143,7 @@ fn member_role(
 
 #[cfg(feature = "raft")]
 fn certificate_value(
-    info: &medulla_persistence_object_store_backend::node_info_store::NodeInfo,
+    info: &medulla_persistence::node_info_store::NodeInfo,
 ) -> medulla_protocol_types_result_contract::result_contract::cluster::ClusterMemberCertificate {
     medulla_protocol_types_result_contract::result_contract::cluster::ClusterMemberCertificate {
         id: info.certificate_id.clone(),
@@ -182,7 +182,7 @@ struct MemberProjection {
 
 #[cfg(feature = "raft")]
 fn project_group_members(
-    store: &medulla_persistence_object_store_backend::node_info_store::NodeInfoStore,
+    store: &medulla_persistence::node_info_store::NodeInfoStore,
     cluster_id: &str,
     ids: &[medulla_raft::raft::NodeId],
     voters: &[medulla_raft::raft::NodeId],
@@ -197,7 +197,7 @@ fn project_group_members(
         })?;
         if info.cluster_id != cluster_id
             || info.member_identity
-                != medulla_persistence_object_store_backend::node_info_store::member_identity_for(cluster_id, node_id)
+                != medulla_persistence::node_info_store::member_identity_for(cluster_id, node_id)
         {
             return Err(format!(
                 "CLUSTER_DISCOVERY_INVALID: member {node_id} identity mismatch"
@@ -238,7 +238,7 @@ fn project_group_members(
 #[cfg(feature = "raft")]
 async fn collect_group_projection(
     multi: &medulla_raft::raft::multi::MultiRaft,
-    store: &medulla_persistence_object_store_backend::node_info_store::NodeInfoStore,
+    store: &medulla_persistence::node_info_store::NodeInfoStore,
     cluster_id: &str,
     group_id: medulla_raft::raft::NodeId,
     member_count: usize,

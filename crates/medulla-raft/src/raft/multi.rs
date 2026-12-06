@@ -1276,7 +1276,7 @@ impl MultiRaft {
     /// identically because the SAME committed log entry applies deterministically
     /// on every replica — NOT graph nodes (placement's O(N) lesson).
     ///
-    /// [ni]: medulla_persistence_object_store_backend::node_info_store::NodeInfo
+    /// [ni]: medulla_persistence::node_info_store::NodeInfo
     pub(crate) async fn commit_node_info(&self, info: NodeInfoReport) -> Result<(), String> {
         let NodeInfoReport {
             cluster_id,
@@ -1292,7 +1292,7 @@ impl MultiRaft {
         } = info;
         self.ensure_group(DEFAULT_GROUP).await?;
         let server_secret = self.ctx.state.read().await.auth_secret.clone();
-        let info = medulla_persistence_object_store_backend::node_info_store::NodeInfo {
+        let info = medulla_persistence::node_info_store::NodeInfo {
             cluster_id,
             node_id,
             member_identity,

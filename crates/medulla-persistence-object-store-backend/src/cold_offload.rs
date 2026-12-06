@@ -737,17 +737,3 @@ pub async fn test_state_with_backend(
     }
     state
 }
-
-#[cfg(any(test, feature = "test-support"))]
-pub async fn test_redb_state(
-    secret: &str,
-    dir_s: &str,
-    isolation: medulla_isolation::isolation::IsolationLayer,
-    page_size: usize,
-) -> Arc<RwLock<ServerState>> {
-    use crate::redb_backend::RedbBackend;
-
-    let backend: Arc<dyn PersistenceBackend> =
-        Arc::new(RedbBackend::open(dir_s.to_string(), page_size).expect("open"));
-    test_state_with_backend(secret, dir_s, backend, isolation).await
-}
