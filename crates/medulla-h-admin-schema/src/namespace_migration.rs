@@ -8,11 +8,13 @@
 //! Stored node ids, edge endpoints and every MessagePack string inside node and
 //! edge properties are rewritten. The pass runs after the listeners bind, as
 //! part of post-bind maintenance, and writes through the ordinary mutation
-//! gateway as the fixed service principal [`MIGRATION_ACTOR`]: every rewrite is
-//! durable, ledgered and replicated like any caller's write, with no storage
-//! bypass. It is idempotent: a graph holding no retired IRI plans no writes, so
-//! after the first successful pass every later start is a read-only scan. The
-//! pass report names every retired namespace it found and rewrote.
+//! gateway as [`ENGINE_ROOT`], the one System identity the isolation layer
+//! bootstraps for the engine core (MEDULLA-PLACEMENT-R790.3, the
+//! Namespace-migration row): every rewrite is durable, ledgered and
+//! replicated like any caller's write, with no storage bypass. It is
+//! idempotent: a graph holding no retired IRI plans no writes, so after the
+//! first successful pass every later start is a read-only scan. The pass
+//! report names every retired namespace it found and rewrote.
 //!
 //! medulla-rename-codemod: keep-old-names (this module must name the retired
 //! namespaces; the rename codemod skips files carrying this marker).
@@ -26,10 +28,20 @@ use medulla_protocol_types::protocol::Method;
 use medulla_server_api::authority_context::VerifiedRequestContext;
 use medulla_server_api::state::ServerState;
 
-/// The fixed service principal the migration writes as.
+/// The fixed service principal the migration's standing graph grant names
+/// (the grant mechanism survives the migration until the R762 sweep).
 #[cfg(feature = "security")]
 pub const MIGRATION_ACTOR: &str = "service:namespace-migration";
 const MIGRATION_SERVICE: &str = "namespace-migration";
+
+/// The one System identity the isolation layer bootstraps for the engine
+/// core (MEDULLA-IDENTITY-R760.1): the migration acts as the engine itself,
+/// never as a service adapter (MEDULLA-PLACEMENT-R790.3).
+const ENGINE_ROOT: &str = "engine-root";
+
+/// The scope set the migration's row needs: read and write on the graph it
+/// rewrites, and nothing else.
+const MIGRATION_SCOPES: &[&str] = &["kg:read", "kg:write"];
 
 /// Every retired namespace and the IRI that replaces its prefix, most specific
 /// first; the first matching entry wins. An old IRI ending in `#` or `/` is a
@@ -879,16 +891,7 @@ async fn submit(
     let context = if anonymous {
         VerifiedRequestContext::anonymous_local(Some(format!("{MIGRATION_SERVICE}:{graph}")))
     } else {
-        let service = VerifiedRequestContext::authenticated_fixed_service_actor(
-            &server,
-            MIGRATION_SERVICE,
-            &["kg:read", "kg:write"],
-        )?;
-        VerifiedRequestContext::from_verified_claims_with_nonce(
-            service.claims().clone(),
-            format!("{MIGRATION_SERVICE}:{graph}"),
-            Some(medulla_types::contract::Nonce::minted()),
-        )
+        engine_root_context(&server, graph)?
     };
     let request = medulla_protocol_types::protocol::Request {
         id: 0,
@@ -904,6 +907,45 @@ async fn submit(
         None => Ok(()),
         Some(refusal) => Err(refusal.to_string()),
     }
+}
+
+/// The context one migration graph's rewrites commit under
+/// (MEDULLA-PLACEMENT-R790.3, the Namespace-migration row): the migration acts
+/// as [`ENGINE_ROOT`], the one System identity the isolation layer bootstraps
+/// for the engine core, holding exactly [`MIGRATION_SCOPES`]. The claims are
+/// hand-minted from the deployment's own policy — the shape
+/// [`VerifiedRequestContext::anonymous_local`] uses for the engine's own work —
+/// never a fixed service actor: the migration is the engine rewriting its own
+/// stored namespaces, and engine-root is its one identity. Each dispatch gets
+/// a fresh nonce and an operation key naming the graph; every rewrite is an
+/// idempotent IRI substitution, so a re-delivered pass converges on the same
+/// graph instead of writing twice.
+fn engine_root_context(
+    server: &medulla_server_api::server_context::ServerContext,
+    graph: &str,
+) -> Result<VerifiedRequestContext, String> {
+    let policy = server.request_policy()?;
+    let principal = ENGINE_ROOT.to_string();
+    Ok(VerifiedRequestContext::from_verified_claims_with_nonce(
+        medulla_identity_core_types::acl::RequestContextClaims {
+            principal: principal.clone(),
+            tenant: policy.expected_tenant.clone(),
+            audience: policy.expected_audience.clone(),
+            agent_id: principal,
+            roles: vec!["system".to_string()],
+            scopes: MIGRATION_SCOPES
+                .iter()
+                .map(|scope| (*scope).to_string())
+                .collect(),
+            policy_version: policy.expected_policy_version.clone(),
+            delegation: Vec::new(),
+            node: None,
+            priority: None,
+            delegation_id: None,
+        },
+        format!("{MIGRATION_SERVICE}:{graph}"),
+        Some(medulla_types::contract::Nonce::minted()),
+    ))
 }
 
 #[cfg(feature = "security")]
@@ -1185,6 +1227,34 @@ mod tests {
         assert_eq!(
             seen.into_iter().collect::<Vec<_>>(),
             ["http://knuckles.team/kg#", "http://medulla/owl#"]
+        );
+    }
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[cfg(feature = "test-support")]
+    #[test]
+    fn the_migration_runs_as_engine_root_with_its_rows_scope_set() {
+        // The registry is the classification table's Namespace-migration row.
+        assert_eq!(super::ENGINE_ROOT, "engine-root");
+        assert_eq!(super::MIGRATION_SCOPES, &["kg:read", "kg:write"]);
+
+        // The mint gives the engine its one System identity: principal and
+        // agent id both engine-root, the deployment's own tenant, the row's
+        // scope set, no delegation, no acting host, and an operation key
+        // naming the graph it rewrites.
+        let server = medulla_server_api::server_context::ServerContext::fixture();
+        let policy = server.request_policy().expect("the fixture policy");
+        let context = super::engine_root_context(&server, "tenant-graph").expect("the mint");
+        assert!(context.is_authenticated());
+        assert_eq!(context.principal(), "engine-root");
+        assert_eq!(context.agent_id(), "engine-root");
+        assert_eq!(context.tenant(), policy.expected_tenant);
+        assert_eq!(context.claims().scopes, vec!["kg:read", "kg:write"]);
+        assert_eq!(context.claims().delegation, Vec::new());
+        assert!(context.acting_host().is_none());
+        assert_eq!(
+            context.idempotency_key(),
+            "namespace-migration:tenant-graph"
         );
     }
 }
