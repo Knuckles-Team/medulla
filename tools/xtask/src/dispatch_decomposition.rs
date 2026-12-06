@@ -247,8 +247,12 @@ const DISPATCH_ROOTS: [&str; 6] = [
 const GRAPH_PIPELINE: &str = "crates/medulla-server-graph/src/dispatch/graph_pipeline/pipeline.rs";
 const NATIVE_ROUTES: &str =
     "crates/medulla-server-graph/src/dispatch/graph_pipeline/native_routes.rs";
+// The legacy-coalescer proof reads the pinned gateway file's text directly, so
+// the pin names the partition the router arms live in: the split kept the route
+// table in the upper crate (where the compiler declares it from graph_ops)
+// while the apply-helpers moved down to the graph-ops crate.
 const GATEWAY_GRAPH: &str =
-    "crates/medulla-h-graph-gateway-graph-ops/src/graph_ops/gateway_graph.rs";
+    "crates/medulla-h-graph-gateway/src/graph_ops/gateway_graph_routes.rs";
 const MUTATION: &str = "crates/medulla-server-mutation/src/mutation.rs";
 const CONSENSUS_ROUTING: &str = "crates/medulla-server-consensus/src/dispatch/consensus/routing.rs";
 
