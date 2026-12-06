@@ -270,8 +270,13 @@ def main() -> None:
     policies = capability_inventory()
     methods, reads = require_protocol_inventory(protocol, policies)
 
+    # carrier.rs and authority_context.rs moved to medulla-server-api-knob-config
+    # in the crate split; the carrier family is read from where the compiler
+    # declares it.
     access = read_module_tree(
-        "crates/medulla-server-api/src/carrier.rs", root_dir=ROOT, include_tests=True
+        "crates/medulla-server-api-knob-config/src/carrier.rs",
+        root_dir=ROOT,
+        include_tests=True,
     )
     isolation, can_see_row = isolation_source()
     dispatch = served_dispatch_source()
@@ -302,7 +307,7 @@ def main() -> None:
     auth = "\n".join(
         (
             read("crates/medulla-server-auth/src/auth.rs"),
-            read("crates/medulla-server-api/src/authority_context.rs"),
+            read("crates/medulla-server-api-knob-config/src/authority_context.rs"),
         )
     )
     jobs = read_module_tree("crates/medulla-h-jobs/src/jobs.rs", root_dir=ROOT)
@@ -322,7 +327,7 @@ def main() -> None:
     plan_exec = read("crates/medulla-exec/src/exec.rs")
     plan_tsdb_dispatch = read("crates/medulla-exec/src/exec/dispatch.rs")
     plan_tsdb_scan = read("crates/medulla-exec/src/exec/tsscan.rs")
-    plan_tsdb_tests = read("crates/medulla-plan/src/tsdb_scan_tests.rs")
+    plan_tsdb_tests = read("crates/medulla-plan-uql/src/tsdb_scan_tests.rs")
     streaming = read("crates/medulla-h-query/src/streaming.rs")
     cep = read("crates/medulla-server-cdc/src/cep.rs")
     txn = read_module_tree("crates/medulla-h-txn/src/txn.rs", root_dir=ROOT)
