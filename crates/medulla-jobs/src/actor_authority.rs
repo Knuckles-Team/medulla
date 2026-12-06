@@ -41,6 +41,28 @@ pub const PLANNER_PROMOTION_SCOPES: &[&str] = &[
 /// dispatches; the actor's own rights stop at the import's graphs.
 pub const BUNDLE_IMPORT_RECOVERY_SCOPES: &[&str] = &["kg:write", "graph:admin"];
 
+/// The scopes the impact watch's writeback needs (the Impact-watch row): the
+/// watch writes the recomputed impact region as the writer of the `ImpactWatch`
+/// node, its `_owner_id`, and nothing else.
+pub const IMPACT_WATCH_SCOPES: &[&str] = &["mining:write"];
+
+/// The scopes the attached poll's commit needs (the Attached-poll row): ingest
+/// write and read on the capture graph, and nothing else.
+pub const ATTACHED_POLL_SCOPES: &[&str] = &["ingest:write", "ingest:read"];
+
+/// The scopes the connector-pack projection needs (the Connector-pack row):
+/// read and write on the `pack__<connector>` graph the pack projects to.
+pub const CONNECTOR_PACK_PROJECTION_SCOPES: &[&str] = &["kg:read", "kg:write"];
+
+/// The scopes the Agent Library projection needs (the Agent Library row):
+/// ingest write and read, and nothing else.
+pub const AGENT_LIBRARY_PROJECTION_SCOPES: &[&str] = &["ingest:write", "ingest:read"];
+
+/// The scopes the retention cleanup step needs (the Retention-cleanup row):
+/// the served `RetentionCleanupRun` method's own scope, and nothing else. The
+/// originator is the operator who installed the policy, recorded on the policy.
+pub const RETENTION_CLEANUP_SCOPES: &[&str] = &["retention:run"];
+
 /// Capture the authority record of one actor for `originator` in `tenant`, with
 /// exactly the row's scope set. The stored set is the sorted, de-duplicated row
 /// set; a record the originator cannot hold is refused ([`crate::JobAuthority::capture`]).
@@ -67,6 +89,14 @@ mod tests {
         assert_eq!(PAPER_INTAKE_SCOPES, &["node:read", "node:write"]);
         assert_eq!(PLANNER_PROMOTION_SCOPES.len(), 6);
         assert_eq!(BUNDLE_IMPORT_RECOVERY_SCOPES, &["kg:write", "graph:admin"]);
+        assert_eq!(IMPACT_WATCH_SCOPES, &["mining:write"]);
+        assert_eq!(ATTACHED_POLL_SCOPES, &["ingest:write", "ingest:read"]);
+        assert_eq!(CONNECTOR_PACK_PROJECTION_SCOPES, &["kg:read", "kg:write"]);
+        assert_eq!(
+            AGENT_LIBRARY_PROJECTION_SCOPES,
+            &["ingest:write", "ingest:read"]
+        );
+        assert_eq!(RETENTION_CLEANUP_SCOPES, &["retention:run"]);
         // Every set names domains, and the captured record stores the sorted,
         // de-duplicated set with the originator and tenant the actor names.
         let record = actor_authority("principal:sha256:test", "tenant-a", SCHEDULE_TICK_SCOPES)
