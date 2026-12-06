@@ -442,7 +442,7 @@ Hot-path proof for `MEDULLA-FEDERATED-QUERY-R091`: `tests/federation/test_plan_e
 | `MEDULLA-FEDERATED-QUERY-R706` | See each child. |
 | `MEDULLA-FEDERATED-QUERY-R706.1` | `crates/medulla-plan/tests/policy_mask.rs::policies_round_trip` |
 | `MEDULLA-FEDERATED-QUERY-R706.2` | `crates/medulla-plan/tests/policy_mask.rs::one_rewrite_serves_every_language` |
-| `MEDULLA-FEDERATED-QUERY-R706.3` | `tests/test_policy_mask_served.py::test_masked_column_over_sql_and_uql` |
+| `MEDULLA-FEDERATED-QUERY-R706.3` | `tests/federated/test_policy_mask_served.py::test_masked_column_over_sql_and_uql` |
 | `MEDULLA-FEDERATED-QUERY-R706.4` | `crates/medulla-exec/src/policy_mask.rs::tests::loader_refuses_a_policy_naming_an_unregistered_tag`, `tests/federated/test_policy_mask_served.py::test_mask_refusals` |
 | `MEDULLA-FEDERATED-QUERY-R706.5` | `tests/federated/test_policy_mask_served.py::test_explain_lists_policies` |
 | `MEDULLA-FEDERATED-QUERY-R706.6` | `cargo bench -p medulla-plan --bench policy_mask` |
