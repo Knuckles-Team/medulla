@@ -57,6 +57,7 @@
 //! application coordinator or pod-number dependency: the current Raft leader orders
 //! transitions and any caught-up replica can take over after leader failure.
 
+pub mod actor_authority;
 pub mod claim;
 pub mod downtime;
 pub mod intent;

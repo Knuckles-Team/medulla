@@ -24,7 +24,7 @@ fn build_submit_policy(
     policy_fingerprint: &str,
 ) -> JobPolicy {
     let (tenant, actor) = job_owner(authority, spec);
-    let job_authority = captured_authority(authority, &tenant);
+    let job_authority = captured_authority(authority, &tenant, spec);
     let purpose = medulla_server_api::batch_compile::opaque_coordinator_key(
         "job-purpose",
         "native",
@@ -66,19 +66,36 @@ fn build_submit_policy(
 /// The authority record of a submitted job (MEDULLA-PLACEMENT-R790.1): the verified submitter,
 /// its tenant, the scopes its verified context holds and the delegation digest chain.
 ///
-/// STAGING (until MEDULLA-PLACEMENT-R790.3): the record captures the submitter's FULL held
-/// scope set, not the per-actor subset each job kind needs. R790.3 narrows every actor's
-/// capture to the scopes its row of `specs/engine-identity-and-scope/research.md` names.
+/// The scheduler substitution ([`job_owner`]) records the SCHEDULE OWNER: the fired window's
+/// job belongs to the owner the spec names, so the record captures the owner — the originator
+/// the Schedule-tick row of `specs/engine-identity-and-scope/research.md` names — with exactly
+/// the scopes that row gives the tick (MEDULLA-PLACEMENT-R790.3). The owner is not present at
+/// submit: the runner re-checks the record against the owner's current grants at claim
+/// (MEDULLA-IDENTITY-R761.1), so a scope the owner does not hold ends the job failed rather
+/// than running, and a revoked owner ends it `JOB_AUTHORITY_REVOKED`.
+///
+/// Every other submitter's record still captures the submitter's FULL held scope set: the
+/// per-actor narrowing lands as each actor of the classification table migrates
+/// (MEDULLA-PLACEMENT-R790.3), one actor at a time.
 ///
 /// A submitter that holds no identity leaves the record absent: `.ok()` swallows the one
-/// refusal `capture` can return here (`NoOriginator`; `needed == held` makes `ScopeNotHeld`
-/// unreachable). The absent record is inert until MEDULLA-IDENTITY-R761.1 lands and the
-/// runner re-checks it at execution: once it does, a job without an originator record (and
-/// without the housekeeping marker) ends `failed` and runs under no principal.
+/// refusal `capture` can return here (`NoOriginator`). The absent record is inert until
+/// MEDULLA-IDENTITY-R761.1 lands and the runner re-checks it at execution: once it does, a
+/// job without an originator record (and without the housekeeping marker) ends `failed` and
+/// runs under no principal.
 fn captured_authority(
     authority: &CarrierAuthority,
     tenant: &str,
+    spec: &SubmitJobSpec,
 ) -> Option<medulla_jobs::JobAuthority> {
+    if authority.agent_id() == SCHEDULER_SERVICE_ACTOR && !spec.actor.is_empty() {
+        return medulla_jobs::actor_authority::actor_authority(
+            &spec.actor,
+            tenant,
+            medulla_jobs::actor_authority::SCHEDULE_TICK_SCOPES,
+        )
+        .ok();
+    }
     let held = authority.scopes();
     let delegation = authority
         .acting_host_scope()

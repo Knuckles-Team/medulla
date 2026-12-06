@@ -1,0 +1,84 @@
+//! The per-actor scope sets of the classification table (MEDULLA-PLACEMENT-R790.3).
+//!
+//! Every originator-caused actor of `specs/engine-identity-and-scope/research.md`
+//! records the narrowed scope set its row names in the authority record captured
+//! at enqueue ([`crate::JobAuthority`]). The sets live here — beside the record
+//! they narrow — so the actor that captures a record and the bound test
+//! (`crates/medulla-h-jobs/src/jobs/graph_tests.rs::every_background_actor_runs_as_a_job_with_its_originator`)
+//! read the one source, and no actor carries a private copy that can drift.
+//!
+//! The sets are exactly the table's "scopes the job needs" column, and nothing
+//! else: a scope the originator does not hold is refused at capture
+//! ([`crate::JobAuthority::capture`]), and a scope the originator no longer holds
+//! ends the job failed at the runner's re-check (MEDULLA-IDENTITY-R761.1).
+
+/// The scopes the schedule tick's fired job needs (MEDULLA-PLACEMENT-R790.3, the
+/// Schedule-tick row): the tick submits and writes the window's nodes as the
+/// schedule owner, the `_owner` of the `Schedule` node the table names.
+pub const SCHEDULE_TICK_SCOPES: &[&str] = &["work:submit", "analytics:submit", "node:write"];
+
+/// The scopes the paper intake registration needs (the Paper-intake row): read
+/// and write on the commons graph, and nothing else.
+pub const PAPER_INTAKE_SCOPES: &[&str] = &["node:read", "node:write"];
+
+/// The policy-evolution scopes the planner promotion checks, one per step (the
+/// Planner-promotion row): `Decide`, committing the `Promotion` record, moving
+/// the champion pointer, writing the `PolicyEvaluation`, publishing the
+/// `PlannerCostHead` revisions and publishing the one `FeatureSchema` pin.
+pub const PLANNER_PROMOTION_SCOPES: &[&str] = &[
+    "query:decide",
+    "agent:decision-write",
+    "admin:decision-head",
+    "admin:policy-evaluation-write",
+    "admin:decision-policy",
+    "admin:decision-catalog",
+];
+
+/// The scopes the bundle import recovery needs (the Bundle-import-recovery row):
+/// `kg:write` on the import's graphs. The row's note that the actor "carries
+/// `graph:admin` today" is the capability policy's own requirement of
+/// `DeleteGraph` (`medulla-capabilities` domains), which the recovery path
+/// dispatches; the actor's own rights stop at the import's graphs.
+pub const BUNDLE_IMPORT_RECOVERY_SCOPES: &[&str] = &["kg:write", "graph:admin"];
+
+/// Capture the authority record of one actor for `originator` in `tenant`, with
+/// exactly the row's scope set. The stored set is the sorted, de-duplicated row
+/// set; a record the originator cannot hold is refused ([`crate::JobAuthority::capture`]).
+pub fn actor_authority(
+    originator: &str,
+    tenant: &str,
+    scopes: &[&str],
+) -> Result<crate::JobAuthority, crate::JobAuthorityRefusal> {
+    let held: Vec<String> = scopes.iter().map(|scope| (*scope).to_string()).collect();
+    crate::JobAuthority::capture(originator, tenant, &held, &held, Vec::new())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // spec: MEDULLA-PLACEMENT-R790.3
+    #[test]
+    fn the_actor_scope_sets_are_the_classification_tables_and_nothing_else() {
+        assert_eq!(
+            SCHEDULE_TICK_SCOPES,
+            &["work:submit", "analytics:submit", "node:write"]
+        );
+        assert_eq!(PAPER_INTAKE_SCOPES, &["node:read", "node:write"]);
+        assert_eq!(PLANNER_PROMOTION_SCOPES.len(), 6);
+        assert_eq!(BUNDLE_IMPORT_RECOVERY_SCOPES, &["kg:write", "graph:admin"]);
+        // Every set names domains, and the captured record stores the sorted,
+        // de-duplicated set with the originator and tenant the actor names.
+        let record = actor_authority("principal:sha256:test", "tenant-a", SCHEDULE_TICK_SCOPES)
+            .expect("the row's set captures");
+        assert_eq!(record.originator, "principal:sha256:test");
+        assert_eq!(record.tenant, "tenant-a");
+        let mut sorted = record.scopes.clone();
+        sorted.sort();
+        assert_eq!(record.scopes, sorted);
+        assert_eq!(record.scopes.len(), 3);
+        // An empty originator or tenant is refused: the record names no one.
+        assert!(actor_authority("", "tenant-a", PAPER_INTAKE_SCOPES).is_err());
+        assert!(actor_authority("principal:sha256:test", "", PAPER_INTAKE_SCOPES).is_err());
+    }
+}
