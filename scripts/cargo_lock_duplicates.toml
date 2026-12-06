@@ -139,11 +139,6 @@ versions = ["0.4.1", "0.5.0"]
 pinned_by = ["clap_derive", "cranelift-codegen-meta", "ouroboros_macro", "pyo3-macros-backend", "snafu-derive"]
 reason = "Older release is requested only by third-party releases (ouroboros_macro) that this repository cannot change; the entry leaves the list when they release against the newer version."
 
-[hkdf]
-versions = ["0.12.4", "0.13.0"]
-pinned_by = ["elliptic-curve", "sqlx-postgres"]
-reason = "Older release is requested only by third-party releases (elliptic-curve) that this repository cannot change; the entry leaves the list when they release against the newer version."
-
 [hmac]
 versions = ["0.12.1", "0.13.0"]
 pinned_by = ["aws-sigv4", "hkdf", "jsonwebtoken", "medulla-core", "medulla-engine", "postgres-protocol", "reqsign-core"]
@@ -218,11 +213,6 @@ reason = "Older release is requested only by third-party releases (datafusion, d
 versions = ["3.9.2", "4.6.0", "5.5.0"]
 pinned_by = ["iceberg", "tantivy-query-grammar", "thrift"]
 reason = "Older release is requested only by third-party releases (iceberg, thrift) that this repository cannot change; the entry leaves the list when they release against the newer version."
-
-[pem-rfc7468]
-versions = ["0.7.0", "1.0.0"]
-pinned_by = ["der", "elliptic-curve"]
-reason = "Older release is requested only by third-party releases (der, elliptic-curve) that this repository cannot change; the entry leaves the list when they release against the newer version."
 
 [phf]
 versions = ["0.11.3", "0.12.1", "0.13.1"]
@@ -314,11 +304,6 @@ versions = ["0.5.10", "0.6.5"]
 pinned_by = ["dust_dds", "hyper-util", "tokio", "tokio-postgres"]
 reason = "Older release is requested only by third-party releases (dust_dds) that this repository cannot change; the entry leaves the list when they release against the newer version."
 
-[spin]
-versions = ["0.9.9", "0.10.1"]
-pinned_by = ["crc-fast", "lazy_static"]
-reason = "Older release is requested only by third-party releases (lazy_static) that this repository cannot change; the entry leaves the list when they release against the newer version."
-
 [strum]
 versions = ["0.27.2", "0.28.0"]
 pinned_by = ["apache-avro", "duckdb", "iceberg", "medulla-protocol-types", "medulla-result-types", "medulla-types"]
@@ -350,12 +335,12 @@ pinned_by = ["getrandom", "mio", "wasite"]
 reason = "Older release is requested only by third-party releases (getrandom, mio) that this repository cannot change; the entry leaves the list when they release against the newer version."
 
 [wasm-encoder]
-versions = ["0.258.3", "0.262.0"]
+versions = ["0.254.2", "0.262.0"]
 pinned_by = ["wasmtime-environ", "wast"]
 reason = "Older release is requested only by third-party releases (wasmtime-environ) that this repository cannot change; the entry leaves the list when they release against the newer version."
 
 [wasmparser]
-versions = ["0.258.3", "0.262.0"]
+versions = ["0.254.2", "0.262.0"]
 pinned_by = ["wasm-encoder", "wasmprinter", "wasmtime", "wasmtime-environ"]
 reason = "Older release is requested only by third-party releases (wasm-encoder, wasmprinter, wasmtime, wasmtime-environ, ...) that this repository cannot change; the entry leaves the list when they release against the newer version."
 
