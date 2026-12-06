@@ -79,35 +79,17 @@ jobs:
     with:
       runner: ${{ vars.ARBORA_TRUSTED_CI_RUNNER == 'true' && '"arbora-ci-trusted"' || '"ubuntu-latest"' }}
 
-  # The required runtime manifest (MEDULLA-DURABLE-KERNEL-R011.3): a pull request runs the raft,
-  # backup and persistence test modules of `required_test_modules` through the shared gate, which
-  # fails on a failed test or on `ZERO_SELECTED_TESTS`. The repository ruleset requires the
-  # `required-runtime` check. The manifest job prints the manifest; the gate job adds no logic.
-  required-runtime-manifest:
-    # The cold-runner build (rustup toolchain auto-install + `cargo run --locked`, no cache
-    # steps) was cancelled mid-build at the former 15-minute budget on observed pull-request
-    # runs. 45 minutes lets the build finish; the checks, the manifest source and the shared
-    # gate's semantics are unchanged.
-    timeout-minutes: 45
-    name: Required runtime manifest
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    outputs:
-      manifest: ${{ steps.manifest.outputs.json }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: manifest
-        run: echo "json=$(cargo run --locked --quiet -p medulla-source-types --example print_required_manifest)" >> "$GITHUB_OUTPUT"
-
+  # The required runtime gate (MEDULLA-DURABLE-KERNEL-R011.3): a pull request runs the raft,
+  # backup and persistence test modules through the shared gate, which fails on a failed test
+  # or on `ZERO_SELECTED_TESTS`. The gate reads the committed `.config/required-runtime.toml`
+  # rendering of `required_test_modules` (R011.2) from this repository's checkout; the job adds
+  # no logic of its own. A failed entry fails the run.
   required-runtime:
     name: Required runtime
     if: github.event_name == 'pull_request'
-    needs: required-runtime-manifest
     uses: Knuckles-Team/pipelines/.github/workflows/required-runtime.yml@main
     with:
-      manifest: ${{ needs.required-runtime-manifest.outputs.manifest }}
+      manifest: .config/required-runtime.toml
 
   # Change scope plus the pull-request path gates. Every native job keeps its
   # needs.changes.outputs.code edge; path-gated jobs also read their gate.
@@ -2348,6 +2330,11 @@ jobs:
         with:
           pattern: stage-times-*
           path: stage-times
+      - name: Install uv (the stage-budget gate is a pipelines-hook mode)
+        if: steps.budget-checkout.outcome == 'success'
+        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: '0.11.7'
       - name: Enforce the stage budgets
         if: steps.budget-checkout.outcome == 'success'
         env:
