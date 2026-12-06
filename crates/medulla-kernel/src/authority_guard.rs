@@ -181,6 +181,19 @@ mod tests {
         assert!(refuse_authority_forgery(&remove, &rows(), caller("mallory", false)).is_err());
         refuse_authority_forgery(&forged, &rows(), caller("owner", false)).unwrap();
         refuse_authority_forgery(&forged, &rows(), caller("root", true)).unwrap();
+        // The owner ruling (2026-12-06) keeps the guard over Owner-role assignments too: an
+        // assignment that confers asset ownership (and stamps the asset's `_owner_id`) is
+        // written by no one but the named asset's owner or a governance admin.
+        let confer = Method::AddNode {
+            node_id: "confer".into(),
+            properties_msgpack: blob(serde_json::json!({
+                "type": ASSIGNMENT_LABEL, "scope_kind": "asset", "scope_id": "ds",
+                "role": "owner", "principal": "sam"
+            })),
+        };
+        assert!(refuse_authority_forgery(&confer, &rows(), caller("mallory", false)).is_err());
+        refuse_authority_forgery(&confer, &rows(), caller("owner", false)).unwrap();
+        refuse_authority_forgery(&confer, &rows(), caller("root", true)).unwrap();
     }
 
     // spec: MEDULLA-IDENTITY-R760.4

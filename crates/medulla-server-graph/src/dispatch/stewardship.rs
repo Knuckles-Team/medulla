@@ -278,6 +278,16 @@ async fn assign(
         },
     )
     .await?;
+    // An Owner-role assignment confers asset-owner rights (MEDULLA-IDENTITY-R760.4 owner
+    // ruling): the assignment stamps the named asset's stored `_owner_id` with the assignee.
+    // The assignment write above is already guarded to the asset's owner or a `kg:admin`
+    // principal at the write chokepoint, and the stamp changes `_owner_id` alone under that
+    // same guard.
+    if assignment.role == StewardRole::Owner {
+        if let StewardshipScope::Asset(asset) = &assignment.scope {
+            stamp_asset_owner(state, target, asset, &assignment.principal).await?;
+        }
+    }
     receipt(
         state,
         target,
@@ -287,6 +297,45 @@ async fn assign(
         None,
     )
     .await
+}
+
+/// Stamp the stored `_owner_id` of the asset an Owner-role assignment names with the
+/// assignee (MEDULLA-IDENTITY-R760.4 owner ruling: an Owner assignment confers
+/// asset-owner rights). The stamp is a merge-only CAS that changes `_owner_id` alone, so
+/// the write chokepoint's authority guard judges it as a change of an access key by the
+/// asset's owner. An asset loaded from RDF may be keyed by its bracketed IRI; the stamp
+/// lands on the node that exists, and an asset with no node of its own is left alone —
+/// there is no stored row to update, as the trust-flag plan leaves an asset-less flag.
+async fn stamp_asset_owner(
+    state: &Arc<RwLock<ServerState>>,
+    target: &GraphTarget<'_>,
+    asset: &str,
+    principal: &str,
+) -> Result<(), String> {
+    for key in [asset.to_string(), format!("<{asset}>")] {
+        if read_node(state, target, &key).await?.is_none() {
+            continue;
+        }
+        let mut updates = Properties::new();
+        updates.insert("_owner_id".into(), principal.into());
+        let committed = write(
+            state,
+            target,
+            Method::CompareAndSetNodeFields {
+                node_id: key,
+                conditions_msgpack: encode(&Properties::new())?,
+                updates_msgpack: encode(&updates)?,
+            },
+        )
+        .await?;
+        if !took_effect(&committed) {
+            return Err(invalid(format!(
+                "asset '{asset}' changed since it was read"
+            )));
+        }
+        return Ok(());
+    }
+    Ok(())
 }
 
 async fn revoke(
