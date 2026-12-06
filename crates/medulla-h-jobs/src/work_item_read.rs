@@ -17,7 +17,7 @@
 //!   never advertises them.)
 
 #[cfg(feature = "redb")]
-use medulla_persistence_object_store_backend::AsRedb;
+use medulla_persistence::AsRedb;
 use std::sync::Arc;
 
 use medulla_work_types_orchestration::work_item_read::WorkItemListRequest;

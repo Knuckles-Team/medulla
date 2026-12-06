@@ -12,7 +12,7 @@
 //!    split-brain — the survivors form a quorum of 2/3).
 
 #[cfg(feature = "redb")]
-use medulla_persistence_object_store_backend::AsRedb;
+use medulla_persistence::AsRedb;
 #[cfg(feature = "raft")]
 use medulla_raft::raft::RaftStateExt;
 use std::collections::{BTreeMap, BTreeSet};

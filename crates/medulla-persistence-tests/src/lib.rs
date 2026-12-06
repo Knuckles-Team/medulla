@@ -19,6 +19,9 @@ mod cold_offload_tests;
 mod cost_tests;
 #[cfg(feature = "redb")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
+mod read_through_wiring_tests;
+#[cfg(feature = "redb")]
+#[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)
 mod redb_backend_tests;
 #[cfg(feature = "redb")]
 #[allow(missing_docs)] // docs pending: moved facade module (doc-fill lane removes this)

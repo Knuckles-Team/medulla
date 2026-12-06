@@ -8,7 +8,7 @@ use medulla_protocol_types::protocol::{Method};
 use medulla_protocol_types_result_contract::support_04::ResultPayload;
 use medulla_work_types_orchestration::work_item_read::EffectWriteResult;
 
-use medulla_persistence_object_store_backend::AsRedb;
+use medulla_persistence::AsRedb;
 
 use super::HandleContext;
 

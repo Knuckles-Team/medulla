@@ -6,7 +6,7 @@ use crate::dispatch::shared::MAX_NESTED_MSGPACK_BYTES;
 #[cfg(any(feature = "redb", test))]
 use crate::dispatch::shared::MAX_NESTED_MSGPACK_ITEMS;
 #[cfg(feature = "redb")]
-use medulla_persistence_object_store_backend::AsRedb;
+use medulla_persistence::AsRedb;
 #[cfg(feature = "redb")]
 use medulla_protocol_types_result_contract::fanout::{ShardFanoutOutcome, ShardFanoutReport};
 #[cfg(feature = "redb")]

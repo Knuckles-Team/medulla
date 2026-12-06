@@ -2,7 +2,7 @@
 
 use super::*;
 #[cfg(feature = "redb")]
-use medulla_persistence_object_store_backend::AsRedb;
+use medulla_persistence::AsRedb;
 
 #[path = "receipts/lifecycle.rs"]
 mod lifecycle;

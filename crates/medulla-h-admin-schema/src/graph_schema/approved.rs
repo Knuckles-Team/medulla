@@ -15,7 +15,7 @@
 //! that records the lease id as provenance.
 
 #[cfg(feature = "redb")]
-use medulla_persistence_object_store_backend::AsRedb;
+use medulla_persistence::AsRedb;
 use std::sync::Arc;
 
 use medulla_catalog_types::graph_schema::shadow_branch::ShadowCheckSummary;

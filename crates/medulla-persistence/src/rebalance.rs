@@ -29,7 +29,7 @@
 
 use std::collections::HashMap;
 
-use medulla_persistence_object_store_backend::tenant_catalog::TenantCatalog;
+use crate::tenant_catalog::TenantCatalog;
 
 /// One graph's observed load on its current shard. `load` is an opaque positive
 /// weight — byte size, resident-node count, or an op-rate — whatever metric the

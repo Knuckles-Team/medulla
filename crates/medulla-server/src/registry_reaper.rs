@@ -176,7 +176,7 @@ mod tests {
     const TEST_AGENT: &str = "unit-test-agent";
 
     async fn redb_state(dir_s: &str) -> Arc<RwLock<ServerState>> {
-        let state = medulla_persistence_object_store_backend::cold_offload::test_redb_state(
+        let state = medulla_persistence::test_redb_state(
             SECRET,
             dir_s,
             ServerState::test_isolation(TEST_AGENT),

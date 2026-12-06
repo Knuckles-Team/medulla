@@ -136,7 +136,7 @@ async fn ontology_retraction_updates_closure_incrementally() {
 #[cfg(all(feature = "matview", feature = "redb"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn restart_reloads_plan_view_in_incremental_mode() {
-    use medulla_persistence_object_store_backend::AsRedb;
+    use medulla_persistence::AsRedb;
     use medulla_protocol_types_result_contract::support_04::GraphType;
     use medulla_query_types::wire::{Op, Plan};
     use medulla_server_cdc::matview::{encode_def, manager, Mode, PlanMatView};
