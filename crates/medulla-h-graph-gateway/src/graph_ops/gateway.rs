@@ -249,7 +249,7 @@ pub async fn try_handle_gateway(
             Err(error) => return Ok(Response::err(req_id, error)),
         };
     if let Some(resp) =
-        medulla_h_graph_gateway_graph_ops::graph_ops::gateway_graph::try_handle(state, tenant_id, &ctx, &plan, &method, &known_digests)
+        crate::graph_ops::gateway_graph_routes::try_handle(state, tenant_id, &ctx, &plan, &method, &known_digests)
             .await
     {
         return Ok(if folded {
