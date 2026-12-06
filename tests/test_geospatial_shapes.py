@@ -9,6 +9,7 @@ Companion to tests/test_geospatial_ontology.py (the vocabulary, R001).
 from __future__ import annotations
 
 from collections import defaultdict
+from functools import cache
 
 import pyoxigraph
 import pytest
@@ -29,10 +30,26 @@ RDF_FIRST = "http://www.w3.org/1999/02/22-rdf-syntax-ns#first"
 RDF_REST = "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest"
 
 CLASSES = (
-    "Aircraft", "Vessel", "SpaceObject", "GroundStation", "Camera",
-    "Datacenter", "Dam", "SubmarineCable", "Airport", "Corridor", "Airspace",
-    "Fix", "Track", "Prediction", "ForecastCone", "CoverageVolume",
-    "EarthquakeEvent", "WildfireEvent", "SpaceLaunchEvent", "CycloneAdvisoryEvent",
+    "Aircraft",
+    "Vessel",
+    "SpaceObject",
+    "GroundStation",
+    "Camera",
+    "Datacenter",
+    "Dam",
+    "SubmarineCable",
+    "Airport",
+    "Corridor",
+    "Airspace",
+    "Fix",
+    "Track",
+    "Prediction",
+    "ForecastCone",
+    "CoverageVolume",
+    "EarthquakeEvent",
+    "WildfireEvent",
+    "SpaceLaunchEvent",
+    "CycloneAdvisoryEvent",
 )
 
 
@@ -40,8 +57,17 @@ def _term_value(obj: object) -> str:
     return obj.value if hasattr(obj, "value") else str(obj)
 
 
-def _shape_triples() -> list[tuple[object, str, object]]:
-    return list(pyoxigraph.parse(ontology.read(SHAPES_FILE), format=pyoxigraph.RdfFormat.TURTLE))
+@cache
+def _shape_triples() -> tuple[pyoxigraph.Triple, ...]:
+    """The shapes file parsed ONCE.
+
+    pyoxigraph assigns fresh blank-node labels on every parse, so a
+    re-parse per call would break the cross-call blank-node matching the
+    sh:path / sh:in collection walkers below rely on.
+    """
+    return tuple(
+        pyoxigraph.parse(ontology.read(SHAPES_FILE), format=pyoxigraph.RdfFormat.TURTLE)
+    )
 
 
 def _shape_for_class(class_iri: str) -> object:
@@ -109,8 +135,17 @@ def test_shapes_target_the_geospatial_classes() -> None:
         if triple.predicate.value == TARGET_CLASS
     }
     assert targeted, "the shapes file must target geospatial classes"
-    assert targeted <= owned, f"shapes target non-geospatial classes: {targeted - owned}"
-    for name in ("Fix", "Track", "Prediction", "CoverageVolume", "EarthquakeEvent", "Aircraft"):
+    assert targeted <= owned, (
+        f"shapes target non-geospatial classes: {targeted - owned}"
+    )
+    for name in (
+        "Fix",
+        "Track",
+        "Prediction",
+        "CoverageVolume",
+        "EarthquakeEvent",
+        "Aircraft",
+    ):
         assert CORE + name in targeted, f"no shape targets :{name}"
 
 
@@ -131,7 +166,9 @@ def test_estimate_flag_is_shape_checked_with_three_kinds() -> None:
         for triple in _shape_triples()
         if triple.predicate.value == TARGET_SUBJECTS_OF
     }
-    assert CORE + "estimateKind" in subjects_of, "the estimate flag must be shape-checked"
+    assert CORE + "estimateKind" in subjects_of, (
+        "the estimate flag must be shape-checked"
+    )
     heads = [
         triple.object
         for triple in _shape_triples()

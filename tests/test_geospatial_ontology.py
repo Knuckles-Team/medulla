@@ -36,7 +36,7 @@ CLOSE_MATCH = "http://www.w3.org/2004/02/skos/core#closeMatch"
 DECIMAL = "http://www.w3.org/2001/XMLSchema#decimal"
 INTEGER = "http://www.w3.org/2001/XMLSchema#integer"
 STRING = "http://www.w3.org/2001/XMLSchema#string"
-BFO = "http://purl.obolibrary.org/obo/"
+BFO = "http://purl.obolibrary.org/obo/BFO_"
 
 CLASSES = (
     "Aircraft",
@@ -113,9 +113,13 @@ def _module_facts() -> dict[str, dict[str, set[str]]]:
     """subject -> predicate -> object values, for the module Turtle (named subjects)."""
 
     facts: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
-    for triple in pyoxigraph.parse(ontology.read(MODULE_FILE), format=pyoxigraph.RdfFormat.TURTLE):
+    for triple in pyoxigraph.parse(
+        ontology.read(MODULE_FILE), format=pyoxigraph.RdfFormat.TURTLE
+    ):
         if isinstance(triple.subject, pyoxigraph.NamedNode):
-            facts[triple.subject.value][triple.predicate.value].add(_term_value(triple.object))
+            facts[triple.subject.value][triple.predicate.value].add(
+                _term_value(triple.object)
+            )
     return facts
 
 
@@ -135,7 +139,10 @@ def test_every_class_exists_with_a_label_and_comment() -> None:
         subject
         for subject, predicates in facts.items()
         if predicates[RDF_TYPE]
-        & {"http://www.w3.org/2002/07/owl#Class", "http://www.w3.org/2000/01/rdf-schema#Class"}
+        & {
+            "http://www.w3.org/2002/07/owl#Class",
+            "http://www.w3.org/2000/01/rdf-schema#Class",
+        }
     }
     missing = [name for name in CLASSES if CORE + name not in declared]
     assert not missing, f"classes the module must declare: {missing}"
@@ -167,9 +174,9 @@ def test_coordinates_map_to_wgs84_and_observations_to_sosa() -> None:
         assert geo + match in facts[CORE + name][EXACT_MATCH], (
             f"{name} must exact-match wgs84:{match}"
         )
-    assert "http://www.w3.org/ns/sosa#Observation" in facts[CORE + "Fix"][CLOSE_MATCH], (
-        "Fix must close-match sosa:Observation"
-    )
+    assert (
+        "http://www.w3.org/ns/sosa/Observation" in facts[CORE + "Fix"][CLOSE_MATCH]
+    ), "Fix must close-match sosa:Observation"
 
 
 # spec: MEDULLA-GEOSPATIAL-R001
@@ -179,7 +186,9 @@ def test_property_domains_and_ranges_hold() -> None:
     for name, (domain, value_range) in PROPERTY_SHAPE.items():
         subject = CORE + name
         assert facts[subject][DOMAIN] == {domain}, f"{name} domain must be {domain}"
-        assert facts[subject][RANGE] == {value_range}, f"{name} range must be {value_range}"
+        assert facts[subject][RANGE] == {value_range}, (
+            f"{name} range must be {value_range}"
+        )
 
 
 # spec: MEDULLA-GEOSPATIAL-R001
@@ -188,8 +197,18 @@ def test_no_parallel_city_or_weather_model() -> None:
     """The city space (worldview) and weather (environment) stay single-authority."""
 
     facts = _module_facts()
-    for name in ("District", "Building", "Room", "Street", "CityPresence", "WeatherEvent", "WeatherSystem"):
-        assert CORE + name not in facts, f"the geospatial module must not re-declare :{name}"
+    for name in (
+        "District",
+        "Building",
+        "Room",
+        "Street",
+        "CityPresence",
+        "WeatherEvent",
+        "WeatherSystem",
+    ):
+        assert CORE + name not in facts, (
+            f"the geospatial module must not re-declare :{name}"
+        )
     for name in ("District", "WeatherEvent"):
         owners = [
             module
@@ -197,7 +216,9 @@ def test_no_parallel_city_or_weather_model() -> None:
             if not module.endswith(ontology.SHAPES_SUFFIX)
             and f":{name} a owl:Class" in body.decode()
         ]
-        assert len(owners) == 1, f":{name} must have exactly one declaring module, got {owners}"
+        assert len(owners) == 1, (
+            f":{name} must have exactly one declaring module, got {owners}"
+        )
 
 
 # spec: MEDULLA-GEOSPATIAL-R001
@@ -208,8 +229,10 @@ def test_the_module_never_tracks_a_person() -> None:
     facts = _module_facts()
     person = CORE + "Person"
     for subject, predicates in facts.items():
-        assert person not in predicates[SUBCLASS], f"{subject} must not subclass :Person"
-        assert person not in predicates[DOMAIN], f"{subject} must not have :Person domain"
+        assert person not in predicates[SUBCLASS], (
+            f"{subject} must not subclass :Person"
+        )
+        assert person not in predicates[DOMAIN], (
+            f"{subject} must not have :Person domain"
+        )
         assert person not in predicates[RANGE], f"{subject} must not have :Person range"
-
-
