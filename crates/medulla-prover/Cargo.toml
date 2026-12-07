@@ -1,0 +1,32 @@
+[package]
+name = "medulla-prover"
+version = "0.1.0"
+edition = "2021"
+authors = ["Repository Maintainers <maintainers@example.invalid>"]
+description = "medulla-engine: the prover-backend port, its one Lean adapter, and the decidability dispatch for machine-checked claim justification"
+license = "MIT"
+publish = false
+
+[lib]
+name = "medulla_prover"
+path = "src/lib.rs"
+
+# MEDULLA-LEAN-JUSTIFICATION-R001: layer 5 (query/reasoning), beside
+# `medulla-reasoner`. It may depend only on lower layers. The budget family
+# (`StepMeter`/`DerivationBudget`/`BudgetExhausted`) is the ONE derivation-step
+# counter family (MEDULLA-FEDERATED-QUERY-R001/R003); the prover meters backend
+# work through it and adds no second counter. `owl` is the feature that carries
+# the budget family, so it is enabled here exactly as `medulla-h-sparql` enables
+# it.
+[dependencies]
+medulla-types = { path = "../medulla-types" }
+medulla-reasoner = { path = "../medulla-reasoner", features = ["owl"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
+
+[features]
+# The crate ships its port, adapter and dispatch unconditionally; there are no
+# optional seams. `test-support` is a no-op alias kept for workspace symmetry
+# with the sibling crates (it enables nothing here).
+test-support = []
