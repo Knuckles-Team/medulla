@@ -542,7 +542,7 @@ async fn the_tls_listener_handshakes_with_a_client() {
 
     let mut cert_file = tempfile::NamedTempFile::new().expect("create fixture certificate file");
     cert_file
-        .write_all(certificate.cert.pem().as_bytes())
+        .write_all(certificate.pem().as_bytes())
         .expect("write fixture certificate");
     // The listener refuses a key broader than the owner; NamedTempFile is 0600.
     let mut key_file = tempfile::NamedTempFile::new().expect("create fixture key file");
@@ -578,14 +578,15 @@ async fn the_tls_listener_handshakes_with_a_client() {
     let mut roots = rustls::RootCertStore::empty();
     roots
         .add(
-            rustls::pki_types::CertificateDer::from_pem_slice(certificate.cert.pem().as_bytes())
+            rustls::pki_types::CertificateDer::from_pem_slice(certificate.pem().as_bytes())
                 .expect("fixture certificate DER"),
         )
         .expect("trust fixture certificate");
     let client_config = rustls::ClientConfig::builder_with_provider(super::tls::tls_provider())
         .with_safe_default_protocol_versions()
         .expect("client protocol versions")
-        .with_root_certificates(roots);
+        .with_root_certificates(roots)
+        .with_no_client_auth();
     let connector = tokio_rustls::TlsConnector::from(Arc::new(client_config));
     let stream = tokio::net::TcpStream::connect(address)
         .await
