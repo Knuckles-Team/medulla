@@ -116,6 +116,7 @@ pub async fn run_unified_overlaid<M>(
     req_id: u64,
     txn_id: &str,
     plan: medulla_query_types::wire::Plan,
+    latency_class: medulla_query_types::wire::LatencyClass,
     read_authority: Option<&GraphReadAuthority>,
     caller: &str,
     #[cfg(feature = "security")] rls: &Arc<medulla_isolation::isolation::IsolationLayer>,
@@ -133,15 +134,17 @@ where
         #[cfg(feature = "security")]
         rls,
     };
-    // MEDULLA-FEDERATED-QUERY-R731: an in-transaction plan is interactive like the served read:
-    // it runs no live reasoning and stays within the node budget of `query.interactive_node_budget`.
+    // MEDULLA-FEDERATED-QUERY-R731: an in-transaction plan is interactive by default, like the
+    // served read: it runs no live reasoning and stays within the node budget of
+    // `query.interactive_node_budget`. A caller-declared `analytical` class is honoured: the plan
+    // runs under the analytical budget, as outside a transaction (no interactive node meter; the result-row and traversal bounds still apply).
     let max_nodes =
         usize::try_from(medulla_server_api::knob_config::knobs().query_interactive_node_budget)
             .unwrap_or(usize::MAX);
     let finish = move |plan: &medulla_query_types::wire::Plan,
                        plan_ctx: &medulla_exec::exec::PlanCtx| {
         let bounded = plan_ctx.clone().with_budget(medulla_exec::budget::Budget {
-            max_interactive_nodes: Some(max_nodes),
+            max_interactive_nodes: latency_class.is_interactive().then_some(max_nodes),
             ..plan_ctx.budget
         });
         execute_rows(plan, &bounded)
