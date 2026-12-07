@@ -75,12 +75,12 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
 - [ ] T066 [US2] MEDULLA-SDLC-R014.4 Contracts form the seam graph.
 - [x] T067 [P] [US2] MEDULLA-SDLC-R014.5 Spec-driven development ontology pack.
 - [ ] T068 [US2] MEDULLA-SDLC-R014.6 Competency questions over the artifact graph.
-- [x] T068a [US2] MEDULLA-SDLC-R014.6.1 Task nodes and contract provider rows.
-- [x] T068b [US2] MEDULLA-SDLC-R014.6.2 Constitution principles and governedBy.
+- [x] T120 [US2] MEDULLA-SDLC-R014.6.1 Task nodes and contract provider rows.
+- [x] T121 [US2] MEDULLA-SDLC-R014.6.2 Constitution principles and governedBy.
 - [x] T069 [US2] MEDULLA-SDLC-R014.7 Plan sections are records.
 - [x] T070 [US2] MEDULLA-SDLC-R014.8 Wiring: spec artifacts ingest with the repository code graph.
 - [ ] T071 [US2] MEDULLA-SDLC-R014.9 Hot-path proof: served artifact graph.
-- [ ] T071a [US2] MEDULLA-SDLC-R014.15 Context questions for a task, a plan section, a contract, a seam and a plan's goals.
+- [ ] T122 [US2] MEDULLA-SDLC-R014.15 Context questions for a task, a plan section, a contract, a seam and a plan's goals.
 - [ ] T072 [US3] MEDULLA-SDLC-R015 Task-dispatch decision .
 - [x] T074 [US3] MEDULLA-SDLC-R015.2 Run-context assembly.
 - [x] T075 [US3] MEDULLA-SDLC-R015.3 Wiring: hand each task to an agent run.
@@ -101,7 +101,7 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
 - [x] T090 [US4] MEDULLA-SDLC-R017.5 Proposals follow the project mode.
 - [x] T091 [US4] MEDULLA-SDLC-R017.6 Proposals are reviewed in the interface and the spec-delivery page.
 - [ ] T092 [US4] MEDULLA-SDLC-R017.7 Hot-path proof: goal to pull request.
-- [ ] T092a [US4] MEDULLA-SDLC-R017.8 An approval opens the pull request through the connector gateway.
+- [ ] T123 [US4] MEDULLA-SDLC-R017.8 An approval opens the pull request through the connector gateway.
 - [ ] T093 [US2] MEDULLA-SDLC-R018 Release graph is ingested .
 - [ ] T094 [US2] MEDULLA-SDLC-R018.1 Bundle plans ingest as records.
 - [ ] T095 [US2] MEDULLA-SDLC-R018.2 Hot-path proof: release graph competency.
