@@ -56,6 +56,33 @@ pub(super) fn greedy_closest(
     best
 }
 
+/// Sentinel for "the ordered `[diverse..., backfilled...]` layout is not
+/// established for this layer" (MEDULLA-EDGEVDB-ABSORPTION-R001): the next
+/// overflow of the list takes the full re-selection path, which is the
+/// pre-change behaviour.
+pub(super) const DIVERSE_UNKNOWN: u16 = u16::MAX;
+
+/// Record the accounted diverse prefix length for `node` at `layer`, keeping
+/// `Node::diverse` parallel to `Node::neighbors` (transient: `#[serde(skip)]`,
+/// so a reload starts from [`DIVERSE_UNKNOWN`] everywhere).
+pub(super) fn set_diverse_count(index: &mut HnswIndex, node: usize, layer: usize, count: u16) {
+    let diverse = &mut index.nodes[node].diverse;
+    if diverse.len() <= layer {
+        diverse.resize(layer + 1, DIVERSE_UNKNOWN);
+    }
+    diverse[layer] = count;
+}
+
+/// The accounted diverse prefix length for `node` at `layer`, or
+/// [`DIVERSE_UNKNOWN`] when the layout is not established.
+pub(super) fn diverse_count(index: &HnswIndex, node: usize, layer: usize) -> u16 {
+    index.nodes[node]
+        .diverse
+        .get(layer)
+        .copied()
+        .unwrap_or(DIVERSE_UNKNOWN)
+}
+
 /// Choose up to `m` neighbours of a base node from `cands` (each scored by its
 /// distance to the base) with the neighbour-diversification heuristic (Malkov &
 /// Yashunin Algorithm 4). Candidates are taken nearest-first and one is kept only
@@ -67,7 +94,13 @@ pub(super) fn greedy_closest(
 /// then backfill the free slots nearest-first (`keepPrunedConnections`), so the
 /// out-degree stays `m` on dense data. Deterministic: the order is the total
 /// `(distance, id, node)` order.
-pub(super) fn select_neighbors(index: &HnswIndex, cands: &[Cand], m: usize) -> Vec<usize> {
+///
+/// Returns the selected nodes in the ordered `[diverse..., backfilled...]` layout
+/// together with the accounted diverse prefix length (MEDULLA-EDGEVDB-ABSORPTION-R001):
+/// the first `diverse` entries are the heuristic-kept links, nearest-first; the
+/// rest are the nearest-first backfill. Reverse-link placement
+/// ([`add_reverse_link`]) depends on that layout and accounting.
+pub(super) fn select_neighbors(index: &HnswIndex, cands: &[Cand], m: usize) -> (Vec<usize>, u16) {
     let mut ordered: Vec<Cand> = cands.to_vec();
     ordered.sort_unstable();
     let mut kept: Vec<Cand> = Vec::with_capacity(m);
@@ -82,9 +115,13 @@ pub(super) fn select_neighbors(index: &HnswIndex, cands: &[Cand], m: usize) -> V
             pruned.push(candidate);
         }
     }
+    let diverse = u16::try_from(kept.len()).unwrap_or(DIVERSE_UNKNOWN);
     let free = m - kept.len();
     kept.extend(pruned.into_iter().take(free));
-    kept.into_iter().map(|candidate| candidate.node).collect()
+    (
+        kept.into_iter().map(|candidate| candidate.node).collect(),
+        diverse,
+    )
 }
 
 /// Whether `candidate` is nearer to the base than to every already-kept neighbour.
@@ -98,23 +135,178 @@ fn is_diverse(index: &HnswIndex, candidate: &Cand, kept: &[Cand]) -> bool {
     })
 }
 
-/// Re-select an over-full adjacency list with the same heuristic, scored from
-/// the node that owns it.
-pub(super) fn prune(index: &mut HnswIndex, node: usize, layer: usize, m: usize) {
-    if index.nodes[node].neighbors[layer].len() <= m {
+/// Place `link` as a reverse link of `owner` at `layer`, trimming the list to
+/// `m_max` when it is full (MEDULLA-EDGEVDB-ABSORPTION-R001).
+///
+/// Trimming uses the same diversity policy as [`select_neighbors`]: a plain
+/// closest-`m` trim would discard the long-range links the heuristic kept,
+/// which disconnects clusters from each other. Layer-0 lists are full for
+/// almost their whole life, so nearly every reverse link overflows, and
+/// re-running the O(M²) selection each time dominated build cost. With the
+/// accounted `[diverse..., backfilled...]` layout (each part ordered by distance
+/// to the owner) one new link is placed incrementally: it is tested only against
+/// the diverse links closer than it, and if it is kept, only the diverse links
+/// farther than it are re-tested against it. Demoted links merge into the
+/// backfilled range; backfilled links are not re-promoted when the link that
+/// pruned them is demoted, so the result can differ slightly from a full
+/// re-selection.
+///
+/// Inactive accounting — upper layers, an `m_max` beyond the counter, or
+/// [`DIVERSE_UNKNOWN`] (a fresh node, a non-overflowing push, or a reload) —
+/// takes the full re-selection path over the existing neighbours plus the new
+/// link, identical to the pre-change behaviour.
+pub(super) fn add_reverse_link(
+    index: &mut HnswIndex,
+    owner: usize,
+    link: usize,
+    layer: usize,
+    m_max: usize,
+) {
+    let n = index.nodes[owner].neighbors[layer].len();
+    if n < m_max {
+        index.nodes[owner].neighbors[layer].push(link);
+        set_diverse_count(index, owner, layer, DIVERSE_UNKNOWN);
         return;
     }
-    let base = &index.nodes[node].vector;
-    let scored: Vec<Cand> = index.nodes[node].neighbors[layer]
-        .iter()
-        .map(|&nb| Cand {
-            dist: index.metric.distance(base, &index.nodes[nb].vector),
-            node: nb,
-            id: index.nodes[nb].id,
-        })
-        .collect();
-    let selected = select_neighbors(index, &scored, m);
-    index.nodes[node].neighbors[layer] = selected;
+
+    let incremental = layer == 0
+        && n == m_max
+        && m_max < usize::from(DIVERSE_UNKNOWN)
+        && diverse_count(index, owner, layer) != DIVERSE_UNKNOWN;
+    if !incremental {
+        // Full re-selection over the existing neighbours plus the new link —
+        // the pre-change path — and record the accounted prefix.
+        let base = &index.nodes[owner].vector;
+        let mut scored: Vec<Cand> = Vec::with_capacity(n + 1);
+        for &nb in index.nodes[owner].neighbors[layer].iter() {
+            scored.push(Cand {
+                dist: index.metric.distance(base, &index.nodes[nb].vector),
+                node: nb,
+                id: index.nodes[nb].id,
+            });
+        }
+        scored.push(Cand {
+            dist: index.metric.distance(base, &index.nodes[link].vector),
+            node: link,
+            id: index.nodes[link].id,
+        });
+        let (selected, diverse) = select_neighbors(index, &scored, m_max);
+        index.nodes[owner].neighbors[layer] = selected;
+        set_diverse_count(index, owner, layer, diverse);
+        return;
+    }
+
+    // `list[0..sc)` are the diverse links, `list[sc..n)` the backfilled ones;
+    // each part is ordered by distance to the owner. Owner distances are not
+    // stored, so they are computed on demand and only where needed.
+    let sc = usize::from(diverse_count(index, owner, layer)).min(n);
+    let dist_of = |i: usize| -> f32 {
+        index.metric.distance(
+            &index.nodes[owner].vector,
+            &index.nodes[index.nodes[owner].neighbors[layer][i]].vector,
+        )
+    };
+    let d_link = index
+        .metric
+        .distance(&index.nodes[owner].vector, &index.nodes[link].vector);
+
+    // Is the new link kept? Only diverse links closer to the owner can prune
+    // it, and under this crate's heuristic a candidate too close to an
+    // already-kept neighbour is rejected.
+    let mut kept = true;
+    let mut pos = 0usize;
+    while pos < sc && dist_of(pos) < d_link {
+        if index.metric.distance(
+            &index.nodes[link].vector,
+            &index.nodes[index.nodes[owner].neighbors[layer][pos]].vector,
+        ) <= d_link
+        {
+            kept = false;
+            break;
+        }
+        pos += 1;
+    }
+
+    if !kept {
+        // Pruned: it competes with the backfilled links only. The farthest of
+        // those is dropped; if that is the new link (or there are none),
+        // nothing changes.
+        if sc == n || dist_of(n - 1) <= d_link {
+            return;
+        }
+        let mut lo = sc;
+        let mut hi = n - 1;
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if dist_of(mid) <= d_link {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        index.nodes[owner].neighbors[layer].pop();
+        index.nodes[owner].neighbors[layer].insert(lo, link);
+        return;
+    }
+
+    // Kept: it joins the diverse links and may prune diverse links that are
+    // farther from the owner than it is — a kept neighbour it is closer to than
+    // the owner is redundant, and demotes into the backfilled range.
+    let mut diverse_out: Vec<usize> = Vec::with_capacity(sc + 1);
+    let mut demoted: Vec<(f32, usize)> = Vec::new();
+    diverse_out.extend_from_slice(&index.nodes[owner].neighbors[layer][..pos]);
+    diverse_out.push(link);
+    for i in pos..sc {
+        let nb = index.nodes[owner].neighbors[layer][i];
+        let d_owner = dist_of(i);
+        if index
+            .metric
+            .distance(&index.nodes[link].vector, &index.nodes[nb].vector)
+            <= d_owner
+        {
+            demoted.push((d_owner, nb));
+        } else {
+            diverse_out.push(nb);
+        }
+    }
+
+    // Merge the demoted links into the backfilled range (both ordered by
+    // distance to the owner), then drop one link: the farthest backfilled one,
+    // or the farthest diverse one when there are none.
+    let mut merged: Vec<usize> = Vec::with_capacity(n - sc + demoted.len());
+    let mut next = sc;
+    for &(d_dem, dem) in &demoted {
+        let mut lo = next;
+        let mut hi = n;
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if dist_of(mid) <= d_dem {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        while next < lo {
+            merged.push(index.nodes[owner].neighbors[layer][next]);
+            next += 1;
+        }
+        merged.push(dem);
+    }
+    while next < n {
+        merged.push(index.nodes[owner].neighbors[layer][next]);
+        next += 1;
+    }
+
+    if merged.is_empty() {
+        diverse_out.pop();
+    } else {
+        merged.pop();
+    }
+
+    let count = u16::try_from(diverse_out.len()).unwrap_or(DIVERSE_UNKNOWN);
+    diverse_out.extend(merged);
+    index.nodes[owner].neighbors[layer] = diverse_out;
+    set_diverse_count(index, owner, layer, count);
 }
 
 pub(super) fn search(index: &HnswIndex, query: &[f32], k: usize, ef: usize) -> Vec<SearchResult> {
@@ -362,6 +554,185 @@ fn admit_filtered_candidate(
         results.push(next);
         if results.len() > ef {
             results.pop();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Cand, HnswIndex};
+    use super::{
+        add_reverse_link, diverse_count, select_neighbors, set_diverse_count, DIVERSE_UNKNOWN,
+    };
+    use crate::flat::Metric;
+    use rand::{Rng, SeedableRng};
+    use rand_chacha::ChaCha8Rng;
+
+    // spec: MEDULLA-EDGEVDB-ABSORPTION-R001
+    #[test]
+    fn diversity_selection_rejects_redundant_neighbors() {
+        // Hand-checkable squared-L2 geometry (owner at the origin):
+        //   d1 = (1, 0)     dist 1     — east diverse link
+        //   d2 = (0, 3)     dist 9     — north diverse link, dist(d1,d2) = 10
+        //   b1 = (1.2, 0)   dist 1.44  — too close to d1 (0.04): backfill only
+        //   b2 = (0, 3.1)   dist 9.61  — too close to d2 (0.01): backfill only
+        //   link = (0.9, 0) dist 0.81  — the reverse link under test
+        let mut index = HnswIndex::new(2, Metric::L2, 2, 4, 42);
+        for (id, vector) in [
+            (0u64, vec![0.0f32, 0.0]),
+            (1, vec![1.0, 0.0]),
+            (2, vec![0.0, 3.0]),
+            (3, vec![1.2, 0.0]),
+            (4, vec![0.0, 3.1]),
+            (5, vec![0.9, 0.0]),
+        ] {
+            index.insert(id, vector);
+        }
+
+        // ── Unit: the diversity invariant and the accounted ordered layout. ──
+        let cands = [
+            Cand {
+                dist: 1.0,
+                node: 1,
+                id: 1,
+            },
+            Cand {
+                dist: 1.44,
+                node: 3,
+                id: 3,
+            },
+            Cand {
+                dist: 9.0,
+                node: 2,
+                id: 2,
+            },
+            Cand {
+                dist: 9.61,
+                node: 4,
+                id: 4,
+            },
+        ];
+        // m = 2: b1 is rejected (too close to the already-selected d1) and
+        // the farther d2 in a distinct direction wins — the selection covers
+        // distinct directions instead of two copies of the east direction.
+        let (selected, diverse) = select_neighbors(&index, &cands, 2);
+        assert_eq!(selected, vec![1, 2]);
+        assert_eq!(diverse, 2);
+        // m = 3: the rejected b1 backfills the free slot — the result is laid
+        // out [diverse..., backfilled...] and the accounted prefix (2) marks
+        // the boundary.
+        let (selected, diverse) = select_neighbors(&index, &cands, 3);
+        assert_eq!(selected, vec![1, 2, 3]);
+        assert_eq!(diverse, 2);
+
+        // ── Construction: the reverse links `insert` adds follow the ordered
+        // backfill. The owner's full layer-0 list is hand-set to the fixture's
+        // post-construction shape: [d1, d2, b1, b2] with accounted prefix 2. ──
+        let owner = 0usize;
+        index.nodes[owner].neighbors[0] = vec![1, 2, 3, 4];
+
+        // (a) Accounting inactive (as after a reload): full re-selection over
+        // the existing neighbours plus the new link — the pre-change path,
+        // reusing `select_neighbors` on the same candidate multiset.
+        set_diverse_count(&mut index, owner, 0, DIVERSE_UNKNOWN);
+        add_reverse_link(&mut index, owner, 5, 0, 4);
+        let with_link = [
+            Cand {
+                dist: 1.0,
+                node: 1,
+                id: 1,
+            },
+            Cand {
+                dist: 9.0,
+                node: 2,
+                id: 2,
+            },
+            Cand {
+                dist: 1.44,
+                node: 3,
+                id: 3,
+            },
+            Cand {
+                dist: 9.61,
+                node: 4,
+                id: 4,
+            },
+            Cand {
+                dist: 0.81,
+                node: 5,
+                id: 5,
+            },
+        ];
+        let (expected, expected_diverse) = select_neighbors(&index, &with_link, 4);
+        assert_eq!(index.nodes[owner].neighbors[0], expected);
+        assert_eq!(diverse_count(&index, owner, 0), expected_diverse);
+        // Hand-check: the kept link leads the diverse prefix, d2 stays
+        // diverse, d1 (pruned by the link) and b1 backfill nearest-first, and
+        // b2 (the farthest backfilled) is evicted.
+        assert_eq!(expected, vec![5, 2, 1, 3]);
+        assert_eq!(expected_diverse, 2);
+
+        // (b) Accounting established: the incremental placement reaches the
+        // same ordered-backfill result — the link joins the diverse prefix,
+        // d1 demotes into the backfilled range, the farthest backfilled (b2)
+        // is evicted, and capacity holds at m_max.
+        index.nodes[owner].neighbors[0] = vec![1, 2, 3, 4];
+        set_diverse_count(&mut index, owner, 0, 2);
+        add_reverse_link(&mut index, owner, 5, 0, 4);
+        assert_eq!(index.nodes[owner].neighbors[0], vec![5, 2, 1, 3]);
+        assert_eq!(diverse_count(&index, owner, 0), 2);
+    }
+
+    /// A real `insert` build keeps the accounting invariants at every layer:
+    /// capacity is never exceeded, the accounted prefix is in range, and an
+    /// established layout has both halves ordered by distance to the owner.
+    #[test]
+    fn add_reverse_link_invariants_hold_on_a_real_build() {
+        let mut rng = ChaCha8Rng::seed_from_u64(3);
+        let mut index = HnswIndex::new(4, Metric::L2, 8, 64, 7);
+        for id in 0..300u64 {
+            // Two separated clusters: layer-0 lists fill and overflow
+            // repeatedly, exercising both placement paths.
+            let mut vector: Vec<f32> = (0..4).map(|_| rng.gen::<f32>() * 2.0 - 1.0).collect();
+            vector[0] += if id % 2 == 0 { -3.0 } else { 3.0 };
+            index.insert(id, vector);
+        }
+        for (node_idx, node) in index.nodes.iter().enumerate() {
+            for layer in 0..node.neighbors.len() {
+                let m_max = if layer == 0 { index.m0 } else { index.m };
+                let list = &node.neighbors[layer];
+                assert!(
+                    list.len() <= m_max,
+                    "capacity exceeded at node {node_idx} layer {layer}"
+                );
+                let count = diverse_count(&index, node_idx, layer);
+                if count != DIVERSE_UNKNOWN {
+                    // Established accounting: the accounted prefix is in
+                    // range, and both halves are ordered by distance to the
+                    // owner. An unaccounted list (a fresh push, a reload)
+                    // carries no prefix claim.
+                    assert!(
+                        usize::from(count) <= list.len(),
+                        "accounted prefix out of range at node {node_idx} layer {layer}"
+                    );
+                    let ordered = usize::from(count);
+                    for (i, window) in list.windows(2).enumerate() {
+                        let in_same_half = (i < ordered) == (i + 1 < ordered);
+                        if in_same_half {
+                            let near = index
+                                .metric
+                                .distance(&node.vector, &index.nodes[window[0]].vector);
+                            let far = index
+                                .metric
+                                .distance(&node.vector, &index.nodes[window[1]].vector);
+                            assert!(
+                                near <= far,
+                                "layout unsorted at node {node_idx} layer {layer}"
+                            );
+                        }
+                    }
+                }
+            }
         }
     }
 }
