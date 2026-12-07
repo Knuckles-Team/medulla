@@ -225,7 +225,7 @@ pub struct ProverRegistry {
 
 impl ProverRegistry {
     /// An empty registry, before its one adapter is registered.
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
             backend: OnceLock::new(),
         }

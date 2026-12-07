@@ -152,6 +152,11 @@ method_results! {
     CausalCounterfactual(CausalCounterfactual) => Raw<CausalCounterfactualResult>;
     #[cfg(feature = "epistemic")]
     CausalVerify(CausalVerify) => Raw<medulla_query_types::causal_wire::CausalVerdict>;
+    // MEDULLA-LEAN-JUSTIFICATION-R003: the checked proof bound as the R006
+    // proof contract (premises = theorem digest + toolchain digest, the
+    // serving generation, no user rule digests).
+    #[cfg(feature = "epistemic")]
+    JustifyClaim(JustifyClaim) => Raw<medulla_query_types::justify_wire::JustifyClaimResult>;
     #[cfg(feature = "epistemic")]
     RankByProvenance(RankByProvenance) => Raw<RankByProvenanceResult>;
     NlQuery(NlQuery) => Raw<Vec<(String, Option<f32>)>>;

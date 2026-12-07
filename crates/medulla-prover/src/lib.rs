@@ -19,6 +19,8 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+use std::sync::{Arc, OnceLock};
+
 pub mod dispatch;
 pub mod lean_adapter;
 pub mod port;
@@ -29,3 +31,38 @@ pub use port::{
     bind_proof, CheckRequest, ProofCheck, ProverBackend, ProverRefusal, ProverRefusalCode,
     ProverRegistry,
 };
+
+/// The environment variable the production adapter reads its pin from
+/// (MEDULLA-LEAN-JUSTIFICATION-R001): the lowercase-hex SHA-256 of the
+/// trimmed `lean --version` output of the toolchain release the build
+/// validated. With the variable absent the one adapter installs with an
+/// empty pin and refuses every check `PROVER_UNAVAILABLE` — the engine
+/// never proves without a pin (fail closed, R001/D4).
+pub const LEAN_TOOLCHAIN_PIN_ENV: &str = "MEDULLA_LEAN_TOOLCHAIN_PIN";
+
+/// The engine's ONE prover-backend registry: the single slot that accepts
+/// exactly one adapter (MEDULLA-LEAN-JUSTIFICATION-R001). The production
+/// path installs through it, so the one-adapter guarantee holds on every
+/// route, not only the test route.
+static REGISTRY: port::ProverRegistry = port::ProverRegistry::new();
+
+/// Install-once latch of the production registration.
+static INSTALLED: OnceLock<()> = OnceLock::new();
+
+/// The production prover backend: the one Lean adapter, installed lazily on
+/// first use through the single-slot registry (MEDULLA-LEAN-JUSTIFICATION-
+/// R001/R003).
+///
+/// The toolchain pin is read from [`LEAN_TOOLCHAIN_PIN_ENV`]; with the pin
+/// absent (or the toolchain absent or mismatched) the adapter refuses every
+/// check `PROVER_UNAVAILABLE` and the engine serves prior justification
+/// state unchanged. A concurrent install can only lose the race: the slot
+/// already holds the one adapter, and the second registration is refused
+/// (never an overwrite), so the port has one implementor on every route.
+pub fn production_backend() -> Option<&'static Arc<dyn ProverBackend>> {
+    INSTALLED.get_or_init(|| {
+        let pin = std::env::var(LEAN_TOOLCHAIN_PIN_ENV).unwrap_or_default();
+        let _ = REGISTRY.register(Arc::new(LeanAdapter::new(pin)));
+    });
+    REGISTRY.backend()
+}

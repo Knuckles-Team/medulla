@@ -24,6 +24,8 @@ mod catalog_guard;
 #[cfg(feature = "sparql")]
 mod dataset;
 mod dispatch;
+#[cfg(feature = "epistemic")]
+mod justification;
 #[cfg(feature = "obda")]
 mod obda;
 #[cfg(all(feature = "obda", feature = "federation"))]

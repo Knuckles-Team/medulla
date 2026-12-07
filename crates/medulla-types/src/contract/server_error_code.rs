@@ -1207,6 +1207,11 @@ closed_error_codes! {
         /// a `sorry`-marked or mismatched proof is refused, never served
         /// proven (MEDULLA-LEAN-JUSTIFICATION-R003).
         ProofDigestMismatch => "PROOF_DIGEST_MISMATCH",
+        /// A read whose serving generation differs from the generation the
+        /// proof was checked under refuses this code, and never silently
+        /// drops the claim to unproven (MEDULLA-LEAN-JUSTIFICATION-R003;
+        /// MEDULLA-FEDERATED-QUERY-R006).
+        ProofGenerationStale => "PROOF_GENERATION_STALE",
         ArtifactSealViolation => "ARTIFACT_SEAL_VIOLATION",
         LoopNotFound => "LOOP_NOT_FOUND",
         LoopStateUnknown => "LOOP_STATE_UNKNOWN",

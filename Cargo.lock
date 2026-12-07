@@ -7019,6 +7019,7 @@ dependencies = [
  "medulla-persistence-records",
  "medulla-plan",
  "medulla-protocol-types",
+ "medulla-prover",
  "medulla-query-cache",
  "medulla-query-types",
  "medulla-rdf",

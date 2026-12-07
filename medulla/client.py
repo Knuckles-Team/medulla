@@ -14472,6 +14472,42 @@ class QueryClient:
         )
         return _gen.query.decode_causal_verify(result).model_dump()
 
+    async def justify_claim(
+        self,
+        claim_id: str,
+        content: dict[str, Any],
+        generation: str | None = None,
+    ) -> dict[str, Any]:
+        """MEDULLA-LEAN-JUSTIFICATION-R002/R003 — machine-check one claim
+        through the engine's ONE justification source (the prover backend).
+
+        ``content`` is the claim's formalized content: the one backend-admitted
+        shape is the reviewed theorem ``{"kind": "theorem",
+        "theorem_statement": ..., "proof_artifact": ...}``; a testimony
+        (``{"kind": "testimony"}``), an empirical measurement
+        (``{"kind": "measurement"}``) or an unformalized natural-language
+        statement (``{"kind": "natural_language"}``) is never sent to the
+        backend and refuses ``CLAIM_NOT_DECIDABLE`` with the claim's evidence
+        class unchanged.
+
+        A checked theorem answers ``{"claim_id": ..., "proof": {"premises":
+        [theorem-statement digest, toolchain digest], "generation": ...,
+        "rule_digests": []}}`` — the checked proof bound as the R006 proof
+        contract under the engine's serving generation. ``generation`` is the
+        caller's asserted serving generation: when it differs from the
+        engine's current one the request refuses ``PROOF_GENERATION_STALE``
+        before any backend work. Budget exhaustion refuses
+        ``PROVER_BUDGET_EXCEEDED``, an absent or mismatched toolchain
+        ``PROVER_UNAVAILABLE``, and a sorry-marked or digest-mismatched proof
+        ``PROOF_DIGEST_MISMATCH`` — a refusal is never a result, and a claim
+        left unjustified keeps its prior justification state. A pure read:
+        nothing is written."""
+        params: dict[str, Any] = {"claim_id": claim_id, "content": content}
+        if generation is not None:
+            params["generation"] = generation
+        result = await _gen.query.send_justify_claim(self._client, params)
+        return _gen.query.decode_justify_claim(result).model_dump()
+
     async def rank_by_provenance(
         self,
         candidates: list[dict[str, Any]],
