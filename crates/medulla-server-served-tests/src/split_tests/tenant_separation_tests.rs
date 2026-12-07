@@ -240,6 +240,7 @@ fn uql(text: &str) -> Method {
 /// row is its own MessagePack array of the statement's cells, decoded and
 /// re-serialized so the row values are readable text. (The GraphQL answer is
 /// already a JSON tree and goes through [`answer_text`] unchanged.)
+#[cfg(any(feature = "cypher", feature = "query"))]
 fn query_rows_text(label: &str, response: Response) -> String {
     assert!(
         response.error.is_none(),

@@ -391,13 +391,14 @@ async fn commit_sealed(
     let owner = medulla_server_api::mutation_batch::node_stamp::OwnerStamp::Always;
     let rows = {
         let (base, batches, graph) = (base.clone(), sealed.batches.clone(), graph.to_string());
-        let principal = context.agent_id().to_string();
-        let tenant = context.tenant().to_string();
+        let stamps = RowStamps {
+            principal: context.agent_id().to_string(),
+            tenant: context.tenant().to_string(),
+            owner,
+        };
         let max_bytes = medulla_server_api::knob_config::knobs().graph_staged_commit_max_bytes;
         tokio::task::spawn_blocking(move || {
-            build_rows(
-                &base, &batches, &graph, replace, max_bytes, &principal, &tenant, owner,
-            )
+            build_rows(&base, &batches, &graph, replace, max_bytes, stamps)
         })
         .await
         .map_err(|error| error.to_string())??
@@ -447,6 +448,15 @@ fn is_clustered(state: &ServerState) -> bool {
     }
 }
 
+/// The writer identity the staged rows are stamped with (MEDULLA-IDENTITY-R760.6,
+/// staged residual): the verified principal and tenant of the commit, and when the
+/// writer becomes the owner of the nodes it creates.
+struct RowStamps {
+    principal: String,
+    tenant: String,
+    owner: medulla_server_api::mutation_batch::node_stamp::OwnerStamp,
+}
+
 /// The integrity-constraint check over the new content, then the rows it adds to what the
 /// graph holds: every row for a replace, the changed and new rows for a merge.
 fn build_rows(
@@ -455,9 +465,7 @@ fn build_rows(
     graph: &str,
     replace: bool,
     max_total_bytes: u64,
-    principal: &str,
-    tenant: &str,
-    owner: medulla_server_api::mutation_batch::node_stamp::OwnerStamp,
+    stamps: RowStamps,
 ) -> Result<StagedGraphSegments, String> {
     check_content(base, batches, graph, replace)?;
     let new_core = if replace {
@@ -484,9 +492,9 @@ fn build_rows(
         &new_core,
         &base_ids,
         &medulla_server_api::mutation_batch::node_stamp::NodeWriter {
-            principal: Some(principal),
-            tenant,
-            owner,
+            principal: Some(&stamps.principal),
+            tenant: &stamps.tenant,
+            owner: stamps.owner,
         },
     )?;
     let stored = (!replace).then(|| base.snapshot());
