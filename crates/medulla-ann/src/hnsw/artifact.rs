@@ -309,6 +309,10 @@ fn read_node(reader: &mut Reader<'_>, header: &Header) -> Result<Node> {
         id,
         vector,
         neighbors,
+        // Transient construction accounting (MEDULLA-EDGEVDB-ABSORPTION-R001):
+        // an artifact-read index starts unaccounted, so the first overflow of
+        // any list takes the full re-selection path.
+        diverse: Vec::new(),
     })
 }
 

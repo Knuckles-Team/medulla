@@ -39,11 +39,21 @@ mod search;
 /// One graph node: its external id, its full vector, and its per-layer adjacency
 /// (`neighbors[l]` = internal node indices linked at layer `l`; `neighbors.len()`
 /// is the node's top layer + 1).
+///
+/// `diverse` is transient construction accounting (MEDULLA-EDGEVDB-ABSORPTION-R001):
+/// the per-layer prefix length of `neighbors[l]` that survived the diversity
+/// heuristic, or [`search::DIVERSE_UNKNOWN`] when the ordered
+/// `[diverse..., backfilled...]` layout is not established for that layer. It is
+/// `#[serde(skip)]`ped, so the persisted shape is unchanged: a reloaded (or
+/// artifact-read) index falls back to full re-selection on the next overflow,
+/// which is the pre-change behaviour.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Node {
     id: u64,
     vector: Vec<f32>,
     neighbors: Vec<Vec<usize>>,
+    #[serde(skip)]
+    diverse: Vec<u16>,
 }
 
 /// A scored candidate during traversal: the EXACT distance to the query, the
@@ -164,6 +174,7 @@ impl HnswIndex {
         for node in &self.nodes {
             n += std::mem::size_of::<Node>();
             n += node.vector.capacity() * std::mem::size_of::<f32>();
+            n += node.diverse.capacity() * std::mem::size_of::<u16>();
             for lvl in &node.neighbors {
                 n += std::mem::size_of::<Vec<usize>>()
                     + lvl.capacity() * std::mem::size_of::<usize>();
@@ -175,8 +186,9 @@ impl HnswIndex {
     /// Insert `(id, vector)` into the graph (CONCEPT:MEDULLA-KG.retrieval.hnsw-vector-index). Assigns a level via the
     /// deterministic hash law, greedily descends the sparse upper layers, then runs
     /// an `efConstruction` beam search at each layer ≤ the node's level, wiring
-    /// bidirectional edges and re-pruning over-full neighbours. `vector.len()` must
-    /// equal `dim`.
+    /// bidirectional edges and placing each reverse link under the accounted
+    /// diverse-link bookkeeping (MEDULLA-EDGEVDB-ABSORPTION-R001). `vector.len()`
+    /// must equal `dim`.
     pub fn insert(&mut self, id: u64, vector: Vec<f32>) {
         assert_eq!(vector.len(), self.dim, "vector length must equal dim");
         let level = search::assign_level(self, id);
@@ -185,6 +197,7 @@ impl HnswIndex {
             id,
             vector,
             neighbors: vec![Vec::new(); level + 1],
+            diverse: Vec::new(),
         });
 
         // First node becomes the entry point.
@@ -209,13 +222,17 @@ impl HnswIndex {
         for layer in (0..=start).rev() {
             let found = search::search_layer(self, &query, &[ep], self.ef_construction, layer);
             let m = if layer == 0 { self.m0 } else { self.m };
-            let selected = search::select_neighbors(self, &found, m);
+            let (selected, diverse) = search::select_neighbors(self, &found, m);
 
             // Link the new node → selected, and selected → new node (bidirectional).
+            // The selected list arrives in the ordered `[diverse..., backfilled...]`
+            // layout with its accounted prefix recorded; reverse links are placed by
+            // the incremental accounting, which falls back to full re-selection
+            // whenever the accounting is not established (upper layers, reload).
             self.nodes[node_idx].neighbors[layer] = selected.clone();
+            search::set_diverse_count(self, node_idx, layer, diverse);
             for &nb in &selected {
-                self.nodes[nb].neighbors[layer].push(node_idx);
-                search::prune(self, nb, layer, m);
+                search::add_reverse_link(self, nb, node_idx, layer, m);
             }
 
             // Descend from the nearest node found at this layer.

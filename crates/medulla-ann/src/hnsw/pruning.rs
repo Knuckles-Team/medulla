@@ -366,6 +366,7 @@ mod tests {
                 } else {
                     vec![vec![0]]
                 },
+                diverse: Vec::new(),
             })
             .collect();
         HnswIndex {

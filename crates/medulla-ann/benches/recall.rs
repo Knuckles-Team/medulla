@@ -11,9 +11,21 @@
 //! kernel (MEDULLA-CLUSTER-R010.1). The run prints `build_s`, `inertia` (mean squared
 //! distance of the training sample to its coarse centroid), `peak_rss_mb` and recall@10.
 //!
+//! The HNSW construction-diversity section (MEDULLA-EDGEVDB-ABSORPTION-R001) is the
+//! row's named acceptance benchmark: it builds the native `HnswIndex` over the SAME
+//! clustered fixture and the SAME queries, and reports the recall@10 band at narrow
+//! `ef` (16 / 32) and wider `ef` (64 / 100) against the exact brute-force truth,
+//! plus build time and footprint. The bar pattern is the crate's
+//! `recall_at_10_meets_target` (recall@10 >= 0.95 against brute force); a landing
+//! compares the narrow-`ef` band against the recorded pre-change baseline on this
+//! fixture.
+//!
 //! Scales to 1M; defaults are CI-sane.
 
+use medulla_ann::flat::Metric;
+use medulla_ann::hnsw::HnswIndex;
 use medulla_ann::ivfpq::{IvfPq, IvfPqParams, SearchParams};
+use medulla_ann::recall::recall_at_k;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use std::time::Instant;
@@ -195,6 +207,60 @@ fn main() {
     println!(
         "recall_at_10={:.4} peak_rss_mb={}",
         refined.0,
+        peak_rss_mb()
+    );
+
+    // HNSW construction-diversity section (MEDULLA-EDGEVDB-ABSORPTION-R001).
+    hnsw_section(&data, &queries, dim);
+}
+
+/// Build the native HNSW index over the shared fixture and report the
+/// recall@10 band at narrow and wider `ef` against the exact brute-force
+/// truth. This is the row's named acceptance benchmark: the bar pattern is
+/// the crate's `recall_at_10_meets_target` (recall@10 >= 0.95 vs brute
+/// force), and a landing compares the narrow-`ef` band against the recorded
+/// pre-change baseline on this same fixture.
+fn hnsw_section(data: &[Vec<f32>], queries: &[usize], dim: usize) {
+    let (m, ef_construction, seed) = (16usize, 200usize, 7u64);
+    println!("\n--- HNSW construction diversity (R001 acceptance) ---");
+    let t = Instant::now();
+    let mut hnsw = HnswIndex::new(dim, Metric::L2, m, ef_construction, seed);
+    for (i, v) in data.iter().enumerate() {
+        hnsw.insert(i as u64, v.clone());
+    }
+    let build_s = t.elapsed().as_secs_f64();
+    println!(
+        "hnsw build_s={build_s:.3} n={} dim={dim} m={m} ef_construction={ef_construction} seed={seed}",
+        data.len()
+    );
+
+    // Exact brute-force truth, once per query.
+    let truths: Vec<Vec<u64>> = queries
+        .iter()
+        .map(|&qi| brute_knn(data, &data[qi], 10))
+        .collect();
+
+    let mut narrow_worst = f64::MAX;
+    for &ef in &[16usize, 32, 64, 100] {
+        let t = Instant::now();
+        let mut sum = 0.0f64;
+        for (qi, truth) in queries.iter().zip(&truths) {
+            let q = &data[*qi];
+            let got: Vec<u64> = hnsw.search(q, 10, ef).into_iter().map(|r| r.id).collect();
+            sum += recall_at_k(&got, truth, 10);
+        }
+        let recall = sum / queries.len() as f64;
+        let ms = t.elapsed().as_secs_f64() * 1000.0 / queries.len() as f64;
+        if ef <= 32 {
+            narrow_worst = narrow_worst.min(recall);
+        }
+        println!(
+            "hnsw recall@10 ef={ef:<3} : {:.4}  {ms:.2} ms/query",
+            recall
+        );
+    }
+    println!(
+        "hnsw narrow_ef_band={narrow_worst:.4} (bar pattern >= 0.95) peak_rss_mb={}",
         peak_rss_mb()
     );
 }
