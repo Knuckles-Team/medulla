@@ -11,6 +11,7 @@
 
 use std::sync::{Arc, OnceLock};
 
+use medulla_types::proof::Proof;
 use serde::{Deserialize, Serialize};
 
 /// The typed reason a proof backend refused a check.
@@ -165,6 +166,29 @@ pub struct ProofCheck {
     pub checked: bool,
 }
 
+/// Bind a checked proof to its claim as the R006 proof contract
+/// (MEDULLA-FEDERATED-QUERY-R006; recorded per MEDULLA-LEAN-JUSTIFICATION-R003):
+/// each premise is the theorem-statement digest plus the toolchain digest,
+/// `generation` names the serving generation, and `rule_digests` is empty —
+/// the kernel check rests on the toolchain's standard axioms, not user
+/// derivation rules. The R006 shape is the one proof shape (created at its
+/// cited anchor `crates/medulla-types/src/proof.rs`); this binds through it,
+/// there is no second wire shape.
+///
+/// A partial proof (`checked: false`) is never bound: it fails closed with
+/// `PROVER_BUDGET_EXCEEDED`, the code that accompanies every partial proof
+/// (R004, plan decision D4).
+pub fn bind_proof(check: &ProofCheck, generation: &str) -> Result<Proof, ProverRefusal> {
+    if !check.checked {
+        return Err(ProverRefusal::budget_exceeded());
+    }
+    Ok(Proof {
+        premises: vec![check.theorem_digest.clone(), check.toolchain_digest.clone()],
+        generation: generation.to_string(),
+        rule_digests: Vec::new(),
+    })
+}
+
 /// The prover-backend port (MEDULLA-LEAN-JUSTIFICATION-R001).
 ///
 /// Exactly ONE adapter implements it (the Lean 4 backend); [`ProverRegistry`]
@@ -295,5 +319,38 @@ mod tests {
         assert_eq!(refusal.code, ProverRefusalCode::BackendAlreadyRegistered);
         // The installed adapter is unchanged: still the first one.
         assert!(Arc::ptr_eq(registry.backend().expect("installed"), &first));
+    }
+
+    // spec: MEDULLA-LEAN-JUSTIFICATION-R003
+    // A checked proof binds as the R006 shape: premises = theorem-statement
+    // digest + toolchain digest, generation = serving generation, and no
+    // derivation rules. A partial proof is never bound: it refuses with the
+    // code that accompanies every partial proof (R004/D4) — the claim is
+    // never silently dropped, and no surface can report it proven.
+    #[test]
+    fn a_checked_proof_binds_as_the_r006_shape() {
+        let check = ProofCheck {
+            theorem_digest: "e93dff0d1076b537cd1bd659d14bb77d5fd47db13204a227cb3cd66e81dd454c"
+                .to_string(),
+            toolchain_digest: "1511aab37e728b0c911083b592a1aef35e9cd146bd097a6545a358764cd37e46"
+                .to_string(),
+            premises: vec!["premises-the-backend-reported".to_string()],
+            checked: true,
+        };
+        let proof = bind_proof(&check, "gen-1").expect("a checked proof binds");
+        assert_eq!(
+            proof.premises,
+            vec![check.theorem_digest.clone(), check.toolchain_digest.clone()]
+        );
+        assert_eq!(proof.generation, "gen-1");
+        assert!(proof.rule_digests.is_empty());
+
+        let partial = ProofCheck {
+            checked: false,
+            ..check.clone()
+        };
+        let refusal =
+            bind_proof(&partial, "gen-1").expect_err("a partial proof is never bound");
+        assert_eq!(refusal.code, ProverRefusalCode::ProverBudgetExceeded);
     }
 }
