@@ -172,7 +172,7 @@ impl LeanAdapter {
     ) -> Result<Vec<Result<ProofCheck, ProverRefusal>>, ProverRefusal> {
         let lean_bin = self
             .toolchain_dir()
-            .ok_or_else(|| ProverRefusal::unavailable())?
+            .ok_or_else(ProverRefusal::unavailable)?
             .join("bin")
             .join("lean");
         let module_path = driver_module_path();
@@ -331,7 +331,7 @@ fn run_kernel(lean_bin: &Path, module_path: &Path) -> KernelOutcome {
         Ok(child) => child,
         Err(_) => return KernelOutcome::Crash,
     };
-    let (sender, receiver) = mpsc::channel();
+    let (sender, receiver) = mpsc::sync_channel(1);
     thread::spawn(move || {
         let _ = sender.send(child.wait_with_output());
     });

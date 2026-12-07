@@ -236,6 +236,7 @@ mod tests {
     /// A test-only backend implementing the port. The checked-proof path is
     /// exercised through this double in unit tests; the production registry
     /// still refuses a second adapter. It counts how many checks reached it.
+    #[derive(Default)]
     struct TestBackend {
         checks: AtomicUsize,
     }

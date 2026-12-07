@@ -20,7 +20,7 @@
 
 use medulla_types::evidence_class::EvidenceClass;
 
-use crate::port::{CheckRequest, ProofCheck, ProverBackend, ProverRefusal, ProverRefusalCode};
+use crate::port::{CheckRequest, ProofCheck, ProverBackend, ProverRefusal};
 
 /// The claim's formalized content as the justification pass reads it from
 /// the epistemic layer (R002).
@@ -98,7 +98,7 @@ pub enum DispatchOutcome {
     /// The content was not a backend-admitted formalization (testimony,
     /// empirical measurement, unformalized natural language): the typed
     /// refusal `CLAIM_NOT_DECIDABLE`, the evidence class unchanged (R002).
-    /// The carried refusal always carries [`ProverRefusalCode::ClaimNotDecidable`].
+    /// The carried refusal always carries the `CLAIM_NOT_DECIDABLE` code.
     NotDecidable(ProverRefusal),
     /// The backend refused the check: the typed refusal it returned
     /// (`PROVER_UNAVAILABLE` on an absent/mismatched toolchain, crash or
@@ -156,12 +156,14 @@ fn dispatch_outcome(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::port::ProverRefusalCode;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// A test-only backend implementing the port: it counts how many checks
     /// reached it and verifies every request. The checked-proof path is
     /// exercised through this double in unit tests; the production registry
     /// still refuses a second adapter.
+    #[derive(Default)]
     struct CountingBackend {
         checks: AtomicUsize,
     }
