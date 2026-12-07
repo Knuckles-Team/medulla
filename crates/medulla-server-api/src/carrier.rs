@@ -538,7 +538,7 @@ impl GraphReadAuthority {
             // stands before the row rules narrow it, since an untagged `TenantParent` link is
             // default-denied to a non-System reader and the tree would otherwise be empty.
             let tenant_reach = (!self.isolation.is_system(&self.actor))
-                .then(|| self.carrier.as_ref())
+                .then_some(self.carrier.as_ref())
                 .flatten()
                 .map(|carrier| {
                     let tenant = carrier.log_owner().0;
