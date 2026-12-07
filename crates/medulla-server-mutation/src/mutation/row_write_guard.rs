@@ -47,11 +47,13 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
             Some(_) => WriteShape::Fields(&names),
             None => WriteShape::Whole,
         };
-        // writer_sees_row consumes its supplier as FnOnce; a fresh wrapper per
-        // iteration keeps `assignments` reusable (the steward rule shares it).
+        // The supplier captures only the shared core reference, so it is Copy:
+        // passing it by value copies it, and the steward rule's capture plus
+        // the next iteration still see `assignments` (no needless borrow, no
+        // redundant closure).
         let sees = ctx
             .isolation
-            .writer_sees_row(caller, &node_id, &stored, shape, || assignments());
+            .writer_sees_row(caller, &node_id, &stored, shape, assignments);
         if !sees || !tenant_admits_write(ctx, &stored) {
             return Err(format!("INVALID_ARGUMENT: node '{node_id}' does not exist"));
         }
