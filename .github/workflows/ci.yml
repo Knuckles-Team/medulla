@@ -79,31 +79,17 @@ jobs:
     with:
       runner: ${{ vars.ARBORA_TRUSTED_CI_RUNNER == 'true' && '"arbora-ci-trusted"' || '"ubuntu-latest"' }}
 
-  # The required runtime manifest (MEDULLA-DURABLE-KERNEL-R011.3): a pull request runs the raft,
-  # backup and persistence test modules of `required_test_modules` through the shared gate, which
-  # fails on a failed test or on `ZERO_SELECTED_TESTS`. The repository ruleset requires the
-  # `required-runtime` check. The manifest job prints the manifest; the gate job adds no logic.
-  required-runtime-manifest:
-    timeout-minutes: 15
-    name: Required runtime manifest
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    outputs:
-      manifest: ${{ steps.manifest.outputs.json }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: manifest
-        run: echo "json=$(cargo run --locked --quiet -p medulla-source-types --example print_required_manifest)" >> "$GITHUB_OUTPUT"
-
+  # The required runtime gate (MEDULLA-DURABLE-KERNEL-R011.3): a pull request runs the raft,
+  # backup and persistence test modules through the shared gate, which fails on a failed test
+  # or on `ZERO_SELECTED_TESTS`. The gate reads the committed `.config/required-runtime.toml`
+  # rendering of `required_test_modules` (R011.2) from this repository's checkout; the job adds
+  # no logic of its own. A failed entry fails the run.
   required-runtime:
     name: Required runtime
     if: github.event_name == 'pull_request'
-    needs: required-runtime-manifest
     uses: Knuckles-Team/pipelines/.github/workflows/required-runtime.yml@main
     with:
-      manifest: ${{ needs.required-runtime-manifest.outputs.manifest }}
+      manifest: .config/required-runtime.toml
 
   # Change scope plus the pull-request path gates. Every native job keeps its
   # needs.changes.outputs.code edge; path-gated jobs also read their gate.
@@ -2064,12 +2050,25 @@ jobs:
         run: |
           set -euo pipefail
           if command -v pg_dump >/dev/null 2>&1 && command -v pg_restore >/dev/null 2>&1; then exit 0; fi
-          # The runners grant no root: fetch the pinned client packages and unpack them into
-          # the job's temp directory, then put thin launchers on PATH.
+          # The warm runners grant no root and start with empty apt package lists, so
+          # apt-get download cannot resolve the client packages there. Fetch the pinned
+          # debs straight from the Ubuntu noble archive, verify their checksums, unpack
+          # them into the job's temp directory, and put thin launchers on PATH that carry
+          # the unpacked libpq.
           version=16
+          pkg_version=16.15-0ubuntu0.24.04.1
+          archive="http://archive.ubuntu.com/ubuntu/pool/main/p/postgresql-16"
+          client="postgresql-client-16_${pkg_version}_amd64.deb"
+          libpq="libpq5_${pkg_version}_amd64.deb"
           root="${RUNNER_TEMP}/pgclient"
           mkdir -p "${root}/debs" "${root}/bin"
-          (cd "${root}/debs" && apt-get download "postgresql-client-${version}" libpq5)
+          curl -fsSL --retry 3 -o "${root}/debs/${client}" "${archive}/${client}"
+          curl -fsSL --retry 3 -o "${root}/debs/${libpq}" "${archive}/${libpq}"
+          {
+            echo "4796f72e1a7270ad8c17b1ecb025cd453f692b42c10aaf89f6b476da61761eac  ${client}"
+            echo "3f96dd36bcd7841172c1ead4965da20a193bb9ccf9a93a3f5a3ac7f56369dbb1  ${libpq}"
+          } > "${root}/debs/SHA256SUMS"
+          (cd "${root}/debs" && sha256sum -c SHA256SUMS)
           for deb in "${root}"/debs/*.deb; do dpkg -x "${deb}" "${root}/root"; done
           real="${root}/root/usr/lib/postgresql/${version}/bin"
           for tool in pg_dump pg_restore; do
@@ -2078,6 +2077,10 @@ jobs:
             chmod +x "${root}/bin/${tool}"
           done
           echo "${root}/bin" >> "${GITHUB_PATH}"
+          # Self-check: a runner image missing one of the tools' shared libraries must
+          # fail here with the exact loader error, not later inside a database test.
+          "${root}/bin/pg_dump" --version
+          "${root}/bin/pg_restore" --version
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         if: runner.environment != 'self-hosted'
         with:
@@ -2327,6 +2330,11 @@ jobs:
         with:
           pattern: stage-times-*
           path: stage-times
+      - name: Install uv (the stage-budget gate is a pipelines-hook mode)
+        if: steps.budget-checkout.outcome == 'success'
+        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: '0.11.7'
       - name: Enforce the stage budgets
         if: steps.budget-checkout.outcome == 'success'
         env:
