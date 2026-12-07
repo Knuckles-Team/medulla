@@ -1714,6 +1714,7 @@ async fn run_connector_tool(
     _arguments: std::collections::BTreeMap<String, Value>,
     _principal: String,
     _idempotency_key: String,
+    _allow: Vec<String>,
 ) -> Result<Value, (String, String)> {
     Err((
         "CONNECTOR_PORT_UNAVAILABLE".to_owned(),

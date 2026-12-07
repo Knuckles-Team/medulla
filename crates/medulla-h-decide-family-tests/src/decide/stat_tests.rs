@@ -98,3 +98,5 @@ mod feature_match_tests;
 mod limit_guard_tests;
 #[cfg(feature = "statechart")]
 mod org_runtime_tests;
+// MEDULLA-DECISION-ENGINE-R176.3 to R176.5: the served load_set family.
+mod load_set_tests;

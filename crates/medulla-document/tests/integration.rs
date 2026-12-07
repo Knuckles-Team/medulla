@@ -11,3 +11,5 @@ mod readers_formats;
 mod readers_scale;
 #[path = "skill_plan.rs"]
 mod skill_plan;
+#[path = "structured_split.rs"]
+mod structured_split;
