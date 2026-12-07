@@ -21,7 +21,7 @@
 //! work unchanged — the threat model is "raw .redb file bytes must not reveal node
 //! PROPERTIES", which the gate proves (`grep -c <plaintext> graph-0.redb == 0`).
 
-#![cfg(any(feature = "security", feature = "raft"))]
+#![cfg(any(feature = "security", feature = "raft", feature = "crypto"))]
 
 use chacha20poly1305::aead::{Aead, KeyInit};
 use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
