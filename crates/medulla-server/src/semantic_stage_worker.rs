@@ -18,8 +18,8 @@ pub use phase::{WorkerEvent, WorkerPhase, WorkerPhaseError};
 pub use targets::{read_targets, Target, TargetBinding};
 
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use medulla_ann_codes::semantic_index_service::{
