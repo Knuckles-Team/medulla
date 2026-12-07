@@ -633,10 +633,12 @@ const DOCUMENT_BOUND: u64 = 1_048_576;
 fn oversized_and_invalid_tree_refuse_without_writes() {
     // The document bound is a knob; a document above the nested payload bound (64 MiB) cannot be
     // stored as a node property at all, so the enrich refusal is exercised at the knob's floor.
-    medulla_server_api::knob_config::install(medulla_server_api::knob_config::KnobConfig {
-        scheduler_document_max_bytes: DOCUMENT_BOUND,
-        ..medulla_server_api::knob_config::KnobConfig::default()
-    });
+    medulla_server_api_knob_config::knob_config::install(
+        medulla_server_api_knob_config::knob_config::KnobConfig {
+            scheduler_document_max_bytes: DOCUMENT_BOUND,
+            ..medulla_server_api_knob_config::knob_config::KnobConfig::default()
+        },
+    );
     test_support::on_engine(oversized_and_invalid_tree_run);
 }
 

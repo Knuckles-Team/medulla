@@ -18,7 +18,7 @@ use std::time::Instant;
 use medulla_graph_core::graph::{GraphCore, GraphView};
 use medulla_identity_core_types_relations::segment::UnitPrincipal;
 use medulla_identity_core_types_relations::tenancy::TenantId;
-use medulla_server_api::read_scope::{scope_view, ReadCaller};
+use medulla_server_api_knob_config::read_scope::{scope_view, ReadCaller};
 
 const UNITS_PER_READ: usize = 10_000;
 const TENANTS: usize = 10;

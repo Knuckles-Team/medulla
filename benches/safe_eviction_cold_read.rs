@@ -74,7 +74,9 @@ async fn body() {
     )
     .await;
     let factory = Arc::new(
-        medulla_persistence::read_through::BackendReadThroughFactory::new(backend.clone()),
+        medulla_persistence_object_store_backend::read_through::BackendReadThroughFactory::new(
+            backend.clone(),
+        ),
     );
     state
         .write()
