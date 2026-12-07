@@ -147,3 +147,4 @@ bootstrap skill, together with the [SDD full lifecycle](https://github.com/Knuck
 - [`MEDULLA-INCREMENTAL-VIEWS`](incremental-views/spec.md) — incremental view maintenance for plan views, SQL views and the ontology closure.
 - [`MEDULLA-CLUSTER`](clustering-kernel/spec.md) — one clustering kernel for centroid training: seeded mini-batch updates, run state machine, drift-triggered refresh and a build that never stalls the engine.
 - [`MEDULLA-OBSERVE`](engine-observability/spec.md) — engine observability: task registry, runtime introspection, explicit runtime state machines, progress proofs, readiness, trace correlation and profiling.
+- [`MEDULLA-LEAN-JUSTIFICATION`](lean-justification-engine/spec.md) — Lean-backed machine-checked justification for claims.
