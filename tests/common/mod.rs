@@ -137,7 +137,7 @@ fn signer_keys_json() -> String {
     // may grant only `ROOT_ADMIN_ROLE` (to `root`); `root` may grant only
     // `COMMONS_USER_ROLE` (to the ordinary peers it registers).
     format!(
-            r#"{{"{TEST_AGENT}":{{"key":"{TEST_AGENT_SIGNER_KEY}","allowed_roles":["{ROOT_ADMIN_ROLE}"]}},"root":{{"key":"{ROOT_SIGNER_KEY}","allowed_roles":["{COMMONS_USER_ROLE}"]}}}}"#
+        r#"{{"{TEST_AGENT}":{{"key":"{TEST_AGENT_SIGNER_KEY}","allowed_roles":["{ROOT_ADMIN_ROLE}"]}},"root":{{"key":"{ROOT_SIGNER_KEY}","allowed_roles":["{COMMONS_USER_ROLE}"]}}}}"#
     )
 }
 
