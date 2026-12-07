@@ -565,3 +565,4 @@ Producer first: types and knobs, then behavior, wiring, refusals, evidence and t
 - [ ] T557 MEDULLA-FEDERATED-QUERY-R756.8 Evidence: the worker reports claimed, completed and refused counts and lag
 - [ ] T558 MEDULLA-FEDERATED-QUERY-R756.9 Hot-path proof: written bookmarks, code explanations and designs become searchable with no stage calls
 - [ ] T559 MEDULLA-FEDERATED-QUERY-R756.10 Decision: built-in semantic bindings are declared where the served write path registers them
+- [ ] T563 [US5] MEDULLA-FEDERATED-QUERY-R708.12 Read, list and retire a stored query name.

@@ -66,7 +66,7 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
 - [ ] T058 [US1] MEDULLA-SDLC-R012.6 Specs change through the graph.
 - [ ] T059 [US1] MEDULLA-SDLC-R012.7 Lifecycle evidence lives with the requirement: `judges` edge in `gate_verdict::record`, `requirement_evidence.uql` fixture, no new edge kind.
 - [x] T060 [US4] MEDULLA-SDLC-R012.8 Project mode record.
-- [ ] T060a [US4] MEDULLA-SDLC-R012.9 Typed project mode read.
+- [ ] T073 [US4] MEDULLA-SDLC-R012.9 Typed project mode read.
 - [ ] T061 [US5] MEDULLA-SDLC-R013 Scenario runs gate phases and release bundles.
 - [ ] T062 [US2] MEDULLA-SDLC-R014 Spec artifacts are graph records .
 - [ ] T063 [P] [US2] MEDULLA-SDLC-R014.1 Deterministic parser for spec artifacts.
@@ -148,3 +148,5 @@ Compile slot: Medulla only, one cargo lane host-wide at a time.
 - [ ] T139 [US1] MEDULLA-SDLC-R014.12.1 Row terms: `usesTerm` edges and glossary term nodes.
 - [ ] T141 MEDULLA-SDLC-R019.16 Typed merge-arming request
 - [ ] T142 MEDULLA-SDLC-R019.17 Served answer to a delivery question
+- [ ] T143 [US1] MEDULLA-SDLC-R002.7 Deploy record write: one durable record per applied plan.
+- [ ] T144 [US1] MEDULLA-SDLC-R002.8 Deploy record reads: by plan digest and by cursor.
