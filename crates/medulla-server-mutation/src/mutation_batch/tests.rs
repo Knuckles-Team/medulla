@@ -125,8 +125,8 @@ async fn authenticated_work_item_commit_carries_nonce_and_stable_key() {
                 &core,
                 crate::mutation_batch::CommitOrigin {
                     request_id: 17,
-                    principal: Some("principal:authenticated")
-                tenant: None,
+                    principal: Some("principal:authenticated"),
+                    tenant: None,
                 },
                 Some(stable_key),
                 graph,
@@ -152,8 +152,8 @@ async fn authenticated_work_item_commit_carries_nonce_and_stable_key() {
                 &core,
                 crate::mutation_batch::CommitOrigin {
                     request_id: 18,
-                    principal: Some("principal:authenticated")
-                tenant: None,
+                    principal: Some("principal:authenticated"),
+                    tenant: None,
                 },
                 Some(stable_key),
                 graph,
