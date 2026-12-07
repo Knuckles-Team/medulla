@@ -17,7 +17,7 @@ Depends-on: the shared ontology base and core-foundation vocabulary
 (:Place, :Event, :Observation, :occurredAt, :observedAt, :TemporalFact,
 :sourceRef, :confidence); environment-v1 (:WeatherSystem, :WeatherEvent)
 and worldview-v1 (MEDULLA-WORLD-VIEW city space) stay single-authority and
-are referenced, never re-declared.
+are referenced, never redeclared.
 Extends: the catalog (`catalog-v1.ttl`) loads the new module beside the
 existing vocabulary modules.
 References: the connector-surface standard (every connector ontology class
@@ -52,7 +52,7 @@ its own classes.
    names two core classes — so a pack class extending any geospatial class
    rolls up to the one root.
 3. **Given** the city space (worldview-v1) and weather (environment-v1),
-   **When** the geospatial module is loaded, **Then** neither is re-declared:
+   **When** the geospatial module is loaded, **Then** neither is redeclared:
    `District`, `Building`, `Room`, `Street`, `CityPresence`, `WeatherEvent`
    and `WeatherSystem` keep their single declaring modules.
 

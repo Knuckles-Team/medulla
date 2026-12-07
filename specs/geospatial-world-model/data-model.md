@@ -60,7 +60,7 @@ chain (`:Observation` → `:Event` → `bfo:0000015` → `bfo:0000003` → root;
 | `eventMagnitude` | `:Event` | `xsd:decimal` | scale named by the source |
 | `estimateKind` | `bfo:0000001` | `xsd:string` | `observed` \| `estimated` \| `derived` |
 
-Reused, not re-declared: `:observedAt` (infrastructure-v1), `:occurredAt`
+Reused, not redeclared: `:observedAt` (infrastructure-v1), `:occurredAt`
 and `:locatedIn` (core-foundation), `:sourceRef` (documentation-v1),
 `:confidence` (trm-v1), `:createdBy` (core-foundation), the `:TemporalFact`
 bi-temporal pattern (core-foundation).

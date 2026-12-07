@@ -15,7 +15,10 @@ module = ontology.read("geospatial-v1.ttl")
 shapes = ontology.read("geospatial-v1.shapes.ttl")
 
 # The module map resolves the IRI to its file.
-assert ontology.module_files()["https://knuckles-team.github.io/ontology/geospatial"] == "geospatial-v1.ttl"
+assert (
+    ontology.module_files()["https://knuckles-team.github.io/ontology/geospatial"]
+    == "geospatial-v1.ttl"
+)
 ```
 
 ## Map a connector stream onto the vocabulary
@@ -37,7 +40,7 @@ onto this module's classes:
 
 Rules the mapping must hold (enforced by the shapes and the connector gate):
 
-1. Never re-declare a domain class — map onto the class this module or
+1. Never redeclare a domain class — map onto the class this module or
    environment/life/nutrition already owns.
 2. Every estimated geometry carries `estimateKind` "estimated" with the
    method named; observed facts are never relabelled.
