@@ -77,6 +77,7 @@ metrics = ["dep:prometheus", "medulla-types/metrics", "medulla-protocol-types/me
 server = ["dep:tracing-subscriber"]
 otel = ["server", "dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp", "dep:tracing-opentelemetry"]
 redb = ["dep:medulla-storage"]
+crypto = ["dep:chacha20poly1305"]
 security = ["redb", "dep:chacha20poly1305", "medulla-types/security", "medulla-protocol-types/security", "medulla-protocol-types-result-contract/security", "medulla-core/security", "medulla-graph-core/security"]
 raft = ["server", "redb", "dep:chacha20poly1305"]
 broker = ["medulla-core/broker", "medulla-graph-core/broker", "medulla-types/broker", "medulla-protocol-types/broker"]
