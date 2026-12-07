@@ -63,6 +63,15 @@ pub const AGENT_LIBRARY_PROJECTION_SCOPES: &[&str] = &["ingest:write", "ingest:r
 /// originator is the operator who installed the policy, recorded on the policy.
 pub const RETENTION_CLEANUP_SCOPES: &[&str] = &["retention:run"];
 
+/// The scopes the delivery recovery needs (the Delivery-recovery row): `node:write`
+/// for the recovery commit — it is a `BatchUpdate`, whose ledger row requires
+/// `node:write` — and `lane:read` for the lane-lease status read, the served
+/// `DevelopmentLaneStatus`'s own ledger row, and nothing else. The engine's scope
+/// registry has no `delivery:write` scope; the row never holds `kg:admin`. The
+/// originator is the sender of the delivery whose assignment lost its lease,
+/// named by the delivery record's mandate.
+pub const DELIVERY_RECOVERY_SCOPES: &[&str] = &["node:write", "lane:read"];
+
 /// Capture the authority record of one actor for `originator` in `tenant`, with
 /// exactly the row's scope set. The stored set is the sorted, de-duplicated row
 /// set; a record the originator cannot hold is refused ([`crate::JobAuthority::capture`]).
@@ -97,6 +106,7 @@ mod tests {
             &["ingest:write", "ingest:read"]
         );
         assert_eq!(RETENTION_CLEANUP_SCOPES, &["retention:run"]);
+        assert_eq!(DELIVERY_RECOVERY_SCOPES, &["node:write", "lane:read"]);
         // Every set names domains, and the captured record stores the sorted,
         // de-duplicated set with the originator and tenant the actor names.
         let record = actor_authority("principal:sha256:test", "tenant-a", SCHEDULE_TICK_SCOPES)

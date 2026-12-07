@@ -434,11 +434,48 @@ async fn lane_leases(
     Err("the lane status holds more pages than one recovery reads".to_string())
 }
 
+/// The boot pass's discovery read (MEDULLA-PLACEMENT-R790.3, the Delivery-recovery
+/// row): the delivery records of `graph` that hold a running assignment. The engine
+/// owns the store, so the enumeration is a store read that names no identity; every
+/// recovery the boot pass then runs re-reads the rows under the sender's own
+/// captured authority and commits under it, so a record the sender may not see is
+/// never committed by the pass.
+pub(in crate::dispatch::router) async fn boot_delivery_candidates(
+    state: &Arc<RwLock<ServerState>>,
+    graph: &str,
+) -> Vec<Delivery> {
+    let core = {
+        let current = timed_read(state).await;
+        current.registry.get(graph).map(|entry| entry.core.clone())
+    };
+    let Some(core) = core else {
+        return Vec::new();
+    };
+    core.get_nodes_by_label(DELIVERY_TYPE, MAX_DELIVERIES_READ)
+        .into_iter()
+        .filter_map(|(_, blob)| {
+            let node = medulla_types::msgpack::decode_property_value(&blob).ok()?;
+            let record = node.get(DELIVERY_RECORD_PROPERTY)?.as_str()?;
+            let delivery = decode_delivery(serde_json::from_str(record).ok()?).ok()?;
+            (delivery
+                .assignments
+                .iter()
+                .any(|assignment| assignment.state == AssignmentState::Running))
+                .then_some(delivery)
+        })
+        .collect()
+}
+
 /// Recover the assignments of every delivery of the request graph whose lease lapsed
 /// (MEDULLA-SDLC-R019.13), once, at engine start. An assignment lapsed when the lane store's
 /// lease for it expired (mapped by delivery id and run trace) or its `AssignmentLease` row did.
 /// The ended assignments, their replacements and the moved inputs commit in one batch. Answers
 /// how many deliveries changed; a second run changes none.
+///
+/// The context is the authority the recovery runs under: the boot pass mints one per
+/// delivery sender (MEDULLA-PLACEMENT-R790.3, the Delivery-recovery row), so the reads
+/// and the commit are the sender's own; a served recovery runs under the caller's own
+/// context, as always.
 pub(in crate::dispatch::router) async fn recover_at_boot(
     state: &Arc<RwLock<ServerState>>,
     target: SdlcTarget<'_>,
