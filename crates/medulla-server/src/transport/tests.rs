@@ -533,7 +533,11 @@ async fn the_tls_listener_handshakes_with_a_client() {
     // the loopback listener, so no private material is ever committed.
     let mut params = rcgen::CertificateParams::new(vec!["localhost".to_string()])
         .expect("certificate parameters");
-    params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+    // The fixture identity is an end-entity certificate, not a CA: webpki
+    // refuses a CA certificate presented as the server leaf
+    // (CaUsedAsEndEntity), and the same self-signed certificate serves as
+    // the client's trust anchor, which webpki does not require to be a CA.
+    params.is_ca = rcgen::IsCa::ExplicitNoCa;
     params.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::ServerAuth];
     let key_pair = rcgen::KeyPair::generate().expect("generate fixture key");
     let certificate = params
