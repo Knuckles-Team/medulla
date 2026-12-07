@@ -441,7 +441,7 @@ impl MedullaStore {
             return Ok(());
         };
         if !medulla_server_api::mutation_apply::is_durable_mutation(method)
-            || medulla_server_api::batch_compile::is_work_item_method(method)
+            || medulla_server_api_knob_config::batch_compile::canonical::is_work_item_method(method)
         {
             return Err(
                 "Raft graph command is not a deterministic replicated mutation".to_string(),
