@@ -691,7 +691,7 @@ pub async fn promote_on_shadow_evidence(
             PLANNER_GRAPH,
             Method::DecisionLog {
                 op: Box::new(DecisionLogOp::Learn {
-                    tenant_id: tenant,
+                    tenant_id: tenant.to_string(),
                     write: LearningWrite::MovePointer {
                         pointer: PointerRef::Champion { subject: subject() },
                         movement: PointerMovement::Activate {
