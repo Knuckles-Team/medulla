@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-use medulla_types::contract::Digest256;
+use medulla_types_contract::contract::Digest256;
 
 /// Entries kept per kind of decision when nothing is configured.
 const DEFAULT_ENTRIES: usize = 8192;

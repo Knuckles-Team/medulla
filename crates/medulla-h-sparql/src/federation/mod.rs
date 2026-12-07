@@ -234,7 +234,7 @@ impl PeerAllowlist {
         &self,
         peer_url: &str,
     ) -> Result<medulla_federation_engine::federation_ssrf::ValidatedHttpJsonTarget, String> {
-        use medulla_federation::{
+        use medulla_federation_engine::{
             federation_ssrf::validate_outbound_http_target, federation_ssrf::OutboundAllowPolicy,
         };
         validate_outbound_http_target(peer_url, &self.allow, OutboundAllowPolicy::PublicHttps)

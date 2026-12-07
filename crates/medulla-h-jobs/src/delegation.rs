@@ -15,11 +15,11 @@ use std::sync::Arc;
 #[cfg(feature = "redb")]
 use medulla_agent_types::agent_library::AgentLibraryEntry;
 #[cfg(feature = "redb")]
-use medulla_agent_types::{
+use medulla_agent_types_agent_graph::delegation::AgentLibraryEntryRef;
+#[cfg(feature = "redb")]
+use medulla_agent_types_agent_graph::{
     delegation::KgDelegateDecision, delegation::KgDelegateRequest, delegation::KgDelegateResult,
 };
-#[cfg(feature = "redb")]
-use medulla_agent_types_agent_graph::delegation::AgentLibraryEntryRef;
 #[cfg(feature = "redb")]
 use medulla_protocol_types::mutation_batch::MutationBatchStatus;
 #[cfg(feature = "redb")]
@@ -94,7 +94,7 @@ mod tests {
     use medulla_agent_types::{
         agent_library::AgentLibraryEntryDraft, agent_library::AgentLibraryLifecycle,
     };
-    use medulla_agent_types::{
+    use medulla_agent_types_agent_graph::{
         delegation::KgDelegateSchemaVersion, delegation::MAX_DELEGATION_IN_FLIGHT,
     };
     use medulla_result_types::{

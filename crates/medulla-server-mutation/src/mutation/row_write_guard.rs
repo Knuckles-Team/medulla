@@ -82,9 +82,9 @@ fn tenant_admits_write(ctx: &MutationCtx<'_>, stored: &[u8]) -> bool {
     if medulla_types::tenant_identity::same_tenant(&stamp, ctx.tenant_scope) {
         return true;
     }
-    let reach = medulla_server_api::read_scope::tenant_reach(
+    let reach = medulla_server_api_knob_config::read_scope::tenant_reach(
         &ctx.core.analysis_snapshot(),
         ctx.tenant_scope,
     );
-    medulla_server_api::read_scope::tenant_admits(&stamp, ctx.tenant_scope, &reach)
+    medulla_server_api_knob_config::read_scope::tenant_admits(&stamp, ctx.tenant_scope, &reach)
 }

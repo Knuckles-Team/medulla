@@ -1387,7 +1387,7 @@ mod tests {
     #[cfg(feature = "sparql-service")]
     #[test]
     fn service_destination_uses_single_federation_gate() {
-        use medulla_federation::{
+        use medulla_federation_engine::{
             federation_ssrf::validate_outbound_http_target, federation_ssrf::OutboundAllowPolicy,
         };
         let allow = vec!["127.0.0.1".to_string()];

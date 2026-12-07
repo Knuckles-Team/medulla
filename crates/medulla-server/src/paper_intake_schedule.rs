@@ -77,7 +77,7 @@ pub async fn register(state: &Arc<RwLock<ServerState>>) -> Result<bool, String> 
         // A registered service identity holding read and write on the commons graph alone, and
         // exactly the two scopes its two calls need: it is not `System` and holds no admin scope.
         #[cfg(feature = "security")]
-        medulla_server_api::service_grant::ServiceGraphGrant {
+        medulla_server_api_knob_config::service_grant::ServiceGraphGrant {
             actor: PAPER_INTAKE_ACTOR,
             role_prefix: PAPER_INTAKE_SERVICE,
             unbootstrapped: "PAPER_INTAKE_POLICY_UNBOOTSTRAPPED",
@@ -96,7 +96,7 @@ pub async fn register(state: &Arc<RwLock<ServerState>>) -> Result<bool, String> 
         VerifiedRequestContext::from_verified_claims_with_nonce(
             service.claims().clone(),
             key,
-            Some(medulla_types::contract::Nonce::minted()),
+            Some(medulla_types_contract::contract::Nonce::minted()),
         )
     };
     let owner = CarrierAuthority::from_verified(&context)?

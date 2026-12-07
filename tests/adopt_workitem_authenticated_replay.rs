@@ -30,7 +30,7 @@ use medulla_result_types::epistemic_operations::{
 use medulla_server_api::api::persistence::PersistenceBackend;
 use medulla_server_auth::auth::compute_verified_envelope_token;
 use medulla_server_auth::auth::VerifiedEnvelopeParams;
-use medulla_work_types::{
+use medulla_work_types_orchestration::{
     native_control::NativeControlSchemaVersion, native_control::SubmitWorkItemRequest,
     native_control::SubmitWorkItemResult,
 };
