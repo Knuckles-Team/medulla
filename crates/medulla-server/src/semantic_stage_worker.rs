@@ -998,13 +998,14 @@ where
 
 /// The retries a wake that found an empty source may schedule: five in one second.
 fn retry_empty_source(wake: &SemanticWake) {
+    use medulla_kernel::lock_recovery::LockRecovery;
     use std::sync::Mutex;
     use std::time::Instant;
     static WINDOW: Mutex<Option<(Instant, u32)>> = Mutex::new(None);
     let allowed = {
-        let mut window = WINDOW
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // The window is a self-correcting rate limiter -- it expires within one
+        // second -- so a poisoned hold is recovered AND reported.
+        let mut window = WINDOW.lock_recovering("semantic stage worker retry window");
         let now = Instant::now();
         match window.as_mut() {
             Some((since, used)) if now.duration_since(*since) < Duration::from_secs(1) => {
