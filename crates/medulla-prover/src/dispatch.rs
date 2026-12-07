@@ -18,8 +18,10 @@
 //! path through a test double while the production registry still refuses a
 //! second adapter.
 
+use medulla_reasoner::owl::{BudgetExhausted, DerivationBudget, StepMeter};
 use medulla_types::evidence_class::EvidenceClass;
 
+use crate::lean_adapter::theorem_digest;
 use crate::port::{CheckRequest, ProofCheck, ProverBackend, ProverRefusal};
 
 /// The claim's formalized content as the justification pass reads it from
@@ -106,6 +108,24 @@ pub enum DispatchOutcome {
     /// proof). The claim keeps its prior evidence class and the engine
     /// serves prior justification state unchanged (R001/R004, D4).
     Refused(ProverRefusal),
+    /// The metered backend work exhausted the derivation budget (R004):
+    /// the typed refusal `PROVER_BUDGET_EXCEEDED`, the budget family's own
+    /// exhaustion outcome, and the partial proof the work produced —
+    /// NEVER a silent full proof. The partial proof never binds
+    /// ([`crate::port::bind_proof`] refuses `checked: false`), the backend
+    /// was never invoked, the claim keeps its prior evidence class, and the
+    /// engine serves prior justification state unchanged (R004/D4).
+    BudgetExhausted {
+        /// The typed refusal `PROVER_BUDGET_EXCEEDED`.
+        refusal: ProverRefusal,
+        /// The budget family's own exhaustion outcome: the step limit spent
+        /// (the reused [`BudgetExhausted`], no second budget type).
+        budget: BudgetExhausted,
+        /// The partial proof: the theorem-statement digest (a pure function
+        /// of the statement, R001's convention) with `checked: false` —
+        /// never presented as a full proof.
+        partial: ProofCheck,
+    },
 }
 
 /// The justification pass (R002): dispatch one claim's formalized content
@@ -136,15 +156,45 @@ fn dispatch_outcome(
         ClaimContent::Theorem {
             theorem_statement,
             proof_artifact,
-        } => match backend.check(&CheckRequest {
-            claim_id: claim.claim_id.to_string(),
-            theorem_statement: theorem_statement.clone(),
-            proof_artifact: proof_artifact.clone(),
-            max_steps,
-        }) {
-            Ok(proof) => DispatchOutcome::Checked(proof),
-            Err(refusal) => DispatchOutcome::Refused(refusal),
-        },
+        } => {
+            // R004: the backend work is metered through the ONE derivation-
+            // step counter family (`StepMeter`/`DerivationBudget`, the
+            // reasoner's owl budget): one step per backend invocation,
+            // bounded by the knob value. No second counter, no second
+            // budget type. The charge precedes the invocation exactly like
+            // the completion's derived facts: a spent budget refuses the
+            // step and the backend is never invoked.
+            let budget = DerivationBudget::new(max_steps);
+            let mut meter = StepMeter::limited(budget);
+            if !meter.charge() {
+                // Exhaustion fails closed (R004/D4): the typed refusal, the
+                // budget family's own exhaustion outcome, and the partial
+                // proof — never a silent full proof. The partial proof's
+                // theorem digest is a pure function of the statement; the
+                // toolchain digest is empty because no backend reported
+                // one, and it never binds (bind_proof refuses
+                // `checked: false`).
+                return DispatchOutcome::BudgetExhausted {
+                    refusal: ProverRefusal::budget_exceeded(),
+                    budget: BudgetExhausted { max_steps },
+                    partial: ProofCheck {
+                        theorem_digest: theorem_digest(theorem_statement),
+                        toolchain_digest: String::new(),
+                        premises: Vec::new(),
+                        checked: false,
+                    },
+                };
+            }
+            match backend.check(&CheckRequest {
+                claim_id: claim.claim_id.to_string(),
+                theorem_statement: theorem_statement.clone(),
+                proof_artifact: proof_artifact.clone(),
+                max_steps,
+            }) {
+                Ok(proof) => DispatchOutcome::Checked(proof),
+                Err(refusal) => DispatchOutcome::Refused(refusal),
+            }
+        }
         // Testimony, empirical measurement, unformalized natural language:
         // never sent to the backend (R002/T-005).
         ClaimContent::Testimony | ClaimContent::Measurement | ClaimContent::NaturalLanguage => {
@@ -291,5 +341,95 @@ mod tests {
             other => panic!("expected a typed backend refusal, got {other:?}"),
         }
         assert_eq!(refusal_decision.evidence_class, EvidenceClass::Proof);
+    }
+
+    // spec: MEDULLA-LEAN-JUSTIFICATION-R004
+    // proves T-007: the metered budget exhaustion fails closed with the typed
+    // refusal PROVER_BUDGET_EXCEEDED and the partial proof the work produced
+    // — never a silent full proof. The backend is never invoked, the partial
+    // proof carries the theorem-statement digest with `checked: false`, and
+    // the budget family's own exhaustion outcome names the spent limit. The
+    // metering rides the ONE StepMeter family (no second counter).
+    #[test]
+    fn exhausted_budget_returns_partial_proof() {
+        let backend = CountingBackend::new();
+        let statement = "2 + 2 = 4";
+        let content = ClaimContent::Theorem {
+            theorem_statement: statement.to_string(),
+            proof_artifact: "rfl".to_string(),
+        };
+        let claim = Claim {
+            claim_id: "claim-budget",
+            evidence_class: EvidenceClass::Proof,
+            content: &content,
+        };
+
+        // A spent budget (the knob's lower bound: zero steps of backend work
+        // allowed) refuses the one invocation before it happens.
+        let decision = dispatch(&backend, &claim, 0);
+        match decision.outcome {
+            DispatchOutcome::BudgetExhausted {
+                refusal,
+                budget,
+                partial,
+            } => {
+                assert_eq!(refusal.code, ProverRefusalCode::ProverBudgetExceeded);
+                assert_eq!(budget.max_steps, 0);
+                assert!(!partial.checked, "a partial proof is never a full proof");
+                assert_eq!(
+                    partial.theorem_digest,
+                    crate::lean_adapter::theorem_digest(statement)
+                );
+                assert!(partial.premises.is_empty());
+                assert!(partial.toolchain_digest.is_empty());
+            }
+            other => panic!("expected budget exhaustion, got {other:?}"),
+        }
+
+        // The backend was never invoked: exhaustion refuses the step before
+        // the kernel work.
+        assert_eq!(backend.check_count(), 0);
+
+        // A budget that allows the invocation checks normally: the metered
+        // path and the unmetered one agree on the checked proof.
+        let checked = dispatch(&backend, &claim, 1);
+        assert!(matches!(checked.outcome, DispatchOutcome::Checked(_)));
+        assert_eq!(backend.check_count(), 1);
+    }
+
+    // spec: MEDULLA-LEAN-JUSTIFICATION-R004
+    // The claim's evidence class is unchanged after a budget refusal: the
+    // decision hands back the class the epistemic layer held on every path
+    // (R004: a claim left unjustified keeps its prior evidence class), and
+    // the partial proof never binds — no surface can report it proven.
+    #[test]
+    fn budget_exhaustion_keeps_the_evidence_class() {
+        let backend = CountingBackend::new();
+        let content = ClaimContent::Theorem {
+            theorem_statement: "2 + 2 = 4".to_string(),
+            proof_artifact: "rfl".to_string(),
+        };
+        for held in [
+            EvidenceClass::Proof,
+            EvidenceClass::Observation,
+            EvidenceClass::Claim,
+        ] {
+            let claim = Claim {
+                claim_id: "claim-class",
+                evidence_class: held,
+                content: &content,
+            };
+            let decision = dispatch(&backend, &claim, 0);
+            assert_eq!(decision.evidence_class, held);
+            if let DispatchOutcome::BudgetExhausted { partial, .. } = &decision.outcome {
+                // The partial proof never binds: it fails closed with the
+                // code that accompanies every partial proof (R004/D4).
+                let refusal = crate::port::bind_proof(partial, "gen-1").expect_err("never binds");
+                assert_eq!(refusal.code, ProverRefusalCode::ProverBudgetExceeded);
+            } else {
+                panic!("expected budget exhaustion, got {:?}", decision.outcome);
+            }
+        }
+        assert_eq!(backend.check_count(), 0);
     }
 }

@@ -153,7 +153,10 @@ impl LeanAdapter {
             if !name.starts_with(TOOLCHAIN_DIR_PREFIX) || !entry.path().is_dir() {
                 continue;
             }
-            if best.as_ref().map_or(true, |current: &PathBuf| current < &entry.path()) {
+            if best
+                .as_ref()
+                .map_or(true, |current: &PathBuf| current < &entry.path())
+            {
                 best = Some(entry.path());
             }
         }
@@ -238,18 +241,12 @@ impl ProverBackend for LeanAdapter {
         let toolchain_digest = match self.toolchain_status() {
             Ok(digest) => digest,
             Err(refusal) => {
-                return requests
-                    .iter()
-                    .map(|_| Err(refusal.clone()))
-                    .collect();
+                return requests.iter().map(|_| Err(refusal.clone())).collect();
             }
         };
         match self.kernel_batch(&toolchain_digest, requests) {
             Ok(results) => results,
-            Err(refusal) => requests
-                .iter()
-                .map(|_| Err(refusal.clone()))
-                .collect(),
+            Err(refusal) => requests.iter().map(|_| Err(refusal.clone())).collect(),
         }
     }
 }
@@ -272,6 +269,16 @@ fn default_elan_home() -> PathBuf {
 /// artifact: 64 lower-case hex characters").
 fn digest_of(text: &str) -> String {
     hex::encode(Sha256::digest(text.as_bytes()))
+}
+
+/// The theorem-statement digest a checked proof binds to (MEDULLA-
+/// LEAN-JUSTIFICATION-R001): the lowercase-hex SHA-256 of the statement,
+/// the same convention the proof receipts use. The justification pass
+/// computes it for the partial proof an exhausted budget returns (R004)
+/// without a backend invocation — the digest is a pure function of the
+/// statement, never a proof.
+pub fn theorem_digest(theorem_statement: &str) -> String {
+    digest_of(theorem_statement)
 }
 
 /// The generated Lean module for one batch: each entry restates a
@@ -374,8 +381,7 @@ mod tests {
         "1511aab37e728b0c911083b592a1aef35e9cd146bd097a6545a358764cd37e46";
     /// The SHA-256 of the sorry stub's version output
     /// (`warning: declaration uses 'sorry'`).
-    const SORRY_STUB_PIN: &str =
-        "3c5e096f664ace5376711069af25a13a80dd627b063fe3c684cabb40c7fc2af4";
+    const SORRY_STUB_PIN: &str = "3c5e096f664ace5376711069af25a13a80dd627b063fe3c684cabb40c7fc2af4";
     /// The SHA-256 of the decidable statement `2 + 2 = 4`.
     const STATEMENT_DIGEST: &str =
         "e93dff0d1076b537cd1bd659d14bb77d5fd47db13204a227cb3cd66e81dd454c";
@@ -383,10 +389,8 @@ mod tests {
     /// A stubbed elan home under the temp directory, unique per test tag and
     /// process id, guaranteed absent at entry.
     fn stub_home(tag: &str) -> PathBuf {
-        let home = std::env::temp_dir().join(format!(
-            "medulla-lean1340-{tag}-{}",
-            std::process::id()
-        ));
+        let home =
+            std::env::temp_dir().join(format!("medulla-lean1340-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         home
     }
@@ -449,9 +453,10 @@ mod tests {
         );
 
         // A toolchain directory without a lean binary refuses.
-        std::fs::create_dir_all(home.join("toolchains").join(format!(
-            "{TOOLCHAIN_DIR_PREFIX}2026-12-07"
-        )))
+        std::fs::create_dir_all(
+            home.join("toolchains")
+                .join(format!("{TOOLCHAIN_DIR_PREFIX}2026-12-07")),
+        )
         .expect("incomplete toolchain");
         assert_eq!(
             adapter

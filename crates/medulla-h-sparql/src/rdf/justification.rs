@@ -94,20 +94,26 @@ pub fn handle_justify_claim(
         DispatchOutcome::Checked(check) => match bind_proof(&check, &serving) {
             Ok(proof) => Response::ok(
                 req_id,
-                ResultPayload::of::<
-                    medulla_protocol_types::result_contract::query::JustifyClaim,
-                >(JustifyClaimResult {
-                    claim_id: claim_id.to_string(),
-                    proof,
-                }),
+                ResultPayload::of::<medulla_protocol_types::result_contract::query::JustifyClaim>(
+                    JustifyClaimResult {
+                        claim_id: claim_id.to_string(),
+                        proof,
+                    },
+                ),
             ),
             Err(refusal) => Response::err(req_id, refusal.to_string()),
         },
+        // R004: budget exhaustion fails closed with the typed code; the
+        // partial proof never binds and never surfaces — a refusal is never
+        // a result (D4), and the claim keeps its prior justification state.
+        DispatchOutcome::BudgetExhausted { refusal, .. } => {
+            Response::err(req_id, refusal.to_string())
+        }
         // Testimony, empirical measurement, unformalized natural language:
         // `CLAIM_NOT_DECIDABLE`, the class unchanged (R002/T-005). The
         // backend's own refusals keep their typed codes (`PROVER_UNAVAILABLE`,
-        // `PROOF_DIGEST_MISMATCH`, `PROVER_BUDGET_EXCEEDED`) and the prior
-        // justification state is served unchanged (R001/R004).
+        // `PROOF_DIGEST_MISMATCH`) and the prior justification state is served
+        // unchanged (R001/R004).
         DispatchOutcome::NotDecidable(refusal) | DispatchOutcome::Refused(refusal) => {
             Response::err(req_id, refusal.to_string())
         }
@@ -154,15 +160,11 @@ mod tests {
         );
         assert!(!claim_content_of(&JustifyClaimContent::Testimony).is_backend_admitted());
         assert!(!claim_content_of(&JustifyClaimContent::Measurement).is_backend_admitted());
-        assert!(
-            !claim_content_of(&JustifyClaimContent::NaturalLanguage).is_backend_admitted()
-        );
-        assert!(
-            claim_content_of(&JustifyClaimContent::Theorem {
-                theorem_statement: "2 + 2 = 4".to_string(),
-                proof_artifact: "rfl".to_string(),
-            })
-            .is_backend_admitted()
-        );
+        assert!(!claim_content_of(&JustifyClaimContent::NaturalLanguage).is_backend_admitted());
+        assert!(claim_content_of(&JustifyClaimContent::Theorem {
+            theorem_statement: "2 + 2 = 4".to_string(),
+            proof_artifact: "rfl".to_string(),
+        })
+        .is_backend_admitted());
     }
 }
