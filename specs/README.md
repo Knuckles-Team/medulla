@@ -132,6 +132,7 @@ bootstrap skill, together with the [SDD full lifecycle](https://github.com/Knuck
 - [`MEDULLA-CQ-CONN`](connector-competency/spec.md) — per-connector competency questions.
 - [`MEDULLA-CQ-ORCH`](orchestration-competency/spec.md) — ontology-driven orchestration competency questions.
 - [`MEDULLA-CQ-DOC`](document-competency/spec.md) — document ingestion competency questions on a public-domain corpus.
+- [`MEDULLA-CQ-RESEARCH`](research-competency/spec.md) — research-evidence competency questions: claim status, themes, predictions and machine-checked proofs over an ingested corpus.
 - [`MEDULLA-INGEST-WORKER`](ingest-worker/spec.md) — durable ingest queue policy, lanes, and metrics.
 - [`MEDULLA-CONTRACT`](public-engine-contract-and-release/spec.md) — public engine contract and release proof.
 - [`MEDULLA-REPO-INGEST`](repository-index-and-ingestion/spec.md) — repository indexing and governed ingestion.
