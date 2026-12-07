@@ -30,6 +30,10 @@ use crate::protocol::Method;
 
 type NodeMap = serde_json::Map<String, serde_json::Value>;
 
+/// One node row a generic write touches: its id, and the field names the write merges
+/// over the stored row (`None` when the write replaces or removes the whole row).
+pub type WrittenNode = (String, Option<Vec<String>>);
+
 /// Read access to the current stored node rows a write is judged against.
 pub trait StoredNodeRows {
     /// The stored property blob of `node_id` (plaintext), if the row exists.
@@ -78,7 +82,7 @@ pub fn refuse_generic_sealed_write(
 
 /// The node ids `method` writes, each with the field names it sets when the write merges
 /// fields over the row (`None` for a write that replaces or removes the whole row).
-pub fn written_nodes(method: &Method) -> Result<Vec<(String, Option<Vec<String>>)>, String> {
+pub fn written_nodes(method: &Method) -> Result<Vec<WrittenNode>, String> {
     Ok(node_writes(method)?
         .into_iter()
         .map(|write| {
