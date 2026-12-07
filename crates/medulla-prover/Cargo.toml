@@ -14,7 +14,7 @@ path = "src/lib.rs"
 # MEDULLA-LEAN-JUSTIFICATION-R001: layer 5 (query/reasoning), beside
 # `medulla-reasoner`. It may depend only on lower layers. The budget family
 # (`StepMeter`/`DerivationBudget`/`BudgetExhausted`) is the ONE derivation-step
-# counter family (MEDULLA-FEDERATED-QUERY-R001/R003); the prover meters backend
+# counter family (MEDULLA-FEDERATED-QUERY-R001-R003); the prover meters backend
 # work through it and adds no second counter. `owl` is the feature that carries
 # the budget family, so it is enabled here exactly as `medulla-h-sparql` enables
 # it.
