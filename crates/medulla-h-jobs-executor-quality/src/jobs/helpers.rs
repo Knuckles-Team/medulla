@@ -20,7 +20,7 @@ pub(super) fn opaque_placement_value(namespace: &str, value: &str) -> String {
     native_opaque_ref(namespace, value)
 }
 
-pub(super) fn opaque_worker_capability(value: &str) -> String {
+pub fn opaque_worker_capability(value: &str) -> String {
     let value = value.trim();
     if let Some(pool) = value.strip_prefix("pool:") {
         return format!("pool:{}", opaque_placement_value("job_pool", pool));

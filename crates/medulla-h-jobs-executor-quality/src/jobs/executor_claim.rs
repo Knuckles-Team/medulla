@@ -6,7 +6,7 @@ use super::*;
 
 /// How often a running kernel's job status is polled, in milliseconds: the lease divided
 /// by three, never above 5000 and never zero (MEDULLA-DURABLE-KERNEL-R082.7).
-pub(super) fn status_tick_ms(lease_ms: u64) -> u64 {
+pub fn status_tick_ms(lease_ms: u64) -> u64 {
     (lease_ms / 3).clamp(1, 5_000)
 }
 
@@ -27,7 +27,7 @@ pub const FAILURE_CODES: &[&str] = &[
 /// Release a failed fenced attempt under one code of [`FAILURE_CODES`] at `now_ms`. The
 /// store sets the durable retry time from `RetryPolicy.backoff_ms` and ends the job
 /// at `max_attempts`; a code outside the closed set is refused before any write.
-pub(super) fn fail_attempt(
+pub fn fail_attempt(
     store: &JobStore,
     job_id: &str,
     worker_ref: &str,
