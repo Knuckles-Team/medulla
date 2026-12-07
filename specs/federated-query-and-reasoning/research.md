@@ -582,6 +582,13 @@ Decisions and rejected options.
 - Decision: signal after the durable commit in the redb backend's four batch-commit methods, the one place every write reaches. The signal is one coalescing permit, so signalling from the chokepoint costs nothing on a batch with no source-dirty intent.
 - Alternative refused: signal from each write path. A new path would silently not wake the index.
 
+## Decision: the engine stage worker owns the graph-sourced stages; SQL-sourced stays with the external worker (MEDULLA-FEDERATED-QUERY-R756, amendment)
+
+- Question: the rollup named every binding kind the served features use, graph-sourced and SQL-sourced, as a target of the engine worker. Can the engine also claim a SQL-sourced binding?
+- Finding: no. A SQL-sourced binding's source-dirty wakeups live in the SQL catalog kernel ledger, which has no consumer claim (`TableStore::mutation_outbox` is a read), and SQL commits through `TableStore` never signal the worker's wake: the signals exist only at the graph persistence commit chokepoint. A SQL-sourced binding is enumerable only by owner id, so the engine's target read would need a persist-dir scan to find one.
+- Decision: the engine stage worker owns the graph-sourced stages: every binding with a row in the owner table `graph_source_bindings` is woken by the graph's source-dirty outbox, admitted through the graph source read port, completed S1 to S5 under the one lease fence and handed to S6. SQL-sourced bindings are indexed by an external worker through the wire ops R756.7 preserves, and `sql_nearest` is served from the generation that worker completed. The engine's SQL-sourced stage path — a consumer claim over the SQL catalog outbox, admission through the SQL source read port and binding enumeration — is deferred to a future child of the rollup. This supersedes the rollup decision's sentence that a SQL-sourced binding is served by the engine worker too.
+- Alternative refused: build the SQL catalog claim, admission and enumeration inside this lane. It is a new subsystem, not a contained change to the worker, and the served SQL proof (R077.5) already drives the external worker path end to end.
+
 ## R756 stage worker: findings while binding the proofs
 
 - The S6 worker acknowledges and skips a lease whose stage another consumer owns, rather than
