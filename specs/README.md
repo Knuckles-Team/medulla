@@ -133,6 +133,7 @@ bootstrap skill, together with the [SDD full lifecycle](https://github.com/Knuck
 - [`MEDULLA-CQ-CONN`](connector-competency/spec.md) — per-connector competency questions.
 - [`MEDULLA-CQ-ORCH`](orchestration-competency/spec.md) — ontology-driven orchestration competency questions.
 - [`MEDULLA-CQ-DOC`](document-competency/spec.md) — document ingestion competency questions on a public-domain corpus.
+- [`MEDULLA-CQ-RESEARCH`](research-competency/spec.md) — research-evidence competency questions: claim status, themes, predictions and machine-checked proofs over an ingested corpus.
 - [`MEDULLA-INGEST-WORKER`](ingest-worker/spec.md) — durable ingest queue policy, lanes, and metrics.
 - [`MEDULLA-CONTRACT`](public-engine-contract-and-release/spec.md) — public engine contract and release proof.
 - [`MEDULLA-REPO-INGEST`](repository-index-and-ingestion/spec.md) — repository indexing and governed ingestion.
@@ -148,3 +149,4 @@ bootstrap skill, together with the [SDD full lifecycle](https://github.com/Knuck
 - [`MEDULLA-INCREMENTAL-VIEWS`](incremental-views/spec.md) — incremental view maintenance for plan views, SQL views and the ontology closure.
 - [`MEDULLA-CLUSTER`](clustering-kernel/spec.md) — one clustering kernel for centroid training: seeded mini-batch updates, run state machine, drift-triggered refresh and a build that never stalls the engine.
 - [`MEDULLA-OBSERVE`](engine-observability/spec.md) — engine observability: task registry, runtime introspection, explicit runtime state machines, progress proofs, readiness, trace correlation and profiling.
+- [`MEDULLA-LEAN-JUSTIFICATION`](lean-justification-engine/spec.md) — Lean-backed machine-checked justification for claims.

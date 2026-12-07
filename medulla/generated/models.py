@@ -23237,6 +23237,7 @@ class MethodTxnRemoveNodeParams(BaseModel):
 class MethodTxnUnifiedQueryParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, defer_build=True)
 
+    latency_class: LatencyClass | None = None
     plan: Plan
     txn_id: str
 
