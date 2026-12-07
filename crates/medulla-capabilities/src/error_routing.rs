@@ -71,6 +71,10 @@ const METHOD_PREFIXES: &[(&str, &[&str])] = &[
     ("LiveArtifact", &["LIVE_ARTIFACT_"]),
     // MEDULLA-FEDERATED-QUERY-R608.4.
     ("CausalVerify", &["CAUSAL_"]),
+    // MEDULLA-LEAN-JUSTIFICATION-R002/R004: the justification pass and the
+    // prover backend refuse with their own typed codes; an unknown claim
+    // refuses CLAIM_NOT_FOUND like every claims surface.
+    ("JustifyClaim", &["CLAIM_NOT_DECIDABLE", "CLAIM_NOT_FOUND", "PROVER_", "PROOF_"]),
     // MEDULLA-CLUSTER-R001.3: k-means refuses with the clustering kernel's typed codes.
     ("DsKMeans", &["CLUSTERING_"]),
     // MEDULLA-FEDERATED-QUERY-R708.4.

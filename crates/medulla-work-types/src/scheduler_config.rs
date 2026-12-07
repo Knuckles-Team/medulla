@@ -884,15 +884,25 @@ pub const RULE_MAX_STEPS_RANGE: (u64, u64) = (1_000, 10_000_000);
 pub const DEFAULT_CAUSAL_NRMSE_MAX: f64 = 0.25;
 /// Bounds of `knob reasoning.causal_nrmse_max`, a ratio.
 pub const CAUSAL_NRMSE_MAX_RANGE: (f64, f64) = (0.01, 1.0);
+/// Default of `knob reasoning.prover_max_steps` (MEDULLA-LEAN-JUSTIFICATION-R004).
+pub const DEFAULT_PROVER_MAX_STEPS: u64 = 10_000;
+/// Bounds of `knob reasoning.prover_max_steps`, in derivation steps of
+/// prover backend work. Zero is a valid fail-closed setting: the
+/// justification pass refuses every backend invocation until an operator
+/// raises it.
+pub const PROVER_MAX_STEPS_RANGE: (u64, u64) = (0, 1_000_000);
 
 /// Reasoning knobs of the server configuration, read from
-/// `MEDULLA_REASONING_RULE_MAX_STEPS` and `MEDULLA_REASONING_CAUSAL_NRMSE_MAX`
-/// and bounds-checked at startup.
+/// `MEDULLA_REASONING_RULE_MAX_STEPS`, `MEDULLA_REASONING_CAUSAL_NRMSE_MAX`
+/// and `MEDULLA_REASONING_PROVER_MAX_STEPS` and bounds-checked at startup.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReasoningKnobs {
     pub rule_max_steps: u64,
     pub causal_nrmse_max: f64,
+    /// Derivation-step bound on prover backend work, metered through the
+    /// existing `StepMeter` family (MEDULLA-LEAN-JUSTIFICATION-R004).
+    pub prover_max_steps: u64,
 }
 
 impl Default for ReasoningKnobs {
@@ -900,6 +910,7 @@ impl Default for ReasoningKnobs {
         Self {
             rule_max_steps: DEFAULT_RULE_MAX_STEPS,
             causal_nrmse_max: DEFAULT_CAUSAL_NRMSE_MAX,
+            prover_max_steps: DEFAULT_PROVER_MAX_STEPS,
         }
     }
 }
@@ -921,6 +932,7 @@ impl std::error::Error for InvalidKnob {}
 
 const RULE_MAX_STEPS_KNOB: &str = "reasoning.rule_max_steps";
 const CAUSAL_NRMSE_MAX_KNOB: &str = "reasoning.causal_nrmse_max";
+const PROVER_MAX_STEPS_KNOB: &str = "reasoning.prover_max_steps";
 
 impl ReasoningKnobs {
     /// Read the knobs through `lookup` (the environment in production), apply
@@ -936,6 +948,12 @@ impl ReasoningKnobs {
         if let Some(raw) = lookup("MEDULLA_REASONING_CAUSAL_NRMSE_MAX") {
             knobs.causal_nrmse_max = raw.trim().parse().map_err(|_| InvalidKnob {
                 knob: CAUSAL_NRMSE_MAX_KNOB,
+                value: raw.clone(),
+            })?;
+        }
+        if let Some(raw) = lookup("MEDULLA_REASONING_PROVER_MAX_STEPS") {
+            knobs.prover_max_steps = raw.trim().parse().map_err(|_| InvalidKnob {
+                knob: PROVER_MAX_STEPS_KNOB,
                 value: raw.clone(),
             })?;
         }
@@ -962,6 +980,13 @@ impl ReasoningKnobs {
             return Err(InvalidKnob {
                 knob: CAUSAL_NRMSE_MAX_KNOB,
                 value: self.causal_nrmse_max.to_string(),
+            });
+        }
+        let (lo, hi) = PROVER_MAX_STEPS_RANGE;
+        if !(lo..=hi).contains(&self.prover_max_steps) {
+            return Err(InvalidKnob {
+                knob: PROVER_MAX_STEPS_KNOB,
+                value: self.prover_max_steps.to_string(),
             });
         }
         Ok(())
@@ -1494,10 +1519,12 @@ mod tests {
         let set = ReasoningKnobs::from_lookup(|k| match k {
             "MEDULLA_REASONING_RULE_MAX_STEPS" => Some("1000".into()),
             "MEDULLA_REASONING_CAUSAL_NRMSE_MAX" => Some("1.0".into()),
+            "MEDULLA_REASONING_PROVER_MAX_STEPS" => Some("500".into()),
             _ => None,
         })
         .unwrap();
         assert_eq!((set.rule_max_steps, set.causal_nrmse_max), (1_000, 1.0));
+        assert_eq!(set.prover_max_steps, 500);
         let low = ReasoningKnobs::from_lookup(|k| {
             (k == "MEDULLA_REASONING_RULE_MAX_STEPS").then(|| "999".into())
         });
@@ -1506,6 +1533,16 @@ mod tests {
             (k == "MEDULLA_REASONING_CAUSAL_NRMSE_MAX").then(|| "1.5".into())
         });
         assert_eq!(high.unwrap_err().knob, "reasoning.causal_nrmse_max");
+        // MEDULLA-LEAN-JUSTIFICATION-R004: the prover knob parses, defaults
+        // and refuses out-of-range values like its siblings.
+        assert_eq!(none.prover_max_steps, DEFAULT_PROVER_MAX_STEPS);
+        let prover_high = ReasoningKnobs::from_lookup(|k| {
+            (k == "MEDULLA_REASONING_PROVER_MAX_STEPS").then(|| "1000001".into())
+        });
+        assert_eq!(
+            prover_high.unwrap_err().knob,
+            "reasoning.prover_max_steps"
+        );
     }
 
     // spec: MEDULLA-ORCH-VOCAB-R003.6.1

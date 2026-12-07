@@ -1189,6 +1189,24 @@ closed_error_codes! {
         ProofReceiptInvalid => "PROOF_RECEIPT_INVALID",
         /// A `pass` proof receipt whose proof still holds an unfinished step (MEDULLA-DECISION-ENGINE-R652.10).
         ProofSorryPresent => "PROOF_SORRY_PRESENT",
+        /// A claim's content is not a formalization the prover backend admits
+        /// — a testimony record, an empirical measurement, or unformalized
+        /// natural language (MEDULLA-LEAN-JUSTIFICATION-R002). The claim's
+        /// evidence class is left unchanged.
+        ClaimNotDecidable => "CLAIM_NOT_DECIDABLE",
+        /// Prover backend work exhausted the `reasoning.prover_max_steps`
+        /// derivation budget; the pass returns a partial proof, never a
+        /// silent full proof (MEDULLA-LEAN-JUSTIFICATION-R004).
+        ProverBudgetExceeded => "PROVER_BUDGET_EXCEEDED",
+        /// The prover backend is unavailable: the toolchain digest is absent
+        /// or mismatched, or the backend crashed or timed out; prior
+        /// justification state is served unchanged
+        /// (MEDULLA-LEAN-JUSTIFICATION-R001/R004).
+        ProverUnavailable => "PROVER_UNAVAILABLE",
+        /// A proof's digest does not verify against the recorded toolchain —
+        /// a `sorry`-marked or mismatched proof is refused, never served
+        /// proven (MEDULLA-LEAN-JUSTIFICATION-R003).
+        ProofDigestMismatch => "PROOF_DIGEST_MISMATCH",
         ArtifactSealViolation => "ARTIFACT_SEAL_VIOLATION",
         LoopNotFound => "LOOP_NOT_FOUND",
         LoopStateUnknown => "LOOP_STATE_UNKNOWN",
