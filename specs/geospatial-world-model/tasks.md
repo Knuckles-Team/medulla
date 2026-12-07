@@ -13,4 +13,4 @@ engine rows (R003–R005) land after, each with its bound test.
 - [ ] T006 [US3] MEDULLA-GEOSPATIAL-R003 Implement the spatial query method (native spatial index, bbox/proximity/track/rollup reads, typed refusals, no write on read, as-of replay) with its bound test.
 - [ ] T007 [US4] MEDULLA-GEOSPATIAL-R004 Implement entity resolution (source-named marks, evidence-backed `sameAs`, conflict refusal) with its bound test.
 - [ ] T008 [US5] MEDULLA-GEOSPATIAL-R005 Implement the retention policy (governed window fact, derived aggregates durable) with its bound test.
-- [ ] T009 [US1] Cross-repo seams: file the connector mapping contract consumption rows in scion-sdk (live-feed adapter), the seismic and flight connector repos, and the arbora world-query operation rows; link them by ID.
+- Seam filing (pending; no row of this repo — tracked in [plan.md](plan.md) under "Cross-repo seams"): file the connector mapping contract consumption rows in scion-sdk (live-feed adapter), the seismic and flight connector repos, and the arbora world-query operation rows; link them by ID.

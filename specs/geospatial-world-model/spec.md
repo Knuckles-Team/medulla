@@ -130,41 +130,42 @@ is the derived knowledge, not every raw fix.
 
 ## Requirements
 
-- **FR-001**: the geospatial vocabulary is one module under the shared
-  ontology base — asset classes, the WGS84 motion record and the
-  geospatial event classes, placed under core and BFO parents, mapped to
-  WGS84 and SOSA, registered in the catalog, passing the core-closed gate;
-  it adds no parallel city, weather or organism model and never tracks a
-  natural person. Rows: `MEDULLA-GEOSPATIAL-R001`.
-- **FR-002**: SHACL shapes make the record structural — a fix carries its
-  coordinates and time, a track holds fixes, a prediction names its
-  subject, a coverage volume names its camera, and `estimateKind` takes
-  exactly `observed`, `estimated` or `derived`. Rows: `MEDULLA-GEOSPATIAL-R002`.
-- **FR-003**: one spatial query method answers bounding-box, proximity,
-  track and active-layer rollup reads from stored facts in a stable
-  envelope with typed refusals; a read never writes; the timeline replays
-  from the bi-temporal record. Rows: `MEDULLA-GEOSPATIAL-R003`.
-- **FR-004**: entity resolution gives one asset identity per real-world
-  asset across sources, with per-source evidence; conflicts refuse, never
-  merge silently. Rows: `MEDULLA-GEOSPATIAL-R004`.
-- **FR-005**: raw-fix retention is a governed per-connector window fact;
-  derived aggregates outlive the window; window changes are facts with a
-  stated reason. Rows: `MEDULLA-GEOSPATIAL-R005`.
+- **FR-001** (row `MEDULLA-GEOSPATIAL-R001`): the geospatial vocabulary is
+  one module under the shared ontology base — asset classes, the WGS84
+  motion record and the geospatial event classes, placed under core and
+  BFO parents, mapped to WGS84 and SOSA, registered in the catalog,
+  passing the core-closed gate; it adds no parallel city, weather or
+  organism model and never tracks a natural person.
+- **FR-002** (row `MEDULLA-GEOSPATIAL-R002`): SHACL shapes make the record
+  structural — a fix carries its coordinates and time, a track holds
+  fixes, a prediction names its subject, a coverage volume names its
+  camera, and `estimateKind` takes exactly `observed`, `estimated` or
+  `derived`.
+- **FR-003** (row `MEDULLA-GEOSPATIAL-R003`): one spatial query method
+  answers bounding-box, proximity, track and active-layer rollup reads
+  from stored facts in a stable envelope with typed refusals; a read
+  never writes; the timeline replays from the bi-temporal record.
+- **FR-004** (row `MEDULLA-GEOSPATIAL-R004`): entity resolution gives one
+  asset identity per real-world asset across sources, with per-source
+  evidence; conflicts refuse, never merge silently.
+- **FR-005** (row `MEDULLA-GEOSPATIAL-R005`): raw-fix retention is a
+  governed per-connector window fact; derived aggregates outlive the
+  window; window changes are facts with a stated reason.
 
 ## Success Criteria
 
-- **SC-001**: the bound vocabulary and shapes tests pass and the
-  core-closed ontology gate stays green with the module loaded. Rows:
-  `MEDULLA-GEOSPATIAL-R001`, `MEDULLA-GEOSPATIAL-R002`.
-- **SC-002** (planned): the served spatial query answers a seeded world
-  within the engine's typed-query budget, and every refusal is typed. Rows:
-  `MEDULLA-GEOSPATIAL-R003`.
-- **SC-003** (planned): two feeds for one asset resolve to one identity in
-  the resolution test, and a mark conflict refuses. Rows:
-  `MEDULLA-GEOSPATIAL-R004`.
-- **SC-004** (planned): after a window roll, only derived aggregates remain
-  for the dropped interval, provable from stored facts. Rows:
-  `MEDULLA-GEOSPATIAL-R005`.
+- **SC-001** (rows `MEDULLA-GEOSPATIAL-R001`, `MEDULLA-GEOSPATIAL-R002`):
+  the bound vocabulary and shapes tests pass and the core-closed ontology
+  gate stays green with the module loaded.
+- **SC-002** (planned; row `MEDULLA-GEOSPATIAL-R003`): the served spatial
+  query answers a seeded world within the engine's typed-query budget, and
+  every refusal is typed.
+- **SC-003** (planned; row `MEDULLA-GEOSPATIAL-R004`): two feeds for one
+  asset resolve to one identity in the resolution test, and a mark
+  conflict refuses.
+- **SC-004** (planned; row `MEDULLA-GEOSPATIAL-R005`): after a window
+  roll, only derived aggregates remain for the dropped interval, provable
+  from stored facts.
 
 ## Assumptions
 
