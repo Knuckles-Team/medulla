@@ -76,9 +76,13 @@ pub fn refuse_generic_sealed_write(
     Ok(())
 }
 
+/// One written node: its id, and the field names a merge write sets over the stored row
+/// (`None` when the write replaces or removes the whole row).
+type WrittenNode = (String, Option<Vec<String>>);
+
 /// The node ids `method` writes, each with the field names it sets when the write merges
 /// fields over the row (`None` for a write that replaces or removes the whole row).
-pub fn written_nodes(method: &Method) -> Result<Vec<(String, Option<Vec<String>>)>, String> {
+pub fn written_nodes(method: &Method) -> Result<Vec<WrittenNode>, String> {
     Ok(node_writes(method)?
         .into_iter()
         .map(|write| {
