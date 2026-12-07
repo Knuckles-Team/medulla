@@ -53,6 +53,17 @@ No unknowns. Every caveat is CONFIRMED, DECIDED or BLOCKED in the Decisions sect
 
 ## Phase 1: Design
 
+Design answers:
+
+- **Owner.** Medulla. The vocabulary lives in `crates/medulla-core` (`ontology/media-v1.ttl` and its shapes); ingest entries in `crates/medulla-h-ingest-transcript`; live source selection in `crates/medulla-virtual-graph/src/source_selection/live.rs`; schema sourcing in `crates/medulla-graph-core/src/graph/schema_sources.rs`.
+- **Cohesion.** One media and personal-content vocabulary with class-scoped identity keys, so the independent connectors (arr, qbittorrent, jellyfin, audiobookshelf, rom-manager, owncast, media-downloader, audio-transcriber) meet on one entity.
+- **Dependency direction.** The vocabulary crates point down to `medulla-core`; the connector repositories own the external calls and depend on `scion-sdk`, never the other way round.
+- **Interface depth.** No new served surface: the vocabulary and shapes gate what the existing ingest and competency entries accept. A missing connector operation is answered with a typed abstention naming the operation and its owner.
+- **Special cases.** Identity keys are class-scoped, so the same provider id in two classes stays distinct; the info-hash shape rejects anything that is not lower-case hex of 40 or 64 characters; a raw subscriber address is refused and only the keyed hash is stored; two search results sharing a URL each keep their own identity and provenance.
+- **State.** The graph holds all state: entities, identity keys and provenance. The vocabulary is loaded, not per-call state.
+- **Environment.** No environment reads; vocabulary versions are pinned in `crates/medulla-core` and the connector envelopes carry their own provenance.
+
+
 ### Problem and evidence
 
 `specs/connector-competency` marked the vocabulary for the whole media and personal-content domain MISSING because its method judged `crates/medulla-core/ontology/` by file name. This spec re-checked by opening the files.
