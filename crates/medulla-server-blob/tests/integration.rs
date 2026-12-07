@@ -3,5 +3,7 @@
 
 #[path = "graph_store_media_types.rs"]
 mod graph_store_media_types;
+#[path = "graph_store_read_auth.rs"]
+mod graph_store_read_auth;
 #[path = "kv_dispatch.rs"]
 mod kv_dispatch;
