@@ -49,7 +49,7 @@ pub(super) fn refuse_row_writes(ctx: &MutationCtx<'_>, method: &Method) -> Resul
         };
         let sees = ctx
             .isolation
-            .writer_sees_row(caller, &node_id, &stored, shape, &assignments);
+            .writer_sees_row(caller, &node_id, &stored, shape, assignments);
         if !sees || !tenant_admits_write(ctx, &stored) {
             return Err(format!("INVALID_ARGUMENT: node '{node_id}' does not exist"));
         }
