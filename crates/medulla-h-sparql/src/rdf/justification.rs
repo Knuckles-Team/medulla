@@ -56,11 +56,13 @@ pub fn handle_justify_claim(
     if let Some(asserted) = generation.filter(|asserted| asserted != &serving) {
         return Response::err(
             req_id,
-            ProverRefusal::new(ProverRefusalCode::ProofGenerationStale)
-                .with_detail(format!(
+            ProverRefusal::with_detail(
+                ProverRefusalCode::ProofGenerationStale,
+                format!(
                     "the asserted generation {asserted} differs from the serving generation {serving}"
-                ))
-                .to_string(),
+                ),
+            )
+            .to_string(),
         );
     }
 
