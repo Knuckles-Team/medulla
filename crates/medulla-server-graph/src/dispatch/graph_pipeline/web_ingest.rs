@@ -367,7 +367,9 @@ async fn enrich(
 /// The content classes retrieval feedback has demoted for this tenant
 /// (MEDULLA-DECISION-ENGINE-R079.5): the cited span ids the decision log
 /// recorded inside the window, joined to the class of each embedded chunk.
-/// With no Agent Library open there is no usage, so nothing is demoted.
+/// Agent Library access ensures an empty library exists (get-or-create), so a
+/// fresh install reads empty usage and demotes nothing; "no library" is never
+/// a distinct semantic path.
 #[cfg(all(feature = "query", feature = "modality-serving"))]
 async fn demoted_classes(
     ctx: &GraphOpRouting<'_>,
@@ -382,10 +384,7 @@ async fn demoted_classes(
     >,
     String,
 > {
-    use medulla_persistence_records::agent_library::AgentLibraryStateExt;
-    let Some(store) = ctx.state.read().await.agent_library() else {
-        return Ok(Default::default());
-    };
+    let store = medulla_persistence_records::agent_library::shared_agent_library(ctx.state).await?;
     let now_ms = medulla_kernel::kernel::dispatch_support::authoritative_now_ms();
     let cited = store.cited_span_ids_since(
         ctx.verified_context.tenant(),
