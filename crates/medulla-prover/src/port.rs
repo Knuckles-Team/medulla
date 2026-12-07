@@ -204,10 +204,7 @@ pub trait ProverBackend: Send + Sync {
     /// kernel invocations as the backend can manage. The default checks each
     /// request individually; the Lean adapter overrides it to batch.
     fn check_batch(&self, requests: &[CheckRequest]) -> Vec<Result<ProofCheck, ProverRefusal>> {
-        requests
-            .iter()
-            .map(|request| self.check(request))
-            .collect()
+        requests.iter().map(|request| self.check(request)).collect()
     }
 }
 
@@ -294,7 +291,9 @@ mod tests {
     fn exactly_one_backend_registers() {
         let registry = ProverRegistry::new();
         assert!(!registry.is_registered());
-        let backend = Arc::new(TestBackend::new());
+        // The registry holds the adapter AS the trait object: the test's Arc
+        // is annotated so the pointer comparison compares like with like.
+        let backend: Arc<dyn ProverBackend> = Arc::new(TestBackend::new());
         registry
             .register(backend.clone())
             .expect("the first registration succeeds");
@@ -310,8 +309,11 @@ mod tests {
     #[test]
     fn a_second_adapter_registration_is_refused() {
         let registry = ProverRegistry::new();
-        let first = Arc::new(TestBackend::new());
-        registry.register(first.clone()).expect("first registration");
+        // As above: the installed Arc is compared as the trait object.
+        let first: Arc<dyn ProverBackend> = Arc::new(TestBackend::new());
+        registry
+            .register(first.clone())
+            .expect("first registration");
         let second = Arc::new(TestBackend::new());
         let refusal = registry
             .register(second)
@@ -349,8 +351,7 @@ mod tests {
             checked: false,
             ..check.clone()
         };
-        let refusal =
-            bind_proof(&partial, "gen-1").expect_err("a partial proof is never bound");
+        let refusal = bind_proof(&partial, "gen-1").expect_err("a partial proof is never bound");
         assert_eq!(refusal.code, ProverRefusalCode::ProverBudgetExceeded);
     }
 }
