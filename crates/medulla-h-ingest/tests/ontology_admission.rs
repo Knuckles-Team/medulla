@@ -1,6 +1,7 @@
 //! Ontology-validated admission of extracted facts (MEDULLA-INGEST-WORKER-R921.2 to R921.4).
 #![cfg(all(feature = "blob", feature = "decide"))]
 
+#[path = "ontology_support/mod.rs"]
 mod ontology_support;
 
 use std::collections::BTreeMap;

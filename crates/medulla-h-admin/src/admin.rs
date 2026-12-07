@@ -5,6 +5,8 @@ pub mod cluster;
 mod component_content_tests;
 #[cfg(all(test, feature = "redb"))]
 mod package_validation_tests;
+#[cfg(test)]
+mod workflow_registry_tests;
 // Declared in every build -- the dispatch arm that reaches it carries no cfg;
 // each op refuses by name in a build without its durable substrates.
 // `pub(crate)` so the projection worker shares the admin re-projection path.

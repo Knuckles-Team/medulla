@@ -324,3 +324,12 @@ Amendment, 2026-11-20. New row `MEDULLA-DURABLE-KERNEL-R072.1` owns the served `
 Ingest rows R001.12 and R001.14 renew task leases, but main serves only enqueue, claim and ack.
 They cited the path-grant row R870 for that, which was wrong. They now depend on R072.1.
 Renewal reuses the ack ownership rule and the two ack refusal codes, so no second lease rule exists.
+
+### cold-read latency is measured by a release bench
+
+Amendment, 2026-12-05. `MEDULLA-DURABLE-KERNEL-R086.9` keeps its 5 ms p99 requirement on a 100000-node graph.
+The journey test ran in the debug test profile and measured 7.1 ms of CPU for the same read that the release
+profile serves well inside the budget, so a latency bound in that test measured the profile, not the engine.
+The p99 is now measured by `benches/safe_eviction_cold_read.rs` (served `GetNodeProperties` over an evicted
+node, process CPU time per read, non-zero exit past 5 ms). The journey test keeps scope, acknowledgment,
+residency, backend outcome, durable cold reads and the restart read.

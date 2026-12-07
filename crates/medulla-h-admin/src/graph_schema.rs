@@ -4,6 +4,8 @@ mod authority_attach_tests;
 mod finance_tests;
 #[cfg(test)]
 mod ontology_diff_tests;
+#[cfg(test)]
+mod ontology_import_tests;
 #[cfg(all(test, feature = "shacl"))]
 mod swarm_topology_tests;
 #[cfg(test)]

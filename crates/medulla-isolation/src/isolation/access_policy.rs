@@ -237,7 +237,6 @@ impl IsolationLayer {
         ids
     }
 
-    #[cfg(feature = "security")]
     pub fn is_system(&self, agent_id: &str) -> bool {
         self.agents
             .get(agent_id)

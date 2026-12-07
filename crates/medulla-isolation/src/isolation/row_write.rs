@@ -46,13 +46,7 @@ impl IsolationLayer {
         }
         #[cfg(not(feature = "security"))]
         {
-            let _ = (
-                agent_id,
-                node_id,
-                stored,
-                shape,
-                assignments,
-            );
+            let _ = (agent_id, node_id, stored, shape, assignments);
             true
         }
     }

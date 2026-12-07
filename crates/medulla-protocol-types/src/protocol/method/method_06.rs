@@ -237,6 +237,11 @@ macro_rules! __eg_method_chunk_6 {
     TxnUnifiedQuery {
         txn_id: String,
         plan: medulla_query_types::wire::Plan,
+        /// MEDULLA-FEDERATED-QUERY-R731: `interactive` (the default) runs within the node
+        /// budget and no live reasoning; `analytical` runs the plan under the analytical budget inside the
+        /// transaction (a durable job cannot see the staged write-set).
+        #[serde(default, skip_serializing_if = "medulla_query_types::wire::LatencyClass::is_interactive")]
+        latency_class: medulla_query_types::wire::LatencyClass,
     },
 
     /// A UQL statement INSIDE a transaction (CONCEPT:MEDULLA-KG.query.txn-cross-modal-ryow,

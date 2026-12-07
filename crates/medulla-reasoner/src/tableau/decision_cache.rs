@@ -125,7 +125,9 @@ pub(super) fn consistency(key: &str) -> Option<(bool, u64)> {
 
 pub(super) fn store_consistency(key: String, consistent: bool, steps: u64) {
     let capacity = capacity();
-    locked(&CONSISTENT, |lru| lru.put(key, (consistent, steps), capacity));
+    locked(&CONSISTENT, |lru| {
+        lru.put(key, (consistent, steps), capacity)
+    });
 }
 
 /// The cached individuals entailed to be a class, and the search steps that cost.
@@ -135,7 +137,9 @@ pub(super) fn entailed(key: &str) -> Option<Entailed> {
 
 pub(super) fn store_entailed(key: String, individuals: Vec<String>, steps: u64) {
     let capacity = capacity();
-    locked(&ENTAILED, |lru| lru.put(key, (individuals, steps), capacity));
+    locked(&ENTAILED, |lru| {
+        lru.put(key, (individuals, steps), capacity)
+    });
 }
 
 #[cfg(test)]

@@ -623,18 +623,27 @@ async fn sections_and_links_run() {
     }
 }
 
+/// The document size bound the oversized journey configures (the knob's floor).
+const DOCUMENT_BOUND: u64 = 1_048_576;
+
 // proves R652.4: Refusal
 // spec: MEDULLA-REPO-INGEST-R652.4
 #[test]
 fn oversized_and_invalid_tree_refuse_without_writes() {
+    // The document bound is a knob; a document above the nested payload bound (64 MiB) cannot be
+    // stored as a node property at all, so the enrich refusal is exercised at the knob's floor.
+    medulla_server_api::knob_config::install(medulla_server_api::knob_config::KnobConfig {
+        scheduler_document_max_bytes: DOCUMENT_BOUND,
+        ..medulla_server_api::knob_config::KnobConfig::default()
+    });
     test_support::on_engine(oversized_and_invalid_tree_run);
 }
 
 async fn oversized_and_invalid_tree_run() {
     use medulla_document::processing::SectionTreeCheck;
     let (_dir, _backend, state) = durable_graph().await;
-    // One byte above the default `document_max_bytes` of 64 MiB.
-    let text = "a".repeat(67_108_864 + 1);
+    // One byte above the configured `document_max_bytes`.
+    let text = "a".repeat(DOCUMENT_BOUND as usize + 1);
     add_document(
         &state,
         2,
@@ -667,6 +676,32 @@ async fn oversized_and_invalid_tree_run() {
     .await;
     assert!(format!("{:?}", refused.error).contains("DOCUMENT_TOO_LARGE"));
     assert_eq!(graph_version(&state), version, "a refusal writes nothing");
+
+    // A property above the nested payload bound is a coded refusal of the write, never INTERNAL.
+    let properties = serde_json::json!({"type": "Document", "text": "a".repeat(67_108_864 + 1)});
+    let refused = test_support::dispatch(
+        &state,
+        test_support::request(
+            SECRET,
+            4,
+            GRAPH,
+            Method::AddNode {
+                node_id: "doc:over-the-wire".into(),
+                properties_msgpack: rmp_serde::to_vec_named(&properties).unwrap(),
+            },
+        ),
+    )
+    .await;
+    assert_eq!(
+        refused.error.as_deref(),
+        Some("INVALID_ARGUMENT"),
+        "{refused:?}"
+    );
+    assert_eq!(
+        graph_version(&state),
+        version,
+        "a refused write changes nothing"
+    );
 
     // Anything but `Valid` refuses before `lower`.
     assert!(medulla_h_ingest::web_ingest::check_tree(SectionTreeCheck::Valid).is_ok());
@@ -1234,7 +1269,7 @@ async fn committed_executed_retrieval_record(state: &test_support::SharedState) 
     };
     let bytes = medulla_persistence_records::decision_jobs::encode_artifact(&entry).unwrap();
     store
-        .put_decision_artifacts(tenant, &[(key, bytes)])
+        .replace_decision_artifact(tenant, &key, bytes)
         .unwrap();
     committed.record_id
 }
@@ -1372,4 +1407,46 @@ async fn demotion_run() {
     );
     assert_eq!(third.embedded_units, third.chunk_count);
     assert!(third.chunk_count > 0);
+}
+
+// spec: MEDULLA-DECISION-ENGINE-R079.5
+#[test]
+fn retrieval_feedback_fresh_install_ensures_an_empty_library() {
+    test_support::on_engine(fresh_install_run);
+}
+
+async fn fresh_install_run() {
+    use medulla_persistence_records::agent_library::AgentLibraryStateExt;
+
+    let (_dir, _backend, state) = durable_graph().await;
+    // A fresh install has never opened an Agent Library.
+    assert!(
+        state.read().await.agent_library().is_none(),
+        "the harness pre-opened the Agent Library"
+    );
+
+    add_document(
+        &state,
+        2,
+        "doc:f1",
+        &distinct_page("fresh", 150),
+        "https://example.org/f1",
+        NOW,
+        "sha256:f1",
+    )
+    .await;
+    let receipt = enrich_wide(&state, 3, "doc:f1").await;
+    // Fresh install: empty usage, so nothing is demoted and the spans embed.
+    assert!(
+        receipt.demoted_classes.is_empty(),
+        "{:?}",
+        receipt.demoted_classes
+    );
+    assert!(receipt.embedded_units >= 100, "{}", receipt.embedded_units);
+    // The access ensured the empty library: the handle now exists, so "no
+    // library" is not a distinct path through the demotion logic.
+    assert!(
+        state.read().await.agent_library().is_some(),
+        "enrich did not ensure an Agent Library"
+    );
 }

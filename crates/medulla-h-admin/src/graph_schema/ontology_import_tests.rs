@@ -1,8 +1,15 @@
 //! Runtime ontology import (MEDULLA-TYPED-PACKS-R103.2 to R103.5).
 
-use medulla_h_admin_schema::graph_schema::*;
+use std::sync::Arc;
 
-use medulla_types::contract::ResourceId;
+use medulla_catalog_types::graph_schema::{
+    ontology_source_key, GraphSchemaOp, OntologyRevisionEntry, MAX_ONTOLOGY_REVISION_HISTORY,
+};
+use medulla_graph_core::graph::{GraphCore, GraphSchemaSource, SchemaSourceOrigin};
+use medulla_h_admin_schema::graph_schema::ontology_import::{
+    import_ontology, withdraw_ontology, OntologyAuthority,
+};
+use medulla_types::contract::{Digest256, ResourceId};
 
 const EX_A: &str = "@prefix owl: <http://www.w3.org/2002/07/owl#> . <http://example.org/onto#Alpha> a owl:Class .\n";
 const EX_B: &str = "@prefix owl: <http://www.w3.org/2002/07/owl#> . <http://example.org/onto#Beta> a owl:Class .\n";
@@ -49,8 +56,28 @@ fn key() -> String {
     ontology_source_key(&ResourceId::new("weather").unwrap(), IRI)
 }
 
+fn prior(core: &GraphCore) -> Option<(u64, String, Vec<OntologyRevisionEntry>)> {
+    // `prior_record` is private to medulla-h-admin-schema (the 3.0 crate split
+    // left it unreachable from here); mirror its reader over the same public
+    // state so every assertion below is unchanged.
+    match core
+        .schema_sources()
+        .dynamic
+        .get(&key())
+        .map(|source| &source.origin)
+    {
+        Some(SchemaSourceOrigin::Ontology {
+            revision,
+            importer,
+            history,
+            ..
+        }) => Some((*revision, importer.clone(), history.clone())),
+        _ => None,
+    }
+}
+
 fn record(core: &GraphCore) -> (u64, String, Vec<OntologyRevisionEntry>) {
-    prior_record(core, &key()).expect("an ontology record")
+    prior(core).expect("an ontology record")
 }
 
 fn composed_classes(core: &GraphCore) -> Vec<String> {
@@ -240,7 +267,7 @@ fn withdrawal_detaches_the_source_and_its_record() {
     import_ontology(&core, "g", &import_op(EX_A, None), &authority("alice", 1)).unwrap();
     let withdrawn = withdraw_ontology(&core, "g", &withdraw_op(1), &authority("alice", 2)).unwrap();
     assert!(withdrawn.changed);
-    assert!(prior_record(&core, &key()).is_none());
+    assert!(prior(&core).is_none());
     assert!(composed_classes(&core).is_empty());
 }
 

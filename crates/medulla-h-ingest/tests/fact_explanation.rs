@@ -1,6 +1,7 @@
 //! The served explanation of one fact (MEDULLA-INGEST-WORKER-R921.7).
 #![cfg(all(feature = "blob", feature = "decide"))]
 
+#[path = "ontology_support/mod.rs"]
 mod ontology_support;
 
 use medulla_graph_core::graph::GraphCore;

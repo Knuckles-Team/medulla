@@ -1,0 +1,22 @@
+# The required pre-merge runtime manifest (MEDULLA-DURABLE-KERNEL-R011.2/.3).
+# The shared gate (PIPE-GATES-R017) reads this committed document from the
+# pull-request checkout and runs every [[entry]]: each entry must select at
+# least one test (the gate refuses ZERO_SELECTED_TESTS) and every selected
+# test must pass. This file is exactly `required_test_modules()` of
+# `crates/medulla-source-types/src/pre_merge_test_module.rs` rendered for the
+# gate's schema; tests/test_required_runtime_gate.py compares the two so they
+# cannot drift.
+[[entry]]
+crate = "medulla-raft"
+filter = "raft::"
+features = ["raft"]
+
+[[entry]]
+crate = "medulla-transaction"
+filter = "tests::backup_replay::"
+features = []
+
+[[entry]]
+crate = "medulla-persistence-tests"
+filter = "redb_backend_tests::"
+features = ["redb"]

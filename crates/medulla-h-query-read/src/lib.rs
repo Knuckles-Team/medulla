@@ -22,3 +22,7 @@ pub mod request_cancel;
 // The ambient auth posture these tests run under (MEDULLA-CONTRACT-R056.18).
 #[cfg(test)]
 use medulla_test_ambient_auth as _;
+
+// Source-query approval limits over the federation surface (MEDULLA-FEDERATED-QUERY-R085.6).
+#[cfg(test)]
+mod federation;

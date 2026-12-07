@@ -15,6 +15,11 @@ pub fn validate_nested_msgpack(
     max_bytes: usize,
     max_items: usize,
 ) -> Result<(), &'static str> {
+    // A refusal of the request's own payload is a declared code, never an uncoded text the
+    // wire reports as INTERNAL; a payload above the byte bound is told apart from a malformed one.
+    if input.len() > max_bytes {
+        return Err("INVALID_ARGUMENT: a nested MessagePack payload is above the byte limit");
+    }
     medulla_types::msgpack::validate_single_value(
         input,
         medulla_types::msgpack::MsgpackLimits::new(
@@ -23,7 +28,7 @@ pub fn validate_nested_msgpack(
             MAX_MSGPACK_NESTING_DEPTH,
         ),
     )
-    .map_err(|_| "invalid or over-complex nested MessagePack payload")
+    .map_err(|_| "INVALID_ARGUMENT: invalid or over-complex nested MessagePack payload")
 }
 
 fn preflight_nested_msgpack(bytes: &[u8]) -> Result<(), &'static str> {
