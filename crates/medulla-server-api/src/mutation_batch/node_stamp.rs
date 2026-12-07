@@ -47,7 +47,14 @@ pub struct NodeWriter<'a> {
 
 /// The stamped blob, or `None` when it needs no stamp (both keys are already present) or does
 /// not decode as a property map (an undecodable blob is refused elsewhere, never masked here).
-fn stamped(blob: &[u8], writer: &NodeWriter<'_>, principal: &str) -> Option<Vec<u8>> {
+fn stamped(
+    blob: &[u8],
+    writer: &NodeWriter<'_>,
+    // The owner stamp below is the only consumer, and it rides the `security`
+    // feature; without it the parameter is deliberately unused (the same shape
+    // as the principal binding in stamp_staged_nodes).
+    #[cfg_attr(not(feature = "security"), allow(unused_variables))] principal: &str,
+) -> Option<Vec<u8>> {
     let mut map: std::collections::BTreeMap<String, Value> =
         medulla_types::msgpack::decode_property_object(blob)
             .ok()?
