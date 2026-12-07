@@ -185,6 +185,19 @@ pub async fn expire_sealed_records(
     policy: &[Retention],
     now_ms: u64,
 ) -> u64 {
+    expire_sealed_records_with_installer(state, policy, now_ms, installer().as_deref()).await
+}
+
+/// The sweep with the installing operator injected, the way the production
+/// entry point reads it from `MEDULLA_SEALED_RETENTION_INSTALLER`. A secured
+/// engine whose install names no operator retires nothing and refuses the
+/// sweep; the anonymous engine runs under its own local identity.
+pub async fn expire_sealed_records_with_installer(
+    state: &Arc<RwLock<ServerState>>,
+    policy: &[Retention],
+    now_ms: u64,
+    installer: Option<&str>,
+) -> u64 {
     if policy.is_empty() {
         return 0;
     }
@@ -198,7 +211,7 @@ pub async fn expire_sealed_records(
             .collect();
         (graphs, state.persistence.clone(), state.local_anonymous)
     };
-    let originator = match sweep_originator(anonymous, installer().as_deref()) {
+    let originator = match sweep_originator(anonymous, installer) {
         Ok(originator) => originator,
         Err(error) => {
             tracing::warn!(%error, "sealed record expiry refused for this sweep");
