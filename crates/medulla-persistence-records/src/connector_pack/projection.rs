@@ -688,6 +688,7 @@ pub mod tests {
                 release: None,
                 release_evidence: None,
                 conformance: None,
+                proof_justifications: Vec::new(),
             })
             .unwrap()
         {

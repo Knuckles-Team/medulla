@@ -6022,6 +6022,7 @@ dependencies = [
  "medulla-persistence",
  "medulla-persistence-records",
  "medulla-protocol-types",
+ "medulla-prover",
  "medulla-raft",
  "medulla-rdf",
  "medulla-reasoner",

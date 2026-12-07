@@ -1,6 +1,6 @@
-//! medulla-prover: the prover-backend port, its one Lean adapter, and the
-//! decidability dispatch for machine-checked claim justification
-//! (MEDULLA-LEAN-JUSTIFICATION).
+//! medulla-prover: the prover-backend port, its one Lean adapter, the
+//! decidability dispatch for machine-checked claim justification, and the
+//! proof-payload verification of pack imports (MEDULLA-LEAN-JUSTIFICATION).
 //!
 //! Layer 5 (query/reasoning), beside `medulla-reasoner`; it may depend only on
 //! lower layers. The engine gains ONE justification source — a prover backend —
@@ -24,12 +24,18 @@ use std::sync::{Arc, OnceLock};
 pub mod dispatch;
 pub mod lean_adapter;
 pub mod port;
+pub mod proof_payload;
 
 pub use dispatch::{dispatch, Claim, ClaimContent, DispatchDecision, DispatchOutcome};
 pub use lean_adapter::{theorem_digest, LeanAdapter, LEAN_TOOLCHAIN_SPEC};
 pub use port::{
     bind_proof, CheckRequest, ProofCheck, ProverBackend, ProverRefusal, ProverRefusalCode,
     ProverRegistry,
+};
+pub use proof_payload::{
+    verify_proof_payloads, PayloadVerification, ProofPayload, PROOF_PAYLOAD_ARTIFACT,
+    PROOF_PAYLOAD_CLAIM, PROOF_PAYLOAD_CLASS, PROOF_PAYLOAD_STATEMENT,
+    PROOF_PAYLOAD_THEOREM_DIGEST, PROOF_PAYLOAD_TOOLCHAIN_DIGEST,
 };
 
 /// The environment variable the production adapter reads its pin from
