@@ -7,6 +7,8 @@ mod graph_paging;
 mod invalidation;
 #[path = "long_context.rs"]
 mod long_context;
+#[path = "promote.rs"]
+mod promote;
 #[path = "snapshot_fork.rs"]
 mod snapshot_fork;
 #[path = "tier_ladder.rs"]
