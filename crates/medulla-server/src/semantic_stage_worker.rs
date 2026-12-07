@@ -36,6 +36,7 @@ use medulla_index_types::semantic_index::{
     SemanticStageIntent, SemanticStageOutcome, SemanticStageReceipt, SemanticStageTransition,
     SEMANTIC_SOURCE_DIRTY_TOPIC,
 };
+use medulla_kernel::lock_recovery::LockRecovery;
 use medulla_kernel::metrics::semantic_worker::add_in_flight;
 use medulla_mutation_types::mutation_scope::MutationOutboxLease;
 use medulla_server_api::authority_context::VerifiedRequestContext;
@@ -1002,9 +1003,7 @@ fn retry_empty_source(wake: &SemanticWake) {
     use std::time::Instant;
     static WINDOW: Mutex<Option<(Instant, u32)>> = Mutex::new(None);
     let allowed = {
-        let mut window = WINDOW
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut window = WINDOW.lock_recovering("semantic stage wake retry window");
         let now = Instant::now();
         match window.as_mut() {
             Some((since, used)) if now.duration_since(*since) < Duration::from_secs(1) => {
