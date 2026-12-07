@@ -202,7 +202,7 @@ fn score_evidence(
 
 /// The score rows of one read, each bound to the verified caller's policy
 /// envelope with a graph evidence locus at the read's snapshot version.
-pub(super) fn corpus_rows(
+pub fn corpus_rows(
     set: &StoredScoreSet,
     envelope: &PolicyEnvelope,
 ) -> Result<Vec<medulla_program::corpus::ScoreRow>, String> {
