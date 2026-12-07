@@ -122,6 +122,11 @@ fn assert_user_props(blob: &[u8], want: serde_json::Value) {
         );
     }
     for key in object.keys() {
+        // The caller's own properties are already checked above; every
+        // remaining key must be one the engine's writer stamp added.
+        if want.contains_key(key) {
+            continue;
+        }
         assert!(
             matches!(key.as_str(), "tenant" | "tx_from" | "_owner" | "_owner_id"),
             "unexpected non-writer property {key:?} on a stamped blob: {object:?}"
