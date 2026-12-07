@@ -68,11 +68,11 @@ mod module;
 mod search;
 mod store;
 mod terminology;
-use abox::{classify_instances_for, classify_with_consistency};
 pub use abox::{
     abox_consistency_within, check_pack_ontology, inconsistency_witness_within,
     is_consistent_within, BoundedCheckRefusal,
 };
+use abox::{classify_instances_for, classify_with_consistency};
 use absorption::{build_tbox, deterministic_consequences, Tbox};
 pub use decision_cache::set_decision_cache_capacity;
 pub use terminology::reason_dl_terminology;

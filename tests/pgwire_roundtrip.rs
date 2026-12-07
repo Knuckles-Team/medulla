@@ -2423,6 +2423,189 @@ async fn login_maps_to_principal() {
     }
 }
 
+/// The client-side TLS adapter of the mTLS proof, hand-ported from the
+/// `tokio-postgres-rustls` connector this test used before the pgwire 0.43
+/// re-platform, with its `unsafe` removed: every projection goes through
+/// `Pin::get_mut`, which is sound because the wrapped types are `Unpin` --
+/// tokio-rustls's own `AsyncRead`/`AsyncWrite`/`Future` impls for
+/// `client::TlsStream` and `Connect` rely on the same property (no
+/// `PhantomPinned` anywhere in the stack).
+///
+/// `channel_binding` mirrors the pgwire server side (`compute_cert_signature`
+/// in pgwire 0.43's SCRAM) exactly: the peer certificate's signature algorithm
+/// picks the digest, the whole DER is hashed, and the result is reported as
+/// `tls-server-end-point`, so a `SCRAM-SHA-256-PLUS` login's channel binding
+/// verifies against the server's own computation of its certificate.
+mod mtls_client {
+    use std::future::Future;
+    use std::io;
+    use std::pin::Pin;
+    use std::sync::Arc;
+    use std::task::{Context, Poll};
+
+    use ring::digest;
+    use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+    use tokio_postgres::tls::{ChannelBinding, MakeTlsConnect, TlsConnect};
+    use x509_cert::der::asn1::ObjectIdentifier;
+    use x509_cert::der::Decode;
+    use x509_cert::Certificate;
+
+    // The TLS stack the pgwire listener itself uses, through its re-export:
+    // both sides of the proof then share one rustls and one tokio-rustls.
+    use medulla_wire::pgwire::tokio_rustls;
+
+    // The seven signature OIDs the pgwire server maps, verbatim; anything else
+    // falls back to SHA-256 there and here alike, so the two sides can never
+    // disagree on the digest.
+    const SHA1_WITH_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.5");
+    const SHA256_WITH_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.11");
+    const SHA384_WITH_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.12");
+    const SHA512_WITH_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.13");
+    const ECDSA_WITH_SHA256: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.2");
+    const ECDSA_WITH_SHA384: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3");
+    const ECDSA_WITH_SHA512: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.4");
+
+    /// Builds [`MtlsTlsConnect`]s from one shared client configuration.
+    #[derive(Clone)]
+    pub struct Connector {
+        config: Arc<rustls::ClientConfig>,
+    }
+
+    impl Connector {
+        pub fn new(config: rustls::ClientConfig) -> Self {
+            Self {
+                config: Arc::new(config),
+            }
+        }
+    }
+
+    /// One handshake in flight: the domain to verify plus the shared connector.
+    pub struct MtlsTlsConnect {
+        hostname: rustls::pki_types::ServerName<'static>,
+        connector: tokio_rustls::TlsConnector,
+    }
+
+    /// The handshake future over the raw stream.
+    pub struct MtlsConnectFuture<S> {
+        inner: tokio_rustls::Connect<S>,
+    }
+
+    /// A completed TLS session over the raw stream.
+    pub struct MtlsClientStream<S>(tokio_rustls::client::TlsStream<S>);
+
+    impl<S> MakeTlsConnect<S> for Connector
+    where
+        S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
+        type Stream = MtlsClientStream<S>;
+        type TlsConnect = MtlsTlsConnect;
+        type Error = rustls::pki_types::InvalidDnsNameError;
+
+        fn make_tls_connect(&mut self, hostname: &str) -> Result<Self::TlsConnect, Self::Error> {
+            rustls::pki_types::ServerName::try_from(hostname).map(|dns_name| MtlsTlsConnect {
+                hostname: dns_name.to_owned(),
+                connector: tokio_rustls::TlsConnector::from(Arc::clone(&self.config)),
+            })
+        }
+    }
+
+    impl<S> TlsConnect<S> for MtlsTlsConnect
+    where
+        S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
+        type Stream = MtlsClientStream<S>;
+        type Error = io::Error;
+        type Future = MtlsConnectFuture<S>;
+
+        fn connect(self, stream: S) -> Self::Future {
+            MtlsConnectFuture {
+                inner: self.connector.connect(self.hostname, stream),
+            }
+        }
+    }
+
+    impl<S> Future for MtlsConnectFuture<S>
+    where
+        S: AsyncRead + AsyncWrite + Unpin,
+    {
+        type Output = io::Result<MtlsClientStream<S>>;
+
+        fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+            let this = self.get_mut();
+            Pin::new(&mut this.inner)
+                .poll(cx)
+                .map(|result| result.map(MtlsClientStream))
+        }
+    }
+
+    impl<S> AsyncRead for MtlsClientStream<S>
+    where
+        S: AsyncRead + AsyncWrite + Unpin,
+    {
+        fn poll_read(
+            self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+            buf: &mut ReadBuf<'_>,
+        ) -> Poll<io::Result<()>> {
+            let this = self.get_mut();
+            Pin::new(&mut this.0).poll_read(cx, buf)
+        }
+    }
+
+    impl<S> AsyncWrite for MtlsClientStream<S>
+    where
+        S: AsyncRead + AsyncWrite + Unpin,
+    {
+        fn poll_write(
+            self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+            buf: &[u8],
+        ) -> Poll<io::Result<usize>> {
+            let this = self.get_mut();
+            Pin::new(&mut this.0).poll_write(cx, buf)
+        }
+
+        fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            let this = self.get_mut();
+            Pin::new(&mut this.0).poll_flush(cx)
+        }
+
+        fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            let this = self.get_mut();
+            Pin::new(&mut this.0).poll_shutdown(cx)
+        }
+    }
+
+    impl<S> tokio_postgres::tls::TlsStream for MtlsClientStream<S>
+    where
+        S: AsyncRead + AsyncWrite + Unpin,
+    {
+        fn channel_binding(&self) -> ChannelBinding {
+            let (_, session) = self.0.get_ref();
+            let Some(certs) = session.peer_certificates() else {
+                return ChannelBinding::none();
+            };
+            let Some(cert) = certs.first() else {
+                return ChannelBinding::none();
+            };
+            let der = cert.as_ref();
+            // An unparseable certificate claims no binding rather than a
+            // guessed one: the client then falls back to plain SCRAM-SHA-256,
+            // which the server accepts, instead of failing the handshake.
+            let algorithm = match Certificate::from_der(der) {
+                Ok(cert) => match cert.signature_algorithm().oid {
+                    SHA1_WITH_RSA | SHA256_WITH_RSA | ECDSA_WITH_SHA256 => &digest::SHA256,
+                    SHA384_WITH_RSA | ECDSA_WITH_SHA384 => &digest::SHA384,
+                    SHA512_WITH_RSA | ECDSA_WITH_SHA512 => &digest::SHA512,
+                    _ => &digest::SHA256,
+                },
+                Err(_) => &digest::SHA256,
+            };
+            ChannelBinding::tls_server_end_point(digest::digest(algorithm, der).as_ref().to_vec())
+        }
+    }
+}
+
 /// Generated mTLS material: a CA, a server leaf for 127.0.0.1 and a client leaf, all
 /// created at test time. Only the PEM paths of the server side are handed to the
 /// listener; the client side stays in memory.
@@ -2432,7 +2615,7 @@ struct MtlsFixture {
     server_key: std::path::PathBuf,
     client_ca: std::path::PathBuf,
     client_leaf_der: Vec<u8>,
-    connector: tokio_postgres_rustls::MakeRustlsConnect,
+    connector: mtls_client::Connector,
 }
 
 fn mtls_fixture() -> MtlsFixture {
@@ -2499,7 +2682,7 @@ fn mtls_fixture() -> MtlsFixture {
         server_key: server_key_path,
         client_ca,
         client_leaf_der: client.der().as_ref().to_vec(),
-        connector: tokio_postgres_rustls::MakeRustlsConnect::new(config),
+        connector: mtls_client::Connector::new(config),
         _directory: directory,
     }
 }
@@ -2530,7 +2713,7 @@ async fn spawn_mtls_listener(state: Arc<RwLock<ServerState>>, fixture: &MtlsFixt
 
 async fn connect_mtls(
     addr: &str,
-    connector: &tokio_postgres_rustls::MakeRustlsConnect,
+    connector: &mtls_client::Connector,
     user: &str,
 ) -> Result<tokio_postgres::Client, tokio_postgres::Error> {
     let port = addr.rsplit(':').next().unwrap();

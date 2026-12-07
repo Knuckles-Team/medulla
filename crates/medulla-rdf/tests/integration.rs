@@ -32,6 +32,8 @@ mod graph_media_types;
 mod icv_eg146;
 #[path = "icv_enforce_eg300.rs"]
 mod icv_enforce_eg300;
+#[path = "icv_graph_management.rs"]
+mod icv_graph_management;
 #[path = "infrastructure_host_limits.rs"]
 mod infrastructure_host_limits;
 #[path = "machine_competency.rs"]

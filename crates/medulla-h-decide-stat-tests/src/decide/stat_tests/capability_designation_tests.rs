@@ -4,13 +4,35 @@
 //! only, and every refusal is typed and writes nothing.
 
 use super::*;
-use {medulla_h_decide_base::decide::stat_designation::shared_capability_index, medulla_h_decide_base::decide::stat_designation::DesignationRuntime};
 use medulla_decision_memory::memory::capability_index::Change;
-use {medulla_decision_policy_types::decision::capability_designation::CapabilityDesignation, medulla_decision_policy_types::decision::capability_designation::CapabilityDesignationQuestion, medulla_decision_policy_types::decision::capability_designation::CapabilityOutcomeApplied, medulla_decision_policy_types::decision::capability_designation::CapabilityRecord, medulla_decision_policy_types::decision::capability_designation::CapabilityReward, medulla_decision_policy_types::decision::capability_designation::DesignationAsk, medulla_decision_policy_types::decision::capability_designation::DesignationKnobs, medulla_decision_policy_types::decision::capability_designation::DesignationWeights, medulla_decision_policy_types::decision::capability_designation::EntityKind, medulla_decision_policy_types::decision::capability_designation::QueryVector, medulla_decision_policy_types::decision::capability_designation::SchemaProjection, medulla_decision_policy_types::decision::capability_designation::DESIGNATION_PARAM, medulla_decision_policy_types::decision::capability_designation::KNOBS as DESIGNATION_KNOBS, medulla_decision_policy_types::decision::capability_designation::NEUTRAL_REWARD_Q32, medulla_decision_policy_types::decision::capability_designation::Q32_ONE};
-use {medulla_decision_statistical_types::decision::knobs::KnobName, medulla_decision_statistical_types::decision::knobs::KnobValue};
 use medulla_decision_types::decision::record::ResolutionKind;
 use medulla_types::contract::{OpaqueId, TenantId};
 use std::collections::BTreeSet;
+use {
+    medulla_decision_policy_types::decision::capability_designation::CapabilityDesignation,
+    medulla_decision_policy_types::decision::capability_designation::CapabilityDesignationQuestion,
+    medulla_decision_policy_types::decision::capability_designation::CapabilityOutcomeApplied,
+    medulla_decision_policy_types::decision::capability_designation::CapabilityRecord,
+    medulla_decision_policy_types::decision::capability_designation::CapabilityReward,
+    medulla_decision_policy_types::decision::capability_designation::DesignationAsk,
+    medulla_decision_policy_types::decision::capability_designation::DesignationKnobs,
+    medulla_decision_policy_types::decision::capability_designation::DesignationWeights,
+    medulla_decision_policy_types::decision::capability_designation::EntityKind,
+    medulla_decision_policy_types::decision::capability_designation::QueryVector,
+    medulla_decision_policy_types::decision::capability_designation::SchemaProjection,
+    medulla_decision_policy_types::decision::capability_designation::DESIGNATION_PARAM,
+    medulla_decision_policy_types::decision::capability_designation::KNOBS as DESIGNATION_KNOBS,
+    medulla_decision_policy_types::decision::capability_designation::NEUTRAL_REWARD_Q32,
+    medulla_decision_policy_types::decision::capability_designation::Q32_ONE,
+};
+use {
+    medulla_decision_statistical_types::decision::knobs::KnobName,
+    medulla_decision_statistical_types::decision::knobs::KnobValue,
+};
+use {
+    medulla_h_decide_base::decide::stat_designation::shared_capability_index,
+    medulla_h_decide_base::decide::stat_designation::DesignationRuntime,
+};
 
 const VERSION: &str = "emb-v1";
 const OTHER_TENANT: &str = "tenant-other";
@@ -202,7 +224,10 @@ async fn decide_routes_capability_designation() {
         !ids_of(answer).contains(&"agent-c"),
         "another tenant's record"
     );
-    let StatisticalOutcome::Advisory { scores, calibrated, .. } = &record.outcome else {
+    let StatisticalOutcome::Advisory {
+        scores, calibrated, ..
+    } = &record.outcome
+    else {
         panic!("an advisory outcome, got {:?}", record.outcome);
     };
     assert!(!calibrated);
@@ -255,8 +280,13 @@ async fn decide_routes_capability_designation() {
         question(&[1.0, 0.0, 0.0], 2, weights(Q32_ONE, 0)),
         DecisionPolicyRef::Default,
     );
-    let response =
-        medulla_h_decide::decide::statistical::handle_decide(&h.state, 1, &stranger, request.clone()).await;
+    let response = medulla_h_decide::decide::statistical::handle_decide(
+        &h.state,
+        1,
+        &stranger,
+        request.clone(),
+    )
+    .await;
     assert!(
         response
             .error
@@ -383,7 +413,8 @@ async fn capability_designation_refusals() {
         assert!(error.starts_with(&format!("{code}:")), "{code}: {error}");
         // The same refusal is the served one.
         let response =
-            medulla_h_decide::decide::statistical::handle_decide(&h.state, 1, &verified(), request).await;
+            medulla_h_decide::decide::statistical::handle_decide(&h.state, 1, &verified(), request)
+                .await;
         assert_eq!(response.error.as_deref(), Some(code));
     }
 
@@ -1035,8 +1066,10 @@ async fn capability_adapter_applies_before_rank() {
     // A query of another width is served unadapted (the base order).
     let mut runtime = runtime_of(index);
     runtime.adapter = Some(applied_tilt());
-    let narrow =
-        medulla_h_decide_learning::decide::family::capability_designation::adapted_query(&runtime, vec![1.0, 0.0]);
+    let narrow = medulla_h_decide_learning::decide::family::capability_designation::adapted_query(
+        &runtime,
+        vec![1.0, 0.0],
+    );
     assert_eq!(narrow, vec![1.0, 0.0]);
 }
 
@@ -1135,7 +1168,8 @@ fn publish_tool(h: &Harness, tenant: &str, id: &str, summary: &str) {
                 component: draft,
                 evaluation_receipt_digest: None,
                 body: None,
-            }, None,
+            },
+            None,
         )
         .unwrap();
 }
@@ -1169,8 +1203,9 @@ fn retire_tool(h: &Harness, tenant: &str, id: &str) {
 
 /// Run the feed over `tenant`'s outbox until it is drained.
 async fn feed(h: &Harness, tenant: &str) {
-    let embedder: std::sync::Arc<dyn medulla_h_decide_runlog::decide::stat_generation_cycle::Reembedder> =
-        std::sync::Arc::new(AxisEmbedder);
+    let embedder: std::sync::Arc<
+        dyn medulla_h_decide_runlog::decide::stat_generation_cycle::Reembedder,
+    > = std::sync::Arc::new(AxisEmbedder);
     let subscribed = std::sync::atomic::AtomicBool::new(false);
     while medulla_h_decide::decide::capability_feed::sweep(&h.state, tenant, &embedder, &subscribed)
         .await
@@ -1541,16 +1576,14 @@ async fn designation_returns_descriptor_and_closure() {
     let loose = record(Some(TENANT), "agent-translate", &[CAP]);
     seed(
         &h,
-        vec![
-            (packed, vec![1.0, 0.0, 0.0]),
-            (loose, vec![0.9, 0.1, 0.0]),
-        ],
+        vec![(packed, vec![1.0, 0.0, 0.0]), (loose, vec![0.9, 0.1, 0.0])],
     )
     .await;
     let index = shared_capability_index(&*h.state.read().await);
     let mut runtime = runtime_of(index);
-    runtime.projection = SchemaProjection::new(&runtime.schema_digest, Vec::<(String, String)>::new())
-        .with_classes([CAP.to_string()]);
+    runtime.projection =
+        SchemaProjection::new(&runtime.schema_digest, Vec::<(String, String)>::new())
+            .with_classes([CAP.to_string()]);
     // The finance pack holds the descriptor; another connector's pack holds a
     // different one for the same IRI and is never attached.
     runtime
@@ -1577,11 +1610,17 @@ async fn designation_returns_descriptor_and_closure() {
     assert_eq!(packed.descriptors.len(), 1);
     let served = &packed.descriptors[0];
     assert_eq!(served.capability_id.as_str(), CAP);
-    assert_eq!(served.cost, 12, "the descriptor of its own connector's pack");
+    assert_eq!(
+        served.cost, 12,
+        "the descriptor of its own connector's pack"
+    );
     assert_eq!(served.latency_ms, 300);
     assert_eq!(served.side_effect_class, SideEffectClass::External);
     assert_eq!(served.approval_class, ApprovalClass::Low);
-    assert_eq!(served.reliability, derived_reliability(Some(packed.reward_q32)));
+    assert_eq!(
+        served.reliability,
+        derived_reliability(Some(packed.reward_q32))
+    );
     assert!(by_id("agent-translate").descriptors.is_empty());
 
     // The closure stays on the designation.
@@ -1589,7 +1628,8 @@ async fn designation_returns_descriptor_and_closure() {
     assert_eq!(answer.closures[0].capability_id.as_str(), CAP);
 
     // The contract holds no separate designate method.
-    let methods = include_str!("../../../../medulla-protocol-types/src/protocol/method/method_10.rs");
+    let methods =
+        include_str!("../../../../medulla-protocol-types/src/protocol/method/method_10.rs");
     assert!(!methods.contains("CapabilityDesignate"));
 }
 
@@ -1617,8 +1657,9 @@ async fn descriptor_designation(h: &Harness) -> StatisticalDecisionRecord {
     seed(h, vec![(packed, vec![1.0, 0.0, 0.0])]).await;
     let index = shared_capability_index(&*h.state.read().await);
     let mut runtime = runtime_of(index);
-    runtime.projection = SchemaProjection::new(&runtime.schema_digest, Vec::<(String, String)>::new())
-        .with_classes([CAP.to_string()]);
+    runtime.projection =
+        SchemaProjection::new(&runtime.schema_digest, Vec::<(String, String)>::new())
+            .with_classes([CAP.to_string()]);
     runtime.descriptors.insert(
         ("finance".to_string(), CAP.to_string()),
         CapabilityDescriptor {
@@ -1663,7 +1704,10 @@ async fn descriptor_evidence_reads_back_through_decision_log() {
         "closure_member:eg:capability/translate".to_string(),
         "reward_revision:tool-translate=7".to_string(),
     ] {
-        assert!(facts.contains(&fact.as_str()), "{fact} missing from {facts:?}");
+        assert!(
+            facts.contains(&fact.as_str()),
+            "{fact} missing from {facts:?}"
+        );
     }
     assert_eq!(sealed.evidence_class, EvidenceClass::Observation);
 
@@ -1680,7 +1724,9 @@ async fn descriptor_evidence_reads_back_through_decision_log() {
     };
     let key = medulla_persistence_records::decision_jobs::record_key(&sealed.record_id);
     let bytes = medulla_persistence_records::decision_jobs::encode_artifact(&entry).unwrap();
-    h.store.put_decision_artifacts(TENANT, &[(key, bytes)]).unwrap();
+    h.store
+        .put_decision_artifacts(TENANT, &[(key, bytes)])
+        .unwrap();
     let got: Option<DecisionLogEntry> = decode(
         super::log_tests::log_op(
             &h,
@@ -1710,7 +1756,11 @@ async fn descriptor_closure_journey() {
     let rows: Vec<(CapabilityRecord, Vec<f32>)> = (0..CAPABILITIES)
         .map(|n| {
             let capability = format!("cap:sub{:03}", n % CHILDREN);
-            let mut row = record(Some(TENANT), &format!("agent-{n:05}"), &[capability.as_str()]);
+            let mut row = record(
+                Some(TENANT),
+                &format!("agent-{n:05}"),
+                &[capability.as_str()],
+            );
             row.record_revision = 1 + n as u64;
             let angle = (n % 97) as f32 / 97.0;
             (row, vec![1.0 - angle, angle, 0.0])

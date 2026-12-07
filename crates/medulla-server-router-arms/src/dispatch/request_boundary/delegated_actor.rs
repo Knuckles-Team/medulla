@@ -103,7 +103,7 @@ struct DelegatedActorStub {
 
 /// The operation audit event of one delegated request: the principal it acted for, the host
 /// that signed it and the delegation, never a raw id (the delegation is its digest).
-#[cfg(feature = "redb")]
+#[cfg(all(feature = "redb", feature = "security"))]
 fn acting_event(
     req: &Request,
     acting: &VerifiedRequestContext,
@@ -147,7 +147,7 @@ fn acting_event(
 
 /// Queue the audit event of a delegated request. A request the queue cannot take refuses
 /// `AUDIT_UNAVAILABLE`, so no delegated request runs unaudited.
-#[cfg(feature = "redb")]
+#[cfg(all(feature = "redb", feature = "security"))]
 async fn audit_acting(
     state: &Arc<RwLock<ServerState>>,
     req: &Request,
@@ -176,8 +176,9 @@ async fn audit_acting(
     }))
 }
 
-/// Without the durable audit writer no delegated request can be audited, so none runs.
-#[cfg(not(feature = "redb"))]
+/// Without the durable audit writer - or without the security feature that resolves the
+/// delegation in the first place - no delegated request can be audited, so none runs.
+#[cfg(not(all(feature = "redb", feature = "security")))]
 async fn audit_acting(
     _state: &Arc<RwLock<ServerState>>,
     _req: &Request,

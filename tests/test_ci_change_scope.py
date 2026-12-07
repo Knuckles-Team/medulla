@@ -58,11 +58,21 @@ def native_acceptance_steps(steps: list[dict]) -> list[dict]:
 def test_shared_native_setup_preserves_locked_tools_and_order(job_name: str) -> None:
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
     steps = jobs[job_name]["steps"]
-    assert steps[1] is jobs["gates-plan-fuzz"]["steps"][1]
-    assert steps[1] == {"uses": NATIVE_SETUP}
+    # Every native job restores the lockfile-keyed cargo registry cache first
+    # (79e8244f95, 8aa56780d9): one anchored object defined by the reference
+    # job and aliased by all of them, so no job can silently lose it.
+    assert steps[1] is jobs["gates"]["steps"][1]
+    assert steps[1]["uses"].startswith("actions/cache@")
+    assert "hashFiles('Cargo.lock')" in steps[1]["with"]["key"]
+    # The shared native setup sits directly behind it: the anchored object is
+    # defined by gates-plan-fuzz and aliased verbatim by the other three jobs.
+    assert steps[2] is jobs["gates-plan-fuzz"]["steps"][2]
+    assert steps[2] == {"uses": NATIVE_SETUP}
     # The unsplit gate remains the reference for every pin, command and option.
-    assert native_acceptance_steps(steps)[:4] == jobs["gates"]["steps"][:4]
-    assert steps[2]["uses"].startswith("Swatinem/rust-cache@")
+    # The window covers the whole setup prefix the reference job inlines:
+    # checkout, the registry cache and the composite's three steps.
+    assert native_acceptance_steps(steps)[:5] == jobs["gates"]["steps"][:5]
+    assert steps[3]["uses"].startswith("Swatinem/rust-cache@")
 
 
 def raw(
@@ -461,6 +471,10 @@ def test_locked_pytest_uses_test_interpreter_and_lock() -> None:
 # differences in these step mappings since the previous digests are the
 # epistemic-graph -> medulla renames of crate paths, env names and step names, and
 # again for the wheel privacy audit running as `cargo xtask wheel-privacy`.
+# After the lockfile-keyed registry cache steps landed (79e8244f95, 8aa56780d9)
+# the digests were RE-DERIVED, not re-blessed: the shared cache step was inserted
+# ahead of the composite, so the acceptance slices shift from 7/5 to 8/6 and hash
+# byte-identical step mappings — both pinned digests below still match unchanged.
 @pytest.mark.parametrize(
     ("job_name", "steps_digest"),
     [
@@ -490,9 +504,11 @@ def test_split_native_acceptance_preserves_commands_and_release_dependencies(
     assert job["runs-on"] == jobs["gates"]["runs-on"]
     assert job["timeout-minutes"] == jobs["gates"]["timeout-minutes"]
     steps = native_acceptance_steps(job["steps"])
-    assert steps[:5] == jobs["gates"]["steps"][:5]
+    # The reference window now includes the registry-cache step every native
+    # job shares with `gates` (expanded [:6] == gates [:6], rust-cache inside).
+    assert steps[:6] == jobs["gates"]["steps"][:6]
     # Snapshot the unchanged step mappings, including every command and its env.
-    acceptance_steps = steps[7 if job_name == "gates-wheel" else 5 :]
+    acceptance_steps = steps[8 if job_name == "gates-wheel" else 6 :]
     if job_name == "gates-wheel":
         assert [step["name"] for step in acceptance_steps[-2:]] == [
             "Package validated wheel for installed acceptance",
@@ -530,7 +546,10 @@ def test_wheel_gate_inherits_locked_pytest_before_parity_dependencies() -> None:
     parity = next(
         step for step in steps if step.get("name") == "Install maturin + parity deps"
     )
-    assert steps.index(locked) == 5
+    # Index 5 -> 6: the shared registry-cache step ahead of the composite
+    # shifted the expanded list by one; the step is still the reference job's
+    # own anchored object and still precedes the parity dependencies.
+    assert steps.index(locked) == 6
     assert steps.index(locked) < steps.index(parity)
 
 
@@ -538,7 +557,9 @@ def test_wheel_acceptance_uses_only_the_external_virtualenv(tmp_path: Path) -> N
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
     job = jobs["gates-wheel"]
     assert "MEDULLA_GATES_WHEEL_VENV" not in job.get("env", {})
-    initialize = native_acceptance_steps(job["steps"])[6]
+    # Index 6 -> 7: the shared registry-cache step ahead of the composite
+    # shifted the expanded list by one; the name assertion is the real pin.
+    initialize = native_acceptance_steps(job["steps"])[7]
     assert initialize["name"] == "Initialize external wheel virtualenv path"
     environment_file = tmp_path / "github-env"
     runner_temp = tmp_path / "runner temp"

@@ -187,7 +187,11 @@ fn to_rows_projects_unbound_as_none() {
 /// Pull the single aggregate cell from a 1-row, 1-projected-var result.
 fn agg_cell(res: &SparqlResult, var: &str) -> String {
     assert_eq!(res.solutions.len(), 1, "expected ONE group, got {res:?}");
-    res.solutions[0].get(var).unwrap().display_text().to_string()
+    res.solutions[0]
+        .get(var)
+        .unwrap()
+        .display_text()
+        .to_string()
 }
 
 /// COUNT(*) over a BGP — the whole result is one group.

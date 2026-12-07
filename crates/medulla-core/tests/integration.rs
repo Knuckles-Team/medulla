@@ -82,6 +82,8 @@ mod ontology_edits;
 mod ontology_explanation_design;
 #[path = "ontology_knowledge_factory.rs"]
 mod ontology_knowledge_factory;
+#[path = "ontology_module_metadata.rs"]
+mod ontology_module_metadata;
 #[path = "ontology_modules_extend_core.rs"]
 mod ontology_modules_extend_core;
 #[path = "participant_shape.rs"]

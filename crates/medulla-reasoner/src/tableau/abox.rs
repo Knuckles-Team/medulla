@@ -947,20 +947,19 @@ pub(super) fn classify_with_consistency(
                 // no assertion names it: it is empty in some model of the group.
                 continue;
             }
-            let reuse = extended.members == group.members
-                && extended.module.same_axioms(&group.module);
+            let reuse =
+                extended.members == group.members && extended.module.same_axioms(&group.module);
             let extended_verdict;
             let verdict = if reuse {
                 verdict
             } else {
                 let extended_ontology = index.ontology(&extended);
-                extended_verdict =
-                    Verdict::decide(
-                        &extended_ontology,
-                        extended.module.digest(),
-                        index.independent(&extended),
-                        &meter,
-                    );
+                extended_verdict = Verdict::decide(
+                    &extended_ontology,
+                    extended.module.digest(),
+                    index.independent(&extended),
+                    &meter,
+                );
                 &extended_verdict
             };
             for piece in &verdict.pieces {
@@ -977,8 +976,7 @@ pub(super) fn classify_with_consistency(
                     continue;
                 }
                 if !piece.signature.contains(class.as_str()) {
-                    let mut seeds: Vec<&str> =
-                        piece.signature.iter().map(String::as_str).collect();
+                    let mut seeds: Vec<&str> = piece.signature.iter().map(String::as_str).collect();
                     seeds.push(class);
                     if concept != Dl::Top && !index.tbox.module(seeds).derives(class) {
                         continue;
@@ -987,11 +985,8 @@ pub(super) fn classify_with_consistency(
                 // The decision depends on the piece's content, the class and the
                 // individuals asked, and on nothing else.
                 let asked_names: Vec<&str> = decided_for.iter().map(|name| name.as_str()).collect();
-                let entailed_key = super::decision_cache::digest(&[
-                    &piece.key,
-                    class,
-                    &asked_names.join("\u{1}"),
-                ]);
+                let entailed_key =
+                    super::decision_cache::digest(&[&piece.key, class, &asked_names.join("\u{1}")]);
                 let entailed: Vec<&String> = match super::decision_cache::entailed(&entailed_key) {
                     Some((names, steps)) => {
                         meter.replay(steps);

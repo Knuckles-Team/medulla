@@ -5,10 +5,18 @@
 mod admit_facts_subclass;
 #[path = "changeset_node.rs"]
 mod changeset_node;
+#[path = "competency_check.rs"]
+mod competency_check;
 #[path = "defect_intake.rs"]
 mod defect_intake;
+#[path = "fact_explanation.rs"]
+mod fact_explanation;
 #[path = "gate_verdict_judges.rs"]
 mod gate_verdict_judges;
+#[path = "ontology_admission.rs"]
+mod ontology_admission;
+#[path = "ontology_sample.rs"]
+mod ontology_sample;
 #[path = "ontology_slice.rs"]
 mod ontology_slice;
 #[path = "profile_proposals.rs"]

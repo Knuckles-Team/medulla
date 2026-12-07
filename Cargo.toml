@@ -1769,7 +1769,7 @@ openraft = { version = "=0.10.0-alpha.26", features = ["serde"], optional = true
 # is the server-side handler set; `_ring` selects the ring crypto backend for the
 # SCRAM/TLS machinery (we pass tls=None, but the feature must pick a backend to
 # build). default-features off keeps the client API + extra type codecs out.
-pgwire = { version = "0.40", optional = true, default-features = false, features = [
+pgwire = { version = "0.43", optional = true, default-features = false, features = [
     "server-api",
     "_ring"] }
 # Race-safe TLS material opens for pgwire. `rustix` supplies typed
@@ -1948,11 +1948,15 @@ tracing-subscriber = "0.3"
 # (CONCEPT:KG-2.189). Only compiled for tests; never linked into the engine.
 tokio-postgres = "0.7"
 # mTLS wire-login proof (MEDULLA-ENGINE-PARITY-R007.3): a generated CA, server leaf and
-# client leaf at test time (no committed key material), and the rustls connector for
-# tokio-postgres. Tests only; never linked into the engine.
+# client leaf at test time (no committed key material); the client TLS adapter is
+# ported in-tree under tests/. Tests only; never linked into the engine.
 rcgen = { version = "0.13", default-features = false, features = ["pem", "ring"] }
-tokio-postgres-rustls = "0.13"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# The ported mTLS client adapter reads the peer certificate to pick the SCRAM
+# channel-binding digest (x509-cert parses, ring hashes) -- the same crates the
+# pgwire server side uses, so both sides of the proof share one representation.
+x509-cert = "0.3"
+ring = "0.17"
 # S3 round-trip test client (MEDULLA-DURABLE-KERNEL-R860.4): Authorization-header SigV4
 # signing over the in-tree reqwest; the full AWS SDK is not added.
 aws-sigv4 = { version = "1", default-features = false, features = ["sign-http", "http1"] }

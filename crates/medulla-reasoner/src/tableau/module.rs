@@ -262,7 +262,13 @@ impl<'a> ModuleIndex<'a> {
     }
 
     /// Put an axiom in the module and its names in the signature.
-    fn take(&self, id: usize, taken: &mut [bool], sig: &mut HashSet<String>, queue: &mut Vec<String>) {
+    fn take(
+        &self,
+        id: usize,
+        taken: &mut [bool],
+        sig: &mut HashSet<String>,
+        queue: &mut Vec<String>,
+    ) {
         taken[id] = true;
         for symbol in &self.axioms[id].symbols {
             if sig.insert(symbol.clone()) {
@@ -282,7 +288,9 @@ impl<'a> ModuleIndex<'a> {
                 Unit::Transitive(i) => {
                     tbox.transitive.insert(self.transitive[i].clone());
                 }
-                Unit::Group(i) => tbox.disjoint_groups.push(self.ont.disjoint_groups[i].clone()),
+                Unit::Group(i) => tbox
+                    .disjoint_groups
+                    .push(self.ont.disjoint_groups[i].clone()),
             }
         }
         tbox
@@ -470,7 +478,9 @@ ex:acme a ex:Customer .
                     .abox_types
                     .push((individual.clone(), named_concept(class).negate()));
                 if !whole_ontology_consistent(&refuted) {
-                    out.entry(individual.clone()).or_default().insert(class.clone());
+                    out.entry(individual.clone())
+                        .or_default()
+                        .insert(class.clone());
                 }
             }
         }
@@ -508,11 +518,17 @@ ex:acme a ex:Customer .
                     "{class} ⊑ {other}"
                 );
             }
-            assert_eq!(subsumers.contains(nothing), whole_subsumed(&ont, &class, nothing));
+            assert_eq!(
+                subsumers.contains(nothing),
+                whole_subsumed(&ont, &class, nothing)
+            );
         }
 
         // Every instance membership.
-        assert_eq!(classify_instances_for(&ont, &ont.classes), whole_instances(&ont));
+        assert_eq!(
+            classify_instances_for(&ont, &ont.classes),
+            whole_instances(&ont)
+        );
         let rex = "<http://example.org/rex>";
         let dog = "<http://example.org/Dog>";
         let animal = "<http://example.org/Animal>";
@@ -527,7 +543,10 @@ ex:acme a ex:Customer .
         let ont = ontology(ABOX);
         let cold = classify_with_consistency(&ont, &ont.classes);
         let warm = classify_with_consistency(&ont, &ont.classes);
-        assert_eq!(cold, warm, "a warm cache answers what a cold search answered");
+        assert_eq!(
+            cold, warm,
+            "a warm cache answers what a cold search answered"
+        );
         assert_eq!(warm.0, whole_instances(&ont));
         assert!(warm.1);
         // A changed assertion is a different decision, not a stale hit: a cat that is
@@ -569,7 +588,10 @@ ex:b a [ owl:intersectionOf ( ex:Meeting
         let ont = ontology("ex:rex a ex:Dog , ex:Cat . ex:tom a ex:Cat .");
         assert!(!whole_ontology_consistent(&ont));
         assert!(!is_consistent(&ont));
-        assert_eq!(classify_instances_for(&ont, &ont.classes), whole_instances(&ont));
+        assert_eq!(
+            classify_instances_for(&ont, &ont.classes),
+            whole_instances(&ont)
+        );
     }
 
     /// A question over a signature leaves the unrelated axioms out of its module, and a

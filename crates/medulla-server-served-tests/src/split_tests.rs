@@ -101,6 +101,16 @@ mod observability;
     feature = "sparql-http"
 ))]
 mod rdf_stage_served_tests;
+#[cfg(all(
+    test,
+    unix,
+    feature = "query",
+    feature = "redb",
+    feature = "ann-redb",
+    feature = "blob",
+    feature = "shacl",
+    feature = "security"
+))]
 mod semantic_stage_worker_tests;
 #[cfg(all(test, feature = "sparql", feature = "security", feature = "shacl"))]
 mod sparql_dataset_served_tests;
