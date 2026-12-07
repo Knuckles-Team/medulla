@@ -19,8 +19,10 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+pub mod lean_adapter;
 pub mod port;
 
+pub use lean_adapter::{LeanAdapter, LEAN_TOOLCHAIN_SPEC};
 pub use port::{
     CheckRequest, ProofCheck, ProverBackend, ProverRefusal, ProverRefusalCode, ProverRegistry,
 };

@@ -23,6 +23,11 @@ medulla-types = { path = "../medulla-types" }
 medulla-reasoner = { path = "../medulla-reasoner", features = ["owl"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Digest conventions shared with the proof receipts (`ProofReceipt::
+# artifact_digest`: 64 lower-case hex characters); the same versions the
+# workspace already links.
+sha2 = "0.10"
+hex = "0.4"
 medulla-workspace-hack = { version = "0.1", path = "../medulla-workspace-hack" }
 
 [features]

@@ -7837,11 +7837,13 @@ dependencies = [
 name = "medulla-prover"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "medulla-reasoner",
  "medulla-types",
  "medulla-workspace-hack",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
