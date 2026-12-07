@@ -111,15 +111,14 @@ fn interval_backend(label: &str) -> (String, Arc<dyn PersistenceBackend>) {
     ));
     let _ = std::fs::remove_dir_all(&dir);
     let dir_s = dir.to_string_lossy().into_owned();
-    let backend: Arc<dyn PersistenceBackend> =
-        Arc::new(
-            RedbBackend::open_with_crypto(
-                dir_s.clone(),
-                64,
-                &medulla_kernel::crypto::test_at_rest_config(),
-            )
-            .expect("open redb backend"),
-        );
+    let backend: Arc<dyn PersistenceBackend> = Arc::new(
+        RedbBackend::open_with_crypto(
+            dir_s.clone(),
+            64,
+            &medulla_kernel::crypto::test_at_rest_config(),
+        )
+        .expect("open redb backend"),
+    );
     (dir_s, backend)
 }
 

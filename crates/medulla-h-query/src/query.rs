@@ -66,9 +66,9 @@ pub(crate) use context_search::handle_context_search;
 pub(crate) use indexless::handle_indexless_retrieve;
 pub(crate) use nl::*;
 #[cfg(feature = "query")]
-pub(crate) use retrieval_round::handle_retrieval_round;
-#[cfg(feature = "query")]
 pub use retrieval_round::bind_reranker_from;
+#[cfg(feature = "query")]
+pub(crate) use retrieval_round::handle_retrieval_round;
 #[cfg(feature = "query")]
 pub(crate) use search_task::handle_synthesize;
 #[cfg(feature = "query")]
