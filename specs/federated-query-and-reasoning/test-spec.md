@@ -816,7 +816,7 @@ Each test below is planned: its path is the post-split location and its name is 
 | `MEDULLA-FEDERATED-QUERY-R085.3` | `crates/medulla-h-admin/src/admin/connector_pack/tests/source_approval.rs::changed_or_revoked_approval_refuses` | L3 |
 | `MEDULLA-FEDERATED-QUERY-R085.4` | `crates/medulla-federation-engine/src/federation_sql_tests.rs::approved_source_query_has_no_write_effects` | L1 |
 | `MEDULLA-FEDERATED-QUERY-R085.5` | `crates/medulla-h-admin/src/admin/connector_pack/tests/source_approval.rs::real_dispatch_issues_and_verifies_approval` | L3 |
-| `MEDULLA-FEDERATED-QUERY-R085.6` | `tests/source_query_approval_served.rs::bounded_stream_preserves_approval` | L3 |
+| `MEDULLA-FEDERATED-QUERY-R085.6` | `tests/source_query_approval_served.rs::bounded_stream_preserves_approval` (planned) | L3 |
 | `MEDULLA-FEDERATED-QUERY-R085.7` | `crates/medulla-result-types/src/source_query.rs::tests::errors_redact_literals_and_round_trip` | L1 |
 | `MEDULLA-FEDERATED-QUERY-R085.8` | `crates/medulla-h-admin/src/admin/connector_pack/tests/source_approval.rs::approval_to_verification_journey` | L3 |
 | `MEDULLA-FEDERATED-QUERY-R006.1` | `tests/forward_chain_served.rs::chain_covers_model_order_origin_refusal_restart_and_trace` | L3 |
