@@ -102,6 +102,33 @@ fn props(v: serde_json::Value) -> Vec<u8> {
     rmp_serde::to_vec_named(&v).unwrap()
 }
 
+/// The writer keys the engine stamps onto every node blob (MEDULLA-IDENTITY-R760.6):
+/// `tenant` — the writer's tenant scope — and `tx_from` — the engine-clock transaction
+/// time a caller never chooses — plus, under `security`, the RLS owner keys `_owner`
+/// and `_owner_id`. The stamp is the visible read contract: these keys travel with the
+/// blob and a read reports them, so a test that knows the caller's properties
+/// subset-checks on the writer keys instead of comparing the blob byte-for-byte.
+fn assert_user_props(blob: &[u8], want: serde_json::Value) {
+    let object = medulla_types::msgpack::decode_property_object(blob)
+        .unwrap_or_else(|error| panic!("node blob must decode as a property map: {error:?}"));
+    let want = want
+        .as_object()
+        .expect("the wanted properties are an object");
+    for (key, value) in want {
+        assert_eq!(
+            object.get(key),
+            Some(value),
+            "the caller's property {key:?} is missing or altered: {object:?}"
+        );
+    }
+    for key in object.keys() {
+        assert!(
+            matches!(key.as_str(), "tenant" | "tx_from" | "_owner" | "_owner_id"),
+            "unexpected non-writer property {key:?} on a stamped blob: {object:?}"
+        );
+    }
+}
+
 fn caller_outbox_batch(graph: &str, batch_id: &str) -> MutationBatch {
     let identity = MutationScopeIdentity::graph(
         ScopeTenantId::new("caller-tenant").unwrap(),
@@ -1319,11 +1346,12 @@ async fn delete_then_recreate_same_name_keeps_new_writes() {
         Some(ResultPayload::Json(serde_json::Value::Null)) | None => None,
         other => panic!("unexpected get result: {other:?}"),
     };
-    assert_eq!(
-        got,
-        Some(props(serde_json::json!({"v": 2}))),
-        "recreated tenant's node n1 must read back as the NEW write {{v:2}}, not stale/empty"
-    );
+    let written = got.unwrap_or_else(|| {
+        panic!(
+            "recreated tenant's node n1 must read back as the NEW write {{v:2}}, not stale/empty"
+        )
+    });
+    assert_user_props(&written, serde_json::json!({"v": 2}));
     // `shutdown()` stops each shard's writer THREAD but does not close its
     // `Database` — the handle lives in the `ShardWriter`, so redb keeps its advisory
     // file lock for as long as ANY `Arc<RedbBackend>` survives (see the
@@ -1379,11 +1407,10 @@ async fn delete_then_recreate_same_name_keeps_new_writes() {
             !core2.has_node("stale"),
             "deleted tenant's node 'stale' resurrected from redb on load_all after recreate"
         );
-        assert_eq!(
-            core2.get_node_properties("n1"),
-            Some(props(serde_json::json!({"v": 2}))),
-            "recreated tenant's n1 must survive a reload as {{v:2}}"
-        );
+        let written = core2
+            .get_node_properties("n1")
+            .expect("recreated tenant's n1 must survive a reload as its new write");
+        assert_user_props(&written, serde_json::json!({"v": 2}));
     }
     backend2.shutdown();
     let _ = std::fs::remove_dir_all(&dir);
@@ -1493,12 +1520,13 @@ async fn many_recreate_cycles_keep_inmemory_writes_visible() {
                 Some(ResultPayload::Json(serde_json::Value::Null)) | None => None,
                 other => panic!("cycle {cycle} unexpected get result: {other:?}"),
             };
-            assert_eq!(
-                got,
-                Some(props(serde_json::json!({"cycle": cycle}))),
-                "graph {graph:?} cycle {cycle}: recreated tenant's write to {node:?} \
-                 was silently dropped (in-memory churn corruption)"
-            );
+            let written = got.unwrap_or_else(|| {
+                panic!(
+                    "graph {graph:?} cycle {cycle}: recreated tenant's write to {node:?} \
+                     was silently dropped (in-memory churn corruption)"
+                )
+            });
+            assert_user_props(&written, serde_json::json!({"cycle": cycle}));
 
             // IN-MEMORY proof: NodeCount reads the registry's live GraphCore
             // directly (NO durable read-through), so it sees ONLY what actually
