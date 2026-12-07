@@ -82,7 +82,9 @@ impl DecisionCache {
         }
     }
 
-    /// The configured bound per kind of decision.
+    /// The configured bound per kind of decision. Test-only observability: the library
+    /// reads the field directly; only the tests assert on the accessor.
+    #[cfg(test)]
     pub(super) fn capacity(&self) -> usize {
         self.capacity
     }
